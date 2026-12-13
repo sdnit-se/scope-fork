@@ -1,6 +1,8 @@
 import { styled } from '@linaria/react';
-import { type ReactNode, type UIEvent, useLayoutEffect, useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useLocation } from 'react-router-dom';
+import { v4 } from 'uuid';
 import { isDefined } from 'twenty-shared/utils';
 
 import { RecordListEmptyState } from '@/object-record/record-list/components/RecordListEmptyState';
@@ -50,11 +52,14 @@ const StyledEmpty = styled.div`
   position: sticky;
 `;
 
+type ListPosition = { top: number; index: number; id: string };
+
 type ScopeListBodyProps = {
   isLoading: boolean;
   isEmpty: boolean;
-  header: ReactNode;
-  footer: ReactNode;
+  isComplete: boolean;
+  header: React.ReactNode;
+  footer: React.ReactNode;
   isSelecting: boolean;
   canSelectAll: boolean;
   columns: ScopeListColumn[];
@@ -72,6 +77,7 @@ const firstRowInWindow = (scrollTop: number) =>
 export const ScopeListBody = ({
   isLoading,
   isEmpty,
+  isComplete,
   header,
   footer,
   isSelecting,
@@ -104,6 +110,80 @@ export const ScopeListBody = ({
     return () => observer.disconnect();
   }, [scroller, setRecordTableWidth]);
 
+  const { key } = useLocation();
+  const [pending, setPending] = useState<ListPosition>();
+  const positionAt = useEffectEvent((event: Event) => {
+    const top = (event.currentTarget as HTMLElement).scrollTop;
+    const id = (event.target as Element).closest<HTMLElement>(
+      '[data-scope-list-row]',
+    )?.dataset.scopeListRow;
+    const index = id
+      ? rows.findIndex((row) => row.id === id)
+      : Math.floor(top / SCOPE_LIST_ROW_HEIGHT);
+    if (isDefined(rows[index])) return { top, index, id: rows[index].id };
+  });
+
+  // Router keys can be "default" on multiple full page loads. Give each history entry its own position.
+  useLayoutEffect(() => {
+    if (!scroller) return;
+    const entry = history.state?.scopeListEntry ?? v4();
+    const storageKey = `scope-list-${entry}-${key}-${recordIndexId}`;
+    try {
+      if (!history.state?.scopeListEntry) {
+        history.replaceState({ ...history.state, scopeListEntry: entry }, '');
+      }
+      // A fresh visit to the same URL can reuse the previous history entry.
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
+      const [navigation] = performance.getEntriesByType(
+        'navigation',
+      ) as PerformanceNavigationTiming[];
+      const back =
+        navigation?.type === 'back_forward' ||
+        saved?.page === performance.timeOrigin;
+      setPending(back ? saved : undefined);
+    } catch {
+      return;
+    }
+    const url = window.location.href;
+    let last: ListPosition | undefined;
+    const track = (event: Event) => {
+      if (window.location.href !== url) return;
+      if (!last) setPending(undefined);
+      last = positionAt(event);
+    };
+    const save = () => {
+      if (!last) return;
+      try {
+        const value = { ...last, page: performance.timeOrigin };
+        sessionStorage.setItem(storageKey, JSON.stringify(value));
+      } catch {
+        return;
+      }
+    };
+    scroller.addEventListener('scroll', track);
+    scroller.addEventListener('click', track, true);
+    window.addEventListener('pagehide', save);
+    return () => {
+      save();
+      scroller.removeEventListener('scroll', track);
+      scroller.removeEventListener('click', track, true);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [key, recordIndexId, scroller]);
+
+  useLayoutEffect(() => {
+    if (!scroller || !pending) return;
+    const index = rows.findIndex((row) => row.id === pending.id);
+    const moved = index < 0 ? 0 : index - pending.index;
+    const top = pending.top + moved * SCOPE_LIST_ROW_HEIGHT;
+    const fits = top <= scroller.scrollHeight - scroller.clientHeight;
+    if (!isComplete && (index < 0 || !fits)) return;
+
+    scroller.scrollTop = top;
+    setFirstRowIndex(firstRowInWindow(scroller.scrollTop));
+    setPending(undefined);
+  }, [isComplete, pending, rows, scroller]);
+
   const [restoreTop, setRestoreTop] = useState<number>();
   if (shown.data !== data || shown.rows !== rows) {
     const scrollTop = scroller?.scrollTop ?? 0;
@@ -127,7 +207,7 @@ export const ScopeListBody = ({
     setRestoreTop(undefined);
   }, [scroller, restoreTop]);
 
-  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+  const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
     context.photos.forEach((images) => images.defer());
     const first = firstRowInWindow(event.currentTarget.scrollTop);
     flushSync(() => setFirstRowIndex(first));

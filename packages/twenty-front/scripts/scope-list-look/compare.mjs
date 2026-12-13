@@ -259,7 +259,5 @@ export const compare = async ({ context, origin, views, out }) => {
   };
   await context.clock.setFixedTime(new Date(Date.now()));
   const results = await Promise.all(['light', 'dark'].map(compareTheme));
-  // Playwright's frozen screenshot time would also apply to edits and polls on subsequent pages.
-  await context.clock.setSystemTime(new Date());
   return results.every(Boolean);
 };

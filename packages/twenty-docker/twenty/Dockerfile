@@ -9,14 +9,16 @@ RUN printf '%s\n' '#!/bin/sh' 'exec node "/app/$(sed -n "s/^yarnPath: //p" /app/
       > /usr/local/bin/yarn && \
     chmod +x /usr/local/bin/yarn
 
-# Forbid npx from silently fetching undeclared packages past yarn.lock and npmMinimalAgeGate.
+# Build-only base: forbid npx from silently fetching undeclared packages past yarn.lock and npmMinimalAgeGate.
+# Kept off node-base so runtime targets (which remove npm/npx anyway) preserve upstream runtime Env parity.
+FROM node-base AS node-build
 ENV npm_config_offline=true
 
 # ===========================================================================
 # Dependency stages
 # ===========================================================================
 
-FROM node-base AS front-deps
+FROM node-build AS front-deps
 
 WORKDIR /app
 
@@ -34,7 +36,7 @@ COPY ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 RUN yarn workspaces focus twenty-monorepo twenty-front twenty-front-component-renderer twenty-ui twenty-shared twenty-sdk twenty-client-sdk && yarn cache clean && npx nx reset
 
 
-FROM node-base AS server-deps
+FROM node-build AS server-deps
 
 WORKDIR /app
 

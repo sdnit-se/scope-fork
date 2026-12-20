@@ -134,6 +134,10 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
     return mail.inInbox && mail.labels.includes(key);
   };
   const count = (key: string) => rows.filter((mail) => match(mail, key)).length;
+  const outsideCount = count('/outside');
+  useEffect(() => {
+    if (filter === '/outside' && !reading && !outsideCount) setFilter('');
+  }, [filter, reading, outsideCount]);
   const needle = query.trim().toLowerCase();
   const shown = rows.filter((mail) => {
     if (!match(mail, filter)) return false;
@@ -289,7 +293,8 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
         <header>
           <strong>{mail.subject || t`No subject`}</strong>
           <span>
-            {mail.fromName &&
+            {mail.fromAddress &&
+              mail.fromName &&
               mail.fromName.toLowerCase() !==
                 mail.fromAddress.toLowerCase() && <b>{mail.fromName} </b>}
             {mail.fromAddress || mail.fromName || t`Unknown sender`}
@@ -337,7 +342,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                       key={label.key}
                       type="button"
                       aria-pressed={checked}
-                      disabled={!editable || busy || (live && checked)}
+                      disabled={busy || (live && checked)}
                       onClick={() => pick(mail, label)}
                     >
                       <LabelBadge
@@ -348,13 +353,13 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                   );
                 })}
             </div>
-            {offer && (
-              <div className="offer" role="status">
-                <span>{offer.message}</span>
-                {offerActions}
-              </div>
-            )}
           </section>
+        )}
+        {compact && offer && (
+          <div className="offer" role="status">
+            <span>{offer.message}</span>
+            {offerActions}
+          </div>
         )}
         <div className="actions">
           {!compact && editable && (
@@ -460,7 +465,8 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             )
             .map((label) => chip(label.key, label.name, true))}
           {!!count('/none') && chip('/none', t`No label`)}
-          {!!count('/outside') && chip('/outside', t`Outside inbox`)}
+          {(!!outsideCount || filter === '/outside') &&
+            chip('/outside', t`Outside inbox`)}
         </div>
       )}
       <div className="body">
@@ -485,7 +491,8 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             </section>
             {labels.map((label) => rail(label.key, dot(label.key), label))}
             {rail('/none', <IconCircleOff />)}
-            {!!count('/outside') && rail('/outside', <IconArchive />)}
+            {(!!outsideCount || filter === '/outside') &&
+              rail('/outside', <IconArchive />)}
             <small>{disclosure}</small>
           </nav>
         )}

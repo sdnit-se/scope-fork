@@ -1829,3 +1829,116 @@ it('separates outside-inbox mail from Inbox, deduplicates bare sender names, and
     configurable: true,
   });
 });
+
+it('keeps mobile live-correction offer visible, handles empty sender address, and resets Outside inbox after retry', async () => {
+  const user = userEvent.setup();
+  const review = getExampleReview();
+  const editableMail = {
+    ...review.mails[0],
+    id: 'live-edit',
+    fromName: 'Elias',
+    fromAddress: 'elias@acuminor.com',
+    subject: 'Live edit mail',
+    inInbox: true,
+    alreadySorted: false,
+    labels: ['aviseringar'],
+    outcome: 'labelled' as const,
+  };
+  const emptyAddressMail = {
+    ...review.mails[1],
+    id: 'empty-addr',
+    fromName: 'Contact Only',
+    fromAddress: '',
+    subject: 'Missing address mail',
+    inInbox: true,
+    alreadySorted: true,
+    labels: ['kunder'],
+    outcome: 'labelled' as const,
+  };
+  const outsideMail = {
+    ...review.mails[2],
+    id: 'temp-outside',
+    fromName: 'Temp',
+    fromAddress: 'temp@example.com',
+    subject: 'Temp archived mail',
+    inInbox: false,
+    alreadySorted: false,
+    labels: [],
+    outcome: 'undecided' as const,
+    held: 'outside' as const,
+  };
+  const makeStream = (mails: typeof review.mails, closeEarly = false) => {
+    Object.assign(globalThis, { TextDecoderStream });
+    const items: object[] = [
+      { labels: review.labels },
+      { total: mails.length + (closeEarly ? 1 : 0) },
+      ...mails.map((mail) => ({ mail })),
+    ];
+    if (!closeEarly)
+      items.push({ previewId: 'live-p1', unasked: [], unread: 0 });
+    const text = items.map((item) => JSON.stringify(item) + '\n').join('');
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+    return { ok: true, body };
+  };
+  const liveStatus = { ...live(), automatic: true };
+
+  // Desktop: empty sender address does not duplicate name; partial retry resets vanished Outside inbox filter.
+  const fetchDesktop = jest
+    .fn()
+    .mockResolvedValueOnce(response(liveStatus))
+    .mockResolvedValueOnce(makeStream([emptyAddressMail, outsideMail], true))
+    .mockResolvedValueOnce(response(liveStatus))
+    .mockResolvedValueOnce(makeStream([emptyAddressMail], false));
+  Object.assign(globalThis, { fetch: fetchDesktop });
+  const { unmount } = render(<SettingsMailSorting />);
+  await user.click(await screen.findByRole('tab', { name: /Preview/ }));
+  await shows('Missing address mail');
+  await user.click(button(/^Outside inbox 1$/));
+  await shows('Temp archived mail');
+  await user.click(button('Try again'));
+  await shows('Missing address mail');
+  await user.click(button(/Missing address mail/));
+  expect(screen.getAllByText('Contact Only').length).toBe(2);
+  unmount();
+  sessionStorage.clear();
+
+  // Mobile live correction keeps confirmation + "Always for mail from ..." visible after alreadySorted flips true.
+  Object.defineProperty(window, 'innerWidth', {
+    value: 390,
+    configurable: true,
+  });
+  try {
+    const fetchMobile = jest
+      .fn()
+      .mockResolvedValueOnce(response(liveStatus))
+      .mockResolvedValueOnce(makeStream([editableMail], false))
+      .mockResolvedValueOnce(response(liveStatus));
+    Object.assign(globalThis, { fetch: fetchMobile });
+    render(<SettingsMailSorting />);
+    await user.click(await screen.findByRole('tab', { name: /Preview/ }));
+    await shows('Live edit mail');
+    await user.click(button(/Live edit mail/));
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Customers' }),
+    );
+    await shows('Applied Customers in Gmail. Kept in inbox.');
+    expect(
+      within(dialog()).getByRole('button', {
+        name: 'Always for mail from acuminor.com',
+      }),
+    ).toBeVisible();
+    expect(
+      within(dialog()).queryByText('Changes apply in Gmail immediately.'),
+    ).toBeNull();
+  } finally {
+    Object.defineProperty(window, 'innerWidth', {
+      value: 1024,
+      configurable: true,
+    });
+  }
+});

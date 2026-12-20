@@ -1916,7 +1916,9 @@ it('keeps mobile live-correction offer visible, handles empty sender address, an
     const fetchMobile = jest
       .fn()
       .mockResolvedValueOnce(response(liveStatus))
-      .mockResolvedValueOnce(makeStream([editableMail], false))
+      .mockResolvedValueOnce(
+        makeStream([editableMail, emptyAddressMail], false),
+      )
       .mockResolvedValueOnce(response(liveStatus));
     Object.assign(globalThis, { fetch: fetchMobile });
     render(<SettingsMailSorting />);
@@ -1934,6 +1936,19 @@ it('keeps mobile live-correction offer visible, handles empty sender address, an
     ).toBeVisible();
     expect(
       within(dialog()).queryByText('Changes apply in Gmail immediately.'),
+    ).toBeNull();
+    // Closing the corrected sheet and opening an unrelated mail does not show the first mail's offer.
+    await user.keyboard('{Escape}');
+    await user.click(button(/Missing address mail/));
+    expect(
+      within(dialog()).queryByText(
+        'Applied Customers in Gmail. Kept in inbox.',
+      ),
+    ).toBeNull();
+    expect(
+      within(dialog()).queryByRole('button', {
+        name: 'Always for mail from acuminor.com',
+      }),
     ).toBeNull();
   } finally {
     Object.defineProperty(window, 'innerWidth', {

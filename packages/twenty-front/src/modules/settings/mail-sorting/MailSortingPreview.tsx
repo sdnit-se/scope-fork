@@ -355,7 +355,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             </div>
           </section>
         )}
-        {compact && offer && (
+        {compact && offer?.mailId === mail.id && (
           <div className="offer" role="status">
             <span>{offer.message}</span>
             {offerActions}

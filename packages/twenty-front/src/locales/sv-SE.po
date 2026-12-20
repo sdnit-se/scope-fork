@@ -33162,3 +33162,8 @@ msgstr "Scope lämnade mejlet som det var i Gmail."
 #: src/modules/settings/mail-sorting/MailSortingActivity.tsx
 msgid "Undo this change"
 msgstr "Ångra ändringen"
+
+#. js-lingui-id: MefL2Z
+#: src/modules/settings/mail-sorting/MailSortingPreview.tsx
+msgid "Outside inbox"
+msgstr "Utanför inkorgen"

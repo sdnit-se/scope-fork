@@ -434,6 +434,9 @@ export const toast = css`
 export const sheet = css`
   inset: auto 0 0;
   position: fixed;
+  & :focus:not(:focus-visible) {
+    outline: none;
+  }
   & > div {
     border-radius: 14px 14px 0 0;
     inline-size: 100%;
@@ -451,12 +454,16 @@ export const sheet = css`
   & > div > button:first-child {
     background: none;
     border: 0;
+    border-radius: 6px;
     cursor: pointer;
     flex: none;
     height: 22px;
     margin: 0 auto 6px;
     padding: 0;
     width: 56px;
+  }
+  & > div > button:first-child:focus-visible {
+    outline: ${ring};
   }
   & > div > button:first-child::after {
     background: ${theme.border.color.strong};
@@ -741,10 +748,7 @@ export const labelsView = css`
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding-bottom: 40px;
-  & > * {
-    max-width: 820px;
-  }
+  padding: 0 4px 40px 0;
   & > header {
     align-items: center;
     display: grid;
@@ -950,6 +954,9 @@ export const panel = css`
   position: fixed;
   width: min(400px, 100%);
   z-index: 40;
+  & :focus:not(:focus-visible) {
+    outline: none;
+  }
   & > div {
     border-left: 1px solid ${line};
     border-radius: 0;
@@ -1291,11 +1298,12 @@ export const mailSorting = css`
   }
   & h4 {
     background: ${theme.background.primary};
+    border-bottom: 1px solid ${theme.background.tertiary};
     color: ${tertiary};
     font-size: ${small};
     font-weight: ${medium};
     margin: 0;
-    padding: 10px 12px 4px;
+    padding: 10px 12px 6px;
     position: sticky;
     top: 0;
     z-index: 2;

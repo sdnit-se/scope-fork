@@ -83,7 +83,7 @@ FROM rust:1.99.1-alpine3.23@sha256:51e1b72c7f236093c084f6e3051239f033fba9e4c0c14
 
 FROM rust-base AS sortera-build
 WORKDIR /sortera
-ADD --checksum=sha256:05ab539810e3c7697c126fd3edcf18781a1fdf2e615775043380f1484c84e634 https://codeload.github.com/sdnit-se/sortera/tar.gz/58cd7d3d9d935a9674d829b48c1d78740ba1eab4 /tmp/sortera.tar.gz
+ADD --checksum=sha256:9f1a70f4ea4e63d684184ef5931c6ae0bb6b803452261c09166bf1485041cef7 https://codeload.github.com/sdnit-se/sortera/tar.gz/c1be0bbe2b9b36c4684d770a05549b7f19f7dedf /tmp/sortera.tar.gz
 RUN --mount=type=cache,id=sortera-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     tar -xzf /tmp/sortera.tar.gz --strip-components=1 && \
     cargo build --release --locked && cp target/release/sortera /usr/local/bin/sortera && rm -rf target

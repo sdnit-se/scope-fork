@@ -115,6 +115,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
     [QUEUE]: t`Needs a label`,
     '/sorted': t`Already sorted`,
     '/gone': t`Leaves the inbox`,
+    '/outside': t`Outside inbox`,
     '/none': t`No label`,
   };
   for (const label of labels) folders[label.key] = label.name;
@@ -126,10 +127,17 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
     if (key === QUEUE) return unsure(mail);
     if (key === '/sorted') return !!mail.alreadySorted;
     if (key === '/gone') return mail.skipsInbox;
-    if (key === '/none') return !mail.labels.length && !unsure(mail);
-    return !key || mail.labels.includes(key);
+    if (key === '/outside') return !mail.inInbox;
+    if (key === '/none')
+      return mail.inInbox && !mail.labels.length && !unsure(mail);
+    if (!key) return mail.inInbox;
+    return mail.inInbox && mail.labels.includes(key);
   };
   const count = (key: string) => rows.filter((mail) => match(mail, key)).length;
+  const outsideCount = count('/outside');
+  useEffect(() => {
+    if (filter === '/outside' && !reading && !outsideCount) setFilter('');
+  }, [filter, reading, outsideCount]);
   const needle = query.trim().toLowerCase();
   const shown = rows.filter((mail) => {
     if (!match(mail, filter)) return false;
@@ -285,8 +293,11 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
         <header>
           <strong>{mail.subject || t`No subject`}</strong>
           <span>
-            {mail.fromName && <b>{mail.fromName} </b>}
-            {mail.fromAddress}
+            {mail.fromAddress &&
+              mail.fromName &&
+              mail.fromName.toLowerCase() !==
+                mail.fromAddress.toLowerCase() && <b>{mail.fromName} </b>}
+            {mail.fromAddress || mail.fromName || t`Unknown sender`}
           </span>
         </header>
         {mail.snippet && <p>{mail.snippet}</p>}
@@ -315,7 +326,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             <span>{outcome(mail, labels)}</span>
           </p>
         </div>
-        {compact && (
+        {compact && editable && (
           <section>
             <h5>
               {t`Label`}
@@ -331,7 +342,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                       key={label.key}
                       type="button"
                       aria-pressed={checked}
-                      disabled={!editable || busy || (live && checked)}
+                      disabled={busy || (live && checked)}
                       onClick={() => pick(mail, label)}
                     >
                       <LabelBadge
@@ -342,13 +353,13 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                   );
                 })}
             </div>
-            {offer && (
-              <div className="offer" role="status">
-                <span>{offer.message}</span>
-                {offerActions}
-              </div>
-            )}
           </section>
+        )}
+        {compact && offer?.mailId === mail.id && (
+          <div className="offer" role="status">
+            <span>{offer.message}</span>
+            {offerActions}
+          </div>
         )}
         <div className="actions">
           {!compact && editable && (
@@ -444,7 +455,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
       {compact && (
         <div className={chips} role="group" aria-label={t`Filter mail`}>
           {chip('', t`Inbox`)}
-          {chip(QUEUE, t`Needs label`)}
+          {chip(QUEUE, t`Needs a label`)}
           {live && !!count('/sorted') && chip('/sorted', t`Already sorted`)}
           {!!count('/gone') && chip('/gone', t`Leaving`)}
           {labels
@@ -454,6 +465,8 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             )
             .map((label) => chip(label.key, label.name, true))}
           {!!count('/none') && chip('/none', t`No label`)}
+          {(!!outsideCount || filter === '/outside') &&
+            chip('/outside', t`Outside inbox`)}
         </div>
       )}
       <div className="body">
@@ -478,6 +491,8 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             </section>
             {labels.map((label) => rail(label.key, dot(label.key), label))}
             {rail('/none', <IconCircleOff />)}
+            {(!!outsideCount || filter === '/outside') &&
+              rail('/outside', <IconArchive />)}
             <small>{disclosure}</small>
           </nav>
         )}

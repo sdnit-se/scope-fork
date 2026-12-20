@@ -28,6 +28,7 @@ import {
   gmailLink,
   heldReason,
   labelColor,
+  ruleText,
   senderAddress,
   senderKey,
   senderName,
@@ -57,7 +58,7 @@ const EntryDetail = ({
   const [term, setTerm] = useState('');
   const { id, why, labelKeys, archived, pending, undone, threadId } = entry;
   const address = senderAddress(entry.sender);
-  const sender = address && senderKey(address);
+  const sender = address && fromRule(senderKey(address));
   const keyOf = (index: number) =>
     labelKeys?.[index] ??
     labels.find((label) => label.name === entry.labels[index])?.key ??
@@ -68,7 +69,7 @@ const EntryDetail = ({
   );
   const teach = async (label: Label) => {
     if (!sender) return;
-    const contains = fromRule(sender);
+    const contains = sender;
     const next = withRule(labels, label.key, { field: 'from', contains });
     if (next.every((item, index) => item === labels[index])) {
       setToast(t`Already set: mail from ${contains} gets ${label.name}.`);
@@ -88,6 +89,10 @@ const EntryDetail = ({
     timeStyle: 'short',
     hour12: false,
   });
+  const entryKeys = entry.labels.map((_, index) => keyOf(index));
+  const held = labels.some(
+    (label) => label.action === 'skipInbox' && entryKeys.includes(label.key),
+  );
   const badges = entry.labels.map((name, index) => (
     <LabelBadge key={name} name={name} color={colorOf(entry, index)} />
   ));
@@ -114,7 +119,7 @@ const EntryDetail = ({
               {archived
                 ? t`Left the inbox and stays under its labels.`
                 : t`Stayed in the inbox.`}{' '}
-              {!archived && heldReason(entry.held, entry.senderFact)}
+              {!archived && held && heldReason(entry.held, entry.senderFact)}
             </span>
           </p>
         </div>
@@ -163,9 +168,14 @@ const EntryDetail = ({
             </Dropdown.Trigger>
             <Dropdown.Content
               align="start"
-              width={240}
+              width={260}
               aria-label={t`Always label mail from ${sender}`}
             >
+              <Dropdown.Header>
+                <Dropdown.Title>
+                  {ruleText({ field: 'from', contains: sender })}
+                </Dropdown.Title>
+              </Dropdown.Header>
               <Dropdown.Search
                 value={term}
                 onValueChange={setTerm}

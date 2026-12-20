@@ -1659,3 +1659,301 @@ it('blocks openPreview and aborts same-batch preview requests when refreshHistor
   expect(controls.preview).toBe('refresh');
   expect(sessionStorage.getItem(cached)).toBeNull();
 });
+
+it('shows Activity archive-hold reasons only for labels set to skip the inbox', async () => {
+  const user = userEvent.setup();
+  const kept = {
+    ...entry,
+    id: '91',
+    subject: 'Keep in inbox alert',
+    labels: ['Notifications'],
+    labelKeys: ['aviseringar'],
+    archived: false,
+    held: 'unproven' as const,
+    why: {
+      who: 'service',
+      what: 'notification',
+      by: { aviseringar: 'kind' as const },
+    },
+  };
+  const labels = getExampleReview().labels.map(({ key, name, on, action }) => ({
+    key,
+    name,
+    on,
+    action,
+  }));
+  reply({ ...live([kept]), config: { labels } });
+  const { unmount } = render(<SettingsMailSorting />);
+  await user.click(
+    await screen.findByRole('button', { name: /Keep in inbox alert/ }),
+  );
+  expect(screen.getByText(/Stayed in the inbox\./)).toBeVisible();
+  expect(
+    screen.queryByText(/Not enough evidence to archive this safely\./),
+  ).toBeNull();
+  unmount();
+
+  const skipping = labels.map((label) =>
+    label.key === 'aviseringar'
+      ? { ...label, action: 'skipInbox' as const }
+      : label,
+  );
+  reply({ ...live([kept]), config: { labels: skipping } });
+  render(<SettingsMailSorting />);
+  await user.click(
+    await screen.findByRole('button', { name: /Keep in inbox alert/ }),
+  );
+  expect(
+    screen.getByText(/Not enough evidence to archive this safely\./),
+  ).toBeVisible();
+});
+
+it.each([
+  ['Google Search Console <sc-noreply@google.com>', 'sc-noreply@google.com'],
+  [
+    '"Daniel (Basecamp)" <notifications@app.basecamp.com>',
+    'notifications@app.basecamp.com',
+  ],
+  [
+    'anomalydetection@costalerts.amazonaws.com',
+    'anomalydetection@costalerts.amazonaws.com',
+  ],
+])(
+  'keeps exact address on shared platforms and previews rule for %s',
+  async (sender, contains) => {
+    const user = userEvent.setup();
+    const { fetch, body } = reply(live([{ ...entry, sender }]));
+    render(<SettingsMailSorting />);
+    await user.click(await screen.findByRole('button', { name: /New brief/ }));
+    fetch.mockImplementationOnce(async (_url, init) =>
+      response({
+        ...live([{ ...entry, sender }]),
+        config: JSON.parse(init.body).config,
+      }),
+    );
+    await user.click(button('Always label sender…'));
+    expect(await screen.findByText(`From ${contains}`)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Notifications' }));
+    await shows(`New mail from ${contains} gets Notifications`);
+    expect(
+      body(1).config.labels.find(
+        (l: { key: string }) => l.key === 'aviseringar',
+      ).when,
+    ).toEqual([{ field: 'from', contains }]);
+  },
+);
+
+it('separates outside-inbox mail from Inbox, deduplicates bare sender names, and hides mobile label picker on already-sorted mail', async () => {
+  const user = userEvent.setup();
+  const review = getExampleReview();
+  const bare = {
+    ...review.mails[0],
+    id: 'bare-sorted',
+    fromName: 'alerts@costalerts.amazonaws.com',
+    fromAddress: 'alerts@costalerts.amazonaws.com',
+    subject: 'Cost anomaly',
+    inInbox: true,
+    alreadySorted: true,
+    labels: ['aviseringar'],
+    outcome: 'labelled' as const,
+  };
+  const outsideUndecided = {
+    ...review.mails[1],
+    id: 'outside-undecided',
+    fromName: 'cold@pitch.example',
+    fromAddress: 'cold@pitch.example',
+    subject: 'Archived pitch',
+    inInbox: false,
+    alreadySorted: false,
+    labels: [],
+    outcome: 'undecided' as const,
+    held: 'outside' as const,
+  };
+  const custom = {
+    ...review,
+    previewId: 'custom',
+    mails: [bare, outsideUndecided],
+  };
+  const liveStatus = { ...live(), automatic: true };
+  const ndjson = () => {
+    Object.assign(globalThis, { TextDecoderStream });
+    const chunks = [
+      { labels: custom.labels },
+      { total: custom.mails.length },
+      ...custom.mails.map((mail) => ({ mail })),
+      { previewId: 'custom', unasked: [], unread: 0 },
+    ]
+      .map((item) => JSON.stringify(item) + '\n')
+      .join('');
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(chunks));
+        controller.close();
+      },
+    });
+    return { ok: true, body };
+  };
+  const mockFetch = () =>
+    Object.assign(globalThis, {
+      fetch: jest
+        .fn()
+        .mockResolvedValueOnce(response(liveStatus))
+        .mockResolvedValueOnce(ndjson()),
+    });
+  mockFetch();
+  const { unmount } = render(<SettingsMailSorting />);
+  await user.click(await screen.findByRole('tab', { name: /Preview/ }));
+  await shows('Read just now');
+  expect(button(/^Inbox 1$/)).toBeVisible();
+  expect(button(/^No label 0$/)).toBeVisible();
+  expect(button(/^Outside inbox 1$/)).toBeVisible();
+  expect(screen.queryByText('Archived pitch')).toBeNull();
+  await user.click(button(/Cost anomaly/));
+  expect(screen.getAllByText('alerts@costalerts.amazonaws.com').length).toBe(2);
+  await user.click(button(/^Outside inbox 1$/));
+  await shows('Archived pitch');
+  unmount();
+
+  Object.defineProperty(window, 'innerWidth', {
+    value: 390,
+    configurable: true,
+  });
+  mockFetch();
+  render(<SettingsMailSorting />);
+  await user.click(await screen.findByRole('tab', { name: /Preview/ }));
+  await shows('Read just now');
+  await user.click(button(/Cost anomaly/));
+  expect(screen.queryByText('Changes apply in Gmail immediately.')).toBeNull();
+  Object.defineProperty(window, 'innerWidth', {
+    value: 1024,
+    configurable: true,
+  });
+});
+
+it('keeps mobile live-correction offer visible, handles empty sender address, and resets Outside inbox after retry', async () => {
+  const user = userEvent.setup();
+  const review = getExampleReview();
+  const editableMail = {
+    ...review.mails[0],
+    id: 'live-edit',
+    fromName: 'Elias',
+    fromAddress: 'elias@acuminor.com',
+    subject: 'Live edit mail',
+    inInbox: true,
+    alreadySorted: false,
+    labels: ['aviseringar'],
+    outcome: 'labelled' as const,
+  };
+  const emptyAddressMail = {
+    ...review.mails[1],
+    id: 'empty-addr',
+    fromName: 'Contact Only',
+    fromAddress: '',
+    subject: 'Missing address mail',
+    inInbox: true,
+    alreadySorted: true,
+    labels: ['kunder'],
+    outcome: 'labelled' as const,
+  };
+  const outsideMail = {
+    ...review.mails[2],
+    id: 'temp-outside',
+    fromName: 'Temp',
+    fromAddress: 'temp@example.com',
+    subject: 'Temp archived mail',
+    inInbox: false,
+    alreadySorted: false,
+    labels: [],
+    outcome: 'undecided' as const,
+    held: 'outside' as const,
+  };
+  const makeStream = (mails: typeof review.mails, closeEarly = false) => {
+    Object.assign(globalThis, { TextDecoderStream });
+    const items: object[] = [
+      { labels: review.labels },
+      { total: mails.length + (closeEarly ? 1 : 0) },
+      ...mails.map((mail) => ({ mail })),
+    ];
+    if (!closeEarly)
+      items.push({ previewId: 'live-p1', unasked: [], unread: 0 });
+    const text = items.map((item) => JSON.stringify(item) + '\n').join('');
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+    return { ok: true, body };
+  };
+  const liveStatus = { ...live(), automatic: true };
+
+  // Desktop: empty sender address does not duplicate name; partial retry resets vanished Outside inbox filter.
+  const fetchDesktop = jest
+    .fn()
+    .mockResolvedValueOnce(response(liveStatus))
+    .mockResolvedValueOnce(makeStream([emptyAddressMail, outsideMail], true))
+    .mockResolvedValueOnce(response(liveStatus))
+    .mockResolvedValueOnce(makeStream([emptyAddressMail], false));
+  Object.assign(globalThis, { fetch: fetchDesktop });
+  const { unmount } = render(<SettingsMailSorting />);
+  await user.click(await screen.findByRole('tab', { name: /Preview/ }));
+  await shows('Missing address mail');
+  await user.click(button(/^Outside inbox 1$/));
+  await shows('Temp archived mail');
+  await user.click(button('Try again'));
+  await shows('Missing address mail');
+  await user.click(button(/Missing address mail/));
+  expect(screen.getAllByText('Contact Only').length).toBe(2);
+  unmount();
+  sessionStorage.clear();
+
+  // Mobile live correction keeps confirmation + "Always for mail from ..." visible after alreadySorted flips true.
+  Object.defineProperty(window, 'innerWidth', {
+    value: 390,
+    configurable: true,
+  });
+  try {
+    const fetchMobile = jest
+      .fn()
+      .mockResolvedValueOnce(response(liveStatus))
+      .mockResolvedValueOnce(
+        makeStream([editableMail, emptyAddressMail], false),
+      )
+      .mockResolvedValueOnce(response(liveStatus));
+    Object.assign(globalThis, { fetch: fetchMobile });
+    render(<SettingsMailSorting />);
+    await user.click(await screen.findByRole('tab', { name: /Preview/ }));
+    await shows('Live edit mail');
+    await user.click(button(/Live edit mail/));
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Customers' }),
+    );
+    await shows('Applied Customers in Gmail. Kept in inbox.');
+    expect(
+      within(dialog()).getByRole('button', {
+        name: 'Always for mail from acuminor.com',
+      }),
+    ).toBeVisible();
+    expect(
+      within(dialog()).queryByText('Changes apply in Gmail immediately.'),
+    ).toBeNull();
+    // Closing the corrected sheet and opening an unrelated mail does not show the first mail's offer.
+    await user.keyboard('{Escape}');
+    await user.click(button(/Missing address mail/));
+    expect(
+      within(dialog()).queryByText(
+        'Applied Customers in Gmail. Kept in inbox.',
+      ),
+    ).toBeNull();
+    expect(
+      within(dialog()).queryByRole('button', {
+        name: 'Always for mail from acuminor.com',
+      }),
+    ).toBeNull();
+  } finally {
+    Object.defineProperty(window, 'innerWidth', {
+      value: 1024,
+      configurable: true,
+    });
+  }
+});

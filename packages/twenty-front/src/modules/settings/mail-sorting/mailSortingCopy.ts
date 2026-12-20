@@ -5,7 +5,9 @@ import { defaults } from './getExampleReview';
 import type { Label, Rule, Why } from './useMailSorting';
 
 const publicMail =
-  /^(?:(?:gmail|googlemail|icloud|me|mac|protonmail|aol|mail|zoho|yandex|msn|comcast|hey|tutanota|tuta)\.com|(?:outlook|hotmail|live|yahoo|telia)\.(?:com|se)|gmx\.(?:com|de|net)|yahoo\.co\.uk|(?:bredband|comhem)\.net|(?:bahnhof|spray)\.se|(?:proton|pm)\.me|fastmail\.(?:com|example))$/i;
+  /^(?:(?:gmail|googlemail|icloud|me|mac|protonmail|aol|mail|zoho|yandex|msn|comcast|hey|tutanota|tuta)\.com|(?:outlook|hotmail|live|yahoo|telia)\.(?:com|se)|gmx\.(?:com|de|net)|yahoo\.co\.uk|(?:bredband|comhem|comcast)\.net|(?:bahnhof|spray)\.se|(?:proton|pm)\.me|fastmail\.(?:com|fm|example))$/i;
+const sharedPlatform =
+  /(?:^|\.)(?:google|googlegroups|microsoft|apple|amazon|amazonaws|amazonses|github|basecamp|slack|stripe|atlassian|postmarkapp|intercom-mail|zendesk|salesforce|hubspot)\.com$|(?:^|\.)(?:atlassian|sendgrid)\.net$|(?:^|\.)mailgun\.org$/i;
 const address = /^[^\s@<>",]+@[^\s@<>",]+\.[^\s@<>",]+$/;
 
 export const senderName = (sender: string) =>
@@ -26,10 +28,10 @@ export const senderAddress = (sender: string) => {
   return address.test(trimmed) ? trimmed : undefined;
 };
 
-// A rule for a whole domain would catch strangers on public mail, so those keep the full address.
+// A rule for a whole domain would catch strangers on public mail or unrelated services on shared platforms.
 export const senderKey = (from: string) => {
   const host = from.split('@')[1] ?? '';
-  return publicMail.test(host) ? from : host;
+  return publicMail.test(host) || sharedPlatform.test(host) ? from : host;
 };
 export const fromRule = (sender: string) =>
   sender.includes('@') ? sender : '@' + sender;

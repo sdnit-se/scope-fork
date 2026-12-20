@@ -45,6 +45,7 @@ export const useDecisions = (
   const corrections = initial.mails.filter((m) => m.corrected);
   const [changes, setChanges] = useState(corrections);
   const [offer, setOffer] = useState<{
+    mailId: string;
     label: Label;
     sender?: string;
     message: string;
@@ -209,6 +210,7 @@ export const useDecisions = (
       setOffer(undefined);
     };
     setOffer({
+      mailId: id,
       label,
       sender: previewId && !removing ? senderKey(fromAddress) : undefined,
       message,
@@ -244,7 +246,7 @@ export const useDecisions = (
   useEffect(() => keep(), [preview, updated, changes, saved]);
   const teach = async () => {
     if (!offer?.sender) return;
-    const { label, sender } = offer;
+    const { mailId, label, sender } = offer;
     setOffer(undefined);
     const next = withRule(labels, label.key, {
       field: 'from',
@@ -266,6 +268,7 @@ export const useDecisions = (
       (m) => !m.skipsInbox && after.get(m.id)?.skipsInbox,
     ).length;
     setOffer({
+      mailId,
       label,
       message: live
         ? t`New mail from ${sender} gets ${label.name}.`

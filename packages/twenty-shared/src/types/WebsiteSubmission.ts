@@ -106,3 +106,8 @@ export const websiteSubmissionsPage = websiteIntakePage.extend({
 export type WebsiteIntakeItem = z.infer<typeof websiteIntakeItem>;
 export type WebsiteSubmission = z.infer<typeof websiteSubmission>;
 export type WebsiteSubmissionsPage = z.infer<typeof websiteSubmissionsPage>;
+
+export const isInboxForm = ({ kind, sourceFormId }: z.infer<typeof form>) =>
+  kind !== null &&
+  kind !== 'RECRUITMENT' &&
+  sourceFormId !== 'shebang-site:career';

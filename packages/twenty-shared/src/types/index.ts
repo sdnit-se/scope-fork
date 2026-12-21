@@ -346,4 +346,5 @@ export {
   websiteIntakePage,
   websiteSubmission,
   websiteSubmissionsPage,
+  isInboxForm,
 } from './WebsiteSubmission';

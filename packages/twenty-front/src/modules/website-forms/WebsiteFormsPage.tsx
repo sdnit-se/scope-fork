@@ -3,11 +3,16 @@ import {
   startTransition,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AppPath, type WebsiteSubmissionsPage } from 'twenty-shared/types';
+import {
+  AppPath,
+  isInboxForm,
+  type WebsiteSubmissionsPage,
+} from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
 import { IconForms, IconSearch } from 'twenty-ui/icon';
 import { Button, Skeleton, Tabs } from 'twenty-ui/primitives';
@@ -63,12 +68,14 @@ const SubmissionFilters = ({
 
   const counts = data?.counts;
   const forms = new Map<string, string>();
+  const excluded = new Set(['shebang-site:career']);
   for (const form of data?.activeForms ?? []) {
-    if (form.kind !== 'RECRUITMENT' && form.sourceFormId)
-      forms.set(form.sourceFormId, form.name);
+    if (!form.sourceFormId) continue;
+    if (isInboxForm(form)) forms.set(form.sourceFormId, form.name);
+    else excluded.add(form.sourceFormId);
   }
   for (const source of Object.keys(counts?.byForm ?? {})) {
-    if (!forms.has(source)) forms.set(source, source);
+    if (!forms.has(source) && !excluded.has(source)) forms.set(source, source);
   }
   const views: [Filters['view'], string][] = [
     ['open', t`To handle`],
@@ -127,6 +134,10 @@ const SubmissionFilters = ({
           onChange={(event) => update({ event: event.target.value })}
         >
           <option value="">{t`All events`}</option>
+          {filters.event &&
+            !counts?.events.some((event) => event.name === filters.event) && (
+              <option value={filters.event}>{filters.event}</option>
+            )}
           {counts?.events.map((event) => (
             <option key={event.name} value={event.name}>
               {event.name} ({event.count})
@@ -164,6 +175,16 @@ export const WebsiteFormsPage = () => {
   );
   const rows = data?.submissions ?? [];
   const item = submissionId ? selected : mobile ? undefined : rows[0];
+  // oxlint-disable-next-line twenty/no-state-useref -- Only guards navigation from in-flight requests.
+  const viewing = useRef<string | null>(null);
+  const viewKey = JSON.stringify([tab, filters, item?.id, submissionId]);
+  useLayoutEffect(() => {
+    viewing.current = viewKey;
+    return () => {
+      viewing.current = null;
+    };
+  }, [viewKey]);
+
   const open = (id: string) =>
     void navigate(getAppPath(AppPath.FormSubmission, { submissionId: id }));
   const close = () => void navigate(AppPath.Forms, { replace: true });
@@ -220,13 +241,16 @@ export const WebsiteFormsPage = () => {
       members={data.members}
       onChange={(updated) => {
         startTransition(() => {
-          if (!submissionId) open(item.id);
+          if (viewing.current === viewKey && !submissionId) open(item.id);
           change(item, updated);
         });
       }}
-      onRequeue={() => {
-        close();
-        refresh();
+      onRequeue={(requeued) => {
+        change(requeued, { ...requeued, state: 'pending', task: null });
+        if (viewing.current === viewKey) {
+          close();
+          refresh();
+        }
       }}
     />
   );

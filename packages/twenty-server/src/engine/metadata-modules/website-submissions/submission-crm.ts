@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import {
+  isInboxForm,
   type ObjectsPermissions,
   type WebsiteIntakeItem,
   type WebsiteSubmissionsPage,
@@ -47,6 +48,11 @@ const fullName = (name: Name) =>
   [name?.firstName, name?.lastName].filter(Boolean).join(' ');
 const byId = <TRecord extends { id: string }>(records: TRecord[]) =>
   new Map(records.map((record) => [record.id, record]));
+export const followUpTaskId = (item: WebsiteIntakeItem) => {
+  if (item.state === 'held') return v5('held-task', item.id);
+  if (item.state === 'processed') return v5('task', item.id);
+  return null;
+};
 const taskIds = (item: WebsiteIntakeItem) => [
   v5('task', item.id),
   v5('held-task', item.id),
@@ -148,9 +154,13 @@ export class SubmissionCrm {
       .sort((left, right) => left.name.localeCompare(right.name));
   }
 
-  async forms(items: WebsiteIntakeItem[]) {
+  async forms(items: WebsiteIntakeItem[], activeId?: string) {
     const formIds = items.map((item) => item.formId).filter(isDefined);
-    const active = { definitionSource: 'SITE', status: 'ACTIVE' };
+    const active = {
+      definitionSource: 'SITE',
+      status: 'ACTIVE',
+      ...(activeId && { id: activeId }),
+    };
     if (
       !['definitionSource', 'status', 'kind', 'sourceFormId'].every((name) =>
         this.readable('websiteForm', name),
@@ -169,9 +179,9 @@ export class SubmissionCrm {
       ],
       formIds.length ? [active, { id: In(formIds) }] : active,
     );
-    return forms.map((form) => ({
+    return forms.filter(isInboxForm).map((form) => ({
       id: form.id,
-      name: form.name,
+      name: form.name ?? form.sourceFormId ?? '',
       sourceFormId: form.sourceFormId,
       kind: form.kind,
       definitionSource: form.definitionSource,
@@ -258,7 +268,7 @@ export class SubmissionCrm {
             name: fullName(person.name),
             email: person.emails?.primaryEmail ?? null,
             companyId: company ? company.id : null,
-            companyName: company ? company.name : null,
+            companyName: company ? (company.name ?? null) : null,
             contactTypes: person.contactTypes ?? [],
             openOpportunityCount: canCount
               ? (totals.get(person.id) ?? 0)
@@ -269,7 +279,7 @@ export class SubmissionCrm {
       opportunities: byId(
         deals.map((deal) => ({
           id: deal.id,
-          name: deal.name,
+          name: deal.name ?? '',
           stage: deal[stage] ?? null,
         })),
       ),
@@ -288,9 +298,8 @@ export class SubmissionCrm {
     const memberMap = byId(members);
     const taskMap = byId(tasks);
     const submissions = items.map((item): WebsiteSubmission => {
-      const task = taskIds(item)
-        .map((id) => taskMap.get(id))
-        .find(isDefined);
+      const taskId = followUpTaskId(item);
+      const task = taskId ? taskMap.get(taskId) : null;
       const person = item.personId ? (people.get(item.personId) ?? null) : null;
       const opportunity = item.opportunityId
         ? (opportunities.get(item.opportunityId) ?? null)

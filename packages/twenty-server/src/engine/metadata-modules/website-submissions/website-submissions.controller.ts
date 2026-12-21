@@ -172,7 +172,7 @@ export class WebsiteSubmissionsController {
     @Body() body: unknown,
   ) {
     parse(z.strictObject({}).optional(), body);
-    return (await this.intake(request)).requeue(parse(uuid, id));
+    return this.service.requeue(await this.intake(request), parse(uuid, id));
   }
 
   @Patch('forms/:formId/owner')

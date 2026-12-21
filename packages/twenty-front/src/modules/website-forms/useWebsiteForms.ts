@@ -28,19 +28,70 @@ const queryFor = ({ view, sourceFormId, event, q }: Filters) => {
   return params.toString();
 };
 
+type CachedPage = WebsiteSubmissionsPage & {
+  key: string;
+  view: Filters['view'];
+  outside: Map<string, WebsiteSubmission>;
+};
+
+const matchesView = (view: Filters['view'], item: WebsiteSubmission) => {
+  if (view === 'held')
+    return item.state === 'held' && item.triageState !== 'spam';
+  if (view === 'all') return item.triageState !== 'spam';
+  return item.triageState === view;
+};
+
+const updatedCounts = (
+  page: CachedPage,
+  before: WebsiteSubmission,
+  updated: WebsiteSubmission,
+) => {
+  const counts = { ...page.counts };
+  if (before.triageState !== updated.triageState) {
+    counts[before.triageState] = Math.max(0, counts[before.triageState] - 1);
+    counts[updated.triageState]++;
+  }
+  counts.held = Math.max(
+    0,
+    counts.held +
+      Number(matchesView('held', updated)) -
+      Number(matchesView('held', before)),
+  );
+
+  // Marketing facets partition spam from all other views.
+  const facetView = page.view === 'spam' ? 'spam' : 'all';
+  const delta =
+    Number(matchesView(facetView, updated)) -
+    Number(matchesView(facetView, before));
+  if (!delta) return counts;
+  const { sourceFormId, eventName } = updated;
+  counts.byForm = { ...counts.byForm };
+  const total = (counts.byForm[sourceFormId] ?? 0) + delta;
+  if (total > 0) counts.byForm[sourceFormId] = total;
+  else delete counts.byForm[sourceFormId];
+  if (eventName) {
+    const count =
+      (counts.events.find((event) => event.name === eventName)?.count ?? 0) +
+      delta;
+    counts.events = counts.events.filter((event) => event.name !== eventName);
+    if (count > 0) counts.events.push({ name: eventName, count });
+  }
+  return counts;
+};
+
 export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
   const query = queryFor(filters);
-  const [page, setPage] = useState<WebsiteSubmissionsPage>();
-  const [outside, setOutside] = useState<WebsiteSubmission>();
+  const [page, setPage] = useState<CachedPage>();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const [pagination, setPagination] = useState<{
     key: string;
     cursor: string;
+    attempt: number;
   }>();
   const key = query + '&refresh=' + version;
-  const [loadedKey, setLoadedKey] = useState('');
+  const attempt = pagination?.key === key ? pagination.attempt : 0;
   const next = pagination?.key === key ? pagination.cursor : '';
 
   useEffect(() => {
@@ -48,10 +99,7 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
     const { signal } = controller;
     setLoading(true);
     setFailed(false);
-    if (!next) {
-      setPagination(undefined);
-      setOutside(undefined);
-    }
+    if (!next) setPagination(undefined);
     const timer = setTimeout(async () => {
       try {
         const result = await websiteFormsApi.list(
@@ -59,15 +107,21 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
           signal,
         );
         if (signal.aborted) return;
-        setPage((current) =>
-          next && current
-            ? {
-                ...result,
-                submissions: [...current.submissions, ...result.submissions],
-              }
-            : result,
-        );
-        setLoadedKey(key);
+        setPage((current) => {
+          if (!next || current?.key !== key)
+            return { ...result, key, view: filters.view, outside: new Map() };
+          const rows = new Map(current.submissions.map((row) => [row.id, row]));
+          for (const row of result.submissions) {
+            const latest = current.outside.get(row.id) ?? row;
+            if (!rows.has(row.id) && matchesView(current.view, latest))
+              rows.set(row.id, latest);
+          }
+          return {
+            ...current,
+            nextCursor: result.nextCursor,
+            submissions: [...rows.values()],
+          };
+        });
       } catch {
         if (!signal.aborted) setFailed(true);
       } finally {
@@ -78,12 +132,12 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, key, next]);
+  }, [query, key, next, attempt, filters.view]);
 
-  const data = loadedKey === key ? page : undefined;
+  const data = page?.key === key ? page : undefined;
   const listed = data?.submissions.find((item) => item.id === submissionId);
   const selected =
-    listed ?? (outside?.id === submissionId ? outside : undefined);
+    listed ?? (submissionId ? data?.outside.get(submissionId) : undefined);
   const missing = data && submissionId && !selected ? submissionId : undefined;
   useEffect(() => {
     if (!missing) return;
@@ -93,41 +147,43 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
     void websiteFormsApi
       .detail(missing, signal)
       .then(({ submission }) => {
-        if (!signal.aborted) setOutside(submission);
+        if (!signal.aborted)
+          setPage((current) =>
+            current?.key === key
+              ? {
+                  ...current,
+                  outside: new Map(current.outside).set(
+                    submission.id,
+                    submission,
+                  ),
+                }
+              : current,
+          );
       })
       .catch(() => {
         if (!signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [missing]);
+  }, [missing, key]);
 
   const change = (before: WebsiteSubmission, updated: WebsiteSubmission) => {
-    setOutside(updated);
     setPage((current) => {
-      if (!current || current !== data) return current;
-      const counts = { ...current.counts };
-      if (before.triageState !== updated.triageState) {
-        counts[before.triageState] = Math.max(
-          0,
-          counts[before.triageState] - 1,
-        );
-        counts[updated.triageState]++;
-        if (updated.state === 'held') {
-          if (updated.triageState === 'spam')
-            counts.held = Math.max(0, counts.held - 1);
-          if (before.triageState === 'spam') counts.held++;
-        }
-      }
-      const matches =
-        filters.view === 'all' || filters.view === 'held'
-          ? updated.triageState !== 'spam'
-          : updated.triageState === filters.view;
+      if (!current) return current;
+      const cached =
+        current.submissions.find((row) => row.id === updated.id) ??
+        current.outside.get(updated.id);
+      if (current.key !== key && !cached) return current;
+      const counts = updatedCounts(current, cached ?? before, updated);
+      const matches = matchesView(current.view, updated);
       const submissions = current.submissions
         .filter((row) => row.id !== updated.id || matches)
         .map((row) => (row.id === updated.id ? updated : row));
       if (matches && !submissions.some((row) => row.id === updated.id))
         submissions.unshift(updated);
-      return { ...current, counts, submissions };
+      const outside = new Map(current.outside);
+      if (matches) outside.delete(updated.id);
+      else outside.set(updated.id, updated);
+      return { ...current, counts, submissions, outside };
     });
   };
   const changeOwner = (formId: string, followUpOwnerId: string | null) => {
@@ -155,6 +211,11 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
     loading,
     failed,
     refresh: () => setVersion((value) => value + 1),
-    more: () => setPagination({ key, cursor: data?.nextCursor ?? '' }),
+    more: () =>
+      setPagination({
+        key,
+        cursor: data?.nextCursor ?? '',
+        attempt: attempt + 1,
+      }),
   };
 };

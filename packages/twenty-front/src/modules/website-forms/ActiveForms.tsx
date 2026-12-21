@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
-import { type WebsiteSubmissionsPage } from 'twenty-shared/types';
+import { isInboxForm, type WebsiteSubmissionsPage } from 'twenty-shared/types';
 import { MemberSelect } from './SubmissionParts';
 import { websiteFormsApi } from './websiteFormsApi';
 import { activeForms } from './websiteFormsStyles';
@@ -15,8 +15,6 @@ const kindName = (kind: string | null) => {
       return t`Event registration`;
     case 'NEWSLETTER_SIGNUP':
       return t`Newsletter signup`;
-    case 'RECRUITMENT':
-      return t`Job application`;
     case 'DOWNLOAD':
       return t({ message: 'Download', context: 'Website forms' });
     default:
@@ -57,7 +55,7 @@ const FormRow = ({ form, data, changeOwner }: FormRowProps) => {
         <strong>{form.name}</strong>
         <small>{kindName(form.kind)}</small>
       </div>
-      <span>{form.kind === 'RECRUITMENT' ? t`Recruitment` : count}</span>
+      <span>{count}</span>
       {data.canUpdateFormOwner ? (
         <MemberSelect
           members={data.members}
@@ -80,21 +78,24 @@ const FormRow = ({ form, data, changeOwner }: FormRowProps) => {
   );
 };
 
-export const ActiveForms = ({ data, changeOwner }: ActiveFormsProps) => (
-  <div className={activeForms}>
-    <header>
-      <span>{t`Form`}</span>
-      <span>{t`Submissions`}</span>
-      <span>{t`Follow-up owner`}</span>
-    </header>
-    {data.activeForms.map((form) => (
-      <FormRow
-        key={form.id}
-        form={form}
-        data={data}
-        changeOwner={changeOwner}
-      />
-    ))}
-    {!data.activeForms.length && <p>{t`No active website forms.`}</p>}
-  </div>
-);
+export const ActiveForms = ({ data, changeOwner }: ActiveFormsProps) => {
+  const forms = data.activeForms.filter(isInboxForm);
+  return (
+    <div className={activeForms}>
+      <header>
+        <span>{t`Form`}</span>
+        <span>{t`Submissions`}</span>
+        <span>{t`Follow-up owner`}</span>
+      </header>
+      {forms.map((form) => (
+        <FormRow
+          key={form.id}
+          form={form}
+          data={data}
+          changeOwner={changeOwner}
+        />
+      ))}
+      {!forms.length && <p>{t`No active website forms.`}</p>}
+    </div>
+  );
+};

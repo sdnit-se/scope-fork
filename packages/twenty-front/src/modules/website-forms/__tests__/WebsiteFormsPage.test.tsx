@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { StrictMode, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   AppPath,
@@ -109,6 +109,19 @@ const page: WebsiteSubmissionsPage = {
       name: 'Jobbansökan',
       sourceFormId: 'jobs',
     },
+    {
+      ...form,
+      id: randomUUID(),
+      kind: null,
+      name: 'Unknown form',
+      sourceFormId: 'unknown',
+    },
+    {
+      ...form,
+      id: randomUUID(),
+      name: 'Career',
+      sourceFormId: 'shebang-site:career',
+    },
   ],
 };
 const originalFetch = globalThis.fetch;
@@ -117,6 +130,19 @@ const fetchMock = jest.fn();
 const response = (body: object) => ({ ok: true, json: async () => body });
 const answer = (body: object) =>
   fetchMock.mockResolvedValueOnce(response(body));
+const deferResponse = () => {
+  let finish!: (body: object) => void;
+  fetchMock.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = (body) => resolve(response(body));
+    }),
+  );
+  return async (body: object) => {
+    await act(async () => {
+      finish(body);
+    });
+  };
+};
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const location = () => screen.getByTestId('path').textContent;
 const Location = () => (
@@ -293,13 +319,18 @@ it('opens and closes a mobile sheet', async () => {
   await user.click(within(sheet).getByRole('button', { name: 'Close' }));
   await waitFor(() => expect(location()).toBe('/forms'));
 });
-it('shows private recruitment counts as Recruitment and edits an active owner', async () => {
+it('only offers owner edits for eligible active forms', async () => {
   const user = show();
   await user.click(screen.getByRole('tab', { name: 'Active forms' }));
   const select = await screen.findByRole('combobox', {
     name: /Follow-up owner.*Kontaktsida/,
   });
-  expect(screen.getByText('Recruitment')).toBeVisible();
+  expect(
+    screen.queryByText(/Jobbansökan|Unknown form|Career|Recruitment/),
+  ).toBeNull();
+  expect(
+    screen.getAllByRole('combobox', { name: /Follow-up owner/ }),
+  ).toHaveLength(1);
   answer({ id: formId, followUpOwnerId: memberId });
   await user.selectOptions(select, memberId);
   await waitFor(() => expect(select).toHaveValue(memberId));
@@ -336,8 +367,230 @@ it('keeps form owners read-only without update permission', async () => {
   fetchMock.mockResolvedValue(response({ ...page, canUpdateFormOwner: false }));
   const user = show();
   await user.click(screen.getByRole('tab', { name: 'Active forms' }));
-  expect(await screen.findByText('Recruitment')).toBeVisible();
+  expect(await screen.findByText('Kontaktsida')).toBeVisible();
+  expect(
+    screen.queryByText(/Jobbansökan|Unknown form|Career|Recruitment/),
+  ).toBeNull();
   expect(
     screen.queryByRole('combobox', { name: /Follow-up owner/ }),
   ).toBeNull();
+});
+
+it('excludes recruitment and unclassified forms from incoming filters even with legacy counts', async () => {
+  answer({
+    ...page,
+    counts: {
+      ...page.counts,
+      byForm: { jobs: 1, unknown: 1, 'shebang-site:career': 1 },
+    },
+  });
+  show();
+  await screen.findByRole('article');
+  expect(
+    screen.queryByRole('button', {
+      name: /Jobbansökan|Unknown form|Career|jobs|unknown|shebang-site:career/,
+    }),
+  ).toBeNull();
+});
+
+it('prevents assigning or creating deals for pending submissions', async () => {
+  answer({ ...page, submissions: [{ ...item, state: 'pending' }] });
+  show();
+  expect(
+    await screen.findByRole('combobox', { name: 'Assign' }),
+  ).toBeDisabled();
+  expect(button('Create deal')).toBeDisabled();
+  expect(button('Mark done')).toBeEnabled();
+});
+
+it('keeps the newer desktop selection when an auto-selected submission finishes saving', async () => {
+  const user = show();
+  await screen.findByRole('article');
+  const finish = deferResponse();
+  await user.click(button('Mark done'));
+  await user.click(button(/Max/));
+  await finish({ submission: { ...item, triageState: 'handled' } });
+  expect(location()).toBe('/forms/' + second.id);
+  expect(screen.getByRole('article')).toHaveTextContent('See you soon');
+  expect(screen.queryByRole('button', { name: /Malin/ })).toBeNull();
+  expect(button(/^To handle/)).toHaveTextContent('1');
+});
+
+it('stays on the new filter when a previous auto-selection finishes saving', async () => {
+  const user = show();
+  await screen.findByRole('article');
+  const finish = deferResponse();
+  await user.click(button('Mark done'));
+  answer({ ...page, submissions: [{ ...second, triageState: 'handled' }] });
+  await user.click(button('Done'));
+  expect(await screen.findByRole('article')).toHaveTextContent('See you soon');
+  await finish({ submission: { ...item, triageState: 'handled' } });
+  expect(location()).toBe('/forms');
+  expect(button('Done')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('article')).toHaveTextContent('See you soon');
+});
+
+it('does not navigate from active forms on a late save', async () => {
+  const user = show();
+  await screen.findByRole('article');
+  const finish = deferResponse();
+  await user.click(button('Mark done'));
+  await user.click(screen.getByRole('tab', { name: 'Active forms' }));
+  await screen.findByRole('combobox', { name: /Follow-up owner/ });
+  await finish({ submission: { ...item, triageState: 'handled' } });
+  expect(location()).toBe('/forms');
+  expect(screen.getByRole('tab', { name: 'Active forms' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+it('keeps a second mobile sheet open after the first requeue finishes', async () => {
+  Object.defineProperty(window, 'innerWidth', {
+    value: 390,
+    configurable: true,
+  });
+  answer({ ...page, submissions: [{ ...item, state: 'held' }, second] });
+  const user = show('/forms/' + id);
+  const firstSheet = await screen.findByRole('dialog', { name: 'Malin' });
+  const finish = deferResponse();
+  await user.click(
+    within(firstSheet).getByRole('button', { name: 'Try again' }),
+  );
+  await user.click(within(firstSheet).getByRole('button', { name: 'Close' }));
+  await user.click(await screen.findByRole('button', { name: /Max/ }));
+  const secondSheet = await screen.findByRole('dialog', { name: 'Max' });
+  await finish({ requeued: true });
+  expect(location()).toBe('/forms/' + second.id);
+  expect(secondSheet).toBeVisible();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  await user.click(within(secondSheet).getByRole('button', { name: 'Close' }));
+  await user.click(await screen.findByRole('button', { name: /Malin/ }));
+  expect(
+    await screen.findByRole('combobox', { name: 'Assign' }),
+  ).toBeDisabled();
+});
+
+const firstPage = {
+  ...page,
+  submissions: [item],
+  nextCursor: item.receivedAt + '|' + id,
+};
+
+it('retries the same failed cursor from Show more', async () => {
+  answer(firstPage);
+  fetchMock.mockRejectedValueOnce(new Error());
+  answer({ ...page, submissions: [second] });
+  const user = show();
+  await user.click(await screen.findByRole('button', { name: 'Show more' }));
+  await screen.findByText(/Could not load submissions/);
+  await user.click(button('Show more'));
+  expect(await screen.findByRole('button', { name: /Max/ })).toBeVisible();
+  expect(fetchMock.mock.calls[2][0]).toBe(fetchMock.mock.calls[1][0]);
+  expect(button(/Malin/)).toBeVisible();
+});
+
+it('keeps a deep-linked edit once when the same submission arrives in the next page', async () => {
+  answer(firstPage);
+  answer({ submission: second });
+  const user = show('/forms/' + second.id);
+  const assign = await screen.findByRole('combobox', { name: 'Assign' });
+  answer({
+    submission: {
+      ...second,
+      task: {
+        id: randomUUID(),
+        assigneeId: memberId,
+        assigneeName: 'Anna',
+        status: 'TODO',
+        dueAt: null,
+      },
+    },
+  });
+  await user.selectOptions(assign, memberId);
+  await screen.findByRole('button', { name: /Max/ });
+  answer({ ...page, submissions: [second] });
+  await user.click(button('Show more'));
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull(),
+  );
+  expect(screen.getAllByRole('button', { name: /Max/ })).toHaveLength(1);
+  expect(assign).toHaveValue(memberId);
+});
+
+it('reconciles saves across pagination and a second save without losing either count', async () => {
+  answer(firstPage);
+  const user = show();
+  await screen.findByRole('article');
+  const finish = deferResponse();
+  await user.click(button('Mark done'));
+  answer({ ...page, submissions: [second] });
+  await user.click(button('Show more'));
+  await user.click(await screen.findByRole('button', { name: /Max/ }));
+  answer({ submission: { ...second, triageState: 'handled' } });
+  await user.click(button('Mark done'));
+  await screen.findByRole('button', { name: 'Reopen' });
+  await finish({ submission: { ...item, triageState: 'handled' } });
+  expect(button(/^To handle/)).toHaveTextContent('0');
+  expect(screen.getByText('No matching submissions.')).toBeVisible();
+  expect(screen.getByRole('article')).toHaveTextContent('See you soon');
+});
+
+it.each(['open', 'spam'] as const)(
+  'adjusts form and event facets both ways in the %s view',
+  async (view) => {
+    const event = {
+      ...item,
+      eventName: 'Lunch & Learn',
+      sourceFormId: 'retired',
+      triageState: view,
+    };
+    const data = {
+      ...page,
+      submissions: [event],
+      counts: {
+        ...page.counts,
+        byForm: { retired: 1 },
+        events: [{ name: event.eventName, count: 1 }],
+      },
+    };
+    answer(data);
+    const user = show();
+    await screen.findByRole('article');
+    if (view === 'spam') {
+      answer(data);
+      await user.click(button('Spam'));
+      await screen.findByRole('article');
+    }
+    expect(button('retired')).toBeVisible();
+    expect(
+      screen.getByRole('option', { name: 'Lunch & Learn (1)' }),
+    ).toBeInTheDocument();
+    answer({
+      submission: { ...event, triageState: view === 'spam' ? 'open' : 'spam' },
+    });
+    await user.click(button(view === 'spam' ? 'Restore' : 'Dismiss as spam'));
+    await screen.findByText('No matching submissions.');
+    expect(screen.queryByRole('button', { name: 'retired' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Event' })).toBeNull();
+    answer({ submission: event });
+    await user.click(button(view === 'spam' ? 'Dismiss as spam' : 'Restore'));
+    expect(
+      await screen.findByRole('button', { name: 'retired' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('option', { name: 'Lunch & Learn (1)' }),
+    ).toBeInTheDocument();
+  },
+);
+
+it('keeps the selected event visible when the server omits its facet', async () => {
+  const user = show();
+  const select = await screen.findByRole('combobox', { name: 'Event' });
+  answer({ ...page, submissions: [], counts: { ...page.counts, events: [] } });
+  await user.selectOptions(select, 'Lunch & Learn');
+  await screen.findByText('No matching submissions.');
+  expect(screen.getByRole('combobox', { name: 'Event' })).toHaveDisplayValue(
+    'Lunch & Learn',
+  );
 });

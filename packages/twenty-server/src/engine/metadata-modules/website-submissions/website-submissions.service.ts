@@ -8,12 +8,14 @@ import {
   type WebsiteIntakeItem,
   type WebsiteSubmission,
 } from 'twenty-shared/types';
+import { IsNull } from 'typeorm';
 import { v5 } from 'uuid';
+import { getWorkspaceAuthContext } from 'src/engine/core-modules/auth/storage/workspace-auth-context.storage';
 import { PermissionsException } from 'src/engine/metadata-modules/permissions/permissions.exception';
 import { PermissionsService } from 'src/engine/metadata-modules/permissions/permissions.service';
 import { getWorkspaceContext } from 'src/engine/twenty-orm/storage/orm-workspace-context.storage';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
-import { SubmissionCrm } from './submission-crm';
+import { followUpTaskId, SubmissionCrm } from './submission-crm';
 import { type WebsiteIntake } from './website-intake';
 
 const sender = (item: WebsiteSubmission) =>
@@ -27,6 +29,8 @@ const requireMember = (members: { id: string }[], id: string) => {
 
 @Injectable()
 export class WebsiteSubmissionsService {
+  private readonly mutations = new Map<string, Promise<unknown>>();
+
   constructor(
     private readonly orm: WorkspaceOrmManager,
     private readonly permissions: PermissionsService,
@@ -61,143 +65,191 @@ export class WebsiteSubmissionsService {
     return this.withCrm((crm) => crm.enrich(items));
   }
 
-  async triage(
+  private async serialize<TResult>(id: string, work: () => Promise<TResult>) {
+    const key = getWorkspaceAuthContext().workspace.id + '/' + id;
+    const previous = this.mutations.get(key) ?? Promise.resolve();
+    const current = previous.then(work, work);
+    this.mutations.set(key, current);
+    try {
+      return await current;
+    } finally {
+      if (this.mutations.get(key) === current) this.mutations.delete(key);
+    }
+  }
+
+  requeue(intake: WebsiteIntake, id: string) {
+    return this.serialize(id, () => intake.requeue(id));
+  }
+
+  private async reconcile(crm: SubmissionCrm, item: WebsiteIntakeItem) {
+    if (crm.canUpdate('task', 'status')) {
+      const tasks = await crm.tasks([item]);
+      const openTaskId =
+        item.triageState === 'open' ? followUpTaskId(item) : null;
+      for (const task of tasks) {
+        const status = task.id === openTaskId ? 'TODO' : 'DONE';
+        if (
+          task.status === status ||
+          (status === 'TODO' && task.status === 'IN_PROGRESS')
+        )
+          continue;
+        const result = await crm
+          .requireUpdate('task', 'status')
+          .update(task.id, { status });
+        if (!result.affected) throw new ForbiddenException();
+      }
+    }
+    return { submission: (await crm.enrich([item])).submissions[0] };
+  }
+
+  triage(
     intake: WebsiteIntake,
     id: string,
     patch: Parameters<WebsiteIntake['patch']>[1],
   ) {
-    const item = await intake.patch(id, patch);
-    return this.withCrm(async (crm) => {
-      if (crm.canUpdate('task', 'status')) {
-        const tasks = await crm.tasks([item]);
-        const status = patch.triageState === 'open' ? 'TODO' : 'DONE';
-        for (const task of tasks) {
-          if (task.status !== status)
-            await crm
-              .requireUpdate('task', 'status')
-              .update(task.id, { status });
-        }
-      }
-      return { submission: (await crm.enrich([item])).submissions[0] };
-    });
+    return this.serialize(id, () =>
+      this.withCrm(async (crm) =>
+        this.reconcile(crm, await intake.patch(id, patch)),
+      ),
+    );
   }
 
-  async assign(intake: WebsiteIntake, id: string, assigneeId: string) {
+  private async readySubmission(intake: WebsiteIntake, id: string) {
     const item = await intake.find(id);
-    if (item.triageState === 'spam') throw new ConflictException();
-    await this.withCrm(async (crm) => {
-      const tasks = crm.requireUpdate('task', 'assignee', 'status');
-      const {
-        submissions: [submission],
-        members,
-      } = await crm.enrich([item]);
-      requireMember(members, assigneeId);
-      const { task } = submission;
-      if (task) {
-        const result = await tasks.update(task.id, {
-          assigneeId,
-          ...(task.status === 'DONE' && { status: 'TODO' }),
-        });
-        if (!result.affected) throw new ForbiddenException();
-        return;
-      }
-      if (item.personId && !submission.person) throw new ForbiddenException();
-      const taskId = v5('task', id);
-      await this.orm.runInWorkspaceTransaction(async (transaction) => {
-        await this.orm
-          .getRepositoryWithContextPermissions('task', transaction)
-          .insert({
-            id: taskId,
-            title:
-              `Follow up ${formName(submission)}: ${sender(submission)}`.slice(
-                0,
-                250,
-              ),
-            status: 'TODO',
-            assigneeId,
-          });
-        if (item.personId) {
-          crm.requireUpdate('taskTarget');
-          await this.orm
-            .getRepositoryWithContextPermissions('taskTarget', transaction)
-            .insert({
-              id: v5('targetPersonId', taskId),
-              taskId,
-              targetPersonId: item.personId,
-            });
-        }
-      });
-    });
-    const updated =
-      item.triageState === 'handled'
-        ? await intake.patch(id, { triageState: 'open' })
-        : item;
-    return { submission: (await this.enrich([updated])).submissions[0] };
+    if (item.state === 'pending')
+      throw new ConflictException(
+        'Submission is still processing. Try again when processing finishes.',
+      );
+    if (item.triageState === 'spam' || item.state === 'spam')
+      throw new ConflictException();
+    return item;
   }
 
-  async deal(
+  assign(intake: WebsiteIntake, id: string, assigneeId: string) {
+    return this.serialize(id, () =>
+      this.withCrm(async (crm) => {
+        const item = await this.readySubmission(intake, id);
+        const tasks = crm.requireUpdate('task', 'assignee', 'status');
+        const {
+          submissions: [submission],
+          members,
+        } = await crm.enrich([item]);
+        requireMember(members, assigneeId);
+        const { task } = submission;
+        if (task) {
+          const result = await tasks.update(task.id, { assigneeId });
+          if (!result.affected) throw new ForbiddenException();
+        } else {
+          if (item.personId && !submission.person)
+            throw new ForbiddenException();
+          const taskId = followUpTaskId(item);
+          if (!taskId) throw new ConflictException();
+          await this.orm.runInWorkspaceTransaction(async (transaction) => {
+            await this.orm
+              .getRepositoryWithContextPermissions('task', transaction)
+              .insert({
+                id: taskId,
+                title:
+                  `Follow up ${formName(submission)}: ${sender(submission)}`.slice(
+                    0,
+                    250,
+                  ),
+                status: item.triageState === 'handled' ? 'DONE' : 'TODO',
+                assigneeId,
+              });
+            if (item.personId) {
+              crm.requireUpdate('taskTarget');
+              await this.orm
+                .getRepositoryWithContextPermissions('taskTarget', transaction)
+                .insert({
+                  id: v5('targetPersonId', taskId),
+                  taskId,
+                  targetPersonId: item.personId,
+                });
+            }
+          });
+        }
+        const updated =
+          item.triageState === 'handled'
+            ? await intake.patch(id, { triageState: 'open' })
+            : item;
+        return this.reconcile(crm, updated);
+      }),
+    );
+  }
+
+  deal(
     intake: WebsiteIntake,
     id: string,
     input: { name?: string; ownerId?: string },
   ) {
-    const item = await intake.find(id);
-    if (item.triageState === 'spam') throw new ConflictException();
-    const opportunityId = item.opportunityId ?? v5('opportunity', id);
-    await this.withCrm(async (crm) => {
-      const {
-        submissions: [submission],
-        members,
-      } = await crm.enrich([item]);
-      if (item.opportunityId) {
-        if (!submission.opportunity) throw new ForbiddenException();
-        return;
-      }
-      if (!item.personId) throw new ConflictException();
-      if (!submission.person) throw new ForbiddenException();
-      const { companyId, companyName } = submission.person;
-      const ownerId = input.ownerId ?? crm.currentMemberId;
-      requireMember(members, ownerId);
-      const deals = crm.requireUpdate('opportunity');
-      // A retry after marketing failed must preserve any seller edits to the deal.
-      await deals.insert(
-        {
-          id: opportunityId,
-          name:
-            input.name ??
-            `${companyName || item.company || sender(submission)} – ${formName(submission)}`.slice(
-              0,
-              200,
-            ),
-          companyId,
-          ownerId,
-          pointOfContactId: item.personId,
-          amount: { amountMicros: null, currencyCode: 'SEK' },
-          ...crm.dealFields(),
-        },
-        { onConflictDoNothing: true },
-      );
-      const saved = await deals.findOne({
-        where: { id: opportunityId },
-        select: ['id', 'pointOfContactId'],
-      });
-      if (saved?.pointOfContactId !== item.personId)
-        throw new ConflictException();
-    });
-    return {
-      opportunityId,
-      ...(await this.triage(intake, id, {
-        triageState: 'handled',
-        opportunityId,
-      })),
-    };
+    return this.serialize(id, () =>
+      this.withCrm(async (crm) => {
+        const item = await this.readySubmission(intake, id);
+        const opportunityId = item.opportunityId ?? v5('opportunity', id);
+        const {
+          submissions: [submission],
+          members,
+        } = await crm.enrich([item]);
+        if (item.opportunityId) {
+          if (!submission.opportunity) throw new ForbiddenException();
+        } else {
+          if (!item.personId) throw new ConflictException();
+          if (!submission.person) throw new ForbiddenException();
+          const { companyId, companyName } = submission.person;
+          const ownerId = input.ownerId ?? crm.currentMemberId;
+          requireMember(members, ownerId);
+          const deals = crm.requireUpdate('opportunity');
+          // A retry after marketing failed must preserve any seller edits to the deal.
+          await deals.insert(
+            {
+              id: opportunityId,
+              name:
+                input.name ??
+                `${companyName || item.company || sender(submission)} – ${formName(submission)}`.slice(
+                  0,
+                  200,
+                ),
+              companyId,
+              ownerId,
+              pointOfContactId: item.personId,
+              amount: { amountMicros: null, currencyCode: 'SEK' },
+              ...crm.dealFields(),
+            },
+            { onConflictDoNothing: true },
+          );
+          const saved = await deals.findOne({
+            where: { id: opportunityId },
+            select: ['id', 'pointOfContactId'],
+          });
+          if (saved?.pointOfContactId !== item.personId)
+            throw new ConflictException();
+        }
+        const updated = await intake.patch(id, {
+          triageState: 'handled',
+          opportunityId,
+        });
+        return { opportunityId, ...(await this.reconcile(crm, updated)) };
+      }),
+    );
   }
 
   owner(id: string, followUpOwnerId: string | null) {
     return this.withCrm(async (crm) => {
       const forms = crm.requireUpdate('websiteForm', 'followUpOwner');
+      const form = (await crm.forms([], id)).find(
+        (candidate) => candidate.id === id,
+      );
+      if (!form) throw new NotFoundException();
       if (followUpOwnerId) requireMember(await crm.members(), followUpOwnerId);
       const result = await forms.update(
-        { id, status: 'ACTIVE', definitionSource: 'SITE' },
+        {
+          id,
+          status: 'ACTIVE',
+          definitionSource: 'SITE',
+          kind: form.kind,
+          sourceFormId: form.sourceFormId ?? IsNull(),
+        },
         { followUpOwnerId },
       );
       if (!result.affected) throw new NotFoundException();

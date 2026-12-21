@@ -104,7 +104,7 @@ export type SubmissionDetailPanelProps = {
   submission: WebsiteSubmission;
   members: WebsiteSubmissionsPage['members'];
   onChange: (submission: WebsiteSubmission) => void;
-  onRequeue: () => void;
+  onRequeue: (submission: WebsiteSubmission) => void;
 };
 
 export const SubmissionDetailPanel = ({
@@ -117,6 +117,7 @@ export const SubmissionDetailPanel = ({
   const [failed, setFailed] = useState(false);
   const { person, task, opportunity } = item;
   const spam = item.triageState === 'spam';
+  const pending = item.state === 'pending';
   const handled = item.triageState === 'handled';
   const owner =
     task?.assigneeName ||
@@ -132,7 +133,7 @@ export const SubmissionDetailPanel = ({
     try {
       if (action === 'requeue') {
         await websiteFormsApi.requeue(item.id);
-        onRequeue();
+        onRequeue(item);
       } else {
         const result = await websiteFormsApi.change(item.id, action, body);
         onChange(result.submission);
@@ -220,14 +221,14 @@ export const SubmissionDetailPanel = ({
                 members={members}
                 label={t`Assign`}
                 value={task?.assigneeId ?? null}
-                disabled={busy || !members.length}
+                disabled={busy || pending || !members.length}
                 onSelect={(assigneeId) => void run('assign', { assigneeId })}
               />
             </label>
             {!item.opportunityId && (
               <Button
                 startIcon={<IconTargetArrow />}
-                disabled={busy || !person}
+                disabled={busy || pending || !person}
                 onClick={() => void run('deal')}
               >{t`Create deal`}</Button>
             )}

@@ -2,18 +2,32 @@ import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { type WebsiteIntakeItem } from 'twenty-shared/types';
+import {
+  websiteSubmissionsPage,
+  type WebsiteIntakeItem,
+} from 'twenty-shared/types';
 import { v5 } from 'uuid';
 import { JwtWrapperService } from 'src/engine/core-modules/jwt/services/jwt-wrapper.service';
 import { PermissionsService } from 'src/engine/metadata-modules/permissions/permissions.service';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { getWorkspaceContext } from 'src/engine/twenty-orm/storage/orm-workspace-context.storage';
+import { WebsiteIntake } from './website-intake';
 import { WebsiteSubmissionsController } from './website-submissions.controller';
 import { WebsiteSubmissionsService } from './website-submissions.service';
 
 jest.mock(
   'src/engine/twenty-orm/storage/orm-workspace-context.storage',
   () => ({ getWorkspaceContext: jest.fn() }),
+);
+
+jest.mock(
+  'src/engine/core-modules/auth/storage/workspace-auth-context.storage',
+  () => ({
+    ...jest.requireActual(
+      'src/engine/core-modules/auth/storage/workspace-auth-context.storage',
+    ),
+    getWorkspaceAuthContext: () => context.authContext,
+  }),
 );
 
 const path = '/rest/metadata/website-submissions';
@@ -62,7 +76,7 @@ const page = {
   },
 };
 const task = {
-  id: v5('held-task', id),
+  id: v5('task', id),
   status: 'TODO',
   assigneeId: memberId,
   dueAt: null,
@@ -270,7 +284,7 @@ it('forwards the verified bearer, batches CRM lookups and excludes retired forms
   expect(records.opportunity.find).toHaveBeenCalledTimes(1);
   expect(records.task.find).toHaveBeenCalledTimes(1);
   expect(records.task.find.mock.calls[0][0].where.id.value).toEqual(
-    expect.arrayContaining([task.id, v5('task', id)]),
+    expect.arrayContaining([task.id, v5('held-task', id)]),
   );
 });
 it('exchanges a resolved cookie session for a short-lived access token', async () => {
@@ -313,15 +327,16 @@ it.each([
   ['spam', 'DONE'],
   ['open', 'TODO'],
 ])('syncs %s to the held task', async (triageState, status) => {
+  const heldId = v5('held-task', id);
   records.task.find.mockResolvedValueOnce([
-    { ...task, status: status === 'TODO' ? 'DONE' : 'TODO' },
+    { ...task, id: heldId, status: status === 'TODO' ? 'DONE' : 'TODO' },
   ]);
-  answer({ submission: { ...item, triageState } });
+  answer({ submission: { ...item, state: 'held', triageState } });
   await api
     .patch(path + '/' + id + '/triage')
     .send({ triageState })
     .expect(200);
-  expect(records.task.update).toHaveBeenCalledWith(task.id, { status });
+  expect(records.task.update).toHaveBeenCalledWith(heldId, { status });
 });
 it('creates a deterministic follow-up and targets its contact', async () => {
   answer(page);
@@ -346,15 +361,17 @@ it('creates a deterministic follow-up and targets its contact', async () => {
 it('reopens a handled submission and its completed task on assignment', async () => {
   answer({ ...page, submissions: [{ ...item, triageState: 'handled' }] });
   answer({ submission: item });
-  records.task.find.mockResolvedValueOnce([{ ...task, status: 'DONE' }]);
+  records.task.find
+    .mockResolvedValueOnce([{ ...task, status: 'DONE' }])
+    .mockResolvedValueOnce([{ ...task, status: 'DONE' }]);
   await api
     .post(path + '/' + id + '/assign')
     .send({ assigneeId: memberId })
     .expect(200);
   expect(records.task.update).toHaveBeenCalledWith(task.id, {
-    status: 'TODO',
     assigneeId: memberId,
   });
+  expect(records.task.update).toHaveBeenCalledWith(task.id, { status: 'TODO' });
   expect(JSON.parse(upstream.mock.calls[1][1].body)).toEqual({
     triageState: 'open',
   });
@@ -412,7 +429,13 @@ it('limits owner changes to permitted active site forms', async () => {
   await api.patch(endpoint).send({ followUpOwnerId: null }).expect(403);
   await api.patch(endpoint).send({ followUpOwnerId: memberId }).expect(200);
   expect(records.websiteForm.update).toHaveBeenCalledWith(
-    { id: formId, definitionSource: 'SITE', status: 'ACTIVE' },
+    {
+      id: formId,
+      definitionSource: 'SITE',
+      status: 'ACTIVE',
+      kind: form.kind,
+      sourceFormId: form.sourceFormId,
+    },
     { followUpOwnerId: memberId },
   );
 });
@@ -447,4 +470,264 @@ it('does not expose malformed upstream data or errors to the caller', async () =
   answer({ submissions: [{ email: 'private@example.org' }] });
   const result = await api.get(path).expect(502);
   expect(result.text).not.toContain('private@example.org');
+});
+
+it.each([
+  { kind: 'RECRUITMENT' },
+  { kind: null },
+  { sourceFormId: 'shebang-site:career' },
+])(
+  'excludes private forms from enrichment and owner edits for %j',
+  async (changes) => {
+    const hidden = { ...form, ...changes };
+    records.websiteForm.find
+      .mockResolvedValueOnce([hidden])
+      .mockResolvedValueOnce([hidden]);
+    answer(page);
+    const { body } = await api.get(path).expect(200);
+    expect(body.activeForms).toEqual([]);
+    expect(body.submissions[0].form).toBeNull();
+    await api
+      .patch(path + '/forms/' + formId + '/owner')
+      .send({ followUpOwnerId: memberId })
+      .expect(404);
+    expect(records.websiteForm.update).not.toHaveBeenCalled();
+  },
+);
+
+it('returns a valid page when labels are hidden by field permissions', async () => {
+  const objects = [
+    'websiteForm',
+    'opportunity',
+    'company',
+    'person',
+    'workspaceMember',
+    'task',
+  ];
+  const fields = objects.map((objectMetadataId) => ({
+    objectMetadataId,
+    name: objectMetadataId === 'task' ? 'title' : 'name',
+    id: objectMetadataId + '-label',
+    isActive: true,
+  }));
+  (getWorkspaceContext as jest.Mock).mockReturnValue({
+    ...context,
+    flatFieldMetadataMaps: { byUniversalIdentifier: fields },
+  });
+  getPermissions.mockResolvedValueOnce({
+    objectsPermissions: {
+      ...permissions,
+      ...Object.fromEntries(
+        fields.map((field) => [
+          field.objectMetadataId,
+          {
+            ...permissions[field.objectMetadataId],
+            restrictedFields: { [field.id]: { canRead: false } },
+          },
+        ]),
+      ),
+    },
+  });
+  const opportunityId = randomUUID();
+  records.websiteForm.find.mockResolvedValueOnce([
+    { ...form, name: undefined },
+  ]);
+  records.opportunity.find.mockResolvedValueOnce([{ id: opportunityId }]);
+  records.company.find.mockResolvedValueOnce([{ id: companyId }]);
+  records.person.find.mockResolvedValueOnce([{ id: personId, companyId }]);
+  records.workspaceMember.find.mockResolvedValueOnce([{ id: memberId }]);
+  answer({ ...page, submissions: [{ ...item, opportunityId }] });
+  const { body } = await api.get(path).expect(200);
+  const data = websiteSubmissionsPage.parse(body);
+  expect(data.submissions[0]).toMatchObject({
+    form: { name: 'contact' },
+    opportunity: { name: '' },
+    person: { name: '', companyName: null },
+  });
+  for (const repository of [
+    records.websiteForm,
+    records.opportunity,
+    records.company,
+    records.person,
+    records.workspaceMember,
+  ]) {
+    expect(repository.find.mock.calls[0][0].select).not.toContain('name');
+  }
+});
+
+it.each(['assign', 'deal'])(
+  'rejects %s until the worker has processed a pending submission',
+  async (action) => {
+    answer({ ...page, submissions: [{ ...item, state: 'pending' }] });
+    const { body } = await api
+      .post(path + '/' + id + '/' + action)
+      .send(action === 'assign' ? { assigneeId: memberId } : {})
+      .expect(409);
+    expect(body.message).toMatch(/processing/);
+    expect(records.task.insert).not.toHaveBeenCalled();
+    expect(records.task.update).not.toHaveBeenCalled();
+    expect(records.opportunity.insert).not.toHaveBeenCalled();
+    expect(upstream).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('reopens only the processed follow-up and closes the obsolete held task', async () => {
+  const held = { ...task, id: v5('held-task', id) };
+  records.task.find.mockResolvedValueOnce([held, { ...task, status: 'DONE' }]);
+  answer({ submission: item });
+  await api
+    .patch(path + '/' + id + '/triage')
+    .send({ triageState: 'open' })
+    .expect(200);
+  expect(records.task.update.mock.calls).toEqual([
+    [held.id, { status: 'DONE' }],
+    [task.id, { status: 'TODO' }],
+  ]);
+});
+
+it('never assigns a processed submission to its obsolete held task', async () => {
+  records.task.find.mockResolvedValueOnce([
+    { ...task, id: v5('held-task', id), status: 'DONE' },
+  ]);
+  answer(page);
+  await api
+    .post(path + '/' + id + '/assign')
+    .send({ assigneeId: memberId })
+    .expect(200);
+  expect(records.task.insert).toHaveBeenCalledWith(
+    expect.objectContaining({ id: task.id }),
+  );
+  expect(records.task.update).not.toHaveBeenCalled();
+});
+
+it('serializes overlapping mark done and reopen through both writes', async () => {
+  const service = app.get(WebsiteSubmissionsService);
+  const intake = new WebsiteIntake('http://marketing', 'test');
+  let finish!: (value: WebsiteIntakeItem) => void;
+  const first = new Promise<WebsiteIntakeItem>((resolve) => {
+    finish = resolve;
+  });
+  const patch = jest
+    .spyOn(intake, 'patch')
+    .mockReturnValueOnce(first)
+    .mockResolvedValueOnce(item);
+  let status = 'TODO';
+  records.task.find.mockImplementation(async () => [{ ...task, status }]);
+  records.task.update.mockImplementation(async (_, changes) => {
+    status = changes.status;
+    return { affected: 1 };
+  });
+  try {
+    const done = service.triage(intake, id, { triageState: 'handled' });
+    const reopen = service.triage(intake, id, { triageState: 'open' });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(patch).toHaveBeenCalledTimes(1);
+    finish({ ...item, triageState: 'handled' });
+    const results = await Promise.all([done, reopen]);
+    expect(results.map((result) => result.submission.task?.status)).toEqual([
+      'DONE',
+      'TODO',
+    ]);
+    expect(status).toBe('TODO');
+  } finally {
+    records.task.find.mockResolvedValue([task]);
+    records.task.update.mockResolvedValue({ affected: 1 });
+  }
+});
+
+it('uses the returned triage state and surfaces zero-row updates so a retry can repair them', async () => {
+  const endpoint = path + '/' + id + '/triage';
+  records.task.update.mockResolvedValueOnce({ affected: 0 });
+  for (const result of [403, 200]) {
+    answer({ submission: { ...item, triageState: 'handled' } });
+    await api.patch(endpoint).send({ triageState: 'open' }).expect(result);
+  }
+  expect(records.task.update.mock.calls).toEqual([
+    [task.id, { status: 'DONE' }],
+    [task.id, { status: 'DONE' }],
+  ]);
+});
+
+it('reuses the committed follow-up after marketing failed to reopen it', async () => {
+  const handled = {
+    ...page,
+    submissions: [{ ...item, triageState: 'handled' }],
+  };
+  answer(handled);
+  upstream.mockResolvedValueOnce({ ok: false, status: 503 });
+  answer(handled);
+  answer({ submission: item });
+  records.task.find
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ ...task, status: 'DONE' }])
+    .mockResolvedValueOnce([{ ...task, status: 'DONE' }]);
+  for (const result of [502, 200]) {
+    await api
+      .post(path + '/' + id + '/assign')
+      .send({ assigneeId: memberId })
+      .expect(result);
+  }
+  expect(records.task.insert).toHaveBeenCalledTimes(1);
+  expect(records.taskTarget.insert).toHaveBeenCalledTimes(1);
+  expect(records.task.update).toHaveBeenCalledWith(task.id, { status: 'TODO' });
+});
+
+it('retries the same deal without overwriting seller edits after a failed link', async () => {
+  const opportunityId = v5('opportunity', id);
+  answer(page);
+  upstream.mockResolvedValueOnce({ ok: false, status: 503 });
+  answer(page);
+  answer({ submission: { ...item, opportunityId, triageState: 'handled' } });
+  for (const result of [502, 200]) {
+    await api
+      .post(path + '/' + id + '/deal')
+      .send({})
+      .expect(result);
+  }
+  expect(records.opportunity.insert).toHaveBeenCalledTimes(2);
+  for (const [deal, options] of records.opportunity.insert.mock.calls) {
+    expect(deal.id).toBe(opportunityId);
+    expect(options).toEqual({ onConflictDoNothing: true });
+  }
+});
+
+it('never reopens either task while a requeued submission is pending', async () => {
+  const closed = { ...task, status: 'DONE' };
+  records.task.find.mockResolvedValueOnce([
+    closed,
+    { ...closed, id: v5('held-task', id) },
+  ]);
+  answer({ submission: { ...item, state: 'pending' } });
+  const { body } = await api
+    .patch(path + '/' + id + '/triage')
+    .send({ triageState: 'open' })
+    .expect(200);
+  expect(body.submission.task).toBeNull();
+  expect(records.task.update).not.toHaveBeenCalled();
+});
+
+it('repairs a failed task write after marketing has linked the deal', async () => {
+  const opportunityId = v5('opportunity', id);
+  const linked = { ...item, triageState: 'handled', opportunityId };
+  answer(page);
+  answer({ submission: linked });
+  records.task.update.mockResolvedValueOnce({ affected: 0 });
+  await api
+    .post(path + '/' + id + '/deal')
+    .send({})
+    .expect(403);
+  answer({ ...page, submissions: [linked] });
+  answer({ submission: linked });
+  records.opportunity.find.mockResolvedValueOnce([
+    { id: opportunityId, name: 'Edited deal' },
+  ]);
+  await api
+    .post(path + '/' + id + '/deal')
+    .send({})
+    .expect(200);
+  expect(records.opportunity.insert).toHaveBeenCalledTimes(1);
+  expect(records.task.update.mock.calls).toEqual([
+    [task.id, { status: 'DONE' }],
+    [task.id, { status: 'DONE' }],
+  ]);
 });

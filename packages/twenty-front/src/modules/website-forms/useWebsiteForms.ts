@@ -44,6 +44,7 @@ type State = {
   key: string;
   epoch: number;
   silent: number;
+  pollToken: number;
   refreshing: boolean;
   page?: CachedPage;
   pagination?: Pagination;
@@ -62,6 +63,7 @@ type Action =
   | {
       type: 'settled';
       originEpoch: number;
+      pollToken: number;
       submission: WebsiteSubmission;
     }
   | { type: 'detail'; epoch: number; submission: WebsiteSubmission }
@@ -169,6 +171,7 @@ const reduce = (state: State, action: Action): State => {
         key: action.key,
         epoch: state.epoch + 1,
         silent: 0,
+        pollToken: 0,
         refreshing: false,
         page: undefined,
         pagination: undefined,
@@ -211,6 +214,7 @@ const reduce = (state: State, action: Action): State => {
       if (
         state.refreshing ||
         state.epoch !== action.originEpoch ||
+        state.pollToken !== action.pollToken ||
         !current ||
         current.key !== state.key
       )
@@ -220,15 +224,6 @@ const reduce = (state: State, action: Action): State => {
         current.submissions.find((row) => row.id === updated.id) ??
         current.outside.get(updated.id);
       if (!cached || cached.state !== 'pending') return state;
-      if (cached.triageState !== updated.triageState) {
-        return {
-          ...state,
-          epoch: state.epoch + 1,
-          silent: state.silent + 1,
-          refreshing: true,
-          pagination: undefined,
-        };
-      }
       const counts = updatedCounts(current, cached, updated);
       const matches = matchesFilters(current.filters, updated);
       const submissions = current.submissions
@@ -290,6 +285,7 @@ const reduce = (state: State, action: Action): State => {
       else outside.set(updated.id, updated);
       return {
         ...state,
+        pollToken: state.pollToken + 1,
         page: { ...current, counts, submissions, outside },
       };
     }
@@ -345,18 +341,19 @@ export const useWebsiteForms = (
     key,
     epoch: 0,
     silent: 0,
+    pollToken: 0,
     refreshing: false,
   });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [poll, setPoll] = useState<{ id: string; count: number }>({
-    id: '',
-    count: 0,
-  });
+  const [polls, setPolls] = useState<{
+    key: string;
+    counts: Record<string, number>;
+  }>({ key, counts: {} });
 
   if (state.key !== key) dispatch({ type: 'sync', key });
 
-  const { epoch, silent, refreshing } = state;
+  const { epoch, silent, pollToken, refreshing } = state;
   const originEpoch = refreshing ? -1 : epoch;
   const attempt = state.pagination?.key === key ? state.pagination.attempt : 0;
   const next = state.pagination?.key === key ? state.pagination.cursor : '';
@@ -417,35 +414,46 @@ export const useWebsiteForms = (
     return () => controller.abort();
   }, [missing, epoch]);
 
+  const pollCounts = polls.key === key ? polls.counts : {};
+  const canPoll = (row?: WebsiteSubmission) =>
+    Boolean(row && row.state === 'pending' && (pollCounts[row.id] ?? 0) < 5);
   const pendingId =
     watchPending && data && !loading && !failed && !refreshing
-      ? selected?.state === 'pending'
-        ? selected.id
-        : data.submissions.find((row) => row.state === 'pending')?.id
+      ? canPoll(selected)
+        ? selected?.id
+        : data.submissions.find((row) => canPoll(row))?.id
       : undefined;
-  const pollCount = pendingId && poll.id === pendingId ? poll.count : 0;
+  const pollCount = pendingId ? (pollCounts[pendingId] ?? 0) : 0;
   useEffect(() => {
-    if (!pendingId || pollCount >= 5) return;
+    if (!pendingId) return;
     const controller = new AbortController();
     const { signal } = controller;
+    const recordAttempt = () =>
+      setPolls((current) => {
+        const counts = current.key === key ? current.counts : {};
+        return {
+          key,
+          counts: { ...counts, [pendingId]: (counts[pendingId] ?? 0) + 1 },
+        };
+      });
     const timer = setTimeout(() => {
       void websiteFormsApi
         .detail(pendingId, signal)
         .then(({ submission }) => {
           if (signal.aborted) return;
           if (submission.state !== 'pending')
-            dispatch({ type: 'settled', originEpoch, submission });
-          else setPoll({ id: pendingId, count: pollCount + 1 });
+            dispatch({ type: 'settled', originEpoch, pollToken, submission });
+          else recordAttempt();
         })
         .catch(() => {
-          if (!signal.aborted) setPoll({ id: pendingId, count: pollCount + 1 });
+          if (!signal.aborted) recordAttempt();
         });
     }, 3000);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [pendingId, pollCount, originEpoch]);
+  }, [pendingId, pollCount, originEpoch, pollToken, key]);
 
   return {
     changeOwner: (formId: string, followUpOwnerId: string | null) =>

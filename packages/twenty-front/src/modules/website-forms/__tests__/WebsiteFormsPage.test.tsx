@@ -862,3 +862,120 @@ it('does not let an in-flight silent refresh overwrite a saved form owner', asyn
   await finishStaleRefresh(page);
   expect(ownerSelect).toHaveValue(memberId);
 });
+
+it('applies a concurrent triage change from a pending poll in place without dropping page two', async () => {
+  jest.useFakeTimers();
+  try {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const third: WebsiteSubmission = {
+      ...second,
+      id: randomUUID(),
+      name: 'Nora',
+      message: 'Unrelated page two row',
+    };
+    const pendingSecond: WebsiteSubmission = { ...second, state: 'pending' };
+    answer(page);
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/forms']}>
+          <Location />
+          <Routes>
+            <Route path={AppPath.Forms} element={<WebsiteFormsPage />} />
+            <Route
+              path={AppPath.FormSubmission}
+              element={<WebsiteFormsPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(10);
+    });
+    await screen.findByRole('article');
+    answer({ ...firstPage, counts: { ...page.counts, open: 3 } });
+    await user.click(button('All'));
+    await act(async () => {
+      jest.advanceTimersByTime(10);
+    });
+    await screen.findByRole('button', { name: 'Show more' });
+    answer({ ...page, submissions: [pendingSecond, third] });
+    await user.click(button('Show more'));
+    await act(async () => {
+      jest.advanceTimersByTime(10);
+    });
+    await user.click(await screen.findByRole('button', { name: /Max/ }));
+    const finishSave = deferResponse();
+    await user.click(button('Mark done'));
+    // Poll observes the processed + handled state before Mark done PATCH returns.
+    answer({
+      submission: { ...second, state: 'processed', triageState: 'handled' },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(await screen.findByRole('button', { name: 'Reopen' })).toBeVisible();
+    expect(button(/Nora/)).toBeVisible();
+    expect(button(/^To handle/)).toHaveTextContent('2');
+    await finishSave({
+      submission: { ...second, state: 'processed', triageState: 'handled' },
+    });
+    expect(button(/Nora/)).toBeVisible();
+    expect(button(/^To handle/)).toHaveTextContent('2');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('tracks pending poll attempts per ID and moves on to the second pending row', async () => {
+  jest.useFakeTimers();
+  try {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const pendingFirst: WebsiteSubmission = { ...item, state: 'pending' };
+    const pendingSecond: WebsiteSubmission = { ...second, state: 'pending' };
+    answer({ ...page, submissions: [pendingFirst, pendingSecond] });
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/forms']}>
+          <Location />
+          <Routes>
+            <Route path={AppPath.Forms} element={<WebsiteFormsPage />} />
+            <Route
+              path={AppPath.FormSubmission}
+              element={<WebsiteFormsPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(10);
+    });
+    await screen.findByRole('article');
+    // First pending row stays pending for all 5 checks.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      answer({ submission: pendingFirst });
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+    }
+    // Sixth tick moves on to the second pending row and settles it.
+    answer({ submission: { ...second, state: 'processed' } });
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await user.click(button(/Max/));
+    expect(
+      await screen.findByRole('combobox', { name: 'Assign' }),
+    ).toBeEnabled();
+    // Alternating back to the exhausted first row must not trigger a 6th poll.
+    const callsBeforeSwitch = fetchMock.mock.calls.length;
+    await user.click(button(/Malin/));
+    await act(async () => {
+      jest.advanceTimersByTime(6000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(callsBeforeSwitch);
+  } finally {
+    jest.useRealTimers();
+  }
+});

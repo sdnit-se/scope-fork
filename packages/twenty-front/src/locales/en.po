@@ -40,6 +40,11 @@ msgstr " per {intervalLabel}"
 msgid "@acme.se or name@acme.se"
 msgstr "@acme.se or name@acme.se"
 
+#. js-lingui-id: 9rUkZK
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Active forms"
+msgstr "Active forms"
+
 #. js-lingui-id: XJOV1Y
 #: src/pages/settings/accounts/SettingsMailSorting.tsx
 msgid "Activity"
@@ -49,6 +54,16 @@ msgstr "Activity"
 #: src/modules/settings/mail-sorting/MailSortingPreview.tsx
 msgid "All caught up"
 msgstr "All caught up"
+
+#. js-lingui-id: pqT/38
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "All events"
+msgstr "All events"
+
+#. js-lingui-id: G8axgu
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "All forms"
+msgstr "All forms"
 
 #. js-lingui-id: P7WyJl
 #: src/modules/settings/mail-sorting/MailSortingPreview.tsx
@@ -114,20 +129,55 @@ msgstr "Check against inbox"
 msgid "Check now"
 msgstr "Check now"
 
+#. js-lingui-id: doSaNj
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Check the form settings before trying again."
+msgstr "Check the form settings before trying again."
+
 #. js-lingui-id: ayvJA8
 #: src/modules/settings/mail-sorting/MailSortingConnection.tsx
 msgid "Checked {last}"
 msgstr "Checked {last}"
+
+#. js-lingui-id: 1+3oc7
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Choose an open sales stage in the form settings."
+msgstr "Choose an open sales stage in the form settings."
 
 #. js-lingui-id: SZ3bsB
 #: src/modules/settings/mail-sorting/MailSortingLabels.tsx
 msgid "Combine exact rules and plain-word descriptions. Renaming a label updates Gmail too."
 msgstr "Combine exact rules and plain-word descriptions. Renaming a label updates Gmail too."
 
+#. js-lingui-id: 7i8j3G
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Company"
+msgstr "Company"
+
 #. js-lingui-id: zRGbJP
 #: src/modules/settings/mail-sorting/MailSortingPreview.tsx
 msgid "Connect Gmail for a read-only preview"
 msgstr "Connect Gmail for a read-only preview"
+
+#. js-lingui-id: GxpzYl
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Contact request"
+msgstr "Contact request"
+
+#. js-lingui-id: W1MsP3
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Could not load submissions. Check your access and try again."
+msgstr "Could not load submissions. Check your access and try again."
+
+#. js-lingui-id: 66CPML
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Could not save your change. Check your permissions and try again."
+msgstr "Could not save your change. Check your permissions and try again."
+
+#. js-lingui-id: zgQDVc
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Could not update the owner. Try again."
+msgstr "Could not update the owner. Try again."
 
 #. js-lingui-id: HHNFUy
 #: src/modules/settings/mail-sorting/MailSortingConnection.tsx
@@ -143,6 +193,11 @@ msgstr "Create a label for a project, key client, or anything else — using exa
 #: src/modules/settings/mail-sorting/MailSortingActivity.tsx
 msgid "CRM contacts and replies stay in your inbox, and any message can be undone."
 msgstr "CRM contacts and replies stay in your inbox, and any message can be undone."
+
+#. js-lingui-id: vO3Obi
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Create deal"
+msgstr "Create deal"
 
 #. js-lingui-id: qZGcPj
 #: src/modules/settings/mail-sorting/MailSortingLabels.tsx
@@ -164,10 +219,179 @@ msgstr "Deleted “{name}”"
 msgid "Deleting this label won’t remove it from Gmail."
 msgstr "Deleting this label won’t remove it from Gmail."
 
+#. js-lingui-id: 7nlhfn
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Demo request"
+msgstr "Demo request"
+
 #. js-lingui-id: 6ZqLAq
 #: src/modules/settings/mail-sorting/LabelPanel.tsx
 msgid "Describe what belongs here (AI)"
 msgstr "Describe what belongs here (AI)"
+
+#. js-lingui-id: loG0gJ
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Dismiss as spam"
+msgstr "Dismiss as spam"
+
+#. js-lingui-id: Q7hp75
+#: src/modules/website-forms/SubmissionParts.tsx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgctxt "Website forms"
+msgid "Done"
+msgstr "Done"
+
+#. js-lingui-id: fqiQ8y
+#: src/modules/website-forms/ActiveForms.tsx
+msgctxt "Website forms"
+msgid "Download"
+msgstr "Download"
+
+#. js-lingui-id: 4Z48zZ
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgctxt "Website forms"
+msgid "Event"
+msgstr "Event"
+
+#. js-lingui-id: +y8a1n
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Event registration"
+msgstr "Event registration"
+
+#. js-lingui-id: RNwTuq
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Existing contact"
+msgstr "Existing contact"
+
+#. js-lingui-id: 8DjdtY
+#: src/modules/website-forms/ActiveForms.tsx
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Follow-up owner"
+msgstr "Follow-up owner"
+
+#. js-lingui-id: eAEeDQ
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "For privacy, job applications are only shown under Recruitment → Applications."
+msgstr "For privacy, job applications are only shown under Recruitment → Applications."
+
+#. js-lingui-id: CiIFml
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Forms"
+msgstr "Forms"
+
+#. js-lingui-id: RAMaAx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Incoming"
+msgstr "Incoming"
+
+#. js-lingui-id: /UPhAu
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Job application"
+msgstr "Job application"
+
+#. js-lingui-id: RcvbJN
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Mark done"
+msgstr "Mark done"
+
+#. js-lingui-id: USnyM6
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "New contact"
+msgstr "New contact"
+
+#. js-lingui-id: jKqVC7
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Newsletter opt-in"
+msgstr "Newsletter opt-in"
+
+#. js-lingui-id: mhTvsY
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Newsletter signup"
+msgstr "Newsletter signup"
+
+#. js-lingui-id: Is4v1o
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "No active website forms."
+msgstr "No active website forms."
+
+#. js-lingui-id: N96gyT
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "No matching form was found. Check the form ID."
+msgstr "No matching form was found. Check the form ID."
+
+#. js-lingui-id: Y8kcIM
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "No matching submissions."
+msgstr "No matching submissions."
+
+#. js-lingui-id: jtbJpG
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Open contact"
+msgstr "Open contact"
+
+#. js-lingui-id: H/bmck
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Open deal"
+msgstr "Open deal"
+
+#. js-lingui-id: SSfv1m
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Open deals"
+msgstr "Open deals"
+
+#. js-lingui-id: 6EWT6T
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Recruitment"
+msgstr "Recruitment"
+
+#. js-lingui-id: xyc8rm
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Search submissions"
+msgstr "Search submissions"
+
+#. js-lingui-id: SRvKzE
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Several forms share this ID. Check the form settings."
+msgstr "Several forms share this ID. Check the form settings."
+
+#. js-lingui-id: Kgw0A/
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgctxt "Website forms"
+msgid "Show more"
+msgstr "Show more"
+
+#. js-lingui-id: lCL/5x
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Some answers are missing or invalid. Check the submitted fields."
+msgstr "Some answers are missing or invalid. Check the submitted fields."
+
+#. js-lingui-id: xLBvRw
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Source page"
+msgstr "Source page"
+
+#. js-lingui-id: t8dIOP
+#: src/modules/website-forms/SubmissionParts.tsx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Spam"
+msgstr "Spam"
+
+#. js-lingui-id: LdA9gy
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Submissions"
+msgstr "Submissions"
+
+#. js-lingui-id: NzVrn9
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "The form is inactive. Activate it before retrying."
+msgstr "The form is inactive. Activate it before retrying."
+
+#. js-lingui-id: NH8cJC
+#: src/modules/website-forms/SubmissionParts.tsx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "To handle"
+msgstr "To handle"
 
 #. js-lingui-id: QkIRKi
 #: src/modules/settings/mail-sorting/LabelPanel.tsx

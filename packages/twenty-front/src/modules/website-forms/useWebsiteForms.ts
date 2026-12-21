@@ -30,8 +30,39 @@ const queryFor = ({ view, sourceFormId, event, q }: Filters) => {
 
 type CachedPage = WebsiteSubmissionsPage & {
   key: string;
-  view: Filters['view'];
+  filters: Filters;
   outside: Map<string, WebsiteSubmission>;
+};
+
+const matchesQuery = (query: string, item: WebsiteSubmission) => {
+  const needle = query.toLowerCase();
+  const text = [
+    item.sourceFormId,
+    item.pageUrl,
+    item.name,
+    item.email,
+    item.company,
+    item.phone,
+    item.message,
+    item.eventName,
+    ...item.fields.map((field) =>
+      Array.isArray(field.value) ? field.value.join(' ') : field.value,
+    ),
+  ]
+    .filter(Boolean)
+    .join('\n')
+    .toLowerCase();
+  return text.includes(needle);
+};
+
+const matchesBaseFilters = (filters: Filters, item: WebsiteSubmission) => {
+  if (filters.view === 'held' && item.state !== 'held') return false;
+  if (filters.sourceFormId && item.sourceFormId !== filters.sourceFormId)
+    return false;
+  if (filters.event && item.eventName !== filters.event) return false;
+  const trimmed = filters.q.trim();
+  if (trimmed && !matchesQuery(trimmed, item)) return false;
+  return true;
 };
 
 const matchesView = (view: Filters['view'], item: WebsiteSubmission) => {
@@ -41,28 +72,39 @@ const matchesView = (view: Filters['view'], item: WebsiteSubmission) => {
   return item.triageState === view;
 };
 
+const matchesFilters = (filters: Filters, item: WebsiteSubmission) =>
+  matchesBaseFilters(filters, item) && matchesView(filters.view, item);
+
 const updatedCounts = (
   page: CachedPage,
   before: WebsiteSubmission,
   updated: WebsiteSubmission,
 ) => {
+  const wasInFiltered = matchesBaseFilters(page.filters, before);
+  const isInFiltered = matchesBaseFilters(page.filters, updated);
   const counts = { ...page.counts };
-  if (before.triageState !== updated.triageState) {
-    counts[before.triageState] = Math.max(0, counts[before.triageState] - 1);
-    counts[updated.triageState]++;
+  if (
+    wasInFiltered !== isInFiltered ||
+    before.triageState !== updated.triageState
+  ) {
+    if (wasInFiltered)
+      counts[before.triageState] = Math.max(0, counts[before.triageState] - 1);
+    if (isInFiltered) counts[updated.triageState]++;
   }
-  counts.held = Math.max(
-    0,
-    counts.held +
-      Number(matchesView('held', updated)) -
-      Number(matchesView('held', before)),
-  );
+  const wasHeld =
+    wasInFiltered && before.state === 'held' && before.triageState !== 'spam';
+  const isHeld =
+    isInFiltered && updated.state === 'held' && updated.triageState !== 'spam';
+  counts.held = Math.max(0, counts.held + Number(isHeld) - Number(wasHeld));
 
-  // Marketing facets partition spam from all other views.
-  const facetView = page.view === 'spam' ? 'spam' : 'all';
-  const delta =
-    Number(matchesView(facetView, updated)) -
-    Number(matchesView(facetView, before));
+  // Marketing facets partition spam from all other views within the filtered set.
+  const wasInFacet =
+    wasInFiltered &&
+    (before.triageState === 'spam') === (page.filters.view === 'spam');
+  const isInFacet =
+    isInFiltered &&
+    (updated.triageState === 'spam') === (page.filters.view === 'spam');
+  const delta = Number(isInFacet) - Number(wasInFacet);
   if (!delta) return counts;
   const { sourceFormId, eventName } = updated;
   counts.byForm = { ...counts.byForm };
@@ -80,6 +122,7 @@ const updatedCounts = (
 };
 
 export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
+  const { view, sourceFormId, event, q } = filters;
   const query = queryFor(filters);
   const [page, setPage] = useState<CachedPage>();
   const [loading, setLoading] = useState(true);
@@ -109,11 +152,16 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
         if (signal.aborted) return;
         setPage((current) => {
           if (!next || current?.key !== key)
-            return { ...result, key, view: filters.view, outside: new Map() };
+            return {
+              ...result,
+              key,
+              filters: { view, sourceFormId, event, q },
+              outside: new Map(),
+            };
           const rows = new Map(current.submissions.map((row) => [row.id, row]));
           for (const row of result.submissions) {
             const latest = current.outside.get(row.id) ?? row;
-            if (!rows.has(row.id) && matchesView(current.view, latest))
+            if (!rows.has(row.id) && matchesFilters(current.filters, latest))
               rows.set(row.id, latest);
           }
           return {
@@ -132,7 +180,7 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, key, next, attempt, filters.view]);
+  }, [query, key, next, attempt, view, sourceFormId, event, q]);
 
   const data = page?.key === key ? page : undefined;
   const listed = data?.submissions.find((item) => item.id === submissionId);
@@ -172,14 +220,15 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
       const cached =
         current.submissions.find((row) => row.id === updated.id) ??
         current.outside.get(updated.id);
-      if (current.key !== key && !cached) return current;
       const counts = updatedCounts(current, cached ?? before, updated);
-      const matches = matchesView(current.view, updated);
+      const matches = matchesFilters(current.filters, updated);
       const submissions = current.submissions
         .filter((row) => row.id !== updated.id || matches)
         .map((row) => (row.id === updated.id ? updated : row));
-      if (matches && !submissions.some((row) => row.id === updated.id))
-        submissions.unshift(updated);
+      if (matches && !submissions.some((row) => row.id === updated.id)) {
+        if (current.key === key) submissions.unshift(updated);
+        else submissions.push(updated);
+      }
       const outside = new Map(current.outside);
       if (matches) outside.delete(updated.id);
       else outside.set(updated.id, updated);

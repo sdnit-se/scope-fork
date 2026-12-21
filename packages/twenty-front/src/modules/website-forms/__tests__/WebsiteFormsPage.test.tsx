@@ -428,6 +428,8 @@ it('stays on the new filter when a previous auto-selection finishes saving', asy
   expect(location()).toBe('/forms');
   expect(button('Done')).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('article')).toHaveTextContent('See you soon');
+  expect(button(/Malin/)).toBeVisible();
+  expect(button(/^To handle/)).toHaveTextContent('1');
 });
 
 it('does not navigate from active forms on a late save', async () => {
@@ -593,4 +595,44 @@ it('keeps the selected event visible when the server omits its facet', async () 
   expect(screen.getByRole('combobox', { name: 'Event' })).toHaveDisplayValue(
     'Lunch & Learn',
   );
+});
+
+it('updates open, held, form and event counts when a late requeue exits Needs review', async () => {
+  const heldItem: WebsiteSubmission = {
+    ...item,
+    state: 'held',
+    sourceFormId: 'retired',
+    eventName: 'Lunch & Learn',
+  };
+  const heldSecond: WebsiteSubmission = {
+    ...second,
+    state: 'held',
+  };
+  const heldPage: WebsiteSubmissionsPage = {
+    ...page,
+    submissions: [heldItem, heldSecond],
+    counts: {
+      open: 2,
+      held: 2,
+      spam: 0,
+      handled: 0,
+      byForm: { retired: 1, contact: 1 },
+      events: [{ name: 'Lunch & Learn', count: 1 }],
+    },
+  };
+  answer(page);
+  const user = show();
+  await screen.findByRole('article');
+  answer(heldPage);
+  await user.click(button('Needs review'));
+  await screen.findByRole('button', { name: 'Try again' });
+  const finish = deferResponse();
+  await user.click(button('Try again'));
+  await user.click(button(/Max/));
+  expect(await screen.findByRole('article')).toHaveTextContent('See you soon');
+  await finish({ requeued: true });
+  expect(screen.queryByRole('button', { name: /Malin/ })).toBeNull();
+  expect(button(/^To handle/)).toHaveTextContent('1');
+  expect(screen.queryByRole('button', { name: 'retired' })).toBeNull();
+  expect(screen.queryByRole('combobox', { name: 'Event' })).toBeNull();
 });

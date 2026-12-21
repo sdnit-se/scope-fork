@@ -7,6 +7,11 @@ import {
   type WebsiteIntakeItem,
 } from 'twenty-shared/types';
 import { v5 } from 'uuid';
+import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
+import {
+  CacheLockException,
+  CacheLockExceptionCode,
+} from 'src/engine/core-modules/cache-lock/exceptions/cache-lock.exception';
 import { JwtWrapperService } from 'src/engine/core-modules/jwt/services/jwt-wrapper.service';
 import { PermissionsService } from 'src/engine/metadata-modules/permissions/permissions.service';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
@@ -172,6 +177,25 @@ const originalFetch = globalThis.fetch;
 const originalUrl = process.env.MARKETING_INTERNAL_URL;
 let app: INestApplication;
 let api: ReturnType<typeof request>;
+const locks = new Map<string, Promise<unknown>>();
+const cacheLock = {
+  withLock: async <TResult>(work: () => Promise<TResult>, key: string) => {
+    const previous = locks.get(key) ?? Promise.resolve();
+    const current = previous.then(work, work);
+    locks.set(key, current);
+    try {
+      return await current;
+    } finally {
+      if (locks.get(key) === current) locks.delete(key);
+    }
+  },
+};
+const ormMock = {
+  executeInWorkspaceContext: (work: () => unknown) => work(),
+  getRepositoryWithContextPermissions: (name: keyof typeof records) =>
+    records[name],
+  runInWorkspaceTransaction: (work: (scope: object) => unknown) => work({}),
+};
 beforeAll(async () => {
   jest.useRealTimers();
   const module = await Test.createTestingModule({
@@ -187,17 +211,15 @@ beforeAll(async () => {
       },
       {
         provide: WorkspaceOrmManager,
-        useValue: {
-          executeInWorkspaceContext: (work: () => unknown) => work(),
-          getRepositoryWithContextPermissions: (name: keyof typeof records) =>
-            records[name],
-          runInWorkspaceTransaction: (work: (scope: object) => unknown) =>
-            work({}),
-        },
+        useValue: ormMock,
       },
       {
         provide: PermissionsService,
         useValue: { getUserWorkspacePermissions: getPermissions },
+      },
+      {
+        provide: CacheLockService,
+        useValue: cacheLock,
       },
     ],
   })
@@ -600,8 +622,15 @@ it('never assigns a processed submission to its obsolete held task', async () =>
   expect(records.task.update).not.toHaveBeenCalled();
 });
 
-it('serializes overlapping mark done and reopen through both writes', async () => {
-  const service = app.get(WebsiteSubmissionsService);
+it('serializes overlapping mark done and reopen across separate service instances', async () => {
+  const firstInstance = app.get(WebsiteSubmissionsService);
+  const secondInstance = new WebsiteSubmissionsService(
+    ormMock as unknown as WorkspaceOrmManager,
+    {
+      getUserWorkspacePermissions: getPermissions,
+    } as unknown as PermissionsService,
+    cacheLock as unknown as CacheLockService,
+  );
   const intake = new WebsiteIntake('http://marketing', 'test');
   let finish!: (value: WebsiteIntakeItem) => void;
   const first = new Promise<WebsiteIntakeItem>((resolve) => {
@@ -618,8 +647,8 @@ it('serializes overlapping mark done and reopen through both writes', async () =
     return { affected: 1 };
   });
   try {
-    const done = service.triage(intake, id, { triageState: 'handled' });
-    const reopen = service.triage(intake, id, { triageState: 'open' });
+    const done = firstInstance.triage(intake, id, { triageState: 'handled' });
+    const reopen = secondInstance.triage(intake, id, { triageState: 'open' });
     await new Promise((resolve) => setImmediate(resolve));
     expect(patch).toHaveBeenCalledTimes(1);
     finish({ ...item, triageState: 'handled' });
@@ -633,6 +662,30 @@ it('serializes overlapping mark done and reopen through both writes', async () =
     records.task.find.mockResolvedValue([task]);
     records.task.update.mockResolvedValue({ affected: 1 });
   }
+});
+
+it('maps distributed lock acquisition timeouts to 409 Conflict', async () => {
+  const timedOut = new WebsiteSubmissionsService(
+    ormMock as unknown as WorkspaceOrmManager,
+    {
+      getUserWorkspacePermissions: getPermissions,
+    } as unknown as PermissionsService,
+    {
+      withLock: jest
+        .fn()
+        .mockRejectedValue(
+          new CacheLockException(
+            'timeout',
+            CacheLockExceptionCode.LOCK_ACQUISITION_TIMEOUT,
+          ),
+        ),
+    } as unknown as CacheLockService,
+  );
+  await expect(
+    timedOut.triage(new WebsiteIntake('http://marketing', 'test'), id, {
+      triageState: 'handled',
+    }),
+  ).rejects.toMatchObject({ status: 409 });
 });
 
 it('uses the returned triage state and surfaces zero-row updates so a retry can repair them', async () => {
@@ -704,6 +757,19 @@ it('never reopens either task while a requeued submission is pending', async () 
     .expect(200);
   expect(body.submission.task).toBeNull();
   expect(records.task.update).not.toHaveBeenCalled();
+});
+
+it('preserves a worker-created TODO task when reopening a pending submission', async () => {
+  const held = { ...task, id: v5('held-task', id), status: 'TODO' };
+  records.task.find.mockResolvedValueOnce([task, held]);
+  answer({ submission: { ...item, state: 'pending', triageState: 'open' } });
+  await api
+    .patch(path + '/' + id + '/triage')
+    .send({ triageState: 'open' })
+    .expect(200);
+  expect(records.task.update.mock.calls).toEqual([
+    [held.id, { status: 'DONE' }],
+  ]);
 });
 
 it('repairs a failed task write after marketing has linked the deal', async () => {

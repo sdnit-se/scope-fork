@@ -11,6 +11,8 @@ import {
 import { IsNull } from 'typeorm';
 import { v5 } from 'uuid';
 import { getWorkspaceAuthContext } from 'src/engine/core-modules/auth/storage/workspace-auth-context.storage';
+import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
+import { CacheLockException } from 'src/engine/core-modules/cache-lock/exceptions/cache-lock.exception';
 import { PermissionsException } from 'src/engine/metadata-modules/permissions/permissions.exception';
 import { PermissionsService } from 'src/engine/metadata-modules/permissions/permissions.service';
 import { getWorkspaceContext } from 'src/engine/twenty-orm/storage/orm-workspace-context.storage';
@@ -29,11 +31,10 @@ const requireMember = (members: { id: string }[], id: string) => {
 
 @Injectable()
 export class WebsiteSubmissionsService {
-  private readonly mutations = new Map<string, Promise<unknown>>();
-
   constructor(
     private readonly orm: WorkspaceOrmManager,
     private readonly permissions: PermissionsService,
+    private readonly cacheLockService: CacheLockService,
   ) {}
 
   private withCrm<TResult>(work: (crm: SubmissionCrm) => Promise<TResult>) {
@@ -66,14 +67,16 @@ export class WebsiteSubmissionsService {
   }
 
   private async serialize<TResult>(id: string, work: () => Promise<TResult>) {
-    const key = getWorkspaceAuthContext().workspace.id + '/' + id;
-    const previous = this.mutations.get(key) ?? Promise.resolve();
-    const current = previous.then(work, work);
-    this.mutations.set(key, current);
+    const key = `website-submission:${getWorkspaceAuthContext().workspace.id}:${id}`;
     try {
-      return await current;
-    } finally {
-      if (this.mutations.get(key) === current) this.mutations.delete(key);
+      return await this.cacheLockService.withLock(work, key, {
+        ms: 50,
+        maxRetries: 200,
+        ttl: 15_000,
+      });
+    } catch (error: unknown) {
+      if (error instanceof CacheLockException) throw new ConflictException();
+      throw error;
     }
   }
 
@@ -86,7 +89,12 @@ export class WebsiteSubmissionsService {
       const tasks = await crm.tasks([item]);
       const openTaskId =
         item.triageState === 'open' ? followUpTaskId(item) : null;
+      const pendingTaskId =
+        item.state === 'pending' && item.triageState === 'open'
+          ? v5('task', item.id)
+          : null;
       for (const task of tasks) {
+        if (task.id === pendingTaskId) continue;
         const status = task.id === openTaskId ? 'TODO' : 'DONE';
         if (
           task.status === status ||

@@ -11,6 +11,7 @@ import {
   adjustUnreadCount,
   inboxUnreadCountState,
   publishUnreadCount,
+  reserveUnreadSeq,
 } from './inboxUnreadCountState';
 import { inboxApi } from './inboxApi';
 
@@ -118,14 +119,13 @@ export const useInbox = (query: string) => {
   const { epoch, loading } = state;
   useEffect(() => {
     if (!loading || pending) return;
-    const version = store.get(inboxUnreadCountState.atom).epoch + 1;
-    setInboxUnreadCount((current) => ({ ...current, epoch: version }));
+    const seq = reserveUnreadSeq(store);
     const controller = new AbortController();
     const { signal } = controller;
     void inboxApi.list(query, signal).then(
       (result) => {
         if (signal.aborted) return;
-        setInboxUnreadCount(publishUnreadCount(version, result.counts.unread));
+        setInboxUnreadCount(publishUnreadCount(seq, result.counts.unread));
         dispatch({ type: 'loaded', epoch, data: result });
       },
       () => {

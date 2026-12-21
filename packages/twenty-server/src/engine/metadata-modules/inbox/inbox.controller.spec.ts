@@ -562,3 +562,68 @@ it('keeps snoozed work past seven days until completed, closed or reassigned', a
     records.jobApplication = applications;
   }
 });
+
+it('preserves aged-out snoozed tasks and applications when explicitly unsnoozed to active', async () => {
+  const clock = jest
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.parse('2026-12-27T12:00:00Z'));
+  const tasks = records.task;
+  const applications = records.jobApplication;
+  const id = randomUUID();
+  const appId = randomUUID();
+  const old = new Date('2026-12-18T12:00:00Z').toISOString();
+  records.task = [
+    {
+      id,
+      title: 'Older follow-up',
+      status: 'TODO',
+      dueAt: null,
+      assigneeId: memberId,
+      createdAt: old,
+      updatedAt: old,
+    },
+  ];
+  records.jobApplication = [
+    {
+      id: appId,
+      name: 'Older candidate',
+      stage: 'APPLICATION',
+      nextReviewDate: null,
+      ownerId: memberId,
+      createdAt: old,
+      updatedAt: old,
+    },
+  ];
+  try {
+    sql.mockClear();
+    await api
+      .patch(path + '/task:' + id)
+      .send({ action: 'unsnooze' })
+      .expect(204);
+    const [strings, ...values] = sql.mock.calls[0];
+    expect(strings.join('?')).toContain("now() - interval '1 second'");
+    expect(values).toContain(true);
+    const expired = new Date(Date.now() - 1000);
+    sql.mockResolvedValue([
+      { item_key: 'task:' + id, snoozed_until: expired },
+      { item_key: 'application:' + appId, snoozed_until: expired },
+    ]);
+    const active = await api.get(path + '?view=active').expect(200);
+    const restored = active.body.items.filter(
+      (row: { kind: string }) =>
+        row.kind === 'task' || row.kind === 'application',
+    );
+    expect(restored.map((row: { key: string }) => row.key).sort()).toEqual(
+      ['application:' + appId, 'task:' + id].sort(),
+    );
+    expect(
+      restored.every(
+        (row: { snoozedUntil: string | null }) => row.snoozedUntil === null,
+      ),
+    ).toBe(true);
+  } finally {
+    clock.mockRestore();
+    records.task = tasks;
+    records.jobApplication = applications;
+  }
+});

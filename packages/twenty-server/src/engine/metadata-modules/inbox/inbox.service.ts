@@ -268,8 +268,12 @@ export class InboxService {
     const { workspaceId, userWorkspaceId } = owner();
     const { action, fingerprint, snoozedUntil } = patch;
     const changeRead = action === 'read' || action === 'unread';
+    const preserveActive = action === 'unsnooze' || action === 'undismiss';
     const changeSnooze =
-      action === 'snooze' || action === 'unsnooze' || action === 'dismiss';
+      action === 'snooze' ||
+      action === 'unsnooze' ||
+      action === 'dismiss' ||
+      action === 'undismiss';
     const changeDismissal =
       action === 'dismiss' || action === 'undismiss' || action === 'snooze';
     try {
@@ -279,13 +283,21 @@ export class InboxService {
         VALUES (
           ${workspaceId}, ${userWorkspaceId}, ${key},
           CASE WHEN ${action === 'read'} THEN now() END,
-          ${action === 'snooze' ? snoozedUntil : null},
+          CASE
+            WHEN ${action === 'snooze'} THEN CAST(${action === 'snooze' ? snoozedUntil : null} AS timestamptz)
+            WHEN ${preserveActive} THEN now() - interval '1 second'
+            ELSE NULL
+          END,
           CASE WHEN ${action === 'dismiss'} THEN now() END,
           ${action === 'dismiss' ? fingerprint : null}
         )
         ON CONFLICT (workspace_id, member_id, item_key) DO UPDATE SET
           read_at = CASE WHEN ${changeRead} THEN excluded.read_at ELSE current_state.read_at END,
-          snoozed_until = CASE WHEN ${changeSnooze} THEN excluded.snoozed_until ELSE current_state.snoozed_until END,
+          snoozed_until = CASE
+            WHEN ${action === 'undismiss'} THEN coalesce(current_state.snoozed_until, excluded.snoozed_until)
+            WHEN ${changeSnooze} THEN excluded.snoozed_until
+            ELSE current_state.snoozed_until
+          END,
           dismissed_at = CASE WHEN ${changeDismissal} THEN excluded.dismissed_at ELSE current_state.dismissed_at END,
           dismissed_fingerprint = CASE WHEN ${changeDismissal} THEN excluded.dismissed_fingerprint ELSE current_state.dismissed_fingerprint END,
           updated_at = now()

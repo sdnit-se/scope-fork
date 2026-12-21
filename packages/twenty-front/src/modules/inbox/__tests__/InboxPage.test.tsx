@@ -478,6 +478,21 @@ it('keeps a refreshed page count when an earlier focus summary arrives late', as
   expectUnread(6);
 });
 
+it('lets a newer focus summary supersede an older in-flight page load', async () => {
+  const pageLoad = deferred();
+  const summary = deferred();
+  fetchMock.mockImplementation((url: string) =>
+    url.endsWith('/summary') ? summary.promise : pageLoad.promise,
+  );
+  show();
+  await focusLater();
+  await pageLoad.resolve({ ...page, counts: { ...page.counts, unread: 2 } });
+  await screen.findByText('Call customer');
+  expectUnread(2);
+  await summary.resolve({ unreadCount: 8 });
+  expectUnread(8);
+});
+
 it('keeps a requeued form pending when the follow-up refresh fails', async () => {
   const held = { ...form, submission: { ...submission, state: 'held' } };
   fetchMock.mockResolvedValue(response({ ...formPage, items: [held, second] }));

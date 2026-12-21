@@ -5,6 +5,7 @@ import { inboxApi } from './inboxApi';
 import {
   inboxUnreadCountState,
   publishUnreadCount,
+  reserveUnreadSeq,
 } from './inboxUnreadCountState';
 
 type Store = ReturnType<typeof useStore>;
@@ -15,19 +16,16 @@ const createCoordinator = (store: Store) => {
   let inFlight: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout>;
   const refresh = () => {
-    const { epoch, checkedAt, pending } = store.get(inboxUnreadCountState.atom);
+    const { checkedAt, pending } = store.get(inboxUnreadCountState.atom);
     if (pending || inFlight || Date.now() - checkedAt < 60000) return;
-    store.set(inboxUnreadCountState.atom, (current) => ({
-      ...current,
-      checkedAt: Date.now(),
-    }));
+    const seq = reserveUnreadSeq(store, true);
     inFlight = inboxApi
       .summary()
       .then(
         ({ unreadCount }) =>
           store.set(
             inboxUnreadCountState.atom,
-            publishUnreadCount(epoch, unreadCount),
+            publishUnreadCount(seq, unreadCount),
           ),
         () => undefined,
       )

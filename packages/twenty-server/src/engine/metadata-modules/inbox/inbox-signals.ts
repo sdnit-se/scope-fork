@@ -46,10 +46,12 @@ type Application = {
   id: string;
   name?: string;
   stage: string;
+  nextReviewAt?: Timestamp;
   nextReviewDate?: Timestamp;
   createdAt?: Timestamp;
   ownerId?: string;
   jobName?: string;
+  recruitingJobId?: string;
   jobId?: string;
 };
 
@@ -162,7 +164,7 @@ const taskLinks = async (crm: SubmissionCrm, tasks: Task[]) => {
           .filter(Boolean)
           .join(' ') ||
           null),
-      companyName: previous?.companyName ?? company?.name ?? null,
+      companyName: previous?.companyName ?? (company?.name || null),
     });
   }
   return links;
@@ -255,6 +257,7 @@ export const dealSignals = async (
     ? ['engagementType']
     : [];
   if (
+    !crm.fieldId(object, 'owner') ||
     !['owner', 'closeDate', stageField, ...engagement].every((field) =>
       crm.readable(object, field),
     )
@@ -283,7 +286,7 @@ export const dealSignals = async (
       Date.parse(closeDate) >= now
     )
       return [];
-    const companyName = companies.get(row.companyId ?? '')?.name ?? null;
+    const companyName = companies.get(row.companyId ?? '')?.name || null;
     const name = row.name ?? '';
     return [
       {
@@ -307,6 +310,7 @@ const INACTIVE_STAGES = new Set([
   'REJECTED',
   'WITHDRAWN',
   'HIRED',
+  'LOST',
   'CLOSED',
   'ARCHIVED',
   'DECLINED',
@@ -327,24 +331,31 @@ export const applicationSignals = async (
     (owned && !crm.readable(object, ownerField))
   )
     return [];
-  const fields = [
-    'name',
-    'stage',
-    'nextReviewDate',
-    'createdAt',
-    'jobName',
-  ].filter((field) => crm.fieldId(object, field));
+  const reviewField = crm.fieldId(object, 'nextReviewAt')
+    ? 'nextReviewAt'
+    : crm.fieldId(object, 'nextReviewDate')
+      ? 'nextReviewDate'
+      : null;
+  const job = crm.fieldId(object, 'recruitingJob')
+    ? {
+        column: 'recruitingJobId' as const,
+        object: 'recruitingJob',
+      }
+    : crm.fieldId(object, 'job')
+      ? { column: 'jobId' as const, object: 'job' }
+      : null;
+  const fields = ['name', 'stage', 'createdAt', 'jobName'].filter((field) =>
+    crm.fieldId(object, field),
+  );
+  if (reviewField) fields.push(reviewField);
   if (owned) fields.push('ownerId');
-  if (crm.fieldId(object, 'job')) fields.push('jobId');
+  if (job) fields.push(job.column);
   const assigned = owned ? { ownerId: crm.currentMemberId } : {};
   const conditions = [];
-  if (
-    fields.includes('nextReviewDate') &&
-    crm.readable(object, 'nextReviewDate')
-  )
+  if (reviewField && crm.readable(object, reviewField))
     conditions.push({
       ...assigned,
-      nextReviewDate: LessThanOrEqual(new Date(now + 2 * DAY)),
+      [reviewField]: LessThanOrEqual(new Date(now + 2 * DAY)),
     });
   if (fields.includes('createdAt') && crm.readable(object, 'createdAt'))
     conditions.push({
@@ -356,11 +367,13 @@ export const applicationSignals = async (
     conditions.push({ ...assigned, id: In([...snoozedIds]) });
   if (!conditions.length) return [];
   const rows = await crm.read<Application>(object, fields, conditions);
-  const jobs = await names(
-    crm,
-    'job',
-    summary ? [] : rows.map((row) => row.jobId),
-  );
+  const jobs = job
+    ? await names(
+        crm,
+        job.object,
+        summary ? [] : rows.map((row) => row[job.column]),
+      )
+    : new Map<string, { id: string; name?: string }>();
   return rows.flatMap((row) => {
     const { id, stage } = row;
     if (
@@ -369,7 +382,7 @@ export const applicationSignals = async (
       (owned && row.ownerId !== crm.currentMemberId)
     )
       return [];
-    const dueAt = iso(row.nextReviewDate);
+    const dueAt = iso(reviewField ? row[reviewField] : undefined);
     const createdAt = iso(row.createdAt);
     if (
       !snoozedIds.has(id) &&
@@ -382,7 +395,10 @@ export const applicationSignals = async (
     )
       return [];
     const name = row.name ?? '';
-    const jobName = row.jobName ?? jobs.get(row.jobId ?? '')?.name ?? null;
+    const jobName =
+      row.jobName ||
+      (job ? jobs.get(row[job.column] ?? '')?.name : null) ||
+      null;
     return [
       {
         key: 'application:' + id,

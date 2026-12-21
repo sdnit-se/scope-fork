@@ -87,9 +87,10 @@ const mergeInbox = (
     const dismissed =
       !!state?.dismissed_at &&
       state.dismissed_fingerprint === signal.fingerprint;
+    const snoozed = state?.snoozed_until ? new Date(state.snoozed_until) : null;
     const snoozedUntil =
-      !dismissed && state?.snoozed_until && state.snoozed_until.getTime() > now
-        ? state.snoozed_until.toISOString()
+      !dismissed && snoozed && snoozed.getTime() > now
+        ? snoozed.toISOString()
         : null;
     const view = dismissed ? 'dismissed' : snoozedUntil ? 'snoozed' : 'active';
     const unread = view === 'active' && !state?.read_at;
@@ -229,8 +230,8 @@ export class InboxService {
         `;
         for (const row of rows) {
           states.set(row.item_key, row);
-          // Expired snoozes must still qualify for the active queue.
-          if (!row.snoozed_until) continue;
+          // Expired snoozes and explicit dismissals must still qualify for classification.
+          if (!row.snoozed_until && !row.dismissed_at) continue;
           const [kind, id] = row.item_key.split(':');
           if (kind === 'task') snoozedTasks.add(id);
           if (kind === 'application') snoozedApplications.add(id);

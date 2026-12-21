@@ -621,6 +621,28 @@ it('preserves aged-out snoozed tasks and applications when explicitly unsnoozed 
         (row: { snoozedUntil: string | null }) => row.snoozedUntil === null,
       ),
     ).toBe(true);
+    sql.mockResolvedValue([
+      {
+        item_key: 'task:' + id,
+        snoozed_until: null,
+        dismissed_at: new Date(),
+        dismissed_fingerprint: 'TODO|',
+      },
+      {
+        item_key: 'application:' + appId,
+        snoozed_until: null,
+        dismissed_at: new Date(),
+        dismissed_fingerprint: 'APPLICATION|',
+      },
+    ]);
+    const dismissed = await api.get(path + '?view=dismissed').expect(200);
+    const hidden = dismissed.body.items.filter(
+      (row: { kind: string }) =>
+        row.kind === 'task' || row.kind === 'application',
+    );
+    expect(hidden.map((row: { key: string }) => row.key).sort()).toEqual(
+      ['application:' + appId, 'task:' + id].sort(),
+    );
   } finally {
     clock.mockRestore();
     records.task = tasks;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import {
   type WebsiteSubmission,
   type WebsiteSubmissionsPage,
@@ -33,6 +33,39 @@ type CachedPage = WebsiteSubmissionsPage & {
   filters: Filters;
   outside: Map<string, WebsiteSubmission>;
 };
+
+type Pagination = {
+  key: string;
+  cursor: string;
+  attempt: number;
+};
+
+type State = {
+  key: string;
+  epoch: number;
+  silent: number;
+  page?: CachedPage;
+  pagination?: Pagination;
+};
+
+type Action =
+  | { type: 'sync'; key: string }
+  | {
+      type: 'loaded';
+      epoch: number;
+      filters: Filters;
+      next: string;
+      result: WebsiteSubmissionsPage;
+    }
+  | { type: 'detail'; epoch: number; submission: WebsiteSubmission }
+  | {
+      type: 'change';
+      originEpoch: number;
+      before: WebsiteSubmission;
+      updated: WebsiteSubmission;
+    }
+  | { type: 'owner'; formId: string; followUpOwnerId: string | null }
+  | { type: 'more'; key: string; cursor: string };
 
 const matchesQuery = (query: string, item: WebsiteSubmission) => {
   const needle = query.toLowerCase();
@@ -121,28 +154,147 @@ const updatedCounts = (
   return counts;
 };
 
+const reduce = (state: State, action: Action): State => {
+  switch (action.type) {
+    case 'sync':
+      if (state.key === action.key) return state;
+      return {
+        key: action.key,
+        epoch: state.epoch + 1,
+        silent: 0,
+        page: undefined,
+        pagination: undefined,
+      };
+    case 'loaded': {
+      if (state.epoch !== action.epoch) return state;
+      const current = state.page;
+      if (!action.next || current?.key !== state.key)
+        return {
+          ...state,
+          page: {
+            ...action.result,
+            key: state.key,
+            filters: action.filters,
+            outside: new Map(),
+          },
+        };
+      const rows = new Map(current.submissions.map((row) => [row.id, row]));
+      for (const row of action.result.submissions) {
+        const latest = current.outside.get(row.id) ?? row;
+        if (!rows.has(row.id) && matchesFilters(current.filters, latest))
+          rows.set(row.id, latest);
+      }
+      return {
+        ...state,
+        page: {
+          ...current,
+          nextCursor: action.result.nextCursor,
+          submissions: [...rows.values()],
+        },
+      };
+    }
+    case 'detail': {
+      if (state.epoch !== action.epoch || !state.page) return state;
+      return {
+        ...state,
+        page: {
+          ...state.page,
+          outside: new Map(state.page.outside).set(
+            action.submission.id,
+            action.submission,
+          ),
+        },
+      };
+    }
+    case 'change': {
+      const current = state.page;
+      // When the view or refresh epoch moved while a save was in flight, we
+      // cannot know whether the newer list snapshot included the save; re-fetch
+      // silently instead of guessing deltas or letting an older fetch win.
+      if (
+        state.epoch !== action.originEpoch ||
+        !current ||
+        current.key !== state.key
+      ) {
+        return {
+          ...state,
+          epoch: state.epoch + 1,
+          silent: state.silent + 1,
+          pagination: undefined,
+        };
+      }
+      const { before, updated } = action;
+      const cached =
+        current.submissions.find((row) => row.id === updated.id) ??
+        current.outside.get(updated.id);
+      const counts = updatedCounts(current, cached ?? before, updated);
+      const matches = matchesFilters(current.filters, updated);
+      const submissions = current.submissions
+        .filter((row) => row.id !== updated.id || matches)
+        .map((row) => (row.id === updated.id ? updated : row));
+      if (matches && !submissions.some((row) => row.id === updated.id))
+        submissions.unshift(updated);
+      const outside = new Map(current.outside);
+      if (matches) outside.delete(updated.id);
+      else outside.set(updated.id, updated);
+      return {
+        ...state,
+        page: { ...current, counts, submissions, outside },
+      };
+    }
+    case 'owner': {
+      if (!state.page) return state;
+      const update = (form: WebsiteSubmissionsPage['activeForms'][number]) =>
+        form.id === action.formId
+          ? { ...form, followUpOwnerId: action.followUpOwnerId }
+          : form;
+      return {
+        ...state,
+        page: {
+          ...state.page,
+          activeForms: state.page.activeForms.map(update),
+          submissions: state.page.submissions.map((item) =>
+            item.form?.id === action.formId
+              ? { ...item, form: update(item.form) }
+              : item,
+          ),
+        },
+      };
+    }
+    case 'more': {
+      if (state.key !== action.key) return state;
+      const attempt =
+        state.pagination?.key === action.key ? state.pagination.attempt + 1 : 1;
+      return {
+        ...state,
+        pagination: { key: action.key, cursor: action.cursor, attempt },
+      };
+    }
+  }
+};
+
 export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
   const { view, sourceFormId, event, q } = filters;
   const query = queryFor(filters);
-  const [page, setPage] = useState<CachedPage>();
+  const [version, setVersion] = useState(0);
+  const key = query + '&refresh=' + version;
+  const [state, dispatch] = useReducer(reduce, { key, epoch: 0, silent: 0 });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [version, setVersion] = useState(0);
-  const [pagination, setPagination] = useState<{
-    key: string;
-    cursor: string;
-    attempt: number;
-  }>();
-  const key = query + '&refresh=' + version;
-  const attempt = pagination?.key === key ? pagination.attempt : 0;
-  const next = pagination?.key === key ? pagination.cursor : '';
+
+  if (state.key !== key) dispatch({ type: 'sync', key });
+
+  const { epoch, silent } = state;
+  const attempt = state.pagination?.key === key ? state.pagination.attempt : 0;
+  const next = state.pagination?.key === key ? state.pagination.cursor : '';
+  const data = state.page?.key === key ? state.page : undefined;
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    setLoading(true);
+    const isSilentRefresh = silent > 0 && !next;
+    if (!isSilentRefresh) setLoading(true);
     setFailed(false);
-    if (!next) setPagination(undefined);
     const timer = setTimeout(async () => {
       try {
         const result = await websiteFormsApi.list(
@@ -150,25 +302,12 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
           signal,
         );
         if (signal.aborted) return;
-        setPage((current) => {
-          if (!next || current?.key !== key)
-            return {
-              ...result,
-              key,
-              filters: { view, sourceFormId, event, q },
-              outside: new Map(),
-            };
-          const rows = new Map(current.submissions.map((row) => [row.id, row]));
-          for (const row of result.submissions) {
-            const latest = current.outside.get(row.id) ?? row;
-            if (!rows.has(row.id) && matchesFilters(current.filters, latest))
-              rows.set(row.id, latest);
-          }
-          return {
-            ...current,
-            nextCursor: result.nextCursor,
-            submissions: [...rows.values()],
-          };
+        dispatch({
+          type: 'loaded',
+          epoch,
+          filters: { view, sourceFormId, event, q },
+          next,
+          result,
         });
       } catch {
         if (!signal.aborted) setFailed(true);
@@ -180,9 +319,8 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, key, next, attempt, view, sourceFormId, event, q]);
+  }, [query, epoch, silent, next, attempt, view, sourceFormId, event, q]);
 
-  const data = page?.key === key ? page : undefined;
   const listed = data?.submissions.find((item) => item.id === submissionId);
   const selected =
     listed ?? (submissionId ? data?.outside.get(submissionId) : undefined);
@@ -195,76 +333,24 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
     void websiteFormsApi
       .detail(missing, signal)
       .then(({ submission }) => {
-        if (!signal.aborted)
-          setPage((current) =>
-            current?.key === key
-              ? {
-                  ...current,
-                  outside: new Map(current.outside).set(
-                    submission.id,
-                    submission,
-                  ),
-                }
-              : current,
-          );
+        if (!signal.aborted) dispatch({ type: 'detail', epoch, submission });
       })
       .catch(() => {
         if (!signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [missing, key]);
-
-  const change = (before: WebsiteSubmission, updated: WebsiteSubmission) => {
-    setPage((current) => {
-      if (!current) return current;
-      const cached =
-        current.submissions.find((row) => row.id === updated.id) ??
-        current.outside.get(updated.id);
-      const counts = updatedCounts(current, cached ?? before, updated);
-      const matches = matchesFilters(current.filters, updated);
-      const submissions = current.submissions
-        .filter((row) => row.id !== updated.id || matches)
-        .map((row) => (row.id === updated.id ? updated : row));
-      if (matches && !submissions.some((row) => row.id === updated.id)) {
-        if (current.key === key) submissions.unshift(updated);
-        else submissions.push(updated);
-      }
-      const outside = new Map(current.outside);
-      if (matches) outside.delete(updated.id);
-      else outside.set(updated.id, updated);
-      return { ...current, counts, submissions, outside };
-    });
-  };
-  const changeOwner = (formId: string, followUpOwnerId: string | null) => {
-    setPage((current) => {
-      if (!current) return current;
-      const update = (form: WebsiteSubmissionsPage['activeForms'][number]) =>
-        form.id === formId ? { ...form, followUpOwnerId } : form;
-      return {
-        ...current,
-        activeForms: current.activeForms.map(update),
-        submissions: current.submissions.map((item) =>
-          item.form?.id === formId
-            ? { ...item, form: update(item.form) }
-            : item,
-        ),
-      };
-    });
-  };
+  }, [missing, epoch]);
 
   return {
-    changeOwner,
+    changeOwner: (formId: string, followUpOwnerId: string | null) =>
+      dispatch({ type: 'owner', formId, followUpOwnerId }),
     data,
     selected,
-    change,
+    change: (before: WebsiteSubmission, updated: WebsiteSubmission) =>
+      dispatch({ type: 'change', originEpoch: epoch, before, updated }),
     loading,
     failed,
     refresh: () => setVersion((value) => value + 1),
-    more: () =>
-      setPagination({
-        key,
-        cursor: data?.nextCursor ?? '',
-        attempt: attempt + 1,
-      }),
+    more: () => dispatch({ type: 'more', key, cursor: data?.nextCursor ?? '' }),
   };
 };

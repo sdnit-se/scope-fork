@@ -424,11 +424,19 @@ it('stays on the new filter when a previous auto-selection finishes saving', asy
   answer({ ...page, submissions: [{ ...second, triageState: 'handled' }] });
   await user.click(button('Done'));
   expect(await screen.findByRole('article')).toHaveTextContent('See you soon');
+  answer({
+    ...page,
+    counts: { ...page.counts, open: 1, handled: 6 },
+    submissions: [
+      { ...second, triageState: 'handled' },
+      { ...item, triageState: 'handled' },
+    ],
+  });
   await finish({ submission: { ...item, triageState: 'handled' } });
+  expect(await screen.findByRole('button', { name: /Malin/ })).toBeVisible();
   expect(location()).toBe('/forms');
   expect(button('Done')).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('article')).toHaveTextContent('See you soon');
-  expect(button(/Malin/)).toBeVisible();
   expect(button(/^To handle/)).toHaveTextContent('1');
 });
 
@@ -635,4 +643,93 @@ it('updates open, held, form and event counts when a late requeue exits Needs re
   expect(button(/^To handle/)).toHaveTextContent('1');
   expect(screen.queryByRole('button', { name: 'retired' })).toBeNull();
   expect(screen.queryByRole('combobox', { name: 'Event' })).toBeNull();
+});
+
+it('does not double-decrement counts when a switched view already reflects a requeue', async () => {
+  const heldItem: WebsiteSubmission = {
+    ...item,
+    state: 'held',
+    sourceFormId: 'retired',
+    eventName: 'Lunch & Learn',
+  };
+  const remainingHeld: WebsiteSubmission = {
+    ...second,
+    state: 'held',
+    sourceFormId: 'retired',
+    eventName: 'Lunch & Learn',
+  };
+  const beforePage: WebsiteSubmissionsPage = {
+    ...page,
+    submissions: [heldItem, remainingHeld],
+    counts: {
+      open: 2,
+      held: 2,
+      spam: 0,
+      handled: 0,
+      byForm: { retired: 2 },
+      events: [{ name: 'Lunch & Learn', count: 2 }],
+    },
+  };
+  const afterPage: WebsiteSubmissionsPage = {
+    ...page,
+    submissions: [remainingHeld],
+    counts: {
+      open: 1,
+      held: 1,
+      spam: 0,
+      handled: 0,
+      byForm: { retired: 1 },
+      events: [{ name: 'Lunch & Learn', count: 1 }],
+    },
+  };
+  answer(page);
+  const user = show();
+  await screen.findByRole('article');
+  answer(beforePage);
+  await user.click(button('Needs review'));
+  await screen.findByRole('button', { name: 'Try again' });
+  const finish = deferResponse();
+  await user.click(button('Try again'));
+  // Switch away and back while requeue is in flight; server already reflects it.
+  answer(page);
+  await user.click(button(/^To handle/));
+  await screen.findByRole('article');
+  answer(afterPage);
+  await user.click(button('Needs review'));
+  expect(await screen.findByRole('article')).toHaveTextContent('See you soon');
+  answer(afterPage);
+  await finish({ requeued: true });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
+  expect(button(/^To handle/)).toHaveTextContent('1');
+  expect(button('retired')).toBeVisible();
+  expect(
+    screen.getByRole('option', { name: 'Lunch & Learn (1)' }),
+  ).toBeInTheDocument();
+});
+
+it('replaces a stale in-flight Done response when Mark done finishes first', async () => {
+  const user = show();
+  await screen.findByRole('article');
+  const finishSave = deferResponse();
+  await user.click(button('Mark done'));
+  const finishStaleDone = deferResponse();
+  await user.click(button('Done'));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  answer({
+    ...page,
+    counts: { ...page.counts, open: 1, handled: 6 },
+    submissions: [
+      { ...item, triageState: 'handled' },
+      { ...second, triageState: 'handled' },
+    ],
+  });
+  await finishSave({ submission: { ...item, triageState: 'handled' } });
+  expect(await screen.findByRole('button', { name: /Malin/ })).toBeVisible();
+  // Resolving the aborted earlier Done fetch must not wipe the fresh page.
+  await finishStaleDone({
+    ...page,
+    submissions: [{ ...second, triageState: 'handled' }],
+  });
+  expect(button(/Malin/)).toBeVisible();
+  expect(button(/^To handle/)).toHaveTextContent('1');
 });

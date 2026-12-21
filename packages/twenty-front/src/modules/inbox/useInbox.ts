@@ -1,17 +1,22 @@
+import { useStore } from 'jotai';
 import { useEffect, useReducer, useRef } from 'react';
 import {
   type InboxItem,
   type InboxItemPatch,
   type InboxResponse,
+  type WebsiteSubmission,
 } from 'twenty-shared/types';
-import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
-import { inboxUnreadCountState } from './inboxUnreadCountState';
+import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
+import {
+  adjustUnreadCount,
+  inboxUnreadCountState,
+  publishUnreadCount,
+} from './inboxUnreadCountState';
 import { inboxApi } from './inboxApi';
 
 type State = {
   query: string;
   epoch: number;
-  pending: number;
   loading: boolean;
   failed: boolean;
   saveFailed: boolean;
@@ -21,7 +26,7 @@ type Action =
   | { type: 'filter'; query: string }
   | { type: 'refresh' }
   | { type: 'loaded'; epoch: number; data?: InboxResponse }
-  | { type: 'begin'; key: string; unread?: boolean }
+  | { type: 'change'; key: string; updated?: InboxItem; refresh: boolean }
   | { type: 'finish'; failed: boolean };
 
 const reduce = (state: State, action: Action): State => {
@@ -51,40 +56,44 @@ const reduce = (state: State, action: Action): State => {
         failed: !action.data,
         data: action.data ?? state.data,
       };
-    case 'begin': {
+    case 'change': {
       const { data } = state;
-      const { key, unread } = action;
+      const { key, updated } = action;
       const item = data?.items.find((row) => row.key === key);
       const next = {
         ...state,
         epoch: state.epoch + 1,
-        pending: state.pending + 1,
         saveFailed: false,
-        loading: state.loading || unread === undefined,
+        loading: state.loading || action.refresh,
       };
       if (!item || !data) return next;
-      const items =
-        unread === undefined
-          ? data.items.filter((row) => row.key !== key)
-          : data.items.map((row) =>
-              row.key === key ? { ...row, unread } : row,
-            );
+      const counts = { ...data.counts };
+      if (!updated) {
+        const view = item.dismissed
+          ? 'dismissed'
+          : item.snoozedUntil
+            ? 'snoozed'
+            : 'active';
+        counts[view]--;
+        counts.byKind = {
+          ...counts.byKind,
+          [item.kind]: counts.byKind[item.kind] - 1,
+        };
+      }
       return {
         ...next,
         data: {
           ...data,
-          items,
-          counts: {
-            ...data.counts,
-            unread: data.counts.unread + Number(!!unread) - Number(item.unread),
-          },
+          items: updated
+            ? data.items.map((row) => (row.key === key ? updated : row))
+            : data.items.filter((row) => row.key !== key),
+          counts,
         },
       };
     }
     case 'finish':
       return {
         ...state,
-        pending: state.pending - 1,
         loading: state.loading || action.failed,
         saveFailed: state.saveFailed || action.failed,
       };
@@ -95,60 +104,84 @@ export const useInbox = (query: string) => {
   const [state, dispatch] = useReducer(reduce, {
     query,
     epoch: 0,
-    pending: 0,
     loading: true,
     failed: false,
     saveFailed: false,
   });
-  const setInboxUnreadCount = useSetAtomState(inboxUnreadCountState);
+  const store = useStore();
+  const [{ count, pending }, setInboxUnreadCount] = useAtomState(
+    inboxUnreadCountState,
+  );
   // oxlint-disable-next-line twenty/no-state-useref -- Preserve click order for overlapping writes, including automatic reads.
   const writes = useRef(Promise.resolve());
   if (state.query !== query) dispatch({ type: 'filter', query });
-  const { epoch, pending, loading, data } = state;
+  const { epoch, loading } = state;
   useEffect(() => {
     if (!loading || pending) return;
+    const version = store.get(inboxUnreadCountState.atom).epoch + 1;
+    setInboxUnreadCount((current) => ({ ...current, epoch: version }));
     const controller = new AbortController();
     const { signal } = controller;
     void inboxApi.list(query, signal).then(
       (result) => {
-        if (!signal.aborted) dispatch({ type: 'loaded', epoch, data: result });
+        if (signal.aborted) return;
+        setInboxUnreadCount(publishUnreadCount(version, result.counts.unread));
+        dispatch({ type: 'loaded', epoch, data: result });
       },
       () => {
         if (!signal.aborted) dispatch({ type: 'loaded', epoch });
       },
     );
     return () => controller.abort();
-  }, [epoch, query, pending, loading]);
+  }, [epoch, query, pending, loading, store, setInboxUnreadCount]);
 
-  useEffect(() => {
-    if (!data) return;
-    const checkedAt = Date.now();
-    setInboxUnreadCount((previous) => ({
-      count: data.counts.unread,
-      checkedAt,
-      epoch: previous.epoch + 1,
-    }));
-  }, [data, setInboxUnreadCount]);
+  const formSaved = (item: InboxItem, submission?: WebsiteSubmission) => {
+    const task = submission?.task;
+    const dueAt = task?.dueAt ?? null;
+    const updated = submission && {
+      ...item,
+      submission,
+      dueAt,
+      urgent:
+        submission.state === 'held' ||
+        (!!dueAt && Date.parse(dueAt) < Date.now()),
+      fingerprint: [submission.state, task?.id, dueAt, task?.status].join('|'),
+    };
+    setInboxUnreadCount(adjustUnreadCount(!updated && item.unread ? -1 : 0));
+    dispatch({ type: 'change', key: item.key, updated, refresh: true });
+  };
 
   const mutate = (item: InboxItem, patch: InboxItemPatch | 'complete') => {
     const action = patch === 'complete' ? 'complete' : patch.action;
-    dispatch({
-      type: 'begin',
-      key: item.key,
-      unread:
-        action === 'read' ? false : action === 'unread' ? true : undefined,
-    });
+    const updated =
+      action === 'read' || action === 'unread'
+        ? { ...item, unread: action === 'unread' }
+        : undefined;
+    const delta = Number(!!updated?.unread) - Number(item.unread);
+    setInboxUnreadCount(adjustUnreadCount(delta, 1));
+    dispatch({ type: 'change', key: item.key, updated, refresh: !updated });
     writes.current = writes.current.then(async () => {
       try {
         if (patch === 'complete') {
           if (!item.task) throw new Error();
           await inboxApi.complete(item.task.id);
         } else await inboxApi.patch(item.key, patch);
+        setInboxUnreadCount(adjustUnreadCount(0, -1));
         dispatch({ type: 'finish', failed: false });
       } catch {
+        setInboxUnreadCount(adjustUnreadCount(-delta, -1));
         dispatch({ type: 'finish', failed: true });
       }
     });
   };
-  return { ...state, mutate, refresh: () => dispatch({ type: 'refresh' }) };
+  return {
+    ...state,
+    data: state.data && {
+      ...state.data,
+      counts: { ...state.data.counts, unread: count },
+    },
+    formSaved,
+    mutate,
+    refresh: () => dispatch({ type: 'refresh' }),
+  };
 };

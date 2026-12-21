@@ -65,12 +65,12 @@ export class InboxController {
   @Get('summary')
   @Header('Cache-Control', 'private, no-store')
   async summary(@Req() request: Request) {
-    const { counts } = await this.service.list(
+    const { counts, warnings } = await this.service.list(
       request,
       { view: 'active' },
       true,
     );
-    return { unreadCount: counts.unread };
+    return { unreadCount: counts.unread, ...(warnings.length && { warnings }) };
   }
 
   @Patch(':itemKey')

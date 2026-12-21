@@ -2,6 +2,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Request } from 'express';
@@ -39,6 +40,18 @@ type StateRow = {
   dismissed_fingerprint: string | null;
 };
 type Filters = { view: InboxView; kind?: InboxItemKind };
+const missingTable = (error: unknown) => {
+  if (!error || typeof error !== 'object') return false;
+  if ('code' in error && error.code === '42P01') return true;
+  const driver = 'driverError' in error && error.driverError;
+  return (
+    !!driver &&
+    typeof driver === 'object' &&
+    'code' in driver &&
+    driver.code === '42P01'
+  );
+};
+
 const owner = () => {
   const auth = getWorkspaceAuthContext();
   if (auth.type !== 'user') throw new ForbiddenException();
@@ -50,12 +63,11 @@ const owner = () => {
 
 const mergeInbox = (
   signals: Signal[],
-  rows: StateRow[],
+  states: Map<string, StateRow>,
   filters: Filters,
   now: number,
   summary: boolean,
 ) => {
-  const states = new Map(rows.map((row) => [row.item_key, row]));
   const counts: InboxResponse['counts'] = {
     active: 0,
     unread: 0,
@@ -192,11 +204,7 @@ export class InboxService {
         },
       ];
     } catch (error) {
-      if (
-        error instanceof ForbiddenException ||
-        (error instanceof Error && 'code' in error && error.code === '42P01')
-      )
-        return [];
+      if (error instanceof ForbiddenException || missingTable(error)) return [];
       throw error;
     }
   }
@@ -209,19 +217,35 @@ export class InboxService {
     const identity = owner();
     const now = Date.now();
     return this.website.withCrm(async (crm) => {
-      const [forms, tasks, deals, mail, applications, states] =
-        await Promise.all([
-          this.forms(request, crm, now, summary),
-          taskSignals(crm, now, summary),
-          dealSignals(crm, now, summary),
-          this.mail(identity, now),
-          applicationSignals(crm, now, summary),
-          this.members.sql<StateRow[]>`
-            SELECT item_key, read_at, snoozed_until, dismissed_at, dismissed_fingerprint
-            FROM scope.inbox_state
-            WHERE workspace_id = ${identity.workspaceId} AND member_id = ${identity.userWorkspaceId}
-          `,
-        ]);
+      const states = new Map<string, StateRow>();
+      const snoozedTasks = new Set<string>();
+      const snoozedApplications = new Set<string>();
+      const warnings: string[] = [];
+      try {
+        const rows = await this.members.sql<StateRow[]>`
+          SELECT item_key, read_at, snoozed_until, dismissed_at, dismissed_fingerprint
+          FROM scope.inbox_state
+          WHERE workspace_id = ${identity.workspaceId} AND member_id = ${identity.userWorkspaceId}
+        `;
+        for (const row of rows) {
+          states.set(row.item_key, row);
+          // Expired snoozes must still qualify for the active queue.
+          if (!row.snoozed_until) continue;
+          const [kind, id] = row.item_key.split(':');
+          if (kind === 'task') snoozedTasks.add(id);
+          if (kind === 'application') snoozedApplications.add(id);
+        }
+      } catch (error) {
+        if (!missingTable(error)) throw error;
+        warnings.push('inbox_state_unavailable');
+      }
+      const [forms, tasks, deals, mail, applications] = await Promise.all([
+        this.forms(request, crm, now, summary),
+        taskSignals(crm, now, summary, snoozedTasks),
+        dealSignals(crm, now, summary),
+        this.mail(identity, now),
+        applicationSignals(crm, now, summary, snoozedApplications),
+      ]);
       const linked = new Set(
         forms.signals.map((row) => row.submission?.task?.id),
       );
@@ -235,7 +259,7 @@ export class InboxService {
       return {
         ...mergeInbox(signals, states, filters, now, summary),
         members: forms.members,
-        warnings: forms.warnings,
+        warnings: [...forms.warnings, ...warnings],
       };
     });
   }
@@ -248,23 +272,28 @@ export class InboxService {
       action === 'snooze' || action === 'unsnooze' || action === 'dismiss';
     const changeDismissal =
       action === 'dismiss' || action === 'undismiss' || action === 'snooze';
-    await this.members.sql`
-      INSERT INTO scope.inbox_state AS current_state
-        (workspace_id, member_id, item_key, read_at, snoozed_until, dismissed_at, dismissed_fingerprint)
-      VALUES (
-        ${workspaceId}, ${userWorkspaceId}, ${key},
-        CASE WHEN ${action === 'read'} THEN now() END,
-        ${action === 'snooze' ? snoozedUntil : null},
-        CASE WHEN ${action === 'dismiss'} THEN now() END,
-        ${action === 'dismiss' ? fingerprint : null}
-      )
-      ON CONFLICT (workspace_id, member_id, item_key) DO UPDATE SET
-        read_at = CASE WHEN ${changeRead} THEN excluded.read_at ELSE current_state.read_at END,
-        snoozed_until = CASE WHEN ${changeSnooze} THEN excluded.snoozed_until ELSE current_state.snoozed_until END,
-        dismissed_at = CASE WHEN ${changeDismissal} THEN excluded.dismissed_at ELSE current_state.dismissed_at END,
-        dismissed_fingerprint = CASE WHEN ${changeDismissal} THEN excluded.dismissed_fingerprint ELSE current_state.dismissed_fingerprint END,
-        updated_at = now()
-    `;
+    try {
+      await this.members.sql`
+        INSERT INTO scope.inbox_state AS current_state
+          (workspace_id, member_id, item_key, read_at, snoozed_until, dismissed_at, dismissed_fingerprint)
+        VALUES (
+          ${workspaceId}, ${userWorkspaceId}, ${key},
+          CASE WHEN ${action === 'read'} THEN now() END,
+          ${action === 'snooze' ? snoozedUntil : null},
+          CASE WHEN ${action === 'dismiss'} THEN now() END,
+          ${action === 'dismiss' ? fingerprint : null}
+        )
+        ON CONFLICT (workspace_id, member_id, item_key) DO UPDATE SET
+          read_at = CASE WHEN ${changeRead} THEN excluded.read_at ELSE current_state.read_at END,
+          snoozed_until = CASE WHEN ${changeSnooze} THEN excluded.snoozed_until ELSE current_state.snoozed_until END,
+          dismissed_at = CASE WHEN ${changeDismissal} THEN excluded.dismissed_at ELSE current_state.dismissed_at END,
+          dismissed_fingerprint = CASE WHEN ${changeDismissal} THEN excluded.dismissed_fingerprint ELSE current_state.dismissed_fingerprint END,
+          updated_at = now()
+      `;
+    } catch (error) {
+      if (missingTable(error)) throw new ServiceUnavailableException();
+      throw error;
+    }
   }
 
   complete(id: string) {

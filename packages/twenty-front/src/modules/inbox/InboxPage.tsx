@@ -1,5 +1,11 @@
 import { t } from '@lingui/core/macro';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Link,
   useNavigate,
@@ -14,6 +20,7 @@ import {
   type InboxItemKind,
   type InboxItemPatch,
   type InboxView,
+  type WebsiteSubmission,
 } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
 import {
@@ -34,7 +41,7 @@ import {
   useWidth,
 } from '@/settings/mail-sorting/MailSortingParts';
 import { SubmissionDetailPanel } from '@/website-forms/SubmissionDetailPanel';
-import { ReceivedTime } from '@/website-forms/SubmissionParts';
+import { ReceivedTime, senderName } from '@/website-forms/SubmissionParts';
 import {
   actions,
   detail,
@@ -211,7 +218,7 @@ export const InboxPage = () => {
   const view = inboxView.safeParse(params.get('view')).data ?? 'active';
   const kind = inboxItemKind.safeParse(params.get('kind')).data;
   const query = new URLSearchParams({ view, ...(kind && { kind }) }).toString();
-  const { data, loading, failed, saveFailed, refresh, mutate } =
+  const { data, loading, failed, saveFailed, formSaved, refresh, mutate } =
     useInbox(query);
   const rows = data?.items ?? [];
   const item = rows.find((row) => row.key === itemKey);
@@ -244,6 +251,9 @@ export const InboxPage = () => {
     );
   const close = () => filter(view, kind);
   const selected = item?.key;
+  useLayoutEffect(() => {
+    if (pane.current) pane.current.scrollTop = 0;
+  }, [selected]);
   const markRead = useEffectEvent(() => {
     if (item?.unread) mutate(item, { action: 'read' });
   });
@@ -257,18 +267,30 @@ export const InboxPage = () => {
       close();
   };
 
-  // oxlint-disable-next-line twenty/no-state-useref -- A late form save must never navigate away from another selection.
-  const viewing = useRef<string | null>(null);
+  const [formError, setFormError] = useState<{ id: string; message: string }>();
+  // oxlint-disable-next-line twenty/no-state-useref -- A late form save must use the current queue and preserve another selection.
+  const viewing = useRef<{ selection: string; rows: InboxItem[] } | null>(null);
   const selection = query + '|' + selected;
   useLayoutEffect(() => {
-    viewing.current = selection;
+    viewing.current = { selection, rows: data?.items ?? [] };
     return () => {
       viewing.current = null;
     };
-  }, [selection]);
-  const formChanged = (remove: boolean) => {
-    if (viewing.current === selection && remove) close();
-    refresh();
+  }, [selection, data?.items]);
+  const formChanged = (updated: WebsiteSubmission, requeued = false) => {
+    const current = viewing.current;
+    if (!current) return;
+    setFormError((error) => (error?.id === updated.id ? undefined : error));
+    const row = current.rows.find(
+      (entry) => entry.submission?.id === updated.id,
+    );
+    if (!row) return refresh();
+    const previousOwner =
+      row.submission?.task?.assigneeId ?? row.submission?.form?.followUpOwnerId;
+    const owner = updated.task?.assigneeId ?? updated.form?.followUpOwnerId;
+    const remove = updated.triageState !== 'open' || owner !== previousOwner;
+    formSaved(row, remove ? undefined : updated);
+    if (current.selection === selection && (remove || requeued)) close();
   };
 
   const keydown = useEffectEvent((event: KeyboardEvent) => {
@@ -286,25 +308,31 @@ export const InboxPage = () => {
     )
       return;
     const key = event.key.toLowerCase();
+    const buttons = Array.from(queue.current?.querySelectorAll('button') ?? []);
+    const index = buttons.findIndex((button) => button === target);
     if (key === 'j' || key === 'k') {
-      const index = rows.findIndex((row) => row.key === selected);
+      const position =
+        index >= 0 ? index : rows.findIndex((row) => row.key === selected);
       const next = Math.max(
         0,
-        Math.min(rows.length - 1, index + (key === 'j' ? 1 : -1)),
+        Math.min(rows.length - 1, position + (key === 'j' ? 1 : -1)),
       );
       const row = rows.at(next);
       if (!row) return;
-      queue.current
-        ?.querySelectorAll<HTMLButtonElement>('button')
-        [next]?.focus();
+      buttons[next]?.focus();
       open(row.key);
-    } else if (!item) return;
-    else if (
-      key === 'enter' &&
-      (queue.current?.contains(target) || target === document.body)
-    )
+    } else if (key === 'enter' && (index >= 0 || target === document.body)) {
+      const row = index >= 0 ? rows.at(index) : item;
+      if (!row) return;
+      if (row.key !== selected) open(row.key);
       pane.current?.focus();
-    else if (view !== 'active' || event.repeat) return;
+    } else if (
+      !item ||
+      view !== 'active' ||
+      event.repeat ||
+      (index >= 0 && rows[index]?.key !== selected)
+    )
+      return;
     else if (key === 'e')
       change(
         item.task
@@ -322,8 +350,15 @@ export const InboxPage = () => {
     document.addEventListener('keydown', listener);
     return () => document.removeEventListener('keydown', listener);
   }, []);
-  const saveError = saveFailed && (
-    <Notice tone="warning">{t`Could not save your change. Check your permissions and try again.`}</Notice>
+  const retry = () => {
+    setFormError(undefined);
+    refresh();
+  };
+  const saveError = (formError || saveFailed) && (
+    <Notice tone="warning">
+      {formError?.message ??
+        t`Could not save your change. Check your permissions and try again.`}
+    </Notice>
   );
   const panel = item && data && (
     <>
@@ -334,13 +369,19 @@ export const InboxPage = () => {
           key={item.key}
           submission={item.submission}
           members={data.members}
-          onChange={(updated) =>
-            formChanged(
-              updated.triageState !== 'open' ||
-                updated.task?.assigneeId !== item.submission?.task?.assigneeId,
-            )
+          onChange={formChanged}
+          onRequeue={(requeued) =>
+            formChanged({ ...requeued, state: 'pending', task: null }, true)
           }
-          onRequeue={() => formChanged(true)}
+          onError={(submission, message) => {
+            const name = senderName(submission);
+            setFormError({
+              id: submission.id,
+              message:
+                message ??
+                t`Could not save your change for ${name}. Check your permissions and try again.`,
+            });
+          }}
         />
       ) : (
         <RecordDetail item={item} change={change} />
@@ -370,7 +411,7 @@ export const InboxPage = () => {
           <Button
             variant="ghost"
             disabled={loading}
-            onClick={refresh}
+            onClick={retry}
             aria-label={t`Refresh`}
           >
             <IconRefresh size={16} />
@@ -400,10 +441,13 @@ export const InboxPage = () => {
         {failed && (
           <Notice
             tone="warning"
-            action={<Button onClick={refresh}>{t`Try again`}</Button>}
+            action={<Button onClick={retry}>{t`Try again`}</Button>}
           >{t`Could not load your inbox.`}</Notice>
         )}
         {(!mobile || !panel) && saveError}
+        {data?.warnings.includes('inbox_state_unavailable') && (
+          <Notice tone="warning">{t`Read status, snoozes and dismissals are temporarily unavailable.`}</Notice>
+        )}
         {data?.warnings.includes('forms_unavailable') && (
           <Notice tone="warning">{t`Website forms are temporarily unavailable.`}</Notice>
         )}
@@ -458,7 +502,7 @@ export const InboxPage = () => {
               </Sheet>
             )
           ) : (
-            <div className={reading} ref={pane} tabIndex={-1} key={selected}>
+            <div className={reading} ref={pane} tabIndex={-1}>
               {panel ||
                 (!!rows.length && (
                   <div

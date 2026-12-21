@@ -84,7 +84,10 @@ export const inboxResponseSchema = z.strictObject({
   }),
   warnings: z.array(text),
 });
-export const inboxSummarySchema = z.strictObject({ unreadCount: count });
+export const inboxSummarySchema = z.strictObject({
+  unreadCount: count,
+  warnings: z.array(text).optional(),
+});
 export const inboxItemPatchSchema = z
   .strictObject({
     action: z.enum([

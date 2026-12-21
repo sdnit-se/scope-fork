@@ -1,34 +1,61 @@
-import { useEffect, useEffectEvent } from 'react';
-import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
+import { useStore } from 'jotai';
+import { useEffect } from 'react';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { inboxApi } from './inboxApi';
-import { inboxUnreadCountState } from './inboxUnreadCountState';
+import {
+  inboxUnreadCountState,
+  publishUnreadCount,
+} from './inboxUnreadCountState';
+
+type Store = ReturnType<typeof useStore>;
+const coordinators = new WeakMap<Store, ReturnType<typeof createCoordinator>>();
+
+const createCoordinator = (store: Store) => {
+  let subscribers = 0;
+  let inFlight: Promise<void> | undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  const refresh = () => {
+    const { epoch, checkedAt, pending } = store.get(inboxUnreadCountState.atom);
+    if (pending || inFlight || Date.now() - checkedAt < 60000) return;
+    store.set(inboxUnreadCountState.atom, (current) => ({
+      ...current,
+      checkedAt: Date.now(),
+    }));
+    inFlight = inboxApi
+      .summary()
+      .then(
+        ({ unreadCount }) =>
+          store.set(
+            inboxUnreadCountState.atom,
+            publishUnreadCount(epoch, unreadCount),
+          ),
+        () => undefined,
+      )
+      .finally(() => {
+        inFlight = undefined;
+      });
+  };
+  return () => {
+    if (++subscribers === 1) {
+      timer = setTimeout(refresh, 0);
+      window.addEventListener('focus', refresh);
+    }
+    return () => {
+      if (--subscribers === 0) {
+        clearTimeout(timer);
+        window.removeEventListener('focus', refresh);
+      }
+    };
+  };
+};
 
 export const useInboxUnreadCount = () => {
-  const [inboxUnreadCount, setInboxUnreadCount] = useAtomState(
-    inboxUnreadCountState,
-  );
-  const check = useEffectEvent(() => {
-    const checkedAt = Date.now();
-    if (checkedAt - inboxUnreadCount.checkedAt < 60000) return;
-    const epoch = inboxUnreadCount.epoch + 1;
-    setInboxUnreadCount({ ...inboxUnreadCount, checkedAt, epoch });
-    const publish = (count: number) =>
-      setInboxUnreadCount((current) =>
-        current.epoch === epoch ? { ...current, count } : current,
-      );
-    void inboxApi.summary().then(
-      (result) => publish(result.unreadCount),
-      () => publish(0),
-    );
-  });
+  const store = useStore();
+  const { count } = useAtomStateValue(inboxUnreadCountState);
   useEffect(() => {
-    const refresh = () => check();
-    const timer = setTimeout(refresh, 0);
-    window.addEventListener('focus', refresh);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('focus', refresh);
-    };
-  }, []);
-  return inboxUnreadCount.count;
+    const subscribe = coordinators.get(store) ?? createCoordinator(store);
+    coordinators.set(store, subscribe);
+    return subscribe();
+  }, [store]);
+  return count;
 };

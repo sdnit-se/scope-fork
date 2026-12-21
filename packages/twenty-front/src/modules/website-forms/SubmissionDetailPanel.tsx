@@ -105,6 +105,7 @@ export type SubmissionDetailPanelProps = {
   members: WebsiteSubmissionsPage['members'];
   onChange: (submission: WebsiteSubmission) => void;
   onRequeue: (submission: WebsiteSubmission) => void;
+  onError?: (submission: WebsiteSubmission, message?: string) => void;
 };
 
 export const SubmissionDetailPanel = ({
@@ -112,6 +113,7 @@ export const SubmissionDetailPanel = ({
   members,
   onChange,
   onRequeue,
+  onError,
 }: SubmissionDetailPanelProps) => {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -139,7 +141,8 @@ export const SubmissionDetailPanel = ({
         onChange(result.submission);
       }
     } catch {
-      setFailed(true);
+      if (onError) onError(item);
+      else setFailed(true);
     } finally {
       setBusy(false);
     }

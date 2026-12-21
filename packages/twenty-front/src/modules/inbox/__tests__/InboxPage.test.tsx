@@ -8,6 +8,7 @@ import {
   AppPath,
   type InboxItem,
   type InboxResponse,
+  type WebsiteSubmission,
 } from 'twenty-shared/types';
 import { InboxPage, snoozeUntil } from '@/inbox/InboxPage';
 import { useInboxUnreadCount } from '@/inbox/useInboxUnreadCount';
@@ -85,11 +86,16 @@ const writes = () =>
   fetchMock.mock.calls.filter(([, options]) => options?.method);
 const deferred = () => {
   let finish!: (body: object) => void;
+  let fail!: () => void;
   const promise = new Promise((resolve) => {
     finish = (body) => resolve(response(body));
+    fail = () => resolve({ ok: false });
   });
   return {
     promise,
+    fail: async () => {
+      await act(async () => fail());
+    },
     resolve: async (body: object) => {
       await act(async () => finish(body));
     },
@@ -119,6 +125,7 @@ beforeEach(() => {
   globalThis.fetch = fetchMock;
 });
 afterEach(() => {
+  jest.restoreAllMocks();
   globalThis.fetch = originalFetch;
   Object.defineProperty(window, 'innerWidth', {
     value: width,
@@ -241,53 +248,62 @@ it('schedules local mornings, including the following week on Monday', () => {
   );
 });
 
+const id = randomUUID();
+const submission: WebsiteSubmission = {
+  id,
+  submissionId: '1',
+  formId: randomUUID(),
+  sourceFormId: 'contact',
+  personId: null,
+  receivedAt: first.occurredAt,
+  submittedAt: first.occurredAt,
+  state: 'processed',
+  triageState: 'open',
+  reason: null,
+  resolution: null,
+  outcome: {},
+  handledAt: null,
+  handledBy: null,
+  handledByName: null,
+  opportunityId: null,
+  pageUrl: null,
+  name: 'Malin',
+  email: null,
+  company: null,
+  phone: null,
+  message: 'Send a quote',
+  eventName: null,
+  newsletterOptIn: false,
+  fields: [],
+  person: null,
+  form: null,
+  task: null,
+  opportunity: null,
+};
+const form: InboxItem = {
+  ...first,
+  key: 'form:' + id,
+  kind: 'website_submission',
+  title: 'Malin',
+  task: undefined,
+  submission,
+  unread: false,
+};
+
+const formPage: InboxResponse = {
+  ...page,
+  items: [form, second],
+  counts: {
+    ...page.counts,
+    unread: 1,
+    byKind: { ...page.counts.byKind, website_submission: 1, task: 1 },
+  },
+};
+
 it('keeps the active task selected when a previous form finishes triage', async () => {
-  const id = randomUUID();
-  const submission = {
-    id,
-    submissionId: '1',
-    formId: randomUUID(),
-    sourceFormId: 'contact',
-    personId: null,
-    receivedAt: first.occurredAt,
-    submittedAt: first.occurredAt,
-    state: 'processed',
-    triageState: 'open',
-    reason: null,
-    resolution: null,
-    outcome: {},
-    handledAt: null,
-    handledBy: null,
-    handledByName: null,
-    opportunityId: null,
-    pageUrl: null,
-    name: 'Malin',
-    email: null,
-    company: null,
-    phone: null,
-    message: 'Send a quote',
-    eventName: null,
-    newsletterOptIn: false,
-    fields: [],
-    person: null,
-    form: null,
-    task: null,
-    opportunity: null,
-  };
-  const form = {
-    ...first,
-    key: 'form:' + id,
-    kind: 'website_submission',
-    title: 'Malin',
-    task: undefined,
-    submission,
-    unread: false,
-  };
   const triage = deferred();
   fetchMock.mockImplementation(async (url: string) =>
-    url.endsWith('/triage')
-      ? triage.promise
-      : response({ ...page, items: [form, second] }),
+    url.endsWith('/triage') ? triage.promise : response(formPage),
   );
   const user = show();
   await user.click(await screen.findByRole('button', { name: /Malin/ }));
@@ -307,4 +323,173 @@ it('keeps the active task selected when a previous form finishes triage', async 
     'href',
     second.href,
   );
+});
+
+it('selects the focused row on Enter and moves focus to its details', async () => {
+  const user = show();
+  await user.click(
+    await screen.findByRole('button', { name: /Call customer/ }),
+  );
+  await user.tab();
+  expect(button(/Review plan/)).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute(
+    'href',
+    second.href,
+  );
+  expect(document.activeElement).toContainElement(button('Mark done'));
+});
+
+it.each(['e', 'h', 'u'])(
+  'ignores %s when focus and selection are on different rows',
+  async (key) => {
+    const user = show();
+    await user.click(
+      await screen.findByRole('button', { name: /Call customer/ }),
+    );
+    await user.tab();
+    expect(button(/Review plan/)).toHaveFocus();
+    await user.keyboard(key);
+    expect(writes().map(([, options]) => JSON.parse(options.body))).toEqual([
+      { action: 'read' },
+    ]);
+    expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute(
+      'href',
+      first.href,
+    );
+  },
+);
+
+const focusLater = async () => {
+  const later = Date.now() + 61000;
+  jest.spyOn(Date, 'now').mockReturnValue(later);
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+};
+const summaries = () =>
+  fetchMock.mock.calls.filter(([url]) => url.endsWith('/summary'));
+const expectUnread = (count: number) => {
+  expect(screen.getByRole('status')).toHaveTextContent(String(count));
+  expect(button(/Inbox/)).toHaveTextContent('Inbox' + count);
+};
+
+it('shares one mount and one focus request across both sidebar badges', async () => {
+  render(
+    <Provider>
+      <Badge />
+      <Badge />
+    </Provider>,
+  );
+  await waitFor(() => expect(screen.getAllByText('2')).toHaveLength(2));
+  expect(summaries()).toHaveLength(1);
+  fetchMock.mockResolvedValueOnce(response({ unreadCount: 8 }));
+  await focusLater();
+  expect(screen.getAllByText('8')).toHaveLength(2);
+  expect(summaries()).toHaveLength(2);
+});
+
+it('applies unread to the focus-refreshed total instead of the old page total', async () => {
+  const user = show();
+  await user.click(
+    await screen.findByRole('button', { name: /Call customer/ }),
+  );
+  expectUnread(1);
+  fetchMock.mockResolvedValueOnce(response({ unreadCount: 8 }));
+  await focusLater();
+  expectUnread(8);
+  await user.click(button('Mark as unread'));
+  expectUnread(9);
+});
+
+it('keeps the header and badge in sync when focus returns during a slow read', async () => {
+  const user = show();
+  await screen.findByText('Call customer');
+  const read = deferred();
+  fetchMock.mockReturnValueOnce(read.promise);
+  await user.click(button(/Call customer/));
+  expectUnread(1);
+  const requests = summaries().length;
+  await focusLater();
+  expect(summaries()).toHaveLength(requests);
+  expectUnread(1);
+  await read.resolve({});
+  expectUnread(1);
+});
+
+it('reports a failed form save after switching to a task', async () => {
+  const triage = deferred();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.endsWith('/triage') ? triage.promise : response(formPage),
+  );
+  const user = show();
+  await user.click(await screen.findByRole('button', { name: /Malin/ }));
+  await user.click(button('Mark done'));
+  await user.click(button(/Review plan/));
+  await triage.fail();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /Could not save your change for Malin/,
+  );
+  expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute(
+    'href',
+    second.href,
+  );
+});
+
+it('removes a handled form and updates counts before a failed refresh', async () => {
+  const triage = deferred();
+  fetchMock.mockImplementation(async (url: string) =>
+    url.endsWith('/triage') ? triage.promise : response(formPage),
+  );
+  const user = show();
+  await user.click(await screen.findByRole('button', { name: /Malin/ }));
+  await user.click(button('Mark done'));
+  await user.click(button('Mark as unread'));
+  expectUnread(2);
+  fetchMock.mockResolvedValue({ ok: false });
+  await triage.resolve({
+    submission: { ...submission, triageState: 'handled' },
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /Could not load your inbox/,
+  );
+  expect(screen.queryByText('Malin')).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Mark done' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Forms' }),
+  ).not.toBeInTheDocument();
+  expectUnread(1);
+});
+
+it('keeps a refreshed page count when an earlier focus summary arrives late', async () => {
+  const user = show();
+  await screen.findByText('Call customer');
+  const summary = deferred();
+  fetchMock.mockReturnValueOnce(summary.promise);
+  await focusLater();
+  fetchMock.mockResolvedValueOnce(
+    response({ ...page, counts: { ...page.counts, unread: 6 } }),
+  );
+  await user.click(button('Refresh'));
+  expectUnread(6);
+  await summary.resolve({ unreadCount: 85 });
+  expectUnread(6);
+});
+
+it('keeps a requeued form pending when the follow-up refresh fails', async () => {
+  const held = { ...form, submission: { ...submission, state: 'held' } };
+  fetchMock.mockResolvedValue(response({ ...formPage, items: [held, second] }));
+  const user = show();
+  await user.click(await screen.findByRole('button', { name: /Malin/ }));
+  expect(screen.getByText('Needs review')).toBeInTheDocument();
+  fetchMock
+    .mockResolvedValueOnce(response({ requeued: true }))
+    .mockResolvedValue({ ok: false });
+  await user.click(button('Try again'));
+  await screen.findByText('Could not load your inbox.');
+  await user.click(button(/Malin/));
+  expect(screen.queryByText('Needs review')).not.toBeInTheDocument();
+  expect(screen.getByText('To handle')).toBeInTheDocument();
 });

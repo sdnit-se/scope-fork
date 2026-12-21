@@ -38,6 +38,7 @@ type Deal = {
   companyId?: string;
   stage?: string;
   salesStage?: string;
+  engagementType?: string;
   closeDate: Timestamp;
   ownerId: string;
 };
@@ -88,7 +89,7 @@ export const formSignals = (
     )
       return [];
     if (
-      (task && !crm.readable('task', 'assignee')) ||
+      !crm.readable('task', 'assignee') ||
       (task?.assigneeId ?? form.followUpOwnerId) !== crm.currentMemberId
     )
       return [];
@@ -171,6 +172,7 @@ export const taskSignals = async (
   crm: SubmissionCrm,
   now: number,
   summary: boolean,
+  snoozedIds: ReadonlySet<string>,
 ): Promise<Signal[]> => {
   if (!crm.readable('task', 'status') || !crm.readable('task', 'assignee'))
     return [];
@@ -178,15 +180,19 @@ export const taskSignals = async (
     assigneeId: crm.currentMemberId,
     status: In(['TODO', 'IN_PROGRESS']),
   };
-  const conditions = ['dueAt', 'createdAt', 'updatedAt']
-    .filter((field) => crm.readable('task', field))
-    .map((field) => ({
+  const conditions = [];
+  for (const field of ['dueAt', 'createdAt', 'updatedAt']) {
+    if (!crm.readable('task', field)) continue;
+    conditions.push({
       ...assigned,
       [field]:
         field === 'dueAt'
           ? LessThanOrEqual(new Date(now + 2 * DAY))
           : MoreThanOrEqual(new Date(now - 7 * DAY)),
-    }));
+    });
+  }
+  if (snoozedIds.size)
+    conditions.push({ ...assigned, id: In([...snoozedIds]) });
   if (!conditions.length) return [];
   const tasks = await crm.read<Task>(
     'task',
@@ -207,6 +213,7 @@ export const taskSignals = async (
       .sort()
       .pop();
     if (
+      !snoozedIds.has(id) &&
       (!dueAt || Date.parse(dueAt) > now + 2 * DAY) &&
       (!recent || Date.parse(recent) < now - 7 * DAY)
     )
@@ -244,15 +251,18 @@ export const dealSignals = async (
 ): Promise<Signal[]> => {
   const object = 'opportunity';
   const stageField = crm.fieldId(object, 'salesStage') ? 'salesStage' : 'stage';
+  const engagement = crm.fieldId(object, 'engagementType')
+    ? ['engagementType']
+    : [];
   if (
-    !['owner', 'closeDate', stageField].every((field) =>
+    !['owner', 'closeDate', stageField, ...engagement].every((field) =>
       crm.readable(object, field),
     )
   )
     return [];
   const rows = await crm.read<Deal>(
     object,
-    ['name', 'ownerId', 'closeDate', stageField, 'companyId'],
+    ['name', 'ownerId', 'closeDate', stageField, 'companyId', ...engagement],
     { ownerId: crm.currentMemberId, closeDate: LessThan(new Date(now)) },
   );
   const companies = await names(
@@ -266,6 +276,7 @@ export const dealSignals = async (
     const closeDate = iso(row.closeDate);
     if (
       row.ownerId !== crm.currentMemberId ||
+      row.engagementType === 'RECRUITMENT' ||
       !stage ||
       CLOSED_STAGES.has(stage) ||
       !closeDate ||
@@ -305,6 +316,7 @@ export const applicationSignals = async (
   crm: SubmissionCrm,
   now: number,
   summary: boolean,
+  snoozedIds: ReadonlySet<string>,
 ): Promise<Signal[]> => {
   const object = 'jobApplication';
   const ownerField = crm.fieldId(object, 'ownerId') ? 'ownerId' : 'owner';
@@ -340,6 +352,8 @@ export const applicationSignals = async (
       stage: 'APPLICATION',
       createdAt: MoreThanOrEqual(new Date(now - 7 * DAY)),
     });
+  if (snoozedIds.size)
+    conditions.push({ ...assigned, id: In([...snoozedIds]) });
   if (!conditions.length) return [];
   const rows = await crm.read<Application>(object, fields, conditions);
   const jobs = await names(
@@ -358,6 +372,7 @@ export const applicationSignals = async (
     const dueAt = iso(row.nextReviewDate);
     const createdAt = iso(row.createdAt);
     if (
+      !snoozedIds.has(id) &&
       (!dueAt || Date.parse(dueAt) > now + 2 * DAY) &&
       !(
         stage === 'APPLICATION' &&

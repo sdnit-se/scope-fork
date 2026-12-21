@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import {
   inboxResponseSchema,
+  inboxSummarySchema,
   type WebsiteIntakeItem,
 } from 'twenty-shared/types';
 import { v5 } from 'uuid';
@@ -55,6 +56,7 @@ const deal = {
   name: 'Support',
   ownerId: memberId,
   salesStage: 'QUALIFICATION',
+  engagementType: 'CONSULTING',
   closeDate: past,
 };
 const application = {
@@ -113,6 +115,7 @@ const records: Record<string, object[]> = {
   websiteForm: [form],
   opportunity: [
     deal,
+    { ...deal, id: randomUUID(), engagementType: 'RECRUITMENT' },
     { ...deal, id: randomUUID(), salesStage: 'CUSTOMER' },
     { ...deal, id: randomUUID(), ownerId: other },
   ],
@@ -125,7 +128,7 @@ const records: Record<string, object[]> = {
 const fields: Record<string, string[]> = {
   task: ['title', 'status', 'assignee', 'dueAt'],
   websiteForm: ['followUpOwner', 'kind'],
-  opportunity: ['salesStage', 'owner', 'name'],
+  opportunity: ['salesStage', 'owner', 'name', 'engagementType'],
   jobApplication: ['stage', 'name', 'nextReviewDate', 'createdAt', 'owner'],
 };
 const context = {
@@ -167,7 +170,7 @@ const findOne = jest.fn(),
   sql = jest.fn(),
   load = jest.fn(),
   owner = jest.fn();
-const read = jest.fn((name: string, select: string[]) =>
+const read = jest.fn((name: string, select: string[], _where: unknown) =>
   records[name].map((row) =>
     Object.fromEntries(
       Object.entries(row).filter(([field]) => select.includes(field)),
@@ -204,7 +207,8 @@ beforeAll(async () => {
         useValue: {
           executeInWorkspaceContext: (work: () => unknown) => work(),
           getRepositoryWithContextPermissions: (name: string) => ({
-            find: ({ select }: { select: string[] }) => read(name, select),
+            find: ({ select, where }: { select: string[]; where: unknown }) =>
+              read(name, select, where),
             findOne,
             update,
           }),
@@ -305,7 +309,11 @@ it('does not read applications or connections without permission and tolerates h
   expect(
     items.filter((row) => !row.submission).every((row) => row.title === ''),
   ).toBe(true);
-  expect(read).not.toHaveBeenCalledWith('jobApplication', expect.anything());
+  expect(read).not.toHaveBeenCalledWith(
+    'jobApplication',
+    expect.anything(),
+    expect.anything(),
+  );
   expect(load).not.toHaveBeenCalled();
 });
 
@@ -432,4 +440,125 @@ it('checks read and update access and retains ownership criteria on completion',
   objectsPermissions.task.canUpdateObjectRecords = false;
   await api.post(endpoint).expect(403);
   expect(update).toHaveBeenCalledTimes(2);
+});
+
+it.each(['task', 'assignee'])(
+  'hides another member’s follow-up when %s is unreadable',
+  async (restriction) => {
+    const tasks = records.task;
+    records.task = [{ ...linked, assigneeId: other }];
+    if (restriction === 'task')
+      objectsPermissions.task.canReadObjectRecords = false;
+    else objectsPermissions.task.restrictedFields.assignee = { canRead: false };
+    try {
+      const { body } = await api
+        .get(path + '?kind=website_submission')
+        .expect(200);
+      expect(body.items).toEqual([]);
+    } finally {
+      records.task = tasks;
+    }
+  },
+);
+
+it('excludes recruitment deals and hides the entire queue when engagement type is restricted', async () => {
+  const url = path + '?kind=deal';
+  const { body } = await api.get(url).expect(200);
+  expect(body.items).toEqual([
+    expect.objectContaining({ key: 'deal:' + deal.id }),
+  ]);
+  objectsPermissions.opportunity.restrictedFields.engagementType = {
+    canRead: false,
+  };
+  const restricted = await api.get(url).expect(200);
+  expect(restricted.body.items).toEqual([]);
+});
+
+it.each([{ code: '42P01' }, { driverError: { code: '42P01' } }])(
+  'keeps reads available and returns 503 for writes when inbox state is missing (%j)',
+  async (error) => {
+    sql.mockRejectedValue(error);
+    const warnings = ['inbox_state_unavailable'];
+    const { body } = await api.get(path).expect(200);
+    expect(body.warnings).toEqual(warnings);
+    expect(body.counts.unread).toBe(5);
+    const summary = await api.get(path + '/summary').expect(200);
+    expect(inboxSummarySchema.parse(summary.body)).toEqual({
+      unreadCount: 5,
+      warnings,
+    });
+    await api
+      .patch(path + '/task:' + id)
+      .send({ action: 'read' })
+      .expect(503);
+  },
+);
+
+it('keeps snoozed work past seven days until completed, closed or reassigned', async () => {
+  const createdAt = '2026-12-20T08:00:00.000Z';
+  const snoozedUntil = '2026-12-28T09:00:00.000Z';
+  const clock = jest
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.parse('2026-12-21T09:00:00Z'));
+  const tasks = records.task;
+  const applications = records.jobApplication;
+  const undated = { ...task, createdAt, updatedAt: createdAt, dueAt: null };
+  const candidate = { ...application, createdAt };
+  records.task = [undated];
+  records.jobApplication = [candidate];
+  const keys = ['task:' + id, 'application:' + candidate.id];
+  const work = async (view: string) => {
+    const { body } = await api.get(path + '?view=' + view).expect(200);
+    return inboxResponseSchema
+      .parse(body)
+      .items.filter((row) => row.task || row.application)
+      .map((row) => row.key)
+      .sort();
+  };
+  try {
+    expect(await work('active')).toEqual([...keys].sort());
+    for (const key of keys)
+      await api
+        .patch(path + '/' + key)
+        .send({ action: 'snooze', snoozedUntil })
+        .expect(204);
+    sql.mockResolvedValue(
+      keys.map((item_key) => ({
+        item_key,
+        snoozed_until: new Date(snoozedUntil),
+      })),
+    );
+    clock.mockReturnValue(Date.parse('2026-12-27T12:00:00Z'));
+    expect(await work('snoozed')).toEqual([...keys].sort());
+    expect(await work('active')).toEqual([]);
+    clock.mockReturnValue(Date.parse(snoozedUntil));
+    read.mockClear();
+    expect(await work('active')).toEqual([...keys].sort());
+    for (const [object, savedId] of [
+      ['task', id],
+      ['jobApplication', candidate.id],
+    ]) {
+      expect(read).toHaveBeenCalledWith(
+        object,
+        expect.anything(),
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: expect.objectContaining({ value: [savedId] }),
+          }),
+        ]),
+      );
+    }
+    undated.assigneeId = other;
+    candidate.ownerId = other;
+    expect(await work('active')).toEqual([]);
+    undated.assigneeId = memberId;
+    candidate.ownerId = memberId;
+    undated.status = 'DONE';
+    candidate.stage = 'CLOSED';
+    expect(await work('active')).toEqual([]);
+  } finally {
+    clock.mockRestore();
+    records.task = tasks;
+    records.jobApplication = applications;
+  }
 });

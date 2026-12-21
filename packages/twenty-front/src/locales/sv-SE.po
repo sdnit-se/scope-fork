@@ -45,6 +45,11 @@ msgstr " per {intervalLabel}"
 msgid "@acme.se or name@acme.se"
 msgstr "@acme.se eller namn@acme.se"
 
+#. js-lingui-id: 9rUkZK
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Active forms"
+msgstr "Aktiva formulär"
+
 #. js-lingui-id: XJOV1Y
 #: src/pages/settings/accounts/SettingsMailSorting.tsx
 msgid "Activity"
@@ -54,6 +59,16 @@ msgstr "Aktivitet"
 #: src/modules/settings/mail-sorting/MailSortingPreview.tsx
 msgid "All caught up"
 msgstr "Allt klart"
+
+#. js-lingui-id: pqT/38
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "All events"
+msgstr "Alla event"
+
+#. js-lingui-id: G8axgu
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "All forms"
+msgstr "Alla formulär"
 
 #. js-lingui-id: P7WyJl
 #: src/modules/settings/mail-sorting/MailSortingPreview.tsx
@@ -119,20 +134,55 @@ msgstr "Testa mot inkorgen"
 msgid "Check now"
 msgstr "Kontrollera nu"
 
+#. js-lingui-id: doSaNj
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Check the form settings before trying again."
+msgstr "Kontrollera formulärinställningarna och försök igen."
+
 #. js-lingui-id: ayvJA8
 #: src/modules/settings/mail-sorting/MailSortingConnection.tsx
 msgid "Checked {last}"
 msgstr "Kontrollerat {last}"
+
+#. js-lingui-id: 1+3oc7
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Choose an open sales stage in the form settings."
+msgstr "Välj ett öppet säljsteg i formulärinställningarna."
 
 #. js-lingui-id: SZ3bsB
 #: src/modules/settings/mail-sorting/MailSortingLabels.tsx
 msgid "Combine exact rules and plain-word descriptions. Renaming a label updates Gmail too."
 msgstr "Kombinera exakta regler med beskrivningar i vanliga ord. Byter du namn på en etikett ändras den i Gmail också."
 
+#. js-lingui-id: 7i8j3G
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Company"
+msgstr "Företag"
+
 #. js-lingui-id: zRGbJP
 #: src/modules/settings/mail-sorting/MailSortingPreview.tsx
 msgid "Connect Gmail for a read-only preview"
 msgstr "Anslut Gmail för en förhandsvisning som bara läser"
+
+#. js-lingui-id: GxpzYl
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Contact request"
+msgstr "Kontaktförfrågan"
+
+#. js-lingui-id: W1MsP3
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Could not load submissions. Check your access and try again."
+msgstr "Det gick inte att hämta formulärsvaren. Kontrollera din behörighet och försök igen."
+
+#. js-lingui-id: 66CPML
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Could not save your change. Check your permissions and try again."
+msgstr "Det gick inte att spara ändringen. Kontrollera din behörighet och försök igen."
+
+#. js-lingui-id: zgQDVc
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Could not update the owner. Try again."
+msgstr "Det gick inte att byta ansvarig. Försök igen."
 
 #. js-lingui-id: HHNFUy
 #: src/modules/settings/mail-sorting/MailSortingConnection.tsx
@@ -148,6 +198,11 @@ msgstr "Skapa en etikett för ett projekt, en viktig kund eller något annat –
 #: src/modules/settings/mail-sorting/MailSortingActivity.tsx
 msgid "CRM contacts and replies stay in your inbox, and any message can be undone."
 msgstr "Kontakter i CRM och svar stannar i inkorgen, och varje mejl kan ångras."
+
+#. js-lingui-id: vO3Obi
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Create deal"
+msgstr "Skapa affär"
 
 #. js-lingui-id: qZGcPj
 #: src/modules/settings/mail-sorting/MailSortingLabels.tsx
@@ -169,10 +224,179 @@ msgstr "Raderade ”{name}”"
 msgid "Deleting this label won’t remove it from Gmail."
 msgstr "Etiketten finns kvar i Gmail om du raderar den här."
 
+#. js-lingui-id: 7nlhfn
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Demo request"
+msgstr "Demoförfrågan"
+
 #. js-lingui-id: 6ZqLAq
 #: src/modules/settings/mail-sorting/LabelPanel.tsx
 msgid "Describe what belongs here (AI)"
 msgstr "Beskriv vad som hör hit (AI)"
+
+#. js-lingui-id: loG0gJ
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Dismiss as spam"
+msgstr "Avfärda som spam"
+
+#. js-lingui-id: Q7hp75
+#: src/modules/website-forms/SubmissionParts.tsx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgctxt "Website forms"
+msgid "Done"
+msgstr "Klart"
+
+#. js-lingui-id: fqiQ8y
+#: src/modules/website-forms/ActiveForms.tsx
+msgctxt "Website forms"
+msgid "Download"
+msgstr "Nedladdning"
+
+#. js-lingui-id: 4Z48zZ
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgctxt "Website forms"
+msgid "Event"
+msgstr "Event"
+
+#. js-lingui-id: +y8a1n
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Event registration"
+msgstr "Eventanmälan"
+
+#. js-lingui-id: RNwTuq
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Existing contact"
+msgstr "Befintlig kontakt"
+
+#. js-lingui-id: 8DjdtY
+#: src/modules/website-forms/ActiveForms.tsx
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Follow-up owner"
+msgstr "Uppföljningsansvarig"
+
+#. js-lingui-id: eAEeDQ
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "For privacy, job applications are only shown under Recruitment → Applications."
+msgstr "Av sekretesskäl visas jobbansökningar bara under Rekrytering → Ansökningar."
+
+#. js-lingui-id: CiIFml
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Forms"
+msgstr "Formulär"
+
+#. js-lingui-id: RAMaAx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Incoming"
+msgstr "Inkommande"
+
+#. js-lingui-id: /UPhAu
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Job application"
+msgstr "Jobbansökan"
+
+#. js-lingui-id: RcvbJN
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Mark done"
+msgstr "Markera klar"
+
+#. js-lingui-id: USnyM6
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "New contact"
+msgstr "Ny kontakt"
+
+#. js-lingui-id: jKqVC7
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Newsletter opt-in"
+msgstr "Samtycke till nyhetsbrev"
+
+#. js-lingui-id: mhTvsY
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Newsletter signup"
+msgstr "Nyhetsbrevsanmälan"
+
+#. js-lingui-id: Is4v1o
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "No active website forms."
+msgstr "Inga aktiva webbformulär."
+
+#. js-lingui-id: N96gyT
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "No matching form was found. Check the form ID."
+msgstr "Inget formulär hittades. Kontrollera formulärets ID."
+
+#. js-lingui-id: Y8kcIM
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "No matching submissions."
+msgstr "Inga matchande formulärsvar."
+
+#. js-lingui-id: jtbJpG
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Open contact"
+msgstr "Öppna kontakt"
+
+#. js-lingui-id: H/bmck
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Open deal"
+msgstr "Öppna affär"
+
+#. js-lingui-id: SSfv1m
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Open deals"
+msgstr "Öppna affärer"
+
+#. js-lingui-id: 6EWT6T
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Recruitment"
+msgstr "Rekrytering"
+
+#. js-lingui-id: xyc8rm
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Search submissions"
+msgstr "Sök bland formulärsvar"
+
+#. js-lingui-id: SRvKzE
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Several forms share this ID. Check the form settings."
+msgstr "Flera formulär har samma ID. Kontrollera formulärinställningarna."
+
+#. js-lingui-id: Kgw0A/
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgctxt "Website forms"
+msgid "Show more"
+msgstr "Visa fler"
+
+#. js-lingui-id: lCL/5x
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Some answers are missing or invalid. Check the submitted fields."
+msgstr "Vissa svar saknas eller är ogiltiga. Kontrollera de inskickade uppgifterna."
+
+#. js-lingui-id: xLBvRw
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "Source page"
+msgstr "Källsida"
+
+#. js-lingui-id: t8dIOP
+#: src/modules/website-forms/SubmissionParts.tsx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "Spam"
+msgstr "Spam"
+
+#. js-lingui-id: LdA9gy
+#: src/modules/website-forms/ActiveForms.tsx
+msgid "Submissions"
+msgstr "Formulärsvar"
+
+#. js-lingui-id: NzVrn9
+#: src/modules/website-forms/SubmissionDetailPanel.tsx
+msgid "The form is inactive. Activate it before retrying."
+msgstr "Formuläret är inaktivt. Aktivera det och försök igen."
+
+#. js-lingui-id: NH8cJC
+#: src/modules/website-forms/SubmissionParts.tsx
+#: src/modules/website-forms/WebsiteFormsPage.tsx
+msgid "To handle"
+msgstr "Att hantera"
 
 #. js-lingui-id: QkIRKi
 #: src/modules/settings/mail-sorting/LabelPanel.tsx

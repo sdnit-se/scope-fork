@@ -173,6 +173,7 @@ export const WebsiteFormsPage = () => {
   } = useWebsiteForms(
     incoming ? filters : { ...initialFilters, view: 'all' },
     incoming ? submissionId : undefined,
+    incoming,
   );
   const rows = data?.submissions ?? [];
   const item = submissionId ? selected : mobile ? undefined : rows[0];

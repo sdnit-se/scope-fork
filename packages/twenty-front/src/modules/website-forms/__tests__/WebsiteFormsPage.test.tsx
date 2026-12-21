@@ -789,3 +789,76 @@ it('blocks Show more while a silent refresh is reconciling', async () => {
   expect(button(/^To handle/)).toHaveTextContent('1');
   expect(button('Show more')).toBeEnabled();
 });
+
+it('revalidates a pending submission on page two without dropping paginated rows', async () => {
+  jest.useFakeTimers();
+  try {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const pendingSecond: WebsiteSubmission = { ...second, state: 'pending' };
+    answer(firstPage);
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/forms']}>
+          <Location />
+          <Routes>
+            <Route path={AppPath.Forms} element={<WebsiteFormsPage />} />
+            <Route
+              path={AppPath.FormSubmission}
+              element={<WebsiteFormsPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(10);
+    });
+    await screen.findByRole('button', { name: 'Show more' });
+    answer({ ...page, submissions: [pendingSecond] });
+    await user.click(button('Show more'));
+    await act(async () => {
+      jest.advanceTimersByTime(10);
+    });
+    expect(await screen.findByRole('button', { name: /Max/ })).toBeVisible();
+    await user.click(button(/Max/));
+    expect(
+      await screen.findByRole('combobox', { name: 'Assign' }),
+    ).toBeDisabled();
+    answer({ submission: { ...second, state: 'processed' } });
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(
+      await screen.findByRole('combobox', { name: 'Assign' }),
+    ).toBeEnabled();
+    expect(button(/Malin/)).toBeVisible();
+    expect(button(/Max/)).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('does not let an in-flight silent refresh overwrite a saved form owner', async () => {
+  const user = show();
+  await screen.findByRole('article');
+  const finishMalin = deferResponse();
+  await user.click(button('Mark done'));
+  answer(page);
+  await user.click(screen.getByRole('tab', { name: 'Active forms' }));
+  const ownerSelect = await screen.findByRole('combobox', {
+    name: /Follow-up owner/,
+  });
+  const finishStaleRefresh = deferResponse();
+  await finishMalin({ submission: { ...item, triageState: 'handled' } });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+  answer({ id: formId, followUpOwnerId: memberId });
+  answer({
+    ...page,
+    activeForms: [{ ...form, followUpOwnerId: memberId }],
+  });
+  await user.selectOptions(ownerSelect, memberId);
+  await waitFor(() => expect(ownerSelect).toHaveValue(memberId));
+  // Resolving the superseded refresh must not revert the saved owner.
+  await finishStaleRefresh(page);
+  expect(ownerSelect).toHaveValue(memberId);
+});

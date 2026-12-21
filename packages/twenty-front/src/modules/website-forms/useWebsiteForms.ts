@@ -59,7 +59,11 @@ type Action =
       result: WebsiteSubmissionsPage;
     }
   | { type: 'failed'; epoch: number }
-  | { type: 'reconcile'; key: string }
+  | {
+      type: 'settled';
+      originEpoch: number;
+      submission: WebsiteSubmission;
+    }
   | { type: 'detail'; epoch: number; submission: WebsiteSubmission }
   | {
       type: 'change';
@@ -202,15 +206,42 @@ const reduce = (state: State, action: Action): State => {
     case 'failed':
       if (state.epoch !== action.epoch) return state;
       return { ...state, refreshing: false };
-    case 'reconcile':
-      if (state.key !== action.key || state.refreshing) return state;
+    case 'settled': {
+      const current = state.page;
+      if (
+        state.refreshing ||
+        state.epoch !== action.originEpoch ||
+        !current ||
+        current.key !== state.key
+      )
+        return state;
+      const updated = action.submission;
+      const cached =
+        current.submissions.find((row) => row.id === updated.id) ??
+        current.outside.get(updated.id);
+      if (!cached || cached.state !== 'pending') return state;
+      if (cached.triageState !== updated.triageState) {
+        return {
+          ...state,
+          epoch: state.epoch + 1,
+          silent: state.silent + 1,
+          refreshing: true,
+          pagination: undefined,
+        };
+      }
+      const counts = updatedCounts(current, cached, updated);
+      const matches = matchesFilters(current.filters, updated);
+      const submissions = current.submissions
+        .filter((row) => row.id !== updated.id || matches)
+        .map((row) => (row.id === updated.id ? updated : row));
+      const outside = new Map(current.outside);
+      if (matches) outside.delete(updated.id);
+      else outside.set(updated.id, updated);
       return {
         ...state,
-        epoch: state.epoch + 1,
-        silent: state.silent + 1,
-        refreshing: true,
-        pagination: undefined,
+        page: { ...current, counts, submissions, outside },
       };
+    }
     case 'detail': {
       if (state.epoch !== action.epoch || !state.page) return state;
       return {
@@ -268,18 +299,26 @@ const reduce = (state: State, action: Action): State => {
         form.id === action.formId
           ? { ...form, followUpOwnerId: action.followUpOwnerId }
           : form;
-      return {
-        ...state,
-        page: {
-          ...state.page,
-          activeForms: state.page.activeForms.map(update),
-          submissions: state.page.submissions.map((item) =>
-            item.form?.id === action.formId
-              ? { ...item, form: update(item.form) }
-              : item,
-          ),
-        },
+      const page = {
+        ...state.page,
+        activeForms: state.page.activeForms.map(update),
+        submissions: state.page.submissions.map((item) =>
+          item.form?.id === action.formId
+            ? { ...item, form: update(item.form) }
+            : item,
+        ),
       };
+      if (state.refreshing) {
+        return {
+          ...state,
+          epoch: state.epoch + 1,
+          silent: state.silent + 1,
+          refreshing: true,
+          pagination: undefined,
+          page,
+        };
+      }
+      return { ...state, page };
     }
     case 'more': {
       if (state.key !== action.key || state.refreshing) return state;
@@ -293,7 +332,11 @@ const reduce = (state: State, action: Action): State => {
   }
 };
 
-export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
+export const useWebsiteForms = (
+  filters: Filters,
+  submissionId?: string,
+  watchPending = true,
+) => {
   const { view, sourceFormId, event, q } = filters;
   const query = queryFor(filters);
   const [version, setVersion] = useState(0);
@@ -306,6 +349,10 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
   });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [poll, setPoll] = useState<{ id: string; count: number }>({
+    id: '',
+    count: 0,
+  });
 
   if (state.key !== key) dispatch({ type: 'sync', key });
 
@@ -370,20 +417,35 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
     return () => controller.abort();
   }, [missing, epoch]);
 
-  const hasPending = Boolean(
-    data &&
-    !loading &&
-    !failed &&
-    !refreshing &&
-    silent < 5 &&
-    (data.submissions.some((row) => row.state === 'pending') ||
-      selected?.state === 'pending'),
-  );
+  const pendingId =
+    watchPending && data && !loading && !failed && !refreshing
+      ? selected?.state === 'pending'
+        ? selected.id
+        : data.submissions.find((row) => row.state === 'pending')?.id
+      : undefined;
+  const pollCount = pendingId && poll.id === pendingId ? poll.count : 0;
   useEffect(() => {
-    if (!hasPending) return;
-    const timer = setTimeout(() => dispatch({ type: 'reconcile', key }), 3000);
-    return () => clearTimeout(timer);
-  }, [hasPending, key, silent]);
+    if (!pendingId || pollCount >= 5) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(() => {
+      void websiteFormsApi
+        .detail(pendingId, signal)
+        .then(({ submission }) => {
+          if (signal.aborted) return;
+          if (submission.state !== 'pending')
+            dispatch({ type: 'settled', originEpoch, submission });
+          else setPoll({ id: pendingId, count: pollCount + 1 });
+        })
+        .catch(() => {
+          if (!signal.aborted) setPoll({ id: pendingId, count: pollCount + 1 });
+        });
+    }, 3000);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [pendingId, pollCount, originEpoch]);
 
   return {
     changeOwner: (formId: string, followUpOwnerId: string | null) =>

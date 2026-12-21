@@ -44,6 +44,7 @@ type State = {
   key: string;
   epoch: number;
   silent: number;
+  refreshing: boolean;
   page?: CachedPage;
   pagination?: Pagination;
 };
@@ -57,6 +58,8 @@ type Action =
       next: string;
       result: WebsiteSubmissionsPage;
     }
+  | { type: 'failed'; epoch: number }
+  | { type: 'reconcile'; key: string }
   | { type: 'detail'; epoch: number; submission: WebsiteSubmission }
   | {
       type: 'change';
@@ -162,6 +165,7 @@ const reduce = (state: State, action: Action): State => {
         key: action.key,
         epoch: state.epoch + 1,
         silent: 0,
+        refreshing: false,
         page: undefined,
         pagination: undefined,
       };
@@ -171,6 +175,7 @@ const reduce = (state: State, action: Action): State => {
       if (!action.next || current?.key !== state.key)
         return {
           ...state,
+          refreshing: false,
           page: {
             ...action.result,
             key: state.key,
@@ -186,6 +191,7 @@ const reduce = (state: State, action: Action): State => {
       }
       return {
         ...state,
+        refreshing: false,
         page: {
           ...current,
           nextCursor: action.result.nextCursor,
@@ -193,6 +199,18 @@ const reduce = (state: State, action: Action): State => {
         },
       };
     }
+    case 'failed':
+      if (state.epoch !== action.epoch) return state;
+      return { ...state, refreshing: false };
+    case 'reconcile':
+      if (state.key !== action.key || state.refreshing) return state;
+      return {
+        ...state,
+        epoch: state.epoch + 1,
+        silent: state.silent + 1,
+        refreshing: true,
+        pagination: undefined,
+      };
     case 'detail': {
       if (state.epoch !== action.epoch || !state.page) return state;
       return {
@@ -208,10 +226,11 @@ const reduce = (state: State, action: Action): State => {
     }
     case 'change': {
       const current = state.page;
-      // When the view or refresh epoch moved while a save was in flight, we
-      // cannot know whether the newer list snapshot included the save; re-fetch
-      // silently instead of guessing deltas or letting an older fetch win.
+      // When a refresh is pending or the view epoch moved while a save was in
+      // flight, re-fetch silently after the save instead of guessing deltas or
+      // letting an older fetch overwrite the result.
       if (
+        state.refreshing ||
         state.epoch !== action.originEpoch ||
         !current ||
         current.key !== state.key
@@ -220,6 +239,7 @@ const reduce = (state: State, action: Action): State => {
           ...state,
           epoch: state.epoch + 1,
           silent: state.silent + 1,
+          refreshing: true,
           pagination: undefined,
         };
       }
@@ -262,7 +282,7 @@ const reduce = (state: State, action: Action): State => {
       };
     }
     case 'more': {
-      if (state.key !== action.key) return state;
+      if (state.key !== action.key || state.refreshing) return state;
       const attempt =
         state.pagination?.key === action.key ? state.pagination.attempt + 1 : 1;
       return {
@@ -278,13 +298,19 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
   const query = queryFor(filters);
   const [version, setVersion] = useState(0);
   const key = query + '&refresh=' + version;
-  const [state, dispatch] = useReducer(reduce, { key, epoch: 0, silent: 0 });
+  const [state, dispatch] = useReducer(reduce, {
+    key,
+    epoch: 0,
+    silent: 0,
+    refreshing: false,
+  });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
   if (state.key !== key) dispatch({ type: 'sync', key });
 
-  const { epoch, silent } = state;
+  const { epoch, silent, refreshing } = state;
+  const originEpoch = refreshing ? -1 : epoch;
   const attempt = state.pagination?.key === key ? state.pagination.attempt : 0;
   const next = state.pagination?.key === key ? state.pagination.cursor : '';
   const data = state.page?.key === key ? state.page : undefined;
@@ -310,7 +336,10 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
           result,
         });
       } catch {
-        if (!signal.aborted) setFailed(true);
+        if (!signal.aborted) {
+          setFailed(true);
+          dispatch({ type: 'failed', epoch });
+        }
       } finally {
         if (!signal.aborted) setLoading(false);
       }
@@ -341,14 +370,30 @@ export const useWebsiteForms = (filters: Filters, submissionId?: string) => {
     return () => controller.abort();
   }, [missing, epoch]);
 
+  const hasPending = Boolean(
+    data &&
+    !loading &&
+    !failed &&
+    !refreshing &&
+    silent < 5 &&
+    (data.submissions.some((row) => row.state === 'pending') ||
+      selected?.state === 'pending'),
+  );
+  useEffect(() => {
+    if (!hasPending) return;
+    const timer = setTimeout(() => dispatch({ type: 'reconcile', key }), 3000);
+    return () => clearTimeout(timer);
+  }, [hasPending, key, silent]);
+
   return {
     changeOwner: (formId: string, followUpOwnerId: string | null) =>
       dispatch({ type: 'owner', formId, followUpOwnerId }),
     data,
     selected,
     change: (before: WebsiteSubmission, updated: WebsiteSubmission) =>
-      dispatch({ type: 'change', originEpoch: epoch, before, updated }),
+      dispatch({ type: 'change', originEpoch, before, updated }),
     loading,
+    reconciling: refreshing,
     failed,
     refresh: () => setVersion((value) => value + 1),
     more: () => dispatch({ type: 'more', key, cursor: data?.nextCursor ?? '' }),

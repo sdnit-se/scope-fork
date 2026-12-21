@@ -163,6 +163,7 @@ export const WebsiteFormsPage = () => {
   const {
     data,
     loading,
+    reconciling,
     failed,
     selected,
     change,
@@ -318,7 +319,7 @@ export const WebsiteFormsPage = () => {
                   )
                 )}
                 {data?.nextCursor && (
-                  <Button disabled={loading} onClick={more}>
+                  <Button disabled={loading || reconciling} onClick={more}>
                     {t({ message: 'Show more', context: 'Website forms' })}
                   </Button>
                 )}

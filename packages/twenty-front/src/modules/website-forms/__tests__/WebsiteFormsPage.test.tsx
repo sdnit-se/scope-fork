@@ -733,3 +733,59 @@ it('replaces a stale in-flight Done response when Mark done finishes first', asy
   expect(button(/Malin/)).toBeVisible();
   expect(button(/^To handle/)).toHaveTextContent('1');
 });
+
+it('restarts reconciliation when another save completes during a silent refresh', async () => {
+  const user = show();
+  await screen.findByRole('article');
+  const finishMalin = deferResponse();
+  await user.click(button('Mark done'));
+  answer(page);
+  await user.click(button('All'));
+  await screen.findByRole('article');
+  const finishStaleRefresh = deferResponse();
+  await finishMalin({ submission: { ...item, triageState: 'handled' } });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+  await user.click(button(/Max/));
+  expect(await screen.findByRole('article')).toHaveTextContent('See you soon');
+  const finishMax = deferResponse();
+  await user.click(button('Mark done'));
+  answer({
+    ...page,
+    counts: { ...page.counts, open: 0, handled: 7 },
+    submissions: [
+      { ...item, triageState: 'handled' },
+      { ...second, triageState: 'handled' },
+    ],
+  });
+  await finishMax({ submission: { ...second, triageState: 'handled' } });
+  expect(await screen.findByRole('button', { name: 'Reopen' })).toBeVisible();
+  // Resolving the superseded refresh must not revert Max to "Mark done".
+  await finishStaleRefresh({
+    ...page,
+    counts: { ...page.counts, open: 1, handled: 6 },
+    submissions: [{ ...item, triageState: 'handled' }, second],
+  });
+  expect(button('Reopen')).toBeVisible();
+  expect(button(/^To handle/)).toHaveTextContent('0');
+});
+
+it('blocks Show more while a silent refresh is reconciling', async () => {
+  const user = show();
+  await screen.findByRole('article');
+  const finishMalin = deferResponse();
+  await user.click(button('Mark done'));
+  answer(firstPage);
+  await user.click(button('All'));
+  await screen.findByRole('button', { name: 'Show more' });
+  const finishRefresh = deferResponse();
+  await finishMalin({ submission: { ...item, triageState: 'handled' } });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+  expect(button('Show more')).toBeDisabled();
+  await finishRefresh({
+    ...firstPage,
+    counts: { ...page.counts, open: 1, handled: 6 },
+    submissions: [{ ...item, triageState: 'handled' }],
+  });
+  expect(button(/^To handle/)).toHaveTextContent('1');
+  expect(button('Show more')).toBeEnabled();
+});

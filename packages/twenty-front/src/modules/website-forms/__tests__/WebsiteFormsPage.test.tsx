@@ -979,3 +979,103 @@ it('tracks pending poll attempts per ID and moves on to the second pending row',
     jest.useRealTimers();
   }
 });
+
+it('inserts a deep-linked pending row into the queue when polling observes it reopen', async () => {
+  jest.useFakeTimers();
+  try {
+    const deepId = randomUUID();
+    const deepPending: WebsiteSubmission = {
+      ...second,
+      id: deepId,
+      name: 'Nora',
+      message: 'Deep linked row',
+      state: 'pending',
+      triageState: 'handled',
+    };
+    answer(page);
+    answer({ submission: deepPending });
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/forms/' + deepId]}>
+          <Location />
+          <Routes>
+            <Route path={AppPath.Forms} element={<WebsiteFormsPage />} />
+            <Route
+              path={AppPath.FormSubmission}
+              element={<WebsiteFormsPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(10);
+    });
+    expect(await screen.findByRole('article')).toHaveTextContent(
+      'Deep linked row',
+    );
+    answer({
+      submission: { ...deepPending, state: 'processed', triageState: 'open' },
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(await screen.findByRole('button', { name: /Nora/ })).toBeVisible();
+    expect(button(/^To handle/)).toHaveTextContent('3');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('counts an aborted in-flight poll toward the five-attempt cap', async () => {
+  jest.useFakeTimers();
+  try {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const pendingFirst: WebsiteSubmission = { ...item, state: 'pending' };
+    const pendingSecond: WebsiteSubmission = { ...second, state: 'pending' };
+    answer({ ...page, submissions: [pendingFirst, pendingSecond] });
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/forms']}>
+          <Location />
+          <Routes>
+            <Route path={AppPath.Forms} element={<WebsiteFormsPage />} />
+            <Route
+              path={AppPath.FormSubmission}
+              element={<WebsiteFormsPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(10);
+    });
+    await screen.findByRole('article');
+    for (let attempt = 0; attempt < 4; attempt++) {
+      answer({ submission: pendingFirst });
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+    }
+    // Start the 5th request, then switch rows before it finishes so it aborts.
+    deferResponse();
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await user.click(button(/Max/));
+    answer({ submission: { ...second, state: 'processed' } });
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    const callsAfterSecond = fetchMock.mock.calls.length;
+    // Returning to the first row must not issue a 6th request.
+    await user.click(button(/Malin/));
+    await act(async () => {
+      jest.advanceTimersByTime(6000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(callsAfterSecond);
+  } finally {
+    jest.useRealTimers();
+  }
+});

@@ -163,6 +163,24 @@ const updatedCounts = (
   return counts;
 };
 
+const applyRowUpdate = (
+  current: CachedPage,
+  before: WebsiteSubmission,
+  updated: WebsiteSubmission,
+) => {
+  const counts = updatedCounts(current, before, updated);
+  const matches = matchesFilters(current.filters, updated);
+  const submissions = current.submissions
+    .filter((row) => row.id !== updated.id || matches)
+    .map((row) => (row.id === updated.id ? updated : row));
+  if (matches && !submissions.some((row) => row.id === updated.id))
+    submissions.unshift(updated);
+  const outside = new Map(current.outside);
+  if (matches) outside.delete(updated.id);
+  else outside.set(updated.id, updated);
+  return { ...current, counts, submissions, outside };
+};
+
 const reduce = (state: State, action: Action): State => {
   switch (action.type) {
     case 'sync':
@@ -224,17 +242,9 @@ const reduce = (state: State, action: Action): State => {
         current.submissions.find((row) => row.id === updated.id) ??
         current.outside.get(updated.id);
       if (!cached || cached.state !== 'pending') return state;
-      const counts = updatedCounts(current, cached, updated);
-      const matches = matchesFilters(current.filters, updated);
-      const submissions = current.submissions
-        .filter((row) => row.id !== updated.id || matches)
-        .map((row) => (row.id === updated.id ? updated : row));
-      const outside = new Map(current.outside);
-      if (matches) outside.delete(updated.id);
-      else outside.set(updated.id, updated);
       return {
         ...state,
-        page: { ...current, counts, submissions, outside },
+        page: applyRowUpdate(current, cached, updated),
       };
     }
     case 'detail': {
@@ -273,20 +283,10 @@ const reduce = (state: State, action: Action): State => {
       const cached =
         current.submissions.find((row) => row.id === updated.id) ??
         current.outside.get(updated.id);
-      const counts = updatedCounts(current, cached ?? before, updated);
-      const matches = matchesFilters(current.filters, updated);
-      const submissions = current.submissions
-        .filter((row) => row.id !== updated.id || matches)
-        .map((row) => (row.id === updated.id ? updated : row));
-      if (matches && !submissions.some((row) => row.id === updated.id))
-        submissions.unshift(updated);
-      const outside = new Map(current.outside);
-      if (matches) outside.delete(updated.id);
-      else outside.set(updated.id, updated);
       return {
         ...state,
         pollToken: state.pollToken + 1,
-        page: { ...current, counts, submissions, outside },
+        page: applyRowUpdate(current, cached ?? before, updated),
       };
     }
     case 'owner': {
@@ -428,7 +428,11 @@ export const useWebsiteForms = (
     if (!pendingId) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const recordAttempt = () =>
+    let started = false;
+    let recorded = false;
+    const recordAttempt = () => {
+      if (recorded) return;
+      recorded = true;
       setPolls((current) => {
         const counts = current.key === key ? current.counts : {};
         return {
@@ -436,7 +440,9 @@ export const useWebsiteForms = (
           counts: { ...counts, [pendingId]: (counts[pendingId] ?? 0) + 1 },
         };
       });
+    };
     const timer = setTimeout(() => {
+      started = true;
       void websiteFormsApi
         .detail(pendingId, signal)
         .then(({ submission }) => {
@@ -452,6 +458,7 @@ export const useWebsiteForms = (
     return () => {
       clearTimeout(timer);
       controller.abort();
+      if (started) recordAttempt();
     };
   }, [pendingId, pollCount, originEpoch, pollToken, key]);
 

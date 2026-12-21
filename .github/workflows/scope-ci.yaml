@@ -122,6 +122,8 @@ jobs:
                       front = True
                   elif path.startswith("packages/twenty-server/"):
                       server = True
+                  elif path.startswith("packages/twenty-docker/"):
+                      image = True
                   elif path.endswith(".md") or path.startswith("docs/"):
                       pass
                   else:
@@ -297,4 +299,31 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - run: docker build --target twenty --build-arg SCOPE_REVISION=${{ github.sha }} --file packages/twenty-docker/twenty/Dockerfile --tag scope-twenty .
+      - name: Check runtime image configuration parity
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          CONFIG_JSON="$(docker image inspect scope-twenty --format '{{json .Config}}')" python3 - <<'PY'
+          import json, os, sys
+          cfg = json.loads(os.environ["CONFIG_JSON"])
+          expected = {
+              "Entrypoint": ["/app/entrypoint.sh"],
+              "Cmd": ["node", "dist/main", "--upgrade"],
+              "User": "1000",
+              "WorkingDir": "/app/packages/twenty-server",
+          }
+          for key, want in expected.items():
+              if cfg.get(key) != want:
+                  sys.exit(f"runtime image {key} mismatch: got {cfg.get(key)!r}, want {want!r}")
+          env_list = cfg.get("Env") or []
+          keys = [entry.split("=", 1)[0] for entry in env_list]
+          want_keys = ["PATH", "NODE_VERSION", "APP_VERSION", "NODE_ENV", "SCOPE_REVISION"]
+          if keys != want_keys:
+              sys.exit(f"runtime image Env keys mismatch (must match compare-full.sh): got {keys!r}, want {want_keys!r}")
+          env = dict(entry.split("=", 1) for entry in env_list)
+          assert env["PATH"] == "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", env["PATH"]
+          assert env["NODE_VERSION"], "empty NODE_VERSION"
+          assert env["NODE_ENV"] == "production", env["NODE_ENV"]
+          assert env["SCOPE_REVISION"] == os.environ["EXPECTED_SHA"], env["SCOPE_REVISION"]
+          PY
       - run: test "$(docker run --rm --entrypoint printenv scope-twenty SCOPE_REVISION)" = "${{ github.sha }}"

@@ -59,6 +59,7 @@ import { MailSortingGoogleService } from './mail-sorting/mail-sorting-google.ser
     ConnectedAccountResolver,
   ],
   exports: [
+    MailSortingStore,
     ConnectedAccountMetadataService,
     ConnectedAccountOwnershipTransferService,
   ],

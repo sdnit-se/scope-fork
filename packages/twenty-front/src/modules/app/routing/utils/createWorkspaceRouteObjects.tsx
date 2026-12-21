@@ -11,6 +11,12 @@ import { HostedPage } from '@/hosted-page/components/HostedPage';
 import { HOSTED_PAGE_ROUTE_PREFIX } from '@/hosted-page/constants/HostedPageRoutePrefix';
 import { RecordIndexSkeletonLoader } from '@/object-record/record-index/components/RecordIndexSkeletonLoader';
 
+const InboxPage = lazy(() =>
+  import('@/inbox/InboxPage').then((module) => ({
+    default: module.InboxPage,
+  })),
+);
+
 const WebsiteFormsPage = lazy(() =>
   import('@/website-forms/WebsiteFormsPage').then((module) => ({
     default: module.WebsiteFormsPage,
@@ -66,6 +72,14 @@ export const createWorkspaceRouteObjects = ({
       path: AppPath.Index,
       element: <RecordIndexSkeletonLoader />,
     },
+    ...[AppPath.Inbox, AppPath.InboxItem].map((path) => ({
+      path,
+      element: (
+        <LazyRoute>
+          <InboxPage />
+        </LazyRoute>
+      ),
+    })),
     ...[AppPath.Forms, AppPath.FormSubmission].map((path) => ({
       path,
       element: (

@@ -9,5 +9,6 @@ import { WebsiteSubmissionsService } from './website-submissions.service';
   imports: [CacheLockModule, JwtModule, PermissionsModule],
   controllers: [WebsiteSubmissionsController],
   providers: [WebsiteSubmissionsService],
+  exports: [WebsiteSubmissionsService],
 })
 export class WebsiteSubmissionsModule {}

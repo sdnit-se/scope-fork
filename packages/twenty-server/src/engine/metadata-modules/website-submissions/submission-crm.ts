@@ -1,14 +1,18 @@
 import { ForbiddenException } from '@nestjs/common';
 import {
+  compositeTypeDefinitions,
   isInboxForm,
   type ObjectsPermissions,
   type WebsiteIntakeItem,
   type WebsiteSubmissionsPage,
   type WebsiteSubmission,
 } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { isDefined, isMorphRelationHead } from 'twenty-shared/utils';
 import { In } from 'typeorm';
 import { v5 } from 'uuid';
+import { computeCompositeColumnName } from 'src/engine/metadata-modules/field-metadata/utils/compute-column-name.util';
+import { isCompositeFieldMetadataType } from 'src/engine/metadata-modules/field-metadata/utils/is-composite-field-metadata-type.util';
+import { type OrmFlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/orm-flat-field-metadata.type';
 import { getWorkspaceContext } from 'src/engine/twenty-orm/storage/orm-workspace-context.storage';
 import { type WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { type WorkspaceFindOptions } from 'src/engine/twenty-orm/query-builder/utils/apply-find-options.util';
@@ -57,7 +61,7 @@ const taskIds = (item: WebsiteIntakeItem) => [
   v5('task', item.id),
   v5('held-task', item.id),
 ];
-const CLOSED_STAGES = new Set([
+export const CLOSED_STAGES = new Set([
   'CLOSED_WON',
   'CLOSED_LOST',
   'CUSTOMER',
@@ -69,11 +73,11 @@ const CLOSED_STAGES = new Set([
 // run through the ORM's role intersection and row access policies.
 export class SubmissionCrm {
   private readonly context = getWorkspaceContext();
-  private readonly fields = new Map(
+  private readonly fields = new Map<string, OrmFlatFieldMetadata>(
     Object.values(this.context.flatFieldMetadataMaps.byUniversalIdentifier)
       .filter(isDefined)
-      .filter((field) => field.isActive)
-      .map((field) => [field.objectMetadataId + '.' + field.name, field.id]),
+      .filter((field) => field.isActive && !isMorphRelationHead(field))
+      .map((field) => [field.objectMetadataId + '.' + field.name, field]),
   );
 
   constructor(
@@ -86,13 +90,17 @@ export class SubmissionCrm {
     return this.permissions[this.context.objectIdByNameSingular[object]];
   }
 
-  private fieldId(object: string, name: string) {
+  private field(object: string, name: string) {
     return this.fields.get(
       this.context.objectIdByNameSingular[object] + '.' + name,
     );
   }
 
-  private readable(object: string, field: string) {
+  fieldId(object: string, name: string) {
+    return this.field(object, name)?.id;
+  }
+
+  readable(object: string, field: string) {
     const id = this.fieldId(object, field);
     return (
       this.access(object)?.canReadObjectRecords &&
@@ -118,22 +126,30 @@ export class SubmissionCrm {
     return this.orm.getRepositoryWithContextPermissions(object);
   }
 
-  private async read<TRecord extends { id: string }>(
+  private columns(object: string, name: string) {
+    const field =
+      this.field(object, name) ?? this.field(object, name.replace(/Id$/, ''));
+    const fieldName = field?.name ?? name.replace(/Id$/, '');
+    if (!this.readable(object, fieldName)) return [];
+    if (field && isCompositeFieldMetadataType(field.type)) {
+      const composite = compositeTypeDefinitions.get(field.type);
+      return composite
+        ? composite.properties.map((property) =>
+            computeCompositeColumnName(field.name, property),
+          )
+        : [];
+    }
+    return [name];
+  }
+
+  async read<TRecord extends { id: string }>(
     object: string,
     select: string[],
     where?: WorkspaceFindOptions['where'],
   ): Promise<TRecord[]> {
     if (!this.access(object)?.canReadObjectRecords) return [];
     return this.orm.getRepositoryWithContextPermissions<TRecord>(object).find({
-      select: [
-        'id',
-        ...select.filter((name) =>
-          this.readable(
-            object,
-            this.fieldId(object, name) ? name : name.replace(/Id$/, ''),
-          ),
-        ),
-      ],
+      select: ['id', ...select.flatMap((name) => this.columns(object, name))],
       where,
     });
   }
@@ -148,8 +164,8 @@ export class SubmissionCrm {
       .map((member) => ({
         id: member.id,
         name: fullName(member.name) || member.userEmail || '',
-        email: member.userEmail ?? null,
-        avatarUrl: member.avatarUrl ?? null,
+        email: member.userEmail || null,
+        avatarUrl: member.avatarUrl || null,
       }))
       .sort((left, right) => left.name.localeCompare(right.name));
   }
@@ -181,8 +197,8 @@ export class SubmissionCrm {
     );
     return forms.filter(isInboxForm).map((form) => ({
       id: form.id,
-      name: form.name ?? form.sourceFormId ?? '',
-      sourceFormId: form.sourceFormId,
+      name: form.name || form.sourceFormId || '',
+      sourceFormId: form.sourceFormId ?? null,
       kind: form.kind,
       definitionSource: form.definitionSource,
       status: form.status,
@@ -266,9 +282,9 @@ export class SubmissionCrm {
           return {
             id: person.id,
             name: fullName(person.name),
-            email: person.emails?.primaryEmail ?? null,
+            email: person.emails?.primaryEmail || null,
             companyId: company ? company.id : null,
-            companyName: company ? (company.name ?? null) : null,
+            companyName: company ? company.name || null : null,
             contactTypes: person.contactTypes ?? [],
             openOpportunityCount: canCount
               ? (totals.get(person.id) ?? 0)
@@ -286,13 +302,13 @@ export class SubmissionCrm {
     };
   }
 
-  async enrich(items: WebsiteIntakeItem[]) {
+  async enrich(items: WebsiteIntakeItem[], summary = false) {
     const [forms, members, tasks, { people, opportunities }] =
       await Promise.all([
         this.forms(items),
-        this.members(),
+        summary ? [] : this.members(),
         this.tasks(items),
-        this.contacts(items),
+        this.contacts(summary ? [] : items),
       ]);
     const formMap = byId(forms);
     const memberMap = byId(members);
@@ -319,7 +335,7 @@ export class SubmissionCrm {
               dueAt: task.dueAt ? new Date(task.dueAt).toISOString() : null,
               assigneeId: task.assigneeId ?? null,
               assigneeName: task.assigneeId
-                ? (memberMap.get(task.assigneeId)?.name ?? null)
+                ? memberMap.get(task.assigneeId)?.name || null
                 : null,
             }
           : null,

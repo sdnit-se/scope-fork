@@ -37,7 +37,7 @@ export class WebsiteSubmissionsService {
     private readonly cacheLockService: CacheLockService,
   ) {}
 
-  private withCrm<TResult>(work: (crm: SubmissionCrm) => Promise<TResult>) {
+  withCrm<TResult>(work: (crm: SubmissionCrm) => Promise<TResult>) {
     return this.orm
       .executeInWorkspaceContext(async () => {
         const { authContext } = getWorkspaceContext();

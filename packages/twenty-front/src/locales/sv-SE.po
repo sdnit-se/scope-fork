@@ -33391,3 +33391,146 @@ msgstr "Ångra ändringen"
 #: src/modules/settings/mail-sorting/MailSortingPreview.tsx
 msgid "Outside inbox"
 msgstr "Utanför inkorgen"
+
+#. js-lingui-id: xysW2N
+#: src/modules/inbox/InboxPage.tsx
+msgid "All caught up."
+msgstr "Allt är ikapp."
+
+#. js-lingui-id: K7tIrx
+#: src/modules/inbox/InboxPage.tsx
+msgid "Category"
+msgstr "Kategori"
+
+#. js-lingui-id: NRF7pg
+#: src/modules/inbox/InboxPage.tsx
+msgid "Close date"
+msgstr "Avslutsdatum"
+
+#. js-lingui-id: A+2QJR
+#: src/modules/inbox/InboxPage.tsx
+msgid "Could not load your inbox."
+msgstr "Det gick inte att läsa in inkorgen."
+
+#. js-lingui-id: ZlGycp
+#: src/modules/inbox/InboxPage.tsx
+msgid "Deals"
+msgstr "Affärer"
+
+#. js-lingui-id: sMokAS
+#: src/modules/inbox/InboxPage.tsx
+msgctxt "Personal inbox"
+msgid "Dismissed"
+msgstr "Klarmarkerade"
+
+#. js-lingui-id: XicmhT
+#: src/modules/inbox/InboxPage.tsx
+msgid "Due date"
+msgstr "Förfallodatum"
+
+#. js-lingui-id: UmN653
+#: src/modules/inbox/InboxPage.tsx
+msgid "Failed attempts"
+msgstr "Misslyckade försök"
+
+#. js-lingui-id: tzHdkl
+#: src/modules/inbox/InboxPage.tsx
+msgid "Mail sorting is paused"
+msgstr "Mailsorteringen är pausad"
+
+#. js-lingui-id: 8ksXme
+#: src/modules/inbox/InboxPage.tsx
+msgid "Mail sorting needs attention"
+msgstr "Kontrollera mailsorteringen"
+
+#. js-lingui-id: +s1J8k
+#: src/modules/inbox/InboxPage.tsx
+msgid "Mark as read"
+msgstr "Markera som läst"
+
+#. js-lingui-id: 5GPcf9
+#: src/modules/inbox/InboxPage.tsx
+msgid "Mark as unread"
+msgstr "Markera som oläst"
+
+#. js-lingui-id: y02sJx
+#: src/modules/inbox/InboxPage.tsx
+msgid "Move to inbox"
+msgstr "Flytta till inkorgen"
+
+#. js-lingui-id: AjCLzf
+#: src/modules/inbox/InboxPage.tsx
+msgid "Next Monday"
+msgstr "Nästa måndag"
+
+#. js-lingui-id: woNJTQ
+#: src/modules/inbox/InboxPage.tsx
+msgid "Next review"
+msgstr "Nästa granskning"
+
+#. js-lingui-id: HUY73U
+#: src/modules/inbox/InboxPage.tsx
+msgid "No matching items."
+msgstr "Inga träffar."
+
+#. js-lingui-id: QEHONY
+#: src/modules/inbox/InboxPage.tsx
+msgid "Open application"
+msgstr "Öppna ansökan"
+
+#. js-lingui-id: C7GEfs
+#: src/modules/inbox/InboxPage.tsx
+msgid "Open Mail sorting"
+msgstr "Öppna Mailsortering"
+
+#. js-lingui-id: P2o9xF
+#: src/modules/inbox/InboxPage.tsx
+msgid "Open task"
+msgstr "Öppna uppgift"
+
+#. js-lingui-id: a27kvz
+#: src/modules/inbox/InboxPage.tsx
+msgid "Select an item to see details."
+msgstr "Välj en post för att se detaljer."
+
+#. js-lingui-id: 4nqyq/
+#: src/modules/inbox/InboxPage.tsx
+msgctxt "Personal inbox"
+msgid "Snooze"
+msgstr "Pausa"
+
+#. js-lingui-id: o2dXe+
+#: src/modules/inbox/InboxPage.tsx
+msgctxt "Personal inbox"
+msgid "Snoozed"
+msgstr "Pausade"
+
+#. js-lingui-id: 3PRxO3
+#: src/modules/inbox/InboxPage.tsx
+msgid "Stage"
+msgstr "Fas"
+
+#. js-lingui-id: GtycJ/
+#: src/modules/inbox/InboxPage.tsx
+msgid "Tasks"
+msgstr "Uppgifter"
+
+#. js-lingui-id: rZ9HZq
+#: src/modules/inbox/InboxPage.tsx
+msgid "To do"
+msgstr "Att göra"
+
+#. js-lingui-id: O1T6q+
+#: src/modules/inbox/InboxPage.tsx
+msgid "Tomorrow at 09:00"
+msgstr "Imorgon bitti kl. 09.00"
+
+#. js-lingui-id: KuVpz+
+#: src/modules/inbox/InboxPage.tsx
+msgid "Unread"
+msgstr "Oläst"
+
+#. js-lingui-id: mQ7OnV
+#: src/modules/inbox/InboxPage.tsx
+msgid "Website forms are temporarily unavailable."
+msgstr "Webbformulären är tillfälligt otillgängliga."

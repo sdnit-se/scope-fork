@@ -35,11 +35,10 @@ export const marketingUrl = () => {
 };
 
 export class WebsiteIntake {
-  private readonly signal = AbortSignal.timeout(15000);
-
   constructor(
     private readonly url: string,
     private readonly token: string,
+    private readonly signal = AbortSignal.timeout(15000),
   ) {}
 
   private async request<TReply>(

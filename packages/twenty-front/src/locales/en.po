@@ -33255,3 +33255,146 @@ msgstr "Undo this change"
 #: src/modules/settings/mail-sorting/MailSortingPreview.tsx
 msgid "Outside inbox"
 msgstr "Outside inbox"
+
+#. js-lingui-id: xysW2N
+#: src/modules/inbox/InboxPage.tsx
+msgid "All caught up."
+msgstr "All caught up."
+
+#. js-lingui-id: K7tIrx
+#: src/modules/inbox/InboxPage.tsx
+msgid "Category"
+msgstr "Category"
+
+#. js-lingui-id: NRF7pg
+#: src/modules/inbox/InboxPage.tsx
+msgid "Close date"
+msgstr "Close date"
+
+#. js-lingui-id: A+2QJR
+#: src/modules/inbox/InboxPage.tsx
+msgid "Could not load your inbox."
+msgstr "Could not load your inbox."
+
+#. js-lingui-id: ZlGycp
+#: src/modules/inbox/InboxPage.tsx
+msgid "Deals"
+msgstr "Deals"
+
+#. js-lingui-id: sMokAS
+#: src/modules/inbox/InboxPage.tsx
+msgctxt "Personal inbox"
+msgid "Dismissed"
+msgstr "Dismissed"
+
+#. js-lingui-id: XicmhT
+#: src/modules/inbox/InboxPage.tsx
+msgid "Due date"
+msgstr "Due date"
+
+#. js-lingui-id: UmN653
+#: src/modules/inbox/InboxPage.tsx
+msgid "Failed attempts"
+msgstr "Failed attempts"
+
+#. js-lingui-id: tzHdkl
+#: src/modules/inbox/InboxPage.tsx
+msgid "Mail sorting is paused"
+msgstr "Mail sorting is paused"
+
+#. js-lingui-id: 8ksXme
+#: src/modules/inbox/InboxPage.tsx
+msgid "Mail sorting needs attention"
+msgstr "Mail sorting needs attention"
+
+#. js-lingui-id: +s1J8k
+#: src/modules/inbox/InboxPage.tsx
+msgid "Mark as read"
+msgstr "Mark as read"
+
+#. js-lingui-id: 5GPcf9
+#: src/modules/inbox/InboxPage.tsx
+msgid "Mark as unread"
+msgstr "Mark as unread"
+
+#. js-lingui-id: y02sJx
+#: src/modules/inbox/InboxPage.tsx
+msgid "Move to inbox"
+msgstr "Move to inbox"
+
+#. js-lingui-id: AjCLzf
+#: src/modules/inbox/InboxPage.tsx
+msgid "Next Monday"
+msgstr "Next Monday"
+
+#. js-lingui-id: woNJTQ
+#: src/modules/inbox/InboxPage.tsx
+msgid "Next review"
+msgstr "Next review"
+
+#. js-lingui-id: HUY73U
+#: src/modules/inbox/InboxPage.tsx
+msgid "No matching items."
+msgstr "No matching items."
+
+#. js-lingui-id: QEHONY
+#: src/modules/inbox/InboxPage.tsx
+msgid "Open application"
+msgstr "Open application"
+
+#. js-lingui-id: C7GEfs
+#: src/modules/inbox/InboxPage.tsx
+msgid "Open Mail sorting"
+msgstr "Open Mail sorting"
+
+#. js-lingui-id: P2o9xF
+#: src/modules/inbox/InboxPage.tsx
+msgid "Open task"
+msgstr "Open task"
+
+#. js-lingui-id: a27kvz
+#: src/modules/inbox/InboxPage.tsx
+msgid "Select an item to see details."
+msgstr "Select an item to see details."
+
+#. js-lingui-id: 4nqyq/
+#: src/modules/inbox/InboxPage.tsx
+msgctxt "Personal inbox"
+msgid "Snooze"
+msgstr "Snooze"
+
+#. js-lingui-id: o2dXe+
+#: src/modules/inbox/InboxPage.tsx
+msgctxt "Personal inbox"
+msgid "Snoozed"
+msgstr "Snoozed"
+
+#. js-lingui-id: 3PRxO3
+#: src/modules/inbox/InboxPage.tsx
+msgid "Stage"
+msgstr "Stage"
+
+#. js-lingui-id: GtycJ/
+#: src/modules/inbox/InboxPage.tsx
+msgid "Tasks"
+msgstr "Tasks"
+
+#. js-lingui-id: rZ9HZq
+#: src/modules/inbox/InboxPage.tsx
+msgid "To do"
+msgstr "To do"
+
+#. js-lingui-id: O1T6q+
+#: src/modules/inbox/InboxPage.tsx
+msgid "Tomorrow at 09:00"
+msgstr "Tomorrow at 09:00"
+
+#. js-lingui-id: KuVpz+
+#: src/modules/inbox/InboxPage.tsx
+msgid "Unread"
+msgstr "Unread"
+
+#. js-lingui-id: mQ7OnV
+#: src/modules/inbox/InboxPage.tsx
+msgid "Website forms are temporarily unavailable."
+msgstr "Website forms are temporarily unavailable."

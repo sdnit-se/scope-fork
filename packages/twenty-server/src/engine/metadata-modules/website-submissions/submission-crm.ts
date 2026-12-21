@@ -57,7 +57,7 @@ const taskIds = (item: WebsiteIntakeItem) => [
   v5('task', item.id),
   v5('held-task', item.id),
 ];
-const CLOSED_STAGES = new Set([
+export const CLOSED_STAGES = new Set([
   'CLOSED_WON',
   'CLOSED_LOST',
   'CUSTOMER',
@@ -86,13 +86,13 @@ export class SubmissionCrm {
     return this.permissions[this.context.objectIdByNameSingular[object]];
   }
 
-  private fieldId(object: string, name: string) {
+  fieldId(object: string, name: string) {
     return this.fields.get(
       this.context.objectIdByNameSingular[object] + '.' + name,
     );
   }
 
-  private readable(object: string, field: string) {
+  readable(object: string, field: string) {
     const id = this.fieldId(object, field);
     return (
       this.access(object)?.canReadObjectRecords &&
@@ -118,7 +118,7 @@ export class SubmissionCrm {
     return this.orm.getRepositoryWithContextPermissions(object);
   }
 
-  private async read<TRecord extends { id: string }>(
+  async read<TRecord extends { id: string }>(
     object: string,
     select: string[],
     where?: WorkspaceFindOptions['where'],
@@ -286,13 +286,13 @@ export class SubmissionCrm {
     };
   }
 
-  async enrich(items: WebsiteIntakeItem[]) {
+  async enrich(items: WebsiteIntakeItem[], summary = false) {
     const [forms, members, tasks, { people, opportunities }] =
       await Promise.all([
         this.forms(items),
-        this.members(),
+        summary ? [] : this.members(),
         this.tasks(items),
-        this.contacts(items),
+        this.contacts(summary ? [] : items),
       ]);
     const formMap = byId(forms);
     const memberMap = byId(members);

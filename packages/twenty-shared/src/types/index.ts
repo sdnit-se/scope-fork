@@ -149,6 +149,23 @@ export { FirstDayOfTheWeek } from './FirstDayOfTheWeek';
 export type { FormatRecordSerializedRelationProperties } from './FormatRecordSerializedRelationProperties';
 export type { FromTo } from './FromToType';
 export { HTTPMethod } from './HttpMethod';
+export type {
+  InboxItemKind,
+  InboxView,
+  InboxItem,
+  InboxResponse,
+  InboxSummary,
+  InboxItemPatch,
+} from './InboxItem';
+export {
+  inboxItemKind,
+  inboxView,
+  inboxItemKey,
+  inboxItemSchema,
+  inboxResponseSchema,
+  inboxSummarySchema,
+  inboxItemPatchSchema,
+} from './InboxItem';
 export type { IndexOf } from './IndexOf';
 export { IndexType } from './IndexType';
 export type { IsEmptyObject } from './IsEmptyObject';

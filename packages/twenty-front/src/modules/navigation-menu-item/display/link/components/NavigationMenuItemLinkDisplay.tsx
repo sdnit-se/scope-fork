@@ -1,3 +1,6 @@
+import { AppPath } from 'twenty-shared/types';
+import { badge } from '@/inbox/inboxStyles';
+import { useInboxUnreadCount } from '@/inbox/useInboxUnreadCount';
 import { isSafeInternalPath } from 'twenty-shared/utils';
 import { IconArrowUpRight } from 'twenty-ui/icon';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
@@ -12,6 +15,13 @@ import { NavigationDrawerItem } from '@/ui/navigation/navigation-drawer/componen
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
 type NavigationMenuItemLinkDisplayProps = NavigationMenuItemSectionContentProps;
+
+const InboxBadge = () => {
+  const count = useInboxUnreadCount();
+  return count > 0 ? (
+    <span className={badge}>{count > 99 ? '99+' : count}</span>
+  ) : null;
+};
 
 export const NavigationMenuItemLinkDisplay = ({
   item,
@@ -31,6 +41,8 @@ export const NavigationMenuItemLinkDisplay = ({
   const computedLink = getLinkNavigationMenuItemComputedLink(item);
   const isInternalLink = isSafeInternalPath(computedLink);
 
+  const showInboxBadge =
+    computedLink === AppPath.Inbox && !isLayoutCustomizationModeEnabled;
   const defaultRightOptions = !isLayoutCustomizationModeEnabled &&
     !isInternalLink && (
       <IconArrowUpRight
@@ -58,7 +70,17 @@ export const NavigationMenuItemLinkDisplay = ({
       isSelectedInEditMode={editModeProps?.isSelectedInEditMode}
       isDragging={isDragging}
       triggerEvent="CLICK"
-      rightOptions={rightOptions ?? defaultRightOptions}
+      alwaysShowRightOptions={showInboxBadge}
+      rightOptions={
+        showInboxBadge ? (
+          <>
+            <InboxBadge />
+            {rightOptions}
+          </>
+        ) : (
+          (rightOptions ?? defaultRightOptions)
+        )
+      }
     />
   );
 };

@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Body,
   Controller,
-  ForbiddenException,
   Get,
   Header,
   HttpCode,
@@ -19,16 +18,11 @@ import { ApiPath } from 'twenty-shared/types';
 import { z } from 'zod';
 
 import { AuthRestApiExceptionFilter } from 'src/engine/core-modules/auth/filters/auth-rest-api-exception.filter';
-import { JwtTokenTypeEnum } from 'src/engine/core-modules/auth/types/jwt-token-type.enum';
 import { JwtWrapperService } from 'src/engine/core-modules/jwt/services/jwt-wrapper.service';
 import { AuthPrincipalGuard } from 'src/engine/guards/auth-principal.guard';
 import { CustomPermissionGuard } from 'src/engine/guards/custom-permission.guard';
-import {
-  marketingUrl,
-  submissionQuery,
-  triagePatch,
-  WebsiteIntake,
-} from './website-intake';
+import { createWebsiteIntake } from './create-website-intake';
+import { marketingUrl, submissionQuery, triagePatch } from './website-intake';
 import { WebsiteSubmissionsService } from './website-submissions.service';
 
 const parse = <TValue>(schema: z.ZodType<TValue>, input: unknown) => {
@@ -66,42 +60,8 @@ export class WebsiteSubmissionsController {
     private readonly service: WebsiteSubmissionsService,
   ) {}
 
-  private async intake(request: Request) {
-    const url = marketingUrl();
-    const bearer = this.jwt.extractJwtFromRequest()(request);
-    if (bearer) return new WebsiteIntake(url, bearer);
-
-    // REST middleware has resolved the opaque session. Its cookie must never leave Scope.
-    const {
-      user,
-      workspaceId,
-      userWorkspaceId,
-      workspaceMemberId,
-      authProvider,
-      authenticatedAt,
-    } = request;
-    if (
-      !authenticatedAt ||
-      !user ||
-      !workspaceId ||
-      !userWorkspaceId ||
-      !workspaceMemberId ||
-      !authProvider
-    )
-      throw new ForbiddenException();
-    const token = await this.jwt.signAsyncOrThrow(
-      {
-        type: JwtTokenTypeEnum.ACCESS,
-        sub: user.id,
-        userId: user.id,
-        workspaceId,
-        userWorkspaceId,
-        workspaceMemberId,
-        authProvider,
-      },
-      { expiresIn: 60 },
-    );
-    return new WebsiteIntake(url, token);
+  private intake(request: Request) {
+    return createWebsiteIntake(request, this.jwt);
   }
 
   @Get()

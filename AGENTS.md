@@ -37,24 +37,24 @@ yarn start                                    # front + server + worker
 
 npx jest path/to/file.spec.ts --config=packages/<pkg>/jest.config.mjs   # single test file (preferred)
 npx vitest run --root packages/twenty-ui --project unit <file>          # twenty-ui runs on vitest, not jest
-npx nx test twenty-server                     # package unit tests (same for twenty-front, ...)
-npx nx run twenty-server:test:integration:with-db-reset
-npx nx storybook:build twenty-front && npx nx storybook:test twenty-front
+yarn nx test twenty-server                     # package unit tests (same for twenty-front, ...)
+yarn nx run twenty-server:test:integration:with-db-reset
+yarn nx storybook:build twenty-front && yarn nx storybook:test twenty-front
 
-npx nx lint:diff-with-main twenty-server      # diff-based lint (fast; add --configuration=fix); run with typecheck after changes
-npx nx fmt <pkg>                              # format
-npx nx build twenty-shared                    # required before building/testing packages that depend on it
-npx nx database:reset twenty-server
-npx nx run twenty-front:graphql:generate      # after GraphQL schema changes (--configuration=metadata for metadata schema)
+yarn nx lint:diff-with-main twenty-server      # diff-based lint (fast; add --configuration=fix); run with typecheck after changes
+yarn nx fmt <pkg>                              # format
+yarn nx build twenty-shared                    # required before building/testing packages that depend on it
+yarn nx database:reset twenty-server
+yarn nx run twenty-front:graphql:generate      # after GraphQL schema changes (--configuration=metadata for metadata schema)
 ```
 
 ## Gotchas
 
-- **`twenty-shared/dist` is per-branch state nothing tracks.** After switching branches or editing `twenty-shared`, run `npx nx build twenty-shared --skip-nx-cache` before trusting any typecheck or test failure in a dependent package.
+- **`twenty-shared/dist` is per-branch state nothing tracks.** After switching branches or editing `twenty-shared`, run `yarn nx build twenty-shared --skip-nx-cache` before trusting any typecheck or test failure in a dependent package.
 - **Nx caching can serve a stale pass.** To verify a fix, run `npx tsgo -p tsconfig.json --noEmit` in the package directly rather than `nx typecheck`.
 - **Do not commit translation catalogs unless translations are the task.** `lingui extract`/`compile` regenerate `packages/twenty-server/src/engine/core-modules/i18n/locales/*.po` and `locales/generated/*` with thousands of lines of churn as a side effect of touching any `msg` string. The i18n pipeline maintains them; leave them out of your commit.
 - **Commit messages must not carry AI attribution.** CI rejects commits containing `@anthropic.com` co-author trailers or "Generated with Claude Code" lines.
 - **Upgrade commands** (`packages/twenty-server/src/database/commands/upgrade-version-command/`): add files only under the current `TWENTY_CURRENT_VERSION` directory, with a real epoch-ms timestamp greater than every existing one there; the upgrade cursor skips a command that sorts before an applied one. Never rewrite a command production has run. A fresh database loads `packages/twenty-server/src/database/typeorm/core/core-baseline.sql` and then runs only the commands its ledger lacks; `packages/twenty-server/scripts/generate-core-baseline.sh` regenerates that file from a freshly initialised database.
-- **Entity file changes need a generated instance command**: `npx nx run twenty-server:database:migrate:generate --name <name> --type <fast|slow>` (slow = adds a data-backfill step).
+- **Entity file changes need a generated instance command**: `yarn nx run twenty-server:database:migrate:generate --name <name> --type <fast|slow>` (slow = adds a data-backfill step).
 - A read-only Postgres MCP server is configured in `.mcp.json` for inspecting workspace data, metadata, and migration results. Writes go through the CLI commands above.
 - E2E login: click "Continue with Email" and use the prefilled credentials.

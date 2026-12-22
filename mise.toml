@@ -2,6 +2,10 @@
 node = "26.12.1"
 yarn = "4.18.1"
 
+[env]
+# Nx 23's native PTY runner deadlocks in non-interactive/dumb-TERM agent shells.
+NX_NATIVE_COMMAND_RUNNER = "false"
+
 [tasks.install]
 description = "Install workspace dependencies"
 run = "yarn install --immutable"

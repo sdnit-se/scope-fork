@@ -1,8 +1,7 @@
-import prettier from '@prettier/sync';
 import * as fs from 'fs';
 import { globSync } from 'glob';
 import path from 'path';
-import { type Options } from 'prettier';
+import prettier, { type Options } from 'prettier';
 import slash from 'slash';
 import ts from 'typescript';
 
@@ -19,22 +18,46 @@ const NX_PROJECT_CONFIGURATION_PATH = path.join(
   NX_PROJECT_CONFIGURATION_FILENAME,
 );
 
-const prettierConfigFile = prettier.resolveConfigFile();
-if (prettierConfigFile == null) {
-  throw new Error('Prettier config file not found');
-}
-const prettierConfiguration = prettier.resolveConfig(prettierConfigFile);
-const prettierFormat = (str: string, parser: Options['parser']) =>
+let prettierConfigurationPromise: Promise<Options | null> | undefined;
+
+const getPrettierConfiguration = () => {
+  prettierConfigurationPromise ??= (async () => {
+    const prettierConfigFile = await prettier.resolveConfigFile();
+    if (prettierConfigFile == null) {
+      throw new Error('Prettier config file not found');
+    }
+
+    return prettier.resolveConfig(prettierConfigFile);
+  })();
+
+  return prettierConfigurationPromise;
+};
+
+const prettierFormat = async (str: string, parser: Options['parser']) =>
   prettier.format(str, {
-    ...prettierConfiguration,
+    ...(await getPrettierConfiguration()),
     parser,
   });
+
+const writeGeneratedFile = ({
+  file,
+  content,
+}: {
+  file: string;
+  content: string;
+}) => {
+  if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === content) {
+    return;
+  }
+  fs.writeFileSync(file, content, 'utf-8');
+};
+
 type createTypeScriptFileArgs = {
   path: string;
   content: string;
   filename: string;
 };
-const createTypeScriptFile = ({
+const createTypeScriptFile = async ({
   content,
   path: filePath,
   filename,
@@ -49,15 +72,14 @@ const createTypeScriptFile = ({
  *                              |___/
  */
 `;
-  const formattedContent = prettierFormat(
+  const formattedContent = await prettierFormat(
     `${header}\n${content}\n`,
     'typescript',
   );
-  fs.writeFileSync(
-    path.join(filePath, `${filename}.ts`),
-    formattedContent,
-    'utf-8',
-  );
+  writeGeneratedFile({
+    file: path.join(filePath, `${filename}.ts`),
+    content: formattedContent,
+  });
 };
 
 const getLastPathFolder = (pathStr: string) => path.basename(pathStr);
@@ -149,20 +171,20 @@ type WriteInJsonFileArgs = {
   content: JsonUpdate;
   file: string;
 };
-const updateJsonFile = ({ content, file }: WriteInJsonFileArgs) => {
+const updateJsonFile = async ({ content, file }: WriteInJsonFileArgs) => {
   const updatedJsonFile = JSON.stringify(content);
-  const formattedContent = prettier.format(updatedJsonFile, {
-    ...prettierConfiguration,
+  const formattedContent = await prettier.format(updatedJsonFile, {
+    ...(await getPrettierConfiguration()),
     filepath: file,
   });
-  fs.writeFileSync(file, formattedContent, 'utf-8');
+  writeGeneratedFile({ file, content: formattedContent });
 };
 
-const writeInPackageJson = (update: JsonUpdate) => {
+const writeInPackageJson = async (update: JsonUpdate) => {
   const rawJsonFile = fs.readFileSync(PACKAGE_JSON_PATH, 'utf-8');
   const initialJsonFile = JSON.parse(rawJsonFile);
 
-  updateJsonFile({
+  await updateJsonFile({
     file: PACKAGE_JSON_PATH,
     content: {
       ...initialJsonFile,
@@ -171,11 +193,13 @@ const writeInPackageJson = (update: JsonUpdate) => {
   });
 };
 
-const updateNxProjectConfigurationBuildOutputs = (outputs: JsonUpdate) => {
+const updateNxProjectConfigurationBuildOutputs = async (
+  outputs: JsonUpdate,
+) => {
   const rawJsonFile = fs.readFileSync(NX_PROJECT_CONFIGURATION_PATH, 'utf-8');
   const initialJsonFile = JSON.parse(rawJsonFile);
 
-  updateJsonFile({
+  await updateJsonFile({
     file: NX_PROJECT_CONFIGURATION_PATH,
     content: {
       ...initialJsonFile,
@@ -486,7 +510,7 @@ const retrieveExportsByBarrel = (barrelDirectories: string[]) => {
   });
 };
 
-const main = () => {
+const main = async () => {
   const moduleDirectories = getSubDirectoryPaths(SRC_PATH);
   const exportsByBarrel = retrieveExportsByBarrel(moduleDirectories);
   const moduleIndexFiles = generateModuleIndexFiles(exportsByBarrel);
@@ -495,8 +519,11 @@ const main = () => {
   const nxBuildOutputsPath =
     computeProjectNxBuildOutputsPath(moduleDirectories);
 
-  updateNxProjectConfigurationBuildOutputs(nxBuildOutputsPath);
-  writeInPackageJson(packageJsonConfig);
-  moduleIndexFiles.forEach(createTypeScriptFile);
+  await updateNxProjectConfigurationBuildOutputs(nxBuildOutputsPath);
+  await writeInPackageJson(packageJsonConfig);
+  for (const moduleIndexFile of moduleIndexFiles) {
+    await createTypeScriptFile(moduleIndexFile);
+  }
 };
-main();
+
+void main();

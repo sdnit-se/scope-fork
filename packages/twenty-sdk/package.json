@@ -71,7 +71,6 @@
     "uuid": "^13.0.2"
   },
   "devDependencies": {
-    "@prettier/sync": "^0.5.2",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

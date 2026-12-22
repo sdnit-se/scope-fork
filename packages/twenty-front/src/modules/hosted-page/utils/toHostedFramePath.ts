@@ -4,8 +4,6 @@ import { HOSTED_PAGE_FRAME_PREFIX } from '@/hosted-page/constants/HostedPageFram
 import { HOSTED_PAGE_ROUTE_PREFIX } from '@/hosted-page/constants/HostedPageRoutePrefix';
 import { SIDE_PANEL_PATH_SEARCH_PARAM } from '@/side-panel/routing/constants/SidePanelPathSearchParam';
 
-// An address that resolves outside the hosted prefix becomes the prefix
-// itself: the frame must never show one of Twenty's own pages.
 export const toHostedFramePath = ({
   pathname,
   search,

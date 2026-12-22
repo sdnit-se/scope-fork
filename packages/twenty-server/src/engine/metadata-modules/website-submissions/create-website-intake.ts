@@ -13,7 +13,6 @@ export const createWebsiteIntake = async (
   const bearer = jwt.extractJwtFromRequest()(request);
   if (bearer) return new WebsiteIntake(url, bearer, signal);
 
-  // REST middleware has resolved the opaque session. Its cookie must never leave Scope.
   const {
     user,
     workspaceId,

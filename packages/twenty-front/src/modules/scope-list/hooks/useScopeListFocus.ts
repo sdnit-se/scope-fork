@@ -70,7 +70,6 @@ export const useScopeListFocus = ({
         ? SIDE_PANEL_FOCUS_ID
         : PageFocusId.RecordIndex;
 
-  // A new table position means a move. A new set of rows at the same position must follow the record instead.
   const position = cell ?? row;
   const index = cell?.row ?? row ?? -1;
   const [target, setTarget] = useState<{
@@ -154,11 +153,9 @@ export const useScopeListFocus = ({
         ),
       );
     }
-    // Only a move to a new record or field should scroll. A poll or column change can move it out of view.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [scroller, recordId, fieldId]);
 
-  // Rows mount and unmount while scrolling. Only the two focus outlines need to change on a move.
   useLayoutEffect(() => {
     if (!isDefined(recordId) || rowIndex < firstRowIndex) return;
     const element = scroller.querySelector<HTMLElement>(

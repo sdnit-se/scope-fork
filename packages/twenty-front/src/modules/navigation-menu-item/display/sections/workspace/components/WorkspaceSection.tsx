@@ -140,7 +140,6 @@ export const WorkspaceSection = () => {
         sectionTitle={t`Workspace`}
         items={shownItems}
         rightIcon={
-          // Customising the menu is desktop-only.
           isMobile ? undefined : (
             <StyledRightIconsContainer>
               {isLayoutCustomizationModeEnabled ? (

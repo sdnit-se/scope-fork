@@ -309,7 +309,6 @@ export class UpgradeSequenceRunnerService {
     }
   }
 
-  // Safe only for the build just before the newer step, which shipped alone (CI's upgrade-step-alone).
   private async findStepPastSequence({
     sequence,
     allProvisionedWorkspaceIds,

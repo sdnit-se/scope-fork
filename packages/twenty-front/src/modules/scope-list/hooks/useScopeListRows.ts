@@ -28,10 +28,8 @@ import { type Filter, type FoundRecords } from '~/generated/scope';
 
 const POLL_INTERVAL_IN_MS = 5_000;
 const RELATION_POLL_INTERVAL_IN_MS = 60_000;
-// Each poll looks this far back past the last read, for a write whose transaction committed after that read began
 const POLL_OVERLAP_IN_MS = 10_000;
 const ROWS_PER_POLL = 2000;
-// About four screens: small enough to answer at once on the largest lists
 const ROWS_IN_FIRST_ANSWER = 100;
 
 export type ScopeListRowsState =
@@ -65,7 +63,6 @@ export const useScopeListRows = ({
   const { localeCatalog } = useAtomStateValue(dateLocaleState);
   const [state, setState] = useState<ScopeListRowsState>(LOADING);
 
-  // Keyed by name, so resizing or reordering a column does not reload the list
   const drawn = new Set(fieldMetadataItems.map((field) => field.name));
   const fieldNames = [...drawn].join(',');
   const hidden = extraFields
@@ -74,13 +71,11 @@ export const useScopeListRows = ({
     .join(',');
   const filterKey = `${objectMetadataItem.nameSingular}:${JSON.stringify(filters)}`;
   const request = `${filterKey}:${fieldNames}:${hidden}`;
-  // A column change keeps the same records. A filter change must withdraw the old rows before another tick.
   const current =
     state.status === 'loaded' && state.filterKey !== filterKey
       ? LOADING
       : state;
   const hasRows = current.status === 'loaded' && current.rows.length > 0;
-  // A failed request leaves the view on the table until the view asks for other fields or filters
   const hasFailed = state.status === 'failed' && state.request === request;
 
   useEffect(() => {
@@ -99,8 +94,6 @@ export const useScopeListRows = ({
     const fields = [
       ...new Set([...viewFields.map((field) => field.name), 'updatedAt']),
     ];
-    // An edit to a related record changes this list's cells but not its records' updatedAt
-    // Through a join object (a note's targets) the cells also show the records it points at, as the table finds them
     const relatedObjectIds = new Set(
       viewFields.flatMap((field) => {
         if (!isDefined(field.relation)) {
@@ -172,21 +165,16 @@ export const useScopeListRows = ({
 
     let rows: ScopeListRow[] = [];
     let loaded = false;
-    // Each row's record as read, so a reload redraws a row whose related records changed
     const readById = new Map<string, string>();
-    // Every record's updatedAt as last read, on screen or not, so a change is fetched once
     const knownUpdatedAtById = new Map<string, string>();
-    // The database's time of the last read it was caught up to, never the browser's clock; it stamps updatedAt too
     let since = new Date(0).toISOString();
     let relatedSince = since;
     let timer: number | undefined;
-    // Busy until the first load has finished, so nothing polls beside it
     let isPolling = true;
     let isReloadDue = false;
     let isPollDue = false;
 
     const show = (nextRows: ScopeListRow[], isComplete = true) => {
-      // Reloads reuse unchanged rows too. An idle poll must not restart a search.
       if (
         loaded &&
         nextRows.length === rows.length &&
@@ -198,7 +186,6 @@ export const useScopeListRows = ({
       rows = nextRows;
       loaded = isComplete;
       nextRows.forEach((row) => knownUpdatedAtById.set(row.id, row.updatedAt));
-      // The pages of the first load share one search.
       setState((previous) => ({
         status: 'loaded',
         rows: nextRows,
@@ -212,7 +199,6 @@ export const useScopeListRows = ({
     };
 
     const load = async (relatedFrom?: string) => {
-      // Short: a long value comes back as the list draws it, a rich text only up to its first line
       const { rows: records, asOf } = await findAllScopeRecords(
         { object, fields, filters, short: true, relatedSince: relatedFrom },
         signal,
@@ -258,8 +244,6 @@ export const useScopeListRows = ({
         value: from,
       };
 
-      // Every change to the object, filters aside, so a record that left the view's filters is seen too.
-      // Read in full: after a burst, the changes still inside the overlap are known and cost no reload.
       const changes = await findAllScopeRecords(
         {
           object,
@@ -270,7 +254,6 @@ export const useScopeListRows = ({
         signal,
       );
 
-      // records.find caps deleted ids separately, without a cursor. Advancing since could strand deleted rows.
       if (changes.deleted?.length === ROWS_PER_POLL) {
         return load();
       }
@@ -299,7 +282,6 @@ export const useScopeListRows = ({
               signal,
             );
 
-      // An answer cut short cannot tell a record that left the filters from one on a later page
       const merged = isDefined(found?.next)
         ? 'reload'
         : mergeScopeListChanges({
@@ -319,14 +301,12 @@ export const useScopeListRows = ({
         show(merged);
       }
 
-      // Seen only now: a request that failed above leaves these changes for the next poll
       changed.forEach(
         (change) =>
           isString(change.updatedAt) &&
           knownUpdatedAtById.set(change.id, change.updatedAt),
       );
 
-      // A rename changes the target's updatedAt. Use the same database clock and overlap.
       if (
         relatedObjectIds.size > 0 &&
         Date.parse(since) - Date.parse(relatedSince) >=
@@ -338,7 +318,6 @@ export const useScopeListRows = ({
       }
     };
 
-    // Polls only while the tab is visible; showing it again, or focusing the window, polls at once
     const pollNow = () => {
       if (
         isPolling ||
@@ -352,8 +331,6 @@ export const useScopeListRows = ({
       isPollDue = false;
       window.clearTimeout(timer);
 
-      // A related edit that arrived during this poll is read at once; a failure waits for the next poll, except when
-      // the list has outgrown the browser or Twenty needs to handle sign-in or row permissions
       poll()
         .then(
           () => (isReloadDue || isPollDue ? 0 : POLL_INTERVAL_IN_MS),
@@ -379,7 +356,6 @@ export const useScopeListRows = ({
         });
     };
 
-    // An edit made in this browser is read back at once instead of at the next poll
     const pollOnOwnEdit = (event: Event) => {
       const { detail } =
         event as CustomEvent<ObjectRecordOperationBrowserEventDetail>;
@@ -404,7 +380,6 @@ export const useScopeListRows = ({
       pollOnOwnEdit,
     );
 
-    // Only an empty, unsorted list can grow page by page without moving rows or dropping ticks.
     const loadFirst = async () => {
       const { asOf } = await findAllScopeRecords(
         { object, fields, filters, short: true },
@@ -427,7 +402,6 @@ export const useScopeListRows = ({
       })
       .catch(() => !signal.aborted && setState({ status: 'failed', request }));
 
-    // A view's columns can settle after the first render; drop the answer for the old ones unread
     return () => {
       controller.abort();
       window.clearTimeout(timer);
@@ -438,7 +412,6 @@ export const useScopeListRows = ({
         pollOnOwnEdit,
       );
     };
-    // Neither sorting nor receiving rows should restart the request.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
     objectMetadataItem,

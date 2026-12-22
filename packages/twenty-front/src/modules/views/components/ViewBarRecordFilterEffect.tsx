@@ -76,8 +76,6 @@ export const ViewBarRecordFilterEffect = () => {
       return;
     }
 
-    // The page may have loaded a stale cached copy of the view: follow its saved
-    // filters once they arrive, unless the user has changed the filters since.
     const sync = getRecordFiltersSyncWithSavedView({
       loadedViewFilters,
       savedViewFilters: currentView.viewFilters,

@@ -133,7 +133,6 @@ export const ViewFieldsVisibleDropdownSection = () => {
                   const { fieldMetadataItem } = getFieldMetadataItemByIdOrThrow(
                     recordField.fieldMetadataItemId,
                   );
-                  // Of the table footer's functions, views keep the sum, for numbers and amounts
                   const canSum =
                     viewType === ViewType.TABLE &&
                     (fieldMetadataItem.type === FieldMetadataType.NUMBER ||

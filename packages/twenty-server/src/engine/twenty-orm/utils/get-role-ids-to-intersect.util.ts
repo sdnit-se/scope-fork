@@ -3,7 +3,6 @@ import { isDefined } from 'twenty-shared/utils';
 import { type RoleIdsBySource } from 'src/engine/twenty-orm/types/role-permission-config.type';
 import { isDenyingRoleIdsBySource } from 'src/engine/twenty-orm/utils/is-denying-role-ids-by-source.util';
 
-// Keyed by every source so none can be left out. The key order is the intersection order
 const ROLE_SOURCES_IN_INTERSECTION_ORDER = Object.keys({
   userWorkspaceRoleId: true,
   apiKeyRoleId: true,

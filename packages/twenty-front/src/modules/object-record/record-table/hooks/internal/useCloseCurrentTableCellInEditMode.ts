@@ -26,7 +26,6 @@ export const useCloseCurrentTableCellInEditMode = (
   return useCallback(() => {
     store.set(currentTableCellInEditModePosition, null);
 
-    // Relation pickers register the same field id as a dropdown.
     if (isDefined(inputId))
       return removeFocusItemFromFocusStackById({ focusId: inputId });
 

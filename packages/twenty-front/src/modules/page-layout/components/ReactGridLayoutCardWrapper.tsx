@@ -23,7 +23,6 @@ export const ReactGridLayoutCardWrapper = forwardRef<
         key={key}
         data-select-disable="true"
         className={className}
-        // A grid cell has a fixed height, so a widget can adapt to it, like a one-row tile.
         style={{
           ...style,
           containerName: WIDGET_CARD_CONTAINER_NAME,

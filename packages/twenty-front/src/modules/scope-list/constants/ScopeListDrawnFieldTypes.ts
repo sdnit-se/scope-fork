@@ -1,6 +1,5 @@
 import { FieldMetadataType } from 'twenty-shared/types';
 
-// The field types the list draws as the table does at rest; a view that shows any other keeps the table
 export const SCOPE_LIST_DRAWN_FIELD_TYPES: FieldMetadataType[] = [
   FieldMetadataType.ACTOR,
   FieldMetadataType.ADDRESS,

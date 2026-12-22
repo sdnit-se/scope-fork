@@ -1,8 +1,3 @@
-// The new list's look, as two commands on a fresh checkout. Each builds, starts its own stack, seeds invented data,
-// runs, and removes the stack by name.
-//   node look.mjs check   table against list at rest; exits 1 on a difference outside accepted-regions.mjs
-//   node look.mjs fling   frame times of a fast fling at 4× CPU, table against list; never fails
-// CHROME_PATH, or the CI runner's CHROME_BIN, picks the browser; LOOK_SKIP_BUILD=1 reuses the last build.
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 

@@ -2,7 +2,6 @@ import { anyFieldFilterRelatedRecordFiltersComponentState } from '@/object-recor
 import { anyFieldFilterValueComponentState } from '@/object-record/record-filter/states/anyFieldFilterValueComponentState';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 
-// Matches found for an earlier search value are dropped until the lookup for the current value returns.
 export const useAnyFieldFilterRelatedRecordFilters = (instanceId?: string) => {
   const anyFieldFilterValue = useAtomComponentStateValue(
     anyFieldFilterValueComponentState,

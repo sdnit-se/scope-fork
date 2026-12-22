@@ -115,7 +115,6 @@ const StyledDashboardTabRow = styled.div`
   min-height: ${TAB_LIST_HEIGHT};
   position: relative;
 
-  // On a phone the period goes under the tabs so every tab keeps its name.
   @media (max-width: ${MOBILE_VIEWPORT}px) {
     flex-wrap: wrap;
   }

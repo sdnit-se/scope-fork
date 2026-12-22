@@ -128,7 +128,6 @@ const bootstrap = async () => {
     response.once('close', () => responses.delete(response));
   });
 
-  // Production kills the pod 50 s after SIGTERM; the rest is left to flush.
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
       setTimeout(() => process.exit(1), 45_000).unref();

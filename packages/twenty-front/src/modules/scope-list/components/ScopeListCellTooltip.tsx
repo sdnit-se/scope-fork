@@ -7,7 +7,6 @@ const overflows = (element: Element) =>
   element.scrollWidth > element.clientWidth ||
   element.scrollHeight > element.clientHeight;
 
-// Only measure a cell the pointer has rested on. Rows mount during a scroll.
 export const ScopeListCellTooltip = ({
   scroller,
 }: {
@@ -55,7 +54,6 @@ export const ScopeListCellTooltip = ({
 
   if (!isDefined(anchor) || !anchor.isConnected) return null;
 
-  // Use the rendered labels, including secondary contacts, without avatar initials.
   const labels = anchor.querySelectorAll<HTMLElement>('[data-scope-label]');
   const text = labels.length
     ? Array.from(labels, (label) => label.innerText).join(', ')

@@ -70,7 +70,6 @@ export const RecordTableColumnHeadSortButton = ({
       ? ViewSortDirection.DESC
       : ViewSortDirection.ASC;
 
-  // One column at a time: a second sort behind the view's own would change nothing people can see.
   const handleClick = () => {
     setCurrentRecordSorts([
       {

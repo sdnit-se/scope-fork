@@ -6,9 +6,6 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { isNavigationModifierPressed } from '@/ui/navigation/utils/isNavigationModifierPressed';
 import { getChipLabel } from '@/ui/field/display/utils/getChipLabel';
 
-// Twenty's small chip (twenty-ui Chip.module.scss) without the tooltip every Chip label mounts; its default
-// max width lets the label run into the end padding, which the cell then clips. A given max width is the
-// chip's whole width, padding included, as the table's name cell passes its column width.
 const chipClassName = css`
   align-items: center;
   background: ${themeCssVariables.background.transparent.light};
@@ -86,7 +83,6 @@ export const ScopeListChip = ({
             }
           : undefined
       }
-      // On mouse down, as the table's record chips open: an open editor then sees no click outside it, as in the table
       onMouseDown={
         isDefined(onClick)
           ? (event) => !isNavigationModifierPressed(event) && onClick()

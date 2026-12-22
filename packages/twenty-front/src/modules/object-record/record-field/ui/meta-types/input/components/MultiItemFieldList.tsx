@@ -31,7 +31,6 @@ export const MultiItemFieldList = ({
   return (
     <OverlayMenuList
       ref={ref}
-      // Wide enough for an international phone number beside the Save button.
       width={GenericDropdownContentWidth.Large}
       header={
         shouldShowSearch ? (

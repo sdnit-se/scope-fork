@@ -92,7 +92,6 @@ const negate = (result: FilterMatch): FilterMatch =>
 const isFilterObject = (value: unknown): value is Record<string, unknown> =>
   isDefined(value) && typeof value === 'object' && !Array.isArray(value);
 
-// Relations filter by their join column; filters through a relation stay unknown
 export const buildFilterFieldsByKey = ({
   objectMetadata,
   flatFieldMetadataMaps,
@@ -213,7 +212,6 @@ const matchFilter = (
   }
 };
 
-// A record the API hides because it is soft-deleted is a miss unless the filter asks about deletedAt
 const matchRecord = (
   record: unknown,
   filter: RecordGqlOperationFilter,
@@ -233,7 +231,6 @@ const matchRecord = (
   return matchFilter(record, filter, fieldsByKey);
 };
 
-// True only when neither state of the record can be in the query's results; when unsure, the change is sent
 export const isEventOutsideQueryFilter = ({
   properties,
   filter,

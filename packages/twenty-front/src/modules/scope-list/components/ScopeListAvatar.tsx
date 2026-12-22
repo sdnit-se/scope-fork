@@ -14,10 +14,8 @@ const TWENTY_ICONS_URL = 'https://twenty-icons.com/';
 const GOOGLE_ICONS_URL = 'https://www.google.com/s2/favicons?sz=64&domain=';
 const GOOGLE_NO_ICON_WIDTH = 16;
 
-// Logos twenty-icons does not have, so the next row asks Google first, as twenty-ui's AvatarImage does
 const logosFromGoogle = new Set<string>();
 
-// twenty-ui's small Avatar (Avatar.module.scss) with a plain image instead of base-ui's per-image transition
 const avatarClassName = css`
   align-items: center;
   border-radius: ${themeCssVariables.border.radius.xs};

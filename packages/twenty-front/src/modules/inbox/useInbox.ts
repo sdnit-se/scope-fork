@@ -113,7 +113,7 @@ export const useInbox = (query: string) => {
   const [{ count, pending }, setInboxUnreadCount] = useAtomState(
     inboxUnreadCountState,
   );
-  // oxlint-disable-next-line twenty/no-state-useref -- Preserve click order for overlapping writes, including automatic reads.
+  // oxlint-disable-next-line twenty/no-state-useref
   const writes = useRef(Promise.resolve());
   if (state.query !== query) dispatch({ type: 'filter', query });
   const { epoch, loading } = state;

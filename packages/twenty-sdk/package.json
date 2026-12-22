@@ -9,8 +9,6 @@
   "sideEffects": false,
   "files": [
     "dist",
-    "README.md",
-    "CHANGELOG.md",
     "package.json"
   ],
   "scripts": {

@@ -32,7 +32,6 @@ export const turnAnyFieldFilterIntoRecordGqlFilter = ({
 }: {
   filterValue: string;
   fields: PartialFieldMetadataItem[];
-  // Matches through a relation, such as people whose company name contains the value.
   relatedRecordFilters?: RecordGqlOperationFilter[];
 }) => {
   const anyFieldRecordFilters: RecordFilter[] = [];

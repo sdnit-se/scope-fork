@@ -32,7 +32,6 @@ export const createScopeListPhotos = (
 
     const ids = [...new Set(batch.map(({ id }) => id))];
     const images = await load(ids).catch((error: unknown) => {
-      // A failed fetch has no answer to cache. Let the next mount retry without looping while offline.
       if (
         error instanceof TypeError ||
         (ServerError.is(error) && error.statusCode >= 500)

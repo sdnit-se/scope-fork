@@ -87,8 +87,6 @@ export const useCurrentCommandMenuContextApi = (): CommandMenuContextApi => {
     ? currentObjectPermissions
     : EMPTY_COMMAND_MENU_CONTEXT_API.objectPermissions;
 
-  // Availability expressions read a record's permissions, which its object's
-  // role permissions decide for every record alike
   const recordPermissions = {
     canRead: objectPermissions.canReadObjectRecords,
     canUpdate: objectPermissions.canUpdateObjectRecords,

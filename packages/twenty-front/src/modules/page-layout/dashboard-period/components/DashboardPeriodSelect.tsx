@@ -25,7 +25,6 @@ export const DashboardPeriodSelect = () => {
         value: period,
         Icon: IconCalendarEvent,
       }))}
-      // Charts saved with different periods keep them until someone picks one, and can go back.
       pinnedOption={
         isDefined(savedPeriod)
           ? undefined

@@ -83,7 +83,6 @@ describe('the bridge from Scope writes to Twenty events', () => {
     );
     await global.testDataSource.transaction(async (manager) => {
       await manager.query(`SET LOCAL search_path TO "${schema}"`);
-      // By number, as the Rust server applies them: sorted as text, 10 comes before 1.
       for (const file of readdirSync(MIGRATIONS).sort(
         (first, second) => parseInt(first, 10) - parseInt(second, 10),
       )) {

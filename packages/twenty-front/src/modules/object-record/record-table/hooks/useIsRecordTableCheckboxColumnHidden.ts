@@ -6,7 +6,6 @@ import { useAtomComponentSelectorValue } from '@/ui/utilities/state/jotai/hooks/
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useIsMobile } from 'twenty-ui/utilities';
 
-// Row tick-boxes stay out of sight until someone asks for them with "Select" or already has rows selected.
 export const useIsRecordTableCheckboxColumnHidden = (instanceId?: string) => {
   const recordTableId = useAvailableComponentInstanceIdOrThrow(
     RecordTableComponentInstanceContext,

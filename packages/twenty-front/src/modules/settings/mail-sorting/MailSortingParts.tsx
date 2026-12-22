@@ -6,7 +6,6 @@ import { IconAlertTriangle, IconInfoCircle, IconX } from 'twenty-ui/icon';
 import { themeCssVariables as theme, type ThemeColor } from 'twenty-ui/theme';
 import { dot, notice, sheet, toast } from './mailSortingStyles';
 
-// Width decides between a sheet and an inline card, so it follows the pane, not the window.
 export const useWidth = () => {
   const [width, setWidth] = useState(() => window.innerWidth);
   const measure = useCallback((node: HTMLElement | null) => {
@@ -90,7 +89,6 @@ export const Sheet = ({ label, onClose, children }: SheetProps) => (
 );
 
 type ToastProps = { children: ReactNode; onDone: () => void };
-// The fade-out is the timer: hovering pauses it and its end clears the message.
 export const Toast = ({ children, onDone }: ToastProps) =>
   createPortal(
     <div

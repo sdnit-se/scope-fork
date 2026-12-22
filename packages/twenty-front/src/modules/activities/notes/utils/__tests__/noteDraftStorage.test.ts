@@ -126,7 +126,6 @@ describe('noteDraftStorage', () => {
       isSynced: false,
     });
 
-    // A note id without its link id is not a usable identity.
     localStorage.setItem(
       key,
       JSON.stringify({

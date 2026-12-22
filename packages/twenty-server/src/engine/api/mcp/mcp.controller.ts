@@ -72,7 +72,6 @@ export class McpHandler {
     });
   }
 
-  // Runs the metadata API in process as the MCP caller, so guards see the same request.
   metadata =
     (request: Request, response: Response): McpCaller['metadata'] =>
     async (operation) => {

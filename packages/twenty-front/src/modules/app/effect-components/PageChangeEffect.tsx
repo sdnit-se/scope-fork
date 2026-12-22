@@ -191,7 +191,6 @@ export const PageChangeEffect = () => {
   ]);
 
   useEffect(() => {
-    // Views can share a path. A metadata refresh in the same view must keep the selection.
     const isLeavingRecordIndexPage =
       (location.pathname !== previousLocation ||
         previousRecordIndexId !== recordIndexId) &&

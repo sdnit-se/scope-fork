@@ -9,8 +9,6 @@ import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-m
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import { restrictObjectsPermissionsToDisabledActions } from 'src/engine/twenty-orm/utils/restrict-objects-permissions-to-disabled-actions.util';
 
-// What a role may do with each object, once the actions objects and fields
-// switch off for everyone but their owning application are taken away
 export const resolveRoleObjectsPermissions = ({
   roleId,
   owningApplicationId,

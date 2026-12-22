@@ -4,7 +4,6 @@ import { useIsPageLayoutInEditMode } from '@/page-layout/hooks/useIsPageLayoutIn
 import { useAtomFamilyState } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyState';
 import { PageLayoutType } from '~/generated-metadata/graphql';
 
-// While a dashboard is edited, widgets show what is saved, so the period never leaks into a save.
 export const useDashboardPeriod = () => {
   const { currentPageLayout } = useCurrentPageLayoutOrThrow();
   const isPageLayoutInEditMode = useIsPageLayoutInEditMode();

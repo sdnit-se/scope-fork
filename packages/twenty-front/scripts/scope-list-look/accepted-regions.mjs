@@ -1,9 +1,6 @@
-// The places where the new list may still differ from the table at rest. Each is found in the page, in the table's
-// screen or the list's, never as fixed pixels. Closing a difference means deleting its entry here.
 export const ACCEPTED_REGIONS = [
   {
     name: 'header sort arrow',
-    // A sorted column's arrow: the last icon of a header cell that holds more than one
     find: () =>
       [...document.querySelectorAll('svg')]
         .filter((icon) => {
@@ -22,7 +19,6 @@ export const ACCEPTED_REGIONS = [
   },
   {
     name: 'the "+" column',
-    // The table's add-column button, and everything right of it, where the table's row lines also end 8 px early
     find: () =>
       [...document.querySelectorAll('[aria-label="Add column"]')]
         .map((button) => button.closest('.header-cell') ?? button)

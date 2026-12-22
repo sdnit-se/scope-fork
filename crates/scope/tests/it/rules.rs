@@ -42,7 +42,7 @@ const LAYERS: [(&str, &[&str]); 7] = [
 ];
 
 const BANNED: [(&str, &str); 5] = [
-    ("//", "a comment; a reason goes in the commit or docs/"),
+    ("//", "a comment; a reason goes in the commit"),
     ("query!", "a query checked against a database at compile time"),
     ("query_as!", "a query checked against a database at compile time"),
     ("async_trait", "async-trait; plain async functions do"),

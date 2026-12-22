@@ -6,10 +6,8 @@ import {
   isDefined,
 } from 'twenty-shared/utils';
 
-// Who a new record belongs to when someone creates it themselves.
 const MEMBER_FIELDS_DEFAULTING_TO_ME = ['owner', 'accountOwner', 'assignee'];
 
-// Shebang's normal case: a deal is a Consulting deal and starts at the first sales stage.
 const SELECT_FIELDS_DEFAULTING_TO_FIRST_OPTION: Record<string, string[]> = {
   opportunity: ['engagementType', 'salesStage'],
 };
@@ -27,8 +25,6 @@ type ComputeRecordCreationDefaultsArgs = {
   getRecord: (recordId: string) => ObjectRecord | null | undefined;
 };
 
-// Fills what the CRM already knows into a record a person is creating in the interface; a value already in the draft
-// always wins. Imports and integrations create records through the API and never come here.
 export const computeRecordCreationDefaults = ({
   objectNameSingular,
   fields,
@@ -71,7 +67,6 @@ export const computeRecordCreationDefaults = ({
     }
   }
 
-  // A deal made for a contact belongs to the contact's company.
   const pointOfContactId = draftRecord.pointOfContactId;
 
   if (

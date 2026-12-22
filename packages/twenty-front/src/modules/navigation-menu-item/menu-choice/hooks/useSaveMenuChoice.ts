@@ -81,7 +81,6 @@ export const useSaveMenuChoice = () => {
       .catch((error: unknown) => {
         enqueueToast(getToastOptionsFromError({ error }));
 
-        // A newer queued save writes the whole list, so only the latest save rolls back.
         if (store.get(menuChoiceSaveQueueState.atom) !== save) {
           return;
         }

@@ -27,7 +27,6 @@ const getFieldType = (fieldMetadataId: string) =>
     ? FieldMetadataType.DATE
     : FieldMetadataType.DATE_TIME;
 
-// Saturday 7 November 2026, 09:00 in Stockholm.
 const now = Temporal.Instant.from('2026-11-07T08:00:00Z');
 
 const apply = (

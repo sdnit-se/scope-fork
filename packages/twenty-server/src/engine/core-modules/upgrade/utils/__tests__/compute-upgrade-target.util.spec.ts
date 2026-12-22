@@ -18,7 +18,6 @@ type CommandFile = {
   timestamp: number;
 };
 
-// Every command class defined in the current release's folder, wired up or not.
 const readCommandFiles = (): CommandFile[] =>
   readdirSync(CURRENT_VERSION_FOLDER)
     .filter((file) => file.endsWith('.ts'))
@@ -54,9 +53,6 @@ const newest = (commands: CommandFile[]) =>
     ?.name;
 
 describe('computeUpgradeTarget', () => {
-  // The upgrade runs a release's fast instance commands, then its slow ones, then its
-  // workspace commands, each by timestamp. A command file that no provider module
-  // registers never runs and makes this fail too.
   it('names the commands the upgrade sequence runs last', () => {
     const commands = readCommandFiles();
     const slow = commands.filter((command) => command.kind === 'slow');

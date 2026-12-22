@@ -11,7 +11,6 @@ export const useChangeRecordSelection = (recordIndexId?: string) => {
     recordIndexId,
   );
 
-  // One write, or the selected-id selector scans the entire list once per tick.
   return useCallback(
     ({
       select = [],

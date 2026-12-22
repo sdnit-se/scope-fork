@@ -1,6 +1,3 @@
-// Times page loads in a signed-in Chromium, in its own tab; it only navigates and types into search, so it is safe on production.
-//   node measure-page-speed.mjs <cdp url> <origin> <runs> <path>... [--search <text>]
-// first: first row or record fields shown; quiet: 1 s without requests or long tasks; long tasks: main-thread tasks over 50 ms, summed.
 const [cdp, origin, runs, ...paths] = process.argv.slice(2);
 const search = paths.includes('--search') ? paths.splice(paths.indexOf('--search'), 2)[1] : undefined;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

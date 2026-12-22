@@ -801,7 +801,6 @@ async fn search_can_only_match_and_quote_readable_values() {
 #[tokio::test]
 async fn search_does_not_cache_whole_notes() {
     let scope = scope().await;
-    // Simulate statistics from before an import without racing auto-analyze.
     sqlx::raw_sql(r#"INSERT INTO workspace_snapshot.note (title, "bodyV2Markdown", "bodyV2Tiptap", "bodyV2Blocknote")
         SELECT 'Call', 'Note ' || i, '{}', '[]' FROM generate_series(1, 500) i;
         ALTER TABLE workspace_snapshot.note ALTER COLUMN "bodyV2Markdown" SET (n_distinct = 4);
@@ -861,7 +860,6 @@ async fn a_denied_target_name_cannot_be_read_or_matched_through_a_relation() {
         let id = &visible["rows"][0]["id"];
         let hits = scope.call("masked", "records.search", search.clone()).await.unwrap();
         assert!(hits["matches"].as_array().unwrap().iter().any(|hit| hit["id"] == *id));
-        // Twenty exempts label identifiers when loading roles, so deny the label in the effective rights.
         let mut role =
             actor(&scope.store, &captured("masked", "token"), now(), "30d", &[]).await.unwrap();
         role.rights.unreadable.push((target.to_owned(), "name".to_owned()));

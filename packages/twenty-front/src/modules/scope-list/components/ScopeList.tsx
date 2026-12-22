@@ -65,7 +65,6 @@ type ScopeListProps = {
   table: ReactNode;
 };
 
-// The server decides what it serves: a view it refuses, or a server that fails, shows the table instead
 export const ScopeList = ({ table }: ScopeListProps) => {
   const { objectMetadataItem, recordIndexId, indexIdentifierUrl } =
     useRecordIndexContextOrThrow();
@@ -122,7 +121,6 @@ export const ScopeList = ({ table }: ScopeListProps) => {
   const imageField = getImageIdentifierFieldMetadataItem(objectMetadataItem);
   const scopeListFilters = useScopeListFilters();
 
-  // Rows are sorted here, so a sort on a hidden column still needs its values; the image field draws the logo
   const rowsState = useScopeListRows({
     objectMetadataItem,
     filters: scopeListFilters ?? NO_FILTERS,
@@ -144,8 +142,6 @@ export const ScopeList = ({ table }: ScopeListProps) => {
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const [editedCell, setEditedCell] = useState<ScopeListCellClick>();
 
-  // An edit still reading its record would open after a record a chip opens and take the keyboard from it. An open
-  // editor is left to close on the click outside it, as the table's does.
   const cancelPendingEdit = useCallback(
     () =>
       setEditedCell((current) =>
@@ -197,7 +193,6 @@ export const ScopeList = ({ table }: ScopeListProps) => {
 
   const { search, matches, complete, failed } = useScopeListSearch(rowsState);
 
-  // Sorting rows that are still arriving would move them as the rest lands
   const shownRows = useMemo(
     () =>
       rowsState.status === 'loaded' &&
@@ -214,8 +209,6 @@ export const ScopeList = ({ table }: ScopeListProps) => {
     [rowsState, search, matches, sortedField, isDescending],
   );
 
-  // As in the table, a click on a record chip only opens that record: the name chip opens the row's here, any other
-  // chip opens its own in its own handler. Any other click is the table's cell click.
   const handleCellClick = useCallback(
     (click: ScopeListCellClick) => {
       if (click.isOnChip) {
@@ -226,7 +219,6 @@ export const ScopeList = ({ table }: ScopeListProps) => {
         return;
       }
 
-      // Rich text autosaves on unmount. A one-to-many picker would write to another record.
       const field = columns[click.columnIndex].fieldMetadataItem;
       if (
         isFieldRichText(field) ||
@@ -258,7 +250,6 @@ export const ScopeList = ({ table }: ScopeListProps) => {
   const handleSort = (fieldMetadataItem: FieldMetadataItem) =>
     setCurrentRecordSorts([
       {
-        // A saved sort still exists if the user tried another column before coming back to this one.
         id:
           currentView?.viewSorts?.find(
             (sort) => sort.fieldMetadataId === fieldMetadataItem.id,

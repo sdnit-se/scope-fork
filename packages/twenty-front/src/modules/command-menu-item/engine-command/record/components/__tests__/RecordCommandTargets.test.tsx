@@ -183,7 +183,6 @@ it.each(['tick', 'search', 'untick'])(
         select(main, 'one');
       }
     });
-    // The button can still receive a click during the closing animation.
     const closedBeforeClick = mockClose.mock.calls.length;
     await confirm();
     expect(mockTrigger).not.toHaveBeenCalled();

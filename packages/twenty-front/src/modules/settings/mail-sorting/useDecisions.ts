@@ -143,7 +143,6 @@ export const useDecisions = (
     const next = { ...draft, ...patch };
     if (!canArchive(next)) next.action = 'label';
     setDraft(next);
-    // A new name alone does not change matches unless a prior edit was deferred while unnamed.
     if (
       !preview ||
       (!ask &&

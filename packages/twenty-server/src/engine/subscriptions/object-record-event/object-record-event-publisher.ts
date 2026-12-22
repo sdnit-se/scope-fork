@@ -168,7 +168,6 @@ export class ObjectRecordEventPublisher {
       flatFieldMetadataMaps: permissionsContext.flatFieldMetadataMaps,
     });
 
-    // The role decides for every record of the object alike
     if (
       buildRowAccessPolicy({
         subject: {

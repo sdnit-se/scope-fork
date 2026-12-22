@@ -31,7 +31,6 @@ export const ScopeListSelectionEffect = ({
   const changeRecordSelection = useChangeRecordSelection();
   const { upsertRecordsInStore } = useUpsertRecordsInStore();
 
-  // The table's "all" includes server matches the list's text search may never show.
   useLayoutEffect(() => {
     resetRecordSelection();
 
@@ -56,7 +55,6 @@ export const ScopeListSelectionEffect = ({
       store.set(range, null);
     }
 
-    // A row that leaves and later returns must not bring its old tick back.
     changeRecordSelection({
       unselect: [
         ...selected.filter((id) => !shown.has(id)),
@@ -66,7 +64,6 @@ export const ScopeListSelectionEffect = ({
     store.set(listIds, ids);
   }, [store, listIds, selection, recordIndexId, rows, changeRecordSelection]);
 
-  // Favourites and merge read identities from the record store. Shortened cell values must not overwrite edits there.
   useLayoutEffect(() => {
     if (selectedIds.length > 0) {
       upsertRecordsInStore({

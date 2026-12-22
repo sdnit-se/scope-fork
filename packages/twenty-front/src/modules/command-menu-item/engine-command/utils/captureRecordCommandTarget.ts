@@ -26,7 +26,6 @@ export const captureRecordCommandTarget = (
     ),
     get(contextStoreCurrentViewIdComponentState.atomFamily(context)),
     get(contextStoreTargetedRecordsRuleComponentState.atomFamily(context)),
-    // The index changes before the effect that copies its state into the command context.
     index && get(hasUserSelectedAllRecordsComponentState.atomFamily(index)),
     index && get(selectedRecordIdsComponentSelector.selectorFamily(index)),
     index && get(currentRecordFiltersComponentState.atomFamily(index)),

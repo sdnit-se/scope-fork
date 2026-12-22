@@ -19,7 +19,6 @@ export const senderName = (sender: string) =>
 export const senderAddress = (sender: string) => {
   const trimmed = sender.trim();
   if (trimmed.includes('<') || trimmed.includes('>')) {
-    // Strip a leading quoted display name before matching the single trailing <address>.
     const rest = trimmed.replace(/^"(?:[^"\\]|\\.)*"\s*/, '');
     const match = rest.match(/^[^<>",]*<([^<>"]+)>$/);
     const inner = match?.[1].trim() ?? '';
@@ -28,7 +27,6 @@ export const senderAddress = (sender: string) => {
   return address.test(trimmed) ? trimmed : undefined;
 };
 
-// A rule for a whole domain would catch strangers on public mail or unrelated services on shared platforms.
 export const senderKey = (from: string) => {
   const host = from.split('@')[1] ?? '';
   return publicMail.test(host) || sharedPlatform.test(host) ? from : host;
@@ -88,7 +86,6 @@ export const whyLabel = (why: Why, key: string, sender?: string) => {
     pitch: t`someone wants to sell you something.`,
   };
   const contact = sender === 'contact' || sender === 'prospect';
-  // What the mail is explains a label better than who sent it; a contact is never called a customer.
   return (
     facts[what ?? ''] ??
     (contact ? t`the sender is a contact in the CRM.` : facts[who ?? '']) ??

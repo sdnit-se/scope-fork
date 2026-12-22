@@ -690,7 +690,6 @@ it('does not double-decrement counts when a switched view already reflects a req
   await screen.findByRole('button', { name: 'Try again' });
   const finish = deferResponse();
   await user.click(button('Try again'));
-  // Switch away and back while requeue is in flight; server already reflects it.
   answer(page);
   await user.click(button(/^To handle/));
   await screen.findByRole('article');
@@ -725,7 +724,6 @@ it('replaces a stale in-flight Done response when Mark done finishes first', asy
   });
   await finishSave({ submission: { ...item, triageState: 'handled' } });
   expect(await screen.findByRole('button', { name: /Malin/ })).toBeVisible();
-  // Resolving the aborted earlier Done fetch must not wipe the fresh page.
   await finishStaleDone({
     ...page,
     submissions: [{ ...second, triageState: 'handled' }],
@@ -759,7 +757,6 @@ it('restarts reconciliation when another save completes during a silent refresh'
   });
   await finishMax({ submission: { ...second, triageState: 'handled' } });
   expect(await screen.findByRole('button', { name: 'Reopen' })).toBeVisible();
-  // Resolving the superseded refresh must not revert Max to "Mark done".
   await finishStaleRefresh({
     ...page,
     counts: { ...page.counts, open: 1, handled: 6 },
@@ -858,7 +855,6 @@ it('does not let an in-flight silent refresh overwrite a saved form owner', asyn
   });
   await user.selectOptions(ownerSelect, memberId);
   await waitFor(() => expect(ownerSelect).toHaveValue(memberId));
-  // Resolving the superseded refresh must not revert the saved owner.
   await finishStaleRefresh(page);
   expect(ownerSelect).toHaveValue(memberId);
 });
@@ -907,7 +903,6 @@ it('applies a concurrent triage change from a pending poll in place without drop
     await user.click(await screen.findByRole('button', { name: /Max/ }));
     const finishSave = deferResponse();
     await user.click(button('Mark done'));
-    // Poll observes the processed + handled state before Mark done PATCH returns.
     answer({
       submission: { ...second, state: 'processed', triageState: 'handled' },
     });
@@ -952,14 +947,12 @@ it('tracks pending poll attempts per ID and moves on to the second pending row',
       jest.advanceTimersByTime(10);
     });
     await screen.findByRole('article');
-    // First pending row stays pending for all 5 checks.
     for (let attempt = 0; attempt < 5; attempt++) {
       answer({ submission: pendingFirst });
       await act(async () => {
         jest.advanceTimersByTime(3000);
       });
     }
-    // Sixth tick moves on to the second pending row and settles it.
     answer({ submission: { ...second, state: 'processed' } });
     await act(async () => {
       jest.advanceTimersByTime(3000);
@@ -968,7 +961,6 @@ it('tracks pending poll attempts per ID and moves on to the second pending row',
     expect(
       await screen.findByRole('combobox', { name: 'Assign' }),
     ).toBeEnabled();
-    // Alternating back to the exhausted first row must not trigger a 6th poll.
     const callsBeforeSwitch = fetchMock.mock.calls.length;
     await user.click(button(/Malin/));
     await act(async () => {
@@ -1058,7 +1050,6 @@ it('counts an aborted in-flight poll toward the five-attempt cap', async () => {
         jest.advanceTimersByTime(3000);
       });
     }
-    // Start the 5th request, then switch rows before it finishes so it aborts.
     deferResponse();
     await act(async () => {
       jest.advanceTimersByTime(3000);
@@ -1069,7 +1060,6 @@ it('counts an aborted in-flight poll toward the five-attempt cap', async () => {
       jest.advanceTimersByTime(3000);
     });
     const callsAfterSecond = fetchMock.mock.calls.length;
-    // Returning to the first row must not issue a 6th request.
     await user.click(button(/Malin/));
     await act(async () => {
       jest.advanceTimersByTime(6000);

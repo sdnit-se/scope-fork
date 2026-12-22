@@ -3,7 +3,6 @@ import { RecordTableComponentInstanceContext } from '@/object-record/record-tabl
 import { isRecordTableSelectModeComponentState } from '@/object-record/record-table/states/isRecordTableSelectModeComponentState';
 import { createAtomComponentSelector } from '@/ui/utilities/state/jotai/utils/createAtomComponentSelector';
 
-// A tick changes one row. The columns only need to move when selection starts or ends.
 export const isRecordTableSelectingComponentSelector =
   createAtomComponentSelector<boolean>({
     key: 'isRecordTableSelectingComponentSelector',

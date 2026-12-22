@@ -29,7 +29,6 @@ export const sumScopeListColumn = (
       amount = amountMicros;
     }
 
-    // Round only once, like the table's database sum. Empty and zero are different.
     if (isNumber(amount) || isNonEmptyString(amount)) {
       total = total ? total.plus(amount) : new BigNumber(amount);
     }

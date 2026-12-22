@@ -776,7 +776,6 @@ export class WorkspaceSelectQueryBuilder implements WhereExpressionLike {
       );
     }
 
-    // Row access conditions are injected on the select path only, so an EXISTS here would be unfiltered
     if (selectQueryBuilder.existsFilterClauses.length > 0) {
       throw new TwentyOrmException(
         `A mutation cannot carry a relation filter; rewrite the filter as an "id IN (subquery)" predicate first`,

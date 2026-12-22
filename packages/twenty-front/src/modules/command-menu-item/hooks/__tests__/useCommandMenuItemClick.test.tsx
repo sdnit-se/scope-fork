@@ -181,7 +181,6 @@ describe('useCommandMenuItemClick', () => {
       await handleClick();
       expect(mockMountCommand).not.toHaveBeenCalled();
 
-      // The table uses the same search as the whole-view command.
       store.set(scopeListRecordIdsComponentState.atomFamily(index), undefined);
       await handleClick();
       expect(mockMountCommand).toHaveBeenCalledTimes(1);

@@ -11,7 +11,6 @@ type UseHostedPageBridgeArgs = {
   onReady: () => void;
 };
 
-// The message contract is in modules/hosted-page/README.md.
 export const useHostedPageBridge = ({
   frameRef,
   framePath,

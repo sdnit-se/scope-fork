@@ -1,9 +1,7 @@
 **/**/.env
 .DS_Store
 /.idea
-.claude/*
-!.claude/settings.json
-!.claude/skills/
+.claude/
 **/**/node_modules/
 .cache
 

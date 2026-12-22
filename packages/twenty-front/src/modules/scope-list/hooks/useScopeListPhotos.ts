@@ -17,7 +17,6 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 
 type Photos = ReturnType<typeof createScopeListPhotos>;
 
-// Signed URLs must not cross a sign-out or a workspace switch.
 const sessions = new WeakMap<CurrentWorkspaceMember, Map<string, Photos>>();
 
 export const useScopeListPhotos = (

@@ -1,6 +1,5 @@
 import request from 'supertest';
 
-// A bearer token, or headers such as a session cookie with its origin.
 type McpCredentials = string | Record<string, string>;
 
 export const callMcp = ({

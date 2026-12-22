@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 it('keeps mail sorting callback queries out of Sentry errors, transactions, spans and later breadcrumbs', () => {
-  // Load instrumentation before HTTP in a fresh process, as the server does.
   const script = `
     const Sentry = require('@sentry/node');
     const envelopes = [];

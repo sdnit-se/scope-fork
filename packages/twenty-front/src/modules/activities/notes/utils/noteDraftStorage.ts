@@ -9,7 +9,6 @@ export type NoteDraft = {
   linkId?: string;
   isCreated: boolean;
   isLinked: boolean;
-  // The server has this exact text; there is nothing left to recover.
   isSynced: boolean;
 };
 
@@ -22,7 +21,6 @@ type NoteDraftScope = {
 
 const NOTE_DRAFT_KEY_PREFIX = doNotTranslate('twenty-note-draft');
 
-// One draft per person, workspace and record, so a shared browser never shows someone else's words.
 export const getNoteDraftStorageKey = ({
   workspaceId,
   workspaceMemberId,
@@ -37,7 +35,6 @@ export const getNoteDraftStorageKey = ({
     recordId,
   ].join(':');
 
-// Storage can be missing or full (private windows, blocked site data); the box then works as before, without recovery.
 export const readNoteDraft = (key: string): NoteDraft | undefined => {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
@@ -86,7 +83,6 @@ export const writeNoteDraft = (key: string, draft: NoteDraft) => {
 
     localStorage.setItem(key, JSON.stringify(draft));
   } catch {
-    // An older draft left behind could later be replayed over newer text; without a fresh copy, keep none.
     removeNoteDraft(key);
   }
 };
@@ -107,8 +103,6 @@ const readFiledNoteIds = (key: string): string[] => {
   }
 };
 
-// Filed notes are kept apart from the draft, so a save another tab still has queued for one of them knows it is late
-// even after a new draft takes the record's place.
 export const rememberFiledNote = (key: string, noteId: string) => {
   try {
     localStorage.setItem(

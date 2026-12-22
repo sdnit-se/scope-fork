@@ -1,8 +1,4 @@
 #!/bin/sh
-# Regenerates src/database/typeorm/core/core-baseline.sql, which run-instance-commands
-# loads into an empty database. Run it against a database that `nx database:init`
-# has just built (no workspaces), with a pg_dump that matches the server's version.
-# Usage: scripts/generate-core-baseline.sh <postgres url>   (PG_DUMP overrides pg_dump)
 set -eu
 
 url=${1:?usage: $0 <postgres url of a freshly initialised database>}

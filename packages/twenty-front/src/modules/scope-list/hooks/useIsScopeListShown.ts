@@ -17,7 +17,6 @@ import { ViewType } from '@/views/types/ViewType';
 const DEFAULT_IS_SCOPE_LIST_ON = true;
 const STORAGE_KEY = doNotTranslate('twenty-scope-list');
 
-// Storage can be missing or blocked; the choice then lasts until the page reloads
 const readIsScopeListOn = () => {
   try {
     const choice = localStorage.getItem(STORAGE_KEY);
@@ -41,10 +40,6 @@ const rememberIsScopeListOn = (isOn: boolean) => {
   }
 };
 
-// ?list=scope switches the list on for this browser, on every object, until ?list=table switches it off.
-// The list replaces table views only. A view with record groups, filters one records.find call cannot express, or a
-// column the list does not draw keeps the table without asking. Undefined while the list is on and the view's type
-// is not yet known, so nothing is drawn or counted for a view that may turn out to be the list's.
 export const useIsScopeListShown = (): boolean | undefined => {
   const [searchParams] = useSearchParams();
   const { objectMetadataItem, recordIndexId } = useRecordIndexContextOrThrow();
@@ -67,7 +62,6 @@ export const useIsScopeListShown = (): boolean | undefined => {
   const choice =
     list === 'scope' || list === 'table' ? list === 'scope' : undefined;
 
-  // A redraw in an older tab must not overwrite the choice made in another.
   useEffect(() => {
     if (isDefined(choice)) {
       rememberIsScopeListOn(choice);

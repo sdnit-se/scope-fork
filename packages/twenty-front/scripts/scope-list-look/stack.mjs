@@ -1,6 +1,3 @@
-// Builds Twenty and scope api, and runs them behind one origin on a database of their own, in containers named after
-// this checkout, on ports the system hands out, so checkouts on one machine can run at once. stop() removes exactly
-// what start() made.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -23,7 +20,6 @@ export const OUT = join(ROOT, '.cache/scope-list-look');
 const SERVER = join(ROOT, 'packages/twenty-server');
 // Twenty's datasources read this file over the environment, so the check writes its own and removes it after
 const SERVER_ENV_FILE = join(SERVER, '.env');
-// Whose run a container is shows in its name; the hash keeps two checkouts with the same directory names apart
 const NAME = `scope-list-look-${[basename(dirname(ROOT)), basename(ROOT)]
   .join('-')
   .toLowerCase()
@@ -31,7 +27,6 @@ const NAME = `scope-list-look-${[basename(dirname(ROOT)), basename(ROOT)]
     /[^a-z0-9_.-]+/g,
     '-',
   )}-${createHash('sha1').update(ROOT).digest('hex').slice(0, 6)}`;
-// The images and digests scope-ci.yaml's services use
 const POSTGRES_IMAGE =
   'docker.io/library/postgres:16@sha256:485935f94cc7165afa896978809c37b592dc07f0a37d2c8f645f12412d0212c8';
 const REDIS_IMAGE =
@@ -53,9 +48,7 @@ const containerTool = () => {
     try {
       quiet(tool, ['info']);
       return tool;
-    } catch {
-      // try the next
-    }
+    } catch {}
   }
   throw new Error('Neither docker nor podman answers.');
 };
@@ -64,9 +57,7 @@ const waitFor = async (what, check, seconds = 180) => {
   for (let i = 0; i < seconds * 2; i++) {
     try {
       if (await check()) return;
-    } catch {
-      // not up yet
-    }
+    } catch {}
     await sleep(500);
   }
   throw new Error(`${what} did not come up within ${seconds} s.`);
@@ -92,7 +83,6 @@ const answers = (url) =>
       .on('error', () => resolve(false));
   });
 
-// /scope/* goes to scope api with the prefix stripped, everything else to Twenty, as in production
 const startOrigin = (ports) => {
   const server = http.createServer((request, response) => {
     const toScope = request.url.startsWith('/scope/');
@@ -140,22 +130,17 @@ export const startStack = async ({
     for (const child of children) {
       try {
         process.kill(-child.pid, 'SIGTERM');
-      } catch {
-        /* already gone */
-      }
+      } catch {}
     }
     for (const name of containers) {
       try {
         quiet(tool, ['rm', '-f', '-v', name]);
-      } catch {
-        /* not there */
-      }
+      } catch {}
     }
     rmSync(work, { recursive: true, force: true });
     rmSync(SERVER_ENV_FILE, { force: true });
     log('stopped and removed its containers and their volumes');
   };
-  // An interrupted run still removes what it started
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => stop().finally(() => process.exit(130)));
   }
@@ -163,7 +148,6 @@ export const startStack = async ({
   try {
     if (build) {
       log('building twenty-shared, twenty-front, twenty-server and scope');
-      // The Rust binary builds beside the front and server, which Nx builds side by side once twenty-shared is built
       const cargo = spawn(
         'cargo',
         ['build', '--release', '--locked', '-p', 'scope'],
@@ -198,9 +182,7 @@ export const startStack = async ({
     for (const name of containers) {
       try {
         quiet(tool, ['rm', '-f', '-v', name]);
-      } catch {
-        /* not there */
-      }
+      } catch {}
     }
     quiet(tool, [
       'run',
@@ -296,7 +278,6 @@ export const startStack = async ({
       cwd: SERVER,
       env,
     });
-    // The server serves the built front, as the image does; after the reset, whose build step may empty dist
     rmSync(join(SERVER, 'dist/front'), { recursive: true, force: true });
     cpSync(
       join(ROOT, 'packages/twenty-front/build'),

@@ -13,7 +13,6 @@ const amberWash = theme.tag.background.amber;
 const small = theme.font.size.sm;
 const medium = theme.font.weight.medium;
 const ring = `2px solid ${theme.color.blue}`;
-// Clears Twenty's floating Home and Search pill on phones.
 const PHONE_FLOOR = '96px';
 
 export const page = css`

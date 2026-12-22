@@ -102,8 +102,6 @@ type NoteQuickComposerProps = {
   onDraftNoteChange: (noteId: string | undefined) => void;
 };
 
-// One click into the box and the person is typing, without the side panel. The draft is saved a second after typing
-// stops so leaving loses nothing; Save or Ctrl/Cmd+Enter files it and empties the box for the next note.
 export const NoteQuickComposer = ({
   targetRecord,
   onDraftNoteChange,
@@ -112,7 +110,6 @@ export const NoteQuickComposer = ({
   const { objectMetadataItem: noteMetadataItem } = useObjectMetadataItem({
     objectNameSingular: CoreObjectNameSingular.Note,
   });
-  // Activity type is a field of this workspace's application, not of Twenty itself.
   const isActivityTypeAvailable = noteMetadataItem.fields.some(
     (field) => field.name === 'activityType',
   );
@@ -130,14 +127,12 @@ export const NoteQuickComposer = ({
         })
       : undefined;
 
-  // Each keystroke is kept in the browser, so a reload or a closed tab before the autosave loses nothing.
   const [restoredDraft] = useState(() => {
     if (!isDefined(draftKey)) {
       return undefined;
     }
     const stored = readNoteDraft(draftKey);
 
-    // Fully saved text is just a note in the list now; replaying it could overwrite edits made since.
     if (stored?.isSynced === true) {
       if (isDefined(stored.noteId)) {
         rememberFiledNote(draftKey, stored.noteId);
@@ -158,8 +153,6 @@ export const NoteQuickComposer = ({
   const [noteType, setNoteType] = useState<NoteType>(restoredNoteType);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [isFinishing, setIsFinishing] = useState(false);
-  // Saves run one after another: the first creates the note, later ones update it. The link to the record is
-  // tracked separately so a failed link is retried by the next save.
   const [draft] = useState<{
     text: string;
     noteType: NoteType;
@@ -203,8 +196,6 @@ export const NoteQuickComposer = ({
     }
   };
 
-  // A save finishing later records only what the server now has. Text another tab stored meanwhile, for this note or
-  // as a draft of its own, is newer and stays.
   const keepIdentity = () => {
     if (!isDefined(draftKey)) {
       return;
@@ -233,8 +224,6 @@ export const NoteQuickComposer = ({
     });
   };
 
-  // The note and its link get their ids before anything is sent and are kept with the draft, so every save, tab and
-  // reopening writes the same note: the database refuses a second one with that id.
   const startNewNote = () => {
     draft.noteId = v4();
     draft.linkId = v4();
@@ -294,16 +283,12 @@ export const NoteQuickComposer = ({
       startNewNote();
     }
 
-    // Text erased before its note was ever made leaves nothing to write.
     if (noteText.trim().length === 0 && !draft.isCreated) {
       return;
     }
 
-    // A recovered draft's ids may already have been written by an interrupted save or another tab, so they are
-    // checked by updating before anything is created; a refused create would also drop the existing record from view.
     const isRecovering = draft.isRestored;
 
-    // Writing to a note in the trash would change what restoring it brings back.
     if (isRecovering && (await isNoteInTrash(draft.noteId as string))) {
       startNewNote();
     } else if (draft.isCreated || isRecovering) {
@@ -319,18 +304,14 @@ export const NoteQuickComposer = ({
       });
 
       if (isDefined(updated?.deletedAt)) {
-        // In the trash, where updates still succeed: it stays there and the text becomes a new note.
         startNewNote();
       } else if (isDefined(updated)) {
         draft.isCreated = true;
       } else if (draft.isCreated && !isRecovering) {
-        // The create below with the same id tells a destroyed note (id free, made anew and linked again) from a
-        // passing failure (id taken, create refused, the original error reported and the next save updates again).
         draft.recreateFrom = { isLinked: draft.isLinked, error: updateError };
         draft.isCreated = false;
         draft.isLinked = false;
       } else {
-        // Not on the server: any link it had went with it.
         draft.isCreated = false;
         draft.isLinked = false;
       }
@@ -351,7 +332,6 @@ export const NoteQuickComposer = ({
           draft.isLinked = recreateFrom.isLinked;
           throw recreateFrom.error;
         }
-        // The note may exist even though the create failed, so the next save checks by updating first.
         draft.isRestored = true;
         throw error;
       } finally {
@@ -384,7 +364,6 @@ export const NoteQuickComposer = ({
         try {
           await createNoteTarget({ id: draft.linkId, ...linkFields });
         } catch (error) {
-          // Refused because another tab made this very link: accepted only once it is confirmed on the server.
           if (!(await confirmExistingLink())) {
             throw error;
           }
@@ -397,7 +376,6 @@ export const NoteQuickComposer = ({
     draft.isRestored = false;
   };
 
-  // Another tab may have filed this note, or stored newer text for it, after this save was queued; that one wins.
   const isSaveOutdated = (noteText: string, type: NoteType) => {
     if (!isDefined(draftKey) || !isDefined(draft.noteId)) {
       return false;
@@ -407,7 +385,6 @@ export const NoteQuickComposer = ({
     const isLatestText =
       isSameNote && stored.text === noteText && stored.noteType === type;
 
-    // A filed note is written again only for text typed into it after it was filed.
     if (isNoteFiled(draftKey, draft.noteId)) {
       return !isLatestText;
     }
@@ -440,7 +417,6 @@ export const NoteQuickComposer = ({
         draft.queuedSaves -= 1;
         setStatus('saved');
 
-        // A save still queued behind this one writes other text over it, so only the last one can be in sync.
         if (
           isWritten &&
           draft.queuedSaves === 0 &&
@@ -468,7 +444,6 @@ export const NoteQuickComposer = ({
 
   const debouncedSave = useDebouncedCallback(queueSave, AUTOSAVE_DELAY_MS);
 
-  // Leaving the page while a save is waiting writes it at once instead of dropping it.
   useEffect(
     () => () => {
       void debouncedSave.flush();
@@ -476,7 +451,6 @@ export const NoteQuickComposer = ({
     [debouncedSave],
   );
 
-  // A recovered draft is shown again, kept out of the list while it is in the box, and synced with its latest text.
   useEffect(() => {
     if (draft.isRestoreHandled || !isDefined(restoredDraft)) {
       return;
@@ -484,7 +458,6 @@ export const NoteQuickComposer = ({
     draft.isRestoreHandled = true;
     onDraftNoteChange(restoredDraft.noteId);
 
-    // An emptied draft of a saved note is synced too, so the note does not keep text the person erased.
     if (
       restoredDraft.text.trim().length > 0 ||
       isDefined(restoredDraft.noteId)
@@ -504,7 +477,6 @@ export const NoteQuickComposer = ({
     draft.text = nextText;
     draft.isSynced = false;
 
-    // The note's id is fixed with the first word, so every tab that later restores this draft writes the same note.
     if (!isDefined(draft.noteId) && nextText.trim().length > 0) {
       startNewNote();
     } else {
@@ -525,7 +497,6 @@ export const NoteQuickComposer = ({
   };
 
   const handleSave = async () => {
-    // An empty box is nothing to file, unless a first save is still creating the note with older text.
     if (
       isFinishing ||
       (text.trim().length === 0 &&
@@ -544,7 +515,6 @@ export const NoteQuickComposer = ({
     const isSaved = await queueSave(filedText, filedNoteType);
     setIsFinishing(false);
 
-    // A failed save keeps the text and the draft, so trying again updates the same note.
     if (isSaved) {
       const filedNoteId = draft.noteId;
       const stored = isDefined(draftKey) ? readNoteDraft(draftKey) : undefined;
@@ -556,7 +526,6 @@ export const NoteQuickComposer = ({
       draft.text = '';
       draft.noteType = 'NOTE';
 
-      // Another tab may have written newer text, another type or a draft of its own since; that stays recoverable.
       if (isDefined(draftKey) && isDefined(filedNoteId)) {
         rememberFiledNote(draftKey, filedNoteId);
 

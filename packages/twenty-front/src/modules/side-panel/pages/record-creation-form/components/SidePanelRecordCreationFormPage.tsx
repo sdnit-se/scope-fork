@@ -193,8 +193,6 @@ const SidePanelRecordCreationForm = ({
     recordCreationFormPendingContactLookupComponentState,
   );
 
-  // A deal's company follows the contact picked in the form, unless a company is already chosen or the person may
-  // not set it.
   const withCompanyFromPointOfContact = (
     currentDraftRecord: Partial<ObjectRecord>,
     { pointOfContactId, pointOfContact }: PointOfContactLookup,
@@ -239,7 +237,6 @@ const SidePanelRecordCreationForm = ({
         : nextDraftRecord;
     });
 
-    // A contact picked in the meantime keeps its own lookup pending.
     if (store.get(pendingContactLookupAtom) === pointOfContactId) {
       store.set(pendingContactLookupAtom, null);
     }
@@ -255,7 +252,6 @@ const SidePanelRecordCreationForm = ({
     if (isNonEmptyString(value)) {
       void fillCompanyFromPointOfContact(value);
     } else {
-      // No contact left to take a company from, so Create need not wait.
       store.set(pendingContactLookupAtom, null);
     }
   };
@@ -300,8 +296,6 @@ const SidePanelRecordCreationForm = ({
   }: {
     shouldKeepOpen: boolean;
   }) => {
-    // Read and taken from the store at once: a second Create or Ctrl+Enter that arrives before the next render must
-    // not file the record again. Nothing is filed while the picked contact's company is still on its way.
     if (
       store.get(isSubmittingAtom) ||
       isDefined(store.get(pendingContactLookupAtom))

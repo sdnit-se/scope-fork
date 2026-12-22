@@ -37,7 +37,6 @@ export const useRecordCreationForm = () => {
       const draftRecord = originalRequest.initialDraftRecord ?? {};
       const request = {
         ...originalRequest,
-        // Defaults only cover fields the draft leaves empty, so they go last.
         initialDraftRecord: { ...draftRecord, ...getDefaults(draftRecord) },
       };
 

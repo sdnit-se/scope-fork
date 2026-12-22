@@ -1,5 +1,3 @@
-# CodeRabbit is installed on every repository of the organisation. This switches it off here: no review, no status
-# comment and no check on pull requests.
 reviews:
   auto_review:
     enabled: false

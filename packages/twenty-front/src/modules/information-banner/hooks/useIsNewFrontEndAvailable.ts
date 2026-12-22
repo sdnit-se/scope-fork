@@ -13,9 +13,6 @@ const getLoadedEntryScript = () =>
     .map((script) => getFrontEndEntryScript(script.getAttribute('src') ?? ''))
     .find(isDefined);
 
-// Compares the entry script this tab loaded with the one the server now names in build-version.txt: when shown,
-// every few minutes and when the tab is shown again. A tab never reloads itself: that would lose whatever someone
-// is writing.
 export const useIsNewFrontEndAvailable = () => {
   const store = useStore();
   const { isNewFrontEndAvailable } = useAtomStateValue(newFrontEndCheckState);

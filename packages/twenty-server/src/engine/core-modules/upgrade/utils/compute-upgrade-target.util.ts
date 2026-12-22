@@ -6,9 +6,6 @@ import { UpgradeCommandRegistryService } from 'src/engine/core-modules/upgrade/s
 import { UpgradeSequenceReaderService } from 'src/engine/core-modules/upgrade/services/upgrade-sequence-reader.service';
 import { isDefined } from 'twenty-shared/utils';
 
-// The last instance and workspace command of the upgrade sequence: the ledger cursors
-// a database reaches once this build's `upgrade` has finished. The image build writes
-// it to dist/upgrade-target.json, so a deployment can tell whether a schema is current.
 export type UpgradeTarget = {
   instance: string;
   workspace: string;
@@ -70,8 +67,6 @@ const collectProviderClasses = (
   }
 };
 
-// Runs the server's own registry and sequence reader over the command providers,
-// without Nest's container: the image build has no database to boot against.
 export const computeUpgradeTarget = (): UpgradeTarget => {
   const classes = new Set<Function>();
   const seen = new Set<unknown>();

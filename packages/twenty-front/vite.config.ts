@@ -61,8 +61,6 @@ const emojibaseDataPlugin = (): PluginOption => {
   };
 };
 
-// A running tab compares this file with the entry script it loaded and offers a reload after a release. The server
-// returns the page itself only to navigations, so a fetch needs a plain static file.
 const buildVersionFilePlugin = (): PluginOption => ({
   name: 'build-version-file',
   apply: 'build',

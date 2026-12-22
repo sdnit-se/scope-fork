@@ -163,7 +163,6 @@ export const FilterFromHeader: Story = {
     const body = within(canvasElement.ownerDocument.body);
     const trigger = await canvas.findByRole('button', { name: 'Name' });
 
-    // The header opens straight onto the column's filter, its input focused.
     await userEvent.click(trigger);
     const input = await body.findByPlaceholderText('Name');
     await waitFor(() => expect(input).toHaveFocus());

@@ -14,7 +14,6 @@ import { useEffect } from 'react';
 import { FieldMetadataType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
-// The most related records one search matches through a relation; enough for a company name.
 const RELATED_RECORDS_LIMIT = 100;
 
 type ViewBarAnyFieldRelationMatchEffectProps = {
@@ -80,8 +79,6 @@ const ViewBarAnyFieldRelationMatchEffect = ({
   return null;
 };
 
-// Lets the list search match records through a many-to-one relation by the related record's name, such as people by
-// their company. Only relations whose target is named by a text field take part.
 export const ViewBarAnyFieldRelationSearch = () => {
   const { objectMetadataItem, recordIndexId } = useRecordIndexContextOrThrow();
   const { objectMetadataItems } = useObjectMetadataItems();
@@ -90,7 +87,6 @@ export const ViewBarAnyFieldRelationSearch = () => {
     anyFieldFilterValueComponentState,
   );
 
-  // The list searches all relations in the same request as the other fields.
   const scopeListRecordIds = useAtomComponentStateValue(
     scopeListRecordIdsComponentState,
     recordIndexId,

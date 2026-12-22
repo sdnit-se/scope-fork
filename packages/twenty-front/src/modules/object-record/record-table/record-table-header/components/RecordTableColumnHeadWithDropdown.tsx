@@ -85,7 +85,6 @@ export const RecordTableColumnHeadWithDropdown = ({
             >
               <ObjectFilterDropdownFilterInput
                 filterDropdownId={dropdownId}
-                // A relation picker otherwise shows the column's first filter, which may be a saved "is not".
                 recordFilterId={
                   objectFilterDropdownCurrentRecordFilter?.id ??
                   HEADER_FILTER_NOT_CREATED_YET

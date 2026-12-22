@@ -38,8 +38,6 @@ import { BooleanDisplay } from '@/ui/field/display/components/BooleanDisplay';
 import { CurrencyDisplay } from '@/ui/field/display/components/CurrencyDisplay';
 import { SelectDisplay } from '@/ui/field/display/components/SelectDisplay/SelectDisplay';
 
-// The table's multi-select at rest: every tag at its own width, clipped by the cell
-// twenty-ui Text's truncation, and EllipsisDisplay's 20 px line on top of it, as plain spans
 const truncateClassName = css`
   overflow: hidden;
   text-overflow: ellipsis;
@@ -54,7 +52,6 @@ const ellipsisClassName = `${truncateClassName} ${css`
   width: 100%;
 `}`;
 
-// TextDisplay's text grows to its full width, so the cell clips it mid-letter, with no ellipsis
 const clippedClassName = css`
   display: block;
   height: ${themeCssVariables.spacing[5]};
@@ -63,7 +60,6 @@ const clippedClassName = css`
   white-space: nowrap;
 `;
 
-// A text field is clamped to one line instead, as the table passes displayedMaxRows 1 (twenty-ui Text's lineClamp)
 const clampedClassName = css`
   align-items: center;
   display: flex;
@@ -80,7 +76,6 @@ const clampedClassName = css`
   }
 `;
 
-// twenty-ui OverflowingList at rest when it may count its overflow: only the last chip shrinks, to an ellipsis
 const shrinkingChipsClassName = css`
   display: flex;
   gap: ${themeCssVariables.spacing[1]};
@@ -105,7 +100,6 @@ const tagsClassName = css`
   gap: ${themeCssVariables.spacing[1]};
   overflow: hidden;
 
-  // Each chip at its full width, as the table's list of chips draws them; the cell clips the last one
   > * {
     flex: 0 0 auto;
     max-width: none;
@@ -172,8 +166,6 @@ const RecordAvatarChip = ({
   );
 };
 
-// A relation is served as { id, name, image? }, image in the target's image field's own form; the chip's record
-// is rebuilt from it, and a member from the front end's list
 const relationRecord = (
   value: Related,
   targetNameSingular: string,
@@ -253,7 +245,6 @@ export const ScopeListCellContent = ({
         return null;
       }
 
-      // Through a join object (a note's targets), each entry names its own object, and one cell can mix several
       const toChip = (target: Related) => {
         const objectNameSingular = target.object ?? targetNameSingular;
         const isMember =
@@ -280,7 +271,6 @@ export const ScopeListCellContent = ({
         );
       };
 
-      // A one-to-many relation's first five, each at its own width and clipped by the cell, as the table draws them
       return fieldMetadataItem.relation?.type === RelationType.ONE_TO_MANY ? (
         <div className={tagsClassName}>
           {((value as Partial<RelatedMany>).first ?? []).map(toChip)}
@@ -392,7 +382,6 @@ export const ScopeListCellContent = ({
       );
     case FieldMetadataType.DATE:
     case FieldMetadataType.DATE_TIME:
-      // The text is Twenty's own date format, built once per row; the time zone shows only when it differs
       return (
         <span className={ellipsisClassName}>
           {cell.text}

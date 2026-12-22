@@ -6,7 +6,6 @@ const isBooleanRecord = (value: Record<string, boolean>) =>
   !Array.isArray(value) &&
   Object.values(value).every((entry) => typeof entry === 'boolean');
 
-// Each viewer's own collapsed/expanded state per fields group across records.
 export const fieldsWidgetGroupExpandedByKeyState = createAtomState<
   Record<string, boolean>
 >({

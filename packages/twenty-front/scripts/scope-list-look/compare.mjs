@@ -1,5 +1,3 @@
-// The table and the new list at rest, light and dark at 1440×900: every pixel that differs outside an accepted region
-// fails the check.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +7,6 @@ import { ACCEPTED_REGIONS } from './accepted-regions.mjs';
 
 const WIDTH = 1440;
 const HEIGHT = 900;
-// Above the anti-aliasing of a rounded avatar's edge (11 measured), far below a moved or recoloured pixel
 const TOLERANCE = 16;
 const TILE = 40;
 
@@ -18,7 +15,6 @@ const differs = (a, b, i) =>
   Math.abs(a[i + 1] - b[i + 1]) > TOLERANCE ||
   Math.abs(a[i + 2] - b[i + 2]) > TOLERANCE;
 
-// What is drawn at a point, to tell a failing spot apart in a log without the screens
 const describe = (page, x, y) =>
   page.evaluate(
     ({ x, y }) => {
@@ -37,14 +33,11 @@ const describe = (page, x, y) =>
     { x, y },
   );
 
-// The table's Calculate controls are outside the pixel comparison. Check the totals as displayed text.
 const searches = {
   'projects-sum': ['Launch', '158'],
   'opportunities-sum': ['Quagu', '438k'],
 };
 
-// Requests a page has sent and not yet seen answered. An event stream stays open by design, and so does anything open
-// for longer than a screen takes, so neither is waited for.
 const trackRequests = (page) => {
   const pending = new Map();
   page.on('request', (request) => {
@@ -56,9 +49,6 @@ const trackRequests = (page) => {
   page.pendingRequests = pending;
 };
 
-// What the check compares is what is drawn once the page has nothing left to do: every request it sent has answered,
-// fonts and images are in, and two screenshots a beat apart are the same. A request sent late, after an answer, keeps
-// the picture moving, so it is caught too. Returns that screenshot.
 const settled = async (page) => {
   await page.waitForFunction(
     () =>
@@ -82,7 +72,6 @@ const settled = async (page) => {
 
 const screen = async (page, origin, view, mode) => {
   const url = `${origin}/objects/${view.plural}?viewId=${view.viewId}&list=${mode}`;
-  // Only selection and focus need a fresh page for each renderer.
   if (page.url() === 'about:blank' || view.ticked || view.focused) {
     await page.goto(url);
   } else {
@@ -110,7 +99,6 @@ const screen = async (page, origin, view, mode) => {
         `${view.key}: the ${mode === 'scope' ? 'list' : 'table'} did not show`,
       );
     });
-  // Initials in both renderers would also match pixel for pixel.
   if (view.key === 'people' || view.key === 'companies') {
     await page.waitForFunction(() => {
       const photos = document.querySelectorAll(
@@ -165,7 +153,6 @@ const screen = async (page, origin, view, mode) => {
 
 export const compare = async ({ context, origin, views, out }) => {
   mkdirSync(out, { recursive: true });
-  // Light and dark share nothing but the stack, so they run side by side; each prints its lines when done
   const compareTheme = async (theme) => {
     const lines = [];
     const log = (line) => lines.push(line);
@@ -173,13 +160,11 @@ export const compare = async ({ context, origin, views, out }) => {
     const page = await context.newPage();
     trackRequests(page);
     await page.emulateMedia({ colorScheme: theme });
-    // Outside images must not decide a pixel
     await page.route('**/*', (route) =>
       route.request().url().startsWith(origin)
         ? route.continue()
         : route.abort(),
     );
-    // The first list a session opens draws the page header late; open one of each before any screen counts
     await screen(page, origin, views[0], 'table');
     await screen(page, origin, views[0], 'scope');
     for (const view of views) {
@@ -227,7 +212,6 @@ export const compare = async ({ context, origin, views, out }) => {
             table.png.data[i] * 0.3 +
             table.png.data[i + 1] * 0.59 +
             table.png.data[i + 2] * 0.11;
-          // Red outside the accepted regions, orange inside
           diff.data[i] = isDifferent ? 255 : grey * 0.4 + 150;
           diff.data[i + 1] = isDifferent
             ? region
@@ -273,7 +257,6 @@ export const compare = async ({ context, origin, views, out }) => {
     console.log(lines.join('\n'));
     return isClean;
   };
-  // Relative dates must not tick over between two screens. The clock belongs to the context, so both themes share it.
   await context.clock.setFixedTime(new Date(Date.now()));
   const results = await Promise.all(['light', 'dark'].map(compareTheme));
   // Playwright's frozen screenshot time would also apply to edits and polls on subsequent pages.

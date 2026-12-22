@@ -5,7 +5,6 @@ import { useIsPageLayoutInEditMode } from '@/page-layout/hooks/useIsPageLayoutIn
 import { type ChartFilters } from '@/side-panel/pages/page-layout/types/ChartFilters';
 import { isDefined } from 'twenty-shared/utils';
 
-// The period control appears only on a dashboard that has a widget with a relative date filter.
 export const useDashboardPeriodSelectVisibility = () => {
   const { currentPageLayout } = useCurrentPageLayoutOrThrow();
   const isPageLayoutInEditMode = useIsPageLayoutInEditMode();

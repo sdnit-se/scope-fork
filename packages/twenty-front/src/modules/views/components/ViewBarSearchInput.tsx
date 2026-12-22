@@ -22,7 +22,6 @@ export const ViewBarSearchInput = () => {
     anyFieldFilterValueComponentState,
   );
 
-  // Each change of the search queries the list and its counts, so typed text waits for a pause.
   const [viewBarSearchDraft, setViewBarSearchDraft] = useAtomComponentState(
     viewBarSearchDraftComponentState,
   );

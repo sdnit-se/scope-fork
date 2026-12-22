@@ -15,7 +15,6 @@ export const checkSorts = async ({ context, metadata, origin, views }) => {
       { input: { viewId, fieldMetadataId, direction: 'ASC', subFieldName } },
     );
   };
-  // These sorts were created outside the app. Start without cached view metadata.
   const open = async (key) => {
     const fresh = await context
       .browser()
@@ -36,7 +35,6 @@ export const checkSorts = async ({ context, metadata, origin, views }) => {
   const first = page.locator('[data-scope-list-row]').first();
   const firstId = () => first.getAttribute('data-scope-list-row');
   const name = page.locator('[data-scope-list-header] > div').first();
-  // The field icon is followed by the saved direction arrow.
   await name.locator('svg').nth(1).waitFor();
   const ascending = await firstId();
   await name.getByText('Name').click();

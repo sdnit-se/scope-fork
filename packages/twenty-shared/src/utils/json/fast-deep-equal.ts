@@ -8,7 +8,6 @@ const hasCustomMethod = (
   typeof value[methodName] === 'function' &&
   value[methodName] !== Object.prototype[methodName];
 
-// isLoose compares primitives with ==, so null equals undefined, as the deep-equal package does by default.
 export const fastDeepEqual = (
   firstValue: unknown,
   secondValue: unknown,

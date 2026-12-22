@@ -189,7 +189,6 @@ describe('HostedPage', () => {
     mockIsSidebarExpanded.mockReturnValue(false);
     const { frame } = renderHostedPage();
 
-    // The loading skeleton has a control of its own; this is the page once shown.
     sendFromFrame(frame, { type: 'ready' });
 
     expect(

@@ -72,7 +72,6 @@ const checkPagedSelection = async (page, graphql, url) => {
   );
 };
 
-// A late match must stay unticked when the earlier matches were selected individually.
 export const checkSelection = async ({ context, graphql, origin, views }) => {
   const view = views.find(({ key }) => key === 'companies-narrow');
   const { createCompanies } = await graphql(
@@ -103,10 +102,8 @@ export const checkSelection = async ({ context, graphql, origin, views }) => {
     if (mode === 'scope') await viewCount(before.toLocaleString('en-US'));
     const input = page.getByPlaceholder('Search', { exact: true });
     await input.fill('Quavela');
-    // The screenshots freeze the clock, so blur to flush the search debounce.
     await input.blur();
   };
-  // The view bar's count, next to the view's name
   const viewCount = (count) =>
     page.getByText(`· ${count}`, { exact: true }).waitFor();
   await search('table');
@@ -133,7 +130,6 @@ export const checkSelection = async ({ context, graphql, origin, views }) => {
   await rows.filter({ hasText: 'Quavela One' }).waitFor();
   assert.equal(await rows.count(), 2);
   assert.equal(await rows.filter({ hasText: 'Quavela Two' }).count(), 1);
-  // The list counts the rows it shows, not the server's matches
   await viewCount(2);
   await page.keyboard.press('Control+a');
   assert.equal(await rows.locator('[aria-checked="true"]').count(), 0);

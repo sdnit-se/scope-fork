@@ -44,7 +44,6 @@ export const checkSearch = async ({
   views,
   out,
 }) => {
-  // The stack builds the shared package after this module is loaded.
   const { turnAnyFieldFilterIntoRecordGqlFilter } =
     await import('twenty-shared/utils');
   const { objects } = await metadata(
@@ -123,7 +122,6 @@ export const checkSearch = async ({
         (item) =>
           item.isActive && !(client === noEmail && item.name === 'emails'),
       );
-    // People point to one text label (Company), which the table searches separately.
     const companies = note
       ? []
       : (
@@ -164,7 +162,6 @@ export const checkSearch = async ({
       );
       assert.ok(matches[0].snippet.length <= 64);
     }
-    // The table skips rich text and interprets % and _ as wildcards, so it finds the decoy too.
     assert.deepEqual(
       ids,
       note

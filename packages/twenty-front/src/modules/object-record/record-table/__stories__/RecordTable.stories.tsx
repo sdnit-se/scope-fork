@@ -99,7 +99,6 @@ export const HeaderSearchOpen: Story = {
   },
 };
 
-// The decorator's index context names its own instance; the app's index and table share one id.
 const SelectButtonForTable = ({ recordTableId }: { recordTableId: string }) => {
   const recordIndexContext = useRecordIndexContextOrThrow();
 

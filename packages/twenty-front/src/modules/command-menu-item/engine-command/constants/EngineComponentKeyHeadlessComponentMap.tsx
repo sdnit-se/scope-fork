@@ -165,7 +165,6 @@ export const ENGINE_COMPONENT_KEY_COMPONENT_MAP: Record<
   [EngineComponentKey.SHARE_RECORD]: null,
   [EngineComponentKey.COMPOSE_EMAIL]: <ComposeEmailCommand />,
   [EngineComponentKey.COMPOSE_CAMPAIGN]: <ComposeCampaignCommand />,
-  // Twenty's own campaign sending is removed; existing rows for these keys are hidden from the menu.
   [EngineComponentKey.SEND_MESSAGE_CAMPAIGN]: null,
   [EngineComponentKey.SEND_MESSAGE_CAMPAIGN_TEST]: null,
   [EngineComponentKey.CANCEL_MESSAGE_CAMPAIGN]: null,

@@ -18,7 +18,6 @@ type NotesCardForRecordProps = {
 const NotesCardForRecord = ({ targetRecord }: NotesCardForRecordProps) => {
   const { notes, loading, totalCountNotes, fetchMoreNotes, hasNextPage } =
     useNotes(targetRecord);
-  // The note still being written stays in the box, not in the list, so it is never edited in two places.
   const [draftNoteId, setDraftNoteId] = useState<string>();
 
   const handleLastRowVisible = async () => {
@@ -33,7 +32,6 @@ const NotesCardForRecord = ({ targetRecord }: NotesCardForRecordProps) => {
       activityObjectNameSingular: CoreObjectNameSingular.Note,
     });
 
-  // The box writes notes and their links itself, so it needs those permissions as well as the record's.
   const { objectMetadataItem: noteMetadataItem } = useObjectMetadataItem({
     objectNameSingular: CoreObjectNameSingular.Note,
   });
@@ -69,7 +67,6 @@ const NotesCardForRecord = ({ targetRecord }: NotesCardForRecordProps) => {
   );
 };
 
-// Keyed by record: a cached Notes tab reused for another record must not carry the first record's draft.
 export const NotesCard = () => {
   const targetRecord = useTargetRecord();
 

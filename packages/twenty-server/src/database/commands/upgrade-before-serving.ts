@@ -12,7 +12,6 @@ export const upgradeBeforeServing = async (app: INestApplication) => {
     const flushCache = app.get(FlushCacheCommand);
 
     await flushCache.run([]);
-    // Serving a half-upgraded schema is worse than not serving: stop, and the next start resumes.
     await app
       .get(UpgradeCommand)
       .run([], {})

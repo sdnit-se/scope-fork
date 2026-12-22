@@ -134,11 +134,9 @@ export const senderFacts = async (
   fresh: boolean,
 ): Promise<SenderFacts> => {
   if (!statement) return {};
-  // The statement contains the workspace schema and only the branches this role may read.
   const recent = kept.get(statement);
   if (recent && !fresh) return recent.facts;
   if (recent) clearTimeout(recent.timer);
-  // A lookup that fails is a failed read: sorting without it could move mail these facts would keep.
   const facts = query(statement).then((rows) => {
     const ranks = new Map<string, number>();
     for (const { address, rank } of rows) {

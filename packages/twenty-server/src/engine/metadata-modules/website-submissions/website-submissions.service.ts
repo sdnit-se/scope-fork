@@ -208,7 +208,6 @@ export class WebsiteSubmissionsService {
           const ownerId = input.ownerId ?? crm.currentMemberId;
           requireMember(members, ownerId);
           const deals = crm.requireUpdate('opportunity');
-          // A retry after marketing failed must preserve any seller edits to the deal.
           await deals.insert(
             {
               id: opportunityId,

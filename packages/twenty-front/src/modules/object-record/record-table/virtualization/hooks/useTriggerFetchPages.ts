@@ -100,7 +100,6 @@ export const useTriggerFetchPages = () => {
       store.set(numberOfPendingPageFetchesCallbackState, (count) => count + 1);
 
       try {
-        // Small requests applied when idle keep each task short, so the page stays responsive while a long list arrives
         const chunkStartingRowIndexes = getContiguousIncrementalValues(
           Math.ceil(numberOfRecordsToFetch / RECORDS_PER_REQUEST),
         ).map((chunk) => startingRowIndexToFetch + chunk * RECORDS_PER_REQUEST);
@@ -123,7 +122,6 @@ export const useTriggerFetchPages = () => {
               return;
             }
 
-            // Chained, so two responses never land in the same idle period
             const chunkApplied = previousChunkApplied
               .then(
                 () =>

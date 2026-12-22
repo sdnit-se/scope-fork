@@ -86,12 +86,9 @@ export const FieldWidgetRelationEditAction = ({
     ? relationValue.length > 0
     : isDefined(relationValue);
 
-  // A list such as People or Opportunities grows by adding to it, so it shows a worded plus; a pencil is kept for
-  // changing a single related record.
   const isManyToOne =
     fieldDefinition.metadata.relationType === RelationType.MANY_TO_ONE;
 
-  // A morph relation's records sit under per-target field names, so its emptiness is not known here.
   const isEditAction = isMorphRelation
     ? isManyToOne || hasAtLeastOneRelationRecord
     : isManyToOne && hasAtLeastOneRelationRecord;

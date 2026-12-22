@@ -13,8 +13,6 @@ import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/works
 import { WorkspaceMigrationBuilderException } from 'src/engine/workspace-manager/workspace-migration/exceptions/workspace-migration-builder-exception';
 import { WorkspaceMigrationValidateBuildAndRunService } from 'src/engine/workspace-manager/workspace-migration/services/workspace-migration-validate-build-and-run-service';
 
-// Standard objects of the removed AI chat and workflows. Their tables go with them;
-// core.agent, core.skill, core.workflow and core.workflowVersion keep their rows.
 const REMOVED_OBJECT_UNIVERSAL_IDENTIFIERS = new Set([
   'fab0fff8-0c90-4116-9bb0-7dbc07392633',
   '9f2a5bf4-3a57-4e61-b561-eaf5a5b86973',
@@ -201,7 +199,6 @@ export class RemoveAiAndWorkflowMetadataCommand extends ProvisionedWorkspaceComm
       removedPermissionFlagIds.has(permissionFlagId),
     );
 
-    // Agent assignments: the entity no longer maps agentId, so these hold no target.
     const roleTargetsToDelete = values(flatRoleTargetMaps).filter(
       ({ userWorkspaceId, apiKeyId }) =>
         !isDefined(userWorkspaceId) && !isDefined(apiKeyId),

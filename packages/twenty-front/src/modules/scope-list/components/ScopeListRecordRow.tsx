@@ -15,7 +15,6 @@ import { type ScopeListCellContext } from '@/scope-list/types/ScopeListCellConte
 import { type ScopeListColumn } from '@/scope-list/types/ScopeListColumn';
 import { type ScopeListRow } from '@/scope-list/types/ScopeListRow';
 
-// Plain elements with class names: a row mounts during a fling, so every wrapper component counts
 const rowClassName = css`
   contain: strict;
   cursor: pointer;
@@ -39,7 +38,6 @@ const rowClassName = css`
   }
 `;
 
-// The record table's cell box and its 8 px inset, in one element; positioned, so an editor can be laid over it
 const cellClassName = css`
   align-items: center;
   background: ${themeCssVariables.background.primary};
@@ -86,7 +84,6 @@ const firstCellClassName = `${cellClassName} ${css`
   }
 `}`;
 
-// Grows to the scroller's edge when the columns end before it, as the table's last empty column does
 const trailingCellClassName = `${cellClassName} ${css`
   border-right: none;
   flex-grow: 1;
@@ -142,7 +139,6 @@ export const ScopeListRecordRow = memo(
       <div
         className={rowClassName}
         style={{ top }}
-        // One handler per row: the clicked cell is found from the target, so no cell holds a listener
         onClick={(event) => {
           const cells = Array.from(event.currentTarget.children).slice(
             isSelecting ? 1 : 0,

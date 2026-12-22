@@ -1,5 +1,3 @@
-// A fast fling down and up a long People list at 4× CPU, table against list: the slowest 5 % of frames. Not a gate:
-// frame times depend on the machine.
 const FLINGS = [
   ['fast down', 400],
   ['fast up', -400],

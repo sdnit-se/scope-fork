@@ -55,7 +55,6 @@ export const useLeaveTableFocus = (recordTableId?: string) => {
     setRecordTableHoverPosition(null);
     setRecordTableFocusPosition(null);
 
-    // Removing the editor already uncovers panel focus. Resetting the stack would send shortcuts to the main page.
     if (surface.type === 'main') {
       resetFocusStackToRecordIndex();
     }

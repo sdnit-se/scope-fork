@@ -19,7 +19,6 @@ export const useSidePanelRecordTarget = () => {
     }
   }, [isCurrent, closeSidePanelMenu]);
 
-  // A confirmation can still fire during the closing animation.
   return {
     isRecordTargetCurrent: target,
     canConfirm: () => store.get(target),

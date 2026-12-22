@@ -25,8 +25,6 @@ const periodOfRelativeValue = (value: string): DashboardPeriod | null => {
   return isDefined(match) ? (match[0] as DashboardPeriod) : null;
 };
 
-// The period every relative date filter of a dashboard was saved with, when they all agree:
-// that is what the dashboard shows until a viewer picks another one.
 export const findSavedDashboardPeriod = (
   chartFiltersOfWidgets: ChartFilters[],
 ): DashboardPeriod | null => {

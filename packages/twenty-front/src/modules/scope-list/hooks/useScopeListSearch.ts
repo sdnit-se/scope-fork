@@ -24,7 +24,6 @@ export const useScopeListSearch = (rowsState: ScopeListRowsState) => {
   );
   const search = (viewBarSearchDraft ?? anyFieldFilterValue).trim();
 
-  // The view bar already waits for a pause. Its draft can filter the drawn text immediately.
   const request = useMemo(() => {
     if (!enabled || isDefined(viewBarSearchDraft) || !search) return;
     const currencies = Object.entries(CURRENCY_CODE_LABELS)

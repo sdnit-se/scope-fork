@@ -1,4 +1,3 @@
-// Writes TypeScript types for the Rust server's operations from `scope schema` on stdin.
 import { readFileSync } from 'node:fs';
 
 const document = JSON.parse(readFileSync(0, 'utf8'));

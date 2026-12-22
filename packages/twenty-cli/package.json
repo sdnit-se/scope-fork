@@ -14,10 +14,7 @@
   "license": "MIT",
   "bin": "dist/cli.cjs",
   "files": [
-    "dist",
-    "docs/commands.md",
-    "CONTRIBUTING.md",
-    "src/app/**/README.md"
+    "dist"
   ],
   "scripts": {
     "build": "npx rimraf dist && npx vite build",

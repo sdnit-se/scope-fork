@@ -8,7 +8,6 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { useMemo } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 
-// Charts read their configuration here, so the query and a bar's drill-down both get the period.
 export const useCurrentWidgetWithDashboardPeriod = (): PageLayoutWidget => {
   const widget = useCurrentWidget();
   const { appliedPeriod } = useDashboardPeriod();

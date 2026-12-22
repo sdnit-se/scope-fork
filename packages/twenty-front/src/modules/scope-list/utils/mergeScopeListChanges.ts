@@ -5,8 +5,6 @@ import { type FoundRecords } from '~/generated/scope';
 
 type FoundRecord = FoundRecords['rows'][number];
 
-// Applies one poll to the rows on screen. Unchanged rows keep their objects, so they are not drawn again.
-// A record new to the list asks for a reload, so it lands where the server orders it.
 export const mergeScopeListChanges = ({
   rows,
   changedIds,
@@ -41,7 +39,6 @@ export const mergeScopeListChanges = ({
 
     const record = changedRecordById.get(row.id);
 
-    // Changed, but no longer matching the view's filters
     return isDefined(record) ? [toRow(record)] : [];
   });
 };

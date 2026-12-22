@@ -1,8 +1,6 @@
 import { type Note } from '@/activities/types/Note';
 import { doNotTranslate } from 'twenty-shared/i18n';
 
-// The titles the HubSpot migration gives the raw records it carried over (shebang-crm apps/twenty-extension/src/migration).
-// They are kept until their removal is agreed; notes people wrote, imported calls and meetings, and deal descriptions are not.
 const HUBSPOT_RECORD_TITLES = doNotTranslate([
   'hubspot history',
   'hubspot contact-create attribution',

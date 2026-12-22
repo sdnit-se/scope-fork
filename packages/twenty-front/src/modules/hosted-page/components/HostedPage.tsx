@@ -19,7 +19,6 @@ import { NavigationDrawerCollapseButton } from '@/ui/navigation/navigation-drawe
 import { useNavigationDrawerExpanded } from '@/ui/navigation/navigation-drawer/hooks/useNavigationDrawerExpanded';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
 
-// 'loaded' is a document of the hosted app that has not said `ready` yet.
 type HostedPageStatus = 'loading' | 'loaded' | 'ready' | 'failed';
 
 const StyledContainer = styled.div`
@@ -30,7 +29,6 @@ const StyledContainer = styled.div`
   position: relative;
 `;
 
-// Twenty's own pages keep this control in their header, which a hosted page has not.
 const StyledExpandSidebar = styled.div`
   padding: ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[1]};
 `;
@@ -54,7 +52,6 @@ export const HostedPage = () => {
   const isSidebarExpanded = useNavigationDrawerExpanded();
   const isMobile = useIsMobile();
   const frameRef = useRef<HTMLIFrameElement>(null);
-  // The source is fixed per attempt: a new `src` would reload the hosted page.
   const [frame, setFrame] = useState({ source: framePath, attempt: 0 });
   const [status, setStatus] = useState<HostedPageStatus>('loading');
 
@@ -80,12 +77,9 @@ export const HostedPage = () => {
     const { pathname = '', search, hash } = frameDocument?.location ?? {};
     const isHostedPath = pathname.startsWith(HOSTED_PAGE_FRAME_PREFIX);
 
-    // The frame left the hosted prefix, so Twenty opens that page itself
-    // instead of showing Twenty inside Twenty.
     if (!isHostedPath && isSafeInternalPath(pathname)) {
       navigate(pathname + search + hash, { replace: true });
 
-      // Another hosted address keeps this component, so the frame starts over there.
       if (pathname.startsWith(HOSTED_PAGE_ROUTE_PREFIX)) {
         const source = toHostedFramePath({
           pathname,

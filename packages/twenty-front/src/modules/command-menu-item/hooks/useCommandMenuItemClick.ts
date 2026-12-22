@@ -79,7 +79,6 @@ export const useCommandMenuItemClick = ({
   const disabled = shouldMountCommand ? isMounted : false;
 
   const handleClick = async () => {
-    // A pinned button or an already open menu can still hold an older handler.
     if (
       resolveCommandMenuItemSection(item) === 'CURRENT_VIEW' &&
       store.get(

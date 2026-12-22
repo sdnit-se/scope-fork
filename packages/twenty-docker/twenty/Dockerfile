@@ -10,7 +10,6 @@ RUN printf '%s\n' '#!/bin/sh' 'exec node "/app/$(sed -n "s/^yarnPath: //p" /app/
     chmod +x /usr/local/bin/yarn
 
 # Build-only base: forbid npx from silently fetching undeclared packages past yarn.lock and npmMinimalAgeGate.
-# Kept off node-base so runtime targets (which remove npm/npx anyway) preserve upstream runtime Env parity.
 FROM node-base AS node-build
 ENV npm_config_offline=true
 
@@ -68,7 +67,6 @@ RUN npx nx run twenty-server:lingui:extract && \
 
 RUN npx nx run twenty-server:build
 
-# The upgrade cursors this build ends on, for deployments that serve only a schema at them
 RUN cd /app/packages/twenty-server && node -e "require('fs').writeFileSync('dist/upgrade-target.json', \
       JSON.stringify(require('./dist/engine/core-modules/upgrade/utils/compute-upgrade-target.util').computeUpgradeTarget()) + '\\n')" \
  && grep -qE '^\{"instance":"[0-9.]+_[A-Za-z0-9]+_[0-9]+","workspace":"[0-9.]+_[A-Za-z0-9]+_[0-9]+"\}$' dist/upgrade-target.json
@@ -98,7 +96,6 @@ RUN grep -qx "channel = \"$(rustc --version | cut -d ' ' -f 2)\"" /tmp/rust-tool
 COPY ./Cargo.toml ./Cargo.lock /scope/
 COPY ./crates /scope/crates
 # Cargo can mistake another revision's newer artifacts for fresh ones, so no target directory outlives this step.
-# BuildKit caches the step by source content, and the layer keeps only the binary.
 RUN --mount=type=cache,id=scope-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     cargo build --release --locked -p scope && cp target/release/scope /usr/local/bin/scope && rm -rf target
 
@@ -214,7 +211,6 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 RUN mkdir -p /app/.local-storage /app/packages/twenty-server/.local-storage && \
     chown 1000:1000 /app/.local-storage /app/packages/twenty-server/.local-storage
 
-# The Scope commit this image is built from, served at /version by both servers
 ARG SCOPE_REVISION
 ENV SCOPE_REVISION=$SCOPE_REVISION
 

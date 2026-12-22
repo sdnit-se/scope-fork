@@ -16,7 +16,6 @@ export const isLinkNavigationMenuItemActive = ({
 
   const link = parsePath(computedLink);
 
-  // A hosted page routes its own sub-pages, which belong to the same entry.
   const isHostedSubPage =
     link.pathname?.startsWith(HOSTED_PAGE_ROUTE_PREFIX) === true &&
     location.pathname.startsWith(`${link.pathname}/`);

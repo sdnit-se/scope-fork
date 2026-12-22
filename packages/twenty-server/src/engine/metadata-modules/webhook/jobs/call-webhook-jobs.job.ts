@@ -42,7 +42,6 @@ export class CallWebhookJobsJob {
       return;
     }
 
-    // A webhook has no role: it hears every change on the objects it names
     const webhookEvents = transformEventBatchToWebhookEvents({
       workspaceEventBatch,
       webhooks,

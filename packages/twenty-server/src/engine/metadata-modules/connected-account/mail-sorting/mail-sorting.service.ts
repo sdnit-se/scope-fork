@@ -164,7 +164,6 @@ export class MailSortingService {
   exclusive<Result>(
     owner: MailboxOwner,
     run: () => Promise<Result>,
-    // A command waits for the person's own earlier one, which may be asking the model, instead of failing after five seconds.
     maxRetries = 300,
   ) {
     return this.locks.withLock(run, `sortera:${owner.userWorkspaceId}`, {
@@ -581,7 +580,6 @@ export class MailSortingService {
     const failed = async (error: unknown, pause: boolean) => {
       warnFailure('new mail', error);
       connection.attemptedAt = Date.now();
-      // Manual checks surface retrying without burning the scheduled 12-failure pause budget.
       connection.failures = manual
         ? Math.max(connection.failures ?? 0, 1)
         : (connection.failures ?? 0) + 1;
@@ -593,7 +591,6 @@ export class MailSortingService {
     let updates: z.infer<typeof updatesSchema>;
     let client: ReturnType<MailSortingGoogleService['client']>;
 
-    // Nothing has been written yet, so the next run can start from the same place.
     try {
       await this.store.owner(owner.workspaceId, owner.userWorkspaceId);
       client = this.google.client(connection);

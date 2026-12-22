@@ -39,7 +39,6 @@ export const CurrencyFieldInput = () => {
   );
 
   const amountText = draftValue?.amount?.toString() ?? '';
-  // The key that opened a table editor can already be in the first draft.
   const [opening] = useState(() => ({
     amountText,
     value: isFieldCurrencyValue(fieldValue) ? fieldValue : undefined,

@@ -20,7 +20,6 @@ export const areWholeViewCommandsBlockedComponentSelector =
           contextStoreTargetedRecordsRuleComponentState,
           context,
         );
-        // Unticking the last row by hand leaves the table in exclusion mode.
         const count =
           rule.mode === 'exclusion'
             ? get(contextStoreNumberOfSelectedRecordsComponentState, context)
@@ -37,7 +36,6 @@ export const areWholeViewCommandsBlockedComponentSelector =
           return false;
         }
 
-        // The context store can be one render behind the ticks and the debounced search.
         const index = { instanceId };
         return (
           get(selectedRecordIdsComponentSelector, index).length > 0 ||

@@ -19,7 +19,6 @@ export const MenuChoiceLoadEffect = () => {
     limit: 1,
     recordGqlFields: { id: true, hiddenNavigationMenuItemIds: true },
     fetchPolicy: 'network-only',
-    // Later completions come from the cache after this person's own saves, which already updated the state.
     onCompleted: (records) => {
       const record = records[0];
 

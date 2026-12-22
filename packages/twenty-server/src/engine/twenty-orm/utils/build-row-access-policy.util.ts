@@ -8,8 +8,6 @@ import {
 import { isObjectOperationDisabled } from 'src/engine/twenty-orm/utils/is-object-operation-disabled.util';
 import { isObjectOperationPermitted } from 'src/engine/twenty-orm/utils/is-object-operation-permitted.util';
 
-// The role alone decides, for every record of an object alike; see
-// docs/clean-room/record-visibility.md
 export const buildRowAccessPolicy = ({
   subject,
   flatObjectMetadata,

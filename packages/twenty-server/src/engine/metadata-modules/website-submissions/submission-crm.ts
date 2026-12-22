@@ -69,8 +69,6 @@ export const CLOSED_STAGES = new Set([
   'LOST',
 ]);
 
-// One instance per authenticated workspace operation. All reads and writes also
-// run through the ORM's role intersection and row access policies.
 export class SubmissionCrm {
   private readonly context = getWorkspaceContext();
   private readonly fields = new Map<string, OrmFlatFieldMetadata>(

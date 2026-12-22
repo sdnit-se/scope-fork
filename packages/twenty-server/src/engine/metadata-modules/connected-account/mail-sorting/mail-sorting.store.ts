@@ -62,7 +62,6 @@ const activitySchema = z.object({
   source: z.enum(['incoming', 'inbox', 'correction']),
 });
 export type SortingActivity = z.infer<typeof activitySchema>;
-// Tolerate unknown future explanation variants during rolling updates or rollbacks.
 const storedActivitySchema = activitySchema.extend({
   labelKeys: z.array(key).optional().catch(undefined),
   why: why.optional().catch(undefined),
@@ -72,7 +71,6 @@ const storedActivitySchema = activitySchema.extend({
 
 type Receipt = { id: string; labelId: string; historyId: string };
 
-// Older receipts contain a single Gmail label id.
 const labelChange = ({ labelId, id, historyId }: Receipt): LabelChange => ({
   id,
   historyId,

@@ -64,7 +64,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   });
   const rows = page.locator('[data-scope-list-row]');
   const tableRows = page.locator('[data-testid^="row-id-"]');
-  // Loading placeholders also have row-id-* test IDs. Only real records render display cells.
   const loadedTableRows = tableRows.filter({
     has: page.getByTestId('editable-cell-display-mode'),
   });
@@ -125,7 +124,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     await moveToColumn(column);
     await at(0, column);
   };
-  // The table's hover overlay can intercept clicks on the cell underneath it.
   const edit = async (column) => {
     await moveToColumn(column);
     await press('Enter');
@@ -179,7 +177,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     assert.equal(await editing.count(), 0);
   }
 
-  // The table matches both X and Shift+X here. Suppressing only the first turns two ticks into a range.
   await open('people-narrow', 'table');
   for (let index = 0; index < 3; index++) {
     await press('ArrowDown');
@@ -204,7 +201,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     [1, 3],
   );
 
-  // The currency shown beside an empty amount is only a display default.
   await open('projects-a');
   await graphql(
     'mutation ($id: UUID!) { updateProject(id:$id,data:{budget:{amountMicros:null,currencyCode:null}}) { id } }',
@@ -219,7 +215,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     await checkNoEdit();
   }
 
-  // Changing views keeps Twenty's store. The first read omits Headcount.
   await open('projects-b');
   const projectId = await firstId();
   await graphql(
@@ -250,7 +245,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   assert.equal(headcount, '27');
   assert.match(reads.at(-1).postDataJSON().query, /headcount/);
 
-  // Escape cancels the draft, including a multi-select toggle that hasn't been submitted.
   for (const mode of ['table', 'scope']) {
     const cancel = async () => {
       await press('Escape');
@@ -273,7 +267,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     await cancel();
   }
 
-  // The same read and editor, even when the previous activation populated the store.
   await open('people-narrow');
   const person = await firstId();
   const firstTitle = await cell(2).innerText();
@@ -290,7 +283,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   assert.equal(reads.length, 2);
   assert.deepEqual(reads[0].postDataJSON(), reads[1].postDataJSON());
 
-  // A late save response must not seed the next edit.
   await open('people-narrow');
   const saved = Promise.withResolvers();
   const isSave = (request) =>
@@ -304,7 +296,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     await route.fulfill({ response });
   };
   await page.route('**/graphql', delaySave);
-  // Keep the list at its previous snapshot until both responses have arrived.
   const stalePoll = (route) =>
     route.fulfill({ json: { rows: [], asOf: new Date().toISOString() } });
   await page.route('**/scope/api/records.find', stalePoll);
@@ -339,7 +330,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   assert.equal(reads.length, 1);
   updates.length = 0;
 
-  // Multi-item inputs can submit again before the first response arrives.
   await open('projects-b');
   const savedItems = (request) =>
     /mutation UpdateOneProject/.test(request.postData()) &&
@@ -393,7 +383,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   assert.equal(await editing.count(), 1);
   updates.length = 0;
 
-  // The frozen name must leave room for the next field on a phone.
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 785 });
   await open('projects-sum', 'table');
@@ -410,7 +399,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   );
   await page.setViewportSize(desktop);
 
-  // The GraphQL response adds __typename to the email object.
   await open('people');
   const contact = await firstId();
   await graphql(
@@ -455,7 +443,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     'View changes, fresh reads on click and Enter, late responses and consecutive saves passed.',
   );
 
-  // Dragging a header edge changes only the width and survives reopening the view.
   await open('projects-sum');
   const header = page.locator('[data-scope-list-header] > div').nth(1);
   const handle = await header.getByRole('separator').boundingBox();
@@ -478,7 +465,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   assert.equal((await header.boundingBox()).width, start + 47);
   assert.equal((await cell(1).boundingBox()).width, start + 47);
 
-  // A repeat after a read or a modifier release is still the same press.
   await focusColumn('projects-a', 3);
   const checkboxId = await firstId();
   await duringRead(
@@ -494,7 +480,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   updates.length = 0;
   await open('people-narrow');
   await press('ArrowDown');
-  // A different keyboard layout can send the key X from the physical A key.
   for (const modifier of ['ctrlKey', 'metaKey']) {
     await page.evaluate((modifier) => {
       for (const type of ['keydown', 'keyup'])
@@ -553,7 +538,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     assert.equal(await ticked.count(), 0);
   }
 
-  // The list can catch up with the opening read while the user is already typing.
   await focusColumn('people-narrow', 2);
   await page.route('**/scope/api/records.find', stalePoll);
   await change({ jobTitle: 'Coordinator' });
@@ -585,7 +569,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   assert.equal(await editor.inputValue(), 'Draft');
   assert.deepEqual(updates, []);
 
-  // The clipped chip reveals its full name without editing or shifting rows.
   await open('companies-narrow');
   const name = cell(0).locator('[data-clickable]').first();
   const nextRow = await rows.nth(1).boundingBox();
@@ -601,7 +584,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   await tooltip.waitFor({ state: 'hidden' });
   await checkNoEdit();
 
-  // A poll can dismiss a picker without ever invoking its own cancel handler.
   await open('companies');
   const firstCompany = await firstId();
   const nextCompany = await rows.nth(1).getAttribute('data-scope-list-row');
@@ -1168,7 +1150,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
       const record = await firstId();
       await press('q', 'Delete', 'Backspace');
       await checkNoEdit();
-      // The chip inside a one-to-many cell still opens its own record.
       if (action === 'click') await focused.click({ position: { x: 2, y: 5 } });
       else await press(action);
       await page.waitForURL((url) =>
@@ -1200,7 +1181,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   assert.deepEqual(updates, [{ idToUpdate: target, input: { jobTitle: 'a' } }]);
   updates.length = 0;
 
-  // The header can appear before the first answer. Keep a visible body while it is pending.
   const empty = Promise.withResolvers();
   await page.route('**/scope/api/records.find', async (route) => {
     await empty.promise;
@@ -1233,7 +1213,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   await page.unroute('**/scope/api/records.search');
   await page.unroute('**/scope/api/records.find');
 
-  // Losing the session or access to the rows must also clear an already loaded list.
   for (const [status, code] of [
     [401, 'unauthorized'],
     [403, 'forbidden'],
@@ -1257,7 +1236,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     await focusColumn('people-narrow', column);
     await press('Enter');
     await editing.waitFor();
-    // A poll past the deleted-id cap forces a reload. A reload past ten pages hands the view to the table.
     await page.route('**/scope/api/records.find', (route) =>
       route.fulfill({
         json: {
@@ -1296,7 +1274,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     assert.deepEqual(updates, []);
   }
 
-  // The first row anchors the scroll position. Keep it fixed so the editor stays visible as its record moves.
   const { createPeople } = await graphql(
     'mutation ($data: [PersonCreateInput!]!) { createPeople(data: $data) { id } }',
     {
@@ -1371,7 +1348,6 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   );
   await checkEditorMove('Tab', 're-sort', [2, 1], () => rename('01 Vilo'));
 
-  // A second session saves while the first still has the empty editor open.
   const other = await signIn(context.browser(), origin);
   for (const mode of ['scope', 'table']) {
     const { createPerson, createCompany } = await graphql(

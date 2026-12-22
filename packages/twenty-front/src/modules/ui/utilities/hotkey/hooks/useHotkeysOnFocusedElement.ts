@@ -50,7 +50,6 @@ export const useHotkeysOnFocusedElement = ({
   return useHotkeys(
     keys,
     (keyboardEvent, hotkeysEvent) => {
-      // A modifier pressed while Enter is held must not submit the input Enter just opened.
       if (
         isKeyboardEventComposing(keyboardEvent) ||
         (hotkeysEvent.keys?.includes('enter') &&

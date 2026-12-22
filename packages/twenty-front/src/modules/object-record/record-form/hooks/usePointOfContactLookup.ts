@@ -5,7 +5,6 @@ import { useStore } from 'jotai';
 import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
-// A contact picked in a form may only be known from search results, which do not carry its company.
 export const usePointOfContactLookup = () => {
   const store = useStore();
   const { findOneRecord: findPerson } = useLazyFindOneRecord({

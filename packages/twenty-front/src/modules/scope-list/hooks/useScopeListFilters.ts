@@ -8,8 +8,6 @@ import { useRecordIndexContextOrThrow } from '@/object-record/record-index/conte
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { type Filter } from '~/generated/scope';
 
-// The view's filters as one records.find call takes them, or undefined when they cannot be written as one:
-// records.find ANDs filters on the object's own fields. Whether it serves them is the server's to say.
 export const useScopeListFilters = () => {
   const { objectMetadataItem } = useRecordIndexContextOrThrow();
   const currentRecordFilters = useAtomComponentStateValue(

@@ -922,7 +922,6 @@ it('renders history written before labels were keyed and explained', async () =>
   expect(screen.getAllByText('Gone label').length).toBeGreaterThan(1);
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   expect(screen.queryByText(/matches your/)).toBeNull();
-  // Empty angle brackets carry no address, so a display name looking like one must not become a rule.
   expect(
     screen.queryByRole('button', { name: 'Always label sender…' }),
   ).toBeNull();
@@ -1165,7 +1164,6 @@ it('drops in-memory preview across a failed status refresh and account switch, a
   const user = userEvent.setup();
   const { fetch } = await complete();
   const review = getExampleReview();
-  // Blocker 2: edit & save in preview, then Refresh with a new preview; fresh mail replaces updated state.
   fetch
     .mockResolvedValueOnce(response(review))
     .mockResolvedValueOnce(response(review))
@@ -1192,7 +1190,6 @@ it('drops in-memory preview across a failed status refresh and account switch, a
   await shows('Read just now');
   expect(JSON.parse(sessionStorage.getItem(cached)!).mails).toHaveLength(1);
 
-  // Blocker 1: Activity -> failed status (null) -> Try again returns account B -> cache purged & Preview reads fresh.
   await user.click(tab(/Activity/));
   fetch.mockResolvedValueOnce({ ok: false, status: 503 });
   await user.click(
@@ -1488,7 +1485,6 @@ it('reports an older undo outside the returned page without claiming Undone, and
     screen.queryByRole('button', { name: 'Always label sender…' }),
   ).toBeNull();
 
-  // Re-open with spoofed visible to assert quoted alias is ignored in favour of person@aol.com.
   fetch.mockResolvedValueOnce(response(base));
   await user.click(button('Refresh history'));
   await user.click(await screen.findByRole('button', { name: /Quoted/ }));
@@ -1887,7 +1883,6 @@ it('keeps mobile live-correction offer visible, handles empty sender address, an
   };
   const liveStatus = { ...live(), automatic: true };
 
-  // Desktop: empty sender address does not duplicate name; partial retry resets vanished Outside inbox filter.
   const fetchDesktop = jest
     .fn()
     .mockResolvedValueOnce(response(liveStatus))
@@ -1907,7 +1902,6 @@ it('keeps mobile live-correction offer visible, handles empty sender address, an
   unmount();
   sessionStorage.clear();
 
-  // Mobile live correction keeps confirmation + "Always for mail from ..." visible after alreadySorted flips true.
   Object.defineProperty(window, 'innerWidth', {
     value: 390,
     configurable: true,
@@ -1937,7 +1931,6 @@ it('keeps mobile live-correction offer visible, handles empty sender address, an
     expect(
       within(dialog()).queryByText('Changes apply in Gmail immediately.'),
     ).toBeNull();
-    // Closing the corrected sheet and opening an unrelated mail does not show the first mail's offer.
     await user.keyboard('{Escape}');
     await user.click(button(/Missing address mail/));
     expect(

@@ -73,7 +73,6 @@ const StyledWidgetCard = styled.div<WidgetCardStyledProps>`
 
   box-sizing: border-box;
 
-  // The title keeps 40% of a one-row tile so a wide number cannot push it out.
   @container ${WIDGET_CARD_CONTAINER_NAME} (max-height: ${ONE_ROW_WIDGET_CARD_MAX_HEIGHT}) {
     &:has([data-widget-card-inline-value]) {
       align-items: center;

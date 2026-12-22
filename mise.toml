@@ -123,13 +123,11 @@ run = [
 
 [tasks."look:scope-list"]
 description = "Build, start a stack of its own (named containers, removed after), seed invented data, and fail when the new list differs from the table at rest outside packages/twenty-front/scripts/scope-list-look/accepted-regions.mjs; needs docker or podman, cargo and Chrome or Chromium (CHROME_PATH)"
-# The front build needs more heap than Node gives by default, as build:front
 env = { NODE_OPTIONS = "--max-old-space-size=10240" }
 run = "node packages/twenty-front/scripts/scope-list-look/look.mjs check"
 
 [tasks."fling:scope-list"]
 description = "Like look:scope-list, but print the slowest 5 % of frames of a fast fling at 4× CPU on People, table against list; not a gate"
-# The front build needs more heap than Node gives by default, as build:front
 env = { NODE_OPTIONS = "--max-old-space-size=10240" }
 run = "node packages/twenty-front/scripts/scope-list-look/look.mjs fling"
 

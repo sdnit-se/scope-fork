@@ -16,8 +16,6 @@ export const getLastUpgradeStepName = (
     .filter(({ kind }) => (kind === 'workspace') === (scope === 'workspace'))
     .reverse()[0]?.name ?? '';
 
-// A step this build does not know, named after its last step of the same scope:
-// a later version, or the same version with a later epoch-ms suffix.
 export const isUpgradeStepPastSequence = ({
   sequence,
   stepName,

@@ -630,7 +630,6 @@ export class CommonMergeManyQueryRunnerService extends CommonBaseQueryRunnerServ
           columnsToReturn,
         });
 
-        // The row access policy filters the delete, so a record the role can read but not delete is skipped silently
         if (deletedRecords.length !== idsToDelete.length) {
           throw new CommonQueryRunnerException(
             'Some records to merge cannot be deleted with the current role',

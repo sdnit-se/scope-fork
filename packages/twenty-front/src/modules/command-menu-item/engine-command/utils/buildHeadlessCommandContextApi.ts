@@ -80,7 +80,6 @@ export const buildHeadlessCommandContextApi = ({
     contextStoreInstanceId,
   });
 
-  // A command menu in the panel can still belong to the main page.
   const isRoutedPanel =
     isInSidePanel && contextStoreInstanceId !== MAIN_CONTEXT_STORE_INSTANCE_ID;
   const recordIndexId =
@@ -95,7 +94,6 @@ export const buildHeadlessCommandContextApi = ({
         })
       : null;
 
-  // A routed panel is replaced by its picker. Only the main page stays editable behind it.
   const watchTarget =
     !isRoutedPanel &&
     [

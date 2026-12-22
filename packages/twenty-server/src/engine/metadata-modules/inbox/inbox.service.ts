@@ -230,7 +230,6 @@ export class InboxService {
         `;
         for (const row of rows) {
           states.set(row.item_key, row);
-          // Expired snoozes and explicit dismissals must still qualify for classification.
           if (!row.snoozed_until && !row.dismissed_at) continue;
           const [kind, id] = row.item_key.split(':');
           if (kind === 'task') snoozedTasks.add(id);

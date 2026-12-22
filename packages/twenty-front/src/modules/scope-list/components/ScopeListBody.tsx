@@ -22,10 +22,8 @@ import { type ScopeListCellContext } from '@/scope-list/types/ScopeListCellConte
 import { type ScopeListColumn } from '@/scope-list/types/ScopeListColumn';
 import { type ScopeListRow } from '@/scope-list/types/ScopeListRow';
 
-// Rows drawn beyond each edge of the viewport, so a fast scroll never shows an empty row
 const OVERSCAN_ROWS = 10;
 
-// Left empty where the table has its selection gutter, so nothing moves when switching between them
 const StyledScrollContainer = styled.div`
   height: 100%;
   margin-left: ${SCOPE_LIST_GUTTER_WIDTH}px;
@@ -61,7 +59,6 @@ type ScopeListBodyProps = {
   canSelectAll: boolean;
   columns: ScopeListColumn[];
   rows: ScopeListRow[];
-  // The rows as loaded, before search and sort: a new value means other people changed the data
   data: ScopeListRow[];
   context: ScopeListCellContext;
   editedCell?: ScopeListCellClick;
@@ -72,7 +69,6 @@ type ScopeListBodyProps = {
 const firstRowInWindow = (scrollTop: number) =>
   Math.max(0, Math.floor(scrollTop / SCOPE_LIST_ROW_HEIGHT) - OVERSCAN_ROWS);
 
-// Holds the scroll position alone, so a scroll re-renders only the rows in the window
 export const ScopeListBody = ({
   isLoading,
   isEmpty,
@@ -109,7 +105,6 @@ export const ScopeListBody = ({
   }, [scroller, setRecordTableWidth]);
 
   const [restoreTop, setRestoreTop] = useState<number>();
-  // Keep the anchor and its editor mounted even when a poll inserts more than the overscan.
   if (shown.data !== data || shown.rows !== rows) {
     const scrollTop = scroller?.scrollTop ?? 0;
     const index = Math.floor(scrollTop / SCOPE_LIST_ROW_HEIGHT);
@@ -132,7 +127,6 @@ export const ScopeListBody = ({
     setRestoreTop(undefined);
   }, [scroller, restoreTop]);
 
-  // A deferred render on a slow CPU let two wheel steps outrun the overscan.
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     context.photos.forEach((images) => images.defer());
     const first = firstRowInWindow(event.currentTarget.scrollTop);
@@ -177,7 +171,6 @@ export const ScopeListBody = ({
       )}
       <StyledContent
         style={{
-          // Shift-click must not select the text between the two boxes.
           userSelect: isSelecting ? 'none' : undefined,
           height:
             SCOPE_LIST_ROW_HEIGHT * (rows.length + 1) +

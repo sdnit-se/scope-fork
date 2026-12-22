@@ -43,7 +43,6 @@ describe('useScopeListRows', () => {
     const { result } = renderHook(() => useScopeListRows(input));
 
     await waitFor(() => expect(result.current.status).toBe('failed'));
-    // The small first answer, then ten full ones
     expect(
       jest
         .mocked(callScope)
@@ -95,7 +94,6 @@ describe('useScopeListRows', () => {
         rows: [{ id: 'row 1' }, { id: 'row 2' }],
       }),
     );
-    // Appended, not replaced: the first row keeps its object, so it is not drawn again
     expect(result.current.status === 'loaded' && result.current.rows[0]).toBe(
       firstRow,
     );
@@ -300,7 +298,6 @@ describe('useScopeListRows', () => {
     jest.mocked(callScope).mockImplementation(async (_method, input) => {
       const asOf = '2026-12-12T00:00:00Z';
 
-      // The poll's read of what changed
       if ((input as FindRecords).fields?.join() === 'updatedAt') {
         return {
           rows: [{ id: 'one', updatedAt: 'later' }],
@@ -311,7 +308,6 @@ describe('useScopeListRows', () => {
         };
       }
 
-      // The changed records, cut short, which only a reload can place; and every page of that reload
       return {
         rows: [{ id: 'one', title: 'One' }],
         next: hasGrown ? { id: 'next' } : null,

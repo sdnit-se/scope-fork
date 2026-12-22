@@ -55,7 +55,6 @@ export const ScopeListKeyboard = (props: ScopeListKeyboardProps) => {
   const editedRow =
     editedCell && props.rows.find((row) => row.id === editedCell.recordId);
 
-  // Tab can leave a button or link focused after its panel leaves Twenty's focus stack.
   const ownsTarget = (target: EventTarget | null) =>
     target === scroller ||
     target === document.body ||
@@ -86,14 +85,12 @@ export const ScopeListKeyboard = (props: ScopeListKeyboardProps) => {
       scroller.querySelector<HTMLElement>('[data-scope-focus]');
     return target && isScopeListTargetVisible(props, target);
   });
-  // The parent restores scroll in a layout effect after a poll. Only the final rectangle matters.
   useEffect(() => {
     if (active && !visible()) cancel();
   });
 
   useEffect(() => {
     if (!active) return;
-    // Click-outside commits on click, after the browser has already transferred focus on mousedown.
     let clicking = false;
     let transferred = false;
     let reconcile: number | undefined;
@@ -118,7 +115,6 @@ export const ScopeListKeyboard = (props: ScopeListKeyboardProps) => {
         outside(event.target) ||
         outside(document.activeElement)
       ) {
-        // A key can beat scroll/resize delivery. Unmount before the input's own hotkeys run.
         if (event.type === 'keydown') flushSync(cancel);
         else cancel();
       } else if (
@@ -127,10 +123,8 @@ export const ScopeListKeyboard = (props: ScopeListKeyboardProps) => {
         (!hasScopeListCellEditorOpened(editedCell) ||
           (event.repeat && event.key === Key.Enter))
       ) {
-        // A pending read has no input to consume Tab or arrows. A held Enter must not submit the input it opened.
         event.preventDefault();
         event.stopImmediatePropagation();
-        // Unmount before a late answer can toggle a Boolean. Keep the cell focused, like Escape in the editor.
         if (event.key === Key.Escape) flushSync(() => onEditDone(editedCell));
       }
     };
@@ -246,7 +240,6 @@ export const ScopeListKeyboard = (props: ScopeListKeyboardProps) => {
         }
         onDone={onEditDone}
         onMoveFocus={(direction) => {
-          // The editor moves synchronously on close, before the uncovered cell can follow a reordered row.
           if (rowIndex < 0 || columnIndex < 0) return;
           if (cell?.row !== rowIndex || cell.column !== columnIndex) {
             focusRecordTableCell({ row: rowIndex, column: columnIndex });

@@ -1,7 +1,6 @@
 import { css } from '@linaria/core';
 import { type ThemeColor, themeCssVariables } from 'twenty-ui/theme';
 
-// Twenty's soft, truncated Tag (twenty-ui Tag.module.scss), without the tooltip its truncated label mounts
 const tagClassName = css`
   align-items: center;
   border-radius: ${themeCssVariables.border.radius.smRound};

@@ -78,7 +78,6 @@ export class WebsiteIntake {
     return this.request('?' + params, websiteIntakePage);
   }
 
-  // Marketing exposes only cursor reads. "all" excludes spam, including manual dismissals.
   async find(id: string): Promise<WebsiteIntakeItem> {
     for (const view of ['all', 'spam'] as const) {
       let cursor: string | undefined;

@@ -916,7 +916,6 @@ const createSettingsRouteElements = ({
         />
       ))}
       <Route path={SettingsPath.Developers} element={<SettingsDevelopers />} />
-      {/* The MCP setup used to live on the AI settings page, which old links still name */}
       <Route
         path="ai"
         element={

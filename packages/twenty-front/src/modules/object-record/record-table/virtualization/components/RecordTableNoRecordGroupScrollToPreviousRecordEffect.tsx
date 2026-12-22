@@ -42,8 +42,6 @@ export const RecordTableNoRecordGroupScrollToPreviousRecordEffect = () => {
   const navigationType = useNavigationType();
   const { key: historyEntryKey } = useLocation();
 
-  // Only the browser's back and forward buttons return to an old position; a list opened anew is a new history
-  // entry and starts at the top.
   const readScrollTopOnReturn = () =>
     navigationType === NavigationType.Pop
       ? store.get(scrollTopToRestoreAtom)[historyEntryKey]
@@ -53,8 +51,6 @@ export const RecordTableNoRecordGroupScrollToPreviousRecordEffect = () => {
     readScrollTopOnReturn,
   );
 
-  // Going from one list to another from the menu keeps this table mounted and switches it to the other list's
-  // positions a render later, so coming back is read again once both have changed.
   const [readFor, setReadFor] = useState({
     historyEntryKey,
     scrollTopToRestoreAtom,
@@ -75,7 +71,6 @@ export const RecordTableNoRecordGroupScrollToPreviousRecordEffect = () => {
 
     const listPathname = window.location.pathname;
 
-    // Opening a record resets the table to the top on its way out; that is not where the person was.
     const rememberScrollTop = () => {
       if (window.location.pathname === listPathname) {
         store.set(scrollTopToRestoreAtom, (scrollTops) => ({

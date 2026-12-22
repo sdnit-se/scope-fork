@@ -55,7 +55,6 @@ export const RouteContextStoreProvider = () => {
   );
   const routeParams = matchRoutes(routeObjects, location)?.at(-1)?.params;
   const isRecordShowPage = isMatchingLocation(location, AppPath.RecordShowPage);
-  // A hosted page has no object or view; the store must drop the last list's.
   const isStandalonePage =
     isMatchingLocation(location, AppPath.PageLayoutPage) ||
     isMatchingLocation(location, `${HOSTED_PAGE_ROUTE_PREFIX}*`);

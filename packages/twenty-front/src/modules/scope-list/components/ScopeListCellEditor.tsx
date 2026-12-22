@@ -52,7 +52,6 @@ type ScopeListCellEditorProps = {
   row: ScopeListRow;
   canOpen: () => boolean;
   onMoveFocus: (direction: MoveFocusDirection) => void;
-  // Names its click, so a click that has since been replaced cannot close the editor that replaced it
   onDone: (cell: ScopeListCellClick) => void;
 };
 
@@ -88,7 +87,6 @@ const ScopeListCellEditMode = ({
   );
   const { resetSearchFilter } = useSingleRecordPickerSearch(inputId);
   const closeOnUnmount = useEffectEvent(() => {
-    // Removing a picker bypasses its Escape handler. A retained highlight would turn Enter into a choice.
     if (
       isFieldRelationManyToOne(fieldDefinition) ||
       isFieldMorphRelationManyToOne(fieldDefinition)
@@ -132,7 +130,6 @@ const ScopeListCellEditMode = ({
     return null;
   }
 
-  // The hovered cell under the editor, as the table keeps it; it shows through the editor's translucent backdrop
   return createPortal(
     <>
       <RecordTableCellPortalRootContainer zIndex={TABLE_Z_INDEX.hoverPortal}>
@@ -235,14 +232,12 @@ export const ScopeListCellEditor = ({
   const [previous, setPrevious] = useState(value);
   const [expected, setExpected] = useState<Record<string, unknown>>();
 
-  // A multi-item editor can already hold the next draft when the previous save reaches the list.
   useListenToObjectRecordOperationBrowserEvent({
     objectMetadataItemId: objectMetadataItem.id,
     onObjectRecordOperationBrowserEvent: ({ operation }) => {
       if (operation.type !== 'update-one') return;
       const { recordId, updatedFields, updatedRecord } =
         operation.result.updateInput;
-      // Server events include the full record. Only a local submission explains our own change.
       if (recordId === cell.recordId && !updatedRecord) {
         const change = updatedFields.find((update) => field in update);
         if (change) setExpected(change);
@@ -252,7 +247,6 @@ export const ScopeListCellEditor = ({
   useLayoutEffect(() => {
     if (isDeeplyEqual(previous, value)) return;
     const fieldValue = expected?.[field];
-    // The list omits empty parts of a composite value.
     const matchesEditor =
       isPlainObject(value) && isPlainObject(fieldValue)
         ? Object.keys(value).every((key) =>
@@ -276,7 +270,6 @@ export const ScopeListCellEditor = ({
   const stillVisible = useEffectEvent(canOpen);
 
   useLayoutEffect(() => {
-    // Another view's record can omit the field being opened.
     let current = true;
     read({
       objectRecordId: cell.recordId,
@@ -284,7 +277,6 @@ export const ScopeListCellEditor = ({
         if (!current) return;
         if (!stillVisible()) return onDone(cell);
         upsertRecordsInStore({ partialRecords: [record] });
-        // The list can still be one poll behind the record we are about to show.
         setExpected(record);
         setOpened(cell);
       },

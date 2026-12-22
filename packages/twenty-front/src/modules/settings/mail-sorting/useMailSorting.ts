@@ -70,7 +70,6 @@ export type Why = z.infer<typeof why>;
 type Saved = z.infer<typeof savedReview>;
 export type Review = Partial<Saved> &
   Pick<Saved, 'labels' | 'mails' | 'unasked'>;
-// Rows written before labelKeys, why, held, senderFact and undoable existed lack them.
 export type Entry = {
   id: string;
   at: string;
@@ -122,7 +121,6 @@ type Action =
   | 'resolve'
   | 'undoEntry'
   | 'checkNow';
-// These change one message or the rules, so the open tab and the saved preview stay.
 const IN_PLACE: string[] = [
   'correct',
   'save',
@@ -130,7 +128,6 @@ const IN_PLACE: string[] = [
   'undoEntry',
   'checkNow',
 ];
-// The server refuses a revision on these, since they never change the rules.
 const UNVERSIONED: string[] = ['undoEntry', 'checkNow'];
 const FRESH_PREVIEW = 600_000;
 export const tabPreview = (review?: Review | null) => {
@@ -174,7 +171,6 @@ export const useMailSorting = (initial?: Status) => {
   const [notice, setNotice] = useState(returning);
   const [toast, setToast] = useState<string>();
   const busy = !!running;
-  // Mirrors in-flight operation and preview AbortController synchronously across same-tick batches.
   // oxlint-disable-next-line twenty/no-state-useref
   const live = useRef<{ running?: string; request?: AbortController }>({});
   const setOp = (next?: string) => {
@@ -308,7 +304,6 @@ export const useMailSorting = (initial?: Status) => {
       saved.total === saved.mails.length &&
       saved.readAt <= Date.now() &&
       Date.now() - saved.readAt < FRESH_PREVIEW;
-    // Mail read in this visit stays on screen only while it matches the active mailbox and rules.
     if (
       !force &&
       !usable &&
@@ -334,7 +329,6 @@ export const useMailSorting = (initial?: Status) => {
     if (usable) {
       setPreview(undefined);
       bump();
-      // Rules changed elsewhere: decide again from the mail already read, without Gmail.
       const { account, revision, automatic, factsScope } = status;
       const labels = defaultLabels();
       const config = status.config ?? { labels };

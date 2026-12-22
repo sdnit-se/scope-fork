@@ -5,8 +5,6 @@ import { omitRestrictedFieldsFromEvent } from 'src/engine/metadata-modules/permi
 import { resolveRoleObjectsPermissions } from 'src/engine/metadata-modules/permissions/utils/resolve-role-objects-permissions.util';
 import { type WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
 
-// A recipient hears about a change when its role may read the object, without
-// the fields the role may not read; see docs/clean-room/record-visibility.md
 export const resolveEventsReadableByRole = <TEvent extends ObjectRecordEvent>({
   workspaceEventBatch,
   ...roleArgs

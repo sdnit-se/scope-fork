@@ -1,6 +1,3 @@
-// Invented records for every field type the new list draws, and the views the look check compares. Every name is
-// made of syllables: no real company or person.
-
 import { PNG } from 'pngjs';
 
 const uploadPhoto = async ({ context, metadata }, fieldMetadataId, index) => {
@@ -102,7 +99,6 @@ export const signIn = async (browser, origin) => {
   });
   const page = await context.newPage();
   await page.goto(`${origin}/welcome`);
-  // The dev seed's sign-in is prefilled; the check never names its user
   try {
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.getByRole('button', { name: 'Sign in' }).click();
@@ -127,7 +123,6 @@ export const signIn = async (browser, origin) => {
       });
       const answer = await response.json();
       if (!answer.errors) return answer.data;
-      // A new field's schema change runs in the worker; the next one waits for it
       if (
         !JSON.stringify(answer.errors).includes(
           'DEFERRED_WORKSPACE_MIGRATION_ACTIONS_IN_PROGRESS',
@@ -205,7 +200,6 @@ const VIEWS = [
       ['name', 133],
       ['company', 133],
       ['jobTitle', 133],
-      // Tab must wrap past hidden fields.
       ['emails', 133, false],
     ],
   },
@@ -375,7 +369,6 @@ export const seed = async (session, { extraPeople = 0 } = {}) => {
     (edge) => edge.node,
   );
 
-  // A single-address field closes on Enter, so it cannot exercise successive saves in one editor.
   await metadata(
     'mutation ($id: UUID!, $update: UpdateFieldInput!) { updateOneField(input:{id:$id,update:$update}) { id } }',
     {
@@ -386,7 +379,6 @@ export const seed = async (session, { extraPeople = 0 } = {}) => {
     },
   );
 
-  // Companies, the long names first, at the top of every list
   const companyData = [
     ...LONG_COMPANIES.map((name, index) => ({ name, position: -9000 + index })),
     ...Array.from({ length: 40 }, (_, index) => ({
@@ -424,7 +416,6 @@ export const seed = async (session, { extraPeople = 0 } = {}) => {
     );
   }
 
-  // People: several to a company, so one-to-many cells hold more than one chip
   const peopleData = [
     ...LONG_PEOPLE.map(([firstName, lastName, jobTitle], index) => ({
       name: { firstName, lastName },
@@ -464,7 +455,6 @@ export const seed = async (session, { extraPeople = 0 } = {}) => {
       };
     }),
   ];
-  // The first three also appear as relation chips on the first three companies.
   const avatarField = object('person').fields.edges.find(
     ({ node }) => node.name === 'avatarFile',
   ).node;
@@ -560,7 +550,6 @@ export const seed = async (session, { extraPeople = 0 } = {}) => {
     )
   ).createProjects.map((project) => project.id);
 
-  // A note and a task pointing at seven records of four objects, more than their cells hold
   const targets = [
     ['targetCompanyId', companies[0]],
     ['targetCompanyId', companies[4]],

@@ -149,7 +149,6 @@ const invalidGrant = z.object({
 });
 export class SorteraError extends Error {}
 
-// What only the person can put right: access taken away, or a cursor Gmail has forgotten.
 export const needsPerson = (error: unknown) =>
   error instanceof ForbiddenException ||
   (error instanceof SorteraError &&
@@ -185,7 +184,6 @@ export const warnFailure = (
   const http = z
     .object({ response: z.object({ status: z.int().min(100).max(599) }) })
     .safeParse(error);
-  // A class name comes from our code or a library, never from a mail.
   const kind = error instanceof Error ? error.constructor.name : '';
   let reason = /^[A-Za-z]{1,40}$/.test(kind) ? 'store ' + kind : 'store';
   if (error instanceof CacheLockException) reason = 'busy';
@@ -225,7 +223,6 @@ const PLAIN = [
   'Could not write decisions',
 ];
 
-// Rebuilds the reason from known parts, so nothing the binary printed is logged as it came.
 const reasonFor = (line: string, level: string, message: string) => {
   try {
     const event = JSON.parse(line);
@@ -271,7 +268,6 @@ export const sortera = async (
     throw new SorteraError('sortera: unreadable reason');
   const review = !('mails' in request);
   let refused = false;
-  // A decision that is about to change Gmail brings the mailbox along, so sent mail is checked again.
   const accessToken = request.client
     ? await request.client.getAccessToken().then(
         ({ token }) => token,
@@ -304,7 +300,6 @@ export const sortera = async (
   if (signal?.aborted) throw new SorteraError('aborted');
   if (request.client && !accessToken)
     throw new SorteraError(refused ? 'google-refused' : 'google-token');
-  // Keep the Google token off the command line and pass no other server secrets.
   return new Promise((resolve, reject) => {
     let pending = Promise.resolve();
     const child = execFile(

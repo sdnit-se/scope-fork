@@ -599,7 +599,6 @@ for (const [index, [name, make]] of cases.entries()) {
 await database.end();
 writeFileSync(join(dirname(process.argv[2]), 'inputs.json'), `${JSON.stringify(inputs, null, 2)}\n`);
 
-// Invented gadgets, one Twenty view per filter case, and the ids Twenty's own API returns for each view.
 const { turnRecordFilterIntoRecordGqlOperationFilter, convertViewFilterValueToString } = local('twenty-shared/utils');
 const madeBy = async (token, data) => (await call('graphql', token, 'mutation ($data: [GadgetCreateInput!]!) { createGadgets(data: $data) { id } }', { data })).createGadgets;
 const mailbox = (primaryEmail, additionalEmails) => ({ primaryEmail, additionalEmails });
@@ -614,7 +613,6 @@ await madeBy(live.token, [
   { name: 'Epsilon', size: 'LARGE', fits: ['LARGE'], weight: 4.5, checkedAt: '2050-05-31T23:59:59.000Z', stewardId: admin.member },
 ]);
 
-// Notes and a task whose targets go through Twenty's join objects, and the targets Twenty's own API returns for them.
 const made = async (name, plural, data) =>
   (await call('graphql', admin.token, `mutation ($data: [${name}CreateInput!]!) { create${plural}(data: $data) { id } }`, { data }))[`create${plural}`];
 const dropped = (name, id) => call('graphql', admin.token, `mutation ($id: UUID!) { delete${name}(id: $id) { id } }`, { id });

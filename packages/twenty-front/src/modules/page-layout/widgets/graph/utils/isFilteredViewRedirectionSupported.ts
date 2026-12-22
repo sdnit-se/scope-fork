@@ -4,7 +4,6 @@ import { isFieldRelation } from '@/object-record/record-field/ui/types/guards/is
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
 
-// A chart grouped by the related record itself (no sub-field) knows each bar's record id, so its list can be opened.
 export const isFilteredViewRedirectionSupported = (
   field: FieldMetadataItem | undefined,
   subFieldName?: string | null,

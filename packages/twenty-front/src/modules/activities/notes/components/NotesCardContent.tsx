@@ -93,7 +93,6 @@ export const NotesCardContent = ({
         </StyledHistoryToggle>
       )}
       {isHistoryShown && <NoteList notes={historyNotes} />}
-      {/* Remounted per page: with history folded away a page can add nothing visible, so the loader must look again. */}
       <CustomResolverFetchMoreLoader
         key={notes.length}
         loading={loading}

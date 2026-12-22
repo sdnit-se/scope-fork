@@ -139,7 +139,6 @@ const updatedCounts = (
     isInFiltered && updated.state === 'held' && updated.triageState !== 'spam';
   counts.held = Math.max(0, counts.held + Number(isHeld) - Number(wasHeld));
 
-  // Marketing facets partition spam from all other views within the filtered set.
   const wasInFacet =
     wasInFiltered &&
     (before.triageState === 'spam') === (page.filters.view === 'spam');
@@ -262,9 +261,6 @@ const reduce = (state: State, action: Action): State => {
     }
     case 'change': {
       const current = state.page;
-      // When a refresh is pending or the view epoch moved while a save was in
-      // flight, re-fetch silently after the save instead of guessing deltas or
-      // letting an older fetch overwrite the result.
       if (
         state.refreshing ||
         state.epoch !== action.originEpoch ||

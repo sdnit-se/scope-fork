@@ -31,7 +31,6 @@ const linksClassName = css`
   width: 100%;
 `;
 
-// Twenty's RoundedLink: an outline, pill-shaped chip (twenty-ui Chip.module.scss), without its tooltip machinery
 const linkClassName = css`
   align-items: center;
   background: ${themeCssVariables.background.transparent.lighter};
@@ -68,7 +67,6 @@ type ScopeListLink = {
   dir?: 'ltr';
 };
 
-// The labels Twenty's LinksDisplay, EmailsDisplay and PhonesDisplay show
 const toLinks = (type: FieldMetadataType, value: unknown): ScopeListLink[] => {
   switch (type) {
     case FieldMetadataType.LINKS:

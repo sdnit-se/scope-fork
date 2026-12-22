@@ -297,7 +297,6 @@ export const GraphWidgetLineChart = ({
     />
   );
 
-  // Series hidden in the legend still have data; only a chart without any says so in one line.
   if (data.every((series) => series.data.length === 0)) {
     return <GraphWidgetNoDataLine />;
   }

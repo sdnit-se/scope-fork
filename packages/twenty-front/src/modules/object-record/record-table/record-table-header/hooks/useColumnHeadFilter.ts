@@ -17,8 +17,6 @@ import { getFilterTypeFromFieldType, isDefined } from 'twenty-shared/utils';
 export const getColumnHeadFilterInstanceId = (fieldMetadataItemId: string) =>
   `column-head-filter-${fieldMetadataItemId}`;
 
-// Points the column header's filter editor at the column's existing filter, or at none yet: the editor creates the
-// filter with the first value, and closing drops it again if the value was cleared.
 export const useColumnHeadFilter = (fieldMetadataItemId: string) => {
   const { filterableFieldMetadataItems } =
     useFilterableFieldMetadataItemsInRecordIndexContext();
@@ -50,7 +48,6 @@ export const useColumnHeadFilter = (fieldMetadataItemId: string) => {
         fieldMetadataItem,
       ).newRecordFilter;
 
-    // The header hides the operand, so it only edits a filter that searches the default way; a date keeps its operand.
     const isDateFilter = ['DATE', 'DATE_TIME'].includes(
       getFilterTypeFromFieldType(fieldMetadataItem.type),
     );

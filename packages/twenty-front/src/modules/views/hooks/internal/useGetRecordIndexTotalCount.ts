@@ -65,7 +65,6 @@ export const useGetRecordIndexTotalCount = () => {
       relatedRecordFilters: anyFieldFilterRelatedRecordFilters,
     });
 
-  // The list searches the text it draws, the server every readable field: while the list draws the view, it counts
   const { recordIndexId } = useRecordIndexContextOrThrow();
   const isScopeListShown = useIsScopeListShown();
   const scopeListRowCount = useAtomComponentStateValue(

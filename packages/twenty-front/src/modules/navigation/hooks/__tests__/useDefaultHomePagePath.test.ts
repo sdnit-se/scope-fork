@@ -352,7 +352,6 @@ describe('useDefaultHomePagePath', () => {
       expect(result.current.defaultHomePagePath).toEqual('/shebang/welcome');
     });
   });
-  // Metadata may not be loaded yet right after login; don't fall back to the welcome page.
   it('should defer to AppPath.Index when currentUser is defined but object metadata is not loaded yet', async () => {
     const { result } = renderHooks({
       withCurrentUser: true,

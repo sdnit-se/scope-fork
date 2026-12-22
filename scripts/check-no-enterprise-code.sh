@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Fails if any tracked file carries Twenty's Enterprise licence header. See FORK.md.
 
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-# LICENSE defines the header, so it is the one file allowed to quote it.
 mapfile -t marked < <(git grep -lIiE '@license[[:space:]]+enterprise' -- . ':!LICENSE' || true)
 
 count=${#marked[@]}

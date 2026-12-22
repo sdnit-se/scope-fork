@@ -154,7 +154,6 @@ export class ClientConfig {
   @Field(() => Boolean)
   isMicrosoftCalendarEnabled: boolean;
 
-  // Scope's settings page reads this from the initial HTML or REST bootstrap.
   isMailSortingConfigured?: boolean;
 
   @Field(() => Boolean)

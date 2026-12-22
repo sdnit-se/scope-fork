@@ -75,7 +75,6 @@ export const AddressFieldInput = () => {
     newAddress: FieldAddressDraftValue,
     field?: keyof FieldAddressDraftValue,
   ) => {
-    // The opening draft can already show a suggested country that has never been saved.
     if (field === 'addressCountry') setPickedCountry(true);
     setDraftValue(convertToAddress(newAddress));
   };

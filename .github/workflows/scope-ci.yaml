@@ -1,7 +1,6 @@
 name: Scope CI
 
-# Never add pull_request or pull_request_target: Scope is public, and only
-# people with write access may run code here. Their branches trigger push.
+# GitHub runs pull_request and pull_request_target for anyone's fork of a public repository; push needs write access.
 on:
   push:
   workflow_dispatch:
@@ -74,7 +73,6 @@ jobs:
 
           RUST = ("crates/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", "budget.json")
           SCOPE_TYPES = ("packages/twenty-front/src/generated/scope.ts", "packages/twenty-front/scripts/scope-types.mjs")
-          # The new list's look check runs only for branches that touch the list, the Rust server or the check itself
           LOOK = ("packages/twenty-front/src/modules/scope-list/", "packages/twenty-front/scripts/scope-list-look/", "crates/")
 
           def emit(shared, front, server, image, rust=True, look=False):
@@ -114,7 +112,6 @@ jobs:
                       shared = front = server = image = True
                   elif path.startswith(RUST):
                       rust = True
-                      # A server integration test applies the migration files.
                       server = server or path.startswith("crates/store/src/migrations/")
                   elif path in SCOPE_TYPES:
                       front = rust = True
@@ -220,7 +217,6 @@ jobs:
             target
           key: rust-release-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: rust-release-${{ runner.os }}-
-      # The runner's own browser (CHROME_BIN), so nothing is downloaded for it
       - run: mise run look:scope-list
 
   check-server:

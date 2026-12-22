@@ -38,7 +38,6 @@ const applyDashboardPeriodToRecordFilter = (
   const saved = relativeDateFilterStringifiedSchema.safeParse(
     recordFilter.value ?? '',
   );
-  // A widget keeps its own time zone and week start; only the period changes.
   const filterTimeZone =
     (saved.success ? saved.data.timezone : undefined) ?? timeZone;
 
@@ -47,7 +46,6 @@ const applyDashboardPeriodToRecordFilter = (
 
     const dayValue = (day: Temporal.PlainDate) =>
       getFieldType(
-        // A filter through a relation compares the related record's field.
         recordFilter.relationTargetFieldMetadataId ??
           recordFilter.fieldMetadataId,
       ) === FieldMetadataType.DATE
@@ -63,8 +61,6 @@ const applyDashboardPeriodToRecordFilter = (
       value: dayValue(today.subtract({ days: LAST_30_DAYS_EARLIER_DAYS })),
     };
 
-    // Due and close dates can lie ahead, so the period ends with today. Inside an OR group a
-    // second filter would widen it instead, so there the period only has its start.
     if (isInOrGroup) {
       return [from];
     }
@@ -96,8 +92,6 @@ const applyDashboardPeriodToRecordFilter = (
   ];
 };
 
-// The dashboard's period replaces the period of every relative date filter; widgets
-// without one are left as they are.
 export const applyDashboardPeriodToChartFilters = ({
   chartFilters,
   ...options

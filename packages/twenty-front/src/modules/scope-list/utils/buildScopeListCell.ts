@@ -16,7 +16,6 @@ const part = (value: CompositeValue, name: string) =>
 const joined = (texts: string[], separator = ' ') =>
   texts.filter(isNonEmptyString).join(separator);
 
-// The text a cell is searched by and its sort key; the cell itself is drawn from the value
 const describe = (
   value: unknown,
   fieldMetadataItem: FieldMetadataItem,
@@ -35,7 +34,6 @@ const describe = (
         ]),
       };
     case FieldMetadataType.RELATION:
-      // A one-to-many relation is served as { count, first: [{ id, name, image? }] }
       return Array.isArray(composite.first)
         ? {
             text: joined(
@@ -110,7 +108,6 @@ const describe = (
         ? { text: String(value), sortKey: Number(value) }
         : { text: '' };
     case FieldMetadataType.RICH_TEXT:
-      // The table shows a rich text's first line
       return {
         text: getRichTextFieldTextLines(value as FieldRichTextValue)[0] ?? '',
       };

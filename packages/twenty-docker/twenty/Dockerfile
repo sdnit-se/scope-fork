@@ -159,11 +159,11 @@ RUN apk add --no-cache \
     'postgresql18-client>=18.5-r0' \
     'jq>=1.8.2-r0'
 
-COPY ./packages/twenty-docker/twenty/entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
+COPY ./packages/twenty-docker/twenty/entrypoint.sh ./packages/twenty-docker/twenty/upgrade-gate.sh ./packages/twenty-docker/twenty/upgrade-state.sql /app/
+RUN chmod +x /app/entrypoint.sh /app/upgrade-gate.sh
 WORKDIR /app/packages/twenty-server
 
-ARG APP_VERSION
+ARG APP_VERSION=v2.54.0
 ENV APP_VERSION=$APP_VERSION
 ENV NODE_ENV=production
 
@@ -191,7 +191,7 @@ COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-emails/dist /a
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-client-sdk/dist /app/packages/twenty-client-sdk/dist
 
-LABEL org.opencontainers.image.source=https://github.com/twentyhq/twenty
+LABEL org.opencontainers.image.source=https://github.com/sdnit-se/scope
 LABEL org.opencontainers.image.description="Twenty server image (no frontend)."
 
 # Remove unused, unpatchable components the scanner flags (none are executed at
@@ -213,6 +213,7 @@ RUN mkdir -p /app/.local-storage /app/packages/twenty-server/.local-storage && \
 
 ARG SCOPE_REVISION
 ENV SCOPE_REVISION=$SCOPE_REVISION
+LABEL org.opencontainers.image.revision=$SCOPE_REVISION
 
 USER 1000
 

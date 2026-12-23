@@ -4,18 +4,26 @@ name: Scope CI
 on:
   push:
   workflow_dispatch:
+    inputs:
+      previous:
+        description: The commit production ran last, for when https://crm.shebang.se/scope/version does not answer
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   NX_CACHE_DIRECTORY: .cache/nx
   # Forbid npx from silently fetching undeclared packages past yarn.lock and npmMinimalAgeGate.
   npm_config_offline: 'true'
+  IMAGE: ghcr.io/sdnit-se/scope/crm
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   enterprise-code:
@@ -29,6 +37,22 @@ jobs:
           version: 2026.10.23
           install: false
       - run: mise run enterprise:check
+
+  secrets:
+    if: github.repository == 'sdnit-se/scope'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+        with:
+          version: 2026.10.23
+          install: false
+      - run: mise run secrets:check
 
   upgrade-step-alone:
     if: github.repository == 'sdnit-se/scope' && github.ref != 'refs/heads/main'
@@ -79,11 +103,8 @@ jobs:
               for k, v in [("shared", shared), ("front", front), ("server", server), ("image", image), ("rust", rust), ("look", look)]:
                   print(f"{k}={'true' if v else 'false'}")
 
-          if os.environ["EVENT_NAME"] == "workflow_dispatch":
+          if os.environ["EVENT_NAME"] == "workflow_dispatch" or os.environ["GIT_REF"] == "refs/heads/main" or not os.environ["GIT_REF"].startswith("refs/heads/"):
               emit(True, True, True, True, look=True)
-              raise SystemExit(0)
-          if os.environ["GIT_REF"] == "refs/heads/main" or not os.environ["GIT_REF"].startswith("refs/heads/"):
-              emit(True, True, True, True)
               raise SystemExit(0)
 
           try:
@@ -291,26 +312,130 @@ jobs:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.image == 'true'
     needs: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      tag: ${{ steps.tree.outputs.tag }}
+      digest: ${{ steps.tree.outputs.digest }}
+    env:
+      PATHS: package.json yarn.lock .yarnrc.yml .yarn tsconfig.base.json nx.json rust-toolchain.toml Cargo.toml Cargo.lock crates packages
+      CHECKS: packages/twenty-docker/twenty
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - run: docker build --target twenty --build-arg SCOPE_REVISION=${{ github.sha }} --file packages/twenty-docker/twenty/Dockerfile --tag scope-twenty .
-      - name: Check Scope runtime image invariants
+        with:
+          persist-credentials: false
+      - name: Look for a signed image of the same files
+        id: tree
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          CONFIG_JSON="$(docker image inspect scope-twenty --format '{{json .Config}}')" python3 - <<'PY'
-          import json, os, sys
-          cfg = json.loads(os.environ["CONFIG_JSON"])
-          assert cfg.get("User") == "1000", cfg.get("User")
-          assert cfg.get("Entrypoint") == ["/app/entrypoint.sh"], cfg.get("Entrypoint")
-          assert "--upgrade" in (cfg.get("Cmd") or []), cfg.get("Cmd")
-          assert cfg.get("WorkingDir") == "/app/packages/twenty-server", cfg.get("WorkingDir")
-          revs = [e for e in (cfg.get("Env") or []) if e.startswith("SCOPE_REVISION=")]
-          assert revs == [f"SCOPE_REVISION={os.environ['EXPECTED_SHA']}"], revs
-          PY
-          docker run --rm --entrypoint sh scope-twenty -ec '
-            test "$(printenv SCOPE_REVISION)" = "'"${{ github.sha }}"'"
-            test -x /usr/local/bin/scope
-            test -x /usr/local/bin/sortera
-          '
+          read -ra paths <<< "$PATHS"
+          tag=tree-$(git ls-tree HEAD -- "${paths[@]}" | sha256sum | cut -c1-40)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if digest=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$IMAGE:$tag") &&
+            gh attestation verify "oci://$IMAGE@$digest" --repo sdnit-se/scope --source-ref refs/heads/main \
+              --signer-workflow sdnit-se/scope/.github/workflows/scope-ci.yaml --deny-self-hosted-runners --format json |
+              jq -e --arg name "$IMAGE:$tag" 'any(.[].verificationResult.statement.subject[]; .name == $name)'; then
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+            echo "ID=$IMAGE@$digest" >> "$GITHUB_ENV"
+          else
+            echo "No signed image $IMAGE:$tag, so this run builds it"
+          fi
+      - name: Build the image from those files alone
+        if: ${{ !steps.tree.outputs.digest }}
+        run: |
+          node --test "$CHECKS/upgrade-gate.test.mjs"
+          read -ra paths <<< "$PATHS"
+          mkdir context && git archive HEAD -- "${paths[@]}" | tar -x -C context
+          docker buildx create --use --driver-opt image=docker.io/moby/buildkit:v0.25.1@sha256:79cc6476ab1a3371c9afd8b44e7c55610057c43e18d9b39b68e2b0c2475cc1b6
+          docker buildx build --target twenty --build-arg SCOPE_REVISION="$GITHUB_SHA" --provenance=false \
+            --file "context/$CHECKS/Dockerfile" --output type=oci,dest=image.tar context
+          docker buildx rm
+      - name: Check the image and start it
+        if: ${{ !steps.tree.outputs.digest }}
+        run: |
+          image=$(podman pull -q oci-archive:image.tar)
+          echo "ID=$image" >> "$GITHUB_ENV"
+          "$CHECKS/verify-image.sh" "$image" "$GITHUB_SHA"
+          "$CHECKS/smoke.sh" "$image" "$RUNNER_TEMP/logs/smoke"
+      - if: ${{ !steps.tree.outputs.digest }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crm-image
+          path: image.tar
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+      - name: Check that the release production runs still works after this image migrates the database
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ inputs.previous }}
+        run: |
+          previous=${PREVIOUS:-$(curl -fsS --retry 5 https://crm.shebang.se/scope/version | jq -er .revision)}
+          # GitHub serves commits of every fork of Twenty from here, and this step runs the one it fetches.
+          [[ $previous =~ ^[0-9a-f]{40}$ && $(gh api "repos/$GITHUB_REPOSITORY/compare/$previous...main" --jq .status) =~ ^(ahead|identical)$ ]] ||
+            { echo "::error::$previous is not a commit on main"; exit 1; }
+          git fetch -q --depth 1 origin "$previous"
+          mkdir previous && git archive "$previous" -- crates Cargo.toml Cargo.lock rust-toolchain.toml | tar -x -C previous
+          (cd previous && rustup toolchain install && cargo build --release --locked -p scope)
+          "$CHECKS/previous-release.sh" "$ID" previous/target/release/scope "$RUNNER_TEMP/logs/previous"
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crm-image-logs
+          path: ${{ runner.temp }}/logs
+          overwrite: true
+
+  publish:
+    # A check that timed out counts as cancelled, which !failure() lets through.
+    if: github.repository == 'sdnit-se/scope' && github.ref == 'refs/heads/main' && !cancelled() && needs.image.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    needs:
+      - enterprise-code
+      - secrets
+      - upgrade-step-alone
+      - changes
+      - check-shared
+      - lint-front
+      - typecheck-front
+      - build-front
+      - check-rust
+      - look-scope-list
+      - check-server
+      - test-front
+      - test-server
+      - integration
+      - image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      SIGNED: ${{ needs.image.outputs.digest }}
+    steps:
+      - if: ${{ !env.SIGNED }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: crm-image
+      - id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.image.outputs.tag }}
+        run: |
+          skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          if [ -z "$SIGNED" ]; then
+            skopeo copy --preserve-digests --digestfile digest oci-archive:image.tar "docker://$IMAGE:$TAG"
+          fi
+          echo "digest=${SIGNED:-$(< digest)}" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}:${{ needs.image.outputs.tag }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+      - name: Name the signed image after this commit
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: skopeo copy --preserve-digests "docker://$IMAGE@$DIGEST" "docker://$IMAGE:$GITHUB_SHA"

@@ -1,4 +1,11 @@
 **/**/.env
+.env.*
+!.env.example
+!.env.test
+!.env.e2e-testing-server
+.private/
+*.pem
+*.dump
 .DS_Store
 /.idea
 .claude/

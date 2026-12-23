@@ -286,6 +286,7 @@ export const ScopeList = ({ table }: ScopeListProps) => {
       <ScopeListBody
         isLoading={!search && !isComplete && shownRows.length === 0}
         isEmpty={!search && isComplete && shownRows.length === 0}
+        isComplete={isComplete}
         canSelectAll={canSelectAll}
         isSelecting={isSelecting}
         footer={

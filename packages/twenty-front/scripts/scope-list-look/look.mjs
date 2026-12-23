@@ -42,7 +42,14 @@ try {
     const ticked = { ...views[0], key: 'companies-ticked', ticked: true };
     const focused = { ...views[0], key: 'companies-focused', focused: true };
     const compared = views.filter(({ key }) => key !== 'projects-no-columns');
-    isClean = await compare({ ...run, views: [...compared, ticked, focused] });
+    // Resetting Playwright's clock still hides navigation timing and gives new pages the same time origin.
+    const { context: screenshots } = await signIn(browser, stack.origin);
+    isClean = await compare({
+      ...run,
+      context: screenshots,
+      views: [...compared, ticked, focused],
+    });
+    await screenshots.close();
     await checkKeyboard({ ...run, graphql: session.graphql });
     await checkSelection({ ...run, graphql: session.graphql });
     await checkSearch({ ...run, ...session });

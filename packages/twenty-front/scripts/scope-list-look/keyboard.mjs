@@ -397,7 +397,79 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
     await cell(0).evaluate((field) => field.offsetWidth),
     mobileWidth,
   );
+
+  // Back from a full-page record follows the clicked row even when it moved.
+  await open('people-narrow');
+  const scrollToRow = async (index) => {
+    await scroller.evaluate((element, index) => {
+      element.scrollTop = index * 33 + 7;
+    }, index);
+    await paint();
+  };
+  await scrollToRow(25);
+  const recordRow = rows.nth(14);
+  const targetId = await recordRow.getAttribute('data-scope-list-row');
+  const height = (await recordRow.boundingBox()).y;
+  await recordRow.locator('[data-clickable]').first().click();
+  await page.waitForURL(/\/object\/person\//);
+  await rows.first().waitFor({ state: 'detached' });
+  const find = '**/scope/api/records.find';
+  await page.route(find, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const index = data.rows.findIndex(({ id }) => id === targetId);
+    if (index >= 0)
+      data.rows.splice(index + 3, 0, ...data.rows.splice(index, 1));
+    await route.fulfill({ response, json: data });
+  });
+  await page.goBack();
+  const returned = page.locator(`[data-scope-list-row="${targetId}"]`);
+  await returned.waitFor();
+  await paint();
+  assert.ok(Math.abs((await returned.boundingBox()).y - height) < 1);
+  await page.unroute(find);
+
+  // A later page may contain the anchor. Draw the first one now and respect a scroll before the next arrives.
   await page.setViewportSize(desktop);
+  for (const action of ['return', 'scroll', 'removed']) {
+    await open('people-narrow');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-scope-list-row]')?.parentElement
+          .scrollHeight >
+        200 * 33,
+    );
+    await scrollToRow(150);
+    const anchor = await rows.nth(10).getAttribute('data-scope-list-row');
+    await open('companies-narrow');
+    const release = Promise.withResolvers();
+    await page.route(find, async (route) => {
+      if (!route.request().postDataJSON().after) return route.continue();
+      const response = await route.fetch();
+      const data = await response.json();
+      await release.promise;
+      if (action === 'removed')
+        data.rows = data.rows.filter(({ id }) => id !== anchor);
+      await route.fulfill({ response, json: data });
+    });
+    await page.goBack();
+    await rows.first().waitFor();
+    assert.equal(await scroller.evaluate((element) => element.scrollTop), 0);
+    if (action === 'scroll') await scrollToRow(4);
+    release.resolve();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-scope-list-row]')?.parentElement
+          .scrollHeight >
+        200 * 33,
+    );
+    await paint();
+    assert.equal(
+      await scroller.evaluate((element) => element.scrollTop),
+      (action === 'scroll' ? 4 : 150) * 33 + 7,
+    );
+    await page.unroute(find);
+  }
 
   await open('people');
   const contact = await firstId();
@@ -767,6 +839,8 @@ export const checkKeyboard = async ({ context, graphql, origin, views }) => {
   const size = page.viewportSize();
   await page.setViewportSize({ width: size.width, height: 430 });
   await open('people-narrow');
+  // A fresh visit to the same URL starts at the top even if the previous record was scrolled into view.
+  assert.equal(await scroller.evaluate((element) => element.scrollTop), 0);
   await press('ArrowDown');
   await press('Escape');
   reads.length = 0;

@@ -42,10 +42,7 @@ export const Display: Story = {
     <Card.Root>
       <Card.Content>
         <dl dir={args.dir} style={{ display: 'grid', gap: 8, margin: 0 }}>
-          <DetailsRow
-            // oxlint-disable-next-line react/jsx-props-no-spreading
-            {...args}
-          />
+          <DetailsRow {...args} />
           <DetailsRow label="Categories" startIcon={<IconTag size={16} />}>
             <Tag color="blue">Research</Tag>
             <Tag color="purple">Design</Tag>
@@ -121,10 +118,7 @@ export const WithAction: Story = {
   },
   render: (args) => (
     <dl style={{ margin: 0 }}>
-      <DetailsRow
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-      />
+      <DetailsRow {...args} />
     </dl>
   ),
 };

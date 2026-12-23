@@ -62,7 +62,6 @@ export const CurrencyPickerOptions = ({
               <Dropdown.Search
                 placeholder={searchLabel}
                 aria-label={searchLabel}
-                // oxlint-disable-next-line react/jsx-props-no-spreading
                 {...searchElementProps}
                 value={search}
                 onValueChange={(nextSearch) => {
@@ -78,7 +77,6 @@ export const CurrencyPickerOptions = ({
             </>
           )}
           <Dropdown.SelectionGroup
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...selectionProps}
             id={groupId}
             aria-label={listLabel}

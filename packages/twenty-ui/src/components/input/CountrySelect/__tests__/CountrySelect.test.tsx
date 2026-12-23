@@ -58,7 +58,6 @@ it.each([
             <CountrySelect.Options
               render={(renderProps, state) => (
                 <div
-                  // oxlint-disable-next-line react/jsx-props-no-spreading
                   {...renderProps}
                   data-selected-value={String(state.value)}
                   data-multiple={String(state.multiple)}
@@ -198,7 +197,6 @@ it.each([
           style={(state) => ({ opacity: state.disabled ? 0.5 : 1 })}
           render={(renderProps, state) => (
             <button
-              // oxlint-disable-next-line react/jsx-props-no-spreading
               {...renderProps}
               data-state-disabled={String(state.disabled)}
             />

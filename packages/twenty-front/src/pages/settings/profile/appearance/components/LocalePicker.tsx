@@ -71,7 +71,6 @@ export const LocalePicker = () => {
     try {
       localStorage.setItem('locale', value);
     } catch (error) {
-      // oxlint-disable-next-line no-console
       console.log('Failed to save locale to localStorage:', error);
     }
     invalidateMetadataStore();

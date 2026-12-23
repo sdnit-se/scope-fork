@@ -68,7 +68,6 @@ export const CountrySelectOptionsContent = ({
       <Dropdown.Search
         placeholder={searchLabel}
         aria-label={searchLabel}
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...searchProps}
         value={search}
         onValueChange={setSearch}
@@ -76,7 +75,6 @@ export const CountrySelectOptionsContent = ({
       />
       {hasResults && <Dropdown.Separator />}
       <Dropdown.SelectionGroup
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...props}
         aria-labelledby={props['aria-labelledby'] ?? defaultAriaLabelledBy}
         render={

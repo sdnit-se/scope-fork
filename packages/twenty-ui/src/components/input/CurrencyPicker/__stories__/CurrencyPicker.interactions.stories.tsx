@@ -11,13 +11,7 @@ const meta: Meta<typeof CurrencyPickerExample> = {
   id: 'ui-input-currencypicker-interactions',
   title: 'UI/Components/Input/CurrencyPicker/Interactions',
   component: CurrencyPickerExample,
-  render: (args) => (
-    <CurrencyPickerExample
-      key={args.defaultValue}
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...args}
-    />
-  ),
+  render: (args) => <CurrencyPickerExample key={args.defaultValue} {...args} />,
   decorators: [ComponentDecorator],
   args: { onValueChange: fn() },
   parameters: {
@@ -313,11 +307,7 @@ export const IndependentInstances: Story = {
 export const OutsideDismissal: Story = {
   render: (args) => (
     <>
-      <CurrencyPickerExample
-        key={args.defaultValue}
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-      />
+      <CurrencyPickerExample key={args.defaultValue} {...args} />
       <Button>Continue</Button>
     </>
   ),

@@ -13,7 +13,6 @@ import { WorkspaceRelatedEntity } from 'src/engine/workspace-manager/types/works
 export type DataSourceType = DataSourceOptions['type'];
 
 // @deprecated - This entity is kept only to preserve the dataSource table.
-// All code should use workspace.databaseSchema instead.
 @Entity('dataSource')
 @Index('IDX_DATA_SOURCE_WORKSPACE_ID_CREATED_AT', ['workspaceId', 'createdAt'])
 export class DataSourceEntity extends WorkspaceRelatedEntity {

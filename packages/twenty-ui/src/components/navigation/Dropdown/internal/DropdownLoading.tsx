@@ -11,7 +11,6 @@ export const DropdownLoading = ({
   ...props
 }: ComponentPropsWithRef<'div'>) => (
   <Text
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...props}
     render={<div color={nativeColor} />}
     size="sm"

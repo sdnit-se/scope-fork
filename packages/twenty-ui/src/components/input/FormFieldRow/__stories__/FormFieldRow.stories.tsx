@@ -93,11 +93,7 @@ export const EmailFields: Story = {
           style={{ flex: '1 1 100px' }}
         />
       </FormFieldRow>
-      <FormFieldRow
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-        hasDivider={false}
-      />
+      <FormFieldRow {...args} hasDivider={false} />
     </>
   ),
 };

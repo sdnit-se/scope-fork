@@ -143,8 +143,6 @@ describe('app init', () => {
         '.github',
         '.gitignore',
         '.yarnrc.yml',
-        'AGENTS.md',
-        'CLAUDE.md',
         'package.json',
         'public',
         'src',

@@ -76,7 +76,6 @@ export const DisabledStates: Story = {
   render: (args) => (
     <Text style={{ display: 'grid', gap: themeCssVariables.spacing[3] }}>
       <CountPager
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...args}
         aria-label="Empty collection"
         index={0}
@@ -84,25 +83,14 @@ export const DisabledStates: Story = {
         positionText="0 of 0"
       />
       <CountPager
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...args}
         aria-label="Single item"
         index={0}
         count={1}
         positionText="1 of 1"
       />
-      <CountPager
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-        aria-label="Disabled collection"
-        disabled
-      />
-      <CountPager
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-        aria-label="Stale selection"
-        index={3}
-      />
+      <CountPager {...args} aria-label="Disabled collection" disabled />
+      <CountPager {...args} aria-label="Stale selection" index={3} />
     </Text>
   ),
   play: async ({ canvasElement, args }) => {

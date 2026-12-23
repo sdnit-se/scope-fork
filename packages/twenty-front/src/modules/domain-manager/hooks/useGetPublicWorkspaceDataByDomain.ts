@@ -62,7 +62,6 @@ export const useGetPublicWorkspaceDataByDomain = () => {
           return;
         }
       }
-      // oxlint-disable-next-line no-console
       console.error(error);
     }
   }, [error, redirectToDefaultDomain]);

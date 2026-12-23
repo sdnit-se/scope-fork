@@ -17,7 +17,6 @@ export const copyYarnEngineAndBuildDependencies = async (
       yarnEngineDirectory: YARN_ENGINE_DIRNAME,
       args: ['workspaces', 'focus', '--all', '--production'],
     });
-    // oxlint-disable-next-line typescript/no-explicit-any
   } catch (error: any) {
     const errorMessage =
       [error?.stdout, error?.stderr].filter(Boolean).join('\n') ||

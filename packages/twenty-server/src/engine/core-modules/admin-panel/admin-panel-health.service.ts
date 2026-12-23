@@ -49,7 +49,6 @@ export class AdminPanelHealthService {
       : AdminPanelHealthServiceStatus.OUTAGE;
   }
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   private transformServiceDetails(details: any) {
     if (!details) return details;
 

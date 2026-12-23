@@ -24,7 +24,6 @@ export const StyledNameTableCell = (
   <TableCell
     color={themeCssVariables.font.color.primary}
     gap={themeCssVariables.spacing[2]}
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...props}
   />
 );
@@ -35,7 +34,6 @@ export const StyledActionTableCell = (
   <TableCell
     align="center"
     padding={`0 ${themeCssVariables.spacing[1]} 0 ${themeCssVariables.spacing[2]}`}
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...props}
   />
 );

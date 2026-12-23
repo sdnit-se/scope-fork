@@ -72,7 +72,6 @@ export const SentryInitEffect = () => {
 
           setIsSentryInitialized(true);
         } catch (error) {
-          // oxlint-disable-next-line no-console
           console.error('Failed to initialize Sentry:', error);
         } finally {
           setIsSentryInitializing(false);
@@ -96,7 +95,6 @@ export const SentryInitEffect = () => {
           });
           setIsSentryUserDefined(true);
         } catch (error) {
-          // oxlint-disable-next-line no-console
           console.error('Failed to set Sentry user:', error);
         }
       } else if (!isDefined(currentUser) && isSentryInitialized) {
@@ -104,7 +102,6 @@ export const SentryInitEffect = () => {
           const { setUser } = await import('@sentry/react');
           setUser(null);
         } catch (error) {
-          // oxlint-disable-next-line no-console
           console.error('Failed to clear Sentry user:', error);
         }
       }

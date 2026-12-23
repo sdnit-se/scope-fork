@@ -268,7 +268,6 @@ export const InboxPage = () => {
   };
 
   const [formError, setFormError] = useState<{ id: string; message: string }>();
-  // oxlint-disable-next-line twenty/no-state-useref
   const viewing = useRef<{ selection: string; rows: InboxItem[] } | null>(null);
   const selection = query + '|' + selected;
   useLayoutEffect(() => {

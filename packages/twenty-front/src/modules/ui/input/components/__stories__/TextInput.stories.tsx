@@ -16,7 +16,6 @@ const Render = (args: RenderProps) => {
     setValue(text);
   };
 
-  // oxlint-disable-next-line react/jsx-props-no-spreading
   return <TextInput {...args} value={value} onChange={handleChange} />;
 };
 
@@ -90,10 +89,7 @@ export const ForwardsNativeInputProps: Story = {
   render: (args) => (
     <>
       <Text id="address-field-context">Your billing location.</Text>
-      <Render
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-      />
+      <Render {...args} />
     </>
   ),
   play: async ({ args, canvasElement }) => {

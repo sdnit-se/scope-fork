@@ -13,7 +13,6 @@ export const performQuery = async <T = unknown>(
     const result = await rawDataSource.query<T>(query);
 
     if (withLog) {
-      // oxlint-disable-next-line no-console
       console.log(`Performed '${consoleDescription}' successfully`);
     }
 
@@ -28,7 +27,6 @@ export const performQuery = async <T = unknown>(
       process.exitCode = 1;
     }
     if (withLog) {
-      // oxlint-disable-next-line no-console
       console.error(message);
     }
   }

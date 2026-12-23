@@ -23,7 +23,6 @@ export const SidePanelPathUrlSyncEffect = () => {
 
   const pathInUrl = searchParams.get(SIDE_PANEL_PATH_SEARCH_PARAM);
   // This is an effect-to-effect loop guard, not user-visible application state.
-  // oxlint-disable-next-line twenty/no-state-useref
   const previousSyncStateRef = useRef<{
     pathInUrl: string | null;
     routedPath: string | null;

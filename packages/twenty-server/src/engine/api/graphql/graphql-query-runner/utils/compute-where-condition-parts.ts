@@ -30,7 +30,6 @@ export const computeWhereConditionParts = ({
   objectNameSingular: string;
   key: string;
   subFieldKey?: string;
-  // oxlint-disable-next-line typescript/no-explicit-any
   value: any;
   fieldMetadataType: FieldMetadataType;
   useDirectTableReference?: boolean;

@@ -35,7 +35,7 @@ export const rule = defineRule({
     schema: [],
     messages: {
       noRuntimeImportFromUpgradeCommand:
-        "Runtime code must not import '{{ source }}'. Keep migration-only logic, constants and legacy formats with the migration code, and move shared primitives out of it instead.",
+        "Runtime code imports '{{ source }}'. An upgrade step must not change after release, and the upgrade-step-alone CI job counts this folder as code no running pod uses.",
     },
   },
   create: (context) => {

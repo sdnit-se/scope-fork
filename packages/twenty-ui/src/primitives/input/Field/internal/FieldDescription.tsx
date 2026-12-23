@@ -13,7 +13,6 @@ export const FieldDescription = forwardRef<
   <FieldPrimitive.Description
     ref={ref}
     className={mergeClassNames(styles.description, className)}
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...props}
   />
 ));

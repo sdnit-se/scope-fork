@@ -28,7 +28,6 @@ const nullCloseDateOpportunityIds = Array.from(
 type GraphqlResponse = {
   body: {
     errors?: { message: string }[];
-    // oxlint-disable-next-line typescript/no-explicit-any
     data: Record<string, any>;
   };
 };

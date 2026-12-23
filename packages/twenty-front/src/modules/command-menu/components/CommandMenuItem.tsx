@@ -89,7 +89,6 @@ export const CommandMenuItem = ({
 
   const item = hasNativeOwner ? (
     <ListItemButton
-      // oxlint-disable-next-line react/jsx-props-no-spreading
       {...itemProps}
       ref={nativeItemRef}
       focusableWhenDisabled
@@ -103,7 +102,6 @@ export const CommandMenuItem = ({
     </ListItemButton>
   ) : (
     <ListItem
-      // oxlint-disable-next-line react/jsx-props-no-spreading
       {...itemProps}
       ref={nativeItemRef}
       tabIndex={-1}

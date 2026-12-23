@@ -1,4 +1,3 @@
-/* oxlint-disable no-console */
 import { graphqlRequest, writeGeneratedFile } from './utils.js';
 
 const API_KEYS_QUERY = `

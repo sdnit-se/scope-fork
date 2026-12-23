@@ -186,9 +186,7 @@ export const SettingsObjectNewFieldConfigure = () => {
   };
 
   return (
-    <FormProvider // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...formConfig}
-    >
+    <FormProvider {...formConfig}>
       <SettingsPageLayout
         title={activeObjectMetadataItem.labelPlural}
         icon={

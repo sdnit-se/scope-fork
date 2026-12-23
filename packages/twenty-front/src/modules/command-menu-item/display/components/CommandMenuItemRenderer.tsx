@@ -166,7 +166,6 @@ const CommandMenuItemSelectableRenderer = ({
   );
 };
 
-// oxlint-disable-next-line twenty/effect-components
 export const CommandMenuItemRenderer = ({
   item,
   isPrimaryAction,

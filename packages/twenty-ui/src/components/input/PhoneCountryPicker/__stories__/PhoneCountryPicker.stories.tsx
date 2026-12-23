@@ -17,11 +17,7 @@ const meta: Meta<typeof PhoneCountryPickerExample> = {
   title: 'UI/Components/Input/PhoneCountryPicker',
   component: PhoneCountryPickerExample,
   render: (args) => (
-    <PhoneCountryPickerExample
-      key={args.initialValue}
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...args}
-    />
+    <PhoneCountryPickerExample key={args.initialValue} {...args} />
   ),
   decorators: [ComponentDecorator],
   parameters: {
@@ -75,11 +71,7 @@ export const RightToLeft: Story = {
   render: (args) => (
     <DirectionProvider direction="rtl">
       <Text dir="rtl">
-        <PhoneCountryPickerExample
-          key={args.initialValue}
-          // oxlint-disable-next-line react/jsx-props-no-spreading
-          {...args}
-        />
+        <PhoneCountryPickerExample key={args.initialValue} {...args} />
       </Text>
     </DirectionProvider>
   ),

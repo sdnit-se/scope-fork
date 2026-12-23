@@ -29,7 +29,6 @@ export const DropdownIconGridExample = ({
               aria-label={`Calendar ${index + 1}`}
               render={(props, state) => (
                 <LightIconButton
-                  // oxlint-disable-next-line react/jsx-props-no-spreading
                   {...props}
                   size="md"
                   color={state.selected ? 'accent' : 'neutral'}

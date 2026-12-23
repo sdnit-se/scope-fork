@@ -139,7 +139,6 @@ export const FullNameFieldInput = () => {
             ref={fullNameInputRef}
             autoFocus
             autoComplete="off"
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...PASSWORD_MANAGER_IGNORE_ATTRIBUTES}
             aria-label={t`Full name`}
             placeholder={addCharactersToAvoidPasswordManagers(t`Full name`)}

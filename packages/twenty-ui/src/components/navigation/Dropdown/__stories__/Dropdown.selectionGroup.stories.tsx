@@ -432,7 +432,6 @@ export const RenderStateRefsAndEvents: Story = {
           onValueChange={onOwnerChange}
           render={(props, state) => (
             <div
-              // oxlint-disable-next-line react/jsx-props-no-spreading
               {...props}
               title={state.value === 'ada' ? 'Ada is selected' : 'No owner'}
             />
@@ -447,11 +446,7 @@ export const RenderStateRefsAndEvents: Story = {
             onClick={onOptionClick}
             onSelect={onOptionSelect}
             render={(props, state) => (
-              <Button
-                // oxlint-disable-next-line react/jsx-props-no-spreading
-                {...props}
-                color={state.selected ? 'accent' : 'neutral'}
-              >
+              <Button {...props} color={state.selected ? 'accent' : 'neutral'}>
                 {state.selected ? 'Selected Ada' : 'Choose Ada'}
               </Button>
             )}
@@ -478,11 +473,7 @@ export const RenderStateRefsAndEvents: Story = {
             nativeButton
             aria-label="Margaret choice"
             render={(props, state) => (
-              <Button
-                // oxlint-disable-next-line react/jsx-props-no-spreading
-                {...props}
-                color="neutral"
-              >
+              <Button {...props} color="neutral">
                 {state.disabled ? 'Unavailable Margaret' : 'Choose Margaret'}
               </Button>
             )}

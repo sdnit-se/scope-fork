@@ -74,7 +74,6 @@ export const RecordFormFullNameFieldInput = ({
           <StyledTextInput
             id={instanceId}
             autoComplete="off"
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...PASSWORD_MANAGER_IGNORE_ATTRIBUTES}
             placeholder={addCharactersToAvoidPasswordManagers(
               `${firstNameText} ${lastNameText}`,

@@ -83,11 +83,7 @@ const FieldControls = () => {
           autoResize
           maxRows={6}
           render={(props, state) => (
-            <textarea
-              // oxlint-disable-next-line react/jsx-props-no-spreading
-              {...props}
-              data-filled={state.filled || undefined}
-            />
+            <textarea {...props} data-filled={state.filled || undefined} />
           )}
         />
         <Field.Description>Team context</Field.Description>

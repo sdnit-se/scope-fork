@@ -27,7 +27,6 @@ export const PhoneCountryPickerTrigger = ({
 
   return (
     <Dropdown.Trigger
-      // oxlint-disable-next-line react/jsx-props-no-spreading
       {...props}
       disabled={disabled || triggerDisabled}
       aria-describedby={describedBy}

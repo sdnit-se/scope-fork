@@ -179,29 +179,6 @@ const meta: Meta<typeof DragSelect> = {
   title: 'UI/Utilities/DragSelect/DragSelect',
   component: DragSelect,
   decorators: [ComponentDecorator],
-  parameters: {
-    docs: {
-      description: {
-        component: `
-The DragSelect component enables users to select multiple items by dragging a selection box.
-
-**Key Features:**
-- Mouse-based drag selection with visual feedback
-- Intersection detection for item selection
-- Auto-scroll support for large containers (when used with ScrollWrapper)
-- Configurable selection boundaries
-- Integration with selectable items via data attributes
-- Universal compatibility - works with or without ScrollWrapper
-
-**Usage:**
-- Items must have \`data-selectable-id\` attribute
-- Use \`data-select-disable="true"\` to disable selection on specific elements
-- For auto-scroll functionality, render inside a ScrollWrapper
-- Can work without ScrollWrapper for basic drag selection (auto-scroll gracefully disabled)
-        `,
-      },
-    },
-  },
   argTypes: {
     selectableItemsContainerRef: { control: false },
     onDragSelectionChange: { control: false },

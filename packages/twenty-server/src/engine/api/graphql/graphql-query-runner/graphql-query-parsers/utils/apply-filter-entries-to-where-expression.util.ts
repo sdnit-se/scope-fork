@@ -52,7 +52,6 @@ const applyFilterEntries = (
 const applyFilterEntry = (
   whereExpression: WhereExpressionBuilder,
   filterKey: string,
-  // oxlint-disable-next-line typescript/no-explicit-any
   filterValue: any,
   isFirst: boolean,
   context: FilterWalkContext,

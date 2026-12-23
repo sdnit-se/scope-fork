@@ -83,7 +83,6 @@ export const Catalog: Story = {
         <>
           <Text>{label}</Text>
           <CountPager
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...args}
             aria-label={label}
             index={props.index}

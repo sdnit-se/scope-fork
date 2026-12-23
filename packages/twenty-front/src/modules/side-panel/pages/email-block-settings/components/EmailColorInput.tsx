@@ -35,7 +35,6 @@ const StyledNativeColorInput = styled.input`
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
-// oxlint-disable-next-line twenty/no-hardcoded-colors
 const COLOR_SWATCH_FALLBACK = '#ffffff';
 
 type EmailColorInputProps = {

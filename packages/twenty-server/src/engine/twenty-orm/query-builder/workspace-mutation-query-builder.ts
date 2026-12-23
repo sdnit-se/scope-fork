@@ -31,7 +31,6 @@ export type MutationQueryBuilderContext = {
 };
 
 export type MutationResult = {
-  // oxlint-disable-next-line typescript/no-explicit-any
   generatedMaps: any[];
 };
 

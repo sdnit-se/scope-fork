@@ -20,7 +20,6 @@ const Render = (args: RenderProps) => {
     setValue(value);
   };
 
-  // oxlint-disable-next-line react/jsx-props-no-spreading
   return <Select {...args} value={value} onChange={handleChange} />;
 };
 

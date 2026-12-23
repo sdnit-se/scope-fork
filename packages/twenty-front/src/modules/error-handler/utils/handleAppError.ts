@@ -39,7 +39,6 @@ const captureAppError = ({
       return flush(SENTRY_FLUSH_TIMEOUT_BEFORE_RELOAD_MS);
     })
     .catch((sentryError) => {
-      // oxlint-disable-next-line no-console
       console.error('Failed to capture exception with Sentry:', sentryError);
     });
 

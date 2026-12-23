@@ -90,7 +90,6 @@ export const DropdownOptionItem = ({
 
   const item = (
     <ButtonPrimitive
-      // oxlint-disable-next-line react/jsx-props-no-spreading
       {...props}
       id={itemId}
       disabled={disabled}
@@ -149,7 +148,6 @@ export const DropdownOptionItem = ({
 
         return (
           <ListItem
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...renderProps}
             render={
               <DropdownOptionItemOwner

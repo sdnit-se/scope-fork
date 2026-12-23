@@ -17,7 +17,6 @@ export class UnhandledExceptionFilter implements ExceptionFilter {
     private readonly exceptionHandlerService: ExceptionHandlerService,
   ) {}
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   catch(exception: any, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();

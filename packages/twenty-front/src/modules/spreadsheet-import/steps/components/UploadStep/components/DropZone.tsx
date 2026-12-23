@@ -165,15 +165,9 @@ export const DropZone = ({ onContinue, isLoading }: DropZoneProps) => {
   );
 
   return (
-    <StyledContainer
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...getRootProps()}
-    >
+    <StyledContainer {...getRootProps()}>
       {isDragActive && <StyledOverlay />}
-      <input
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...getInputProps()}
-      />
+      <input {...getInputProps()} />
       {isDragActive ? (
         <StyledText>
           <Trans>Drop file here...</Trans>

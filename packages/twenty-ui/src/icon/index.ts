@@ -518,15 +518,6 @@ export {
   IconZzzOff,
 } from './components/TablerIcons';
 export { ThinkingOrbitLoaderIcon } from './components/ThinkingOrbitLoaderIcon';
-export type {
-  TwentyIconDictionaryCategory,
-  TwentyIconDictionaryEntry,
-} from './constants/TwentyIconDictionary';
-export {
-  TWENTY_ICON_DICTIONARY_FIGMA_URL,
-  TWENTY_ICON_DICTIONARY_CATEGORIES,
-  TWENTY_ICON_DICTIONARY,
-} from './constants/TwentyIconDictionary';
 export { useIcons } from './hooks/useIcons';
 export { IconsProvider } from './providers/IconsProvider';
 export type { IconComponentProps, IconComponent } from './types/IconComponent';

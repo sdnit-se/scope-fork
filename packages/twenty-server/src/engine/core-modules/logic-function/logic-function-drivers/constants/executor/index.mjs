@@ -4,11 +4,9 @@ import { createHash } from 'crypto';
 export const handler = async (event) => {
   const { code, params, context, env, handlerName } = event;
 
-  // oxlint-disable-next-line no-undef
   const oldProcessEnv = { ...process.env };
 
   try {
-    // oxlint-disable-next-line no-undef
     process.env = { ...process.env, ...(env ?? {}) };
 
     const mainFile = code
@@ -21,7 +19,6 @@ export const handler = async (event) => {
 
     return await handlerFn(params, context);
   } finally {
-    // oxlint-disable-next-line no-undef
     process.env = oldProcessEnv;
   }
 };

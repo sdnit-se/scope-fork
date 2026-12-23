@@ -15,7 +15,6 @@ export const VerifyLoginTokenEffect = () => {
   const navigate = useNavigateApp();
   const { verifyLoginToken } = useVerifyLogin();
 
-  // oxlint-disable-next-line twenty/no-state-useref
   const hasVerifiedRef = useRef(false);
 
   useEffect(() => {

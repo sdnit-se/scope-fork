@@ -1,5 +1,3 @@
-/* oxlint-disable twenty/no-hardcoded-colors */
-
 export const RGBA = (hex: string, alpha: number) => {
   const normalized = hex.replace(/^#/, '');
   // Expand #RGB / #RGBA shorthand (3 or 4 chars) to its full form; longer

@@ -12,9 +12,7 @@
     "**/*.test.tsx",
     "**/*.spec.ts",
     "**/*.spec.tsx",
-    "src/theme/**",
-    "src/icon/constants/TwentyIconDictionary.ts",
-    "src/icon/internal/generateTwentyIconDictionaryMarkdown.ts"
+    "src/theme/**"
   ],
   "rules": {
     "lingui/no-unlocalized-strings": [

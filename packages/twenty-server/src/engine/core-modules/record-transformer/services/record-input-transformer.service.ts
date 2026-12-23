@@ -66,9 +66,7 @@ export class RecordInputTransformerService {
 
   private async transformFieldValue(
     fieldMetadata: OrmFlatFieldMetadata,
-    // oxlint-disable-next-line typescript/no-explicit-any
     value: any,
-    // oxlint-disable-next-line typescript/no-explicit-any
   ): Promise<any> {
     if (!isDefined(value)) {
       return value;
@@ -100,7 +98,6 @@ export class RecordInputTransformerService {
     }
   }
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   private stringifySubFields(fieldMetadataType: FieldMetadataType, value: any) {
     const compositeType = compositeTypeDefinitions.get(fieldMetadataType);
 
@@ -129,7 +126,6 @@ export class RecordInputTransformerService {
     );
   }
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   private parseSubFields(fieldMetadataType: FieldMetadataType, value: any) {
     const compositeType = compositeTypeDefinitions.get(fieldMetadataType);
 
@@ -138,7 +134,6 @@ export class RecordInputTransformerService {
     }
 
     return Object.entries(value).reduce(
-      // oxlint-disable-next-line typescript/no-explicit-any
       (acc, [subFieldName, subFieldValue]: [string, any]) => {
         const subFieldType = compositeType.properties.find(
           (property) => property.name === subFieldName,

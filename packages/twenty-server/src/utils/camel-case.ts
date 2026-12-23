@@ -11,7 +11,6 @@ export const camelCaseDeep = <T>(value: T): CamelCasedPropertiesDeep<T> => {
   }
 
   if (isObject(value)) {
-    // oxlint-disable-next-line typescript/no-explicit-any
     const result: Record<string, any> = {};
 
     for (const key in value) {

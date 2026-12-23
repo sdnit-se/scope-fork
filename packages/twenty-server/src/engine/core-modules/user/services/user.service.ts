@@ -50,7 +50,6 @@ import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import { WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-member/standard-objects/workspace-member.workspace-entity';
 
-// oxlint-disable-next-line twenty/inject-workspace-repository
 export class UserService {
   constructor(
     @InjectRepository(UserEntity)

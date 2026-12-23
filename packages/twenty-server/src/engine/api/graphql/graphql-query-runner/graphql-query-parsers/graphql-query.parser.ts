@@ -61,11 +61,9 @@ export class GraphqlQueryParser {
   }
 
   public applyFilterToBuilder(
-    // oxlint-disable-next-line typescript/no-explicit-any
     queryBuilder: WorkspaceSelectQueryBuilder,
     objectNameSingular: string,
     recordFilter: Partial<ObjectRecordFilter>,
-    // oxlint-disable-next-line typescript/no-explicit-any
   ): WorkspaceSelectQueryBuilder {
     return this.filterConditionParser.parse(
       queryBuilder,
@@ -75,10 +73,8 @@ export class GraphqlQueryParser {
   }
 
   public applyDeletedAtToBuilder(
-    // oxlint-disable-next-line typescript/no-explicit-any
     queryBuilder: WorkspaceSelectQueryBuilder,
     recordFilter: Partial<ObjectRecordFilter>,
-    // oxlint-disable-next-line typescript/no-explicit-any
   ): WorkspaceSelectQueryBuilder {
     if (this.checkForDeletedAtFilter(recordFilter)) {
       queryBuilder.withDeleted();
@@ -116,7 +112,6 @@ export class GraphqlQueryParser {
   };
 
   public applyOrderToBuilder(
-    // oxlint-disable-next-line typescript/no-explicit-any
     queryBuilder: WorkspaceSelectQueryBuilder,
     orderBy: ObjectRecordOrderBy | OrderByWithGroupBy,
     objectNameSingular: string,
@@ -143,7 +138,6 @@ export class GraphqlQueryParser {
   }
 
   public addRelationOrderColumnsToBuilder(
-    // oxlint-disable-next-line typescript/no-explicit-any
     queryBuilder: WorkspaceSelectQueryBuilder,
     parsedOrderBy: Record<string, OrderByClause>,
     objectNameSingular: string,
@@ -216,11 +210,9 @@ export class GraphqlQueryParser {
   }
 
   public applyGroupByOrderToBuilder(
-    // oxlint-disable-next-line typescript/no-explicit-any
     queryBuilder: WorkspaceSelectQueryBuilder,
     orderBy: ObjectRecordOrderBy | OrderByWithGroupBy,
     groupByFields: GroupByField[],
-    // oxlint-disable-next-line typescript/no-explicit-any
   ): WorkspaceSelectQueryBuilder {
     const parsedOrderBys = this.orderGroupByParser.parse({
       orderBy,
@@ -241,7 +233,6 @@ export class GraphqlQueryParser {
   }
 
   public parseSelectedFields(
-    // oxlint-disable-next-line typescript/no-explicit-any
     graphqlSelectedFields: Partial<Record<string, any>>,
   ): GraphqlQuerySelectedFieldsResult {
     const selectedFieldsParser = new GraphqlQuerySelectedFieldsParser(

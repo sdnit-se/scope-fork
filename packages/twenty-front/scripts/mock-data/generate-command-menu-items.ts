@@ -1,4 +1,4 @@
-/* oxlint-disable no-console, lingui/no-unlocalized-strings */
+/* oxlint-disable lingui/no-unlocalized-strings */
 import { graphqlRequest, writeGeneratedFile } from './utils.js';
 
 const FIND_MANY_COMMAND_MENU_ITEMS_QUERY = `

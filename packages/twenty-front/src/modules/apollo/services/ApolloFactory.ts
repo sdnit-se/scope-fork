@@ -123,7 +123,6 @@ export class ApolloFactory implements ApolloManager {
         attempts: {
           max: 2,
           retryIf: (error, operation) => {
-            // oxlint-disable-next-line no-console
             console.log('retryIf error from retryLink', error);
             // A retry carries whatever cookie exists by then. See PendingServerSignOutEffect.
             if (operation.getContext().skipRetry === true) {
@@ -190,7 +189,6 @@ export class ApolloFactory implements ApolloManager {
             });
           })
           .catch((sentryError) => {
-            // oxlint-disable-next-line no-console
             console.error(
               'Failed to capture GraphQL error with Sentry:',
               sentryError,

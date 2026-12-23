@@ -1,4 +1,3 @@
-/* oxlint-disable no-console */
 import { generateApiKeys } from './mock-data/generate-api-keys.js';
 import { generateBillingPlans } from './mock-data/generate-billing-plans.js';
 import { generateCommandMenuItems } from './mock-data/generate-command-menu-items.js';

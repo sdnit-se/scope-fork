@@ -15,7 +15,6 @@ export const warnIfErrorButNotExpectedToFail = ({
       isDefined(process.env.LOG_LEVELS) &&
       process.env.LOG_LEVELS.includes('debug')
     ) {
-      // oxlint-disable-next-line no-console
       console.log(JSON.stringify(response.body.errors, null, 2));
     }
     expect(response.body.errors).toEqual(errorMessage);

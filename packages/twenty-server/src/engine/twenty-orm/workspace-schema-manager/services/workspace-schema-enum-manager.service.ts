@@ -245,7 +245,6 @@ export class WorkspaceSchemaEnumManagerService {
         try {
           await queryRunner.rollbackTransaction();
         } catch (error) {
-          // oxlint-disable-next-line no-console
           console.trace(`Failed to rollback transaction: ${error.message}`);
         }
       }

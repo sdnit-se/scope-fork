@@ -100,11 +100,7 @@ export const CountrySelect = ({
         }}
         popupProps={{
           render: (popupProps) => (
-            <div
-              // oxlint-disable-next-line react/jsx-props-no-spreading
-              {...popupProps}
-              data-click-outside-id={parentClickOutsideId}
-            >
+            <div {...popupProps} data-click-outside-id={parentClickOutsideId}>
               <DropdownClickOutsideListenerExclusion>
                 {popupProps.children}
               </DropdownClickOutsideListenerExclusion>

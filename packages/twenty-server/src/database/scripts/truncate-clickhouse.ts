@@ -1,4 +1,3 @@
-/* oxlint-disable no-console */
 import { ClickHouseLogLevel, createClient } from '@clickhouse/client';
 import { config } from 'dotenv';
 

@@ -42,7 +42,6 @@ export const SettingsUpdateDataModelObjectAboutForm = ({
   });
 
   return (
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     <FormProvider {...formConfig}>
       <SettingsDataModelObjectAboutForm
         onNewDirtyField={() => formConfig.handleSubmit(handleSave)()}

@@ -23,7 +23,6 @@ const meta: Meta<typeof WidgetCard> = {
   },
   render: (args) => (
     <div style={{ height: 160, width: 320 }}>
-      {/* oxlint-disable-next-line react/jsx-props-no-spreading */}
       <WidgetCard {...args}>Widget content</WidgetCard>
     </div>
   ),
@@ -60,7 +59,6 @@ export const Flush: Story = {
         } as CSSProperties
       }
     >
-      {/* oxlint-disable-next-line react/jsx-props-no-spreading */}
       <WidgetCard {...args}>Widget content</WidgetCard>
     </div>
   ),
@@ -101,7 +99,6 @@ export const EmptyFlush: Story = {
   render: (args) => (
     <PageLayoutTestWrapper>
       <div style={{ width: 320, '--widget-height': 'auto' } as CSSProperties}>
-        {/* oxlint-disable-next-line react/jsx-props-no-spreading */}
         <WidgetCard {...args}>
           <WidgetCardHeader
             widgetId="empty-widget-card"

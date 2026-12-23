@@ -30,11 +30,7 @@ export const FilesFieldDropZone = ({
   });
 
   return (
-    <StyledFilesFieldDropZone
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...getRootProps()}
-      isDragActive={isDragActive}
-    >
+    <StyledFilesFieldDropZone {...getRootProps()} isDragActive={isDragActive}>
       {children}
     </StyledFilesFieldDropZone>
   );

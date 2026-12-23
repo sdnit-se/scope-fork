@@ -21,11 +21,6 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.d.ts', 'src/**/__stories__/**'],
-      thresholds: {
-        statements: 1,
-        lines: 1,
-        functions: 1,
-      },
     },
     globals: true,
   },

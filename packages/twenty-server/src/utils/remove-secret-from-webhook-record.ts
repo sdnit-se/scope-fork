@@ -1,8 +1,6 @@
 export const removeSecretFromWebhookRecord = (
-  // oxlint-disable-next-line typescript/no-explicit-any
   record: Record<string, any> | undefined,
   isWebhookEvent: boolean,
-  // oxlint-disable-next-line typescript/no-explicit-any
 ): Record<string, any> | undefined => {
   if (!isWebhookEvent || !record) return record;
 

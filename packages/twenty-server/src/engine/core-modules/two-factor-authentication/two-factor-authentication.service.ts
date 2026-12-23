@@ -46,7 +46,6 @@ import { OTPStatus } from './strategies/otp/otp.constants';
 const PENDING_METHOD_REUSE_WINDOW_MS = 60 * 60 * 1000;
 
 @Injectable()
-// oxlint-disable-next-line twenty/inject-workspace-repository
 export class TwoFactorAuthenticationService {
   constructor(
     @InjectWorkspaceScopedRepository(TwoFactorAuthenticationMethodEntity)

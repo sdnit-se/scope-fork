@@ -43,7 +43,6 @@ export const FileNodeView = ({
   getPos,
   updateAttributes,
 }: FileNodeViewProps) => {
-  // oxlint-disable-next-line twenty/no-state-useref
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { onFileUpload, onFileUploadError } = editor.extensionStorage.upload;
 

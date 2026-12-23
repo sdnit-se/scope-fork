@@ -19,7 +19,6 @@ describe('conditional-availability-variables', () => {
 
   it('should throw on primitive coercion of a context variable', () => {
     expect(() => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
       void (conditionalAvailabilityVariables.numberOfSelectedRecords >= 2);
     }).toThrow('conditionalAvailabilityExpression');
   });

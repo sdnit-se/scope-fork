@@ -2,15 +2,10 @@ import { OperationType } from '@/apollo/types/OperationType';
 import { doNotTranslate } from 'twenty-shared/i18n';
 
 const operationTypeColors = {
-  // oxlint-disable-next-line twenty/no-hardcoded-colors
   query: '#03A9F4',
-  // oxlint-disable-next-line twenty/no-hardcoded-colors
   mutation: '#61A600',
-  // oxlint-disable-next-line twenty/no-hardcoded-colors
   subscription: '#61A600',
-  // oxlint-disable-next-line twenty/no-hardcoded-colors
   error: '#F51818',
-  // oxlint-disable-next-line twenty/no-hardcoded-colors
   default: '#61A600',
 };
 

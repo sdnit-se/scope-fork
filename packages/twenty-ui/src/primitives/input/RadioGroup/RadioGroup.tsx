@@ -11,7 +11,6 @@ export const RadioGroup = <TValue,>({
   ...props
 }: RadioGroupProps<TValue>) => (
   <RadioGroupPrimitive
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...props}
     className={mergeClassNames(styles.root, className)}
     data-orientation={orientation}

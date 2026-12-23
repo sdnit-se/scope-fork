@@ -85,7 +85,6 @@ export const RecordTableTr = forwardRef<HTMLDivElement, RecordTableTrProps>(
             isRecordTableRowFocused &&
             !isRecordTableRowActive
           }
-          // oxlint-disable-next-line react/jsx-props-no-spreading
           {...props}
         >
           {children}

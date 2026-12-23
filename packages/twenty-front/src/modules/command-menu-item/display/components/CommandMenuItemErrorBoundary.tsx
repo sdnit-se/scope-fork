@@ -33,7 +33,6 @@ export const CommandMenuItemErrorBoundary = ({
           return scope;
         });
       } catch {
-        // oxlint-disable-next-line no-console
         console.error('Failed to capture exception with Sentry:', error);
       }
     }

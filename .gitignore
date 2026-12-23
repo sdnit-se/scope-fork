@@ -12,7 +12,6 @@
 **/**/node_modules/
 .cache
 
-# yarn is the recommended package manager across the project
 **/**/.package-lock.json
 
 .nx/installation
@@ -67,7 +66,7 @@ screenshots/
 !**/public/screenshots/
 !**/assets/screenshots/
 
-# local graphify knowledge-graph output (never commit)
+# local graphify knowledge-graph output
 **/graphify-out/
 
 # Local scratch scripts

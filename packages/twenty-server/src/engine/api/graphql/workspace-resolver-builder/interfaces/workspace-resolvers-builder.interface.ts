@@ -13,7 +13,6 @@ import {
 import { RESOLVER_METHOD_NAMES } from 'src/engine/api/graphql/workspace-resolver-builder/constants/resolver-method-names';
 import { type workspaceResolverBuilderMethodNames } from 'src/engine/api/graphql/workspace-resolver-builder/factories/factories';
 
-// oxlint-disable-next-line typescript/no-explicit-any
 export type Resolver<Args = any> = GraphQLFieldResolver<any, any, Args>;
 
 export const ResolverArgsType = RESOLVER_METHOD_NAMES;
@@ -75,7 +74,6 @@ export interface UpdateOneResolverArgs<
 
 export interface UpdateManyResolverArgs<
   Data extends Partial<ObjectRecord> = Partial<ObjectRecord>,
-  // oxlint-disable-next-line typescript/no-explicit-any
   Filter = any,
 > {
   filter: Filter;
@@ -86,7 +84,6 @@ export interface DeleteOneResolverArgs {
   id: string;
 }
 
-// oxlint-disable-next-line typescript/no-explicit-any
 export interface DeleteManyResolverArgs<Filter = any> {
   filter: Filter;
 }
@@ -95,7 +92,6 @@ export interface RestoreOneResolverArgs {
   id: string;
 }
 
-// oxlint-disable-next-line typescript/no-explicit-any
 export interface RestoreManyResolverArgs<Filter = any> {
   filter: Filter;
 }
@@ -110,7 +106,6 @@ export interface DestroyOneResolverArgs {
   id: string;
 }
 
-// oxlint-disable-next-line typescript/no-explicit-any
 export interface DestroyManyResolverArgs<Filter = any> {
   filter: Filter;
 }

@@ -13,7 +13,6 @@ export const FieldError = forwardRef<
   <FieldPrimitive.Error
     ref={ref}
     className={mergeClassNames(styles.error, className)}
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...props}
   />
 ));

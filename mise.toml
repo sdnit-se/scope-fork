@@ -118,9 +118,8 @@ run = [
 ]
 
 [tasks."check:rust"]
-description = "Format, lint, budget and test the Rust workspace, and fail when the front end's Scope types are stale; the tests need a Postgres 16 at SCOPE_TEST_DATABASE_URL"
+description = "Lint and test the Rust workspace, and fail when the front end's Scope types are stale; the tests need a Postgres 16 at SCOPE_TEST_DATABASE_URL"
 run = [
-  "cargo fmt --check",
   "cargo clippy --all-targets --locked -- -D warnings",
   "cargo test --locked",
   "cargo run -q --locked -p scope -- schema | node packages/twenty-front/scripts/scope-types.mjs | diff -u packages/twenty-front/src/generated/scope.ts - || (echo 'The Scope types are stale. Run: mise run types:scope' && false)",

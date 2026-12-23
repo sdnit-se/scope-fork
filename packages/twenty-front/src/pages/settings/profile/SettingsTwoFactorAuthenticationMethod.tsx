@@ -98,7 +98,6 @@ export const SettingsTwoFactorAuthenticationMethod = () => {
   };
 
   return (
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     <FormProvider {...verificationForm.formConfig}>
       <SettingsPageLayout
         title={t`Two Factor Authentication`}

@@ -36,7 +36,6 @@ const shouldUseSecondaryBackground = (
 ) => (props.isEditable && props.isDragging) || props.variant === 'framed';
 
 // WidgetCardHeader and WidgetCardContent read these insets; widget bodies never declare their own padding.
-// oxlint-disable-next-line twenty/sort-css-properties-alphabetically
 const StyledWidgetCard = styled.div<WidgetCardStyledProps>`
   --widget-card-padding-inline: ${({ variant, isEditable }) =>
     isWidgetCardFlushInViewMode({ variant, isEditable })

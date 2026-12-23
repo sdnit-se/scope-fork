@@ -33,7 +33,6 @@ export const ActivityRichTextEditor = ({
 }: ActivityRichTextEditorProps) => {
   const store = useStore();
 
-  // oxlint-disable-next-line twenty/no-state-useref
   const editorRef = useRef<Editor | null>(null);
 
   const { upsertActivity } = useUpsertActivity({

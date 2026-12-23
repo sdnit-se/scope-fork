@@ -44,10 +44,7 @@ const meta: Meta<typeof SettingsMessageFoldersTreeItem> = {
   parameters: { container: { width: 400 } },
   render: (args) => (
     <ul>
-      <SettingsMessageFoldersTreeItem
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-      />
+      <SettingsMessageFoldersTreeItem {...args} />
     </ul>
   ),
 };

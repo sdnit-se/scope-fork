@@ -139,7 +139,6 @@ export class ClickHouseService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   public async insert<T extends Record<string, any>>(
     table: string,
     values: T[],
@@ -181,7 +180,6 @@ export class ClickHouseService implements OnModuleInit, OnModuleDestroy {
 
   public async select<T>(
     query: string,
-    // oxlint-disable-next-line typescript/no-explicit-any
     params?: Record<string, any>,
     clientId?: string,
   ): Promise<T[]> {
@@ -212,7 +210,6 @@ export class ClickHouseService implements OnModuleInit, OnModuleDestroy {
 
   public async selectOrThrow<T>(
     query: string,
-    // oxlint-disable-next-line typescript/no-explicit-any
     params?: Record<string, any>,
   ): Promise<T[]> {
     if (!this.mainClient) {
@@ -271,7 +268,6 @@ export class ClickHouseService implements OnModuleInit, OnModuleDestroy {
 
   public async executeCommand(
     query: string,
-    // oxlint-disable-next-line typescript/no-explicit-any
     params?: Record<string, any>,
     clientId?: string,
   ): Promise<boolean> {
@@ -297,7 +293,6 @@ export class ClickHouseService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   private async insertInChunks<T extends Record<string, any>>(
     client: ClickHouseClient,
     table: string,

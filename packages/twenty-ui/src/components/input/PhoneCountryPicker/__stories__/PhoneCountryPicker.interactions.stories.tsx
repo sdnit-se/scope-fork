@@ -18,11 +18,7 @@ const meta: Meta<typeof PhoneCountryPickerExample> = {
   title: 'UI/Components/Input/PhoneCountryPicker/Interactions',
   component: PhoneCountryPickerExample,
   render: (args) => (
-    <PhoneCountryPickerExample
-      key={args.initialValue}
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...args}
-    />
+    <PhoneCountryPickerExample key={args.initialValue} {...args} />
   ),
   tags: ['!autodocs'],
   decorators: [ComponentDecorator],
@@ -196,11 +192,7 @@ export const DismissalResetsSearch: Story = {
   args: { onValueChange: fn() },
   render: (args) => (
     <Text style={{ display: 'grid', gap: 16 }}>
-      <PhoneCountryPickerExample
-        key={args.initialValue}
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-      />
+      <PhoneCountryPickerExample key={args.initialValue} {...args} />
       <Button>Next field</Button>
     </Text>
   ),
@@ -235,7 +227,6 @@ export const IndependentInstances: Story = {
     <Text style={{ display: 'flex', gap: 24 }}>
       <PhoneCountryPickerExample
         key={args.initialValue}
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...args}
         label="Primary country"
       />
@@ -325,13 +316,8 @@ export const DisabledInteractions: Story = {
   args: { onValueChange: fn() },
   render: (args) => (
     <Text style={{ display: 'flex', gap: 24 }}>
+      <PhoneCountryPickerExample {...args} disabled />
       <PhoneCountryPickerExample
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-        disabled
-      />
-      <PhoneCountryPickerExample
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...args}
         label="Available country"
         countries={PHONE_COUNTRY_OPTIONS.map((country) => ({

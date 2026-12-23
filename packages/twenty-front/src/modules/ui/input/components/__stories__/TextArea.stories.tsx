@@ -15,7 +15,6 @@ const Render = (args: RenderProps) => {
     setValue(text);
   };
 
-  // oxlint-disable-next-line react/jsx-props-no-spreading
   return <TextArea {...args} value={value} onChange={handleChange} />;
 };
 

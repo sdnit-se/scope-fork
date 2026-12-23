@@ -71,7 +71,6 @@ type RecoveryCodeActor = Pick<
 >;
 
 @Injectable()
-// oxlint-disable-next-line twenty/inject-workspace-repository
 export class TwoFactorAuthenticationRecoveryService {
   private readonly logger = new Logger(
     TwoFactorAuthenticationRecoveryService.name,

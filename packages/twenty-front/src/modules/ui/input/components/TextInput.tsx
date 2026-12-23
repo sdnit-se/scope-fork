@@ -355,7 +355,6 @@ const TextInputComponent = forwardRef<
             width={width}
             data-testid={dataTestId}
             autoComplete={autoComplete ?? 'off'}
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...(ignorePasswordManagers && PASSWORD_MANAGER_IGNORE_ATTRIBUTES)}
             tabIndex={tabIndex ?? 0}
             type={passwordVisible ? 'text' : type}
@@ -374,7 +373,6 @@ const TextInputComponent = forwardRef<
             autoGrow={autoGrow}
             leftAdornment={leftAdornment}
             rightAdornment={rightAdornment}
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...mergedInputProps}
             ref={combinedRef}
           />
@@ -476,19 +474,10 @@ const TextInputWithAutoGrowWrapper = forwardRef<
           sizeVariant={props.sizeVariant}
           node={isNonEmptyString(props.value) ? props.value : props.placeholder}
         >
-          <TextInputComponent
-            // oxlint-disable-next-line react/jsx-props-no-spreading
-            {...props}
-            ref={ref}
-            fullWidth={true}
-          />
+          <TextInputComponent {...props} ref={ref} fullWidth={true} />
         </StyledAutogrowWrapper>
       ) : (
-        <TextInputComponent
-          // oxlint-disable-next-line react/jsx-props-no-spreading
-          {...props}
-          ref={ref}
-        />
+        <TextInputComponent {...props} ref={ref} />
       )}
     </>
   );

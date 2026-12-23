@@ -1,12 +1,7 @@
 import { type NavigationMenuItemMenuMode } from '@/navigation-menu-item/edit/types/NavigationMenuItemMenuMode';
 import { NavigationMenuItemObjectColorEditor } from '@/navigation-menu-item/edit/components/NavigationMenuItemObjectColorEditor';
 import { useIsNavigationDrawerContentExpanded } from '@/ui/navigation/navigation-drawer/hooks/useIsNavigationDrawerContentExpanded';
-// Aliased so both reads satisfy the matching-state-variable lint rule, which
-// requires the variable to be named after the state it reads.
-import {
-  isDropdownOpenComponentState,
-  isDropdownOpenComponentState as isColorPickerOpenComponentState,
-} from '@/ui/layout/dropdown/states/isDropdownOpenComponentState';
+import { isDropdownOpenComponentState } from '@/ui/layout/dropdown/states/isDropdownOpenComponentState';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { styled } from '@linaria/react';
@@ -71,7 +66,7 @@ export const NavigationMenuItemEditable = ({
     dropdownId,
   );
   const isColorPickerOpen = useAtomComponentStateValue(
-    isColorPickerOpenComponentState,
+    isDropdownOpenComponentState,
     `navigation-item-${item.id}-color`,
   );
   const anchorId = `navigation-item-anchor-${item.id}`;

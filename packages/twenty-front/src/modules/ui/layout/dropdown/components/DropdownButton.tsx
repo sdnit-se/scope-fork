@@ -10,10 +10,6 @@ export const DropdownButton = (props: DropdownButtonProps) => {
   );
 
   return (
-    <LightButton
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...props}
-      data-popup-open={isDropdownOpen ? '' : undefined}
-    />
+    <LightButton {...props} data-popup-open={isDropdownOpen ? '' : undefined} />
   );
 };

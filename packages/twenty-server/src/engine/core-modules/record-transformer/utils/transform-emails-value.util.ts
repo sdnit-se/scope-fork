@@ -1,11 +1,7 @@
 import { isNonEmptyArray, isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'class-validator';
 
-export const transformEmailsValue = (
-  // oxlint-disable-next-line typescript/no-explicit-any
-  value: any,
-  // oxlint-disable-next-line typescript/no-explicit-any
-): any => {
+export const transformEmailsValue = (value: any): any => {
   if (!isDefined(value)) {
     return value;
   }

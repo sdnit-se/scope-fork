@@ -58,7 +58,6 @@ export const SpreadsheetImportProvider = (
         <React.Suspense fallback={<LoadingSkeleton />}>
           <SpreadsheetImport
             onClose={handleClose}
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...spreadsheetImportDialog.options}
           />
         </React.Suspense>

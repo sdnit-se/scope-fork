@@ -39,5 +39,4 @@ export abstract class CustomException<
   }
 }
 
-// For test scenarios and edge cases; prefer domain-specific exceptions in production code.
 export class UnknownException extends CustomException {}

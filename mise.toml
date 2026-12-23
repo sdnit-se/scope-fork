@@ -14,6 +14,11 @@ run = "yarn install --immutable"
 description = "Fail if any file carries Twenty's Enterprise licence header"
 run = "scripts/check-no-enterprise-code.sh"
 
+[tasks."secrets:check"]
+description = "Fail if a commit on top of Twenty's release holds what looks like a secret; run it before you push"
+tools = { "aqua:gitleaks/gitleaks" = "8.30.1" }
+run = "scripts/check-secrets.sh"
+
 [tasks."shared:build"]
 description = "Build twenty-shared, which other packages import from dist"
 run = "npx nx build twenty-shared"

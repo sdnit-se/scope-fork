@@ -262,11 +262,7 @@ export const Focusable: Story = {
   decorators: [ComponentDecorator],
   render: (args) => (
     <>
-      <OverflowingTextWithTooltip
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-        data-testid="overflow-text"
-      />
+      <OverflowingTextWithTooltip {...args} data-testid="overflow-text" />
       <Button>Next action</Button>
     </>
   ),

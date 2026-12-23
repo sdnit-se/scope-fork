@@ -82,13 +82,7 @@ export const Catalog: Story = {
       renderExample={({ label, props }) => (
         <>
           <Text>{label}</Text>
-          <DatePicker
-            // oxlint-disable-next-line react/jsx-props-no-spreading
-            {...args}
-            // oxlint-disable-next-line react/jsx-props-no-spreading
-            {...props}
-            aria-label={label}
-          />
+          <DatePicker {...args} {...props} aria-label={label} />
         </>
       )}
     />

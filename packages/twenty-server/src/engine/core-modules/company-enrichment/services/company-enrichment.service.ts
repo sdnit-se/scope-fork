@@ -27,7 +27,6 @@ import { getDomainFromEmail } from 'src/utils/get-domain-from-email';
 import { isWorkDomain } from 'src/utils/is-work-email';
 
 @Injectable()
-// oxlint-disable-next-line twenty/inject-workspace-repository
 export class CompanyEnrichmentService {
   private readonly logger = new Logger(CompanyEnrichmentService.name);
 

@@ -73,16 +73,12 @@ export const CountrySelectDropdown = ({
         onInteractOutside={onInteractOutside}
         defaultPage={defaultPage}
       >
-        <CountrySelectTrigger
-          // oxlint-disable-next-line react/jsx-props-no-spreading
-          {...triggerProps}
-        />
+        <CountrySelectTrigger {...triggerProps} />
         <Dropdown.Content
           aria-label={hasPopupAccessibleName ? undefined : popupLabel}
           aria-labelledby={
             hasPopupAccessibleName ? undefined : triggerProps['aria-labelledby']
           }
-          // oxlint-disable-next-line react/jsx-props-no-spreading
           {...popupProps}
         >
           <CountrySelectOptions
@@ -92,7 +88,6 @@ export const CountrySelectDropdown = ({
                 ? undefined
                 : triggerProps['aria-labelledby']
             }
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...optionsProps}
             searchLabel={searchLabel}
             noResultsLabel={noResultsLabel}

@@ -3,8 +3,7 @@ import { type FlatSearchFieldMetadata } from 'src/engine/metadata-modules/flat-s
 import { buildSearchFieldMetadatasByTsVectorFieldId } from 'src/engine/metadata-modules/flat-search-field-metadata/utils/build-search-field-metadatas-by-ts-vector-field-id.util';
 
 // Scoped alternative to the warmed-up optimistic aggregator design in
-// https://github.com/twentyhq/core-team-issues/issues/2622. Prefer implementing
-// that centralized cache if a second create-before-parent consumer re-occurs.
+// https://github.com/twentyhq/core-team-issues/issues/2622.
 
 export type SearchFieldMetadatasByTsVectorFieldIdAccessor = {
   get: (tsVectorFieldMetadataId: string) => FlatSearchFieldMetadata[];

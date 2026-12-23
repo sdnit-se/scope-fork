@@ -53,7 +53,6 @@ describe('GraphqlQueryOrderFieldParser', () => {
     settings: {
       relationType: 'MANY_TO_ONE',
       joinColumnName: 'companyId',
-      // oxlint-disable-next-line typescript/no-explicit-any
     } as any,
   });
 
@@ -123,7 +122,6 @@ describe('GraphqlQueryOrderFieldParser', () => {
         { closeDate: OrderByDirection.DescNullsLast },
         { fullName: { firstName: OrderByDirection.AscNullsLast } },
         { company: { name: OrderByDirection.AscNullsLast } },
-        // oxlint-disable-next-line typescript/no-explicit-any
       ] as any,
       'opportunity',
     );
@@ -162,7 +160,6 @@ describe('GraphqlQueryOrderFieldParser', () => {
         {
           company: { contactName: { lastName: OrderByDirection.AscNullsLast } },
         },
-        // oxlint-disable-next-line typescript/no-explicit-any
       ] as any,
       'opportunity',
     );
@@ -229,7 +226,6 @@ describe('GraphqlQueryOrderFieldParser', () => {
         {
           [objectMetadataId]: {
             restrictedFields: { 'stage-id': { canRead: false } },
-            // oxlint-disable-next-line typescript/no-explicit-any
           } as any,
         },
       ),

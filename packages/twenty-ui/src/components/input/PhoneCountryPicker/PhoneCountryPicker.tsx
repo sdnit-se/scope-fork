@@ -25,24 +25,10 @@ const PhoneCountryPickerShorthand = ({
     disabled={disabled}
     closeOnSelect={closeOnSelect}
   >
-    <Dropdown.Root
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...dropdownProps}
-      type="picker"
-    >
-      <PhoneCountryPickerTrigger
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...triggerProps}
-      />
-      <Dropdown.Content
-        width={280}
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...contentProps}
-      >
-        <PhoneCountryPickerOptions
-          // oxlint-disable-next-line react/jsx-props-no-spreading
-          {...optionsProps}
-        />
+    <Dropdown.Root {...dropdownProps} type="picker">
+      <PhoneCountryPickerTrigger {...triggerProps} />
+      <Dropdown.Content width={280} {...contentProps}>
+        <PhoneCountryPickerOptions {...optionsProps} />
       </Dropdown.Content>
     </Dropdown.Root>
   </PhoneCountryPickerRoot>

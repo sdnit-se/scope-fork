@@ -171,7 +171,6 @@ export const useMailSorting = (initial?: Status) => {
   const [notice, setNotice] = useState(returning);
   const [toast, setToast] = useState<string>();
   const busy = !!running;
-  // oxlint-disable-next-line twenty/no-state-useref
   const live = useRef<{ running?: string; request?: AbortController }>({});
   const setOp = (next?: string) => {
     live.current.running = next;

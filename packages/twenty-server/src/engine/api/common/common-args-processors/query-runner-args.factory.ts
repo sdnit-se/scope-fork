@@ -14,7 +14,6 @@ export class QueryRunnerArgsFactory {
 
   async overrideValueByFieldMetadata(
     key: string,
-    // oxlint-disable-next-line typescript/no-explicit-any
     value: any,
     fieldIdByName: Record<string, string>,
     flatObjectMetadata: FlatObjectMetadata,

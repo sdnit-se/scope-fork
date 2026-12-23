@@ -1,4 +1,3 @@
-/* oxlint-disable no-restricted-imports */
 import { IconAddressBook } from '@ui/icon/components/IconAddressBook';
 
 import {

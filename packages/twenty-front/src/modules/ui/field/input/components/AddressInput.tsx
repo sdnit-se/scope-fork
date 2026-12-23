@@ -234,10 +234,7 @@ export const AddressInput = ({
             placeholder={label}
             autoFocus={autoFocus}
             onFocus={getFocusHandler(fieldType)}
-            render={(inputProps) => (
-              // oxlint-disable-next-line react/jsx-props-no-spreading
-              <StyledTextInput {...inputProps} />
-            )}
+            render={(inputProps) => <StyledTextInput {...inputProps} />}
           />
         ) : (
           <Autocomplete.Input

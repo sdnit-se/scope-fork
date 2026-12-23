@@ -19,9 +19,6 @@ export const CountrySelectComponent = ({
     disabled={disabled}
     noCountryLabel={noCountryLabel}
   >
-    <CountrySelectDropdown
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...props}
-    />
+    <CountrySelectDropdown {...props} />
   </CountrySelectRoot>
 );

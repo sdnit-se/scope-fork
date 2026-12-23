@@ -49,7 +49,6 @@ type FormatResultCache = {
 };
 
 export function formatResult<T>(
-  // oxlint-disable-next-line typescript/no-explicit-any
   data: any,
   flatObjectMetadata: FlatObjectMetadata | undefined,
   flatObjectMetadataMaps: FlatEntityMaps<FlatObjectMetadata>,
@@ -69,7 +68,6 @@ export function formatResult<T>(
 }
 
 function formatResultRecursively<T>(
-  // oxlint-disable-next-line typescript/no-explicit-any
   data: any,
   flatObjectMetadata: FlatObjectMetadata | undefined,
   cache: FormatResultCache,
@@ -321,7 +319,6 @@ function getCompositeFieldMetadataMapFromCollection(
 }
 
 function formatFieldMetadataValue(
-  // oxlint-disable-next-line typescript/no-explicit-any
   value: any,
   fieldMetadataType: FieldMetadataType,
 ) {
@@ -371,7 +368,6 @@ function transformCompositeFieldNullValue(
 // data, can miss required subfields: nullable fields become null and
 // non-nullable ones get a default value so GraphQL does not error.
 function handleEmptyCompositeFields(
-  // oxlint-disable-next-line typescript/no-explicit-any
   data: Record<string, any>,
   compositeFieldMetadataWithRequiredProperties: CompositeFieldMetadataWithRequiredProperties[],
 ) {
@@ -385,7 +381,6 @@ function handleEmptyCompositeFields(
       continue;
     }
 
-    // oxlint-disable-next-line typescript/no-explicit-any
     const typedFieldValue = fieldValue as Record<string, any>;
 
     const allRequiredPropertiesAreNull = requiredPropertyNames.every(
@@ -408,7 +403,6 @@ function handleEmptyCompositeFields(
 
 function getDefaultCompositeFieldValue(
   fieldType: FieldMetadataType,
-  // oxlint-disable-next-line typescript/no-explicit-any
 ): Record<string, any> | null {
   switch (fieldType) {
     case FieldMetadataType.ACTOR:

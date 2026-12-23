@@ -68,7 +68,6 @@ export const Catalog: Story = {
         <>
           <Text>{label}</Text>
           <ReactionButton
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...args}
             pressed={props.pressed ?? args.pressed}
             count={props.count ?? args.count}
@@ -158,10 +157,7 @@ export const LongAccessibleLabel: Story = {
   },
   render: (args) => (
     <Tooltip content={args['aria-label']} delay={0}>
-      <ReactionButton
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-      />
+      <ReactionButton {...args} />
     </Tooltip>
   ),
   play: async ({ canvasElement, args }) => {

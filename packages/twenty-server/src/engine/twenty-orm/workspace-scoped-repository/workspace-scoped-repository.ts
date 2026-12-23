@@ -17,7 +17,6 @@ import { type UpsertOptions } from 'typeorm/repository/UpsertOptions';
 
 import { type WorkspaceScopedEntity } from 'src/engine/twenty-orm/workspace-scoped-repository/workspace-scoped-entity.type';
 
-// For workspace-data entities, use WorkspaceRepository instead.
 export class WorkspaceScopedRepository<T extends WorkspaceScopedEntity> {
   constructor(private readonly repository: Repository<T>) {}
 
@@ -105,7 +104,6 @@ export class WorkspaceScopedRepository<T extends WorkspaceScopedEntity> {
     this.assertWorkspaceId(workspaceId);
 
     return this.repository.maximum(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       columnName as any,
       where
         ? this.mergeWorkspaceIdIntoCriteria(workspaceId, where)

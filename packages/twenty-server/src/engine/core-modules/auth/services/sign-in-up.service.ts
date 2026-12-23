@@ -63,7 +63,6 @@ import { getDomainFromEmailOrThrow } from 'src/utils/get-domain-from-email-or-th
 import { isWorkEmail } from 'src/utils/is-work-email';
 
 @Injectable()
-// oxlint-disable-next-line twenty/inject-workspace-repository
 export class SignInUpService {
   private readonly logger = new Logger(SignInUpService.name);
 

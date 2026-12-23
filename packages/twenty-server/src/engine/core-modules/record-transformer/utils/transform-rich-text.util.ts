@@ -13,7 +13,6 @@ import { convertMarkdownToRichTextDocument } from 'src/engine/core-modules/recor
 import { ensureTipTapSchemaVersion } from 'src/engine/core-modules/record-transformer/utils/ensure-tiptap-schema-version.util';
 
 export const transformRichTextValue = (
-  // oxlint-disable-next-line typescript/no-explicit-any
   richTextValue: any,
 ): RichTextMetadata => {
   const { tiptap, blocknote, markdown }: RichTextMetadata = isNonEmptyString(

@@ -56,7 +56,6 @@ const generateTestContent = (
     .map((f) => f.name);
 
   if (fieldNames.length === 0) {
-    // oxlint-disable-next-line no-console
     console.log(`Skipping ${queryName}: No usable fields found.`);
 
     return null;
@@ -147,7 +146,6 @@ const generateTests = async (force = false) => {
   let totalCount = 0;
 
   if (!queryType?.fields) {
-    // oxlint-disable-next-line no-console
     console.log('No query fields found.');
 
     return;
@@ -200,10 +198,8 @@ const generateTests = async (force = false) => {
     }
   }
 
-  // oxlint-disable-next-line no-console
   console.log(`Number of tests created: ${createdCount}/${totalCount}`);
   if (force) {
-    // oxlint-disable-next-line no-console
     console.log(`Number of tests updated: ${updatedCount}/${totalCount}`);
   }
 };

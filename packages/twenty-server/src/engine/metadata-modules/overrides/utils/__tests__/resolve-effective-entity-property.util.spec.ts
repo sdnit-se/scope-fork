@@ -22,7 +22,6 @@ import { resolveEffectiveFlatEntity } from 'src/engine/metadata-modules/override
 
 type Locale = keyof typeof APP_LOCALES | undefined;
 
-// oxlint-disable-next-line no-explicit-any
 type AnyOverrides = any;
 
 const frozenResolveObjectOverride = (

@@ -31,7 +31,6 @@ describe('assertIsDefinedOrThrow', () => {
   });
 
   it('narrows the type after assertion (compile-time check)', () => {
-    // oxlint-disable-next-line prefer-arrow/prefer-arrow-functions
     function expectString(s: string) {
       expect(typeof s).toBe('string');
     }

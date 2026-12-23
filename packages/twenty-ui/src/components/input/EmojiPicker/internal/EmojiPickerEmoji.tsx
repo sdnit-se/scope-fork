@@ -8,7 +8,6 @@ export const EmojiPickerEmoji = ({
   ...props
 }: EmojiPickerListEmojiProps) => (
   <button
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...props}
     type="button"
     role="gridcell"

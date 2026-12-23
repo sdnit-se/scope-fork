@@ -18,7 +18,6 @@ export const WidgetCardHeaderActionButton = ({
   ...buttonProps
 }: WidgetCardHeaderActionButtonProps) => (
   <LightIconButton
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...buttonProps}
     aria-label={label}
     title={label}

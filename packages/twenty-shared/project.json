@@ -76,7 +76,6 @@
     },
     "typecheck": { "dependsOn": ["build"] },
     "test": { "dependsOn": ["build"] },
-    "lint": { "options": {}, "configurations": { "fix": {} } },
-    "fmt": { "options": { "files": "src" }, "configurations": { "fix": {} } }
+    "lint": { "options": {}, "configurations": { "fix": {} } }
   }
 }

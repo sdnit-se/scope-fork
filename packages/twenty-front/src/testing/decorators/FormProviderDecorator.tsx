@@ -5,7 +5,6 @@ export const FormProviderDecorator: Decorator = (Story) => {
   const formConfig = useForm();
 
   return (
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     <FormProvider {...formConfig}>
       <Story />
     </FormProvider>

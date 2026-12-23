@@ -177,7 +177,6 @@ export const WebsiteFormsPage = () => {
   );
   const rows = data?.submissions ?? [];
   const item = submissionId ? selected : mobile ? undefined : rows[0];
-  // oxlint-disable-next-line twenty/no-state-useref
   const viewing = useRef<string | null>(null);
   const viewKey = JSON.stringify([tab, filters, item?.id, submissionId]);
   useLayoutEffect(() => {

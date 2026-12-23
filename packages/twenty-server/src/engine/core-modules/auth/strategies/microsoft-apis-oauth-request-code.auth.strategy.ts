@@ -11,7 +11,6 @@ export class MicrosoftAPIsOauthRequestCodeStrategy extends MicrosoftAPIsOauthCom
     super(twentyConfigService);
   }
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   authenticate(req: any, options: any) {
     options = {
       ...options,

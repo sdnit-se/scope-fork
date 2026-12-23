@@ -152,10 +152,7 @@ export const RecordFormAddressFieldInput = ({
                 placeholder={
                   subFieldPlaceholders?.addressStreet1 ?? t`Street address`
                 }
-                render={(inputProps) => (
-                  // oxlint-disable-next-line react/jsx-props-no-spreading
-                  <StyledTextInput {...inputProps} />
-                )}
+                render={(inputProps) => <StyledTextInput {...inputProps} />}
               />
             </AddressAutocompleteRoot>
           </FieldInputDetailsToggleRow>

@@ -104,7 +104,6 @@ export const CodeEditor = ({
   return (
     <div
       role="group"
-      // oxlint-disable-next-line react/jsx-props-no-spreading
       {...containerProps}
       ref={ref}
       className={clsx(styles.container, containerProps?.className)}
@@ -165,7 +164,6 @@ export const CodeEditor = ({
           data-transparent-background={transparentBackground || undefined}
         >
           <Editor
-            // oxlint-disable-next-line react/jsx-props-no-spreading
             {...editorProps}
             height={currentHeight}
             width={width}

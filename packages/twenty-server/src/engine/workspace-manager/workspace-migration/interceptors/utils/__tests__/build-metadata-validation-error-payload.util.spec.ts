@@ -12,7 +12,6 @@ const buildFailedValidation = (
     message: string;
     userFriendlyMessage?: MessageDescriptor;
   }>,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): any => ({
   type: 'create',
   errors,

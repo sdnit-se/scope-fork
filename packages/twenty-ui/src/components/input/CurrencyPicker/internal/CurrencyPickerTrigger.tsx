@@ -19,7 +19,6 @@ export const CurrencyPickerTrigger = ({
 
   return (
     <Dropdown.Trigger
-      // oxlint-disable-next-line react/jsx-props-no-spreading
       {...props}
       disabled={state.disabled || disabled}
       className={mergeClassNames(styles.trigger, className)}

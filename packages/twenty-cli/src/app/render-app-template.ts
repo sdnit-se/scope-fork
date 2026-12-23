@@ -50,8 +50,6 @@ export const renderAppTemplate = async ({
   if (shouldIncludeExample) {
     await rename(join(appDirectory, 'github'), join(appDirectory, '.github'));
 
-    await cp(join(appDirectory, 'AGENTS.md'), join(appDirectory, 'CLAUDE.md'));
-
     for (const workflowName of ['ci.yml', 'cd.yml', 'publish.yml']) {
       const workflowPath = join(
         appDirectory,

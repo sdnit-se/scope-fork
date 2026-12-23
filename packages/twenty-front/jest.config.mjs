@@ -11,9 +11,7 @@ const tsConfig = JSON.parse(readFileSync(tsConfigPath, 'utf8'));
 
 const isCI = process.env.CI === 'true';
 
-// oxlint-disable-next-line no-undef
 process.env.TZ = 'GMT';
-// oxlint-disable-next-line no-undef
 process.env.LC_ALL = 'en_US.UTF-8';
 const jestConfig = {
   // Jest 29 can't format inline snapshots with Prettier 3 (fixed in Jest 30).

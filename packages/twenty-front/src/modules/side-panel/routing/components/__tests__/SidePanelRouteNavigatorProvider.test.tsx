@@ -1,4 +1,3 @@
-/* oxlint-disable twenty/no-navigate-prefer-link */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createStore, Provider as JotaiProvider } from 'jotai';
 import { useState } from 'react';

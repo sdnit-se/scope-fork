@@ -64,7 +64,6 @@ export const SettingsAccountsEditImapSmtpCaldavConnection = () => {
   );
 
   const renderForm = () => (
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     <FormProvider {...formMethods}>
       <SettingsPageLayout
         title={t`Edit Account`}

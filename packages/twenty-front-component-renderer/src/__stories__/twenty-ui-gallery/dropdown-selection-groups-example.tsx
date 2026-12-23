@@ -39,7 +39,6 @@ export const DropdownSelectionGroupsExample = () => {
                 nativeButton
                 render={({ color: _nativeColor, ...props }, state) => (
                   <Button
-                    // oxlint-disable-next-line react/jsx-props-no-spreading
                     {...props}
                     data-composed-selected={String(state.selected)}
                     data-composed-multiple={String(state.multiple)}

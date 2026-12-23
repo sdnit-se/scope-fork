@@ -19,7 +19,6 @@ export interface BullMQDriverFactoryOptions {
 
 export interface SyncDriverFactoryOptions {
   type: MessageQueueDriverType.Sync;
-  // oxlint-disable-next-line typescript/no-explicit-any
   options: Record<string, any>;
 }
 

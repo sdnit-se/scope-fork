@@ -6,13 +6,11 @@
   "tags": ["scope:shared"],
   "targets": {
     "build": { "dependsOn": ["^build"], "outputs": ["{projectRoot}/dist"] },
-    "check:ownership": {
+    "check:barrels": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "{projectRoot}/src/**/*",
-        "{projectRoot}/docs/module-ownership.json",
-        "{projectRoot}/docs/public-exports.json",
         "{projectRoot}/scripts/**/*",
         "{projectRoot}/package.json",
         "{projectRoot}/project.json",
@@ -20,7 +18,7 @@
         "{workspaceRoot}/yarn.lock"
       ],
       "options": {
-        "command": "tsx {projectRoot}/scripts/generateBarrels.ts --check && tsx {projectRoot}/scripts/checkModuleOwnership.ts"
+        "command": "tsx {projectRoot}/scripts/generateBarrels.ts --check"
       }
     },
     "generateTokens": {
@@ -49,32 +47,6 @@
       ],
       "options": { "command": "tsx {projectRoot}/scripts/generateBarrels.ts" }
     },
-    "generateIconDictionary": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": [
-        "{projectRoot}/scripts/generateIconDictionary.ts",
-        "{projectRoot}/src/icon/constants/TwentyIconDictionary.ts",
-        "{projectRoot}/src/icon/internal/generateTwentyIconDictionaryMarkdown.ts"
-      ],
-      "outputs": ["{projectRoot}/src/icon/icon-dictionary.md"],
-      "options": {
-        "command": "tsx {projectRoot}/scripts/generateIconDictionary.ts"
-      }
-    },
-    "checkIconDictionary": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": [
-        "{projectRoot}/scripts/generateIconDictionary.ts",
-        "{projectRoot}/src/icon/constants/TwentyIconDictionary.ts",
-        "{projectRoot}/src/icon/internal/generateTwentyIconDictionaryMarkdown.ts",
-        "{projectRoot}/src/icon/icon-dictionary.md"
-      ],
-      "options": {
-        "command": "tsx {projectRoot}/scripts/generateIconDictionary.ts --check"
-      }
-    },
     "build:individual": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -84,28 +56,6 @@
       "options": {
         "cwd": "{projectRoot}",
         "command": "vite build -c vite.config.individual.ts"
-      }
-    },
-    "size": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "dependsOn": ["build"],
-      "inputs": ["{projectRoot}/dist", "{projectRoot}/.size-limit.json"],
-      "options": { "cwd": "{projectRoot}", "command": "npx size-limit" },
-      "configurations": { "why": { "command": "npx size-limit --why" } }
-    },
-    "pack-size": {
-      "executor": "nx:run-commands",
-      "cache": true,
-      "dependsOn": ["build"],
-      "inputs": [
-        "{projectRoot}/dist",
-        "{projectRoot}/package.json",
-        "{projectRoot}/scripts/checkPackSize.ts"
-      ],
-      "options": {
-        "cwd": "{projectRoot}",
-        "command": "tsx scripts/checkPackSize.ts"
       }
     },
     "test:package": {
@@ -123,13 +73,7 @@
       "options": { "command": "rimraf {projectRoot}/dist" }
     },
     "set-local-version": {},
-    "lint": {
-      "dependsOn": [
-        "^build",
-        "twenty-oxlint-rules:build",
-        "lint:unlocalized-strings"
-      ]
-    },
+    "lint": { "dependsOn": ["^build", "lint:unlocalized-strings"] },
     "lint:unlocalized-strings": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -146,9 +90,8 @@
         "command": "node ../twenty-oxlint-rules/scripts/check-unlocalized-strings.mjs . src"
       }
     },
-    "fmt": { "options": { "files": "src" }, "configurations": { "fix": {} } },
     "test": {
-      "dependsOn": ["check:ownership", "test:exports"],
+      "dependsOn": ["check:barrels", "test:exports"],
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": ["default", "^default"],

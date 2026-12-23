@@ -26,14 +26,12 @@ export const NavigationEngineCommand = () => {
         objectNamePlural: objectMetadataItem.namePlural,
       });
 
-      // eslint-disable-next-line twenty/no-navigate-prefer-link
       navigate(path);
 
       return;
     }
 
     if (isDefined(payload) && isPathCommandMenuItemPayload(payload)) {
-      // eslint-disable-next-line twenty/no-navigate-prefer-link
       navigate(payload.path);
     }
   };

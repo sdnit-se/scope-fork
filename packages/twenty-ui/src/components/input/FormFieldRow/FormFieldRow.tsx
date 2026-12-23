@@ -72,7 +72,6 @@ export const FormFieldRow = ({
             <div className={styles.content}>{children}</div>
             {isRenderableSlot(trailing) && (
               <div
-                // oxlint-disable-next-line react/jsx-props-no-spreading
                 {...trailingProps}
                 className={clsx(styles.trailing, trailingProps?.className)}
               >

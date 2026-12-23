@@ -101,7 +101,6 @@ const buildSchema = async (
   registerFilterAtBootstrap: boolean,
 ) => {
   const moduleRef = await Test.createTestingModule({
-    // oxlint-disable-next-line typescript/no-explicit-any
     imports: [rootModule as any],
   }).compile();
 

@@ -7,7 +7,6 @@ type RecordExportConnectionEffectProps = {
 export const RecordExportConnectionEffect = ({
   cancel,
 }: RecordExportConnectionEffectProps) => {
-  // oxlint-disable-next-line twenty/no-state-useref -- Tracks effect ownership, not render state.
   const activeCancelRef = useRef<(() => void) | undefined>(undefined);
 
   useEffect(() => {

@@ -61,10 +61,7 @@ export const CountrySelectPartsExample = ({
   return (
     <>
       {compound ? (
-        <CountrySelect.Root
-          // oxlint-disable-next-line react/jsx-props-no-spreading
-          {...rootProps}
-        >
+        <CountrySelect.Root {...rootProps}>
           <Dropdown.Root type="picker" onOpenChange={onOpenChange}>
             <CountrySelect.Trigger
               label="Country"
@@ -84,7 +81,6 @@ export const CountrySelectPartsExample = ({
         </CountrySelect.Root>
       ) : (
         <CountrySelect
-          // oxlint-disable-next-line react/jsx-props-no-spreading
           {...rootProps}
           label="Country"
           searchLabel="Search countries"

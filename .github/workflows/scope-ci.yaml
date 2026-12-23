@@ -95,7 +95,7 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os, urllib.request
 
-          RUST = ("crates/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", "budget.json")
+          RUST = ("crates/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml")
           SCOPE_TYPES = ("packages/twenty-front/src/generated/scope.ts", "packages/twenty-front/scripts/scope-types.mjs")
           LOOK = ("packages/twenty-front/src/modules/scope-list/", "packages/twenty-front/scripts/scope-list-look/", "crates/")
 

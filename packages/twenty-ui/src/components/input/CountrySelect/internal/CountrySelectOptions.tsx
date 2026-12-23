@@ -18,11 +18,5 @@ export const CountrySelectOptions = (props: CountrySelectOptionsProps) => {
     }
   }
 
-  return (
-    <CountrySelectOptionsContent
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...props}
-      key={openingCount}
-    />
-  );
+  return <CountrySelectOptionsContent {...props} key={openingCount} />;
 };

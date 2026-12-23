@@ -64,7 +64,6 @@ const timeSync = async (label: string, manifest: Manifest): Promise<number> => {
 
   const ms = performance.now() - start;
 
-  // oxlint-disable-next-line no-console
   console.log(`[install-perf][test] ${label} took ${ms.toFixed(1)}ms`);
 
   return ms;
@@ -96,7 +95,6 @@ describe.skip('Logic function install performance', () => {
         // install is skipped), and uploading N files would trip the file-upload
         // rate limiter (30 per 30s). We only measure migration + cache cost.
 
-        // oxlint-disable-next-line no-console
         console.log(
           `[install-perf][test] ===== N=${count} : FIRST SYNC (create ${count} functions) =====`,
         );
@@ -111,7 +109,6 @@ describe.skip('Logic function install performance', () => {
           }),
         );
 
-        // oxlint-disable-next-line no-console
         console.log(
           `[install-perf][test] ===== N=${count} : SECOND SYNC (update ${count} functions, checksum v2) =====`,
         );
@@ -126,7 +123,6 @@ describe.skip('Logic function install performance', () => {
           }),
         );
 
-        // oxlint-disable-next-line no-console
         console.log(
           `[install-perf][test] ===== N=${count} SUMMARY: create=${createMs.toFixed(1)}ms update=${updateMs.toFixed(1)}ms =====`,
         );

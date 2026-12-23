@@ -1,5 +1,3 @@
-/* oxlint-disable twenty/no-hardcoded-colors */
-
 const grayScale = {
   gray100: '#000000',
   gray90: '#141414',

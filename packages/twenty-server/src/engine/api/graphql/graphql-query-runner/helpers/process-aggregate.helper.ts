@@ -12,7 +12,6 @@ export class ProcessAggregateHelper {
     objectMetadataNameSingular,
   }: {
     selectedAggregatedFields: Record<string, AggregationField>;
-    // oxlint-disable-next-line typescript/no-explicit-any
     queryBuilder: WorkspaceSelectQueryBuilder;
     objectMetadataNameSingular: string;
   }) => {

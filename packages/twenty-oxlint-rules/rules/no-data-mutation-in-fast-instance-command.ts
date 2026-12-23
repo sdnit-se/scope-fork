@@ -3,31 +3,36 @@ import { defineRule } from '@oxlint/plugins';
 export const RULE_NAME = 'no-data-mutation-in-fast-instance-command';
 
 const UPGRADE_COMMAND_MARKER = 'upgrade-version-command/';
-const FAST_INSTANCE_COMMAND_SEGMENT = 'instance-command-fast-';
+const INSTANCE_COMMAND_DECORATOR = 'RegisteredInstanceCommand';
 const SKIPPED_FILE_REGEX = /\.(spec|test)\.ts$/;
 
 const DATA_MUTATION_STATEMENT_REGEX = /^(UPDATE|INSERT|DELETE|MERGE)\b/i;
 const CTE_DATA_MUTATION_REGEX =
   /^WITH\b[\s\S]*[()]\s*(UPDATE|INSERT|DELETE|MERGE)\b/i;
 
-const isFastInstanceCommandFile = (filename: string): boolean => {
-  const markerIndex = filename.indexOf(UPGRADE_COMMAND_MARKER);
+const isUpgradeCommandFile = (filename: string): boolean =>
+  filename.includes(UPGRADE_COMMAND_MARKER) &&
+  !SKIPPED_FILE_REGEX.test(filename);
 
-  if (markerIndex === -1) {
-    return false;
-  }
+const isSlowOption = (argument: any): boolean =>
+  argument?.type === 'ObjectExpression' &&
+  argument.properties.some(
+    (property: any) =>
+      property.key?.name === 'type' && property.value?.value === 'slow',
+  );
 
-  const basename =
-    filename
-      .slice(markerIndex + UPGRADE_COMMAND_MARKER.length)
-      .split('/')
-      .pop() ?? '';
+const hasFastInstanceCommandDecorator = (statement: any): boolean => {
+  const declaration = statement.declaration ?? statement;
 
-  if (SKIPPED_FILE_REGEX.test(basename)) {
-    return false;
-  }
-
-  return basename.includes(FAST_INSTANCE_COMMAND_SEGMENT);
+  return [
+    ...(statement.decorators ?? []),
+    ...(declaration.decorators ?? []),
+  ].some(
+    ({ expression }: any) =>
+      expression?.type === 'CallExpression' &&
+      expression.callee?.name === INSTANCE_COMMAND_DECORATOR &&
+      !isSlowOption(expression.arguments[2]),
+  );
 };
 
 const isInsideDownMethod = (node: any): boolean => {
@@ -96,12 +101,21 @@ export const rule = defineRule({
     },
   },
   create: (context) => {
-    if (!isFastInstanceCommandFile(context.filename)) {
+    if (!isUpgradeCommandFile(context.filename)) {
       return {};
     }
 
+    let isFastInstanceCommand = false;
+
     return {
+      Program: (node: any) => {
+        isFastInstanceCommand = node.body.some(hasFastInstanceCommandDecorator);
+      },
       CallExpression: (node: any) => {
+        if (!isFastInstanceCommand) {
+          return;
+        }
+
         const callee = node.callee;
 
         if (

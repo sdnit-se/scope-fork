@@ -71,7 +71,6 @@ describe('resolveOrderByLeaves', () => {
     settings: {
       relationType: 'MANY_TO_ONE',
       joinColumnName: 'companyId',
-      // oxlint-disable-next-line typescript/no-explicit-any
     } as any,
   });
 
@@ -135,11 +134,7 @@ describe('resolveOrderByLeaves', () => {
     universalIdentifiersByApplicationId: {},
   };
 
-  const resolve = (
-    // oxlint-disable-next-line typescript/no-explicit-any
-    orderBy: any,
-    strictValidation = false,
-  ) =>
+  const resolve = (orderBy: any, strictValidation = false) =>
     resolveOrderByLeaves({
       orderBy,
       flatObjectMetadata,
@@ -147,11 +142,7 @@ describe('resolveOrderByLeaves', () => {
       strictValidation,
     });
 
-  const resolveWithObjectMaps = (
-    // oxlint-disable-next-line typescript/no-explicit-any
-    orderBy: any,
-    strictValidation = false,
-  ) =>
+  const resolveWithObjectMaps = (orderBy: any, strictValidation = false) =>
     resolveOrderByLeaves({
       orderBy,
       flatObjectMetadata,
@@ -366,7 +357,6 @@ describe('resolveOrderByLeaves', () => {
         canSoftDeleteObjectRecords: true,
         canDestroyObjectRecords: true,
         restrictedFields: { [fieldMetadataId]: { canRead: false } },
-        // oxlint-disable-next-line typescript/no-explicit-any
       } as any,
     });
 

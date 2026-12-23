@@ -17,11 +17,7 @@ const meta: Meta<typeof OverflowingTextWithTooltip> = {
   decorators: [ComponentDecorator],
   args: { style: { maxWidth: 200 } },
   render: (args) => (
-    <OverflowingTextWithTooltip
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...args}
-      data-testid="overflow-text"
-    />
+    <OverflowingTextWithTooltip {...args} data-testid="overflow-text" />
   ),
 };
 

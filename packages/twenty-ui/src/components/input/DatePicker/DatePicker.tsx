@@ -155,7 +155,6 @@ export const DatePicker = ({
         <>{renderHeader(navigationProps)}</>
       ) : (
         <DatePickerHeader
-          // oxlint-disable-next-line react/jsx-props-no-spreading
           {...navigationProps}
           locale={locale}
           previousMonthLabel={previousMonthLabel}
@@ -174,7 +173,6 @@ export const DatePicker = ({
     if (isDefined(highlightedRange)) {
       return (
         <ReactDatePickerLibrary
-          // oxlint-disable-next-line react/jsx-props-no-spreading
           {...calendarProps}
           selectsRange
           startDate={parseDatePickerLocalDateOrThrow(highlightedRange.start)}
@@ -186,7 +184,6 @@ export const DatePicker = ({
 
     return (
       <ReactDatePickerLibrary
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...calendarProps}
         selected={
           isDefined(value) ? parseDatePickerLocalDateOrThrow(value) : null

@@ -32,6 +32,5 @@ export class CreateObjectEventInput {
   @Field(() => GraphQLJSON, { nullable: true })
   @IsObject()
   @IsOptional()
-  // oxlint-disable-next-line typescript/no-explicit-any
   properties?: Record<string, any>;
 }

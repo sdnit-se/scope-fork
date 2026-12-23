@@ -24,7 +24,6 @@ import { useUpdateEffect } from '~/hooks/useUpdateEffect';
 import { isMatchingLocation } from '~/utils/isMatchingLocation';
 
 export const useApolloFactory = (options: Partial<Options> = {}) => {
-  // oxlint-disable-next-line twenty/no-state-useref
   const apolloRef = useRef<ApolloFactory | null>(null);
 
   const navigate = useNavigate();
@@ -41,7 +40,6 @@ export const useApolloFactory = (options: Partial<Options> = {}) => {
 
   const setReturnToPath = useSetAtomState(returnToPathState);
   const location = useLocation();
-  // oxlint-disable-next-line twenty/no-state-useref
   const locationRef = useRef(location);
   locationRef.current = location;
 

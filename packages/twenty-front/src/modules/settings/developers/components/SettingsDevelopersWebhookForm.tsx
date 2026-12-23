@@ -80,7 +80,6 @@ export const SettingsDevelopersWebhookForm = ({
   const secretTextInputId = `${webhookId}-secret`;
 
   return (
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     <FormProvider {...formConfig}>
       <SettingsPageLayout
         title={getTitle()}

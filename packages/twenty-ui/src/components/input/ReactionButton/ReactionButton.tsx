@@ -15,7 +15,6 @@ export const ReactionButton = ({
   ...props
 }: ReactionButtonProps) => (
   <Button
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...props}
     type="button"
     size="sm"

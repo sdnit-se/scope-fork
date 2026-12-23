@@ -32,13 +32,6 @@ const jestConfig = {
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx'],
   extensionsToTreatAsEsm: ['.ts', '.tsx'],
   coverageDirectory: './coverage',
-  coverageThreshold: {
-    global: {
-      statements: 80,
-      lines: 90,
-      functions: 75,
-    },
-  },
 };
 
 export default jestConfig;

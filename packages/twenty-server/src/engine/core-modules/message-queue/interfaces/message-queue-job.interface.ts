@@ -1,4 +1,3 @@
-// oxlint-disable-next-line typescript/no-explicit-any
 export interface MessageQueueJob<T = any> {
   id: string;
   name: string;
@@ -32,6 +31,5 @@ export interface MessageQueueCronJobData<
 }
 
 export interface MessageQueueJobData {
-  // oxlint-disable-next-line typescript/no-explicit-any
   [key: string]: any;
 }

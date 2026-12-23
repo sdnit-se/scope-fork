@@ -74,7 +74,6 @@ export const SettingsNewObject = () => {
   };
 
   return (
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     <FormProvider {...formConfig}>
       <SettingsPageLayout
         title={t`New Object`}

@@ -1,4 +1,3 @@
-/* oxlint-disable no-console */
 import { type Plugin } from 'vite';
 
 const LINARIA_IMPORT_RE = /@linaria/;

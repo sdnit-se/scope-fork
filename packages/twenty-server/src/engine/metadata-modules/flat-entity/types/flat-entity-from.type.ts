@@ -26,5 +26,4 @@ export type FlatEntityFrom<
           ? FromMetadataEntityToMetadataName<TEntity>
           : TMetadataName
       > & { universalIdentifier: string }
-    : // oxlint-disable-next-line typescript/no-empty-object-type
-      {});
+    : {});

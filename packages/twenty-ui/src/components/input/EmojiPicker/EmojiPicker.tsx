@@ -31,7 +31,6 @@ export const EmojiPicker = ({
 
   return (
     <FrimousseEmojiPicker.Root
-      // oxlint-disable-next-line react/jsx-props-no-spreading
       {...props}
       ref={mergedRef}
       className={clsx(styles.root, className)}

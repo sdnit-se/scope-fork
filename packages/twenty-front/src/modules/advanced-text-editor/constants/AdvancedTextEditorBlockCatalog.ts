@@ -241,7 +241,6 @@ export const ADVANCED_TEXT_EDITOR_BLOCK_CATALOG = {
         description: msg`Raw HTML embedded in the document`,
         keywords: [msg`html`, msg`embed`, msg`code`, msg`custom`],
         createContent: (translate) => {
-          // oxlint-disable-next-line twenty/max-consts-per-file -- DOM serialization escapes the translated text before HTML insertion.
           const paragraph = document.createElement('p');
           paragraph.style.margin = '0';
           paragraph.textContent = translate(

@@ -122,7 +122,6 @@ export const SettingsLogicFunctionCodeEditor = ({
     isDefined(availablePackages) && (
       <>
         <CodeEditor
-          // oxlint-disable-next-line react/jsx-props-no-spreading
           {...codeEditorProps}
           height={height}
           value={currentFile.content}

@@ -22,7 +22,6 @@ export class ArgsTypeGenerator {
     const fieldConfigMap: GraphQLFieldConfigArgumentMap = {};
 
     for (const key in args) {
-      // oxlint-disable-next-line no-prototype-builtins
       if (!args.hasOwnProperty(key)) {
         continue;
       }

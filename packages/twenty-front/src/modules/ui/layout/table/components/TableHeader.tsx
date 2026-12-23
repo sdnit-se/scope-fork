@@ -29,11 +29,6 @@ const StyledTableHeader = styled.div<TableHeaderProps>`
 
 export const TableHeader = forwardRef(
   (props: TableHeaderProps, ref: Ref<HTMLDivElement>) => (
-    <StyledTableHeader
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...props}
-      ref={ref}
-      data-table-header
-    />
+    <StyledTableHeader {...props} ref={ref} data-table-header />
   ),
 );

@@ -13,7 +13,6 @@ export class MicrosoftCalendarEventListFetchErrorHandler {
     private readonly microsoftCalendarNetworkErrorHandler: MicrosoftCalendarNetworkErrorHandler,
   ) {}
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   public handleError(error: any): never {
     this.logger.error(
       `Error fetching calendar event list: ${JSON.stringify(error)}`,

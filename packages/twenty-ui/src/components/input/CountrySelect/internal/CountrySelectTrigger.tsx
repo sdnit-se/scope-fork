@@ -79,7 +79,6 @@ export const CountrySelectTrigger = ({
 
   return (
     <div
-      // oxlint-disable-next-line react/jsx-props-no-spreading
       {...wrapperProps}
       className={clsx(styles.root, wrapperProps?.className)}
     >
@@ -94,7 +93,6 @@ export const CountrySelectTrigger = ({
         </label>
       )}
       <Dropdown.Trigger
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...props}
         id={triggerId}
         aria-label={nonEmptyAriaLabel}

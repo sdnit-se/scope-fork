@@ -40,7 +40,6 @@ export function formatData<T>(
 
   const { fieldIdByName, fieldIdByJoinColumnName } = fieldMaps;
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   const newData: Record<string, any> = {};
 
   for (const [key, value] of Object.entries(data)) {
@@ -73,10 +72,8 @@ export function formatData<T>(
 }
 
 export function formatCompositeField(
-  // oxlint-disable-next-line typescript/no-explicit-any
   value: any,
   fieldMetadata: OrmFlatFieldMetadata,
-  // oxlint-disable-next-line typescript/no-explicit-any
 ): Record<string, any> {
   const compositeType = compositeTypeDefinitions.get(
     fieldMetadata.type as CompositeFieldMetadataType,
@@ -88,7 +85,6 @@ export function formatCompositeField(
     );
   }
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   const formattedCompositeField: Record<string, any> = {};
 
   for (const property of compositeType.properties) {
@@ -107,7 +103,6 @@ export function formatCompositeField(
 }
 
 function formatFieldMetadataValue(
-  // oxlint-disable-next-line typescript/no-explicit-any
   value: any,
   fieldMetadata: OrmFlatFieldMetadata,
 ) {

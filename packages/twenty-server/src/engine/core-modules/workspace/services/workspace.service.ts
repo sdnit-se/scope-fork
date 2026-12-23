@@ -105,7 +105,6 @@ const WORKSPACE_ACTIVATION_STALE_LOCK_TIMEOUT_MS = 5 * 60 * 1000;
 const WORKSPACE_APPLICATION_UNINSTALL_RETRY_LIMIT = 3;
 
 @Injectable()
-// oxlint-disable-next-line twenty/inject-workspace-repository
 export class WorkspaceService {
   protected readonly logger = new Logger(WorkspaceService.name);
 

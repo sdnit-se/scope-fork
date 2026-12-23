@@ -8,7 +8,6 @@ import { isMicrosoftClientTemporaryError } from 'src/modules/messaging/message-i
 
 @Injectable()
 export class MicrosoftCalendarNetworkErrorHandler {
-  // oxlint-disable-next-line typescript/no-explicit-any
   public handleError(error: any): CalendarEventImportDriverException | null {
     const isBodyString = error.body && typeof error.body === 'string';
     const isTemporaryError =

@@ -73,16 +73,10 @@ export const DropZone = ({
   });
 
   return (
-    <StyledContainer
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...getRootProps()}
-    >
+    <StyledContainer {...getRootProps()}>
       {isDragActive && (
         <>
-          <input
-            // oxlint-disable-next-line react/jsx-props-no-spreading
-            {...getInputProps()}
-          />
+          <input {...getInputProps()} />
           <StyledUploadIconContainer>
             <IconUpload
               stroke={theme.icon.stroke.sm}

@@ -43,7 +43,6 @@ export const SignInUpWorkspaceScopeForm = () => {
           <Separator style={{ marginBlock: themeCssVariables.spacing[3] }} />
         ) : null}
         {workspaceAuthProviders.password && (
-          // oxlint-disable-next-line react/jsx-props-no-spreading
           <FormProvider {...form}>
             <SignInUpWithCredentials />
           </FormProvider>

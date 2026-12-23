@@ -7,7 +7,6 @@ import {
 
 export const dynamicActivate = async (locale: keyof typeof APP_LOCALES) => {
   if (!Object.values(APP_LOCALES).includes(locale)) {
-    // oxlint-disable-next-line no-console
     console.warn(`Invalid locale "${locale}", defaulting to "en"`);
     locale = SOURCE_LOCALE;
   }

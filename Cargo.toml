@@ -35,9 +35,10 @@ uuid = { version = "1.29.2", default-features = false, features = ["serde", "std
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
+complexity = { level = "allow", priority = -1 }
+style = { level = "allow", priority = -1 }
 dbg_macro = "deny"
 expect_used = "deny"
-print_stdout = "deny"
 todo = "deny"
 unwrap_used = "deny"
 

@@ -24,11 +24,7 @@ const InlineBannerExample = () => {
         style={{ marginTop: 7 }}
         fullWidth
         render={(props, state) => (
-          <section
-            // oxlint-disable-next-line react/jsx-props-no-spreading
-            {...props}
-            data-render-status={state.status}
-          />
+          <section {...props} data-render-status={state.status} />
         )}
         ref={(element) => {
           if (isDefined(element)) element.dataset.refTag = element.tagName;

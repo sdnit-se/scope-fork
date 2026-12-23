@@ -10,7 +10,6 @@ export const SyncEmailsAutoSkipEffect = ({
 }: SyncEmailsAutoSkipEffectProps) => {
   const skipSyncEmailOnboardingStep = useSkipSyncEmailOnboardingStep();
 
-  // oxlint-disable-next-line twenty/no-state-useref
   const hasSkippedRef = useRef(false);
 
   useEffect(() => {

@@ -48,7 +48,6 @@ export const HtmlNodeView = ({
   return (
     <NodeViewWrapper>
       <StyledPreview
-        // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: sanitizeHtmlPreview(html) }}
       />
     </NodeViewWrapper>

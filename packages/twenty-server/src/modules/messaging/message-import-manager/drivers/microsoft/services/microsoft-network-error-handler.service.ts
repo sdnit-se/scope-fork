@@ -10,7 +10,6 @@ import { isMicrosoftClientTemporaryError } from 'src/modules/messaging/message-i
 export class MicrosoftNetworkErrorHandler {
   private readonly logger = new Logger(MicrosoftNetworkErrorHandler.name);
 
-  // oxlint-disable-next-line typescript/no-explicit-any
   public handleError(error: any): MessageImportDriverException | null {
     const isBodyString = error.body && typeof error.body === 'string';
     const isTemporaryError =

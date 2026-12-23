@@ -303,10 +303,7 @@ export const UndefinedProgressOverrideStartsStoredCountdown: Story = {
 export const StrictModeMirrorsExpireAndTeardownOnce: Story = {
   render: (args) => (
     <StrictMode>
-      <ToasterLifecycleExample
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-      />
+      <ToasterLifecycleExample {...args} />
     </StrictMode>
   ),
   play: async ({ canvasElement, args }) => {

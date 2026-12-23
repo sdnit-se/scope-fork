@@ -20,7 +20,6 @@ const PlainTextareaResizeExample = ({
   return (
     <form>
       <Textarea
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...props}
         variant={variant}
         maxRows={maxRows}

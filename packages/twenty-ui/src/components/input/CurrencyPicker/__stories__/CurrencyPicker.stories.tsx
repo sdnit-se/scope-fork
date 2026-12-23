@@ -11,13 +11,7 @@ const meta: Meta<typeof CurrencyPickerExample> = {
   id: 'ui-input-currencypicker',
   title: 'UI/Components/Input/CurrencyPicker',
   component: CurrencyPickerExample,
-  render: (args) => (
-    <CurrencyPickerExample
-      key={args.defaultValue}
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...args}
-    />
-  ),
+  render: (args) => <CurrencyPickerExample key={args.defaultValue} {...args} />,
   decorators: [ComponentDecorator],
   parameters: {
     container: { width: 320, height: 340 },

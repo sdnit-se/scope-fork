@@ -10,14 +10,12 @@ export function SentryCronMonitor(
   }: { maxRuntimeInMinutes?: number } = {},
 ) {
   return function (
-    // oxlint-disable-next-line typescript/no-explicit-any
     _target: any,
     _propertyKey: string,
     descriptor: PropertyDescriptor,
   ) {
     const originalMethod = descriptor.value;
 
-    // oxlint-disable-next-line typescript/no-explicit-any
     descriptor.value = async function (...args: any[]) {
       if (!Sentry.isInitialized()) {
         return await originalMethod.apply(this, args);

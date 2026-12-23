@@ -139,11 +139,7 @@ export const PopupAriaLabelOverridesTriggerName: Story = {
   render: (args) => (
     <>
       <span id="country-name">Destination country</span>
-      <CountrySelectExample
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-        aria-labelledby="country-name"
-      />
+      <CountrySelectExample {...args} aria-labelledby="country-name" />
     </>
   ),
   play: async ({ canvasElement }) => {
@@ -179,10 +175,7 @@ export const PopupLabelledByOverridesTriggerName: Story = {
   render: (args) => (
     <>
       <span id="country-popup-name">Country choices</span>
-      <CountrySelectExample
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...args}
-      />
+      <CountrySelectExample {...args} />
     </>
   ),
   play: async ({ canvasElement }) => {

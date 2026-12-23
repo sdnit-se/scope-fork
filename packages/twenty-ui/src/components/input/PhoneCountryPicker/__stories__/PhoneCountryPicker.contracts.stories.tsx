@@ -32,7 +32,6 @@ const ContractPicker = ({ compound = false }: { compound?: boolean }) => {
   if (!compound) {
     return (
       <PhoneCountryPicker
-        // oxlint-disable-next-line react/jsx-props-no-spreading
         {...selectionProps}
         aria-label="Phone country"
         contentProps={{ 'aria-label': 'Phone country choices' }}
@@ -41,10 +40,7 @@ const ContractPicker = ({ compound = false }: { compound?: boolean }) => {
   }
 
   return (
-    <PhoneCountryPicker.Root
-      // oxlint-disable-next-line react/jsx-props-no-spreading
-      {...selectionProps}
-    >
+    <PhoneCountryPicker.Root {...selectionProps}>
       <Dropdown.Root type="picker">
         <PhoneCountryPicker.Trigger aria-label="Phone country" />
         <Dropdown.Content aria-label="Phone country choices">

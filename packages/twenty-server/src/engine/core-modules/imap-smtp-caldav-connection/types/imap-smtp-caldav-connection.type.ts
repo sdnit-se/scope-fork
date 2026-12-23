@@ -10,8 +10,7 @@ import { type PlaintextString } from 'src/engine/core-modules/secret-encryption/
 // the at-rest form (`EncryptedConnectionParameters`) and the in-flight form
 // (`PlaintextConnectionParameters`) without losing type safety at the JSONB
 // boundary. Defaulting to `string` keeps unbranded consumers — GraphQL DTOs,
-// read-only host/port/username consumers — source-compatible. Domain code
-// should prefer the named aliases below over re-parameterizing inline.
+// read-only host/port/username consumers — source-compatible.
 export type ConnectionParameters<Pwd extends string = string> = Omit<
   z.infer<typeof connectionParametersSchema>,
   'password'

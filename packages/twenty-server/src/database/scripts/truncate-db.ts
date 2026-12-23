@@ -32,10 +32,8 @@ async function dropSchemasSequentially() {
         ),
       );
     }
-    // oxlint-disable-next-line no-console
     console.log('All schemas dropped successfully.');
   } catch (err) {
-    // oxlint-disable-next-line no-console
     console.error('Error during schema dropping:', err);
     process.exitCode = 1;
   } finally {

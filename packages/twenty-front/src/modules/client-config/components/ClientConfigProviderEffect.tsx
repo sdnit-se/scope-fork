@@ -5,7 +5,6 @@ import { useEffect, useRef } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 
 export const ClientConfigProviderEffect = () => {
-  // oxlint-disable-next-line twenty/no-state-useref
   const isInitializationStarted = useRef(false);
   const [clientConfigApiStatus, setClientConfigApiStatus] = useAtomState(
     clientConfigApiStatusState,

@@ -27,7 +27,6 @@ const meta: Meta<typeof FilePreviewDialog> = {
       <>
         <Button onClick={() => openDialog(args.dialogId)}>Open preview</Button>
         <FilePreviewDialog
-          // oxlint-disable-next-line react/jsx-props-no-spreading
           {...args}
           onClose={() => {
             closeDialog(args.dialogId);

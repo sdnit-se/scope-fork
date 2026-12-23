@@ -46,20 +46,9 @@ export const CurrencyPickerShorthand = ({
       getSearchText={getSearchText}
       renderValue={renderValue}
     >
-      <CurrencyPickerTrigger
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...props}
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...triggerProps}
-      />
-      <Dropdown.Content
-        // oxlint-disable-next-line react/jsx-props-no-spreading
-        {...contentProps}
-      >
-        <CurrencyPickerOptions
-          // oxlint-disable-next-line react/jsx-props-no-spreading
-          {...optionsProps}
-        />
+      <CurrencyPickerTrigger {...props} {...triggerProps} />
+      <Dropdown.Content {...contentProps}>
+        <CurrencyPickerOptions {...optionsProps} />
       </Dropdown.Content>
     </CurrencyPickerRoot>
   </Dropdown.Root>

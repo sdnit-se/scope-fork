@@ -13,7 +13,6 @@ export const FieldLabel = forwardRef<
   <FieldPrimitive.Label
     ref={ref}
     className={mergeClassNames(styles.label, className)}
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     {...props}
   />
 ));

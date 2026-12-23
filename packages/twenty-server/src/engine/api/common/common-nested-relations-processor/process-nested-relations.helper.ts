@@ -47,7 +47,6 @@ type ProcessNestedRelationsArgs<T extends ObjectRecord = ObjectRecord> = {
   flatFieldMetadataMaps: FlatEntityMaps<OrmFlatFieldMetadata>;
   parentObjectMetadataItem: FlatObjectMetadata;
   parentObjectRecords: T[];
-  // oxlint-disable-next-line typescript/no-explicit-any
   parentObjectRecordsAggregatedValues?: Record<string, any>;
   relations: Record<string, FindOptionsRelations<ObjectLiteral>>;
   aggregate?: Record<string, AggregationField>;
@@ -56,7 +55,6 @@ type ProcessNestedRelationsArgs<T extends ObjectRecord = ObjectRecord> = {
   useReplica?: boolean;
   rolePermissionConfig?: RolePermissionConfig;
   repository?: WorkspaceRepository;
-  // oxlint-disable-next-line typescript/no-explicit-any
   selectedFields: Record<string, any>;
 };
 
@@ -141,7 +139,6 @@ export class ProcessNestedRelationsHelper {
     flatFieldMetadataMaps: FlatEntityMaps<OrmFlatFieldMetadata>;
     parentObjectMetadataItem: FlatObjectMetadata;
     parentObjectRecords: T[];
-    // oxlint-disable-next-line typescript/no-explicit-any
     parentObjectRecordsAggregatedValues: Record<string, any>;
     sourceFieldName: string;
     nestedRelations: FindOptionsRelations<ObjectLiteral>;
@@ -408,23 +405,19 @@ export class ProcessNestedRelationsHelper {
     referenceQueryBuilder: WorkspaceSelectQueryBuilder;
     targetObjectRepository: WorkspaceRepository;
     column: string;
-    // oxlint-disable-next-line typescript/no-explicit-any
     ids: any[];
     relationType: RelationType;
     perParentLimit: number;
     parentRecordsCount: number;
-    // oxlint-disable-next-line typescript/no-explicit-any
     aggregate: Record<string, any>;
     sourceFieldName: string;
     targetObjectNameSingular: string;
-    // oxlint-disable-next-line typescript/no-explicit-any
   }): Promise<{ relationResults: any[]; relationAggregatedFieldsResult: any }> {
     if (ids.length === 0) {
       return { relationResults: [], relationAggregatedFieldsResult: {} };
     }
 
     const aggregateForRelation = aggregate[sourceFieldName];
-    // oxlint-disable-next-line typescript/no-explicit-any
     let relationAggregatedFieldsResult: Record<string, any> = {};
 
     if (aggregateForRelation) {
@@ -551,11 +544,8 @@ export class ProcessNestedRelationsHelper {
     selectedFields,
   }: {
     parentRecords: ObjectRecord[];
-    // oxlint-disable-next-line typescript/no-explicit-any
     parentObjectRecordsAggregatedValues: Record<string, any>;
-    // oxlint-disable-next-line typescript/no-explicit-any
     relationResults: any[];
-    // oxlint-disable-next-line typescript/no-explicit-any
     relationAggregatedFieldsResult: Record<string, any>;
     sourceFieldName: string;
     relatedRecordJoinColumnName: string;

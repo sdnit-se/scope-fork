@@ -30,7 +30,6 @@ export const SettingsAccountsNewImapSmtpCaldavConnection = () => {
   const { control } = formMethods;
 
   return (
-    // oxlint-disable-next-line react/jsx-props-no-spreading
     <FormProvider {...formMethods}>
       <SettingsPageLayout
         title={t`New Account`}

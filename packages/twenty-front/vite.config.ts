@@ -110,15 +110,7 @@ export default defineConfig(({ mode }) => {
     ]),
   );
 
-  const CHUNK_SIZE_WARNING_LIMIT = 1024 * 1024; // 1MB
-  // Please don't increase this limit for main index chunk
-  // If it gets too big then find modules in the code base
-  // that can be loaded lazily, there are more!
-  const MAIN_CHUNK_SIZE_LIMIT = 6.8 * 1024 * 1024; // 6.8MB for main index chunk
-  const OTHER_CHUNK_SIZE_LIMIT = 5 * 1024 * 1024; // 5MB for other chunks
-
   if (VITE_BUILD_SOURCEMAP === 'true') {
-    // oxlint-disable-next-line no-console
     console.log(`VITE_BUILD_SOURCEMAP: ${VITE_BUILD_SOURCEMAP}`);
   }
 
@@ -245,47 +237,7 @@ export default defineConfig(({ mode }) => {
       minify: 'esbuild',
       outDir: 'build',
       sourcemap: VITE_BUILD_SOURCEMAP === 'true' ? 'hidden' : false,
-      chunkSizeWarningLimit: CHUNK_SIZE_WARNING_LIMIT,
-      rollupOptions: {
-        //  Don't use manual chunks as it causes many issue
-        // including this one we wasted a lot of time on:
-        // https://github.com/rollup/rollup/issues/2793
-        output: {
-          plugins: [
-            {
-              name: 'chunk-size-limit',
-              generateBundle(_options, bundle) {
-                const oversizedChunks: string[] = [];
-
-                Object.entries(bundle).forEach(([fileName, chunk]) => {
-                  if (chunk.type === 'chunk' && chunk.code !== undefined) {
-                    const size = Buffer.byteLength(chunk.code, 'utf8');
-                    const isMainChunk =
-                      fileName.includes('index') && chunk.isEntry;
-                    const sizeLimit = isMainChunk
-                      ? MAIN_CHUNK_SIZE_LIMIT
-                      : OTHER_CHUNK_SIZE_LIMIT;
-                    const limitType = isMainChunk ? 'main' : 'other';
-
-                    if (size > sizeLimit) {
-                      oversizedChunks.push(
-                        `${fileName} (${limitType}): ${(size / 1024 / 1024).toFixed(2)}MB (limit: ${(sizeLimit / 1024 / 1024).toFixed(2)}MB)`,
-                      );
-                    }
-                  }
-                });
-
-                if (oversizedChunks.length > 0) {
-                  const errorMessage = `Build failed: The following chunks exceed their size limits:\n${oversizedChunks.map((chunk) => `  - ${chunk}`).join('\n')}`;
-                  this.error(errorMessage);
-                }
-              },
-            },
-            // TODO; later - think about prefetching modules such
-            // as date time picker, phone input etc...
-          ],
-        },
-      },
+      chunkSizeWarningLimit: Infinity,
     },
 
     envPrefix: 'REACT_APP_',

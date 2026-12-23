@@ -65,7 +65,6 @@ export const MultipleRecordPicker = ({
     side,
     align,
   });
-  // oxlint-disable-next-line twenty/no-state-useref
   const createInFlightRef = useRef(false);
 
   const multipleRecordPickerSearchFilterState =

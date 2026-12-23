@@ -1,0 +1,60 @@
+/// The HTTP between this job and Kleer or the CRM.
+namespace kleer
+
+/// Why a run stopped, in words for the log.
+priv struct Stopped { why: str }
+
+/// The body is there when a read went well. A write is done once its status says so.
+pub struct Answer {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
+pub service Web {
+    fn send(request: http.ClientRequest) -> Answer fails { http.ClientError };
+}
+
+/// A page of a thousand Kleer invoices is the largest answer. One that is larger than this stops the run.
+priv const LARGEST_ANSWER: u64 = 33_554_432
+
+pub layer Web.Live: Web needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    fn send(request: http.ClientRequest) -> Answer fails { http.ClientError } {
+        let config = http.StreamConfig { allow_http: true, allow_private_ips: true, max_body_bytes: .Some(LARGEST_ANSWER) }
+        let stream = http.HttpStream.open(request, config)?
+        defer http.HttpStream.close(move stream)
+        let body: Vec<u8> = if stream.is_ok() && request.method is .Get { stream.read_all_bytes()? } else { [] }
+        Answer { status: stream.status(), body }
+    }
+}
+
+priv fn timeout(seconds: u64) -> http.ClientTimeout {
+    http.ClientTimeout { connect_ms: 0, headers_ms: 0, total_ms: seconds * 1_000, idle_ms: 0 }
+}
+
+priv fn signed(mut request: http.ClientRequest, name: str, value: str) fails { Stopped } {
+    request.headers.set(name, value) catch {
+        _ => fail Stopped { why: "the key for $name cannot be sent in a header" },
+    }
+}
+
+priv fn exchange(whom: str, path: str, request: http.ClientRequest) -> Answer needs { Web } fails { Stopped } {
+    Web.send(request) catch {
+        http.ClientError.Request { kind, .. } => fail Stopped { why: "$whom gave no whole answer to $path: ${std.text.show(kind)}" },
+        http.ClientError.Response { kind, .. } => fail Stopped { why: "$whom gave an unreadable answer to $path: ${std.text.show(kind)}" },
+    }
+}
+
+priv fn accepted(whom: str, path: str, move answer: Answer) -> Vec<u8> fails { Stopped } {
+    if answer.status / 100 != 2 { fail Stopped { why: "$whom answered ${answer.status} to $path" } }
+    answer.body
+}
+
+priv fn unexpected(whom: str, path: str) -> Stopped {
+    Stopped { why: "$whom's answer to $path is not what this job reads" }
+}
+
+priv fn parsed(whom: str, path: str, body: Vec<u8>) -> std.json.Doc fails { Stopped } {
+    std.json.Doc.parse_bytes_with(body, std.json.ParseOptions { surrogates: .Reject }) catch {
+        std.json.Bad { .. } => fail unexpected(whom, path),
+    }
+}

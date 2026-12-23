@@ -1,0 +1,129 @@
+/// Invented nights played through the Rust job this one replaces. `fixtures/nights.json` holds every request it sent,
+/// the answers it got and its report.
+namespace kleer
+
+priv struct Tape { exchanges: Vec<std.json.Value>, at: u64, wrong: str, slept: i64 }
+
+priv service Recording {
+    fn result() -> Tape;
+}
+
+priv fn played(mut tape: Tape, request: http.ClientRequest) -> Answer fails { http.ClientError } {
+    let asked = "${http.method_name(request.method)} ${request.url}"
+    let body = if request.body is .Json { data } { data.clone() } else { "null" }
+    let at = tape.at
+    tape.at += 1
+    if at >= tape.exchanges.len() || !is_exchange(tape.exchanges[at], asked, body) {
+        if tape.wrong.is_empty() { tape.wrong = "request $at is $asked with $body" }
+        return Answer { status: 418, body: [] }
+    }
+    let status = tape.exchanges[at].at_view(3)
+    let code: u64 = if status is .Some(value) { value.as_u64() ?? 0 } else { 0 }
+    if code == 0 {
+        fail http.ClientError.Request { method: request.method, url: request.url.clone(), kind: .BodyRead { detail: "cut off" } }
+    }
+    let answer = tape.exchanges[at].at(4) ?? std.json.Value.Null
+    Answer { status: code.to_u16(), body: std.bytes.of_str(answer.as_str() ?? answer.encode()) }
+}
+
+priv fn is_exchange(exchange: std.json.Value, asked: str, body: str) -> bool {
+    let method = (exchange.at(0) ?? .Null).as_str() ?? ""
+    let url = (exchange.at(1) ?? .Null).as_str() ?? ""
+    let sent = (try std.json.Value.parse(body)).ok() ?? .Bool(false)
+    asked == "$method $url" && alike(exchange.at(2) ?? .Null, sent)
+}
+
+/// Whether two JSON values say the same, whatever the order of their fields or the spelling of their numbers.
+priv fn alike(a: std.json.Value, b: std.json.Value) -> bool {
+    if a.len() != b.len() || !(a.kind() == b.kind()) { return false }
+    match a {
+        .Object { keys, .. } => {
+            for key in keys.slice(0, keys.len()) {
+                if !b.get_view(key).is_some() || !alike(a.get(key) ?? .Null, b.get(key) ?? .Null) { return false }
+            }
+            true
+        },
+        .List { items } => {
+            for i in 0..items.len() {
+                if !alike(items.get(i), b.at(i) ?? .Null) { return false }
+            }
+            true
+        },
+        .Number { .. } => a.as_f64() == b.as_f64(),
+        .Null | .Bool { .. } | .Str { .. } => a == b,
+    }
+}
+
+priv layer Played(move night: Tape, now: i64): Web, Recording, std.sys.Clock {
+    let tape: std.sync.Mutex<Tape> = std.sync.Mutex.new(night)
+
+    fn send(request: http.ClientRequest) -> Answer fails { http.ClientError } {
+        tape.with { mut it => played(mut it, request)? }
+    }
+
+    fn result() -> Tape { tape.with { mut it => it.clone() } }
+
+    fn now() -> u64 { 0 }
+
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: now * 1_000_000_000 } }
+
+    fn zone_offset(_t: std.time.Timestamp) -> i64 { 0 }
+
+    fn sleep(d: std.time.Duration) { tape.with { mut it => it.slept += d.ns } }
+}
+
+priv fn flag(night: std.json.Value, field: str) -> bool {
+    (night.get(field) ?? .Null).as_bool() ?? false
+}
+
+/// Whether the CRM asked for a pause. Kleer never does, so a run stops there.
+priv fn is_limited(exchange: std.json.Value) -> bool {
+    let url = (exchange.at(1) ?? .Null).as_str() ?? ""
+    url.starts_with("https://crm.") && (exchange.at(3) ?? .Null).as_u64() == .Some(429)
+}
+
+/// Plays one night and says where it left the recording, or nothing when it never did.
+priv fn replay(night: std.json.Value) -> str needs { Digest } fails { std.Malformed, std.sys.IoError, std.NotFound } {
+    let settings = std.sys.EnvMap.from([
+        ("SCOPE_TWENTY_ORIGIN", "https://crm.example.test/"),
+        ("SCOPE_KLEER_API_KEY_FILE", "/kleer"),
+        ("SCOPE_KLEER_TWENTY_API_KEY_FILE", "/twenty"),
+        ("SCOPE_KLEER_SETS_CUSTOMER_TYPE", "${flag(night, "setsType")}"),
+        ("SCOPE_KLEER_CREATES_TASKS", "${flag(night, "createsTasks")}"),
+        ("SCOPE_KLEER_TASK_MEMBER", text_in(night, "member").to_owned()),
+    ])?
+    let exchanges = [exchange.clone() for exchange in listed(night.get("exchanges")?) ?? []]
+    let tape = Tape { exchanges, at: 0, wrong: "", slept: 0 }
+    let now = (night.get("now")?).as_i64() ?? 0
+    provide { std.sys.MemFs, std.sys.Env.Fixed(settings), Played(tape, now) } {
+        std.sys.write_text("/kleer", "kleer-key\n")?
+        std.sys.write_text("/twenty", " twenty-key ")?
+        let report = run(flag(night, "dryRun")) catch { Stopped { .. } => .Null }
+        let played = Recording.result()
+        let left = played.exchanges.len() - std.num.min(played.at, played.exchanges.len())
+        let limited = played.exchanges.count { exchange => is_limited(exchange) }
+        if !played.wrong.is_empty() { return played.wrong }
+        if left > 0 { return "$left requests were never made" }
+        if played.slept != limited.to_i64() * 5_000_000_000 { return "waited ${played.slept} ns" }
+        if !alike(report, night.get("report")?) { return "reported ${report.encode()}" }
+    }
+    ""
+}
+
+test "each recorded night asks, writes and reports what the Rust job did" {
+    provide { std.sys.Host, Digest } {
+        let nights = std.json.Value.parse(std.sys.Fs.read_text("fixtures/nights.json")?)?
+        assert nights.len() > 20
+        for night in listed(nights) ?? [] {
+            let name = text_in(night, "name")
+            assert "$name: ${replay(night)?}" == "$name: "
+        }
+    }
+}
+
+test "a task member that is not a UUID stops the run before it asks for anything" {
+    provide { std.sys.Host, Digest } {
+        let night = object([("member", text("29f767a49e974fb7ba8e18b879f384df")), ("now", total(0)), ("exchanges", list([])), ("report", std.json.Value.Null)])
+        assert replay(night)? == ""
+    }
+}

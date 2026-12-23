@@ -194,7 +194,6 @@ COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-shared/dist /a
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-emails/dist /app/packages/twenty-emails/dist
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-client-sdk/dist /app/packages/twenty-client-sdk/dist
 
-LABEL org.opencontainers.image.source=https://github.com/sdnit-se/scope
 LABEL org.opencontainers.image.description="Twenty server image (no frontend)."
 
 # Remove unused, unpatchable components the scanner flags (none are executed at
@@ -216,7 +215,6 @@ RUN mkdir -p /app/.local-storage /app/packages/twenty-server/.local-storage && \
 
 ARG SCOPE_REVISION
 ENV SCOPE_REVISION=$SCOPE_REVISION
-LABEL org.opencontainers.image.revision=$SCOPE_REVISION
 
 USER 1000
 

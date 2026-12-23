@@ -1,0 +1,99 @@
+/// The questions a run leaves for people. Each has an id made from what happened, so it is asked once and never again,
+/// not even after somebody deleted it.
+namespace kleer
+
+pub extern service Digest {
+    fn sha1(data: [u8], @ptr mut into: [u8]) -> u64 = "SHA1"
+}
+
+priv const MONTHS: [str; 12] = [
+    "januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december",
+]
+
+priv struct Task { id: str, title: str, markdown: str, company: str, assignee: str }
+
+/// The UUIDv5 of an event.
+priv fn task_id(event: str) -> str needs { Digest } {
+    let named: Vec<u8> = b"\x79\xd2\xc7\x10\x4c\xa1\x49\x41\xb3\x9c\x22\x74\xc3\x87\x48\x34"
+    named.push_str(event)
+    let digest: [u8; 20] = [0u8; 20]
+    Digest.sha1(named, mut digest)
+    let hi = std.bytes.load_u64_be(digest, 0)
+    let lo = std.bytes.load_u64_be(digest, 8)
+    std.Uuid { hi: hi & ~0xF000 | 0x5000, lo: lo & std.uuid.LOW_BITS | std.uuid.VARIANT }.text()
+}
+
+priv fn month_after(month: str) -> str {
+    let next = month_of(month) + 1
+    "${MONTHS[next.rem_floor(12).to_u64()]} ${next.div_floor(12)}"
+}
+
+priv fn wanted_tasks(ledger: Ledger, pairs: Pairs, gone: Vec<Gone>, member: str, today: str) -> Vec<Task> needs { Digest } {
+    let tasks = [Task {
+        id: task_id("may-have-ended ${it.key} ${it.last}"),
+        title: "${it.consultant} hos ${name_of(ledger, pairs, it.client)} kan ha slutat",
+        markdown: "Ingen faktura för ${month_after(it.last)} efter ${it.run} månader i rad. Fråga kunden om uppdraget fortsätter.",
+        company: it.company.clone(),
+        assignee: if it.seller.is_empty() { member.clone() } else { it.seller.clone() },
+    } for it in gone]
+    let since = years_ago(today, 1)
+    let recent: Set<u64> = Set.new()
+    for invoice in ledger.invoices {
+        if invoice.invoice_date < since { continue }
+        recent.insert(invoice.client_ref.id)
+        recent.insert(invoice.customer())
+    }
+    for client in pairs.unpaired {
+        if !recent.contains(client.id) { continue }
+        let name = client.name
+        let id = client.id
+        tasks.push(Task {
+            id: task_id("new-customer $id"),
+            title: "Ny kund i Kleer: $name",
+            markdown: """
+                Kleer har fakturerat $name det senaste året, men inget företag i CRM:et är kopplat till kunden.
+
+                - Finns företaget redan: skriv $id i dess Kleer-kund-id.
+                - Finns det inte: skapa företaget och skriv $id i Kleer-kund-id.
+
+                Natten efter fyller Kleer i företagets fakturering.
+                """,
+            company: "",
+            assignee: member.clone(),
+        })
+    }
+    tasks
+}
+
+/// The tasks nobody has been given before, each with its link to the company, and a link that an earlier run did not get to.
+priv fn task_writes(crm: Crm, tasks: Vec<Task>, today: str) -> Vec<Write> needs { Web, std.sys.Clock } fails { Stopped } {
+    let made: Set<str> = Set.new()
+    let live: Set<str> = Set.new()
+    for row in crm.among("tasks", "id", [task.id.clone() for task in tasks])? {
+        made.insert(text_in(row, "id").to_owned())
+        if text_in(row, "deletedAt").is_empty() { live.insert(text_in(row, "id").to_owned()) }
+    }
+    let linkable = [task.id.clone() for task in tasks if !task.company.is_empty() && live.contains(task.id)]
+    let linked: Set<str> = Set.new()
+    for row in crm.among("taskTargets", "taskId", linkable)? { linked.insert(text_in(row, "taskId").to_owned()) }
+    let writes: Vec<Write> = []
+    for task in tasks {
+        let new = !made.contains(task.id)
+        if new {
+            writes.push(.Create { collection: "tasks", fields: object([
+                ("id", text(task.id)),
+                ("title", text(task.title)),
+                ("bodyV2", object([("markdown", text(task.markdown))])),
+                ("status", text("TODO")),
+                ("assigneeId", text(task.assignee)),
+                ("dueAt", text(today)),
+            ]) })
+        }
+        let unlinked = live.contains(task.id) && !linked.contains(task.id)
+        if !task.company.is_empty() && (new || unlinked) {
+            let link = object([("taskId", text(task.id)), ("targetCompanyId", text(task.company))])
+            writes.push(.Create { collection: "taskTargets", fields: link })
+        }
+    }
+    writes
+}

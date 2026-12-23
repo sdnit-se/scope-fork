@@ -1,0 +1,42 @@
+/// Who at a customer ordered last: the person an invoice names as its reference.
+namespace kleer
+
+priv fn person_name(person: std.json.Value) -> str {
+    let .Some(name) = person.get_view("name") else { return "" }
+    normalise("${text_in(name, "firstName")} ${text_in(name, "lastName")}")
+}
+
+/// Also says how many references are the name of nobody, or of several, at the customer.
+priv fn person_writes(ledger: Ledger, pairs: Pairs, people: Vec<std.json.Value>, mut unmatched: Set<str>) -> Vec<Write> {
+    let named: Map<(str, str), Vec<str>> = Map.new()
+    for person in people {
+        let company = text_in(person, "companyId")
+        if !company.is_empty() { named.push_entry((company.to_owned(), person_name(person)), text_in(person, "id").to_owned()) }
+    }
+    let ordered: Map<str, str> = Map.new()
+    for invoice in ledger.invoices {
+        if !invoice.is_work() { continue }
+        let reference = normalise(invoice.your_reference ?? "")
+        if reference.is_empty() { continue }
+        let companies: Set<str> = Set.new()
+        for client in [invoice.client_ref.id, invoice.customer()] {
+            if pairs.companies.get_view(client) is .Some(company) { companies.insert(company.id.clone()) }
+        }
+        let found: Vec<str> = []
+        for company in companies.items_view() {
+            found.append_move(named.get_cloned((company.clone(), reference.clone())) ?? [])
+        }
+        if found.len() != 1 {
+            unmatched.insert(reference)
+            continue
+        }
+        let last = ordered.get_cloned(found[0]) ?? ""
+        if invoice.invoice_date >= last { ordered.insert(found[0].clone(), invoice.invoice_date.clone()) }
+    }
+    let writes: Vec<Write> = []
+    for person in people {
+        let last: std.json.Value = if ordered.get_cloned_str(text_in(person, "id")) is .Some(day) { .Str(day) } else { .Null }
+        update(mut writes, "people", person, changed(.Some(person), [("lastOrderedAt", last)]))
+    }
+    writes
+}

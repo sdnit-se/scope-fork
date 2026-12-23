@@ -1,0 +1,49 @@
+/// What becomes of an answer that is too large, cut off or refused, over a real socket.
+namespace kleer
+
+/// Takes one request and sends `reply` whatever it asks for.
+priv fn serve(listener: std.os.Fd, reply: str) needs { std.sys.Net } fails { std.sys.IoError } {
+    let peer = std.sys.Net.accept(listener)?
+    defer std.sys.Net.close_quiet(move peer)
+    let asked = std.bytes.Bytes.new()
+    while !(asked.to_str() ?? "").contains("\r\n\r\n") {
+        if std.sys.Net.recv_upto(peer, mut asked, 4_096)? == 0 { return }
+    }
+    std.sys.Net.send(peer, std.bytes.of_str(reply))?
+}
+
+/// What a request with `method` makes of `reply`.
+priv fn outcome(method: http.Method, reply: str) -> str
+    needs { Web, std.sys.Net, std.tasks.Tasks } fails { std.sys.IoError }
+{
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move listener)
+    let port = std.sys.Net.local_port(listener)?
+    scope {
+        let server = fork { serve(listener, reply)? }
+        let request = http.ClientRequest.new(method, "http://127.0.0.1:$port/").with_timeout(timeout(10))
+        let answer = try { "${exchange("Kleer", "client", request)?.body.to_str() ?? "?"}" } catch { Stopped { why } => why }
+        let _ = std.tasks.Task.join(move server)
+        answer
+    }
+}
+
+test "only a whole answer of a decent size is read" {
+    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+        provide { http.TlsNone, http.DnsLookup, Web.Live } {
+            assert outcome(.Get, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")? == "{}"
+            assert outcome(.Get, "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{}")?.contains("truncated")
+            assert outcome(.Get, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n")?.contains("truncated")
+            assert outcome(.Get, "HTTP/1.1 200 OK\r\nContent-Length: ${LARGEST_ANSWER + 1}\r\n\r\n")?.contains("max: $LARGEST_ANSWER")
+            assert outcome(.Get, "")?.contains("ended before response headers")
+        }
+    }
+}
+
+test "a write is done once its status says so" {
+    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+        provide { http.TlsNone, http.DnsLookup, Web.Live } {
+            assert outcome(.Post, "HTTP/1.1 201 Created\r\nContent-Length: 9\r\n\r\n{}")? == ""
+        }
+    }
+}

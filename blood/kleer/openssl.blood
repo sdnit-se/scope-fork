@@ -1,0 +1,224 @@
+/// TLS from the system's OpenSSL, because Blood's own is not audited. Certificates are checked against the system's
+/// roots and the host name, and nothing older than TLS 1.2 is accepted. OpenSSL writes to the socket itself, so a
+/// program with this layer has to ignore SIGPIPE.
+namespace kleer
+
+pub extern service Ssl {
+    fn client_method() -> u64 = "TLS_client_method"
+    fn ctx_new(method: u64) -> u64 = "SSL_CTX_new"
+    fn ctx_free(ctx: u64) = "SSL_CTX_free"
+    fn ctx_ctrl(ctx: u64, cmd: i32, larg: i64, parg: u64) -> i64 = "SSL_CTX_ctrl"
+    fn ctx_verify(ctx: u64, mode: i32, callback: u64) = "SSL_CTX_set_verify"
+    fn ctx_system_roots(ctx: u64) -> i32 = "SSL_CTX_set_default_verify_paths"
+    fn new(ctx: u64) -> u64 = "SSL_new"
+    fn free(ssl: u64) = "SSL_free"
+    fn expect_host(ssl: u64, name: std.ffi.CStr) -> i32 = "SSL_set1_host"
+    fn ctrl_name(ssl: u64, cmd: i32, larg: i64, name: std.ffi.CStr) -> i64 = "SSL_ctrl"
+    fn set_fd(ssl: u64, fd: i32) -> i32 = "SSL_set_fd"
+    fn connect(ssl: u64) -> i32 = "SSL_connect"
+    fn read(ssl: u64, @ptr mut into: [u8], max: i32) -> i32 = "SSL_read"
+    fn write(ssl: u64, @ptr from: [u8], len: i32) -> i32 = "SSL_write"
+    fn shutdown(ssl: u64) -> i32 = "SSL_shutdown"
+    fn error(ssl: u64, ret: i32) -> i32 = "SSL_get_error"
+    fn verify_result(ssl: u64) -> i64 = "SSL_get_verify_result"
+    fn verify_text(code: i64) -> std.ffi.CStr = "X509_verify_cert_error_string"
+    fn clear_errors() = "ERR_clear_error"
+}
+
+// From <openssl/ssl.h> and <openssl/tls1.h>, fixed by OpenSSL's stable ABI.
+priv const VERIFY_PEER: i32 = 1
+priv const CTRL_SET_HOST_NAME: i32 = 55
+priv const CTRL_SET_MIN_VERSION: i32 = 123
+priv const TLS_1_2: i64 = 0x0303
+priv const WANT_READ: i32 = 2
+priv const WANT_WRITE: i32 = 3
+priv const ZERO_RETURN: i32 = 6
+
+priv const RECORD: u64 = 16_384
+
+priv struct Session { ssl: u64, fd: i32, host: str }
+
+priv struct Sessions { cap: http.TlsMintCap, ctx: u64, open: Map<u32, Session>, made: u32 }
+
+/// What one OpenSSL call asks for next.
+@derive(Copy)
+priv enum Turn { Done(u64), Wait(std.sys.InterestFlag), Closed, Broken }
+
+priv fn refused(host: str, kind: http.TlsErrorKind, detail: str) -> http.ClientError {
+    .Request { method: .Get, url: host.clone(), kind: .Tls { kind, detail: detail.clone() } }
+}
+
+priv fn turn(ssl: u64, ret: i32) -> Turn needs { Ssl } {
+    if ret > 0 { return .Done(ret.to_u64()) }
+    match Ssl.error(ssl, ret) {
+        WANT_READ => .Wait(.Readable),
+        WANT_WRITE => .Wait(.Writable),
+        ZERO_RETURN => .Closed,
+        _ => .Broken,
+    }
+}
+
+/// Waits until `fd` is ready, or answers `false` once `deadline` has passed.
+priv fn ready_by(fd: i32, want: std.sys.InterestFlag, deadline: Option<u64>) -> bool needs { std.sys.Poll, std.sys.Clock } {
+    let left: Option<u64> = .None
+    if deadline is .Some(at) {
+        let now = std.sys.Clock.now()
+        if now >= at { return false }
+        left = .Some(at - now)
+    }
+    try {
+        let poller = std.sys.Poll.open()?
+        defer { let _ = try std.sys.Poll.close(mut poller) }
+        std.sys.Poll.register(mut poller, fd, std.sys.Token { raw: 1 }, std.sys.Interest.of(want))?
+        let events: Vec<std.sys.PollEvent> = []
+        std.sys.Poll.wait(mut poller, mut events, left)? > 0
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+priv fn deadline_in(timeout_ns: Option<u64>) -> Option<u64> needs { std.sys.Clock } {
+    if timeout_ns is .Some(ns) { .Some(std.sys.Clock.now() + ns) } else { .None }
+}
+
+/// The shared settings, or 0 when OpenSSL refuses them.
+priv fn open_context() -> u64 needs { Ssl } {
+    let ctx = Ssl.ctx_new(Ssl.client_method())
+    if ctx == 0 { return 0 }
+    Ssl.ctx_verify(ctx, VERIFY_PEER, 0)
+    if Ssl.ctx_ctrl(ctx, CTRL_SET_MIN_VERSION, TLS_1_2, 0) != 1 || Ssl.ctx_system_roots(ctx) != 1 {
+        Ssl.ctx_free(ctx)
+        return 0
+    }
+    ctx
+}
+
+priv fn open_sessions() -> std.sync.Mutex<Sessions> needs { Ssl } {
+    std.sync.Mutex.new(Sessions { cap: http.TlsIssuer.next(), ctx: open_context(), open: Map.new(), made: 0 })
+}
+
+priv fn close_sessions(move sessions: std.sync.Mutex<Sessions>) needs { Ssl } {
+    let all = std.sync.Mutex.into_inner(move sessions)
+    for session in all.open.values_view() { Ssl.free(session.ssl) }
+    if all.ctx != 0 { Ssl.ctx_free(all.ctx) }
+}
+
+priv fn session_of(sessions: std.sync.Mutex<Sessions>, s: http.TlsStream) -> Session fails { http.ClientError } {
+    let found: Option<Session> = sessions.with { mut all =>
+        if http.TlsStream.parts(all.cap, s) is .Some((id, _)) { all.open.get_cloned(id) } else { .None }
+    }
+    found ?? fail refused("", .Closed, "the TLS stream is closed")
+}
+
+priv fn taken(sessions: std.sync.Mutex<Sessions>, move s: http.TlsStream) -> Option<Session> {
+    sessions.with { mut all =>
+        if http.TlsStream.unpack(all.cap, move s) is .Some((id, _)) { all.open.remove(id) } else { .None }
+    }
+}
+
+/// Shakes hands until `deadline`, or answers `false` when it passes.
+priv fn shake(session: Session, deadline: Option<u64>) -> bool needs { Ssl, std.sys.Poll, std.sys.Clock } fails { http.ClientError } {
+    loop {
+        Ssl.clear_errors()
+        match turn(session.ssl, Ssl.connect(session.ssl)) {
+            .Done(_) => return true,
+            .Wait(want) => if !ready_by(session.fd, want, deadline) { return false },
+            .Closed | .Broken => {
+                let code = Ssl.verify_result(session.ssl)
+                if code == 0 { fail refused(session.host, .Handshake, "the TLS handshake failed") }
+                fail refused(session.host, .BadCert, Ssl.verify_text(code).to_str() ?? "the certificate was refused")
+            },
+        }
+    }
+}
+
+pub layer OpenSsl: http.Tls needs { Ssl, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let sessions: std.sync.Mutex<Sessions> = open_sessions()
+    defer close_sessions(move sessions)
+
+    fn connect(fd_raw_or_token: u64, config: http.TlsConnectConfig) -> http.TlsOpened fails { http.ClientError } {
+        fail refused(config.server_name, .Disabled, "descriptor $fd_raw_or_token needs connect_start")
+    }
+
+    fn connect_start(fd_raw_or_token: u64, config: http.TlsConnectConfig) -> http.TlsStream fails { http.ClientError } {
+        let host = config.server_name
+        let raw = fd_raw_or_token.to_i32()
+        let ctx: u64 = sessions.with { mut all => all.ctx }
+        if ctx == 0 { fail refused(host, .UnknownCa, "OpenSSL could not load the system's roots") }
+        if http.parse_ip(host) is .Some(_) { fail refused(host, .HostnameMismatch, "a host name is required") }
+        let fd = std.os.from_raw(raw)
+        let unblocked = (try std.sys.Net.set_nonblocking(fd, true)) is .Ok(_)
+        let _ = std.os.into_raw(move fd)
+        let ssl = Ssl.new(ctx)
+        if ssl == 0 { fail refused(host, .Handshake, "OpenSSL could not open a session") }
+        let named: bool = provide { std.mem.Arena } {
+            try {
+                let name = std.ffi.CStr.from_str(host)?
+                Ssl.expect_host(ssl, name) == 1 && Ssl.ctrl_name(ssl, CTRL_SET_HOST_NAME, 0, name) == 1
+            } catch {
+                std.Malformed { .. } => false,
+            }
+        }
+        if !unblocked || !named || Ssl.set_fd(ssl, raw) != 1 {
+            Ssl.free(ssl)
+            fail refused(host, .Handshake, "OpenSSL refused the connection's settings")
+        }
+        sessions.with { mut all =>
+            all.made += 1
+            all.open.insert(all.made, Session { ssl, fd: raw, host: host.clone() })
+            http.TlsStream.mint(all.cap, all.made, 0)
+        }
+    }
+
+    fn handshake_within(s: http.TlsStream, timeout_ns: Option<u64>) -> Option<http.TlsAlpn> fails { http.ClientError } {
+        if shake(session_of(sessions, s)?, deadline_in(timeout_ns))? { .Some(.None) } else { .None }
+    }
+
+    fn read_within(s: http.TlsStream, max_bytes: u64, timeout_ns: Option<u64>) -> Option<Vec<u8>> fails { http.ClientError } {
+        let session = session_of(sessions, s)?
+        if max_bytes == 0 { return .Some([]) }
+        let deadline = deadline_in(timeout_ns)
+        let room = std.num.min(max_bytes, RECORD)
+        let into: Vec<u8> = Vec.filled(room, 0)
+        loop {
+            Ssl.clear_errors()
+            let got = Ssl.read(session.ssl, mut into.items.slice_mut(0, room), room.to_i32())
+            match turn(session.ssl, got) {
+                .Done(n) => {
+                    into.truncate(n)
+                    return .Some(into)
+                },
+                .Wait(want) => if !ready_by(session.fd, want, deadline) { return .None },
+                .Closed => return .Some([]),
+                .Broken => fail refused(session.host, .Protocol, "the TLS connection broke while reading"),
+            }
+        }
+    }
+
+    fn write_some_within(s: http.TlsStream, data: [u8], timeout_ns: Option<u64>) -> Option<u64> fails { http.ClientError } {
+        let session = session_of(sessions, s)?
+        if data.len() == 0 { return .Some(0) }
+        let deadline = deadline_in(timeout_ns)
+        let part = data[..std.num.min(data.len(), RECORD)]
+        loop {
+            Ssl.clear_errors()
+            match turn(session.ssl, Ssl.write(session.ssl, part, part.len().to_i32())) {
+                .Done(n) => return .Some(n),
+                .Wait(want) => if !ready_by(session.fd, want, deadline) { return .None },
+                .Closed | .Broken => fail refused(session.host, .Protocol, "the TLS connection broke while writing"),
+            }
+        }
+    }
+
+    fn peer_info(s: http.TlsStream) -> http.TlsPeerInfo fails { http.ClientError } {
+        fail refused(session_of(sessions, s)?.host, .Disabled, "the peer is only known by its host name")
+    }
+
+    fn close(move s: http.TlsStream) {
+        if taken(sessions, move s) is .Some(session) {
+            let _ = Ssl.shutdown(session.ssl)
+            Ssl.free(session.ssl)
+            std.sys.Net.close_quiet(std.os.from_raw(session.fd))
+        }
+    }
+}

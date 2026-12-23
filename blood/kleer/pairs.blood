@@ -1,0 +1,66 @@
+/// Which company in the CRM each invoiced Kleer customer is.
+namespace kleer
+
+priv struct Company { id: str, name: str, seller: str }
+
+priv struct Pairs {
+    companies: Map<u64, Company>,
+    /// The Kleer ids of each company that got one more tonight, by the company's id.
+    added: Map<str, Vec<u64>>,
+    unpaired: Vec<Named>,
+}
+
+priv fn kleer_ids(company: std.json.Value) -> Vec<u64> {
+    let digits: str = ""
+    for c in text_in(company, "kleerClientIds").chars() {
+        if c >= '0' && c <= '9' { digits.push_char(c) } else { digits.push(" ") }
+    }
+    let ids: Vec<u64> = []
+    for word in digits.split_whitespace() {
+        if (try std.num.parse_u64(word)).ok() is .Some(id) { ids.push(id) }
+    }
+    ids
+}
+
+/// Pairs by Kleer id, or else by a name only one company has.
+priv fn pair(ledger: Ledger, companies: Vec<std.json.Value>) -> Pairs {
+    let by_id: Map<u64, Vec<u64>> = Map.new()
+    let by_name: Map<str, Vec<u64>> = Map.new()
+    for i in 0..companies.len() {
+        for id in kleer_ids(companies[i]) { by_id.push_entry(id, i) }
+        by_name.push_entry(normalise(text_in(companies[i], "name")), i)
+    }
+    let invoiced: Set<u64> = Set.new()
+    for invoice in ledger.invoices {
+        invoiced.insert(invoice.client_ref.id)
+        invoiced.insert(invoice.customer())
+    }
+    let pairs = Pairs { companies: Map.new(), added: Map.new(), unpaired: [] }
+    for client in ledger.clients {
+        if !invoiced.contains(client.id) { continue }
+        let known = by_id.get_cloned(client.id)
+        let found = known.clone() ?? by_name.get_cloned(normalise(client.name)) ?? []
+        if found.len() != 1 {
+            pairs.unpaired.push(client.clone())
+            continue
+        }
+        let row = companies[found[0]]
+        let id = text_in(row, "id").to_owned()
+        if known is .None {
+            let ids = pairs.added.get_cloned(id) ?? kleer_ids(row)
+            ids.push(client.id)
+            pairs.added.insert(id.clone(), ids)
+        }
+        pairs.companies.insert(client.id, Company { id, name: text_in(row, "name").to_owned(), seller: text_in(row, "accountOwnerId").to_owned() })
+    }
+    pairs
+}
+
+/// What a Kleer customer is called: as in the CRM, else as in Kleer, else by its number.
+priv fn name_of(ledger: Ledger, pairs: Pairs, client: u64) -> str {
+    if pairs.companies.get_view(client) is .Some(company) && !company.name.is_empty() { return company.name.clone() }
+    for known in ledger.clients {
+        if known.id == client { return known.name.clone() }
+    }
+    "$client"
+}

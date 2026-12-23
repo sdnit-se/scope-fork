@@ -1,0 +1,29 @@
+/// What a won deal has brought in since its close date.
+namespace kleer
+
+priv fn deal_writes(pairs: Pairs, tallies: Map<str, Tally>, deals: Vec<std.json.Value>, today: str) -> Vec<Write> fails { std.Overflow } {
+    let paired: Set<str> = Set.new()
+    for company in pairs.companies.values_view() { paired.insert(company.id.clone()) }
+    let writes: Vec<Write> = []
+    for deal in deals {
+        let won = text_in(deal, "salesStage") == "CLOSED_WON" && text_in(deal, "engagementType") != "RECRUITMENT"
+        let company = text_in(deal, "companyId")
+        let sum: Option<i64> = .None
+        let months: Option<i64> = .None
+        if won && paired.contains_str(company) && text_in(deal, "closeDate").get_view(0, 10) is .Some(since) {
+            sum = .Some(billed_since(tallies.get_view_str(company), since)?)
+            months = .Some(std.num.max(month_of(today) - month_of(since), 0))
+        }
+        update(mut writes, "opportunities", deal, changed(.Some(deal), [("invoicedSinceWon", sek(sum)), ("monthsSinceWon", count(months))]))
+    }
+    writes
+}
+
+priv fn billed_since(tally: Option<view Tally>, since: str) -> i64 fails { std.Overflow } {
+    let .Some(own) = tally else { return 0 }
+    let sum: i64 = 0
+    for row in own.billed {
+        if row.date >= since { sum = sum.checked_add(row.micros)? }
+    }
+    sum
+}

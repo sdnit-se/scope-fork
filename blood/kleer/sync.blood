@@ -1,0 +1,68 @@
+/// One run: everything is read and worked out before the first write.
+namespace kleer
+
+priv struct Night { sets_type: bool, creates_tasks: bool, member: str, dry_run: bool }
+
+priv const LISTED: str = "off, so only listed"
+
+priv fn sync(kleer: Kleer, crm: Crm, night: Night, today: str) -> Vec<(str, std.json.Value)>
+    needs { Web, Digest, std.sys.Clock } fails { Stopped, std.Overflow }
+{
+    let ledger = read_ledger(kleer, today)?
+    let companies = crm.records("companies", "")?
+    let assignments = crm.records("kleerAssignments", EVEN_DELETED)?
+    let months = crm.records("kleerMonths", "")?
+    let people = crm.records("people", "")?
+    let deals = crm.records("opportunities", "")?
+
+    let pairs = pair(ledger, companies)
+    let tallies = tally(ledger, pairs, today)?
+    let changes: Vec<std.json.Value> = []
+    let gone: Vec<Gone> = []
+    let unmatched: Set<str> = Set.new()
+    let writes = company_writes(companies, pairs, tallies, today, night.sets_type, mut changes)?
+    let assigned = assignment_writes(assignments_in(ledger, pairs), pairs, assignments, today, mut gone)
+    let monthly = month_writes(tallies, months, today)?
+    let marked = person_writes(ledger, pairs, people, mut unmatched)
+    let dealt = deal_writes(pairs, tallies, deals, today)?
+    let tasked = task_writes(crm, wanted_tasks(ledger, pairs, gone, night.member, today), today)?
+
+    let report = [
+        ("customers", total(ledger.clients.len())),
+        ("invoices", total(ledger.invoices.len())),
+        ("paired", total(pairs.companies.len())),
+        ("unpaired", list([total(client.id) for client in pairs.unpaired])),
+        ("updated", total(writes.len())),
+        ("customerType", text(if night.sets_type { "written" } else { LISTED })),
+        ("changes", list(changes)),
+        ("assignments", total(assigned.len())),
+        ("months", total(monthly.len())),
+        ("people", total(marked.len())),
+        ("unmatchedReferences", total(unmatched.len())),
+        ("deals", total(dealt.len())),
+        ("tasks", text(if night.creates_tasks { "created" } else { LISTED })),
+        ("newTasks", new_tasks(tasked)),
+    ]
+    writes.append_move(assigned)
+    writes.append_move(monthly)
+    writes.append_move(marked)
+    writes.append_move(dealt)
+    if night.creates_tasks { writes.append_move(tasked) }
+    if night.dry_run {
+        report.push(("writes", list([write.shown() for write in writes])))
+    } else {
+        for write in writes { crm.write(write)? }
+        report.push(("writes", list([])))
+    }
+    report
+}
+
+priv fn new_tasks(writes: Vec<Write>) -> std.json.Value {
+    let tasks: Vec<std.json.Value> = []
+    for write in writes {
+        if write is .Create { collection, fields } && collection == "tasks" {
+            tasks.push(object([("title", fields.get("title") ?? .Null), ("assigneeId", fields.get("assigneeId") ?? .Null)]))
+        }
+    }
+    list(tasks)
+}

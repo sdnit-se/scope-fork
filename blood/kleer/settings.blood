@@ -1,0 +1,45 @@
+/// How Shebang's books are set up in Kleer: the names that carry a meaning, and what they mean in the CRM.
+namespace kleer
+
+priv const COMPANY: str = "https://api.kleer.se/v1/company/1336"
+priv const RESOLD_SOFTWARE: str = "Mjukvara (konto 4011)"
+
+@derive(Copy)
+priv enum Dimension { User, Project, Area, Resale }
+
+priv fn dimension_of(name: str) -> Option<Dimension> {
+    match name {
+        "Användare" => .Some(.User),
+        "Projekt" => .Some(.Project),
+        "Affärsområden" => .Some(.Area),
+        "Återförsäljning" => .Some(.Resale),
+        _ => .None,
+    }
+}
+
+priv fn product_kind(name: str) -> Option<str> {
+    match name {
+        "Konsultarbete" | "Consulting Services" | "Beredskap" | "Vidarefakturering underkonsulter" => .Some("CONSULTING"),
+        "Mjukvara" => .Some("SOFTWARE"),
+        _ => .None,
+    }
+}
+
+priv fn area_of(name: str) -> Option<str> {
+    match name {
+        "NetOps Consulting" => .Some("NETOPS"),
+        "Network Consulting" => .Some("NETWORK"),
+        "DevOps Consulting" => .Some("DEVOPS"),
+        "SecOps Consulting" => .Some("SECOPS"),
+        "ItManagement Consulting" => .Some("IT_MANAGEMENT"),
+        "Underkonsulting" => .Some("SUBCONTRACTING"),
+        _ => .None,
+    }
+}
+
+priv fn is_company_form(word: str) -> bool {
+    match word {
+        "ab" | "aktiebolag" | "publ" | "sverige" | "sweden" | "ltd" | "limited" | "inc" | "oy" | "as" | "gmbh" | "selfbilling" => true,
+        _ => false,
+    }
+}

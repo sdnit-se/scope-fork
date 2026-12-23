@@ -1,0 +1,23 @@
+/// Amounts: Kleer counts in hundredths with decimals, the CRM in millionths without.
+namespace kleer
+
+/// The nearest whole number, halves upwards, so -2.5 becomes -2.
+priv fn round_up(value: f64) -> f64 {
+    let floor = std.f64.floor(value)
+    if value - floor >= 0.5 { floor + 1.0 } else { floor }
+}
+
+priv fn micros(cents: f64) -> i64 fails { std.Overflow } {
+    round_up(cents).to_i64().checked_mul(10_000)?
+}
+
+/// Whole kronor with a no-break space between the thousands.
+priv fn kronor(cents: f64) -> str {
+    let digits = "${round_up(cents / 100.0).to_i64()}"
+    let spaced: str = ""
+    for (at, digit) in digits.char_indices() {
+        if at > 0 && (digits.len() - at) % 3 == 0 { spaced.push("\u{a0}") }
+        spaced.push_char(digit)
+    }
+    spaced
+}

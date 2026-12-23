@@ -70,6 +70,11 @@ podman exec "$name-db" psql -p 15432 -U postgres -d default -Xq -v ON_ERROR_STOP
   "INSERT INTO core.\"upgradeMigration\" (name, status, \"executedByVersion\", \"createdAt\")
    VALUES ('2.52.0_NotInThisImageCommand_1', 'completed', 'smoke-failed-upgrade', now())"
 status=0
-timeout 300 podman run --rm --name "$name-failed" "${common[@]}" -e DISABLE_DB_MIGRATIONS=false "$image" > "$out/failed-upgrade.log" 2>&1 || status=$?
+timeout 300 podman run --rm --name "$name-failed" "${common[@]}" "$image" > "$out/refused.log" 2>&1 || status=$?
+{ [ "$status" = 1 ] && grep -q '^Unsupported upgrade starting state' "$out/refused.log"; } ||
+  { echo "The image started on a database the gate calls unsupported (status $status, refused.log)" >&2; exit 1; }
+echo 'an unsupported database is refused before any migration'
+status=0
+timeout 300 podman run --rm --name "$name-failed" "${common[@]}" --entrypoint node "$image" dist/main --upgrade > "$out/failed-upgrade.log" 2>&1 || status=$?
 [ "$status" = 1 ] || { echo "The server did not exit 1 after a failed upgrade (status $status, failed-upgrade.log)" >&2; exit 1; }
 echo 'a failed upgrade stops the server'

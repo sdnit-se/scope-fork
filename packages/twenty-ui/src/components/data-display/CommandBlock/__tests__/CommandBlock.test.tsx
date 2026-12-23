@@ -8,7 +8,7 @@ import styles from '../CommandBlock.module.scss';
 
 runComponentConformance({
   name: 'CommandBlock',
-  element: <CommandBlock commands={['yarn add twenty-ui']} />,
+  element: <CommandBlock commands={['bun add twenty-ui']} />,
   ownClassName: styles.container,
   refInstanceOf: HTMLDivElement,
   renderPropTagName: 'section',
@@ -16,10 +16,10 @@ runComponentConformance({
 
 describe('CommandBlock', () => {
   it('displays literal command text with code semantics and preserved line breaks', () => {
-    render(<CommandBlock commands={['echo "<hello>"', 'yarn start']} />);
+    render(<CommandBlock commands={['echo "<hello>"', 'bun start']} />);
     const code = screen.getByRole('code');
     expect(code.parentElement?.tagName).toBe('PRE');
-    expect(code.textContent).toBe('> echo "<hello>"\n> yarn start');
+    expect(code.textContent).toBe('> echo "<hello>"\n> bun start');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
@@ -30,7 +30,7 @@ describe('CommandBlock', () => {
     const onAction = vi.fn();
     render(
       <CommandBlock
-        commands={['yarn start']}
+        commands={['bun start']}
         onFocus={onFocus}
         render={
           <section aria-label="Start application" onFocus={onRenderFocus} />

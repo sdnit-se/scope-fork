@@ -24,7 +24,7 @@ const RENDERED_APP_FILES = [
   'src/application-config.ts',
   'src/__tests__/run-twenty.ts',
 ];
-const BUILD_HINT = 'Build it first with: yarn nx build twenty-cli';
+const BUILD_HINT = 'Build it first with: npx nx build twenty-cli';
 
 export class PublishCheckError extends Error {}
 

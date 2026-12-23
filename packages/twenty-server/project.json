@@ -173,6 +173,7 @@
         "{projectRoot}/test/**/*.{ts,tsx}",
         "{projectRoot}/tsconfig*.json",
         "{workspaceRoot}/tsconfig.base.json",
+        "{workspaceRoot}/patches/**/*",
         "{projectRoot}/.oxlintrc.json",
         "{workspaceRoot}/packages/twenty-oxlint-rules/dist/oxlint-plugin.mjs"
       ],
@@ -314,14 +315,6 @@
       "options": {
         "cwd": "{projectRoot}",
         "command": "lingui compile --typescript"
-      }
-    },
-    "workspace-dependencies:generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "cwd": "{projectRoot}",
-        "command": "tsx scripts/generate-workspace-custom-application-dependencies.ts"
       }
     },
     "version:bump": {

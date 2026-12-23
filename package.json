@@ -1,15 +1,20 @@
 {
   "private": true,
   "devDependencies": {
+    "@codemirror/language": "6.10.8",
+    "@codemirror/state": "6.5.2",
+    "@codemirror/view": "6.36.4",
+    "@floating-ui/dom": "1.6.13",
     "@nx/jest": "23.3.1",
     "@nx/js": "23.3.1",
     "@nx/react": "23.3.1",
     "@nx/storybook": "23.3.1",
     "@nx/vite": "23.3.1",
     "@nx/web": "23.3.1",
+    "@preact/signals-core": "1.13.0",
+    "@tiptap/core": "3.30.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@yarnpkg/types": "^4.0.0",
     "concurrently": "^8.2.2",
     "eslint-plugin-lingui": "^0.16.0",
     "http-server": "^14.1.1",
@@ -20,14 +25,13 @@
     "tsx": "^4.17.0",
     "verdaccio": "^6.10.7"
   },
+  "//devDependencies": "@codemirror/*, @floating-ui/dom, @preact/signals-core and @tiptap/core are listed so that Bun puts the versions twenty-front runs at the root, where the packages that need them look. Without them the browser loads two copies of @tiptap/core and up to eleven of CodeMirror. Keep them equal to twenty-front's versions in bun.lock.",
   "engines": {
-    "node": "^26.5.1",
-    "npm": "please-use-yarn",
-    "yarn": ">=4.0.2"
+    "node": "^26.5.1"
   },
   "license": "AGPL-3.0",
   "name": "twenty-monorepo",
-  "packageManager": "yarn@4.18.1",
+  "packageManager": "bun@1.4.4",
   "resolutions": {
     "@remote-dom/react/@types/react": "^19.2.0",
     "graphql-redis-subscriptions/ioredis": "5.10.1",
@@ -42,7 +46,7 @@
   "nx": {},
   "scripts": {
     "nx": "NX_NATIVE_COMMAND_RUNNER=false nx",
-    "start": "npx concurrently --kill-others 'yarn nx run-many -t start -p twenty-server twenty-front' 'npx wait-on tcp:3000 && yarn nx run twenty-server:worker'"
+    "start": "npx concurrently --kill-others 'npx nx run-many -t start -p twenty-server twenty-front' 'npx wait-on tcp:3000 && npx nx run twenty-server:worker'"
   },
   "workspaces": {
     "packages": [
@@ -63,5 +67,11 @@
     "singleQuote": true,
     "trailingComma": "all",
     "endOfLine": "lf"
+  },
+  "patchedDependencies": {
+    "@nestjs/graphql@14.1.0": "patches/@nestjs%2Fgraphql@14.1.0.patch",
+    "@tiptap/extension-drag-handle@3.30.5": "patches/@tiptap%2Fextension-drag-handle@3.30.5.patch",
+    "react-phone-number-input@3.4.5": "patches/react-phone-number-input@3.4.5.patch",
+    "typeorm@0.3.31": "patches/typeorm@0.3.31.patch"
   }
 }

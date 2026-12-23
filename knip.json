@@ -18,6 +18,16 @@
     "unresolved": "warn"
   },
   "workspaces": {
+    ".": {
+      "ignoreDependencies": [
+        "@codemirror/language",
+        "@codemirror/state",
+        "@codemirror/view",
+        "@floating-ui/dom",
+        "@preact/signals-core",
+        "@tiptap/core"
+      ]
+    },
     "packages/twenty-server": {
       "entry": [
         "src/main.ts",

@@ -20,13 +20,6 @@
 .nx/nxw.js
 .nx/migrate-runs
 
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/sdks
-!.yarn/versions
 .vercel
 .swc
 

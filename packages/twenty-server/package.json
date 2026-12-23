@@ -9,7 +9,7 @@
     "start:prod": "node dist/main",
     "command:prod": "node dist/command/command",
     "worker:prod": "node dist/queue-worker/queue-worker",
-    "database:init:prod": "node dist/database/scripts/setup-db.js && yarn database:migrate:prod --include-slow",
+    "database:init:prod": "node dist/database/scripts/setup-db.js && node dist/command/command run-instance-commands --include-slow",
     "database:migrate:prod": "node dist/command/command run-instance-commands",
     "clickhouse:migrate:prod": "node dist/database/clickhouse/migrations/run-migrations.js",
     "command:prod:background": "./scripts/command-background.sh start",
@@ -47,7 +47,7 @@
     "@nestjs/config": "^12.0.1",
     "@nestjs/core": "^12.3.0",
     "@nestjs/event-emitter": "12.0.1",
-    "@nestjs/graphql": "patch:@nestjs/graphql@npm%3A14.1.0#~/.yarn/patches/@nestjs-graphql-npm-14.1.0-a5b8f393ae.patch",
+    "@nestjs/graphql": "14.1.0",
     "@nestjs/jwt": "12.0.3",
     "@nestjs/passport": "12.0.0",
     "@nestjs/platform-express": "12.3.0",
@@ -153,7 +153,7 @@
     "tsconfig-paths": "^4.2.0",
     "tsdav": "^2.2.1",
     "type-fest": "4.10.1",
-    "typeorm": "patch:typeorm@0.3.31#./patches/typeorm+0.3.31.patch",
+    "typeorm": "0.3.31",
     "typescript": "^5.9.3",
     "unzipper": "^0.12.3",
     "uuid": "^11.1.1",
@@ -223,8 +223,6 @@
     "twenty-shared": "workspace:*"
   },
   "engines": {
-    "node": "^26.5.1",
-    "npm": "please-use-yarn",
-    "yarn": "^4.0.2"
+    "node": "^26.5.1"
   }
 }

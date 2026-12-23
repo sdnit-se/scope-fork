@@ -1,0 +1,45 @@
+/// The invoicing of the last 24 months: one record per company, month and business area.
+namespace kleer
+
+priv fn month_writes(tallies: Map<str, Tally>, records: Vec<std.json.Value>, today: str) -> Vec<Write> fails { std.Overflow } {
+    let now = month_of(today)
+    let sums: Map<(str, str, str), i64> = Map.new()
+    for company in tallies.keys() {
+        let .Some(tally) = tallies.get_view(company) else { continue }
+        for row in tally.billed {
+            let ago = now - month_of(row.date)
+            if ago < 0 || ago >= 24 { continue }
+            let key = (company.clone(), "${row.date.get_view(0, 7) ?? ""}-01", row.area.clone())
+            let sum = sums.get_cloned(key) ?? 0
+            sums.insert(key, sum.checked_add(row.micros)?)
+        }
+    }
+    let writes: Vec<Write> = []
+    for row in records {
+        let month = text_in(row, "month").get_view(0, 10) ?? ""
+        let key = (text_in(row, "companyId").to_owned(), month.to_owned(), text_in(row, "area").to_owned())
+        match sums.remove(key) {
+            .Some(sum) => update(mut writes, "kleerMonths", row, changed(.Some(row), month_fields(key, sum, now))),
+            .None => writes.push(.Delete { collection: "kleerMonths", record: text_in(row, "id").to_owned() }),
+        }
+    }
+    let missing = sums.into_entries()
+    missing.sort()
+    for (key, sum) in missing {
+        writes.push(.Create { collection: "kleerMonths", fields: object(month_fields(key, sum, now)) })
+    }
+    writes
+}
+
+priv fn month_fields(key: (str, str, str), sum: i64, now: i64) -> Vec<(str, std.json.Value)> {
+    let (company, month, area) = key
+    let ago = now - month_of(month)
+    [
+        ("companyId", text(company)),
+        ("month", text(month)),
+        ("area", text(area)),
+        ("name", text(month.get_view(0, 7) ?? "")),
+        ("amount", sek(.Some(sum))),
+        ("recent", .Bool(ago >= 0 && ago < 12)),
+    ]
+}

@@ -1,0 +1,140 @@
+/// What Kleer invoiced each company, added up from its invoices.
+namespace kleer
+
+/// The sums of one side of a company's business and who was on the other end of it.
+priv struct Side { years: Option<(i64, i64)>, names: std.BTreeSet<str> }
+
+priv struct Billed { date: str, area: str, micros: i64 }
+
+@derive(Copy)
+priv struct Owed { invoices: u64, cents: f64 }
+
+priv struct Payments { open: Owed, late: Owed, oldest: str, days: Vec<i64> }
+
+pub struct Tally {
+    direct: Side,
+    /// What the company passed on as a broker.
+    brokered: Side,
+    buys: std.BTreeSet<str>,
+    last: str,
+    payments: Payments,
+    billed: Vec<Billed>,
+}
+
+pub fn Tally.new() -> Tally {
+    let none = Owed { invoices: 0, cents: 0.0 }
+    Tally {
+        direct: Side { years: .None, names: std.BTreeSet.new() },
+        brokered: Side { years: .None, names: std.BTreeSet.new() },
+        buys: std.BTreeSet.new(),
+        last: "",
+        payments: Payments { open: none, late: none, oldest: "", days: [] },
+        billed: [],
+    }
+}
+
+priv fn Owed.add(mut owed: Owed, invoice: Invoice) {
+    owed.invoices += 1
+    owed.cents += round_up(invoice.remaining * invoice.currency_rate)
+}
+
+priv fn Payments.add(mut payments: Payments, invoice: Invoice, today: str) {
+    let due = invoice.due_date ?? ""
+    if invoice.remaining > 0.0 {
+        payments.open.add(invoice)
+        if !due.is_empty() && due < today {
+            payments.late.add(invoice)
+            if payments.oldest.is_empty() || due < payments.oldest { payments.oldest = due.clone() }
+        }
+    }
+    let paid = invoice.last_payment_date ?? ""
+    let counts = (invoice.status ?? "") == "PAID" && !paid.is_empty() && paid >= years_ago(today, 1) && paid <= today
+    if counts && days_between(invoice.invoice_date, paid) is .Some(days) { payments.days.push(days) }
+}
+
+/// The dimension entries a line is tagged with.
+priv fn entries_of(ledger: Ledger, line: std.json.Value) -> Vec<Entry> {
+    let entries: Vec<Entry> = []
+    let .Some(dimensions) = line.get_view("dimensions") else { return entries }
+    let .Some(tagged) = dimensions.get_view("dimension-entries") else { return entries }
+    for tag in listed(tagged) ?? [] {
+        let .Some(id) = tag.get_view("id") else { continue }
+        let .Some(number) = id.as_u64() else { continue }
+        if ledger.entries.get_cloned(number) is .Some(entry) { entries.push(entry) }
+    }
+    entries
+}
+
+/// What a line's product counts as. A line without a product has number 0.
+priv fn product_of(ledger: Ledger, line: std.json.Value) -> str {
+    ledger.kinds.get_cloned(product_id(line) ?? 0) ?? ""
+}
+
+priv fn product_id(line: std.json.Value) -> Option<u64> {
+    ((line.get_view("product")?).get_view("id")?).as_u64()
+}
+
+/// What a line sold: software, a business area, or consulting when no area is set.
+priv fn kind_of(ledger: Ledger, line: std.json.Value) -> str {
+    let product = product_of(ledger, line)
+    let entries = entries_of(ledger, line)
+    if product == "SOFTWARE" || entries.any({ entry => entry.name == RESOLD_SOFTWARE }) { return "SOFTWARE" }
+    if product.is_empty() { return "" }
+    first_area(entries) ?? product
+}
+
+priv fn first_area(entries: Vec<Entry>) -> Option<str> {
+    for entry in entries {
+        if area_of(entry.name) is .Some(area) { return .Some(area) }
+    }
+    .None
+}
+
+priv fn Side.add(mut side: Side, invoice: Invoice, today: str) fails { std.Overflow } {
+    let amount = micros(invoice.amount * invoice.currency_rate)?
+    let (this_year, last_year) = side.years ?? (0, 0)
+    if invoice.invoice_date.starts_with(today[..4]) { this_year = this_year.checked_add(amount)? }
+    if invoice.invoice_date.starts_with(years_ago(today, 1)[..4]) { last_year = last_year.checked_add(amount)? }
+    side.years = .Some((this_year, last_year))
+}
+
+priv fn Tally.sell(mut tally: Tally, ledger: Ledger, invoice: Invoice, today: str) fails { std.Overflow } {
+    let recent = invoice.invoice_date >= years_ago(today, 2)
+    for line in invoice.lines() ?? [] {
+        let kind = kind_of(ledger, line)
+        let price = number_in(line, "price") * number_in(line, "quantity") * invoice.currency_rate
+        if recent && !kind.is_empty() { tally.buys.insert(kind.clone()) }
+        tally.billed.push(Billed { date: invoice.invoice_date.clone(), area: kind, micros: micros(price)? })
+    }
+}
+
+priv fn tally(ledger: Ledger, pairs: Pairs, today: str) -> Map<str, Tally> fails { std.Overflow } {
+    let tallies: Map<str, Tally> = Map.new()
+    for invoice in ledger.invoices {
+        let payer = invoice.client_ref.id
+        let customer = invoice.customer()
+        if pairs.companies.get_view(customer) is .Some(company) {
+            let at = tallies.ensure(company.id.clone(), Tally.new())
+            let own = tallies.values_view_mut()
+            own[at].direct.add(invoice, today)?
+            own[at].sell(ledger, invoice, today)?
+            own[at].seen(invoice)
+            if customer != payer { own[at].direct.names.insert(name_of(ledger, pairs, payer)) }
+        }
+        if pairs.companies.get_view(payer) is .Some(company) {
+            let at = tallies.ensure(company.id.clone(), Tally.new())
+            let own = tallies.values_view_mut()
+            own[at].payments.add(invoice, today)
+            if customer != payer {
+                own[at].brokered.add(invoice, today)?
+                own[at].seen(invoice)
+                own[at].brokered.names.insert(name_of(ledger, pairs, customer))
+            }
+        }
+    }
+    tallies
+}
+
+priv fn Tally.seen(mut tally: Tally, invoice: Invoice) {
+    if invoice.invoice_date > tally.last { tally.last = invoice.invoice_date.clone() }
+}

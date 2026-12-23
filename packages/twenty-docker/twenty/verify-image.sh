@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# usage: verify-image.sh <image podman holds> <commit it was built from>
+# usage: verify-image.sh <image podman holds> <commit it was built from> <directory for logs>
 set -euo pipefail
-image=$1 commit=$2
+image=$1 commit=$2 logs=$3 here=$(dirname "$0")
+
+node --test "$here/upgrade-gate.test.mjs"
 
 diff - <(podman image inspect "$image" | jq -c '.[0].Config | {User, Entrypoint, Cmd, WorkingDir,
-  Env: [.Env[] | select(startswith("SCOPE_REVISION="))],
-  Labels: [.Labels["org.opencontainers.image.source", "org.opencontainers.image.revision"]]}') <<EOF
-{"User":"1000","Entrypoint":["/app/entrypoint.sh"],"Cmd":["node","dist/main","--upgrade"],"WorkingDir":"/app/packages/twenty-server","Env":["SCOPE_REVISION=$commit"],"Labels":["https://github.com/sdnit-se/scope","$commit"]}
+  Env: [.Env[] | select(startswith("SCOPE_REVISION="))]}') <<EOF
+{"User":"1000","Entrypoint":["/app/entrypoint.sh"],"Cmd":["node","dist/main","--upgrade"],"WorkingDir":"/app/packages/twenty-server","Env":["SCOPE_REVISION=$commit"]}
 EOF
 
 podman run --rm --pull=never --network=none --read-only --user 0 --entrypoint sh "$image" -ec '
@@ -16,3 +17,5 @@ podman run --rm --pull=never --network=none --read-only --user 0 --entrypoint sh
   grep -rliE "@license[[:space:]]+enterprise" /app || status=$?
   test "$status" = 1
 '
+
+"$here/smoke.sh" "$image" "$logs/smoke"

@@ -1,0 +1,23 @@
+Package {
+    name: "kleer"
+    version: "0.1.0"
+    toolchain: "0.0.20"
+    entry: "kleer.main"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+    ffi: Ffi {
+        symbols: [
+            "TLS_client_method", "SSL_CTX_new", "SSL_CTX_free", "SSL_CTX_ctrl", "SSL_CTX_set_verify",
+            "SSL_CTX_set_default_verify_paths", "SSL_new", "SSL_free", "SSL_set1_host", "SSL_ctrl", "SSL_set_fd",
+            "SSL_connect", "SSL_read", "SSL_write", "SSL_shutdown", "SSL_get_error", "SSL_get_verify_result",
+            "X509_verify_cert_error_string", "ERR_clear_error", "SHA1",
+        ]
+        linux: Link { libs: ["ssl", "crypto"] }
+    }
+}

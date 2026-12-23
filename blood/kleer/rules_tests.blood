@@ -1,0 +1,68 @@
+/// The rules a night is built on. The answers in `fixtures/rules.json` come from the Rust job this one replaces.
+namespace kleer
+
+@derive(std.Json)
+priv struct Rules {
+    names: Map<str, str>,
+    lower: Map<str, str>,
+    tasks: Map<str, str>,
+    today: Map<str, str>,
+    reference: Map<str, str>,
+    days: Map<str, Option<i64>>,
+    rounded: Map<str, f64>,
+    kronor: Map<str, str>,
+}
+
+priv fn rules() -> Rules needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    std.json.decode(std.sys.Fs.read_text("fixtures/rules.json")?)?
+}
+
+test "every accent comes off its letter, and names match as they did" {
+    provide { std.sys.Host } {
+        let names = rules()?.names
+        assert names.len() > 2_200
+        names.for_each { name, same => assert normalise(name) == same }
+    }
+}
+
+test "lower case follows Unicode's full mapping" {
+    provide { std.sys.Host } { rules()?.lower.for_each { text, low => assert lower(text) == low } }
+}
+
+test "an event gives the task id it always gave" {
+    provide { std.sys.Host, Digest } { rules()?.tasks.for_each { event, id => assert task_id(event) == id } }
+}
+
+test "the day is Stockholm's on both sides of midnight, clock changes and month ends" {
+    provide { std.sys.Host } {
+        rules()?.today.for_each { second, day =>
+            assert stockholm_date(std.time.Timestamp { ns: std.num.parse_i64(second)? * 1_000_000_000 }) == day
+        }
+    }
+}
+
+test "assignments are judged against last month from the 16th" {
+    provide { std.sys.Host } { rules()?.reference.for_each { day, month => assert reference_month(day) == month } }
+}
+
+test "days to pay are whole days between two dates" {
+    provide { std.sys.Host } {
+        rules()?.days.for_each { dates, days =>
+            let both = dates.split_once(" ")?
+            assert days_between(both.before, both.after) == days
+        }
+    }
+}
+
+test "halves round upwards, below zero too" {
+    provide { std.sys.Host } { rules()?.rounded.for_each { value, whole => assert round_up(std.num.parse_f64(value)?) == whole } }
+}
+
+test "kronor are whole, with a space between the thousands" {
+    provide { std.sys.Host } { rules()?.kronor.for_each { cents, text => assert kronor(std.num.parse_f64(cents)?) == text } }
+}
+
+test "sums too large to count stop the run instead of wrapping" {
+    assert (try micros(1e17)) is .Err(_)
+    assert (try trend(std.i64.MIN, 1)) is .Err(_)
+}

@@ -1,0 +1,168 @@
+/// Each consultant's work for a customer, found in the lines of the invoices.
+namespace kleer
+
+priv struct Assignment {
+    key: str,
+    client: u64,
+    consultant: str,
+    role: str,
+    area: str,
+    area_month: str,
+    via: std.BTreeSet<str>,
+    months: std.BTreeSet<str>,
+}
+
+priv const HYPHEN: str = " - "
+
+/// The consultant a line names last. A line that names nobody belongs to its only tagged user, or to whoever its text ends with.
+priv fn consultant_of(description: str, users: Vec<str>, entries: Vec<Entry>) -> str {
+    let line = lower(description)
+    let named: str = ""
+    let named_at: u64 = 0
+    for user in users {
+        let .Some(at) = (try line.rfind(lower(user))).ok() else { continue }
+        let longer = std.utf16.utf8_to_utf16(user).len() > std.utf16.utf8_to_utf16(named).len()
+        if named.is_empty() || at > named_at || (at == named_at && longer) {
+            named = user.clone()
+            named_at = at
+        }
+    }
+    if !named.is_empty() { return named }
+    let tagged = [entry.name.clone() for entry in entries if entry.dimension is .User]
+    if tagged.len() == 1 { return tagged[0].clone() }
+    let parts = description.split(HYPHEN)
+    if parts.len() < 2 { "" } else { trimmed(parts[parts.len() - 1]) }
+}
+
+/// The month a line says it is for.
+priv fn month_worked(line: std.json.Value) -> Option<str> {
+    let end = (line.get_view("period")?.get_view("end-date"))?.as_str()?
+    let month: str = ""
+    for c in end.chars() {
+        if month.char_count() == 7 { break }
+        month.push_char(c)
+    }
+    .Some(month)
+}
+
+/// The Kleer project a line is on and the role its name ends with, as in `Customer - Role`.
+priv fn project_of(entries: Vec<Entry>) -> (u64, str) {
+    for entry in entries {
+        if entry.dimension is .Project {
+            let split = try entry.name.split_once(HYPHEN)
+            return (entry.id, if split is .Ok(parts) { trimmed(parts.after) } else { "" })
+        }
+    }
+    (0, "")
+}
+
+priv fn assignments_in(ledger: Ledger, pairs: Pairs) -> Vec<Assignment> {
+    let found: Map<str, Assignment> = Map.new()
+    for invoice in ledger.invoices {
+        if !invoice.is_work() { continue }
+        let payer = invoice.client_ref.id
+        let customer = invoice.customer()
+        for line in invoice.lines() ?? [] {
+            if product_of(ledger, line) != "CONSULTING" { continue }
+            let entries = entries_of(ledger, line)
+            let consultant = consultant_of(text_in(line, "description"), ledger.users, entries)
+            if consultant.is_empty() { continue }
+            let (project, role) = project_of(entries)
+            let key = "$customer:$project:${lower(consultant)}"
+            let month = month_worked(line) ?? month_text(month_of(invoice.invoice_date) - 1)
+            let at = found.ensure(key.clone(), Assignment {
+                key: key.clone(), client: customer, consultant, role, area: "", area_month: "",
+                via: std.BTreeSet.new(), months: std.BTreeSet.new(),
+            })
+            let all = found.values_view_mut()
+            if first_area(entries) is .Some(area) && month >= all[at].area_month {
+                all[at].area = area
+                all[at].area_month = month.clone()
+            }
+            all[at].months.insert(month)
+            if customer != payer { all[at].via.insert(name_of(ledger, pairs, payer)) }
+        }
+    }
+    let assignments: Vec<Assignment> = []
+    for (_, it) in move found.into_entries() { assignments.push(it) }
+    assignments.sort_by { a, b => a.key.cmp(b.key) }
+    assignments
+}
+
+@derive(Copy)
+priv enum State { Ongoing, MayHaveEnded, Ended }
+
+/// An assignment as the CRM should show it.
+priv struct Standing { state: State, last: str, run: u64 }
+
+/// Three months in a row and then none may be the end of it, and three months without any is.
+priv fn standing_of(months: std.BTreeSet<str>, reference: str) -> Standing {
+    let last = months.last_cloned() ?? reference.clone()
+    let at = month_of(last)
+    let run: u64 = 0
+    while months.contains(month_text(at - run.to_i64())) { run += 1 }
+    let silent = month_of(reference) - at
+    let state: State = if silent >= 3 { .Ended } else if silent > 0 && run >= 3 { .MayHaveEnded } else { .Ongoing }
+    Standing { state, last, run }
+}
+
+/// An assignment that may have ended, for a person to ask the customer about.
+priv struct Gone { key: str, consultant: str, client: u64, company: str, seller: str, run: u64, last: str }
+
+/// Brings the CRM's assignments up to date and says which of them may have ended.
+priv fn assignment_writes(
+    assignments: Vec<Assignment>,
+    pairs: Pairs,
+    records: Vec<std.json.Value>,
+    today: str,
+    mut gone: Vec<Gone>,
+) -> Vec<Write> {
+    let reference = reference_month(today)
+    let existing: Map<str, u64> = Map.new()
+    for i in 0..records.len() { existing.insert(text_in(records[i], "kleerKey").to_owned(), i) }
+    let working: Set<(str, str)> = Set.new()
+    for it in assignments {
+        let .Some(company) = pairs.companies.get_view(it.client) else { continue }
+        if (it.months.last_cloned() ?? "") >= reference { working.insert((company.id.clone(), lower(it.consultant))) }
+    }
+    let writes: Vec<Write> = []
+    let seen: Set<str> = Set.new()
+    for it in assignments {
+        seen.insert(it.key.clone())
+        let .Some(company) = pairs.companies.get_view(it.client) else { continue }
+        let record: Option<view std.json.Value> = if existing.get_cloned(it.key) is .Some(i) { .Some(records[i]) } else { .None }
+        if record is .Some(row) && !text_in(row, "deletedAt").is_empty() { continue }
+        let now = standing_of(it.months, reference)
+        if now.state is .MayHaveEnded {
+            if working.contains((company.id.clone(), lower(it.consultant))) {
+                now.state = .Ended
+            } else {
+                gone.push(Gone { key: it.key.clone(), consultant: it.consultant.clone(), client: it.client, company: company.id.clone(), seller: company.seller.clone(), run: now.run, last: now.last.clone() })
+            }
+        }
+        let fields = changed(record, [
+            ("name", text(it.consultant)),
+            ("assignmentRole", text(it.role)),
+            ("area", text(it.area)),
+            ("via", text(std.text.join(it.via.to_vec_cloned(), ", "))),
+            ("companyId", text(company.id)),
+            ("state", text(match now.state { .Ongoing => "ONGOING", .MayHaveEnded => "MAY_HAVE_ENDED", .Ended => "ENDED" })),
+            ("since", text("${it.months.first_cloned() ?? now.last}-01")),
+            ("lastInvoicedMonth", text("${now.last}-01")),
+        ])
+        match record {
+            .Some(row) => update(mut writes, "kleerAssignments", row, fields),
+            .None => {
+                fields.push(("kleerKey", text(it.key)))
+                writes.push(.Create { collection: "kleerAssignments", fields: object(fields) })
+            },
+        }
+    }
+    for row in records {
+        let open = text_in(row, "deletedAt").is_empty() && text_in(row, "state") != "ENDED"
+        if open && !seen.contains_str(text_in(row, "kleerKey")) {
+            update(mut writes, "kleerAssignments", row, [("state", text("ENDED"))])
+        }
+    }
+    writes
+}

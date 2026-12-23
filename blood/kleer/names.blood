@@ -1,0 +1,112 @@
+/// Names as people write them, made comparable.
+namespace kleer
+
+priv fn is_mark(c: u32) -> bool {
+    for range in MARKS {
+        if c < range.0 { return false }
+        if c <= range.1 { return true }
+    }
+    false
+}
+
+/// `text` with every accent taken off its letter: Unicode's canonical decomposition without the marks.
+priv fn without_accents(text: str) -> str {
+    let plain: str = ""
+    for c in text.chars() {
+        if c < 0xC0 {
+            plain.push_char(c)
+        } else if c >= 0xAC00 && c <= 0xD7A3 {
+            let syllable = c - 0xAC00
+            plain.push_scalar(0x1100 + syllable / 588)
+            plain.push_scalar(0x1161 + syllable % 588 / 28)
+            if syllable % 28 > 0 { plain.push_scalar(0x11A7 + syllable % 28) }
+        } else if c >= 0x16D68 && c <= 0x16D6A {
+            plain.push(match c { 0x16D68 => "\u{16D67}\u{16D67}", 0x16D69 => "\u{16D63}\u{16D67}", _ => "\u{16D63}\u{16D67}\u{16D67}" })
+        } else if !is_mark(c) {
+            plain.push_scalar(base_of(c))
+        }
+    }
+    plain
+}
+
+priv fn base_of(c: u32) -> u32 {
+    for row in BASES {
+        if c < row.0 { return c }
+        if c < row.0 + 64 {
+            let at = row.0
+            for letter in row.1.chars() {
+                if at == c { return letter }
+                at += 1
+            }
+        }
+    }
+    c
+}
+
+/// Lower case as Unicode's full mapping has it: `İ` keeps its dot, and a `Σ` that ends a word becomes `ς`.
+priv fn lower(text: str) -> str {
+    let low: str = ""
+    for (at, c) in text.char_indices() {
+        if c == 0x130 {
+            low.push("i\u{307}")
+        } else if c == 0x3A3 {
+            low.push(if ends_word(text[..at], text[at + 2..]) { "ς" } else { "σ" })
+        } else {
+            low.push_char(std.text.lower_char(c))
+        }
+    }
+    low
+}
+
+priv fn ends_word(before: str, after: str) -> bool {
+    let inside = false
+    for c in before.chars() {
+        if !is_skipped(c) { inside = has_case(c) }
+    }
+    for c in after.chars() {
+        if !is_skipped(c) { return inside && !has_case(c) }
+    }
+    inside
+}
+
+priv fn has_case(c: std.text.Char) -> bool {
+    std.text.lower_char(c) != c || std.text.upper_char(c) != c
+}
+
+/// The characters Unicode looks past when it asks whether a word goes on.
+priv fn is_skipped(c: u32) -> bool {
+    match c {
+        '\'' | '.' | ':' | '^' | '`' | 0xA8 | 0xAD | 0xB7 | 0x2018 | 0x2019 => true,
+        _ => is_mark(c),
+    }
+}
+
+/// What two spellings of one customer have in common: no accents, no case, no punctuation and no company form.
+priv fn normalise(name: str) -> str {
+    let kept: str = ""
+    let word: str = ""
+    let low = lower(without_accents(name))
+    low.push(" ")
+    for c in low.chars() {
+        if c < 128 && std.text.is_ascii_alnum(c.to_u8()) {
+            word.push_char(c)
+            continue
+        }
+        if !is_company_form(word) { kept.push(word) }
+        word = ""
+        if std.text.is_alphanumeric(c) { kept.push_char(c) } else { kept.push(" ") }
+    }
+    std.text.join(std.text.split_whitespace(kept), " ")
+}
+
+/// `text` without the white space around it, no-break spaces and byte order marks included.
+priv fn trimmed(text: str) -> str {
+    let from = text.len()
+    let to: u64 = 0
+    for (at, c) in text.char_indices() {
+        if std.text.is_whitespace(c) || c == 0xFEFF { continue }
+        if at < from { from = at }
+        to = at + std.text.scalar_len(text.byte(at))
+    }
+    if from < to { text[from..to].clone() } else { "" }
+}

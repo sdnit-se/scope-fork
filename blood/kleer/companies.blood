@@ -1,0 +1,90 @@
+/// The invoicing each company shows in the CRM.
+namespace kleer
+
+/// What was invoiced from `first` to `last` months ago.
+priv fn billed_between(tally: Tally, now: i64, first: i64, last: i64) -> i64 fails { std.Overflow } {
+    let sum: i64 = 0
+    for row in tally.billed {
+        let ago = now - month_of(row.date)
+        if ago >= first && ago <= last { sum = sum.checked_add(row.micros)? }
+    }
+    sum
+}
+
+/// The change since the same months a year earlier, as a share with two decimals.
+priv fn trend(recent: i64, before: i64) -> Option<f64> fails { std.Overflow } {
+    if before <= 0 { return .None }
+    .Some(std.f64.round(recent.checked_sub(before)?.to_f64() / before.to_f64() * 100.0) / 100.0)
+}
+
+/// The middle number of days it takes the company to pay.
+priv fn median(move days: Vec<i64>) -> Option<i64> {
+    if days.is_empty() { return .None }
+    days.sort()
+    let middle = days.len() / 2
+    if days.len() % 2 == 1 { .Some(days[middle]) } else { .Some((days[middle - 1] + days[middle] + 1).div_floor(2)) }
+}
+
+priv fn owed_text(owed: Owed) -> str {
+    let count = if owed.invoices == 1 { "1 faktura" } else { "${owed.invoices} fakturor" }
+    "${kronor(owed.cents)} kr · $count"
+}
+
+priv fn invoicing(tally: Tally, today: str) -> Vec<(str, std.json.Value)> fails { std.Overflow } {
+    let now = month_of(today)
+    let recent = billed_between(tally, now, 1, 3)?
+    let change = trend(recent, billed_between(tally, now, 13, 15)?)?
+    let owes = tally.payments
+    [
+        ("invoicedThisYear", sek(tally.direct.years.map { move years => years.0 })),
+        ("invoicedLastYear", sek(tally.direct.years.map { move years => years.1 })),
+        ("invoicedLastThreeMonths", sek(if tally.billed.is_empty() { .None } else { .Some(recent) })),
+        ("invoiceTrend", if change is .Some(share) { std.json.Value.from_f64(share) } else { .Null }),
+        ("brokeredThisYear", sek(tally.brokered.years.map { move years => years.0 })),
+        ("brokeredLastYear", sek(tally.brokered.years.map { move years => years.1 })),
+        ("invoicedVia", text(std.text.join(tally.direct.names.to_vec_cloned(), ", "))),
+        ("brokeredFor", text(std.text.join(tally.brokered.names.to_vec_cloned(), ", "))),
+        ("lastInvoiceAt", text(tally.last)),
+        ("buys", tags(tally.buys)),
+        ("unpaid", if owes.open.invoices == 0 { .Null } else { text(owed_text(owes.open)) }),
+        ("overdue", if owes.late.invoices == 0 { .Null } else { text("${owed_text(owes.late)}, äldsta förföll ${owes.oldest}") }),
+        ("paysAfterDays", count(median(owes.days.clone()))),
+    ]
+}
+
+/// Brings the companies up to date. A changed kind of customer is always listed, and written when `sets_type` is on.
+priv fn company_writes(
+    companies: Vec<std.json.Value>,
+    pairs: Pairs,
+    tallies: Map<str, Tally>,
+    today: str,
+    sets_type: bool,
+    mut changes: Vec<std.json.Value>,
+) -> Vec<Write> fails { std.Overflow } {
+    let writes: Vec<Write> = []
+    let nothing = Tally.new()
+    for company in companies {
+        let id = text_in(company, "id")
+        let tally = tallies.get_view_str(id) ?? nothing
+        let fields = changed(.Some(company), invoicing(tally, today)?)
+        if pairs.added.get_cloned_str(id) is .Some(ids) {
+            fields.push(("kleerClientIds", text(std.text.join([std.text.show(known) for known in ids], " "))))
+        }
+        let current = tally.last >= years_ago(today, 1)
+        let kind = if current { "CURRENT" } else { "FORMER" }
+        let was = text_in(company, "customerRelationship")
+        let mark = "$kind ${tally.last}"
+        let wanted = !current && was == "DESIRED"
+        if !tally.last.is_empty() && !wanted && text_in(company, "kleerCustomerState") != mark {
+            if sets_type {
+                fields.push(("kleerCustomerState", text(mark)))
+                fields.push(("customerRelationship", text(kind)))
+            }
+            if was != kind {
+                changes.push(object([("company", text(text_in(company, "name"))), ("from", text(was)), ("to", text(kind))]))
+            }
+        }
+        update(mut writes, "companies", company, fields)
+    }
+    writes
+}

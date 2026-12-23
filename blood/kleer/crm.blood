@@ -1,0 +1,124 @@
+/// The CRM's records: read a page at a time, compared field by field and written one by one.
+namespace kleer
+
+priv const EVEN_DELETED: str = "or(deletedAt[is]:NULL,deletedAt[is]:NOT_NULL)"
+
+pub struct Crm { origin: str, key: str }
+
+pub enum Write {
+    Create { collection: str, fields: std.json.Value },
+    Update { collection: str, record: str, fields: std.json.Value },
+    Delete { collection: str, record: str },
+}
+
+/// The write as a dry run lists it.
+pub fn Write.shown(write: Write) -> std.json.Value {
+    match write {
+        .Create { collection, fields } => list([text(collection), .Null, fields.clone()]),
+        .Update { collection, record, fields } => list([text(collection), text(record), fields.clone()]),
+        .Delete { collection, record } => list([text(collection), text(record), .Null]),
+    }
+}
+
+priv fn micros_in(money: std.json.Value) -> Option<f64> {
+    let .Some(micros) = money.get_view("amountMicros") else { return .None }
+    match micros {
+        .Str { value } => (try std.num.parse_f64(value)).ok(),
+        _ => micros.as_f64(),
+    }
+}
+
+/// Whether the CRM already has `wanted`. It answers with sums as text, no text as an empty one, and tags in any order.
+priv fn same(stored: std.json.Value, wanted: std.json.Value) -> bool {
+    if wanted is .Object { .. } { return micros_in(stored) == micros_in(wanted) }
+    match stored {
+        .Str { value } => if wanted is .Null { value.is_empty() } else { stored == wanted },
+        .Number { .. } => stored.as_f64() == wanted.as_f64(),
+        .List { items } => {
+            let names = [item.as_str() ?? "" for item in items.slice(0, items.len()) if item.is_str()]
+            names.sort()
+            wanted == (if names.is_empty() { .Null } else { list([.Str(name.clone()) for name in names]) })
+        },
+        .Null | .Bool { .. } | .Object { .. } => stored == wanted,
+    }
+}
+
+/// The fields of `wanted` that `record` does not have yet, and all of them for a new record.
+priv fn changed(record: Option<view std.json.Value>, wanted: Vec<(str, std.json.Value)>) -> Vec<(str, std.json.Value)> {
+    let .Some(row) = record else { return wanted.clone() }
+    [field.clone() for field in wanted if !same(row.get(field.0) ?? .Null, field.1)]
+}
+
+/// Adds the change of one record, when there is any.
+priv fn update(mut writes: Vec<Write>, collection: str, record: std.json.Value, fields: Vec<(str, std.json.Value)>) {
+    if fields.is_empty() { return }
+    writes.push(.Update { collection: collection.clone(), record: text_in(record, "id").to_owned(), fields: object(fields) })
+}
+
+pub fn Crm.send(crm: Crm, method: http.Method, path: str, query: str, move body: http.ClientBody) -> Vec<u8>
+    needs { Web, std.sys.Clock } fails { Stopped }
+{
+    let request = http.ClientRequest.new(method, "${crm.origin}$path$query").with_timeout(timeout(30))
+    signed(mut request, "Authorization", "Bearer ${crm.key}")?
+    request.body = body
+    for _ in 0..60 {
+        let answer = exchange("Twenty", path, request)?
+        if answer.status != 429 { return accepted("Twenty", path, answer)? }
+        std.sys.Clock.sleep(std.time.seconds(5))
+    }
+    fail Stopped { why: "Twenty answered 429 to $path for five minutes" }
+}
+
+/// Every record of a collection, the deleted ones only when `filter` asks for them.
+pub fn Crm.records(crm: Crm, collection: str, filter: str) -> Vec<std.json.Value> needs { Web, std.sys.Clock } fails { Stopped } {
+    let path = "/rest/$collection"
+    let query = "?limit=200&depth=0&"
+    std.url.push_query(mut query, "order_by", "id[AscNullsFirst]")
+    if !filter.is_empty() {
+        query.push("&")
+        std.url.push_query(mut query, "filter", filter)
+    }
+    let records: Vec<std.json.Value> = []
+    let after: str = ""
+    loop {
+        let answer = parsed("Twenty", path, crm.send(.Get, path, "$query$after", .Empty)?)?
+        let page = page_in(answer.root(), collection) ?? fail unexpected("Twenty", path)
+        records.append_move(page.records)
+        let .Some(cursor) = page.next else { return records }
+        after = "&"
+        std.url.push_query(mut after, "starting_after", cursor)
+    }
+}
+
+/// The records of a collection whose `field` is one of `ids`, the deleted ones too.
+pub fn Crm.among(crm: Crm, collection: str, field: str, ids: Vec<str>) -> Vec<std.json.Value> needs { Web, std.sys.Clock } fails { Stopped } {
+    if ids.is_empty() { return [] }
+    let quoted = ["\"$id\"" for id in ids]
+    crm.records(collection, "and($field[in]:[${std.text.join(quoted, ",")}],$EVEN_DELETED)")?
+}
+
+priv struct Page { records: Vec<std.json.Value>, next: Option<str> }
+
+/// A page of records, unless one has no id or a next page is promised without a way to it.
+priv fn page_in(answer: std.json.DocNode, collection: str) -> Option<Page> {
+    let batch = answer.get("data")?.get(collection)?
+    if !batch.is_array() { return .None }
+    let records: Vec<std.json.Value> = []
+    let rows = batch.elems()
+    while rows.next(batch) is .Some(row) {
+        if (row.get("id")?.as_str())?.is_empty() { return .None }
+        records.push(row.to_value())
+    }
+    let more = answer.get("pageInfo") is .Some(info) && info.get("hasNextPage") is .Some(flag) && (flag.as_bool() ?? false)
+    if !more { return .Some(Page { records, next: .None }) }
+    if records.is_empty() { return .None }
+    .Some(Page { records, next: .Some((answer.get("pageInfo")?.get("endCursor")?.as_str())?) })
+}
+
+pub fn Crm.write(crm: Crm, write: Write) needs { Web, std.sys.Clock } fails { Stopped } {
+    let _ = match write {
+        .Create { collection, fields } => crm.send(.Post, "/rest/$collection", "", .Json(fields.encode()))?,
+        .Update { collection, record, fields } => crm.send(.Patch, "/rest/$collection/$record", "", .Json(fields.encode()))?,
+        .Delete { collection, record } => crm.send(.Delete, "/rest/$collection/$record", "", .Empty)?,
+    }
+}

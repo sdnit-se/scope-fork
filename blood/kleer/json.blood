@@ -1,0 +1,51 @@
+/// JSON read leniently, a field that is missing or of another kind counting as empty, and JSON written.
+namespace kleer
+
+/// The text in one field of a record, empty when there is none.
+priv fn text_in(record: std.json.Value, field: str) -> view str {
+    let .Some(value) = record.get_view(field) else { return "" }
+    value.as_str_view() ?? ""
+}
+
+/// The items of a JSON list, and nothing for any other value.
+priv fn listed(value: std.json.Value) -> Option<[std.json.Value]> from { value } {
+    match value {
+        .List { items } => .Some(items.slice(0, items.len())),
+        _ => .None,
+    }
+}
+
+priv fn text(value: view str) -> std.json.Value {
+    if value.is_empty() { .Null } else { .Str(value.to_owned()) }
+}
+
+priv fn sek(micros: Option<i64>) -> std.json.Value {
+    object([("amountMicros", count(micros)), ("currencyCode", text("SEK"))])
+}
+
+priv fn tags(names: std.BTreeSet<str>) -> std.json.Value {
+    if names.is_empty() { .Null } else { list([.Str(name.clone()) for name in names.to_vec_cloned()]) }
+}
+
+priv fn number_in(value: std.json.Value, field: str) -> f64 {
+    let .Some(number) = value.get_view(field) else { return 0.0 }
+    number.as_f64() ?? 0.0
+}
+
+priv fn count(value: Option<i64>) -> std.json.Value {
+    if value is .Some(number) { std.json.Value.from_i64(number) } else { .Null }
+}
+
+priv fn total(count: u64) -> std.json.Value { std.json.Value.from_u64(count) }
+
+priv fn list(values: Vec<std.json.Value>) -> std.json.Value {
+    let items: buf<std.json.Value> = std.buf.new()
+    for value in values { items.push(value.clone()) }
+    .List { items }
+}
+
+priv fn object(fields: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let whole = std.json.object()
+    for (field, value) in fields { whole.push(field, value) }
+    whole.finish()
+}

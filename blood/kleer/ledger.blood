@@ -1,0 +1,96 @@
+/// What one run reads from Kleer.
+namespace kleer
+
+@derive(std.Json)
+priv struct Named { id: u64, name: str }
+
+@derive(std.Json, Copy)
+priv struct Ref { id: u64 }
+
+@derive(std.Json)
+@std.Json(rename_all: "kebab-case")
+pub struct Invoice {
+    invoice_date: str,
+    due_date: Option<str>,
+    last_payment_date: Option<str>,
+    amount: f64,
+    remaining: f64 = 0.0,
+    status: Option<str>,
+    your_reference: Option<str>,
+    currency_rate: f64 = 1.0,
+    disabled: bool = false,
+    client_ref: Ref,
+    end_client: Option<Ref>,
+    rows: std.json.Value = .Null,
+}
+
+priv struct Entry { id: u64, name: str, dimension: Dimension }
+
+priv struct Ledger {
+    clients: Vec<Named>,
+    users: Vec<str>,
+    kinds: Map<u64, str>,
+    entries: Map<u64, Entry>,
+    invoices: Vec<Invoice>,
+}
+
+/// The customer the work was for. The one that pays can be a broker.
+pub fn Invoice.customer(invoice: Invoice) -> u64 {
+    match invoice.end_client {
+        .Some(end) => end.id,
+        .None => invoice.client_ref.id,
+    }
+}
+
+pub fn Invoice.is_work(invoice: Invoice) -> bool {
+    invoice.amount > 0.0 && (invoice.status ?? "") != "CREDITED"
+}
+
+pub fn Invoice.lines(invoice: Invoice) -> Option<[std.json.Value]> from { invoice } {
+    listed(invoice.rows.get_view("rows")?)
+}
+
+pub struct Kleer { key: str }
+
+/// Every item of one of Kleer's lists, a thousand at a time.
+pub fn Kleer.list<T: std.Json>(kleer: Kleer, path: str, list: str, query: str) -> Vec<T> needs { Web } fails { Stopped } {
+    let items: Vec<T> = []
+    let offset: u64 = 0
+    loop {
+        let request = http.ClientRequest.get("$COMPANY/$path?${query}offset=$offset&limit=1000").with_timeout(timeout(60))
+        signed(mut request, "X-Token", kleer.key)?
+        signed(mut request, "Content-Type", "application/json")?
+        let page = parsed("Kleer", path, accepted("Kleer", path, exchange("Kleer", path, request)?)?)?
+        let .Some(batch) = page.root().get(list) else { fail unexpected("Kleer", path) }
+        items.append_move(std.json.decode_bytes<Vec<T>>(batch.raw_bytes())? catch {
+            std.json.Bad { .. } => fail unexpected("Kleer", path),
+        })
+        offset += 1_000
+        let .Some(size) = page.root().get("size") else { break }
+        if offset >= (size.as_u64() ?? 0) { break }
+    }
+    items
+}
+
+priv fn read_ledger(kleer: Kleer, today: str) -> Ledger needs { Web } fails { Stopped } {
+    let clients: Vec<Named> = kleer.list("client", "clients", "")?
+    let products: Vec<Named> = kleer.list("product", "products", "")?
+    let users: Vec<Named> = kleer.list("user", "users", "")?
+    let dimensions: Vec<Named> = kleer.list("dimension", "dimensions", "")?
+    let entries: Map<u64, Entry> = Map.new()
+    for listed in dimensions {
+        let .Some(dimension) = dimension_of(listed.name) else { continue }
+        let found: Vec<Named> = kleer.list("dimension/${listed.id}/entry", "dimension-entries", "")?
+        for entry in move found { entries.insert(entry.id, Entry { id: entry.id, name: entry.name, dimension }) }
+    }
+    let certified = "filter=certified&invoiceDateLower=2019-01-01&invoiceDateUpper=${today[..4]}-12-31&ignoreFiles=1&"
+    let invoices: Vec<Invoice> = kleer.list("client/invoice", "client-invoices", certified)?
+    invoices.retain { invoice => !invoice.disabled }
+    let kinds: Map<u64, str> = Map.new()
+    for product in products {
+        if product_kind(product.name) is .Some(kind) { kinds.insert(product.id, kind) }
+    }
+    let names = [trimmed(user.name) for user in users]
+    names.retain { name => !name.is_empty() }
+    Ledger { clients, users: names, kinds, entries, invoices }
+}

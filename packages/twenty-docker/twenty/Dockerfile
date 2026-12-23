@@ -2,15 +2,13 @@
 # Base image
 # ===========================================================================
 
+FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS bun
+
 FROM node:26.12.1-alpine3.23@sha256:bc2b334006f15c7167bbeb2f08f28c2df883f7594a0470e04454ebe7560cfe68 AS node-base
 
-# Node 26 images no longer bundle Yarn; run the release pinned in .yarnrc.yml.
-RUN printf '%s\n' '#!/bin/sh' 'exec node "/app/$(sed -n "s/^yarnPath: //p" /app/.yarnrc.yml)" "$@"' \
-      > /usr/local/bin/yarn && \
-    chmod +x /usr/local/bin/yarn
-
-# Build-only base: forbid npx from silently fetching undeclared packages past yarn.lock and npmMinimalAgeGate.
+# Build-only base: forbid npx from silently fetching undeclared packages past bun.lock and minimumReleaseAge.
 FROM node-base AS node-build
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 ENV npm_config_offline=true
 
 # ===========================================================================
@@ -21,9 +19,8 @@ FROM node-build AS front-deps
 
 WORKDIR /app
 
-COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
-COPY ./.yarn/releases /app/.yarn/releases
-COPY ./.yarn/patches /app/.yarn/patches
+COPY ./package.json ./bun.lock ./bunfig.toml ./tsconfig.base.json ./nx.json /app/
+COPY ./patches /app/patches
 
 COPY ./packages/twenty-ui/package.json /app/packages/twenty-ui/
 COPY ./packages/twenty-shared/package.json /app/packages/twenty-shared/
@@ -32,25 +29,38 @@ COPY ./packages/twenty-front-component-renderer/package.json /app/packages/twent
 COPY ./packages/twenty-sdk/package.json /app/packages/twenty-sdk/
 COPY ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 
-RUN yarn workspaces focus twenty-monorepo twenty-front twenty-front-component-renderer twenty-ui twenty-shared twenty-sdk twenty-client-sdk && yarn cache clean && npx nx reset
+RUN bun install --frozen-lockfile \
+      --filter twenty-monorepo --filter twenty-front --filter twenty-front-component-renderer --filter twenty-ui \
+      --filter twenty-shared --filter twenty-sdk --filter twenty-client-sdk && \
+    rm -rf ~/.bun && npx nx reset
 
 
-FROM node-build AS server-deps
+FROM node-build AS server-manifests
 
 WORKDIR /app
 
-COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
-COPY ./.yarn/releases /app/.yarn/releases
-COPY ./.yarn/patches /app/.yarn/patches
+COPY ./package.json ./bun.lock ./bunfig.toml ./tsconfig.base.json ./nx.json /app/
+COPY ./patches /app/patches
 
 COPY ./packages/twenty-emails/package.json /app/packages/twenty-emails/
 COPY ./packages/twenty-server/package.json /app/packages/twenty-server/
-COPY ./packages/twenty-server/patches /app/packages/twenty-server/patches
 COPY ./packages/twenty-shared/package.json /app/packages/twenty-shared/
 COPY ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 COPY ./packages/twenty-oxlint-rules/package.json /app/packages/twenty-oxlint-rules/
 
-RUN yarn workspaces focus twenty-monorepo twenty-server twenty-emails twenty-shared twenty-client-sdk && yarn cache clean && npx nx reset
+
+FROM server-manifests AS server-deps
+
+RUN bun install --frozen-lockfile \
+      --filter twenty-monorepo --filter twenty-server --filter twenty-emails --filter twenty-shared --filter twenty-client-sdk && \
+    rm -rf ~/.bun && npx nx reset
+
+
+FROM server-manifests AS server-production-deps
+
+RUN bun install --frozen-lockfile --production \
+      --filter twenty-server --filter twenty-emails --filter twenty-shared --filter twenty-client-sdk && \
+    rm -rf ~/.bun
 
 
 FROM server-deps AS twenty-server-build
@@ -75,8 +85,6 @@ RUN cd /app/packages/twenty-server && node -e "require('fs').writeFileSync('dist
 # source maps are kept because twenty-infra extracts them from the image for Sentry uploads)
 RUN find /app/packages/twenty-server/dist -name '*.d.ts' -delete \
  && rm -rf /app/packages/twenty-server/dist/packages/twenty-server/test
-
-RUN yarn workspaces focus --production twenty-emails twenty-shared twenty-client-sdk twenty-server
 
 
 FROM rust:1.99.1-alpine3.23@sha256:51e1b72c7f236093c084f6e3051239f033fba9e4c0c1430cc2ed479d0a3bd14c AS rust-base
@@ -168,27 +176,22 @@ ENV APP_VERSION=$APP_VERSION
 ENV NODE_ENV=production
 
 # Workspace root config
-COPY --chown=1000 --from=twenty-server-build /app/package.json /app/yarn.lock /app/.yarnrc.yml /app/
-COPY --chown=1000 --from=twenty-server-build /app/tsconfig.base.json /app/nx.json /app/
-COPY --chown=1000 --from=twenty-server-build /app/.yarn /app/.yarn
-COPY --chown=1000 --from=twenty-server-build /app/node_modules /app/node_modules
+COPY --chown=1000 --from=server-production-deps /app/package.json /app/tsconfig.base.json /app/nx.json /app/
+COPY --chown=1000 --from=server-production-deps /app/node_modules /app/node_modules
+# Each package's package.json, and the node_modules it needs in another version than the root's
+COPY --chown=1000 --from=server-production-deps /app/packages /app/packages
 
-# Server package (compiled dist + package.json only, no src/)
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-server/package.json /app/packages/twenty-server/
+# Server package (compiled dist only, no src/)
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-server/dist /app/packages/twenty-server/dist
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-server/patches /app/packages/twenty-server/patches
 # Shell entrypoints referenced by package.json scripts (command:prod:background*)
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-server/scripts /app/packages/twenty-server/scripts
 # COPY preserves the committed mode, but the scripts are also invoked directly
-# and not only through yarn, so do not let a dropped exec bit reach the pod
+# and not only through package.json, so do not let a dropped exec bit reach the pod
 RUN chmod +x /app/packages/twenty-server/scripts/command-background.sh
 
-# Workspace packages (dist + package.json; node_modules symlinks resolve to these)
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-shared/package.json /app/packages/twenty-shared/
+# Workspace packages (dist; node_modules symlinks resolve to these)
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-shared/dist /app/packages/twenty-shared/dist
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-emails/package.json /app/packages/twenty-emails/
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-emails/dist /app/packages/twenty-emails/dist
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-client-sdk/dist /app/packages/twenty-client-sdk/dist
 
 LABEL org.opencontainers.image.source=https://github.com/sdnit-se/scope
@@ -196,7 +199,7 @@ LABEL org.opencontainers.image.description="Twenty server image (no frontend)."
 
 # Remove unused, unpatchable components the scanner flags (none are executed at
 # runtime, and none can be fixed by upgrading our deps or Node):
-#  - the bundled npm CLI: the app uses yarn (see node-base) and never invokes npm,
+#  - the bundled npm CLI: the app never invokes npm,
 #    and npm's bundled ip-address has no patched release;
 #  - example/ apps vendored inside dependencies, e.g. passport-microsoft's
 #    example/login ships a package-lock.json for an old Express demo
@@ -321,22 +324,17 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then ln -s /lib/ld-2.35.so /lib/ld-linux-aar
  && adduser -S -D -H -h /data/clickhouse -G clickhouse clickhouse
 
 # Workspace root config
-COPY --from=twenty-server-build /app/package.json /app/yarn.lock /app/.yarnrc.yml /app/
-COPY --from=twenty-server-build /app/tsconfig.base.json /app/nx.json /app/
-COPY --from=twenty-server-build /app/.yarn /app/.yarn
-COPY --from=twenty-server-build /app/node_modules /app/node_modules
+COPY --from=server-production-deps /app/package.json /app/tsconfig.base.json /app/nx.json /app/
+COPY --from=server-production-deps /app/node_modules /app/node_modules
+# Each package's package.json, and the node_modules it needs in another version than the root's
+COPY --from=server-production-deps /app/packages /app/packages
 
-# Server package (compiled dist + package.json only, no src/)
-COPY --from=twenty-server-build /app/packages/twenty-server/package.json /app/packages/twenty-server/
+# Server package (compiled dist only, no src/)
 COPY --from=twenty-server-build /app/packages/twenty-server/dist /app/packages/twenty-server/dist
-COPY --from=twenty-server-build /app/packages/twenty-server/patches /app/packages/twenty-server/patches
 
-# Workspace packages (dist + package.json; node_modules symlinks resolve to these)
-COPY --from=twenty-server-build /app/packages/twenty-shared/package.json /app/packages/twenty-shared/
+# Workspace packages (dist; node_modules symlinks resolve to these)
 COPY --from=twenty-server-build /app/packages/twenty-shared/dist /app/packages/twenty-shared/dist
-COPY --from=twenty-server-build /app/packages/twenty-emails/package.json /app/packages/twenty-emails/
 COPY --from=twenty-server-build /app/packages/twenty-emails/dist /app/packages/twenty-emails/dist
-COPY --from=twenty-server-build /app/packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 COPY --from=twenty-server-build /app/packages/twenty-client-sdk/dist /app/packages/twenty-client-sdk/dist
 
 # Frontend static build

@@ -1,6 +1,6 @@
 [tools]
 node = "26.12.1"
-yarn = "4.18.1"
+bun = "1.4.4"
 
 [env]
 # Nx 23's native PTY runner deadlocks in non-interactive/dumb-TERM agent shells.
@@ -8,7 +8,7 @@ NX_NATIVE_COMMAND_RUNNER = "false"
 
 [tasks.install]
 description = "Install workspace dependencies"
-run = "yarn install --immutable"
+run = ["bun install --frozen-lockfile", "bun prune"]
 
 [tasks."enterprise:check"]
 description = "Fail if any file carries Twenty's Enterprise licence header"

@@ -16,8 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  NX_CACHE_DIRECTORY: .cache/nx
-  # Forbid npx from silently fetching undeclared packages past yarn.lock and npmMinimalAgeGate.
+  # Forbid npx from silently fetching undeclared packages past bun.lock and minimumReleaseAge.
   npm_config_offline: 'true'
   IMAGE: ghcr.io/sdnit-se/scope/crm
 
@@ -151,9 +150,20 @@ jobs:
           PY
           cat "$GITHUB_OUTPUT"
 
+  install:
+    if: github.repository == 'sdnit-se/scope' && (needs.changes.outputs.shared == 'true' || needs.changes.outputs.front == 'true' || needs.changes.outputs.server == 'true' || needs.changes.outputs.look == 'true')
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: ./.github/actions/scope-setup
+        with:
+          fill-cache: true
+
   check-shared:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.shared == 'true'
-    needs: changes
+    needs: [changes, install]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -163,7 +173,7 @@ jobs:
 
   lint-front:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.front == 'true'
-    needs: changes
+    needs: [changes, install]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -173,7 +183,7 @@ jobs:
 
   typecheck-front:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.front == 'true'
-    needs: changes
+    needs: [changes, install]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -183,7 +193,7 @@ jobs:
 
   build-front:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.front == 'true'
-    needs: changes
+    needs: [changes, install]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -223,7 +233,7 @@ jobs:
 
   look-scope-list:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.look == 'true'
-    needs: changes
+    needs: [changes, install]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -242,7 +252,7 @@ jobs:
 
   check-server:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.server == 'true'
-    needs: changes
+    needs: [changes, install]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -252,7 +262,7 @@ jobs:
 
   test-front:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.front == 'true'
-    needs: changes
+    needs: [changes, install]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -266,7 +276,7 @@ jobs:
 
   test-server:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.server == 'true'
-    needs: changes
+    needs: [changes, install]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -280,7 +290,7 @@ jobs:
 
   integration:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.server == 'true'
-    needs: changes
+    needs: [changes, install]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -320,7 +330,7 @@ jobs:
       tag: ${{ steps.tree.outputs.tag }}
       digest: ${{ steps.tree.outputs.digest }}
     env:
-      PATHS: package.json yarn.lock .yarnrc.yml .yarn tsconfig.base.json nx.json rust-toolchain.toml Cargo.toml Cargo.lock crates packages
+      PATHS: package.json bun.lock bunfig.toml patches tsconfig.base.json nx.json rust-toolchain.toml Cargo.toml Cargo.lock crates packages
       CHECKS: packages/twenty-docker/twenty
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -396,6 +406,7 @@ jobs:
       - secrets
       - upgrade-step-alone
       - changes
+      - install
       - check-shared
       - lint-front
       - typecheck-front

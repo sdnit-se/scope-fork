@@ -12,7 +12,7 @@ const meta: Meta<typeof CommandBlock> = {
   title: 'UI/Components/Data Display/CommandBlock',
   component: CommandBlock,
   decorators: [ComponentDecorator],
-  args: { commands: ['yarn add twenty-ui', 'yarn start'] },
+  args: { commands: ['bun add twenty-ui', 'bun start'] },
 };
 
 export default meta;
@@ -20,7 +20,7 @@ export default meta;
 type Story = StoryObj<typeof CommandBlock>;
 
 export const Display: Story = {
-  args: { commands: ['yarn add twenty-ui'] },
+  args: { commands: ['bun add twenty-ui'] },
   argTypes: { actions: { control: false } },
   render: function Render(args) {
     const [copyLabel, setCopyLabel] = useState('Copy command');
@@ -51,7 +51,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('code').textContent).toBe(
-      '> yarn add twenty-ui\n> yarn start',
+      '> bun add twenty-ui\n> bun start',
     );
     await expect(canvas.queryByRole('button')).not.toBeInTheDocument();
   },
@@ -63,7 +63,7 @@ const handleRenderFocus = fn();
 
 export const Composition: Story = {
   args: {
-    commands: ['echo "<hello>"', 'yarn start'],
+    commands: ['echo "<hello>"', 'bun start'],
     actions: (
       <>
         <Text
@@ -89,7 +89,7 @@ export const Composition: Story = {
     await expect(root).toHaveAttribute('data-ref-target', 'commands');
     const code = canvas.getByRole('code');
     await expect(code.parentElement?.tagName).toBe('PRE');
-    await expect(code.textContent).toBe('> echo "<hello>"\n> yarn start');
+    await expect(code.textContent).toBe('> echo "<hello>"\n> bun start');
     await userEvent.tab();
     await expect(
       canvas.getByRole('link', { name: 'Read instructions' }),
@@ -105,7 +105,7 @@ export const Composition: Story = {
 export const LongCommand: Story = {
   args: {
     commands: [
-      'yarn add twenty-ui --registry=https://registry.npmjs.org --network-timeout=120000',
+      'bun add twenty-ui --registry=https://registry.npmjs.org --network-timeout=120000',
     ],
     actions: <Button>Copy</Button>,
   },

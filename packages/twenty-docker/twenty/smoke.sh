@@ -53,7 +53,7 @@ echo "$(wc -w <<< "$assets") front end files served as built, version $(curl -fs
 podman run --rm "${common[@]}" --entrypoint /app/upgrade-gate.sh "$image" | tee "$out/gate.log"
 grep -q ' says current;' "$out/gate.log" || { echo "The gate must say current for the image's own target" >&2; exit 1; }
 
-podman run -d --name "$name-worker" "${common[@]}" -e DISABLE_DB_MIGRATIONS=true "$image" yarn worker:prod >/dev/null
+podman run -d --name "$name-worker" "${common[@]}" -e DISABLE_DB_MIGRATIONS=true "$image" node dist/queue-worker/queue-worker >/dev/null
 SECONDS=0
 until podman logs "$name-worker" 2>&1 | grep -q 'Config variables loaded'; do
   [ "$(podman inspect -f '{{.State.Running}}' "$name-worker")" = true ] || { echo 'worker exited during startup' >&2; exit 1; }

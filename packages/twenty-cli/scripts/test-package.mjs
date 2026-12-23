@@ -43,7 +43,6 @@ await test('the workspace executable runs directly after a build', async () => {
 await test('the packed CLI works outside the monorepo', async (context) => {
   const directory = await mkdtemp(join(tmpdir(), 'twenty-package-'));
   const installDirectory = join(directory, 'installation');
-  const archive = join(directory, 'twenty.tgz');
 
   try {
     await mkdir(installDirectory);
@@ -51,11 +50,18 @@ await test('the packed CLI works outside the monorepo', async (context) => {
       join(installDirectory, 'package.json'),
       JSON.stringify({ private: true }),
     );
-    run({
-      command: 'yarn',
-      commandArguments: ['workspace', 'twenty', 'pack', '--out', archive],
-      workingDirectory: WORKSPACE_DIRECTORY,
+    const packed = run({
+      command: 'npm',
+      commandArguments: [
+        'pack',
+        '--ignore-scripts',
+        '--pack-destination',
+        directory,
+      ],
+      workingDirectory: PACKAGE_DIRECTORY,
     });
+    const archive = join(directory, packed.trim().split('\n').pop());
+
     run({
       command: 'npm',
       commandArguments: [

@@ -64,7 +64,8 @@
         "{projectRoot}/tsconfig*.json",
         "{workspaceRoot}/tsconfig.base.json",
         "{projectRoot}/package.json",
-        "{workspaceRoot}/yarn.lock",
+        "{workspaceRoot}/bun.lock",
+        "{workspaceRoot}/patches/**/*",
         "{projectRoot}/.oxlintrc.json",
         "{workspaceRoot}/packages/twenty-oxlint-rules/dist/oxlint-plugin.mjs",
         "{workspaceRoot}/packages/twenty-shared/dist/**/*"
@@ -88,7 +89,7 @@
         "{workspaceRoot}/packages/twenty-oxlint-rules/scripts/check-unlocalized-strings.mjs",
         "{workspaceRoot}/packages/twenty-oxlint-rules/scripts/filter-unlocalized-strings.mjs",
         "{projectRoot}/package.json",
-        "{workspaceRoot}/yarn.lock"
+        "{workspaceRoot}/bun.lock"
       ],
       "options": {
         "cwd": "{projectRoot}",
@@ -101,7 +102,7 @@
       "inputs": [
         "{projectRoot}/src/locales/*.po",
         "{projectRoot}/.eloqnt/config.ts",
-        "{workspaceRoot}/yarn.lock"
+        "{workspaceRoot}/bun.lock"
       ],
       "options": {
         "cwd": "{projectRoot}",

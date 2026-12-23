@@ -1,26 +1,26 @@
 name: Scope setup
 description: Install mise.toml's tools and the workspace dependencies
 
+inputs:
+  fill-cache:
+    description: Only make sure that the cache holds the workspace dependencies
+    default: 'false'
+
 runs:
   using: composite
   steps:
-    - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
-      with:
-        version: 2026.10.23
     - id: node-modules
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
           node_modules
           packages/*/node_modules
-        key: node-modules-${{ runner.os }}-${{ hashFiles('yarn.lock', '.yarnrc.yml', 'yarn.config.cjs', 'mise.toml', 'package.json', 'packages/*/package.json', '.yarn/patches/**', 'packages/*/patches/**') }}
-    - if: steps.node-modules.outputs.cache-hit != 'true'
+        key: node-modules-${{ runner.os }}-${{ hashFiles('bun.lock', 'bunfig.toml', 'patches/**') }}
+        lookup-only: ${{ inputs.fill-cache }}
+    - if: inputs.fill-cache != 'true' || steps.node-modules.outputs.cache-hit != 'true'
+      uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+      with:
+        version: 2026.10.23
+    - if: inputs.fill-cache != 'true' || steps.node-modules.outputs.cache-hit != 'true'
       shell: bash
       run: mise run install
-    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-      with:
-        path: |
-          .cache/nx
-          .cache/jest
-        key: nx-deps-v2-${{ runner.os }}-${{ hashFiles('packages/twenty-shared/**', 'packages/twenty-client-sdk/**', 'packages/twenty-ui/**', 'packages/twenty-sdk/**', 'packages/twenty-front-component-renderer/**', 'packages/twenty-oxlint-rules/**', 'yarn.lock', 'tsconfig.base.json', 'nx.json') }}
-        restore-keys: nx-deps-v2-${{ runner.os }}-

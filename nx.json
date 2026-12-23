@@ -4,7 +4,7 @@
     "libsDir": "packages"
   },
   "namedInputs": {
-    "default": ["{projectRoot}/**/*"],
+    "default": ["{projectRoot}/**/*", "{workspaceRoot}/patches/**/*"],
     "excludeStories": [
       "default",
       "!{projectRoot}/.storybook/*",

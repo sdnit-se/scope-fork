@@ -34,7 +34,7 @@
         "{workspaceRoot}/packages/twenty-oxlint-rules/scripts/check-unlocalized-strings.mjs",
         "{workspaceRoot}/packages/twenty-oxlint-rules/scripts/filter-unlocalized-strings.mjs",
         "{workspaceRoot}/packages/twenty-oxlint-rules/.oxlintrc.i18n.json",
-        "{workspaceRoot}/yarn.lock"
+        "{workspaceRoot}/bun.lock"
       ],
       "options": {
         "command": "npx oxlint -c .oxlintrc.json . && node ../twenty-oxlint-rules/scripts/check-unlocalized-strings.mjs . src"

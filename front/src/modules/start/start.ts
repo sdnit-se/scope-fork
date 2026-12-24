@@ -119,6 +119,9 @@ export const start = () => {
       (takeTab(news.me.id) || known.me)
     )
       return window.location.reload();
+    // Somebody who waited has been given a role. All else that is known is from when it was closed to them, and so has no menu to begin at.
+    if (known.me?.waits && news.me && !news.me.waits)
+      return window.location.reload();
     Object.assign(known, news);
     if (Object.keys(known).length === 6) void fill(known as Known);
   };

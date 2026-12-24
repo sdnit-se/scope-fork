@@ -95,6 +95,8 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp][] = [
   [/^note ".*" happened: - as it was \+ "nu"$/, "What a visitor wrote stands in the timeline at when it was written"],
   [/^- - button "Redigera fält"$/, "A field is edited where it stands"],
   [/^[-+] - (link|\/url)/, "Those on a list stand in the order of their whole names, so others are the last in sight", /reads a list$|\/object\/messageList\//],
+  [/^[-+] - text: \d{4} \p{L}+\.? \d+$/u, "Midnight fell in one of the two days", /files a contract$/],
+  [/^[-+] - /, "A folder in which one may open nothing is not shown, so another is the last to be opened", /^recruiter opens every folder/],
   [/^- - text: Stadium New$/, "The old program had a stage of its own beside the company's, and nobody used it"],
   [/^- - button "Filtrera tidslinje"$/, "A timeline with nothing in it has nothing to leave out"],
   [/^[-+] - in the inbox: \d+$/, "The number at the inbox is right at once here, and one step later in the old program"],

@@ -39,7 +39,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.kind("person", "People", single: "Person", whose: "id")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
-    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name")
+    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name or=email")
     b.field("email", "E-mail", .Email, one: true, searched: true, shown: "more=more_emails")
     // Somebody else may have one of these too.
     b.field("more_emails", "More e-mail addresses", .Emails, searched: true)

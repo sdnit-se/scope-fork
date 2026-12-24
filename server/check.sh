@@ -14,6 +14,7 @@ docker run --rm --detach --name "$PG_CONTAINER" --env POSTGRES_PASSWORD=admin --
 export SCOPE_TRIAL_URL="postgres://postgres:admin@127.0.0.1:$port/postgres?sslmode=disable"
 until docker exec "$PG_CONTAINER" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.2; done
 
+blood pkg fetch
 if [ $# = 0 ]; then blood check; blood lint scope; blood test --timeout 300; fi
 blood build -o "$WORK/scope"
 # The next release, and one that this one cannot work beside: a new kind, better words for a field, and a step in SQL that takes long.

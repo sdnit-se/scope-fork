@@ -89,5 +89,12 @@
   "Forwarding address": "Vidarebefordringsadress",
   "Forwarding address copied to clipboard": "Vidarebefordringsadress kopierad till urklipp",
   "Communication": "Kommunikation",
-  "Shared email": "Delad e-post"
+  "Shared email": "Delad e-post",
+  "That conversation is gone, or closed to you.": "Tråden är borta eller stängd för dig.",
+  "That reply is gone, or closed to you.": "Svaret är borta eller stängt för dig.",
+  "That reply is gone.": "Svaret är borta.",
+  "Everybody knows how that reply ended.": "Det är redan klart hur det gick med svaret.",
+  "Nobody has written in this conversation, so there is nothing to answer.": "Ingen har skrivit i den här tråden, så det finns inget att svara på.",
+  "The message has no address outside the company to answer.": "Mejlet har ingen adress utanför företaget att svara till.",
+  "Only a colleague has an inbox.": "Bara kollegor har en inkorg."
 }

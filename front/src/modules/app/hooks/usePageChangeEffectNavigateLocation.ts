@@ -1,10 +1,12 @@
+import { useAtomValue } from 'jotai';
 import { matchPath, useLocation } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 
 import { useDefaultHomePagePath } from '@/navigation/hooks/useDefaultHomePagePath';
-import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
-import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
+import { kindsState, many as manyOf } from '@/records/kinds';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { isAreaPage } from '~/areas/routes';
+import { standingState } from '~/areas/signin/standing';
 
 /** What a kind is called in addresses that people saved before the names changed. */
 const BEFORE: Record<string, string> = {
@@ -30,11 +32,11 @@ const WITHIN: Record<string, string> = {
 export const usePageChangeEffectNavigateLocation = (): string | undefined => {
   const { defaultHomePagePath } = useDefaultHomePagePath();
   const { pathname, search, hash } = useLocation();
-  const kinds = useAtomFamilyStateValue(
-    metadataStoreState,
-    'objectMetadataItems',
-  );
+  const kinds = useAtomValue(kindsState);
+  const isAsking = useAtomStateValue(standingState) === 'asking';
 
+  // Nobody is sent anywhere before it is known who they are and what there is.
+  if (isAsking) return;
   if (pathname === AppPath.Index) return defaultHomePagePath;
 
   if (WITHIN[pathname]) return WITHIN[pathname];
@@ -49,13 +51,7 @@ export const usePageChangeEffectNavigateLocation = (): string | undefined => {
   const name = many ?? one;
   if (
     name !== undefined &&
-    kinds.status === 'up-to-date' &&
-    !kinds.current.some((kind) =>
-      Object.entries(kind).some(
-        ([field, value]) =>
-          field === (many ? 'namePlural' : 'nameSingular') && value === name,
-      ),
-    )
+    !kinds.some((kind) => name === (many ? manyOf(kind.name) : kind.name))
   ) {
     return BEFORE[name] === undefined
       ? AppPath.NotFound

@@ -3,7 +3,11 @@ import { type DateFormat } from '@/localization/constants/DateFormat';
 export const detectDateFormat = (): keyof typeof DateFormat => {
   try {
     const date = new Date();
-    const formatter = new Intl.DateTimeFormat(navigator?.language || 'en-US');
+    const formatter = new Intl.DateTimeFormat(
+      navigator?.language || 'en-US',
+      // Months are written with letters here, and in Swedish the day comes first then.
+      { year: 'numeric', month: 'short', day: 'numeric' },
+    );
     const parts = formatter.formatToParts(date);
 
     const partOrder = parts

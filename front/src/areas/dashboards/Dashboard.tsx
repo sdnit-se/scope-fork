@@ -26,10 +26,9 @@ import { Button } from 'twenty-ui/primitives';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
-import { getNextUserFavoritePosition } from '@/navigation-menu-item/common/utils/getNextUserFavoritePosition';
-import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
-import { Waiting } from '@/records/page/Waiting';
+import { useFavourites } from '@/navigation-menu-item/common/hooks/useFavourites';
 import { kindOf, kindsState } from '@/records/kinds';
+import { Waiting } from '@/records/page/Waiting';
 import { useRow, useRows } from '@/records/seen';
 import { Select } from '@/ui/input/components/Select';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
@@ -39,8 +38,8 @@ import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { TabList } from '@/ui/layout/tab-list/components/TabList';
 import { TabListRoot } from '@/ui/layout/tab-list/components/TabListRoot';
 import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
-import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
+import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
 import { Chart, StyledSaid } from '~/areas/dashboards/Chart';
 import { Grid } from '~/areas/dashboards/Grid';
 import {
@@ -161,11 +160,9 @@ export default function Dashboard() {
   const { getIcon } = useIcons();
   const navigate = useNavigate();
   const periods = usePeriodNames();
-  const menu = useNavigationMenuItemsData();
+  const { items: favourites, add } = useFavourites();
   const changeMenu = useChangeMenu();
-  const favourite = menu.navigationMenuItems.find(
-    ({ targetRecordId }) => targetRecordId === id,
-  );
+  const favourite = favourites.find(({ record }) => record?.id === id);
   const [chosen, setChosen] = useAtom(chosenState);
   const kinds = useAtomValue(kindsState);
   const kind = kindOf(kinds, 'dashboard');
@@ -298,21 +295,15 @@ export default function Dashboard() {
     }
   };
   const keep = () =>
-    changeMenu(
-      favourite
-        ? { gone: [favourite.id] }
-        : {
-            make: [
-              {
-                id: crypto.randomUUID(),
-                type: NavigationMenuItemType.RECORD,
-                targetRecordId: id,
-                targetObjectMetadataId: 'dashboard',
-                userWorkspaceId: menu.currentUserWorkspaceId,
-                position: getNextUserFavoritePosition(menu.navigationMenuItems),
-              },
-            ],
+    (favourite
+      ? changeMenu({ gone: [favourite.id] })
+      : add([
+          {
+            type: NavigationMenuItemType.RECORD,
+            kind: 'dashboard',
+            record: { id, name },
           },
+        ])
     ).catch(tell);
   const throwAway = async (trash: boolean) => {
     try {

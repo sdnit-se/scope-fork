@@ -75,8 +75,8 @@ const usePressErase = () => {
   return (here: Here) => erase(targetOf(here));
 };
 /** What is kept about people beside their own records, such as letters and forms, is read before it goes. */
-const forPeople = ({ objectMetadataItem }: Here) =>
-  String(objectMetadataItem?.nameSingular) === 'person'
+const forPeople = ({ kind }: Here) =>
+  kind?.name === 'person'
     ? ` ${t`Letters, forms and notes about them stay. To erase those too, open the person and choose Everything about this person.`}`
     : '';
 const erasedWords = (count: number) =>
@@ -94,7 +94,8 @@ export const useErase = {
     text:
       (here.targetedRecordsRule.mode === 'selection'
         ? erasedWords(here.targetedRecordsRule.selectedRecordIds.length)
-        : t`All the records that are picked, and their history, will be gone for good. Nobody can bring them back.`) + forPeople(here),
+        : t`All the records that are picked, and their history, will be gone for good. Nobody can bring them back.`) +
+      forPeople(here),
     does: t`Permanently delete`,
   }),
 };

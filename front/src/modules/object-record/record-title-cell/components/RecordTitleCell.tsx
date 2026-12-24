@@ -6,15 +6,14 @@ import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-import { ForbiddenFieldDisplay } from '@/object-record/record-field/ui/meta-types/display/components/ForbiddenFieldDisplay';
 import { useRecordTitleCell } from '@/object-record/record-title-cell/hooks/useRecordTitleCell';
 import { isTitleCellInEditModeComponentState } from '@/object-record/record-title-cell/states/isTitleCellInEditModeComponentState';
 import { type RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
+import { fieldOf } from '@/records/kinds';
 import { useFieldHere } from '@/records/useFieldHere';
 import { useInputSave } from '@/records/useSave';
 import { isWritten, lookOf, nameOf, partsOf, type Row } from '@/records/values';
-import { fieldOf } from '@/records/kinds';
 import { TextInput } from '@/ui/input/components/TextInput';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
@@ -166,13 +165,12 @@ export const RecordTitleCell = ({
   sizeVariant,
   containerType,
 }: RecordTitleCellProps) => {
-  const { fieldDefinition, isForbidden, isRecordFieldReadOnly } =
-    useContext(FieldContext);
+  const { field: fieldName, isRecordFieldReadOnly } = useContext(FieldContext);
   const { kind, field, row } = useFieldHere();
   const { openRecordTitleCell, closeRecordTitleCell } = useRecordTitleCell();
   const id = getRecordFieldInputInstanceId({
     recordId: row?.id ?? '',
-    fieldName: fieldDefinition.metadata.fieldName,
+    fieldName,
     prefix: containerType,
   });
   const isOpen = useAtomComponentStateValue(
@@ -180,7 +178,6 @@ export const RecordTitleCell = ({
     id,
   );
 
-  if (isForbidden) return <ForbiddenFieldDisplay />;
   if (kind === undefined || field === undefined || !row) return null;
 
   const parts =

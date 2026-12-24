@@ -138,5 +138,7 @@
   "Mailed": "Mejlat",
   "How the sending went": "Hur det gick att skicka",
   "Why it was not sent": "Varför det inte skickades",
-  "Between colleagues": "Mellan kollegor"
+  "Between colleagues": "Mellan kollegor",
+  "Pick a message, a conversation or the source of a mail.": "Välj ett mejl, en tråd eller klistra in ett mejls källkod.",
+  "That is no message in Gmail.": "Det mejlet finns inte i Gmail."
 }

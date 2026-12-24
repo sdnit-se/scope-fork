@@ -1,10 +1,10 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { AppPath } from 'twenty-shared/types';
-import { getAppPath } from 'twenty-shared/utils';
 import { type ReactNode, useId, useState } from 'react';
 import { type Field, type Kind, type Linked } from 'scope';
-import { Button } from 'twenty-ui/primitives/input';
+import { AppPath } from 'twenty-shared/types';
+import { getAppPath } from 'twenty-shared/utils';
+import { IconButton } from 'twenty-ui/components/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import {
   IconArrowUpRight,
@@ -12,22 +12,21 @@ import {
   IconPlus,
   IconUnlink,
 } from 'twenty-ui/icon';
-import { IconButton } from 'twenty-ui/components/input';
+import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { toAddress } from '@/lists/address';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { Cell } from '@/records/Cell';
-import { fieldOf, useKind } from '@/records/kinds';
-import { type FieldBlock } from '@/records/page/layout';
+import { fieldOf, many, useKind } from '@/records/kinds';
 import { Actions } from '@/records/page/BlockFrame';
+import { type FieldBlock } from '@/records/page/layout';
 import { usualColumns } from '@/records/page/linked';
 import { useLinked } from '@/records/page/useLinked';
 import { type Picked, Picker } from '@/records/Picker';
 import { useRows } from '@/records/seen';
 import { useBegin } from '@/records/useBegin';
 import { called, type Row } from '@/records/values';
-import { many } from '@/start/kinds';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
@@ -156,14 +155,7 @@ type CardProps = Pick<ListedProps, 'of' | 'columns' | 'place'> & {
   onDetach?: () => unknown;
 };
 
-const Card = ({
-  of,
-  row,
-  columns,
-  place,
-  head,
-  onDetach,
-}: CardProps) => {
+const Card = ({ of, row, columns, place, head, onDetach }: CardProps) => {
   const [isOpen, setIsOpen] = useState(false);
 
   return (

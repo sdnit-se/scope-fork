@@ -167,7 +167,9 @@ export default function Dashboard() {
     ({ targetRecordId }) => targetRecordId === id,
   );
   const [chosen, setChosen] = useAtom(chosenState);
-  const kind = kindOf(useAtomValue(kindsState), 'dashboard');
+  const kinds = useAtomValue(kindsState);
+  const kind = kindOf(kinds, 'dashboard');
+  const isClosed = kinds.length > 0 && !kind;
   const { row, sorry } = useRow('dashboard', id, FIELDS);
   const { rows: all = [] } = useRows('dashboard', {
     fields: ['name'],
@@ -445,14 +447,14 @@ export default function Dashboard() {
           />
         }
       >
-        {row === undefined ? (
+        {isClosed || row === null ? (
+          <StyledSaid>{t`This dashboard is gone, or closed to you.`}</StyledSaid>
+        ) : row === undefined ? (
           sorry ? (
             <StyledSaid role="alert">{word(sorry)}</StyledSaid>
           ) : (
             <Waiting />
           )
-        ) : row === null ? (
-          <StyledSaid>{t`This dashboard is gone, or closed to you.`}</StyledSaid>
         ) : (
           <>
             {row.trashed_at !== null && row.trashed_at !== undefined && (

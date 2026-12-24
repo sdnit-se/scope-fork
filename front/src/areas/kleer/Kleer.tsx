@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type Id, scope, sentence, useAnswer } from 'scope';
 import { useToast } from 'twenty-ui/components/feedback';
+import { Section } from 'twenty-ui/components/layout';
 import { Button } from 'twenty-ui/primitives';
 import { themeCssVariables } from 'twenty-ui/theme';
 
@@ -47,6 +48,10 @@ const StyledTable = styled.table`
     vertical-align: middle;
   }
 
+  a {
+    color: inherit;
+  }
+
   th {
     color: ${themeCssVariables.font.color.tertiary};
     font-weight: ${themeCssVariables.font.weight.medium};
@@ -58,6 +63,17 @@ const StyledRow = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
+`;
+
+/** A field, what stands in it and what is to stand there. */
+const StyledChange = styled.div`
+  display: grid;
+  gap: ${themeCssVariables.spacing[2]};
+  grid-template-columns: 170px minmax(0, 1fr) auto minmax(0, 1fr);
+
+  > :first-child {
+    color: ${themeCssVariables.font.color.tertiary};
+  }
 `;
 
 const StyledNotice = styled.p`
@@ -191,19 +207,22 @@ const HeldBack = ({ one }: { one: Held }) => {
 
           return field && !['link', 'any'].includes(field.type)
             ? [
-                <StyledRow key={name}>
-                  {word(field.words)}:
-                  {!isEmpty(field, before) && (
-                    <>
-                      <Shown field={field} row={before} still /> →
-                    </>
-                  )}
-                  {isEmpty(field, now) ? (
-                    '–'
-                  ) : (
-                    <Shown field={field} row={now} still lines={1} />
-                  )}
-                </StyledRow>,
+                <StyledChange key={name}>
+                  <span>{word(field.words)}</span>
+                  <span>
+                    {!isEmpty(field, before) && (
+                      <Shown field={field} row={before} still lines={1} />
+                    )}
+                  </span>
+                  <span>→</span>
+                  <span>
+                    {isEmpty(field, now) ? (
+                      '–'
+                    ) : (
+                      <Shown field={field} row={now} still lines={1} />
+                    )}
+                  </span>
+                </StyledChange>,
               ]
             : [];
         })}
@@ -291,11 +310,11 @@ export default function Kleer() {
           <p>{t`This is closed to you.`}</p>
         )}
         {nights && !last && (
-          <StyledNotice>{t`Kleer has not been read yet. It needs an address and a key among the settings.`}</StyledNotice>
+          <StyledNotice>{t`Kleer has not been read yet. It needs the number of the company there, and a key, among the settings.`}</StyledNotice>
         )}
         {last && (
-          <>
-            <h2>{t`Last read ${when(last.made_at)}`}</h2>
+          <Section.Root>
+            <Section.Header title={t`Last read ${when(last.made_at)}`} />
             {late && (
               <StyledNotice role="alert">{t`It should have been read since then, and it has not. The reason is in the inbox of whoever takes care of Scope.`}</StyledNotice>
             )}
@@ -319,7 +338,7 @@ export default function Kleer() {
                 {t`records changed`}
               </div>
             </StyledFigures>
-          </>
+          </Section.Root>
         )}
         {nights && (
           <>
@@ -359,9 +378,11 @@ export default function Kleer() {
               )}
             </StyledRow>
             {(newest?.unpaired ?? []).length > 0 && (
-              <>
-                <h2>{t`Customers in Kleer that are no company here`}</h2>
-                <p>{t`Say which company it is, and the next night fills in what it has been invoiced.`}</p>
+              <Section.Root>
+                <Section.Header
+                  title={t`Customers in Kleer that are no company here`}
+                  description={t`Say which company it is, and the next night fills in what it has been invoiced.`}
+                />
                 <StyledTable>
                   <thead>
                     <tr>
@@ -384,22 +405,24 @@ export default function Kleer() {
                     ))}
                   </tbody>
                 </StyledTable>
-              </>
+              </Section.Root>
             )}
             {(newest?.unknown ?? []).length > 0 && (
-              <>
-                <h2>{t`Products that mean nothing here yet`}</h2>
+              <Section.Root>
+                <Section.Header
+                  title={t`Products that mean nothing here yet`}
+                  description={t`Say what each of them is in kleer.names, among what this company has filled in.`}
+                />
                 <p>{(newest?.unknown ?? []).join(', ')}</p>
-              </>
+              </Section.Root>
             )}
           </>
         )}
         {held.length > 0 && (
-          <>
-            <h2>
-              {newest?.trial ? t`What it would change` : t`What was held back`}{' '}
-              ({held.length})
-            </h2>
+          <Section.Root>
+            <Section.Header
+              title={`${newest?.trial ? t`What it would change` : t`What was held back`} (${held.length})`}
+            />
             <StyledTable>
               <tbody>
                 {held.slice(0, MOST).map((one) => (
@@ -410,11 +433,11 @@ export default function Kleer() {
             {held.length > MOST && (
               <p>{t`These are the first ${MOST}. The figures above count all.`}</p>
             )}
-          </>
+          </Section.Root>
         )}
         {nights && nights.length > 0 && (
-          <>
-            <h2>{t`Each time`}</h2>
+          <Section.Root>
+            <Section.Header title={t`Each time`} />
             <StyledTable>
               <thead>
                 <tr>
@@ -435,7 +458,7 @@ export default function Kleer() {
                 ))}
               </tbody>
             </StyledTable>
-          </>
+          </Section.Root>
         )}
       </SettingsPageContainer>
     </SettingsPageLayout>

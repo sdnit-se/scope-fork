@@ -19,7 +19,7 @@ export const SubmissionStatus = ({ state }: Pick<Submission, 'state'>) => {
     case 'done':
       return (
         <Tag color="green">
-          {t({ message: 'Done', context: 'Website forms' })}
+          {t`Done`}
         </Tag>
       );
     case 'held':

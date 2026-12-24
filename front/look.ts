@@ -62,20 +62,22 @@ const open = new Set<Request>();
 page.on('request', (one) => open.add(one));
 page.on('requestfinished', (one) => open.delete(one));
 page.on('requestfailed', (one) => open.delete(one));
-if (as !== 'nobody')
-  await page
-    .context()
-    .addCookies([
-      session === ''
-        ? { name: 'twenty-session', value: `start-${as}`, url: at }
-        : {
-            name: '__Host-twenty-session',
-            value: readFileSync(session, 'utf8').trim(),
-            url: at,
-            secure: true,
-            httpOnly: true,
-          },
-    ]);
+// The stand's own door lets them in, and at another place the session that is given.
+const mine = page.context();
+if (session !== '')
+  await mine.addCookies([
+    {
+      name: '__Host-twenty-session',
+      value: readFileSync(session, 'utf8').trim(),
+      url: at,
+      secure: true,
+      httpOnly: true,
+    },
+  ]);
+else if (as !== 'nobody')
+  await mine.request.get(`${process.env.CONTROL}/in?pass=start-${as}&to=/`, {
+    maxRedirects: 0,
+  });
 
 const picture = async (n: number) => {
   // Until nothing has been on its way for a second, or for half a minute at most.
@@ -90,9 +92,11 @@ const picture = async (n: number) => {
 // Chromium drops what it is loading whenever a container comes or goes on the machine, so all but the stream is fetched for it.
 await page.route(
   (url) => url.pathname !== '/live',
-  async (one) =>
+  (one) =>
     one
-      .fulfill({ response: await one.fetch({ maxRedirects: 0 }) })
+      .fetch({ maxRedirects: 0, timeout: 20_000 })
+      .then((response) => one.fulfill({ response }))
+      .catch(() => one.abort())
       .catch(() => {}),
 );
 if (by !== '') await page.goto(at + by, { waitUntil: 'commit' });
@@ -105,12 +109,24 @@ await page
   )
   .catch(() => {});
 await picture(0);
+// The page is there, so what a step looks for is there too, or not at all. Then the steps after it are left, and what there is to press is said.
+page.setDefaultTimeout(4_000);
 for (const [n, step] of steps.entries()) {
-  const answer = await new Function(
-    'page',
-    `return (async () => { ${step} })()`,
-  )(page).catch((e: Error) => wrong.add(`step ${n + 1}: ${e.message}`));
-  if (answer !== undefined && !(answer instanceof Set)) console.log(answer);
+  try {
+    const answer = await new Function(
+      'page',
+      `return (async () => { ${step} })()`,
+    )(page);
+    if (answer !== undefined) console.log(answer);
+  } catch (error) {
+    wrong.add(`step ${n + 1}: ${(error as Error).message}`);
+    wrong.add(
+      `What is there:\n${await page.locator('body').ariaSnapshot().then((all) => all.split('\n').filter((one) => /- (button|link|textbox|combobox|checkbox|switch|tab|menuitem|option|heading)/.test(one)).map((one) => one.trim()).join('\n'))}`,
+    );
+    process.exitCode = 1;
+    await picture(n + 1);
+    break;
+  }
   await picture(n + 1);
 }
 console.log(

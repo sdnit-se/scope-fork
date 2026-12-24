@@ -16,5 +16,10 @@
   "Use ‘{words}’ with...": "Använd ‘{words}’ med...",
   "There is no page here": "Det finns ingen sida här",
   "It may have been deleted, or your role does not let you see it.": "Den kan vara borttagen, eller så ser din roll den inte.",
-  "Go to the start page": "Till startsidan"
+  "Go to the start page": "Till startsidan",
+  "Customize layout": "Anpassa layout",
+  "Customize how your workspace looks.": "Anpassa hur din arbetsyta ser ut.",
+  "Customize": "Anpassa",
+  "Overview": "Översikt",
+  "Sidebar items": "Objekt i sidofältet"
 }

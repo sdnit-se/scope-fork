@@ -72,17 +72,6 @@ export enum ViewVisibility {
   WORKSPACE = 'WORKSPACE',
 }
 
-export enum ViewSortDirection {
-  ASC = 'ASC',
-  DESC = 'DESC',
-}
-
-export enum ViewCalendarLayout {
-  DAY = 'DAY',
-  MONTH = 'MONTH',
-  WEEK = 'WEEK',
-}
-
 export enum WorkspaceMemberDateFormatEnum {
   DAY_FIRST = 'DAY_FIRST',
   MONTH_FIRST = 'MONTH_FIRST',

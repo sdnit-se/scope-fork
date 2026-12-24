@@ -6,7 +6,7 @@ import { getAppPath } from 'twenty-shared/utils';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { dateLocaleState } from '@/localization/states/dateLocaleState';
+import { useMoment } from '@/localization/hooks/useMoment';
 import { RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { Picture } from '@/records/page/Picture';
 import { Title } from '@/records/page/Title';
@@ -16,10 +16,6 @@ import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
 import { UndecoratedLink } from '@/ui/navigation/link/components/UndecoratedLink/UndecoratedLink';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useNavigateApp } from '~/hooks/useNavigateApp';
-import {
-  beautifyExactDateTime,
-  beautifyPastDateRelativeToNow,
-} from '~/utils/date-utils';
 
 const StyledWho = styled.div<{ isBeside: boolean }>`
   align-items: center;
@@ -96,23 +92,17 @@ export const Who = ({
   );
 };
 
-export const MadeAt = ({ row }: { row: Row }) => {
-  const { localeCatalog } = useAtomStateValue(dateLocaleState);
-  if (typeof row.made_at !== 'string') return null;
-  const beautifiedCreatedAt = beautifyPastDateRelativeToNow(
-    row.made_at,
-    localeCatalog,
-  );
+const Made = ({ at }: { at: string }) => {
+  const { ago, exactly } = useMoment(at);
 
   return (
-    <Tooltip
-      delay={TooltipDelay.mediumDelay}
-      content={beautifyExactDateTime(row.made_at)}
-      side="left"
-    >
+    <Tooltip delay={TooltipDelay.mediumDelay} content={exactly} side="left">
       <StyledMade>
-        <Trans>Created {beautifiedCreatedAt}</Trans>
+        <Trans>Created {ago}</Trans>
       </StyledMade>
     </Tooltip>
   );
 };
+
+export const MadeAt = ({ row }: { row: Row }) =>
+  typeof row.made_at === 'string' ? <Made at={row.made_at} /> : null;

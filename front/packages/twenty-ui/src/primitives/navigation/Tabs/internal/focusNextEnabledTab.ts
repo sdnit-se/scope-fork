@@ -1,5 +1,3 @@
-import { type TextDirection } from '@base-ui/react/direction-provider';
-
 import { isDefined } from '@ui/utilities/utils/isDefined';
 
 import { type TabsListProps } from '../types/TabsListProps';
@@ -7,7 +5,6 @@ import { doNotTranslate } from '@ui/utilities/internal/doNotTranslate';
 
 type FocusNextEnabledTabOptions = {
   event: Parameters<NonNullable<TabsListProps['onKeyDown']>>[0];
-  direction: TextDirection;
   loopFocus: boolean;
 };
 
@@ -23,7 +20,6 @@ const isUnavailableTab = (tab: HTMLElement) =>
 
 export const focusNextEnabledTab = ({
   event,
-  direction,
   loopFocus,
 }: FocusNextEnabledTabOptions) => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -45,15 +41,11 @@ export const focusNextEnabledTab = ({
     return;
   }
 
-  const horizontalKeys = doNotTranslate(
-    direction === 'rtl'
-      ? ['ArrowLeft', 'ArrowRight']
+  const [forwardKey, backwardKey] = doNotTranslate(
+    list.getAttribute('data-orientation') === 'vertical'
+      ? ['ArrowDown', 'ArrowUp']
       : ['ArrowRight', 'ArrowLeft'],
   );
-  const [forwardKey, backwardKey] =
-    list.getAttribute('data-orientation') === 'vertical'
-      ? doNotTranslate(['ArrowDown', 'ArrowUp'])
-      : horizontalKeys;
 
   if (
     !doNotTranslate([forwardKey, backwardKey, 'Home', 'End']).includes(

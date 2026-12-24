@@ -1,8 +1,8 @@
 import { i18n } from '@lingui/core';
 import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 
+import '@/localization/language';
 import { learn, word } from '~/areas/word';
-import '~/utils/i18n/dynamicActivate';
 
 const SWEDISH = {
   'There are {many} mails (or more) in {where}.':

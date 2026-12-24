@@ -545,7 +545,7 @@ await part("a backup", 2, async () => {
 
 if (alone !== undefined) process.exit(failed || !passed ? 1 : 0)
 parts.sort((a, b) => b.seconds - a.seconds)
-const lost: string[] = [], lane = async () => {
+const lost = parts.length ? [] : ["there is no such part"], lane = async () => {
   for (let one = parts.shift(); one; one = parts.shift()) {
     const child = Bun.spawn(["bun", import.meta.path], { env: { ...process.env, PART: one.name }, stdout: "pipe", stderr: "inherit" })
     console.log((await new Response(child.stdout).text()).trimEnd())

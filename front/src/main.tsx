@@ -30,4 +30,4 @@ void finishSigningOut().then(() => {
 });
 
 // The first page has what the line can carry to itself.
-window.addEventListener('load', () => setTimeout(loadTheRest, 3_000));
+setTimeout(loadTheRest, 3_000);

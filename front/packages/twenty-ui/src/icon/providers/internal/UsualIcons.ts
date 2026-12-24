@@ -1,8 +1,9 @@
-/** What the program itself uses, and what a company is likely to have in its menu and on its fields. */
+/** What the program itself uses, and what a company is likely to have in its menu and on its fields. With any other all of them come. */
 export { IconAddressBook } from '@ui/icon/components/IconAddressBook';
 export * from '@ui/icon/components/TablerIcons';
 export {
   IconBuilding,
+  IconCalendarClock,
   IconCalendarExclamation,
   IconCalendarQuestion,
   IconChecklist,
@@ -10,8 +11,10 @@ export {
   IconDots,
   IconFileDescription,
   IconFingerprint,
+  IconFold,
   IconMailFast,
   IconMoodSad,
+  IconNews,
   IconPalette,
   IconProgress,
   IconReceipt,

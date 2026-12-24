@@ -47,6 +47,8 @@ priv fn areas(mut p: Plan) fails { Trouble } {
     moving.designer.area(mut p)
     p.says("mailings")
     moving.mailings.area(mut p)
+    p.says("measuring")
+    moving.measuring.area(mut p)
     p.says("menu")
     moving.menu.area(mut p)
     p.says("pages")

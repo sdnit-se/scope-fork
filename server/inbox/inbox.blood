@@ -13,7 +13,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("dismissed_as", "Dismissed as", .Text)
     b.once("mark.once", "ALTER TABLE mark ADD CONSTRAINT \"mark.once\" UNIQUE (member, what)")
 
-    b.reads("inbox", "What waits for you: website forms, tasks, deals that should have closed, applications to look at, mail that is not sorted any more, and what you left to be done and could not be. What is late comes first, then what is due soonest.", waiting)?
+    b.reads("inbox", "What waits for you: website forms, tasks, deals that should have closed, applications to look at, somebody who clicked in a mail that you wrote, mail that is not sorted any more, and what you left to be done and could not be. What is late comes first, then what is due soonest.", waiting)?
     b.writes("inbox.mark", "Marks something in your inbox as read, sets it aside until a time, dismisses it as it stands now, or takes it back.", marked, untried: "It takes the name of an item and one of several things to do with it.")?
 }
 
@@ -173,6 +173,9 @@ priv struct JobRow { id: scope.Id, does: str, state: str, trouble: Option<str>, 
 priv struct SorterRow { id: scope.Id, account: str, stopped: Option<str>, failures: u64, at: Option<str> }
 
 @derive(std.Json)
+priv struct ClickRow { id: scope.Id, title: str, person: Option<scope.Id>, name: Option<str>, company: Option<str>, link: Option<str>, links: u64, at: str }
+
+@derive(std.Json)
 priv struct MarkRow { what: str, read_at: Option<str>, until: Option<str>, dismissed_as: Option<str> }
 
 @derive(std.Json)
@@ -206,6 +209,11 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
         items.push(Item { about: one.account.clone(), state, at: one.at.clone(), late: true, facts: if one.stopped is .Some(why) { "$why ${one.at ?? ""}" } else { "failing" }, ..item("connection", one.id, .None) })
     }
     a.rests.push("connection")
+    for one in clicks(mut a, by.member)? {
+        let names: Vec<str> = [said(one.name), said(one.company)]
+        names.retain { name => !name.is_empty() }
+        items.push(Item { about: std.text.join(names, " · "), person: one.person, state: said(one.link), at: .Some(one.at.clone()), facts: "${one.links}", ..item("click", one.id, .Some(one.title.clone())) })
+    }
     for one in mut items {
         let .Some(at) = a.marks.find_index({ mark => mark.what == one.what }) else { continue }
         let mark: view MarkRow = a.marks[at]
@@ -216,6 +224,21 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
     items.sort_by { a, b => if a.late != b.late { b.late.cmp(a.late) } else if a.due != b.due { (a.due ?? "~").cmp(b.due ?? "~") } else { (b.at ?? "").cmp(a.at ?? "") } }
     let unread = items.filter({ one => !one.read && !one.dismissed && one.until.is_none() }).len()
     Contents { items, unread, missing: scope.once_each(a.missing), rests: scope.once_each(a.rests) }
+}
+
+/// Those who clicked in a mail of mine this week, for as long as I have written nothing about them since: no mail, no call and no meeting.
+priv fn clicks(mut a: Asked, me: Option<scope.Id>) -> Vec<ClickRow> needs { scope.Records } fails { scope.Refusal } {
+    let opens = [kind.name.clone() for kind in a.open]
+    if !opens.contains("measured") || !opens.contains("note") { return [] }
+    a.rests.append_move(["measured", "note", "about"])
+    scope.known(sql"""
+        SELECT n.id, regexp_replace(coalesce(n.heading, ''), '^Email: ', '') AS title, p.id AS person, p.name, p.company, x.link, x.links, x.at
+        FROM (SELECT note, address, max(k.at) AS at, count(*) AS links, (array_agg(k.link ORDER BY k.at DESC))[1] AS link FROM measured, clicks_in(clicks) k WHERE note IS NOT NULL GROUP BY 1, 2) x JOIN note n ON n.id = x.note
+          LEFT JOIN LATERAL (SELECT t.id, ${sql.frag(scope.FULL_NAME)} AS name, CASE WHEN ${opens.contains("company")} THEN (SELECT c.name FROM company c WHERE c.id = t.company) END AS company FROM person t JOIN address k ON k.key = address_key(t.email) WHERE k.id = x.address AND t.trashed_at IS NULL AND ${opens.contains("person")} LIMIT 1) p ON true
+        WHERE n.made_by = $me AND n.trashed_at IS NULL AND (EXISTS (SELECT FROM mark m WHERE m.member = $me AND m.what = 'click:' || n.id AND m.until IS NOT NULL) OR x.at > now() - interval '7 days'
+          AND NOT EXISTS (SELECT FROM about b JOIN note since ON since.id = b.item WHERE b.target = p.id AND b.trashed_at IS NULL AND since.made_by = $me AND since.trashed_at IS NULL AND since.made_at > x.at))
+        ORDER BY x.at DESC LIMIT 500
+        """)?
 }
 
 /// `came` gets the tasks that came with them.

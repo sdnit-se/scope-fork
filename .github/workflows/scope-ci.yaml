@@ -95,7 +95,8 @@ jobs:
               "server": ("server/base/", "server/client/", "server/prove/", "server/main.blood", "server/check.sh", "server/package.blood", *BLOOD),
               "stand": ("stand/", *BLOOD),
           }
-          # What a change beside these can break is seen by one part of their checks. On main all of `move` and the server is tried then too.
+          # What a change beside these can break is seen by one part of their checks. The queue tries all of `move` and the server then, or main
+          # would be the first to.
           FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/")), "server": ("tests", ("server/", "stand/"))}
           # A check that takes long is shared by several machines, and each is told which part is its own.
           PARTS = {"front": ["1/2", "2/2"], "move": ["tests", "trials"], "server": ["tests", "trials"]}
@@ -132,7 +133,7 @@ jobs:
                   continue
               if path == "start":
                   continue
-              if os.environ["GIT_REF"] == "refs/heads/main":
+              if os.environ["EVENT_NAME"] == "merge_group" or os.environ["GIT_REF"] == "refs/heads/main":
                   programs.update(name for name in ("move", "server") if path.startswith(FITS[name][1]))
               touched = {name for name, made_from in PROGRAMS.items() if path.startswith(made_from)}
               fitted = {name for name, (_, beside) in FITS.items() if path.startswith(beside)}

@@ -1,7 +1,7 @@
 import { styled } from '@linaria/react';
 import { i18n } from '@lingui/core';
 import { useLingui } from '@lingui/react/macro';
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { type Id, scope, useAnswer } from 'scope';
 import { AppPath } from 'twenty-shared/types';
@@ -10,6 +10,7 @@ import { themeCssVariables as theme } from 'twenty-ui/theme';
 
 import { type BlockProps } from '~/areas/area';
 import { pageOf } from '~/areas/mailings/body';
+import { where } from '~/areas/measuring/where';
 import { word } from '~/areas/word';
 
 const Whole = styled.section`
@@ -93,6 +94,10 @@ const FIELDS = [
   'bounced',
   'complained',
   'left',
+  'measured',
+  'opened',
+  'clicked',
+  'links',
 ] as const;
 
 const wentOut = async (id: Id) => {
@@ -109,7 +114,7 @@ const wentOut = async (id: Id) => {
   return {
     mailing: rows[0],
     shown,
-    rests: [...rests, 'mailed', 'letter', 'job', 'report', 'consent'],
+    rests: [...rests, 'mailed', 'letter', 'job', 'report', 'consent', 'measured'],
   };
 };
 
@@ -140,7 +145,16 @@ export default function Sent({ row }: BlockProps) {
     [t`Bounced`, mailing.bounced],
     [t`Reported as spam`, mailing.complained],
     [t`Unsubscribed since`, mailing.left],
+    // Nobody measured is something else than nobody who clicked.
+    ...(mailing.measured
+      ? ([
+          [t`Clicked`, mailing.clicked],
+          [t`Perhaps opened`, mailing.opened],
+        ] as const)
+      : []),
   ] as const;
+  const measured = mailing.measured ?? 0;
+  const links = (mailing.links ?? []) as { link: string; people: number }[];
   const when = mailing.goes_at
     ? new Date(mailing.goes_at).toLocaleString(i18n.locale, {
         dateStyle: 'long',
@@ -200,6 +214,27 @@ export default function Sent({ row }: BlockProps) {
             </li>
           ))}
         </ul>
+      )}
+      {isOut && (
+        <p>
+          {measured > 0
+            ? t`Opens and clicks are of the ${measured} who have agreed to be counted. Many mail programs open mail by themselves, so a click says more.`
+            : t`Nobody who got this has agreed to have opens and clicks counted.`}
+        </p>
+      )}
+      {links.length > 0 && (
+        <dl aria-label={t`What they clicked on`}>
+          {links.map(({ link, people }) => (
+            <Fragment key={link}>
+              <dt>{people.toLocaleString(i18n.locale)}</dt>
+              <dd>
+                <a href={link} title={link} target="_blank" rel="noopener noreferrer">
+                  {where(link)}
+                </a>
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
       )}
       {html ? (
         <>

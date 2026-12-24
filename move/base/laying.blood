@@ -101,7 +101,7 @@ priv fn looked_up(said: Plan, words: Words) -> Ready needs { Old, New, Crypto } 
         ("{rights}", literal(New.ask("SELECT coalesce(json_agg(json_build_object('role', r.role, 'kind', r.kind, 'may', coalesce((SELECT c.now -> 'may' FROM change c WHERE c.record = r.id AND c.rule = 'release' AND c.now ? 'may' ORDER BY c.n DESC LIMIT 1), to_jsonb(r.may)))), '[]') FROM rights r", [])?)),
         ("{closed}", literal(New.ask("SELECT coalesce(json_agg(json_build_object('kind', kind, 'field', name)), '[]') FROM field WHERE closed", [])?))]
     for one in plan.opened {
-        let sealed = if Old.has(one.more.place) { Old.ask(one.more.place, one.asks, [])? } else { "" }
+        let sealed = if Old.has(one.more.place) { Old.ask(one.more.place, filled(one.asks, known), [])? } else { "" }
         known.push(("{${one.name}}", literal(if !one.more.part.is_empty() { parts_opened(sealed, one, words)? } else if sealed.is_empty() { "" } else { opened(sealed, one.sealed, words)? })))
     }
     fill(mut plan, known)

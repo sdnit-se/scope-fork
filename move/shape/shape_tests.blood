@@ -33,8 +33,8 @@ test "only words that somebody has changed are laid, icons and formats always, a
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, icon, settings) VALUES (n(63), 'NUMBER', 'winProbability', 'Win', 'IconDice', '{"type": "percentage", "decimals": 1, "dataType": "float"}'), (n(63), 'NUMBER', 'monthsSinceWon', 'Months', NULL, '{}');
-                INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, overrides, "isActive", "updatedAt") VALUES (n(62), 'FULL_NAME', 'name', 'Name', '{"x": {"label": "Called", "icon": "IconX"}}', true, now()), (n(62), 'TEXT', 'jobTitle', 'Job Title', '{"x": {"label": "Does", "icon": "IconHammer"}}', true, now()), (n(62), 'TEXT', 'sourceOwner', 'Before', NULL, false, '2026-10-10+00');
-                UPDATE core."objectMetadata" SET overrides = '{"x": {"labelPlural": "Boats", "labelSingular": "Boat"}}', icon = 'IconBoat', description = 'The old one', "openRecordIn" = 'RECORD_PAGE' WHERE "nameSingular" = 'opportunity'
+                INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, overrides, "isActive", "updatedAt") VALUES (n(62), 'FULL_NAME', 'name', 'Name', '{"00000000-0000-4000-8000-000000000001": {"label": "Called", "icon": "IconX"}}', true, now()), (n(62), 'TEXT', 'jobTitle', 'Job Title', '{"00000000-0000-4000-8000-000000000001": {"label": "Does", "icon": "IconHammer"}}', true, now()), (n(62), 'TEXT', 'sourceOwner', 'Before', NULL, false, '2026-10-10+00');
+                UPDATE core."objectMetadata" SET overrides = '{"00000000-0000-4000-8000-000000000001": {"labelPlural": "Boats", "labelSingular": "Boat"}}', icon = 'IconBoat', description = 'The old one', "openRecordIn" = 'RECORD_PAGE' WHERE "nameSingular" = 'opportunity'
                 """)?
             let _ = laid_again()?
             // A name in one field there is two fields here, and its words fit neither.
@@ -69,8 +69,8 @@ test "what people take back there is taken back here, and what the release broug
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
-                INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, overrides, "isActive") VALUES (n(62), 'TEXT', 'jobTitle', 'Job Title', '{"x": {"label": "Does"}}', false);
-                UPDATE core."objectMetadata" SET overrides = '{"x": {"labelPlural": "Boats"}}' WHERE "nameSingular" = 'opportunity'
+                INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, overrides, "isActive") VALUES (n(62), 'TEXT', 'jobTitle', 'Job Title', '{"00000000-0000-4000-8000-000000000001": {"label": "Does"}}', false);
+                UPDATE core."objectMetadata" SET overrides = '{"00000000-0000-4000-8000-000000000001": {"labelPlural": "Boats"}}' WHERE "nameSingular" = 'opportunity'
                 """)?
             let _ = laid_again()?
             assert here("SELECT words, trashed_at IS NOT NULL AS off FROM field WHERE kind = 'person' AND name = 'title'")? == "Does|true" && here("SELECT words FROM kind WHERE name = 'deal'")? == "Boats"

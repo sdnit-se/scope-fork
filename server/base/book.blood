@@ -26,6 +26,8 @@ pub enum Open {
     Oneself,
     /// A role that has a line in `rights` with the name of the operation and `do`.
     Granted,
+    /// The same, and only a colleague with their own hands: a way in that an agent or a key had opened would outlast it.
+    InPerson,
     /// Only Scope itself: a job, a rule or a door.
     Inside,
 }

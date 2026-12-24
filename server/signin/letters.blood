@@ -6,7 +6,7 @@ priv fn wording(what: str) -> (str, str, str, str) {
     match what {
         "invited" => ("Kom med i Scope", "{0} bjuder in dig till Scope{1}.\n\nLogga in med ditt Google-konto för {2} här:\n{3}\n\nInbjudan gäller i 30 dagar.", "Join Scope", "{0} invites you to Scope{1}.\n\nSign in here with your Google account for {2}:\n{3}\n\nThe invitation lasts for 30 days."),
         "email" => ("Bekräfta din nya adress", "Öppna länken inom en timme, så är {0} din adress i Scope. Du loggar sedan in med Google-kontot för den, och mejl från Scope går dit.\n{1}\n\nBad du inte om det här kan du strunta i det.", "Confirm your new address", "Open the link within an hour, and {0} is your address in Scope. From then on you sign in with its Google account, and mail from Scope goes there.\n{1}\n\nIf you did not ask for this, do nothing."),
-        "domain" => ("Bekräfta domänen {0}", "Öppna länken inom sju dagar, så får alla med en adress på {0} logga in i Scope. De ser ingenting förrän någon ger dem en roll.\n{1}", "Confirm the domain {0}", "Open the link within seven days, and everybody with an address at {0} may sign in to Scope. They see nothing until somebody gives them a role.\n{1}"),
+        "domain" => ("Bekräfta domänen {0}", "{2} vill att alla med en adress på {0} ska få logga in i Scope. De ser ingenting förrän någon ger dem en roll.\n\nLänken gäller i sju dagar, och {2} öppnar den där hen är inloggad i Scope. Är det inte du kan du skicka mejlet vidare.\n{1}", "Confirm the domain {0}", "{2} wants everybody with an address at {0} to be able to sign in to Scope. They see nothing until somebody gives them a role.\n\nThe link lasts for seven days, and {2} opens it where they are signed in to Scope. If that is not you, send this mail on to them.\n{1}"),
         "moved" => ("Din adress i Scope är ändrad", "Från och med nu loggar du in i Scope med Google-kontot för {0}, och mejl från Scope går dit.\n\nVar det inte meningen? Säg till den som ger behörighet i Scope genast.", "Your address in Scope is another", "From now on you sign in to Scope with the Google account for {0}, and mail from Scope goes there.\n\nWas that not meant? Tell whoever gives access to Scope at once."),
         "second-gone" => ("Din tvåstegsverifiering är borttagen", "Någon loggade in i Scope som du med en återställningskod. Alla dina inloggningar är avslutade och din gamla app gäller inte längre.\n\nVar det inte du? Säg till den som ger behörighet i Scope genast.", "Your second factor is gone", "Somebody signed in to Scope as you with a recovery code. All your sessions have ended, and your old app no longer counts.\n\nWas it not you? Tell whoever gives access to Scope at once."),
         _ => ("En återställningskod är gjord åt dig", "En kollega har gjort en kod som släpper in dig i Scope utan din telefon. Den gäller i en timme.\n\nBad du inte om det? Säg till den som ger behörighet i Scope genast.", "A recovery code was made for you", "A colleague has made a code that lets you in to Scope without your phone. It lasts for an hour.\n\nDid you not ask for it? Tell whoever gives access to Scope at once."),
@@ -16,9 +16,22 @@ priv fn wording(what: str) -> (str, str, str, str) {
 @derive(std.Json)
 priv struct Speaks { language: Option<str> }
 
+/// How many letters have gone to addresses that no colleague has: to this one, in all, and those that whoever asks had sent today for other
+/// reasons than an invitation.
+@derive(Copy, std.Json)
+priv struct Gone { there: u64, outside: u64, mine: u64 }
+
 /// Writes a letter to an address in the language of the colleague who has it, or of whoever has it sent.
 priv fn tell(to: str, what: str, words: Vec<str>) needs { scope.Records } fails { scope.Refusal } {
     let them: Option<Speaks> = scope.known_one(sql"SELECT language FROM member WHERE lower(email) = lower($to) OR id = ${scope.Records.by().member} ORDER BY lower(email) = lower($to) DESC LIMIT 1")?
+    // Whoever is signed in can have a letter sent to any address by asking for that one.
+    if what is "invited" | "email" | "domain" {
+        let gone: Vec<Gone> = scope.known(sql"""
+            SELECT count(*) FILTER (WHERE lower(recipient) = lower($to)) AS there, count(*) AS outside, count(*) FILTER (WHERE made_by = ${scope.Records.by().member} AND made_at > now() - interval '1 day' AND NOT EXISTS (SELECT FROM invitation i WHERE lower(i.email) = lower(recipient))) AS mine
+            FROM letter WHERE goes_by = 'letter.send' AND made_at > now() - interval '7 days' AND NOT EXISTS (SELECT FROM member m WHERE lower(m.email) = lower(recipient))
+            """)?
+        if gone[0].there >= 10 || gone[0].outside >= 500 || what == "email" && gone[0].mine >= 5 { fail scope.Refusal.new(.Forbidden, "So many letters have gone there or to others outside lately that no more go now. Try again in some days.") }
+    }
     let text = wording(what)
     let swedish = them is .Some(one) && (one.language ?? "sv").starts_with("sv")
     let (subject, body) = if swedish { (text.0.clone(), text.1.clone()) } else { (text.2.clone(), text.3.clone()) }
@@ -31,17 +44,21 @@ priv fn tell(to: str, what: str, words: Vec<str>) needs { scope.Records } fails 
 
 /// Something that somebody is given in a letter and brings back within `minutes`.
 @derive(std.Json)
-priv struct Proof { until: i64, member: Option<scope.Id> = .None, email: str = "", domain: str = "" }
+priv struct Proof { until: i64, member: scope.Id, email: str = "", domain: str = "" }
 
 priv fn proof(one: Proof, what: str) -> str needs { scope.Records, scope.Vault } { "${scope.Records.address()}/auth/$what?proof=${escaped(scope.Vault.seal(std.json.encode(one), what).text())}" }
 
-priv fn proven(visit: scope.Visit, what: str) -> Option<Proof> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
-    let text = scope.Vault.open(scope.Secret.found(visit.asked("proof") ?? "", what)) catch { scope.Refusal { .. } => return .None }
-    let one: Proof = scope.decoded(text)?
-    if one.until < now()? { .None } else { .Some(one) }
+/// What the link stands for, or the page that says why it does not count. It counts for whoever asked for it, in a browser where they are signed
+/// in: others get letters by mistake, and some mail programs open every link by themselves.
+priv fn proven(visit: scope.Visit, what: str) -> Result<Proof, scope.Page> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let old = "The link is too old. Ask for a new one."
+    let text = scope.Vault.open(scope.Secret.found(visit.asked("proof") ?? "", what)) catch { scope.Refusal { .. } => return .Err(sorry(old)) }
+    // One from before says less.
+    let one: Proof = scope.decoded(text) catch { scope.Refusal { .. } => return .Err(sorry(old)) }
+    if one.until < now()? { return .Err(sorry(old)) }
+    if scope.Records.by().member != .Some(one.member) { return .Err(sorry("Sign in to Scope in this browser first, and then open the link in the letter once more.")) }
+    .Ok(one)
 }
-
-priv const OLD_LINK: str = "The link is too old. Ask for a new one."
 
 // ── Invitations ──
 
@@ -83,7 +100,7 @@ priv fn email_ask(ask: AskEmail) -> scope.Nothing needs { scope.Records, scope.V
     let email = scope.mail_address(ask.email) ?? fail scope.Refusal.on("email", "That is not an e-mail address.")
     free(email)?
     scope.Records.acting("email")?
-    tell(email, "email", [email.clone(), proof(Proof { until: now()? + 60 * MINUTES, member: scope.Records.by().member, email: email.clone() }, "email")])?
+    tell(email, "email", [email.clone(), proof(Proof { until: now()? + 60 * MINUTES, member: myself()?, email: email.clone() }, "email")])?
     scope.Nothing {}
 }
 
@@ -92,13 +109,10 @@ priv fn free(email: str) needs { scope.Records } fails { scope.Refusal } {
 }
 
 priv fn email_prove(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
-    let .Some(one) = proven(visit, "email")? else { return sorry(OLD_LINK) }
-    let .Some(member) = one.member else { return sorry(OLD_LINK) }
-    // Whoever got the letter by mistake would come in as somebody else, and some mail programs open every link by themselves.
-    if scope.Records.by().member != .Some(member) { return sorry("Sign in to Scope in this browser first, and then open the link in the letter once more.") }
+    let one = match proven(visit, "email")? { .Ok(one) => one.clone(), .Err(page) => return page.clone() }
     if (try free(one.email)).is_err() { return sent_to("/settings/profile", []) }
     scope.Records.acting("email")?
-    let _ = scope.Records.put([scope.Change.to("member", member, [scope.to("email", one.email)])])?
+    let _ = scope.Records.put([scope.Change.to("member", one.member, [scope.to("email", one.email)])])?
     sent_to("/settings/profile", [])
 }
 
@@ -115,6 +129,9 @@ pub struct AskDomain {
 /// Anybody can have an address there.
 priv const EVERYBODYS: Vec<str> = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "hotmail.se", "live.com", "live.se", "msn.com", "icloud.com", "me.com", "yahoo.com", "yahoo.se", "aol.com", "proton.me", "protonmail.com", "gmx.com", "gmx.net", "mail.com", "telia.com", "zoho.com"]
 
+@derive(std.Json)
+priv struct Named { name: str }
+
 @derive(Copy, std.Json)
 priv struct ADomain { id: scope.Id, proven: bool, trashed: bool }
 
@@ -128,14 +145,16 @@ priv fn domain_ask(ask: AskDomain) -> scope.Nothing needs { scope.Records, scope
         if one.proven && !one.trashed { fail scope.Refusal { code: .Taken, ..scope.Refusal.on("name", "$name is the company's already.") } }
         let _ = scope.Records.put([scope.Change { trash: .Some(false), ..scope.Change.to("domain", one.id, [scope.to("proven_at", std.json.Value.Null)]) }])?
     } else { let _ = scope.Records.put([scope.Change.make("domain", scope.Records.fresh()?, [scope.to("name", name)])])? }
-    tell(email, "domain", [name.clone(), proof(Proof { until: now()? + 7 * 24 * 60 * MINUTES, domain: name.clone() }, "domain")])?
+    let me = myself()?
+    let who: Option<Named> = scope.known_one(sql"SELECT coalesce(${sql.frag(scope.FULL_NAME)}, email) AS name FROM member t WHERE id = $me")?
+    tell(email, "domain", [name.clone(), proof(Proof { until: now()? + 7 * 24 * 60 * MINUTES, member: me, domain: name.clone() }, "domain"), (who ?? fail scope.Refusal.broken()).name])?
     scope.Nothing {}
 }
 
 priv fn domain_prove(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
-    let .Some(one) = proven(visit, "domain")? else { return sorry(OLD_LINK) }
+    let one = match proven(visit, "domain")? { .Ok(one) => one.clone(), .Err(page) => return page.clone() }
     let found: Option<This> = scope.known_one(sql"SELECT id FROM domain WHERE lower(name) = ${one.domain} AND trashed_at IS NULL")?
-    let .Some(domain) = found else { return sorry(OLD_LINK) }
+    let .Some(domain) = found else { return sent_to("/settings/members#invite", []) }
     scope.Records.acting("domain")?
     let _ = scope.Records.put([scope.Change.to("domain", domain.id, [scope.to("proven_at", scope.moment()?)])])?
     sent_to("/settings/members#invite", [])

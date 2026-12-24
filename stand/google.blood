@@ -237,6 +237,9 @@ priv fn id_token(a: Account, client: str, scopes: Vec<str>, access: str, nonce: 
     let body: Vec<(str, std.json.Value)> = [("iss", text(ACCOUNTS)), ("azp", text(client)), ("aud", text(client)), ("at_hash", text(std.enc.base64_str(hash[..16], .UrlNoPad))), ("iat", number((now / 1_000).to_u64())), ("exp", number(((now + HOUR) / 1_000).to_u64()))]
     if !nonce.is_empty() { body.push(("nonce", text(nonce))) }
     body.append_cloned(about(a, scopes))
+    // The Workspace that it belongs to.
+    let place = a.email.split("@")[1].clone()
+    if place != "gmail.com" { body.push(("hd", text(place))) }
     let head = object([("alg", text("RS256")), ("kid", text("stand")), ("typ", text("JWT"))])
     let signed = "${std.enc.base64_str(std.json.encode(head), .UrlNoPad)}.${std.enc.base64_str(std.json.encode(object(body)), .UrlNoPad)}"
     "$signed.${std.enc.base64_str(std.crypto.sha256(signed), .UrlNoPad)}"

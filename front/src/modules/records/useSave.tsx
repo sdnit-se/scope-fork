@@ -33,7 +33,7 @@ export const making = ({ kind, id, values = {} }: Made) => ({
 });
 
 /** A link is shown with its name and written as its id. */
-const written = (values: Values): Values =>
+export const written = (values: Values): Values =>
   Object.fromEntries(
     Object.entries(values).map(([field, value]) => [
       field,

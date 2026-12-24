@@ -22,13 +22,14 @@ pub struct Told {
 
 /// History, without the fields `by` may not see, the lines that then say nothing, and the records that are closed to them.
 /// Previews, answers and the history of a record all read it here.
-/// Only the kinds that are in it are looked at any closer, since a question about all of them takes PostgreSQL long to plan.
+/// Only the kinds that are in it are looked at any closer, since a question about all of them takes PostgreSQL long to plan. With `EXISTS` it
+/// would find out beforehand which of all records there are somebody may see, for the thousand lines that are told.
 priv fn lines(by: Actor, which: sql.Query, limit: u64 = 1_000, newest: bool = false) -> Vec<Told> needs { Db } fails { Refusal } {
     let names = worded_list(Db.ask(sql"SELECT string_agg(DISTINCT c.kind, ' ' ORDER BY c.kind) FROM change c WHERE $which")?)
     let kinds: Vec<Kind> = []
     if names.len() > 5 { kinds = shapes(by)?.filter { kind => names.contains(kind.name) } } else { for name in names { kinds.append_move(shapes(by, name)?) } }
     if kinds.is_empty() { return [] }
-    let guards: Vec<sql.Query> = [sql"WHEN ${kind.name} THEN EXISTS (SELECT FROM ${sql.ident(kind.name)} t WHERE t.id = c.record AND ${kind.guard()})" for kind in kinds if kind.guarded != "true"]
+    let guards: Vec<sql.Query> = [sql"WHEN ${kind.name} THEN (SELECT true FROM ${sql.ident(kind.name)} t WHERE t.id = c.record AND ${kind.guard()})" for kind in kinds if kind.guarded != "true"]
     let seen = [Seen { kind: kind.name.clone(), sees: [field.name.clone() for field in kind.fields] } for kind in kinds]
     for one in mut seen { one.sees.push("erased") }
     let open = if guards.is_empty() { sql"true" } else { sql"CASE c.kind ${sql.join_queries(guards, " ")} ELSE true END" }
@@ -53,8 +54,10 @@ priv struct Seen { kind: str, sees: Vec<str> }
 pub struct Since { @std.Json(omit_empty) pub after: Option<u64> = .None, @std.Json(omit_empty) pub before: Option<u64> = .None, @std.Json(omit_empty) pub record: Option<Id> = .None, pub around: bool = false }
 
 priv fn recalled(by: Actor, ask: Since) -> Vec<Told> needs { Db } fails { Refusal } {
-    let which: Vec<sql.Query> = [sql"c.n > ${ask.after ?? 0}"]
-    if ask.before is .Some(n) { which.push(sql"c.n < $n") }
+    // Of some records PostgreSQL is to begin with those. It takes any span of history for a short one, and would read all of it.
+    let at = if ask.record.is_some() { sql"c.n + 0" } else { sql"c.n" }
+    let which: Vec<sql.Query> = [sql"$at > ${ask.after ?? 0}"]
+    if ask.before is .Some(n) { which.push(sql"$at < $n") }
     if ask.record is .Some(id) {
         // Only through links that they see, or somebody could ask round a record that is closed to them.
         let about = shapes(by, "about")?

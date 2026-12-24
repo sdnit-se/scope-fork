@@ -6,6 +6,7 @@ namespace scope
 pub service Records {
     /// Rows the caller may see.
     fn find(ask: Find) -> Found fails { Refusal };
+    fn beside(ask: Beside) -> Neighbours fails { Refusal };
     fn total(ask: Total) -> Totals fails { Refusal };
     fn search(ask: Search) -> Hits fails { Refusal };
     /// History the caller may see.
@@ -119,6 +120,7 @@ priv fn worked(book: Book, by: Actor, id: Option<Id>) -> Work needs { Db } fails
 
 pub layer Records.Live: Records needs { Db, Vault, Working } {
     fn find(ask: Find) -> Found fails { Refusal } { rows_found(hand(Working.now()), Working.now().by, ask)? }
+    fn beside(ask: Beside) -> Neighbours fails { Refusal } { neighbours(hand(Working.now()), Working.now().by, ask)? }
     fn total(ask: Total) -> Totals fails { Refusal } { added_up(hand(Working.now()), Working.now().by, ask)? }
     fn search(ask: Search) -> Hits fails { Refusal } { searched(Working.now().by, ask)? }
     fn told(ask: Since) -> Vec<Told> fails { Refusal } { recalled(Working.now().by, ask)? }
@@ -147,6 +149,7 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
 /// While something is on its way out there is no transaction, so nothing can be read or written, and no lock is held.
 pub layer Records.Shut: Records {
     fn find(_ask: Find) -> Found fails { Refusal } { fail shut() }
+    fn beside(_ask: Beside) -> Neighbours fails { Refusal } { fail shut() }
     fn total(_ask: Total) -> Totals fails { Refusal } { fail shut() }
     fn search(_ask: Search) -> Hits fails { Refusal } { fail shut() }
     fn told(_ask: Since) -> Vec<Told> fails { Refusal } { fail shut() }

@@ -27,12 +27,16 @@ function judged(it: Done, then: Done | undefined, names: Map<string, string>, be
   return screen.length ? { mark: "RELOADED", lines: ["It is right only when the page has been loaded again.", ...screen] } : { mark: "ok", lines: [] }
 }
 
-export function says_so(it: Done, then: Done | undefined, names: Map<string, string>, began: [number, number]) {
-  const { mark, lines } = judged(it, then, names, began)
-  return [`${mark.padEnd(9)} ${it.step}  ${then ? `${then.ms} → ` : ""}${it.ms} ms`, ...lines.slice(0, 16).map((line) => `    ${line.slice(0, 260)}`)].join("\n")
+/** `usual` is what there is to say about it on main, which is left out, also with other numbers, since those hang on what was done before. `more`
+ * is whether anything is left. */
+export function says_so(it: Done, then: Done | undefined, names: Map<string, string>, began: [number, number], usual?: string[]) {
+  const { mark, lines } = judged(it, then, names, began), bare = (line: string) => line.replace(/\d+/g, "0")
+  const without = (some: string[], others: string[]) => some.filter((line) => !others.some((one) => bare(one) === bare(line))), left = without(lines, usual ?? []), gone = without(usual ?? [], lines)
+  const said = [`${(usual && !left.length && !gone.length ? "AS MAIN" : mark).padEnd(9)} ${it.step}  ${then ? `${then.ms} → ` : ""}${it.ms} ms`, ...left.slice(0, 16).map((line) => `    ${line.slice(0, 260)}`), ...gone.slice(0, 16).map((line) => `    no longer: ${line.slice(0, 260)}`)].join("\n")
+  return { said, more: !!usual && left.length + gone.length > 0 }
 }
 
-const each = (day: Day, other: Day | undefined) => {
+export const each = (day: Day, other: Day | undefined) => {
   const names = new Map<string, string>()
   return day.steps.map((it) => { const then = other?.steps.find((one) => one.step === it.step); return { it, then, ...judged(it, then, names, [other?.began ?? day.began, day.began]) } })
 }

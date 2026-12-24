@@ -76,6 +76,28 @@ describe('an amount', () => {
     ]);
   });
 
+  it.each([
+    ['125 000,50', 125000.5],
+    ['1.250.000', 1250000],
+    ['75.50', 75.5],
+    ['150000 kr', 150000],
+  ])('is read when somebody types %s', async (typed, amountOf) => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), `${typed}{Enter}`);
+    expect(left[0].saved).toEqual({
+      amount: { amount: amountOf, currency: 'SEK' },
+    });
+  });
+
+  it('stays in the box when it could be two', async () => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), '150.000{Enter}');
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    expect(left).toEqual([{ by: 'escape' }]);
+  });
+
   it('keeps its currency, and is nothing when it is emptied', async () => {
     const euros = { amount: { amount: 1200, currency: 'EUR' } };
     const { box, left, unmount } = open(amount, euros);
@@ -125,6 +147,30 @@ describe('addresses', () => {
         saved: { email: 'asa@fjell.example', more_emails: null },
       },
     ]);
+  });
+
+  it('are kept when somebody goes on with Tab or Escape, and half an address stays until they have seen that', async () => {
+    const saved = { email: 'asa@fjell.example', more_emails: null };
+    const { box, left, unmount } = open(email);
+    await userEvent.type(box(), 'asa@fjell');
+    await userEvent.tab();
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
+    await userEvent.type(box(), '.example');
+    await userEvent.tab();
+    expect(left).toEqual([{ by: 'tab', saved }]);
+    unmount();
+
+    const other = open(email);
+    await userEvent.type(other.box(), 'asa@fjell.example{Escape}');
+    expect(other.left).toEqual([{ by: 'escape', saved }]);
+    other.unmount();
+
+    const half = open(email);
+    await userEvent.type(half.box(), 'asa@fjell{Escape}');
+    expect(half.left).toEqual([]);
+    await userEvent.keyboard('{Escape}');
+    expect(half.left).toEqual([{ by: 'escape' }]);
   });
 
   it('are left as they are when nothing was typed', async () => {

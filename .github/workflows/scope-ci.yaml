@@ -92,7 +92,7 @@ jobs:
               "front": ("front/", "server/client/"),
               "move": ("move/base/", "move/prove/", "move/main.blood", "move/check.sh", "move/package.blood", *BLOOD),
               "server": ("server/base/", "server/client/", "server/prove/", "server/main.blood", "server/check.sh", "server/package.blood", *BLOOD),
-              "stand": ("stand/", *BLOOD),
+              "stand": ("stand/", "start", "front/look.ts", *BLOOD),
           }
           # What a change beside these can break is seen by one part of their checks. The queue tries all of `move` and the server then, or main
           # would be the first to.
@@ -130,11 +130,9 @@ jobs:
               look = look or path.startswith(LOOK)
               # An image that is packed or tried otherwise is tried before it lands.
               apps.update(image["app"] for image in IMAGES if path.startswith((f"{image['folder']}/Dockerfile", f"{image['folder']}/verify-image.sh")))
-              # A test is tried by the tests alone, and nothing here is made from `start`.
+              # A test is tried by the tests alone.
               if path.endswith("_tests.blood") and path.startswith(FITS["move"][1]):
                   fits.add(path.split("/")[0])
-                  continue
-              if path == "start":
                   continue
               if os.environ["EVENT_NAME"] == "merge_group":
                   programs.update(name for name in ("move", "server") if path.startswith(FITS[name][1]))
@@ -346,6 +344,9 @@ jobs:
             ~/.cache/scope-try
           key: ${{ env.STORE }}${{ env.TURN }}
           restore-keys: ${{ env.STORE }}
+      # Machine code is never thrown away by itself. Main makes it anew before it keeps it, so that what all others fetch does not grow.
+      - if: github.ref == 'refs/heads/main'
+        run: rm -rf ~/.cache/blood/objs .blood/store-main/k2-objects
       - run: ${{ matrix.program }}/check.sh ${{ matrix.part }}
       - if: github.ref == 'refs/heads/main' && matrix.program != 'front' && !cancelled()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

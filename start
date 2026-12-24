@@ -26,17 +26,23 @@ what=${1:-nobody} place=$PWD/.blood/start; at=$place/$what
 from=${COMPANY:-$HOME/work/company} mark=$(sha1sum <<< "$at" | cut -c1-12); name=scope-start-$(basename "$PWD")-$what
 # Ports of its own for each worktree, or two that start at once would take the same.
 port=${START_PORT:-$((10000 + 16#${mark::6} % 4000 * 2))}
+# What one worktree has made another takes. `try` keeps its programs there too, and throws away what nobody has taken for two hours.
+shared=${XDG_CACHE_HOME:-$HOME/.cache}/scope-built; mkdir -p "$shared"
 watch=; if [ "${2:-}" = watch ]; then watch=yes; fi
 # The front end as it is now, for the server to give out. It is known by its files, since a copy of a worktree keeps their older dates.
 screened() (
   if [ -n "$watch${BUILT:-}" ]; then return; fi
   exec 6> "$place/front.lock"; flock 6
   ./try types "$place/scope"
-  made=$({ git ls-files -z --cached --others --exclude-standard front | xargs -0 sha1sum 2>&1; cat server/client/*.ts; } | sha1sum)
+  (cd front && bun install --silent --frozen-lockfile)
+  made=$({ git ls-files -z --cached --others --exclude-standard front | xargs -0 sha1sum 2>&1; cat server/client/*.ts; } | sha1sum | cut -c1-40)
   if [ "$made" = "$(cat "$place/front/.made" 2>/dev/null)" ]; then return; fi
-  echo "The front end has changed and is built, which takes half a minute." >&2
-  (cd front && bun install --silent --frozen-lockfile && bun run build --outDir "$place/front.new" --emptyOutDir) &> "$place/building" 6>&- || { tail -40 "$place/building"; exit 1; }
-  echo "$made" > "$place/front.new/.made"; rm -rf "$place/front"; mv "$place/front.new" "$place/front"
+  if [ ! -e "$shared/front-$made.tar" ]; then
+    echo "The front end has changed and is built, which takes half a minute." >&2
+    (cd front && bun run build --outDir "$place/front.new" --emptyOutDir) &> "$place/building" 6>&- || { tail -40 "$place/building"; exit 1; }
+    echo "$made" > "$place/front.new/.made"; tar -cf "$shared/front.$$" -C "$place/front.new" .; mv "$shared/front.$$" "$shared/front-$made.tar"
+  fi
+  rm -rf "$place"/front{,.new}; mkdir "$place/front"; touch "$shared/front-$made.tar"; tar -xf "$shared/front-$made.tar" -C "$place/front"
 )
 mkdir -p "$at"; if [ -z "${HELD:-}" ]; then exec 7> "$at/lock"; fi; unset HELD
 told=; until flock --nonblock 7; do
@@ -58,13 +64,19 @@ done
 if [ "${2:-}" = anew ]; then find "$at" -mindepth 1 -maxdepth 1 ! -name lock -exec rm -rf {} +; fi
 mkdir -p "$at/data"; [ -s "$place/clock" ] || echo +0 > "$place/clock"
 rm -f "$at/up"; echo $$ > "$at/pid"
+# What was made of the same programs and the same company before, in whichever worktree, is taken as it is.
+if [ -z "${BUILT:-}" ] && [ ! -e "$at/made" ]; then
+  ready=$shared/$what-$({ ./try made_of start '*.blood' ':!*_tests.blood'; if [ "$what" = company ] && [ -d "$from" ]; then cat "$from"/*.zst "$from/word"; fi; } | sha1sum | cut -c1-16).tar
+  if [ -e "$ready" ]; then touch "$ready"; rm -rf "$at/data"; mkdir -p -m 700 "$at/data/19/docker"; tar -xf "$ready" -C "$at/data/19/docker"; mv "$at"/data/19/docker/{made,moved} "$at/"; fi
+fi
 # While the database is made ready its clock is right, or it would take that for having waited for hours.
 time=$(< "$place/clock"); echo +0 > "$place/clock"
 programs=(stand scope); if [ "$what" = company ] && [ -d "$from" ] && [ ! -e "$at/made" ]; then programs+=(move); fi
 if [ -n "${BUILT:-}" ]; then
   export SCOPE_FRONT=$BUILT/front; for one in "${programs[@]}"; do cp --remove-destination "$BUILT/$one" "$place/$one"; done
 else
-  for one in "${programs[@]}"; do ./try blood build --dev "${one/move/moving}.main" -o "$place/$one"; done
+  building=(); for one in "${programs[@]}"; do ./try program "${one/scope/server}" "$place/$one" 7>&- & building+=($!); done
+  for one in "${building[@]}"; do wait "$one"; done
   [ -n "$watch" ] || export SCOPE_FRONT=$place/front
   screened 7>&- & screened=$!
 fi
@@ -119,8 +131,9 @@ if [ ! -e "$at/made" ]; then
     "$place/scope" settle >/dev/null
     sql scope -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"start\"}', true); UPDATE setting SET value = '\"Europe/Stockholm\"' WHERE name = 'zone'; COMMIT" >/dev/null
     areas=$("$place/move" hand 2>&1 | sed 's/.*There are: //; s/\..*//; s/,//g' || true) # it names them when it is told of none
-    # What does not fit yet is said, and does not stand in the way here.
-    "$place/move" hand $areas > "$at/moved" || "$place/move" hand $areas $(grep -o -e '--[a-z]*=[0-9]*' "$at/moved") >> "$at/moved" || { cat "$at/moved"; exit 1; }
+    # What does not fit yet is said, and does not stand in the way here. How much that is it asks to be told, and it is mostly as much as last time.
+    aside=$shared/aside
+    "$place/move" hand $areas $(cat "$aside" 2>/dev/null) > "$at/moved" || { grep -o -e '--[a-z]*=[0-9]*' "$at/moved" > "$aside"; "$place/move" hand $areas $(< "$aside") >> "$at/moved"; } || { cat "$at/moved"; exit 1; }
   fi
 fi
 
@@ -156,7 +169,11 @@ if [ ! -e "$at/made" ]; then
   asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"mailbox","id":"5c0be000-0000-4000-8000-000000000002","make":true,"set":{"name":"Info","address":"info@scope.example.test","forwards_to":"ch_0123456789ab@in.example.test"}}]}}]}'
   # What the website signs with here: the key is called `website`, and its secret is `start-website`.
   asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"setting","id":"5c0be000-0000-4000-8000-000000000001","make":true,"set":{"name":"form.key.website","secret":"start-website"}}]}}]}'
-  touch "$at/made"
+  touch "$at/made" "$at/moved"
+  if [ -n "${ready:-}" ]; then
+    docker exec "$name" pg_basebackup --host 127.0.0.1 --username postgres --checkpoint fast --wal-method fetch --format tar --pgdata - > "$ready.$$"
+    tar -rf "$ready.$$" -C "$at" made moved; mv "$ready.$$" "$ready"
+  fi
 fi
 
 # This is what the servers outside know Scope by.

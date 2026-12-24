@@ -145,6 +145,7 @@ checked_store() {
 
 if [ "${1:-}" = postgres ]; then postgres "${2:-19}"; exit; fi
 kept=${XDG_CACHE_HOME:-$HOME/.cache}/scope-try built=${XDG_CACHE_HOME:-$HOME/.cache}/scope-built version=$(blood --version); mkdir -p "$kept/types" "$built"
+if [ "${1:-}" = made_of ]; then "$@"; exit; fi
 if [ "${1:-}" = types ]; then
   types=$kept/types/$(made_of 'server/*.blood' ':!*_tests.blood').ts
   if cmp --quiet "$types" server/client/scope.ts; then exit; fi
@@ -164,9 +165,9 @@ case "${1:-}" in
       blood build --dev "$entry" -o "$one.$$"
       # Somebody may have gone on writing meanwhile.
       if [ "$one" != "$(as_it_is "$@")" ]; then mv "$one.$$" "$3"; exit; fi
-      mv "$one.$$" "$one"; find "$built" -type f -mmin +600 -delete
+      mv "$one.$$" "$one"; find "$built" -type f -mmin +120 -delete
     fi
-    cp --remove-destination "$one" "$3" ;;
+    touch "$one"; cp --remove-destination "$one" "$3" ;;
   types) # Of a program that has been built already, when one is named.
     program=${2:-.blood/types}; [ $# = 2 ] || ./try program server "$program"
     "$program" types > "$types.$$"; mv "$types.$$" "$types"; cp "$types" server/client/scope.ts

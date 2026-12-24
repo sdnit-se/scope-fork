@@ -133,6 +133,9 @@ pub struct Tells {
 
 priv struct Stays { place: Place, table: str, why: str, piece: str }
 
+/// A setting that stood in one of the old databases. `value` asks for it as JSON, and `secret` for what is secret of it, as it was sealed there.
+priv struct Sets { area: str, place: Place, name: str, value: str, secret: str }
+
 /// Lines in an old table of history that say nothing here, as a test over its rows.
 priv struct Silent { table: str, only: str, why: str, piece: str }
 
@@ -164,6 +167,7 @@ pub struct Plan {
     priv areas: Vec<str>,
     priv sources: Vec<Source>,
     priv betters: Vec<Betters>,
+    priv settings: Vec<Sets>,
     priv tells: Vec<Tells>,
     priv silent: Vec<Silent>,
     priv opened: Vec<Opens>,
@@ -173,7 +177,7 @@ pub struct Plan {
     priv stays: Vec<Stays>,
 }
 
-pub fn Plan.new() -> Plan { Plan { area: "", at: 0, areas: [], sources: [], betters: [], tells: [], silent: [], opened: [], unsettled: [], remembered: [], stays: [] } }
+pub fn Plan.new() -> Plan { Plan { area: "", at: 0, areas: [], sources: [], betters: [], settings: [], tells: [], silent: [], opened: [], unsettled: [], remembered: [], stays: [] } }
 
 /// Everything after this is said by this area, until the next.
 pub fn Plan.says(mut p: Plan, area: str) {
@@ -264,6 +268,9 @@ pub fn Plan.remembers(mut p: Plan, says: str) { p.remembered.push(Remembers { ar
 pub fn Plan.unsettled(mut p: Plan, why: str, there: str, here: str, place: Place = .Records) { p.unsettled.push(Unsettled { area: p.area.clone(), place, why: why.clone(), there: there.clone(), here: here.clone() }) }
 
 pub fn Plan.betters(mut p: Plan, kind: str, sets: str, says: str) { p.betters.push(Betters { area: p.area.clone(), kind: kind.clone(), sets: words_in(sets), says: says.clone() }) }
+
+/// A setting follows the old program until somebody fills it in here. When there is nothing there, it is left as it is.
+pub fn Plan.sets(mut p: Plan, name: str, value: str, secret: str = "", place: Place = .Records) { p.settings.push(Sets { area: p.area.clone(), place, name: name.clone(), value: value.clone(), secret: secret.clone() }) }
 
 /// Lines of history from somewhere else than the old timeline's lines about a record itself, which `told` brings.
 pub fn Plan.tells(mut p: Plan, one: Tells) { p.tells.push(one.clone()) }

@@ -9,7 +9,7 @@ namespace scope
 /// line here, in the order of the alphabet. By the name in that line it rests for as long as the old program does its work. What an area can
 /// say is in `base/book.blood`, and what its operations are given in `base/records.blood`. `customers/customers.blood` is one.
 priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
-    ground(mut b)?
+    b.area("ground", ground)?
     b.area("activity", scope.activity.area)?
     b.area("agents", scope.agents.area)?
     b.area("audience", scope.audience.area)?

@@ -114,7 +114,11 @@ test "mailings change hands when nothing waits there and the switch stands as it
             there_too("INSERT INTO contact (id, email) VALUES ('${n(601)}', 'anna@acme.example'); INSERT INTO ses_feedback_pending VALUES (repeat('a', 64)); INSERT INTO replacement_switch VALUES ('all', 'on', 'olga', now()), ('scope-email', 'on', 'olga', now()); INSERT INTO intent (id, contact_id, queue_name, payload) VALUES ('${n(739)}', '${n(601)}', 'test-email', jsonb_build_object('id', '${n(739)}', 'contactId', '${n(601)}', 'queue', 'test-email', 'recipient', 'anna@acme.example', 'subject', 'x'))")?
             Old.say(.Pages, "INSERT INTO mail.emails (id, name, content, created_by, created_at, updated_at) VALUES ('${n(721)}', 'Mail', '{}', '${n(32)}', now(), now())")?
             let said = handing(WITH_MAILINGS)?
-            assert said.contains("intent ${n(739)}: A copy of a mailing waits there") && said.contains("report aaaaaaaa: A report from Amazon waits there") && said.contains("on: So the old program's switch for mail to many stands")
+            assert said.contains("intent ${n(739)}: A copy of a mailing waits there") && said.contains("report aaaaaaaa: A report from Amazon waits there")
+            let _ = laid_again()?
+            assert here("SELECT value #>> '{}' AS mode FROM setting WHERE name = 'mailings'")? == "on"
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"off\"' WHERE name = 'mailings'; COMMIT")?
+            assert handing(WITH_MAILINGS)?.contains("on: So the old program's switch for mail to many stands")
             there_too("ALTER TABLE intent DISABLE TRIGGER protect_intent; UPDATE intent SET state = 'cancelled'; ALTER TABLE intent ENABLE TRIGGER protect_intent; DELETE FROM ses_feedback_pending")?
             New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"on\"' WHERE name = 'mailings'; COMMIT")?
             assert handing(WITH_MAILINGS)? == "done"

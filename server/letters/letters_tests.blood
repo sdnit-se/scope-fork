@@ -13,7 +13,7 @@ priv fn write_letters(by: Actor, letters: Vec<scope.letters.Letter>) needs { Db,
         provide { Working.Live(w.clone()), Records.Live, Outside.Shut } {
             Working.turn(.None, true)
             scope.letters.write(letters)?
-            let _ = followed(w)?
+            let _ = followed(book, w)?
         }
     }, true)?
 }

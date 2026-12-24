@@ -122,7 +122,7 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
     fn search(ask: Search) -> Hits fails { Refusal } { searched(Working.now().by, ask)? }
     fn told(ask: Since) -> Vec<Told> fails { Refusal } { recalled(Working.now().by, ask)? }
     fn kinds() -> Vec<Kind> fails { Refusal } { shapes(Working.now().by)? }
-    fn put(changes: Vec<Change>) -> u64 fails { Refusal } { apart({ => try written(Working.now(), changes) })? }
+    fn put(changes: Vec<Change>) -> u64 fails { Refusal } { if changes.is_empty() { 0 } else { apart({ => try written(Working.now(), changes) })? } }
     fn erase(id: Id) fails { Refusal } { erased(Working.now(), id)? }
     fn undo(calls: Vec<Id>) -> u64 fails { Refusal } { taken_back(Working.now(), calls)? }
     fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal } { part_kept(Working.now(), id, part, bytes)? }
@@ -171,8 +171,8 @@ pub layer Records.Shut: Records {
 priv fn shut() -> Refusal { Refusal.new(.Broken, "An operation reads and writes before and after it reaches outside, never while it does.") }
 
 /// Does something whole or not at all, so that an operation may go on after a refusal that it expected.
-priv fn apart<T>(work: () -> Result<T, Refusal> from {}) -> T needs { Db } fails { Refusal } {
-    Db.say("SAVEPOINT apart")?
+priv fn apart<T>(work: () -> Result<T, Refusal> from {}, looks: bool = false) -> T needs { Db } fails { Refusal } {
+    Db.say(if looks { "SAVEPOINT apart; SET LOCAL transaction_read_only = on" } else { "SAVEPOINT apart" })?
     let done = work()
     Db.say(if done.is_ok() { "RELEASE apart" } else { "ROLLBACK TO apart; RELEASE apart" })?
     match move done {
@@ -183,10 +183,7 @@ priv fn apart<T>(work: () -> Result<T, Refusal> from {}) -> T needs { Db } fails
 
 /// A look at the tables where PostgreSQL itself refuses to write, also from inside a function.
 priv fn looked_up(query: sql.Query) -> str needs { Db } fails { Refusal } {
-    apart({ => try {
-        Db.say("SET LOCAL transaction_read_only = on")?
-        Db.ask(sql"SELECT coalesce(json_agg(x), '[]') FROM ($query) x")?
-    } })?
+    apart({ => try Db.ask(sql"SELECT coalesce(json_agg(x), '[]') FROM ($query) x") }, true)?
 }
 
 @derive(std.Json)

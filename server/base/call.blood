@@ -54,8 +54,8 @@ priv const READ: str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
 /// one who asks for much stands in the queue once.
 priv fn opened(book: Book, how: How, asker: Option<Actor> = .None) needs { Db } fails { Refusal } {
     if how is .Reads | .Asks { Db.say(READ)? } else if asker is .Some(by) {
-        Db.say("BEGIN; SELECT pg_advisory_xact_lock(7306, ${std.hash.fnv1a(named_caller(by)).to_i32()}); $TURN")?
-        Db.hurry(true)?
+        Db.say("BEGIN; SELECT pg_advisory_xact_lock(7306, ${std.hash.fnv1a(named_caller(by)).to_i32()}); $TURN; $SOON")?
+        Db.hurry(true)
     } else { Db.say(WRITE)? }
     let now = Db.ask(sql"SELECT coalesce('!' || ${outgrown(book)}, concat_ws(' ', (SELECT max(n) FROM change WHERE kind IN ('kind', 'field', 'role', 'rights')), own_country()))")?
     if now.starts_with("!") { fail Refusal.new(.Busy, "${now[1..]} Try again in a moment.") }
@@ -74,7 +74,7 @@ priv fn outgrown(book: Book) -> sql.Query {
 /// connection with it, and so its lock.
 priv fn closed<T>(move result: Result<T, Refusal>, keep: bool) -> T needs { Db } fails { Refusal } {
     let good = result.is_ok()
-    Db.hurry(false)?
+    Db.hurry(false)
     let end = try Db.say(if good && keep { "COMMIT" } else { "ROLLBACK" })
     if end.is_err() {
         Db.leave()
@@ -144,11 +144,11 @@ priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool
                 answers.push("null")
                 continue
             }
-            let run = Book.open(.Run, step.name, step.input)
+            let run = Book.open(.Run, does.area, step.name, step.input)
             Working.turn(.None, !(does.open is .Everybody))
             areas(mut run)?
             answers.push(run.answer.clone())
-            if writes { seen = followed(w, seen, step.name == "undo")? }
+            if writes { seen = followed(book, w, seen, step.name == "undo")? }
         }
     }
     let told = "[${std.text.join(answers, ",")}]"
@@ -164,7 +164,7 @@ priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool
 
 /// Lets the tables and the rules follow what the call has written after line `after`, until nothing more follows. Says how far
 /// that is. What `undo` puts back has already had its consequences, and they are put back with it.
-priv fn followed(w: Work, after: u64 = 0, undone: bool = false) -> u64 needs { Db, Working, Records, Outside, Vault } fails { Refusal } {
+priv fn followed(book: Book, w: Work, after: u64 = 0, undone: bool = false) -> u64 needs { Db, Working, Records, Outside, Vault } fails { Refusal } {
     let (seen, rests): (u64, Vec<str>) = (after, [])
     for _ in 0u64..8 {
         let lines: Vec<Done> = rows(sql"SELECT n, kind, record, was, now, rule FROM change WHERE call = ${w.call} AND n > $seen ORDER BY n")?
@@ -172,15 +172,17 @@ priv fn followed(w: Work, after: u64 = 0, undone: bool = false) -> u64 needs { D
         if seen == after { rests = worded_list(Db.ask(sql"SELECT string_agg(area, ' ') FROM resting")?) }
         seen = lines[lines.len() - 1].n
         shape_follows(lines)?
-        let news = Book.open(.Follow, "", "", "", lines)
-        news.undone = undone
-        news.rests = rests.clone()
-        areas(mut news)?
-        for one in news.rules.clone() {
-            news.want = one.name.clone()
-            Working.turn(.Some(one.name.clone()), true)
-            areas(mut news)?
+        let any = false
+        for rule in book.rules {
+            if rests.contains(rule.area) || undone && !rule.checks { continue }
+            let news = lines.filter { line => heeds(rule, line) }
+            if news.is_empty() { continue }
+            any = true
+            Working.turn(.Some(rule.name.clone()), true)
+            let run = Book.open(.Follow, rule.area, rule.name, "", "", news)
+            areas(mut run)?
         }
+        if !any { return seen }
         Working.turn(.None, false)
     }
     fail Refusal.new(.Broken, "The rules answer each other without end.")
@@ -231,15 +233,16 @@ priv fn remember(w: Work, whole: Option<Id>, asked: str, kept: Kept) needs { Db 
 /// so, and it never goes again by itself. The cell that has the job in hand is the only one to write about it.
 priv fn sent(book: Book, asker: Work, step: Step, marks: bool) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let w = asker.clone()
+    let does = book.operation(step.name) ?? fail Refusal.broken()
     let taken = closed(try {
         opened(book, .Writes)?
         w.by = still(asker.by, true)?
-        let taken = part_done(book, w, Book.open(.Take, step.name, step.input), true)?
+        let taken = part_done(book, w, Book.open(.Take, does.area, step.name, step.input), true)?
         // Only that it was begun. What goes can be a letter with all of its pictures, for each of two thousand people.
         if marks { let _ = Db.ask(sql"UPDATE call SET began = '{}' WHERE id = ${w.call}")? }
         taken
     }, true)?
-    let send = Book.open(.Send, step.name, "", taken)
+    let send = Book.open(.Send, does.area, step.name, "", taken)
     let went = try { provide { Records.Shut } { areas(mut send)? } }
     if went is .Err(e) {
         // Surely nothing happened, unless it says otherwise. Then the mark stays.
@@ -251,7 +254,7 @@ priv fn sent(book: Book, asker: Work, step: Step, marks: bool) -> str needs { Db
     for _ in 0..20 {
         let kept = try closed(try {
             opened(book, .Writes)?
-            let kept = Kept { answers: "[${part_done(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, step.name, send.answer, taken), true)?}]" }
+            let kept = Kept { answers: "[${part_done(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, does.area, step.name, send.answer, taken), true)?}]" }
             remember(w, .None, std.json.encode(step), kept)?
             kept.answers.clone()
         }, true)
@@ -274,7 +277,7 @@ priv fn part_done(book: Book, w: Work, move run: Book, writes: bool) -> str need
     provide { Working.Live(w.clone()), Records.Live, Outside.Shut } {
         Working.turn(.None, !(does.open is .Everybody))
         areas(mut run)?
-        if writes { let _ = followed(w)? }
+        if writes { let _ = followed(book, w)? }
     }
     run.answer.clone()
 }
@@ -284,16 +287,18 @@ priv fn part_done(book: Book, w: Work, move run: Book, writes: bool) -> str need
 /// door knows by itself what it has had before.
 priv fn attended(book: Book, by: Actor, does: str, visit: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let w = worked(book, by, .None)?
-    if (book.operation(does) ?? fail Refusal.broken()).how is .Asks | .Sends { return beyond_here(book, w, does, visit)? }
-    looked_first(book, w, Book.open(.Run, does, visit))?
+    let (how, area) = { let it = book.operation(does) ?? fail Refusal.broken(); (it.how, it.area.clone()) }
+    if how is .Asks | .Sends { return beyond_here(book, w, does, visit)? }
+    looked_first(book, w, Book.open(.Run, area, does, visit))?
 }
 
 /// Reaches outside while somebody waits.
 priv fn beyond_here(book: Book, w: Work, does: str, input: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
-    let taken = looked_first(book, w, Book.open(.Take, does, input))?
-    let send = Book.open(.Send, does, "", taken)
+    let of = (book.operation(does) ?? fail Refusal.broken()).area.clone()
+    let taken = looked_first(book, w, Book.open(.Take, of, does, input))?
+    let send = Book.open(.Send, of, does, "", taken)
     provide { Records.Shut } { areas(mut send)? }
-    looked_first(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, does, send.answer, taken))?
+    looked_first(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, of, does, send.answer, taken))?
 }
 
 /// Runs one part of an operation where nothing can be written. Strangers come here, so only what gets as far as writing, and is

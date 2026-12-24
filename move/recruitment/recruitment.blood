@@ -57,6 +57,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.unsettled("A confidential note was written there, and it is sealed with a key that this knows nothing of. Have whoever may read it write it here.", "SELECT coalesce(json_agg('candidateNote ' || id), '[]') FROM \"_candidateNote\"", "SELECT $1::json")
     // How long a closed case is kept was a sealed setting. Without it nothing is erased, there and here.
     p.opens("months", "SELECT value FROM core.\"applicationVariable\" WHERE key = 'RECRUITMENT_CLOSED_CASE_RETENTION_MONTHS'", .Company)
+    p.sets("recruitment.months", "SELECT btrim({months}) WHERE btrim({months}) ~ '^[0-9]{1,3}$'")
     p.unsettled("So many months the old program keeps a closed case, and the setting recruitment.months says something else here.", "SELECT to_json(btrim({months}))",
         "SELECT CASE WHEN $1::json #>> '{}' <> '' AND NOT EXISTS (SELECT FROM setting WHERE name = 'recruitment.months' AND value #>> '{}' = $1::json #>> '{}') THEN json_build_array($1::json #>> '{}') ELSE '[]' END")
 

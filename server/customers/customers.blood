@@ -116,13 +116,14 @@ priv const LATEST_WITHIN: str = """
 /// A list is sorted by it every morning, so it is kept for each record that something is linked to, and PostgreSQL sees to that whoever
 /// writes: a note, a task or a link that changes dates all that it is about anew, and so does somebody who becomes a candidate. `again` is
 /// when the next thing that is planned happens, and from then on it is worked out as it is read until somebody writes about it.
-/// PostgreSQL goes on doing it as it did first, when there may have been next to nothing, so it is told not to read whole tables for it.
+/// PostgreSQL goes on doing it as it did first, when there may have been next to nothing, so it is told not to read whole tables for it. With
+/// `NOT EXISTS` it would find out all that is apart before it looks at one.
 /// It stands here and is done by `recruitment`, since that says who is a candidate.
 pub const LATEST_KEPT: str = r#"
     CREATE TABLE latest (id uuid PRIMARY KEY REFERENCES record ON DELETE CASCADE, at timestamptz, again timestamptz, candidate boolean NOT NULL);
     CREATE FUNCTION latest_with(one uuid, until timestamptz) RETURNS timestamptz LANGUAGE sql STABLE SET enable_seqscan = off AS $$
       SELECT at FROM (SELECT * FROM dated WHERE target = one ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= until
-        AND (NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item) OR is_candidate(one) OR EXISTS (SELECT FROM deal WHERE id = one AND sort = 'recruitment')) LIMIT 1 $$;
+        AND ((SELECT true FROM apart a WHERE a.item = d.item LIMIT 1) IS NULL OR is_candidate(one) OR EXISTS (SELECT FROM deal WHERE id = one AND sort = 'recruitment')) LIMIT 1 $$;
     CREATE VIEW lately AS SELECT id, CASE WHEN again <= now() THEN latest_with(id, now()) ELSE at END AS at, candidate FROM latest;
     CREATE FUNCTION keep_latest(items uuid[], targets uuid[]) RETURNS void LANGUAGE sql SET enable_seqscan = off AS $$
       -- What is written now is made a moment after its transaction began, so `now()` would take it for something planned.

@@ -48,7 +48,9 @@ test "a person is found by their number however it is written, and two companies
             assert Db.ask(sql"SELECT concat_ws(' ', phone, more_phones) FROM person WHERE id = $asa")? == "+46701234567 {+46812345678,+4722123456}"
             assert refusal(sven, "change", these([Change.to("person", bo, [to("more_phones", worded_list("070-1"))])])) == "invalid: 070-1 cannot be read as a phone number, neither here nor abroad. With the code of its country one is written as +46 70 123 45 67."
             for words in ["0701234567", "070-123 45 67", "+46 70 123", "701", "+4670", "0046701", "åsa 0701", "08 123", "+4722"] { std.test.assert_msg(hits(sven, words)? == "Åsa", "$words finds ${hits(sven, words)?}") }
-            for words in ["1234", "0702", "bo 0701", "+4770"] { std.test.assert_msg(hits(sven, words)? == "", "$words finds ${hits(sven, words)?}") }
+            for words in ["1234", "0702", "+4770"] { std.test.assert_msg(hits(sven, words)? == "", "$words finds ${hits(sven, words)?}") }
+            // One has the name and the other the number, so both are there.
+            assert hits(sven, "bo 0701")? == "Bo|Åsa"
             // So it is in a list, in one field and in all of them.
             for ask in [r#"{"field":"phone","has":"0701 23"}"#, r#"{"field":"phone","is":"070 123 45 67"}"#, r#"{"field":"more_phones","is":["08-12345678"]}"#, r#"{"field":"more_phones","has":"+47"}"#, r#"{"words":"0701"}"#] {
                 std.test.assert_msg(at(tried(sven, "find", asking("person", "{\"fields\":[\"given\"],\"where\":$ask}"))?, "rows.*.given") == "Åsa", ask)

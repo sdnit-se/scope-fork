@@ -1,25 +1,24 @@
+import { useFieldIcon } from '@/lists/Fields';
+import { type Hit } from 'scope';
+import { useDebounce } from 'use-debounce';
+import { fieldOf, useKind } from '@/records/kinds';
+import { useRow } from '@/records/seen';
+import { Shown } from '@/records/Shown';
+import { shapeOf } from '@/records/values';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { viewsSelector } from '@/views/states/selectors/viewsSelector';
+import { isDefined } from 'twenty-shared/utils';
+import { word } from '~/areas/word';
 import { SkeletonLine } from '@/ui/feedback/skeleton/components/SkeletonLine';
-import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadataItem';
-import { type FieldMetadataItem } from '@/object-metadata/types/FieldMetadataItem';
-import { formatFieldMetadataItemAsColumnDefinition } from '@/object-metadata/utils/formatFieldMetadataItemAsColumnDefinition';
-import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-import { FieldDisplay } from '@/object-record/record-field/ui/components/FieldDisplay';
-import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { recordStoreIdentifierFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreIdentifierFamilySelector';
-import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { FieldWidgetShowMoreButton } from '@/page-layout/widgets/field/components/FieldWidgetShowMoreButton';
 import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
 import { SIDE_PANEL_SEARCH_RECORD_PREVIEW_MAX_COLLAPSED_FIELDS } from '@/side-panel/pages/search/constants/SidePanelSearchRecordPreviewMaxCollapsedFields';
 import { SIDE_PANEL_SEARCH_RECORD_PREVIEW_WIDTH } from '@/side-panel/pages/search/constants/SidePanelSearchRecordPreviewWidth';
-import { useSidePanelSearchRecordPreviewFields } from '@/side-panel/pages/search/hooks/useSidePanelSearchRecordPreviewFields';
-import { useSidePanelSearchRecordPreviewRecord } from '@/side-panel/pages/search/hooks/useSidePanelSearchRecordPreviewRecord';
-import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
 import { styled } from '@linaria/react';
 import { useState } from 'react';
 import { SKELETON_HEIGHT_SIZES } from 'twenty-ui/primitives/feedback';
-import { useIcons } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
-import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 const SKELETON_HEIGHT = SKELETON_HEIGHT_SIZES.s;
 
@@ -102,127 +101,73 @@ const StyledFieldValue = styled.div`
   overflow: hidden;
 `;
 
-type SidePanelSearchRecordPreviewCardProps = {
-  objectNameSingular: string;
-  recordId: string;
-  label: string;
-};
-
-export const SidePanelSearchRecordPreviewCard = ({
-  objectNameSingular,
-  recordId,
-  label,
-}: SidePanelSearchRecordPreviewCardProps) => {
-  const { objectMetadataItem } = useObjectMetadataItem({ objectNameSingular });
-  const { getIcon } = useIcons();
-
-  const [areAllFieldsVisible, setAreAllFieldsVisible] = useState(false);
-
-  const { visibleFields, hiddenFields } =
-    useSidePanelSearchRecordPreviewFields(objectMetadataItem);
-
-  const { isRecordLoaded } = useSidePanelSearchRecordPreviewRecord({
-    objectNameSingular,
-    recordId,
-  });
-
-  const recordIdentifier = useAtomFamilySelectorValue(
-    recordStoreIdentifierFamilySelector,
-    { recordId },
+/** What the list of its kind shows of a record, beside the line that the keyboard stands on. */
+export const SidePanelSearchRecordPreviewCard = ({ hit }: { hit: Hit }) => {
+  const kind = useKind(hit.kind);
+  const iconOf = useFieldIcon();
+  const [areAllShown, setAreAllShown] = useState(false);
+  const columns = useAtomStateValue(viewsSelector)
+    .find(({ objectMetadataId }) => objectMetadataId === hit.kind)
+    ?.viewFields.toSorted((a, b) => a.position - b.position)
+    .map(({ fieldMetadataId }) => fieldMetadataId.slice(hit.kind.length + 1));
+  const fields = (columns ?? [])
+    .filter((name) => name !== kind?.label)
+    .map((name) => fieldOf(kind, name))
+    .filter(isDefined);
+  // Whoever walks past a line with the arrows has nothing asked for it.
+  const [id] = useDebounce(hit.id, 200);
+  const { row } = useRow(
+    hit.kind,
+    id,
+    fields.map(({ name }) => name),
   );
-
-  const collapsedFields = visibleFields.slice(
-    0,
-    SIDE_PANEL_SEARCH_RECORD_PREVIEW_MAX_COLLAPSED_FIELDS,
-  );
-
-  const displayedFields = areAllFieldsVisible
-    ? [...visibleFields, ...hiddenFields]
-    : collapsedFields;
-
-  const remainingFieldCount =
-    visibleFields.length + hiddenFields.length - collapsedFields.length;
-
-  const renderFieldRow = (
-    fieldMetadataItem: FieldMetadataItem,
-    index: number,
-  ) => {
-    const fieldDefinition = formatFieldMetadataItemAsColumnDefinition({
-      field: fieldMetadataItem,
-      position: index,
-      objectMetadataItem,
-      showLabel: true,
-      labelWidth: 90,
-    });
-
-    const FieldIcon = getIcon(fieldMetadataItem.icon);
-
-    const instanceId = getRecordFieldInputInstanceId({
-      recordId,
-      fieldName: fieldMetadataItem.name,
-      prefix: 'side-panel-search-record-preview',
-    });
-
-    return (
-      <StyledFieldRow key={fieldMetadataItem.id}>
-        <StyledFieldLabel>
-          <StyledFieldIcon>
-            <FieldIcon size={16} />
-          </StyledFieldIcon>
-          <StyledFieldLabelText>{fieldMetadataItem.label}</StyledFieldLabelText>
-        </StyledFieldLabel>
-        <StyledFieldValue>
-          {isRecordLoaded ? (
-            <RecordFieldComponentInstanceContext.Provider
-              value={{ instanceId }}
-            >
-              <FieldContext.Provider
-                value={{
-                  recordId,
-                  isLabelIdentifier: false,
-                  fieldDefinition,
-                  isDisplayModeFixHeight: true,
-                  isRecordFieldReadOnly: true,
-                  disableChipClick: true,
-                }}
-              >
-                <FieldDisplay />
-              </FieldContext.Provider>
-            </RecordFieldComponentInstanceContext.Provider>
-          ) : (
-            <SkeletonLine width={120} height={SKELETON_HEIGHT} />
-          )}
-        </StyledFieldValue>
-      </StyledFieldRow>
-    );
-  };
+  const shown = areAllShown
+    ? fields
+    : fields.slice(0, SIDE_PANEL_SEARCH_RECORD_PREVIEW_MAX_COLLAPSED_FIELDS);
 
   return (
     <StyledCard>
       <StyledHeader>
         <HeaderIdentifier
           avatar={{
-            src: getAbsoluteImageUrl(recordIdentifier?.avatarUrl),
-            name: recordIdentifier?.name ?? label,
-            colorSeed: recordId,
-            shape: recordIdentifier?.avatarShape ?? 'circle',
+            name: hit.name,
+            colorSeed: hit.id,
+            shape: shapeOf(hit.kind),
           }}
-          title={
-            <StyledTitleText>{recordIdentifier?.name ?? label}</StyledTitleText>
-          }
+          title={<StyledTitleText>{hit.name}</StyledTitleText>}
         />
       </StyledHeader>
 
       <StyledFieldList>
-        {displayedFields.map(renderFieldRow)}
-        {!areAllFieldsVisible && remainingFieldCount > 0 && (
+        {shown.map((field) => {
+          const FieldIcon = iconOf(field);
+
+          return (
+            <StyledFieldRow key={field.name}>
+              <StyledFieldLabel>
+                <StyledFieldIcon>
+                  <FieldIcon size={16} />
+                </StyledFieldIcon>
+                <StyledFieldLabelText>{word(field.words)}</StyledFieldLabelText>
+              </StyledFieldLabel>
+              <StyledFieldValue>
+                {row?.id === hit.id ? (
+                  <Shown field={field} row={row} still />
+                ) : (
+                  <SkeletonLine width={120} height={SKELETON_HEIGHT} />
+                )}
+              </StyledFieldValue>
+            </StyledFieldRow>
+          );
+        })}
+        {fields.length > shown.length && (
           // Keeping focus on the search input so arrow keys still move through results
           <StyledShowMoreContainer
             onMouseDown={(event) => event.preventDefault()}
           >
             <FieldWidgetShowMoreButton
-              remainingCount={remainingFieldCount}
-              onClick={() => setAreAllFieldsVisible(true)}
+              remainingCount={fields.length - shown.length}
+              onClick={() => setAreAllShown(true)}
             />
           </StyledShowMoreContainer>
         )}

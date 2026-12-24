@@ -1,16 +1,16 @@
 import { SIDE_PANEL_SELECTABLE_LIST_ID } from '@/side-panel/constants/SidePanelSelectableListId';
-import { type SearchResultItem } from '@/side-panel/pages/search/types/SearchResultItem';
+import { type Hit } from 'scope';
 import { selectedItemIdComponentState } from '@/ui/layout/selectable-list/states/selectedItemIdComponentState';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 
 // Not debounced so the card never unmounts between records; fetching is debounced one level down
 export const useSidePanelSearchRecordPreviewItem = (
-  searchResultItems: SearchResultItem[],
-): SearchResultItem | null => {
+  hits: Hit[],
+): Hit | null => {
   const selectedItemId = useAtomComponentStateValue(
     selectedItemIdComponentState,
     SIDE_PANEL_SELECTABLE_LIST_ID,
   );
 
-  return searchResultItems.find((item) => item.id === selectedItemId) ?? null;
+  return hits.find((item) => item.id === selectedItemId) ?? null;
 };

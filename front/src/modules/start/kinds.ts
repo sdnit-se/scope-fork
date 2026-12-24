@@ -45,6 +45,8 @@ export const INNER = new Set(
   ),
 );
 
+export const isInner = (kind: string) => INNER.has(kind);
+
 const MADE = {
   createdAt: '',
   updatedAt: '',
@@ -78,8 +80,8 @@ export const objects = (kinds: Kind[]): FlatObjectMetadataItem[] =>
     isAuditLogged: true,
     isLabelSyncedWithName: false,
     isRemote: false,
-    isSearchable: kind.fields.length > 0,
-    isSystem: INNER.has(kind.name),
+    isSearchable: !isInner(kind.name),
+    isSystem: isInner(kind.name),
     isUICreatable: kind.may.includes('make'),
     isUIEditable: kind.may.includes('change'),
     labelIdentifierFieldMetadataId: `${kind.name}.${kind.label}`,

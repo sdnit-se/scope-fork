@@ -3,7 +3,7 @@
 //
 //     bun stand/day/open.ts FOLDER [THE OLD ONE'S]     reads what day.ts has left in a folder again, and writes open.md beside this
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { screens, stored, type Change } from "./compare.ts"
+import { screens, stored, UNKNOWN, type Change } from "./compare.ts"
 
 /** What somebody did and what came of it. `reloaded` is what the page said when it had been loaded again, if it was wrong before. */
 export interface Done { step: string; part: string; stuck?: string; screen: string; reloaded?: string; stored: Change[]; ms: number }
@@ -14,7 +14,7 @@ const menu = (step: string) => /signs in$|folder of the menu$|at \/settings\/pro
 
 /** `names` leads from the ids that came on the old side to those here, and grows from step to step. */
 export function differs(then: Done, it: Done, names: Map<string, string>, began: number) {
-  const none = !!(then.stuck || it.stuck)
+  const none = !!(then.stuck || it.stuck) || UNKNOWN.some(([page]) => page.test(it.step))
   return { screen: none ? [] : screens(then.screen, it.screen, menu(it.step)), reloaded: none || it.reloaded === undefined ? undefined : screens(then.screen, it.reloaded, menu(it.step)), stored: stored(then.stored, it.stored, names, began) }
 }
 

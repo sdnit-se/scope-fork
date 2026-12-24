@@ -20,6 +20,8 @@ export function timeless(screen: string, began: number) {
 
 /** Differences that are meant, with the reason. Each fits a line as `screens` and `stored` write it. */
 export const MEANT: [line: RegExp, why: string][] = []
+/** Pages that the record says nothing of use about. */
+export const UNKNOWN: [page: RegExp, why: string][] = [[/at \/settings\/mail-sorting$/, "The old program's sorter was not set up where the record was made"]]
 const counts = (line: string) => !MEANT.some(([meant]) => meant.test(line))
 
 /** The menu stands beside every page and is looked at by itself, but for the number at the inbox where both show one. */
@@ -32,9 +34,17 @@ function without_menu(all: string[]) {
 /** What the new program calls the kinds of record in an address. The old names go on leading there. */
 const KINDS: Record<string, string> = { opportunity: "deal", opportunities: "deals", jobApplication: "application", jobApplications: "applications", recruitingJob: "opening", recruitingJobs: "openings", messageList: "list", messageLists: "lists", websiteForm: "form", websiteForms: "forms" }
 
+/** What the old program had an English word for, or one that said less than it could, and what people read here. */
+const RENAMED: [old: string, now: string][] = [
+  ["Affärsmöjligheter", "Affärer"], ["Affärsmöjlighet", "Affär"], ["Engagement type", "Typ av affär"], ["Win probability", "Sannolikhet"], ["Weighted amount (SEK)", "Viktat belopp"], ["Master account", "Huvudbolag"],
+  ["HubSpot owner", "Ägare före importen"], ["HubSpot ID", "Id före importen"], ["Activity type", "Typ"], ["Occurred at", "Inträffade"], ["Technologies", "Tekniker"], ["Skills (konsult)", "Färdigheter"], ["Kompetensområden (konsult)", "Kompetensområden"],
+  ["Roll (klassificering)", "Roll i köpet"],
+]
+
 /** A line as it counts. The letter in a round picture says nothing that the name beside it does not, and a record's address may say which list it
  * was opened from. */
-const plain = (line: string) => line.trim().replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "")
+const plain = (line: string) => line.trim().replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "").replace(/ : /g, ": ")
+export const renamed = (screen: string) => RENAMED.reduce((all, [old, now]) => all.replaceAll(old, now), screen)
 
 /** The rows of a list that are drawn beyond those in sight are as many as each program likes, so both end at the same row. */
 function as_long(all: string[][]) {
@@ -47,7 +57,7 @@ function as_long(all: string[][]) {
 export function screens(a: string, b: string, menu = false): string[] {
   // Behind these stands an example that says nothing.
   for (const [said, why] of [["Utanför den vältrampade stigen", "There is no such page here."], ["Tyvärr, något gick fel", "The page breaks down."]]) if (b.includes(said) && !a.includes(said)) return [why]
-  const [x, y] = as_long((menu ? [a, b] : without_menu([a, b])).map((one) => one.split("\n").map(plain).filter((one) => one && !/^- (img|separator|list|listitem|navigation|complementary|banner|region|group|iframe|paragraph|strong)$/.test(one))))
+  const [x, y] = as_long((menu ? [renamed(a), b] : without_menu([renamed(a), b])).map((one) => one.split("\n").map(plain).filter((one) => one && !/^- (img|separator|list|listitem|navigation|complementary|banner|region|group|iframe|paragraph|strong)$/.test(one))))
   const left = new Map<string, number[]>()
   y.forEach((one, i) => left.set(one, [...(left.get(one) ?? []), i]))
   // A button within a button is there once for whoever looks.

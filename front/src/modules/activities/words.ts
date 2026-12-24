@@ -7,6 +7,9 @@ import { v4 } from 'uuid';
  * nothing is lost when the line breaks, the tab closes or the machine stops: the next page that this person opens sends them.
  * They become the same note and never a second one. If somebody has thrown the note away meanwhile, or has written something else
  * in it, they go into a new one like it.
+ *
+ * Several tabs can have the same note. Whoever types writes the words, and the later ones are right. Whoever has the turn to send
+ * writes what the server has of them. A tab reads what another one has written a moment later, so the two are kept apart.
  */
 export type Words = {
   id: Id;
@@ -19,23 +22,39 @@ export type Words = {
   /** The record that a new note is about, and the id of the link to it. */
   about?: Id;
   link?: Id;
+  /** What stood in the note when they were begun. The plain text is enough, since that is other whenever anything is. */
+  from?: Plain;
   /** Whether the server has the note, and whether it has these very words. */
   made: boolean;
   sent: boolean;
-  /** What stood in the note when they were begun. The plain text is enough, since that is other whenever anything is. */
-  from?: Plain;
-  /** What is on its way. As long as nobody knows whether it came, the very same is sent again before anything newer. */
-  sending?: {
-    call: Id;
-    to: Id;
-    from?: Plain;
-    body: string | null;
-    blocks?: string | null;
-    sort?: Sort;
-  };
 };
 
 export type Plain = { body: string | null };
+
+/** Words as they are kept, with when they were typed. */
+type Text = Omit<Words, 'sent'> & { at: number };
+
+/** What the server has of a note. */
+type Known = {
+  made: boolean;
+  from?: Plain;
+  /** Which words it has, by when they were typed. */
+  at: number;
+  /** What is on its way. As long as nobody knows whether it came, the very same is sent again before anything newer. */
+  sending?: Sending;
+  /** Each turn has a higher number. */
+  turn: number;
+};
+
+type Sending = {
+  call: Id;
+  to: Id;
+  at: number;
+  from?: Plain;
+  body: string | null;
+  blocks?: string | null;
+  sort?: Sort;
+};
 
 export const SORTS = ['note', 'call', 'meeting', 'email'] as const;
 export type Sort = (typeof SORTS)[number];
@@ -45,8 +64,17 @@ export type State = { words: Words; sorry?: string };
 
 const AFTER = 1_000;
 const AT_MOST = 30_000;
+/** How long a tab may need to see what another one has written. */
+const SEEN_AFTER = 50;
+/** How long the browser keeps that words are sent, so that each tab learns of it. */
+const KEPT_SENT = 10_000;
 
+const texts = new Map<Id, Text>();
+const knowns = new Map<Id, Known>();
+/** The two together, as the page shows them. */
 const all = new Map<Id, State>();
+/** The notes whose latest words were typed in this very page. */
+const typed = new Set<Id>();
 /** Where words went whose note was thrown away. */
 const moved = new Map<Id, Id>();
 const timers = new Map<Id, ReturnType<typeof setTimeout>>();
@@ -54,7 +82,8 @@ const tries = new Map<Id, number>();
 const listeners = new Set<() => void>();
 let whose = '';
 
-const keyOf = (id: Id) => `scope-words:${whose}:${id}`;
+const wordsKey = (id: Id) => `scope-words:${whose}:${id}`;
+const knownKey = (id: Id) => `scope-sent:${whose}:${id}`;
 
 const kept = <T>(work: () => T): T | undefined => {
   try {
@@ -65,21 +94,59 @@ const kept = <T>(work: () => T): T | undefined => {
   }
 };
 
+const read = <T>(key: string) =>
+  kept(() => {
+    const text = localStorage.getItem(key);
+
+    return text === null ? undefined : (JSON.parse(text) as T);
+  });
+const keep = (key: string, value: unknown) =>
+  kept(() => localStorage.setItem(key, JSON.stringify(value)));
+const drop = (id: Id) =>
+  kept(() => {
+    localStorage.removeItem(wordsKey(id));
+    localStorage.removeItem(knownKey(id));
+  });
+
+/** The latest words of a note, whichever tab they were typed in. */
+const textOf = (id: Id) => {
+  const [mine, there] = [texts.get(id), read<Text>(wordsKey(id))];
+
+  return there !== undefined && there.at > (mine?.at ?? 0) ? there : mine;
+};
+
+const knownOf = (id: Id, { made, from }: Pick<Text, 'made' | 'from'>) => {
+  const [mine, there] = [knowns.get(id), read<Known>(knownKey(id))];
+
+  return there !== undefined && there.turn > (mine?.turn ?? 0)
+    ? there
+    : (mine ?? { made, from, at: 0, turn: 0 });
+};
+
 const now = (id: Id): Id => {
   const next = moved.get(id);
 
   return next === undefined ? id : now(next);
 };
 
-const put = (state: State) => {
-  const { words } = state;
-  all.set(words.id, state);
-  kept(() =>
-    words.sent
-      ? localStorage.removeItem(keyOf(words.id))
-      : localStorage.setItem(keyOf(words.id), JSON.stringify(words)),
-  );
+const show = (id: Id, sorry?: string) => {
+  const text = texts.get(id);
+  if (text === undefined) return;
+  const { made, from, at } = knownOf(id, text);
+  all.set(id, { words: { ...text, made, from, sent: at >= text.at }, sorry });
   for (const listener of listeners) listener();
+};
+
+/** Keeps what the server has of a note, and lets go of the words when it has the latest. */
+const learn = (id: Id, known: Omit<Known, 'turn'>, sorry?: string) => {
+  const turn = Math.max(Date.now(), (knowns.get(id)?.turn ?? 0) + 1);
+  knowns.set(id, { ...known, turn });
+  keep(knownKey(id), { ...known, turn });
+  show(id, sorry);
+  setTimeout(() => {
+    const at = read<Text>(wordsKey(id))?.at ?? 0;
+    if (known.at >= at && read<Known>(knownKey(id))?.turn === turn) drop(id);
+  }, KEPT_SENT);
 };
 
 export const wordsOf = (id: Id): State | undefined => all.get(now(id));
@@ -87,6 +154,12 @@ export const wordsOf = (id: Id): State | undefined => all.get(now(id));
 /** The note that each box is writing, which the box shows again when somebody comes back to it. */
 const boxes = new Map<Id, Id>();
 export const inBox = (about: Id) => boxes.get(about);
+/** Words that a box was closed on before they were sent. */
+const left = new Set<Id>();
+
+const leave = (id: Id) => {
+  for (const one of [texts, knowns, all, typed, left]) one.delete(id);
+};
 
 /** Lets go of words that are where they should be. Others stay, and their box shows them again. */
 export const forget = (id: Id) => {
@@ -99,12 +172,9 @@ export const forget = (id: Id) => {
   }
   if (words.about !== undefined && boxes.get(words.about) === words.id)
     boxes.delete(words.about);
-  left.delete(words.id);
-  all.delete(words.id);
+  leave(words.id);
   for (const listener of listeners) listener();
 };
-/** Words that a box was closed on before they were sent. */
-const left = new Set<Id>();
 
 const soon = (id: Id, after = AFTER) => {
   clearTimeout(timers.get(id));
@@ -115,13 +185,18 @@ const soon = (id: Id, after = AFTER) => {
 };
 
 /** Keeps the words as they are now, and sends them when nothing more has been typed for a second. */
-export const write = (words: Omit<Words, 'sent' | 'sending'>) => {
-  left.delete(words.id);
-  if (words.about !== undefined) boxes.set(words.about, words.id);
-  const { from, sending }: Partial<Words> =
-    all.get(words.id)?.words ?? words;
-  put({ words: { ...words, from, sending, sent: false } });
-  soon(words.id);
+export const write = (words: Omit<Words, 'sent'>) => {
+  const { id, about } = words;
+  left.delete(id);
+  typed.add(id);
+  if (about !== undefined) boxes.set(about, id);
+  const { made, from, at } = knownOf(id, words);
+  const last = Math.max(at, textOf(id)?.at ?? 0);
+  const text = { ...words, made, from, at: Math.max(Date.now(), last + 1) };
+  texts.set(id, text);
+  keep(wordsKey(id), text);
+  show(id);
+  soon(id);
 };
 
 export const plainOf = (body: unknown): Plain => ({
@@ -142,11 +217,7 @@ const isRefused = (error: unknown, code: Refused['refusal']['code']) =>
   error instanceof Refused && error.refusal.code === code;
 
 /** What a new note or task gets from the one that it takes the place of, with its links to everything that somebody linked it to. */
-const likeIt = async (
-  { kind, id, about }: Words,
-  to: Id,
-  trashed: boolean,
-) => {
+const likeIt = async ({ kind, id, about }: Text, to: Id, trashed: boolean) => {
   const where = { field: 'id', is: id };
   const { rows } =
     kind === 'note'
@@ -185,16 +256,15 @@ const likeIt = async (
   };
 };
 
-type Sending = NonNullable<Words['sending']>;
-
 /** Has the server take what is on its way, and says which note it is in. */
 const taken = async (
-  words: Words,
-  { call, to, from, ...set }: Sending,
+  words: Text,
+  made: boolean,
+  { call, to, from, at: _, ...set }: Sending,
 ): Promise<Id> => {
   const { id, kind, about, link } = words;
 
-  if (!words.made) {
+  if (!made) {
     const links = about === undefined ? [] : [linked(id, about, link)];
     try {
       await change([{ kind, id, make: true, set }, ...links], call);
@@ -210,7 +280,7 @@ const taken = async (
     }
   }
   try {
-    await change([{ kind, id, set, from }], words.made ? call : undefined);
+    await change([{ kind, id, set, from }], made ? call : undefined);
 
     return id;
   } catch (error) {
@@ -233,14 +303,76 @@ const taken = async (
 const alone = <T>(id: Id, work: () => Promise<T>) =>
   navigator.locks === undefined
     ? work()
-    : (navigator.locks.request(keyOf(id), work) as Promise<T>);
+    : (navigator.locks.request(wordsKey(id), async () => {
+        await new Promise((next) => setTimeout(next, SEEN_AFTER));
 
-const isNothing = ({ made, body }: Words) => !made && body.trim() === '';
+        return work();
+      }) as Promise<T>);
 
-const same = (words: Words, { body, blocks, sort }: Sending) =>
-  (words.body || null) === body &&
-  (words.blocks || null) === (blocks ?? null) &&
-  words.sort === sort;
+const isNothing = ({ body }: Text, made: boolean) =>
+  !made && body.trim() === '';
+
+const sendNow = async (id: Id) => {
+  const mine = texts.get(id);
+  if (mine === undefined) return;
+  const text = textOf(id) ?? mine;
+  const known = knownOf(id, text);
+  if (text !== mine) typed.delete(id);
+  texts.set(id, text);
+  knowns.set(id, known);
+  show(id, all.get(id)?.sorry);
+  if (known.at >= text.at || isNothing(text, known.made)) return;
+  if (!typed.has(id) && read(wordsKey(id)) === undefined) {
+    // The tab that they were typed in has sent them, and this one has slept since.
+    knowns.set(id, { ...known, made: true, at: text.at });
+    show(id);
+
+    return;
+  }
+
+  const { body, blocks, sort, at } = text;
+  const sending = known.sending ?? {
+    call: v4(),
+    to: v4(),
+    at,
+    from: known.from,
+    body: body || null,
+    ...(blocks !== undefined && { blocks: blocks || null }),
+    ...(sort !== undefined && { sort }),
+  };
+  learn(id, { ...known, sending }, all.get(id)?.sorry);
+  try {
+    const to = await taken(text, known.made, sending);
+    tries.delete(id);
+    // Somebody may have gone on typing meanwhile.
+    const latest = textOf(id) ?? text;
+    if (to !== id) {
+      const [isTyped, isLeft] = [typed.has(id), left.has(id)];
+      moved.set(id, to);
+      leave(id);
+      drop(id);
+      if (isTyped) typed.add(to);
+      if (isLeft) left.add(to);
+      if (text.about !== undefined) boxes.set(text.about, to);
+      texts.set(to, { ...latest, id: to });
+      keep(wordsKey(to), { ...latest, id: to });
+    }
+    learn(to, { made: true, from: plainOf(sending.body), at: sending.at });
+    if (latest.at > sending.at) soon(to);
+    else if (left.has(to)) forget(to);
+  } catch (error) {
+    const isAway = !(error instanceof Refused) || error.refusal.code === 'busy';
+    learn(
+      id,
+      { ...known, sending: isAway ? sending : undefined },
+      sentence(error),
+    );
+    if (!isAway) return;
+    const count = (tries.get(id) ?? 0) + 1;
+    tries.set(id, count);
+    soon(id, Math.min(AFTER * 2 ** count, AT_MOST));
+  }
+};
 
 const turns = new Map<Id, Promise<void>>();
 
@@ -248,61 +380,7 @@ const turns = new Map<Id, Promise<void>>();
 export const send = (first: Id): Promise<void> => {
   clearTimeout(timers.get(first));
   const turn = (turns.get(first) ?? Promise.resolve()).then(() =>
-    alone(first, async () => {
-      const state = wordsOf(first);
-      if (state === undefined || state.words.sent) return;
-      const { words } = state;
-      if (isNothing(words)) return;
-      const { body, blocks, sort, from } = words;
-      const sending = words.sending ?? {
-        body: body || null,
-        ...(blocks !== undefined && { blocks: blocks || null }),
-        ...(sort !== undefined && { sort }),
-        from,
-        call: v4(),
-        to: v4(),
-      };
-      put({ ...state, words: { ...words, sending } });
-      try {
-        const id = await taken(words, sending);
-        tries.delete(words.id);
-        // Somebody may have gone on typing meanwhile.
-        const latest = all.get(words.id)?.words ?? words;
-        if (id !== words.id) {
-          moved.set(words.id, id);
-          all.delete(words.id);
-          kept(() => localStorage.removeItem(keyOf(words.id)));
-          if (words.about !== undefined) boxes.set(words.about, id);
-          if (left.delete(words.id)) left.add(id);
-        }
-        const sent = same(latest, sending);
-        put({
-          words: {
-            ...latest,
-            id,
-            made: true,
-            sent,
-            from: plainOf(sending.body),
-            sending: undefined,
-          },
-        });
-        if (!sent) soon(id);
-        else if (left.has(id)) forget(id);
-      } catch (error) {
-        const away =
-          !(error instanceof Refused) || error.refusal.code === 'busy';
-        const latest = all.get(words.id)?.words ?? words;
-        put({
-          words: { ...latest, sending: away ? sending : undefined },
-          sorry: sentence(error),
-        });
-        if (away) {
-          const count = (tries.get(words.id) ?? 0) + 1;
-          tries.set(words.id, count);
-          soon(words.id, Math.min(AFTER * 2 ** count, AT_MOST));
-        }
-      }
-    }),
+    alone(first, () => sendNow(now(first))),
   );
   turns.set(first, turn);
 
@@ -315,7 +393,7 @@ const sendAll = () => {
 
 /** The words that the old program left in this browser, each under the record they were typed on. */
 const OLD = 'twenty-note-draft:';
-const ofOld = (key: string, text: string): Words | undefined => {
+const ofOld = (key: string, text: string): Text | undefined => {
   const [, , member, , about, more] = key.split(':');
   if (member !== whose || about === undefined || more !== undefined)
     return undefined;
@@ -332,7 +410,7 @@ const ofOld = (key: string, text: string): Words | undefined => {
     body: old.text,
     sort: SORTS.includes(sort) ? sort : 'note',
     made: known && old.isCreated === true && old.isLinked === true,
-    sent: false,
+    at: Date.now(),
   };
 };
 
@@ -340,22 +418,27 @@ const ofOld = (key: string, text: string): Words | undefined => {
 export const begin = (member: Id) => {
   if (whose === member) return;
   whose = member;
-  all.clear();
-  boxes.clear();
+  for (const one of [texts, knowns, all, typed, boxes, left]) one.clear();
   kept(() => {
     for (const key of Object.keys(localStorage)) {
-      const text = localStorage.getItem(key);
-      if (text === null) continue;
-      const words = key.startsWith(OLD)
-        ? kept(() => ofOld(key, text))
-        : key.startsWith(keyOf(''))
-          ? kept(() => JSON.parse(text) as Words)
-          : undefined;
-      if (words === undefined) continue;
-      if (key.startsWith(OLD) || isNothing(words)) localStorage.removeItem(key);
-      if (isNothing(words)) continue;
-      put({ words });
-      if (words.about !== undefined) boxes.set(words.about, words.id);
+      const isOld = key.startsWith(OLD);
+      if (!isOld && !key.startsWith(wordsKey(''))) continue;
+      const text = isOld
+        ? kept(() => ofOld(key, localStorage.getItem(key) ?? ''))
+        : read<Text>(key);
+      if (text === undefined) continue;
+      const { id, about } = text;
+      const known = knownOf(id, text);
+      if (isOld) localStorage.removeItem(key);
+      if (known.at >= text.at || isNothing(text, known.made)) {
+        drop(id);
+        continue;
+      }
+      if (isOld) typed.add(id);
+      if (isOld) keep(wordsKey(id), text);
+      if (about !== undefined) boxes.set(about, id);
+      texts.set(id, text);
+      show(id);
     }
   });
   sendAll();
@@ -379,23 +462,23 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') sendAll();
   });
-  // Another tab of this browser has the same note in its box.
+  // Another tab of this browser has the same note in its box. What it says can be older than what is typed here meanwhile.
   window.addEventListener('storage', ({ key, newValue }) => {
-    if (whose === '' || key === null || !key.startsWith(keyOf(''))) return;
-    const state = all.get(key.slice(keyOf('').length));
-    if (state === undefined) return;
-    const words =
-      newValue === null
-        ? {
-            ...state.words,
-            made: true,
-            sent: true,
-            from: plainOf(state.words.body),
-            sending: undefined,
-          }
-        : kept(() => JSON.parse(newValue) as Words);
-    if (words === undefined) return;
-    all.set(words.id, { words });
-    for (const listener of listeners) listener();
+    const id = key?.split(':')[2];
+    if (id === undefined || whose === '') return;
+    const mine = texts.get(id);
+    if (mine === undefined) return;
+    if (key === wordsKey(id)) {
+      const at = kept(() => (JSON.parse(newValue ?? '') as Text).at) ?? 0;
+      const latest = textOf(id) ?? mine;
+      if (latest !== mine) typed.delete(id);
+      // Older words have taken the place of these.
+      else if (at < mine.at && typed.has(id) && !wordsOf(id)?.words.sent)
+        keep(key, mine);
+      texts.set(id, latest);
+    } else if (key === knownKey(id)) knowns.set(id, knownOf(id, mine));
+    else return;
+    show(id, all.get(id)?.sorry);
+    if (left.has(id)) forget(id);
   });
 }

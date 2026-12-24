@@ -9,7 +9,10 @@ const LINK = 'c0a80101-0000-4000-8000-000000000004';
 const server = () => {
   const there = new Map<string, Record<string, unknown>>();
   const heard: Change[][] = [];
-  const how: { fails: 'before' | 'after' | undefined } = { fails: undefined };
+  const how: { fails: 'before' | 'after' | undefined; takes: number } = {
+    fails: undefined,
+    takes: 0,
+  };
   const refuse = (code: Refusal['code']) =>
     new Refused({ code, sentence: code });
 
@@ -20,6 +23,7 @@ const server = () => {
     { changes }: { changes: Change[] },
     { id: call = '' }: { id?: string } = {},
   ) => {
+    if (how.takes > 0) await new Promise((next) => setTimeout(next, how.takes));
     if (how.fails === 'before') throw refuse('busy');
     const answer = { answer: { touched: changes.length } };
     // The same call is done once.
@@ -82,6 +86,23 @@ const server = () => {
 
 let world: ReturnType<typeof server>;
 
+/** A tab that nobody looks at hears late what another one has kept, and one that somebody looks at nearly at once. */
+const LATE = 1_700;
+const SOON = 20;
+type Tab = { hears: (event: StorageEvent) => void; after: number };
+const open: Tab[] = [];
+const listens: (() => void)[] = [];
+/** One at a time sends the words of a note. */
+let turn: Promise<unknown> = Promise.resolve();
+
+/** All pages are closed. They do nothing more, and a lock is let go of when its page is closed. */
+const close = () => {
+  for (const stop of listens.splice(0)) stop();
+  open.length = 0;
+  turn = Promise.resolve();
+  jest.clearAllTimers();
+};
+
 /** A page that is opened anew: it knows only what the browser and the server have kept. */
 const page = async () => {
   jest.resetModules();
@@ -90,7 +111,16 @@ const page = async () => {
     sentence: (error: Refused) => error.refusal.sentence,
     scope: { act: world.act, find: world.find },
   }));
+  const added = jest.spyOn(window, 'addEventListener');
   const words = await import('@/activities/words');
+  for (const [name, hears] of added.mock.calls) {
+    const stop = () => window.removeEventListener(name, hears);
+    if (name === 'storage') {
+      stop();
+      open.push({ hears: hears as Tab['hears'], after: SOON });
+    } else listens.push(stop);
+  }
+  added.mockRestore();
   words.begin(ME);
   await settled();
 
@@ -103,6 +133,11 @@ const settled = async () => {
 const pass = async (ms: number) => {
   jest.advanceTimersByTime(ms);
   await settled();
+};
+
+/** The same in small steps, so that what waits for something else has its turn. */
+const long = async (ms: number) => {
+  for (let gone = 0; gone < ms; gone += 50) await pass(50);
 };
 
 const typed = (body: string) => ({
@@ -120,7 +155,12 @@ beforeEach(() => {
   localStorage.clear();
   world = server();
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  close();
+  jest.restoreAllMocks();
+  Reflect.deleteProperty(navigator, 'locks');
+  jest.useRealTimers();
+});
 
 test('words are one note with its link a second after the last key, and are then no longer kept here', async () => {
   const words = await page();
@@ -133,8 +173,9 @@ test('words are one note with its link a second after the last key, and are then
   await pass(200);
   expect(world.notes()).toMatchObject([{ body: 'Hello', sort: 'note' }]);
   expect(world.there.get(LINK)).toMatchObject({ item: NOTE, target: COMPANY });
-  expect(localStorage).toHaveLength(0);
   expect(words.wordsOf(NOTE)?.words).toMatchObject({ made: true, sent: true });
+  await pass(10_000);
+  expect(localStorage).toHaveLength(0);
 });
 
 test('a page that is closed before anything was sent leaves the words to the next, which shows them in the box until they are filed', async () => {
@@ -286,6 +327,7 @@ test('what the old program left in the browser is sent too, whatever it knew of 
   expect([...world.there.values()].some(({ target }) => target === 'r1')).toBe(
     true,
   );
+  await pass(10_000);
   expect(Object.keys(localStorage)).toEqual([
     `twenty-note-draft:w0:${ME}:opportunity:r3`,
     'twenty-note-draft:w0:somebody else:person:r4',
@@ -303,4 +345,134 @@ test('a browser that keeps nothing still sends', async () => {
   await pass(1_000);
   set.mockRestore();
   expect(world.notes()).toMatchObject([{ body: 'Hello' }]);
+});
+
+/** Two tabs with the same note in the box, since the second was opened while the words of the first were on their way. */
+const tabs = async () => {
+  const { setItem, removeItem } = Storage.prototype;
+  const tell = (key: string, newValue: string | null) => {
+    for (const { hears, after } of open)
+      setTimeout(
+        () => hears(new StorageEvent('storage', { key, newValue })),
+        after,
+      );
+  };
+  jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+    this: Storage,
+    key,
+    text,
+  ) {
+    setItem.call(this, key, text);
+    tell(key, text);
+  });
+  jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (
+    this: Storage,
+    key,
+  ) {
+    removeItem.call(this, key);
+    tell(key, null);
+  });
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request: (_: string, work: () => Promise<unknown>) =>
+        (turn = turn.then(work)),
+    },
+  });
+  const one = await page();
+  world.how.fails = 'before';
+  one.write(typed('a'));
+  const other = await page();
+  await long(100);
+  world.how.fails = undefined;
+
+  return [one, other] as const;
+};
+
+test('of two tabs with the same note none brings an older text back while the line comes and goes', async () => {
+  for (let round = 0; round < 60; round++) {
+    localStorage.clear();
+    world = server();
+    // The same rounds each time, and each of them another.
+    let dice = round + 1;
+    const throws = (sides: number) =>
+      (dice = (dice * 48_271) % 2_147_483_647) % sides;
+    const all = await tabs();
+    let [text, made] = ['', false];
+    for (let key = 0; key < 40; key++) {
+      const nr = key < 20 ? 0 : 1;
+      open[nr].after = SOON;
+      open[1 - nr].after = LATE;
+      // It takes a moment to go to the other tab, which hears of everything first.
+      if (key === 20) await long(LATE);
+      text += String.fromCharCode(97 + (key % 26));
+      made = all[nr].wordsOf(NOTE)?.words.made ?? made;
+      all[nr].write({ ...typed(text), made });
+      world.how.takes = throws(3) * 600;
+      if (throws(3) === 0) {
+        world.how.fails = ([undefined, 'before', 'after'] as const)[throws(3)];
+        window.dispatchEvent(new Event('online'));
+      }
+      await long(SOON);
+      await pass(throws(2) === 0 ? throws(60) : throws(1_500));
+      expect(all[nr].wordsOf(NOTE)?.words.body).toBe(text);
+    }
+    world.how.fails = undefined;
+    for (let nr = 0; nr < 30; nr++) {
+      if (throws(6) === 0) window.dispatchEvent(new Event('online'));
+      await long(200);
+    }
+    await long(60_000);
+    expect(world.notes()).toMatchObject([{ body: text }]);
+    for (const at of all)
+      expect(at.wordsOf(NOTE)?.words).toMatchObject({ body: text, sent: true });
+    expect(localStorage).toHaveLength(0);
+    close();
+    jest.restoreAllMocks();
+  }
+});
+
+test('a tab that has slept does not send older words after newer ones', async () => {
+  const [one] = await tabs();
+  await long(60_000);
+  one.write({ ...typed('Hello'), made: true });
+  await long(900);
+  open[1].after = 60_000;
+  one.write({ ...typed('Hello again'), made: true });
+  await long(20_000);
+  window.dispatchEvent(new Event('online'));
+  await long(60_000);
+  expect(world.notes()).toMatchObject([{ body: 'Hello again' }]);
+});
+
+test('a tab that has sent its words leaves newer ones that another tab has kept meanwhile', async () => {
+  const [one, other] = await tabs();
+  await long(60_000);
+  open[0].after = LATE;
+  world.how.takes = 5_000;
+  one.write({ ...typed('Hello'), made: true });
+  await long(LATE + 3_000);
+  other.write({ ...typed('Hello again'), made: true });
+  await long(1_500);
+  expect(world.notes()).toMatchObject([{ body: 'Hello' }]);
+  // The other tab is closed now, before it has sent anything.
+  close();
+  world.how.takes = 0;
+  await page();
+  await long(1_000);
+  expect(world.notes()).toMatchObject([{ body: 'Hello again' }]);
+});
+
+test('newer words are kept again when older ones have taken their place in the very same moment', async () => {
+  const [one, other] = await tabs();
+  await long(60_000);
+  const key = `scope-words:${ME}:${NOTE}`;
+  const older = { ...one.wordsOf(NOTE)?.words, at: 1 };
+  world.how.takes = 30_000;
+  other.write({ ...typed('Hello'), made: true });
+  localStorage.setItem(key, JSON.stringify(older));
+  localStorage.removeItem(key);
+  expect(localStorage).toHaveLength(0);
+  await long(100);
+  expect(localStorage.getItem(key)).toContain('Hello');
 });

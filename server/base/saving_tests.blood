@@ -353,6 +353,8 @@ priv fn Office.totals_hold(mut o: Office) needs { Db, Vault, Outside } fails { R
 /// A week goes by, and the night after it makes one line of text that was saved many times.
 priv fn Office.sleeps(mut o: Office) needs { Db, Vault, Outside, std.Log } fails { Refusal } {
     o.forgot = o.done.len()
+    // When something was is told on the screens too, and here that is changed by hand.
+    o.shown = []
     let _ = Db.ask(sql"UPDATE change SET at = at - interval '8 days'")?
     let _ = Db.ask(sql"UPDATE call SET at = at - interval '8 days', due = CASE WHEN timer = 'calls.tidy' THEN now() ELSE due END, id = CASE WHEN timer = 'calls.tidy' THEN gen_random_uuid() ELSE id END")?
     assert due_one(o.book, false)?

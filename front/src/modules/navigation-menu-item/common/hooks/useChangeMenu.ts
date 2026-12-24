@@ -44,6 +44,21 @@ export const written = (item: Partial<NavigationMenuItem>) => ({
   }),
 });
 
+/** What is other in an entry than it was, and that. An address is written in more ways than one, so it is not compared. */
+const changeOf = (item: Item, was: Item): Pick<Change, 'set' | 'from'> => {
+  const [now, before]: Record<string, unknown>[] = [written(item), written(was)];
+  const other = Object.keys(now).filter((key) => now[key] !== before[key]);
+
+  return {
+    set: Object.fromEntries(other.map((key) => [key, now[key]])),
+    from: Object.fromEntries(
+      other
+        .filter((key) => key !== 'address')
+        .map((key) => [key, before[key] ?? null]),
+    ),
+  };
+};
+
 /**
  * Changes the menu or one's favourites, all of it or nothing. It shows at once, and goes back if it is refused. What is in a folder goes
  * with it.
@@ -55,11 +70,14 @@ export const useChangeMenu = () => {
     async ({
       make = [],
       set = [],
+      was = new Map(),
       gone: named = [],
       also = [],
     }: {
       make?: Item[];
       set?: Item[];
+      /** Those that are set as they were when somebody began, when that was a while ago. */
+      was?: Map<string, Item>;
       gone?: string[];
       /** Something else that is saved with it or not at all, such as the pages that were arranged meanwhile. */
       also?: Change[];
@@ -80,11 +98,15 @@ export const useChangeMenu = () => {
           make: true,
           set: written(item),
         })),
-        ...set.map((item) => ({
-          kind: 'entry',
-          id: item.id,
-          set: written(item),
-        })),
+        ...set.map((item) => {
+          const before = was.get(item.id);
+
+          return {
+            kind: 'entry',
+            id: item.id,
+            ...(before ? changeOf(item, before) : { set: written(item) }),
+          };
+        }),
         ...gone.map((id) => ({ kind: 'entry', id, trash: true })),
         ...also,
       ];

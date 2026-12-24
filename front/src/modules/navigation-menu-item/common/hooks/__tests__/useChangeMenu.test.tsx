@@ -3,6 +3,7 @@ import { Provider } from 'jotai';
 import { type PropsWithChildren } from 'react';
 import { Refused, scope } from 'scope';
 
+import { arrangedFromState } from '@/layout-customization/states/arrangedFromState';
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
 import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
@@ -86,6 +87,28 @@ it('saves only what is new, other than it was, or gone', async () => {
     { id: 'new', make: true, set: { name: 'Another' } },
     { id: 'more', set: { name: 'Less' } },
     { id: 'inbox', trash: true },
+  ]);
+});
+
+it('leaves what a colleague has added since somebody began, and says what they had before them', async () => {
+  const items = jotaiStore.get(navigationMenuItemsSelector.atom);
+  jotaiStore.set(arrangedFromState, { items, pages: [] });
+  jotaiStore.set(navigationMenuItemsDraftState.atom, [
+    { ...items[0], name: 'Less' },
+    ...items.slice(1),
+  ]);
+  await fill({
+    ...KNOWN,
+    entries: [
+      entry('more', { sort: 'folder', name: 'Even more' }),
+      ...MENU.slice(1),
+      entry('theirs', { sort: 'kind', kind: 'company' }),
+    ],
+  });
+  const { saveDraft } = hook(useSaveNavigationMenuItemsDraft);
+  await act(() => saveDraft());
+  expect(changes()).toEqual([
+    { kind: 'entry', id: 'more', set: { name: 'Less' }, from: { name: 'More' } },
   ]);
 });
 

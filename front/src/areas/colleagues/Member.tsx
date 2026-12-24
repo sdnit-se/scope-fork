@@ -14,7 +14,7 @@ import { SettingsPageContainer } from '@/settings/components/SettingsPageContain
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { StyledSelect } from '~/areas/colleagues/Members';
-import { Line, Row, Rows, useDo } from '~/areas/rows';
+import { Line, Row, Rows, useDo, useTyped } from '~/areas/rows';
 import { hashOf, newCode } from '~/areas/signin/secret';
 import { word } from '~/areas/word';
 
@@ -29,35 +29,40 @@ type Person = {
   left_at: string | null;
 };
 
-const Facts = ({ one }: { one: Person }) => {
-  const { t } = useLingui();
+type FactProps = {
+  one: Person;
+  name: 'given' | 'family' | 'title' | 'email';
+  label: string;
+};
+
+const Fact = ({ one, name, label }: FactProps) => {
   const { does } = useDo();
-  const [typed, type] = useState({
-    given: one.given ?? '',
-    family: one.family ?? '',
-    title: one.title ?? '',
-    email: one.email ?? '',
-  });
-  const field = (name: keyof typeof typed, label: string) => (
+  const { typed, type, was, done } = useTyped(one[name] ?? '');
+
+  return (
     <SettingsTextInput
       instanceId={`member-${name}`}
       label={label}
-      value={typed[name]}
-      onChange={(value) => type({ ...typed, [name]: value })}
+      value={typed}
+      onChange={type}
       onBlur={() =>
-        typed[name] !== (one[name] ?? '') &&
+        typed !== was &&
         void does(() =>
           scope.set(
             'member',
             one.id,
-            { [name]: typed[name] || null },
-            { [name]: one[name] },
+            { [name]: typed || null },
+            { [name]: was || null },
           ),
-        ).then((went) => went || type({ ...typed, [name]: one[name] ?? '' }))
+        ).then(done)
       }
       fullWidth
     />
   );
+};
+
+const Facts = ({ one }: { one: Person }) => {
+  const { t } = useLingui();
 
   return (
     <Section.Root>
@@ -66,10 +71,10 @@ const Facts = ({ one }: { one: Person }) => {
         description={t`With another address they sign in with another Google account`}
       />
       <Line onSubmit={(event) => event.preventDefault()}>
-        {field('given', t`First Name`)}
-        {field('family', t`Last Name`)}
-        {field('title', t`Job Title`)}
-        {field('email', t`Email`)}
+        <Fact one={one} name="given" label={t`First Name`} />
+        <Fact one={one} name="family" label={t`Last Name`} />
+        <Fact one={one} name="title" label={t`Job Title`} />
+        <Fact one={one} name="email" label={t`Email`} />
       </Line>
     </Section.Root>
   );

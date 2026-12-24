@@ -6,3 +6,4 @@ CREATE TABLE core.file (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), size big
 CREATE TYPE "attachment_fileCategory_enum" AS ENUM ('TEXT_DOCUMENT', 'IMAGE', 'OTHER');
 SELECT pg_temp.records('attachment', 'name text, file jsonb, "fullPath" text, "fileCategory" "attachment_fileCategory_enum" NOT NULL DEFAULT ''OTHER'', "searchVector" tsvector, "targetTaskId" uuid, "targetNoteId" uuid, "targetPersonId" uuid, "targetCompanyId" uuid, "targetOpportunityId" uuid, "targetDashboardId" uuid,
   "targetBackgroundLeaseId" uuid, "targetJobApplicationId" uuid, "targetCandidateNoteId" uuid, "targetApplicationStageChangeId" uuid, "targetRecruitingJobId" uuid, "targetWebsiteFormId" uuid, "targetMessageListId" uuid, "targetMessageCampaignId" uuid, "targetMenuChoiceId" uuid, "targetKleerAssignmentId" uuid, "targetKleerMonthId" uuid');
+ALTER TABLE core.workspace ADD COLUMN "logoFileId" uuid;

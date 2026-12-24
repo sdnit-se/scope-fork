@@ -1705,7 +1705,7 @@ export interface Kinds {
     /** Icon */
     icon: string | null
     /** Shown as */
-    looks: "table" | "board" | "calendar" | null
+    looks: "table" | "board" | "calendar" | "list" | null
     /** What it asks for */
     ask: unknown | null
     /** Kind */

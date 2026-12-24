@@ -28,7 +28,6 @@ export const usePageChangeEffectNavigateLocation = (): string | undefined => {
     metadataStoreState,
     'objectMetadataItems',
   );
-  const pages = useAtomFamilyStateValue(metadataStoreState, 'pageLayouts');
 
   if (pathname === AppPath.Index) return defaultHomePagePath;
 
@@ -55,12 +54,6 @@ export const usePageChangeEffectNavigateLocation = (): string | undefined => {
       : pathname.replace(name, BEFORE[name]) + search + hash;
   }
 
-  const page = matchPath(AppPath.PageLayoutPage, pathname)?.params.pageLayoutId;
-  if (
-    page !== undefined &&
-    pages.status === 'up-to-date' &&
-    !pages.current.some((it) => 'id' in it && it.id === page)
-  ) {
-    return AppPath.NotFound;
-  }
+  // Nothing is a page of its own any more that somebody laid out: such pages are areas.
+  if (matchPath(AppPath.PageLayoutPage, pathname)) return AppPath.NotFound;
 };

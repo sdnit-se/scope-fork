@@ -3,11 +3,10 @@ import { ErrorBoundary } from 'react-error-boundary';
 import { type Kind } from 'scope';
 import { useIsMobile } from 'twenty-ui/utilities';
 
-import { PageLayoutWidgetInvalidConfigDisplay } from '@/page-layout/widgets/components/PageLayoutWidgetInvalidConfigDisplay';
-import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';
 import { Cell } from '@/records/Cell';
 import { fieldOf } from '@/records/kinds';
 import { BlockFrame } from '@/records/page/BlockFrame';
+import { Failed } from '@/records/page/Failed';
 import { FieldsBlock } from '@/records/page/FieldsBlock';
 import {
   type Block as Kept,
@@ -15,6 +14,7 @@ import {
   type FieldsBlock as Fields,
 } from '@/records/page/layout';
 import { LinkBlock, LinkedBlock } from '@/records/page/LinkedBlock';
+import { Waiting } from '@/records/page/Waiting';
 import { areas } from '~/areas/all';
 import { type BlockProps } from '~/areas/area';
 import { word } from '~/areas/word';
@@ -86,11 +86,8 @@ export const Block = ({ block, kind, row, isAlone, onBlock }: FramedProps) => {
       name={block.type}
       title={isTitled ? word(block.title ?? '') : undefined}
     >
-      <ErrorBoundary
-        FallbackComponent={PageLayoutWidgetInvalidConfigDisplay}
-        resetKeys={[row.id, block]}
-      >
-        <Suspense fallback={<WidgetSkeletonLoader />}>
+      <ErrorBoundary FallbackComponent={Failed} resetKeys={[row.id, block]}>
+        <Suspense fallback={<Waiting />}>
           <Content block={block} kind={kind} row={row} onBlock={onBlock} />
         </Suspense>
       </ErrorBoundary>

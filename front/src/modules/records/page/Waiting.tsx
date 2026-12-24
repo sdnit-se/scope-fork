@@ -10,7 +10,8 @@ const StyledContainer = styled.div`
   width: 100%;
 `;
 
-export const WidgetSkeletonLoader = () => {
+/** Stands in the place of something until it has come. */
+export const Waiting = () => {
   return (
     <StyledContainer>
       <SkeletonLine width={120} height={SKELETON_HEIGHT_SIZES.m} />

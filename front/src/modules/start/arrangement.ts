@@ -10,14 +10,8 @@ import { objects } from '@/start/kinds';
 import { ViewKey } from '@/views/types/ViewKey';
 import {
   type NavigationMenuItem,
-  type PageLayout,
-  PageLayoutTabLayoutMode,
-  type PageLayoutTab,
-  PageLayoutType,
-  type PageLayoutWidget,
   ViewSortDirection,
   ViewVisibility,
-  type WidgetType,
 } from '~/generated-metadata/graphql';
 
 export const VIEW = [
@@ -170,70 +164,6 @@ export const views = (kinds: Kind[], all: View[]) => {
   }
 
   return { views: listed, viewFields, viewSorts, viewGroups };
-};
-
-type Block = {
-  type: string;
-  title?: string;
-  at?: { row: number; column: number; rows: number; columns: number };
-} & Record<string, unknown>;
-type Layout = {
-  tabs: { id?: Id; title: string; icon?: string; blocks: Block[] }[];
-};
-
-const SORTS = {
-  record: PageLayoutType.RECORD_PAGE,
-  form: PageLayoutType.RECORD_FORM,
-  dashboard: PageLayoutType.DASHBOARD,
-  own: PageLayoutType.STANDALONE_PAGE,
-};
-
-export const pages = (all: Page[]) => {
-  const pageLayouts: PageLayout[] = [];
-  const pageLayoutTabs: PageLayoutTab[] = [];
-  const pageLayoutWidgets: PageLayoutWidget[] = [];
-
-  for (const page of all) {
-    pageLayouts.push({
-      ...MADE,
-      id: page.id,
-      name: page.name ?? '',
-      type: SORTS[page.sort ?? 'own'],
-      objectMetadataId: page.kind,
-      isFirstTabPinned: false,
-    });
-    ((page.layout as Layout | null)?.tabs ?? []).forEach((tab, position) => {
-      const id = tab.id ?? `${page.id}.${position}`;
-      pageLayoutTabs.push({
-        ...MADE,
-        id,
-        pageLayoutId: page.id,
-        title: tab.title,
-        icon: tab.icon,
-        position,
-        layoutMode: PageLayoutTabLayoutMode.GRID,
-      });
-      tab.blocks.forEach(({ type, title, at, ...rest }, place) =>
-        pageLayoutWidgets.push({
-          ...MADE,
-          id: `${id}.${place}`,
-          pageLayoutTabId: id,
-          title: title ?? '',
-          type: type.toUpperCase() as WidgetType,
-          objectMetadataId: page.kind,
-          configuration: rest as PageLayoutWidget['configuration'],
-          gridPosition: {
-            row: at?.row ?? 0,
-            column: at?.column ?? 0,
-            rowSpan: at?.rows ?? 1,
-            columnSpan: at?.columns ?? 12,
-          },
-        }),
-      );
-    });
-  }
-
-  return { pageLayouts, pageLayoutTabs, pageLayoutWidgets };
 };
 
 const leadsTo = ({ kind, target, address }: Entry) => {

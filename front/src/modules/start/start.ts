@@ -26,7 +26,6 @@ import {
   type Entry,
   PAGE,
   type Page,
-  pages,
   takenAway,
   VIEW,
   type View,
@@ -126,7 +125,6 @@ export const fill = async (known: Known) => {
   keep('fieldMetadataItems', fields(known.kinds));
   for (const [key, rows] of Object.entries({
     ...views(known.kinds, known.views),
-    ...pages(known.pages),
   }))
     keep(key as MetadataEntityKey, rows);
   keep('navigationMenuItems', entries(known.kinds, known.entries));

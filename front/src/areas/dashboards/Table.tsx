@@ -9,7 +9,7 @@ import { Calendar } from '@/lists/Calendar';
 import { Table as Rows } from '@/lists/Table';
 import { ListContext, useListOf } from '@/lists/useList';
 import { type View, VIEW_FIELDS, viewOf } from '@/lists/view';
-import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';
+import { Waiting } from '@/records/page/Waiting';
 import { useKind } from '@/records/kinds';
 import { useRow } from '@/records/seen';
 import { StyledSaid } from '~/areas/dashboards/Chart';
@@ -88,7 +88,7 @@ export const Table = ({ table, still }: TableProps) => {
     return sorry ? (
       <StyledSaid role="alert">{word(sorry)}</StyledSaid>
     ) : (
-      <WidgetSkeletonLoader />
+      <Waiting />
     );
   if (!kind)
     return (

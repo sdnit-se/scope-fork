@@ -1,5 +1,4 @@
 import { forwardRef } from 'react';
-import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { SuggestionListItem } from '@/ui/suggestion/components/SuggestionListItem';
 
 import type { MentionSearchResult } from '@/mention/types/MentionSearchResult';
@@ -14,7 +13,7 @@ const getItemKey = (item: MentionSearchResult) =>
 
 const getItemSection = (item: MentionSearchResult) => ({
   key: isWorkspaceMemberMentionSearchResult(item)
-    ? CoreObjectNameSingular.WorkspaceMember
+    ? 'member'
     : item.objectNameSingular,
   label: item.objectLabelPlural,
 });

@@ -39,7 +39,7 @@ test "what somebody has changed since you looked is not written over" {
             let _ = tried(tove, "change", these([Change.to("deal", deal, [to("stage", "negotiation")])]))?
             assert (try calls(sven, Call { expect: .Some(at(look, "seen")), ..mine.clone() })) is .Err(e) && e.code is .Moved
             let saw = Change { from: .Some(objected([to("stage", "proposal")])), ..Change.to("deal", deal, [to("stage", "lost")]) }
-            assert refusal(sven, "change", these([saw])) == "moved: Somebody has changed Stage since you opened it."
+            assert refusal(sven, "change", these([saw])) == "moved: Somebody has changed Sales stage since you opened it."
             let other = Change { from: .Some(objected([to("chance", std.json.Value.Null)])), ..Change.to("deal", deal, [to("chance", 0.5f64)]) }
             assert refusal(sven, "change", these([other])) == "done"
         }

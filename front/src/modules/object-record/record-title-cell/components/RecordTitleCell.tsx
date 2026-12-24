@@ -13,7 +13,7 @@ import { type RecordTitleCellContainerType } from '@/object-record/record-title-
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { useFieldHere } from '@/records/useFieldHere';
 import { useInputSave } from '@/records/useSave';
-import { lookOf, nameOf, partsOf, type Row } from '@/records/values';
+import { isWritten, lookOf, nameOf, partsOf, type Row } from '@/records/values';
 import { fieldOf } from '@/records/kinds';
 import { TextInput } from '@/ui/input/components/TextInput';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
@@ -68,7 +68,13 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
   const save = useInputSave(kind.name, row.id);
   const box = useRef<HTMLDivElement>(null);
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(parts.map((part) => [part, String(row[part] ?? '')])),
+    Object.fromEntries(
+      parts.map((part) => [
+        part,
+        // One that is worked out until somebody writes it begins with what it is now.
+        String(row[part] ?? (parts.length === 1 ? nameOf(kind, row) : '')),
+      ]),
+    ),
   );
   const [at, setAt] = useState(0);
   const inputs = () => box.current?.querySelectorAll('input') ?? [];
@@ -178,9 +184,10 @@ export const RecordTitleCell = ({
   if (kind === undefined || field === undefined || !row) return null;
 
   const parts =
-    lookOf(field).as === 'name' ? partsOf(field).slice(1) : [field.name];
-  const isStill =
-    isRecordFieldReadOnly || !parts.some((part) => fieldOf(kind, part)?.sets);
+    lookOf(field).as === 'name'
+      ? partsOf(field).slice(1)
+      : [lookOf(field).through ?? field.name];
+  const isStill = isRecordFieldReadOnly || !isWritten(kind, field);
 
   return isOpen && !isStill ? (
     <Boxes

@@ -52,10 +52,26 @@ priv const DIFF: str = "CASE WHEN jsonb_typeof(h.properties -> 'diff') = 'object
 
 /// The text as the newest editor keeps it, and the same without its form, which is what is searched.
 priv fn text(mut p: moving.Plan) {
-    p.same("body", "bodyV2Markdown")
-    p.same("blocks", "bodyV2Tiptap")
+    for (field, column) in [("body", "bodyV2Markdown"), ("blocks", "bodyV2Tiptap")] {
+        p.made(field, column, files_led("t.${moving.quoted(column)}"), [(column.clone(), files_led_back("n.${moving.quoted(field)}"))])
+    }
     p.leaves("bodyV2Blocknote", "The same text as an older editor kept it", "coalesce(t.\"bodyV2Tiptap\", '') <> '' OR coalesce(t.\"bodyV2Markdown\", '') <> ''")
 }
+
+/// A text with its pictures and files where they are here. There an address says the id of the bytes and holds a mark that ran out long ago.
+priv fn files_led(text: str) -> str { led(text, "/file/files-field/", "'/file/' || $OF_FILE$MARK_OFF") }
+priv const OF_FILE: str = r#"coalesce((SELECT a.id::text FROM attachment a WHERE a.file #>> '{0,fileId}' = left(x, 36) ORDER BY coalesce(a."targetNoteId", a."targetTaskId") IS NOT DISTINCT FROM t.id DESC, a."createdAt", a.id LIMIT 1), left(x, 36))"#
+priv const MARK_OFF: str = r#" || regexp_replace(substr(x, 37), '^\?token=[^"\\\s)]*', '')"#
+
+/// The old program puts its own address and a new mark there each time that somebody reads the text.
+priv fn files_led_back(text: str) -> str { led(text, "/file/", "'https://scope/file/files-field/' || coalesce((SELECT a.file #>> '{0,fileId}' FROM attachment a WHERE a.id::text = left(x, 36)), left(x, 36)) || substr(x, 37)") }
+
+/// A text where `each` stands for an address `from` and what follows it, which is `x` and begins with an id.
+priv fn led(text: str, from: str, each: str) -> str {
+    let at = "'$ORIGIN$from(?=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})'"
+    "CASE WHEN $text ~ $at THEN (SELECT string_agg(CASE WHEN nr = 1 THEN x ELSE $each END, '' ORDER BY nr) FROM regexp_split_to_table($text, $at) WITH ORDINALITY y (x, nr)) ELSE $text END"
+}
+priv const ORIGIN: str = r#"(https?://[^/"\\\s()]+)?"#
 
 /// The timeline knows when somebody ticked it. What came from another system counts from the day it was due, and nobody knows when it was
 /// done if it had none. The rest counts from its last change.

@@ -30,7 +30,8 @@ pub struct Message {
 }
 
 /// A part of a mail, or all of it. `body` is without its transfer encoding, and empty for a file that Gmail keeps apart.
-pub struct Part { pub heads: Vec<scope.Header>, pub kind: str, pub body: Vec<u8>, pub bytes: u64, pub parts: Vec<Part> }
+/// `from` and `to` are where it stands in the source, before that encoding was taken off.
+pub struct Part { pub heads: Vec<scope.Header>, pub kind: str, pub body: Vec<u8>, pub bytes: u64, pub parts: Vec<Part>, pub from: u64 = 0, pub to: u64 = 0 }
 
 /// How deep parts may lie, how many there may be in one, and how much of its text is read, in bytes.
 priv const DEEPEST: u64 = 8
@@ -39,13 +40,14 @@ priv const MOST_TEXT: u64 = 1_000_000
 
 // ── The source ──
 
-pub fn part_of(source: [u8], depth: u64 = 0) -> Part {
+/// `before` is how much of the whole mail stands before it.
+pub fn part_of(source: [u8], depth: u64 = 0, before: u64 = 0) -> Part {
     let (heads, start) = heads_of(source)
     let whole = head_in(heads, "content-type")
     let kind = whole.split(";")[0].trim().lower()
     let mark = asked_of(whole, "boundary")
     if kind.starts_with("multipart/") && !mark.is_empty() && depth < DEEPEST {
-        return Part { heads, kind, body: [], bytes: 0, parts: [part_of(source[start + from..start + to], depth + 1) for (from, to) in between(source[start..], "--$mark")] }
+        return Part { heads, kind, body: [], bytes: 0, parts: [part_of(source[start + from..start + to], depth + 1, before + start + from) for (from, to) in between(source[start..], "--$mark")] }
     }
     let body = match head_in(heads, "content-transfer-encoding").trim().lower() {
         "base64" => from_base64(source[start..]),
@@ -53,7 +55,7 @@ pub fn part_of(source: [u8], depth: u64 = 0) -> Part {
         _ => std.slice.to_vec(source[start..]),
     }
     let bytes = body.len()
-    Part { heads, kind: if kind.is_empty() { "text/plain" } else { kind }, body, bytes, parts: [] }
+    Part { heads, kind: if kind.is_empty() { "text/plain" } else { kind }, body, bytes, parts: [], from: before + start, to: before + source.len() }
 }
 
 /// The header lines, those that were folded made whole, and where the body begins.
@@ -266,12 +268,17 @@ pub fn message_of(whole: Part, came: str = "") -> Option<Message> {
     let text = text_in(whole, mut room).trim().clone()
     let files: Vec<Enclosed> = []
     enclosed(whole, mut files)
-    let made: Vec<str> = [if from is .Some(one) { one.address.clone() } else { "" }, "${at ?? ""}", subject.clone(), text.clone()]
-    let id = if own.is_empty() { "sha256:${std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(std.json.encode(made))))}" } else { own }
+    let id = if own.is_empty() { id_from(from, at, subject, text) } else { own }
     let first = head_in(whole.heads, "references").split(">")[0]
     let thread = if first.contains("<") { bare_id(first) } else { "" }
     if thread.is_empty() { thread = bare_id(head_in(whole.heads, "in-reply-to").split(">")[0]) }
     .Some(Message { thread: if thread.is_empty() { id.clone() } else { thread }, id, subject, at, from, to: people_in(head_in(whole.heads, "to")), cc: people_in(head_in(whole.heads, "cc")), text, files })
+}
+
+/// An id made from what stands in a mail.
+pub fn id_from(from: Option<Person>, at: Option<str>, subject: str, text: str) -> str {
+    let made: Vec<str> = [if from is .Some(one) { one.address.clone() } else { "" }, "${at ?? ""}", subject.clone(), text.clone()]
+    "sha256:${std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(std.json.encode(made))))}"
 }
 
 /// The id of a mail without its brackets and spaces.

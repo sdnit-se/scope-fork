@@ -1,9 +1,15 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { type Field, type Kind, type Linked } from 'scope';
 import { Button } from 'twenty-ui/primitives/input';
-import { IconChevronDown, IconPlus, IconUnlink } from 'twenty-ui/icon';
+import { Dropdown } from 'twenty-ui/components/navigation';
+import {
+  IconChevronDown,
+  IconLink,
+  IconPlus,
+  IconUnlink,
+} from 'twenty-ui/icon';
 import { IconButton } from 'twenty-ui/components/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
@@ -11,11 +17,15 @@ import { RecordChip } from '@/object-record/components/RecordChip';
 import { Cell } from '@/records/Cell';
 import { fieldOf, useKind } from '@/records/kinds';
 import { type FieldBlock } from '@/records/page/layout';
-import { comesFrom, usualColumns } from '@/records/page/linked';
+import { usualColumns } from '@/records/page/linked';
+import { useLinked } from '@/records/page/useLinked';
+import { type Picked, Picker } from '@/records/Picker';
 import { useRows } from '@/records/seen';
 import { useBegin } from '@/records/useBegin';
-import { useSave } from '@/records/useSave';
-import { mayEdit, nameOf, type Row } from '@/records/values';
+import { type Row } from '@/records/values';
+import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
+import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
+import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { word } from '~/areas/word';
 
 const StyledCard = styled.div`
@@ -81,31 +91,64 @@ const StyledTable = styled.div`
   }
 `;
 
+/* The name, and what takes it away once somebody points at the line or reaches it with the keyboard. */
+const StyledFirst = styled.div`
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+
+  > button {
+    opacity: 0;
+  }
+
+  tr:hover & > button,
+  > button:focus-visible {
+    opacity: 1;
+  }
+`;
+
 const StyledNobody = styled.div`
   color: ${themeCssVariables.font.color.light};
   padding: ${themeCssVariables.spacing[2]} 0;
 `;
 
 const StyledFoot = styled.div`
+  display: flex;
+  gap: ${themeCssVariables.spacing[1]};
   padding: ${themeCssVariables.spacing[1]};
 `;
 
 const AT_FIRST = 5;
 
 type ListedProps = {
-  /** The link of theirs that leads to the record. */
-  by: Field;
   of: Kind;
   rows: Row[];
+  /** How one is taken away from them, if it may be. */
+  detach: (one: Row) => (() => unknown) | undefined;
   columns: { field: string; width?: number }[];
   place: string;
 };
+
+const Detach = ({ onDetach }: { onDetach?: () => unknown }) =>
+  onDetach && (
+    <IconButton
+      size="sm"
+      variant="ghost"
+      aria-label={t`Detach`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onDetach();
+      }}
+    >
+      <IconUnlink />
+    </IconButton>
+  );
 
 type CardProps = Pick<ListedProps, 'of' | 'columns' | 'place'> & {
   row: Row;
   head?: ReactNode;
   isOpenAtFirst?: boolean;
-  onDetach?: () => void;
+  onDetach?: () => unknown;
 };
 
 const Card = ({
@@ -129,19 +172,7 @@ const Card = ({
           />
         )}
         <StyledButtons>
-          {onDetach && (
-            <IconButton
-              size="sm"
-              variant="ghost"
-              aria-label={t`Detach`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onDetach();
-              }}
-            >
-              <IconUnlink />
-            </IconButton>
-          )}
+          <Detach onDetach={onDetach} />
           <IconButton
             size="sm"
             variant="ghost"
@@ -176,8 +207,7 @@ const Card = ({
   );
 };
 
-const Cards = ({ by, of, rows, columns, place }: ListedProps) => {
-  const save = useSave();
+const Cards = ({ of, rows, columns, place, detach }: ListedProps) => {
   const [most, setMost] = useState(AT_FIRST);
 
   return (
@@ -189,11 +219,7 @@ const Cards = ({ by, of, rows, columns, place }: ListedProps) => {
           row={one}
           columns={columns}
           place={place}
-          onDetach={
-            mayEdit(of, by, one) && !by.needed
-              ? () => void save(of.name, one.id, { [by.name]: null })
-              : undefined
-          }
+          onDetach={detach(one)}
         />
       ))}
       {rows.length > most && (
@@ -209,7 +235,7 @@ const Cards = ({ by, of, rows, columns, place }: ListedProps) => {
   );
 };
 
-const Table = ({ of, rows, columns, place }: ListedProps) => {
+const Table = ({ of, rows, columns, place, detach }: ListedProps) => {
   const label = fieldOf(of, of.label);
 
   return (
@@ -233,10 +259,13 @@ const Table = ({ of, rows, columns, place }: ListedProps) => {
           {rows.map((one) => (
             <tr key={one.id}>
               <td>
-                <RecordChip
-                  objectNameSingular={of.name}
-                  record={{ __typename: of.name, ...one }}
-                />
+                <StyledFirst>
+                  <RecordChip
+                    objectNameSingular={of.name}
+                    record={{ __typename: of.name, ...one }}
+                  />
+                  <Detach onDetach={detach(one)} />
+                </StyledFirst>
               </td>
               {columns.map(({ field: name }) => {
                 const field = fieldOf(of, name);
@@ -316,52 +345,91 @@ export const LinkBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
   );
 };
 
+type AttachProps = {
+  of: Kind;
+  without: string[];
+  onPick: (one: Picked) => unknown;
+  onMake?: (words: string) => unknown;
+};
+
+/** Finds a record that is there already and puts it among them. */
+const Attach = ({ of, without, onPick, onMake }: AttachProps) => {
+  const id = useId();
+  const { closeDropdown } = useCloseDropdown();
+  const close = () => closeDropdown(id);
+
+  return (
+    <DropdownRoot dropdownId={id} type="picker">
+      <Dropdown.Trigger
+        render={
+          <Button size="sm" variant="ghost" startIcon={<IconLink />}>
+            {t`Link existing`}
+          </Button>
+        }
+      />
+      <DropdownContent align="start">
+        <Picker
+          kinds={[of.name]}
+          focusId={id}
+          without={without}
+          onLeave={close}
+          onPick={(one) => {
+            close();
+            if (one) void onPick(one);
+          }}
+          onMake={
+            onMake &&
+            ((_, words) => {
+              close();
+              void onMake(words);
+            })
+          }
+        />
+      </DropdownContent>
+    </DropdownRoot>
+  );
+};
+
 /** The records that link to this one, as cards that open or in a table. A new one is made with the link filled in. */
 export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
   const begin = useBegin();
-  const from = comesFrom(kind, field);
-  const of = useKind(from.of);
-  const by = fieldOf(of, from.by);
+  const linked = useLinked(kind, field, row);
+  const { of, by, here, ask, isNone, attach, make, detach } = linked;
   const isTable = block.looks === 'table';
-  const columns = columnsOf(block, of, from.by, isTable ? 6 : 10);
-  const { rows, sorry } = useRows(
-    from.of,
-    of && by
-      ? {
-          fields: [
-            of.label,
-            from.by,
-            ...columns.map(({ field: name }) => name),
-          ],
-          where: { field: from.by, is: row.id },
-          order: [of.label],
-          limit: 500,
-        }
-      : undefined,
+  const columns = columnsOf(block, of, by?.name ?? '', isTable ? 6 : 10);
+  const found = useRows(
+    of?.name ?? '',
+    of &&
+      ask && {
+        ...ask,
+        fields: [
+          of.label,
+          ...(by ? [by.name] : []),
+          ...columns.map(({ field: name }) => name),
+        ],
+      },
   );
+  if (of === undefined) return null;
 
-  if (of === undefined || by === undefined) return null;
-
-  const here: Linked = { id: row.id, name: nameOf(kind, row) };
-  const listed = {
-    by,
-    of,
-    rows: rows ?? [],
-    columns,
-    place: block.id,
-  };
+  const rows = isNone ? [] : found.rows;
+  const count = (row[field.name] as { count?: number } | null)?.count ?? 0;
+  const shown = rows?.length ?? 0;
+  const listed = { of, rows: rows ?? [], columns, place: block.id, detach };
 
   return (
     <div data-count={rows?.length}>
-      {rows?.length === 0 ? (
-        <StyledNobody>{sorry ?? t`Nothing here yet`}</StyledNobody>
+      {rows?.length === 0 || found.sorry ? (
+        <StyledNobody>{found.sorry ?? t`Nothing here yet`}</StyledNobody>
       ) : isTable ? (
         <Table {...listed} />
       ) : (
         <Cards {...listed} />
       )}
-      {of.may.includes('make') && by.sets && !row.trashed_at && (
-        <StyledFoot>
+      {rows && rows.length > 0 && count > rows.length && (
+        <StyledNobody>{t`The first ${shown} of ${count}`}</StyledNobody>
+      )}
+      <StyledFoot>
+        {of.may.includes('make') && by?.sets && !row.trashed_at && (
           <Button
             size="sm"
             variant="ghost"
@@ -370,8 +438,16 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
           >
             {t`Add New`}
           </Button>
-        </StyledFoot>
-      )}
+        )}
+        {attach && (
+          <Attach
+            of={of}
+            without={(rows ?? []).map(({ id }) => id)}
+            onPick={attach}
+            onMake={make}
+          />
+        )}
+      </StyledFoot>
     </div>
   );
 };

@@ -77,7 +77,8 @@ const serve = (rows: Record<string, Record<string, unknown>[]>) => {
             rows: (rows[ask.kind] ?? []).filter(
               (row) =>
                 Boolean(row.trashed_at) === Boolean(ask.trashed) &&
-                (ask.where?.field !== 'id' || row.id === ask.where.is),
+                (ask.where?.field !== 'id' ||
+                  [ask.where.is].flat().includes(row.id)),
             ),
           },
     );
@@ -181,4 +182,84 @@ it('reads a record in the trash, says so and takes it back', async () => {
     </World>,
   );
   expect(await screen.findByText('Nobody')).toBeVisible();
+});
+
+it('lists people who stand on a mailing list, puts one more there and takes one off', async () => {
+  const list = kind('list', [
+    field('name'),
+    field('people', {
+      type: 'links',
+      links: 'person',
+      reads: ['listed.list', 'listed.person'],
+    }),
+  ]);
+  const listed = kind('listed', [
+    field('list', { type: 'link', links: 'list' }),
+    field('person', { type: 'link', links: 'person' }),
+  ]);
+  const asked = serve({
+    listed: [{ id: 'k1', person: { id: 'p1', name: 'Kim Lund' } }],
+    person: [kim, { id: 'p2', name: 'Åsa Öberg' }],
+  });
+  const { store, World } = around([list, person, listed]);
+  store.set(pagesState, [
+    {
+      ...page,
+      kind: 'list',
+      layout: {
+        tabs: [
+          {
+            title: 'People',
+            blocks: [
+              {
+                type: 'field',
+                field: 'people',
+                looks: 'table',
+                columns: [{ field: 'title' }],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ]);
+  render(
+    <World>
+      <RecordPage kind={list} row={{ id: 'l1', name: 'Nyheter' }} />
+    </World>,
+  );
+
+  expect(await screen.findByText('IT-chef')).toBeVisible();
+  expect(asked.map(({ with: ask }) => ask)).toContainEqual(
+    expect.objectContaining({
+      kind: 'person',
+      where: { field: 'id', is: ['p1'] },
+    }),
+  );
+
+  const changes = () =>
+    asked.filter(({ do: what }) => what === 'change').map((one) => one.with);
+  await userEvent.click(screen.getAllByLabelText('Koppla från')[0]);
+  await waitFor(() =>
+    expect(changes()).toEqual([
+      { changes: [{ kind: 'listed', id: 'k1', trash: true }] },
+    ]),
+  );
+
+  await userEvent.click(screen.getByText('Link existing'));
+  await userEvent.click(
+    await screen.findByRole('option', { name: 'Åsa Öberg' }),
+  );
+  await waitFor(() =>
+    expect(changes().at(-1)).toEqual({
+      changes: [
+        {
+          kind: 'listed',
+          id: expect.any(String),
+          make: true,
+          set: { list: 'l1', person: 'p2' },
+        },
+      ],
+    }),
+  );
 });

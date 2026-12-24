@@ -131,6 +131,18 @@ test "a mail that was made to take long to read is read at once" {
     assert people_in(std.text.join(["a$i@example.test" for i in 0..50_000], ",")).len() == 50_000
 }
 
+test "in a note the words of a stranger are only words, and an address in them leads where it says" {
+    for (said, written) in [
+        ("a *b* _c_ [d](javascript:x) ![e](https://p.test/e_e.png) `f` <i>", "a \\*b\\* \\_c\\_ \\[d\\](javascript:x) !\\[e\\](<https://p.test/e_e.png>) \\`f\\` \\<i\\>"),
+        ("- one", "\\- one"), ("2. two", "2\\. two"), ("Webb:https://kund.test/min_sida?a=1~2#x, och", "Webb:<https://kund.test/min_sida?a=1~2#x>, och"),
+        ("(HTTPS://kund.test).", "(<HTTPS://kund.test>)."), ("www.kund.test/a_b", "<http://www.kund.test/a_b>"), ("Kim Ek<kim_ek@kund.test>", "Kim Ek\\<<kim_ek@kund.test>\\>"), ("E-post:kim_ek@kund.test.", "E-post:<kim_ek@kund.test>."),
+        ("www.kund.test<http://www.kund.test/>", "<http://www.kund.test>\\<<http://www.kund.test/>\\>"), ("@kim_ek a@b", "@kim\\_ek a@b"),
+        // These would end the link, and what follows would be more than words.
+        ("https://a.test/`![x](https://p.test/p.png)", "https://a.test/\\`!\\[x\\](https://p.test/p.png)"), ("www.a![x](https://p.test/p.png)\\", "www.a!\\[x\\](https://p.test/p.png)\\\\"), ("https://a\u{1}![x](https://p.test/p.png)", "https://a\u{1}!\\[x\\](https://p.test/p.png)"),
+        ("a[b@kund.test", "a\\[b@kund.test"), ("", ""), ("www.", "www."), ("@", "@"),
+    ] { std.test.assert_msg(plain(said) == written, "$said\n${plain(said)}\n$written") }
+}
+
 /// What a mail is made of, and much that does not belong there.
 priv const PIECES: Vec<str> = [
     "<", ">", "</", "<!--", "-->", "<!", "<p>", "</p>", "<style>", "</style>", "<script", "<a href=\"", "<a href='", "\"", "'", "=", "&", ";", "&#", "&#xffffffffffffffffffffff;", "&#99999999999999999999999;", "&#0;", "&amp;", "&å;", "å", "\u{212A}", "\u{0130}", "\u{1F600}", "\u{a0}", " ", "\n", "\r\n",
@@ -152,5 +164,6 @@ test "whatever stands in a mail, reading it ends well" {
         assert message_of(part_of(std.bytes.of_str("From: a@example.test\r\nDate: $text\r\nTo: $text\r\nSubject: $text\r\nContent-Type: text/html\r\n\r\n$text"))).is_some()
         for one in private_pictures(cleaned(text)) { let _ = place_in_gmail(one) }
         let _ = is_own_link(text, "crm.example.test")
+        let _ = plain(text)
     }
 }

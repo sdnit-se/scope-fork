@@ -370,19 +370,47 @@ priv fn called(who: Person) -> str { plain(if who.name.is_empty() { who.address.
 priv fn all_called(all: Vec<Person>) -> str { if all.is_empty() { "—" } else { std.text.join([called(one) for one in all], ", ") } }
 priv fn size(bytes: u64) -> str { if bytes >= 1_000_000 { "${bytes / 1_000_000}.${bytes / 100_000 % 10} MB" } else { "${std.num.max(1, (bytes + 500) / 1_000)} kB" } }
 
-/// Text whose signs mean nothing but themselves in a note.
+/// Text whose signs mean nothing but themselves in a note. An address in it is a link, and keeps its signs, since it would lead elsewhere
+/// with others.
 pub fn plain(line: str) -> str {
-    let out = ""
+    let (out, word) = ("", "")
     for c in line.chars() {
-        if c == '\\' || c == '`' || c == '*' || c == '_' || c == '[' || c == ']' || c == '<' || c == '>' || c == '#' || c == '|' || c == '~' { out.push("\\") }
-        out.push(std.text.from_scalar(c))
+        let one = std.text.from_scalar(c)
+        if !(c is ' ' | '\t' | '"' | '<' | '>' | '\u{a0}') { word.push(one); continue }
+        out.push("${linked_word(word)}${spelled(one)}")
+        word = ""
     }
+    out.push(linked_word(word))
     let bare = out.trim_start()
     // A dash or a number first in a line would make a list.
     if bare.starts_with("- ") || bare.starts_with("+ ") { return "${out[..out.len() - bare.len()]}\\$bare" }
     let digits = std.text.skip_bytes(bare, 0, { c => c >= '0' && c <= '9' })
     if digits > 0 && bare[digits..].starts_with(". ") { return "${out[..out.len() - bare.len()]}${bare[..digits]}\\${bare[digits..]}" }
     out
+}
+
+priv fn spelled(text: str) -> str {
+    let out = ""
+    for c in text.chars() {
+        if c == '\\' || c == '`' || c == '*' || c == '_' || c == '[' || c == ']' || c == '<' || c == '>' || c == '#' || c == '|' || c == '~' { out.push("\\") }
+        out.push(std.text.from_scalar(c))
+    }
+    out
+}
+
+/// A word with the address in it as a link, without what stands around that, as in `(https://example.com).` or `E-mail:kim@example.com`.
+priv fn linked_word(word: str) -> str {
+    let low = std.text.ascii_lower_str(word)
+    let web = low.contains("http://") || low.contains("https://") || low.contains("www.")
+    if !web && !word.contains("@") { return spelled(word) }
+    let from = if web { std.num.min(low.find("http") ?? word.len(), low.find("www.") ?? word.len()) } else { low.rfind(":") ?? 0 }
+    let inner = std.text.trim_matches(word[from..].clone(), "()[]{}'.,;:!?*").clone()
+    let (at, bytes, begins) = (from + (word[from..].find(inner) ?? 0), std.bytes.of_str(inner), std.text.ascii_lower_str(inner))
+    let bare = begins.starts_with("www.")
+    let leads = if web { bare || begins.starts_with("http://") || begins.starts_with("https://") } else { scope.mail_address(inner).is_some() && bytes.all({ c => std.text.is_ascii_alnum(c) || c is '.' | '_' | '-' | '+' | '@' }) }
+    // With one of these in it, it would be no link but all that somebody wants it to be.
+    if !leads || bytes.any({ c => c < ' ' || c is '\\' | '`' | 127 }) { return spelled(word) }
+    "${spelled(word[..at])}<${if bare { "http://" } else { "" }}$inner>${spelled(word[at + inner.len()..])}"
 }
 
 /// A link with which the recipient says what they want of our mail is theirs. In a note a colleague could press it for them. Other mail

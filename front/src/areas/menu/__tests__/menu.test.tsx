@@ -117,6 +117,10 @@ it('goes to a list or to Settings with G and a letter', async () => {
   // One letter alone goes nowhere.
   await userEvent.keyboard('c');
   expect(screen.getByRole('status')).toHaveTextContent('/settings/profile');
+  // Whoever writes them has written them.
+  await userEvent.type(screen.getByLabelText('notes'), 'gp');
+  expect(screen.getByLabelText('notes')).toHaveValue('gp');
+  expect(screen.getByRole('status')).toHaveTextContent('/settings/profile');
 });
 
 it('makes a favourite with ⇧F, and says why when it cannot', async () => {

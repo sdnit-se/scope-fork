@@ -19,9 +19,9 @@ const vite = await createServer({
   ],
 });
 const { areas } = await vite.ssrLoadModule(here + 'all.ts');
-const { swedish } = await vite.ssrLoadModule(here + 'swedish.ts');
+const { words } = await vite.ssrLoadModule(here + 'swedish.ts');
 const page = (await vite.transformRequest(here + 'ponds/Pond.tsx')).code;
 process.stdout.write(
-  '\n' + JSON.stringify({ areas, swedish: Object.values(swedish({})), page }),
+  '\n' + JSON.stringify({ areas, swedish: Object.values(words), page }),
 );
 await vite.close();

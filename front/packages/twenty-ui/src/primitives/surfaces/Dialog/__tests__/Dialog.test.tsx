@@ -5,7 +5,6 @@ import { expect, it, vi } from 'vitest';
 
 import { runComponentConformance } from '@test-utilities/conformance/runComponentConformance';
 
-import { DirectionProvider } from '@ui/primitives/layout/DirectionProvider/DirectionProvider';
 import styles from '@ui/primitives/surfaces/internal/Dialog.module.scss';
 import { Dialog } from '../Dialog';
 
@@ -158,27 +157,4 @@ it('keeps each composed part ref and native handler on its own element', async (
   expect(onPortalClick).toHaveBeenCalledTimes(2);
   expect(onViewportClick).toHaveBeenCalledOnce();
   expect(onPopupClick).toHaveBeenCalledOnce();
-});
-
-it('preserves explicit native direction on viewport and popup', () => {
-  render(
-    <DirectionProvider direction="rtl">
-      <Dialog.Root open>
-        <Dialog.Portal>
-          <Dialog.Viewport dir="ltr" data-testid="dialog-viewport">
-            <Dialog.Popup
-              dir="ltr"
-              initialFocus={false}
-              aria-label="Left to right dialog"
-            />
-          </Dialog.Viewport>
-        </Dialog.Portal>
-      </Dialog.Root>
-    </DirectionProvider>,
-  );
-
-  expect(screen.getByTestId('dialog-viewport')).toHaveAttribute('dir', 'ltr');
-  expect(
-    screen.getByRole('dialog', { name: 'Left to right dialog' }),
-  ).toHaveAttribute('dir', 'ltr');
 });

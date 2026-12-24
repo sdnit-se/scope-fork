@@ -1,17 +1,7 @@
 import { type FieldMetadataItemRelation } from '@/object-metadata/types/FieldMetadataItemRelation';
-import { type ZodHelperLiteral } from '@/object-record/record-field/ui/types/ZodHelperLiteral';
-import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
-import { type CurrencyCode } from 'twenty-shared/constants';
-import {
-  ConnectedAccountProvider,
-  type AllowedAddressSubField,
-  type FieldMetadataMultiItemSettings,
-  type FileCategory,
-} from 'twenty-shared/types';
+import { type AllowedAddressSubField, type FieldMetadataMultiItemSettings } from 'twenty-shared/types';
 import { type ThemeColor } from 'twenty-ui/theme';
-import { z } from 'zod';
 import { type RelationType } from '~/types/old';
-import { doNotTranslate } from 'twenty-shared/i18n';
 
 type BaseFieldMetadata = {
   description?: string | null;
@@ -137,10 +127,6 @@ export type FieldRichTextMetadata = BaseFieldMetadata & {
   settings?: null;
 };
 
-export type FieldPositionMetadata = BaseFieldMetadata & {
-  settings?: null;
-};
-
 export type FieldRelationMetadataSettings = {
   relationType?: RelationType;
   // Join column name for the foreign key (e.g., "petId" for a "pet" relation)
@@ -229,143 +215,7 @@ export type FieldMetadata =
   | FieldRawJsonMetadata
   | FieldRichTextMetadata;
 
-export type FieldTextValue = string;
-export type FieldUUidValue = string; // TODO: can we replace with a template literal type, or maybe overkill ?
-export type FieldDateTimeValue = string | null;
-export type FieldDateValue = string | null;
-export type FieldNumberValue = number | null;
-export type FieldBooleanValue = boolean;
-
-export type FieldEmailsValue = {
-  primaryEmail: string;
-  additionalEmails: string[] | null;
-};
-export type FieldLinksValue = {
-  primaryLinkLabel: string | null;
-  primaryLinkUrl: string | null;
-  secondaryLinks?: { label: string | null; url: string | null }[] | null;
-};
-export type FormFieldLinksValue = {
-  primaryLinkLabel: string | null;
-  primaryLinkUrl: string | null;
-  secondaryLinks?:
-    | { label: string | null; url: string | null }[]
-    | string
-    | null;
-};
-
 export const fieldMetadataCurrencyFormat = ['short', 'full'] as const;
 export type FieldCurrencyFormat = (typeof fieldMetadataCurrencyFormat)[number];
-export type FieldCurrencyValue = {
-  currencyCode: CurrencyCode;
-  amountMicros: number | null;
-};
-export type FormFieldCurrencyValue = {
-  currencyCode: CurrencyCode | null;
-  amountMicros: number | string | null;
-};
-export type FieldFullNameValue = { firstName: string; lastName: string };
-export type FieldAddressValue = {
-  addressStreet1: string | null;
-  addressStreet2: string | null;
-  addressCity: string | null;
-  addressState: string | null;
-  addressPostcode: string | null;
-  addressCountry: string | null;
-  addressLat: number | null;
-  addressLng: number | null;
-};
-export type FieldSelectValue = string | null;
 export type FieldMultiSelectValue = string[] | null;
 
-export type FieldRelationToOneValue = ObjectRecord | null;
-
-export type FieldRelationFromManyValue = ObjectRecord[];
-
-export type FieldRelationValue<
-  T extends FieldRelationToOneValue | FieldRelationFromManyValue,
-> = T;
-
-export type FieldMorphRelationManyToOneValue = {
-  objectNameSingular: string;
-  objectNamePlural: string;
-  value?: ObjectRecord;
-  foreignKeyFieldValue: string;
-} | null;
-
-export type FieldMorphRelationOneToManyValue = {
-  objectNameSingular: string;
-  objectNamePlural: string;
-  value: ObjectRecord[];
-}[];
-
-export type Json = ZodHelperLiteral | { [key: string]: Json } | Json[];
-export type FieldJsonValue = Record<string, Json> | Json[] | null;
-
-export type FieldRichTextValue = {
-  tiptap?: string | null;
-  markdown?: string | null;
-  blocknote?: string | null;
-};
-
-const FieldActorSourceSchema = z.union([
-  z.literal(doNotTranslate('API')),
-  z.literal('IMPORT'),
-  z.literal('EMAIL'),
-  z.literal('CALENDAR'),
-  z.literal('MANUAL'),
-  z.literal('SYSTEM'),
-  z.literal('WORKFLOW'),
-  z.literal('WEBHOOK'),
-  z.literal('AGENT'),
-  z.literal('APPLICATION'),
-]);
-
-export const FieldActorValueSchema = z.object({
-  source: FieldActorSourceSchema,
-  workspaceMemberId: z.string().nullable(),
-  name: z.string(),
-  context: z
-    .object({
-      // GraphQL ActorContext returns provider: null for MANUAL/SYSTEM/… actors
-      provider: z.enum(ConnectedAccountProvider).nullish(),
-      applicationId: z.string().nullish(),
-    })
-    .nullable(),
-});
-export type FieldActorValue = z.infer<typeof FieldActorValueSchema>;
-
-export type FieldActorForInputValue = Pick<
-  FieldActorValue,
-  'context' | 'source'
->;
-
-export type FieldArrayValue = string[];
-
-export type PhoneRecord = {
-  number: string;
-  callingCode: string;
-  countryCode: string;
-};
-
-export type PhoneRecordNullable = {
-  number: string | null;
-  callingCode: string | null;
-  countryCode: string | null;
-};
-
-export type FieldPhonesValue = {
-  primaryPhoneNumber: string | null;
-  primaryPhoneCountryCode: string | null;
-  primaryPhoneCallingCode?: string | null;
-  additionalPhones?: PhoneRecordNullable[] | null;
-};
-
-export type FieldFilesValue = {
-  fileId: string;
-  label: string;
-  extension?: string;
-  url?: string;
-  fileCategory?: FileCategory;
-  isDeleted?: boolean;
-};

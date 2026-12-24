@@ -211,7 +211,7 @@ const RecordDetail = ({ item, change }: RecordDetailProps) => {
 };
 
 const InboxControls = ({ item, change }: RecordDetailProps) => {
-  const snooze = t({ message: 'Snooze', context: 'Personal inbox' });
+  const snooze = t`Snooze`;
   return (
     <div className={controls}>
       {item.dismissed ? (
@@ -278,8 +278,8 @@ const InboxPage = () => {
   const labels = categories();
   const views: Record<View, string> = {
     active: t`Inbox`,
-    snoozed: t({ message: 'Snoozed', context: 'Personal inbox' }),
-    dismissed: t({ message: 'Dismissed', context: 'Personal inbox' }),
+    snoozed: t`Snoozed`,
+    dismissed: t`Dismissed`,
   };
   const filter = (next: View, category?: Category) => {
     const search = new URLSearchParams();

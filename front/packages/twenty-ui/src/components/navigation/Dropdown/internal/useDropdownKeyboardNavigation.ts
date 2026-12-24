@@ -1,4 +1,3 @@
-import { useDirection } from '@base-ui/react/direction-provider';
 import { useState, type KeyboardEvent } from 'react';
 
 import { isDefined } from '@ui/utilities/utils/isDefined';
@@ -14,7 +13,6 @@ import { getDropdownTabNavigation } from './getDropdownTabNavigation';
 import { getNextDropdownGridItem } from './getNextDropdownGridItem';
 import { getNextDropdownItem } from './getNextDropdownItem';
 import { useDropdownContext } from './useDropdownContext';
-import { doNotTranslate } from '@ui/utilities/internal/doNotTranslate';
 
 const TYPEAHEAD_RESET_DELAY = 500;
 const IME_PROCESS_KEY_CODE = 229;
@@ -22,7 +20,6 @@ const IME_PROCESS_KEY_CODE = 229;
 export const useDropdownKeyboardNavigation = () => {
   const { type, isSubmenu, setOpen, closeTree, tabForwardOutOfTree } =
     useDropdownContext();
-  const direction = useDirection();
   const [typeahead, setTypeahead] = useState({ text: '', timestamp: 0 });
 
   return (event: KeyboardEvent<HTMLDivElement>) => {
@@ -47,12 +44,8 @@ export const useDropdownKeyboardNavigation = () => {
     const isEditable = target.matches(
       'input,textarea,select,[contenteditable="true"]',
     );
-    const isRightToLeft = direction === 'rtl';
-    const backwardKey = doNotTranslate(
-      isRightToLeft ? 'ArrowRight' : 'ArrowLeft',
-    );
     const isSubmenuBackwardKey =
-      isSubmenu && !isEditable && event.key === backwardKey;
+      isSubmenu && !isEditable && event.key === 'ArrowLeft';
     const backwardGridItem =
       isSubmenuBackwardKey && type !== 'panel'
         ? getNextDropdownGridItem({
@@ -60,7 +53,6 @@ export const useDropdownKeyboardNavigation = () => {
             items: getDropdownItems(content),
             currentItem: target,
             search: null,
-            isRightToLeft,
           })
         : undefined;
     const canMoveBackwardInGrid =
@@ -167,7 +159,6 @@ export const useDropdownKeyboardNavigation = () => {
       currentIndex,
       search,
       isSearch,
-      isRightToLeft,
     });
 
     if (isDefined(nextItem)) {

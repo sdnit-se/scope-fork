@@ -50,8 +50,9 @@
   "What colleagues say is wrong": "Det här säger kollegor är fel",
   "Each call stands in the log of the server under its id.": "Varje anrop står i serverns logg under sitt id.",
   "I have looked": "Jag har tittat",
+  "Something wrong": "Något är fel",
   "What is wrong": "Vad som är fel",
-  "Something wrong": "Något som är fel",
-  "Calls that came to nothing right before": "Anrop som inte blev något strax innan",
+  "Where": "Var",
+  "Calls that came to nothing right before": "Anrop som misslyckades strax före",
   "Somebody has looked": "Någon har tittat"
 }

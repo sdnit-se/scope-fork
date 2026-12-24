@@ -2,7 +2,7 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react"],
   "categories": { "correctness": "off" },
-  "ignorePatterns": ["build", "**/dist", "src/locales"],
+  "ignorePatterns": ["build", "**/dist"],
   "rules": {
     "react-hooks/rules-of-hooks": "error",
     "no-debugger": "error"

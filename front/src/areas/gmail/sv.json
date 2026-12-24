@@ -23,7 +23,19 @@
   "Only a colleague connects a Gmail of their own.": "Bara en kollega kan ansluta sin egen Gmail.",
   "You have no such connection.": "Du har ingen sådan anslutning.",
   "That record is gone, or closed to you.": "Posten finns inte längre, eller så saknar du behörighet till den.",
+  "Apps preferences": "Appinställningar",
+  "Not connected": "Inte ansluten",
+  "Reconnect needed": "Återanslutning krävs",
+  "Connected": "Ansluten",
+  "Reconnect": "Återanslut",
+  "Add connection": "Lägg till anslutning",
   "Google account": "Google-konto",
   "May change labels": "Får ändra etiketter",
-  "Google client": "Google-klient"
+  "Google client": "Google-klient",
+  "Key": "Nyckel",
+  "Ran out": "Gick ut",
+  "Disconnected": "Bortkopplat",
+  "To read": "Att läsa",
+  "To send": "Att skicka",
+  "To sort": "Att sortera"
 }

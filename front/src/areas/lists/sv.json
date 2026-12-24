@@ -68,7 +68,10 @@
   "Board": "Tavla",
   "What it asks for": "Vad den frågar efter",
   "Groups": "Grupper",
-  "{0} more": "{0} till",
+  "Update records": "Uppdatera poster",
+  "Update": "Uppdatera",
+  "Merge": "Sammanfoga",
+  "yes": "ja",
   "All People": "Alla personer",
   "All Companies": "Alla företag",
   "All Notes": "Alla anteckningar",
@@ -97,6 +100,5 @@
   "Open deals without owner": "Öppna affärer utan ansvarig",
   "Retention ended": "Lagringstiden slut",
   "Sales forecast": "Säljprognos",
-  "Talent pool": "Talangpool",
   "Talent pool consent expired": "Talangpool med utgånget samtycke"
 }

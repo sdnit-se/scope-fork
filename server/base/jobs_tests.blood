@@ -207,15 +207,15 @@ test "a round that fails is over when the next begins" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let book = whole_book()?
-            let does = book.operation("calls.tidy") ?? fail Refusal.broken()
             for i in 0..3 {
                 // It was cut off, and nobody took it again before its time came round.
                 let _ = Db.ask(sql"UPDATE call SET due = now(), tries = ${i * 4}, id = gen_random_uuid() WHERE timer = 'calls.tidy' AND answer IS NULL")?
                 let _ = closed(try { opened(book, .Writes)?; due_taken(book, false)? }, true)?
                 let _ = Db.ask(sql"UPDATE call SET due = NULL WHERE due < now() + interval '1 hour' AND timer IS NOT NULL")?
             }
-            closed(try { opened(book, .Writes)?; next_round(does)? }, true)?
-            assert count(sql"SELECT FROM job WHERE timer = 'calls.tidy'")? == "1"
+            // The last of them is there with its reason until then, also when Scope starts anew, and the next one is ahead.
+            settle(book)?
+            assert Db.ask(sql"SELECT string_agg(state, ' ' ORDER BY state) FROM job WHERE timer = 'calls.tidy'")? == "stopped waiting"
         }
     }
 }

@@ -23,12 +23,13 @@ priv fn next(every: str) -> sql.Query {
     sql"(CASE WHEN $today AT TIME ZONE $zone > now() THEN $today ELSE $today + interval '1 day' END AT TIME ZONE $zone)"
 }
 
-/// Leaves the next round of a repeated operation, which takes the place of any that has failed. Its id is made from its time,
-/// so two programs leave one.
+/// Leaves the next round of a repeated operation. When a round begins it takes the place of any that has failed, and when Scope starts of one
+/// that this release has at another time. A round that was missed meanwhile is done all the same. Its id is made from its time, so two
+/// programs leave one.
 priv fn next_round(does: Does, now: Option<Id> = .None) needs { Db, Vault } fails { Refusal } {
     let steps: Vec<Step> = [Step { name: does.name.clone(), input: "" }]
     let at = Db.ask(sql"SELECT ${next(does.every)}")?
-    let _ = Db.ask(sql"DELETE FROM call WHERE timer = ${does.name} AND answer IS NULL AND began IS NULL AND id IS DISTINCT FROM $now AND NOT in_hand(id)")?
+    let _ = Db.ask(sql"DELETE FROM call WHERE timer = ${does.name} AND answer IS NULL AND began IS NULL AND id IS DISTINCT FROM $now AND ($now::uuid IS NOT NULL OR tries = 0 AND due > now()) AND NOT in_hand(id)")?
     let _ = Db.ask(sql"INSERT INTO call (id, via, timer, steps, due) VALUES (${id_of("${does.name} at $at")}, 'Scope', ${does.name}, ${std.json.encode(steps)}::json, $at::timestamptz) ON CONFLICT DO NOTHING")?
 }
 

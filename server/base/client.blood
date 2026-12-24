@@ -172,7 +172,10 @@ priv const CLIENT: str = """
             tell(["*"]) // whatever happened while nobody listened, and whoever has been signed out is told so
             if (!answer.ok) throw answer.status
             const reader = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
-            for (let rest = "", part = await reader.read(); !part.done && open.size; part = await reader.read()) {
+            for (let rest = "", day = new Date().toDateString(), part = await reader.read(); !part.done && open.size; part = await reader.read()) {
+              const today = new Date().toDateString()
+              if (day !== today) tell(["*"]) // what is late or due today has changed, and nobody did it
+              day = today
               clearTimeout(silence)
               silence = setTimeout(() => stop.abort(), 45_000)
               const lines = (rest + part.value).split("\\n")
@@ -199,7 +202,11 @@ priv const CLIENT: str = """
               entry.rests = answer.rests
               const text = JSON.stringify(answer)
               if (open.has(entry) && text !== last) { last = text; show(answer) }
-            } catch (e) { sorry(e) }
+            } catch (e) {
+              sorry(e)
+              // What is shown may be old by now, and no other change may come to tell of it.
+              if (!(e instanceof Refused) || e.refusal.code === "busy") setTimeout(() => open.has(entry) && void entry.ask(), 5_000)
+            }
           } while (again)
           busy = false
         } }

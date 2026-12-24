@@ -194,9 +194,10 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
         items.push(Item { about: named(one.opening), state: a.worded("application", "stage", one.stage), at: one.made_at.clone(), due: one.review.clone(), late: one.review is .Some(due) && due < now.now, facts: "${one.stage ?? ""} ${one.review ?? ""}", ..item("application", one.id, one.name) })
     }
     // Nobody else hears that something I left to be done never was, or has not been yet though it was tried for some minutes. What nobody left,
-    // such as a mail that came and cannot be fetched, waits for those who can change how Scope is set up.
+    // such as a mail that came and cannot be fetched, waits for those who can change how Scope is set up, and so does what somebody left who
+    // is not here any more.
     let runs = a.open.any({ kind => kind.name == "setting" && kind.may.contains("change") })
-    for one in scope.known<JobRow>(sql"SELECT id, does, state, trouble, at FROM job WHERE (by = ${by.member} OR by IS NULL AND $runs) AND (state IN ('stopped', 'unsure') OR state = 'waiting' AND tries > 4) ORDER BY at DESC LIMIT 500")? {
+    for one in scope.known<JobRow>(sql"SELECT id, does, state, trouble, at FROM job WHERE (by = ${by.member} OR $runs AND NOT EXISTS (SELECT FROM member m WHERE m.id = by AND m.left_at IS NULL AND m.trashed_at IS NULL)) AND (state IN ('stopped', 'unsure') OR state = 'waiting' AND tries > 4) ORDER BY at DESC LIMIT 500")? {
         items.push(Item { about: said(one.trouble), state: one.state.clone(), at: .Some(one.at.clone()), late: one.state != "waiting", facts: one.state.clone(), ..item("job", one.id, .Some(one.does.clone())) })
     }
     // Mail that is not sorted any more, or has not been for some time, says so nowhere else.

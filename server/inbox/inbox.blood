@@ -5,7 +5,7 @@ namespace scope.inbox
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for role in ["seller", "recruiter"] { b.right(role, "mark", "see make change") }
 
-    b.kind("mark", "Marks in the inbox", single: "Mark in the inbox", label: "what", mine: "member")
+    b.kind("mark", "Marks in the inbox", single: "Mark in the inbox", label: "what", mine: "member", whose: "nobody")
     b.field("member", "Whose", .Link, to: "member", needed: true, fixed: true)
     b.field("what", "Item", .Text, needed: true, fixed: true)
     b.field("read_at", "Read", .Time)
@@ -182,7 +182,7 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
     let by = scope.Records.by()
     let clock: Option<Now> = scope.known_one(sql"SELECT now() AS now, (now() AT TIME ZONE ${by.zone})::date AS day, now() - interval '5 minutes' AS some_minutes_ago")?
     let now = clock ?? fail scope.Refusal.broken()
-    let a = Asked { open: scope.Records.kinds()?, marks: scope.known(sql"SELECT what, read_at, until, dismissed_as FROM mark WHERE member = ${by.member} AND trashed_at IS NULL")?, missing: [], rests: ["mark"] }
+    let a = Asked { open: scope.Records.kinds()?, marks: scope.known(sql"SELECT what, read_at, until, dismissed_as FROM mark WHERE member = ${by.member} AND trashed_at IS NULL")?, missing: [], rests: ["mark", "job"] }
     // The task that came with a form is the same thing as the form.
     let came: Vec<scope.Id> = []
     let items = submissions(mut a, now, mut came)?

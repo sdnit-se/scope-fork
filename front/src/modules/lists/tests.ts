@@ -18,7 +18,7 @@ const DAY: Asks[] = ['is', 'near', 'past', 'future', 'today', 'before', 'from', 
 const ONE_OF: Asks[] = ['is', 'not', 'empty', 'filled'];
 
 const MAY: Record<Holds, Asks[]> = {
-  text: TEXT, prose: TEXT, email: TEXT, emails: TEXT, id: ['is'],
+  text: TEXT, prose: TEXT, email: TEXT, emails: TEXT, phone: TEXT, phones: TEXT, web: TEXT, id: ['is'],
   number: AMOUNT, money: AMOUNT, flag: ['is'], date: DAY, time: DAY,
   choice: ONE_OF, choices: ONE_OF, link: ONE_OF, any: ONE_OF, links: ONE_OF,
   data: ['empty', 'filled'], secret: ['empty', 'filled'],

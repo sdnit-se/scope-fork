@@ -12,6 +12,7 @@ const ICONS: Record<Holds, string> = {
   text: 'IconTypography', prose: 'IconFileText', email: 'IconMail', emails: 'IconMail', money: 'IconMoneybag', number: 'IconNumbers',
   flag: 'IconCheckbox', date: 'IconCalendar', time: 'IconCalendarClock', choice: 'IconTag', choices: 'IconTags', link: 'IconArrowUpRight',
   any: 'IconArrowUpRight', links: 'IconRelationOneToMany', data: 'IconJson', secret: 'IconLock', id: 'IconHash',
+  phone: 'IconPhone', phones: 'IconPhone', web: 'IconWorld',
 };
 
 export const useFieldIcon = () => {

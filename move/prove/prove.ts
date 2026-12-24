@@ -74,21 +74,29 @@ async function pair(many = false, from = there.base) {
   return { name, old, now, env, start, run, cut, one }
 }
 
-/** The real server on a new database. */
+/** The real server on a new database. Whoever is signed in to the old program comes with its cookie. */
 async function served(env: Record<string, string | undefined>) {
   const port = 20_000 + Math.floor(Math.random() * 12_000), base = `http://127.0.0.1:${port}`
   children.add(Bun.spawn([`${dir}/scope`, "serve"], { env: { ...env, SCOPE_LISTEN: `127.0.0.1:${port}` }, stdout: "ignore", stderr: "ignore" }))
   await until(() => fetch(`${base}/readyz`).then((r) => r.ok, () => false))
-  return async (token: string, name: string, input: unknown) => {
-    const got = await fetch(`${base}/do`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ steps: [{ do: name, with: input }] }) }).catch(() => null)
+  const as = (token: string): Record<string, string> => (token.startsWith("sess_") ? { cookie: `__Host-twenty-session=${token}`, origin: env.SCOPE_ADDRESS! } : { authorization: `Bearer ${token}` })
+  /** An open page: the kinds that it is told of, and when. */
+  const page = async (token: string) => {
+    const told: { at: number; kinds: string[] }[] = [], live = await fetch(`${base}/live`, { headers: as(token) })
+    void (async () => { for await (const part of live.body!.pipeThrough(new TextDecoderStream())) for (const line of part.split("\n")) if (line.startsWith("data: ")) told.push({ at: performance.now(), kinds: line.slice(6).split(" ") }) })().catch(() => {})
+    return told
+  }
+  const ask = async (token: string, name: string, input: unknown) => {
+    const got = await fetch(`${base}/do`, { method: "POST", headers: { ...as(token), "content-type": "application/json" }, body: JSON.stringify({ steps: [{ do: name, with: input }] }) }).catch(() => null)
     return { ok: got?.ok ?? false, body: await got?.json().catch(() => null) }
   }
+  return Object.assign(ask, { page })
 }
 const hash = (token: string) => new Bun.CryptoHasher("sha256").update(token).digest("hex")
 const ALL = ["shape", "colleagues", "signin", "customers", "kleer", "recruitment", "audience", "activity", "mail"]
 
 await part("a second", async () => {
-  const p = await pair(true)
+  const p = await pair(true), ask = await served(p.env)
   const lay = p.start("lay")
   await until(async () => (await p.one(p.now, "SELECT count(*)::int FROM move.laid").catch(() => 0)) > 15_000)
   const slow: number[] = []
@@ -101,15 +109,20 @@ await part("a second", async () => {
     await wait(Math.random() * 300)
   }
   is("somebody who signs in there is let in here within a second", Math.max(...slow) < 1_000, { middle: Math.round(slow.sort((a, b) => a - b)[10]), slowest: Math.round(slow[19]) })
+  // Somebody opens a page in the very moment that they have signed in, and nothing that is laid leaves a line in the history.
+  await p.old.unsafe(`INSERT INTO core."userSession" ("tokenHash", "userId", "workspaceId", "userWorkspaceId", "authProvider", "expiresAt", "lastActiveAt") VALUES ('${hash("sess_now")}', n(12), n(1), n(22), 'google', now() + interval '90 days', now())`)
+  is("nobody is sent to sign in again who has just done so there", (await ask("sess_now", "me", {})).body?.answers?.[0]?.member === n(32))
+  const told = await ask.page("sess_now"), wrote = performance.now()
   await p.old.unsafe(`UPDATE person SET "automatedEmailBlock" = 'BLOCKED' WHERE id = n(20001); DELETE FROM person WHERE id = n(20002)`)
   const then = await until(async () => (await p.one(p.now, `SELECT (SELECT blocked_at IS NOT NULL FROM person WHERE id = '${n(20001)}') AND NOT EXISTS (SELECT FROM person WHERE id = '${n(20002)}')`)) === true)
   is("so is whoever is blocked or erased", then < 1_000, { ms: Math.round(then) })
+  const heard = await until(async () => told.some((one) => one.at > wrote && one.kinds.includes("person")))
+  is("and the page that is open there is told of it", heard < 1_000, { ms: Math.round(told.find((one) => one.at > wrote && one.kinds.includes("person"))!.at - wrote) })
   await p.old.unsafe(`UPDATE core."user" SET disabled = true WHERE id = n(13)`)
   const out = await until(async () => (await p.one(p.now, `SELECT left_at IS NOT NULL FROM member WHERE id = '${n(33)}'`)) === true)
   is("and whoever is shut out", out < 1_000, { ms: Math.round(out) })
   clearInterval(noise)
   lay.kill()
-  const ask = await served(p.env)
   is("their session lets them in at the real server", (await ask("sess_3", "me", {})).body?.answers?.[0]?.member === n(32))
   const no = await ask("sess_3", "change", { changes: [{ kind: "company", id: n(10001), set: { city: "Lund" } }] })
   is("who is told there that this is still a copy", !no.ok && String(no.body?.sentence).startsWith("This is still kept in the old Scope."), no.body?.sentence)

@@ -67,7 +67,7 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
     let changes: Vec<scope.Change> = []
     for field in fields {
         if field.type is .Secret { continue }
-        if field.type is .Emails | .Choices {
+        if field.type is .Emails | .Phones | .Choices {
             let (all, first) = (gathered(rows, field.name), gathered(rows[..1], field.name))
             if all.len() > first.len() { taken.push(scope.to(field.name, all)) }
             continue

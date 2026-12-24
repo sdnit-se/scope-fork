@@ -5,7 +5,7 @@ namespace scope.production
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for role in ["seller", "recruiter", "newcomer"] { b.right(role, "pause", "see") }
 
-    b.kind("pause", "Planned pauses", single: "Planned pause", label: "starts_at")
+    b.kind("pause", "Planned pauses", single: "Planned pause", label: "starts_at", whose: "nobody")
     b.field("starts_at", "Begins", .Time, needed: true)
     b.field("ends_at", "Ends", .Time, needed: true)
     b.field("link", "Read more at", .Text)

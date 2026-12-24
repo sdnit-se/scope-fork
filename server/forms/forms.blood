@@ -11,7 +11,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.right("recruiter", "submission", "see")
     for does in ["form.assign", "form.deal"] { b.right("seller", does, "do") }
 
-    b.kind("form", "Website forms", single: "Website form")
+    b.kind("form", "Website forms", single: "Website form", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
     b.field("source", "What the website calls it", .Text, one: true)
     b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, demo=Demo, download=File to download, newsletter=Newsletter, event=Sign-up for an event, application=Job application, other=Other")
@@ -228,7 +228,8 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
     } else if fits.is_empty() && one.makes_people {
         let new = scope.Records.id_for("submission:$id:person")?
         person = .Some(new)
-        changes.push(scope.Change.make("person", new, [scope.to("given", given), scope.to("family", family), scope.to("email", email), scope.to("phone", one.wrote("phone"))]))
+        // What cannot be read as a number stands in what they wrote all the same.
+        changes.push(scope.Change.make("person", new, [scope.to("given", given), scope.to("family", family), scope.to("email", email), scope.to("phone", scope.phone_here(one.wrote("phone"))?)]))
     }
     let outcome: Vec<(str, std.json.Value)> = [scope.to("why", std.json.Value.Null), scope.to("form", one.form), scope.to("person", person), scope.to("agreed", one.agreed())]
 

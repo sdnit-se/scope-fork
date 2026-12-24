@@ -15,7 +15,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("went", "How the sending went", .Choice, choices: "sending=Sending, sent=Sent, unsure=Nobody knows, not_sent=Not sent", program: true)
     b.field("went_why", "Why it was not sent", .Text, program: true)
 
-    b.kind("phrase", "Saved texts", single: "Saved text")
+    b.kind("phrase", "Saved texts", single: "Saved text", whose: "nobody")
     b.field("name", "Name", .Text, needed: true, searched: true)
     b.field("subject", "Subject", .Text)
     b.field("text", "Text", .Prose)

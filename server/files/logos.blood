@@ -28,7 +28,7 @@ priv const LONGEST_TAG: u64 = 4_096
 
 priv fn logo_of(company: Company) -> Fetch needs { scope.Outside } {
     let none = Fetch { company: company.id, domain: company.domain.clone(), type: "", picture: "" }
-    let .Some(host) = host_in(company.domain) else { return none }
+    let .Some(host) = scope.web_address(company.domain) else { return none }
     for start in ["https://$host/", "https://www.$host/"] {
         let .Some((page, body)) = got(start) else { continue }
         for address in icons_in(page, std.text.from_utf8_lossy(body)) {
@@ -39,15 +39,6 @@ priv fn logo_of(company: Company) -> Fetch needs { scope.Outside } {
         return none
     }
     none
-}
-
-/// `nordkraft.se` of `https://www.Nordkraft.se/om`. Anything that is no name on the internet is nothing.
-priv fn host_in(domain: str) -> Option<str> {
-    let text = domain.trim().lower()
-    let after = if (try text.split_once("://")).ok() is .Some(pair) { pair.after.clone() } else { text }
-    let host = after.split("/")[0].split("?")[0].replace("www.", "")
-    let fine = host.contains(".") && host.len() <= 253 && std.bytes.of_str(host).all({ c => std.text.is_ascii_alnum(c) || c == '.' || c == '-' }) && !std.text.is_ascii_digit(host.byte(host.len() - 1))
-    if fine { .Some(host) } else { .None }
 }
 
 /// What is at an address, and which address that was in the end. Somebody else has said where to look, so nothing that only this machine
@@ -115,7 +106,7 @@ priv fn keep_logos(_ask: Without, got: Fetched) -> scope.Nothing needs { scope.R
         let bytes = std.enc.base64_decode_vec(one.picture, .Standard) ?? []
         let logo: Option<scope.Id> = if bytes.is_empty() { .None } else { .Some(scope.Records.fresh()?) }
         if logo is .Some(id) {
-            let _ = scope.Records.put([scope.Change.make("file", id, [scope.to("name", "${host_in(one.domain) ?? "logo"}"), scope.to("on", one.company), scope.to("type", one.type), scope.to("size", bytes.len()), scope.to("picture", true)])])?
+            let _ = scope.Records.put([scope.Change.make("file", id, [scope.to("name", "${scope.web_address(one.domain) ?? "logo"}"), scope.to("on", one.company), scope.to("type", one.type), scope.to("size", bytes.len()), scope.to("picture", true)])])?
             scope.Records.store(id, 0, bytes)?
         }
         shows("company", one.company, logo)?

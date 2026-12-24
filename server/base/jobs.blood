@@ -24,12 +24,12 @@ priv fn next(every: str) -> sql.Query {
 }
 
 /// Leaves the next round of a repeated operation. When a round begins it takes the place of any that has failed, and when Scope starts of one
-/// that this release has at another time. A round that was missed meanwhile is done all the same. Its id is made from its time, so two
-/// programs leave one.
-priv fn next_round(does: Does, now: Option<Id> = .None) needs { Db, Vault } fails { Refusal } {
+/// that this release has at another time. A round that was missed meanwhile is done all the same, unless it is passed `over` since its area
+/// rests. Its id is made from its time, so two programs leave one.
+priv fn next_round(does: Does, now: Option<Id> = .None, over: bool = false) needs { Db, Vault } fails { Refusal } {
     let steps: Vec<Step> = [Step { name: does.name.clone(), input: "" }]
     let at = Db.ask(sql"SELECT ${next(does.every)}")?
-    let _ = Db.ask(sql"DELETE FROM call WHERE timer = ${does.name} AND answer IS NULL AND began IS NULL AND id IS DISTINCT FROM $now AND ($now::uuid IS NOT NULL OR tries = 0 AND due > now()) AND NOT in_hand(id)")?
+    let _ = Db.ask(sql"DELETE FROM call WHERE timer = ${does.name} AND answer IS NULL AND began IS NULL AND id IS DISTINCT FROM $now AND ($now::uuid IS NOT NULL OR $over OR tries = 0 AND due > now()) AND NOT in_hand(id)")?
     let _ = Db.ask(sql"INSERT INTO call (id, via, timer, steps, due) VALUES (${id_of("${does.name} at $at")}, 'Scope', ${does.name}, ${std.json.encode(steps)}::json, $at::timestamptz) ON CONFLICT DO NOTHING")?
 }
 
@@ -73,15 +73,27 @@ priv fn whoever_left(job: Due) -> Actor needs { Db } fails { Refusal } {
     Actor { roles: if job.role is .Some(role) { [role.clone()] } else { [] }, ..Actor.nobody(via) }
 }
 
-/// What can be taken now. A job that this release does not know is left for one that does, and of each operation only one job is
-/// under way at a time, so a server that does not answer keeps one lane waiting and not all.
-priv fn takeable(book: Book, outside: bool) -> sql.Query {
-    let names = listed([one.name.clone() for one in book.does if (one.how is .Asks | .Sends) == outside])
-    sql"due <= now() AND does = ANY ($names) AND state = 'waiting' AND does <> ALL (array(SELECT does FROM job WHERE tries > 0 AND state = 'under way'))"
+/// The operations of the areas that rest, since the old program still does their work. `move` names those areas in `resting`, and takes
+/// an area away when it hands it over.
+priv fn resting_does(book: Book) -> sql.Query {
+    sql"array(SELECT x.does FROM unnest(${listed([one.name.clone() for one in book.does])}, ${listed([one.area.clone() for one in book.does])}) x (does, area) JOIN resting USING (area))"
 }
+
+/// What can be taken now. A job that this release does not know is left for one that does, and so is one whose area rests. Of each
+/// operation only one job is under way at a time, so a server that does not answer keeps one lane waiting and not all. Where nothing may
+/// leave, nothing that reaches outside is taken.
+priv fn takeable(book: Book, outside: bool) -> sql.Query {
+    if outside && book.reach is .Nowhere { return sql"false" }
+    let names = listed([one.name.clone() for one in book.does if (one.how is .Asks | .Sends) == outside])
+    sql"due <= now() AND does = ANY ($names) AND does <> ALL (${resting_does(book)}) AND state = 'waiting' AND does <> ALL (array(SELECT does FROM job WHERE tries > 0 AND state = 'under way'))"
+}
+
+/// A round whose time comes while its area rests. The old program does that work, so it is passed over and the next one waits for its time.
+priv fn passed_over(book: Book) -> sql.Query { sql"due <= now() AND timer = ANY (${resting_does(book)}) AND state = 'waiting'" }
 
 /// Takes the next job that is due, counted as tried before it starts, so one that ends its cell cannot come round for ever.
 priv fn due_taken(book: Book, outside: bool) -> Option<Due> needs { Db, Vault } fails { Refusal } {
+    if !outside { for name in worded_list(Db.ask(sql"SELECT string_agg(DISTINCT timer, ' ') FROM job WHERE ${passed_over(book)}")?) { if book.operation(name) is .Some(does) { next_round(does, .None, true)? } } }
     let found = Db.ask(sql"""
         UPDATE call SET tries = tries + 1, away = false, due = CASE WHEN tries + 1 < $TRIES OR away AND tries + 1 < $AWAY_TRIES THEN now() + make_interval(secs => least(15 * 2 ^ least(tries, 10), 3600)) END, trouble = 'It has not come to an end.'
         WHERE id = (SELECT id FROM job WHERE ${takeable(book, outside)} ORDER BY due, id LIMIT 1)
@@ -123,25 +135,39 @@ priv fn texts_joined() needs { Db } fails { Refusal } {
         """)?
 }
 
-/// What the gate is told: how far history has come, the kinds that were touched, and whether something is due in either lane. No
-/// names of records and no values, so there is nothing in it to hide.
+/// What the gate is told: how far history has come, the kinds that were touched, how the jobs stand that are in trouble, and whether something
+/// is due in either lane. No names of records and no values, so there is nothing in it to hide.
 @derive(bind.Pack, std.Json)
-priv struct Heard { pub n: u64, pub kinds: Vec<str>, pub inside: bool, pub outside: bool }
+priv struct Heard { pub n: u64, pub kinds: Vec<str>, pub trouble: str, pub inside: bool, pub outside: bool }
 
-/// Waits until something has happened after line `after`, or a job is due, or a second has gone. Because it looks at history
-/// and not only at what it hears, it misses nothing, whichever cell does it. A history that is shorter than it was means that
-/// a backup has been put back, and then everything is news.
-priv fn heard(book: Book, after: u64) -> Heard needs { Db, std.sys.Clock } fails { Refusal } {
-    Db.say("LISTEN scope")?
+/// Waits until something has happened after line `after`, a job has come into trouble or out of it since they stood as in `trouble`, a job is
+/// due, or a second has gone. Because it looks at history and not only at what it hears, it misses nothing that stands there. A history that
+/// is shorter than it was means that a backup has been put back, and then everything is news. `move` lays records without a line of history
+/// and names their kinds in the news itself, so to somebody who had not been listening everything is news too.
+priv fn heard(book: Book, after: u64, trouble: str) -> Heard needs { Db, std.sys.Clock } fails { Refusal } {
+    let told: Vec<str> = if Db.listens()? || after == 0 { [] } else { ["*"] }
     let until = std.sys.Clock.now() + 1_000 * MILLISECOND
     let ours = sql"NOT EXISTS (SELECT FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])}))"
     loop {
         let found: Option<Heard> = first(sql"""
             SELECT coalesce(max(n), 0) AS n, CASE WHEN $after = 0 THEN '{}'::text[] WHEN coalesce(max(n), 0) < $after THEN ARRAY['*'] ELSE array(SELECT DISTINCT kind FROM change WHERE n > $after) END AS kinds,
-              EXISTS (SELECT FROM job WHERE ${takeable(book, false)}) AND $ours AS inside, EXISTS (SELECT FROM job WHERE ${takeable(book, true)}) AND $ours AS outside FROM change
+              (SELECT coalesce(md5(string_agg(concat(id, state, tries), ' ' ORDER BY id)), '') FROM job WHERE tries > 0 AND state <> 'under way') AS trouble,
+              (EXISTS (SELECT FROM job WHERE ${takeable(book, false)}) OR EXISTS (SELECT FROM job WHERE ${passed_over(book)})) AND $ours AS inside, EXISTS (SELECT FROM job WHERE ${takeable(book, true)}) AND $ours AS outside FROM change
             """)?
         let now = found ?? fail Refusal.broken()
+        if after > 0 {
+            if now.trouble != trouble { told.push("job") }
+            now.kinds.append_cloned(told)
+            now.kinds = once_each(now.kinds)
+        }
         if after == 0 || !now.kinds.is_empty() || now.inside || now.outside || std.sys.Clock.now() >= until { return now }
-        while !Db.heard()? && std.sys.Clock.now() < until { std.sys.Clock.sleep(std.time.millis(10)) }
+        let any = false
+        while !any && std.sys.Clock.now() < until {
+            while Db.heard()? is .Some(words) {
+                any = true
+                told.append_move(worded_list(words))
+            }
+            if !any { std.sys.Clock.sleep(std.time.millis(10)) }
+        }
     }
 }

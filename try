@@ -86,8 +86,14 @@ once() {
   if [[ $key = *-$(made_of "${paths[@]}") ]]; then touch "$kept/$key"; fi
 }
 
-# `move` is tried against the server too.
-tried() { if [ "$1" = move ]; then once move 'server/*.blood' ':!server/*_tests.blood' -- program move; else once "$1" -- program "$1"; fi; }
+# A program with its own files and those of what it is tried against: the server stands in the world of the stand, and `move` on the server.
+tried() {
+  case $1 in
+    move) once move 'server/*.blood' ':!server/*_tests.blood' -- program move ;;
+    server) once server 'stand/*.blood' stand/world.json ':!stand/*_tests.blood' -- program server ;;
+    *) once "$1" -- program "$1" ;;
+  esac
+}
 
 program() {
   local bad=0

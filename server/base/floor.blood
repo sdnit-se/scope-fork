@@ -32,7 +32,7 @@ priv const TABLES: str = """
     CREATE TABLE once (name text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), breaks boolean NOT NULL);
 
     -- These four are needed before anything can be written the ordinary way. The area `ground` names their fields.
-    CREATE TABLE kind ($RECORD, name text NOT NULL UNIQUE, words text NOT NULL, single text, icon text, description text, opens text, label text NOT NULL, mine text, "on" text);
+    CREATE TABLE kind ($RECORD, name text NOT NULL UNIQUE, words text NOT NULL, single text, icon text, description text, opens text, label text NOT NULL, mine text, "on" text, whose text);
     CREATE TABLE field ($RECORD, kind text NOT NULL REFERENCES kind(name), name text NOT NULL, words text NOT NULL, icon text, description text, type text NOT NULL, links text REFERENCES kind(name),
       choices jsonb, goes_by jsonb, shown jsonb, formula text, reads text[], one boolean NOT NULL DEFAULT false, closed boolean NOT NULL DEFAULT true, needed boolean NOT NULL DEFAULT false,
       fixed boolean NOT NULL DEFAULT false, program boolean NOT NULL DEFAULT false, searched boolean NOT NULL DEFAULT false, UNIQUE (kind, name));
@@ -54,6 +54,11 @@ priv const FUNCTIONS: str = r#"
       normalize(t, NFKD), U&'[\0300-\036F]', '', 'g')), 'øæłđß', 'oalds'), '[^[:alnum:]]+', ' ', 'g') $$;
     -- Text over about a megabyte of words cannot be indexed, so the end of a very long note is not found by search.
     CREATE OR REPLACE FUNCTION words(t text) RETURNS tsvector LANGUAGE sql IMMUTABLE AS $$ SELECT to_tsvector('simple', coalesce(plain(left(t, 200000)), '')) $$;
+
+    -- Where the company is, as two letters. Asked before there are settings, nobody has said.
+    CREATE OR REPLACE FUNCTION own_country() RETURNS text LANGUAGE plpgsql STABLE AS $$ BEGIN
+      IF to_regclass('setting') IS NULL THEN RETURN NULL; END IF;
+      RETURN (SELECT nullif(value #>> '{}', '') FROM setting WHERE name = 'country' AND trashed_at IS NULL); END $$;
 
     CREATE OR REPLACE FUNCTION keep() RETURNS trigger LANGUAGE plpgsql AS $$
     DECLARE

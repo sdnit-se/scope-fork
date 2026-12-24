@@ -26,7 +26,7 @@ asked() { curl -sS --max-time 10 "http://127.0.0.1:$port/do" -H 'content-type: a
 asked -H "authorization: Bearer $key" | jq -e '.answers[0].roles == ["owner"]'
 asked | jq -e '.code == "signed-out"'
 
-# Settings are filled in from files. Those of a copy lead to a world that is pretended, which is in the image too.
+# Settings are filled in from files. A copy is started with a world that is pretended, which is in the image too.
 folder=$(mktemp -d); echo Europe/Stockholm > "$folder/zone"; chmod -R a+rX "$folder"
 scope --rm -v "$folder:/settings:ro" "$image" fill /settings | grep '^1 settings'; rm -r "$folder"
 podman run -d --pull=never --pod "$pod" --read-only --cap-drop ALL -e STAND_HTTP=40101 -e STAND_CONTROL=40105 --entrypoint /usr/local/bin/stand --name "$pod-stand" "$image" /srv/world.json >/dev/null

@@ -19,14 +19,16 @@ priv fn cell() needs { std.sys.Host, std.Log, Limits, Crypto, Ssl } fails { Stop
     // OpenSSL writes to sockets itself, so a server that hangs up would otherwise end the cell.
     let quiet = std.sys.ignore_sigpipe_scoped() catch { std.os.Errno { .. } => fail Stopped { exit: 1, why: "SIGPIPE cannot be ignored" } }
     defer std.sys.SigpipeGuard.restore(move quiet)
-    let (config, home, word) = (database()?, address_here(), sealing_word()?)
-    provide { Vault.Live(word) } {
-        let book = whole_book(home) catch { e => fail Stopped { exit: 1, why: e.sentence.clone() } }
-        provide { Db.Session(config), OpenSsl, http.DnsLookup } { provide { Outside.Live } { errands(book)? } }
+    let (config, home, reach, word, before) = (database()?, address_here(), reach_here()?, sealing_word()?, word_before()?)
+    provide { Db.Session(config), OpenSsl, http.DnsLookup } {
+        let key = naming_key(word, before) catch { e => fail Stopped { exit: UNAVAILABLE, why: e.sentence.clone() } }
+        provide { Vault.Live(word), Vault.Before(before), Vault.Naming(key), Outside.Live(reach) } {
+            errands(whole_book(home, reach) catch { e => fail Stopped { exit: 1, why: e.sentence.clone() } }, key, before)?
+        }
     }
 }
 
-priv fn errands(book: Book) needs { Db, Vault, Outside, std.Log, std.sys.Clock, std.sys.Stdio } fails { Stopped } {
+priv fn errands(book: Book, key: str, before: str) needs { Db, Vault, Outside, std.Log, std.sys.Clock, std.sys.Stdio } fails { Stopped } {
     let got = std.bytes.Bytes.new()
     loop {
         let errand: Option<Errand> = unframed(got) catch { _ => fail Stopped { exit: 1, why: "the gate sent something unreadable" } }
@@ -36,11 +38,19 @@ priv fn errands(book: Book) needs { Db, Vault, Outside, std.Log, std.sys.Clock, 
         }
         got.clear()
         if !Db.alive() { fail Stopped { exit: STALE, why: "the database had closed the connection" } }
-        let reply = run(book, errand)
+        let reply = if errand is .Settle { settled_reply(book, key, before) } else { run(book, errand) }
         if reply.body.len() > LARGEST_REPLY { reply = refused_with(Refusal.new(.Invalid, "The answer is too large. Ask for fewer rows or fields.")) }
         std.sys.Stdio.write_out(framed(reply)) catch { std.sys.IoError { .. } => return }
         if !Db.alive() { return }
     }
+}
+
+/// Before anybody is let in. It says which doors there are.
+priv fn settled_reply(book: Book, key: str, before: str) -> Reply needs { Db, Vault, std.Log } {
+    settled_with(book, key, before) catch { e => return refused_with(e) }
+    let out: Vec<u8> = []
+    book.doors.pack(mut out.items)
+    Reply { body: out, ..ok("") }
 }
 
 priv const JSON: str = "application/json"
@@ -54,15 +64,10 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
     let (what, who, outcome): (str, str, str) = ("", "", "ok")
     let reply = try {
         match errand {
-            .Settle => {
-                settle(book)?
-                let out: Vec<u8> = []
-                book.doors.pack(mut out.items)
-                Reply { body: out, ..ok("") }
-            },
+            .Settle => fail Refusal.broken(),
             .Do { head, input } => {
                 what = "do"
-                let by = caller(book, head, "POST")?
+                let by = signed_in(book, head, "POST")?
                 who = named_caller(by)
                 let call: Call = std.json.decode_bytes(input) catch { e => fail Refusal.new(.Invalid, "The call cannot be read: ${e.format()}.") }
                 what = shortly(std.text.join([step.name.clone() for step in call.steps], " "))
@@ -70,12 +75,12 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
             },
             .Agent { head, input } => {
                 what = "agent"
-                let by = caller(book, head, "POST")?
+                let by = signed_in(book, head, "POST")?
                 who = named_caller(by)
                 ok(spoken(book, by, input)?)
             },
-            .Types { head } => Reply { kind: "text/typescript; charset=utf-8", ..ok(types(book, caller(book, head, "GET")?)?) },
-            .Listen { head } => { let _ = caller(book, head, "GET")?; ok("") },
+            .Types { head } => Reply { kind: "text/typescript; charset=utf-8", ..ok(types(book, signed_in(book, head, "GET")?)?) },
+            .Listen { head } => { let _ = signed_in(book, head, "GET")?; ok("") },
             .Visit { does, method, names, query, head, body } => {
                 what = does.clone()
                 let named: Vec<str> = []
@@ -93,9 +98,9 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
                 let body = std.slice.to_vec(part.view_of()[rest.from % PART_OF_FILE..part.len() - (after - end)])
                 Reply { body, rest: if end < rest.to { .Some(Rest { from: end, ..rest.clone() }) } else { .None }, ..ok("") }
             },
-            .Hear { after } => {
+            .Hear { after, trouble } => {
                 let out: Vec<u8> = []
-                heard(book, after)?.pack(mut out.items)
+                heard(book, after, trouble)?.pack(mut out.items)
                 Reply { body: out, ..ok("") }
             },
             .Job { outside } => ok(if due_one(book, outside)? { "more" } else { "" }),
@@ -128,13 +133,36 @@ priv fn caller(book: Book, head: str, method: str) -> Actor needs { Db } fails {
     admitted(token)?
 }
 
+/// The session that a browser sends along. Whoever is signed in to the old program is signed in here, since it goes by the same name.
 priv fn session_in(head: str, plain: bool) -> Option<str> { cookie_in(head, SESSION, plain) }
+
+/// The same for somebody who is sent to sign in when they are not known. Who has signed in to the old program this very moment is not known
+/// here yet, and would go round in a circle. `move` brings them within a second, so for a little longer than that they wait.
+priv fn signed_in(book: Book, head: str, method: str) -> Actor needs { Db, std.sys.Clock } fails { Refusal } {
+    let found = try caller(book, head, method)
+    let .Some(token) = session_in(head, !book.address.starts_with("https://")) else { return found? }
+    let until = std.sys.Clock.now() + 2_500 * MILLISECOND
+    while found is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() < until {
+        // Asked before the next look, so that one who comes in between is seen by it. The area `colleagues` of `move` lays the sessions, and says
+        // once a minute that it is at work.
+        let waits = Db.ask(sql"""
+            SELECT coalesce(copied_at > now() - interval '3 minutes', false) FROM resting WHERE area = 'colleagues' AND NOT EXISTS (SELECT FROM pass WHERE hash = encode(sha256(convert_to($token, 'UTF8')), 'hex'))
+            """)?
+        found = try caller(book, head, method)
+        if waits.is_empty() { break }
+        if waits == "f" && found.is_err() { fail Refusal.new(.Busy, "Scope does not know yet who has signed in lately. Try again in a while.") }
+        if found.is_err() { std.sys.Clock.sleep(std.time.millis(100)) }
+    }
+    found?
+}
 
 /// Whoever comes to a door may be somebody we know, and need not be.
 priv fn visitor(book: Book, head: str, method: str, does: str) -> Actor needs { Db } { caller(book, head, method) catch { Refusal { .. } => Actor.nobody(does) } }
 
 /// Has done what stands behind a door. The visit itself is not written down, since it can hold a password or a form.
 priv fn visited(book: Book, by: Actor, does: str, visit: Visit) -> Reply needs { Db, Vault, Outside } fails { Refusal } {
+    let area = (book.operation(does) ?? fail Refusal.broken()).area.clone()
+    if !Db.ask(sql"SELECT 1 FROM resting WHERE area = $area")?.is_empty() { fail Refusal.new(.Busy, "The old Scope still answers this. Send it there, or try again later.") }
     let answer = attended(book, by, does, std.json.encode(visit))?
     let page: Page = std.json.decode(answer) catch { _ => fail Refusal.new(.Broken, "$does gave no page.") }
     let body = if page.packed { std.enc.base64_decode_vec(page.content, .Standard) ?? [] } else { std.bytes.of_str(page.content) }

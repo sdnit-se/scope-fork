@@ -308,8 +308,8 @@ test "a visitor whom nothing can be done for yet comes to somebody all the same,
             assert worked_off()? > 0 && Db.ask(sql"SELECT concat_ws(' ', state, person = $anna, (SELECT trashed_at IS NULL FROM person WHERE id = $anna)) FROM submission")? == "open t t"
             // Turned off, the field still keeps what the visitor wrote.
             let _ = tried(olga, "change", these([Change { kind: "field", id: .Some(id_of("field:person.phone")), trash: .Some(true) }]))?
-            let _ = visit_with(submission("visit-bertil", "site:contact", r#"{"email":"bertil@example.test","phone":"070-1"}"#))?
-            assert worked_off()? > 0 && Db.ask(sql"SELECT phone FROM person WHERE email = 'bertil@example.test'")? == "070-1"
+            let _ = visit_with(submission("visit-bertil", "site:contact", r#"{"email":"bertil@example.test","phone":"+46 70 123 45 67"}"#))?
+            assert worked_off()? > 0 && Db.ask(sql"SELECT phone FROM person WHERE email = 'bertil@example.test'")? == "+46701234567"
             // A field that no visitor fills in is needed: it is held, says why, and comes to the one who answers for the form.
             let _ = Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE person SET title = 'x'; COMMIT")?
             let _ = tried(olga, "change", these([Change.to("field", id_of("field:person.title"), [to("needed", true)])]))?

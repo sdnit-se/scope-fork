@@ -14,8 +14,10 @@ priv service Db {
     fn leave();
     /// Whether the connection is still good, without asking the server.
     fn alive() -> bool;
-    /// Whether PostgreSQL has said that something happened.
-    fn heard() -> bool fails { Refusal };
+    /// Listens for news from here on, and says whether it did so already. Whoever has only just begun may have missed something.
+    fn listens() -> bool fails { Refusal };
+    /// The next news, if there is any: the names of the kinds that were touched, or nothing when they stand in the history.
+    fn heard() -> Option<str> fails { Refusal };
 
     /// What was worked out before from kinds and rights, which change seldom and are needed by every call.
     fn recall(key: str) -> Option<str>;
@@ -79,7 +81,7 @@ pub layer Db.Session(config: pg.Config): Db
 {
     let conn: std.sync.Mutex<pg.Conn> = connected(config)?
     defer hang_up(move conn)
-    let memory: std.sync.Mutex<Memory> = std.sync.Mutex.new(Memory { left: false, withheld: false, until: std.u64.MAX, version: "", texts: Map.new() })
+    let memory: std.sync.Mutex<Memory> = std.sync.Mutex.new(Memory { left: false, listens: false, news: [], withheld: false, until: std.u64.MAX, version: "", texts: Map.new() })
 
     fn ask(query: sql.Query) -> str fails { Refusal } {
         if std.sys.Clock.now() > memory.with({ k => k.until }) { fail Refusal.new(.Busy, "That is too much for one call, and others wait. Send it in parts.") }
@@ -93,13 +95,15 @@ pub layer Db.Session(config: pg.Config): Db
     fn withheld() -> bool { memory.with({ mut k => { let was = k.withheld; k.withheld = false; was } }) }
     fn say(text: str) fails { Refusal } { said(conn, text) catch { e => fail refused(e) } }
     fn leave() { memory.with({ mut k => k.left = true }) }
-    fn alive() -> bool { !memory.with({ k => k.left }) && conn.with({ mut c => (try c.poll_notification()).is_ok() }) }
-    fn heard() -> bool fails { Refusal } {
-        let next = conn.with({ mut c => try c.poll_notification() })
-        match next {
-            .Ok(one) => one.is_some(),
-            .Err(e) => fail refused(e),
-        }
+    fn alive() -> bool { !memory.with({ k => k.left }) && taken_in(conn, memory).is_ok() }
+    fn listens() -> bool fails { Refusal } {
+        let already = memory.with({ mut k => std.mem.replace(mut k.listens, true) })
+        if !already { said(conn, "LISTEN scope") catch { e => fail refused(e) } }
+        already
+    }
+    fn heard() -> Option<str> fails { Refusal } {
+        if taken_in(conn, memory) is .Err(e) { fail refused(e) }
+        memory.with({ mut k => if k.news.is_empty() { .None } else { .Some(k.news.remove(0) ?? "") } })
     }
     fn recall(key: str) -> Option<str> { memory.with({ k => k.texts.lookup(key) }) }
     fn remember(key: str, text: str) { memory.with({ mut k => if !k.version.is_empty() && k.texts.len() < 1_000 { k.texts.insert(key.clone(), text.clone()) } }) }
@@ -111,7 +115,16 @@ pub layer Db.Session(config: pg.Config): Db
     }
 }
 
-priv struct Memory { left: bool, withheld: bool, until: u64, version: str, texts: Map<str, str> }
+/// Keeps the next news that has come. To ask whether the connection is good brings news too, and none may be lost.
+priv fn taken_in(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>) -> Result<(), pg.Error> needs { std.sys.Net, std.sys.Poll } {
+    match conn.with({ mut c => try c.poll_notification() }) {
+        .Ok(.Some(one)) => .Ok(memory.with({ mut k => k.news.push(one.payload.clone()) })),
+        .Ok(.None) => .Ok(()),
+        .Err(e) => .Err(e),
+    }
+}
+
+priv struct Memory { left: bool, listens: bool, news: Vec<str>, withheld: bool, until: u64, version: str, texts: Map<str, str> }
 
 priv fn asked(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>, query: sql.Query) -> str needs { std.sys.Net, std.sys.Poll, std.Log } fails { Refusal } {
     let (text, values) = query.build(.Postgres) catch { e => fail logged("a question cannot be written", std.text.show(e)) }

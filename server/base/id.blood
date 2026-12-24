@@ -35,8 +35,8 @@ impl Ts for Id {
     fn example(field: str, _full: bool) -> str { "\"<$field>\"" }
 }
 
-/// An id made from a cause, so that the same cause always gives the same one. Nobody can work it out without the word that
-/// everything is sealed with, so nobody takes one before its time.
+/// An id made from a cause, so that the same cause always gives the same one. Nobody can work it out without a key that no answer gives away,
+/// so nobody takes one before its time.
 priv fn id_of(why: str) -> Id needs { Vault } {
     let hex = std.enc.hex_str(Vault.name(why))
     Id.parse("${hex[..8]}-${hex[8..12]}-8${hex[12..15]}-8${hex[15..18]}-${hex[18..30]}") ?? Id { uuid: std.Uuid.nil() }

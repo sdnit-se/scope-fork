@@ -120,6 +120,8 @@ export const Shown = ({
   switch (field.type) {
     case 'text':
     case 'email':
+    case 'phone':
+    case 'web':
     case 'id':
       return (
         <TextDisplay
@@ -151,7 +153,8 @@ export const Shown = ({
       return <ChoiceTag choice={choice ?? { is: String(value) }} />;
     }
     case 'choices':
-    case 'emails': {
+    case 'emails':
+    case 'phones': {
       const all = value as string[];
 
       return (

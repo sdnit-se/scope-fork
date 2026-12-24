@@ -38,6 +38,30 @@ pub service Outside {
     fn mail(server: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str fails { Refusal };
 }
 
+/// Where everything outside is.
+pub enum Reach {
+    World,
+    /// Nothing leaves. What was to go waits.
+    Nowhere,
+    /// A stand pretends to be all of it. `https://HOST/path` is `WEB/HOST/path` there, and all mail goes to one server.
+    Stand { web: str, mail: str },
+}
+
+/// Where a browser or this program finds an address outside.
+pub fn Reach.of(r: Reach, url: str) -> str {
+    let .Stand { web, .. } = r else { return url.clone() }
+    if url.starts_with("$web/") { return url.clone() }
+    let two = url.split_once("://") catch { NotFound => return url.clone() }
+    "$web/${two.after}"
+}
+
+/// The mail server to go to instead, with the user that was meant for the real one.
+pub fn Reach.mail_of(r: Reach, server: str) -> str fails { Refusal } {
+    let .Stand { mail, .. } = r else { return server.clone() }
+    let two = mail.split_once("://") catch { NotFound => fail Refusal.new(.Unset, "This Scope was started with a stand that takes no mail.") }
+    "${two.before}://${std.text.join([escaped(server_of(server)?.user), "@"], "")}${two.after}"
+}
+
 pub layer Outside.Shut: Outside {
     fn web(_ask: Ask) -> Got fails { Refusal } { fail Refusal.new(.Broken, "Nothing outside is reached inside a transaction.") }
     fn mail(_server: str, _password: str, _from: str, _to: Vec<str>, _message: Vec<u8>) -> str fails { Refusal } { fail Refusal.new(.Broken, "Nothing outside is reached inside a transaction.") }
@@ -46,13 +70,18 @@ pub layer Outside.Shut: Outside {
 /// The largest answer that is read.
 priv const LARGEST_ANSWER: u64 = 33_554_432
 
-pub layer Outside.Live: Outside needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.Log } {
+priv fn nowhere() -> Refusal { Refusal.new(.Unset, "Nothing leaves this Scope: it was started with SCOPE_OUTSIDE=nowhere.") }
+
+pub layer Outside.Live(reach: Reach): Outside needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.Log } {
     fn web(ask: Ask) -> Got fails { Refusal } {
-        let request = http.ClientRequest.new(ask.method, ask.url).with_timeout(http.ClientTimeout { connect_ms: 10_000, headers_ms: 0, total_ms: ask.seconds * 1_000, idle_ms: 0 })
+        if reach is .Nowhere { fail nowhere() }
+        let url = reach.of(ask.url)
+        // Whoever is not let in within half of the time has said nothing yet. At the end of all of it nobody could tell.
+        let request = http.ClientRequest.new(ask.method, url).with_timeout(http.ClientTimeout { connect_ms: std.num.min(10_000, ask.seconds * 500), headers_ms: 0, total_ms: ask.seconds * 1_000, idle_ms: 0 })
         for one in ask.head { request.headers.append(one.name, one.value) catch { _ => fail Refusal.new(.Invalid, "The header ${one.name} cannot be sent.") } }
         if !ask.body.is_empty() || ask.method is .Post | .Put | .Patch { request.body = http.ClientBody.Bytes(ask.body.clone()) }
-        let near = plain_allowed(ask.url)
-        let config = http.StreamConfig { allow_http: near, allow_private_ips: !ask.stranger, max_body_bytes: .Some(LARGEST_ANSWER) }
+        let stand = reach is .Stand { .. }
+        let config = http.StreamConfig { allow_http: stand || plain_allowed(url), allow_private_ips: stand || !ask.stranger, max_body_bytes: .Some(LARGEST_ANSWER) }
         let stream = http.HttpStream.open(request, config) catch { e => fail unreached(e, ask.harmless) }
         defer http.HttpStream.close(move stream)
         let body = stream.read_all_bytes() catch { e => fail unreached(e, ask.harmless) }
@@ -61,17 +90,21 @@ pub layer Outside.Live: Outside needs { http.Tls, http.HostLookup, std.sys.Net, 
 
     fn rest(milliseconds: i64) { std.sys.Clock.sleep(std.time.millis(milliseconds)) }
 
-    fn mail(server: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str fails { Refusal } { posted(server, password, from, to, message)? }
+    fn mail(server: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str fails { Refusal } {
+        if reach is .Nowhere { fail nowhere() }
+        posted(reach.mail_of(server)?, reach is .Stand { .. }, password, from, to, message)?
+    }
 }
 
 /// Only a program on the same machine is spoken to without TLS.
 priv fn plain_allowed(url: str) -> bool { url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:") }
 
-/// What went wrong on the way, and whether it may have arrived all the same.
+/// What went wrong on the way, and whether it may have arrived all the same. A sealed line that breaks once it is sealed is no refusal to
+/// be sealed: by then the question may have gone out.
 priv fn unreached(e: http.ClientError, harmless: bool) -> Refusal needs { std.Log } {
     if e is http.ClientError.Request { kind: .Insecure, .. } { return Refusal.new(.Invalid, "Nothing leaves this machine without TLS.") }
     let (why, before) = match e {
-        http.ClientError.Request { kind, .. } => (std.text.show(kind), kind is .InvalidUrl { .. } | .InvalidHeader { .. } | .Insecure | .Connect { .. } | .Dns { .. } | .Tls { .. } | .Timeout { phase: .Connect }),
+        http.ClientError.Request { kind, .. } => (std.text.show(kind), kind is .InvalidUrl { .. } | .InvalidHeader { .. } | .Insecure | .Connect { .. } | .Dns { .. } | .Timeout { phase: .Connect } || kind is .Tls { kind: seal, .. } && !(seal is .Protocol | .Closed)),
         http.ClientError.Response { kind, .. } => (std.text.show(kind), false),
     }
     std.Log.error("a server outside gave no whole answer", [.Str("why", why), .Bool("unsure", !before && !harmless)])

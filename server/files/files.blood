@@ -245,7 +245,8 @@ priv fn give(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { s
         },
         _ => (),
     }
-    if visit.method == "HEAD" { return scope.Page { status, kind: file.type, head } }
+    // Whoever asks for the head alone still hears how much there would be.
+    if visit.method == "HEAD" { return scope.Page { status, kind: file.type, head, rest: .Some(scope.Rest { file: "$id", from, to }) } }
     let part = from / scope.PART_OF_FILE
     let bytes = if part == 0 { first } else { scope.Records.stored(id, part)? }
     let end = std.num.min(part * scope.PART_OF_FILE + bytes.len(), to)

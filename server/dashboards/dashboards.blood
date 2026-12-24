@@ -6,7 +6,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.right("seller", "dashboard", "see make change trash erase")
     b.right("recruiter", "dashboard", "see")
 
-    b.kind("dashboard", "Dashboards", single: "Dashboard", icon: "IconLayoutDashboard", opens: "page")
+    b.kind("dashboard", "Dashboards", single: "Dashboard", icon: "IconLayoutDashboard", opens: "page", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
     // Its tabs and what stands on them, in the form that `front/src/areas/dashboards/layout.ts` describes:
     // {"tabs":[{"id":"…","title":"Now","icon":"IconClock","blocks":[{"id":"…","type":"chart","title":"New deals","at":{"row":0,"column":0,"rows":5,"columns":6},"looks":"bars","ask":{"kind":"deal","by":"stage"}}]}]}

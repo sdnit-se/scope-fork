@@ -18,7 +18,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("failures", "Failures in a row", .Number, program: true)
     b.field("stopped", "Why sorting stopped", .Choice, choices: "access=Google does not let Scope in, unsure=Nobody knows whether a change was made, forgotten=Gmail had forgotten the position, failing=It failed again and again", program: true)
 
-    b.kind("label", "Labels in Gmail", single: "Label in Gmail", mine: "member")
+    b.kind("label", "Labels in Gmail", single: "Label in Gmail", mine: "member", whose: "member")
     b.field("member", "Whose", .Link, to: "member", needed: true, fixed: true)
     // The eight that everybody has are known by their names here, and one of somebody's own by any other.
     b.field("key", "Permanent name", .Text, needed: true, fixed: true)
@@ -33,7 +33,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.rule("labels-hold-together", ["label"], [], hold_together, checks: true)?
     b.rule("label-is-renamed", ["label"], ["name"], rename_later)?
 
-    b.kind("sorted", "Sorted mail", single: "Sorted mail", label: "id", mine: "member")
+    b.kind("sorted", "Sorted mail", single: "Sorted mail", label: "id", mine: "member", whose: "sender")
     b.field("member", "Whose", .Link, to: "member", needed: true, fixed: true, program: true)
     b.field("message", "Message in Gmail", .Text, fixed: true, program: true)
     b.field("thread", "Conversation in Gmail", .Text, fixed: true, program: true)

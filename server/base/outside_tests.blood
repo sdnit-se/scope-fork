@@ -1,12 +1,5 @@
-/// The way outside, against servers that take what they get, refuse it, hang up in the middle or never answer.
+/// The way outside, at the doors of the stand's world. It takes what it gets, refuses it, hangs up in the middle or takes its time.
 namespace scope
-
-/// How a server on a port of its own speaks: in the open, sealed from the first byte, or sealed once it is asked with STARTTLS.
-@derive(Copy)
-priv enum Speaks { Plain, Sealed, Asked }
-
-/// What it does, step by step: `<` is what it waits for, `>` a line it says, and `!` hangs up.
-priv struct Played { port: u16, inner: u16, cert: str, speaks: Speaks, script: Vec<str> }
 
 priv extern service Environment { fn set(name: std.ffi.CStr, value: std.ffi.CStr, over: i32) -> i32 = "setenv" }
 
@@ -18,169 +11,157 @@ priv fn trusted_cert(folder: str) -> str needs { std.sys.Host, Environment } fai
     cert
 }
 
-priv fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
-    let one = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
-    let port = std.sys.Net.local_port(one) ?? 0
-    std.sys.Net.close_quiet(move one)
-    port
-}
-
-/// Whether somebody listens there. To try the door would use up a server that serves one guest.
-priv fn listening_at(port: u16) -> bool needs { std.sys.Fs } {
-    let place = std.enc.hex_str([(port / 256).to_u8(), (port % 256).to_u8()]).upper()
-    (std.sys.Fs.read_text("/proc/net/tcp") ?? "").contains(":$place 00000000:0000 0A")
-}
-
-/// The next to connect, unless the errand is over before anybody has.
-priv fn guest(door: std.os.Fd, over: std.sync.Atomic<bool>) -> std.os.Fd needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
-    while !over.load(.Acquire) {
-        if (try std.sys.Net.accept_nonblocking(door)) is .Ok(line) { return line }
-        std.sys.Clock.sleep(std.time.millis(5))
-    }
-    fail std.sys.io(.TimedOut, "")
-}
-
-priv fn heard_enough(got: std.bytes.Bytes, what: str) -> bool { std.text.from_utf8_lossy(got).contains(what) }
-
-/// Plays without TLS, and gives everything it heard.
-priv fn play_plain(port: u16, script: Vec<str>, over: std.sync.Atomic<bool>, then: u16 = 0) -> str needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
-    let door = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions {})?
-    defer std.sys.Net.close_quiet(move door)
-    std.sys.Net.set_nonblocking(door, true)?
-    let line = guest(door, over)?
-    defer std.sys.Net.close_quiet(move line)
-    std.sys.Net.set_nonblocking(line, false)?
-    let got = std.bytes.Bytes.new()
-    for step in script {
-        if step == "!" { break }
-        if step.starts_with("<") {
-            while !heard_enough(got, step[1..]) { if std.sys.Net.recv(line, mut got)? == 0 { return std.text.from_utf8_lossy(got) } }
-        } else { std.sys.Net.send(line, "${step[1..]}\r\n")? }
-    }
-    if then > 0 { passed_on(line, then)? }
-    std.text.from_utf8_lossy(got)
-}
-
-/// Passes bytes both ways between a guest and a server behind, until one of them hangs up.
-priv fn passed_on(line: std.os.Fd, port: u16) needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
-    let behind = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)?
-    defer std.sys.Net.close_quiet(move behind)
-    std.sys.Net.set_nonblocking(line, true)?
-    std.sys.Net.set_nonblocking(behind, true)?
-    for _ in 0..2_000 {
-        for there in [true, false] {
-            let bytes = std.bytes.Bytes.new()
-            let read = try { if there { std.sys.Net.recv(line, mut bytes)? } else { std.sys.Net.recv(behind, mut bytes)? } }
-            if read is .Ok(0) { return }
-            if read.is_ok() { if there { std.sys.Net.send(behind, bytes)? } else { std.sys.Net.send(line, bytes)? } }
+/// Opens the doors of the world while somebody is at them on an errand, and gives the world as it is when they have left. They tell what did not go as it
+/// should. Without a certificate nothing is sealed there.
+priv fn at_doors(cert: str, errand: Goes) -> (stand.World, str) needs { std.sys.Host, std.Log, stand.Tls, http.Tls, http.HostLookup, Outside, std.tasks.Tasks } fails { std.sys.IoError, stand.Wrong, std.Malformed, std.json.Bad } {
+    let w = stand.World.new(std.json.decode(std.sys.Fs.read_text("stand/world.json")?)?, 0)?
+    let doors = stand.opened_doors(std.sys.Ipv4Addr.LOCALHOST, stand.Ports {}, cert)?
+    let (over, p): (std.sync.Atomic<bool>, stand.Ports) = (std.sync.Atomic.new(false), doors.ports)
+    scope {
+        let client = fork {
+            let wrong = Amiss { all: [] }
+            match errand { .Questions => asks_there(p, mut wrong), .Letters => writes_there(p, mut wrong), .Led => provide { Outside.Live(.Stand { web: "http://localhost:${p.http}", mail: "smtp://localhost:${p.smtp}" }) } { led_there(mut wrong) }, .Open => wrong.came("in the open", letter_there("smtp://u%40example.test@other.localhost:${p.smtp}"), "invalid: The mail server offers no TLS.") }
+            over.store(true, .Release)
+            wrong
         }
-        std.sys.Clock.sleep(std.time.millis(2))
+        let served = try w.serves(doors, { => over.load(.Acquire) })
+        let wrong = client.join_ok()
+        served?
+        (w, std.text.join(wrong.all, "\n"))
     }
 }
 
-/// Plays through OpenSSL's own server.
-priv fn play_sealed(port: u16, cert: str, script: Vec<str>, over: std.sync.Atomic<bool>) -> str needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
-    let command = std.sys.command("openssl")
-    for arg in ["s_server", "-quiet", "-naccept", "1", "-accept", "127.0.0.1:$port", "-cert", cert.clone(), "-key", "$cert.key"] { command.args.push(arg.clone()) }
-    let child = std.sys.spawn_io(command, std.sys.SpawnOptions { stderr: .Null, ..std.sys.SpawnOptions.piped() })?
-    defer child.abort()
-    let got = std.bytes.Bytes.new()
-    for step in script {
-        if step == "!" { return std.text.from_utf8_lossy(got) }
-        if step.starts_with("<") {
-            while !heard_enough(got, step[1..]) { if (child.read_stdout_within(mut got, 5 * SECOND) ?? 0) == 0 { return std.text.from_utf8_lossy(got) } }
-        } else {
-            child.write_all("${step[1..]}\r\n")?
-            // The words have to leave before the server is ended.
-            if step == script[script.len() - 1] { while !over.load(.Acquire) { std.sys.Clock.sleep(std.time.millis(5)) } }
+@derive(Copy)
+priv enum Goes { Questions, Letters, Led, Open }
+
+/// What did not go as it should.
+priv struct Amiss { all: Vec<str> }
+
+pub fn Amiss.came(mut a: Amiss, what: str, came: str, begins: str) { if !came.starts_with(begins) { a.all.push("$what: $came") } }
+
+/// How the world behaves to the next one who says this.
+priv fn behaves(p: stand.Ports, way: stand.Way) needs { Outside } { let _ = asked_there(Ask.post("http://localhost:${p.control}/ways", JSON, std.bytes.of_str(std.json.encode(way)))) }
+
+/// What comes of a question: the answer, or why there is none.
+priv fn asked_there(ask: Ask) -> str needs { Outside } { try { let got = Outside.web(ask)?; "${got.status} ${std.text.from_utf8_lossy(got.body)}" } catch { e => said_no(e) } }
+
+priv fn pays(at: str) -> Ask { Ask.post("$at/pay", "text/plain", std.bytes.of_str("pay")) }
+
+priv fn letter_there(server: str, password: str = "a password") -> str needs { Outside } {
+    Outside.mail(server, password, "from@example.test", ["to@example.test"], std.bytes.of_str("Subject: Hi\n\n.dot\nlast")) catch { e => said_no(e) }
+}
+
+priv fn asks_there(p: stand.Ports, mut wrong: Amiss) needs { Outside } {
+    let (sealed, open) = ("https://localhost:${p.https}/api.example.test", "http://localhost:${p.http}/api.example.test")
+    let gone = "busy: The other server cannot be reached."
+    behaves(p, stand.Way { to: "/hello", how: .Refuse, status: 200, text: .Some("hi") })
+    wrong.came("sealed", asked_there(Ask.get("$sealed/hello?y=1", [Header { name: "authorization", value: "Bearer abc" }])), "200 hi")
+    // The same server under a name that its certificate does not have.
+    wrong.came("another name", asked_there(pays("https://other.localhost:${p.https}/hidden.example.test")), gone)
+    for at in [sealed.clone(), open.clone()] {
+        for how in [stand.How.Drop, stand.How.Lose, stand.How.Cut] {
+            behaves(p, stand.Way { to: "/pay", how })
+            wrong.came("$how, $at", asked_there(pays(at)), "unsure: ")
+            behaves(p, stand.Way { to: "/look", how })
+            wrong.came("$how, look, $at", asked_there(Ask.get("$at/look")), gone)
         }
+        behaves(p, stand.Way { to: "/pay", how: .Slow, ms: 5_000 })
+        wrong.came("slow, $at", asked_there(Ask { seconds: 1, ..pays(at) }), "unsure: ")
     }
-    std.text.from_utf8_lossy(got)
+    // Somebody who is not there, or who cannot seal, has heard nothing.
+    for at in ["https://localhost:1", open.replace("http:", "https:")] { wrong.came(at, asked_there(Ask { seconds: 1, ..pays(at) }), gone) }
+    wrong.came("in the open", asked_there(Ask.get("http://example.com/")), "invalid: Nothing leaves this machine without TLS.")
 }
 
-priv fn play(p: Played, over: std.sync.Atomic<bool>) -> str needs { std.sys.Net, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
-    if p.speaks is .Plain { play_plain(p.port, p.script, over)? } else { play_sealed(if p.speaks is .Sealed { p.port } else { p.inner }, p.cert, p.script, over)? }
-}
-
-/// What came of an errand against a server that plays `script`, and what the server heard.
-priv fn against(cert: str, speaks: Speaks, script: Vec<str>, ask: Ask, letter: bool = false) -> (str, str) needs { std.sys.Host, std.Log, Ssl, std.tasks.Tasks } fails { std.sys.IoError } {
-    let p = Played { port: free_port()?, inner: free_port()?, cert: cert.clone(), speaks, script: script.clone() }
-    let over: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
-    provide { OpenSsl, http.DnsLookup } {
-        provide { Outside.Live } {
-            scope {
-                let server = fork { play(p, over) ?? "the server broke" }
-                let porch = fork { if speaks is .Asked { play_plain(p.port, [">220 hello", "<EHLO", ">250-here", ">250 STARTTLS", "<STARTTLS", ">220 go on"], over, p.inner) ?? "" } else { "" } }
-                while !listening_at(p.port) || speaks is .Asked && !listening_at(p.inner) { std.sys.Clock.sleep(std.time.millis(2)) }
-                let came = try {
-                    if letter {
-                        Outside.mail("${ask.url}:${p.port}", "a password", "from@example.test", ["to@example.test"], std.bytes.of_str("Subject: Hi\n\n.dot\nlast"))?
-                    } else {
-                        let got = Outside.web(Ask { url: ask.url.replace("PORT", "${p.port}"), ..ask.clone() })?
-                        "${got.status} ${std.text.from_utf8_lossy(got.body)}"
-                    }
-                } catch { e => said_no(e) }
-                over.store(true, .Release)
-                let _ = porch.join_ok()
-                (came, server.join_ok())
-            }
+priv fn writes_there(p: stand.Ports, mut wrong: Amiss) needs { Outside, std.sys.Clock } {
+    let sealed = "smtps://u%40example.test@localhost:${p.smtps}"
+    // It takes its time to say goodbye, and nobody waits for that. With STARTTLS the server is greeted again once the line is sealed.
+    behaves(p, stand.Way { to: "smtp QUIT", how: .Slow, ms: 20_000, times: 2 })
+    let start = std.sys.Clock.now()
+    for at in [sealed.clone(), "smtp://u%40example.test@localhost:${p.smtp}"] { wrong.came(at, letter_there(at), "250 ") }
+    if std.sys.Clock.now() - start > 10 * SECOND { wrong.all.push("it waited for the goodbye") }
+    let ends: Vec<(stand.Way, str)> = [
+        (stand.Way { how: .Lose }, "unsure: The mail server never said"), (stand.Way { how: .Garble }, "unsure: The mail server said something else"), (stand.Way { how: .Drop }, "unsure: The mail server never said"),
+        (stand.Way { how: .Refuse, text: .Some("554 spam") }, "invalid: The mail server said no: 554 spam"), (stand.Way { how: .Refuse, status: 451 }, "busy: The mail server said no: 451"),
+        (stand.Way { how: .Refuse, text: .Some("5 no") }, "unsure: "), (stand.Way { how: .Refuse, text: .Some("354 more") }, "unsure: "),
+    ]
+    for (way, comes) in ends {
+        behaves(p, stand.Way { to: "smtp .", ..way.clone() })
+        wrong.came(comes, letter_there(sealed), comes)
+    }
+    // Before it has the letter nothing has happened, and only a 5 is a no for good.
+    for to in ["connect", "EHLO", "AUTH", "MAIL", "RCPT", "DATA"] {
+        for how in [stand.How.Drop, stand.How.Garble, stand.How.Refuse] {
+            behaves(p, stand.Way { to: "smtp $to", how })
+            wrong.came("$how, $to", letter_there(sealed), "busy: ")
         }
     }
+    wrong.came("another password", letter_there(sealed, "another"), "unset: The mail server does not accept the user and password.")
+}
+
+/// Everything goes to the stand: the web by the name of the server that was meant, and mail with the user that was.
+priv fn led_there(mut wrong: Amiss) needs { Outside } {
+    wrong.came("the web", asked_there(Ask.get("https://api.kleer.se/v1/company/4711/client?limit=1", [Header { name: "x-token", value: "kleer-key" }, Header { name: "content-type", value: "application/json" }])), "200 {\"clients\":[{\"id\":10")
+    wrong.came("mail", letter_there("smtps://u%40example.test@mail.example.com:465"), "250 ")
+    wrong.came("another user", letter_there("smtps://nobody@mail.example.com:465"), "unset: The mail server does not accept")
 }
 
 test "a question over HTTPS is answered, a wrong certificate is refused before anything is said, and a lost answer is unsure" {
-    provide { Trying, std.tasks.PoolTasks, Environment } {
+    provide { Trying, std.tasks.PoolTasks, stand.Tls } {
         let folder = std.r#test.TempDir.with_prefix("scope")?
         defer std.r#test.TempDir.close_quiet(move folder)
-        let cert = trusted_cert(folder.path())?
-        let (sealed, plain): (Speaks, Speaks) = (.Sealed, .Plain)
-        let hello = Ask.get("https://localhost:PORT/v1/x?y=1", [Header { name: "authorization", value: "Bearer abc" }])
-        let (came, heard) = against(cert, sealed, ["<\r\n\r\n", ">HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"], hello)?
-        assert came == "200 hi" && heard.starts_with("GET /v1/x?y=1 HTTP/1.1") && heard.contains("Bearer abc")
-        // The same server under a name that its certificate does not have.
-        let (refused, unheard) = against(cert, sealed, ["<GET"], Ask.get("https://other.localhost:PORT/"))?
-        assert refused == "busy: The other server cannot be reached." && !unheard.contains("GET")
-        let post = Ask.post("http://localhost:PORT/", "text/plain", std.bytes.of_str("pay"))
-        assert against(cert, plain, ["<pay", "!"], post)?.0.starts_with("unsure") && against(cert, plain, ["<pay", ">HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhi", "!"], post)?.0.starts_with("unsure")
-        assert against(cert, plain, ["<GET", "!"], Ask.get("http://localhost:PORT/"))?.0.starts_with("busy")
-        let slow = Ask { seconds: 1, ..post.clone() }
-        assert against(cert, plain, ["<pay", "<never", "!"], slow)?.0.starts_with("unsure")
-        // Nothing leaves this machine in the open.
-        assert against(cert, plain, ["<GET"], Ask.get("http://example.com/"))?.0 == "invalid: Nothing leaves this machine without TLS."
+        let cert = provide { Environment } { trusted_cert(folder.path())? }
+        provide { OpenSsl, http.DnsLookup, Outside.Live(.World) } {
+            let (w, wrong) = at_doors(cert, .Questions)?
+            assert wrong == ""
+            assert w.heard.any({ one => one.what == "GET api.example.test/hello?y=1" && one.lines.any({ line => line.name.lower() == "authorization" && line.value == "Bearer abc" }) })
+            assert !w.heard.any({ one => one.what.contains("hidden") }) && w.heard.filter({ one => one.what == "POST api.example.test/pay" && one.body == "pay" }).len() == 8
+        }
     }
 }
 
-priv const TAKES: Vec<str> = ["<EHLO", ">250-here", ">250 AUTH LOGIN PLAIN", "<AUTH PLAIN AHVAZXhhbXBsZS50ZXN0AGEgcGFzc3dvcmQ=", ">235 in", "<MAIL FROM:<from@example.test>", ">250 ok", "<RCPT TO:<to@example.test>", ">250 ok", "<DATA", ">354 go on"]
-
-test "a letter is handed over with TLS or not at all, and only a lost answer to the whole of it is unsure" {
-    provide { Trying, std.tasks.PoolTasks, Environment } {
+test "a letter is handed over with TLS or not at all, and what a server says after the whole of it is a yes, a no or unsure" {
+    provide { Trying, std.tasks.PoolTasks, stand.Tls } {
         let folder = std.r#test.TempDir.with_prefix("scope")?
         defer std.r#test.TempDir.close_quiet(move folder)
-        let cert = trusted_cert(folder.path())?
-        let smtps = Ask.get("smtps://u%40example.test@localhost")
-        let smtp = Ask.get("smtp://u%40example.test@localhost")
-        let (taken, refused, lost, early): (Vec<str>, Vec<str>, Vec<str>, Vec<str>) = ([], [], [], [])
-        for one in TAKES { taken.push(one.clone()); refused.push(one.clone()); lost.push(one.clone()) }
-        for one in ["<\r\n.\r\n", ">250 taken as 42", "<QUIT", ">221 bye"] { taken.push(one.clone()) }
-        for one in ["<\r\n.\r\n", ">554 spam"] { refused.push(one.clone()) }
-        for one in ["<\r\n.\r\n", "!"] { lost.push(one.clone()) }
-        for one in ["<EHLO", ">250 AUTH PLAIN", "<AUTH", "!"] { early.push(one.clone()) }
-        let hello: Vec<str> = [">220 hello"]
-        let (came, heard) = against(cert, .Sealed, joined(hello, taken), smtps, true)?
-        assert came == "250 taken as 42" && heard.contains("Subject: Hi\r\n\r\n..dot\r\nlast\r\n.\r\n")
-        // With STARTTLS the server is greeted again once the line is sealed.
-        assert against(cert, .Asked, taken, smtp, true)?.0 == "250 taken as 42"
-        assert against(cert, .Sealed, joined(hello, refused), smtps, true)?.0 == "invalid: The mail server said no: 554 spam"
-        assert against(cert, .Sealed, joined(hello, lost), smtps, true)?.0.starts_with("unsure")
-        assert against(cert, .Sealed, joined(hello, early), smtps, true)?.0.starts_with("unset: The mail server does not accept")
-        // A server elsewhere that offers no TLS hears nothing of the letter.
-        let (open, overheard) = against(cert, .Plain, [">220 hello", "<EHLO", ">250 AUTH PLAIN", "<EHLO scope\r\nEHLO", ">250 AUTH PLAIN", "<MAIL FROM", ">250 ok", "<RCPT", ">250 ok"], Ask.get("smtp://other.localhost"), true)?
-        assert !open.starts_with("250") && !overheard.contains("MAIL FROM")
+        let cert = provide { Environment } { trusted_cert(folder.path())? }
+        provide { OpenSsl, http.DnsLookup, Outside.Live(.World) } {
+            let (w, wrong) = at_doors(cert, .Letters)?
+            assert wrong == ""
+            // Two that were taken, one whose answer was lost and one that was answered with nonsense.
+            assert w.letters.len() == 4 && w.letters.all({ one => one.raw == "Subject: Hi\r\n\r\n.dot\r\nlast\r\n" })
+            // A server elsewhere that offers no TLS hears nothing of the letter.
+            let (elsewhere, more) = at_doors("", .Open)?
+            assert more == "" && !elsewhere.heard.any({ one => one.what.contains("MAIL") || one.what.contains("AUTH") })
+        }
     }
 }
 
-priv fn joined(some: Vec<str>, more: Vec<str>) -> Vec<str> {
-    let all = some.clone()
-    all.append_cloned(more)
-    all
+test "the world inside a test answers as the one behind the doors, and does what it is told" {
+    provide { Trying, Outside.Pretend } {
+        let ask = Ask.get("https://api.kleer.se/v1/company/4711/client", [Header { name: "X-Token", value: "kleer-key" }, Header { name: "Content-Type", value: "application/json" }])
+        assert asked_there(ask).starts_with("200 {\"clients\":[{\"id\":10") && at(Posted.told("GET /asked", "")?, "0.what") == "GET api.kleer.se/v1/company/4711/client"
+        Posted.answers("4711/client", 429, "too many")
+        Posted.next(.Refused)
+        assert asked_there(ask) == "busy: Nobody is there." && asked_there(ask) == "429 too many" && Posted.posted().len() == 2
+        for (way, comes) in [(Luck.Unsure, "unsure: "), (Luck.Refused, "busy: "), (Luck.Taken, "502 ")] {
+            Posted.next(way)
+            assert asked_there(pays("https://example.test")).starts_with(comes)
+        }
+        assert letter_there("smtps://u@localhost:465", "hush").starts_with("250 ") && letter_there("smtps://u@localhost:465", "wrong").starts_with("invalid: ") && at(Posted.told("GET /letters", "")?, "0.to.0") == "to@example.test"
+        let _ = Posted.told("POST /ways", "{\"to\":\"smtp .\",\"how\":\"drop\"}")?
+        assert letter_there("smtps://u@localhost:465", "hush").starts_with("unsure: ") && Posted.posted()[Posted.posted().len() - 1].starts_with("mail to to@example.test: Subject: Hi") && Posted.posted().len() == 5
+    }
+}
+
+test "a copy of a database reaches nothing but the stand that it was started with, or nothing at all" {
+    provide { Trying, std.tasks.PoolTasks, stand.Tls, OpenSsl, http.DnsLookup, Outside.Live(.Nowhere) } {
+        let nothing = "unset: Nothing leaves this Scope: it was started with SCOPE_OUTSIDE=nowhere."
+        assert asked_there(Ask.get("http://localhost:1/")) == nothing && letter_there("smtp://u@localhost:1") == nothing
+        let (w, wrong) = at_doors("", .Led)?
+        assert wrong == "" && w.letters.len() == 1 && w.heard.any({ one => one.what == "GET api.kleer.se/v1/company/4711/client?limit=1" })
+        // A stand without mail takes none, and nobody else gets it instead.
+        assert (try Reach.Stand { web: "http://localhost:1", mail: "" }.mail_of("smtps://u@mail.example.com:465")) is .Err(e) && e.code is .Unset
+        assert Reach.Stand { web: "https://stand.example.test", mail: "" }.of("https://accounts.google.com/o/oauth2?a=b") == "https://stand.example.test/accounts.google.com/o/oauth2?a=b" && Reach.World.of("https://x.test/") == "https://x.test/"
+    }
 }

@@ -6,7 +6,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     addresses(mut b)?
     for kind in ["list", "listed"] { b.right("seller", kind, "see make change trash erase") }
 
-    b.kind("list", "Mailing lists", single: "Mailing list")
+    b.kind("list", "Mailing lists", single: "Mailing list", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
     b.field("description", "Description", .Text)
     // Then it holds whoever that view shows now. Those who were picked by hand stay, and count again when this is emptied.

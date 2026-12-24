@@ -8,7 +8,7 @@ priv fn reports(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.V
     b.setting("reports.key", "The id of the key that opens them, with the key itself as the secret value", .Text)
 
     for role in ["seller", "recruiter"] { b.right(role, "report", "see") }
-    b.kind("report", "What became of letters", single: "What became of a letter", label: "what")
+    b.kind("report", "What became of letters", single: "What became of a letter", label: "what", whose: "address")
     b.field("what", "What", .Choice, choices: WHATS, needed: true, fixed: true, program: true)
     b.field("letter", "Letter", .Link, to: "letter", fixed: true, program: true)
     b.field("address", "Mail address", .Link, to: "address", fixed: true, program: true)

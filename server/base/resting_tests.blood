@@ -1,0 +1,129 @@
+/// What the old program still does here is not done here too: rules, doors, jobs and timers of an area rest until it is handed over.
+namespace scope
+
+/// From now on these areas belong to the old program, and `move` has just looked.
+priv fn rest(areas: str) needs { Db } fails { Refusal } {
+    Db.say("DELETE FROM resting")?
+    let _ = Db.ask(sql"INSERT INTO resting SELECT a, now() FROM unnest(string_to_array($areas, ' ')) a")?
+}
+
+test "a rule, a door and a job rest with their area, and go on where they stand when it is handed over" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = website()?
+            rest("customers intake letters")?
+            let (company, deal) = deal_with_company(sven, "Acme")?
+            let _ = tried(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])]))?
+            assert Db.ask(sql"SELECT customer FROM company WHERE id = $company")? == "desired"
+            let form = submission("visit-0001", "site:contact", r#"{"email":"kim@example.test"}"#)
+            assert visit_with(form)? == "503 {\"code\":\"busy\",\"sentence\":\"The old Scope still answers this. Send it there, or try again later.\"}" && count(sql"SELECT FROM submission")? == "0"
+            // The rule that sends a letter rests with it. A job that was left before stays where it is.
+            rest("")?
+            let letter = write_letter(sven, "Waits")?
+            rest("letters")?
+            assert worked_off()? == 0 && Posted.posted().is_empty()
+            rest("")?
+            let other = Change.to("deal", deal, [to("stage", "proposal")])
+            let _ = tried(sven, "change", these([other]))?
+            let _ = tried(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])]))?
+            assert Db.ask(sql"SELECT customer FROM company WHERE id = $company")? == "current" && visit_with(form)?.starts_with("202") && worked_off()? >= 2 && fate(letter)? == "done sent"
+        }
+    }
+}
+
+test "a round that comes while its area rests is passed over, and is not made up for afterwards" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let book = whole_book()?
+            for does in mut book.does { if does.name == "calls.tidy" { does.area = "trial" } }
+            rest("trial")?
+            let _ = Db.ask(sql"UPDATE call SET due = now(), id = gen_random_uuid() WHERE timer = 'calls.tidy'")?
+            assert heard(book, 1, "")?.inside && !due_one(book, false)?
+            // Nothing of it was done, and one round is ahead.
+            assert Db.ask(sql"SELECT string_agg(concat(state, ' ', tries, ' ', due > now()), ',') FROM job WHERE timer = 'calls.tidy'")? == "waiting 0 t" && count(sql"SELECT FROM call WHERE timer = 'calls.tidy' AND answer IS NOT NULL")? == "0"
+            rest("")?
+            assert !due_one(book, false)?
+            let _ = Db.ask(sql"UPDATE call SET due = now(), id = gen_random_uuid() WHERE timer = 'calls.tidy'")?
+            assert due_one(book, false)? && count(sql"SELECT FROM call WHERE timer = 'calls.tidy' AND answer IS NOT NULL")? == "1"
+        }
+    }
+}
+
+test "where nothing may leave, what was to go waits, and what stays within Scope goes on" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, shut) = (hired("Sven", ["seller"])?, whole_book("", .Nowhere)?)
+            let letter = write_letter(sven, "Held")?
+            leave(sven, "change", these([Change.make("task", new_id()?, [to("title", "Inside")])]), "inside")?
+            let now = heard(shut, 1, "")?
+            assert now.inside && !now.outside && due_one(shut, false)? && !due_one(shut, false)? && !due_one(shut, true)?
+            assert fate(letter)? == "waiting not sent" && Posted.posted().is_empty() && count(sql"SELECT FROM task")? == "1"
+            // Started without that word it goes, unless somebody has seen that it is gone already.
+            assert heard(whole_book()?, 1, "")?.outside && worked_off()? == 1 && fate(letter)? == "done sent"
+        }
+    }
+}
+
+/// A database in which `move` lays the session of Sven after some questions have been asked.
+pub layer Db.Copied(after: u64): Db needs { Db } {
+    let asked: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+
+    fn ask(query: sql.Query) -> str fails { Refusal } {
+        if asked.fetch_add(1, .AcqRel) == after { Db.say("BEGIN; SELECT set_config('scope.who', '{\"rule\":\"move\"}', true); INSERT INTO pass (id, hash, member) SELECT gen_random_uuid(), encode(sha256('sess_new'), 'hex'), id FROM member WHERE given = 'Sven'; COMMIT")? }
+        Db.ask(query)?
+    }
+    ..
+}
+
+test "somebody who has just signed in to the old program waits for a moment, and nobody else does" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (book, sven) = (whole_book("https://crm.example.test")?, hired("Sven", ["seller"])?)
+            let (old, start) = ("Cookie: __Host-twenty-session=sess_new", std.sys.Clock.now())
+            assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .SignedOut
+            rest("colleagues")?
+            assert (try signed_in(book, "Cookie: x=y", "GET")) is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() - start < SECOND
+            // It never comes, or `move` is not at work, and then nobody can say.
+            assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() - start > 2 * SECOND
+            let _ = Db.ask(sql"UPDATE resting SET copied_at = now() - interval '1 hour'")?
+            assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .Busy
+            rest("colleagues")?
+            provide { Db.Copied(20) } { assert signed_in(book, old, "GET")?.member == sven.member }
+            // One that has ended is known, so there is nothing to wait for.
+            Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE pass SET ends_at = now(); COMMIT")?
+            let again = std.sys.Clock.now()
+            assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() - again < SECOND
+        }
+    }
+}
+
+test "an open page hears of what was laid without a line of history, and of a job that comes into trouble" {
+    provide { Trying } {
+        let place = trial()?
+        provide { Db.Session(place), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, book) = (hired("Sven", ["seller"])?, whole_book()?)
+            let first = heard(book, 0, "")?
+            assert first.kinds.is_empty() && first.trouble == ""
+            provide { Db.Session(place) } { Db.say("SELECT pg_notify('scope', 'company person'); SELECT pg_notify('scope', ''); SELECT pg_notify('scope', 'pass person')")? }
+            // To ask whether the line is good reads from it too, and loses nothing.
+            assert Db.alive() && std.text.join(heard(book, first.n, "")?.kinds, " ") == "company person pass" && heard(book, first.n, "")?.kinds.is_empty()
+            // Whoever has only begun to listen may have missed something.
+            provide { Db.Session(place) } { assert std.text.join(heard(book, first.n, "")?.kinds, " ") == "*" && heard(book, first.n, "")?.kinds.is_empty() }
+            let letter = write_letter(sven, "Refused")?
+            let now = heard(book, 0, "")?
+            Posted.next(.Refused)
+            assert worked_off()? == 1
+            let failed = heard(book, now.n, now.trouble)?
+            assert std.text.join(failed.kinds, " ") == "letter job" && heard(book, failed.n, failed.trouble)?.kinds.is_empty()
+            due_now()?
+            Posted.next(.Unsure)
+            assert worked_off()? == 1
+            let unsure = heard(book, failed.n, failed.trouble)?
+            assert std.text.join(unsure.kinds, " ") == "letter job" && at(tried(sven, "inbox", Nothing {})?, "rests.*").contains("job")
+            // Settled, it is gone from the inbox, and the letter is marked as sent.
+            let _ = tried(olga()?, "letter.settle", scope.letters.SettleLetter { letter, arrived: true })?
+            let settled = heard(book, unsure.n, unsure.trouble)?
+            assert settled.kinds.contains("job") && settled.trouble == ""
+        }
+    }
+}

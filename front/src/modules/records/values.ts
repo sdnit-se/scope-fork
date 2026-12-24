@@ -98,7 +98,7 @@ export const allAs = (field: Field, all: string[]): Values => {
       [more]: all.length > 1 ? all.slice(1) : null,
     };
   }
-  if (field.type === 'emails' || field.type === 'choices') {
+  if (['emails', 'phones', 'choices'].includes(field.type)) {
     return { [field.name]: isNonEmptyArray(all) ? all : null };
   }
 

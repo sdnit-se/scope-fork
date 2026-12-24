@@ -87,7 +87,11 @@ fi
 [ -n "${BUILT:-}" ] || ./try types "$place/scope"
 
 sed "s/localhost:8791/localhost:$screens/" stand/world.json > "$at/world.json"
-STAND_CERT="$place/cert.pem" moved "$place/stand" "$at/world.json" > "$at/stand" & sleep 0.1
+rm -f "$at/stand"
+STAND_CERT="$place/cert.pem" moved "$place/stand" "$at/world.json" > "$at/stand" &
+until [ -s "$at/stand" ]; do kill -0 $!; sleep 0.05; done
+# Whatever Scope asks or sends goes there.
+SCOPE_OUTSIDE=$(grep -o '"\(http\|smtp\)":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/' | xargs); export SCOPE_OUTSIDE
 moved "$place/scope" serve 2> "$at/log" & scope=$!
 until curl --silent --fail --output /dev/null "$server/readyz"; do
   if ! kill -0 $scope 2>/dev/null; then
@@ -110,10 +114,10 @@ if [ ! -e "$at/made" ]; then
   touch "$at/made"
 fi
 
-# Every server outside is the stand's, which has other doors each time. This is what they know Scope by.
+# This is what the servers outside know Scope by.
 is() { printf '{"kind":"setting","id":"%s","set":{"value":"%s"%s}}' "$(sql scope --tuples-only --no-align -c "SELECT id FROM setting WHERE name = '$1'")" "$2" "${3:+,\"secret\":\"$3\"}"; }
 said=$(curl --silent --fail-with-body "$server/do" -H "authorization: Bearer $owner" -H 'content-type: application/json' --data "{\"steps\":[{\"do\":\"change\",\"with\":{\"changes\":[
-  $(is outside "$(grep -o '"http":"[^"]*' "$at/stand" | cut -d'"' -f4)/"),$(is google.client scope.apps.googleusercontent.com google-secret),$(is gmail.client scope.apps.googleusercontent.com google-secret),$(is sorting acc clef-token)]}}]}") || { echo "$said"; exit 1; }
+  $(is google.client scope.apps.googleusercontent.com google-secret),$(is gmail.client scope.apps.googleusercontent.com google-secret),$(is sorting acc clef-token)]}}]}") || { echo "$said"; exit 1; }
 until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 "${front:-$scope}" || { cat "$at/screens"; exit 1; }; sleep 0.1; done
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
 if [ ${#command[@]} != 0 ]; then

@@ -327,6 +327,8 @@ export const Input = (props: InputProps) => {
   switch (field.type) {
     case 'text':
     case 'email':
+    case 'phone':
+    case 'web':
     case 'id':
       return <Text {...props} />;
     case 'number':
@@ -343,6 +345,7 @@ export const Input = (props: InputProps) => {
       return field.choices ? <One {...props} /> : <Text {...props} />;
     case 'choices':
     case 'emails':
+    case 'phones':
       return field.choices ? <Many {...props} /> : <Several {...props} />;
     case 'link':
     case 'any':

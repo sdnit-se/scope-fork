@@ -90,7 +90,7 @@ jobs:
               "stand": ("stand/", *BLOOD),
           }
           # What a change beside these can break is seen by one part of their checks. On main all of `move` and the server is tried then too.
-          FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/")), "server": ("tests", ("server/",))}
+          FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/")), "server": ("tests", ("server/", "stand/"))}
           # A check that takes long is shared by several machines, and each is told which part is its own.
           PARTS = {"front": ["1/2", "2/2"]}
 

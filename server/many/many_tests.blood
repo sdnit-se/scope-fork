@@ -162,3 +162,25 @@ test "a name, an address and a block with its reason come whole from one record"
         }
     }
 }
+
+test "a choice that was retired is still found and still merged, and nobody picks it any more" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let (one, other, deal) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("company", one, [to("name", "A")]), Change.make("company", other, [to("name", "B"), to("customer", "former")]), Change.make("deal", deal, [to("name", "Won"), to("stage", "won"), to("owner", "me"), to("closes", "2026-01-01")])]))?
+            for path in ["deal.stage", "company.customer"] {
+                let _ = Db.ask(sql"SELECT set_config('scope.who', '{\"via\":\"trial\"}', false)")?
+                let _ = Db.ask(sql"UPDATE field SET choices = (SELECT jsonb_agg(CASE WHEN c ->> 'is' IN ('won', 'former') THEN c || '{\"retired\":true}' ELSE c END) FROM jsonb_array_elements(choices) c) WHERE kind || '.' || name = $path")?
+            }
+            // Saved lists and the inbox ask for it as before.
+            for (ask, found) in [(r#"{"field":"stage","is":"won"}"#, "Won"), (r#"{"field":"stage","is":["won","lost"]}"#, "Won"), (r#"{"field":"stage","not":["won","lost"]}"#, "")] { assert at(tried(sven, "find", asking("deal", "{\"fields\":[\"name\"],\"where\":$ask}"))?, "rows.*.name") == found }
+            assert at(tried(sven, "inbox", Nothing {})?, "items.*.title") == ""
+            assert refusal(sven, "find", asking("deal", r#"{"where":{"field":"stage","is":"wonn"}}"#)) == "invalid: Stage cannot hold \"wonn\"."
+            // Whoever saw it on a record may set another, and nobody sets it.
+            let saw = Change { from: .Some(objected([to("stage", "won")])), ..Change.to("deal", deal, [to("stage", "lost")]) }
+            assert refusal(sven, "change", these([saw])) == "done" && refusal(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])])) == "invalid: Stage cannot hold \"won\"."
+            assert refusal(olga, "merge", scope.many.Merge { kind: "company", into: one, from: [other] }) == "done" && Db.ask(sql"SELECT customer FROM company WHERE id = $one")? == "former"
+        }
+    }
+}

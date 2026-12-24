@@ -75,6 +75,23 @@ describe('read', () => {
     });
   });
 
+  it('reads several numbers, and a web address as the server keeps it', () => {
+    expect(says('070-123 45 67; +44 20 7946 0958', 'phones')).toEqual({
+      value: ['+46701234567', '+442079460958'],
+    });
+    expect(says('070-123 45 67, 12', 'phones')).toEqual({ wrong: true });
+    expect(
+      ['https://www.Acme.se/om?a=b', 'acme.se.', 'n/a', '10.0.0.1'].map(
+        (cell) => says(cell, 'web'),
+      ),
+    ).toEqual([
+      { value: 'acme.se' },
+      { value: 'acme.se' },
+      { wrong: true },
+      { wrong: true },
+    ]);
+  });
+
   it('knows a choice by its value, its words and the words that the reader sees', () => {
     const choices = [
       { is: 'won', words: 'Won' },

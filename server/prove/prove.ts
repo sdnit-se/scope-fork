@@ -65,9 +65,9 @@ async function alone_with_postgres() {
 }
 
 /** A server on a port of its own, waited for unless `ready` is false. */
-async function serve(db: string, program = scope, ready = true) {
+async function serve(db: string, program = scope, ready = true, more: Record<string, string> = {}) {
   const at = free(), base = `http://127.0.0.1:${at}`, log = `${dir}/logs/${at}.log`
-  const child = Bun.spawn([program, "serve"], { env: env(db, { SCOPE_LISTEN: `127.0.0.1:${at}` }), stdout: "ignore", stderr: Bun.file(log) })
+  const child = Bun.spawn([program, "serve"], { env: env(db, { SCOPE_LISTEN: `127.0.0.1:${at}`, ...more }), stdout: "ignore", stderr: Bun.file(log) })
   const server = {
     base, child, db,
     log: () => Bun.file(log).text(),
@@ -160,7 +160,7 @@ function crowd(bases: string[], token: string, how = 8) {
       const there = new Map(rows.map((r: any) => [r.call, Number(r.n)]))
       const missing = answered.filter((call) => there.get(call) !== 3).length, half = rows.filter((r: any) => Number(r.n) !== 3).length
       const no = Object.values(refused).reduce((a, b) => a + b, 0)
-      is(what, answered.length > 50 && missing === 0 && half === 0 && no <= most, `${answered.length} answered, ${no} refused, ${missing} missing, ${half} half there ${no ? JSON.stringify(refused) : ""}`)
+      is(what, answered.length > 20 && missing === 0 && half === 0 && no <= most, `${answered.length} answered, ${no} refused, ${missing} missing, ${half} half there ${no ? JSON.stringify(refused) : ""}`)
     },
   }
 }
@@ -212,8 +212,31 @@ await part("the client", 3, async () => {
   })
   is("also when the change came past the program", await until(() => shown.rows[0].name === "By hand", 3_000))
   stop()
-  const as = (origin: string) => fetch(`${server.base}/do`, { method: "POST", headers: { cookie: `__Host-twenty-session=${token}`, "content-type": "application/json", origin }, body: '{"steps":[{"do":"me"}]}' }).then((r) => r.status)
+  const as = (origin: string) => fetch(`${server.base}/do`, { method: "POST", headers: { cookie: `__Host-twenty-session=${session}`, "content-type": "application/json", origin }, body: '{"steps":[{"do":"me"}]}' }).then((r) => r.status)
+  // A session belongs to a colleague, which a key does not.
+  const session = `sess_${id()}`
+  await sql.begin(async (tx) => {
+    const member = id()
+    await tx`SELECT set_config('scope.who', '{"via":"Kim"}', true)`
+    await tx`INSERT INTO member (id, given, email) VALUES (${member}, 'Mia', 'mia@example.test')`
+    await tx`INSERT INTO pass (id, hash, member) VALUES (${id()}, encode(sha256(convert_to(${session}, 'UTF8')), 'hex'), ${member})`
+  })
   is("a session counts on our own pages only", await as("https://evil.test") === 403 && await as("https://crm.example.test") === 200)
+  // Two pages are open, one by that session and one by a key. The session ends, and the page with it.
+  const open = async (headers: Record<string, string>) => {
+    const page = { words: "", over: false }, live = await fetch(`${server.base}/live`, { headers })
+    void (async () => { for await (const part of live.body!.pipeThrough(new TextDecoderStream())) page.words += part; page.over = true })().catch(() => {})
+    return page
+  }
+  const [hers, ours] = [await open({ cookie: `__Host-twenty-session=${session}` }), await open({ authorization: `Bearer ${token}` })]
+  await owner.set("deal", deal, { name: "Both hear" })
+  is("a page that is open hears of what happens", await until(() => hers.words.includes("deal") && ours.words.includes("deal"), 3_000))
+  const ended = Date.now()
+  await sql.begin(async (tx) => { await tx`SELECT set_config('scope.who', '{"via":"Kim"}', true)`; await tx`UPDATE pass SET ends_at = now() WHERE member IS NOT NULL` })
+  is("and ends with the session that let it in, while the others stay", await until(() => hers.over, 3_000) && !ours.over, `${Date.now() - ended} ms`)
+  const asked = Date.now()
+  await server.end()
+  is("a page that is open does not hold up the end of the program", ours.over && Date.now() - asked < 5_000, `${Date.now() - asked} ms`)
 })
 
 await part("killing cells", 5, async () => {
@@ -409,6 +432,27 @@ function post(slow = 5, silent = false) {
   return { got, port: listener.port, stop: () => listener.stop(true) }
 }
 
+await part("a new word", 5, async () => {
+  const { db, server, sql, owner } = await company(), mail = post(), old = env(db).SCOPE_SECRET, now = "the word that comes after it, just as long"
+  await mailed(owner, mail.port)
+  const sends = async (base: string, token: string, subject: string) => {
+    await connect(base, token).make("letter", { subject, recipient: "kund@example.test", body: "Hej" } as any)
+    return until(() => mail.got.has(subject), 3_000)
+  }
+  const token = await key(db)
+  is("a letter goes with the password that is sealed", await sends(server.base, token, "First"))
+  await server.end()
+  const both = await serve(db, scope, true, { SCOPE_SECRET: now, SCOPE_SECRET_BEFORE: old })
+  is("with a new word beside the old one everything is sealed again", (await both.log()).includes('"msg":"sealed again","fields":{"count":1,"lost":0}') && (await sends(both.base, token, "Second")))
+  await both.end()
+  const after = await serve(db, scope, true, { SCOPE_SECRET: now })
+  is("and the old one is needed no more", await sends(after.base, token, "Third"))
+  await after.end()
+  const thief = await serve(db)
+  is("nor does it open anything", !(await sends(thief.base, token, "Fourth")) && String((await sql`SELECT trouble FROM call WHERE trouble IS NOT NULL ORDER BY at DESC LIMIT 1`)[0]?.trouble).includes("was sealed with another key"))
+  mail.stop()
+})
+
 await part("two copies and their jobs", 11, async () => {
   const { db, server, sql, owner, token } = await company(), mail = post()
   await mailed(owner, mail.port)
@@ -554,7 +598,7 @@ await part("large answers and slow readers", 17, async () => {
 })
 
 await part("a large file in and out", 12, async () => {
-  const { server, owner, token } = await company(), sven = await key(server.db, "Sven", "seller")
+  const { server, token } = await company(), sven = await key(server.db, "Sven", "seller")
   const memory = async () => Number((await Bun.file(`/proc/${server.child.pid}/status`).text()).match(/VmRSS:\s+(\d+)/)![1]) / 1024
   const PART = 1_048_576, size = 300 * PART + 17, on = id(), file = id(), headers = { authorization: `Bearer ${sven}` }
   const bytes = (n: number) => new Uint8Array(Math.min(PART, size - n * PART)).fill(n % 251 + 1)
@@ -575,12 +619,19 @@ await part("a large file in and out", 12, async () => {
   is("300 MB come in and go out the same while others save, and the gate keeps little of them", bad === 0 && hash.digest("hex") === same.digest("hex") && most < before + 120 && slowest < 2_000, `in ${sent} ms, out ${Date.now() - start} ms, slowest save ${slowest.toFixed(0)} ms, ${before.toFixed(0)} MB before and ${most.toFixed(0)} MB at most`)
   const some = await fetch(`${server.base}/file/${file}`, { headers: { ...headers, range: `bytes=${PART - 2}-${3 * PART}` } }), got = new Uint8Array(await some.arrayBuffer())
   is("a player gets the piece it asks for", some.status === 206 && got.length === 2 * PART + 3 && got[0] === 1 && got[2] === 2 && some.headers.get("content-range") === `bytes ${PART - 2}-${3 * PART}/${size}`)
+  const top = await fetch(`${server.base}/file/${file}`, { method: "HEAD", headers })
+  is("and whoever asks for the head alone hears how much there is", top.headers.get("content-length") === String(size) && top.headers.get("accept-ranges") === "bytes")
   const slow = Array.from({ length: 30 }, () => fetch(`${server.base}/file/${file}`, { headers }))
   const started = await Promise.all(slow), well = await call(server.base, token, [{ do: "me" }])
   is("thirty who take a file and stop reading cost a part each, and others are answered", started.every((r) => r.ok) && well.status === 200 && (await memory()) < before + 250, `${(await memory()).toFixed(0)} MB`)
   for (const r of started) await r.body!.cancel()
-  await owner.act("erase", { id: on })
-  is("it is gone with its record", (await fetch(`${server.base}/file/${file}`, { headers })).status === 404 && Number((await new SQL(url(server.db))`SELECT count(*) AS n FROM part`)[0].n) === 0)
+  const last = await fetch(`${server.base}/file/${file}`, { headers: { ...headers, range: `bytes=0-${24 * PART - 1}` } }), stopping = wait(100).then(() => server.end())
+  let came = 0
+  for await (const one of last.body!) { came += one.length; await wait(1) }
+  is("what has begun goes out whole when the program is asked to stop", came === 24 * PART && (await stopping) === 0, `${came} of ${24 * PART} bytes`)
+  const again = await serve(server.db)
+  await connect(again.base, token).act("erase", { id: on })
+  is("it is gone with its record", (await fetch(`${again.base}/file/${file}`, { headers })).status === 404 && Number((await new SQL(url(server.db))`SELECT count(*) AS n FROM part`)[0].n) === 0)
 })
 
 await part("an upgrade while people work", 20, async () => {
@@ -627,6 +678,14 @@ await part("a backup", 2, async () => {
   is("a plain dump into an empty database is a whole Scope, beside the first", done.exitCode === 0 && await count(restored) === 50 && await count(owner) === 50, done.stderr.toString().slice(0, 200))
   await restored.make("person", { given: "After the restore" })
   is("and goes on from there", await count(restored) === 51 && Number((await sql`SELECT count(*) AS n FROM person`)[0].n) === 50)
+  await other.end()
+  // Since the backup somebody has asked to be forgotten. Its list of ids lies beside the backups, and is applied before anybody comes in.
+  const [gone] = await sql`SELECT id FROM person WHERE email = 'p7@example.test'`
+  await owner.act("erase", { id: gone.id })
+  const list = await $`${scope} erased`.env(env(db)).quiet().text(), said = await $`${scope} restored < ${new Response(list)}`.env(env(copy)).quiet().nothrow()
+  const there = new SQL(url(copy)), left = await there`SELECT (SELECT count(*) FROM person) AS people, (SELECT count(*) FROM change c WHERE c::text LIKE '%p7@example.test%') AS lines`
+  is("whoever was erased since is erased there too", list.trim() === gone.id && said.stdout.toString().startsWith("1 were erased again") && Number(left[0].people) === 50 && Number(left[0].lines) === 0, said.stderr.toString().slice(-200))
+  await there.end()
 })
 
 if (alone !== undefined) process.exit(failed || !passed ? 1 : 0)

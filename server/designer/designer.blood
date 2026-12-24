@@ -11,18 +11,18 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     }
 
     // How everything that goes to many looks, and who it is from. There is one.
-    b.kind("brand", "Brand", single: "Brand")
+    b.kind("brand", "Brand", single: "Brand", whose: "nobody")
     b.field("name", "Name", .Text, formula: "t.kit ->> 'name'", reads: "kit")
     b.field("kit", "Colours, typefaces and the words in the footer", .Data, needed: true)
     b.bring("brand", "brand", [("kit", std.json.decode<std.json.Value>(PLAIN_BRAND) ?? .Null)])
 
-    b.kind("design", "Mail designs", single: "Mail design")
+    b.kind("design", "Mail designs", single: "Mail design", whose: "nobody")
     b.field("name", "Name", .Text, needed: true, searched: true)
     b.field("content", "What it is made of", .Data, needed: true)
     // Which window saved it last, and how many times that window had. A save that comes late never puts older words back.
     b.field("saved", "Last saved by", .Data, program: true)
 
-    b.kind("draft", "Mails to many", single: "Mail to many")
+    b.kind("draft", "Mails to many", single: "Mail to many", whose: "nobody")
     b.field("name", "Name", .Text, needed: true, searched: true)
     b.field("design", "Design", .Link, to: "design")
     b.field("content", "What it says", .Data, needed: true)
@@ -31,12 +31,12 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("ground", "Kind of mailing", .Choice, choices: "newsletter=Newsletter, business=To business contacts")
 
     // A section that somebody has kept to use again. A mail gets a copy of it.
-    b.kind("section", "Kept sections", single: "Kept section")
+    b.kind("section", "Kept sections", single: "Kept section", whose: "nobody")
     b.field("name", "Name", .Text, needed: true)
     b.field("content", "What it is made of", .Data, needed: true)
 
     // The same picture is there once, and is called by what its bytes are. One without a name was cut out of another and is not offered.
-    b.kind("picture", "Pictures in mail", single: "Picture in mail")
+    b.kind("picture", "Pictures in mail", single: "Picture in mail", whose: "nobody")
     b.field("name", "Name", .Text, program: true)
     b.field("sha", "Hash of its bytes", .Text, one: true, needed: true, fixed: true, program: true)
     b.field("type", "Type", .Text, fixed: true, program: true)

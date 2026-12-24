@@ -24,7 +24,7 @@ priv const CALL_ASK: str = "POST /do HTTP/1.1\r\nHost: x\r\nContent-Type: applic
 
 /// Serves until the test shuts the gate down, and says whether it ended well.
 priv fn served(move server: http.BoundServer) -> bool
-    needs { http.WorkerLane, http.SseHub, Gone, Pulse, Parcels, std.Log, std.sys.Clock, std.sys.Net, std.sys.Poll }
+    needs { http.WorkerLane, http.SseHub, Gone, Pulse, Parcels, Ears, std.Log, std.sys.Clock, std.sys.Net, std.sys.Poll }
 {
     provide { http.Ticker.None, http.PipeLane.None, Front("", []) } {
         let ended: Option<()> = try server.run()
@@ -60,7 +60,7 @@ priv fn until(reached: () -> bool) -> bool needs { std.sys.Clock } {
 priv fn close_all(move lines: Vec<std.os.Fd>) needs { std.sys.Net } { for line in move lines { std.sys.Net.close_quiet(move line) } }
 
 test "strangers who stop in the middle of a body fill the gate for seconds, and nobody sends it more than an input" {
-    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, Parcels.Kept, http.SseHub.None, http.WorkerLane.None } {
+    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, Parcels.Kept, Ears.Open, http.SseHub.None, http.WorkerLane.None } {
         // They are given some seconds, but not here.
         let config = listening(http.LOOPBACK, 0)
         assert config.config.read_progress_ms >= 2_000 && config.config.read_progress_ms <= 10_000
@@ -102,7 +102,7 @@ priv fn somebody_left() -> bool needs { Gone } {
 test "a call takes no turn once its caller has hung up, and one that is turned away leaves a line in the log" {
     let lines = log.Ring.Buffer.new(8)
     defer lines.close()
-    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, log.Ring(lines), Gone.Latest, Pulse.Heard, http.SseHub.None, Cells.Held, Turns.Fair, Parcels.Kept, Pass("", []) } {
+    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, log.Ring(lines), Gone.Latest, Pulse.Heard, http.SseHub.None, Cells.Held, Turns.Fair, Parcels.Kept, Ears.Open, Pass("", []) } {
         let workers = http.WorkerPool.new(http.WorkerConfig { workers: 1, offload: http.OffloadOptions { max_in_flight: 2 } })?
         defer workers.release()
         let (server, handle) = http.BoundServer.bind(listening(http.LOOPBACK, 0))?
@@ -213,7 +213,7 @@ test "of a file on its way out a part is kept, and the next is fetched once when
 }
 
 test "an address leads to its door with what stands at its names, or to a file of the front end, and nothing beside it" {
-    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, http.SseHub.None, Cells.Echo, Turns.Fair, Parcels.Kept } {
+    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, http.SseHub.None, Cells.Echo, Turns.Fair, Parcels.Kept, Ears.Open } {
         let folder = std.r#test.TempDir.with_prefix("scope")?
         let place = folder.path().clone()
         defer std.r#test.TempDir.close_quiet(move folder)
@@ -246,6 +246,9 @@ test "an address leads to its door with what stands at its names, or to a file o
                         let got = asked_of(port, ask)
                         std.test.assert_msg(got.starts_with("40") && !got.contains("secret"), "$ask: $got")
                     }
+                    // As much as a browser sends through a proxy with the cookies of a whole website, and a little more. Beyond that nobody comes.
+                    let many = std.text.join(["\r\nx-field-$i: ${"y".repeat(24)}" for i in 0..29], "")
+                    assert asked_of(port, "GET / HTTP/1.1\r\nCookie: a=${"z".repeat(6_500)}$many\r\nX-Last: 1").starts_with("431") && asked_of(port, "GET / HTTP/1.1$many\r\nX-Rest:").starts_with("200")
                     // Both come in parts, and whole.
                     assert asked_of(port, "GET /assets/large-1.js").replace("y", "").len() < 60 && asked_of(port, "GET /assets/large-1.js").split("y").len() == LARGE + 2
                     assert asked_of(port, "GET /scope.ts").split("x").len() == LARGE + 2
@@ -254,5 +257,26 @@ test "an address leads to its door with what stands at its names, or to a file o
                 assert asking.join().is_ok() && ended.is_some()
             }
         }
+    }
+}
+
+test "an open page is told what was touched, hears something now and then, and ends with the session that let it in" {
+    provide { std.sys.Clock.Test, Ears.Open } {
+        let out = std.bytes.Bytes.new()
+        Ears.open(1, "Host: x\r\nCookie: scope=a\r\nAccept: b")
+        Ears.open(2, "authorization: Bearer k")
+        // Before the stream has begun, and twice before it is taken.
+        Ears.tell(["deal", "company"])
+        Ears.tell(["deal", "task"])
+        assert Ears.next(1, mut out) is .Wait && out.to_str()? == "data: deal company task\n\n"
+        out.clear()
+        assert Ears.next(1, mut out) is .Wait && out.is_empty() && !Ears.quiet()
+        std.sys.Clock.TestControl.advance(std.time.millis(21_000))
+        assert Ears.quiet() && Ears.next(1, mut out) is .Wait && out.to_str()? == ":\n\n" && Ears.next(2, mut out) is .Wait && !Ears.quiet()
+        assert std.text.join(Ears.heads(), "|") == "Cookie: scope=a\r|authorization: Bearer k"
+        Ears.end("Cookie: scope=a\r")
+        assert Ears.next(1, mut out) is .Done && Ears.next(2, mut out) is .Wait && Ears.heads().len() == 1
+        Ears.close(2)
+        assert Ears.next(2, mut out) is .Done && Ears.heads().is_empty()
     }
 }

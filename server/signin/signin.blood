@@ -23,7 +23,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("second", "Has a second factor", .Flag, formula: "EXISTS (SELECT FROM second s WHERE s.member = t.id AND s.trashed_at IS NULL)", reads: "second.member")
     b.rule("another-address-is-another-account", ["member"], ["email"], other_account)?
 
-    b.kind("second", "Second factors", single: "Second factor", label: "id", mine: "member")
+    b.kind("second", "Second factors", single: "Second factor", label: "id", mine: "member", whose: "member")
     b.field("member", "Colleague", .Link, to: "member", one: true, needed: true, fixed: true, program: true)
     b.field("secret", "What their phone knows", .Secret, needed: true, fixed: true, program: true)
     b.field("codes", "Codes given", .Data, program: true)
@@ -43,7 +43,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.rule("an-invitation-is-mailed", ["invitation"], ["email", "role", "ends_at"], invited)?
 
     // Whoever has an address there may come in without being asked, and sees nothing until somebody gives them a role.
-    b.kind("domain", "Domains of the company", single: "Domain")
+    b.kind("domain", "Domains of the company", single: "Domain", whose: "nobody")
     b.field("name", "Domain", .Text, needed: true, fixed: true, one: true)
     b.field("proven_at", "Proven", .Time, program: true)
 

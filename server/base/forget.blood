@@ -1,0 +1,16 @@
+/// What was erased for good stays so, also when a backup from before is put back.
+namespace scope
+
+/// The ids of all that was ever erased, a line for each.
+priv fn erased_ids() -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT string_agg(DISTINCT record::text, E'\\n') FROM change WHERE now ? 'erased'")? }
+
+@derive(Copy, std.Json)
+priv struct OneId { id: Id }
+
+/// Those of a list of ids that are there again, in the order in which they can go: a legal hold that is among them has been lifted since, and
+/// a kind goes after the fields that lead to it.
+priv fn there_again(list: str) -> Vec<Id> needs { Db } fails { Refusal } {
+    let ids: Vec<str> = []
+    for line in list.lines() { if !line.trim().is_empty() { ids.push("${uuid(line.trim())?}") } }
+    [one.id for one in rows<OneId>(sql"SELECT id FROM record WHERE id = ANY (${listed(ids)}::uuid[]) ORDER BY kind <> 'hold', kind IN ('field', 'kind'), kind = 'kind', id")?]
+}

@@ -23,7 +23,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.door("POST", "/marketing/intake/v1/submissions", "form.take")
     b.writes("form.take", "Takes what a visitor wrote on the website.", take_form, open: .Inside)?
 
-    b.kind("delivery", "Deliveries", single: "Delivery", label: "outside_id")
+    b.kind("delivery", "Deliveries", single: "Delivery", label: "outside_id", whose: "body")
     b.field("outside_id", "Id with whoever delivered it", .Text, one: true, needed: true, fixed: true, program: true)
     b.field("body", "Everything that came", .Data, closed: true, needed: true, fixed: true, program: true)
     b.field("received", "Received", .Time, needed: true, fixed: true, program: true)

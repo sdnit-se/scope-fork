@@ -8,9 +8,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.right("recruiter", "person", "see make change")
     b.once("account", ACCOUNT)
 
-    b.kind("company", "Companies", single: "Company")
+    b.kind("company", "Companies", single: "Company", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
-    b.field("domain", "Web address", .Text, one: true, searched: true, shown: "as=web")
+    b.field("domain", "Web address", .Web, one: true, searched: true, shown: "as=web")
     b.field("street", "Street", .Text)
     b.field("street2", "Street, second line", .Text)
     b.field("postcode", "Postcode", .Text)
@@ -42,8 +42,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("email", "E-mail", .Email, one: true, searched: true, shown: "more=more_emails")
     // Somebody else may have one of these too.
     b.field("more_emails", "More e-mail addresses", .Emails, searched: true)
-    b.field("phone", "Phone", .Text, searched: true, shown: "as=phone more=more_phones")
-    b.field("more_phones", "More phone numbers", .Choices, searched: true, shown: "as=phone")
+    b.field("phone", "Phone", .Phone, searched: true, shown: "as=phone more=more_phones")
+    b.field("more_phones", "More phone numbers", .Phones, searched: true, shown: "as=phone")
     b.field("title", "Job title", .Text, searched: true)
     b.field("linkedin", "LinkedIn", .Text, shown: "as=web")
     b.field("company", "Company", .Link, to: "company")

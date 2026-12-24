@@ -1,43 +1,43 @@
 /// `scope serve` is the whole program. It starts itself again as `cell`, and nobody else should. `scope key NAME ROLE` lets somebody in,
-/// `scope settle` makes a database this release's without serving it, `scope fill FOLDER` fills in settings from files, `scope restored` gets a
-/// backup ready that has been put back, with the ids of those who were erased since on lines of their own, and `scope types` prints what the
-/// front end is written against.
+/// `scope settle` makes a database this release's without serving it, `scope fill FOLDER` fills in settings from files, `scope erased` prints
+/// the ids of all that was ever erased for good, to be kept beside the backups, `scope restored` gets a backup ready that has been put back,
+/// with those ids on lines of their own, and `scope types` prints what the front end is written against.
 namespace scope
 
 /// Everything Scope is made of. An area is a function like these, in a folder of its own with its tests beside it, and a namespace of its
 /// own: it names the kinds of record it keeps, what it does, what follows by rule and the doors it answers at. A new one is a folder and a
-/// line here, in the order of the alphabet. What an area can say is in `base/book.blood`, and what its operations are given in
-/// `base/records.blood`. `customers/customers.blood` is one.
+/// line here, in the order of the alphabet. By the name in that line it rests for as long as the old program does its work. What an area can
+/// say is in `base/book.blood`, and what its operations are given in `base/records.blood`. `customers/customers.blood` is one.
 priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
     ground(mut b)?
-    scope.activity.area(mut b)?
-    scope.agents.area(mut b)?
-    scope.audience.area(mut b)?
-    scope.colleagues.area(mut b)?
-    scope.customers.area(mut b)?
-    scope.dashboards.area(mut b)?
-    scope.designer.area(mut b)?
-    scope.files.area(mut b)?
-    scope.forms.area(mut b)?
-    scope.gmail.area(mut b)?
-    scope.inbox.area(mut b)?
-    scope.intake.area(mut b)?
-    scope.kleer.area(mut b)?
-    scope.letters.area(mut b)?
-    scope.mail.area(mut b)?
-    scope.mailbox.area(mut b)?
-    scope.mailings.area(mut b)?
-    scope.many.area(mut b)?
-    scope.menu.area(mut b)?
-    scope.news.area(mut b)?
-    scope.old.area(mut b)?
-    scope.pages.area(mut b)?
-    scope.production.area(mut b)?
-    scope.recruitment.area(mut b)?
-    scope.shape.area(mut b)?
-    scope.signin.area(mut b)?
-    scope.sorting.area(mut b)?
-    scope.views.area(mut b)?
+    b.area("activity", scope.activity.area)?
+    b.area("agents", scope.agents.area)?
+    b.area("audience", scope.audience.area)?
+    b.area("colleagues", scope.colleagues.area)?
+    b.area("customers", scope.customers.area)?
+    b.area("dashboards", scope.dashboards.area)?
+    b.area("designer", scope.designer.area)?
+    b.area("files", scope.files.area)?
+    b.area("forms", scope.forms.area)?
+    b.area("gmail", scope.gmail.area)?
+    b.area("inbox", scope.inbox.area)?
+    b.area("intake", scope.intake.area)?
+    b.area("kleer", scope.kleer.area)?
+    b.area("letters", scope.letters.area)?
+    b.area("mail", scope.mail.area)?
+    b.area("mailbox", scope.mailbox.area)?
+    b.area("mailings", scope.mailings.area)?
+    b.area("many", scope.many.area)?
+    b.area("menu", scope.menu.area)?
+    b.area("news", scope.news.area)?
+    b.area("old", scope.old.area)?
+    b.area("pages", scope.pages.area)?
+    b.area("production", scope.production.area)?
+    b.area("recruitment", scope.recruitment.area)?
+    b.area("shape", scope.shape.area)?
+    b.area("signin", scope.signin.area)?
+    b.area("sorting", scope.sorting.area)?
+    b.area("views", scope.views.area)?
 }
 
 priv fn required(name: str) -> str needs { std.sys.Env } fails { Stopped } {
@@ -52,19 +52,41 @@ priv fn database() -> pg.Config needs { std.sys.Env } fails { Stopped } {
     config
 }
 
-/// What secrets are sealed with. A database is worth nothing to a thief without it, and neither is it to us.
+/// What secrets are sealed with. A database is worth nothing to a thief without it, and neither is it to us. When it has leaked, start Scope with
+/// a new one, and with the old one as SCOPE_SECRET_BEFORE: then everything is sealed again before anybody is let in. After that nothing
+/// needs the old one any more.
 priv fn sealing_word() -> str needs { std.sys.Env } fails { Stopped } {
     let word = required("SCOPE_SECRET")?
     if word.len() < 32 { fail Stopped { exit: 1, why: "SCOPE_SECRET must be 32 characters or more, such as the output of openssl rand -hex 32" } }
     word
 }
 
+priv fn word_before() -> str needs { std.sys.Env } fails { Stopped } {
+    let word = std.sys.Env.var_non_empty("SCOPE_SECRET_BEFORE") ?? ""
+    if word == sealing_word()? { fail Stopped { exit: 1, why: "SCOPE_SECRET_BEFORE is the word that SCOPE_SECRET was before, so they cannot be the same" } }
+    word
+}
+
 priv fn address_here() -> str needs { std.sys.Env } { std.text.trim_matches(std.sys.Env.var_non_empty("SCOPE_ADDRESS") ?? "", "/") }
+
+/// Everything outside is the world, unless SCOPE_OUTSIDE says `nowhere`, and then nothing leaves, or names the doors of a stand that pretends
+/// to be all of it, such as `http://127.0.0.1:40101 smtp://127.0.0.1:40103`. A copy of a database is started with one of these.
+priv fn reach_here() -> Reach needs { std.sys.Env } fails { Stopped } {
+    let said = std.sys.Env.var_non_empty("SCOPE_OUTSIDE") ?? return .World
+    if said == "nowhere" { return .Nowhere }
+    let (web, mail): (str, str) = ("", "")
+    for one in said.split(" ") {
+        if one.starts_with("http://") || one.starts_with("https://") { web = std.text.trim_matches(one, "/") } else if (try server_of(one)).is_ok() { mail = one.clone() } else { web = ""; break }
+    }
+    if web.is_empty() { fail Stopped { exit: 1, why: "SCOPE_OUTSIDE is nowhere, or the address of a stand and its mail server, such as http://127.0.0.1:40101 smtp://127.0.0.1:40103" } }
+    .Stand { web, mail }
+}
 
 priv fn serve() needs { std.sys.Host, std.Log, std.tasks.Tasks, Limits } fails { Stopped } {
     // Looked at here so that a wrong environment stops the start with its name and the reason.
     let _ = database()?
-    let _ = sealing_word()?
+    let _ = word_before()?
+    let _ = reach_here()?
     if address_here().is_empty() { fail Stopped { exit: 1, why: "SCOPE_ADDRESS must be the public address, such as https://crm.example.com" } }
     let listen = std.sys.Env.var_non_empty("SCOPE_LISTEN") ?? "127.0.0.1:8791"
     try {
@@ -93,19 +115,23 @@ priv fn key(name: str, role: str) -> str needs { Db, Vault, Outside } fails { Re
 }
 
 priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { Stopped } {
-    let (config, word) = (database()?, sealing_word()?)
-    provide { Vault.Live(word), Db.Session(config), Outside.Shut } {
+    let (config, word, before) = (database()?, sealing_word()?, word_before()?)
+    provide { Db.Session(config), Outside.Shut } {
         try {
-            let said = match what[0] {
-                "key" => key(what[1], what[2])?,
-                "fill" => filled(what[1])?,
-                "restored" => restored(all_that_comes()?)?,
-                _ => {
-                    settle(whole_book()?)?
-                    "The database is this release's."
-                },
+            let names = naming_key(word, before)?
+            provide { Vault.Live(word), Vault.Before(before), Vault.Naming(names) } {
+                let said = match what[0] {
+                    "key" => key(what[1], what[2])?,
+                    "fill" => filled(what[1])?,
+                    "erased" => erased_ids()?,
+                    "restored" => restored(all_that_comes()?)?,
+                    _ => {
+                        settled_with(whole_book()?, names, before)?
+                        "The database is this release's."
+                    },
+                }
+                std.sys.Stdio.write_out("$said\n")?
             }
-            std.sys.Stdio.write_out("$said\n")?
         } catch {
             Refusal { sentence, .. } => fail Stopped { exit: 1, why: sentence.clone() },
             std.sys.IoError { .. } => fail Stopped { exit: 1, why: "it could not be read or printed" },
@@ -133,10 +159,10 @@ pub fn main() -> u8 {
                 "serve" => serve()?,
                 "cell" => cell()?,
                 "types" if args.len() == 1 => all_types()?,
-                "settle" | "restored" if args.len() == 1 => printed(args)?,
+                "settle" | "erased" | "restored" if args.len() == 1 => printed(args)?,
                 "fill" if args.len() == 2 => printed(args)?,
                 "key" if args.len() == 3 => printed(args)?,
-                _ => fail Stopped { exit: 2, why: "usage: scope serve, scope key NAME ROLE, scope settle, scope fill FOLDER, scope restored, or scope types" },
+                _ => fail Stopped { exit: 2, why: "usage: scope serve, scope key NAME ROLE, scope settle, scope fill FOLDER, scope erased, scope restored < IDS, or scope types" },
             }
             0
         } catch {

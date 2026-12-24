@@ -13,7 +13,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     // Whoever may change an application may keep it from being erased.
     for role in ["seller", "recruiter"] { b.right(role, "hold", "see make change trash") }
 
-    b.kind("opening", "Openings", single: "Opening")
+    b.kind("opening", "Openings", single: "Opening", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
     b.field("company", "Company", .Link, to: "company")
     b.field("owner", "Owner", .Link, to: "member")

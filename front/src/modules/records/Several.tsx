@@ -84,8 +84,7 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
   const way = wayOf(field);
   const alone =
     lookOf(field).more === undefined &&
-    field.type !== 'emails' &&
-    field.type !== 'choices';
+    !['emails', 'phones', 'choices'].includes(field.type);
 
   const [all, setAll] = useState(() => allIn(field, row));
   /** What is being typed, and in place of which one. It is a new one when that is past the last. */

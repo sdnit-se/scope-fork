@@ -21,7 +21,8 @@ pub fn area(mut p: moving.Plan) {
     p.same("happened", "occurredAt")
     p.same("origin", "sourceId")
     p.same("origin_owner", "originalAuthor")
-    p.figure("title", "title", "btrim(t.title)", [("title", "n.title")])
+    // A mail was called `Email: ` and its subject. Here it is called by the subject, and the old program gets back what it had.
+    p.figure("title", "title", "CASE WHEN btrim(t.title) IS DISTINCT FROM $FIRST_LINE THEN coalesce(nullif(btrim($SUBJECT), ''), $FIRST_LINE) ELSE btrim(t.title) END", [("title", "coalesce(nullif(btrim(n.heading), ''), n.title)")])
     p.leaves("position", "Lists have an order of their own")
 
     about(mut p, "note")
@@ -41,7 +42,6 @@ pub fn area(mut p: moving.Plan) {
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('noteUpdated', 'taskUpdated')", "The note or task says the same itself")
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' = 'calendarEventLinked'", "Nobody has a calendar here")
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('attachmentLinked', 'attachmentUnlinked')", "The file says itself what it is on, since when and by whom")
-    p.silent_yet("h.\"targetWebsiteFormId\" IS NOT NULL", "forms")
     p.silent("h.\"targetMenuChoiceId\" IS NOT NULL OR h.\"targetBackgroundLeaseId\" IS NOT NULL", "The old program kept its own things as records")
     p.silent("h.\"targetApplicationStageChangeId\" IS NOT NULL OR h.\"targetCandidateNoteId\" IS NOT NULL", "The change of stage is told for itself, and there was never a confidential note")
     p.silent("$action = 'updated'", "They say only that something was worked out again")
@@ -90,6 +90,9 @@ priv const DONE_HERE: str = r#"
 priv const FIRST_LINE: str = r#"(SELECT CASE WHEN length(line) > 80 THEN left(line, 79) || '…' ELSE line END FROM (
     SELECT nr, btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(ltrim(x), '^(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)', ''), '!?\[([^\]]*)\]\([^)]*\)', '\1', 'g'), '(\*\*|__|`)', '', 'g'), '\\([\\`*_{}\[\]()#+.!>|~-])', '\1', 'g')) AS line
       FROM regexp_split_to_table(t."bodyV2Markdown", '\n') WITH ORDINALITY y (x, nr)) z WHERE line <> '' ORDER BY nr LIMIT 1)"#
+
+/// A title without the word for mail in front, as the new Scope shows it. One that never left says so.
+priv const SUBJECT: str = r"regexp_replace(regexp_replace(btrim(t.title), '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')"
 
 /// Everything that a note or a task can be about, by the name of its column.
 priv const SUBJECTS: Vec<str> = ["Company", "Person", "Opportunity", "JobApplication", "RecruitingJob", "WebsiteForm", "ApplicationStageChange", "KleerAssignment", "KleerMonth", "CandidateNote", "MenuChoice", "BackgroundLease"]

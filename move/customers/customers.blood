@@ -22,7 +22,7 @@ pub fn area(mut p: moving.Plan) {
     p.choices("talks", "ongoingDiscussions")
     p.same("origin_owner", "sourceOwner")
     p.figure("deals", "accountDealCount", "t.\"accountDealCount\"", [("accountDealCount", "n.deals")])
-    p.figure("latest", "lastActivityAt", "t.\"lastActivityAt\"", [("lastActivityAt", "n.latest")])
+    latest(mut p)
     p.leaves("position", "Lists have an order of their own, and nobody has dragged a company")
 
     p.lays("person", "person", told: "person", personal: true)
@@ -53,7 +53,7 @@ pub fn area(mut p: moving.Plan) {
     p.figure("account", "accountId", "t.\"accountId\"", [("accountId", "n.account")])
     // Whoever is picked is written with a mark of its own beside it, and whoever is not stands in both columns.
     p.figure("responsible", "responsibleId", "t.\"responsibleId\"", [("responsibleId", "n.responsible"), ("responsibleFromAccountId", "CASE WHEN n.picked IS NOT NULL THEN '$BY_HAND'::uuid ELSE n.responsible END")])
-    p.figure("latest", "lastActivityAt", "t.\"lastActivityAt\"", [("lastActivityAt", "n.latest")])
+    latest(mut p)
     p.leaves("position", "Lists have an order of their own")
     p.leaves("phonesPrimaryPhoneCountryCode", "The number begins with the code of its country")
 
@@ -72,9 +72,23 @@ pub fn area(mut p: moving.Plan) {
     p.figure("account", "accountId", "t.\"accountId\"", [("accountId", "n.account")])
     p.figure("weighted", "weightedAmountSekAmountMicros weightedAmountSekCurrencyCode", "t.\"weightedAmountSekAmountMicros\" / 1000000",
         [("weightedAmountSekAmountMicros", "n.weighted * 1000000"), ("weightedAmountSekCurrencyCode", "CASE WHEN n.weighted IS NOT NULL THEN 'SEK' END")])
-    p.figure("latest", "lastActivityAt", "t.\"lastActivityAt\"", [("lastActivityAt", "n.latest")])
+    latest(mut p)
     p.leaves("stage", "The stage that the old program came with. People have only seen the other one")
 }
+
+/// The latest that has happened with one of them.
+priv fn latest(mut p: moving.Plan) {
+    p.figure("latest", "lastActivityAt", "t.\"lastActivityAt\"", [("lastActivityAt", "n.latest")])
+    p.meant(TICKED, "A task counts from when somebody ticked it, and there from its last change, or from the day it was due if it was brought in")
+}
+
+/// The date there is that of a task that is done, and the one here is when that was ticked, or something that came between the two. Or the
+/// one here is when somebody ticked a task that was brought in, which there counts from the day it was due.
+priv const TICKED: str = r#"EXISTS (SELECT FROM (
+    SELECT k."sourceId" <> '' AS brought, date_trunc('milliseconds', CASE WHEN k."sourceId" <> '' THEN k."dueAt" ELSE k."updatedAt" END) AS said,
+      (SELECT date_trunc('milliseconds', max(h."happensAt")) FROM "timelineActivity" h WHERE h."targetTaskId" = k.id AND h.properties #>> '{diff,status,after}' = 'DONE') AS ticked
+    FROM task k WHERE k.status::text = 'DONE' AND k."deletedAt" IS NULL) k
+  WHERE said = t."lastActivityAt" AND here.value::timestamptz >= ticked AND here.value::timestamptz < said OR brought AND here.value::timestamptz = ticked AND (t."lastActivityAt" < ticked) IS NOT FALSE)"#
 
 /// `https://www.Kvastbinderiet.example/about` is `kvastbinderiet.example`.
 priv const HOST: str = r#"substring(lower(btrim(t."domainNamePrimaryLinkUrl")) FROM '^(?:[a-z][a-z0-9+.-]*://)?(?:www\.)?([^/?#]*)')"#

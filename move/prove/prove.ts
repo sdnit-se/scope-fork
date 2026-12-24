@@ -45,7 +45,7 @@ async function pair(many = false, from = "move_old") {
   const old = new SQL(url(`${name}_old`), { max: 8 }), now = new SQL(url(`${name}_new`), { max: 4 })
   await root.unsafe(`ALTER DATABASE ${name}_old SET search_path = workspace_trial, core, public`)
   if (many) await old.unsafe(MANY)
-  const env: Record<string, string | undefined> = { ...process.env, OLD_DATABASE_URL: url(`${name}_old`), OLD_MARKETING_URL: url("move_silent"), OLD_PAGES_URL: url("postgres"), SCOPE_DATABASE_URL: url(`${name}_new`), SCOPE_SECRET: "a word that is long enough for this one", OLD_SECRET: process.env.OLD_COMPANY_SECRET ?? "x", SCOPE_ADDRESS: "https://crm.example.test" }
+  const env: Record<string, string | undefined> = { ...process.env, OLD_DATABASE_URL: url(`${name}_old`), OLD_MARKETING_URL: url("move_silent"), OLD_PAGES_URL: url("move_pages"), SCOPE_DATABASE_URL: url(`${name}_new`), SCOPE_SECRET: "a word that is long enough for this one", OLD_SECRET: process.env.OLD_COMPANY_SECRET ?? "x", SCOPE_ADDRESS: "https://crm.example.test" }
   const start = (...args: string[]) => {
     const child = Bun.spawn([`${dir}/move`, ...args], { env, stdout: "pipe", stderr: "pipe" })
     children.add(child)

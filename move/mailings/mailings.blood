@@ -3,6 +3,6 @@ namespace moving.mailings
 
 pub fn area(mut p: moving.Plan) {
     p.awaits("messageCampaign")
-    p.awaits("marketing_delivery.campaign_run marketing_delivery.campaign_content marketing_delivery.campaign_preview marketing_delivery.intent marketing_delivery.ses_message marketing_delivery.ses_feedback marketing_delivery.ses_feedback_pending marketing_delivery.replacement_switch marketing_delivery.replacement_switch_change", .Marketing)
+    p.awaits("marketing_delivery.campaign_run marketing_delivery.campaign_content marketing_delivery.campaign_preview marketing_delivery.intent marketing_delivery.ses_message marketing_delivery.ses_feedback marketing_delivery.ses_feedback_pending marketing_delivery.imported_delivery_warning marketing_delivery.replacement_switch marketing_delivery.replacement_switch_change", .Marketing)
     p.awaits("mail.sends", .Pages)
 }

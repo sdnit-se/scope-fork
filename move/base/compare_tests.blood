@@ -106,13 +106,21 @@ test "a comparison looks through every old database that it is given, and says w
         let (old, new) = trial()?
         let other = with_marketing(old)?[1].clone()
         provide { Old.Session([Place.Records, Place.Marketing], [old, other]), New.Session(new) } {
-            Old.say(.Marketing, "CREATE TABLE marketing_delivery.contact AS SELECT 1 AS id; CREATE TABLE marketing_delivery.contact_of_a_new_kind AS SELECT 1 AS id; CREATE TABLE marketing_delivery.staff_block AS SELECT 1 AS id")?
-            let c = looked_over(whole_plan()?, [])?.1
+            Old.say(.Marketing, "CREATE TABLE marketing_delivery.boat AS SELECT 1 AS id; CREATE TABLE marketing_delivery.boat_of_a_new_kind AS SELECT 1 AS id; CREATE TABLE marketing_delivery.staff_block AS SELECT 1 AS id")?
+            let plan = small_plan()
+            plan.says("boats")
+            plan.awaits("marketing_delivery.boat", .Marketing)
+            plan.says("oars")
+            plan.awaits("oar", .Pages)
+            plan.says("sails")
+            behind(mut plan)
+            let r = ready(plan, [], NEW_WORD)?
+            let c = looked_over(r, [])?.1
             let said = std.text.join(c.said, "\n")
-            assert said.contains("the table marketing_delivery.contact: audience lays it, and does not yet") && said.contains("the table marketing_delivery.contact_of_a_new_kind holds something, and nobody says") && !said.contains("staff_block") && c.differs == 2 && c.waits == 1
+            std.test.assert_msg(said.contains("the table marketing_delivery.boat: boats lays it, and does not yet") && said.contains("the table marketing_delivery.boat_of_a_new_kind holds something, and nobody says") && !said.contains("staff_block") && c.differs == 2 && c.waits == 1, said)
             assert said.contains("the old database that OLD_PAGES_URL leads to, since it was not given") && !said.contains("OLD_MARKETING_URL")
             // That is in the way of those who have something there, and of nobody else.
-            assert handing(["designer"])?.contains("2 differences") && handing(["mailbox"])?.contains("1 differences")
+            assert std.text.join(handed_over(r, ["oars"], 0, 0)?.1, "\n").contains("2 differences") && std.text.join(handed_over(r, ["sails"], 0, 0)?.1, "\n").contains("1 differences")
         }
     }
 }

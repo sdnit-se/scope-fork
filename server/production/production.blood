@@ -11,6 +11,15 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("link", "Read more at", .Text)
     b.rule("a-pause-ends-after-it-begins", ["pause"], ["starts_at", "ends_at", "link"], pause_holds, checks: true)?
 
+    // What a colleague says is wrong, in one press. Who and when stand on every record, and the calls stand in the log under their ids.
+    b.kind("wrong", "What is wrong", single: "Something wrong", label: "page", whose: "nobody")
+    b.field("page", "Where", .Text, needed: true, fixed: true)
+    b.field("version", "Version", .Text, fixed: true)
+    b.field("browser", "Browser", .Text, fixed: true)
+    b.field("lost", "Calls that came to nothing right before", .Data, fixed: true)
+    b.field("looked_at", "Somebody has looked", .Time)
+    b.writes("wrong.tell", "Says that something is wrong here, to whoever runs Scope.", tell, open: .Oneself)?
+
     // Whoever takes the backups writes a line when one is whole and has been read again.
     b.once("backup", "CREATE TABLE backup (at timestamptz PRIMARY KEY DEFAULT now(), bytes bigint)")
     b.reads("production.look", "How Scope itself stands: its last backup, how much there is, and whether an old program still does some of its work.", look, open: .Granted)?
@@ -23,6 +32,29 @@ priv fn pause_holds(pauses: Vec<scope.Done>) needs { scope.Records } fails { sco
         let wrong: Vec<std.json.Value> = scope.known(sql"SELECT 1 FROM pause WHERE id = ${pause.record} AND ends_at <= starts_at")?
         if !wrong.is_empty() { fail scope.Refusal.on("ends_at", "The pause has to end after it has begun.") }
     }
+}
+
+/// What a page knows of itself when somebody says that something is wrong on it.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Tells {
+    /// The address of the page, without what stands behind a question mark, which can be what somebody has looked for.
+    pub page: str,
+    pub version: str = "",
+    pub browser: str = "",
+    /// The last calls that came to nothing.
+    pub lost: Vec<LostCall> = [],
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct LostCall { pub at: str, pub call: scope.Id, pub does: str, pub code: str }
+
+priv fn tell(ask: Tells) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    scope.Records.acting("tell")?
+    let set: Vec<(str, std.json.Value)> = [scope.to("page", ask.page), scope.to("version", ask.version), scope.to("browser", ask.browser), scope.to("lost", ask.lost)]
+    let _ = scope.Records.put([scope.Change.make("wrong", scope.Records.fresh()?, set)])?
+    scope.Nothing {}
 }
 
 @derive(std.Json, scope.Ts)

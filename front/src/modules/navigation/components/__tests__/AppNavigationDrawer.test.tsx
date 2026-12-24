@@ -24,6 +24,10 @@ jest.mock('@/navigation/components/SettingsNavigationDrawerContent', () => ({
   SettingsNavigationDrawerContent: () => <div>Settings content</div>,
 }));
 
+jest.mock('~/areas/production/wrong', () => ({
+  SomethingWrong: () => <button type="button">Something is wrong</button>,
+}));
+
 jest.mock('@/navigation/components/NavigationDrawerModeTransition', () => ({
   NavigationDrawerModeTransition: ({ children }: { children: ReactNode }) => (
     <>{children}</>

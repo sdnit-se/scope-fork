@@ -204,8 +204,8 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
             _ => fail Refusal.on(path, "`has` looks in text and in lists of choices, and $path is neither."),
         })
     }
-    if fits.from is .Some(value) { parts.push(sql"$at >= ${bound(by, field, value)?}::$kept") }
-    if fits.before is .Some(value) { parts.push(sql"$at < ${bound(by, field, value)?}::$kept") }
+    if fits.from is .Some(value) { parts.push(sql"$at >= ${bound(by, field, value, true)?}::$kept") }
+    if fits.before is .Some(value) { parts.push(sql"$at < ${bound(by, field, value, true)?}::$kept") }
     if fits.to is .Some(value) {
         if field.holds is .Time { fail Refusal.on(path, "$path is a moment, so say `before` the next one.") }
         parts.push(sql"$at <= ${bound(by, field, value)?}::$kept")
@@ -319,8 +319,8 @@ priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails
     sql"${field.at()} = ANY ($plain::${sql.frag("${field.holds.forms().0}[]")})"
 }
 
-/// One end of a span.
-priv fn bound(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails { Refusal } {
+/// One end of a span. Against a moment a day counts from when it begins, so what is `next` to one is the first day that begins then or later.
+priv fn bound(by: Actor, field: Field, value: std.json.Value, next: bool = false) -> sql.Query fails { Refusal } {
     if field.holds is .Date | .Time && value is .Str { value: text } {
         if counted(text) is .Some(from) {
             let here = sql"(now() AT TIME ZONE ${by.zone})"
@@ -328,6 +328,7 @@ priv fn bound(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails
             return if field.holds is .Date { sql"$there::date" } else { sql"($there AT TIME ZONE ${by.zone})" }
         }
         if field.holds is .Time && (try std.time.parse_rfc3339("${text}T00:00:00Z")).is_ok() { return sql"($text::timestamp AT TIME ZONE ${by.zone})" }
+        if field.holds is .Date && next && (try std.time.parse_rfc3339(text)).is_ok() { return sql"(($text::timestamptz AT TIME ZONE ${by.zone}) + interval '1 day' - interval '1 microsecond')::date" }
     }
     if field.holds is .Money && value is .Number { .. } { return sql"${std.json.encode(value)}" }
     let .Some(text) = clean(by, field, value, true)? else { fail Refusal.on(field.name, "A span needs a value where it begins and where it ends.") }

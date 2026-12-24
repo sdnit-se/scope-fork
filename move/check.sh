@@ -14,8 +14,8 @@ export MOVE_TRIAL_URL="postgres://postgres:admin@127.0.0.1:$port/postgres?sslmod
 until docker exec "$pg" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.2; done
 sql() { docker exec --interactive "$pg" psql --quiet --no-psqlrc --username postgres --set ON_ERROR_STOP=1 --dbname "$@" >/dev/null; }
 
-if [ "${1:-}" != tests ]; then ./try blood build moving.main -o "$WORK/move"; quickly=(); else quickly=(--dev); fi
-./try blood build "${quickly[@]}" scope.main -o "$WORK/scope"
+if [ "${1:-}" != tests ]; then ./try blood build moving.main -o "$WORK/move"; fi
+./try blood build --dev scope.main -o "$WORK/scope"
 
 # An old database as the old program would have left it, and a new one as the server makes it, where somebody has said where the company is.
 sql postgres -c 'CREATE DATABASE move_old' -c 'CREATE DATABASE move_marketing' -c 'CREATE DATABASE move_new'

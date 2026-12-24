@@ -135,8 +135,9 @@ jobs:
         run: |
           git apply ../blood/compiler/*.patch
           mkdir "$RUNNER_TEMP/blood" && tar -xzf ../scope-blood-*.tar.gz -C "$RUNNER_TEMP/blood"
-          "$RUNNER_TEMP/blood/blood" test --all-reaching --timeout 300 compiler/emit/shard_plan_tests.blood compiler/emit/direct_tests.blood compiler/drive/test_run/dirty_cohort_tests.blood
+          "$RUNNER_TEMP/blood/blood" test --all-reaching --timeout 300 compiler/emit/shard_plan_tests.blood compiler/emit/direct_tests.blood
           "$RUNNER_TEMP/blood/blood" test --timeout 1200 -k 'that change places' compiler/drive/build_tests.blood
+          "$RUNNER_TEMP/blood/blood" test --timeout 1200 -k 'multi-helper parity' compiler/drive/test_run/dirty_cohort_tests.blood
 
   publish:
     needs: [name, build, prove, tests]

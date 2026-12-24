@@ -331,6 +331,8 @@ test "how a kind, a field and a choice are shown is for the company to say, and 
             }
             shown.sort()
             assert std.text.join(shown, " ") == "IconBuilding Kund Where they sit page percent yellow"
+            // What other areas add to a kind comes after its own fields, whatever they are called.
+            assert Db.ask(sql"SELECT string_agg(first, ' ' ORDER BY kind) FROM (SELECT DISTINCT ON (kind) kind, name AS first FROM field WHERE kind IN ('company', 'member', 'person', 'submission') ORDER BY kind, made_at) x")? == "name given given key"
         }
     }
 }

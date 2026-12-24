@@ -37,6 +37,15 @@ test "somebody with two names is found, sorted and shown by both, and either may
             ]))?
             assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"order":["name"]}"#))?, "rows.*.name") == "Ahl|Bo Ek|Eva Maria Öst|null"
             assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"field":"name","has":"maria ö"}}"#))?, "rows.*.name") == "Eva Maria Öst"
+            // An address among several is as good as the first: checked, in small letters, and found by the whole of it or a part.
+            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("more_emails", worded_list("eva@x.test nobody"))])])) == "invalid: nobody is not an e-mail address."
+            let _ = tried(sven, "change", these([Change.make("person", new_id()?, [to("given", "Ida"), to("more_emails", worded_list("IDA@Example.test ida@example.test ida@x.test")), to("came_from", "a fair")])]))?
+            for how in [r#""is":"Ida@example.TEST""#, r#""is":["other@x.test","ida@x.test"]"#, r#""has":"Ida@Ex""#] {
+                assert at(tried(sven, "find", asking("person", "{\"fields\":[\"more_emails\"],\"where\":{\"field\":\"more_emails\",$how}}"))?, "rows.*.more_emails.*") == "ida@example.test|ida@x.test"
+            }
+            // A choice that nobody has made a list for yet has the order of its letters.
+            for (name, from) in [("Ada", "the web"), ("Bea", "A friend")] { let _ = tried(sven, "change", these([Change.make("person", new_id()?, [to("given", name), to("came_from", from)])]))? }
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["given"],"order":["came_from"],"where":{"field":"came_from","empty":false}}"#))?, "rows.*.given") == "Ida|Bea|Ada"
             for words in ["ost eva", "annan"] { assert at(tried(sven, "search", Search { words: words.clone() })?, "hits.*.name") == "Eva Maria Öst" }
         }
     }

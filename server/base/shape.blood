@@ -9,6 +9,7 @@ pub enum Holds {
     /// Long text that people write in, and that saves itself.
     @std.Json(rename: "prose") Prose,
     @std.Json(rename: "email") Email,
+    @std.Json(rename: "emails") Emails,
     @std.Json(rename: "money") Money,
     @std.Json(rename: "number") Number,
     @std.Json(rename: "flag") Flag,
@@ -35,7 +36,7 @@ pub fn Holds.forms(h: Holds) -> (str, str) {
         .Flag => ("boolean", "boolean"),
         .Date => ("date", "string"),
         .Time => ("timestamptz", "string"),
-        .Choices => ("text[]", "string[]"),
+        .Choices | .Emails => ("text[]", "string[]"),
         .Link | .Any => ("uuid", "Linked"),
         .Data => ("jsonb", "unknown"),
         .Secret => ("text", "boolean"),
@@ -43,17 +44,20 @@ pub fn Holds.forms(h: Holds) -> (str, str) {
     }
 }
 
-/// One value a choice may have. `is` never changes; `words` and `color` may at any time.
+/// One value a choice may have. `is` never changes, and the rest may at any time.
 @derive(std.Json, Ts)
 pub struct Choice {
     @std.Json(rename: "is") pub value: str,
     @std.Json(omit_empty) pub words: Option<str> = .None,
     @std.Json(omit_empty) pub color: Option<str> = .None,
     @std.Json(omit_empty) pub retired: Option<bool> = .None,
+    /// What a new record has when nobody says. Of several the first counts, unless the field holds several.
+    @std.Json(omit_empty) pub usual: Option<bool> = .None,
 }
 
-/// `won=Won` as it stands in an area's list.
+/// `won=Won` as it stands in an area's list, or `*todo=To do` for the usual one.
 pub fn Choice.of(text: str) -> Choice {
+    if (try text.strip_prefix("*")).ok() is .Some(usual) { return Choice { usual: .Some(true), ..Choice.of(usual) } }
     let pair = text.split_once("=") catch { NotFound => return Choice { value: text.clone() } }
     Choice { value: pair.before.clone(), words: .Some(pair.after.clone()) }
 }

@@ -67,15 +67,40 @@ priv fn column_made(line: Done) needs { Db } fails { Refusal } {
     patient("ALTER TABLE \"$kind\" ADD COLUMN IF NOT EXISTS \"$name\" ${holds.forms().0}${if strict { " NOT NULL" } else { "" }}$leads")?
     if holds is .Link | .Any { Db.say("CREATE INDEX ON \"$kind\" (\"$name\")")? }
     if line.value("one") == "true" { Db.say(unique(kind, name))? }
+    usual_kept(line, kind, name, holds)?
 }
 
 priv fn unique(kind: str, name: str) -> str { "CREATE UNIQUE INDEX IF NOT EXISTS \"$kind.$name\" ON \"$kind\" (lower(\"$name\"::text))" }
 
-/// Marks on a field that is there. Its type, kind and permanent name are `fixed`, so the database refuses to change those.
+/// The column says what is usual, so it holds for whoever makes a record, and never writes into those that are there.
+priv fn usual_kept(line: Done, kind: str, name: str, holds: Holds) needs { Db } fails { Refusal } {
+    let (was, now) = (usual(line.before("choices"), holds), usual(line.value("choices"), holds))
+    if was == now { return }
+    let value = if now is .Some(text) { Db.ask(sql"SELECT quote_literal($text)")? } else { "NULL" }
+    patient("ALTER TABLE \"$kind\" ALTER COLUMN \"$name\" SET DEFAULT $value")?
+}
+
+priv fn usual(choices: str, holds: Holds) -> Option<str> {
+    let all: Vec<Choice> = std.json.decode(choices) ?? []
+    let some: Vec<Option<str>> = [.Some(one.value.clone()) for one in all if one.usual ?? false]
+    if some.is_empty() { .None } else if holds is .Choices { .Some(pg.encode_text_array(some)) } else { some[0].clone() }
+}
+
+/// Marks on a field that is there. Its kind and permanent name are `fixed`, so the database refuses to change those, and its type is so
+/// for everybody but a release.
 priv fn column_changed(line: Done) needs { Db } fails { Refusal } {
-    let at = Db.ask(sql"SELECT kind || '.' || name FROM field WHERE id = ${line.record} AND formula IS NULL")?.split(".")
-    if at.len() != 2 { return }
-    let (kind, name) = (at[0].clone(), at[1].clone())
+    if !line.value("trashed_at").is_empty() {
+        let called = Db.ask(sql"SELECT k.words FROM field f JOIN kind k ON k.name = f.kind JOIN field l ON l.kind = k.name AND l.name = k.label WHERE f.id = ${line.record} AND (f.id = l.id OR f.name = ANY (l.reads))")?
+        if !called.is_empty() { fail Refusal.new(.Invalid, "$called are called by this, so it cannot be turned off.") }
+    }
+    let at = Db.ask(sql"SELECT kind || '.' || name || '.' || type FROM field WHERE id = ${line.record} AND formula IS NULL")?.split(".")
+    if at.len() != 3 { return }
+    let (kind, name, holds) = (at[0].clone(), at[1].clone(), decoded<Holds>("\"${at[2]}\"")?)
+    if line.touched("type") {
+        let was: Holds = decoded("\"${line.before("type")}\"")?
+        if was.forms() != holds.forms() || holds is .Link | .Any { fail Refusal.new(.Invalid, "$kind.$name is kept in another way than what it is to hold, so it needs a field of its own.") }
+    }
+    if line.touched("choices") { usual_kept(line, kind, name, holds)? }
     match line.value("one") {
         "true" => patient(unique(kind, name))?,
         "false" => patient("DROP INDEX IF EXISTS \"$kind.$name\"")?,

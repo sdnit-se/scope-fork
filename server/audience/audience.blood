@@ -9,6 +9,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("description", "Description", .Text)
     // Then it holds whoever that view shows now. Those who were picked by hand stay, and count again when this is emptied.
     b.field("view", "Follows a view of people", .Link, to: "view")
+    b.once("list.follows", "ALTER TABLE list DROP CONSTRAINT list_view_fkey, ADD CONSTRAINT \"list.follows\" FOREIGN KEY (view) REFERENCES view ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"list.follows\" ON list IS 'A mailing list follows this view, and would go to others without it. Say first whom that list is for.'")
 
     b.kind("listed", "On a mailing list", single: "On a mailing list", label: "id")
     b.field("list", "Mailing list", .Link, to: "list", needed: true)

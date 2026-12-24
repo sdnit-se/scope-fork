@@ -8,7 +8,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.right("recruiter", "view", "see")
 
     b.kind("view", "Views", single: "View", mine: "owner")
-    b.field("name", "Name", .Text, needed: true)
+    b.field("name", "Name", .Text)
     b.field("icon", "Icon", .Text)
     b.field("looks", "Shown as", .Choice, choices: "table=Table, board=Board", needed: true)
     // `kind`, `where` and `order`, as `find` takes them: {"kind":"deal","where":{"field":"owner","is":"me"},"order":["-amount"]}

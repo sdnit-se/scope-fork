@@ -41,6 +41,7 @@ priv fn marked() -> (Map<str, Vec<Id>>, Vec<Mark>) needs { Db, Vault, Outside } 
                 .Choices => ("[\"$word\"]", word),
                 .Text | .Prose | .Secret => ("\"$word\"", word),
                 .Email => ("\"$word@example.test\"", word),
+                .Emails => ("[\"$word@example.test\"]", word),
                 .Number => ("${7_000_000 + n}", "${7_000_000 + n}"),
                 .Money => ("{\"amount\":${7_000_000 + n},\"currency\":\"SEK\"}", "${7_000_000 + n}"),
                 .Date => ("\"${1000 + n}-02-03\"", "${1000 + n}-02-03"),

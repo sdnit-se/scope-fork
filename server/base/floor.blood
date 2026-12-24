@@ -72,8 +72,9 @@ priv const FUNCTIONS: str = r#"
       ELSIF now_ IS NULL THEN RETURN NULL;
       END IF;
       FOR f IN SELECT name, words, type, fixed, searched FROM field WHERE kind = TG_TABLE_NAME AND now_ ? name AND (fixed OR searched OR type = 'secret') LOOP
-        -- Evidence is never rewritten. Only a link may empty itself, when what it led to is erased.
-        IF f.fixed AND was_ ->> f.name IS NOT NULL AND NOT (f.type IN ('link', 'any') AND now_ ->> f.name IS NULL) THEN
+        -- Evidence is never rewritten. Only a link may empty itself, when what it led to is erased, and a release may say better what
+        -- a field holds.
+        IF f.fixed AND was_ ->> f.name IS NOT NULL AND NOT (f.type IN ('link', 'any') AND now_ ->> f.name IS NULL) AND NOT (TG_TABLE_NAME = 'field' AND f.name = 'type' AND who ->> 'rule' IS NOT DISTINCT FROM 'release') THEN
           RAISE EXCEPTION USING ERRCODE = 'SCOPE', MESSAGE = f.words || ' is kept as it was first written.'; END IF;
         IF f.type = 'secret' THEN
           now_ := now_ || jsonb_build_object(f.name, now_ ->> f.name IS NOT NULL);

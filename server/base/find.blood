@@ -9,7 +9,7 @@ pub struct Where {
     @std.Json(omit_empty) pub any: Option<Vec<Where>> = .None,
     /// A field, or a field of the record it links to, such as `company.customer`.
     @std.Json(omit_empty) pub field: Option<str> = .None,
-    /// Equal to this, or to one of these.
+    /// Equal to this, or to one of these. Of a field that holds several, one in common is enough.
     @std.Json(rename: "is", omit_empty) pub equals: Option<std.json.Value> = .None,
     /// Not equal to this, nor to any of these. An empty value passes.
     @std.Json(rename: "not", omit_empty) pub differs: Option<std.json.Value> = .None,
@@ -104,11 +104,11 @@ priv fn ordered(kind: Kind, names: Vec<str>, mut rests: Vec<str>) -> Vec<(sql.Qu
         let field = kind.field(if down { name[1..].clone() } else { name.clone() })?
         rested(mut rests, field)
         keys.push((match field.holds {
-            .Text | .Prose | .Email => sql"lower(btrim(${field.at()})) COLLATE \"sv-x-icu\"",
-            .Choice => sql"array_position(${listed([one.value.clone() for one in field.choices ?? []])}, ${field.at()})",
+            .Choice if field.choices.is_some() => sql"array_position(${listed([one.value.clone() for one in field.choices ?? []])}, ${field.at()})",
+            .Text | .Prose | .Email | .Choice => sql"lower(btrim(${field.at()})) COLLATE \"sv-x-icu\"",
             .Link => sql"${field.name_of()} COLLATE \"sv-x-icu\"",
             .Money => sql"(${field.at()}).amount",
-            .Data | .Secret | .Choices | .Any => fail Refusal.on(field.name, "Nothing can be sorted by ${field.words}."),
+            .Data | .Secret | .Choices | .Emails | .Any => fail Refusal.on(field.name, "Nothing can be sorted by ${field.words}."),
             _ => field.at(),
         }, down))
     }
@@ -167,6 +167,7 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
             .Text | .Prose | .Email => sql"strpos(lower($at), lower($text)) > 0",
             .Money => sql"(${field.at()}).currency = $text",
             .Choices => sql"$text = ANY ($at)",
+            .Emails => sql"strpos(array_to_string($at, ' '), lower($text)) > 0",
             _ => fail Refusal.on(path, "`has` looks in text and in lists of choices, and $path is neither."),
         })
     }
@@ -175,7 +176,7 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
     if fits.empty is .Some(empty) {
         let none = match field.holds {
             .Text | .Prose | .Email => sql"coalesce($at, '') = ''",
-            .Choices => sql"coalesce($at, '{}') = '{}'",
+            .Choices | .Emails => sql"coalesce($at, '{}') = '{}'",
             _ => sql"$at IS NULL",
         }
         parts.push(if empty { none } else { sql"NOT $none" })
@@ -185,6 +186,11 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
 }
 
 priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails { Refusal } {
+    if field.holds is .Choices | .Emails {
+        // What holds several is held against several, and one in common is enough.
+        let several: std.json.Value = if value is .List { .. } | .Null { value.clone() } else { std.json.decode<std.json.Value>("[${std.json.encode(value)}]") ?? .Null }
+        return sql"${field.at()} && array(SELECT jsonb_array_elements_text(${clean(by, field, several)? ?? "[]"}::jsonb))"
+    }
     let texts: Vec<str> = []
     match value {
         .List { items } => for i in 0..items.len() { if clean(by, field, items.get(i))? is .Some(one) { texts.push(one) } },
@@ -193,7 +199,6 @@ priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails
     if field.holds is .Money { return sql"${field.at()} = ANY (SELECT jsonb_populate_record(NULL::price, one::jsonb) FROM unnest(${listed(texts)}) one)" }
     // The values are in JSON, so a plain one is read out of it.
     let plain = sql"(SELECT array_agg(one::jsonb #>> '{}') FROM unnest(${listed(texts)}) one)"
-    if field.holds is .Choices { return sql"${field.at()} && (SELECT array_agg(x) FROM unnest(${listed(texts)}) one, jsonb_array_elements_text(one::jsonb) x)" }
     if field.holds is .Data { return sql"${field.at()} = ANY (${listed(texts)}::jsonb[])" }
     sql"${field.at()} = ANY ($plain::${sql.frag("${field.holds.forms().0}[]")})"
 }

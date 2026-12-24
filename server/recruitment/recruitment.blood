@@ -3,7 +3,10 @@
 namespace scope.recruitment
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
-    for kind in ["opening", "application"] { b.right("recruiter", kind, "see make change") }
+    for kind in ["opening", "application"] {
+        b.right("recruiter", kind, "see make change")
+        b.right("seller", kind, "see make change trash")
+    }
 
     b.kind("opening", "Openings", single: "Opening")
     b.field("name", "Name", .Text, searched: true)

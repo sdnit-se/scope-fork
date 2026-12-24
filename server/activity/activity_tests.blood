@@ -1,0 +1,19 @@
+namespace scope
+
+test "a new task is to be done unless somebody says otherwise, and what becomes usual later changes no record" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let _ = tried(sven, "change", these([Change.make("task", new_id()?, [to("title", "Said nothing")]), Change.make("task", new_id()?, [to("title", "Said none"), to("state", std.json.Value.Null)]), Change.make("task", new_id()?, [to("title", "Said done"), to("state", "done")])]))?
+            let states = asking("task", r#"{"fields":["state"],"order":["title"]}"#)
+            assert at(tried(sven, "find", states)?, "rows.*.state") == "done|null|todo"
+            let (before, after) = (new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("deal", before, [to("name", "Before")])]))?
+            for usual in ["*", ""] {
+                let _ = tried(olga, "change", these([Change.to("field", id_of("field:deal.stage"), [to("needed", false), to("choices", chosen("qualification=First look, ${usual}meeting=On board, won=Won"))])]))?
+                let _ = tried(sven, "change", these([Change.make("deal", if usual == "*" { after } else { new_id()? }, [to("name", "Later $usual")])]))?
+            }
+            assert at(tried(sven, "find", asking("deal", r#"{"fields":["stage"],"order":["name"]}"#))?, "rows.*.stage") == "null|null|meeting"
+        }
+    }
+}

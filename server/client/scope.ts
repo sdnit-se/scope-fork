@@ -21,7 +21,7 @@ export interface Where {
   any?: Array<Where> | null
   /** A field, or a field of the record it links to, such as `company.customer`. */
   field?: string | null
-  /** Equal to this, or to one of these. */
+  /** Equal to this, or to one of these. Of a field that holds several, one in common is enough. */
   is?: unknown | null
   /** Not equal to this, nor to any of these. An empty value passes. */
   not?: unknown | null
@@ -159,14 +159,16 @@ export interface Field {
 }
 
 /** What a field holds. */
-export type Holds = | "text" | "prose" | "email" | "money" | "number" | "flag" | "date" | "time" | "choice" | "choices" | "link" | "any" | "data" | "secret" | "id"
+export type Holds = | "text" | "prose" | "email" | "emails" | "money" | "number" | "flag" | "date" | "time" | "choice" | "choices" | "link" | "any" | "data" | "secret" | "id"
 
-/** One value a choice may have. `is` never changes; `words` and `color` may at any time. */
+/** One value a choice may have. `is` never changes, and the rest may at any time. */
 export interface Choice {
   is: string
   words?: string | null
   color?: string | null
   retired?: boolean | null
+  /** What a new record has when nobody says. Of several the first counts, unless the field holds several. */
+  usual?: boolean | null
 }
 
 export interface Me {
@@ -939,12 +941,6 @@ export interface Kinds {
   }
   /** People */
   person: {
-    /** No mailings since */
-    blocked_at: string | null
-    /** Why mailings were stopped or allowed */
-    blocked_why: string | null
-    /** Does not want to be measured */
-    not_measured: boolean | null
     /** First name */
     given: string | null
     /** Last name */
@@ -987,6 +983,12 @@ export interface Kinds {
     readonly latest: string | null
     /** Owner before the import */
     readonly origin_owner: string | null
+    /** No mailings since */
+    blocked_at: string | null
+    /** Why mailings were stopped or allowed */
+    blocked_why: string | null
+    /** Does not want to be measured */
+    not_measured: boolean | null
     /** Last ordered */
     readonly last_ordered: string | null
     /** Merged into */
@@ -1131,16 +1133,6 @@ export interface Kinds {
   }
   /** What visitors sent */
   submission: {
-    /** Form */
-    readonly form: Linked | null
-    /** Sender */
-    readonly sender: string | null
-    /** Person */
-    person: Linked | null
-    /** Task */
-    readonly task: Linked | null
-    /** Why it needs review */
-    readonly why: string | null
     /** Signed with */
     readonly key: string | null
     /** Id on the website */
@@ -1153,6 +1145,16 @@ export interface Kinds {
     readonly received: string | null
     /** State */
     state: "new" | "open" | "held" | "done" | "spam" | null
+    /** Form */
+    readonly form: Linked | null
+    /** Sender */
+    readonly sender: string | null
+    /** Person */
+    person: Linked | null
+    /** Task */
+    readonly task: Linked | null
+    /** Why it needs review */
+    readonly why: string | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */
@@ -1382,7 +1384,7 @@ export type Row<K extends keyof Kinds, F extends keyof Kinds[K]> = Pick<Kinds[K]
 type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 /** The fields that can be written: those that are not `readonly`. */
 export type Written<K extends keyof Kinds> = { [F in keyof Kinds[K]]: Same<Pick<Kinds[K], F>, { -readonly [G in F]: Kinds[K][G] }> extends true ? F : never }[keyof Kinds[K]]
-export type Values<K extends keyof Kinds> = { [F in Written<K>]?: Linked extends Kinds[K][F] ? Id | null : Kinds[K][F] }
+export type Values<K extends keyof Kinds> = { [F in Written<K>]?: unknown extends Kinds[K][F] ? Kinds[K][F] : Linked extends Kinds[K][F] ? Id | null : Kinds[K][F] }
 export interface How { id?: Id; part_of?: Id; preview?: boolean; expect?: string | null }
 
 export class Refused extends Error {

@@ -16,6 +16,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("state", "State", .Choice, choices: "new=New, open=To handle, held=Needs review, done=Done, spam=Spam")
     b.once("submission.once", "ALTER TABLE submission ADD CONSTRAINT \"submission.once\" UNIQUE (key, outside_id)")
 
+    // The website says which key it signs with in `x-scope-key`, and the signature stands in `x-scope-signature`.
+    b.setting("form.headers", "Another beginning of the two headers that the website signs with, such as x-acme", .Text)
     b.door("POST", "/marketing/intake/v1/submissions", "form.take")
     b.writes("form.take", "Takes what a visitor wrote on the website.", take_form, open: .Inside)?
 }
@@ -53,10 +55,10 @@ priv struct Many { many: u64, moment: u64 }
 priv fn take_form(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let body = visit.bytes()
     if body.len() > 65_536 { return sorry(413, "The submission is too large.") }
-    let key = visit.header("x-shebang-key") ?? ""
+    let (key, signature) = signed_with(visit)?
     let counted: Option<Many> = scope.known_one(sql"SELECT count(*) AS many, floor(extract(epoch FROM now())) AS moment FROM submission WHERE key = $key AND received > now() - interval '1 minute'")?
     let recent = counted ?? fail scope.Refusal.broken()
-    if !signed_by_website(visit, key, body, recent.moment)? { return sorry(401, "The signature is not valid.") }
+    if !signed_by_website(key, signature, body, recent.moment)? { return sorry(401, "The signature is not valid.") }
     // PostgreSQL cannot keep a character that says nothing, and the website keeps no copy.
     let sent: Submitted = std.json.decode(without_nul(std.text.from_utf8_lossy(body))) catch { e => return sorry(400, "The submission cannot be read: ${e.format()}.") }
     if fault_in(sent) is .Some(why) { return sorry(400, why) }
@@ -74,15 +76,26 @@ priv fn take_form(visit: scope.Visit) -> scope.Page needs { scope.Records, scope
     scope.Page.json(202, Taken { receipt_id: id, duplicate: false })
 }
 
+/// The name of the key and the signature. A website that was there before this program may call its headers something else.
+priv fn signed_with(visit: scope.Visit) -> (str, str) needs { scope.Records } fails { scope.Refusal } {
+    let named = if visit.header("x-scope-key").is_some() { "x-scope" } else {
+        scope.setting<str>("form.headers") catch {
+            scope.Refusal { code: .Unset, .. } => "x-scope",
+            _ => ?,
+        }
+    }
+    (visit.header("$named-key") ?? "", visit.header("$named-signature") ?? "")
+}
+
 /// Whether `t={seconds},v1={hex}` is what the key makes of the time and the body, within five minutes of now. Several keys can
 /// hold at once, each a setting of its own, so one can be replaced without a gap.
-priv fn signed_by_website(visit: scope.Visit, key: str, body: Vec<u8>, now: u64) -> bool needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+priv fn signed_by_website(key: str, signature: str, body: Vec<u8>, now: u64) -> bool needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let secret = scope.secret_of("form.key.$key") catch {
         scope.Refusal { code: .Unset, .. } => return false,
         _ => ?,
     }
     let (time, mark) = ("", "")
-    for part in (visit.header("x-shebang-signature") ?? "").split(",") {
+    for part in signature.split(",") {
         let pair = part.trim().split_once("=") catch { NotFound => continue }
         if pair.before == "t" { time = pair.after.clone() }
         if pair.before == "v1" { mark = pair.after.clone() }

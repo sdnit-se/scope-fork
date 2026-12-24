@@ -81,7 +81,7 @@ priv const CLIENT: str = """
     type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
     /** The fields that can be written: those that are not `readonly`. */
     export type Written<K extends keyof Kinds> = { [F in keyof Kinds[K]]: Same<Pick<Kinds[K], F>, { -readonly [G in F]: Kinds[K][G] }> extends true ? F : never }[keyof Kinds[K]]
-    export type Values<K extends keyof Kinds> = { [F in Written<K>]?: Linked extends Kinds[K][F] ? Id | null : Kinds[K][F] }
+    export type Values<K extends keyof Kinds> = { [F in Written<K>]?: unknown extends Kinds[K][F] ? Kinds[K][F] : Linked extends Kinds[K][F] ? Id | null : Kinds[K][F] }
     export interface How { id?: Id; part_of?: Id; preview?: boolean; expect?: string | null }
 
     export class Refused extends Error {

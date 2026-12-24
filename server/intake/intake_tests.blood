@@ -6,9 +6,9 @@ priv const FORM_KEY: str = "sssssssssssssssssssssssssssssssssssssssssss"
 priv fn signature(at: str, body: str, key: str) -> str needs { Vault } { "t=$at,v1=${std.enc.hex_str(Vault.hmac(.Sha256, std.bytes.of_str(key), std.bytes.of_str("$at.$body")))}" }
 
 /// Sends a submission through the door, as the website does, and gives the status and the answer.
-priv fn visit_with(body: str, key: str = FORM_KEY, late: i64 = 0) -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
+priv fn visit_with(body: str, key: str = FORM_KEY, late: i64 = 0, headers: str = "x-scope") -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
     let at = Db.ask(sql"SELECT floor(extract(epoch FROM now()))::bigint + ${late}")?
-    let head = "Host: crm.example.test\r\nx-shebang-key: site-1\r\nx-shebang-signature: ${signature(at, body, key)}\r\n"
+    let head = "Host: crm.example.test\r\n$headers-key: site-1\r\n$headers-signature: ${signature(at, body, key)}\r\n"
     let reply = run(whole_book()?, .Visit { does: "form.take", method: "POST", names: [], query: "", head, body: std.bytes.of_str(body) })
     "${reply.status} ${std.text.from_utf8_lossy(reply.body)}"
 }
@@ -35,6 +35,11 @@ test "what is not from the website, or not as agreed, is refused and not stored"
             }
             assert visit_with(submission("visit-0001", "x", "{\"a\":\"${"å".repeat(5_000)}\"}"))?.starts_with("202") && visit_with(" ".repeat(65_537))?.starts_with("413")
             assert count(sql"SELECT FROM submission")? == "1"
+            // A website that has its own names for the headers is heard once somebody has said so, and the ordinary ones go on.
+            let other = submission("visit-0002", "site:contact", "{}")
+            assert visit_with(other, FORM_KEY, 0, "x-acme")?.starts_with("401")
+            let _ = as_scope([Change.to("setting", id_of("setting:form.headers"), [to("value", "x-acme")])])?
+            assert visit_with(other, FORM_KEY, 0, "x-acme")?.starts_with("202") && visit_with(other)?.starts_with("200") && visit_with(other, "another key", 0, "x-acme")?.starts_with("401")
         }
     }
 }

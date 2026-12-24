@@ -40,7 +40,11 @@ priv struct Does {
 }
 
 /// A record that comes with a release: a kind, a field, a role, a right, a setting, or anything else worth beginning with.
-priv struct Brought { pub kind: str, pub path: str, pub set: Values }
+priv struct Brought {
+    pub kind: str, pub path: str, pub set: Values,
+    /// Whether it is a field that an area adds to a kind of another.
+    pub added: bool = false,
+}
 
 /// SQL that is run once in each database.
 priv struct Once { pub name: str, pub text: str, pub breaks: bool }
@@ -59,8 +63,9 @@ pub struct Book {
     priv news: Vec<Done>,
     /// Whether the news is something taken back.
     priv undone: bool,
-    /// The kind whose fields are being named.
+    /// The kind whose fields are being named, and whether another area has it.
     priv kind: str,
+    priv adds: bool,
     /// The public address of this Scope.
     priv address: str,
     priv answer: str,
@@ -73,7 +78,7 @@ pub struct Book {
 }
 
 pub fn Book.open(page: Walk, want: str = "", input: str = "", taken: str = "", news: Vec<Done> = []) -> Book {
-    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", address: "", answer: "", does: [], brings: [], onces: [], doors: [], rules: [], known: Known.new() }
+    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", adds: false, address: "", answer: "", does: [], brings: [], onces: [], doors: [], rules: [], known: Known.new() }
 }
 
 /// The whole book, read once when a cell starts.
@@ -97,6 +102,10 @@ priv fn fault_in(book: Book) -> Option<str> {
         if one.kind == "rights" {
             let what = one.path.split_once(".") catch { NotFound => return .Some("${one.path} is no right") }
             if what.after != "*" && !there.contains("kind ${what.after}") && book.operation(what.after).is_none() { return .Some("${one.path} is a right to nothing") }
+        }
+        if one.kind == "kind" {
+            // A record that is called by a field that is not there has no name in a link and is not found.
+            for what in ["label", "mine", "on"] { if one.set.value(what) is .Str(field) && !is_field(there, "${one.path}.$field") { return .Some("the kind ${one.path} has $field as its $what, which is no field") } }
         }
         if one.kind != "field" { continue }
         let kind = one.path.split(".")[0].clone()
@@ -146,16 +155,21 @@ pub struct AKind {
 pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
     if !(b.page is .List) { return }
     b.kind = name.clone()
+    b.adds = false
     b.bring("kind", name, [to("name", name), to("words", words), to("single", filled(more.single)), to("label", more.label), to("mine", filled(more.mine)), to("on", filled(more.on))])
 }
 
 /// The lines after this name fields of a kind that another area has, such as `b.more("company")`.
-pub fn Book.more(mut b: Book, kind: str) { b.kind = kind.clone() }
+pub fn Book.more(mut b: Book, kind: str) {
+    b.kind = kind.clone()
+    b.adds = true
+}
 
 pub struct AField {
     /// The kind that a link leads to.
     pub to: str = "",
-    /// The values a choice may have, each with its words after `=`, parted by `, `.
+    /// The values a choice may have, each with its words after `=`, parted by `, `. The one that begins with `*` is what a new record has
+    /// when nobody says.
     pub choices: str = "",
     /// SQL over a row called `t`. The value is worked out as it is read, so it is never stale.
     pub formula: str = "",
@@ -179,10 +193,10 @@ pub fn Book.field(mut b: Book, name: str, words: str, holds: Holds, more: AField
     let (path, kind) = ("${b.kind}.$name", b.kind.clone())
     let reads: Option<Vec<str>> = if more.reads.is_empty() { .None } else { .Some(more.reads.split(" ")) }
     let choices: Option<Vec<Choice>> = if more.choices.is_empty() { .None } else { .Some([Choice.of(one) for one in more.choices.split(", ")]) }
-    b.bring("field", path, [
+    b.brings.push(Brought { kind: "field", path, added: b.adds, set: Values.of([
         to("kind", kind), to("name", name), to("words", words), to("type", holds), to("links", filled(more.to)), to("choices", choices), to("formula", filled(more.formula)), to("reads", reads),
         to("closed", more.closed), to("one", more.one), to("needed", more.needed), to("fixed", more.fixed), to("program", more.program), to("searched", more.searched),
-    ])
+    ]) })
 }
 
 pub struct ARight {

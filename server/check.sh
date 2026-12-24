@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks, lints, tests and builds Scope, and then tries the whole program from outside. It needs Docker, Bun, OpenSSL and Blood, and
-# leaves nothing behind but client/scope.ts, the types that the screens are built with. When those were not up to date it stops and says
-# so. `check.sh kill` does only the parts of the last step that have "kill" in their name.
+# leaves nothing behind but client/scope.ts, the types that the screens are built with. When those were not up to date it says so at the
+# end and fails, since they are to be committed. `check.sh kill` does only the parts of the last step that have "kill" in their name.
 set -euo pipefail
 cd "$(dirname "$0")"
 export BLOOD_QUERY_V2_COLD=1 BLOOD_JOBS="${BLOOD_JOBS:-4}" WORK; WORK="$(mktemp -d)"
@@ -29,6 +29,7 @@ done
 # The screens, and what tries the program, are written against the types that the server gives.
 docker exec "$PG_CONTAINER" createdb --username postgres types
 SCOPE_DATABASE_URL="${SCOPE_TRIAL_URL%/*}/types?sslmode=disable" SCOPE_SECRET="a word that is long enough for this one" "$WORK/scope" types > "$WORK/scope.ts" 2>"$WORK/types.log" || { cat "$WORK/types.log"; exit 1; }
-cmp --silent "$WORK/scope.ts" client/scope.ts || { cp "$WORK/scope.ts" client/scope.ts; echo "client/scope.ts was not what the server gives. It is now, so commit it and run this again."; exit 1; }
+stale=0; cmp --silent "$WORK/scope.ts" client/scope.ts || { cp "$WORK/scope.ts" client/scope.ts; stale=1; }
 ( cd client && bun install --silent --frozen-lockfile && ./node_modules/.bin/tsc -p . )
 bun prove/prove.ts "$@"
+if [ $stale = 1 ]; then echo "Everything holds, but client/scope.ts was not what the server gives. It is now, so commit it."; exit 1; fi

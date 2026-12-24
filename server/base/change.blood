@@ -67,7 +67,7 @@ priv fn made(w: Work, kind: Kind, changes: [Change]) -> u64 needs { Db, Vault } 
     kind.needs("make")?
     let names = names_in(changes[0])
     for field in kind.fields {
-        if field.needed && !names.contains(field.name) { fail Refusal.on(field.name, "${field.words} is needed.") }
+        if field.needed && !names.contains(field.name) && !(field.choices ?? []).any({ one => one.usual ?? false }) { fail Refusal.on(field.name, "${field.words} is needed.") }
     }
     let ids: Vec<Id> = []
     let made: Vec<str> = []
@@ -224,6 +224,14 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value) -> Option<str> fai
         },
         .Number { .. } if field.holds is .Number && plain_number(std.json.encode(value)) => return .Some(std.json.encode(value)),
         .Bool { .. } if field.holds is .Flag => return .Some(std.json.encode(value)),
+        .List { items } if field.holds is .Emails => {
+            let all: Vec<str> = []
+            for i in 0..items.len() {
+                let said = if items.get(i) is .Str { value: text } { text.clone() } else { std.json.encode(items.get(i)) }
+                all.push(mail_address(said) ?? fail Refusal.on(field.name, "$said is not an e-mail address."))
+            }
+            return .Some(std.json.encode(once_each(all)))
+        },
         .List { items } if field.holds is .Choices => {
             for i in 0..items.len() {
                 if !(items.get(i) is .Str { value: text } && chooses(field, text)) { fail Refusal.on(field.name, not) }

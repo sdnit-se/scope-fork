@@ -23,8 +23,9 @@ priv fn settle(book: Book) needs { Db, Vault, std.Log } fails { Refusal } {
         }
         // First kinds and fields, then what SQL has to say about them, and then the records that need both. A right needs its role. A
         // figure may call a function that SQL makes here, so nothing is read before that.
+        // Fields are shown in the order they came in, for good, so a kind's own come before those that other areas add to it.
         let touched = bring(w, [one.clone() for one in book.brings if one.kind == "kind"])?
-        touched.append_cloned(bring(w, [one.clone() for one in book.brings if one.kind == "field"])?)
+        for added in [false, true] { touched.append_cloned(bring(w, [one.clone() for one in book.brings if one.kind == "field" && one.added == added])?) }
         for one in book.onces { once(one)? }
         read_back(once_each(touched))?
         let rest: Vec<str> = ["role", "rights"]
@@ -74,6 +75,16 @@ priv fn seeds(book: Book) -> str needs { Vault } {
 @derive(std.Json)
 priv struct Better { id: Id, make: bool, set: std.json.Value }
 
+/// The choices of a field `f` that is there, joined with those that `e.value` brings, one by one by their permanent value. What
+/// somebody else has reworded, coloured, retired or taken away stays so, and so does their order, with new ones last.
+priv const JOINED: str = """
+    (SELECT jsonb_agg(one ORDER BY CASE WHEN by_hand THEN is_nr ELSE new_nr END, new_nr, is_nr) FROM (
+      SELECT is_nr, new_nr, CASE WHEN n.one IS NULL OR EXISTS (SELECT FROM change c WHERE c.record = f.id AND c.rule IS DISTINCT FROM 'release' AND c.now ? 'choices'
+        AND jsonb_path_query_first(c.was -> 'choices', $PICK) IS DISTINCT FROM jsonb_path_query_first(c.now -> 'choices', $PICK)) THEN t.one ELSE n.one END AS one
+      FROM jsonb_array_elements(there -> 'choices') WITH ORDINALITY t (one, is_nr) FULL JOIN jsonb_array_elements(e.value) WITH ORDINALITY n (one, new_nr) ON n.one -> 'is' = t.one -> 'is') x WHERE one IS NOT NULL)
+    """
+priv const PICK: str = "'$$[*] ? (@.is == $$is)', coalesce(t.one, n.one)"
+
 /// Makes what is missing and improves the rest, leaving out every value that somebody else has set by hand and every record
 /// that somebody has erased. History knows which those are. What the company itself had made already under the same name is
 /// the same record. Says which kinds have another shape now.
@@ -90,9 +101,13 @@ priv fn bring(w: Work, brings: Vec<Brought>) -> Vec<str> needs { Db, Vault, std.
     let better: Vec<Better> = rows(sql"""
         WITH ship AS (SELECT (s ->> 'id')::uuid AS new, s ->> 'path' AS path, s -> 'set' AS set, nr FROM jsonb_array_elements(${"[${std.text.join(ships, ",")}]"}::jsonb) WITH ORDINALITY x (s, nr)),
           found AS (SELECT s.*, coalesce(t.id, s.new) AS id, t.id IS NULL AS make, to_jsonb(t) AS there FROM ship s LEFT JOIN ${sql.ident(kind)} t ON t.id = s.new OR $named = s.path),
-          differs AS (SELECT id, nr, make, set, (SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(set) e WHERE e.value IS DISTINCT FROM there -> e.key
-            AND NOT EXISTS (SELECT FROM change c WHERE c.record = f.id AND c.rule IS DISTINCT FROM $RELEASED AND c.now ? e.key)) AS better FROM found f)
-        SELECT id, make, CASE WHEN make THEN set ELSE better END AS set FROM differs d WHERE CASE WHEN make THEN NOT EXISTS (SELECT FROM change c WHERE c.record = d.id) ELSE better IS NOT NULL END ORDER BY nr
+          differs AS (SELECT id, nr, make, set, (SELECT jsonb_object_agg(e.key, b.value) FROM jsonb_each(set) e
+            CROSS JOIN LATERAL (SELECT EXISTS (SELECT FROM change c WHERE c.record = f.id AND c.rule IS DISTINCT FROM $RELEASED AND c.now ? e.key) AS by_hand) h
+            CROSS JOIN LATERAL (SELECT CASE WHEN e.key = 'choices' AND jsonb_typeof(e.value) = 'array' AND jsonb_typeof(there -> 'choices') = 'array' THEN ${sql.frag(JOINED)} WHEN by_hand THEN there -> e.key ELSE e.value END AS value) b
+            WHERE b.value IS DISTINCT FROM there -> e.key) AS better FROM found f)
+        SELECT id, make, CASE WHEN make THEN set ELSE better END AS set FROM differs d WHERE CASE WHEN make THEN NOT EXISTS (SELECT FROM change c WHERE c.record = d.id) ELSE better IS NOT NULL END
+          -- A role that somebody has erased needs no rights.
+          AND ($kind <> 'rights' OR EXISTS (SELECT FROM role r WHERE r.name = set ->> 'role')) ORDER BY nr
         """)?
     if better.is_empty() { return [] }
     std.Log.info("bringing", [.Str("kind", kind), .Uint("records", better.len())])

@@ -6,6 +6,10 @@ namespace scope.many
 /// The kinds that can be merged.
 priv const MERGED: Vec<str> = ["company", "person"]
 
+/// Fields that are one thing together, and those of them that say whether a record has it. It comes whole from one record, or a person
+/// with the first name of one and the last name of another would come of it. A block brings its own reason.
+priv const TOGETHER: Vec<(str, str)> = [("given family", "given family"), ("street street2 postcode city region country", "street street2 postcode city region country"), ("blocked_at blocked_why", "blocked_at")]
+
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for kind in MERGED {
         b.more(kind)
@@ -32,7 +36,7 @@ priv struct Row { id: scope.Id }
 priv struct Whole { row: std.json.Value }
 
 @derive(std.Json)
-priv struct Stored { name: str, words: str, type: scope.Holds, one: bool }
+priv struct Stored { name: str, type: scope.Holds, one: bool }
 
 @derive(std.Json)
 priv struct Leads { kind: str, name: str }
@@ -52,21 +56,21 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
     let table = sql.ident(ask.kind)
     let all = scope.listed(["$id" for id in ids])
     let rows: Vec<Whole> = scope.known(sql"SELECT to_jsonb(t) AS row FROM $table t WHERE t.id = ANY ($all::uuid[]) ORDER BY array_position($all::uuid[], t.id)")?
-    let fields: Vec<Stored> = scope.known(sql"SELECT name, words, type, one FROM field WHERE kind = ${ask.kind} AND formula IS NULL AND name <> 'merged_into'")?
+    let fields: Vec<Stored> = scope.known(sql"SELECT name, type, one FROM field WHERE kind = ${ask.kind} AND formula IS NULL AND name <> 'merged_into'")?
     let taken: Vec<(str, std.json.Value)> = []
     let changes: Vec<scope.Change> = []
     for field in fields {
-        let has = held_in(rows[0].row, field.name)
-        for i in 1..rows.len() {
-            let .Some(value) = held_in(rows[i].row, field.name) else { continue }
-            if !kinds[0].fields.any({ one => one.name == field.name }) { fail scope.Refusal.on(field.name, "One of them holds something in ${field.words} that you may not see, so it would vanish unseen.") }
-            if has.is_some() || field.type is .Secret { continue }
-            has = .Some(value.clone())
-            // A company may have belonged to the one that it now is.
-            if value is .Str(text) && ids.any({ id => "$id" == text }) { continue }
-            if field.one { changes.push(scope.Change.to(ask.kind, ids[i], [scope.to(field.name, std.json.Value.Null)])) }
-            taken.push((field.name.clone(), value.clone()))
+        // Which field it is would say too much.
+        if !kinds[0].fields.any({ one => one.name == field.name }) && rows[1..].any({ one => held_in(one.row, field.name).is_some() }) {
+            fail scope.Refusal.new(.Forbidden, "One of them holds something that you may not see, and it would vanish unseen. Somebody who may see it has to merge them.")
         }
+        let from = giver(rows, field.name)
+        if from == 0 || field.type is .Secret { continue }
+        let value = held_in(rows[from].row, field.name) ?? .Null
+        // A company may have belonged to the one that it now is.
+        if value is .Str(text) && ids.any({ id => "$id" == text }) { continue }
+        if field.one { changes.push(scope.Change.to(ask.kind, ids[from], [scope.to(field.name, std.json.Value.Null)])) }
+        taken.push((field.name.clone(), value))
     }
 
     scope.Records.acting("merge")?
@@ -104,6 +108,13 @@ priv fn led(link: Leads, ask: Merge, ids: Vec<scope.Id>) -> u64 needs { scope.Re
         touched += if went is .Err(e) && e.code is .Taken { scope.Records.put([scope.Change { kind: change.kind.clone(), id: change.id, trash: .Some(true) }])? } else { went? }
     }
     touched
+}
+
+/// Which record a field comes from: the one that stays when it has it, and else the first that does.
+priv fn giver(rows: Vec<Whole>, field: str) -> u64 {
+    let says: Vec<str> = [field.clone()]
+    for (all, deciding) in TOGETHER { if all.split(" ").contains(field) { says = deciding.split(" ") } }
+    rows.find_index({ one => says.any({ name => held_in(one.row, name).is_some() }) }) ?? 0
 }
 
 priv fn held_in(row: std.json.Value, field: str) -> Option<std.json.Value> {

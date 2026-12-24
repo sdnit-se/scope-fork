@@ -22,20 +22,32 @@ priv fn all_there() -> str needs { Db } fails { Refusal } {
     text
 }
 
+/// Counts what is said to the database.
+pub layer Db.Counted(said: std.sync.Atomic<u64>): Db needs { Db } {
+    fn ask(query: sql.Query) -> str fails { Refusal } { let _ = said.fetch_add(1, .AcqRel); Db.ask(query)? }
+    fn say(text: str) fails { Refusal } { let _ = said.fetch_add(1, .AcqRel); Db.say(text)? }
+    ..
+}
+
+priv fn settle_counted(book: Book, said: view std.sync.Atomic<u64>) needs { Db, Vault, std.Log } fails { Refusal } { provide { Db.Counted(said) } { settle(book)? } }
+
 test "a first start that is cut off at any statement leaves nothing, and a second one brings all" {
     provide { Trying } {
+        // However much there is to bring, it is cut off at each of the first and the last statements and at forty places between them.
+        let said: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+        provide { Db.Session(empty_one()?), Vault.Live(WORD) } { settle_counted(whole_book()?, said)? }
+        let all = said.load(.Acquire)
         provide { Db.Session(empty_one()?), Vault.Live(WORD) } {
             let book = whole_book()?
-            let (at_statement, lived, tries, unheard): (u64, bool, u64, u64) = (0, false, 0, 0)
-            while !lived {
-                lived = provide { Db.Mortal(at_statement, at_statement % 3 == 0) } { (try settle(book)).is_ok() }
+            let at_statement: u64 = 0
+            while at_statement < all {
+                let last = at_statement + 1 == all
+                assert !provide { Db.Mortal(at_statement, last || at_statement % 3 == 0) } { (try settle(book)).is_ok() }
                 Db.say("ROLLBACK")?
                 // Only when the very last answer is lost is it all there without anybody knowing.
-                if !lived && Db.ask(sql"SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace")? != "0" { unheard += 1 }
-                at_statement += 7
-                tries += 1
+                assert (Db.ask(sql"SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace")? != "0") == last
+                at_statement += if at_statement < 5 || at_statement + 6 > all { 1 } else { std.num.min(all / 40, all - 5 - at_statement) }
             }
-            assert tries > 10 && unheard <= 1
             let first = all_there()?
             settle(book)?
             assert all_there()? == first && count(sql"SELECT FROM change WHERE rule = 'release' AND was IS NOT NULL")? == "0"
@@ -43,12 +55,22 @@ test "a first start that is cut off at any statement leaves nothing, and a secon
     }
 }
 
-/// The book of the next release: other words, a new field, a new kind, one field that is now unique, and one thing done in SQL.
+/// The book of the next release: other words and choices, a better type, a new field, a new kind, and one thing done in SQL.
 priv fn next_book(breaks: bool) -> Book needs { Vault } fails { Refusal } {
     let book = whole_book()?
     let brings: Vec<Brought> = []
     for one in book.brings {
-        if one.path is "company.city" | "deal.amount" { brings.push(Brought { set: Values.of([if field.0 == "words" { to("words", "Better words") } else { (field.0.clone(), field.1.clone()) } for field in one.set.fields]), ..one.clone() }) } else { brings.push(one.clone()) }
+        let set: Vec<(str, std.json.Value)> = []
+        for field in one.set.fields {
+            set.push(match "${one.path}.${field.0}" {
+                "company.city.words" | "deal.amount.words" => to("words", "Better words"),
+                "form.sort.choices" => to("choices", chosen("contact=Contact us, event=Event, newsletter=News, application=Application, download=Download")),
+                "opening.state.choices" => to("choices", chosen("draft=Draft, open=Open now, *paused=Paused, closed=Closed")),
+                "person.phone.type" => to("type", Holds.Prose),
+                _ => (field.0.clone(), field.1.clone()),
+            })
+        }
+        brings.push(Brought { set: Values.of(set), ..one.clone() })
     }
     book.brings = brings
     book.kind("boat", "Boats")
@@ -58,6 +80,34 @@ priv fn next_book(breaks: bool) -> Book needs { Vault } fails { Refusal } {
     book.field("boats", "Boats", .Number, formula: "(SELECT count(*) FROM boat b WHERE b.owner = t.id)", reads: "boat.owner")
     book.once("boat.named", "ALTER TABLE boat ADD CONSTRAINT \"boat.named\" CHECK (name <> 'Titanic'); COMMENT ON CONSTRAINT \"boat.named\" ON boat IS 'Not that one.'", breaks: breaks)
     book
+}
+
+priv fn chosen(text: str) -> Vec<Choice> { [Choice.of(one) for one in text.split(", ")] }
+
+/// The choices of a field in their order, as `contact=Contact us`.
+priv fn choices_of(path: str) -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT string_agg(concat(c ->> 'is', '=', c ->> 'words', ' ' || (c ->> 'color')), ', ' ORDER BY nr) FROM field, jsonb_array_elements(choices) WITH ORDINALITY x (c, nr) WHERE kind || '.' || name = $path")? }
+
+test "a release brings choices one by one, and what somebody has made of them stays" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            // One reworded and coloured, one as it was, and one taken away.
+            let hers: std.json.Value = std.json.decode(r#"[{"is":"application","words":"Ansökan","color":"blue"},{"is":"contact","words":"Contact"}]"#)?
+            let _ = tried(olga, "change", these([Change.to("field", id_of("field:form.sort"), [to("choices", hers)])]))?
+            for (book, form, opening, phone) in [
+                (next_book(false)?, "application=Ansökan blue, contact=Contact us, event=Event, download=Download", "draft=Draft, open=Open now, paused=Paused, closed=Closed", "prose"),
+                // The older program puts back its own words, and takes nothing away.
+                (whole_book()?, "application=Ansökan blue, contact=Contact, event=Event, download=Download", "draft=Draft, open=Open, closed=Closed, paused=Paused", "text"),
+            ] {
+                settle(book)?
+                assert choices_of("form.sort")? == form && choices_of("opening.state")? == opening
+                assert Db.ask(sql"SELECT type FROM field WHERE kind = 'person' AND name = 'phone'")? == phone
+                assert refusal(olga, "change", these([Change.make("form", new_id()?, [to("sort", "event")]), Change.make("person", new_id()?, [to("phone", "070")])])) == "done"
+                settle(book)?
+            }
+            assert count(sql"SELECT FROM change WHERE rule = 'release' AND record = ${id_of("field:form.sort")}")? == "3"
+        }
+    }
 }
 
 test "a release improves what nobody has touched, leaves what somebody has, and the older program goes on or steps aside" {
@@ -91,9 +141,12 @@ test "a book that cannot hold is refused before anybody meets it" {
             book.more("deal")
             book.field("figure", "Figure", .Number, formula: "nonsense(", reads: "amount")
             assert (try settle(book)) is .Err(e) && e.sentence.contains("could not be read") && all_there()? == before
+            let book = whole_book()?
+            book.brings = [if one.path == "person.phone" { Brought { set: Values.of([to("type", Holds.Number)]), ..one.clone() } } else { one.clone() } for one in book.brings]
+            assert (try settle(book)) is .Err(e) && e.sentence == "person.phone is kept in another way than what it is to hold, so it needs a field of its own." && all_there()? == before
             // Names that are written wrong are found without a database.
             let faults: Vec<str> = []
-            for wrong in 0..11 {
+            for wrong in 0..12 {
                 let book = whole_book()?
                 book.more("deal")
                 match wrong {
@@ -107,6 +160,7 @@ test "a book that cannot hold is refused before anybody meets it" {
                     7 => book.rules.push(Follows { name: "never", kinds: ["company"], fields: ["naem"] }),
                     8 => book.door("GET", "/nowhere", "signin.bakc"),
                     9 => { book.more("compnay"); book.field("name", "Name", .Text) },
+                    10 => book.kind("boat", "Boats", label: "title"),
                     _ => book.does.push((book.operation("find") ?? fail Refusal.broken()).to_owned()),
                 }
                 faults.push(fault_in(book) ?? "")
@@ -122,6 +176,7 @@ test "a book that cannot hold is refused before anybody meets it" {
                 the rule never waits for naem, which is no field
                 the door /nowhere leads to signin.bakc, which is not there
                 compnay.name is a field of no kind
+                the kind boat has title as its label, which is no field
                 the operation find is in it twice
                 """
         }
@@ -178,6 +233,9 @@ test "a company erases what it added, and turns off what it did not" {
             let _ = tried(olga, "erase", Erase { id: lead })?
             let _ = tried(olga, "erase", Erase { id: kind })?
             assert Db.ask(sql"SELECT to_regclass('c_boat')")?.is_empty() && count(sql"SELECT FROM record WHERE kind = 'c_boat'")? == "0"
+            for path in ["field:person.family", "field:note.body", "field:note.title"] {
+                assert refusal(olga, "change", these([Change { kind: "field", id: .Some(id_of(path)), trash: .Some(true) }])).ends_with(" are called by this, so it cannot be turned off.")
+            }
             for path in ["field:company.city", "kind:task"] { assert refusal(olga, "erase", Erase { id: id_of(path) }).starts_with("forbidden: This came with Scope") }
             // What is turned off is gone for people. Scope still fills it in, so nothing is lost meanwhile.
             let _ = tried(olga, "change", these([Change.to("field", id_of("field:person.title"), [to("needed", true)]), Change { kind: "field", id: .Some(id_of("field:person.phone")), trash: .Some(true) }]))?
@@ -198,8 +256,11 @@ test "a release takes over what the company has made by hand under the same name
                 Change { kind: "kind", id: .Some(id_of("kind:deal")), trash: .Some(true) },
             ]))?
             let _ = tried(olga, "erase", Erase { id: id_of("rights:seller.deal") })?
+            for id in Db.ask(sql"SELECT string_agg(id::text, ' ') FROM rights WHERE role = 'recruiter'")?.split(" ") { let _ = tried(olga, "erase", Erase { id: uuid(id)? })? }
+            let _ = tried(olga, "erase", Erase { id: id_of("role:recruiter") })?
             let book = whole_book()?
             book.right("seller", "setting", "see change")
+            book.right("recruiter", "form", "see")
             book.bring("role", "bookkeeper", [to("name", "bookkeeper"), to("words", "Bookkeeper")])
             book.setting("boats", "The name of the boat", .Text)
             book.more("deal")
@@ -207,7 +268,7 @@ test "a release takes over what the company has made by hand under the same name
             settle(book)?
             assert Db.ask(sql"SELECT string_agg(array_to_string(may, ' '), '|') FROM rights WHERE role = 'seller' AND kind = 'setting'")? == "see" && Db.ask(sql"SELECT string_agg(words, '|') FROM role WHERE name = 'bookkeeper'")? == "Bokförare"
             assert Db.ask(sql"SELECT string_agg(concat_ws(' ', value #>> '{}', words, type), '|') FROM setting WHERE name = 'boats'")? == "Vera The name of the boat text"
-            assert count(sql"SELECT FROM rights WHERE role = 'seller' AND kind = 'deal'")? == "0" && Db.ask(sql"SELECT 1 FROM kind WHERE name = 'deal' AND trashed_at IS NOT NULL")? == "1"
+            assert count(sql"SELECT FROM rights WHERE role = 'seller' AND kind = 'deal' OR role = 'recruiter'")? == "0" && count(sql"SELECT FROM role WHERE name = 'recruiter'")? == "0" && Db.ask(sql"SELECT 1 FROM kind WHERE name = 'deal' AND trashed_at IS NOT NULL")? == "1"
         }
     }
 }

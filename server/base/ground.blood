@@ -47,7 +47,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.rule("somebody-can-open-the-door", ["holds", "role", "rights", "member", "pass", "kind", "field"], [], still_run, checks: true)?
 
     b.kind("member", "Colleagues", single: "Colleague")
-    b.field("given", "First name", .Text, needed: true, searched: true)
+    b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
     b.field("name", "Name", .Text, formula: FULL_NAME, reads: "given family")
     b.field("email", "E-mail", .Email, one: true, needed: true, searched: true)

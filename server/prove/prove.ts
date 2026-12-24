@@ -101,7 +101,7 @@ const website = (owner: ReturnType<typeof connect>) => owner.change([
 async function visitor(base: string, visit: string, fields: unknown) {
   const body = JSON.stringify({ submissionId: visit, sourceFormId: "site:contact", occurredAt: new Date().toISOString(), fields }), t = Math.floor(Date.now() / 1000)
   const mark = new Bun.CryptoHasher("sha256", WEBSITE).update(`${t}.${body}`).digest("hex")
-  return (await fetch(`${base}/marketing/intake/v1/submissions`, { method: "POST", headers: { "x-shebang-key": "site-1", "x-shebang-signature": `t=${t},v1=${mark}` }, body })).status
+  return (await fetch(`${base}/marketing/intake/v1/submissions`, { method: "POST", headers: { "x-scope-key": "site-1", "x-scope-signature": `t=${t},v1=${mark}` }, body })).status
 }
 
 /** Callers who each make three tasks a call, until they are told to stop. */
@@ -433,7 +433,7 @@ await part("nobody shuts the others out", async () => {
   const quiet = await saving(server.base, sven, 2_000)
   let going = true
   const flood = (many: number, work: () => Promise<unknown>) => { going = true; return Promise.all(Array.from({ length: many }, async () => { while (going) await work().catch(() => wait(50)) })) }
-  const strangers = flood(120, () => fetch(`${server.base}/marketing/intake/v1/submissions`, { method: "POST", headers: { "x-shebang-key": "site-1", "x-shebang-signature": "t=1,v1=00" }, body: "{}" }).then((r) => r.arrayBuffer()))
+  const strangers = flood(120, () => fetch(`${server.base}/marketing/intake/v1/submissions`, { method: "POST", headers: { "x-scope-key": "site-1", "x-scope-signature": "t=1,v1=00" }, body: "{}" }).then((r) => r.arrayBuffer()))
   await wait(500)
   const meanwhile = await saving(server.base, sven, 5_000)
   going = false

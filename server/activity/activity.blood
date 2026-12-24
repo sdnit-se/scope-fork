@@ -12,7 +12,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("blocks", "Text as the editor keeps it", .Prose)
     b.field("owner", "For", .Link, to: "member")
     b.field("due", "Due", .Time)
-    b.field("state", "State", .Choice, choices: "todo=To do, doing=In progress, done=Done")
+    b.field("state", "State", .Choice, choices: "*todo=To do, doing=In progress, done=Done")
     b.field("finished_at", "Finished", .Time, program: true)
     b.field("origin", "Id before the import", .Text, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)

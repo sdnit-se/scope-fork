@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
+      actions: write
       attestations: read
       contents: read
     outputs:
@@ -188,6 +188,15 @@ jobs:
             fi
             jq -c --arg image "$image" --arg tag "$tag" --arg digest "$digest" '. + {$image, $tag, $digest}' <<< "$entry"
           done | jq -rs '"images=\(.)"' | tee -a "$GITHUB_OUTPUT"
+
+      # When something falls out of the queue GitHub tries all behind it anew, and lets what they had begun run on.
+      - if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --event merge_group --limit 40 --json databaseId,headBranch,status \
+            --jq ".[] | select(.status != \"completed\" and .databaseId < $GITHUB_RUN_ID and (.headBranch | startswith(\"${GITHUB_REF_NAME%-*}-\"))) | .databaseId" |
+            xargs -rtn1 gh run cancel --repo "$GITHUB_REPOSITORY" || true
 
   rules:
     if: github.repository == 'sdnit-se/scope'

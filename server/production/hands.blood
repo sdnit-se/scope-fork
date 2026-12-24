@@ -3,10 +3,10 @@ namespace scope
 
 /// A file for each setting, with the setting's permanent name. What it holds is the value, or the secret when the name ends in `.secret`, such
 /// as `mail` and `mail.secret`. What the files say goes before what somebody has filled in on the screen. A name that is not there yet is made,
-/// since a company has settings of its own, and is said, since it can be a mistake.
+/// since a company has settings of its own, and is said, since it can be a mistake. `news.json` holds no setting but the company's news.
 priv fn filled(folder: str) -> str needs { Db, Vault, Outside, std.sys.Fs } fails { Refusal } {
     let there: Vec<Set_up> = rows(sql"SELECT id, name, type, value, secret FROM setting")?
-    let (changes, made): (Vec<Change>, Vec<str>) = ([], [])
+    let (changes, made, news): (Vec<Change>, Vec<str>, Vec<Change>) = ([], [], [])
     let files = std.sys.Fs.list(folder) catch { std.sys.IoError { .. } => fail Refusal.new(.Unknown, "The folder $folder cannot be read.") }
     for file in files {
         // What Kubernetes keeps beside them, and what an editor does, begins with a point.
@@ -14,6 +14,7 @@ priv fn filled(folder: str) -> str needs { Db, Vault, Outside, std.sys.Fs } fail
         let secret = file.name.ends_with(".secret")
         let name = if secret { file.name[..file.name.len() - 7].clone() } else { file.name.clone() }
         let text = (std.sys.Fs.read_text("$folder/${file.name}") catch { _ => fail Refusal.new(.Invalid, "$folder/${file.name} cannot be read as text.") }).trim().clone()
+        if name == "news.json" { news = news_in(text)?; continue }
         let .Some(at) = there.find_index({ one => one.name == name }) else {
             let id = id_of("setting:$name")
             if !made.contains(name) { changes.push(Change.make("setting", id, [to("name", name)])); made.push(name.clone()) }
@@ -29,13 +30,37 @@ priv fn filled(folder: str) -> str needs { Db, Vault, Outside, std.sys.Fs } fail
         let value: std.json.Value = if one.type is .Some(.Text | .Prose | .Email | .Choice | .Date | .Time | .Link | .Any) | .None { .Str { value: text.clone() } } else { std.json.decode(text) catch { _ => fail Refusal.new(.Invalid, "${file.name} has to hold JSON.") } }
         if one.value != .Some(value.clone()) { changes.push(Change.to("setting", one.id, [to("value", value)])) }
     }
-    let said = "${changes.len() - made.len()} settings were filled in.${if made.is_empty() { "" } else { " Scope itself asks for none that is called ${std.text.join(made, ", ")}." }}"
+    let said = "${changes.len() - made.len()} settings were filled in.${if made.is_empty() { "" } else { " Scope itself asks for none that is called ${std.text.join(made, ", ")}." }}${if news.is_empty() { "" } else { " ${news.len()} news were added." }}"
+    changes.append_move(move news)
     if !changes.is_empty() { let _ = by_hand("change", std.json.encode(Changes { changes }))? }
     said
 }
 
 @derive(std.Json)
 priv struct Set_up { id: Id, name: str, type: Option<Holds>, value: Option<std.json.Value>, secret: Option<str> }
+
+/// One in the file that a company keeps its news in, the newest first.
+@derive(std.Json)
+priv struct Written_news { date: str, title: str, text: str, link: Option<News_link> = .None }
+
+@derive(std.Json)
+priv struct News_link { label: str, href: str }
+
+/// The news in the file that are not here yet. One that somebody has thrown away since does not come back.
+priv fn news_in(text: str) -> Vec<Change> needs { Db, Vault } fails { Refusal } {
+    let all: Vec<Written_news> = std.json.decode(text) catch { _ => fail Refusal.new(.Invalid, "news.json has to be a list of news, each with a date, a title and a text.") }
+    // Of one day the page shows last what was written first.
+    all.reverse()
+    let news: Vec<Change> = []
+    for one in all {
+        let id = id_of("news ${one.date} ${one.title}")
+        if !Db.ask(sql"SELECT 1 FROM news WHERE id = $id")?.is_empty() { continue }
+        let set: Vec<(str, std.json.Value)> = [to("day", one.date), to("title", one.title), to("body", one.text)]
+        if one.link is .Some(link) { set.push(to("link", link.href)); set.push(to("link_words", link.label)) }
+        news.push(Change.make("news", id, set))
+    }
+    news
+}
 
 /// Has something done as Scope itself, with its rules and its history, for whoever sits at the terminal.
 priv fn by_hand(does: str, input: str) -> str needs { Db, Vault, Outside } fails { Refusal } {

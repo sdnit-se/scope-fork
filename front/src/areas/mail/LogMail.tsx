@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { type Operations, scope } from 'scope';
 
+import { moment } from '~/areas/mailbox/mail';
 import { word } from '~/areas/word';
 import { MailPanel, useOneAtATime } from './MailPanel';
 import { SaveOn } from './SaveOn';
@@ -98,7 +99,6 @@ export default function LogMail() {
 
   return (
     <MailPanel aria-label={t`Log mail`}>
-      <h2>{t`Log mail`}</h2>
       <p className="muted">{t`Only the mail or the conversation you pick is kept, as a note on the records you tick. Whoever may read notes can read it, also if the mailbox is disconnected later.`}</p>
       {sorry && <p role="alert">{sorry}</p>}
       <p>
@@ -156,7 +156,7 @@ export default function LogMail() {
               return (
                 <li key={hit.id}>
                   <strong>{subject}</strong> · {hit.from}
-                  {hit.at && ` · ${new Date(hit.at).toLocaleString()}`}
+                  {hit.at && ` · ${moment(hit.at)}`}
                   <p className="muted">{hit.begins}</p>
                   <span className="actions">
                     <button
@@ -218,7 +218,7 @@ export default function LogMail() {
               <li key={mail.id}>
                 <strong>{mail.subject || t`(no subject)`}</strong> ·{' '}
                 {directions[direction]} ·{' '}
-                {mail.at ? new Date(mail.at).toLocaleString() : t`No date`}
+                {mail.at ? moment(mail.at) : t`No date`}
                 <p className="muted">
                   {t`From`} {mail.from?.address ?? '—'} → {[...mail.to, ...mail.cc].map((one) => one.address).join(', ') || '—'}
                   {mail.files.length > 0 &&

@@ -15,13 +15,14 @@ test "a file comes with its bytes, its name and what it is on, and one whose byt
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
-            there("INSERT INTO company (id, name) VALUES (n(101), 'Kvastbinderiet'); INSERT INTO note (id, title) VALUES (n(102), 'Hej')")?
+            there("UPDATE core.workspace SET \"displayName\" = 'Båtvarvet'; INSERT INTO company (id, name) VALUES (n(101), 'Kvastbinderiet'); INSERT INTO note (id, title) VALUES (n(102), 'Hej')")?
             let first = sent_there(601, "files-field", "a.txt", "Hej på dig")?
             let _ = sent_there(602, "files-field", "b.txt", "Loose")?
             let _ = sent_there(603, "app-tarball", "c.txt", "A program")?
             there("INSERT INTO attachment (id, name, file, \"targetNoteId\", \"createdByWorkspaceMemberId\", \"createdByName\") VALUES (n(611), 'gammalt.txt', '[{\"fileId\": \"${n(601)}\", \"label\": \"Avtal.txt\"}]', n(102), n(32), 'Sven')")?
             let _ = laid_again()?
             assert here(SEEN)? == "602-b.txt|-|text/plain|5|false|Loose|-\nAvtal.txt|note|text/plain|11|false|Hej på dig|true"
+            assert here("SELECT value #>> '{}' FROM setting WHERE name = 'company'")? == "Båtvarvet"
             assert laid_again()? == "0 0 0 0"
             // The one that is nowhere is counted with what does not fit, so that somebody has looked at it.
             assert (looked_over(whole_plan()?, ["files"])?).1.differs == 0 && told_by_comparison()?.contains("never put it on anything")

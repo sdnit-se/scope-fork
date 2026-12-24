@@ -1,3 +1,4 @@
+import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -5,9 +6,11 @@ import { Refused, scope, useFind } from 'scope';
 import { Section } from 'twenty-ui/components/layout';
 import { IconChevronRight, IconLock, IconShield } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
+import { themeCssVariables } from 'twenty-ui/theme';
 
 import { PictureInput } from '@/file/components/PictureInput';
 import { usePicture } from '@/file/pictures';
+import { useSay } from '@/lists/useSay';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
@@ -28,6 +31,12 @@ type Person = {
   second: boolean | null;
   left_at: string | null;
 };
+
+const StyledNote = styled.p`
+  color: ${themeCssVariables.font.color.secondary};
+  font-size: ${themeCssVariables.font.size.md};
+  margin: 0 0 ${themeCssVariables.spacing[2]};
+`;
 
 type FactProps = {
   one: Person;
@@ -133,10 +142,39 @@ const Recovery = ({ one }: { one: Person }) => {
   );
 };
 
-const Leaving = ({ one }: { one: Person }) => {
-  const { t } = useLingui();
+/** The keys that somebody has made and the invitations that they have sent, which go on without them until somebody ends them. */
+const useStanding = (by: string) => {
+  const mine = { field: 'made_by', is: by };
+  const now = Date.now();
+  const lasts = ({ ends_at }: { ends_at: string | null }) =>
+    !ends_at || Date.parse(ends_at) > now;
+  const keys = useFind('pass', {
+    fields: ['name', 'role', 'used_at', 'ends_at'],
+    where: { all: [mine, { field: 'member', empty: true }] },
+    order: ['name'],
+    limit: 500,
+  });
+  const invitations = useFind('invitation', {
+    fields: ['email', 'role', 'ends_at'],
+    where: { all: [mine, { field: 'came', empty: true }] },
+    order: ['email'],
+    limit: 500,
+  });
+
+  return {
+    keys: keys?.filter(lasts) ?? [],
+    invitations: invitations?.filter(lasts) ?? [],
+  };
+};
+
+const Leaving = ({ one, words }: { one: Person; words: (role: string | null) => string }) => {
+  const { t, i18n } = useLingui();
   const { busy, does } = useDo();
+  const say = useSay();
   const [to, choose] = useState('');
+  const [kept, keep] = useState<string[]>([]);
+  const { keys, invitations } = useStanding(one.id);
+  const first = one.given ?? one.name ?? one.email ?? '';
   const others = (
     useFind('member', {
       fields: ['name', 'email'],
@@ -145,39 +183,114 @@ const Leaving = ({ one }: { one: Person }) => {
       limit: 2000,
     }) ?? []
   ).filter(({ id }) => id !== one.id);
+  const goes = ({ id }: { id: string }) => !kept.includes(id);
+  const ends = [
+    ...keys.filter(goes).map(({ id }) => ({ do: 'key.end', with: { key: id } })),
+    ...invitations.filter(goes).map(({ id }) => ({
+      do: 'change',
+      with: { changes: [{ kind: 'invitation', id, trash: true }] },
+    })),
+  ];
+  const end = async () => {
+    if (ends.length > 0) await scope.call(ends);
+  };
+  const tick = (id: string, name: string | null) => (
+    <input
+      type="checkbox"
+      aria-label={name ?? ''}
+      checked={!kept.includes(id)}
+      disabled={busy}
+      onChange={({ target }) =>
+        keep(target.checked ? kept.filter((other) => other !== id) : [...kept, id])
+      }
+    />
+  );
+  const standing = keys.length + invitations.length > 0 && (
+    <Rows>
+      {keys.map(({ id, name, role, used_at }) => (
+        <Row
+          key={id}
+          icon={tick(id, name)}
+          title={t`The key ${name}`}
+          text={[
+            words(role),
+            used_at
+              ? t`last used ${new Date(used_at).toLocaleDateString(i18n.locale)}`
+              : t`never used`,
+          ].join(' · ')}
+        />
+      ))}
+      {invitations.map(({ id, email, role }) => (
+        <Row
+          key={id}
+          icon={tick(id, email)}
+          title={t`The invitation to ${email}`}
+          text={words(role)}
+        />
+      ))}
+    </Rows>
+  );
 
   if (one.left_at)
     return (
-      <Section.Root>
-        <Section.Header
-          title={t`They have left`}
-          description={t`They cannot sign in, and history keeps their name`}
-        />
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            void does(() => scope.set('member', one.id, { left_at: null }))
-          }
-        >
-          {t`Let them back in`}
-        </Button>
-      </Section.Root>
+      <>
+        <Section.Root>
+          <Section.Header
+            title={t`${first} has left`}
+            description={t`${first} cannot sign in, and history keeps the name`}
+          />
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              void does(() => scope.set('member', one.id, { left_at: null }))
+            }
+          >
+            {t`Let ${first} back in`}
+          </Button>
+        </Section.Root>
+        {standing && (
+          <Section.Root>
+            <Section.Header
+              title={t`What still goes on`}
+              description={t`${first} made these. A program that uses a key stops when it ends`}
+              actions={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || ends.length === 0}
+                  onClick={() => void does(end)}
+                >
+                  {t`End what is ticked`}
+                </Button>
+              }
+            />
+            {standing}
+          </Section.Root>
+        )}
+      </>
     );
 
   return (
     <Section.Root>
       <Section.Header
-        title={t`Has them leave`}
-        description={t`They are signed out for good, and somebody else gets their companies, contacts, deals, tasks and all else that is theirs to do. History keeps their name`}
+        title={t`When ${first} leaves`}
+        description={t`${first} is signed out for good, and so are the agents that ${first} let in. Whoever takes over gets the companies, contacts, deals, tasks and all else that is theirs to do. History keeps the name`}
       />
+      {standing && (
+        <>
+          <StyledNote>{t`${first} made these, and they would go on. What is ticked ends too. A program that uses a key stops then, so give it another first.`}</StyledNote>
+          {standing}
+        </>
+      )}
       <Line
         onSubmit={(event) => {
           event.preventDefault();
-          void does(
-            () => scope.act('member.leave', { member: one.id, to }),
-            t`${one.name ?? one.email} has left.`,
-          );
+          void does(async () => {
+            await end();
+            const { id: call } = await scope.act('member.leave', { member: one.id, to });
+            say(t`${first} has left.`, () => does(() => scope.act('undo', { call })));
+          });
         }}
       >
         <StyledSelect
@@ -198,7 +311,7 @@ const Leaving = ({ one }: { one: Person }) => {
           variant="outline"
           disabled={busy || !to}
         >
-          {t`Has them leave`}
+          {t`${first} leaves now`}
         </Button>
       </Line>
     </Section.Root>
@@ -218,7 +331,9 @@ export const Member = () => {
     fields: ['role'],
     where: { field: 'member', is: member },
   });
-  const words = useFind('role', { fields: ['name', 'words'] });
+  const known = useFind('role', { fields: ['name', 'words'] });
+  const words = (role: string | null) =>
+    word(known?.find(({ name }) => name === role)?.words ?? role ?? '');
   const picture = usePicture(member);
 
   return (
@@ -238,32 +353,27 @@ export const Member = () => {
               <PictureInput of={one.id} picture={picture} />
             </Section.Root>
             <Facts key={JSON.stringify(one)} one={one} />
-            <Section.Root>
-              <Section.Header title={t`Role`} />
-              <Rows>
-                <Row
-                  to={`/access?person=${one.id}`}
-                  icon={<IconLock size={16} />}
-                  title={
-                    roles
-                      ?.map(({ role }) =>
-                        word(
-                          words?.find(({ name }) => name === role)?.words ??
-                            role ??
-                            '',
-                        ),
-                      )
-                      .join(', ') || t`Waiting for a role`
-                  }
-                >
-                  <IconChevronRight size={16} />
-                </Row>
-              </Rows>
-            </Section.Root>
+            {!one.left_at && (
+              <Section.Root>
+                <Section.Header title={t`Role`} />
+                <Rows>
+                  <Row
+                    to={`/access?person=${one.id}`}
+                    icon={<IconLock size={16} />}
+                    title={
+                      roles?.map(({ role }) => words(role)).join(', ') ||
+                      t`Waiting for a role`
+                    }
+                  >
+                    <IconChevronRight size={16} />
+                  </Row>
+                </Rows>
+              </Section.Root>
+            )}
             {one.id !== me?.id && (
               <>
                 {one.second && !one.left_at && <Recovery one={one} />}
-                <Leaving one={one} />
+                <Leaving one={one} words={words} />
               </>
             )}
           </>

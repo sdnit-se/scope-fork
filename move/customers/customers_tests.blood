@@ -70,3 +70,20 @@ test "a phone number gets the code of its country only where nobody can mistake 
         }
     }
 }
+
+test "a comparison knows why a ticked task dates a customer otherwise here, and still finds a date that nothing explains" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name, "accountDealCount", "lastActivityAt") VALUES (n(101), 'Corrected later', 0, '2026-12-20+00'), (n(102), 'Brought in', 0, '2026-12-01+00'), (n(103), 'Nothing explains it', 0, '2026-12-21+00'), (n(104), 'Its link is gone', 0, '2026-12-20+00'), (n(105), 'As it was', 0, '2026-12-05 09:00+00');
+                INSERT INTO task (id, title, status, "updatedAt", "dueAt", "sourceId") VALUES (n(1), 'a', 'DONE', '2026-12-20+00', NULL, NULL), (n(2), 'b', 'DONE', '2026-12-20+00', '2026-12-01+00', 'elsewhere:7'), (n(5), 'c', 'DONE', '2026-12-05 09:00+00', NULL, NULL);
+                INSERT INTO "taskTarget" (id, "taskId", "targetCompanyId") VALUES (n(201), n(1), n(101)), (n(202), n(2), n(102)), (n(203), n(5), n(103)), (n(205), n(5), n(105));
+                INSERT INTO "timelineActivity" ("targetTaskId", "happensAt", "timelineActivityTypeSnapshot", properties) SELECT id, '2026-12-05 09:00+00', '{"action":"updated"}', '{"diff":{"status":{"before":"TODO","after":"DONE"}}}' FROM task;
+                """)?
+            let said = told_by_comparison()?
+            std.test.assert_msg(said.contains("the figure latest is another on 2, and is to be: A task counts from when somebody ticked it") && said.contains("the figure latest is another on 2: ${n(103)} ${n(104)}"), said)
+            assert looked_over(whole_plan()?, ["customers"])?.1.figures == 2
+        }
+    }
+}

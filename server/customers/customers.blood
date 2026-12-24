@@ -39,7 +39,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.kind("person", "People", single: "Person", whose: "id")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
-    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name")
+    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name or=email")
     b.field("email", "E-mail", .Email, one: true, searched: true, shown: "more=more_emails")
     // Somebody else may have one of these too.
     b.field("more_emails", "More e-mail addresses", .Emails, searched: true)
@@ -116,7 +116,7 @@ priv const LATEST_WITHIN: str = """
         SELECT one FROM below UNION ALL SELECT p.id FROM person p WHERE p.company = ANY (array(SELECT one FROM below)) AND p.trashed_at IS NULL AND CASE WHEN EXISTS (SELECT FROM candidate c WHERE c.id = p.id) THEN false ELSE true END))
       ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= now() AND NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item) LIMIT 1)
     """
-priv const LATEST_READS: str = "note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.came_from person.known_as company.parent deal.sort application.person"
+priv const LATEST_READS: str = "note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.known_as company.parent deal.sort application.person"
 
 /// The top of the companies above one, at most five up. A loop or a longer chain is a company of its own.
 priv const ACCOUNT: str = """

@@ -21,7 +21,7 @@ import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
-import { BY_NAME, roleOf } from '~/areas/colleagues/access';
+import { BY_NAME, comesTo, roleOf } from '~/areas/colleagues/access';
 import { Line, Row, Rows, useDo } from '~/areas/rows';
 import { word } from '~/areas/word';
 
@@ -37,6 +37,12 @@ export const StyledSelect = styled.select`
   height: 32px;
   min-width: 0;
   padding: 0 ${themeCssVariables.spacing[2]};
+`;
+
+const StyledSmall = styled.p`
+  color: ${themeCssVariables.font.color.secondary};
+  font-size: ${themeCssVariables.font.size.sm};
+  margin: ${themeCssVariables.spacing[2]} 0;
 `;
 
 const useRoles = () =>
@@ -99,10 +105,6 @@ const Team = () => {
   return (
     <>
       <Section.Root>
-        <Section.Header
-          title={t`Manage Members`}
-          description={t`Manage the members of your workspace here`}
-        />
         <SettingsTextInput
           instanceId="members-search"
           value={words}
@@ -138,6 +140,7 @@ const Invite = () => {
     }) ?? [];
   const domains =
     useFind('domain', { fields: ['name', 'proven_at'], order: ['name'] }) ?? [];
+  const given = roles.find(({ name }) => name === role);
   const away = (kind: 'invitation' | 'domain', id: string) =>
     void does(() => scope.change([{ kind, id, trash: true }]));
 
@@ -185,6 +188,16 @@ const Invite = () => {
             {t`Invite`}
           </Button>
         </Line>
+        {given && (
+          <StyledSmall>
+            {t`They can then: ${
+              Object.entries(comesTo(given))
+                .filter(([, yes]) => yes)
+                .map(([line]) => word(line).toLocaleLowerCase())
+                .join(', ') || t`nothing until they get another role`
+            }.`}
+          </StyledSmall>
+        )}
         {invitations.length > 0 && (
           <Rows>
             {invitations.map(({ id, email, role, ends_at }) => (
@@ -253,7 +266,7 @@ const Invite = () => {
             event.preventDefault();
             void does(
               () => scope.act('domain.ask', { name: domain, email: proof }),
-              t`Open the link in the letter to ${proof}, and it counts.`,
+              t`Open the link in the letter to ${proof} where you are signed in, and it counts.`,
             ).then((went) => {
               if (!went) return;
               name('');

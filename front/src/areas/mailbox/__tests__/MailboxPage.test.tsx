@@ -1,3 +1,5 @@
+import { i18n } from '@lingui/core';
+import { I18nProvider } from '@lingui/react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
@@ -122,7 +124,9 @@ const opened = (path = '/mailbox/t1') => {
     {
       wrapper: ({ children }) => (
         <Provider store={store}>
-          <ToastProvider>{children}</ToastProvider>
+          <I18nProvider i18n={i18n}>
+            <ToastProvider>{children}</ToastProvider>
+          </I18nProvider>
         </Provider>
       ),
     },

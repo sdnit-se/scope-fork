@@ -1,10 +1,22 @@
 #!/usr/bin/env bash
-# prove BLOOD [OLD]: does this compiler rebuild and retest rightly after two names in one function change places?
+# prove refusals BLOOD: does `blood test` say soon what is refused, when many tests reach it by a way that it cannot follow exactly?
+# prove ref-order BLOOD [OLD]: does this compiler rebuild and retest rightly after two names in one function change places?
 # Each kind of name is exchanged alone, in every build mode, and the rebuilt program must print the new answer and be, byte for byte,
 # what empty caches make. Then the native tests must follow. With OLD, that compiler makes its mistakes in the same project and caches first.
 set -uo pipefail
+what=$1; shift
 blood=$(readlink -f "$1"); old=${2:+$(readlink -f "$2")}; work=$(mktemp -d); trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT
 unset BLOOD_QUERY_V2_COLD BLOOD_DB; export BLOOD_TOOLCHAIN=local BLOOD_JOBS=${BLOOD_JOBS:-4} XDG_CACHE_HOME=$work/cache BLOOD_OBJ_CACHE=$work/cache/objs; bad=0; mkdir "$work/app" && cd "$work/app" || exit 2
+if [ "$what" = refusals ]; then
+    # Both functions call each other, so the fault in `side` cannot be laid to each test by itself. One test does not reach it.
+    echo 'Package { name: "late" }' > package.blood
+    printf '%s\n' 'namespace late' 'fn even(n: u64) -> u64 { if n == 0 { side() } else { odd(n - 1) } }' 'fn odd(n: u64) -> u64 { if n == 0 { 0 } else { even(n - 1) } }' \
+        'fn side() -> u64 { false }' > main.blood
+    { echo 'namespace late'; for i in $(seq 1500); do echo "test \"t$i\" { assert even(4) == 0 }"; done; echo 'test "holds" { assert "ab".len() == 2 }'; } > main_tests.blood
+    since=$SECONDS; timeout 100 $blood test --all-reaching main_tests.blood > log 2>&1; code=$?
+    if [ $code = 2 ] && grep -q 'late.side' log && grep -q 'passed=1 .*refused=1500' log; then echo "refusals right, after $((SECONDS - since)) s"; exit; fi
+    echo "refusals WRONG: exit $code after $((SECONDS - since)) s"; tail -3 log | cut -c1-300; exit 1
+fi
 echo 'Package { name: "swap", entry: "swap.main" }' > package.blood
 source() { cat <<'B'
 namespace swap

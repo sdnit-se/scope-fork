@@ -1,12 +1,15 @@
-name: Blood with our patch
+name: Blood with our patches
 
-# Blood as its own release builds it, plus blood/compiler/ref-order.patch, which makes incremental builds and native tests right:
-# https://github.com/anomalyco/blood/issues/2519. For the next Blood release, change BLOOD below. When Blood no longer needs the patch,
-# the job "prove" fails and says so: then delete this file and blood/compiler, and take Blood's own release again.
+# Blood as its own release builds it, plus the patches in blood/compiler:
+#   ref-order   makes incremental builds and native tests right: https://github.com/anomalyco/blood/issues/2519
+#   refusals    lets `blood test` say what is refused after one check, or two when some tests hold, and not after two for each test:
+#               https://github.com/anomalyco/blood/issues/3948
+# For the next Blood release, change BLOOD below. When Blood no longer needs one of them, the job "prove" fails and says so: then delete
+# that patch and its part of blood/compiler/prove, and with the last one this file and blood/compiler, and take Blood's own release again.
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/blood.yaml, blood/compiler/ref-order.patch]
+    paths: [.github/workflows/blood.yaml, 'blood/compiler/*.patch']
 
 env:
   BLOOD: 0.0.22
@@ -39,7 +42,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          name=scope-blood-$BLOOD-$(sha256sum blood/compiler/ref-order.patch | cut -c1-8)
+          name=scope-blood-$BLOOD-$(cat blood/compiler/*.patch | sha256sum | cut -c1-8)
           echo "name=$name" >> "$GITHUB_OUTPUT"
           if gh release view "$name" -R "$GITHUB_REPOSITORY"; then echo "It is there already."; else echo "missing=true" >> "$GITHUB_OUTPUT"; fi
 
@@ -65,7 +68,7 @@ jobs:
       # The steps of the job "build" in Blood's compiler-release.yml. The seed is the Blood release that this one is built with.
       - working-directory: source
         run: |
-          git apply ../blood/compiler/ref-order.patch
+          git apply ../blood/compiler/*.patch
           work=$RUNNER_TEMP/work && mkdir -p "$work/tmp" "$work/dist"
           tools/prepare-almalinux8-sysroot.sh "$work/sysroot"
           BLOOD_RELEASE_REPO=anomalyco/blood BLOOD_SEED_DIR=$work/seed .github/release/seed.sh linux-x86_64
@@ -103,9 +106,12 @@ jobs:
           mkdir ours theirs && tar -xzf scope-blood-*.tar.gz -C ours
           curl -fsSL "https://github.com/anomalyco/blood/releases/download/v$BLOOD/blood-$BLOOD-linux-x86_64.tar.gz" | tar -xz -C theirs
           echo "== Blood's own release"
-          if blood/compiler/prove theirs/blood; then echo "::error::Blood $BLOOD is right without the patch, so it can go."; exit 1; fi
+          for patch in ref-order refusals; do
+            if blood/compiler/prove $patch theirs/blood; then echo "::error::Blood $BLOOD is right without $patch.patch, so it can go."; exit 1; fi
+          done
           echo "== Ours, over caches that Blood's own release filled"
-          blood/compiler/prove ours/blood theirs/blood
+          blood/compiler/prove ref-order ours/blood theirs/blood
+          blood/compiler/prove refusals ours/blood
 
   tests:
     needs: build
@@ -127,9 +133,9 @@ jobs:
           name: blood
       - working-directory: source
         run: |
-          git apply ../blood/compiler/ref-order.patch
+          git apply ../blood/compiler/*.patch
           mkdir "$RUNNER_TEMP/blood" && tar -xzf ../scope-blood-*.tar.gz -C "$RUNNER_TEMP/blood"
-          "$RUNNER_TEMP/blood/blood" test --all-reaching --timeout 300 compiler/emit/shard_plan_tests.blood compiler/emit/direct_tests.blood
+          "$RUNNER_TEMP/blood/blood" test --all-reaching --timeout 300 compiler/emit/shard_plan_tests.blood compiler/emit/direct_tests.blood compiler/drive/test_run/dirty_cohort_tests.blood
           "$RUNNER_TEMP/blood/blood" test --timeout 1200 -k 'that change places' compiler/drive/build_tests.blood
 
   publish:
@@ -148,5 +154,5 @@ jobs:
       - run: |
           sha256sum -c SHA256SUMS.txt
           gh release create "$NAME" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease --title "Blood $BLOOD, patched for Scope" \
-            --notes "Not a release of Blood. It is Blood's source at [v$BLOOD](https://github.com/anomalyco/blood/releases/tag/v$BLOOD) with [our patch](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/blood/compiler/ref-order.patch) for [issue 2519](https://github.com/anomalyco/blood/issues/2519), built by [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." \
+            --notes "Not a release of Blood. It is Blood's source at [v$BLOOD](https://github.com/anomalyco/blood/releases/tag/v$BLOOD) with [our patches](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/blood/compiler) for [issue 2519](https://github.com/anomalyco/blood/issues/2519) and [issue 3948](https://github.com/anomalyco/blood/issues/3948), built by [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." \
             "$NAME-linux-x86_64.tar.gz" SHA256SUMS.txt

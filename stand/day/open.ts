@@ -41,7 +41,10 @@ export const holds = (day: Day, other: Day | undefined) => each(day, other).filt
 /** Writes open.md: what does not hold, by the part of Scope that it belongs to, with the old tables that `move` leaves behind so far. */
 export function list(folder: string, old = `${process.env.COMPANY ?? `${process.env.HOME}/work/company`}/day`) {
   const read = (path: string): Day | undefined => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined), root = `${import.meta.dir}/../..`
-  const parts = new Map<string, string[]>(), says = (part: string, what: string, lines: string[], most = 14) => {
+  // What a company writes in its news and its mail is its own, and this list is for everybody.
+  const own = (lines: string[]) => (lines.every((line) => /^(\d+ × )?(stuck: |There is|The page|It is)/.test(line)) ? lines : [`${lines.length} lines differ, in words that are the company's own`])
+  const parts = new Map<string, string[]>(), says = (part: string, what: string, all: string[], most = 8) => {
+    const lines = part === "news" || part === "designer" ? own(all) : all
     const some = lines.slice(0, most).map((line) => `  - \`${line.replaceAll("`", "'").replace(/shebang\S*/gi, "…").slice(0, 220)}\``)
     parts.set(part, [...(parts.get(part) ?? []), [`- [ ] ${what}`, ...some, ...(lines.length > most ? [`  - and ${lines.length - most} more`] : [])].join("\n")])
   }
@@ -51,13 +54,13 @@ export function list(folder: string, old = `${process.env.COMPANY ?? `${process.
   for (const part of new Set(pages.map((one) => one.it.part))) {
     const mine = pages.filter((one) => one.it.part === part), wrong = mine.filter((one) => one.mark !== "ok"), many = new Map<string, number>()
     for (const one of wrong) for (const line of new Set(one.lines)) many.set(line, (many.get(line) ?? 0) + 1)
-    if (wrong.length) says(part, `${wrong.length} of ${mine.length} pages say something else, such as for the ${wrong[0].it.step}`, [...many].sort((a, b) => b[1] - a[1]).map(([line, n]) => `${n} × ${line}`), 60)
+    if (wrong.length) says(part, `${wrong.length} of ${mine.length} pages say something else, such as for the ${wrong[0].it.step}`, [...many].sort((a, b) => b[1] - a[1]).map(([line, n]) => `${n} × ${line}`), 30)
   }
   const moved = `${root}/.blood/start/company/moved`, behind = new Map<string, Set<string>>()
   if (existsSync(moved)) for (const [, table, part] of readFileSync(moved, "utf8").matchAll(/^the table (\S+): (\S+) lays it, and does not yet$/gm)) behind.set(part, (behind.get(part) ?? new Set()).add(table))
   for (const [part, tables] of behind) says(part, "`move` leaves these old tables behind", [[...tables].join(", ")])
-  const at = Bun.spawnSync(["git", "log", "-1", "--format=%h, %s", "HEAD"], { cwd: root }).stdout.toString().trim(), count = (all: { mark: string }[]) => `${all.filter((one) => one.mark === "ok").length} of ${all.length}`
-  writeFileSync(`${import.meta.dir}/open.md`, [`# What does not hold yet\n\nWritten by \`day.ts\` at ${at}: ${count(steps)} steps hold, and ${count(pages)} pages. \`-\` is what the old program has, and \`+\` what is here instead. What is meant to be otherwise stands with its reason in \`MEANT\` in compare.ts, and no longer here.\n`,
+  const git = (...said: string[]) => Bun.spawnSync(["git", ...said], { cwd: root }).stdout.toString().trim(), at = git("log", "-1", "--format=%h, %s", git("merge-base", "HEAD", "origin/main")), count = (all: { mark: string }[]) => `${all.filter((one) => one.mark === "ok").length} of ${all.length}`
+  writeFileSync(`${import.meta.dir}/open.md`, [`# What does not hold yet\n\nWritten by \`day.ts\` on the main of ${at}: ${count(steps)} steps hold, and ${count(pages)} pages. \`-\` is what the old program has, and \`+\` what is here instead. What is meant to be otherwise stands with its reason in \`MEANT\` in compare.ts, and no longer here.\n`,
     ...[...parts].sort(([a], [b]) => a.localeCompare(b)).map(([part, all]) => `## ${part}\n\n${all.join("\n")}\n`)].join("\n"))
 }
 

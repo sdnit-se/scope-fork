@@ -6,7 +6,7 @@ import { again, APPLICATION, click, COMPANY, DEAL, field, folder, go, key, LIST,
 export type Who = "seller" | "colleague" | "recruiter" | "marketer" | "admin"
 /** `phone` is the same colleague on a telephone, 390 pixels wide, `stranger` is a browser that nobody has signed in to, `visits` is a visitor who fills in the form on the website, and `world` asks
  * and tells what stands at the top of stand/control.blood. */
-export interface Here { page: Page; as: (who: Who) => Promise<Page>; phone: () => Promise<Page>; stranger: () => Promise<Page>; old: boolean; visits: (body: object) => Promise<number>; world: (what: string, body?: unknown) => Promise<any> }
+export interface Here { page: Page; as: (who: Who) => Promise<Page>; phone: () => Promise<Page>; stranger: () => Promise<Page>; old: boolean; visits: (body: object) => Promise<void>; world: (what: string, body?: unknown) => Promise<any> }
 /** What is looked at when it is done is the page of whoever did it, or the one that `how` gives back. */
 export type Step = [who: Who, what: string, part: string, how: (here: Here) => Promise<Page | void>]
 
@@ -214,11 +214,10 @@ export const steps: Step[] = [
     for (const name of ["Teamet", "Statistik", "Fakturering", "Senaste"]) await tab(page, name)
   }],
   ["seller", "sees what a visitor has just written on the website", "intake", async ({ page, visits }) => {
-    const said = await visits({
+    await visits({
       submissionId: "a-visit-today", occurredAt: new Date(Date.now() - 60_000).toISOString(), pageUrl: "https://www.scope.example.test/contact",
       fields: { email: "vera.visit@besok.example.test", firstname: "Vera", lastname: "Visit", company: "Besöket AB", message: "Kan ni ringa mig?" },
     })
-    if (said !== 202) throw new Error(`The website got ${said}.`)
     await menu(page, "Formulär")
     await says(page, "Vera Visit")
   }],

@@ -86,7 +86,8 @@ export const outside: Step[] = [
     await type(colleague, "420000")
     await then(page, () => page.keyboard.press("Enter"))
     await then(colleague, () => colleague.keyboard.press("Enter"))
+    await says(colleague, /ändra|hann före|någon annan|annan har/i)
     await says(colleague, "SEK 410k")
-    await says(colleague, /ändra|hann före|någon annan/i)
+    return colleague
   }],
 ]

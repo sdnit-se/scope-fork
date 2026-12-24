@@ -21,7 +21,7 @@ export default {
     {
       address: '/audience/consent/:id',
       page: lazy(() => import('./Consent')),
-      beside: 'Newsletter consent',
+      beside: 'Consent to mail',
     },
     {
       address: '/audience/stop/:id?',
@@ -59,7 +59,7 @@ export default {
     },
     {
       name: 'audience.consent',
-      label: 'Newsletter consent',
+      label: 'Consent to mail',
       Icon: IconMailCheck,
       kind: 'person',
       place: 'records',

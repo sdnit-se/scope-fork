@@ -44,6 +44,8 @@ export default function WriteMail() {
   const [review, setReview] = useState<Review>();
   const [links, setLinks] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  // Whether they are asked if opens and clicks may be counted.
+  const [asks, setAsks] = useState(false);
   const phrases = useFind('phrase', {
     fields: ['name', 'subject', 'text'],
     order: ['name'],
@@ -75,7 +77,7 @@ export default function WriteMail() {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [note, subject, text]);
 
-  const look = () =>
+  const look = (asking = asks, chosen?: string[]) =>
     run(async () => {
       const { answer } = await scope.act('mail.review', {
         about: id,
@@ -85,10 +87,14 @@ export default function WriteMail() {
         subject,
         text,
         answers: answers || null,
+        asks: asking,
       });
 
       setReview(answer);
-      setLinks(answer.links.filter((one) => one.usual).map((one) => one.id));
+      setAsks(asking);
+      setLinks(
+        chosen ?? answer.links.filter((one) => one.usual).map((one) => one.id),
+      );
     });
 
   const send = async (reviewed: Review) => {
@@ -134,6 +140,7 @@ export default function WriteMail() {
     setSubject('');
     setText('');
     setAnswers('');
+    setAsks(false);
     void begin();
   };
 
@@ -408,7 +415,9 @@ export default function WriteMail() {
               />
               <details>
                 <summary>{t`The same mail in plain text`}</summary>
-                <pre>{review.mail.said}</pre>
+                <pre>
+                  {[review.mail.said, review.below].filter(Boolean).join('\n\n')}
+                </pre>
               </details>
             </>
           ) : (
@@ -416,6 +425,27 @@ export default function WriteMail() {
           )}
           {signatures[review.signed] && (
             <p role="status">{signatures[review.signed]}</p>
+          )}
+          {review.counted === 'yes' && (
+            <p role="status">{t`They have agreed that you see when they open your mail and what they click on. A click comes to your inbox.`}</p>
+          )}
+          {review.counted === 'ask' && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={asks}
+                disabled={busy}
+                onChange={({ target }) => void look(target.checked, links)}
+              />
+              <span>
+                {t`Ask whether you may see when they open your mail and what they click on`}
+                <small>
+                  {review.asked_at
+                    ? t`You asked on ${new Date(review.asked_at).toLocaleDateString()}, and they have not answered.`
+                    : t`They answer yes or no on a page of their own. Nothing is counted before that.`}
+                </small>
+              </span>
+            </label>
           )}
           {review.no_mailings.length > 0 && (
             <p role="alert">{t`No mailings go to ${review.no_mailings.join(', ')}. A personal mail can still be sent, but keep in mind that they do not want any.`}</p>

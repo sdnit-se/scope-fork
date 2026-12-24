@@ -1,0 +1,4 @@
+seller measured: see
+seller measured, not: scanned_at
+recruiter measured: see
+recruiter measured, not: scanned_at

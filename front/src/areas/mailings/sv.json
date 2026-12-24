@@ -79,5 +79,10 @@
   "Why it did not go": "Varför det inte gick iväg",
   "Mail to many is off, test or on.": "Utskick är av, bara test eller på.",
   "Your role may turn mail to many off, or on for tests, but not on for customers.": "Din roll får stänga av utskick eller välja bara test, men inte slå på dem för kunder.",
-  "the old Scope": "det gamla Scope"
+  "the old Scope": "det gamla Scope",
+  "Opens and clicks are of the {measured} who have agreed to be counted. Many mail programs open mail by themselves, so a click says more.": "Öppningar och klick gäller de {measured} som har sagt ja till att räknas. Många mejlprogram öppnar mejl av sig själva, så ett klick säger mer.",
+  "Nobody who got this has agreed to have opens and clicks counted.": "Ingen av mottagarna har sagt ja till att öppningar och klick räknas.",
+  "Opens and clicks": "Öppningar och klick",
+  "Count opens and clicks": "Räkna öppningar och klick",
+  "Counted only for those who have agreed to it: in mailings, and in mail that a colleague writes to them. What is known of a person goes after 90 days, or as soon as they say no. Links in mail go on working when this is off.": "Räknas bara för dem som har sagt ja: i utskick och i mejl som en kollega skriver till dem. Det som finns om en person raderas efter 90 dagar, eller så snart personen säger nej. Länkar i mejl fungerar även när det här är av."
 }

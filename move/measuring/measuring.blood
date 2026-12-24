@@ -1,0 +1,57 @@
+/// Who opened a mail and what they clicked on, of those who had agreed to it. What they have said themselves is laid by `audience`.
+///
+/// The old program keeps this in six tables, some of which have a row for each time. On the way back all of it is written at once, so that a
+/// yes, the mail that was measured by it and the clicks in that come in this order.
+namespace moving.measuring
+
+pub fn area(mut p: moving.Plan) {
+    p.opens("measured_back", "SELECT '0'", .Open, place: .Marketing, here: HERE, there: THERE)
+
+    p.lays("measured", "marketing_delivery.sales_mail", place: .Marketing, only: "$WHOSE IS NOT NULL", always: true, personal: true, back: "false", carried: "true")
+    p.passes("$WHOSE IS NULL", "It went to an address that the person does not have any more, and that ended what they had agreed to")
+    p.made("note", "note_id", "t.note_id")
+    p.made("address", "choice_id", "(SELECT ${moving.audience.ASKED} FROM marketing_delivery.sales_mail_choice t WHERE t.id = choice_id)")
+    p.same("opened_at", "opened_at")
+    p.made("clicks", "clicked_at", "CASE WHEN t.clicked_at IS NOT NULL THEN jsonb_build_array(jsonb_build_object('at', t.clicked_at)) END")
+    p.made("made_at", "created_at", "t.created_at")
+
+    p.lays("measured", "marketing_delivery.campaign_copy_tracking", place: .Marketing, only: "t.links OR t.image", id: "md5('measured ' || t.intent_id)::uuid", always: true, personal: true, back: "false", carried: "true")
+    p.passes("NOT (t.links OR t.image)", "It had nothing in it that could be counted")
+    p.made("mailed", "intent_id", "md5('mailed ' || t.intent_id)::uuid")
+    p.made("address", "intent_id", "(SELECT i.contact_id FROM marketing_delivery.intent i WHERE i.id = t.intent_id)")
+    p.made("opened_at", "intent_id", "(SELECT min(o.received_at) FROM marketing_delivery.campaign_open o WHERE o.intent_id = t.intent_id AND o.excluded IS NULL)")
+    p.made("clicks", "intent_id", "(SELECT jsonb_agg(jsonb_build_object('link', url, 'at', at) ORDER BY at, url) FROM (SELECT k.url, min(k.received_at) AS at FROM marketing_delivery.engagement_click k WHERE k.intent_id = t.intent_id AND k.qualification = 'qualified' GROUP BY 1) k)")
+    p.made("made_at", "intent_id", "(SELECT i.updated_at FROM marketing_delivery.intent i WHERE i.id = t.intent_id)")
+    p.leaves("links image", "Whether there was a link or only the picture shows in what came of it")
+    p.stays("marketing_delivery.campaign_tracking marketing_delivery.campaign_open marketing_delivery.engagement_click", "Read for each copy that was measured, and nothing by themselves", .Marketing)
+}
+
+/// Whose mail `t` was, if they have the address still.
+priv const WHOSE: str = "(SELECT ${moving.audience.ASKED_MAIL} FROM marketing_delivery.sales_mail_choice t WHERE t.id = choice_id)"
+
+/// All that stands here, when any of it was written since. Somebody's answer goes back with their address, which there is only the hash of here.
+priv const HERE: str = """
+    SELECT to_json(json_build_object(
+        'said', (SELECT coalesce(json_agg(json_build_object('id', c.id, 'person', p.id, 'email', lower(btrim(p.email)), 'yes', c.said = 'yes', 'words', c.source, 'at', c.happened)), '[]') FROM (SELECT DISTINCT ON (address) * FROM consent WHERE about = 'personal' ORDER BY address, happened DESC, said) c JOIN address a ON a.id = c.address JOIN person p ON address_key(p.email) = a.key AND p.trashed_at IS NULL),
+        'mails', (SELECT coalesce(json_agg(json_build_object('id', x.id, 'note', x.note, 'email', lower(btrim(p.email)), 'made', x.made_at, 'opened', x.opened_at, 'clicked', (SELECT min(at) FROM clicks_in(x.clicks)))), '[]') FROM measured x JOIN address a ON a.id = x.address JOIN person p ON address_key(p.email) = a.key AND p.trashed_at IS NULL WHERE x.note IS NOT NULL),
+        'copies', (SELECT coalesce(json_agg(json_build_object('letter', c.letter, 'mailing', c.mailing, 'opened', x.opened_at, 'clicks', x.clicks)), '[]') FROM measured x JOIN mailed c ON c.id = x.mailed WHERE c.letter IS NOT NULL))::text)
+    WHERE EXISTS (SELECT FROM change c LEFT JOIN consent s ON s.id = c.record WHERE c.n > {line} AND (c.kind = 'measured' OR s.about = 'personal'))
+    """
+
+/// One statement, or a yes would not be there yet for the mail that rests on it. A no takes along what had been counted there too.
+priv const THERE: str = """
+    WITH x AS (SELECT $1::jsonb AS x),
+      choice AS (INSERT INTO marketing_delivery.sales_mail_choice AS s (id, person_id, address_key, state, wording, decided_at, withdrawn_at)
+        SELECT (c ->> 'id')::uuid, (c ->> 'person')::uuid, encode(sha256(convert_to((c ->> 'person') || E'\\n' || (c ->> 'email'), 'UTF8')), 'hex'), CASE WHEN (c ->> 'yes')::boolean THEN 'granted' ELSE 'withdrawn' END, c ->> 'words', (c ->> 'at')::timestamptz, CASE WHEN NOT (c ->> 'yes')::boolean THEN (c ->> 'at')::timestamptz END FROM x, jsonb_array_elements(x -> 'said') c
+        ON CONFLICT (person_id, address_key) DO UPDATE SET state = excluded.state, wording = excluded.wording, decided_at = coalesce(s.decided_at, excluded.decided_at), withdrawn_at = excluded.withdrawn_at RETURNING id, address_key, person_id, state),
+      gone AS (DELETE FROM marketing_delivery.sales_mail m USING choice WHERE m.choice_id = choice.id AND choice.state <> 'granted'),
+      mail AS (INSERT INTO marketing_delivery.sales_mail (id, choice_id, note_id, created_at, opened_at, clicked_at)
+        SELECT (m ->> 'id')::uuid, choice.id, (m ->> 'note')::uuid, (m ->> 'made')::timestamptz, (m ->> 'opened')::timestamptz, (m ->> 'clicked')::timestamptz FROM x, jsonb_array_elements(x -> 'mails') m JOIN choice ON choice.state = 'granted' AND choice.address_key = encode(sha256(convert_to(choice.person_id || E'\\n' || (m ->> 'email'), 'UTF8')), 'hex')
+        ON CONFLICT (note_id) DO UPDATE SET opened_at = excluded.opened_at, clicked_at = excluded.clicked_at),
+      copy AS (SELECT c, i.id AS intent FROM x, jsonb_array_elements(x -> 'copies') c JOIN marketing_delivery.intent i ON i.id = (c ->> 'letter')::uuid),
+      run AS (INSERT INTO marketing_delivery.campaign_tracking (run_id, clicks, opens) SELECT DISTINCT (c ->> 'mailing')::uuid, true, true FROM copy ON CONFLICT DO NOTHING),
+      had AS (INSERT INTO marketing_delivery.campaign_copy_tracking (intent_id, links, image) SELECT intent, true, true FROM copy ON CONFLICT DO NOTHING),
+      opened AS (INSERT INTO marketing_delivery.campaign_open (id, intent_id, received_at) SELECT md5('opened ' || intent)::uuid, intent, (c ->> 'opened')::timestamptz FROM copy WHERE c ->> 'opened' IS NOT NULL AND NOT EXISTS (SELECT FROM marketing_delivery.campaign_open o WHERE o.intent_id = intent AND o.excluded IS NULL) ON CONFLICT DO NOTHING)
+    INSERT INTO marketing_delivery.engagement_click (id, intent_id, url, received_at, qualification) SELECT md5('clicked ' || intent || ' ' || (k ->> 'link'))::uuid, intent, k ->> 'link', (k ->> 'at')::timestamptz, 'qualified' FROM copy, jsonb_array_elements(CASE jsonb_typeof(c -> 'clicks') WHEN 'array' THEN c -> 'clicks' ELSE '[]' END) k
+      WHERE k ? 'link' AND NOT EXISTS (SELECT FROM marketing_delivery.engagement_click o WHERE o.intent_id = intent AND o.url = k ->> 'link' AND o.qualification = 'qualified') ON CONFLICT DO NOTHING
+    """

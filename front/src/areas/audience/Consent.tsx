@@ -40,7 +40,7 @@ const heardOf = async (id: Id) => {
             do: 'find',
             with: {
               kind: 'address',
-              fields: ['newsletters', 'stopped_at', 'stopped_why'],
+              fields: ['newsletters', 'measuring', 'personal', 'stopped_at', 'stopped_why'],
               where: { field: 'id', is: address },
             },
           },
@@ -48,13 +48,8 @@ const heardOf = async (id: Id) => {
             do: 'find',
             with: {
               kind: 'consent',
-              fields: ['said', 'source', 'told_by', 'happened', 'made_at', 'made_by', 'made_via'],
-              where: {
-                all: [
-                  { field: 'address', is: address },
-                  { field: 'about', is: 'newsletters' },
-                ],
-              },
+              fields: ['about', 'said', 'source', 'told_by', 'happened', 'made_at', 'made_by', 'made_via'],
+              where: { field: 'address', is: address },
               order: ['-happened', 'said'],
               limit: MOST + 1,
             },
@@ -89,13 +84,15 @@ const heardOf = async (id: Id) => {
   };
 };
 
-type Stands = {
-  newsletters: 'yes' | 'no' | null;
+/** What somebody says yes or no to, each for itself. */
+type About = 'newsletters' | 'measuring' | 'personal';
+type Stands = Record<About, 'yes' | 'no' | null> & {
   stopped_at: string | null;
   stopped_why: string | null;
 };
 type Said = {
   id: Id;
+  about: About;
   said: 'yes' | 'no';
   source: string;
   told_by: string | null;
@@ -111,19 +108,31 @@ type Reported = {
   happened: string;
 };
 
-/** Beside a person: whether they want newsletters, every yes and no with its proof, and a new one to write down. */
+/** Beside a person: whether they want newsletters and may be measured, every yes and no with its proof, and a new one to write down. */
 export default function Consent() {
   const { id = '' } = useParams();
   const { t } = useLingui();
   const { answer, sorry: unread } = useAnswer(() => heardOf(id), id);
   const { busy, sorry, run } = useOneAtATime();
   const [yes, setYes] = useState(false);
+  const [about, setAbout] = useState<About>('newsletters');
   const [source, setSource] = useState('');
   const [happened, setHappened] = useState('');
   const [done, setDone] = useState(false);
   // The same press twice is written down once, also when the first answer was lost.
   const press = useRef<Id>(crypto.randomUUID());
   const email = answer?.person?.email;
+  const abouts: Record<About, string> = {
+    newsletters: t`Newsletters`,
+    measuring: t`Opens and clicks in mailings`,
+    personal: t`Opens and clicks in mail from a colleague`,
+  };
+  const saysOf = (one: About) =>
+    answer?.stands?.[one] === 'yes'
+      ? t`has said yes`
+      : answer?.stands?.[one] === 'no'
+        ? t`has said no`
+        : t`has not said yes`;
   const change = (write: () => void) => {
     press.current = crypto.randomUUID();
     setDone(false);
@@ -137,6 +146,7 @@ export default function Consent() {
         {
           person: id,
           email: email ?? '',
+          about,
           yes,
           source,
           happened: new Date(happened).toISOString(),
@@ -155,8 +165,8 @@ export default function Consent() {
     answer?.reports.filter(({ what }) => what === 'warning') ?? [];
 
   return (
-    <MailPanel aria-label={t`Newsletter consent`}>
-      <h2>{t`Newsletter consent`}</h2>
+    <MailPanel aria-label={t`Consent to mail`}>
+      <h2>{t`Consent to mail`}</h2>
       {unread && <p role="alert">{unread}</p>}
       {sorry && <p role="alert">{sorry}</p>}
       {answer && (
@@ -164,14 +174,11 @@ export default function Consent() {
           <p>
             <strong>{email ?? t`No mail address`}</strong>
           </p>
-          <p>
-            {t`Newsletters:`}{' '}
-            {answer.stands?.newsletters === 'yes'
-              ? t`has said yes`
-              : answer.stands?.newsletters === 'no'
-                ? t`has said no`
-                : t`has not said yes`}
-          </p>
+          {(['newsletters', 'measuring', 'personal'] as const).map((one) => (
+            <p key={one}>
+              {abouts[one]}: {saysOf(one)}
+            </p>
+          ))}
           <p>
             {answer.stands?.stopped_at
               ? t`Nothing is sent to the address: ${whyStopped(answer.stands.stopped_why)}`
@@ -199,6 +206,21 @@ export default function Consent() {
             <fieldset disabled={busy || !answer.may || !email}>
               <legend>{t`Write down a yes or a no`}</legend>
               <label className="field">
+                {t`What it concerns`}
+                <select
+                  value={about}
+                  onChange={({ target }) =>
+                    change(() => setAbout(target.value as About))
+                  }
+                >
+                  {Object.entries(abouts).map(([value, words]) => (
+                    <option key={value} value={value}>
+                      {words}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
                 {t`What they said`}
                 <select
                   value={yes ? 'yes' : 'no'}
@@ -206,8 +228,8 @@ export default function Consent() {
                     change(() => setYes(target.value === 'yes'))
                   }
                 >
-                  <option value="no">{t`No to newsletters`}</option>
-                  <option value="yes">{t`Yes to newsletters`}</option>
+                  <option value="no">{t`No`}</option>
+                  <option value="yes">{t`Yes`}</option>
                 </select>
               </label>
               <label className="field">
@@ -260,7 +282,7 @@ export default function Consent() {
               return (
                 <li key={one.id}>
                   <strong>{one.said === 'yes' ? t`Yes` : t`No`}</strong> ·{' '}
-                  {moment(one.happened)}
+                  {abouts[one.about]} · {moment(one.happened)}
                   <p style={{ whiteSpace: 'pre-wrap' }}>{one.source}</p>
                   <small>{t`Written down by ${by} · ${moment(one.made_at)}`}</small>
                 </li>

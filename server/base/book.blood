@@ -149,6 +149,10 @@ pub struct AKind {
     pub mine: str = "",
     /// The link to the record that decides who sees a row, such as the person a file is about.
     pub on: str = "",
+    /// Its picture, by the name that the screens know it by, such as `IconUsers`.
+    pub icon: str = "",
+    /// Where a record opens: `beside` the list or on a `page` of its own. Without a word it is as each person has it.
+    pub opens: str = "",
 }
 
 /// A kind of record. It becomes a table, and the lines after it name its fields.
@@ -156,7 +160,7 @@ pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
     if !(b.page is .List) { return }
     b.kind = name.clone()
     b.adds = false
-    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on)])
+    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on), a_text("icon", more.icon), a_text("opens", more.opens)])
 }
 
 /// The lines after this name fields of a kind that another area has, such as `b.more("company")`.

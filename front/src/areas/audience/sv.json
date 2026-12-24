@@ -128,5 +128,13 @@
   "an import": "en import",
   "the website": "webbplatsen",
   "The button in their mail program": "knappen i mejlprogrammet",
-  "The page that the letter leads to": "sidan som mejlet leder till"
+  "The page that the letter leads to": "sidan som mejlet leder till",
+  "Hash of the address": "Adressens kontrollsumma",
+  "Last said to being measured": "Senaste svar om mätning",
+  "Opens and clicks": "Öppningar och klick",
+  "Why": "Varför",
+  "confirmation": "Bekräftelsen",
+  "preferences": "Utskicksvalen",
+  "stop-link": "Avregistreringslänken",
+  "import": "Importen"
 }

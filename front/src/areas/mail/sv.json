@@ -123,5 +123,13 @@
   "Whether Gmail may send from {from} cannot be seen right now. Connect your Gmail for reading too, or send from {account}.": "Det går inte att se just nu om Gmail får skicka från {from}. Anslut din Gmail för läsning också, eller skicka från {account}.",
   "There is no such mail.": "Det finns inget sådant mejl.",
   "That picture is not in this Gmail.": "Bilden finns inte i den här Gmailen.",
-  "{from} is no address that your Gmail may send from. Choose another one.": "Din Gmail får inte skicka från {from}. Välj en annan adress."
+  "{from} is no address that your Gmail may send from. Choose another one.": "Din Gmail får inte skicka från {from}. Välj en annan adress.",
+  "Message id of the first in the conversation": "Id för det första mejlet i tråden",
+  "Mailed": "Mejlat",
+  "How the sending went": "Hur det gick att skicka",
+  "Why it was not sent": "Varför det inte skickades",
+  "Between colleagues": "Mellan kollegor",
+  "Read": "Läst",
+  "Pick a message, a conversation or the source of a mail.": "Välj ett mejl, en tråd eller klistra in ett mejls källkod.",
+  "That is no message in Gmail.": "Det mejlet finns inte i Gmail."
 }

@@ -18,14 +18,16 @@ priv fn offered(book: Book, by: Actor) -> (Vec<Does>, Vec<Kind>) needs { Db } fa
 priv fn line_of(does: Does) -> str { "  /** ${does.words}${if does.open is .Oneself { " Only a colleague does this, signed in as themselves: no agent and no key." } else { "" }} */\n  \"${does.name}\": ${does.types}\n" }
 
 priv fn kind_types(kind: Kind) -> str {
-    let out = "  /** ${kind.words} */\n  ${kind.name}: {\n"
+    let out = "  /** ${kind.words}${if kind.single is .Some(one) { ". One: $one" } else { "" }} */\n  ${kind.name}: {\n"
     for field in kind.fields {
+        let words = field.words.clone()
         let holds = field.holds.forms().1.clone()
         if field.choices is .Some(choices) && !choices.is_empty() {
             let one = std.text.join([std.json.encode(choice.value) for choice in choices], " | ")
             holds = if field.holds is .Choices { "($one)[]" } else { one }
+            words = "$words. One of: ${std.text.join([(choice.words ?? choice.value).clone() for choice in choices], " | ")}"
         }
-        out.push("    /** ${field.words} */\n    ${if field.sets { "" } else { "readonly " }}${field.name}: $holds${if field.name == "id" || field.holds is .Secret { "" } else { " | null" }}\n")
+        out.push("    /** $words */\n    ${if field.sets { "" } else { "readonly " }}${field.name}: $holds${if field.name == "id" || field.holds is .Secret { "" } else { " | null" }}\n")
     }
     out.push("  }\n")
     out
@@ -74,7 +76,8 @@ priv fn first_types(book: Book) -> str fails { Refusal } {
             }
         }
         for one in COMMON_FIELDS { fields.push(Field { sets: false, ..Field.plain(one.0, one.1, one.2) }) }
-        kinds.push(Kind { name: kind.path.clone(), words: text_in(kind, "words"), label: "", may: [], fields })
+        let one = text_in(kind, "single")
+        kinds.push(Kind { name: kind.path.clone(), words: text_in(kind, "words"), single: if one.is_empty() { .None } else { .Some(one) }, label: "", may: [], fields })
     }
     "${whole_types(book, does, kinds, std.text.join(declared(book).texts, "\n"))}$CLIENT"
 }

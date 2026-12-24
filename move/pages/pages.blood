@@ -28,6 +28,7 @@ priv const FULL: str = "EXISTS (SELECT FROM core.\"pageLayoutTab\" b JOIN core.\
 /// What a row says once what somebody has changed on it is counted.
 priv fn of(row: str, column: str) -> str { "coalesce($row.overrides ->> '$column', $row.\"$column\"::text)" }
 
+/// What only a program reads is under More: ids of messages and of what was imported.
 /// `known` is what each old field is called here, with an address whole and not by its city as in a list. `named` is every field of every
 /// view that a block shows, by its name here and once each.
 priv const LAYOUT: str = """
@@ -40,7 +41,7 @@ priv const LAYOUT: str = """
         WHERE x."viewId"::text IN (SELECT c ->> 'viewId' FROM w) AND x."deletedAt" IS NULL AND x."isActive" AND one IS NOT NULL) y ORDER BY view, name, seen DESC, place, id),
       block AS (SELECT w.id, tab, nr, jsonb_strip_nulls(jsonb_build_object('id', w.id, 'title', nullif(called, ''), 'only', CASE substring(w."conditionalAvailabilityExpression" FROM 'device == "(MOBILE|DESKTOP)"') WHEN 'MOBILE' THEN 'phone' WHEN 'DESKTOP' THEN 'screen' END)) || CASE w.type::text
           WHEN 'FIELDS' THEN jsonb_strip_nulls(jsonb_build_object('type', 'fields', 'groups', (SELECT jsonb_agg(jsonb_build_object('title', title, 'fields', fields) ORDER BY at, title) FROM (
-              SELECT ${of("g", "name")} AS title, coalesce((${of("g", "position")})::numeric, -1) AS at, jsonb_agg(n.name ORDER BY n.place, n.id) AS fields FROM named n LEFT JOIN core."viewFieldGroup" g ON g.id = n.its WHERE n.view = c ->> 'viewId' AND n.seen GROUP BY g.id) y),
+              SELECT ${of("g", "name")} AS title, coalesce((${of("g", "position")})::numeric, -1) AS at, jsonb_agg(n.name ORDER BY n.place, n.id) AS fields FROM named n LEFT JOIN core."viewFieldGroup" g ON g.id = n.its WHERE n.view = c ->> 'viewId' AND n.seen AND n.name NOT IN ('message_id', 'thread_id', 'origin') GROUP BY g.id) y),
             'more', CASE WHEN c -> 'shouldAllowUserToSeeHiddenFields' = 'true' THEN (SELECT jsonb_agg(n.name ORDER BY n.place, n.id) FROM named n WHERE n.view = c ->> 'viewId' AND NOT n.seen) END,
             'rest', CASE WHEN c -> 'newFieldDefaultVisibility' = 'true' THEN 'shown' WHEN c -> 'shouldAllowUserToSeeHiddenFields' = 'true' THEN 'more' ELSE 'none' END))
           WHEN 'FIELD' THEN jsonb_strip_nulls(jsonb_build_object('type', 'field', 'field', coalesce(f -> (c ->> 'fieldMetadataId') ->> 'field', f -> (c ->> 'fieldMetadataId') ->> 'was', 'nothing'),

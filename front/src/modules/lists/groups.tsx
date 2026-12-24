@@ -65,5 +65,5 @@ export const PartName = ({ field, groups, part, locale }: { field: Field; groups
   if (field.type === 'choice') return <ChoiceTag choice={field.choices?.find(({ is }) => is === key) ?? { is: key }} />;
   if (field.type === 'date' || field.type === 'time') return <Tag color="gray">{monthOf(key, groups.per, locale)}</Tag>;
   if (field.type === 'link') return <Shown field={field} row={{ id: key, [field.name]: group?.key ?? { id: key, name: '' } }} />;
-  return <Tag color="gray">{key === 'true' ? t`True` : key === 'false' ? t`False` : key}</Tag>;
+  return <Tag color="gray">{key === 'true' ? t`Yes` : key === 'false' ? t`No` : key}</Tag>;
 };

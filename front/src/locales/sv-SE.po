@@ -891,7 +891,7 @@ msgstr ", oläst"
 #. js-lingui-id: ypz2+E
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid ": Empty"
-msgstr ": Tom"
+msgstr ": Tomt"
 
 #. js-lingui-id: CE75IR
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
@@ -911,7 +911,7 @@ msgstr ": Inte"
 #. js-lingui-id: 1ORnec
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid ": NotEmpty"
-msgstr ": Icke tom"
+msgstr ": Ifyllt"
 
 #. js-lingui-id: 11QpPG
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
@@ -4131,7 +4131,7 @@ msgstr "Alla källor"
 #. js-lingui-id: p+lpde
 #: src/modules/activities/tasks/components/TaskGroupsContent.tsx
 msgid "All tasks addressed. Maintain the momentum."
-msgstr "Alla uppgifter åtgärdade. Behåll tempot."
+msgstr "Det finns inget kvar att göra här."
 
 #. js-lingui-id: 45Gm/K
 #: src/modules/settings/applications/components/SettingsApplicationsInstalledAppsSection.tsx
@@ -5502,7 +5502,7 @@ msgstr "Avatar"
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationLabel.ts
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationShortLabel.ts
 msgid "Average"
-msgstr "Genomsnittlig"
+msgstr "Genomsnitt"
 
 #. js-lingui-id: li9In6
 #: src/modules/side-panel/pages/page-layout/components/dropdown-content/ChartAxisNameSelectionDropdownContent.tsx
@@ -8294,7 +8294,7 @@ msgstr "Kopiera länk till sidan"
 #. js-lingui-id: eZ5HO9
 #: src/modules/object-record/object-options-dropdown/components/ObjectOptionsDropdownDefaultView.tsx
 msgid "Copy link to view"
-msgstr "Kopiera länk för att se"
+msgstr "Kopiera länk till vyn"
 
 #. js-lingui-id: VBIlvI
 #: src/modules/ai/components/TerminalOutput.tsx
@@ -8620,7 +8620,7 @@ msgstr "Antal"
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationLabel.ts
 #: src/modules/sign-in-background-mock/components/BackgroundMockTable.tsx
 msgid "Count all"
-msgstr "Räkna alla"
+msgstr "Antal"
 
 #. js-lingui-id: GlOvtl
 #: src/modules/workflow/workflow-steps/workflow-actions/pick-record-action/components/WorkflowEditActionPickRecord.tsx
@@ -8635,17 +8635,17 @@ msgstr "Räkna klick genom att dirigera kampanjlänkar via Twenty före den ursp
 #. js-lingui-id: vQJINq
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationLabel.ts
 msgid "Count empty"
-msgstr "Räkna tomma"
+msgstr "Antal tomma"
 
 #. js-lingui-id: sLDQbp
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationLabel.ts
 msgid "Count false"
-msgstr "Räkna fel"
+msgstr "Antal nej"
 
 #. js-lingui-id: DzRsDJ
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationLabel.ts
 msgid "Count not empty"
-msgstr "Räkna ej tomma"
+msgstr "Antal ifyllda"
 
 #. js-lingui-id: Ri88Bk
 #: src/modules/workflow/workflow-variables/utils/generate/generateFindRecordsOutputSchema.ts
@@ -8660,12 +8660,12 @@ msgstr "Räkna öppningar med en osynlig bild. E-postappar kan blockera eller f�
 #. js-lingui-id: ft6dHY
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationLabel.ts
 msgid "Count true"
-msgstr "Räkna alla"
+msgstr "Antal ja"
 
 #. js-lingui-id: 9FZBbf
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationLabel.ts
 msgid "Count unique values"
-msgstr "Räkna unika värden"
+msgstr "Antal olika"
 
 #. js-lingui-id: tKTq/b
 #: src/modules/side-panel/pages/send-campaign/components/SendCampaignForm.tsx
@@ -9780,7 +9780,7 @@ msgstr "Datum och tid"
 #: src/modules/side-panel/pages/page-layout/components/record-table-settings/WidgetViewLayoutSettingsRows.tsx
 #: src/modules/views/view-picker/components/ViewPickerContentCreateMode.tsx
 msgid "Date field"
-msgstr "Datum fält"
+msgstr "Datumfält"
 
 #. js-lingui-id: Lhd0oQ
 #: src/modules/settings/experience/components/DateTimeSettingsDateFormatSelect.tsx
@@ -12775,7 +12775,7 @@ msgstr "Fäll ut mapp"
 #: src/modules/side-panel/pages/rich-text-page/hooks/useExpandRichTextSidePanelPage.ts
 #: src/modules/side-panel/routing/hooks/useExpandRecordSidePanelPage.ts
 msgid "Expand record"
-msgstr "Expandera post"
+msgstr "Öppna på helsida"
 
 #. js-lingui-id: bH7fqD
 #: src/modules/object-record/record-field-list/record-detail-section/relation/components/RecordDetailRelationRecordsListItem.tsx
@@ -12823,7 +12823,7 @@ msgstr "Upplevelse"
 #. js-lingui-id: 8TiwZn
 #: src/utils/title-utils.ts
 msgid "Experience - Settings"
-msgstr "Erfarenhet - Inställningar"
+msgstr "Utseende - Inställningar"
 
 #. js-lingui-id: LxRNPw
 #: src/modules/settings/developers/components/SettingsApiKeysTable.tsx
@@ -13865,7 +13865,7 @@ msgstr "Filtrera efter händelse"
 #. js-lingui-id: yZOiaW
 #: src/modules/side-panel/components/SidePanelObjectFilterDropdown.tsx
 msgid "Filter by object type"
-msgstr "Filtrera efter objekttyp"
+msgstr "Filtrera efter typ"
 
 #. js-lingui-id: gVEHcL
 #: src/modules/settings/event-logs/components/EventLogFilters.tsx
@@ -14740,7 +14740,7 @@ msgstr "Grå"
 #. js-lingui-id: FJWI9L
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid "Greater than or equal"
-msgstr "Större än eller lika med"
+msgstr "Minst"
 
 #. js-lingui-id: CZXzs4
 #: src/modules/localization/hooks/useLocaleOptions.ts
@@ -16300,27 +16300,27 @@ msgstr "Är"
 #. js-lingui-id: jI6+Q3
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid "Is after or equal"
-msgstr "Är efter eller lika med"
+msgstr "Från och med"
 
 #. js-lingui-id: NgIlDJ
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid "Is before"
-msgstr "Är före"
+msgstr "Före"
 
 #. js-lingui-id: Hte7bc
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid "Is empty"
-msgstr "Är tom"
+msgstr "Är tomt"
 
 #. js-lingui-id: glSyvW
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid "Is in future"
-msgstr "Är i framtiden"
+msgstr "Kommer framöver"
 
 #. js-lingui-id: F9Vw4E
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid "Is in past"
-msgstr "Är i det förflutna"
+msgstr "Har varit"
 
 #. js-lingui-id: 5pz6vU
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
@@ -16380,7 +16380,7 @@ msgstr "är inte ett giltigt UUID"
 #. js-lingui-id: ldI7NO
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid "Is not empty"
-msgstr "Är inte tom"
+msgstr "Är ifyllt"
 
 #. js-lingui-id: HQFVAU
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
@@ -16390,7 +16390,7 @@ msgstr "Är inte null"
 #. js-lingui-id: jPtV7x
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid "Is relative"
-msgstr "Är relativ"
+msgstr "Inom perioden"
 
 #. js-lingui-id: 8vhfz7
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
@@ -16569,7 +16569,7 @@ msgstr "k"
 #: src/modules/page-layout/widgets/record-table/types/RecordTableWidgetLayoutViewType.ts
 #: src/modules/views/types/ViewType.ts
 msgid "Kanban"
-msgstr "Kanban"
+msgstr "Tavla"
 
 #. js-lingui-id: lsRWTc
 #: src/modules/views/types/ViewType.ts
@@ -17170,7 +17170,7 @@ msgstr "Mindre"
 #. js-lingui-id: 8PPI2g
 #: src/modules/object-record/object-filter-dropdown/utils/getOperandLabel.ts
 msgid "Less than or equal"
-msgstr "Mindre än eller lika med"
+msgstr "Högst"
 
 #. js-lingui-id: aTNzjg
 #: src/modules/settings/data-model/object-details/components/tabs/ObjectOpenRecordInPicker.tsx
@@ -18621,7 +18621,7 @@ msgstr "Behörighet för e-postutkast saknas."
 #. js-lingui-id: mibKsa
 #: src/modules/activities/tasks/components/TaskGroupsContent.tsx
 msgid "Mission accomplished!"
-msgstr "Uppdrag slutfört!"
+msgstr "Allt är klart!"
 
 #. js-lingui-id: dMsM20
 #: src/modules/side-panel/pages/page-layout/hooks/useTranslatedVisibilityLabel.ts
@@ -18901,7 +18901,7 @@ msgstr "Flytta åt höger"
 #. js-lingui-id: /QJE1J
 #: src/modules/keyboard-shortcut-menu/constants/KeyboardShortcutsSidePanel.ts
 msgid "Move through list items"
-msgstr "Flytta genom listobjekt"
+msgstr "Gå mellan raderna"
 
 #. js-lingui-id: TH+XKl
 #: src/modules/side-panel/pages/page-layout/components/WidgetSettingsPlacementSection.tsx
@@ -21051,7 +21051,7 @@ msgstr "av"
 #. js-lingui-id: KNz3EF
 #: src/pages/not-found/NotFound.tsx
 msgid "Off the beaten path"
-msgstr "Utanför den vältrampade stigen"
+msgstr "Sidan finns inte"
 
 #. js-lingui-id: Zd5vVt
 #: src/modules/workflow/workflow-steps/workflow-actions/find-records-action/components/WorkflowEditActionFindRecords.tsx
@@ -21445,7 +21445,7 @@ msgstr "Öppna sökning"
 #. js-lingui-id: +ZIxiw
 #: src/modules/keyboard-shortcut-menu/constants/KeyboardShortcutsSidePanel.ts
 msgid "Open selected list item"
-msgstr "Öppna markerat listobjekt"
+msgstr "Öppna den valda raden"
 
 #. js-lingui-id: Yp+Hi/
 #: src/modules/settings/applications/components/SettingsApplicationActionButton.tsx
@@ -22003,7 +22003,7 @@ msgstr "Lösenord måste vara mellan 8 och 50 tecken"
 #. js-lingui-id: Ff0Dor
 #: src/modules/ui/input/components/internal/date/constants/RelativeDateDirectionSelectOptions.ts
 msgid "Past"
-msgstr "Dåtid"
+msgstr "Senaste"
 
 #. js-lingui-id: BFjW8X
 #: src/modules/settings/billing/components/SettingsBillingSubscriptionInfo.tsx
@@ -22155,12 +22155,12 @@ msgstr "Procent"
 #. js-lingui-id: yIK1GU
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationLabel.ts
 msgid "Percent empty"
-msgstr "Procent tom"
+msgstr "Andel tomma"
 
 #. js-lingui-id: PWLd4c
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationLabel.ts
 msgid "Percent not empty"
-msgstr "Procent inte tom"
+msgstr "Andel ifyllda"
 
 #. js-lingui-id: /roQKz
 #: src/modules/page-layout/widgets/graph/graph-widget-pie-chart/hooks/usePieChartCenterMetricData.ts
@@ -25296,7 +25296,7 @@ msgstr "Sök efter ett objekt..."
 #: src/modules/ui/input/components/IconPicker.tsx
 #: src/modules/ui/input/components/IconPicker.tsx
 msgid "Search icon"
-msgstr "Sökikon"
+msgstr "Sök ikon"
 
 #. js-lingui-id: AaDUlx
 #: src/modules/side-panel/pages/assign-ai-chat/components/SidePanelAssignAiChatPage.tsx
@@ -26567,7 +26567,7 @@ msgstr "Visa alla applikationer"
 #: src/modules/ui/field/display/components/LinksDisplay.tsx
 #: src/modules/ui/field/display/components/PhonesDisplay.tsx
 msgid "Show all items"
-msgstr "Visa alla objekt"
+msgstr "Visa alla"
 
 #. js-lingui-id: AgRM8y
 #: src/modules/settings/data-model/fields/forms/select/components/SettingsDataModelFieldSelectForm.tsx
@@ -28501,7 +28501,7 @@ msgstr "Sidan kunde inte laddas."
 #. js-lingui-id: L97sPr
 #: src/pages/not-found/NotFound.tsx
 msgid "The page you're seeking is either gone or never was. Let's get you back on track"
-msgstr "Sidan du söker är antingen borta eller har aldrig funnits. Låt oss hjälpa dig att komma på rätt köl igen"
+msgstr "Den kan ha tagits bort, eller så är något fel i adressen."
 
 #. js-lingui-id: Ya1wb4
 #: src/pages/settings/legal/SettingsLegalDpaNew.tsx
@@ -29095,7 +29095,7 @@ msgstr "Den här leverantören är inbyggd. Ange dess API-nyckel på dess sida."
 #. js-lingui-id: jkA2we
 #: src/modules/page-layout/dashboard-period/hooks/useDashboardPeriodLabels.ts
 msgid "This quarter"
-msgstr "Kvartal"
+msgstr "Det här kvartalet"
 
 #. js-lingui-id: Wf1hgt
 #: src/modules/ai/components/internal/AiChatToolCallApprovalRecord.tsx
@@ -29202,7 +29202,7 @@ msgstr "Den här vyn använder {usageLabel} på objektet \"{0}\" som inte är å
 #: src/modules/settings/admin-panel/health-status/constants/WorkerQueueMetricsSelectOptions.ts
 #: src/modules/settings/billing/constants/UsageLimitPeriodSpanLabels.ts
 msgid "This week"
-msgstr "Denna vecka"
+msgstr "Den här veckan"
 
 #. js-lingui-id: DF2voz
 #: src/modules/side-panel/pages/page-layout/components/RegularTabSettingsContent.tsx
@@ -29255,7 +29255,7 @@ msgstr "Detta kommer att återkalla {0} för {userLabel}."
 #. js-lingui-id: xYHlfW
 #: src/modules/page-layout/dashboard-period/hooks/useDashboardPeriodLabels.ts
 msgid "This year"
-msgstr "År"
+msgstr "I år"
 
 #. js-lingui-id: f8HOUp
 #: src/modules/ai/components/ThinkingStepsDisplay.tsx
@@ -30577,7 +30577,7 @@ msgstr "Till {snoozedUntilDay}"
 #: src/pages/settings/admin-panel/SettingsAdminWorkspaceChatThread.tsx
 #: src/pages/settings/admin-panel/SettingsAdminWorkspaceDetail.tsx
 msgid "Untitled"
-msgstr "Obetitlad"
+msgstr "Namnlös"
 
 #. js-lingui-id: RNLIa9
 #: src/modules/object-record/record-picker/multiple-record-picker/components/MultipleRecordPickerMenuItemContent.tsx
@@ -30740,7 +30740,7 @@ msgstr "Uppdatera din betalningsmetod före {licenseExpiresAtDate} för att undv
 #: src/modules/activities/timeline-activities/rows/main-object/components/EventRowMainObjectUpdated.tsx
 #: src/modules/activities/timeline-activities/rows/main-object/components/EventRowMainObjectUpdated.tsx
 msgid "updated"
-msgstr "uppdaterad"
+msgstr "uppdaterade"
 
 #. js-lingui-id: +b7T3G
 #: src/modules/log-console/constants/LogConsoleRecordActions.ts
@@ -31695,7 +31695,7 @@ msgstr "visa sortering"
 #. js-lingui-id: bJAIqT
 #: src/modules/views/view-picker/components/ViewPickerContentCreateMode.tsx
 msgid "View type"
-msgstr "Visa typ"
+msgstr "Utseende"
 
 #. js-lingui-id: BAzC1v
 #: src/modules/settings/billing/constants/SettingsBillingPlanComparisonRows.ts
@@ -31727,7 +31727,7 @@ msgstr "Läsare"
 #: src/modules/settings/layout/components/SettingsLayoutItemsStats.tsx
 #: src/pages/settings/layout/SettingsLayoutViewDetail.tsx
 msgid "Views"
-msgstr "Visningar"
+msgstr "Vyer"
 
 #. js-lingui-id: eedtPL
 #: src/modules/ui/input/hooks/useColorLabels.ts

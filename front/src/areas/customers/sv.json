@@ -93,5 +93,7 @@
   "Empty means that the contact follows the account owner.": "Tomt betyder att kontakten följer kontoinnehavaren.",
   "The picked seller, or else the account owner.": "Den valda säljaren, annars kontoinnehavaren.",
   "The amount times the chance, or times what is usual for the stage. Only for kronor.": "Beloppet gånger sannolikheten, eller gånger det vanliga för steget. Bara för kronor.",
-  "Your own estimate. Empty means what is usual for the stage.": "Din egen bedömning. Tomt betyder det vanliga för steget."
+  "Your own estimate. Empty means what is usual for the stage.": "Din egen bedömning. Tomt betyder det vanliga för steget.",
+  "LinkedIn": "LinkedIn",
+  "Logo": "Logotyp"
 }

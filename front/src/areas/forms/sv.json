@@ -68,5 +68,6 @@
   "Sign-up for an event": "Anmälan till evenemang",
   "Event it is about": "Evenemang",
   "Status": "Status",
-  "Works at {name}": "Jobbar på {name}"
+  "Works at {name}": "Jobbar på {name}",
+  "Event": "Event"
 }

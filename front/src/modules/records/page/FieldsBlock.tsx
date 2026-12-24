@@ -12,7 +12,7 @@ import { FieldDescriptionTooltipProvider } from '@/object-record/record-field/ui
 import { Cell } from '@/records/Cell';
 import { fieldOf } from '@/records/kinds';
 import { type FieldsBlock as Block, groupsOf } from '@/records/page/layout';
-import { type Row } from '@/records/values';
+import { isEmpty, isWritten, type Row } from '@/records/values';
 import { word } from '~/areas/word';
 
 /** What a reader has folded and unfolded, by block and group. It stays so on the next record. */
@@ -99,7 +99,9 @@ export const FieldsBlock = ({ block, kind, row }: FieldsBlockProps) => {
         const field = fieldOf(kind, name);
 
         return (
-          field && (
+          field &&
+          // What nobody writes here says nothing while it is empty.
+          (isWritten(kind, field) || !isEmpty(field, row)) && (
             <Cell
               key={`${row.id}.${name}`}
               kind={kind}

@@ -53,7 +53,7 @@ export const useSaid = (field: Field | undefined, test: Test | undefined): strin
     asks === 'near'
       ? stretchWords(value as Stretch)
       : listed(value)
-          .map((one) => (field.choices ? wordOf(field.choices.find(({ is }) => is === one) ?? { is: one }) : field.links ? nameOf(one) : field.type === 'flag' ? (one === 'true' ? t`True` : t`False`) : one))
+          .map((one) => (field.choices ? wordOf(field.choices.find(({ is }) => is === one) ?? { is: one }) : field.links ? nameOf(one) : field.type === 'flag' ? (one === 'true' ? t`Yes` : t`No`) : one))
           .join(', ');
   const sign = asks === 'not' || asks === 'hasnt' ? `: ${t`Not`} ` : asks === 'from' ? ' ≥ ' : asks === 'to' ? ' ≤ ' : asks === 'before' ? ' < ' : ': ';
   return `${sign}${said}`;
@@ -131,7 +131,7 @@ const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkVal
       <Dropdown.Section>
         {[true, false].map((one) => (
           <Dropdown.OptionItem key={String(one)} selected={test.value === one} onSelect={() => onChange(one)}>
-            {one ? t`True` : t`False`}
+            {one ? t`Yes` : t`No`}
           </Dropdown.OptionItem>
         ))}
       </Dropdown.Section>

@@ -79,5 +79,22 @@
   "Why it did not go": "Varför det inte gick iväg",
   "Mail to many is off, test or on.": "Utskick är av, bara test eller på.",
   "Your role may turn mail to many off, or on for tests, but not on for customers.": "Din roll får stänga av utskick eller välja bara test, men inte slå på dem för kunder.",
-  "the old Scope": "det gamla Scope"
+  "the old Scope": "det gamla Scope",
+  "Copy that the others do not see": "Dold kopia",
+  "Answers go to": "Svar går till",
+  "Sent by": "Skickat av",
+  "Handed over": "Överlämnat",
+  "What the mail server said": "Vad mejlservern svarade",
+  "Id in the mail server's reports and in answers": "Id i mejlserverns rapporter och i svar",
+  "Why it did not leave": "Varför det inte skickades",
+  "Nobody on the list can get it.": "Ingen på listan kan få det.",
+  "That mail is gone, in the trash, or closed to you.": "Mejlet är borta, ligger i papperskorgen eller är stängt för dig.",
+  "That mailing has been stopped, or went long ago.": "Utskicket är stoppat eller skickades för länge sedan.",
+  "That mailing is gone, or closed to you.": "Utskicket är borta eller stängt för dig.",
+  "The first copies have gone, so its time cannot be changed. It can still be stopped.": "De första mejlen har gått iväg, så tiden kan inte ändras. Utskicket kan fortfarande stoppas.",
+  "The mail has no way out in it, so it does not go.": "Mejlet saknar avregistreringslänk, så det skickas inte.",
+  "This mail waits to go or has gone. Stop it first, or make a copy.": "Mejlet väntar på att skickas eller är skickat. Stoppa det först, eller gör en kopia.",
+  "There is no such mailing.": "Det finns inget sådant utskick.",
+  "What that mailing said was not kept.": "Utskickets innehåll sparades inte.",
+  "A mailing is sent by a colleague, and you are not one here.": "Utskick skickas av en kollega, och du är inte inlagd som kollega här."
 }

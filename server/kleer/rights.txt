@@ -1,3 +1,6 @@
+seller assignment: see change trash erase
 seller company, not: brokered_for brokered_last_year brokered_this_year buys invoiced_last_year invoiced_this_year invoiced_three_months invoiced_via kleer_numbers kleer_said last_invoice overdue overdue_count overdue_since pays_after trend unpaid unpaid_count
 seller deal, not: invoiced_since_won months_since_won
 recruiter company, not: brokered_for brokered_last_year brokered_this_year buys invoiced_last_year invoiced_this_year invoiced_three_months invoiced_via kleer_numbers kleer_said last_invoice overdue overdue_count overdue_since pays_after trend unpaid unpaid_count
+owner night: see trash
+admin night: see trash

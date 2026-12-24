@@ -246,8 +246,8 @@ priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64) -> u64 needs { 
         let ids: Vec<str> = read(New.ask("SELECT coalesce(json_agg(DISTINCT record), '[]') FROM change WHERE n > $line AND kind = ${literal(s.kind)} AND (now ? ${literal(one.field)} OR now ? 'erased')", [])?)?
         Old.say(s.more.place, "UPDATE $table SET ${quoted(one.column.name)} = NULL WHERE id = ANY ('${as_list(ids)}')")?
     }
-    if !has_trash(r, s) { return taken_there(r, at, trashed)? + taken_there(r, at, all.erased)? }
-    Old.say(s.more.place, "UPDATE $table SET \"deletedAt\" = coalesce(\"deletedAt\", now()) WHERE id = ANY ('${as_list(trashed)}') OR id = ANY ('${as_list(all.erased)}')")?
+    let .Some(trash) = trash_of(r, s) else { return taken_there(r, at, trashed)? + taken_there(r, at, all.erased)? }
+    Old.say(s.more.place, "UPDATE $table SET $trash = coalesce($trash, now()) WHERE id = ANY ('${as_list(trashed)}') OR id = ANY ('${as_list(all.erased)}')")?
     0
 }
 
@@ -378,6 +378,7 @@ priv fn making_there(r: Ready, at: u64, goes: Vec<Goes>) -> str {
     let s: view Source = r.plan.sources[at]
     let table = table_named(s.table)
     let (names, says, values): (Vec<str>, Vec<str>, Vec<str>) = ([], [], [])
+    let own = id_there(r, s)
     for one in goes {
         // A row that it leads to may come later.
         if one.column.leads.is_some() && !one.column.needed { continue }
@@ -391,8 +392,8 @@ priv fn making_there(r: Ready, at: u64, goes: Vec<Goes>) -> str {
         values.push("v.${quoted(pair.0)}")
     }
     """
-    WITH ${sent(r, at)}, done AS (INSERT INTO $table (id, ${std.text.join(names, ", ")}) SELECT n.id, ${std.text.join(values, ", ")} FROM n CROSS JOIN LATERAL (SELECT to_jsonb(y) AS row FROM (SELECT ${std.text.join(says, ", ")}) y) w CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, w.row) v
-      WHERE ${has_a_row(r, s)} AND NOT EXISTS (SELECT FROM $table o WHERE o.id = n.id) RETURNING 1) SELECT count(*) FROM done
+    WITH ${sent(r, at)}, done AS (INSERT INTO $table (${if own == "o.id" { "id, " } else { "" }}${std.text.join(names, ", ")}) SELECT ${if own == "o.id" { "n.id, " } else { "" }}${std.text.join(values, ", ")} FROM n CROSS JOIN LATERAL (SELECT to_jsonb(y) AS row FROM (SELECT ${std.text.join(says, ", ")}) y) w CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, w.row) v
+      WHERE ${has_a_row(r, s)} AND NOT EXISTS (SELECT FROM $table o WHERE $own = n.id) RETURNING 1) SELECT count(*) FROM done
     """
 }
 
@@ -405,14 +406,24 @@ priv fn changing_there(r: Ready, at: u64, all: Vec<Goes>) -> str {
     """
     WITH ${sent(r, at)}, one AS (SELECT n.* FROM n WHERE ${has_a_row(r, s)}),
       v_ AS (SELECT $into AS id, n.touched, to_jsonb(y) AS row FROM one n CROSS JOIN LATERAL (SELECT ${std.text.join(["${one.says} AS ${quoted(one.column.name)}" for one in goes], ", ")}) y),
-      ${if s.tells.is_empty() { "" } else { "told AS (${s.tells}), " }}done AS (UPDATE $table o SET ${std.text.join(sets, ", ")} FROM v_ CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, v_.row) v WHERE o.id = v_.id RETURNING 1) SELECT count(*) FROM done
+      ${if s.tells.is_empty() { "" } else { "told AS (${s.tells}), " }}done AS (UPDATE $table o SET ${std.text.join(sets, ", ")} FROM v_ CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, v_.row) v WHERE ${id_there(r, s)} = v_.id RETURNING 1) SELECT count(*) FROM done
     """
 }
 
+/// How an old row `o` is found: by its id, or in a table that has none by what stands for one.
+priv fn id_there(r: Ready, s: Source) -> str { if r.columns.any({ one => one.table == s.table && one.name == "id" && one.type == "uuid" }) { "o.id" } else { s.more.id.replace("t.", "o.") } }
+
 priv fn has_trash(r: Ready, s: Source) -> bool { r.columns.any({ one => one.table == s.table && one.name == "deletedAt" }) }
 
+/// The old column that says when something was thrown away, or nothing where such a row is gone at once.
+priv fn trash_of(r: Ready, s: Source) -> Option<str> {
+    if has_trash(r, s) { return .Some(quoted("deletedAt")) }
+    for line in s.lines { if line.field == "trashed_at" && !line.back.is_empty() && s.more.into.is_empty() { return .Some(quoted(line.back[0].0)) } }
+    .None
+}
+
 /// Whether a record `n` has a row there. In a table without a trash one that was thrown away has none.
-priv fn has_a_row(r: Ready, s: Source) -> str { if has_trash(r, s) || !s.more.into.is_empty() { "(${s.more.back})" } else { "(${s.more.back}) AND n.trashed_at IS NULL" } }
+priv fn has_a_row(r: Ready, s: Source) -> str { if trash_of(r, s).is_some() || !s.more.into.is_empty() { "(${s.more.back})" } else { "(${s.more.back}) AND n.trashed_at IS NULL" } }
 
 priv fn or_usual(column: Column) -> str { if column.needed && column.usual is .Some(usual) { "coalesce(v.${quoted(column.name)}, $usual)" } else { "v.${quoted(column.name)}" } }
 

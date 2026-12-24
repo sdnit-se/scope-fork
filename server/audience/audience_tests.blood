@@ -129,6 +129,21 @@ test "a colleague's block stands on every address, is lifted with a reason, and 
 
 priv fn blocking(person: Id, why: str) -> Changes { these([Change.to("person", person, [to("blocked_at", "2026-06-01T08:00:00Z"), to("blocked_why", why)])]) }
 
+test "a block that came along with the person holds for whoever else has the address, and outlives them too" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let (list, people) = listed_people(sven, ["anna@acme.example", "bo@acme.example"])?
+            // `move` lays it past every rule, so nothing stands on the address yet.
+            Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE person SET blocked_at = now(), more_emails = '{bo@acme.example}' WHERE id = '${people[0]}'; COMMIT")?
+            assert count(sql"SELECT FROM address WHERE blocked")? == "0" && left_out(sven, list, "business")? == "anna:blocked bo:blocked"
+            let _ = tried(sven, "change", these([Change { kind: "person", id: .Some(people[0]), trash: .Some(true) }]))?
+            let _ = tried(olga, "erase", Erase { id: people[0] })?
+            assert left_out(sven, list, "business")? == "bo:blocked"
+        }
+    }
+}
+
 test "a list follows a view with the rights of whoever asks, and one that cannot be followed is refused by name" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

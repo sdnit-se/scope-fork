@@ -359,7 +359,8 @@ priv fn add_picture(ask: AddPicture) -> Added needs { scope.Records } fails { sc
     if ask.sha.len() != 64 || !std.enc.is_lower_hex(ask.sha) { fail scope.Refusal.on("sha", "That is no SHA-256 in hex.") }
     if ask.parts == 0 || ask.parts > 10 || ask.part >= ask.parts { fail scope.Refusal.on("part", "A picture comes in one to ten parts.") }
     let name: Option<str> = if ask.name is .Some(said) && !said.trim().is_empty() { .Some(scope.shortly(said.trim())) } else { .None }
-    let id = scope.Records.id_for("picture:${ask.sha}")?
+    // Nobody else makes pictures, so its id may be the beginning of its hash, by which it is known in the program before this one too.
+    let id = scope.Id.parse("${ask.sha[..8]}-${ask.sha[8..12]}-${ask.sha[12..16]}-${ask.sha[16..20]}-${ask.sha[20..32]}") catch { _ => fail scope.Refusal.on("sha", "That is no SHA-256 in hex.") }
     let there: Option<Held> = scope.known_one(sql"SELECT id, name, size IS NOT NULL AS whole FROM picture WHERE sha = ${ask.sha}")?
     scope.Records.acting("picture")?
     if there is .Some(one) && one.whole {

@@ -1,7 +1,96 @@
-/// What newsletters are drawn from: designs, pictures and the brand. Nothing of it is laid yet.
+/// What mail to many is drawn from: designs with what they were before, mails, kept sections, the brand, and pictures with their bytes. All of
+/// it stands in the database of the old program's own pages.
 namespace moving.designer
 
 pub fn area(mut p: moving.Plan) {
-    p.awaits("marketing_draft marketing_asset", .Marketing)
-    p.awaits("mail.designs mail.design_history mail.emails mail.brand_kit mail.assets mail.saved_sections", .Pages)
+    p.opens("brand", "SELECT coalesce((SELECT brand FROM mail.brand_kit LIMIT 1), 'null')", .Open, place: .Pages)
+    p.betters("brand", "kit", "SELECT 'brand' AS key, jsonb_build_object('kit', nullif({brand}, '')::jsonb) AS set WHERE nullif({brand}, '') <> 'null'")
+    p.stays("mail.brand_kit", "There is one, and it is laid as a change of the one that is here", .Pages)
+
+    p.lays("design", "mail.designs", place: .Pages)
+    p.same("name", "name")
+    p.same("content", "content")
+    dated(mut p)
+    p.leaves("revision", "Here the history says which version it is")
+    p.gives("revision", "0")
+
+    p.opens("designs_before", """
+        SELECT coalesce(json_agg(x), '[]') FROM (SELECT md5('design ' || h.design_id || ' ' || h.revision)::uuid AS id, h.design_id AS design, h.replaced_at AS at, h.replaced_by AS by, jsonb_build_object('name', h.name, 'content', h.content) AS was,
+            coalesce(lead(jsonb_build_object('name', h.name, 'content', h.content)) OVER (PARTITION BY h.design_id ORDER BY h.revision), jsonb_build_object('name', d.name, 'content', d.content)) AS now FROM mail.design_history h JOIN mail.designs d ON d.id = h.design_id) x
+        """, .Open, place: .Pages)
+    p.tells(moving.Tells {
+        table: "mail.design_history", from: "core.workspace w CROSS JOIN json_to_recordset(coalesce(nullif({designs_before}, ''), '[]')::json) h (id uuid, design uuid, at timestamptz, by uuid, was jsonb, now jsonb)", row: "w", only: "w.\"deletedAt\" IS NULL AND w.\"databaseSchema\" <> ''",
+        mark: "h.now::text", id: "h.id", at: "h.at", by: "(SELECT m.id FROM \"workspaceMember\" m WHERE m.id = h.by)", kind: "'design'", record: "h.design", was: "h.was", now: "h.now",
+    })
+    p.stays("mail.design_history", "Each is a line in the history of its design", .Pages)
+
+    p.lays("draft", "mail.emails", place: .Pages)
+    p.same("name", "name")
+    p.same("design", "design_id")
+    p.same("content", "content")
+    p.same("ground", "basis")
+    p.made("list", "list_id", "CASE WHEN nullif({lists}, '')::jsonb ? t.list_id::text THEN t.list_id END", [("list_id", "n.list")])
+    dated(mut p)
+    p.leaves("list_name", "The list says what it is called")
+    p.leaves("state revision", "Here the mailing says how it stands, and the history which version it is")
+    p.gives("revision", "0")
+
+    p.lays("section", "mail.saved_sections", place: .Pages)
+    p.same("name", "name")
+    p.made("content", "section", "t.section", [("section", "n.content")])
+    p.made("made_at", "created_at", "t.created_at", [("created_at", "n.made_at")])
+    p.made("made_by", "created_by", "t.created_by", [("created_by", NOBODY)])
+    p.made("changed_at", "updated_at", "t.updated_at", [("updated_at", "coalesce(n.changed_at, n.made_at)")])
+
+    // A picture is called by the hash of its bytes, there and here.
+    p.lays("picture", "mail.assets", place: .Pages, id: "left(encode(t.id, 'hex'), 32)::uuid", back: "n.size IS NOT NULL")
+    p.made("sha", "id", "encode(t.id, 'hex')", [("id", "decode(n.sha, 'hex')")])
+    p.same("name", "name")
+    p.same("type", "media_type")
+    p.made("size", "bytes", "length(t.bytes)", [("bytes", "decode(n.bytes, 'base64')")])
+    p.made("made_at", "created_at", "t.created_at", [("created_at", "n.made_at")])
+    p.made("made_by", "created_by", "t.created_by", [("created_by", NOBODY)])
+    p.knows("bytes", "(SELECT encode(string_agg(bytes, ''::bytea ORDER BY n), 'base64') FROM part WHERE record = t.id)")
+}
+
+/// When it was made and last saved, and by whom.
+priv fn dated(mut p: moving.Plan) {
+    p.made("made_at", "created_at", "t.created_at", [("created_at", "n.made_at")])
+    p.made("made_by", "created_by", "t.created_by", [("created_by", NOBODY)])
+    p.made("changed_at", "updated_at", "t.updated_at", [("updated_at", "coalesce(n.changed_at, n.made_at)")])
+    p.made("changed_by", "saved_by_member", "t.saved_by_member")
+    p.made("trashed_at", "archived_at", "t.archived_at", [("archived_at", "n.trashed_at")])
+    p.leaves("saved_by_editor saved_sequence save_run_from", "Which window saved it last. One that is open still has to load the page again")
+}
+
+/// The old program had to have somebody, and a release or a key is nobody.
+priv const NOBODY: str = "coalesce(n.made_by, '00000000-0000-0000-0000-000000000000')"
+
+// ── The bytes of pictures ──
+
+/// As much of a picture as stands in one part here. The server counts on it.
+priv const PART: u64 = 1_048_576
+
+@derive(std.Json)
+priv struct Lacks { id: str, sha: str, size: u64 }
+
+/// The pictures that were laid and whose bytes are not here.
+priv const LACKING: str = "SELECT p.id, p.sha, p.size FROM picture p JOIN move.laid l ON l.id = p.id AND l.source = 'picture' WHERE NOT EXISTS (SELECT FROM part WHERE record = p.id)"
+
+pub fn lacks() -> bool needs { moving.New } fails { moving.Trouble } { moving.New.ask("SELECT EXISTS ($LACKING)::text", [])? == "true" }
+
+pub fn bytes_come() needs { moving.Old, moving.New } fails { moving.Trouble } {
+    let all: Vec<Lacks> = moving.read(moving.New.ask("SELECT coalesce(json_agg(x), '[]') FROM ($LACKING) x", [])?)?
+    for one in all {
+        for n in 0..(one.size + PART - 1) / PART {
+            let part = moving.Old.ask(.Pages, "SELECT translate(encode(substring(bytes from ${n * PART + 1} for $PART), 'base64'), E'\\n', '') FROM mail.assets WHERE id = decode($$1, 'hex')", [one.sha.clone()])?
+            let _ = moving.New.ask("INSERT INTO part (record, n, bytes) VALUES ($1::uuid, $2::int, decode($3, 'base64'))", [one.id.clone(), "$n", part])?
+        }
+    }
+}
+
+/// The pictures whose bytes are not the ones that they are called by.
+pub fn bytes_differ() -> Vec<str> needs { moving.New } fails { moving.Trouble } {
+    let ids: Vec<str> = moving.read(moving.New.ask("SELECT coalesce(json_agg(p.id), '[]') FROM picture p WHERE p.size IS NOT NULL AND p.sha IS DISTINCT FROM (SELECT encode(sha256(string_agg(bytes, ''::bytea ORDER BY n)), 'hex') FROM part WHERE record = p.id)", [])?)?
+    ["The bytes of the picture $id are not the ones that it is called by" for id in ids]
 }

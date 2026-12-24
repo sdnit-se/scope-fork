@@ -50,6 +50,11 @@ priv fn compared(r: Ready, live: Vec<str>, named: Vec<str>) -> Compared needs { 
         c.differs += off.len()
         for one in off { c.said.push(one.clone()) }
     }
+    if areas.contains("designer") {
+        let off = moving.designer.bytes_differ()?
+        c.differs += off.len()
+        for one in off { c.said.push(one.clone()) }
+    }
     lines_compared(r, live, areas, mut c)?
     for place in [Place.Records, Place.Marketing, Place.Pages] {
         if Old.has(place) { tables_spoken_for(r, place, areas, mut c)? } else if r.plan.stays.any({ one => one.place == place && areas.contains(one.piece) }) {

@@ -95,7 +95,7 @@ SELECT pg_temp.records('_menuChoice', '"workspaceMemberId" text, "hiddenNavigati
 CREATE TYPE campaign_status_enum AS ENUM ('DRAFT', 'SCHEDULED', 'SENDING', 'SENT', 'SENT_WITH_ERRORS', 'CANCELED');
 SELECT pg_temp.records('messageCampaign', $$name text NOT NULL DEFAULT '', subject text, "bodyTemplate" text, "fromAddressPrimaryEmail" text, "fromAddressAdditionalEmails" jsonb, status campaign_status_enum NOT NULL DEFAULT 'DRAFT', "scheduledAt" timestamptz, "sentAt" timestamptz, "sentCount" double precision NOT NULL DEFAULT 0, "deliveredCount" double precision NOT NULL DEFAULT 0,
   "failedCount" double precision NOT NULL DEFAULT 0, "bouncedCount" double precision NOT NULL DEFAULT 0, "complainedCount" double precision NOT NULL DEFAULT 0, "skippedCount" double precision NOT NULL DEFAULT 0, "uniqueClickCount" double precision NOT NULL DEFAULT 0, "clickRate" double precision NOT NULL DEFAULT 0, "uniqueOpenCount" double precision NOT NULL DEFAULT 0,
-  "openRate" double precision NOT NULL DEFAULT 0, "unsubscribeTopicId" uuid, "listId" uuid$$);
+  "openRate" double precision NOT NULL DEFAULT 0, "unsubscribeTopicId" uuid, "listId" uuid, "marketingImages" jsonb$$);
 SELECT pg_temp.records('messageList', $$name text, description text, "sourceViewId" uuid$$);
 SELECT pg_temp.records('messageListMember', $$"listId" uuid REFERENCES "messageList" ON DELETE CASCADE, "personId" uuid REFERENCES person ON DELETE CASCADE$$);
 CREATE UNIQUE INDEX ON "messageListMember" ("personId", "listId") WHERE "deletedAt" IS NULL;

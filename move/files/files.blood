@@ -19,6 +19,9 @@ priv const WHOSE: str = """
     """
 priv const LOOSE: str = "(t.path LIKE 'core-picture/%' OR t.path LIKE 'files-field/%') AND t.id::text NOT IN (SELECT a.file #>> '{0,fileId}' FROM attachment a WHERE a.file #>> '{0,fileId}' IS NOT NULL)"
 
+/// The mailing that a picture `t` was kept with.
+priv const KEPT_WITH: str = "(SELECT c.id FROM \"messageCampaign\" c WHERE c.\"marketingImages\" @> jsonb_build_array(jsonb_build_object('fileId', t.id)) LIMIT 1)"
+
 pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.stays("core.signingKey", "It signed the addresses of files. Nothing outside leads to one, and here a session opens them")
     let columns = std.text.join([one.0.clone() for one in ON], " ")
@@ -44,13 +47,13 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     // Pictures of people, and what somebody sent and never put anywhere.
     p.lays("file", "core.file", only: LOOSE, always: true, back: "n.picture AND EXISTS (SELECT FROM \"workspaceMember\" m WHERE m.id = n.\"on\" UNION ALL SELECT FROM person p WHERE p.id = n.\"on\")")
     p.made("name", "path", "regexp_replace(t.path, '^.*/', '')", [("path", "coalesce((SELECT f.path FROM core.file f WHERE f.id = n.id), 'core-picture/' || n.id || coalesce(substring(n.name from '\\.[^.]+$$'), ''))")])
-    p.made("on", "id", WHOSE)
+    p.made("on", "id", "coalesce($WHOSE, $KEPT_WITH)")
     p.same("type", "mimeType")
     p.same("size", "size")
     p.made("picture", "id", "$WHOSE IS NOT NULL")
     p.passes("t.path LIKE 'core-picture/%' OR t.path LIKE 'files-field/%'", "The attachment that holds it brings it")
     p.passes("NOT (t.path LIKE 'core-picture/%' OR t.path LIKE 'files-field/%')", "The programs that were inside the old program, and lists that somebody took out")
-    p.odd("$WHOSE IS NULL", "Somebody sent it and never put it on anything. It comes along, and nobody but whoever looks in the database sees it")
+    p.odd("$WHOSE IS NULL AND $KEPT_WITH IS NULL", "Somebody sent it and never put it on anything. It comes along, and nobody but whoever looks in the database sees it")
     p.leaves("workspaceId applicationId isStaticAsset settings status applicationRegistrationId contentSha256", "How the old program kept its files")
     for (column, says) in [("workspaceId", "(SELECT o.\"workspaceId\" FROM ($LIKE_IT) o)"), ("applicationId", "(SELECT o.\"applicationId\" FROM ($LIKE_IT) o)"), ("status", "'UPLOADED'"), ("isStaticAsset", "false")] { p.gives(column, says) }
 

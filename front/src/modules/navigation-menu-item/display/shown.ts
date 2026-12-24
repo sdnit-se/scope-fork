@@ -17,6 +17,7 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { viewsState } from '@/views/states/viewsState';
 import { type View } from '@/views/types/View';
 import { firstView } from '@/views/utils/firstView';
+import { mayOpen } from '~/areas/routes';
 import { word } from '~/areas/word';
 
 /** What one sees of a line in the menu, and where it leads. */
@@ -54,13 +55,17 @@ export const shownAs = (
       icon: item.icon ?? FOLDER_ICON_DEFAULT,
       color: color ?? DEFAULT_NAVIGATION_MENU_ITEM_COLOR_FOLDER,
     };
-  if (item.type === NavigationMenuItemType.LINK)
-    return {
-      label: item.name || item.link?.trim() || t`Link`,
-      to: getLinkNavigationMenuItemComputedLink(item),
-      icon: item.icon ?? 'IconLink',
-      color: color ?? DEFAULT_NAVIGATION_MENU_ITEM_COLOR_LINK,
-    };
+  if (item.type === NavigationMenuItemType.LINK) {
+    const to = getLinkNavigationMenuItemComputedLink(item);
+    return to.startsWith('/') && !mayOpen(to)
+      ? undefined
+      : {
+          label: item.name || item.link?.trim() || t`Link`,
+          to,
+          icon: item.icon ?? 'IconLink',
+          color: color ?? DEFAULT_NAVIGATION_MENU_ITEM_COLOR_LINK,
+        };
+  }
   const view = views.find(({ id }) => id === item.viewId);
   const kind = kindOf(kinds, view?.kind ?? item.kind);
   if (!kind) return;

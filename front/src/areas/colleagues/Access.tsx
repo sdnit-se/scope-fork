@@ -77,6 +77,14 @@ const StyledPerson = styled.button`
     color: ${themeCssVariables.font.color.tertiary};
     font-size: ${themeCssVariables.font.size.sm};
   }
+
+  @media (max-width: 600px) {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+
+    > small {
+      display: none;
+    }
+  }
 `;
 
 const StyledNotice = styled.p`

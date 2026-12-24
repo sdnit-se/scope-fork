@@ -35,7 +35,7 @@ test "somebody with two names is found, sorted and shown by both, and either may
                 Change.make("person", new_id()?, [to("given", "Eva Maria"), to("family", "Öst"), to("more_emails", worded_list("eva@annan.test"))]), Change.make("person", new_id()?, [to("given", "Bo"), to("family", "Ek")]),
                 Change.make("person", new_id()?, [to("family", "Ahl")]), Change.make("person", new_id()?, [to("email", "nobody@example.test")]),
             ]))?
-            assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"order":["name"]}"#))?, "rows.*.name") == "Ahl|Bo Ek|Eva Maria Öst|null"
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"order":["name"]}"#))?, "rows.*.name") == "Ahl|Bo Ek|Eva Maria Öst|nobody@example.test"
             assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"field":"name","has":"maria ö"}}"#))?, "rows.*.name") == "Eva Maria Öst"
             // An address among several is as good as the first: checked, in small letters, and found by the whole of it or a part.
             assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("more_emails", worded_list("eva@x.test nobody"))])])) == "invalid: nobody is not an e-mail address."
@@ -53,8 +53,34 @@ test "somebody with two names is found, sorted and shown by both, and either may
     }
 }
 
+test "somebody without a name is called by their address, but not to whoever may not see that" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, nobody, bo, note) = (hired("Sven", ["seller"])?, new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("person", nobody, [to("email", "nobody@example.test"), to("title", "Buyer")]), Change.make("person", bo, [to("given", "Bo"), to("email", "bo@example.test"), to("title", "Buyer")]),
+                Change.make("person", new_id()?, [to("title", "Buyer")]), Change.make("note", note, [to("heading", "A call")]),
+                Change.make("about", new_id()?, [to("item", note), to("target", nobody)]), Change.make("deal", new_id()?, [to("name", "Boats"), to("contact", nobody)]),
+            ]))?
+            for (closed, name) in [(false, "nobody@example.test"), (true, "null")] {
+                let _ = as_scope([Change.to("field", uuid(Db.ask(sql"SELECT id FROM field WHERE kind = 'person' AND name = 'email'")?)?, [to("closed", closed)])])?
+                let names = at(tried(sven, "find", asking("person", r#"{"fields":["name"],"order":["name"]}"#))?, "rows.*.name")
+                assert names == "Bo|$name|null" || names == "Bo|null|$name"
+                assert at(tried(sven, "find", asking("deal", r#"{"fields":["contact"]}"#))?, "rows.0.contact.name") == name
+                let hits = at(tried(sven, "search", Search { words: "buyer", kinds: .Some(["person"]) })?, "hits.*.name")
+                assert hits.contains("Bo") && hits.contains("nobody@example.test") != closed
+                assert std.json.encode(tried(sven, "find", asking("note", r#"{"fields":["about"]}"#))?).contains("nobody@example.test") != closed
+                // Whoever looks for those without a name finds them all the same.
+                assert at(tried(sven, "total", asking("person", r#"{"where":{"field":"name","empty":true}}"#))?, "groups.0.count") == "2"
+            }
+        }
+    }
+}
+
 /// The days of the latest activity with Elsewhere, Low, Top, Åsa and the deal of a group.
 priv fn latest_days(by: Actor, g: Group) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    // What is kept is what is found when all of it is looked at anew.
+    assert count(sql"SELECT FROM record r LEFT JOIN lately l USING (id) WHERE r.kind IN ('person', 'company', 'deal') AND (l.at, coalesce(l.candidate, false)) IS DISTINCT FROM (latest_with(r.id, now()), l.id IS NOT NULL AND is_candidate(r.id))")? == "0"
     let days: Vec<str> = []
     for (kind, id) in [("company", g.elsewhere), ("company", g.low), ("company", g.top), ("person", g.asa), ("deal", g.deal)] {
         let day = at(tried(by, "find", asking(kind, "{\"fields\":[\"latest\"],\"where\":{\"field\":\"id\",\"is\":\"$id\"}}"))?, "rows.0.latest")
@@ -108,6 +134,16 @@ test "the latest that has happened with a company is also that of its people and
             let _ = met(sven, "2026-07-05", [kim, recruiting, g.low, g.asa, g.deal])?
             assert latest_days(sven, g)? == "02-01 - 03-05 - 03-05"
             assert at(tried(sven, "find", asking("person", r#"{"fields":["latest"],"where":{"field":"given","is":"Kim"}}"#))?, "rows.0.latest").starts_with("2026-07-05") && at(tried(sven, "find", asking("deal", r#"{"fields":["latest"],"where":{"field":"sort","is":"recruitment"}}"#))?, "rows.0.latest").starts_with("2026-07-05")
+            // Whoever is a candidate no more lets it date the others again, until an application says the same.
+            let _ = as_scope([Change.to("person", kim, [to("candidate", std.json.Value.Null)]), Change.to("deal", recruiting, [to("sort", "consulting")])])?
+            assert latest_days(sven, g)? == "07-05 07-05 07-05 07-05 07-05"
+            let applied = new_id()?
+            let _ = as_scope([Change.make("application", applied, [to("person", kim)])])?
+            assert latest_days(sven, g)? == "02-01 - 03-05 - 03-05"
+            let _ = tried(sven, "erase", Erase { id: applied })?
+            assert latest_days(sven, g)? == "07-05 07-05 07-05 07-05 07-05"
+            let _ = tried(sven, "erase", Erase { id: kim })?
+            assert latest_days(sven, g)? == "07-05 07-05 07-05 07-05 07-05"
         }
     }
 }

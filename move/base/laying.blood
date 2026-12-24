@@ -128,6 +128,7 @@ priv fn fill(mut plan: Plan, known: Vec<(str, str)>) {
         for line in mut source.lines {
             line.says = filled(line.says, known)
             for pair in mut line.back { pair.1 = filled(pair.1, known) }
+            for pair in mut line.meant { pair.0 = filled(pair.0, known) }
         }
         for pair in mut source.passes { pair.0 = filled(pair.0, known) }
         for pair in mut source.odd { pair.0 = filled(pair.0, known) }
@@ -176,7 +177,7 @@ priv fn old_places() -> Vec<Place> needs { Old } { [place for place in [Place.Re
 /// Begins to look at an old database as it is at one moment. All its tables are held before that moment comes: one that is written anew, as
 /// whenever a list there gets another choice, looks empty to whoever began before that was done, and then all of it would be erased here.
 priv fn look_at(place: Place, how: str) needs { Old } fails { Trouble } {
-    let tables = Old.ask(place, "SELECT string_agg(oid::regclass::text, ', ') FROM pg_class WHERE relkind IN ('r', 'p') AND relpersistence <> 't' AND relnamespace::regnamespace::text !~ '^(pg_|information_schema)' AND has_table_privilege(oid, 'SELECT')", [])?
+    let tables = Old.ask(place, "SELECT string_agg(oid::regclass::text, ', ') FROM pg_class WHERE relkind IN ('r', 'p') AND relpersistence <> 't' AND relnamespace::regnamespace::text !~ '^(pg_|information_schema)' AND has_schema_privilege(relnamespace, 'USAGE') AND has_table_privilege(oid, 'SELECT')", [])?
     Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ $how; LOCK TABLE $tables IN ACCESS SHARE MODE")?
 }
 
@@ -215,7 +216,8 @@ priv fn whole_or_nothing(r: Ready, since: Vec<Since>, look: Look) -> Passed need
         let turn = if look is .Turn(at) { at } else { EVERYTHING }
         let passed = gone_through(r, live, since, turn)?
         passed.aside = counted(New.ask("SELECT count(*) FROM move.misfit", [])?)?
-        if look is .All || turn == r.plan.sources.len() { let _ = New.ask("INSERT INTO resting SELECT a, now() FROM unnest(${listed(r.plan.areas)}) a WHERE a <> ALL (${listed(live)}) ON CONFLICT (area) DO UPDATE SET copied_at = excluded.copied_at", [])? }
+        // It is at work, which is what the server and whoever switches want to know. A whole round of turns can take many minutes.
+        if !(look is .Since) { let _ = New.ask("INSERT INTO resting SELECT a, now() FROM unnest(${listed(r.plan.areas)}) a WHERE a <> ALL (${listed(live)}) ON CONFLICT (area) DO UPDATE SET copied_at = excluded.copied_at", [])? }
         // Last, so that a word that has become another meanwhile is seen.
         same_word(r.words)?
         passed

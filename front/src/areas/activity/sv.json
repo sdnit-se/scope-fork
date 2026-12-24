@@ -35,7 +35,6 @@
   "Status": "Status",
   "The first line of the text until somebody writes a title.": "Textens första rad tills någon skriver en titel.",
   "Filled in when somebody ticks it.": "Fylls i när någon bockar av den.",
-  "Mail": "Mejl",
   "Emails": "Mejl",
   "No mail yet": "Inga mejl ännu",
   "What is written to the shared inbox and what is sent from here stands here.": "Här står det som skrivs till den delade inkorgen och det som skickas härifrån.",
@@ -44,5 +43,6 @@
   "· perhaps opened": "· kanske öppnat",
   "Its pictures were fetched {0}. Many mail programs do that by themselves, so it may not have been read.": "Bilderna hämtades {0}. Många mejlprogram gör det av sig själva, så mejlet kanske inte är läst.",
   "clicked in": "klickade i",
-  "In progress": "Pågående"
+  "In progress": "Pågående",
+  "kept the mail": "sparade mejlet"
 }

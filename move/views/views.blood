@@ -13,11 +13,12 @@ pub fn area(mut p: moving.Plan) {
     p.made("ask", "objectMetadataId anyFieldFilterValue", "jsonb_strip_nulls(jsonb_build_object('kind', $KIND, 'where', ${asked()}, 'order', $ORDER))")
     p.made("columns", "id", COLUMNS)
     p.made("groups", "mainGroupByFieldMetadataId calendarFieldMetadataId calendarLayout kanbanAggregateOperation kanbanAggregateOperationFieldMetadataId shouldHideEmptyGroups isCompact kanbanColumnWidth", GROUPS)
-    p.made("place", "position", "(${told("position")})::numeric")
+    // The one with everything in it comes last, since a press on a kind in the menu opened the first of the others there.
+    p.made("place", "position key", "(${told("position")})::numeric + CASE WHEN t.key::text = 'INDEX' THEN 10000 ELSE 0 END")
     p.made("owner", "visibility createdByUserWorkspaceId", "CASE WHEN ${told("visibility")} = 'UNLISTED' THEN $MAKER END")
     p.made("made_by", "createdByUserWorkspaceId", MAKER)
     p.made("trashed_at", "deletedAt isActive updatedAt", "coalesce(t.\"deletedAt\", CASE WHEN ${told("isActive")} = 'false' THEN t.\"updatedAt\" END)")
-    p.leaves("workspaceId applicationId universalIdentifier isCustom isSystemSideEffect key", "How the old program told its own parts apart")
+    p.leaves("workspaceId applicationId universalIdentifier isCustom isSystemSideEffect", "How the old program told its own parts apart")
     p.leaves("openRecordIn", "Each kind says for itself where its records open")
     p.leaves("calendarEndFieldMetadataId groupLoadLimit", "Nobody has chosen one")
     p.passes("$KIND IS NULL", "It shows a kind of record that Scope does not have")
@@ -40,7 +41,7 @@ pub const FIELDS: str = """
         WHEN 'talentPoolStatus' THEN '{"IN_POOL": "in", "CONSENT_EXPIRED": "expired", "PURPOSE_REVIEW": "review"}'
         WHEN 'retentionStatus' THEN '{"LEGAL_HOLD": "held", "ACTIVE_CASE": "open", "NEEDS_REVIEW": "check", "CLOSED_PERIOD_NOT_SET": "unset", "CLOSED_RETAINED": "kept", "DELETION_DUE": "over"}' ELSE renamed END, 'field', coalesce(
         CASE name WHEN 'createdAt' THEN 'made_at' WHEN 'updatedAt' THEN 'changed_at' WHEN 'deletedAt' THEN 'trashed_at' WHEN 'createdBy' THEN 'made_by' WHEN 'updatedBy' THEN 'changed_by' WHEN 'id' THEN 'id'
-          WHEN 'noteTargets' THEN 'about' WHEN 'taskTargets' THEN 'about' WHEN 'people' THEN 'people' WHEN 'members' THEN 'people' WHEN 'opportunities' THEN 'deal_list' WHEN 'pointOfContactForOpportunities' THEN 'deal_list'
+          WHEN 'noteTargets' THEN 'about' WHEN 'taskTargets' THEN 'about' WHEN 'people' THEN 'people' WHEN 'members' THEN 'people' WHEN 'listMemberships' THEN 'lists' WHEN 'opportunities' THEN 'deal_list' WHEN 'pointOfContactForOpportunities' THEN 'deal_list'
           WHEN 'jobApplications' THEN 'applications' WHEN 'applications' THEN 'applications' WHEN 'recruitingJobs' THEN 'openings' WHEN 'websiteForms' THEN 'forms' WHEN 'accountEntities' THEN 'below'
           WHEN 'kleerAssignments' THEN 'assignments' WHEN 'kleerMonths' THEN 'months'
           -- What the old program had worked out and kept is worked out anew each time here, so nothing lays it.

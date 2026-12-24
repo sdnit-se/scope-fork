@@ -1,11 +1,11 @@
 name: Scope CI
 
 # GitHub runs pull_request and pull_request_target for anyone's fork of a public repository; push needs write access. `merge_group` is the queue in
-# front of main: it tries the very commit that main becomes. So a branch has only its rules checked before it goes there. One called try/... is
-# tried whole, for whoever wants to know without landing.
+# front of main: it tries the very commit that main becomes. So a branch has only its rules checked before it goes there, in scope-rules.yaml. One
+# called try/... is tried whole, for whoever wants to know without landing.
 on:
   push:
-    branches-ignore: ['gh-readonly-queue/**']
+    branches: [main, 'try/**']
     tags: ['**']
   merge_group:
   workflow_dispatch:
@@ -31,11 +31,11 @@ defaults:
 
 jobs:
   changes:
-    if: github.repository == 'sdnit-se/scope' && (github.event_name != 'push' || github.ref_type == 'tag' || github.ref_name == 'main' || startsWith(github.ref_name, 'try/'))
+    if: github.repository == 'sdnit-se/scope'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
+      actions: write
       attestations: read
       contents: read
     outputs:
@@ -58,16 +58,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.merge_group.base_sha }}
         run: |
-          since=${BEFORE:-origin/main}
           if [ "$GITHUB_REF" = refs/heads/main ]; then
-            since=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scope-ci.yaml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')
-          fi
-          echo "since=$since" | tee -a "$GITHUB_OUTPUT"
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow scope-ci.yaml --branch main --event push --status success --limit 1 --json headSha,createdAt \
+              --jq '.[0] | "since=\(.headSha)", "keep=\((.createdAt | fromdate / 1200 | floor) < (now / 1200 | floor))"'
+          else echo "since=${BEFORE:-origin/main}"; fi | tee -a "$GITHUB_OUTPUT"
       - id: affected
         env:
           EVENT_NAME: ${{ github.event_name }}
           GIT_REF: ${{ github.ref }}
           SINCE: ${{ steps.since.outputs.since }}
+          KEEP: ${{ steps.since.outputs.keep }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os, subprocess
@@ -98,7 +98,7 @@ jobs:
           # would be the first to.
           FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/")), "server": ("tests", ("server/", "stand/"))}
           # A check that takes long is shared by several machines, and each is told which part is its own.
-          PARTS = {"front": ["1/2", "2/2"], "move": ["tests", "trials"], "server": ["tests", "trials"]}
+          PARTS = {"move": ["tests", "trials"], "server": ["tests", "trials"]}
 
           def emit(shared=True, front=True, server=True, rust=True, look=True, programs=PROGRAMS, images=IMAGES, fits=()):
               for k, v in [("shared", shared), ("front", front), ("server", server), ("rust", rust), ("look", look)]:
@@ -117,14 +117,18 @@ jobs:
               emit()
               raise SystemExit(0)
 
+          if os.environ["GIT_REF"] == "refs/heads/main":
+              # The queue has tried this very commit. What lands on main can go live, so every image that it changes is built and signed. What is
+              # tried once more is for the caches, which only main leaves to all: the types each time, and the rest every twenty minutes.
+              emit(False, False, False, False, False, PROGRAMS if os.environ["KEEP"] == "true" else (),
+                   [image for image in IMAGES if any(f"{path}/".startswith(f"{one}/") for path in files for one in image["paths"].split())], {"front"})
+              raise SystemExit(0)
+
           shared = front = server = rust = look = False
           apps, programs, fits = set(), set(), set()
           for path in files:
               look = look or path.startswith(LOOK)
-              if os.environ["GIT_REF"] == "refs/heads/main":
-                  # What lands on main can go live, so every image that it changes is built and signed.
-                  apps.update(image["app"] for image in IMAGES if any(f"{path}/".startswith(f"{one}/") for one in image["paths"].split()))
-              # And one that is packed or tried otherwise is tried before it lands.
+              # An image that is packed or tried otherwise is tried before it lands.
               apps.update(image["app"] for image in IMAGES if path.startswith((f"{image['folder']}/Dockerfile", f"{image['folder']}/verify-image.sh")))
               # A test is tried by the tests alone, and nothing here is made from `start`.
               if path.endswith("_tests.blood") and path.startswith(FITS["move"][1]):
@@ -132,7 +136,7 @@ jobs:
                   continue
               if path == "start":
                   continue
-              if os.environ["EVENT_NAME"] == "merge_group" or os.environ["GIT_REF"] == "refs/heads/main":
+              if os.environ["EVENT_NAME"] == "merge_group":
                   programs.update(name for name in ("move", "server") if path.startswith(FITS[name][1]))
               touched = {name for name, made_from in PROGRAMS.items() if path.startswith(made_from)}
               fitted = {name for name, (_, beside) in FITS.items() if path.startswith(beside)}
@@ -185,35 +189,17 @@ jobs:
             jq -c --arg image "$image" --arg tag "$tag" --arg digest "$digest" '. + {$image, $tag, $digest}' <<< "$entry"
           done | jq -rs '"images=\(.)"' | tee -a "$GITHUB_OUTPUT"
 
-  rules:
-    if: github.repository == 'sdnit-se/scope'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      # What main has was looked at before it came there.
-      SINCE: ${{ github.event.merge_group.base_sha || 'origin/main' }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-      - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
-        with:
-          version: 2026.10.23
-          install: false
-      - run: mise run enterprise:check
-      - run: mise run secrets:check "$SINCE"
-      - name: An upgrade step of the old program comes alone
+      # When something falls out of the queue GitHub tries all behind it anew, and lets what they had begun run on.
+      - if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          step=packages/twenty-server/src/database/commands/upgrade-version-command/
-          changed=$(git diff --name-only "$SINCE...HEAD")
-          grep -q "^$step" <<< "$changed" || exit 0
-          others=$(echo "$changed" | grep -v -e "^$step" -e '^packages/twenty-server/src/database/typeorm/core/core-baseline\.sql$' -e '\.md$' -e '^docs/' || true)
-          test -z "$others" && exit 0
-          echo "::error::This branch changes an upgrade step and code the server, worker or front end runs. Ship the code change first, with no step, then the step alone: the old pods keep serving while the step runs, so the code before and after it must be the same. A step must not hold a lock for long either."
-          echo "$others"
-          exit 1
+          gh run list --repo "$GITHUB_REPOSITORY" --event merge_group --limit 40 --json databaseId,headBranch,status \
+            --jq ".[] | select(.status != \"completed\" and .databaseId < $GITHUB_RUN_ID and (.headBranch | startswith(\"${GITHUB_REF_NAME%-*}-\"))) | .databaseId" |
+            xargs -rtn1 gh run cancel --repo "$GITHUB_REPOSITORY" || true
+
+  rules:
+    uses: ./.github/workflows/scope-rules.yaml
 
   install:
     if: github.repository == 'sdnit-se/scope' && (needs.changes.outputs.shared == 'true' || needs.changes.outputs.front == 'true' || needs.changes.outputs.server == 'true' || needs.changes.outputs.look == 'true')
@@ -303,7 +289,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      fail-fast: false
+      # The first that fails in the queue ends the others, since all that stands behind it waits to start over.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.programs) }}
     env:
@@ -343,10 +330,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/scope-try/*-*
-          key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}-${{ matrix.part }}
-      # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept, and it keeps
-      # a new one every twenty minutes, since an older one saves little on a busy day. Of more than 10 GB GitHub throws away what has not been
-      # asked for longest. The front end makes those types with the server's.
+          key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}
+      # What Blood has worked out, what it has compiled, and which tests and trials held. All go on from what `main` has kept, and it keeps a new
+      # one every twenty minutes, since an older one saves little on a busy day. Of more than 10 GB GitHub throws away what has not been asked for
+      # longest. The front end makes those types with the server's.
       - run: printf '%s\n' "STORE=$STORE-$BLOOD_SHA256-" "TURN=$(($(date +%s) / 1200))" >> "$GITHUB_ENV"
         env:
           STORE: ${{ matrix.program == 'front' && 'server-tests' || join(matrix.*, '-') }}
@@ -523,7 +510,7 @@ jobs:
   # The one check that main asks for. A check that was not needed counts as held, and one that timed out counts as cancelled.
   holds:
     if: always() && github.repository == 'sdnit-se/scope'
-    needs: &all
+    needs:
       - changes
       - rules
       - install
@@ -547,8 +534,8 @@ jobs:
 
   publish:
     name: publish (${{ matrix.app }})
-    if: github.repository == 'sdnit-se/scope' && github.ref == 'refs/heads/main' && !cancelled() && needs.image.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    needs: *all
+    if: github.repository == 'sdnit-se/scope' && github.ref == 'refs/heads/main'
+    needs: [changes, rules, image]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production

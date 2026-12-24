@@ -8,8 +8,10 @@ import { Button } from 'twenty-ui/primitives';
 import { v4 } from 'uuid';
 
 import { targetState } from '@/lists/many/target';
+import { useSay } from '@/lists/useSay';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { fieldOf, useKind } from '@/records/kinds';
+import { useSorry } from '@/records/useSave';
 import { useNavigateSidePanel } from '@/side-panel/hooks/useNavigateSidePanel';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
@@ -36,6 +38,16 @@ export default function Doubles() {
       pageIcon: IconArrowMerge,
       pageId: v4(),
     });
+  };
+  const say = useSay();
+  const sayWhy = useSorry();
+  const keepApart = async (one: string, other: string) => {
+    try {
+      const { id: call } = await scope.make('unlike', { one, other });
+      say(t`They will not be named as doubles again.`, () => scope.act('undo', { call }).catch((error) => sayWhy(error)));
+    } catch (error) {
+      sayWhy(error);
+    }
   };
   const words = kind ? word(kind.words) : '';
 
@@ -71,6 +83,9 @@ export default function Doubles() {
               </small>
               <Button size="sm" onClick={() => merge([one, other])}>
                 {t`Merge them`}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void keepApart(one, other)}>
+                {t`Not the same`}
               </Button>
             </li>
           ))}

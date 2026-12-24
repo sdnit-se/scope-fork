@@ -2,3 +2,4 @@ seller merge: do
 seller person.all: do
 seller person.erase: do
 recruiter person.all: do
+seller unlike: see make trash

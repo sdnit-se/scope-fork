@@ -177,7 +177,7 @@ priv fn old_places() -> Vec<Place> needs { Old } { [place for place in [Place.Re
 /// Begins to look at an old database as it is at one moment. All its tables are held before that moment comes: one that is written anew, as
 /// whenever a list there gets another choice, looks empty to whoever began before that was done, and then all of it would be erased here.
 priv fn look_at(place: Place, how: str) needs { Old } fails { Trouble } {
-    let tables = Old.ask(place, "SELECT string_agg(oid::regclass::text, ', ') FROM pg_class WHERE relkind IN ('r', 'p') AND relpersistence <> 't' AND relnamespace::regnamespace::text !~ '^(pg_|information_schema)' AND has_table_privilege(oid, 'SELECT')", [])?
+    let tables = Old.ask(place, "SELECT string_agg(oid::regclass::text, ', ') FROM pg_class WHERE relkind IN ('r', 'p') AND relpersistence <> 't' AND relnamespace::regnamespace::text !~ '^(pg_|information_schema)' AND has_schema_privilege(relnamespace, 'USAGE') AND has_table_privilege(oid, 'SELECT')", [])?
     Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ $how; LOCK TABLE $tables IN ACCESS SHARE MODE")?
 }
 

@@ -106,7 +106,7 @@ const through = (store: Store, name: string, values: Values): Values => {
   );
 };
 
-const same = (a: unknown, b: unknown) =>
+export const same = (a: unknown, b: unknown) =>
   JSON.stringify(written({ x: a }).x ?? null) ===
   JSON.stringify(written({ x: b }).x ?? null);
 

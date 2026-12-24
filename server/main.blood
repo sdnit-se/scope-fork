@@ -13,6 +13,7 @@ priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
     scope.audience.area(mut b)?
     scope.colleagues.area(mut b)?
     scope.customers.area(mut b)?
+    scope.dashboards.area(mut b)?
     scope.designer.area(mut b)?
     scope.export.area(mut b)?
     scope.files.area(mut b)?

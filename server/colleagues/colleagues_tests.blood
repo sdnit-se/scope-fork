@@ -22,6 +22,7 @@ test "each role may what stands here and nothing else" {
                 seller about: see make change trash
                 seller application: see make change trash
                 seller company: see make change trash, not revenue kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                seller dashboard: see make change trash
                 seller deal: see make change trash, not invoiced_since_won months_since_won
                 seller entry: see
                 seller form: see
@@ -43,6 +44,7 @@ test "each role may what stands here and nothing else" {
                 recruiter about: see make change
                 recruiter application: see make change
                 recruiter company: see, not revenue deals latest kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                recruiter dashboard: see
                 recruiter entry: see
                 recruiter mark: see make change
                 recruiter member: see

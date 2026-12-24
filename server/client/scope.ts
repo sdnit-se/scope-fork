@@ -1104,6 +1104,29 @@ export interface Kinds {
     /** In the trash since */
     readonly trashed_at: string | null
   }
+  /** Dashboards */
+  dashboard: {
+    /** Name */
+    name: string | null
+    /** Layout */
+    layout: unknown | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
   /** Website forms */
   form: {
     /** Name */

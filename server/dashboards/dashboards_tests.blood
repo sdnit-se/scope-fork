@@ -1,0 +1,18 @@
+namespace scope
+
+test "a dashboard keeps its questions as they were asked, and answers each as whoever looks may see" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, rut) = (hired("Sven", ["seller"])?, hired("Rut", ["recruiter"])?)
+            let id = new_id()?
+            let ask = asking("deal", r#"{"by":"made_at","per":"week","then":"stage","where":{"field":"made_via","empty":true}}"#)
+            let _ = tried(sven, "change", these([
+                Change.make("deal", new_id()?, [to("name", "A"), to("stage", "won")]),
+                Change.make("dashboard", id, [to("name", "Now"), to("layout", std.json.decode<std.json.Value>("{\"tabs\":[{\"blocks\":[{\"type\":\"chart\",\"ask\":${std.json.encode(ask)}}]}]}")?)]),
+            ]))?
+            let kept = value_at(tried(rut, "find", asking("dashboard", "{}"))?, "rows.0.layout.tabs.0.blocks.0.ask")
+            assert at(tried(sven, "total", kept)?, "groups.*.then") == "won"
+            assert refusal(rut, "total", kept).contains("no kind of record called deal") && refusal(rut, "change", these([Change.to("dashboard", id, [to("name", "Mine")])])).starts_with("forbidden")
+        }
+    }
+}

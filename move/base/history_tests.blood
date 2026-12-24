@@ -91,3 +91,20 @@ test "a line that cannot be read is set aside and the rest are told, and it is t
         }
     }
 }
+
+test "what a line says of a colleague is the same after that colleague is gone" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName", "responsibleId") VALUES (n(111), 'P', n(33)); INSERT INTO opportunity (id, name, "ownerId") VALUES (n(121), 'D', n(33));
+                INSERT INTO scope.history (at, object, record_id, action, via, actor_member, actor_name, after) VALUES ('2026-12-01+00', 'person', n(111), 'created', 'api', n(33), 'Tove Trainee', jsonb_build_object('nameLastName', 'P', 'responsibleId', n(33)));
+                INSERT INTO "timelineActivity" (id, "targetOpportunityId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(121), '2026-12-02+00', '{"action":"updated"}', jsonb_build_object('diff', jsonb_build_object('owner', jsonb_build_object('before', jsonb_build_object('id', n(33)), 'after', jsonb_build_object('id', n(32))))))
+                """)?
+            let _ = laid_again()?
+            there("UPDATE person SET \"responsibleId\" = NULL; DELETE FROM \"workspaceMember\" WHERE id = n(33)")?
+            let _ = laid_again()?
+            assert here("SELECT by, via, now ->> 'picked' = n(33)::text AS picked FROM change WHERE kind = 'person' AND record = n(111) AND now ? 'family'")? == "-|Tove Trainee|true" && compared_now([])? == "the same"
+        }
+    }
+}

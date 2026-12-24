@@ -5,24 +5,12 @@ import { SIDE_PANEL_PATH_SEARCH_PARAM } from '@/side-panel/routing/constants/Sid
 import { isWorkspaceLocationAvailableOnSurface } from '@/app/routing/utils/isWorkspaceLocationAvailableOnSurface';
 import { isSidePanelOpenedState } from '@/side-panel/states/isSidePanelOpenedState';
 import { sidePanelPageInfoSelector } from '@/side-panel/states/sidePanelPageInfoSelector';
-import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
-import { contextStoreCurrentViewIdComponentState } from '@/context-store/states/contextStoreCurrentViewIdComponentState';
-import { contextStoreCurrentViewTypeComponentState } from '@/context-store/states/contextStoreCurrentViewTypeComponentState';
-import { ContextStoreViewType } from '@/context-store/types/ContextStoreViewType';
-import { CoreObjectNamePlural } from '@/object-metadata/types/CoreObjectNamePlural';
-import { useActiveRecordBoardCard } from '@/object-record/record-board/hooks/useActiveRecordBoardCard';
-import { useFocusedRecordBoardCard } from '@/object-record/record-board/hooks/useFocusedRecordBoardCard';
 import { useResetFocusStackToRecordIndex } from '@/object-record/record-index/hooks/useResetFocusStackToRecordIndex';
-import { useResetRecordSelection } from '@/object-record/record-selection/hooks/useResetRecordSelection';
-import { useActiveRecordTableRow } from '@/object-record/record-table/hooks/useActiveRecordTableRow';
-import { useFocusedRecordTableRow } from '@/object-record/record-table/hooks/useFocusedRecordTableRow';
 import { useOpenNewRecordTitleCell } from '@/object-record/record-title-cell/hooks/useOpenNewRecordTitleCell';
 import { newRecordTitleCellToOpenState } from '@/object-record/record-title-cell/states/newRecordTitleCellToOpenState';
-import { getRecordIndexIdFromObjectNamePluralAndViewId } from '@/object-record/utils/getRecordIndexIdFromObjectNamePluralAndViewId';
 import { PageFocusId } from '@/types/PageFocusId';
 import { useResetFocusStackToFocusItem } from '@/ui/utilities/focus/hooks/useResetFocusStackToFocusItem';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
-import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useStore } from 'jotai';
 import { useEffect, useState } from 'react';
@@ -57,35 +45,6 @@ export const PageChangeEffect = () => {
 
   const pageChangeEffectNavigateLocation =
     usePageChangeEffectNavigateLocation();
-
-  // TODO: make useResetRecordSelection accept an empty recordIndexId, then drop CoreObjectNamePlural.Person
-  const objectNamePlural =
-    matchPath(AppPath.RecordIndexPage, location.pathname)?.params
-      .objectNamePlural ?? CoreObjectNamePlural.Person;
-
-  const contextStoreCurrentViewId = useAtomComponentStateValue(
-    contextStoreCurrentViewIdComponentState,
-    MAIN_CONTEXT_STORE_INSTANCE_ID,
-  );
-
-  const contextStoreCurrentViewType = useAtomComponentStateValue(
-    contextStoreCurrentViewTypeComponentState,
-    MAIN_CONTEXT_STORE_INSTANCE_ID,
-  );
-
-  const recordIndexId = getRecordIndexIdFromObjectNamePluralAndViewId(
-    objectNamePlural,
-    contextStoreCurrentViewId || '',
-  );
-
-  const [previousRecordIndexId, setPreviousRecordIndexId] =
-    useState(recordIndexId);
-  const { resetRecordSelection } = useResetRecordSelection(recordIndexId);
-  const { unfocusRecordTableRow } = useFocusedRecordTableRow(recordIndexId);
-  const { deactivateRecordTableRow } = useActiveRecordTableRow(recordIndexId);
-
-  const { deactivateBoardCard } = useActiveRecordBoardCard(recordIndexId);
-  const { unfocusBoardCard } = useFocusedRecordBoardCard(recordIndexId);
 
   const { executeTasksOnAnyLocationChange } =
     useExecuteTasksOnAnyLocationChange();
@@ -128,27 +87,6 @@ export const PageChangeEffect = () => {
   }, [navigate, pageChangeEffectNavigateLocation]);
 
   useEffect(() => {
-    const isLeavingRecordIndexPage =
-      (location.pathname !== previousLocation ||
-        previousRecordIndexId !== recordIndexId) &&
-      !!matchPath(AppPath.RecordIndexPage, previousLocation);
-    if (previousRecordIndexId !== recordIndexId) {
-      setPreviousRecordIndexId(recordIndexId);
-    }
-
-    if (isLeavingRecordIndexPage) {
-      resetRecordSelection();
-
-      if (contextStoreCurrentViewType === ContextStoreViewType.Table) {
-        unfocusRecordTableRow();
-        deactivateRecordTableRow();
-      }
-      if (contextStoreCurrentViewType === ContextStoreViewType.Kanban) {
-        deactivateBoardCard();
-        unfocusBoardCard();
-      }
-    }
-
     if (location.pathname === previousLocation) {
       return;
     }
@@ -196,9 +134,6 @@ export const PageChangeEffect = () => {
         }
         break;
       }
-      case isMatchingLocation(location, AppPath.PageLayoutPage):
-        focusPage(PageFocusId.PageLayoutPage, true);
-        break;
       case location.pathname.startsWith(AppBasePath.Settings):
         focusPage(PageFocusId.Settings, false);
         break;
@@ -206,14 +141,6 @@ export const PageChangeEffect = () => {
   }, [
     location,
     previousLocation,
-    previousRecordIndexId,
-    recordIndexId,
-    contextStoreCurrentViewType,
-    resetRecordSelection,
-    unfocusRecordTableRow,
-    deactivateRecordTableRow,
-    deactivateBoardCard,
-    unfocusBoardCard,
     resetFocusStackToRecordIndex,
     resetFocusStackToFocusItem,
     openNewRecordTitleCell,

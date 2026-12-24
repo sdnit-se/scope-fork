@@ -1,6 +1,5 @@
 import { useAtomValue } from 'jotai';
 
-import { useCommandMenuItemsDraftState } from '@/command-menu-item/hooks/useCommandMenuItemsDraftState';
 import { objectColorsDraftState } from '@/layout-customization/states/objectColorsDraftState';
 import { useNavigationMenuItemsDraftState } from '@/navigation-menu-item/edit/hooks/useNavigationMenuItemsDraftState';
 import { kindsState } from '@/records/kinds';
@@ -14,13 +13,9 @@ export const useIsLayoutCustomizationDirty = () => {
     useAtomValue(kindsState),
   );
   const { isDirty: isMenuDirty } = useNavigationMenuItemsDraftState();
-  const { isDirty: isCommandsDirty } = useCommandMenuItemsDraftState();
 
   return {
     isDirty:
-      Object.keys(colors).length > 0 ||
-      changes.length > 0 ||
-      isMenuDirty ||
-      isCommandsDirty,
+      Object.keys(colors).length > 0 || changes.length > 0 || isMenuDirty,
   };
 };

@@ -1,5 +1,6 @@
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
+import { type Change } from 'scope';
 import { v4 } from 'uuid';
 
 import {
@@ -12,37 +13,43 @@ import { filterWorkspaceNavigationMenuItems } from '@/navigation-menu-item/commo
 import { isStandIn } from '@/start/arrangement';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
-/** Saves the shared menu as it was left, whole or not at all. */
+/** Saves the shared menu as it was left, whole or not at all, with what else was arranged meanwhile. */
 export const useSaveNavigationMenuItemsDraft = () => {
   const store = useStore();
   const changeMenu = useChangeMenu();
 
-  const saveDraft = useCallback(async () => {
-    const draft = store.get(navigationMenuItemsDraftState.atom);
-    if (!draft) return;
+  const saveDraft = useCallback(
+    async (also: Change[] = []) => {
+      const draft = store.get(navigationMenuItemsDraftState.atom);
+      if (!draft) return;
 
-    // Until a company has arranged a menu, what shows is in no database. Then all that is left of it is new.
-    const kept = new Map(
-      filterWorkspaceNavigationMenuItems(
-        store.get(navigationMenuItemsSelector.atom),
-      )
-        .filter(({ id }) => !isStandIn(id))
-        .map((item) => [item.id, item]),
-    );
-    const left = new Set(draft.map(({ id }) => id));
+      // Until a company has arranged a menu, what shows is in no database. Then all that is left of it is new.
+      const kept = new Map(
+        filterWorkspaceNavigationMenuItems(
+          store.get(navigationMenuItemsSelector.atom),
+        )
+          .filter(({ id }) => !isStandIn(id))
+          .map((item) => [item.id, item]),
+      );
+      const left = new Set(draft.map(({ id }) => id));
 
-    await changeMenu({
-      make: draft
-        .filter(({ id }) => !kept.has(id))
-        .map((item) => (isStandIn(item.id) ? { ...item, id: v4() } : item)),
-      set: draft.filter((item) => {
-        const was = kept.get(item.id);
+      await changeMenu({
+        make: draft
+          .filter(({ id }) => !kept.has(id))
+          .map((item) => (isStandIn(item.id) ? { ...item, id: v4() } : item)),
+        set: draft.filter((item) => {
+          const was = kept.get(item.id);
 
-        return was !== undefined && !isDeeplyEqual(written(was), written(item));
-      }),
-      gone: [...kept.keys()].filter((id) => !left.has(id)),
-    });
-  }, [changeMenu, store]);
+          return (
+            was !== undefined && !isDeeplyEqual(written(was), written(item))
+          );
+        }),
+        gone: [...kept.keys()].filter((id) => !left.has(id)),
+        also,
+      });
+    },
+    [changeMenu, store],
+  );
 
   return { saveDraft };
 };

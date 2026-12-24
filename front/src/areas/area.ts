@@ -21,7 +21,8 @@ export type Area = {
   settings?: SettingsLine[];
   /** What shows a block on the page of a record, by the block's type, such as `notes`. Its title stands above it already. */
   blocks?: Record<string, ComponentType<BlockProps>>;
-  buttons?: Button[];
+  /** Asked for each time where they depend on something, such as the kinds of record that there are. */
+  buttons?: Button[] | (() => Button[]);
 };
 
 /** What a block is given: what the page keeps of it, and the record whose page it stands on. */

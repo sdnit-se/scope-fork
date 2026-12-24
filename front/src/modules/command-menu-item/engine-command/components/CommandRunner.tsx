@@ -1,5 +1,4 @@
 import { CommandMenuItemErrorBoundary } from '@/command-menu-item/display/components/CommandMenuItemErrorBoundary';
-import { ENGINE_COMPONENT_KEY_COMPONENT_MAP } from '@/command-menu-item/engine-command/constants/EngineComponentKeyHeadlessComponentMap';
 import { useUnmountCommand } from '@/command-menu-item/engine-command/hooks/useUnmountEngineCommand';
 import { CommandComponentInstanceContext } from '@/command-menu-item/engine-command/states/contexts/CommandComponentInstanceContext';
 import { headlessCommandContextApisState } from '@/command-menu-item/engine-command/states/headlessCommandContextApisState';
@@ -27,10 +26,7 @@ export const CommandRunner = () => {
               <CommandMenuItemErrorBoundary
                 onError={() => unmountCommand(commandMenuItemId)}
               >
-                {areaCommand(commandMenuItemId) ??
-                  ENGINE_COMPONENT_KEY_COMPONENT_MAP[
-                    context.engineComponentKey
-                  ]}
+                {areaCommand(commandMenuItemId)}
               </CommandMenuItemErrorBoundary>
             </CommandComponentInstanceContext.Provider>
           </ContextStoreComponentInstanceContext.Provider>

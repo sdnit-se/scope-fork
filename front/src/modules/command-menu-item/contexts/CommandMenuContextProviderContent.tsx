@@ -39,17 +39,6 @@ export const CommandMenuContextProviderContent = ({
   commandMenuContextApi,
   isInPreviewMode,
 }: CommandMenuContextProviderContentProps) => {
-  const commandMenuItems = useAtomStateValue(commandMenuItemsSelector);
-  const {
-    hasGlobalRecordCreationCommandTemplate,
-    globalRecordCreationCommandMenuItems,
-  } = useGlobalRecordCreationCommandMenuItems(commandMenuItems);
-  const shouldDisplayGlobalRecordCreationCommands =
-    containerType === CommandMenuItemContainerType.CommandMenuList &&
-    hasGlobalRecordCreationCommandTemplate;
-  const isLayoutCustomizationAllowedOnCurrentPage =
-    useIsLayoutCustomizationAllowedOnCurrentPage();
-  const commandMenuItemsDraft = useAtomStateValue(commandMenuItemsDraftState);
   const blockWholeView = useAtomComponentSelectorValue(
     areWholeViewCommandsBlockedComponentSelector,
   );
@@ -63,70 +52,17 @@ export const CommandMenuContextProviderContent = ({
     [commandMenuContextApi, containerType],
   );
 
-  const filteredCommandMenuItems = useMemo(() => {
-    const currentObjectMetadataItemId =
-      commandMenuContextApi.objectMetadataItem.id;
-    const hasSelectedRecords =
-      commandMenuContextApi.numberOfSelectedRecords > 0;
-    const commandMenuItemsToDisplay = isInPreviewMode
-      ? (commandMenuItemsDraft ?? commandMenuItems)
-      : commandMenuItems;
-
-    const contextCommandMenuItems = [
-      ...commandMenuItemsToDisplay,
-      ...areaButtons(commandMenuContextApiForAvailability),
-    ]
-      .filter(
-        (item) => !REMOVED_ENGINE_COMPONENT_KEYS.has(item.engineComponentKey),
-      )
-      .filter(
-        (item) =>
-          item.engineComponentKey !==
-            EngineComponentKey.EDIT_RECORD_PAGE_LAYOUT ||
-          isLayoutCustomizationAllowedOnCurrentPage,
-      )
-      .filter(
-        doesCommandMenuItemMatchObjectMetadataId(currentObjectMetadataItemId),
-      )
-      .filter(doesCommandMenuItemMatchPageType(commandMenuContextApi.pageType))
-      .filter(
-        doesCommandMenuItemMatchSelectionState(
-          hasSelectedRecords,
-          blockWholeView,
-        ),
-      )
-      .filter((item) =>
-        evaluateConditionalAvailabilityExpression(
-          item.conditionalAvailabilityExpression,
-          commandMenuContextApiForAvailability,
-        ),
-      )
-      .map((item) =>
-        resolveCommandMenuItemPinning(
-          item,
-          commandMenuContextApiForAvailability,
-        ),
-      );
-
-    return mergeGlobalRecordCreationCommandMenuItems({
-      commandMenuItems: contextCommandMenuItems,
-      contextObjectMetadataId: isString(currentObjectMetadataItemId)
-        ? currentObjectMetadataItemId
-        : undefined,
-      globalRecordCreationCommandMenuItems,
-      shouldDisplayGlobalRecordCreationCommands,
-    });
-  }, [
-    blockWholeView,
-    commandMenuContextApi,
+  const { pageType, numberOfSelectedRecords } = commandMenuContextApi;
+  const filteredCommandMenuItems = areaButtons(
     commandMenuContextApiForAvailability,
-    globalRecordCreationCommandMenuItems,
-    shouldDisplayGlobalRecordCreationCommands,
-    commandMenuItems,
-    commandMenuItemsDraft,
-    isInPreviewMode,
-    isLayoutCustomizationAllowedOnCurrentPage,
-  ]);
+  )
+    .filter(doesCommandMenuItemMatchPageType(pageType))
+    .filter(
+      doesCommandMenuItemMatchSelectionState(
+        numberOfSelectedRecords > 0,
+        blockWholeView,
+      ),
+    );
 
   return (
     <CommandMenuContext.Provider

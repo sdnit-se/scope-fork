@@ -123,5 +123,9 @@
   "Whether Gmail may send from {from} cannot be seen right now. Connect your Gmail for reading too, or send from {account}.": "Det går inte att se just nu om Gmail får skicka från {from}. Anslut din Gmail för läsning också, eller skicka från {account}.",
   "There is no such mail.": "Det finns inget sådant mejl.",
   "That picture is not in this Gmail.": "Bilden finns inte i den här Gmailen.",
-  "{from} is no address that your Gmail may send from. Choose another one.": "Din Gmail får inte skicka från {from}. Välj en annan adress."
+  "{from} is no address that your Gmail may send from. Choose another one.": "Din Gmail får inte skicka från {from}. Välj en annan adress.",
+  "They have agreed that you see when they open your mail and what they click on. A click comes to your inbox.": "Personen har sagt ja till att du ser när dina mejl öppnas och vad som klickas på. Ett klick kommer till din inkorg.",
+  "Ask whether you may see when they open your mail and what they click on": "Fråga om du får se när mejlen öppnas och vad personen klickar på",
+  "They answer yes or no on a page of their own. Nothing is counted before that.": "Personen svarar ja eller nej på en egen sida. Inget räknas innan dess.",
+  "You asked on {0}, and they have not answered.": "Du frågade {0} och har inte fått svar."
 }

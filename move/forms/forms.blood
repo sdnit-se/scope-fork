@@ -16,6 +16,8 @@ pub fn area(mut p: moving.Plan) {
     p.same("opening", "recruitingJobId")
     p.same("yes_field", "newsletterConsentField")
     p.same("yes_words", "consentStatement")
+    // There a sentence among those words made the same box a yes to that too.
+    for (field, column) in [("measured_field", "newsletterConsentField"), ("measured_words", "consentStatement")] { p.made(field, "$column consentStatement", "CASE WHEN t.\"consentStatement\" LIKE '%får se när jag öppnar utskicken och vilka länkar jag klickar på%' THEN t.\"$column\" END") }
     p.choice("made_in", "definitionSource")
     p.odd("t.status::text = 'ACTIVE' AND t.\"createOpportunity\" AND coalesce(t.\"salesStage\"::text, '') NOT IN ('QUALIFICATION', 'MEETING_SCHEDULED', 'PROPOSAL', 'NEGOTIATION')", "What comes by it is held there until somebody says at which stage a deal begins. Here it comes through and makes no deal")
     p.leaves("position", "Lists have an order of their own")

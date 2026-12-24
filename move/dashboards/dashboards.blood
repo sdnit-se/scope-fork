@@ -109,7 +109,7 @@ priv const GROUP: str = """
 
 /// The whole of it. `said` is what a chart is divided into, by the same names for every kind of chart.
 priv const LAYOUT: str = """
-    (WITH {names}, block AS (SELECT w."pageLayoutTabId" AS tab, (w.place ->> 'row')::int AS row, (w.place ->> 'column')::int AS col, jsonb_build_object('id', w.id, 'title', w.title, 'at',
+    (WITH {names}, block AS (SELECT w."pageLayoutTabId" AS tab, (w.place ->> 'row')::int AS row, (w.place ->> 'column')::int AS col, jsonb_build_object('id', w.id, 'title', called, 'at',
           jsonb_build_object('row', (w.place ->> 'row')::int, 'column', (w.place ->> 'column')::int, 'rows', (w.place ->> 'rowSpan')::int, 'columns', (w.place ->> 'columnSpan')::int)) || CASE
         WHEN c ->> 'configurationType' = 'RECORD_TABLE' THEN jsonb_build_object('type', 'table', 'view', c ->> 'viewId', 'limit', coalesce((c ->> 'recordLimit')::int, 10)) || CASE WHEN (c ->> 'isUIEditable')::boolean THEN '{"edits": true}' ELSE '{}'::jsonb END
         WHEN c ->> 'configurationType' = 'IFRAME' THEN jsonb_build_object('type', 'web', 'address', c ->> 'url')
@@ -130,8 +130,8 @@ priv const LAYOUT: str = """
               FROM (SELECT jsonb_build_object('by', jsonb_build_object('field', coalesce(c -> 'primaryAxisGroupByFieldMetadataId', c -> 'groupByFieldMetadataId'), 'part', coalesce(c -> 'primaryAxisGroupBySubFieldName', c -> 'groupBySubFieldName'), 'per', coalesce(c -> 'primaryAxisDateGranularity', c -> 'dateGranularity'),
                   'order', coalesce(c -> 'primaryAxisOrderBy', c -> 'orderBy'), 'mine', coalesce(c -> 'primaryAxisManualSortOrder', c -> 'manualSortOrder')),
                 'then', jsonb_build_object('field', c -> 'secondaryAxisGroupByFieldMetadataId', 'part', c -> 'secondaryAxisGroupBySubFieldName', 'per', c -> 'secondaryAxisGroupByDateGranularity', 'order', c -> 'secondaryAxisOrderBy', 'mine', c -> 'secondaryAxisManualSortOrder')) AS said) y) z)
-        ELSE jsonb_build_object('type', 'text', 'body', jsonb_build_object('type', 'doc', 'content', jsonb_build_array(jsonb_build_object('type', 'paragraph', 'content', jsonb_build_array(jsonb_build_object('type', 'text', 'text', w.title || ' was ' || w.type || ', asked in the old Scope')))))) END AS it
-      FROM (SELECT w.*, coalesce(w.configuration, '{}') AS c, coalesce(w.position, w."gridPosition") AS place FROM core."pageLayoutWidget" w JOIN core."pageLayoutTab" b ON b.id = w."pageLayoutTabId" WHERE b."pageLayoutId" = t."pageLayoutId" AND w."deletedAt" IS NULL AND w."isActive") w)
-    SELECT jsonb_build_object('tabs', coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', b.id, 'title', b.title, 'icon', b.icon)) || jsonb_build_object('blocks', (SELECT coalesce(jsonb_agg(it ORDER BY row, col), '[]') FROM block WHERE tab = b.id)) ORDER BY b.position), '[]'))
-    FROM core."pageLayoutTab" b WHERE b."pageLayoutId" = t."pageLayoutId" AND b."deletedAt" IS NULL AND b."isActive")
+        ELSE jsonb_build_object('type', 'text', 'body', jsonb_build_object('type', 'doc', 'content', jsonb_build_array(jsonb_build_object('type', 'paragraph', 'content', jsonb_build_array(jsonb_build_object('type', 'text', 'text', called || ' was ' || w.type || ', asked in the old Scope')))))) END AS it
+      FROM (SELECT w.*, ${moving.as_changed("w", "title")} AS called, coalesce((${moving.as_changed("w", "configuration")})::jsonb, '{}') AS c, coalesce((${moving.as_changed("w", "position")})::jsonb, (${moving.as_changed("w", "gridPosition")})::jsonb) AS place FROM core."pageLayoutWidget" w JOIN core."pageLayoutTab" b ON b.id = w."pageLayoutTabId" WHERE b."pageLayoutId" = t."pageLayoutId" AND w."deletedAt" IS NULL AND ${moving.as_changed("w", "isActive")} = 'true') w)
+    SELECT jsonb_build_object('tabs', coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', b.id, 'title', ${moving.as_changed("b", "title")}, 'icon', ${moving.as_changed("b", "icon")})) || jsonb_build_object('blocks', (SELECT coalesce(jsonb_agg(it ORDER BY row, col), '[]') FROM block WHERE tab = b.id)) ORDER BY (${moving.as_changed("b", "position")})::numeric), '[]'))
+    FROM core."pageLayoutTab" b WHERE b."pageLayoutId" = t."pageLayoutId" AND b."deletedAt" IS NULL AND ${moving.as_changed("b", "isActive")} = 'true')
     """

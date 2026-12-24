@@ -1,0 +1,78 @@
+namespace moving
+
+/// Whom a seller has asked: Anna said yes, and opened and clicked in the mail 121. Bo said yes and took it back, Cia has not answered, and Doris
+/// has another address since she said yes. Of the mailing 710 Anna's copy was measured, and a program had looked it through first.
+priv const ASKED: str = """
+    INSERT INTO sales_mail_choice (id, person_id, address_key, invited_at, state, wording, decided_at, withdrawn_at) SELECT ('00000000-0000-4000-8000-000000000' || id)::uuid, p, encode(sha256(convert_to(p || E'\\n' || email, 'UTF8')), 'hex'), '2026-12-17+00', state, words, at::timestamptz, back::timestamptz
+      FROM (VALUES (801, 111, 'anna@acme.example', 'granted', 'You may', '2026-12-18+00', NULL), (802, 112, 'bo@acme.example', 'withdrawn', 'You may', '2026-12-18+00', '2026-12-19+00'), (803, 113, 'cia@acme.example', 'pending', NULL, NULL, NULL), (804, 114, 'doris@old.example', 'granted', 'You may', '2026-12-18+00', NULL)) x (id, person, email, state, words, at, back)
+      CROSS JOIN LATERAL (SELECT ('00000000-0000-4000-8000-000000000' || person)::uuid AS p) y;
+    INSERT INTO sales_mail (id, choice_id, note_id, created_at, opened_at, clicked_at) VALUES ('00000000-0000-4000-8000-000000000811', '00000000-0000-4000-8000-000000000801', '00000000-0000-4000-8000-000000000121', '2026-12-20+00', '2026-12-20 10:00+00', '2026-12-20 10:05+00'), ('00000000-0000-4000-8000-000000000812', '00000000-0000-4000-8000-000000000804', '00000000-0000-4000-8000-000000000122', '2026-12-20+00', NULL, NULL);
+    INSERT INTO campaign_copy_tracking (intent_id, links, image) VALUES ('00000000-0000-4000-8000-000000000731', true, true), ('00000000-0000-4000-8000-000000000732', false, false);
+    INSERT INTO campaign_open (id, intent_id, received_at, excluded) VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000731', '2026-10-30 09:01+00', 'too-soon-after-delivery'), (gen_random_uuid(), '00000000-0000-4000-8000-000000000731', '2026-10-30 12:00+00', NULL);
+    INSERT INTO engagement_click (id, intent_id, url, received_at, qualification) SELECT gen_random_uuid(), '00000000-0000-4000-8000-000000000731', url, at::timestamptz, how FROM (VALUES ('https://acme.example/a', '2026-10-30 09:01+00', 'unqualified'), ('https://acme.example/a', '2026-10-30 12:01+00', 'qualified'), ('https://acme.example/a', '2026-10-31 12:01+00', 'qualified'), ('https://acme.example/b', '2026-10-30 12:02+00', 'qualified')) x (url, at, how)
+    """
+
+priv const WITH_MEASURED: Vec<str> = ["customers", "audience", "recruitment", "designer", "mailings", "activity", "measuring"]
+
+priv fn everybody_asked() needs { Old } fails { Trouble } {
+    there(CARDS)?
+    there("INSERT INTO person (id, \"nameLastName\", \"emailsPrimaryEmail\") VALUES (n(113), 'Cia', 'Cia@acme.example'), (n(114), 'Doris', 'doris@new.example'); INSERT INTO note (id, title) VALUES (n(121), 'Email: The offer'), (n(122), 'Email: Another')")?
+    there_too(RUNS)?
+    there_too(ASKED)?
+}
+
+/// Every answer to a seller, and every mail that was measured, by whose it is.
+priv fn answers() -> str needs { New } fails { Trouble } {
+    here("SELECT p.family AS who, c.said, c.source, c.happened::date AS on FROM consent c JOIN address a ON a.id = c.address JOIN person p ON address_key(p.email) = a.key WHERE c.about = 'personal' ORDER BY p.family, c.happened")?
+}
+priv fn measured_here() -> str needs { New } fails { Trouble } {
+    here("SELECT p.family AS who, right(x.note::text, 3) AS note, right(c.letter::text, 3) AS letter, x.opened_at::time AS opened, (SELECT string_agg(concat_ws(' ', right(link, 1), at::time), ',' ORDER BY at) FROM clicks_in(x.clicks)) AS clicks FROM measured x JOIN address a ON a.id = x.address JOIN person p ON address_key(p.email) = a.key LEFT JOIN mailed c ON c.id = x.mailed ORDER BY note")?
+}
+
+test "what the old program has counted comes along with whoever agreed to it, and their answers with the link that they gave them by" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            everybody_asked()?
+            Old.say(.Pages, SENDS)?
+            New.say("SET timezone = 'UTC'")?
+            let _ = laid_again()?
+            assert answers()? == "Anna|yes|You may|2026-12-18\nBo|yes|You may|2026-12-18\nBo|no|You may|2026-12-19"
+            assert measured_here()? == "Anna|121|-|10:00:00|10:05:00\nAnna|-|731|12:00:00|a 12:01:00,b 12:02:00"
+            // The page is found by the id in the link that they got, also by one who has not answered.
+            assert here("SELECT p.family AS who, ARRAY[encode(sha256(n(CASE p.family WHEN 'Anna' THEN 801 WHEN 'Bo' THEN 802 ELSE 803 END)::text::bytea), 'hex')] <@ a.ways_out AS found, a.asked_at::date AS asked FROM address a JOIN person p ON address_key(p.email) = a.key ORDER BY 1")? == "Anna|true|-\nBo|true|-\nCia|true|2026-12-17"
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"test\"' WHERE name = 'mailings'; COMMIT")?
+            assert compared_now(WITH_MEASURED)? == "the same" && laid_again()? == "0 0 0 0"
+        }
+    }
+}
+
+test "whoever says no or yes here is known by that in the old program when it takes over again, with what was counted" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            everybody_asked()?
+            Old.say(.Pages, SENDS)?
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"test\"' WHERE name = 'mailings'; COMMIT")?
+            assert handing(WITH_MEASURED)? == "done"
+            // Anna takes it back, which erases what was counted. Bo agrees again, gets a mail and clicks. In the mailing nothing more happens.
+            done_here("""
+                INSERT INTO consent (id, address, about, said, source, happened) SELECT n(821), a.id, 'personal', 'no', 'Stop', now() FROM address a WHERE a.key = address_key('anna@acme.example');
+                INSERT INTO consent (id, address, about, said, source, happened) SELECT n(822), a.id, 'personal', 'yes', 'You may again', now() FROM address a WHERE a.key = address_key('bo@acme.example');
+                DELETE FROM record WHERE id = n(811);
+                INSERT INTO note (id, heading) VALUES (n(123), 'Email: To Bo');
+                INSERT INTO measured (id, note, address, opened_at, clicks) SELECT n(813), n(123), a.id, now(), jsonb_build_array(jsonb_build_object('link', 'https://acme.example/c', 'at', now())) FROM address a WHERE a.key = address_key('bo@acme.example')
+                """)?
+            let said = giving(WITH_MEASURED)?
+            std.test.assert_msg(!said.contains("measured") && !said.contains("consent"), said)
+            assert Old.ask(.Marketing, seen("SELECT right(c.person_id::text, 3) AS who, c.state, c.wording, right(m.note_id::text, 3) AS note, m.opened_at IS NOT NULL AS opened, m.clicked_at IS NOT NULL AS clicked FROM marketing_delivery.sales_mail_choice c LEFT JOIN marketing_delivery.sales_mail m ON m.choice_id = c.id ORDER BY 1"), [])? == """
+                111|withdrawn|Stop|-|false|false
+                112|granted|You may again|123|true|true
+                113|pending|-|-|false|false
+                114|granted|You may|122|false|false
+                """.trim()
+            // What stood there of the mailing is not told twice.
+            assert Old.ask(.Marketing, "SELECT concat_ws(' ', (SELECT count(*) FROM marketing_delivery.campaign_open), (SELECT count(*) FROM marketing_delivery.engagement_click), (SELECT count(*) FROM marketing_delivery.campaign_copy_tracking))", [])? == "2 4 2"
+        }
+    }
+}

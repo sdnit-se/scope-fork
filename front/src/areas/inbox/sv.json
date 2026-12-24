@@ -12,5 +12,10 @@
   "Item": "Post",
   "Read": "Läst",
   "Set aside until": "Pausad till",
-  "Whose": "Vems"
+  "Whose": "Vems",
+  "Clicks": "Klick",
+  "Open the mail": "Öppna mejlet",
+  "A link in the mail": "En länk i mejlet",
+  "Clicked on": "Klickade på",
+  "It leaves the inbox by itself when you have written to them, or noted a call or a meeting.": "Det försvinner ur inkorgen av sig självt när du har skrivit till personen, eller antecknat ett samtal eller möte."
 }

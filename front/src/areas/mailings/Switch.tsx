@@ -1,12 +1,14 @@
 import { i18n } from '@lingui/core';
 import { useLingui } from '@lingui/react/macro';
 import { useState } from 'react';
-import { Refused, scope, useAnswer } from 'scope';
+import { Refused, scope, useAnswer, useFind } from 'scope';
 import { Section } from 'twenty-ui/components/layout';
+import { Switch as Toggle } from 'twenty-ui/primitives/input';
 
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { MailPanel, useOneAtATime } from '~/areas/mail/MailPanel';
+import { Row, Rows, useDo } from '~/areas/rows';
 import { word } from '~/areas/word';
 
 type Mode = 'off' | 'test' | 'on';
@@ -17,6 +19,39 @@ const standing = async () => {
   const { answer } = await scope.act('mailings.standing', {});
 
   return { ...answer, rests: ['setting', 'mailing', 'mailed', 'letter', 'job'] };
+};
+
+/** The one switch for opens and clicks. Whoever may not see how Scope is set up is not shown it. */
+const Measuring = () => {
+  const { t } = useLingui();
+  const { busy, does } = useDo();
+  const setting = useFind('setting', {
+    fields: ['value'],
+    where: { field: 'name', is: 'measuring' },
+  })?.[0];
+
+  return (
+    setting && (
+      <Section.Root>
+        <Section.Header
+          title={t`Opens and clicks`}
+          description={t`Counted only for those who have agreed to it: in mailings, and in mail that a colleague writes to them. What is known of a person goes after 90 days, or as soon as they say no. Links in mail go on working when this is off.`}
+        />
+        <Rows>
+          <Row title={t`Count opens and clicks`}>
+            <Toggle
+              aria-label={t`Count opens and clicks`}
+              checked={setting.value !== false}
+              disabled={busy}
+              onCheckedChange={(value) =>
+                void does(() => scope.set('setting', setting.id, { value }))
+              }
+            />
+          </Row>
+        </Rows>
+      </Section.Root>
+    )
+  );
 };
 
 /** Whether anything goes to many at all, only to ourselves, or to customers too. */
@@ -159,6 +194,7 @@ export default function Switch() {
             )}
           </MailPanel>
         </Section.Root>
+        <Measuring />
       </SettingsPageContainer>
     </SettingsPageLayout>
   );

@@ -70,7 +70,9 @@ pub fn area(mut p: moving.Plan) {
     p.leaves("position", "Lists have an order of their own")
     p.leaves("marketingImages", "Each picture is a file on the mailing, which `files` brings")
     p.leaves("fromAddressAdditionalEmails unsubscribeTopicId", "Nothing used it")
-    p.leaves("uniqueClickCount clickRate uniqueOpenCount openRate", "Nobody is followed any more when they open or click")
+    p.made("counted", "uniqueOpenCount uniqueClickCount sentCount", "CASE WHEN t.\"uniqueOpenCount\" > 0 OR t.\"uniqueClickCount\" > 0 THEN jsonb_build_object('measured', t.\"sentCount\", 'opened', t.\"uniqueOpenCount\", 'clicked', t.\"uniqueClickCount\") END")
+    for (field, column) in [("opened", "uniqueOpenCount"), ("clicked", "uniqueClickCount")] { p.figure(field, column, "CASE WHEN t.\"uniqueOpenCount\" > 0 OR t.\"uniqueClickCount\" > 0 THEN t.\"$column\" END") }
+    p.leaves("clickRate openRate", "Worked out from how many they were")
 
     // Letters that were on their way when everything went over have an end there, and none here: nothing goes twice.
     p.lays("letter", "marketing_delivery.intent", place: .Marketing, only: OF_MANY, always: true, personal: true, locked: "protect_intent", back: "n.mailing IS NOT NULL")

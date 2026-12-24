@@ -7,7 +7,7 @@
 #     ./start company anew    the same as it was at first
 #     ./start company -- front/look.ts /objects/companies     has a command done while it runs. This one says what a page looks like
 #
-# The screens are the ones in front/ as they are now, and they change while you write. For them server/client/scope.ts is written anew.
+# The screens are the ones in front/ as they are now, and they change while you write.
 #
 # The clock of all of it is moved with, for example, `echo +3d > .blood/start/clock` or `echo @2027-01-31 23:59:30 > .blood/start/clock`.
 # COMPANY is a folder with the old program's three databases, as `pg_dump | zstd` writes them, and the word it sealed with. START_PORT is the
@@ -56,7 +56,7 @@ if [ ! -e "$at/made" ]; then
     done
     export OLD_DATABASE_URL OLD_MARKETING_URL OLD_PAGES_URL OLD_SECRET
     OLD_DATABASE_URL=$(database old_default) OLD_MARKETING_URL=$(database old_marketing_authoring) OLD_PAGES_URL=$(database old_platform) OLD_SECRET=$(< "$from/word")
-    "$place/scope" types >/dev/null
+    "$place/scope" settle >/dev/null
     sql scope -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"start\"}', true); UPDATE setting SET value = '\"Europe/Stockholm\"' WHERE name = 'zone'; COMMIT" >/dev/null
     areas=$("$place/move" hand 2>&1 | sed 's/.*There are: //; s/\..*//; s/,//g' || true) # it names them when it is told of none
     # What does not fit yet is said, and does not stand in the way here.
@@ -66,11 +66,7 @@ if [ ! -e "$at/made" ]; then
   fi
 fi
 
-if [ "$place/scope" -nt "$place/scope.ts" ]; then
-  sql postgres 2>/dev/null -c 'DROP DATABASE IF EXISTS types' -c 'CREATE DATABASE types'
-  SCOPE_DATABASE_URL=$(database types) "$place/scope" types > "$place/scope.ts"
-  cmp --silent "$place/scope.ts" server/client/scope.ts || cp "$place/scope.ts" server/client/scope.ts
-fi
+./try types "$place/scope"
 
 STAND_CERT="$place/cert.pem" moved "$place/stand" stand/world.json > "$at/stand" & sleep 0.1
 moved "$place/scope" serve 2> "$at/log" & scope=$!

@@ -123,6 +123,19 @@ test "what is about others too, or only names somebody, goes or stays as somebod
     }
 }
 
+test "somebody with nothing but a first name is told and forgotten, and nobody of that name goes with them" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, eva) = (hired("Sven", ["seller"])?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("person", eva, [to("given", "Eva")]), Change.make("person", new_id()?, [to("given", "Eva")]), Change.make("note", new_id()?, [to("body", "Eva")])]))?
+            assert at(tried(sven, "person.all", scope.many.AllAbout { person: eva })?, "parts.*.kind") == "person"
+            assert refusal(sven, "person.erase", scope.many.Forget { person: eva, erase: [], keep: [] }) == "done"
+            assert Db.ask(sql"SELECT (SELECT count(*) FROM person) || ' ' || (SELECT count(*) FROM note)")? == "1 1"
+            assert refusal(sven, "person.all", scope.many.AllAbout { person: eva }) == "unknown: That person is gone, or closed to you."
+        }
+    }
+}
+
 test "a legal hold on anything of theirs stops all of it, and so does what only others may see" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

@@ -38,12 +38,14 @@ export const fromAddress = (search: URLSearchParams, kind: Kind): { tried: Tried
       return null;
     }
   };
+  // What lies in the trash is looked for there and not only among those that a view shows.
+  const isTrash = search.has('trashed');
   const order =
     search.get('order')?.split(',') ??
     (typeof said.sort === 'string' ? said.sort.split(',') : said.sort && Object.entries(said.sort).map(([name, way]) => (/^desc/i.test(way) ? `-${name}` : name)));
 
   return {
     rest,
-    tried: { where: both(read(), ...tests) ?? undefined, ...(order && { order }), ...(search.get('words') && { words: search.get('words') ?? '' }), ...(search.has('trashed') && { trashed: true }) },
+    tried: { where: both(read(), ...tests) ?? (isTrash ? null : undefined), ...(order && { order }), ...(search.get('words') && { words: search.get('words') ?? '' }), ...(isTrash && { trashed: true }) },
   };
 };

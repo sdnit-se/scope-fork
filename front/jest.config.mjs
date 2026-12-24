@@ -1,0 +1,88 @@
+import { readFileSync } from 'fs';
+import { dirname, resolve } from 'path';
+import { pathsToModuleNameMapper } from 'ts-jest';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+const tsConfigPath = resolve(__dirname, './tsconfig.json');
+const tsConfig = JSON.parse(readFileSync(tsConfigPath, 'utf8'));
+
+const isCI = process.env.CI === 'true';
+
+process.env.TZ = 'GMT';
+process.env.LC_ALL = 'en_US.UTF-8';
+const jestConfig = {
+  // Jest 29 can't format inline snapshots with Prettier 3 (fixed in Jest 30).
+  prettierPath: null,
+  ...(isCI && { reporters: ['./jest-failures-only-reporter.cjs'] }),
+  displayName: 'front',
+  testMatch: ['<rootDir>/src/**/*.{test,spec}.{js,ts,tsx}'],
+  setupFilesAfterEnv: ['./setupTests.ts'],
+  testEnvironment: 'jsdom',
+  testEnvironmentOptions: {},
+
+  transformIgnorePatterns: [
+    '/node_modules/(?!(twenty-ui|apollo-upload-client|extract-files|is-plain-obj|@preact/signals-core|marked|ai|@ai-sdk|@workflow)/.*)',
+    '/packages/',
+  ],
+  transform: {
+    '^.+\\.(ts|js|tsx|jsx|mjs)$': [
+      '@swc/jest',
+      {
+        jsc: {
+          parser: {
+            syntax: 'typescript',
+            tsx: true,
+          },
+          transform: {
+            react: {
+              runtime: 'automatic',
+            },
+          },
+          experimental: {
+            plugins: [['@lingui/swc-plugin', {}]],
+          },
+        },
+      },
+    ],
+  },
+  moduleNameMapper: {
+    '\\.(jpg|jpeg|png|gif|webp|svg|svg\\?react)$':
+      '<rootDir>/__mocks__/imageMockFront.js',
+    '\\.css$': '<rootDir>/__mocks__/styleMock.js',
+    '\\?worker$': '<rootDir>/__mocks__/workerMock.js',
+    ...pathsToModuleNameMapper(tsConfig.compilerOptions.paths, {
+      prefix: '<rootDir>/',
+    }),
+  },
+  moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx'],
+  extensionsToTreatAsEsm: ['.ts', '.tsx'],
+  collectCoverageFrom: ['<rootDir>/src/**/*.ts'],
+  coveragePathIgnorePatterns: [
+    'states/.+State.ts$',
+    'states/selectors/*',
+    'contexts/.+Context.ts',
+    'testing/*',
+    'tests/*',
+    'config/*',
+    'graphql/queries/*',
+    'graphql/mutations/*',
+    'graphql/subscriptions/*',
+    'graphql/fragments/*',
+    'types/*',
+    'constants/*',
+    'generated-metadata/*',
+    'generated/*',
+    '__stories__/*',
+    'display/icon/index.ts',
+  ],
+  coverageDirectory: './coverage',
+  maxWorkers: 3,
+  workerIdleMemoryLimit: '512MB',
+  errorOnDeprecated: true,
+  testTimeout: 30000,
+};
+
+export default jestConfig;

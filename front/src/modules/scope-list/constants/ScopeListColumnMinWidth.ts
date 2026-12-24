@@ -1,0 +1,1 @@
+export const SCOPE_LIST_COLUMN_MIN_WIDTH = 104;

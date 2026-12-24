@@ -1,0 +1,56 @@
+import { type AppLocale } from '@/translations';
+
+import { type ApplicationManifest } from './applicationType';
+import { type AssetManifest } from './assetManifestType';
+import { type ConnectionProviderManifest } from './connectionProviderManifestType';
+import { type FieldManifest } from './fieldManifestType';
+import {
+  type CommandMenuItemManifest,
+  type FrontComponentManifest,
+} from './frontComponentManifestType';
+import { type IndexManifest } from './indexManifestType';
+import { type LogicFunctionManifest } from './logicFunctionManifestType';
+import { type MessagingProviderManifest } from './messagingProviderManifestType';
+import { type NavigationMenuItemManifest } from './navigationMenuItemManifestType';
+import { type ObjectManifest } from './objectManifestType';
+import {
+  type PageLayoutManifest,
+  type PageLayoutTabManifest,
+  type StandalonePageLayoutWidgetManifest,
+} from './pageLayoutManifestType';
+import { type PermissionFlagManifest } from './permissionFlagManifestType';
+import { type RoleManifest } from './roleManifestType';
+import { type SettingsMenuItemManifest } from './settingsMenuItemManifestType';
+import { type TimelineActivityTypeManifest } from './timelineActivityTypeManifestType';
+import {
+  type StandaloneViewFieldManifest,
+  type ViewManifest,
+} from './viewManifestType';
+
+export type TranslationsManifest = Partial<
+  Record<AppLocale, Record<string, string>>
+>;
+
+export type Manifest = {
+  application: ApplicationManifest;
+  objects: ObjectManifest[];
+  fields: FieldManifest[];
+  indexes?: IndexManifest[];
+  logicFunctions: LogicFunctionManifest[];
+  frontComponents: FrontComponentManifest[];
+  permissionFlags: PermissionFlagManifest[];
+  roles: RoleManifest[];
+  connectionProviders?: ConnectionProviderManifest[];
+  messagingProviders?: MessagingProviderManifest[];
+  publicAssets: AssetManifest[];
+  views: ViewManifest[];
+  viewFields: StandaloneViewFieldManifest[];
+  navigationMenuItems: NavigationMenuItemManifest[];
+  pageLayouts: PageLayoutManifest[];
+  pageLayoutTabs: PageLayoutTabManifest[];
+  pageLayoutWidgets: StandalonePageLayoutWidgetManifest[];
+  commandMenuItems: CommandMenuItemManifest[];
+  timelineActivityTypes: TimelineActivityTypeManifest[];
+  settingsMenuItems: SettingsMenuItemManifest[];
+  translations?: TranslationsManifest;
+};

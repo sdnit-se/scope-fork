@@ -1,0 +1,21 @@
+import { isDefined } from '@/utils/validation/isDefined';
+import { type InputJsonSchema } from '@/logic-function';
+
+export const getInputSchemaFromSourceCode = async (
+  sourceCode: string,
+): Promise<InputJsonSchema> => {
+  const { getFunctionInputSchema } =
+    await import('./get-function-input-schema');
+  const inputSchema = getFunctionInputSchema(sourceCode);
+
+  const firstParam = inputSchema[0];
+
+  if (firstParam?.type === 'object' && isDefined(firstParam.properties)) {
+    return {
+      type: 'object',
+      properties: firstParam.properties,
+    };
+  }
+
+  return { type: 'object', properties: {} };
+};

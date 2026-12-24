@@ -1,0 +1,5 @@
+[install]
+linker = "hoisted"
+peer = false
+ignoreScripts = true
+minimumReleaseAge = 259200

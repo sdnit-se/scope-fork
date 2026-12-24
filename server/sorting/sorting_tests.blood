@@ -1,0 +1,71 @@
+namespace scope.sorting
+
+priv const QUIET: Signals = Signals { list: false, automated: false, no_reply: false, calendar: false, from_own_domain: false }
+priv const BULK: Signals = Signals { list: true, automated: false, no_reply: false, calendar: false, from_own_domain: false }
+
+priv fn a_mail(says: Signals = QUIET, reply: bool = false) -> Envelope {
+    Envelope { id: "a1", thread: "a0", from: scope.mail.Person { address: "avsandare@example.se", name: "Avsändare" }, to_me: "direct", recipients: ["me@home.test"], at: "2026-12-09T13:02:00Z", date: "Wed, 9 Dec 2026 14:02:00 +0100", subject: "Ämne", begins: "", reply, inbox: true, starred: false, says, category: .None }
+}
+
+priv fn saw(who: str, what: str) -> Seen { Seen { who: who.clone(), sure_who: 0.95, what: what.clone(), sure_what: 0.95, needs_me: 0.1, now: 0.02, money: 0.02, recruiting: 0.02, many: 0.9 } }
+
+/// The built-in labels, where notices and newsletters may leave the inbox.
+priv fn usual() -> Vec<Label> { [Label { key: key.clone(), name: key.clone(), on: true, leaves: key is "nyhetsbrev" | "aviseringar" } for key in BUILT_IN] }
+
+/// The label and what became of it, such as `nyhetsbrev leaves` or `kunder unproven`.
+priv fn goes(seen: Seen, says: Signals = QUIET, sender: str = "unknown", reply: bool = false) -> str {
+    let one = decide(usual(), Evidence { mail: a_mail(says, reply), sender: sender.clone(), seen: seen.clone(), scores: [] })
+    if one.labels.is_empty() { return one.outcome.clone() }
+    "${std.text.join(one.labels, "+")} ${if one.leaves { "leaves" } else { (one.held ?? "stays").clone() }}"
+}
+
+test "who sent a mail and what it is give its label" {
+    for (who, what, label) in [
+        ("customer", "conversation", "kunder"), ("customer", "invoice", "ekonomi"), ("colleague", "profile", "kandidater"), ("stranger", "inquiry", "kunder"), ("broker", "inquiry", "uppdrag"), ("customer", "meeting", "moten"), ("customer", "newsletter", "nyhetsbrev"),
+        ("vendor", "invoice", "ekonomi"), ("candidate", "invoice", "ekonomi"), ("candidate", "conversation", "kandidater"), ("stranger", "profile", "kandidater"), ("broker", "conversation", "uppdrag"), ("service", "assignment", "uppdrag"), ("service", "notification", "aviseringar"),
+        ("stranger", "pitch", "saljmail"), ("stranger", "conversation", "alone"), ("vendor", "conversation", "alone"), ("colleague", "newsletter", "alone"), ("colleague", "notification", "aviseringar"), ("colleague", "pitch", "alone"), ("colleague", "meeting", "moten"),
+        ("private", "newsletter", "alone"), ("private", "meeting", "alone"),
+    ] { std.test.assert_msg(goes(saw(who, what)).split(" ")[0] == label, "$who $what: ${goes(saw(who, what))}") }
+}
+
+test "what the model is not sure of is not used" {
+    assert goes(Seen { sure_who: 0.69, ..saw("customer", "pitch") }).starts_with("saljmail") && goes(Seen { sure_what: 0.49, ..saw("stranger", "meeting") }) == "undecided"
+    assert goes(Seen { recruiting: 0.5, ..saw("stranger", "conversation") }).starts_with("kandidater") && goes(Seen { recruiting: 0.49, ..saw("stranger", "conversation") }) == "alone"
+    for (sure, label) in [(0.65f64, "uppdrag"), (0.64, "kunder")] { assert goes(Seen { sure_who: 1.0, sure_what: sure, ..saw("customer", "assignment") }).starts_with(label) }
+}
+
+test "mail to many leaves the inbox, but never from somebody the CRM knows, in an answer, or on one word alone" {
+    let letter = saw("vendor", "newsletter")
+    assert goes(letter, BULK) == "nyhetsbrev leaves" && goes(letter, BULK, "unknown", true) == "nyhetsbrev reply" && goes(saw("stranger", "pitch"), BULK) == "saljmail unproven"
+    for sender in ["customer", "prospect", "candidate", "partner", "contact", "correspondent"] { assert goes(letter, BULK, sender) == "nyhetsbrev known" }
+    assert goes(saw("colleague", "notification"), BULK, "colleague") == "aviseringar known" && goes(saw("service", "notification"), Signals { from_own_domain: true, ..BULK }) == "aviseringar internal"
+    // Without the marks of a mailing two answers have to say the same.
+    assert goes(letter) == "nyhetsbrev leaves" && goes(Seen { many: 0.59, ..letter.clone() }) == "nyhetsbrev unproven" && goes(Seen { sure_what: 0.4, ..letter.clone() }) == "nyhetsbrev unproven" && goes(Seen { sure_what: 0.4, many: 0.59, ..letter.clone() }) == "undecided"
+    assert goes(saw("service", "notification")) == "aviseringar leaves" && goes(saw("stranger", "notification")) == "aviseringar unproven" && goes(Seen { sure_who: 0.45, ..saw("service", "notification") }, BULK) == "aviseringar unproven"
+}
+
+test "what may be urgent, asks for something or concerns money stays" {
+    let notice = saw("service", "notification")
+    assert goes(Seen { money: 0.5, ..notice.clone() }, BULK) == "ekonomi money" && goes(Seen { money: 0.3, ..notice.clone() }, BULK) == "aviseringar money" && goes(Seen { money: 0.29, ..notice.clone() }, BULK) == "aviseringar leaves"
+    assert goes(Seen { now: 0.3, ..notice.clone() }, BULK) == "aviseringar now" && goes(Seen { needs_me: 0.75, ..notice.clone() }, BULK) == "aviseringar asked"
+    let one = Evidence { mail: Envelope { starred: true, ..a_mail(BULK) }, sender: "unknown", seen: notice.clone(), scores: [] }
+    assert decide(usual(), one).held == .Some("starred") && decide(usual(), Evidence { mail: Envelope { inbox: false, ..one.mail.clone() }, ..one.clone() }).held == .Some("outside")
+}
+
+test "a rule goes before the model, and one's own words never move a mail" {
+    let own: Vec<Label> = [Label { key: "boats", name: "Boats", on: true, leaves: true, rules: [Rule { field: "from", contains: "@example.se" }] }, Label { key: "harbours", name: "Harbours", on: true, leaves: true, asks: "Anything about harbours" }, Label { key: "off", name: "Off", on: false, leaves: false, asks: "x" }]
+    let one = Evidence { mail: a_mail(BULK), sender: "unknown", seen: saw("vendor", "newsletter"), scores: [] }
+    assert decide(own, one).labels == ["boats"] && !decide(own, one).leaves && decide(own, one).held == .Some("unproven") && unasked(own, one) == ["Anything about harbours"]
+    let no = Evidence { scores: [Score { asked: "Anything about harbours", fits: 0.2 }], ..one.clone() }
+    assert decide(own, no).leaves && unasked(own, no).is_empty()
+    let yes = decide(own, Evidence { scores: [Score { asked: "Anything about harbours", fits: 0.9 }], ..one.clone() })
+    assert yes.labels == ["boats", "harbours"] && !yes.leaves && yes.why.by[1].by == "ask"
+    // Of the eight a mail has one, and what somebody has said goes before what it looks like.
+    let ruled = usual()
+    ruled[0].rules = [Rule { field: "subject", contains: " ÄMNE " }]
+    assert decide(ruled, one).labels == ["kunder"] && decide(ruled, one).why.by[0].by == "rule"
+    let from = scope.mail.Person { address: "kim@mail.boats.test", name: "Kim at Boats" }
+    for (field, contains, hits) in [("from", "@boats.test", true), ("from", "@oats.test", false), ("from", "kim@mail.boats.test", true), ("from", "im@mail.boats.test", false), ("from", "kim@", true), ("from", "at boats", true), ("to", "me@home.test", true), ("to", "@boats.test", false), ("subject", "ämn", true), ("from", "  ", false)] {
+        assert fits(Label { key: "x", name: "x", on: true, leaves: false, rules: [Rule { field: field.clone(), contains: contains.clone() }] }, Envelope { from: from.clone(), ..a_mail() }) == hits
+    }
+}

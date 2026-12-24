@@ -13,7 +13,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("dismissed_as", "Dismissed as", .Text)
     b.once("mark.once", "ALTER TABLE mark ADD CONSTRAINT \"mark.once\" UNIQUE (member, what)")
 
-    b.reads("inbox", "What waits for you: website forms, tasks, deals that should have closed, applications to look at, and what you left to be done and could not be. What is late comes first, then what is due soonest.", waiting)?
+    b.reads("inbox", "What waits for you: website forms, tasks, deals that should have closed, applications to look at, mail that is not sorted any more, and what you left to be done and could not be. What is late comes first, then what is due soonest.", waiting)?
     b.writes("inbox.mark", "Marks something in your inbox as read, sets it aside until a time, dismisses it as it stands now, or takes it back.", marked, untried: "It takes the name of an item and one of several things to do with it.")?
 }
 
@@ -170,6 +170,9 @@ priv struct PersonRow { id: scope.Id, name: Option<str>, company: Option<Led> }
 priv struct JobRow { id: scope.Id, does: str, state: str, trouble: Option<str>, at: str }
 
 @derive(std.Json)
+priv struct SorterRow { id: scope.Id, account: str, stopped: Option<str>, failures: u64, at: Option<str> }
+
+@derive(std.Json)
 priv struct MarkRow { what: str, read_at: Option<str>, until: Option<str>, dismissed_as: Option<str> }
 
 @derive(std.Json)
@@ -196,6 +199,12 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
     for one in scope.known<JobRow>(sql"SELECT id, does, state, trouble, at FROM job WHERE (by = ${by.member} OR by IS NULL AND $runs) AND (state IN ('stopped', 'unsure') OR state = 'waiting' AND tries > 4) ORDER BY at DESC LIMIT 500")? {
         items.push(Item { about: said(one.trouble), state: one.state.clone(), at: .Some(one.at.clone()), late: one.state != "waiting", facts: one.state.clone(), ..item("job", one.id, .Some(one.does.clone())) })
     }
+    // Mail that is not sorted any more, or has not been for some time, says so nowhere else.
+    for one in scope.known<SorterRow>(sql"SELECT id, account, stopped, coalesce(failures, 0) AS failures, coalesce(tried_at, checked_at) AS at FROM connection WHERE member = ${by.member} AND purpose = 'sort' AND over_at IS NULL AND trashed_at IS NULL AND (stopped <> '' OR sorts AND failures > 2)")? {
+        let state = if one.stopped.is_some() { a.worded("connection", "stopped", one.stopped) } else { "Failed ${one.failures} times in a row" }
+        items.push(Item { about: one.account.clone(), state, at: one.at.clone(), late: true, facts: if one.stopped is .Some(why) { "$why ${one.at ?? ""}" } else { "failing" }, ..item("connection", one.id, .None) })
+    }
+    a.rests.push("connection")
     for one in mut items {
         let .Some(at) = a.marks.find_index({ mark => mark.what == one.what }) else { continue }
         let mark: view MarkRow = a.marks[at]

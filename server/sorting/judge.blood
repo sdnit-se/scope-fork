@@ -1,0 +1,356 @@
+/// What a mail is and where it belongs. The head of the mail and the CRM settle what they can, a model at Cloudflare is asked about the rest,
+/// and one function decides from that alone. So the same evidence always gives the same answer, in a preview, for new mail, and once more
+/// just before something is moved. When in doubt a mail stays in the inbox.
+namespace scope.sorting
+
+/// The head of a mail, and the line that Gmail shows of it.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Envelope {
+    pub id: str,
+    pub thread: str,
+    pub from: scope.mail.Person,
+    /// `direct`, `cc`, or `list` when my address is not in it.
+    pub to_me: str,
+    pub recipients: Vec<str>,
+    pub at: str,
+    pub date: str,
+    pub subject: str,
+    pub begins: str,
+    pub reply: bool,
+    pub inbox: bool,
+    pub starred: bool,
+    pub says: Signals,
+    @std.Json(omit_empty) pub category: Option<str>,
+}
+
+/// What the header lines say of where it comes from.
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Signals { pub list: bool, pub automated: bool, pub no_reply: bool, pub calendar: bool, pub from_own_domain: bool }
+
+/// Whether it was sent to many or by a machine.
+pub fn Signals.bulk(s: Signals) -> bool { s.list || s.automated || s.no_reply }
+
+/// What the model made of it, each with how sure it is.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Seen { pub who: str, pub sure_who: f64, pub what: str, pub sure_what: f64, pub needs_me: f64, pub now: f64, pub money: f64, pub recruiting: f64, pub many: f64 }
+
+/// How well a mail fits what somebody has written of a label of their own.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Score { pub asked: str, pub fits: f64 }
+
+/// Everything that a decision is made from.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Evidence {
+    pub mail: Envelope,
+    /// Who the sender is in the CRM: `colleague`, `customer`, `candidate`, `partner`, `prospect`, `contact`, somebody the reader has written
+    /// to (`correspondent`), or `unknown`.
+    pub sender: str,
+    pub seen: Seen,
+    pub scores: Vec<Score>,
+}
+
+/// A label with what belongs under it.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Label {
+    pub key: str,
+    pub name: str,
+    pub on: bool,
+    /// Whether mail with it may leave the inbox.
+    pub leaves: bool,
+    /// Any of these is enough, whatever the model says.
+    pub rules: Vec<Rule> = [],
+    /// In the reader's own words.
+    pub asks: str = "",
+}
+
+/// `field` is `from`, `to` or `subject`. An address, a domain as `@example.com`, or a part of either.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Rule { pub field: str, pub contains: str }
+
+/// Where a mail goes, and why.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Verdict {
+    /// The labels, by their key.
+    pub labels: Vec<str>,
+    /// `labelled`, `alone` when it is better left as it is, or `undecided`.
+    pub outcome: str,
+    pub leaves: bool,
+    /// Why it stays in the inbox: `outside` it already, `starred`, `now`, `asked`, `money`, `reply`, `known`, `internal` or `unproven`.
+    @std.Json(omit_empty) pub held: Option<str>,
+    pub why: Why,
+}
+
+/// What it was taken for, and what gave each label: its `kind`, a `rule` or what was written of the label, `ask`.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Why { @std.Json(omit_empty) pub who: Option<str>, @std.Json(omit_empty) pub what: Option<str>, pub by: Vec<Reason> }
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Reason { pub key: str, pub by: str }
+
+/// The labels that everybody has. The two that may leave the inbox without a rule are notices and newsletters.
+pub const BUILT_IN: Vec<str> = ["kunder", "uppdrag", "kandidater", "moten", "ekonomi", "aviseringar", "nyhetsbrev", "saljmail"]
+
+pub fn may_leave(label: Label) -> bool { label.key is "nyhetsbrev" | "aviseringar" || !label.rules.is_empty() }
+
+// ── Deciding ──
+
+/// How sure the model has to be. Labels are cheap to be wrong about, and leaving the inbox is not.
+priv const SURE: f64 = 0.7
+priv const LIKELY: f64 = 0.5
+priv const CLEAR: f64 = 0.65
+priv const BACKED: f64 = 0.35
+priv const ASKED: f64 = 0.75
+priv const MANY: f64 = 0.6
+priv const NOW: f64 = 0.3
+priv const MONEY_HOLDS: f64 = 0.3
+
+pub fn decide(labels: Vec<Label>, one: Evidence) -> Verdict {
+    let (mail, seen): (view Envelope, view Seen) = (one.mail, one.seen)
+    let bulk = mail.says.bulk()
+    let who = if seen.sure_who >= SURE { seen.who.clone() } else { "" }
+    // Two answers that say the same need less each.
+    let backed = seen.what == "notification" && seen.who == "service" || seen.what == "newsletter" && seen.many >= MANY && (bulk || who != "customer")
+    let floor = if backed { BACKED } else if who == "customer" && (seen.what == "assignment" || seen.what == "newsletter" && !bulk) { CLEAR } else { LIKELY }
+    let what = if seen.money >= LIKELY { "invoice" } else if seen.recruiting >= LIKELY { "profile" } else if seen.sure_what >= floor { seen.what.clone() } else { "" }
+    let kind = kind_for(who, what)
+    let proven = what == "notification" && who == "service" && seen.sure_what >= SURE || what == "newsletter" && (bulk || backed) && seen.sure_what >= LIKELY
+    let held = if !mail.inbox { "outside" } else if mail.starred { "starred" } else if seen.now >= NOW { "now" } else if seen.needs_me >= ASKED { "asked" } else if seen.money >= MONEY_HOLDS || seen.what == "invoice" { "money" } else if mail.reply { "reply" } else if mail.from.address.is_empty() { "unproven" } else { "" }
+    let on = labels.filter { label => label.on }
+    // Of the built-in labels a mail has one, and a rule goes before what it was taken for.
+    let ruled = on.find_index { label => BUILT_IN.contains(label.key) && fits(label, mail) }
+    let (given, by, all_leave): (Vec<str>, Vec<Reason>, bool) = ([], [], true)
+    for i in 0..on.len() {
+        let label: view Label = on[i]
+        let why = if BUILT_IN.contains(label.key) {
+            if ruled is .Some(first) { if first == i { "rule" } else { "" } } else if kind == .Some(label.key.clone()) {
+                if held.is_empty() { held = if one.sender != "unknown" { "known" } else if mail.says.from_own_domain { "internal" } else if proven { "" } else { "unproven" } }
+                "kind"
+            } else { "" }
+        } else if fits(label, mail) { "rule" } else if !label.asks.trim().is_empty() {
+            let score = one.scores.find_index { each => each.asked == label.asks }
+            // What somebody wrote in their own words is no proof, so such a mail stays.
+            let sure = if score is .Some(at) { one.scores[at].fits } else { 1.0 }
+            if sure >= 0.5 && held.is_empty() { held = "unproven" }
+            if score.is_some() && sure >= 0.5 { "ask" } else { "" }
+        } else { "" }
+        if why.is_empty() { continue }
+        given.push(label.key.clone())
+        by.push(Reason { key: label.key.clone(), by: why })
+        all_leave = all_leave && label.leaves
+    }
+    Verdict {
+        outcome: if !given.is_empty() { "labelled" } else if kind.is_some() { "alone" } else { "undecided" }, leaves: !given.is_empty() && all_leave && held.is_empty(), labels: given,
+        held: if held.is_empty() { .None } else { .Some(held) }, why: Why { who: if who.is_empty() { .None } else { .Some(who) }, what: if what.is_empty() { .None } else { .Some(what) }, by },
+    }
+}
+
+/// The label for what a mail was taken for, empty when it is better left alone, or nothing when nobody can say.
+priv fn kind_for(who: str, what: str) -> Option<str> {
+    if who == "private" { return .Some("") }
+    if what == "invoice" { return .Some("ekonomi") }
+    if what == "meeting" { return .Some("moten") }
+    if who == "colleague" { return .Some(if what == "profile" { "kandidater" } else if what == "notification" { "aviseringar" } else { "" }) }
+    if what == "newsletter" { return .Some("nyhetsbrev") }
+    if what == "notification" { return .Some("aviseringar") }
+    if who == "customer" { return .Some(if what == "assignment" { "uppdrag" } else { "kunder" }) }
+    if who == "candidate" || what == "profile" { return .Some("kandidater") }
+    if who == "broker" || what == "assignment" { return .Some("uppdrag") }
+    if what == "inquiry" { return .Some("kunder") }
+    if what == "pitch" { return .Some("saljmail") }
+    if what == "conversation" { return .Some("") }
+    .None
+}
+
+pub fn fits(label: Label, mail: Envelope) -> bool {
+    label.rules.any { rule =>
+        let text = rule.contains.trim().lower()
+        !text.is_empty() && match rule.field {
+            "from" => is_from(mail.from.address, text) || !text.contains("@") && mail.from.name.lower().contains(text),
+            "to" => mail.recipients.any({ one => is_from(one, text) }),
+            _ => mail.subject.lower().contains(text),
+        }
+    }
+}
+
+/// `@example.com` is the domain with all below it, a whole address is itself, and anything else is a part of one.
+priv fn is_from(address: str, text: str) -> bool {
+    if text.starts_with("@") {
+        let host = address.split("@")[address.split("@").len() - 1].clone()
+        return !address.is_empty() && (host == text[1..] || host.ends_with(".${text[1..]}"))
+    }
+    if text.contains("@") && text.split("@")[1].contains(".") { address == text } else { address.contains(text) }
+}
+
+// ── Reading the head ──
+
+/// The header lines that are asked for.
+pub const HEADS: Vec<str> = ["From", "To", "Cc", "Subject", "Date", "List-Id", "List-Unsubscribe", "Auto-Submitted", "Precedence", "In-Reply-To", "Content-Type", "Content-Class", "Sender", "X-Original-Sender"]
+
+/// The head of a message in Gmail. `own` are the addresses that the reader has there.
+pub fn envelope_of(one: scope.mail.GmailMessage, own: Vec<str>) -> Option<Envelope> {
+    let part = one.payload?
+    let heads = scope.mail.part_in_gmail(part).heads
+    let from = scope.mail.people_in(scope.mail.head_in(heads, "from")).get_cloned(0) ?? scope.mail.Person { address: "", name: "" }
+    let (to, cc, list_id) = (addresses_in(heads, "to"), addresses_in(heads, "cc"), scope.mail.head_in(heads, "list-id"))
+    let precedence = scope.mail.head_in(heads, "precedence").lower()
+    let list = !list_id.is_empty() || !scope.mail.head_in(heads, "list-unsubscribe").is_empty() || ["bulk", "list", "junk"].any({ word => precedence.contains(word) })
+    // A group passes mail on in its own name. Then it is from outside, whatever address it has.
+    let first = addresses_in(heads, "x-original-sender")
+    let within = !first.is_empty() && first.all({ one => at_home(one, own) })
+    let passed_on = !from.address.is_empty() && !list_id.is_empty() && !within && (first.any({ one => one != from.address }) || from.name.lower().contains(" via ") || is_list(list_id, from.address))
+    let automated = scope.mail.head_in(heads, "auto-submitted").lower()
+    let content = scope.mail.head_in(heads, "content-type").lower()
+    let says = Signals {
+        list, automated: !(automated is "" | "no"), no_reply: is_no_reply(from.address),
+        calendar: content.contains("text/calendar") || content.contains(".ics") || scope.mail.head_in(heads, "content-class").lower().contains("calendarmessage") || addresses_in(heads, "sender").contains("calendar-notification@google.com"),
+        from_own_domain: !passed_on && at_home(from.address, own),
+    }
+    let subject = scope.mail.readable(scope.mail.head_in(heads, "subject"))
+    let date = scope.mail.head_in(heads, "date")
+    let at = scope.mail.moment_in(date)
+    let mine = own.filter { one => !(list && is_list(list_id, one)) }
+    let recipients = to.clone()
+    recipients.append_cloned(cc)
+    .Some(Envelope {
+        id: one.id.clone(), thread: one.thread.clone(), from, to_me: if to.any({ one => mine.contains(one) }) { "direct" } else if cc.any({ one => mine.contains(one) }) { "cc" } else { "list" }, recipients,
+        at: if at is .Some(said) { said } else { "${scope.mail.came_at(one.came) ?? ""}" }, reply: !scope.mail.head_in(heads, "in-reply-to").is_empty() || !says.bulk() && (subject.lower().starts_with("re:") || subject.lower().starts_with("sv:")),
+        subject, date, begins: std.text.join(scope.mail.plainly(one.snippet).split_whitespace(), " "), inbox: one.labels.contains("INBOX"), starred: one.labels.contains("STARRED"), says, category: category_of(one.labels),
+    })
+}
+
+priv fn addresses_in(heads: Vec<scope.Header>, name: str) -> Vec<str> { [one.address.clone() for one in scope.mail.people_in(scope.mail.head_in(heads, name))] }
+
+priv fn category_of(labels: Vec<str>) -> Option<str> {
+    for one in labels { if one.starts_with("CATEGORY_") { return .Some(one[9..].lower()) } }
+    .None
+}
+
+/// Whether an address is at a domain of the reader's own, where not just anybody can have one.
+priv fn at_home(address: str, own: Vec<str>) -> bool {
+    let host = address.split("@")[address.split("@").len() - 1].clone()
+    !scope.mail.is_public(address) && own.any({ one => one.ends_with("@$host") })
+}
+
+priv fn is_no_reply(address: str) -> bool {
+    let name = std.text.join([part.clone() for part in address.split("@")[0].replace("-", " ").replace("_", " ").replace(".", " ").replace("+", " ").split(" ")], "")
+    ["noreply", "donotreply", "notification", "mailerdaemon", "bounce"].any({ word => name.contains(word) })
+}
+
+/// Whether a group's list is the one with this address: `Boats <boats.example.com>` is `boats@example.com`.
+priv fn is_list(list_id: str, address: str) -> bool { !address.is_empty() && list_id.lower().contains("<${address.replace("@", ".")}>") }
+
+// ── Asking the model ──
+
+/// What is known without asking: who it is from, and that it is about a meeting.
+priv fn settled(mail: Envelope, sender: str) -> (str, str) {
+    let who = match sender {
+        "customer" | "prospect" => "customer",
+        "candidate" | "colleague" => sender,
+        "unknown" => if mail.says.automated || mail.says.no_reply { "service" } else if mail.says.from_own_domain { "colleague" } else { "" },
+        _ => "",
+    }
+    (who.clone(), if mail.says.calendar { "meeting" } else { "" })
+}
+
+/// What needs no question at all.
+pub fn plain_to_see(mail: Envelope, sender: str) -> Option<Seen> {
+    let (who, what) = settled(mail, sender)
+    if what != "meeting" { return .None }
+    .Some(Seen { sure_who: if who.is_empty() { 0.0 } else { 1.0 }, who: if who.is_empty() { "stranger" } else { who }, what, sure_what: 1.0, needs_me: 1.0, now: 0.0, money: 0.0, recruiting: 0.0, many: 0.0 })
+}
+
+priv const WHO: Vec<(str, str)> = [
+    ("customer", "Someone at a company that buys, or may want to buy, our consultants or services directly."),
+    ("candidate", "A job applicant, a consultant, or a firm offering its own consultants to us."),
+    ("broker", "A consultant broker, a portal or a procurement office that publishes assignments for suppliers like us."),
+    ("vendor", "A company we buy from, or one that wants to sell something to us."),
+    ("service", "An automated system: a tool, app or platform sending mail that no person wrote."),
+    ("private", "The recipient's private life: family, friends, school, housing, health."),
+    ("stranger", "A person who is none of the others."),
+]
+
+priv const WHAT: Vec<(str, str)> = [
+    ("meeting", "An automatic message from a calendar system: an invitation, or its acceptance, decline, change, cancellation or proposed new time. A person writing about when to meet is a conversation."),
+    ("inquiry", "A company asking us for help for its own needs: consultants, a project, a quote, or a first talk about buying."),
+    ("assignment", "An assignment for suppliers to answer, from a broker, a portal or a procurement office, or news about one: descriptions, call-offs, deadlines, that it was filled, and digests of open assignments."),
+    ("newsletter", "A newsletter, product update, advertisement, offer or event invitation written for many recipients."),
+    ("notification", "An automatic message about something that happened in a tool or account: activity, mentions, comments, codes, alerts, reminders, deliveries."),
+    ("pitch", "Someone the recipient does not know trying to sell something or book a sales meeting, follow-ups included."),
+    ("conversation", "A person writing to the recipient about anything else."),
+]
+
+/// Questions with yes or no for an answer: what is asked, and what counts as each.
+priv const YES_OR_NO: Vec<(str, str, str, str)> = [
+    ("money", "Is this mail itself money paperwork: an invoice, receipt, payment notice or reminder, expense claim, salary, tax or bank message?",
+        "The mail is or carries such a document or notice, or asks for bookkeeping papers. It counts also when an automatic system or a customer sent it.", "Anything else, also a person discussing prices, offers, contracts or a disputed invoice."),
+    ("needs_me", "Is the recipient asked personally to do something?",
+        "A person writes to the recipient, or a tool's notice says a named person mentioned the recipient, gave them a task, asked for their review or invited them to join a workspace, team, shared space or document, or a system asks the recipient to approve something.",
+        "Mail to many, offers and newsletters, also when they ask the reader to act, and notices about activity: summaries, digests, reminders, completed tasks, unread counts, an invitation someone else accepted, and comments that ask the recipient nothing."),
+    ("many", "Was this mail written for many recipients?",
+        "The same text goes to many people: a newsletter, a mailing, an advertisement or an automatic notice, also when it greets the reader by name or is signed by one person.", "A person wrote it to the recipient alone, also about their own company or product."),
+    ("now", "Must the recipient see this mail at once, before it is filed away?",
+        "It carries a one-time code or a link to sign in or verify an address; it warns that a password, a login, an admin or a security setting changed on an account; it says an action is required to keep a service, domain or account working; it warns that spending passed a budget or a cost limit; it says a new document or message waits from an insurer, a bank or an authority; or it gives the recipient new access to edit or comment on a shared document or folder. It counts also inside an advertisement.",
+        "Anything else, also offers and newsletters with urgent words or a deadline, product news, a welcome, an account that is ready or active, a recommendation, an accepted invitation, summaries, digests and reports, also about security or e-mail delivery, comments and mentions, deliveries, voicemail, closed support tickets, and a link or access that will expire."),
+    ("recruiting", "Is this mail about recruiting for our own company or about a consultant offered to us: a job application, a CV or profile, a candidate's own message, or a recruitment system's notice?",
+        "It is from or about an applicant, a candidate or an offered consultant, also when a recruitment system sends it or a colleague forwards it.", "Anything else, also a customer or a broker asking us for consultants."),
+]
+
+/// The question about one mail, in the form that the model takes.
+pub fn question(mail: Envelope, sender: str) -> str {
+    let (who, what) = settled(mail, sender)
+    let written_reply = mail.reply && !mail.says.bulk()
+    let asked: Vec<str> = []
+    if who.is_empty() { asked.push("\"who\":${choice("Who sent this mail?", WHO.filter { one => sender != "partner" || (one.0 is "candidate" | "broker") })}") }
+    if what.is_empty() { asked.push("\"what\":${choice("What kind of mail is this?", WHAT.filter { one => !(written_reply && one.0 == "meeting") && !(who == "customer" && one.0 == "inquiry") })}") }
+    for (name, about, yes, no) in YES_OR_NO { asked.push("\"$name\":${yes_or_no(about, yes, no)}") }
+    let headers = mail.says
+    let crm = "{\"sender\":${std.json.encode(sender)}}"
+    let state = "{\"from\":{\"name\":${std.json.encode(mail.from.name)},\"address\":${std.json.encode(mail.from.address)}},\"to_me\":${std.json.encode(mail.to_me)},\"recipients\":${mail.recipients.len()},\"subject\":${std.json.encode(mail.subject)},\"date\":${std.json.encode(mail.date)},\"is_reply\":$written_reply,\"headers_say\":${std.json.encode(headers)},\"gmail_category\":${std.json.encode(mail.category)},\"crm\":$crm,\"text\":${std.json.encode(mail.begins)}}"
+    "{\"model\":\"clef\",\"state\":$state,\"questions\":{${std.text.join(asked, ",")}}}"
+}
+
+/// Whether it fits what the reader has written of some labels, seven at most.
+pub fn description_question(mail: Envelope, asks: Vec<str>) -> str {
+    let asked = ["\"label$i\":${yes_or_no("Does this mail match the reader's description?", asks[i], "The mail is about something else. Similar words or a passing mention alone are not enough.")}" for i in 0..asks.len()]
+    "{\"model\":\"clef\",\"state\":{\"from\":{\"name\":${std.json.encode(mail.from.name)},\"address\":${std.json.encode(mail.from.address)}},\"subject\":${std.json.encode(mail.subject)},\"date\":${std.json.encode(mail.date)},\"text\":${std.json.encode(mail.begins)}},\"questions\":{${std.text.join(asked, ",")}}}"
+}
+
+priv fn choice(about: str, among: Vec<(str, str)>) -> str {
+    "{\"type\":\"choice\",\"instructions\":${std.json.encode(about)},\"criteria\":{${std.text.join(["${std.json.encode(one.0)}:${std.json.encode(one.1)}" for one in among], ",")}}}"
+}
+
+priv fn yes_or_no(about: str, yes: str, no: str) -> str { "{\"type\":\"noul\",\"instructions\":${std.json.encode(about)},\"criteria\":{\"true\":${std.json.encode(yes)},\"false\":${std.json.encode(no)}}}" }
+
+/// The answers as the model gives them, or nothing when they cannot be read.
+pub fn seen_in(answers: std.json.Value, mail: Envelope, sender: str) -> Option<Seen> {
+    let (who, what) = settled(mail, sender)
+    let (taken_who, sure_who) = if who.is_empty() { chosen(answers, "who")? } else { (who, 1.0f64) }
+    let (taken_what, sure_what) = if what.is_empty() { chosen(answers, "what")? } else { (what, 1.0f64) }
+    .Some(Seen { who: taken_who, sure_who, what: taken_what, sure_what, needs_me: yes(answers, "needs_me")?, now: yes(answers, "now")?, money: yes(answers, "money")?, recruiting: yes(answers, "recruiting")?, many: yes(answers, "many")? })
+}
+
+/// How sure the answer to a question with yes or no is.
+pub fn yes(answers: std.json.Value, name: str) -> Option<f64> {
+    let .Some(one) = answers.get_view(name) else { return .None }
+    let .Some(number) = one.get_view("noul") else { return .None }
+    number.as_f64()
+}
+
+priv fn chosen(answers: std.json.Value, name: str) -> Option<(str, f64)> {
+    let .Some(one) = answers.get_view(name) else { return .None }
+    let .Some(choice) = one.get_view("choice") else { return .None }
+    let .Some(all) = one.get_view("probabilities") else { return .None }
+    let .Some(word) = choice.as_str() else { return .None }
+    let .Some(sure) = all.get_view(word) else { return .None }
+    .Some((word.clone(), sure.as_f64()?))
+}

@@ -264,6 +264,7 @@ const One = ({ kind, field, row }: InputProps) => {
 
   return (
     <FieldInputDropdown
+      label={word(field.words)}
       value={{ [field.name]: value }}
       onDismiss={() => onCancel?.()}
     >
@@ -286,6 +287,7 @@ const Many = ({ kind, field, row }: InputProps) => {
 
   return (
     <FieldInputDropdown
+      label={word(field.words)}
       multiple
       value={newValue}
       onDismiss={() => onSubmit?.({ newValue })}

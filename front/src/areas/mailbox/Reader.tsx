@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type Id, type Row, scope, sentence, useAnswer, useFind } from 'scope';
 import { AppPath } from 'twenty-shared/types';
@@ -308,6 +308,14 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
     order: ['made_at', 'name'],
     limit: 2000,
   });
+  const latest = useRef<HTMLOListElement>(null);
+  const isHere = !!thread && !!messages && !!replies;
+  // Somebody comes for what was written last.
+  useEffect(
+    () =>
+      latest.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest' }),
+    [isHere],
+  );
   if (lost) return <p role="alert">{lost}</p>;
   if (!answer || !messages || !replies) return null;
   if (!thread) return <p>{t`This conversation is gone.`}</p>;
@@ -361,7 +369,7 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
         <State of={thread.state} />
       </header>
       <Contact thread={thread} />
-      <ol>{all.map(({ shown }) => shown)}</ol>
+      <ol ref={latest}>{all.map(({ shown }) => shown)}</ol>
       {answered ? (
         <Composer
           thread={id}

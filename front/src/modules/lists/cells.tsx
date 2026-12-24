@@ -6,6 +6,7 @@ import { getSafeUrl } from 'twenty-shared/utils';
 import { type ThemeColor, themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { getAvatarInitial, stringToThemeColorP3String } from 'twenty-ui/utilities';
 
+import { plain } from '@/activities/plain';
 import { usePicture } from '@/file/pictures';
 import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
@@ -257,7 +258,7 @@ export const useCells = () => {
         default:
           return (
             <span className={textClass} dir="auto">
-              {field.type === 'prose' ? String(value).split('\n').find((line) => line.trim() !== '') : String(value)}
+              {field.type === 'prose' ? plain(String(value).slice(0, 2000)).join(' ') : String(value)}
             </span>
           );
       }

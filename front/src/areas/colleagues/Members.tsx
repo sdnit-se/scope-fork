@@ -11,10 +11,11 @@ import {
   IconUsers,
   IconWorld,
 } from 'twenty-ui/icon';
-import { Avatar, Status } from 'twenty-ui/primitives/data-display';
+import { Status } from 'twenty-ui/primitives/data-display';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { Face } from '@/file/components/Face';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
@@ -73,7 +74,7 @@ const Team = () => {
             key={id}
             to={`/settings/members/${id}`}
             icon={
-              <Avatar
+              <Face
                 name={name ?? email ?? ''}
                 colorSeed={id}
                 size="md"

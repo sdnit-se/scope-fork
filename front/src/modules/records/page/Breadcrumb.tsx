@@ -1,8 +1,8 @@
+import { Face } from '@/file/components/Face';
 import { styled } from '@linaria/react';
 import { type Kind } from 'scope';
 import { AppPath } from 'twenty-shared/types';
 import { useIcons } from 'twenty-ui/icon';
-import { Avatar } from 'twenty-ui/primitives/data-display';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 
@@ -62,7 +62,7 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
   return (
     <StyledLine data-testid="top-bar-title">
       {isMobile ? (
-        <Avatar
+        <Face
           name={nameOf(kind, row)}
           colorSeed={row.id}
           size="md"

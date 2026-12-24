@@ -1,0 +1,57 @@
+import { styled } from '@linaria/react';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { type ReactNode } from 'react';
+import { IconDownload } from 'twenty-ui/icon';
+import { Button } from 'twenty-ui/primitives/input';
+import { themeCssVariables } from 'twenty-ui/theme';
+
+import { fileAddress, type KeptFile } from '@/file/files';
+
+const StyledContainer = styled.div`
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[4]};
+  height: 100%;
+  justify-content: center;
+  padding: ${themeCssVariables.spacing[8]};
+  text-align: center;
+`;
+
+const StyledTitle = styled.div`
+  color: ${themeCssVariables.font.color.primary};
+  font-size: ${themeCssVariables.font.size.xl};
+  font-weight: ${themeCssVariables.font.weight.semiBold};
+`;
+
+const StyledMessage = styled.div`
+  color: ${themeCssVariables.font.color.secondary};
+  font-size: ${themeCssVariables.font.size.lg};
+  max-width: 400px;
+`;
+
+type UnavailableFilePreviewProps = {
+  file: KeptFile;
+  message: ReactNode;
+};
+
+export const UnavailableFilePreview = ({
+  file,
+  message,
+}: UnavailableFilePreviewProps) => {
+  const { t } = useLingui();
+
+  return (
+    <StyledContainer>
+      <StyledTitle>
+        <Trans>Preview Not Available</Trans>
+      </StyledTitle>
+      <StyledMessage>{message}</StyledMessage>
+      <Button
+        startIcon={<IconDownload />}
+        onClick={() => window.location.assign(fileAddress(file.id, true))}
+        variant="outline"
+      >{t`Download File`}</Button>
+    </StyledContainer>
+  );
+};

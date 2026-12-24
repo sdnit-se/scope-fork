@@ -47,39 +47,7 @@ describe('getImageIdentifierFieldValue', () => {
     });
   });
 
-  describe('LINKS', () => {
-    it('returns the favicon url when requests to twenty-icons are allowed', () => {
-      expect(
-        getImageIdentifierFieldValue(
-          buildRecord({ primaryLinkUrl: 'twenty.com' }),
-          buildFieldMetadataItem(FieldMetadataType.LINKS),
-          true,
-        ),
-      ).toBe('https://twenty-icons.com/twenty.com');
-    });
-
-    it('returns null when requests to twenty-icons are not allowed', () => {
-      expect(
-        getImageIdentifierFieldValue(
-          buildRecord({ primaryLinkUrl: 'twenty.com' }),
-          buildFieldMetadataItem(FieldMetadataType.LINKS),
-          false,
-        ),
-      ).toBe(null);
-    });
-
-    it('returns null when the primary link url is not defined', () => {
-      expect(
-        getImageIdentifierFieldValue(
-          buildRecord({ primaryLinkUrl: null }),
-          buildFieldMetadataItem(FieldMetadataType.LINKS),
-          true,
-        ),
-      ).toBe(null);
-    });
-  });
-
-  it('returns null for unsupported field types (image identifiers are constrained to FILES/LINKS)', () => {
+  it('returns null for unsupported field types (image identifiers are constrained to FILES)', () => {
     expect(
       getImageIdentifierFieldValue(
         buildRecord('https://example.com/avatar.png'),

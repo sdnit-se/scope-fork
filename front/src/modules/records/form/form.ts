@@ -17,8 +17,8 @@ export type Form = Draft & {
   kind: string;
   /** What was filled in from the start, also in the next one. */
   values: Values;
-  /** Whether the record opens when it is made. One that is made on the page of another does not leave that. */
-  opens: boolean;
+  /** Whether the record opens beside the page when it is made, since it was begun on the page of another one. */
+  staysHere: boolean;
 };
 
 export const formState = createAtomComponentState<Form | undefined>({
@@ -51,9 +51,9 @@ export const useOpenForm = () => {
   const { navigateSidePanel } = useNavigateSidePanel();
 
   return useCallback(
-    (kind: Kind, values: Values, opens: boolean) => {
+    (kind: Kind, values: Values, staysHere: boolean) => {
       const page = v4();
-      newDraft(page, { kind: kind.name, values, opens });
+      newDraft(page, { kind: kind.name, values, staysHere });
       navigateSidePanel({
         page: SidePanelPages.RecordCreationForm,
         pageTitle: word(kind.single ?? kind.words),

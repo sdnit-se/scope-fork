@@ -30,7 +30,7 @@ const usual = (kind: Kind, me: Linked | undefined): Values => ({
 
 /**
  * Begins a new record: in the form that the company has for its kind, or else it is made at once and opens with its name to
- * write. `opens` is `false` on the page of another record, which stays when the form is done.
+ * write. With `staysHere` it opens beside the page, which is how it goes on the page of another record.
  */
 export const useBegin = () => {
   const store = useStore();
@@ -39,7 +39,7 @@ export const useBegin = () => {
   const openForm = useOpenForm();
 
   return useCallback(
-    async (kindName: string, given: Values = {}, opens = true) => {
+    async (kindName: string, given: Values = {}, staysHere = false) => {
       const kind = kindOf(store.get(kindsState), kindName);
       if (kind === undefined) return;
       const me = store.get(currentWorkspaceMemberState.atom);
@@ -56,7 +56,7 @@ export const useBegin = () => {
         ...given,
       };
       if (pageOf(store.get(pagesState), 'form', kindName)) {
-        openForm(kind, values, opens);
+        openForm(kind, values, staysHere);
 
         return;
       }
@@ -69,6 +69,7 @@ export const useBegin = () => {
         id,
         label !== undefined &&
           ![label.name, ...(label.reads ?? [])].some((part) => part in values),
+        staysHere,
       );
     },
     [store, make, open, openForm],

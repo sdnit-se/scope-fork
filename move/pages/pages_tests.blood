@@ -29,7 +29,7 @@ test "the page of a kind comes along as one record: its tabs, its groups of fiel
     }
 }
 
-test "of two forms for a new person the one that somebody made comes along" {
+test "of two forms for a new person the one that somebody made comes along, where forms are switched on" {
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
@@ -39,6 +39,9 @@ test "of two forms for a new person the one that somebody made comes along" {
                 INSERT INTO core."pageLayoutTab" (id, title, "pageLayoutId") VALUES (n(941), 'Form', n(931)), (n(942), 'Form', n(932)), (n(943), 'Form', n(933)), (n(944), 'Now', n(934));
                 INSERT INTO core."pageLayoutWidget" (id, "pageLayoutTabId", title, type, position, configuration) SELECT n(950 + x), n(CASE WHEN x = 0 THEN 941 ELSE 942 END), '', 'FORM_FIELD', jsonb_build_object('index', 4 - x), jsonb_build_object('fieldMetadataId', n(905 + greatest(x, 1))) FROM generate_series(0, 3) x;
                 """)?
+            laid_again()?
+            assert here("SELECT count(*) FROM page")? == "0"
+            there("INSERT INTO core.\"featureFlag\" VALUES ('IS_RECORD_CREATION_FORM_ENABLED', true)")?
             laid_again()?
             assert here("SELECT name, sort, kind, layout FROM page")? == "New contact|form|person|{\"tabs\": [{\"title\": \"New\", \"blocks\": [{\"rest\": \"more\", \"type\": \"fields\", \"groups\": [{\"fields\": [\"email\", \"name\"]}]}]}]}"
         }

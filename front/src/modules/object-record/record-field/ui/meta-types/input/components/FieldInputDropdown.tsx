@@ -1,4 +1,3 @@
-import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
 import { useFieldInputAnchorContextOrThrow } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
 import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
@@ -11,6 +10,8 @@ import { Dropdown } from 'twenty-ui/components/navigation';
 
 type FieldInputDropdownProps = {
   children: ReactNode;
+  /** What a screen reader calls it. */
+  label: string;
   /** What to save when somebody goes on to the next cell. */
   value?: Values;
   onDismiss: () => void;
@@ -23,6 +24,7 @@ type FieldInputDropdownProps = {
 
 export const FieldInputDropdown = ({
   children,
+  label,
   value,
   onDismiss,
   onEscape,
@@ -31,7 +33,6 @@ export const FieldInputDropdown = ({
   shouldSkipPersist = false,
   shouldDismissOnOutsideInput = false,
 }: FieldInputDropdownProps) => {
-  const { fieldDefinition } = useContext(FieldContext);
   const { onTab, onShiftTab } = useContext(FieldInputEventContext);
   const { anchorRef, align, sideOffset, alignOffset, collisionPadding } =
     useFieldInputAnchorContextOrThrow();
@@ -85,7 +86,7 @@ export const FieldInputDropdown = ({
         alignOffset={alignOffset}
         collisionPadding={collisionPadding}
         width={width}
-        aria-label={fieldDefinition.label}
+        aria-label={label}
         finalFocus={false}
         onKeyDown={handleKeyDown}
       >

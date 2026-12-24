@@ -1,6 +1,160 @@
-/// Files, and what they hang on. Nothing of it is laid yet.
+/// Files on records, and the pictures of people. A file stands in two rows there: one says what it is on and who put it there, and the other
+/// where its bytes are in the uploads. Here it is one record with its bytes in it.
 namespace moving.files
 
-pub fn area(mut p: moving.Plan) {
-    p.awaits("core.file attachment core.signingKey")
+/// The row about the bytes, for an attachment `t`.
+priv const BYTES: str = "SELECT f.{} FROM core.file f WHERE f.id::text = t.file #>> '{0,fileId}'"
+priv fn of_bytes(column: str) -> str { "(${BYTES.replace("{}", moving.quoted(column))})" }
+
+/// The columns that say what an attachment is on, each with the table that it leads to.
+priv const ON: Vec<(str, str)> = [
+    ("targetNoteId", "note"), ("targetPersonId", "person"), ("targetCompanyId", "company"), ("targetOpportunityId", "opportunity"), ("targetTaskId", "task"), ("targetDashboardId", "dashboard"), ("targetJobApplicationId", "_jobApplication"),
+    ("targetRecruitingJobId", "_recruitingJob"), ("targetWebsiteFormId", "_websiteForm"), ("targetMessageListId", "messageList"), ("targetMessageCampaignId", "messageCampaign"),
+]
+
+/// Whose picture a file `t` is. The old program wrote the address of the picture on the person, and later the file itself.
+priv const PICTURE: str = "~ '/file/(core-picture|files-field)/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'"
+priv const WHOSE: str = """
+    (SELECT m.id FROM "workspaceMember" m WHERE strpos(m."avatarUrl", t.id::text) > 0 UNION ALL SELECT p.id FROM person p WHERE coalesce(p."avatarFile" #>> '{0,fileId}' = t.id::text, strpos(p."avatarUrl", t.id::text) > 0) LIMIT 1)
+    """
+priv const LOOSE: str = "(t.path LIKE 'core-picture/%' OR t.path LIKE 'files-field/%') AND t.id::text NOT IN (SELECT a.file #>> '{0,fileId}' FROM attachment a WHERE a.file #>> '{0,fileId}' IS NOT NULL)"
+
+pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
+    p.stays("core.signingKey", "It signed the addresses of files. Nothing outside leads to one, and here a session opens them")
+    let columns = std.text.join([one.0.clone() for one in ON], " ")
+    p.lays("file", "attachment", only: "t.file #>> '{0,fileId}' IS NOT NULL", back: "n.type IS NOT NULL AND n.picture IS NOT TRUE")
+    p.made("name", "name file", "coalesce(nullif(btrim(t.file #>> '{0,label}'), ''), nullif(btrim(t.name), ''), 'file')", [
+        ("name", "n.name"), ("file", "jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('fileId', coalesce((SELECT a.file #>> '{0,fileId}' FROM attachment a WHERE a.id = n.id), n.id::text), 'label', n.name, 'extension', substring(n.name from '\\.[^.]+$$'))))"),
+    ])
+    p.made("on", columns, "coalesce(${std.text.join(["t.${moving.quoted(one.0)}" for one in ON], ", ")})", [(one.0.clone(), "(SELECT x.id FROM ${moving.quoted(one.1)} x WHERE x.id = n.\"on\")") for one in ON])
+    p.made("type", "file", of_bytes("mimeType"))
+    p.made("size", "file", of_bytes("size"))
+    p.made("picture", "id", "false")
+    p.passes("t.file #>> '{0,fileId}' IS NULL", "It has no file")
+    p.odd("jsonb_array_length(t.file) > 1", "It holds several files, and only the first comes along")
+    p.leaves("fullPath fileCategory", "Where it lay and what its name says, which is seen from the file itself")
+    p.leaves("position", "Lists have an order of their own")
+    p.leaves("targetBackgroundLeaseId targetCandidateNoteId targetApplicationStageChangeId targetMenuChoiceId targetKleerAssignmentId targetKleerMonthId", "Nobody can put a file on one of these")
+    p.tells_back("""
+        INSERT INTO core.file (id, path, size, "mimeType", "workspaceId", "applicationId", "isStaticAsset", status, "createdAt", "updatedAt")
+          SELECT n.id, 'files-field/' || n.id || coalesce(substring(n.name from '\\.[^.]+$$'), ''), n.size, n.type, o."workspaceId", o."applicationId", false, 'UPLOADED', n.made_at, n.made_at
+          FROM one n CROSS JOIN LATERAL ($LIKE_IT) o WHERE NOT EXISTS (SELECT FROM attachment a JOIN core.file f ON f.id::text = a.file #>> '{0,fileId}' WHERE a.id = n.id) ON CONFLICT (id) DO NOTHING
+        """)
+
+    // Pictures of people, and what somebody sent and never put anywhere.
+    p.lays("file", "core.file", only: LOOSE, always: true, back: "n.picture AND EXISTS (SELECT FROM \"workspaceMember\" m WHERE m.id = n.\"on\" UNION ALL SELECT FROM person p WHERE p.id = n.\"on\")")
+    p.made("name", "path", "regexp_replace(t.path, '^.*/', '')", [("path", "coalesce((SELECT f.path FROM core.file f WHERE f.id = n.id), 'core-picture/' || n.id || coalesce(substring(n.name from '\\.[^.]+$$'), ''))")])
+    p.made("on", "id", WHOSE)
+    p.same("type", "mimeType")
+    p.same("size", "size")
+    p.made("picture", "id", "$WHOSE IS NOT NULL")
+    p.passes("t.path LIKE 'core-picture/%' OR t.path LIKE 'files-field/%'", "The attachment that holds it brings it")
+    p.passes("NOT (t.path LIKE 'core-picture/%' OR t.path LIKE 'files-field/%')", "The programs that were inside the old program, and lists that somebody took out")
+    p.odd("$WHOSE IS NULL", "Somebody sent it and never put it on anything. It comes along, and nobody but whoever looks in the database sees it")
+    p.leaves("workspaceId applicationId isStaticAsset settings status applicationRegistrationId contentSha256", "How the old program kept its files")
+    for (column, says) in [("workspaceId", "(SELECT o.\"workspaceId\" FROM ($LIKE_IT) o)"), ("applicationId", "(SELECT o.\"applicationId\" FROM ($LIKE_IT) o)"), ("status", "'UPLOADED'"), ("isStaticAsset", "false")] { p.gives(column, says) }
+
+    // The picture stands on whoever it is of. One at somebody else's address stays there.
+    p.more("member")?
+    p.made("picture", "avatarUrl", "CASE WHEN t.\"avatarUrl\" $PICTURE THEN substring(t.\"avatarUrl\" from '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')::uuid END", [("avatarUrl", "coalesce('/file/core-picture/' || n.picture, '')")])
+    p.leaves("avatarUrl", "A picture at somebody else's address, who would be told each time that somebody looks", "t.\"avatarUrl\" <> '' AND NOT t.\"avatarUrl\" $PICTURE")
+    p.more("person")?
+    p.made("picture", "avatarUrl avatarFile", "coalesce(nullif(t.\"avatarFile\" #>> '{0,fileId}', '')::uuid, CASE WHEN t.\"avatarUrl\" $PICTURE THEN substring(t.\"avatarUrl\" from '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')::uuid END)", [
+        ("avatarFile", "CASE WHEN n.picture IS NOT NULL THEN jsonb_build_array(jsonb_build_object('fileId', n.picture, 'label', 'picture')) END"),
+    ])
+    p.leaves("avatarUrl", "A picture at somebody else's address, who would be told each time that somebody looks", "t.\"avatarUrl\" <> '' AND NOT t.\"avatarUrl\" $PICTURE")
+}
+
+/// A row to be like, since a file belongs to the company and to the program that people's own files belong to.
+priv const LIKE_IT: str = """
+    SELECT w.id AS "workspaceId", coalesce((SELECT f."applicationId" FROM core.file f WHERE f.path LIKE 'files-field/%' LIMIT 1), (SELECT a.id FROM core.application a ORDER BY a."createdAt", a.id LIMIT 1)) AS "applicationId"
+      FROM core.workspace w WHERE w."deletedAt" IS NULL AND w."databaseSchema" <> '' LIMIT 1
+    """
+
+// ── The bytes ──
+
+/// Where the bytes of some files lie in the uploads, by the id that the file has here.
+@derive(std.Json)
+priv struct Place { id: str, path: str, size: u64 }
+
+priv const PLACES: str = """
+    SELECT coalesce(json_agg(json_build_object('id', x.id, 'path', f."workspaceId" || '/' || a."universalIdentifier" || '/' || f.path, 'size', f.size) ORDER BY x.id), '[]')
+      FROM (SELECT t.id, t.file #>> '{0,fileId}' AS file FROM attachment t UNION ALL SELECT t.id, t.id::text FROM core.file t WHERE $LOOSE) x JOIN core.file f ON f.id::text = x.file JOIN core.application a ON a.id = f."applicationId"
+      WHERE x.id = ANY ($$1::uuid[])
+    """
+
+/// How many bytes stand in one part here. The server counts on it.
+priv const PART: u64 = 1_048_576
+
+priv fn places_of(ids: Vec<str>) -> Vec<Place> needs { moving.Old } fails { moving.Trouble } { moving.read(moving.Old.ask(.Records, PLACES, [moving.as_list(ids)])?)? }
+
+/// The files that `move` has laid and whose bytes are not here.
+priv const LACKING: str = "SELECT f.id FROM file f JOIN move.laid l ON l.id = f.id AND l.source LIKE 'file%' WHERE NOT EXISTS (SELECT FROM part p WHERE p.record = f.id)"
+
+pub fn lacks() -> bool needs { moving.New } fails { moving.Trouble } { moving.New.ask("SELECT EXISTS ($LACKING)::text", [])? == "true" }
+
+/// Brings the bytes that are not here yet. A file that is not in the uploads, or is not as long as its row says, waits, and `compare` names it.
+pub fn bytes_come() needs { moving.Old, moving.New } fails { moving.Trouble } {
+    let ids: Vec<str> = moving.read(moving.New.ask("SELECT coalesce(json_agg(id), '[]') FROM ($LACKING) x", [])?)?
+    for one in places_of(ids)? {
+        let .Some(bytes) = moving.Old.file(one.path) else { continue }
+        if bytes.len() != one.size { continue }
+        let n: u64 = 0
+        while n * PART < bytes.len() {
+            let some = bytes.slice(n * PART, std.num.min((n + 1) * PART, bytes.len()))
+            let _ = moving.New.ask("INSERT INTO part (record, n, bytes) VALUES ($1::uuid, $2::int, decode($3, 'base64'))", [one.id.clone(), "$n", std.enc.base64_str(some, .Standard)])?
+            n += 1
+        }
+    }
+}
+
+@derive(std.Json)
+priv struct Mark { id: str, mark: str }
+
+/// Holds the bytes of every file here against those in the uploads, and names those that are not the same.
+pub fn bytes_differ() -> Vec<str> needs { moving.Old, moving.New } fails { moving.Trouble } {
+    let out: Vec<str> = []
+    let ids: Vec<str> = moving.read(moving.New.ask("SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM file WHERE id IN (SELECT id FROM move.laid WHERE source LIKE 'file%')", [])?)?
+    let at: u64 = 0
+    while at < ids.len() {
+        let some = ids.slice(at, std.num.min(at + 200, ids.len()))
+        at += some.len()
+        let marks: Vec<Mark> = moving.read(moving.New.ask("SELECT coalesce(json_agg(json_build_object('id', x.id, 'mark', x.mark) ORDER BY x.id), '[]') FROM (SELECT f.id, coalesce((SELECT encode(sha256(string_agg(bytes, ''::bytea ORDER BY n)), 'hex') FROM part WHERE record = f.id), '') AS mark FROM file f WHERE f.id = ANY ($1::uuid[])) x", [moving.as_list(some)])?)?
+        let places = places_of(some)?
+        for one in marks {
+            let there: Option<Vec<u8>> = .None
+            for place in places { if place.id == one.id { there = moving.Old.file(place.path) } }
+            let mark = if there is .Some(bytes) { hash_of(bytes) } else { "nothing" }
+            if mark != one.mark { out.push("The bytes of the file ${one.id} are not the ones in the uploads${if there.is_none() { ", where there is no such file" } else { "" }}") }
+        }
+    }
+    out
+}
+
+priv fn hash_of(bytes: Vec<u8>) -> str {
+    let out: [u8; 32] = [0; 32]
+    std.crypto.sha256_into(bytes, mut out)
+    std.enc.hex_str(out)
+}
+
+/// Where the bytes lie of what somebody has erased here since a line of history. It is asked before their rows go.
+pub fn erased_there(line: u64) -> Vec<str> needs { moving.Old, moving.New } fails { moving.Trouble } {
+    let ids: Vec<str> = moving.read(moving.New.ask("SELECT coalesce(json_agg(DISTINCT record), '[]') FROM change WHERE n > $1::bigint AND kind = 'file' AND now ? 'erased'", ["$line"])?)?
+    [one.path.clone() for one in places_of(ids)?]
+}
+
+/// Writes the bytes of what was sent here since a line of history into the uploads, and takes away those that were erased here.
+pub fn bytes_go(line: u64, erased: Vec<str>) needs { moving.Old, moving.New } fails { moving.Trouble } {
+    let ids: Vec<str> = moving.read(moving.New.ask("SELECT coalesce(json_agg(DISTINCT c.record), '[]') FROM change c JOIN file f ON f.id = c.record AND f.type IS NOT NULL WHERE c.n > $1::bigint AND c.was IS NULL", ["$line"])?)?
+    for one in places_of(ids)? {
+        if moving.Old.file(one.path).is_some() { continue }
+        let bytes: Vec<u8> = []
+        let parts: Vec<u64> = moving.read(moving.New.ask("SELECT coalesce(json_agg(n ORDER BY n), '[]') FROM part WHERE record = $1::uuid", [one.id.clone()])?)?
+        for n in parts { bytes.append_copy(std.enc.base64_decode_vec(moving.New.ask("SELECT translate(encode(bytes, 'base64'), E'\\n', '') FROM part WHERE record = $1::uuid AND n = $2::int", [one.id.clone(), "$n"])?, .Standard) ?? []) }
+        moving.Old.put_file(one.path, bytes)?
+    }
+    for path in erased {
+        moving.Old.drop_file(path)
+        let _ = moving.Old.ask(.Records, "DELETE FROM core.file WHERE path = $1 RETURNING 1", [std.text.join(path.split("/").slice(2, path.split("/").len()), "/")])?
+    }
 }

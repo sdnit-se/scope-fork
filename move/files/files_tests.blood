@@ -1,0 +1,92 @@
+namespace moving
+
+/// Something that the old program keeps in its uploads, as the file n(nr). It is `text` unless something else is said.
+priv fn sent_there(nr: u64, folder: str, name: str, text: str) -> str needs { Old, std.sys.Host } fails { Trouble } {
+    let path = "$folder/$nr-$name"
+    there("INSERT INTO core.file (id, path, size, \"mimeType\", \"workspaceId\", \"applicationId\") VALUES (n($nr), '$path', ${text.len()}, 'text/plain', n(1), n(2))")?
+    let whole = "${n(1)}/${asked_there("SELECT \"universalIdentifier\" AS u FROM core.application WHERE id = n(2)")?}/$path"
+    Old.put_file(whole, std.bytes.of_str(text))?
+    whole
+}
+
+priv const SEEN: str = "SELECT f.name, r.kind, f.type, f.size, f.picture, (SELECT string_agg(convert_from(bytes, 'UTF8'), '' ORDER BY n) FROM part WHERE record = f.id) AS bytes, f.made_by = n(32) AS svens FROM file f LEFT JOIN record r ON r.id = f.\"on\" ORDER BY f.name"
+
+test "a file comes with its bytes, its name and what it is on, and one whose bytes are gone or other is named" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'Kvastbinderiet'); INSERT INTO note (id, title) VALUES (n(102), 'Hej')")?
+            let first = sent_there(601, "files-field", "a.txt", "Hej på dig")?
+            let _ = sent_there(602, "files-field", "b.txt", "Loose")?
+            let _ = sent_there(603, "app-tarball", "c.txt", "A program")?
+            there("INSERT INTO attachment (id, name, file, \"targetNoteId\", \"createdByWorkspaceMemberId\", \"createdByName\") VALUES (n(611), 'gammalt.txt', '[{\"fileId\": \"${n(601)}\", \"label\": \"Avtal.txt\"}]', n(102), n(32), 'Sven')")?
+            let _ = laid_again()?
+            assert here(SEEN)? == "602-b.txt|-|text/plain|5|false|Loose|-\nAvtal.txt|note|text/plain|11|false|Hej på dig|true"
+            assert laid_again()? == "0 0 0 0"
+            // The one that is nowhere is counted with what does not fit, so that somebody has looked at it.
+            assert (looked_over(whole_plan()?, ["files"])?).1.differs == 0 && told_by_comparison()?.contains("never put it on anything")
+            Old.put_file(first, std.bytes.of_str("Hej på mig"))?
+            assert (looked_over(whole_plan()?, ["files"])?).1.differs == 1
+            Old.drop_file(first)
+            assert std.text.join((looked_over(whole_plan()?, ["files"])?).1.said, "\n").contains("The bytes of the file ${n(611)} are not the ones in the uploads, where there is no such file")
+            // Erased there, it is gone here with its bytes.
+            there("DELETE FROM attachment; DELETE FROM core.file WHERE id = n(601)")?
+            let _ = laid_again()?
+            assert here("SELECT (SELECT count(*) FROM file) AS files, (SELECT count(*) FROM part) AS parts")? == "1|1"
+        }
+    }
+}
+
+test "a file that is not in the uploads yet comes when it is" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'Kvastbinderiet')")?
+            let path = sent_there(621, "files-field", "sen.txt", "Sent")?
+            Old.drop_file(path)
+            there("INSERT INTO attachment (id, name, file, \"targetCompanyId\") VALUES (n(622), 'sen.txt', '[{\"fileId\": \"${n(621)}\"}]', n(101))")?
+            let _ = laid_again()?
+            assert here("SELECT (SELECT count(*) FROM file) AS files, (SELECT count(*) FROM part) AS parts")? == "1|0"
+            Old.put_file(path, std.bytes.of_str("Sent"))?
+            let _ = laid_again()?
+            assert here("SELECT convert_from(bytes, 'UTF8') AS bytes FROM part")? == "Sent"
+        }
+    }
+}
+
+test "a colleague and a contact keep their picture, and one at somebody else's address stays there" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            let _ = sent_there(631, "core-picture", "sven.png", "Sven's face")?
+            let _ = sent_there(632, "files-field", "eva.png", "Eva's face")?
+            there("""
+                UPDATE "workspaceMember" SET "avatarUrl" = 'https://crm.example.test/file/core-picture/${n(631)}?token=x' WHERE id = n(32);
+                INSERT INTO person (id, "nameLastName", "avatarUrl", "avatarFile") VALUES (n(201), 'Eva', '', '[{"fileId": "${n(632)}", "label": "eva.png"}]'), (n(202), 'Bo', 'https://pictures.example/bo.png', NULL)
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT m.given, f.name, f.picture, f.\"on\" = m.id AS own FROM member m JOIN file f ON f.id = m.picture")? == "Sven|631-sven.png|true|true"
+            assert here("SELECT p.family, f.name, f.picture, f.\"on\" = p.id AS own FROM person p LEFT JOIN file f ON f.id = p.picture ORDER BY 1")? == "Bo|-|-|-\nEva|632-eva.png|true|true"
+        }
+    }
+}
+
+test "what is sent and erased here is so in the uploads after it has gone back" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'Kvastbinderiet')")?
+            let path = sent_there(641, "files-field", "a.txt", "Old")?
+            there("INSERT INTO attachment (id, name, file, \"targetCompanyId\") VALUES (n(642), 'a.txt', '[{\"fileId\": \"${n(641)}\", \"label\": \"a.txt\"}]', n(101))")?
+            let all = [one.clone() for one in whole_plan()?.plan.areas]
+            assert handing(all)? == "done"
+            done_here("INSERT INTO file (id, name, \"on\", type, size, picture) VALUES (n(651), 'nytt.txt', n(101), 'text/plain', 3, false); INSERT INTO part VALUES (n(651), 0, 'New'); INSERT INTO file (id, name, \"on\", type, size, picture) VALUES (n(652), 'jag.png', n(32), 'image/png', 2, true); INSERT INTO part VALUES (n(652), 0, 'Me'); UPDATE member SET picture = n(652) WHERE id = n(32); DELETE FROM record WHERE id = n(642)")?
+            let _ = giving(all)?
+            assert asked_there("SELECT a.name, a.file #>> '{0,fileId}' = f.id::text AS its, f.size, f.\"mimeType\" FROM attachment a JOIN core.file f ON f.id::text = a.file #>> '{0,fileId}'")? == "nytt.txt|true|3|text/plain"
+            assert Old.file(path).is_none() && asked_there("SELECT count(*) AS n FROM core.file WHERE id = n(641)")? == "0"
+            let place = "${n(1)}/${asked_there("SELECT \"universalIdentifier\" AS u FROM core.application WHERE id = n(2)")?}"
+            assert Old.file("$place/files-field/${n(651)}.txt") == .Some(b"New") && Old.file("$place/core-picture/${n(652)}.png") == .Some(b"Me")
+            assert asked_there("SELECT \"avatarUrl\" AS a FROM \"workspaceMember\" WHERE id = n(32)")?.contains("${n(652)}")
+        }
+    }
+}

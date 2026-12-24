@@ -221,12 +221,14 @@ priv fn gone_through(r: Ready, live: Vec<str>, since: Vec<Since>, turn: u64) -> 
     let better = bettering(r, live)?
     let found = dues.any({ one => !one.changed.is_empty() || !one.gone.is_empty() })
     let passed = Passed {}
-    if !found && lines.is_empty() && better.is_empty() { return passed }
+    let bytes = !r.plan.sources.any({ s => s.area == "files" && s.live(live) }) && (found || since.is_empty() || turn == r.plan.sources.len())
+    if !found && lines.is_empty() && better.is_empty() && !(bytes && moving.files.lacks()?) { return passed }
     New.say(WRITES)?
     // First words and choices, since a record whose choice is not there does not fit.
     for one in better { passed.bettered += counted(New.ask(bettered(one.one, false), [one.rows.clone()])?)? }
     if better.any({ one => one.one.sets.contains("choices") }) { usual_kept()? }
     if found { laid_and_erased(r, live, dues, !since.is_empty(), mut passed)? }
+    if bytes { moving.files.bytes_come()? }
     for ids in lines { passed.lines += told(r, .Records, ids)? }
     // Laying leaves no line in the history, so whoever keeps open pages true hears the names of the kinds from here.
     New.say("SELECT pg_notify('scope', coalesce((SELECT string_agg(DISTINCT kind, ' ') FROM seen), ''))")?
@@ -290,7 +292,7 @@ priv fn laid_and_erased(r: Ready, live: Vec<str>, dues: Vec<Due>, seen: bool, mu
 }
 
 /// Ids as PostgreSQL reads a list.
-priv fn as_list(ids: Vec<str>) -> str { "{${std.text.join(ids, ",")}}" }
+pub fn as_list(ids: Vec<str>) -> str { "{${std.text.join(ids, ",")}}" }
 
 /// Lays some rows of one source and says how many of them were not so already. One that the database refuses is found by halving, and set
 /// aside with the reason, so that it holds nobody else up. Of a backup it lays only what passes the test in `only`.

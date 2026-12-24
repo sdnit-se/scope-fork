@@ -1,0 +1,178 @@
+namespace scope
+
+priv const FOOTER: str = r#"{"id":"f","cols":[{"id":"fc","share":1,"parts":[{"id":"fp","type":"footer","size":12}]}]}"#
+
+priv fn as_json(text: str) -> std.json.Value fails { Refusal } { std.json.decode(text) catch { e => fail Refusal.new(.Broken, "$text: ${e.format()}") } }
+
+/// A mail with these parts in one column.
+priv fn mail_of(parts: str, more: str = "") -> str { "{\"subject\":\"Hej {{firstName|du}}\",\"preheader\":\"\",\"sections\":[{\"id\":\"s\",\"cols\":[{\"id\":\"c\",\"share\":1,\"parts\":[$parts]}]$more}]}" }
+
+priv fn run_of(text: str, link: str = "null") -> str { "{\"t\":\"text\",\"text\":${std.json.encode(text)},\"marks\":{\"bold\":false,\"italic\":false,\"link\":$link}}" }
+
+priv fn heading(id: str, text: str) -> str { "{\"id\":\"$id\",\"type\":\"heading\",\"level\":1,\"text\":[${run_of(text)}]}" }
+
+/// A picture of the size that a test needs, which only its first bytes say is one.
+priv fn a_picture(length: u64) -> Vec<u8> {
+    let out: Vec<u8> = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    while out.len() < length { out.push((out.len() % 251).to_u8()) }
+    out
+}
+
+/// What is wrong with the content of a mail, or of a design.
+priv fn faulty(text: str, is_design: bool = false) -> str { scope.designer.fault_in(std.json.decode<std.json.Value>(text) ?? .Null, is_design) ?? "fine" }
+
+test "content that cannot be drawn is refused with where it is wrong" {
+    for (part, why) in [
+        (r#"{"id":"p","type":"heading","level":1}"#, "fine"), (heading("p", "Hej"), "fine"),
+        (r#"{"id":"p","type":"heading","level":4}"#, "content.sections[0].cols[0].parts[0].level is one of 1, 2, 3."),
+        (r#"{"id":"p","type":"heading","level":1,"colour":"@ink"}"#, "content.sections[0].cols[0].parts[0].colour is nothing that it can have."),
+        (r#"{"id":"p","type":"html","code":"<b>x</b>"}"#, "content.sections[0].cols[0].parts[0] is a part of no known type."),
+        (r#"{"id":"p","type":"heading","level":1,"text":"<b>x</b>"}"#, "content.sections[0].cols[0].parts[0].text is not a list."),
+        (r#"{"id":"p","type":"button","box":{"bg":"@ink"}}"#, "content.sections[0].cols[0].parts[0].box.bg is nothing that it can have."),
+        (r#"{"id":"p","type":"image","width":100,"link":"javascript:alert(1)"}"#, "content.sections[0].cols[0].parts[0].link is an address that begins with https://, http:// or mailto:, without spaces and quotes."),
+        (r#"{"id":"p","type":"image","width":19}"#, "content.sections[0].cols[0].parts[0].width is a whole number from 20 to 100."),
+        (r#"{"id":"p","type":"image"}"#, "content.sections[0].cols[0].parts[0] lacks width."),
+        (r#"{"id":"b\"><","type":"spacer","h":10}"#, "content.sections[0].cols[0].parts[0].id is 1 to 64 letters, digits, - or _."),
+        (r#"{"id":"s","type":"spacer","h":10}"#, "The id s is there twice."),
+        (r#"{"id":"p","type":"footer","size":12}"#, "The logo and the footer's words belong in the header and the footer of a design, and the part p is neither place."),
+        (r#"{"id":"p","type":"divider","thick":1,"width":50,"color":"red"}"#, "content.sections[0].cols[0].parts[0].color is a colour as #rrggbb, or @ink, @paper, @accent, @button or @accent2 of the brand."),
+        (r#"{"id":"p","type":"heading","level":1,"text":[{"t":"field","field":"shoeSize","fallback":"","marks":{"bold":false,"italic":false}}]}"#, "content.sections[0].cols[0].parts[0].text[0].field is one of firstName, company, title, ownerName, month, bookingLink."),
+        ("{\"id\":\"p\",\"type\":\"text\",\"text\":[{\"list\":false,\"inline\":[${run_of("a".repeat(50_001))}]}]}", "There are more than 50000 characters of text."),
+    ] { std.test.assert_msg(faulty(mail_of(part)) == why, "$part: ${faulty(mail_of(part))}") }
+    for (link, fits) in [("https://a.example/?c={{company|you}}", true), ("{{bookingLink|https://a.example/book}}", true), ("{{bookingLink}}", true), ("mailto:a@b.example", true), ("{{company}}", false), ("{{bookingLink|javascript:alert(1)}}", false), ("https://", false), ("https://a b", false), ("https://a/{{shoeSize}}", false)] {
+        std.test.assert_msg((faulty(mail_of("{\"id\":\"p\",\"type\":\"button\",\"link\":${std.json.encode(link)}}")) == "fine") == fits, link)
+    }
+    assert faulty(r#"{"subject":"Hej {{shoeSize}}"}"#).starts_with("content.subject names a field") && faulty(r#"{"subject":"Hej {{firstName"}"#).starts_with("content.subject names a field") && faulty(r#"{"subject":"Kostar 5 }} kr"}"#) == "fine"
+    assert faulty("{\"footer\":$FOOTER}", true) == "fine" && faulty(scope.designer.BLANK, true) == "fine" && faulty(r#"{"footer":{"id":"f","cols":[{"id":"fc","share":1,"parts":[]}]}}"#, true).starts_with("The footer of a design has the words of the brand once")
+    assert faulty("{\"footer\":$FOOTER,\"page\":{\"width\":580}}", true) == "content.page.width is one of 560, 600, 640." && faulty("{\"footer\":$FOOTER,\"starter\":[{\"id\":\"s\",\"cols\":[{\"id\":\"c\",\"share\":1,\"parts\":[${heading("p", "News")}]}]}]}", true).starts_with("A design is a look and has no words")
+    assert faulty("{\"footer\":$FOOTER,\"header\":{\"id\":\"h\",\"cols\":[{\"id\":\"hc\",\"share\":1,\"parts\":[{\"id\":\"hi\",\"type\":\"image\",\"width\":100,\"alt\":\"The coast\"}]}]}}", true) == "fine"
+}
+
+test "what somebody typed is never code, a field has a fallback, and the words say the same as the page" {
+    let (design, mail): (scope.designer.Design, scope.designer.Mail) = (std.json.decode("{\"footer\":$FOOTER}")?, std.json.decode(mail_of("${heading("p1", "<script>alert(1)</script> & \"så\"")},{\"id\":\"p2\",\"type\":\"button\",\"label\":\"Boka\",\"link\":\"https://a.example/?c={{company}}&d=1\"},{\"id\":\"p3\",\"type\":\"image\",\"width\":100}"))?)
+    let brand: scope.designer.Brand = std.json.decode(scope.designer.PLAIN_BRAND.replace("\"sender\":\"Scope\"", "\"sender\":\"Acme AB, Storgatan 1\"").replace("\"name\":\"Scope\"", "\"name\":\"Acme\""))?
+    let values = scope.designer.Values { first_name: .Some("\"><b>Åsa"), company: .Some("Å&Co \"x\"") }
+    let made = scope.designer.drawn(design, mail, brand, values, .Leaves)
+    assert !made.html.contains("<script>") && !made.html.contains("<b>Åsa") && made.html.contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;så&quot;") && made.subject == "Hej \"><b>Åsa"
+    assert made.html.contains("href=\"https://a.example/?c=%C3%85%26Co%20%22x%22&amp;d=1\"") && made.text.contains("Boka: https://a.example/?c=%C3%85%26Co%20%22x%22&d=1")
+    // The sender and the way out are in both. A picture that nobody has chosen leaves nothing behind.
+    for said in [made.html, made.text] { assert said.contains("Acme AB, Storgatan 1") && said.contains(scope.designer.WAY_OUT) && !said.contains("Bild") }
+    assert scope.designer.drawn(design, mail, brand, scope.designer.Values {}, .Shown).subject == "Hej du" && scope.designer.drawn(design, mail, brand, values, .Shown).html.contains("Bild")
+    let contacts = scope.designer.drawn(design, mail, brand.to_contacts(values.company), values, .Leaves)
+    assert contacts.text.contains("Du får det här mejlet eftersom du är en av Acmes kontakter på Å&Co \"x\".") && scope.designer.drawn(design, mail, brand.to_contacts(.None), values, .Leaves).text.contains("en av Acmes kontakter.\n")
+}
+
+/// Saves as the window `editor` does, and gives the new version or why not.
+priv fn saves(by: Actor, kind: str, id: Id, revision: u64, editor: Id, sequence: u64, content: str) -> str needs { Db, Vault, Outside } {
+    let ask = std.json.decode<std.json.Value>("{\"kind\":\"$kind\",\"id\":\"$id\",\"revision\":$revision,\"editor\":\"$editor\",\"sequence\":$sequence,\"name\":\"November\",\"content\":$content}") ?? .Null
+    match (try tried(by, "draft.save", ask)) {
+        .Ok(answer) => at(answer, "revision"),
+        .Err(e) => said_no(e),
+    }
+}
+
+test "two windows never write over each other, and a save that comes late or twice puts nothing older back" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let (mail, one, two) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("draft", mail, [to("name", "November"), to("content", as_json(mail_of(""))?)])]))?
+            let first = std.num.parse_u64(at(tried(sven, "draft.open", as_json("{\"kind\":\"draft\",\"id\":\"$mail\"}")?)?, "revision"))?
+            let a = saves(sven, "draft", mail, first, one, 1, mail_of(heading("p", "One")))
+            let second = std.num.parse_u64(a)?
+            assert second > first
+            // Twice, and an earlier one that was held up on the way.
+            assert saves(sven, "draft", mail, first, one, 1, mail_of(heading("p", "One"))) == a
+            let c = saves(sven, "draft", mail, first, one, 3, mail_of(heading("p", "Three")))
+            assert saves(sven, "draft", mail, first, one, 2, mail_of(heading("p", "Two"))).starts_with("taken") && std.num.parse_u64(c)? > second
+            // Another window, of the same person or of somebody else, that has not seen it.
+            for (by, window) in [(sven.clone(), two), (tove.clone(), one)] { assert saves(by, "draft", mail, second, window, 9, mail_of(heading("p", "Mine"))) == "moved: Somebody has saved it since you opened it." }
+            assert at(tried(sven, "draft.open", as_json("{\"kind\":\"draft\",\"id\":\"$mail\"}")?)?, "content.sections.0.cols.0.parts.0.text.0.text") == "Three"
+            let theirs = saves(tove, "draft", mail, std.num.parse_u64(c)?, one, 1, mail_of(heading("p", "Theirs")))
+            assert std.num.parse_u64(theirs)? > second && saves(sven, "draft", mail, std.num.parse_u64(c)?, one, 4, mail_of(heading("p", "Four"))).starts_with("moved")
+            // What cannot be drawn is not kept, by this road or any other.
+            assert saves(tove, "draft", mail, 0, one, 2, mail_of("{\"id\":\"p\"}")).starts_with("invalid: content.sections[0]") && refusal(tove, "change", these([Change.to("draft", mail, [to("content", as_json("{\"a\":1}")?)])])) == "invalid: content.a is nothing that it can have."
+            let _ = tried(sven, "change", these([Change { kind: "draft", id: .Some(mail), trash: .Some(true) }]))?
+            assert saves(tove, "draft", mail, std.num.parse_u64(theirs)?, one, 3, mail_of("")).starts_with("unknown: It lies in the trash") && at(tried(sven, "draft.open", as_json("{\"kind\":\"draft\",\"id\":\"$mail\"}")?)?, "trashed") == "true"
+        }
+    }
+}
+
+test "a design changes every mail that follows it, but never so that a part of one has no room, and can go back" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (design, mail, one, two) = (new_id()?, new_id()?, new_id()?, new_id()?)
+            let nets = r#"{"id":"n","type":"social","badge":"plain","size":34,"nets":["facebook","linkedin","youtube","instagram"]}"#
+            let _ = tried(sven, "change", these([Change.make("design", design, [to("name", "Letter"), to("content", as_json("{\"footer\":$FOOTER}")?)]), Change.make("draft", mail, [to("name", "November"), to("design", design), to("content", as_json(mail_of(nets, ",\"hideMobile\":true"))?)])]))?
+            let opened = tried(sven, "draft.open", as_json("{\"kind\":\"design\",\"id\":\"$design\"}")?)?
+            assert at(opened, "followers.*.name") == "November"
+            let first = std.num.parse_u64(at(opened, "revision"))?
+            let wider = "{\"footer\":$FOOTER,\"page\":{\"width\":640}}"
+            let second = std.num.parse_u64(saves(sven, "design", design, first, one, 1, wider))?
+            assert at(tried(sven, "draft.open", as_json("{\"kind\":\"draft\",\"id\":\"$mail\"}")?)?, "look.page.width") == "640"
+            assert second > first
+            let narrow = new_id()?
+            let _ = tried(sven, "change", these([Change.make("design", narrow, [to("name", "Narrow"), to("content", as_json("{\"footer\":$FOOTER,\"page\":{\"width\":560,\"sectionX\":64,\"frameW\":4}}")?)])]))?
+            let wide = r#"{"id":"n","type":"social","badge":"plain","size":48,"nets":["facebook","linkedin","youtube","instagram","web"]}"#
+            let other = new_id()?
+            let _ = tried(sven, "change", these([Change.make("draft", other, [to("name", "December"), to("design", design), to("content", as_json(mail_of(wide, ",\"hideMobile\":true"))?)])]))?
+            assert refusal(sven, "change", these([Change.to("draft", other, [to("design", narrow)])])) == "invalid: The part n has no room in its column. Make the column wider or the part smaller."
+            let now = std.num.parse_u64(at(tried(sven, "draft.open", as_json("{\"kind\":\"design\",\"id\":\"$design\"}")?)?, "revision"))?
+            let _ = saves(sven, "design", design, now, two, 1, "{\"footer\":$FOOTER,\"page\":{\"width\":600}}")
+            let third = std.num.parse_u64(at(tried(sven, "draft.open", as_json("{\"kind\":\"design\",\"id\":\"$design\"}")?)?, "revision"))?
+            assert saves(sven, "design", design, third, two, 2, "{\"footer\":$FOOTER,\"page\":{\"width\":560,\"sectionX\":64,\"frameW\":4}}") == "invalid: The part n in the mail December has no room in its column. Make the column wider or the part smaller."
+            // Each window's saves in a row are one step back.
+            let history = tried(sven, "design.history", as_json("{\"design\":\"$design\"}")?)?
+            assert at(history, "versions.*.by") == "Sven|Sven" && at(history, "versions.1.content.page") == "" && at(history, "versions.1.name") == "Letter"
+            let back = std.json.encode(value_at(history, "versions.1.content"))
+            assert std.num.parse_u64(saves(sven, "design", design, third, new_id()?, 1, back))? > third
+            assert at(tried(sven, "design.history", as_json("{\"design\":\"$design\"}")?)?, "versions.*.by").split("|").len() == 3
+        }
+    }
+}
+
+test "a picture comes in parts, is there once whatever it is called, and is shown to anybody who has its address" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let bytes = a_picture(20_000)
+            let sha = Db.ask(sql"SELECT encode(sha256(decode(${std.enc.base64_str(bytes, .Standard)}, 'base64')), 'hex')")?
+            let halves = [std.enc.base64_str(bytes.view_of()[..9_000], .Standard), std.enc.base64_str(bytes.view_of()[9_000..], .Standard)]
+            let ask = scope.designer.AddPicture { sha: sha.clone(), name: .Some("Kusten.png"), part: 1, parts: 2, data: halves[1].clone() }
+            assert at(tried(sven, "picture.add", ask)?, "whole") == "false" && shown_picture(sha)? == "404"
+            assert at(tried(sven, "picture.add", scope.designer.AddPicture { part: 0, data: halves[0].clone(), ..ask.clone() })?, "whole") == "true" && shown_picture(sha)? == "200 image/png 20000"
+            // Somebody has it under another name, and it is the one that is there.
+            assert at(tried(hired("Tove", ["seller"])?, "picture.add", scope.designer.AddPicture { name: .Some("Other"), part: 0, data: "", ..ask.clone() })?, "name") == "Kusten.png" && count(sql"SELECT FROM picture")? == "1"
+            assert at(tried(sven, "find", asking("picture", "{}"))?, "rows.0.size") == "20000"
+            let text = std.enc.base64_str("<svg onload=alert(1)>", .Standard)
+            let odd = Db.ask(sql"SELECT encode(sha256(decode($text, 'base64')), 'hex')")?
+            assert refusal(sven, "picture.add", scope.designer.AddPicture { sha: odd, name: .None, part: 0, parts: 1, data: text }).starts_with("invalid: Only PNG, JPEG and WebP")
+            assert refusal(sven, "picture.add", scope.designer.AddPicture { sha: "0".repeat(64), name: .None, part: 0, parts: 1, data: std.enc.base64_str(bytes, .Standard) }) == "invalid: The picture did not come whole. Try again." && shown_picture("0".repeat(64))? == "404"
+        }
+    }
+}
+
+priv fn shown_picture(sha: str) -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
+    let reply = run(whole_book()?, .Visit { does: "picture.show", method: "GET", names: [sha.clone()], query: "", head: "", body: [] })
+    if reply.status == 200 { "200 ${reply.kind} ${reply.body.len()}" } else { "${reply.status}" }
+}
+
+test "a mail is drawn for whoever asks as whoever gets it sees it, and a design with words that say what goes where" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (design, mail) = (new_id()?, new_id()?)
+            let starter = r#""starter":[{"id":"s","cols":[{"id":"c","share":1,"parts":[{"id":"p","type":"heading","level":1}]}]}]"#
+            let _ = tried(sven, "change", these([Change.make("design", design, [to("name", "Letter"), to("content", as_json("{\"footer\":$FOOTER,$starter}")?)]), Change.make("draft", mail, [to("name", "November"), to("design", design), to("ground", "business"), to("content", as_json(mail_of(heading("p", "Hej")))?)])]))?
+            assert at(tried(sven, "draft.draw", as_json("{\"kind\":\"design\",\"id\":\"$design\"}")?)?, "html").contains("Rubriken står här")
+            let seen = tried(sven, "draft.draw", as_json("{\"kind\":\"draft\",\"id\":\"$mail\",\"values\":{\"firstName\":\"Bo\"}}")?)?
+            assert at(seen, "subject") == "Hej Bo" && at(seen, "text").contains("en av Scopes kontakter.")
+            assert refusal(hired("Nils", ["newcomer"])?, "draft.draw", as_json("{\"kind\":\"draft\",\"id\":\"$mail\"}")?).starts_with("unknown")
+            let kit = scope.designer.PLAIN_BRAND.replace("\"name\":\"Scope\"", "\"name\":\"Acme\"")
+            let _ = tried(sven, "change", these([Change.to("brand", id_of("brand:brand"), [to("kit", as_json(kit)?)])]))?
+            assert at(tried(sven, "draft.draw", as_json("{\"kind\":\"draft\",\"id\":\"$mail\"}")?)?, "text").contains("Acmes kontakter på Exempel AB")
+            assert refusal(sven, "change", these([Change.to("brand", id_of("brand:brand"), [to("kit", as_json(kit.replace("#222222", "blue"))?)])])) == "invalid: kit.colors.ink is a colour as #rrggbb."
+        }
+    }
+}

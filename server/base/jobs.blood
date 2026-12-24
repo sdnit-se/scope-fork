@@ -118,13 +118,13 @@ priv fn calls_forgotten() needs { Db } fails { Refusal } {
     let _ = Db.ask(sql"UPDATE call SET steps = NULL, answer = '{}' WHERE answer::text <> '{}' AND at < now() - interval '7 days'")?
 }
 
-/// Long text saves itself all the time. For a week every version of it can be found and taken back. After that, what one person
+/// Long text saves itself all the time, and so does a mail that somebody draws. For a week every version of it can be found and taken back. After that, what one person
 /// wrote in one text within a minute is one line, which belongs to no call any more.
 priv fn texts_joined() needs { Db } fails { Refusal } {
     let _ = Db.ask(sql"""
         WITH line AS (SELECT c.n, c.was, c.record, concat_ws(' ', c.by, c.via, date_trunc('minute', c.at), (SELECT string_agg(k, ' ') FROM jsonb_object_keys(c.now) k)) AS hand,
               c.rule IS NULL AND c.was IS NOT NULL AND (SELECT count(*) FROM change x WHERE x.call = c.call) = 1
-              AND NOT EXISTS (SELECT FROM jsonb_object_keys(c.now) k WHERE NOT EXISTS (SELECT FROM field f WHERE f.kind = c.kind AND f.name = k AND f.type = 'prose')) AS text
+              AND NOT EXISTS (SELECT FROM jsonb_object_keys(c.now) k WHERE NOT EXISTS (SELECT FROM field f WHERE f.kind = c.kind AND f.name = k AND f.type IN ('prose', 'data'))) AS text
             FROM change c WHERE c.at BETWEEN now() - interval '14 days' AND now() - interval '7 days'),
           part AS (SELECT *, count(*) FILTER (WHERE NOT text) OVER (PARTITION BY record ORDER BY n) AS nr FROM line),
           run AS (SELECT record, min(n) AS start, max(n) AS last, array_agg(n) AS all_of_it FROM part WHERE text GROUP BY record, hand, nr HAVING count(*) > 1),

@@ -292,7 +292,7 @@ priv fn tell(id: scope.Id, one: Unsorted) needs { scope.Records } fails { scope.
     if now.person is .Some(person) { lines.push("${said(one, "Öppna kontakt", "Open the contact")}: $home/object/person/$person") }
     if now.task is .Some(task) { lines.push("${said(one, "Öppna uppgift", "Open the task")}: $home/object/task/$task") }
     let subject = std.text.join("${said(one, "Nytt formulär", "New form")}: ${one.name} – $sender".replace("\n", " ").replace("\r", " ").split(" ").filter { word => !word.is_empty() }, " ")
-    let _ = scope.Records.put([scope.Change.make("letter", letter, [scope.to("subject", subject), scope.to("recipient", one.address), scope.to("body", std.text.join(lines, "\n"))])]) ?? 0
+    scope.letters.write([scope.letters.Letter { id: letter, goes_by: "letter.send", to: one.address.clone(), subject, text: std.text.join(lines, "\n") }]) ?? ()
 }
 
 // ── What a colleague does with it ──

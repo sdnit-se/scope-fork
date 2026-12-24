@@ -12,7 +12,7 @@ priv fn run_of(text: str, link: str = "null") -> str { "{\"t\":\"text\",\"text\"
 priv fn heading(id: str, text: str) -> str { "{\"id\":\"$id\",\"type\":\"heading\",\"level\":1,\"text\":[${run_of(text)}]}" }
 
 /// A picture of the size that a test needs, which only its first bytes say is one.
-priv fn a_picture(length: u64) -> Vec<u8> {
+priv fn picture_bytes(length: u64) -> Vec<u8> {
     let out: Vec<u8> = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
     while out.len() < length { out.push((out.len() % 251).to_u8()) }
     out
@@ -136,7 +136,7 @@ test "a picture comes in parts, is there once whatever it is called, and is show
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
-            let bytes = a_picture(20_000)
+            let bytes = picture_bytes(20_000)
             let sha = Db.ask(sql"SELECT encode(sha256(decode(${std.enc.base64_str(bytes, .Standard)}, 'base64')), 'hex')")?
             let halves = [std.enc.base64_str(bytes.view_of()[..9_000], .Standard), std.enc.base64_str(bytes.view_of()[9_000..], .Standard)]
             let ask = scope.designer.AddPicture { sha: sha.clone(), name: .Some("Kusten.png"), part: 1, parts: 2, data: halves[1].clone() }

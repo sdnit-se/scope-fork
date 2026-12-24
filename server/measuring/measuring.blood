@@ -1,0 +1,273 @@
+/// Opens and clicks in mail, of those who have said yes to that and of nobody else. A mail that is measured has a record of its own, which its
+/// links and its picture lead to. Without one nothing is counted, and it goes after 90 days, or the moment somebody says no. The links go on
+/// leading where the mail said all the same.
+///
+/// A click says that somebody was interested, so it is told on the timeline, and to whoever wrote the mail in their inbox. An open says little,
+/// since many mail programs fetch pictures by themselves, and is only ever a hint.
+namespace scope.measuring
+
+pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    // It counts nobody by itself, so it is on from the beginning.
+    b.bring("setting", "measuring", [scope.to("name", "measuring"), scope.to("words", "Whether opens and clicks in mail are counted for those who have said yes to it"), scope.to("type", scope.Holds.Flag), scope.to("value", true)])
+    b.setting("measuring.key", "The word that links in mail were signed with by the program before this one, as the secret value. Without it those links lead nowhere", .Text)
+
+    for role in ["seller", "recruiter"] { b.right(role, "measured", "see") }
+    b.kind("measured", "Measured mail", single: "Measured mail", label: "id", whose: "address")
+    // One that a colleague wrote, or a copy of one that went to many.
+    b.field("note", "Mail", .Link, to: "note", program: true)
+    b.field("mailed", "Copy of a mailing", .Link, to: "mailed", program: true)
+    b.field("address", "Mail address", .Link, to: "address", needed: true, fixed: true, program: true)
+    b.field("opened_at", "Perhaps opened", .Time, program: true)
+    // Each `link` with when it was first clicked `at`. The program before this one did not say which it was.
+    b.field("clicks", "Clicked on", .Data, program: true)
+    b.field("clicked_at", "Clicked", .Time, formula: "(SELECT min(at) FROM clicks_in(t.clicks))", reads: "clicks")
+    b.field("scanned_at", "A program followed its links", .Time, closed: true, program: true)
+    b.once("clicks_in", CLICKS_IN)
+    b.once("measured.found","CREATE INDEX measured_note ON measured (note); CREATE INDEX measured_mailed ON measured (mailed); CREATE INDEX measured_address ON measured (address)")
+    b.rule("no-is-not-measured", ["consent", "person"], ["said", "not_measured"], no_ends_it)?
+
+    b.more("mailing")
+    b.field("counted", "Opens and clicks, once nobody knows any more whose they were", .Data, program: true)
+    b.field("measured", "Measured", .Number, formula: "coalesce((t.counted ->> 'measured')::numeric, nullif((SELECT count(*) $COPIES), 0))", reads: READS)
+    b.field("opened", "Perhaps opened", .Number, formula: counted("opened", "x.opened_at IS NOT NULL OR x.clicks <> '[]'"), reads: READS)
+    b.field("clicked", "Clicked", .Number, formula: counted("clicked", "x.clicks <> '[]'"), reads: READS)
+    b.field("links", "What they clicked on", .Data, formula: LINKS, reads: READS)
+
+    // The addresses that the program before this one gave its links, so that either of the two knows those of the other.
+    for path in ["/marketing/e/c/{mail}/{link}/{mark}", "/marketing/e/s/c/{mail}/{link}/{mark}"] { b.door("GET", path, "measuring.click") }
+    for path in ["/marketing/e/o/{mail}/{mark}", "/marketing/e/s/o/{mail}/{mark}"] { b.door("GET", path, "measuring.open") }
+    b.writes("measuring.click", "Leads on whoever clicks on a link in a mail, and counts it if they have agreed to that.", click, open: .Inside)?
+    b.writes("measuring.open", "Gives a mail its picture that nobody sees, and counts that it was fetched if they have agreed to that.", open, open: .Inside)?
+    b.writes("measuring.forget", "Forgets who opened and clicked more than 90 days ago. What a mailing came to stays.", forget, open: .Inside, every: "03:40")?
+}
+
+/// The clicks of a measured mail as rows.
+priv const CLICKS_IN: str = "CREATE FUNCTION clicks_in(clicks jsonb) RETURNS TABLE (link text, at timestamptz) LANGUAGE sql STABLE AS 'SELECT k ->> ''link'', (k ->> ''at'')::timestamptz FROM jsonb_path_query(clicks, ''$$[*]'') k'"
+
+/// The measured copies `x` of a mailing `t`.
+priv const COPIES: str = "FROM measured x JOIN mailed c ON c.id = x.mailed WHERE c.mailing = t.id"
+priv const READS: str = "counted measured.mailed measured.opened_at measured.clicks mailed.mailing"
+priv const LINKS: str = """
+    CASE WHEN t.counted IS NOT NULL THEN t.counted -> 'links' ELSE (SELECT jsonb_agg(jsonb_build_object('link', link, 'people', people) ORDER BY people DESC, link) FROM (SELECT k.link, count(*) AS people FROM measured x JOIN mailed c ON c.id = x.mailed CROSS JOIN clicks_in(x.clicks) k WHERE c.mailing = t.id GROUP BY 1) y WHERE link IS NOT NULL) END
+    """
+
+/// How many of them a test holds for, or nothing when nobody was measured, which is something else than nobody.
+priv fn counted(name: str, holds: str) -> str { "CASE WHEN t.counted IS NOT NULL THEN (t.counted ->> '$name')::numeric ELSE (SELECT CASE WHEN count(*) > 0 THEN count(*) FILTER (WHERE $holds) END $COPIES) END" }
+
+// ── Who may be measured ──
+
+priv const ON: str = "(SELECT value #>> '{}' FROM setting WHERE name = 'measuring' AND trashed_at IS NULL) IS DISTINCT FROM 'false'"
+
+/// The people who have an address `a`.
+priv const THEIRS: str = "person p WHERE p.trashed_at IS NULL AND a.key = ANY (array(SELECT address_key(e) FROM unnest(array_append(p.more_emails, p.email)) e))"
+
+/// Whether somebody with an address `a` is left alone whatever they have said: a candidate, or one that a colleague has marked or stopped.
+priv const LEFT_ALONE: str = "a.key IN (SELECT address_key(e) FROM person p, unnest(array_append(p.more_emails, p.email)) e WHERE e IS NOT NULL AND p.trashed_at IS NULL AND (p.not_measured OR p.blocked_at IS NOT NULL OR p.id IN (SELECT id FROM candidate WHERE id IS NOT NULL)))"
+
+/// Whether an address `a` may be measured in mailings, `measuring`, or in what a colleague writes to them, `personal`. Whose it is takes long to
+/// find out, so that is only asked of the few who have agreed.
+priv fn may(about: str) -> str { "CASE WHEN $ON AND ${scope.audience.latest(about).replace("t.id", "a.id")} = 'yes' THEN NOT $LEFT_ALONE ELSE false END" }
+
+/// How it stands with mail from a colleague to one address: `yes`, `no`, `ask` when nobody has said anything, or nothing when it is not to be
+/// spoken of. `asked_at` is when they were last asked, without having answered.
+@derive(std.Json)
+pub struct Standing { pub says: Option<str> = .None, pub asked_at: Option<str> = .None }
+
+/// `about` is the record that the mail is written about.
+pub fn standing(email: str, about: scope.Id) -> Standing needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<Standing> = scope.known_one(sql"""
+        SELECT CASE WHEN ${sql.frag(ON)} AND EXISTS (SELECT FROM ${sql.frag(THEIRS)}) AND NOT ${sql.frag(LEFT_ALONE)} AND NOT EXISTS (SELECT FROM deal WHERE id = $about AND sort = 'recruitment') THEN coalesce(${sql.frag(scope.audience.latest("personal").replace("t.id", "a.id"))}, 'ask') END AS says, a.asked_at
+        FROM (SELECT k.key, x.id, x.asked_at FROM (SELECT address_key($email) AS key) k LEFT JOIN address x USING (key)) a
+        """)?
+    found ?? fail scope.Refusal.broken()
+}
+
+@derive(Copy, std.Json)
+priv struct One { id: scope.Id }
+
+/// Those of these copies of mailings whose recipient may be measured.
+pub fn agreed(copies: Vec<scope.Id>) -> Vec<scope.Id> needs { scope.Records } fails { scope.Refusal } {
+    [one.id for one in scope.known<One>(sql"SELECT c.id FROM mailed c JOIN address a ON a.id = c.address WHERE c.id = ANY (${scope.listed(["$id" for id in copies])}::uuid[]) AND ${sql.frag(may("measuring"))}")?]
+}
+
+/// The record of a measured mail, by the id of its note or of the copy of a mailing. The links in what a colleague wrote say this one, and
+/// those in a mailing the id of the letter.
+pub fn known_as(mail: scope.Id) -> scope.Id needs { scope.Records } fails { scope.Refusal } { scope.Records.id_for("measured:$mail")? }
+
+/// Has mails measured from here on: notes, or copies of mailings. Whoever calls this is acting.
+pub fn begin(field: str, mails: Vec<scope.Id>, addresses: Vec<scope.Id>) needs { scope.Records } fails { scope.Refusal } {
+    let made: Vec<scope.Change> = []
+    for i in 0..mails.len() {
+        let id = known_as(mails[i])?
+        if scope.known<One>(sql"SELECT id FROM measured WHERE id = $id")?.is_empty() { made.push(scope.Change.make("measured", id, [scope.to(field, mails[i]), scope.to("address", addresses[i])])) }
+    }
+    if !made.is_empty() { let _ = scope.Records.put(made)? }
+}
+
+/// Whoever says no, or is marked as somebody who does not want it, is forgotten at once.
+priv fn no_ends_it(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let said = ["${one.record}" for one in lines if one.value("said") == "no" || one.value("not_measured") == "true"]
+    if said.is_empty() { return }
+    let ids = scope.listed(said)
+    for one in scope.known<One>(sql"""
+        SELECT x.id FROM measured x JOIN consent c ON c.address = x.address WHERE c.id = ANY ($ids::uuid[]) AND c.said = 'no' AND CASE c.about WHEN 'personal' THEN x.mailed IS NULL WHEN 'measuring' THEN x.note IS NULL END
+        UNION SELECT x.id FROM measured x JOIN address a ON a.id = x.address CROSS JOIN ${sql.frag(THEIRS)} AND p.id = ANY ($ids::uuid[]) AND p.not_measured
+        """)? { scope.Records.erase(one.id)? }
+}
+
+// ── The links ──
+
+/// What the links in a mail are signed with, so that nobody else can have them lead anywhere.
+pub struct Marks { priv home: str, priv key: Vec<u8> }
+
+pub fn marks() -> Marks needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let word = match (try scope.secret_of("measuring.key")) {
+        .Ok(sealed) => scope.Vault.open(sealed)?.trim().clone(),
+        .Err(e) => if e.code is .Unset { "" } else { fail e.clone() },
+    }
+    Marks { home: scope.Records.address(), key: std.bytes.of_str(word) }
+}
+
+/// What may stand beside a text as its mark, first the one that we write. Ours stays the same when Scope is given another sealing word, and with
+/// the key of the program before this one that program knows our links too, should somebody go back to it.
+priv fn Marks.of(m: Marks, text: str) -> Vec<str> needs { scope.Vault } {
+    let all: Vec<Vec<u8>> = [scope.Vault.name("measured: $text")]
+    if !m.key.is_empty() { all = [scope.Vault.hmac(.Sha256, m.key, text), all[0].clone()] }
+    [std.enc.base64_str(one, .UrlNoPad)[..32].clone() for one in all]
+}
+
+/// An address in base64 has at most so many characters. Many programs cut off a longer one.
+priv const LONGEST: u64 = 2_048
+
+/// `s/` stands in the address of what a colleague wrote.
+priv fn part(personal: bool) -> str { if personal { "s/" } else { "" } }
+
+/// The address that counts a click on `url` in a mail, by what `known_as` says of that, and leads on to it. What cannot be led to that way is left as it is.
+pub fn Marks.link(m: Marks, mail: scope.Id, personal: bool, url: str) -> str needs { scope.Vault } {
+    let encoded = std.enc.base64_str(url, .UrlNoPad)
+    if !leads_out(url) || encoded.len() > LONGEST || !m.home.is_empty() && url.starts_with(m.home) || url.starts_with(scope.designer.WAY_OUT) { return url.clone() }
+    "${m.home}/marketing/e/${part(personal)}c/$mail/$encoded/${m.of("$mail\n${if personal { "sales-link:" } else { "" }}$url")[0]}"
+}
+
+/// A page with all its links as `link` has them.
+pub fn Marks.links(m: Marks, mail: scope.Id, personal: bool, html: str) -> str needs { scope.Vault } {
+    let parts = html.split("href=\"")
+    let out = std.bytes.Bytes.new()
+    out.push_str(parts[0])
+    for i in 1..parts.len() {
+        let end = parts[i].find("\"") ?? 0
+        let url = parts[i][..end].clone().replace("&#39;", "'").replace("&amp;", "&")
+        let leads = m.link(mail, personal, url)
+        out.push_str("href=\"${if leads == url { parts[i][..end].clone() } else { leads }}${parts[i][end..]}")
+    }
+    out.into_str_lossy()
+}
+
+/// The picture that nobody sees.
+pub fn Marks.picture(m: Marks, mail: scope.Id, personal: bool) -> str needs { scope.Vault } {
+    "<img src=\"${m.home}/marketing/e/${part(personal)}o/$mail/${m.of("$mail\n${if personal { "sales-open" } else { "open" }}")[0]}\" width=\"1\" height=\"1\" alt=\"\" style=\"display:block;width:1px;height:1px;border:0\">"
+}
+
+priv fn leads_out(url: str) -> bool { (url.starts_with("https://") || url.starts_with("http://")) && std.bytes.of_str(url).all({ c => c > ' ' && c != 127 && c != '"' && c != '<' && c != '>' }) }
+
+// ── What comes back ──
+
+priv fn plain(status: u64) -> scope.Page {
+    let head = [scope.Header { name: one.0.clone(), value: one.1.clone() } for one in [("cache-control", "no-store, private"), ("referrer-policy", "no-referrer"), ("x-robots-tag", "noindex, nofollow")]]
+    scope.Page { status, kind: "text/plain; charset=utf-8", head, regardless: true }
+}
+
+/// Leads on also when nobody is measured, the mail is long gone, or nothing can be written down right now.
+priv fn click(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let gone = scope.Page { content: "There is nothing at this address.", ..plain(404) }
+    let bytes = std.enc.base64_decode_vec(visit.names[1], .UrlNoPad) ?? return gone
+    let url = std.text.from_utf8(bytes) ?? return gone
+    // As the program before this one has it, with the id in small letters.
+    let mail = visit.names[0].lower()
+    if !leads_out(url) || !["$mail\n$url", "$mail\nsales-link:$url"].any({ text => marks_fit(text, visit.names[2]) ?? false }) { return gone }
+    if visit.method == "GET" { count(mail, .Some(url.clone()), visit) ?? () }
+    let page = plain(302)
+    page.head.push(scope.Header { name: "location", value: in_ascii(url) })
+    page
+}
+
+priv fn marks_fit(text: str, mark: str) -> bool needs { scope.Records, scope.Vault } fails { scope.Refusal } { marks()?.of(text).contains(mark.clone()) }
+
+/// What stands in an address outside of ASCII, as a header can have it.
+priv fn in_ascii(url: str) -> str {
+    let out = ""
+    for c in url.chars() { if c < 128 { out.push(std.text.from_scalar(c)) } else { std.url.encode_component(mut out, std.text.from_scalar(c)) } }
+    out
+}
+
+/// One dot that is not seen. Whoever asks gets it, so that no mail shows a broken picture.
+priv const DOT: str = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+
+priv fn open(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let mail = visit.names[0].lower()
+    if visit.method == "GET" && ["$mail\nopen", "$mail\nsales-open"].any({ text => marks_fit(text, visit.names[1]) ?? false }) { count(mail, .None, visit) ?? () }
+    scope.Page { kind: "image/gif", content: DOT, packed: true, ..plain(200) }
+}
+
+/// Programs that look through mail for their users, or that somebody wrote. A mail program that fetches all pictures says no more than Mozilla/5.0.
+priv const PROGRAMS: Vec<str> = ["bot", "crawl", "spider", "scan", "preview", "proofpoint", "mimecast", "barracuda", "safelinks", "urldefense", "python", "curl", "wget", "go-http-client", "java/", "okhttp", "headless", "facebookexternalhit"]
+
+priv fn is_program(agent: str) -> bool { agent.is_empty() || agent == "Mozilla/5.0" || PROGRAMS.any({ one => agent.lower().contains(one) }) }
+
+@derive(std.Json)
+priv struct Click { @std.Json(omit_empty) link: Option<str> = .None, at: str }
+
+@derive(std.Json)
+priv struct Counts { id: scope.Id, opened: bool, clicks: Vec<Click>, lately: Vec<str>, scanned: bool, now: str }
+
+/// So many different links in so few seconds are more than a person clicks on.
+priv const TOO_MANY: u64 = 3
+
+/// Writes down the first open, and the first click on each link, if whoever it is has agreed to that still. What comes within a minute after the
+/// mail has gone is a program that looks it through, and so is whoever follows link after link.
+priv fn count(mail: str, link: Option<str>, visit: scope.Visit) needs { scope.Records } fails { scope.Refusal } {
+    if is_program(visit.header("user-agent") ?? "") { return }
+    let id = scope.Id.parse(mail) ?? return
+    let found: Option<Counts> = scope.known_one(sql"""
+        SELECT x.id, x.opened_at IS NOT NULL AS opened, coalesce(x.clicks, '[]') AS clicks, array(SELECT link FROM clicks_in(x.clicks) WHERE at > now() - interval '5 seconds') AS lately, coalesce(x.scanned_at > now() - interval '5 seconds', false) AS scanned, now() AS now
+        FROM measured x JOIN address a ON a.id = x.address LEFT JOIN note n ON n.id = x.note AND n.went = 'sent' LEFT JOIN mailed c ON c.id = x.mailed LEFT JOIN letter l ON l.id = c.letter
+        WHERE (x.id = $id OR c.letter = $id) AND coalesce(n.mailed_at, l.sent_at) < now() - interval '1 minute' AND CASE WHEN x.note IS NULL THEN ${sql.frag(may("measuring"))} ELSE ${sql.frag(may("personal"))} END
+        """)?
+    let .Some(one) = found else { return }
+    let set: Vec<(str, std.json.Value)> = []
+    if link is .Some(url) {
+        if one.scanned { set.push(scope.to("scanned_at", one.now)) } else if !one.clicks.any({ each => each.link == .Some(url.clone()) }) {
+            let all = one.clicks.clone()
+            all.push(Click { link: .Some(url.clone()), at: one.now.clone() })
+            if one.lately.len() + 1 >= TOO_MANY {
+                all.retain({ each => each.link != .Some(url.clone()) && !(each.link is .Some(other) && one.lately.contains(other.clone())) })
+                set.push(scope.to("scanned_at", one.now))
+            }
+            set.push(scope.to("clicks", all))
+        }
+    } else if !one.opened { set.push(scope.to("opened_at", one.now)) }
+    if set.is_empty() { return }
+    scope.Records.acting("measuring")?
+    let _ = scope.Records.put([scope.Change.to("measured", one.id, set)])?
+}
+
+// ── Forgetting ──
+
+/// How many are forgotten in one go, since others wait to write meanwhile.
+priv const PART: u64 = 400
+
+@derive(std.Json)
+priv struct Summed { id: scope.Id, counted: std.json.Value }
+
+priv fn forget(_ask: scope.Nothing) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    scope.Records.acting("measuring")?
+    let ending: Vec<Summed> = scope.known(sql"""
+        SELECT t.id, jsonb_build_object('measured', (SELECT count(*) ${sql.frag(COPIES)}), 'opened', ${sql.frag(counted("opened", "x.opened_at IS NOT NULL OR x.clicks <> '[]'"))}, 'clicked', ${sql.frag(counted("clicked", "x.clicks <> '[]'"))}, 'links', ${sql.frag(LINKS)}) AS counted
+        FROM mailing t WHERE t.counted IS NULL AND EXISTS (SELECT ${sql.frag(COPIES)} AND x.made_at < now() - interval '90 days')
+        """)?
+    if !ending.is_empty() { let _ = scope.Records.put([scope.Change.to("mailing", one.id, [scope.to("counted", one.counted)]) for one in ending])? }
+    let old: Vec<One> = scope.known(sql"SELECT id FROM measured WHERE made_at < now() - interval '90 days' OR note IS NULL AND mailed IS NULL ORDER BY id LIMIT $PART")?
+    for one in old { scope.Records.erase(one.id)? }
+    if old.len() == PART { scope.later("measuring.forget", scope.Nothing {}, "measuring.forget ${scope.Records.fresh()?}")? }
+    scope.Nothing {}
+}

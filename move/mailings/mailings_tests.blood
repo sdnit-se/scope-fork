@@ -6,8 +6,8 @@ namespace moving
 priv const CARDS: str = """
     INSERT INTO "messageList" (id, name) VALUES (n(141), 'Customers');
     INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail") VALUES (n(111), 'Anna', 'anna@acme.example'), (n(112), 'Bo', 'bo@acme.example');
-    INSERT INTO "messageCampaign" (id, name, subject, "bodyTemplate", "fromAddressPrimaryEmail", status, "sentAt", "sentCount", "deliveredCount", "bouncedCount", "listId", "createdAt", "marketingImages") VALUES (n(701), 'Spring', 'Hello spring', '{"type":"doc"}', 'Hello@Example.test', 'SENT', '2024-05-05+00', 120, 118, 2, n(141), '2026-09-25+00', jsonb_build_array(jsonb_build_object('fileId', n(761), 'label', 'spring.png'))),
-      (n(702), '', 'Half written', '', NULL, 'DRAFT', NULL, 0, 0, 0, NULL, '2026-10-01+00', NULL), (n(703), 'October', 'Old words', '', NULL, 'DRAFT', NULL, 0, 0, 0, NULL, '2026-10-02+00', NULL);
+    INSERT INTO "messageCampaign" (id, name, subject, "bodyTemplate", "fromAddressPrimaryEmail", status, "sentAt", "sentCount", "deliveredCount", "bouncedCount", "uniqueOpenCount", "uniqueClickCount", "listId", "createdAt", "marketingImages") VALUES (n(701), 'Spring', 'Hello spring', '{"type":"doc"}', 'Hello@Example.test', 'SENT', '2024-05-05+00', 120, 118, 2, 40, 7, n(141), '2026-09-25+00', jsonb_build_array(jsonb_build_object('fileId', n(761), 'label', 'spring.png'))),
+      (n(702), '', 'Half written', '', NULL, 'DRAFT', NULL, 0, 0, 0, 0, 0, NULL, '2026-10-01+00', NULL), (n(703), 'October', 'Old words', '', NULL, 'DRAFT', NULL, 0, 0, 0, 0, 0, NULL, '2026-10-02+00', NULL);
     INSERT INTO core.file (id, path, size, "mimeType") VALUES (n(761), 'files-field/spring.png', 3, 'image/png');
     INSERT INTO "timelineActivity" (id, "targetMessageCampaignId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(701), n(32), '2026-10-05+00', '{"action":"updated"}', '{"diff":{"name":{"before":"Sprin","after":"Spring"}}}')
     """
@@ -42,7 +42,7 @@ priv const WITH_MAILINGS: Vec<str> = ["customers", "audience", "recruitment", "d
 
 /// The figures of a mailing, as a list of them shows them.
 priv fn figures_of(which: str) -> str needs { New } fails { Trouble } {
-    let all = ["($formula) AS $name" for (name, formula) in formulas(["state", "gone", "delivered", "bounced", "complained"])?]
+    let all = ["($formula) AS $name" for (name, formula) in formulas(["state", "gone", "delivered", "bounced", "complained", "opened", "clicked"])?]
     here("SELECT name, ${std.text.join(all, ", ")} FROM mailing t WHERE $which ORDER BY goes_at, id")?
 }
 
@@ -63,12 +63,12 @@ test "every old mailing stands here with its figures, its copies and what became
             Old.say(.Pages, SENDS)?
             let _ = laid_again()?
             assert figures_of("true")? == """
-                Spring|sent|120|118|2|0
-                Half written|never|0|0|0|0
-                October|sent|2|1|1|0
-                November|sent|1|0|0|0
-                November|sent|1|0|0|1
-                December|stopped|0|0|0|0
+                Spring|sent|120|118|2|0|40|7
+                Half written|never|0|0|0|0|-|-
+                October|sent|2|1|1|0|-|-
+                November|sent|1|0|0|0|-|-
+                November|sent|1|0|0|1|-|-
+                December|stopped|0|0|0|0|-|-
                 """.trim()
             // The one that went from a card has taken its place, and only a test that nobody chose a list for is a test.
             assert here("SELECT right(id::text, 3) AS id, subject, ground, test, ours, sender, list_name AS list, list IS NOT NULL AS there, people, goes_at::date AS on, (SELECT given FROM member m WHERE m.id = stopped_by) AS stopped, (SELECT given FROM member m WHERE m.id = mailing.made_by) AS by FROM mailing ORDER BY goes_at, id")? == """

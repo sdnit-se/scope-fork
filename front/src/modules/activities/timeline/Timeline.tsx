@@ -71,13 +71,15 @@ const StyledEntries = styled.div`
 `;
 
 const groupOf = ({ did, kind, id }: Happened, record: Id): Group =>
-  id === record ||
-  (!(did === 'linked' || did === 'unlinked') &&
-    !['note', 'task', 'file'].includes(kind))
-    ? 'changes'
-    : kind === 'reply'
-      ? 'message'
-      : (kind as Group);
+  did === 'clicked'
+    ? 'message'
+    : id === record ||
+        (!(did === 'linked' || did === 'unlinked') &&
+          !['note', 'task', 'file'].includes(kind))
+      ? 'changes'
+      : kind === 'reply'
+        ? 'message'
+        : (kind as Group);
 
 /** The entries month by month, the latest first. */
 const byMonth = (entries: Happened[]) => {

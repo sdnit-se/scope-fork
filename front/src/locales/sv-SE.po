@@ -18703,9 +18703,7 @@ msgstr "Modeller för den här leverantören. Växla för att aktivera eller ina
 #: src/modules/settings/experience/components/DateTimeSettingsCalendarStartDaySelect.tsx
 #: src/modules/settings/experience/components/DateTimeSettingsCalendarStartDaySelect.tsx
 msgid "Monday"
-msgstr ""
-"M\n"
-"ndags"
+msgstr "måndag"
 
 #. js-lingui-id: 8g3Cgz
 #: src/modules/settings/admin-panel/health-status/components/SettingsAdminConnectedAccountHealthStatus.tsx
@@ -31969,7 +31967,7 @@ msgstr "Vi matchar på dessa fält. Om en {0} redan finns, uppdaterar vi den. An
 #. js-lingui-id: id6ein
 #: src/modules/settings/components/SettingsImageInput.tsx
 msgid "We support your square PNGs, JPEGs and GIFs under 10MB"
-msgstr "Vi stödjer dina kvadratiska PNG, JPEG och GIF som är under 10MB"
+msgstr "En kvadratisk bild på högst 10 MB (PNG, JPEG eller GIF)"
 
 #. js-lingui-id: QbhLXt
 #: src/modules/settings/billing/components/SettingsBillingSubscriptionInfo.tsx

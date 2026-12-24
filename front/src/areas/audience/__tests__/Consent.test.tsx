@@ -42,6 +42,8 @@ jest.mock('scope', () => {
             rows: [
               {
                 newsletters: 'no',
+                measuring: 'yes',
+                personal: null,
                 stopped_at: '2026-05-05T00:00:00Z',
                 stopped_why: 'bounced',
               },
@@ -51,6 +53,7 @@ jest.mock('scope', () => {
             rows: [
               {
                 id: 'c1',
+                about: 'newsletters',
                 said: 'no',
                 source: 'Unsubscribe',
                 told_by: 'recipient',
@@ -95,6 +98,7 @@ it('writes a yes down once, also when the answer is lost and somebody presses ag
   show();
 
   await user.selectOptions(await screen.findByLabelText('What they said'), 'yes');
+  await user.selectOptions(screen.getByLabelText('What it concerns'), 'personal');
   await user.type(screen.getByLabelText('Where it comes from'), 'Called us');
   await user.click(screen.getByRole('button', { name: 'Just now' }));
   server.broken = true;
@@ -109,6 +113,7 @@ it('writes a yes down once, also when the answer is lost and somebody presses ag
   expect(first.input).toMatchObject({
     person: 'p1',
     email: 'kim@boats.test',
+    about: 'personal',
     yes: true,
     source: 'Called us',
   });
@@ -121,7 +126,10 @@ it('shows the proof, and lets nobody write who may not change people', async () 
   show();
 
   await screen.findByText('Unsubscribe');
-  expect(document.body.textContent).toContain('has said no');
+  expect(document.body.textContent).toContain('Newsletters: has said no');
+  expect(document.body.textContent).toContain(
+    'Opens and clicks in mailings: has said yes',
+  );
   expect(document.body.textContent).toContain('mail there has bounced');
   expect(document.body.textContent).toContain('the person themselves');
   expect(screen.getByRole('button', { name: 'Write it down' })).toBeDisabled();

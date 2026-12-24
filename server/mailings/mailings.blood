@@ -565,6 +565,9 @@ priv struct Due { due: bool, content: Content, sender: str, sender_name: Option<
 @derive(std.Json)
 priv struct Copy { id: scope.Id, email: Option<str>, values: Option<scope.designer.Values> }
 
+/// Stands beside why somebody got it, where the links to their choices are too.
+priv const MEASURED: str = "Du har sagt ja till att vi ser när du öppnar utskicken och vilka länkar du klickar på."
+
 /// As many copies as are drawn in one go, so that nobody else waits long to write.
 priv const AT_ONCE: u64 = 40
 
@@ -576,19 +579,28 @@ priv fn draw_copies(ask: DrawMailing) -> scope.Nothing needs { scope.Records, sc
     let copies: Vec<Copy> = scope.known(sql"SELECT id, email, values FROM mailed WHERE mailing = ${ask.mailing} AND letter IS NULL AND held IS NULL ORDER BY id LIMIT $AT_ONCE")?
     if copies.is_empty() { return scope.Nothing {} }
     scope.Records.acting("mailing")?
+    let agreed = scope.measuring.agreed([one.id for one in copies])?
+    let marks = scope.measuring.marks()?
     let ways = scope.audience.ways_out([(one.email ?? "").clone() for one in copies if one.email.is_some()])?
-    let (letters, changes, pictures): (Vec<scope.letters.Letter>, Vec<scope.Change>, Vec<scope.letters.Picture>) = ([], [], [])
+    let (letters, changes, pictures, begins): (Vec<scope.letters.Letter>, Vec<scope.Change>, Vec<scope.letters.Picture>, Vec<scope.Id>) = ([], [], [], [])
     for one in copies {
         let .Some(email) = one.email else {
             changes.push(scope.Change.to("mailed", one.id, [scope.to("held", "gone")]))
             continue
         }
-        let made = drawn_for(mailing.content.mail, mailing.content.brand, one.values ?? scope.designer.Values {})
+        let measured = agreed.contains(one.id)
+        let brand = mailing.content.brand.clone()
+        if measured { brand.why = "${brand.why} $MEASURED".trim().clone() }
+        let made = drawn_for(mailing.content.mail, brand, one.values ?? scope.designer.Values {})
         let way = ways[letters.len()].clone()
         // Nobody gets one that they cannot stop.
         if !made.html.contains("href=\"${scope.designer.WAY_OUT}\"") || !made.text.contains(scope.designer.WAY_OUT) { fail scope.Refusal.new(.Broken, "The mail has no way out in it, so it does not go.") }
         if letters.is_empty() { pictures = [scope.letters.Picture { of: it.id, cid: it.sha.clone(), kind: it.type.clone() } for it in stored(made.html)?] }
         let letter = scope.Records.id_for("mailed:${one.id}")?
+        if measured {
+            made.html = marks.links(letter, false, made.html).replace("</body>", "${marks.picture(letter, false)}</body>")
+            begins.push(one.id)
+        }
         letters.push(scope.letters.Letter {
             id: letter, goes_by: "mailing.send", to: email.clone(), subject: if made.subject.trim().is_empty() { mailing.content.mail.name.clone() } else { made.subject.clone() }, text: made.text.replace(scope.designer.WAY_OUT, way), html: made.html.replace(scope.designer.WAY_OUT, way),
             pictures: pictures.clone(), from: mailing.sender.clone(), from_name: (mailing.sender_name ?? "").clone(), reply_to: mailing.sender.clone(), way_out: way,
@@ -597,6 +609,7 @@ priv fn draw_copies(ask: DrawMailing) -> scope.Nothing needs { scope.Records, sc
     }
     if !letters.is_empty() { scope.letters.write(letters)? }
     let _ = scope.Records.put(changes)?
+    if !begins.is_empty() { scope.measuring.begin("mailed", begins, [one.id for one in scope.known<One>(sql"SELECT address AS id FROM mailed WHERE id = ANY (${scope.listed(["$id" for id in begins])}::uuid[]) ORDER BY array_position(${scope.listed(["$id" for id in begins])}::uuid[], id)")?])? }
     if copies.len() == AT_ONCE { scope.later("mailing.draw", ask, "mailing:${ask.mailing}:${ask.at} after ${copies[copies.len() - 1].id}")? }
     scope.Nothing {}
 }

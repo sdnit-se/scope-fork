@@ -131,5 +131,9 @@
   "Between colleagues": "Mellan kollegor",
   "Read": "Läst",
   "Pick a message, a conversation or the source of a mail.": "Välj ett mejl, en tråd eller klistra in ett mejls källkod.",
-  "That is no message in Gmail.": "Det mejlet finns inte i Gmail."
+  "That is no message in Gmail.": "Det mejlet finns inte i Gmail.",
+  "They have agreed that you see when they open your mail and what they click on. A click comes to your inbox.": "Personen har sagt ja till att du ser när dina mejl öppnas och vad som klickas på. Ett klick kommer till din inkorg.",
+  "Ask whether you may see when they open your mail and what they click on": "Fråga om du får se när mejlen öppnas och vad personen klickar på",
+  "They answer yes or no on a page of their own. Nothing is counted before that.": "Personen svarar ja eller nej på en egen sida. Inget räknas innan dess.",
+  "You asked on {0}, and they have not answered.": "Du frågade {0} och har inte fått svar."
 }

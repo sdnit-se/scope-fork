@@ -28,6 +28,7 @@ priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
     b.area("mailbox", scope.mailbox.area)?
     b.area("mailings", scope.mailings.area)?
     b.area("many", scope.many.area)?
+    b.area("measuring", scope.measuring.area)?
     b.area("menu", scope.menu.area)?
     b.area("news", scope.news.area)?
     b.area("old", scope.old.area)?

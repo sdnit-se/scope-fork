@@ -10,6 +10,7 @@ import { fieldOf, kindOf, kindsState, useKind } from '@/records/kinds';
 import { numberFrom } from '@/records/numbers';
 import { useFound } from '@/records/Picker';
 import { useRows } from '@/records/seen';
+import { useWritten } from '@/records/written';
 import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
 import { Select } from '@/ui/input/components/Select';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
@@ -33,6 +34,9 @@ export const useFieldAt = (kind: Kind) => {
 
 const listed = (value: unknown): string[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]).map(String);
 
+/** Whether it is a day, or a moment of one, and not something like `today-7d`. */
+const isDay = ({ type }: Field, value: string) => (type === 'date' || type === 'time') && /^\d{4}-\d\d-\d\d/.test(value);
+
 /** The names of records that a test is about. */
 const useNames = (field: Field | undefined, value: unknown) => {
   const there = useKind(field?.links);
@@ -44,6 +48,7 @@ const useNames = (field: Field | undefined, value: unknown) => {
 /** What a test says after the name of its field, such as `: Lund` or `≥ 100`. */
 export const useSaid = (field: Field | undefined, test: Test | undefined): string => {
   const nameOf = useNames(field, test?.value);
+  const written = useWritten();
   if (!field || !test) return '';
   const { asks, value } = test;
   if (asks === 'empty') return t`: Empty`;
@@ -53,7 +58,7 @@ export const useSaid = (field: Field | undefined, test: Test | undefined): strin
     asks === 'near'
       ? stretchWords(value as Stretch)
       : listed(value)
-          .map((one) => (field.choices ? wordOf(field.choices.find(({ is }) => is === one) ?? { is: one }) : field.links ? nameOf(one) : field.type === 'flag' ? (one === 'true' ? t`Yes` : t`No`) : one))
+          .map((one) => (isDay(field, one) ? written({ ...field, type: one.length > 10 ? 'time' : 'date', shown: undefined }, one) : field.choices ? wordOf(field.choices.find(({ is }) => is === one) ?? { is: one }) : field.links ? nameOf(one) : field.type === 'flag' ? (one === 'true' ? t`Yes` : t`No`) : one))
           .join(', ');
   const sign = asks === 'not' || asks === 'hasnt' ? `: ${t`Not`} ` : asks === 'from' ? ' ≥ ' : asks === 'to' ? ' ≤ ' : asks === 'before' ? ' < ' : ': ';
   return `${sign}${said}`;

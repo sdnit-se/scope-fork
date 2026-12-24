@@ -225,8 +225,8 @@ priv fn areas_handed() -> Vec<str> needs { New } fails { Trouble } { read(New.as
 pub fn Source.live(s: Source, live: Vec<str>) -> bool { live.contains(s.area) }
 
 priv fn gone_through(r: Ready, live: Vec<str>, since: Vec<Since>, turn: u64) -> Passed needs { Old, New, Crypto } fails { Trouble } {
-    let dues: Vec<Due> = []
-    for i in 0..r.plan.sources.len() { dues.push(due(r.plan.sources[i], since, since.is_empty() || i == turn)?) }
+    let (dues, some): (Vec<Due>, Vec<str>) = ([], with_something(r)?)
+    for i in 0..r.plan.sources.len() { dues.push(if some.contains(r.plan.sources[i].name) { due(r.plan.sources[i], since, since.is_empty() || i == turn)? } else { Due { changed: [], gone: [] } }) }
     let lines = lines_due(r, .Records, since, turn == r.plan.sources.len())?
     let better = bettering(r, live)?
     let found = dues.any({ one => !one.changed.is_empty() || !one.gone.is_empty() })
@@ -246,6 +246,17 @@ priv fn gone_through(r: Ready, live: Vec<str>, since: Vec<Since>, turn: u64) -> 
 }
 
 priv fn counted(text: str) -> u64 fails { Trouble } { std.num.parse_u64(text) catch { _ => fail trouble("A count came back as $text.") } }
+
+/// The sources that have a row there or here. What makes a record of a row can take longer to plan than all the rest of a look, so nobody asks
+/// for it without need.
+priv fn with_something(r: Ready) -> Vec<str> needs { Old, New } fails { Trouble } {
+    let some: Vec<str> = read(New.ask("SELECT coalesce(json_agg(s), '[]') FROM unnest(${listed([s.name.clone() for s in r.plan.sources])}) s WHERE EXISTS (SELECT FROM move.laid l WHERE l.source = s)", [])?)?
+    for place in old_places() {
+        let asks = ["SELECT ${literal(s.name)} AS name WHERE EXISTS (SELECT FROM ${table_named(s.table)})" for s in r.plan.sources if s.more.place == place]
+        if !asks.is_empty() { some.append_move(read(Old.ask(place, "SELECT coalesce(json_agg(name), '[]') FROM (${std.text.join(asks, " UNION ALL ")}) x", [])?)?) }
+    }
+    some
+}
 
 /// The rows of a source that are not as they were when they were laid, and those that are gone. Of all of them and of what did not fit
 /// before, or of those that were written since a pass before.
@@ -390,10 +401,11 @@ priv struct Led { id: str, winner: str }
 /// to the one who stayed, as the old program did with those it knew of. And what is on legal hold here stays.
 priv fn erased(r: Ready, live: Vec<str>, seen: bool) -> u64 needs { New } fails { Trouble } {
     New.say("ANALYZE gone")?
+    let gone: Vec<str> = read(New.ask("SELECT coalesce(json_agg(DISTINCT source), '[]') FROM gone", [])?)?
     let names: Vec<str> = []
     for i in 0..r.plan.sources.len() {
         let s: view Source = r.plan.sources[i]
-        if s.live(live) { continue }
+        if !gone.contains(s.name) { continue }
         names.push(s.name.clone())
         let table = quoted(s.kind)
         let of_it = "l.source = ${literal(s.name)} AND l.id = t.id AND t.id IN (SELECT id FROM gone)"
@@ -406,10 +418,10 @@ priv fn erased(r: Ready, live: Vec<str>, seen: bool) -> u64 needs { New } fails 
     for i in 0..r.plan.sources.len() {
         let s: view Source = r.plan.sources[i]
         let table = quoted(s.kind)
-        if !s.live(live) {
+        if gone.contains(s.name) {
             for tie in ties_of(r, i) { New.say("UPDATE move.laid l SET kept = true FROM $table t WHERE l.source = ${literal(s.name)} AND l.id = t.id AND t.id IN (SELECT id FROM gone) AND t.${quoted(tie)} IN (SELECT g.id FROM gone g JOIN move.laid k ON k.source = g.source AND k.id = g.id WHERE k.kept) AND $seen AND now()$AT_NIGHT")? }
-            continue
         }
+        if !s.live(live) { continue }
         for link in links_of(r, i) {
             let field = quoted(link)
             let moves: Vec<Led> = read(New.ask("SELECT coalesce(json_agg(json_build_object('id', t.id, 'winner', w.winner)), '[]') FROM $table t JOIN (SELECT loser, min(winner::text) AS winner FROM led WHERE loser IN (SELECT id FROM gone) GROUP BY loser HAVING count(*) = 1) w ON w.loser = t.$field", [])?)?
@@ -508,7 +520,7 @@ priv fn rescued(r: Ready) -> (Passed, Night, str) needs { Old, New, Crypto } fai
             let others: Vec<str> = []
             for some in missing {
                 passed.laid += laid(r, i, some, .Trash, false, only)?
-                let away: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM unnest($1::uuid[]) id WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.source = $2 AND l.id = id.id)", [as_list(some), s.name.clone()])?)?
+                let away: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM unnest($1::uuid[]) id WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.source = $2 AND l.id = id.id)", [as_list(some), s.name.clone()])?)?
                 others.append_move(move away)
             }
             let _ = New.ask("INSERT INTO move.laid SELECT $1, id, '', true FROM unnest($2::uuid[]) id ON CONFLICT DO NOTHING", [left_by(night), as_list(others)])?
@@ -590,7 +602,7 @@ priv fn key_of(kind: str) -> str { match kind { "field" => "t.kind || '.' || t.n
 
 /// What people have changed on something that came with a release, and that differs here. It is laid as a change like any other, so that
 /// history knows of it and no release takes it away. History also tells what was laid like that before: where the old program says nothing
-/// of it any more, what the release had comes back.
+/// of it any more, what the release had comes back. Of a value that several lines tell of, the last one is kept.
 priv fn bettered(one: Betters, only_counts: bool) -> str {
     let (table, kind, sets) = (quoted(one.kind), literal(one.kind), listed(one.sets))
     // A choice that came in some other way than from the old program comes last, and is not the usual one. One that it had and has no more
@@ -600,10 +612,9 @@ priv fn bettered(one: Betters, only_counts: bool) -> str {
           AND EXISTS (SELECT FROM change h WHERE h.record = t.id AND h.rule IS DISTINCT FROM 'move' AND jsonb_path_exists(h.now, $PICKED) AND jsonb_path_exists(h.was, $PICKED) IS NOT TRUE)), '[]') ELSE c.set -> f END
         """ }
     let differs = """
-        line AS MATERIALIZED (SELECT h.record, h.n, h.rule, e.key, e.value FROM change h CROSS JOIN LATERAL jsonb_each(h.now) e WHERE h.kind = $kind AND e.key = ANY ($sets)),
-          wished AS (SELECT t.id, to_jsonb(t) AS was, (SELECT jsonb_object_agg(f, CASE WHEN c.set ? f THEN $value ELSE coalesce((SELECT l.value FROM line l WHERE l.record = t.id AND l.key = f AND l.rule = 'release' ORDER BY l.n DESC LIMIT 1), 'null') END)
-              FROM unnest($sets) f WHERE c.set ? f OR (SELECT l.rule FROM line l WHERE l.record = t.id AND l.key = f ORDER BY l.n DESC LIMIT 1) = 'move') AS set
-            FROM $table t LEFT JOIN (SELECT x ->> 'key' AS key, x -> 'set' AS set FROM jsonb_array_elements($$1::jsonb) x) c ON ${key_of(one.kind)} = c.key),
+        told AS MATERIALIZED (SELECT h.record, jsonb_object_agg(e.key, h.rule ORDER BY h.n) AS last, jsonb_object_agg(e.key, e.value ORDER BY h.n) FILTER (WHERE h.rule = 'release') AS brought FROM change h CROSS JOIN LATERAL jsonb_each(h.now) e WHERE h.kind = $kind AND e.key = ANY ($sets) GROUP BY h.record),
+          wished AS (SELECT t.id, to_jsonb(t) AS was, (SELECT jsonb_object_agg(f, CASE WHEN c.set ? f THEN $value ELSE coalesce(l.brought -> f, 'null') END) FROM unnest($sets) f WHERE c.set ? f OR l.last ->> f = 'move') AS set
+            FROM $table t LEFT JOIN told l ON l.record = t.id LEFT JOIN (SELECT x ->> 'key' AS key, x -> 'set' AS set FROM jsonb_array_elements($$1::jsonb) x) c ON ${key_of(one.kind)} = c.key),
           differs AS (SELECT id, set FROM wished w WHERE EXISTS (SELECT FROM jsonb_each(w.set) e WHERE e.value IS DISTINCT FROM w.was -> e.key))
         """
     if only_counts { return "WITH $differs SELECT count(*) FROM differs" }

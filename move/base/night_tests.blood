@@ -137,8 +137,8 @@ priv fn stays(o: Order, looks: str) -> Vec<str> {
 
 priv const ORDERS: Vec<str> = ["BENR", "BERN", "BNER", "BNRE", "BREN", "BRNE", "EBNR", "EBRN", "ENBR", "ENRB", "ERBN", "ERNB", "NBER", "NBRE", "NEBR", "NERB", "NRBE", "NREB", "RBEN", "RBNE", "REBN", "RENB", "RNBE", "RNEB"]
 
-/// Goes through every order of the four things, on databases of its own.
-priv fn every_order(looks: str) needs { std.sys.Host, std.Log, Crypto, std.test.Asserts } fails { Trouble } {
+/// Goes through every order of the four things that begins with one of them, on databases of its own.
+priv fn every_order(first: str, looks: str) needs { std.sys.Host, std.Log, Crypto, Trials, std.test.Asserts } fails { Trouble } {
     let ((old, new), (backup, _)) = (trial()?, trial()?)
     provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
         for place in [Place.Records, Place.Trash] { written_down(place)? }
@@ -148,6 +148,7 @@ priv fn every_order(looks: str) needs { std.sys.Host, std.Log, Crypto, std.test.
         let r = made_ready(plan)?
         for nr in 0..ORDERS.len() {
             let order = ORDERS[nr].clone()
+            if !order.starts_with(first) { continue }
             let (end, back) = tried(r, nr + 1, order, looks)?
             let wanted = stays(read_as(order), looks)
             wanted.sort()
@@ -158,10 +159,22 @@ priv fn every_order(looks: str) needs { std.sys.Host, std.Log, Crypto, std.test.
 }
 
 // Whether it runs at five moments can be so in 32 ways. All of them have been gone through, and these find every fault that the others do.
-test "nobody comes back whom somebody has erased, whichever way things go, when it never ran before" { provide { Trying } { every_order("00000")? } }
-test "nobody comes back whom somebody has erased, whichever way things go, when it has run once" { provide { Trying } { every_order("00100")? } }
-test "nobody comes back whom somebody has erased, whichever way things go, when it is stopped and started" { provide { Trying } { every_order("10100")? } }
-test "nobody comes back whom somebody has erased, whichever way things go, while it runs" { provide { Trying } { every_order("11111")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after a backup, when it never ran before" { provide { Trying } { every_order("B", "00000")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after somebody erased, when it never ran before" { provide { Trying } { every_order("E", "00000")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after a night, when it never ran before" { provide { Trying } { every_order("N", "00000")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after the trash was kept longer, when it never ran before" { provide { Trying } { every_order("R", "00000")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after a backup, when it has run once" { provide { Trying } { every_order("B", "00100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after somebody erased, when it has run once" { provide { Trying } { every_order("E", "00100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after a night, when it has run once" { provide { Trying } { every_order("N", "00100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after the trash was kept longer, when it has run once" { provide { Trying } { every_order("R", "00100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after a backup, when it is stopped and started" { provide { Trying } { every_order("B", "10100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after somebody erased, when it is stopped and started" { provide { Trying } { every_order("E", "10100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after a night, when it is stopped and started" { provide { Trying } { every_order("N", "10100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after the trash was kept longer, when it is stopped and started" { provide { Trying } { every_order("R", "10100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after a backup, while it runs" { provide { Trying } { every_order("B", "11111")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after somebody erased, while it runs" { provide { Trying } { every_order("E", "11111")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after a night, while it runs" { provide { Trying } { every_order("N", "11111")? } }
+test "nobody comes back whom somebody has erased, whichever way things go after the trash was kept longer, while it runs" { provide { Trying } { every_order("R", "11111")? } }
 
 test "what a backup gave back and somebody erased here afterwards does not come back with it" {
     provide { Trying } {

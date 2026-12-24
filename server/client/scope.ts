@@ -15,10 +15,14 @@ export interface Find {
   trashed?: boolean
 }
 
-/** One test on a field, or several joined. A value may be `"me"` for a colleague, and `"today"`, `"-30d"` or `"+2d"` for a day. */
+/** One test on a field, or several joined. A value may be `"me"` for a colleague. A day or a time may be counted from now, in the zone of whoever asks: `"now"`, `"today"`, or the first moment of this `"hour"`, `"week"`, `"month"`, `"quarter"` or `"year"`, and so many hours, days, weeks, months or years from it, such as `"now-2h"`, `"month+1m"` or `"year-1y"`. `"-30d"` alone is counted from today. */
 export interface Where {
   all?: Array<Where> | null
   any?: Array<Where> | null
+  /** None of these may fit. An empty value fits no test, so a record without one passes. */
+  none?: Array<Where> | null
+  /** Has this text somewhere in what you may see of it, or in the name of a record that it links to. */
+  words?: string | null
   /** A field, or a field of the record it links to, such as `company.customer`. */
   field?: string | null
   /** Equal to this, or to one of these. Of a field that holds several, one in common is enough. */
@@ -31,6 +35,8 @@ export interface Where {
   from?: unknown | null
   /** Less or earlier than this. */
   before?: unknown | null
+  /** This much or less, or this day or an earlier one. */
+  to?: unknown | null
   /** Empty, or not. */
   empty?: boolean | null
 }
@@ -57,10 +63,22 @@ export interface Total {
   then_per?: Per | null
   /** Fields to add up. Money comes as one sum for each currency. */
   sum?: Array<string> | null
+  /** What else to work out. The answer has each under both its words, such as `average_amount`. */
+  figures?: Array<Figure> | null
+  /** Over what lies in the trash instead. */
+  trashed?: boolean
 }
 
 /** How long a stretch of time is, when an answer is given for each. */
 export type Per = | "day" | "week" | "month" | "quarter" | "year" | "weekday" | "month_of_year" | "quarter_of_year"
+
+export interface Figure {
+  works: Works
+  field: string
+}
+
+/** What can be worked out from the values of a field. Empty ones are passed over. */
+export type Works = | "average" | "least" | "most" | "different" | "filled" | "yes"
 
 export interface Totals {
   groups: unknown
@@ -162,7 +180,7 @@ export interface Field {
 }
 
 /** What a field holds. */
-export type Holds = | "text" | "prose" | "email" | "emails" | "money" | "number" | "flag" | "date" | "time" | "choice" | "choices" | "link" | "any" | "data" | "secret" | "id"
+export type Holds = | "text" | "prose" | "email" | "emails" | "money" | "number" | "flag" | "date" | "time" | "choice" | "choices" | "link" | "any" | "links" | "data" | "secret" | "id"
 
 /** One value a choice may have. `is` never changes, and the rest may at any time. */
 export interface Choice {
@@ -366,6 +384,24 @@ export interface ManyMerge {
   from: Array<Id>
 }
 
+export interface ManyAlike {
+  kind: string
+  /** Only what may be the same as this one. */
+  id?: Id | null
+}
+
+export interface ManyPairs {
+  pairs: Array<ManyPair>
+  rests: Array<string>
+}
+
+export interface ManyPair {
+  one: Id
+  other: Id
+  names: Array<string>
+  why: Array<string>
+}
+
 export interface RecruitmentReadSealed {
   /** The application or the person. */
   about: Id
@@ -471,6 +507,8 @@ export type Code = | "invalid" | "signed-out" | "forbidden" | "unknown" | "taken
 
 /** A link as an answer carries it. Write the id alone. */
 export interface Linked { id: Id; name: string | null; kind?: string }
+/** The records that link here: how many, and the first ten. */
+export interface Links { count: number; first: Linked[] }
 /** A secret as an answer carries it: whether there is one. Write the text, or null to empty it. */
 export type Secret = boolean & { readonly secret: true }
 /** Everything there is to do. */
@@ -515,8 +553,10 @@ export interface Operations {
   "inbox.mark": { with: InboxMark, gives: Nothing, writes: true }
   /** Says how a letter ended that nobody knew the end of, once somebody has looked. */
   "letter.settle": { with: LettersSettleLetter, gives: Nothing, writes: true }
-  /** Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order. */
+  /** Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order, and what can hold several holds all of them. A yes of any is a yes. */
   "merge": { with: ManyMerge, gives: Touched, writes: true }
+  /** Records of a kind that may be the same: people by name, address, phone or LinkedIn, companies by name or LinkedIn. Companies that belong to each other are different ones. */
+  "alike": { with: ManyAlike, gives: ManyPairs, writes: false }
 }
 
 /** The kinds of record you may see, with the fields a company added. */
@@ -855,10 +895,14 @@ export interface Kinds {
     state: "todo" | "doing" | "done" | null
     /** Finished */
     readonly finished_at: string | null
+    /** Is about */
+    readonly about: Links | null
     /** Id before the import */
     readonly origin: string | null
     /** Owner before the import */
     readonly origin_owner: string | null
+    /** Merged into */
+    readonly merged_into: Linked | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */
@@ -890,6 +934,8 @@ export interface Kinds {
     sort: "note" | "call" | "meeting" | "email" | null
     /** Happened */
     happened: string | null
+    /** Is about */
+    readonly about: Links | null
     /** Id before the import */
     readonly origin: string | null
     /** Owner before the import */
@@ -906,6 +952,8 @@ export interface Kinds {
     readonly mailed_at: string | null
     /** How the sending went */
     readonly went: "sending" | "sent" | "unsure" | "not_sent" | null
+    /** Merged into */
+    readonly merged_into: Linked | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */
@@ -931,6 +979,10 @@ export interface Kinds {
     description: string | null
     /** Follows a view of people */
     view: Linked | null
+    /** People */
+    readonly people: Links | null
+    /** Merged into */
+    readonly merged_into: Linked | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */
@@ -1011,6 +1063,12 @@ export interface Kinds {
     readonly deals: number | null
     /** Latest activity */
     readonly latest: string | null
+    /** People */
+    readonly people: Links | null
+    /** Its deals */
+    readonly deal_list: Links | null
+    /** Companies that belong to it */
+    readonly below: Links | null
     /** Owner before the import */
     readonly origin_owner: string | null
     /** Customer numbers in Kleer */
@@ -1110,8 +1168,12 @@ export interface Kinds {
     competences: string[] | null
     /** Latest activity */
     readonly latest: string | null
+    /** Deals */
+    readonly deal_list: Links | null
     /** Owner before the import */
     readonly origin_owner: string | null
+    /** Mailing lists */
+    readonly lists: Links | null
     /** No mailings since */
     blocked_at: string | null
     /** Why mailings were stopped or allowed */
@@ -1122,6 +1184,8 @@ export interface Kinds {
     readonly last_ordered: string | null
     /** Merged into */
     readonly merged_into: Linked | null
+    /** Applications */
+    readonly applications: Links | null
     /** Candidate */
     candidate: "warm_up" | "not_ready" | "hot_lead" | "disqualified" | null
     /** How they came in */
@@ -1185,6 +1249,8 @@ export interface Kinds {
     readonly invoiced_since_won: Money | null
     /** Months since it was won */
     readonly months_since_won: number | null
+    /** Merged into */
+    readonly merged_into: Linked | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */
@@ -1554,8 +1620,12 @@ export interface Kinds {
     owner: Linked | null
     /** State */
     state: "draft" | "open" | "closed" | null
+    /** Applications */
+    readonly applications: Links | null
     /** Place */
     place: number | null
+    /** Merged into */
+    readonly merged_into: Linked | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */
@@ -1605,6 +1675,8 @@ export interface Kinds {
     readonly kept_until: string | null
     /** How long it is kept */
     readonly keeping: "open" | "held" | "confirm" | "date" | "unset" | "kept" | "over" | null
+    /** Merged into */
+    readonly merged_into: Linked | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */
@@ -1629,7 +1701,7 @@ export interface Kinds {
     /** Icon */
     icon: string | null
     /** Shown as */
-    looks: "table" | "board" | null
+    looks: "table" | "board" | "calendar" | null
     /** What it asks for */
     ask: unknown | null
     /** Kind */

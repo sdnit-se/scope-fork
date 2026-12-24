@@ -8,7 +8,7 @@ namespace scope.recruitment
 pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     for kind in ["opening", "application"] {
         b.right("recruiter", kind, "see make change")
-        b.right("seller", kind, "see make change trash")
+        b.right("seller", kind, "see make change trash erase")
     }
     for role in ["seller", "recruiter"] { b.right(role, "hold", "see make change trash") }
 
@@ -17,6 +17,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("company", "Company", .Link, to: "company")
     b.field("owner", "Owner", .Link, to: "member")
     b.field("state", "State", .Choice, choices: "draft=Draft, open=Open, closed=Closed")
+    b.field("applications", "Applications", .Links, to: "application", formula: scope.linking("application", "opening"), reads: "application.opening")
     b.field("place", "Place", .Number)
 
     b.kind("application", "Applications", single: "Application")
@@ -41,6 +42,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("keeping", "How long it is kept", .Choice, choices: KEEPING, formula: "(SELECT s FROM case_state(t.id, t.stage, t.closed_on, t.confirmed_at) x (s, u))", reads: KEPT)
 
     b.more("person")
+    b.field("applications", "Applications", .Links, to: "application", formula: scope.linking("application", "person"), reads: "application.person")
     b.field("candidate", "Candidate", .Choice, choices: "warm_up=To warm up, not_ready=Not ready, hot_lead=Hot lead, disqualified=Disqualified")
     // Where candidates come from is a company's own, so it has no choices until somebody gives it some.
     b.field("came_from", "How they came in", .Choice)

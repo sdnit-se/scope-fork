@@ -34,6 +34,9 @@ test "two currencies are never added together, and money keeps every decimal" {
             let sum = tried(sven, "total", asking("deal", r#"{"sum":["amount"]}"#))?
             assert at(sum, "groups.0.amount.SEK") == "0.3" && at(sum, "groups.0.amount.USD") == "123456789012.34"
             assert refusal(sven, "total", asking("deal", r#"{"sum":["name"]}"#)) == "invalid: Name cannot be added up."
+            let more = tried(sven, "total", asking("deal", r#"{"figures":[{"works":"average","field":"amount"},{"works":"most","field":"amount"},{"works":"least","field":"closes"},{"works":"filled","field":"closes"},{"works":"different","field":"stage"},{"works":"average","field":"chance"}]}"#))?
+            assert at(more, "groups.0.average_amount.SEK").starts_with("0.15") && at(more, "groups.0.most_amount.USD") == "123456789012.34" && at(more, "groups.0.least_closes") == "null" && at(more, "groups.0.filled_closes") == "0" && at(more, "groups.0.different_stage") == "0" && at(more, "groups.0.average_chance") == "null"
+            assert refusal(sven, "total", asking("deal", r#"{"figures":[{"works":"average","field":"closes"}]}"#)) == "invalid: Closes has no average." && at(tried(sven, "total", asking("deal", r#"{"trashed":true}"#))?, "groups") == "[]"
         }
     }
 }
@@ -79,6 +82,62 @@ test "today begins where the caller is, and so does a month" {
             let _ = tried(tess, "change", these([Change.make("task", new_id()?, [to("title", "Now"), to("due", start)])]))?
             let today = r#"{"fields":["title"],"where":{"all":[{"field":"due","from":"today"},{"field":"due","before":"+1d"}]}}"#
             assert at(tried(tess, "find", asking("task", today))?, "rows.*.title") == "Now"
+        }
+    }
+}
+
+test "days are counted from now by hours, weeks, months and years, and a test can be turned round" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let made: Vec<Change> = []
+            // The ends of last month, this one and this year, and a moment ago.
+            for (title, due) in [("last", "date_trunc('month', here) - interval '1 day'"), ("first", "date_trunc('month', here)"), ("next", "date_trunc('month', here) + interval '1 month'"), ("old", "date_trunc('year', here) - interval '1 day'"), ("just", "here - interval '10 minutes'")] {
+                made.push(Change.make("task", new_id()?, [to("title", title), to("due", Db.ask(sql"SELECT to_json((${sql.frag(due)}) AT TIME ZONE 'Europe/Stockholm') #>> '{}' FROM (SELECT now() AT TIME ZONE 'Europe/Stockholm' AS here) x")?)]))
+            }
+            made.push(Change.make("task", new_id()?, [to("title", "never")]))
+            let _ = tried(sven, "change", these(made))?
+            for (fits, titles) in [
+                (r#"{"field":"due","from":"month-1m","before":"month"}"#, "last"), (r#"{"field":"due","from":"month+1m","before":"month+2m"}"#, "next"), (r#"{"field":"due","from":"now-1h","before":"now"}"#, "just"),
+                (r#"{"none":[{"field":"due","from":"-90000d"}]}"#, "never"), (r#"{"none":[{"field":"due","from":"year"},{"field":"due","empty":true}],"all":[{"field":"title","is":"old"}]}"#, "old"), (r#"{"words":"NEV"}"#, "never"), (r#"{"words":"in prog"}"#, ""), (r#"{"words":"to do","all":[{"field":"title","is":"first"}]}"#, "first"),
+            ] { assert at(tried(sven, "find", asking("task", "{\"fields\":[\"title\"],\"where\":$fits}"))?, "rows.*.title") == titles }
+            for odd in ["month+", "month1m", "+", "-1", "-1x", "decade", "+1 d", "--1d"] { assert refusal(sven, "find", asking("task", "{\"where\":{\"field\":\"due\",\"from\":\"$odd\"}}")).starts_with("invalid: Due cannot hold") }
+            assert refusal(sven, "find", asking("task", r#"{"where":{"field":"due","to":"today"}}"#)).contains("so say `before`")
+        }
+    }
+}
+
+test "what links to a record is among its fields: the first ten by name, and only what the caller may see" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, acme, note, gone) = (hired("Sven", ["seller"])?, new_id()?, new_id()?, new_id()?)
+            let made: Vec<Change> = [Change.make("company", acme, [to("name", "Acme")]), Change.make("company", new_id()?, [to("name", "Empty")]), Change.make("person", gone, [to("given", "Gone"), to("company", acme)]), Change { trash: .Some(true), ..Change.to("person", gone, []) }]
+            for i in 0..12 { made.push(Change.make("person", new_id()?, [to("given", "P${10 + i}"), to("company", acme), to("title", if i == 11 { "Mate" } else { "" })])) }
+            made.append_cloned([Change.make("note", note, [to("body", "Hello")]), Change.make("about", new_id()?, [to("item", note), to("target", acme)]), Change.make("note", new_id()?, [to("body", "Alone")])])
+            let _ = tried(sven, "change", these(made))?
+            let found = tried(sven, "find", asking("company", r#"{"fields":["people"],"order":["name"]}"#))?
+            assert at(found, "rows.*.people.count") == "12|0" && at(found, "rows.0.people.first.*.name") == "P10|P11|P12|P13|P14|P15|P16|P17|P18|P19" && at(found, "rests.*") == "company|person"
+            for (kind, fits, names) in [("company", r#"{"field":"people.title","is":"Mate"}"#, "Acme"), ("company", r#"{"field":"people","empty":true}"#, "Empty"), ("company", r#"{"words":"p21"}"#, "Acme"), ("note", "{\"field\":\"about\",\"is\":\"$acme\"}", "Hello"), ("note", r#"{"words":"acme"}"#, "Hello")] {
+                assert at(tried(sven, "find", asking(kind, "{\"where\":$fits}"))?, if kind == "note" { "rows.*.title" } else { "rows.*.name" }) == names
+            }
+            assert at(tried(sven, "find", asking("note", r#"{"fields":["about"],"where":{"field":"about","empty":false}}"#))?, "rows.0.about") == "{\"count\":1,\"first\":[{\"id\":\"$acme\",\"kind\":\"company\",\"name\":\"Acme\"}]}"
+            assert refusal(sven, "change", these([Change.to("company", acme, [to("people", worded_list(""))])])).starts_with("forbidden")
+        }
+    }
+}
+
+test "text is found in a link's name and in the words of a choice, and never in what is closed" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (acme, own) = (new_id()?, new_id()?)
+            let _ = as_scope([
+                Change.make("company", acme, [to("name", "Åkeri Öst"), to("customer", "former"), to("kleer_said", "quagga")]),
+                Change.make("person", new_id()?, [to("given", "Åsa"), to("company", acme), to("more_emails", worded_list("second@example.test"))]), Change.make("person", own, [to("given", "Bo"), to("picked", sven.member)]),
+            ])?
+            for (kind, words, names) in [("company", "ÖST", "Åkeri Öst"), ("company", "form", "Åkeri Öst"), ("company", "quagga", ""), ("person", "keri", "Åsa"), ("person", "second@", "Åsa"), ("person", "sven", "Bo"), ("person", "zebra", "")] {
+                assert at(tried(sven, "find", asking(kind, "{\"fields\":[\"name\"],\"where\":{\"words\":\"$words\"}}"))?, "rows.*.name") == names
+            }
         }
     }
 }

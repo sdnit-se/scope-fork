@@ -322,7 +322,8 @@ test "what is kept here of the trash that was emptied there keeps its history, a
             let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
             let _ = pass(r, mut since, .All)?
             it_is("2026-11-20 00:10:07+00")?
-            there("DELETE FROM opportunity; DELETE FROM person WHERE id = n(111)")?
+            written_down(.Records)?
+            there("SET trial.at = '2026-11-20 00:10:05+00'; DELETE FROM opportunity; DELETE FROM person WHERE id = n(111)")?
             let _ = pass(r, mut since, .Since)?
             assert here("SELECT name FROM deal")? == "D" && here("SELECT record = n(121) AS it, now FROM change WHERE call IN (n(301), n(302)) ORDER BY call")? == "true|{}\ntrue|{\"name\": \"D\"}" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
             there("UPDATE person SET \"emailsPrimaryEmail\" = 'E@x.example' WHERE id = n(112)")?

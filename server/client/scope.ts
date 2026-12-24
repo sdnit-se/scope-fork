@@ -424,6 +424,8 @@ export interface Call {
   id?: Id | null
   /** What this call is a part of, such as an import in many calls: a UUID you choose, the same in all of them. `undo` can take back all the parts by it. */
   part_of?: Id | null
+  /** What it comes through when it is not your own hands, such as `import`. History says so, and rules treat it so. */
+  through?: string | null
   /** Show what would change, and change nothing. */
   preview?: boolean
   /** The `seen` of a preview with the same `id`. Refused as `moved` if anything else would happen now. */
@@ -1666,7 +1668,7 @@ type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 
 /** The fields that can be written: those that are not `readonly`. */
 export type Written<K extends keyof Kinds> = { [F in keyof Kinds[K]]: Same<Pick<Kinds[K], F>, { -readonly [G in F]: Kinds[K][G] }> extends true ? F : never }[keyof Kinds[K]]
 export type Values<K extends keyof Kinds> = { [F in Written<K>]?: unknown extends Kinds[K][F] ? Kinds[K][F] : [Kinds[K][F]] extends [Secret] ? string | null : Linked extends Kinds[K][F] ? Id | null : Kinds[K][F] }
-export interface How { id?: Id; part_of?: Id; preview?: boolean; expect?: string | null }
+export interface How { id?: Id; part_of?: Id; through?: string; preview?: boolean; expect?: string | null }
 
 export class Refused extends Error {
   constructor(readonly refusal: Refusal) { super(refusal.sentence) }

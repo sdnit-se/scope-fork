@@ -58,7 +58,8 @@ test "what somebody had Scope do for them they take back themselves, and nobody 
             let whole = uuid(last_call(deal)?)?
             assert (try calls(tove, Call { part_of: .Some(whole), steps: [step("change", task)] })) is .Err(e) && e.sentence == "What this would be a part of is somebody else's."
             let import = new_id()?
-            for i in 0..2 { let _ = calls(sven, Call { part_of: .Some(import), steps: [step("change", these([Change.make("task", new_id()?, [to("title", "Part $i")])]))] })? }
+            for i in 0..2 { let _ = calls(sven, Call { part_of: .Some(import), through: .Some("import"), steps: [step("change", these([Change.make("task", new_id()?, [to("title", "Part $i")])]))] })? }
+            assert Db.ask(sql"SELECT string_agg(DISTINCT made_via, ' ') FROM task WHERE title LIKE 'Part%'")? == "import"
             assert (try calls(tove, Call { part_of: .Some(import), steps: [step("change", task)] })).is_err()
             assert (try calls(Actor { via: .Some("Claude"), ..tove.clone() }, Call { part_of: .Some(import), steps: [step("change", task)] })).is_err()
             assert undone(sven, "$import")? == "done" && count(sql"SELECT FROM task WHERE trashed_at IS NULL")? == "0" && undone(sven, "$whole")? == "done"

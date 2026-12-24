@@ -25,6 +25,9 @@ priv const OTHER: str = "(t.type::text = 'RECORD_FORM' AND t.\"isSystemSideEffec
 priv const UNUSED: str = "(t.type::text = 'RECORD_FORM' AND NOT EXISTS (SELECT FROM core.\"featureFlag\" x WHERE x.key::text = 'IS_RECORD_CREATION_FORM_ENABLED' AND x.value))"
 priv const FULL: str = "EXISTS (SELECT FROM core.\"pageLayoutTab\" b JOIN core.\"pageLayoutWidget\" w ON w.\"pageLayoutTabId\" = b.id WHERE b.\"pageLayoutId\" = t.id AND b.\"deletedAt\" IS NULL AND w.\"deletedAt\" IS NULL)"
 
+/// What was one sentence there, such as how much is overdue, on how many invoices and since when, and is several fields here.
+priv const SENTENCES: str = "WHEN 'unpaid' THEN '{unpaid,unpaid_count}'::text[] WHEN 'overdue' THEN '{overdue,overdue_count,overdue_since}'::text[]"
+
 /// What only a program reads is under More: ids of messages and of what was imported.
 /// `known` is what each old field is called here, with an address whole and not by its city as in a list. `named` is every field of every
 /// view that a block shows, by its name here and once each.
@@ -33,8 +36,9 @@ priv const LAYOUT: str = """
       w AS MATERIALIZED (SELECT w.*, (${moving.as_changed("w", "configuration")})::jsonb AS c, ${moving.as_changed("w", "title")} AS called, b.id AS tab, coalesce(((${moving.as_changed("w", "position")})::jsonb ->> 'index')::int, (w."gridPosition" ->> 'row')::int, 0) AS nr
         FROM core."pageLayoutTab" b JOIN core."pageLayoutWidget" w ON w."pageLayoutTabId" = b.id WHERE b."pageLayoutId" = t.id AND b."deletedAt" IS NULL AND ${moving.as_changed("b", "isActive")} = 'true' AND w."deletedAt" IS NULL AND ${moving.as_changed("w", "isActive")} = 'true'),
       named AS MATERIALIZED (SELECT DISTINCT ON (view, name) * FROM (
-        SELECT x.id, x."viewId"::text AS view, x."viewFieldGroupId" AS its, ${moving.as_changed("x", "isVisible")} = 'true' AND coalesce(${moving.as_changed("g", "isVisible")}, 'true') = 'true' AS seen, (${moving.as_changed("x", "position")})::numeric AS place, (${moving.as_changed("x", "size")})::numeric AS size, one AS name
-        FROM core."viewField" x LEFT JOIN core."viewFieldGroup" g ON g.id = x."viewFieldGroupId" CROSS JOIN known CROSS JOIN LATERAL (SELECT f -> x."fieldMetadataId"::text ->> 'field' AS one) e
+        SELECT x.id, x."viewId"::text AS view, x."viewFieldGroupId" AS its, ${moving.as_changed("x", "isVisible")} = 'true' AND coalesce(${moving.as_changed("g", "isVisible")}, 'true') = 'true' AS seen, (${moving.as_changed("x", "position")})::numeric + nr / 100.0 AS place, (${moving.as_changed("x", "size")})::numeric AS size, one AS name
+        FROM core."viewField" x LEFT JOIN core."viewFieldGroup" g ON g.id = x."viewFieldGroupId" CROSS JOIN known CROSS JOIN LATERAL (SELECT f -> x."fieldMetadataId"::text ->> 'field' AS first) e
+          CROSS JOIN LATERAL unnest(CASE first $SENTENCES ELSE ARRAY[first] END) WITH ORDINALITY y (one, nr)
         WHERE x."viewId"::text IN (SELECT c ->> 'viewId' FROM w) AND x."deletedAt" IS NULL AND ${moving.as_changed("x", "isActive")} = 'true' AND one IS NOT NULL) y ORDER BY view, name, seen DESC, place, id),
       block AS (SELECT w.id, tab, nr, jsonb_strip_nulls(jsonb_build_object('id', w.id, 'title', nullif(called, ''), 'only', CASE substring(${moving.as_changed("w", "conditionalAvailabilityExpression")} FROM 'device == "(MOBILE|DESKTOP)"') WHEN 'MOBILE' THEN 'phone' WHEN 'DESKTOP' THEN 'screen' END)) || CASE w.type::text
           WHEN 'FIELDS' THEN jsonb_strip_nulls(jsonb_build_object('type', 'fields', 'groups', (SELECT jsonb_agg(jsonb_build_object('title', title, 'fields', fields) ORDER BY at, title) FROM (

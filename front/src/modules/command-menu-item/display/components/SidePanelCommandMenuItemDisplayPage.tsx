@@ -1,233 +1,139 @@
-import { COMMAND_MENU_ITEM_SECTIONS_IN_DISPLAY_ORDER } from '@/command-menu-item/constants/CommandMenuItemSectionsInDisplayOrder';
+import { useLingui } from '@lingui/react/macro';
+import { useContext } from 'react';
+import {
+  IconApps,
+  IconArrowUpRight,
+  IconBox,
+  IconCheckbox,
+  IconPlus,
+  IconSearch,
+  IconTable,
+} from 'twenty-ui/icon';
+import { normalizeSearchText } from 'twenty-ui/utilities';
+
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
 import { CommandMenuItemRenderer } from '@/command-menu-item/display/components/CommandMenuItemRenderer';
 import { CommandMenuItemSectionGroup } from '@/command-menu-item/display/components/CommandMenuItemSectionGroup';
 import { useCommandMenuAppActions } from '@/command-menu-item/display/hooks/useCommandMenuAppActions';
 import { useCommandMenuItemCurrentViewSectionContext } from '@/command-menu-item/display/hooks/useCommandMenuItemCurrentViewSectionContext';
 import { useCommandMenuItemObjectSectionContext } from '@/command-menu-item/display/hooks/useCommandMenuItemObjectSectionContext';
-import { useCommandMenuItemWorkspaceSectionContext } from '@/command-menu-item/display/hooks/useCommandMenuItemWorkspaceSectionContext';
 import { useCommandMenuItemSelectionSectionContext } from '@/command-menu-item/display/hooks/useCommandMenuItemSelectionSectionContext';
-import { type CommandMenuItemSection } from '@/command-menu-item/types/CommandMenuItemSection';
-import { groupCommandMenuItems } from '@/command-menu-item/utils/groupCommandMenuItems';
-import { groupCommandMenuItemsBySection } from '@/command-menu-item/utils/groupCommandMenuItemsBySection';
+import { useCommandMenuItemWorkspaceSectionContext } from '@/command-menu-item/display/hooks/useCommandMenuItemWorkspaceSectionContext';
 import { CommandMenuItem } from '@/command-menu/components/CommandMenuItem';
 import { SidePanelList } from '@/side-panel/components/SidePanelList';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
-import { useFilterCommandMenuItemsWithSidePanelSearch } from '@/side-panel/pages/root/hooks/useFilterCommandMenuItemsWithSidePanelSearch';
 import { sidePanelSearchState } from '@/side-panel/states/sidePanelSearchState';
 import { SelectableListItem } from '@/ui/layout/selectable-list/components/SelectableListItem';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { useLingui } from '@lingui/react/macro';
-import { isNonEmptyString } from '@sniptt/guards';
-import { useContext, useMemo } from 'react';
-import { isDefined } from 'twenty-shared/utils';
-import {
-  IconApps,
-  IconArrowUpRight,
-  IconBox,
-  IconCheckbox,
-  IconCommand,
-  IconLifebuoy,
-  IconPlus,
-  IconSearch,
-  IconTable,
-  type IconComponent,
-} from 'twenty-ui/icon';
-import { CommandMenuItemAvailabilityType } from '~/generated-metadata/graphql';
+import { type Button } from '~/areas/area';
+import { word } from '~/areas/word';
 
-const SECTION_ICONS: Record<CommandMenuItemSection, IconComponent> = {
-  SELECTION: IconCheckbox,
-  CURRENT_VIEW: IconTable,
-  THIS_OBJECT: IconBox,
-  ASK_AND_FIND: IconSearch,
-  CREATE_RECORD: IconPlus,
-  WORKSPACE: IconApps,
-  GO_TO: IconArrowUpRight,
-  DEVELOPER: IconCommand,
-  FALLBACK: IconLifebuoy,
-};
-
+/** The list that Ctrl+K opens: everything that somebody can do where they are, and wherever they are. */
 export const SidePanelCommandMenuItemDisplayPage = () => {
   const { t } = useLingui();
-  const { appActions } = useCommandMenuAppActions();
   const { closeSidePanelMenu } = useSidePanelMenu();
-
-  const sidePanelSearch = useAtomStateValue(sidePanelSearchState);
-  const { commandMenuItems, commandMenuContextApi } =
-    useContext(CommandMenuContext);
-
-  const selectionSectionContext = useCommandMenuItemSelectionSectionContext();
-  const currentViewSectionContext =
-    useCommandMenuItemCurrentViewSectionContext();
-  const objectSectionContext = useCommandMenuItemObjectSectionContext();
-  const workspaceSectionContext = useCommandMenuItemWorkspaceSectionContext();
-
-  const { filterCommandMenuItemsWithSidePanelSearch } =
-    useFilterCommandMenuItemsWithSidePanelSearch({
-      sidePanelSearch,
-      commandMenuContextApi,
-    });
-
-  const pinnedFirstCommandMenuItems = useMemo(() => {
-    const { pinned, other } = groupCommandMenuItems(commandMenuItems);
-
-    return [...pinned, ...other];
-  }, [commandMenuItems]);
-
-  const nonFallbackCommandMenuItems = useMemo(
-    () =>
-      pinnedFirstCommandMenuItems.filter(
-        (item) =>
-          item.availabilityType !== CommandMenuItemAvailabilityType.FALLBACK,
-      ),
-    [pinnedFirstCommandMenuItems],
+  const { appActions } = useCommandMenuAppActions();
+  const { buttons } = useContext(CommandMenuContext);
+  const words = useAtomStateValue(sidePanelSearchState).trim();
+  const sought = normalizeSearchText(words);
+  const found = buttons.filter(({ label, keys = [] }) =>
+    [word(label), keys.flat().join('')].some((text) =>
+      normalizeSearchText(text).includes(sought),
+    ),
   );
+  const isEmpty = found.length + appActions.length === 0;
+  // What no button is called may still be the name of a record.
+  const instead = isEmpty
+    ? buttons.filter(({ group }) => group === 'find')
+    : [];
 
-  const fallbackCommandMenuItems = useMemo(
-    () =>
-      pinnedFirstCommandMenuItems.filter(
-        (item) =>
-          item.availabilityType === CommandMenuItemAvailabilityType.FALLBACK,
-      ),
-    [pinnedFirstCommandMenuItems],
+  const selection = useCommandMenuItemSelectionSectionContext();
+  const view = useCommandMenuItemCurrentViewSectionContext();
+  const kind = useCommandMenuItemObjectSectionContext();
+  const company = useCommandMenuItemWorkspaceSectionContext();
+  const sections = [
+    {
+      of: 'records',
+      heading: t`Selection`,
+      Icon: IconCheckbox,
+      about: selection,
+    },
+    { of: 'view', heading: t`View`, Icon: IconTable, about: view },
+    {
+      of: 'kind',
+      heading: kind ? t`Object` : t`This object`,
+      Icon: IconBox,
+      about: kind,
+    },
+    { of: 'find', heading: t`Find`, Icon: IconSearch },
+    { of: 'make', heading: t`Create record`, Icon: IconPlus },
+    { of: 'everywhere', heading: t`Workspace`, Icon: IconApps, about: company },
+    { of: 'go', heading: t`Go to`, Icon: IconArrowUpRight },
+  ]
+    .map((section) => {
+      const here = found.filter(
+        ({ place, group }) => (group ?? place) === section.of,
+      );
+
+      return {
+        ...section,
+        buttons: [
+          ...here.filter(({ shown }) => shown),
+          ...here.filter(({ shown }) => !shown),
+        ],
+        others: section.of === 'everywhere' ? appActions : [],
+      };
+    })
+    .filter(({ buttons, others }) => buttons.length + others.length > 0);
+
+  const line = (button: Button) => (
+    <CommandMenuItemRenderer button={button} key={button.name} />
   );
-
-  const trimmedSidePanelSearch = sidePanelSearch.trim();
-
-  const isSearchActive = isNonEmptyString(trimmedSidePanelSearch);
-
-  const matchingItems = filterCommandMenuItemsWithSidePanelSearch(
-    nonFallbackCommandMenuItems,
-  );
-
-  const commandMenuItemsBySection =
-    groupCommandMenuItemsBySection(matchingItems);
-
-  const getSectionHeading = (section: CommandMenuItemSection) => {
-    switch (section) {
-      case 'SELECTION':
-        return t`Selection`;
-      case 'CURRENT_VIEW':
-        return t`View`;
-      case 'THIS_OBJECT':
-        return isDefined(objectSectionContext) ? t`Object` : t`This object`;
-      case 'ASK_AND_FIND':
-        return t`Find`;
-      case 'CREATE_RECORD':
-        return t`Create record`;
-      case 'WORKSPACE':
-        return t`Workspace`;
-      case 'GO_TO':
-        return t`Go to`;
-      case 'DEVELOPER':
-        return t`Developer`;
-      case 'FALLBACK':
-        return t`Fallback`;
-    }
-  };
-
-  const getSectionContext = (section: CommandMenuItemSection) => {
-    switch (section) {
-      case 'SELECTION':
-        return selectionSectionContext;
-      case 'CURRENT_VIEW':
-        return currentViewSectionContext;
-      case 'THIS_OBJECT':
-        return objectSectionContext;
-      case 'WORKSPACE':
-        return workspaceSectionContext;
-      default:
-        return undefined;
-    }
-  };
-
-  const getSectionAppActions = (section: CommandMenuItemSection) =>
-    appActions.filter((item) => item.section === section);
-
-  const getSectionExtraItemIds = (section: CommandMenuItemSection) =>
-    section === 'SELECTION'
-      ? []
-      : getSectionAppActions(section).map((item) => item.id);
-
-  const hasNoMatchingItems = !matchingItems.length && appActions.length === 0;
-
-  const shouldDisplayFallbackItems =
-    hasNoMatchingItems && fallbackCommandMenuItems.length > 0;
-
-  const shouldDisplayNoResults =
-    isSearchActive && hasNoMatchingItems && !shouldDisplayFallbackItems;
-
-  const selectableItemIds = [
-    ...COMMAND_MENU_ITEM_SECTIONS_IN_DISPLAY_ORDER.flatMap((section) => [
-      ...commandMenuItemsBySection[section].map((item) => item.id),
-      ...getSectionExtraItemIds(section),
-    ]),
-    ...(shouldDisplayFallbackItems
-      ? fallbackCommandMenuItems.map((item) => item.id)
-      : []),
-  ];
 
   return (
     <SidePanelList
-      selectableItemIds={selectableItemIds}
-      noResults={shouldDisplayNoResults}
+      selectableItemIds={[
+        ...sections.flatMap(({ buttons, others }) => [
+          ...buttons.map(({ name }) => name),
+          ...others.map(({ id }) => id),
+        ]),
+        ...instead.map(({ name }) => name),
+      ]}
+      noResults={isEmpty && instead.length === 0}
     >
-      {COMMAND_MENU_ITEM_SECTIONS_IN_DISPLAY_ORDER.map((section) => {
-        const sectionCommandMenuItems = commandMenuItemsBySection[section];
-
-        if (
-          sectionCommandMenuItems.length === 0 &&
-          getSectionExtraItemIds(section).length === 0
-        ) {
-          return null;
-        }
-
-        return (
-          <CommandMenuItemSectionGroup
-            heading={getSectionHeading(section)}
-            Icon={SECTION_ICONS[section]}
-            context={getSectionContext(section)}
-            key={section}
-          >
-            {sectionCommandMenuItems.map((item) => (
-              <CommandMenuItemRenderer item={item} key={item.id} />
-            ))}
-            {getSectionAppActions(section).map((item) => {
-              const handleClick = () => {
-                item.onClick();
-                closeSidePanelMenu();
-              };
-
-              return (
-                <SelectableListItem
-                  key={item.id}
-                  itemId={item.id}
-                  onEnter={handleClick}
-                >
-                  <CommandMenuItem
-                    id={item.id}
-                    label={item.label}
-                    Icon={item.Icon}
-                    onClick={handleClick}
-                  />
-                </SelectableListItem>
-              );
-            })}
-          </CommandMenuItemSectionGroup>
-        );
-      })}
-      {shouldDisplayFallbackItems && (
+      {sections.map(({ of, heading, Icon, about, buttons, others }) => (
         <CommandMenuItemSectionGroup
-          heading={
-            isSearchActive
-              ? t`Use ‘${trimmedSidePanelSearch}’ with...`
-              : getSectionHeading('FALLBACK')
-          }
-          Icon={IconLifebuoy}
+          key={of}
+          heading={heading}
+          Icon={Icon}
+          context={about}
         >
-          {fallbackCommandMenuItems.map((item) => (
-            <CommandMenuItemRenderer item={item} key={item.id} />
-          ))}
+          {buttons.map(line)}
+          {others.map(({ id, label, Icon, onClick }) => {
+            const press = () => {
+              onClick();
+              closeSidePanelMenu();
+            };
+
+            return (
+              <SelectableListItem key={id} itemId={id} onEnter={press}>
+                <CommandMenuItem
+                  id={id}
+                  label={label}
+                  Icon={Icon}
+                  onClick={press}
+                />
+              </SelectableListItem>
+            );
+          })}
+        </CommandMenuItemSectionGroup>
+      ))}
+      {instead.length > 0 && (
+        <CommandMenuItemSectionGroup
+          heading={t`Use ‘${words}’ with...`}
+          Icon={IconSearch}
+        >
+          {instead.map(line)}
         </CommandMenuItemSectionGroup>
       )}
     </SidePanelList>

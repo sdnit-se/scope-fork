@@ -1,39 +1,23 @@
-import { AppMenuItemIcon } from '@/applications/components/AppMenuItemIcon';
-import { useApplicationChipData } from '@/applications/hooks/useApplicationChipData';
-import { useIsThirdPartyApplication } from '@/applications/hooks/useIsThirdPartyApplication';
-import { CommandListItemLoader } from '@/command-menu-item/display/components/CommandListItemLoader';
-import { useCommandMenuItemDisplay } from '@/command-menu-item/display/hooks/useCommandMenuItemDisplay';
-import { type CommandMenuItemDefinition } from '@/command-menu-item/types/CommandMenuItemDefinition';
 import { Dropdown } from 'twenty-ui/components/navigation';
+import { Loader } from 'twenty-ui/primitives/feedback';
+
+import { useButton } from '@/command-menu-item/hooks/useButton';
+import { type Button } from '~/areas/area';
 
 export const CommandMenuDropdownActionItem = ({
-  item,
+  button,
 }: {
-  item: CommandMenuItemDefinition;
+  button: Button;
 }) => {
-  const { Icon, label, handleClick, disabled, progress, isLoading } =
-    useCommandMenuItemDisplay(item);
-  const isThirdPartyApp = useIsThirdPartyApplication(item.applicationId);
-  const { applicationChipData } = useApplicationChipData({
-    applicationId: item.applicationId,
-  });
+  const { label, isAtWork, press } = useButton(button);
 
   return (
     <Dropdown.ActionItem
-      disabled={disabled}
-      onClick={handleClick}
+      disabled={isAtWork}
+      onClick={press}
       closeOnClick={false}
-      startIcon={
-        isThirdPartyApp ? (
-          <AppMenuItemIcon applicationId={item.applicationId} />
-        ) : (
-          <Icon />
-        )
-      }
-      description={isThirdPartyApp ? applicationChipData.name : undefined}
-      endIcon={
-        isLoading ? <CommandListItemLoader progress={progress} /> : undefined
-      }
+      startIcon={<button.Icon />}
+      endIcon={isAtWork ? <Loader /> : undefined}
     >
       {label}
     </Dropdown.ActionItem>

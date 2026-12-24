@@ -60,7 +60,16 @@ export default {
       label: 'Drain the pond',
       Icon: IconBolt,
       place: 'records',
-      usePress,
+      asks: () => ({
+        title: 'Drain it?',
+        text: 'The carps will not like it.',
+        does: 'Drain',
+      }),
+      usePress: () => {
+        const navigate = useNavigate();
+
+        return () => navigate('/ponds/drained');
+      },
     },
     {
       name: 'pond.dig',

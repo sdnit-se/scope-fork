@@ -1,100 +1,54 @@
-import { getCommandMenuButtonLabel } from '@/command-menu/utils/getCommandMenuButtonLabel';
+import { t } from '@lingui/core/macro';
+import { IconButton } from 'twenty-ui/components/input';
+import { type IconComponent } from 'twenty-ui/icon';
+import { Tooltip } from 'twenty-ui/primitives/surfaces';
+
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
 
-import { type MouseEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { type Nullable } from 'twenty-shared/types';
-import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
-import { type IconComponent } from 'twenty-ui/icon';
-import { Tooltip } from 'twenty-ui/primitives/surfaces';
-import { IconButton } from 'twenty-ui/components/input';
-
-export type CommandMenuButtonProps = {
-  command: {
-    key: string;
-    label: string;
-    shortLabel?: Nullable<string>;
-    hotKeys?: Nullable<string[]>;
-    Icon: IconComponent;
-    isPrimaryCTA?: boolean;
-  };
-  hotKey?: string;
-  onClick?: (event?: MouseEvent<HTMLElement>) => void;
-  to?: string;
-  disabled?: boolean;
-  progress?: number;
-  loading?: boolean;
-  isPrimaryAction?: boolean;
-  shouldHideLabel?: boolean;
-};
-
+/** A button above a page: its icon, with a text beside it if it has one. What it does, and its keys, show when the pointer rests on it. */
 export const CommandMenuButton = ({
-  command,
-  hotKey,
+  label,
+  text,
+  keys,
+  Icon,
+  isAtWork = false,
   onClick,
-  to,
-  disabled = false,
-  progress,
-  loading = false,
-  isPrimaryAction = false,
-  shouldHideLabel = false,
-}: CommandMenuButtonProps) => {
-  const { hotKeys } = command;
-  const hasHotKeys = isNonEmptyArray(hotKeys);
-  const tooltipTitle = hasHotKeys
-    ? `${command.label} (${hotKeys.join(' → ')})`
-    : command.label;
-
-  const resolvedShortLabel = getCommandMenuButtonLabel({
-    shortLabel: command.shortLabel,
-    isLoading: loading,
-    progress,
-    shouldHideLabel,
-  });
-
-  const buttonAccent =
-    isPrimaryAction || command.isPrimaryCTA === true ? 'blue' : 'default';
+}: {
+  label: string;
+  text?: string;
+  keys?: string[];
+  Icon: IconComponent;
+  isAtWork?: boolean;
+  onClick?: () => void;
+}) => {
+  const shown = isAtWork ? t`Preparing…` : text;
+  const usual = {
+    size: 'sm',
+    variant: 'outline',
+    color: 'neutral',
+    'aria-label': label,
+    disabled: isAtWork,
+    onClick: isAtWork ? undefined : onClick,
+  } as const;
 
   return (
     <Tooltip
-      content={tooltipTitle}
+      content={keys ? `${label} (${keys.join(' → ')})` : label}
       delay={TooltipDelay.longDelay}
       side="bottom"
       sideOffset={5}
-      disabled={!hasHotKeys && isDefined(resolvedShortLabel)}
+      disabled={!keys && shown !== undefined}
     >
-      <div data-command-menu-item-id={command.key}>
-        {resolvedShortLabel !== undefined ? (
-          <NavigationButton
-            startIcon={isDefined(command.Icon) ? <command.Icon /> : undefined}
-            size="sm"
-            to={to}
-            onClick={onClick}
-            disabled={disabled}
-            loading={loading && !isDefined(progress)}
-            aria-label={command.label}
-            variant={buttonAccent === 'blue' ? 'solid' : 'outline'}
-            color={buttonAccent === 'blue' ? 'accent' : 'neutral'}
-            shortcut={isDefined(hotKey) ? [hotKey] : undefined}
-          >
-            {resolvedShortLabel}
-          </NavigationButton>
-        ) : (
-          <IconButton
-            size="sm"
-            variant={buttonAccent === 'blue' ? 'solid' : 'outline'}
-            color={buttonAccent === 'blue' ? 'accent' : 'neutral'}
-            nativeButton={!isDefined(to)}
-            role={isDefined(to) ? 'link' : undefined}
-            render={isDefined(to) ? <Link to={to} /> : undefined}
-            href={to}
-            onClick={onClick}
-            disabled={disabled}
-            aria-label={command.label}
-          >
-            <command.Icon />
+      <div>
+        {shown === undefined ? (
+          <IconButton {...usual}>
+            <Icon />
           </IconButton>
+        ) : (
+          <NavigationButton {...usual} startIcon={<Icon />} loading={isAtWork}>
+            {shown}
+          </NavigationButton>
         )}
       </div>
     </Tooltip>

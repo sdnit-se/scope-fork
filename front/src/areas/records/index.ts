@@ -72,6 +72,7 @@ const makes = (): Button[] =>
         label: t`Create ${single}`,
         Icon: IconPlus,
         place: 'everywhere',
+        group: 'make',
         usePress: () => {
           const begin = useBegin();
 

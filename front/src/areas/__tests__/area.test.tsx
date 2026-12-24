@@ -138,6 +138,19 @@ it('shows a button only where it belongs', async () => {
   expect(buttons(person, 'above the list')).toEqual(withKind);
 });
 
+it('asks first where what it does cannot be taken back', async () => {
+  const screen = await show({ address: '/ponds/7', selected: [POND] });
+  const drain = () => screen.getByRole('button', { name: 'Töm dammen' });
+
+  drain().click();
+  (await screen.findByTestId('confirmation-modal-cancel-button')).click();
+  await screen.findByRole('heading', { name: 'Det här är damm 7' });
+
+  drain().click();
+  (await screen.findByTestId('confirmation-modal-confirm-button')).click();
+  await screen.findByRole('heading', { name: 'Det här är damm drained' });
+});
+
 // Jest reads the folders in its own way. Here Vite does it, as for a build, with this folder in the place of the real one.
 it('is found by Vite', () => {
   const found = execFileSync(

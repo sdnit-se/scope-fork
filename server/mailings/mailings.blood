@@ -7,7 +7,7 @@ namespace scope.mailings
 pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
     b.setting("mailings", "Mail to many: off, test for only the addresses in mailings.tests, or on", .Text)
     b.setting("mailings.tests", "Addresses that tests go to, beside everybody's own", .Emails)
-    b.setting("mailings.domains", "The domains that colleagues sign in with. In the first of them each writes mailings as themselves", .Choices)
+    b.setting("mailings.domains", "The domains that colleagues sign in with. In the first of them each writes as themselves", .Choices)
     b.rule("mailings-are-off-or-on", ["setting"], ["value"], switch_fits, checks: true)?
 
     for role in ["seller", "recruiter"] { for kind in ["mailing", "mailed"] { b.right(role, kind, "see") } }
@@ -192,12 +192,15 @@ priv fn me() -> Me needs { scope.Records } fails { scope.Refusal } {
 }
 
 /// The address that a colleague writes from: the same as they sign in with, in the first of the company's domains. Nothing for one that signs in
-/// elsewhere, or with other letters than a to z.
-priv fn own_address(email: str) -> Option<str> needs { scope.Records } fails { scope.Refusal } {
+/// elsewhere, or with other letters than a to z, or where that is another colleague's or no letter may come from it.
+pub fn own_sender(email: str) -> Option<str> needs { scope.Records } fails { scope.Refusal } {
     let domains = setting_or<Vec<str>>("mailings.domains", [])?
     let two = email.lower().split_once("@") catch { NotFound => return .None }
     let plain = std.bytes.of_str(two.before).all({ c => std.text.is_ascii_alnum(c) || c == '.' || c == '-' })
-    if domains.is_empty() || !domains.any({ one => one.lower() == two.after }) || !plain { .None } else { .Some("${two.before}@${domains[0].lower()}") }
+    if domains.is_empty() || !domains.any({ one => one.lower() == two.after }) || !plain { return .None }
+    let (home, own) = (domains[0].lower(), "${two.before}@${domains[0].lower()}")
+    let another: Vec<Yes> = scope.known(sql"SELECT true AS yes FROM member WHERE lower(email) = $own AND lower(email) <> lower($email) AND trashed_at IS NULL")?
+    if another.is_empty() && scope.letters.senders()?.any({ one => one.address == home }) { .Some(own) } else { .None }
 }
 
 priv fn setting_or<T: std.Json + std.Clone>(name: str, otherwise: T) -> T needs { scope.Records } fails { scope.Refusal } {
@@ -211,7 +214,7 @@ priv fn setting_or<T: std.Json + std.Clone>(name: str, otherwise: T) -> T needs 
 priv fn senders(who: Me) -> Vec<scope.letters.Sender> needs { scope.Records } fails { scope.Refusal } {
     let all = scope.letters.senders()?
     let out: Vec<scope.letters.Sender> = []
-    if own_address(who.email)? is .Some(own) && all.any({ one => !one.address.contains("@") && own.ends_with("@${one.address}") }) { out.push(scope.letters.Sender { address: own, name: (who.name ?? "").clone() }) }
+    if own_sender(who.email)? is .Some(own) { out.push(scope.letters.Sender { address: own, name: (who.name ?? "").clone() }) }
     for one in all { if one.address.contains("@") && !out.any({ mine => mine.address == one.address }) { out.push(one.clone()) } }
     out
 }

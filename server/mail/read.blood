@@ -32,9 +32,10 @@ pub struct Message {
 /// A part of a mail, or all of it. `body` is without its transfer encoding, and empty for a file that Gmail keeps apart.
 pub struct Part { pub heads: Vec<scope.Header>, pub kind: str, pub body: Vec<u8>, pub bytes: u64, pub parts: Vec<Part> }
 
-/// How deep parts may lie, and how many there may be in one.
+/// How deep parts may lie, how many there may be in one, and how much of its text is read, in bytes.
 priv const DEEPEST: u64 = 8
 priv const MOST_PARTS: u64 = 200
+priv const MOST_TEXT: u64 = 1_000_000
 
 // ── The source ──
 
@@ -260,7 +261,8 @@ pub fn message_of(whole: Part, came: str = "") -> Option<Message> {
     // A clock that is wrong would put it above everything that happens until then.
     let here = came_at(came)
     let at = if here.is_none() || said is .Some(one) && here is .Some(other) && one < other { said } else { here }
-    let text = text_in(whole).trim().clone()
+    let room = MOST_TEXT
+    let text = text_in(whole, mut room).trim().clone()
     let files: Vec<Enclosed> = []
     enclosed(whole, mut files)
     let made: Vec<str> = [if from is .Some(one) { one.address.clone() } else { "" }, "${at ?? ""}", subject.clone(), text.clone()]
@@ -340,10 +342,10 @@ pub fn moment_in(value: str) -> Option<str> {
 priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 priv fn pair(text: str) -> str { if text.len() == 1 { "0$text" } else { text.clone() } }
 
-/// All that a person reads in it: the plain text, or else what the page says.
-priv fn text_in(part: Part) -> str {
+/// All that a person reads in it: the plain text, or else what the page says. No more is read than there is `room` for.
+priv fn text_in(part: Part, mut room: u64) -> str {
     if part.kind.starts_with("multipart/") {
-        let all = [(one.kind.clone(), text_in(one)) for one in part.parts]
+        let all = [(one.kind.clone(), text_in(one, mut room)) for one in part.parts]
         if part.kind == "multipart/alternative" {
             for (kind, text) in all { if kind == "text/plain" && !text.trim().is_empty() { return text.clone() } }
             // The last is the best that the sender has.
@@ -353,7 +355,11 @@ priv fn text_in(part: Part) -> str {
         return std.text.join([text.trim().clone() for (_, text) in all if !text.trim().is_empty()], "\n\n")
     }
     if is_file(part) { return "" }
-    let text = words_from(part.body, asked_of(head_in(part.heads, "content-type"), "charset")).replace("\r\n", "\n")
+    let end = std.num.min(room, part.body.len())
+    room -= end
+    // Not in the middle of a letter.
+    while end > 0 && end < part.body.len() && part.body[end] & 192 == 128 { end -= 1 }
+    let text = words_from(part.body.view_of()[..end], asked_of(head_in(part.heads, "content-type"), "charset")).replace("\r\n", "\n")
     if part.kind == "text/plain" { text } else if part.kind == "text/html" { said_on(text) } else { "" }
 }
 

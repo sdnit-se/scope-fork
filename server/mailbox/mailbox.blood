@@ -48,7 +48,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("body", "Text", .Prose, searched: true, fixed: true, program: true)
     b.field("quoted", "What it quotes", .Prose, fixed: true, program: true)
     // Our own reply, which the shared address got a copy of.
-    b.field("reply", "The reply that this is", .Link, to: "reply", formula: "(SELECT $COPY_OF FROM (SELECT t.thread, t.message_id) m)", reads: "thread message_id")
+    b.field("reply", "The reply that this is", .Link, to: "reply", formula: "(SELECT $COPY_OF FROM (SELECT t.*) m)", reads: "thread message_id direction answer_to outsiders")
     b.once("message.found", "CREATE INDEX message_thread ON message (thread, made_at); CREATE INDEX message_refers ON message USING gin (refers); CREATE INDEX message_outsiders ON message USING gin (outsiders); CREATE INDEX person_more_emails ON person USING gin (more_emails)")
 
     b.rule("mail-is-fetched", ["delivery"], ["body"], told)?
@@ -189,6 +189,11 @@ priv struct Home { thread: scope.Id, trashed: bool }
 @derive(std.Json)
 priv struct Clock { at: str }
 
+/// Whoever writes a mail may name as many as they like and put as much into it as they like, and nobody else can save anything while it is kept.
+/// More than these are not looked at. The mail itself is kept whole.
+priv const MOST_OTHERS: u64 = 500
+priv const MOST_FILES: u64 = 100
+
 /// Puts it where it belongs. The same mail that comes twice, here or from the old program, is there once.
 priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
     let .Some(came) = found else { return scope.Touched { touched: 0 } }
@@ -200,7 +205,6 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
     let before: Option<Ref> = scope.known_one(sql"SELECT id FROM message WHERE message_id = ${mail.id}")?
     if before.is_some() { return scope.Touched { touched: 0 } }
     let here = ours()?
-    let reply = own_reply(mail.id, one.marks)?
     // Google writes itself as the sender of what goes through a group, and whoever wrote stands beside it.
     let from: Vec<scope.mail.Person> = one.reply_to.clone()
     from.append_move(scope.mail.people_in(one.behind))
@@ -208,19 +212,21 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
     let writer: Option<scope.mail.Person> = .None
     for person in from { if writer.is_none() && !here.has(person.address) { writer = .Some(person.clone()) } }
     let others: Vec<scope.mail.Person> = []
-    for list in [mail.to.clone(), mail.cc.clone()] { for person in list { if !here.has(person.address) && !(writer is .Some(who) && who.address == person.address) && !others.any({ one => one.address == person.address }) { others.push(person.clone()) } } }
+    for list in [mail.to.clone(), mail.cc.clone()] { for person in list { if others.len() < MOST_OTHERS && !here.has(person.address) && !(writer is .Some(who) && who.address == person.address) && !others.any({ one => one.address == person.address }) { others.push(person.clone()) } } }
+    // Whoever got a reply of ours has its id and its mark too, so in a mail from outside they say nothing.
+    let reply: Option<scope.Id> = if writer.is_none() { own_reply(mail.id, one.marks)? } else { .None }
     // A colleague who answers a customer from their own mail, with the shared address among the others, has answered. One who sends a
     // customer's mail on to the shared address has not.
     let sent = reply.is_some() || writer.is_none() && !others.is_empty()
-    let to = if sent && writer.is_none() { others.get_cloned(0) } else { writer.clone() }
+    let to = if sent { others.get_cloned(0) } else { writer.clone() }
     let outsiders: Vec<str> = []
     if writer is .Some(person) { outsiders.push(person.address.clone()) }
     for person in others { outsiders.push(person.address.clone()) }
-    let ids: Vec<str> = [mail.id.clone()]
-    ids.append_cloned(one.refers)
+    // It belongs with a mail that it answers or that answers it. Two that answer the same mail, which never came here, do so only when
+    // somebody is in both, since a colleague may have written that one to many who do not know of each other.
     let home: Option<Home> = scope.known_one(sql"""
         SELECT x.thread, t.trashed_at IS NOT NULL AS trashed FROM (
-          SELECT thread, made_at AS came FROM message WHERE message_id = ANY (${scope.listed(one.refers)}) OR refers && ${scope.listed(ids)}
+          SELECT thread, made_at AS came FROM message WHERE message_id = ANY (${scope.listed(one.refers)}) OR refers && ARRAY[${mail.id}] OR refers && ${scope.listed(one.refers)} AND outsiders && ${scope.listed(outsiders)}
           UNION ALL SELECT r.thread, r.made_at FROM reply r LEFT JOIN letter l ON l.id = r.letter WHERE r.id = ${reply} OR coalesce(l.known_as, l.id::text, r.known_as) = ANY (${scope.listed([id.split("@")[0].clone() for id in one.refers])})) x
         JOIN thread t ON t.id = x.thread WHERE t.mailbox = $mailbox ORDER BY x.came DESC LIMIT 1
         """)?
@@ -255,6 +261,7 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
 priv fn keep_files(part: scope.mail.Part, mail: str, message: scope.Id, first: u64) -> u64 needs { scope.Records } fails { scope.Refusal } {
     let n = first
     for one in part.parts { n = keep_files(one, mail, message, n)? }
+    if n > MOST_FILES { return n }
     let .Some(name) = scope.mail.name_of(part) else { return n }
     // What it is goes by its bytes, and not by what somebody has written beside it. A mail that was enclosed is a file like the others.
     let type = scope.files.what_it_is(name, std.slice.to_vec(part.body[..std.num.min(scope.PART_OF_FILE, part.body.len())])) ?? ""

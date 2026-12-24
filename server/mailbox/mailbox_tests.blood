@@ -9,7 +9,7 @@ priv fn shared_mailbox() -> Id needs { Db, Vault, Outside } fails { Refusal } {
     let _ = as_scope([
         Change.to("setting", id_of("setting:resend"), [to("secret", "re_example")]), Change.to("setting", id_of("setting:delivery.key"), [to("secret", RESEND_WORD)]),
         Change.to("setting", id_of("setting:mail"), [to("value", "smtps://u@mail.example.test:465"), to("secret", "hush")]), Change.to("setting", id_of("setting:mail.from"), [to("value", "hello@boats.test")]),
-        Change.to("setting", id_of("setting:mail.senders"), [to("value", senders)]),
+        Change.to("setting", id_of("setting:mail.senders"), [to("value", senders)]), Change.to("setting", id_of("setting:mailings.domains"), [to("value", worded_list("boats.test example.test"))]),
         Change.make("mailbox", mailbox, [to("name", "Info"), to("address", "info@boats.test"), to("forwards_to", "ch_0123456789ab@in.example.test")]),
     ])?
     mailbox
@@ -182,6 +182,32 @@ test "a mail comes in however much somebody has written in its head, and a file 
             let list = threads(sven, r#"["words"]"#)?
             assert at(list, "rows.*.words") == "Hej igen" && Db.ask(sql"SELECT length(subject) || ' ' || length(answer_name) || ' ' || cardinality(refers) FROM message WHERE message_id = 'a2@kund.test'")? == "1000 1000 20"
             assert Db.ask(sql"SELECT type || ' ' || length(name) || ' ' || right(name, 6) FROM file WHERE name LIKE 'nn%'")? == "text/html 241 n.html"
+        }
+    }
+}
+
+test "a mail that names thousands of people and holds thousands of files is kept in no time, since nobody saves anything meanwhile" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = shared_mailbox()?
+            let files = "--c\r\nContent-Type: application/x\r\nContent-Disposition: attachment; filename=a\r\n\r\nx\r\n".repeat(200)
+            let many = "Cc: ${std.text.join(["p$i@many.test" for i in 0..20_000], ", ")}\r\nContent-Type: multipart/mixed; boundary=b\r\n"
+            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a1@kund.test", many, "--b\r\n\r\nHej\r\n${"--b\r\nContent-Type: multipart/mixed; boundary=c\r\n\r\n$files--c--\r\n".repeat(20)}")?)?
+            assert Db.ask(sql"SELECT body || ' ' || cardinality(outsiders) || ' ' || (SELECT count(*) FROM file) FROM message")? == "Hej 501 101"
+        }
+    }
+}
+
+test "two who answer the same mail of a colleague's have a conversation each, unless they were in it together" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, _) = (hired("Sven", ["seller"])?, shared_mailbox()?)
+            for (n, name) in [(1u64, "eva"), (2, "ulf")] { let _ = arrives(plain_mail("$name@$name.test", "a1@$name.test", "References: <news@example.test>\r\n", "Yes, $name", n.to_i64())?)? }
+            assert at(threads(sven, r#"["address"]"#)?, "rows.*.address") == "ulf@ulf.test|eva@eva.test"
+            // She writes once more, and so does somebody whom she had beside her.
+            let _ = arrives(plain_mail("eva@eva.test", "a2@eva.test", "References: <news@example.test>\r\nCc: bo@eva.test\r\n", "Hello?", 3)?)?
+            let _ = arrives(plain_mail("bo@eva.test", "a3@eva.test", "References: <news@example.test>\r\n", "Hello!", 4)?)?
+            assert at(threads(sven, r#"["address"]"#)?, "rows.*.address") == "bo@eva.test|ulf@ulf.test"
         }
     }
 }

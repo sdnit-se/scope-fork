@@ -28,8 +28,8 @@ priv fn replies(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.V
 
 /// How it stands with a reply `r`, which is how it stands with its letter.
 priv const REPLY_STATE: str = "CASE WHEN r.letter IS NULL THEN r.ended ELSE (SELECT l.state FROM (SELECT t.id, ${scope.letters.STATE} AS state FROM letter t) l WHERE l.id = r.letter) END"
-/// The reply that a message `m` is a copy of, by the id that mail servers know it by.
-pub const COPY_OF: str = "(SELECT r.id FROM reply r LEFT JOIN letter l ON l.id = r.letter WHERE r.thread = m.thread AND coalesce(l.known_as, l.id::text, r.known_as) = split_part(m.message_id, '@', 1) LIMIT 1)"
+/// The reply that a message `m` is a copy of, by the id that mail servers know it by. Nothing that came from outside is one.
+pub const COPY_OF: str = "(SELECT r.id FROM reply r LEFT JOIN letter l ON l.id = r.letter WHERE r.thread = m.thread AND coalesce(l.known_as, l.id::text, r.known_as) = split_part(m.message_id, '@', 1) AND (m.direction = 'received' AND m.answer_to = ANY (m.outsiders)) IS NOT TRUE LIMIT 1)"
 /// The header that a reply is known by when the copy of it comes back. Mail servers put ids of their own in place of ours.
 priv const REPLY_MARK: str = "x-scope-reply"
 
@@ -49,18 +49,13 @@ pub struct As {
 @derive(std.Json)
 priv struct Colleague { name: Option<str>, email: str }
 
-/// The caller's own address in each of the company's domains that letters may come from, and then the shared ones.
+/// The caller's own address, and then the shared ones. Never another colleague's.
 priv fn my_senders(_ask: scope.Nothing) -> Senders needs { scope.Records } fails { scope.Refusal } {
-    let all = scope.letters.senders()?
+    let shared = scope.letters.senders()?.filter({ one => one.address.contains("@") })
     let me: Option<Colleague> = scope.known_one(sql"SELECT ${sql.frag(scope.FULL_NAME)} AS name, email FROM member t WHERE id = ${scope.Records.by().member}")?
     let out: Vec<As> = []
-    if me is .Some(who) && who.name is .Some(name) {
-        for one in all {
-            let own = "${who.email.split("@")[0].lower()}@${one.address}"
-            if !one.address.contains("@") && !all.any({ other => other.address == own }) { out.push(As { address: own, name: name.clone(), own: true }) }
-        }
-    }
-    for one in all { if one.address.contains("@") { out.push(As { address: one.address.clone(), name: one.name.clone(), own: false }) } }
+    if me is .Some(who) && who.name is .Some(name) && scope.mailings.own_sender(who.email)? is .Some(own) && !shared.any({ one => one.address == own }) { out.push(As { address: own, name: name.clone(), own: true }) }
+    for one in shared { out.push(As { address: one.address.clone(), name: one.name.clone(), own: false }) }
     Senders { senders: out }
 }
 

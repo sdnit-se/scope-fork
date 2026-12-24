@@ -1,5 +1,5 @@
 import { enUS } from 'date-fns/locale';
-import { type Kind, type Me, Refused, scope, sentence } from 'scope';
+import { type Kind, Refused, scope, sentence } from 'scope';
 import { SOURCE_LOCALE } from 'twenty-shared/translations';
 import { isValidLocale, normalizeLocale } from 'twenty-shared/utils';
 
@@ -41,9 +41,13 @@ import {
   type Member,
   member,
   rights,
-  self,
   user,
 } from '@/start/people';
+import {
+  type Myself,
+  profileState,
+  standingState,
+} from '~/areas/signin/standing';
 import { getDateFnsLocale } from '@/ui/field/display/utils/getDateFnsLocale';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type State } from '@/ui/utilities/state/jotai/types/State';
@@ -52,7 +56,7 @@ import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
 /** Everything that a page needs to know before it can show anything. */
 export type Known = {
-  me: Me;
+  me: Myself;
   kinds: Kind[];
   members: Member[];
   views: View[];
@@ -86,7 +90,7 @@ const speak = async (language: string) => {
 
 /** Lays what the server said in the stores that the screens read. */
 export const fill = async (known: Known) => {
-  const me = self(known.me, known.members);
+  const { me } = known;
   const mine = member(me);
   await speak(mine.locale ?? SOURCE_LOCALE);
 
@@ -109,7 +113,7 @@ export const fill = async (known: Known) => {
         __typename: 'DeletedWorkspaceMember',
       })),
   );
-  show(currentWorkspaceState, company(known.members));
+  show(currentWorkspaceState, company(me, known.members));
   show(currentUserWorkspaceState, rights(known.kinds));
 
   if (!isDeeplyEqual(jotaiStore.get(kindsState), known.kinds))
@@ -128,9 +132,11 @@ export const fill = async (known: Known) => {
   jotaiStore.set(isCookieAuthActiveState.atom, true);
   jotaiStore.set(isCurrentUserLoadedState.atom, true);
   jotaiStore.set(isMinimalMetadataReadyState.atom, true);
+  show(profileState, me);
+  show(standingState, me.waits ? 'waits' : 'in');
 };
 
-/** Nobody is signed in. What the page remembers of whoever was is forgotten, and it leads to the page where one signs in. */
+/** Nobody is signed in. What the page remembers of whoever was is forgotten, and the page where one signs in shows itself. */
 const forget = () => {
   clearAllSessionLocalStorageKeys();
   for (const state of [
@@ -143,12 +149,21 @@ const forget = () => {
   jotaiStore.set(isCookieAuthActiveState.atom, false);
   jotaiStore.set(isCurrentUserLoadedState.atom, true);
   jotaiStore.set(isMinimalMetadataReadyState.atom, true);
+  show(profileState, null);
+  show(standingState, 'out');
 };
 
 /** Asks who we are and what there is, and keeps the stores true for as long as the page is open. */
 export const start = () => {
   const known: Partial<Known> = {};
   const stops: (() => void)[] = [];
+  const learn = (news: Partial<Known>) => {
+    // Another person has signed in, in another tab. What stands on the page is not theirs.
+    if (news.me && known.me && news.me.id !== known.me.id)
+      return window.location.reload();
+    Object.assign(known, news);
+    if (Object.keys(known).length === 6) void fill(known as Known);
+  };
   const watch = <T extends { rests: string[] }>(
     ask: () => Promise<T>,
     heard: (answer: T) => Partial<Known>,
@@ -156,29 +171,49 @@ export const start = () => {
     stops.push(
       scope.watch(
         ask,
-        (answer) => {
-          Object.assign(known, heard(answer));
-          if (Object.keys(known).length === 6) void fill(known as Known);
-        },
-        (error) => {
-          if (error instanceof Refused && error.refusal.code === 'signed-out') {
+        (answer) => learn(heard(answer)),
+        async (error) => {
+          const code = error instanceof Refused ? error.refusal.code : 'busy';
+          if (code === 'signed-out') {
+            // Somebody may have signed in anew in this browser while this was on its way.
+            const now = await scope.act('profile', {}).catch(() => undefined);
+            if (now && known.me && now.answer.id !== known.me.id)
+              return window.location.reload();
+            if (now) return;
             stops.forEach((stop) => stop());
             forget();
-          } else console.error(sentence(error), error);
+          } else if (code === 'forbidden' || code === 'unknown')
+            // Closed to this role, as nearly all is to somebody who has none yet.
+            learn(heard({ rows: [], rests: [] } as unknown as T));
+          else console.error(sentence(error), error);
         },
       ),
     );
 
   watch(
     async () => {
-      const { answers } = await scope.call([{ do: 'me' }, { do: 'kinds' }]);
+      const { answers } = await scope.call([
+        { do: 'profile' },
+        { do: 'kinds' },
+      ]);
       return {
         answers,
         // `pass` is a way in. When this one has ended, that is found out here and at once.
-        rests: ['kind', 'field', 'role', 'rights', 'holds', 'member', 'pass'],
+        rests: [
+          'kind',
+          'field',
+          'role',
+          'rights',
+          'holds',
+          'pass',
+          ...answers[0].rests,
+        ],
       };
     },
-    ({ answers: [me, { kinds }] }) => ({ me, kinds }),
+    ({ answers: [me, { kinds }] }) => ({
+      me: me as Myself,
+      kinds,
+    }),
   );
   watch(
     () => scope.find('member', { fields: [...MEMBER], limit: 2000 }),

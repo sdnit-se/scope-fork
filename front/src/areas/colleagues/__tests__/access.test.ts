@@ -1,0 +1,59 @@
+import {
+  BY_NAME,
+  comesTo,
+  type Holding,
+  instead,
+  isReader,
+  roleOf,
+} from '~/areas/colleagues/access';
+
+const held = (id: string, member: string, role: string) =>
+  ({ id, member: { id: member, name: null }, role }) as Holding;
+
+const HOLDINGS = [
+  held('1', 'sven', 'seller'),
+  held('2', 'sven', BY_NAME),
+  held('3', 'nils', 'newcomer'),
+];
+
+it('knows who waits, and that what is given by name is no role in place of another', () => {
+  expect(roleOf('sven', HOLDINGS)).toBe('seller');
+  expect(roleOf('nils', HOLDINGS)).toBeNull();
+  expect(isReader('sven', HOLDINGS)).toBe(true);
+});
+
+it('gives one role in place of every other, and is refused when somebody was faster', () => {
+  const [away, made, ...more] = instead('sven', 'admin', HOLDINGS);
+  expect(more).toEqual([]);
+  expect(away).toEqual({
+    kind: 'holds',
+    id: '1',
+    trash: true,
+    from: { trashed_at: null },
+  });
+  expect(made).toMatchObject({
+    make: true,
+    set: { member: 'sven', role: 'admin' },
+  });
+});
+
+it('reads what a role comes to from what the server goes by', () => {
+  const seller = {
+    name: 'seller',
+    words: 'Seller',
+    all: false,
+    does: ['merge'],
+    kinds: ['company', 'person', 'deal'].map((kind) => ({
+      kind,
+      may: ['see', 'change'],
+      hidden: kind === 'company' ? ['invoiced_this_year'] : [],
+    })),
+  };
+  expect(Object.values(comesTo(seller))).toEqual([
+    true,
+    false,
+    false,
+    false,
+    false,
+  ]);
+});

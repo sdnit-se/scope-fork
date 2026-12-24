@@ -54,7 +54,7 @@ if (as !== 'nobody')
   await page
     .context()
     .addCookies([
-      { name: 'scope', value: `start-${as}`, url: process.env.SCREENS! },
+      { name: 'twenty-session', value: `start-${as}`, url: process.env.SCREENS! },
     ]);
 
 const picture = async (n: number) => {

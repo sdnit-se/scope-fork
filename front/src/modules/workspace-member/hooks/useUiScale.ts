@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
+import { scope } from 'scope';
 
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
-import { useUpdateWorkspaceMemberSettings } from '@/workspace-member/hooks/useUpdateWorkspaceMemberSettings';
 import { persistedUiScaleStepState } from '@/ui/theme/states/persistedUiScaleStepState';
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { isDefined } from 'twenty-shared/utils';
@@ -15,8 +15,6 @@ export const useUiScale = () => {
   const [persistedUiScaleStep, setPersistedUiScaleStep] = useAtomState(
     persistedUiScaleStepState,
   );
-
-  const { updateWorkspaceMemberSettings } = useUpdateWorkspaceMemberSettings();
 
   const uiScaleStep =
     currentWorkspaceMember?.uiScale ??
@@ -39,18 +37,14 @@ export const useUiScale = () => {
           uiScale: step,
         };
       });
-      await updateWorkspaceMemberSettings({
-        workspaceMemberId: currentWorkspaceMember.id,
-        update: {
-          uiScale: step,
-        },
+      await scope.act('profile.change', {
+        size: step === 'Default' ? '' : step.toLowerCase(),
       });
     },
     [
       currentWorkspaceMember,
       setCurrentWorkspaceMember,
       setPersistedUiScaleStep,
-      updateWorkspaceMemberSettings,
     ],
   );
 

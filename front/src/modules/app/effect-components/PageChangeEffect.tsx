@@ -1,8 +1,5 @@
 import { useExecuteTasksOnAnyLocationChange } from '@/app/hooks/useExecuteTasksOnAnyLocationChange';
 import { useWorkspaceRouteObjects } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
-import { isAppEffectRedirectEnabledState } from '@/auth/states/isAppEffectRedirectEnabledState';
-import { useReturnToPath } from '@/auth/hooks/useReturnToPath';
-import { useIsOnAuthOrOnboardingPage } from '@/auth/hooks/useIsOnAuthOrOnboardingPage';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { SIDE_PANEL_PATH_SEARCH_PARAM } from '@/side-panel/routing/constants/SidePanelPathSearchParam';
 import { isWorkspaceLocationAvailableOnSurface } from '@/app/routing/utils/isWorkspaceLocationAvailableOnSurface';
@@ -93,16 +90,7 @@ export const PageChangeEffect = () => {
   const { executeTasksOnAnyLocationChange } =
     useExecuteTasksOnAnyLocationChange();
 
-  const isAppEffectRedirectEnabled = useAtomStateValue(
-    isAppEffectRedirectEnabledState,
-  );
-
   const { closeSidePanelMenu } = useSidePanelMenu();
-
-  const { saveReturnToPath, getReturnToPath, clearReturnToPath } =
-    useReturnToPath();
-
-  const isOnAuthOrOnboardingPage = useIsOnAuthOrOnboardingPage();
 
   const { resetFocusStackToFocusItem } = useResetFocusStackToFocusItem();
 
@@ -135,38 +123,9 @@ export const PageChangeEffect = () => {
   ]);
 
   useEffect(() => {
-    if (
-      isDefined(pageChangeEffectNavigateLocation) &&
-      isAppEffectRedirectEnabled
-    ) {
-      if (
-        pageChangeEffectNavigateLocation === AppPath.SignInUp &&
-        !isOnAuthOrOnboardingPage
-      ) {
-        saveReturnToPath(
-          `${window.location.pathname}${window.location.search}${window.location.hash}`,
-        );
-      }
-
-      const consumedReturnToPath =
-        getReturnToPath() === pageChangeEffectNavigateLocation;
-
+    if (isDefined(pageChangeEffectNavigateLocation))
       navigate(pageChangeEffectNavigateLocation);
-
-      if (consumedReturnToPath) {
-        clearReturnToPath();
-      }
-    }
-  }, [
-    navigate,
-    pageChangeEffectNavigateLocation,
-    isAppEffectRedirectEnabled,
-    isOnAuthOrOnboardingPage,
-    saveReturnToPath,
-    getReturnToPath,
-    clearReturnToPath,
-    store,
-  ]);
+  }, [navigate, pageChangeEffectNavigateLocation]);
 
   useEffect(() => {
     const isLeavingRecordIndexPage =
@@ -239,10 +198,6 @@ export const PageChangeEffect = () => {
       }
       case isMatchingLocation(location, AppPath.PageLayoutPage):
         focusPage(PageFocusId.PageLayoutPage, true);
-        break;
-      case isMatchingLocation(location, AppPath.SignInUp):
-      case isMatchingLocation(location, AppPath.Invite):
-        focusPage(PageFocusId.SignInUp, false);
         break;
       case location.pathname.startsWith(AppBasePath.Settings):
         focusPage(PageFocusId.Settings, false);

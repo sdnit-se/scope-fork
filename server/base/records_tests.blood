@@ -369,7 +369,7 @@ test "nobody writes into a colleague's private rows, nor on a record that is clo
             let _ = as_scope([Change.make("person", person, [to("given", "Åsa")]), Change.make("company", company, [to("name", "Acme")])])?
             assert refusal(kim, "change", these([Change.make("note", note, [to("body", "x")]), Change.make("about", link, [to("item", note), to("target", person)])])).starts_with("forbidden: That would put")
             let _ = tried(kim, "change", these([Change.make("note", note, [to("body", "x")]), Change.make("about", link, [to("item", note), to("target", company)])]))?
-            assert refusal(kim, "change", these([Change.to("about", link, [to("target", person)])])).starts_with("forbidden: That would put")
+            assert refusal(kim, "change", these([Change.to("about", link, [to("target", person)])])).starts_with("unknown: What you chose for Is about is gone")
         }
     }
 }

@@ -87,15 +87,15 @@ priv fn made(w: Work, kind: Kind, changes: [Change]) -> u64 needs { Db, Vault } 
     let columns = sql.join_queries(both([sql"id"], [sql.ident(name) for name in names]), ", ")
     let astray = Db.ask(sql"WITH done AS (INSERT INTO $table ($columns) SELECT $columns FROM jsonb_populate_recordset(NULL::$table, ${"[${std.text.join(made, ",")}]"}::jsonb) RETURNING *) SELECT count(*) FROM done t WHERE (${kind.guard()}) IS NOT TRUE")?
     if astray != "0" { fail not_yours(kind) }
-    for i in 0..names.len() { linked(w, kind.field(names[i])?, ones[i])? }
+    for i in 0..names.len() { linked(w, kind.field(names[i])?, ones[i], sql"true")? }
     changes.len()
 }
 
 /// Refuses a link that would show nothing: to what lies in the trash, as a company does that was merged into another while its page was open,
-/// or to what is closed to whoever makes it.
-priv fn linked(w: Work, field: Field, values: Vec<str>) needs { Db } fails { Refusal } {
+/// or to what is closed to whoever makes it. Only those that are `new`: whoever saves all of a record leaves such a link as it was.
+priv fn linked(w: Work, field: Field, values: Vec<str>, new: sql.Query) needs { Db } fails { Refusal } {
     if !(field.holds is .Link | .Any) || w.rule.is_some() { return }
-    let lost = Db.ask(sql"SELECT v.id FROM (SELECT DISTINCT (x #>> '{}')::uuid AS id FROM unnest(${listed(values)}::jsonb[]) x) v WHERE v.id IS NOT NULL AND ${Field { formula: .Some("v.id"), ..field.clone() }.told()} IS NULL LIMIT 1")?
+    let lost = Db.ask(sql"SELECT v.id FROM (SELECT DISTINCT (x #>> '{}')::uuid AS id FROM unnest(${listed(values)}::jsonb[]) x) v WHERE v.id IS NOT NULL AND ${Field { formula: .Some("v.id"), ..field.clone() }.told()} IS NULL AND $new LIMIT 1")?
     if !lost.is_empty() { fail Refusal { code: .Unknown, record: .Some(uuid(lost)?), ..Refusal.on(field.name, "What you chose for ${field.words} is gone, in the trash, or closed to you.") } }
 }
 
@@ -112,13 +112,13 @@ priv fn changed(w: Work, kind: Kind, ask: Change) -> u64 needs { Db, Vault } fai
     if ask.trash.is_none() && w.rule.is_none() { which.push(sql"t.trashed_at IS NULL") }
     let table = sql.ident(kind.name)
     let sets: Vec<sql.Query> = []
-    let set: Vec<(str, str)> = []
     if ask.set.is_some() {
         kind.needs("change")?
-        set = cleaned(w, kind, ask)?
+        let set = cleaned(w, kind, ask)?
         for one in set {
             let field = kind.field(one.0)?
             if field.one && ask.id is .Some(id) { alone(kind, field, [id], [one.1.clone()])? }
+            linked(w, field, [one.1.clone()], sql"EXISTS (SELECT FROM $table t WHERE ${sql.and_all(which)} AND t.${sql.ident(field.name)} IS DISTINCT FROM v.id)")?
         }
         if !set.is_empty() {
             let names: Vec<sql.Query> = [sql.ident(one.0) for one in set]
@@ -139,7 +139,6 @@ priv fn changed(w: Work, kind: Kind, ask: Change) -> u64 needs { Db, Vault } fai
         """)?)?
     if count.astray > 0 { fail not_yours(kind) }
     if count.found == 0 && ask.id.is_some() { fail Refusal.new(.Unknown, "That record is gone, in the trash, or closed to you.") }
-    for one in set { linked(w, kind.field(one.0)?, [one.1.clone()])? }
     count.done
 }
 

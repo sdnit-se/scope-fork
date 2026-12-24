@@ -16,9 +16,7 @@ import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/use
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useStore } from 'jotai';
-import { isValidElement, useContext } from 'react';
-import { ENGINE_COMPONENT_KEY_COMPONENT_MAP } from '@/command-menu-item/engine-command/constants/EngineComponentKeyHeadlessComponentMap';
-import { ExportRecordsCommand } from '@/command-menu-item/engine-command/record/components/ExportRecordsCommand';
+import { useContext } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { type IconComponent } from 'twenty-ui/icon';
 
@@ -95,15 +93,7 @@ export const useCommandMenuItemClick = ({
         return;
       }
 
-      const engineComponent = isDefined(item.engineComponentKey)
-        ? ENGINE_COMPONENT_KEY_COMPONENT_MAP[item.engineComponentKey]
-        : undefined;
-      const isExport =
-        isValidElement(engineComponent) &&
-        engineComponent.type === ExportRecordsCommand;
-      if (!isExport) {
-        closeCommandMenu();
-      }
+      closeCommandMenu();
 
       await mountCommand({
         engineCommandId: item.id,

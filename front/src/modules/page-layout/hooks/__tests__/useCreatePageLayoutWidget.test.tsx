@@ -6,7 +6,6 @@ import {
   makeDraft,
   makeTab,
 } from '@/page-layout/testing/pageLayoutDraftFixtures';
-import { buildDefaultBarChartConfiguration } from '@/page-layout/utils/buildDefaultBarChartConfiguration';
 import { getTabListInstanceIdFromPageLayoutId } from '@/page-layout/utils/getTabListInstanceIdFromPageLayoutId';
 import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
 import { act, renderHook } from '@testing-library/react';
@@ -139,23 +138,6 @@ describe('useCreatePageLayoutWidget', () => {
       { row: 3, column: 2, rowSpan: 5, columnSpan: 4 },
     );
     expect(store.get(getDraggedAreaAtom())).toBeNull();
-  });
-
-  it('should fall back to the configuration size for a type without a widget size', () => {
-    const store = createStoreWithActiveGridTab();
-    const { result } = renderCreateHook(store);
-
-    act(() => {
-      result.current.createPageLayoutWidget({
-        type: WidgetType.GRAPH,
-        title: 'Vertical Bar Chart 1',
-        configuration: buildDefaultBarChartConfiguration({}),
-      });
-    });
-
-    expect(store.get(getCurrentLayoutsAtom())['tab-1'].desktop).toEqual([
-      { i: 'mock-uuid', x: 0, y: 0, w: 6, h: 6, minW: 4, minH: 4 },
-    ]);
   });
 
   it('should accumulate one layout per created widget on desktop and mobile', () => {

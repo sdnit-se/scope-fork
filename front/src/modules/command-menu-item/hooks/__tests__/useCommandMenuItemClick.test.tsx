@@ -68,11 +68,6 @@ jest.mock(
   () => ({ ENGINE_COMPONENT_KEY_COMPONENT_MAP: {} }),
 );
 
-jest.mock(
-  '@/command-menu-item/engine-command/record/components/ExportRecordsCommand',
-  () => ({ ExportRecordsCommand: () => null }),
-);
-
 const FRONT_COMPONENT_COMMAND_MENU_ITEM = {
   id: 'command-menu-item-id',
   frontComponentId: 'front-component-id',

@@ -1,27 +1,32 @@
-import { selector } from './websiteFormsStyles';
 import { i18n } from '@lingui/core';
 import { t } from '@lingui/core/macro';
-import {
-  type WebsiteSubmission,
-  type WebsiteSubmissionsPage,
-} from 'twenty-shared/types';
+import { type Id } from 'scope';
 import { Tag } from 'twenty-ui/primitives';
 
-export const senderName = (item: WebsiteSubmission) =>
-  item.name || item.email || item.person?.name || t`Unknown sender`;
-export const formName = (item: WebsiteSubmission) =>
-  item.form?.name || item.sourceFormId;
+import { type Submission, useColleagues } from './useSubmissions';
+import { selector } from './websiteFormsStyles';
 
-export const SubmissionStatus = ({ item }: { item: WebsiteSubmission }) => {
-  if (item.triageState === 'spam') return <Tag color="red">{t`Spam`}</Tag>;
-  if (item.triageState === 'handled')
-    return (
-      <Tag color="green">
-        {t({ message: 'Done', context: 'Website forms' })}
-      </Tag>
-    );
-  if (item.state === 'held') return <Tag color="amber">{t`Needs review`}</Tag>;
-  return <Tag color="sky">{t`To handle`}</Tag>;
+export const senderName = (item: Pick<Submission, 'sender'>) =>
+  item.sender || t`Unknown sender`;
+
+export const formName = (item: Pick<Submission, 'form'>) =>
+  item.form?.name || t`Unknown form`;
+
+export const SubmissionStatus = ({ state }: Pick<Submission, 'state'>) => {
+  switch (state) {
+    case 'spam':
+      return <Tag color="red">{t`Spam`}</Tag>;
+    case 'done':
+      return (
+        <Tag color="green">
+          {t({ message: 'Done', context: 'Website forms' })}
+        </Tag>
+      );
+    case 'held':
+      return <Tag color="amber">{t`Needs review`}</Tag>;
+    default:
+      return <Tag color="sky">{t`To handle`}</Tag>;
+  }
 };
 
 export const ReceivedTime = ({
@@ -55,36 +60,38 @@ export const ReceivedTime = ({
 };
 
 type MemberSelectProps = {
-  members: WebsiteSubmissionsPage['members'];
-  value: string | null;
+  value: Id | null;
   label: string;
   disabled: boolean;
   clearable?: boolean;
-  onSelect: (id: string) => void;
+  onSelect: (id: Id) => void;
 };
+
 export const MemberSelect = ({
-  members,
   value,
   label,
   disabled,
   clearable,
   onSelect,
-}: MemberSelectProps) => (
-  <span className={selector}>
-    <select
-      aria-label={label}
-      value={value ?? ''}
-      disabled={disabled}
-      onChange={(event) => onSelect(event.target.value)}
-    >
-      <option value="" disabled={!clearable}>
-        {clearable ? t`Unassigned` : t`Assign`}
-      </option>
-      {members.map((member) => (
-        <option key={member.id} value={member.id}>
-          {member.name || member.email}
+}: MemberSelectProps) => {
+  const colleagues = useColleagues();
+  return (
+    <span className={selector}>
+      <select
+        aria-label={label}
+        value={value ?? ''}
+        disabled={disabled || !colleagues.length}
+        onChange={(event) => onSelect(event.target.value)}
+      >
+        <option value="" disabled={!clearable}>
+          {clearable ? t`Unassigned` : t`Assign`}
         </option>
-      ))}
-    </select>
-  </span>
-);
+        {colleagues.map(({ id, name, email }) => (
+          <option key={id} value={id}>
+            {name || email}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+};

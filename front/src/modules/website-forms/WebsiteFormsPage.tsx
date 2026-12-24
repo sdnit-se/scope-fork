@@ -1,28 +1,25 @@
 import { t } from '@lingui/core/macro';
 import {
-  startTransition,
   useEffect,
   useEffectEvent,
-  useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
 } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  AppPath,
-  isInboxForm,
-  type WebsiteSubmissionsPage,
-} from 'twenty-shared/types';
+import { type Id } from 'scope';
+import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
 import { IconForms, IconSearch } from 'twenty-ui/icon';
 import { Button, Skeleton, Tabs } from 'twenty-ui/primitives';
-import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
-import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
+
 import {
   Notice,
   Sheet,
   useWidth,
 } from '@/settings/mail-sorting/MailSortingParts';
+import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
+import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { ActiveForms } from './ActiveForms';
 import { SubmissionDetailPanel } from './SubmissionDetailPanel';
 import {
@@ -32,29 +29,33 @@ import {
   SubmissionStatus,
 } from './SubmissionParts';
 import {
-  initialFilters,
   type Filters,
-  useWebsiteForms,
-} from './useWebsiteForms';
+  useActiveForms,
+  useCounts,
+  useSubmission,
+  useSubmissions,
+} from './useSubmissions';
 import {
+  empty,
   page,
-  toolbar,
   pills,
-  split,
   queue,
   reading,
-  empty,
+  split,
+  toolbar,
 } from './websiteFormsStyles';
+
+const ALL: Filters = { view: 'open', form: '', event: '', q: '' };
+const PART = 50;
 
 type SubmissionFiltersProps = {
   filters: Filters;
-  data?: WebsiteSubmissionsPage;
   update: (changes: Partial<Filters>) => void;
-  search: React.RefObject<HTMLInputElement | null>;
+  search: RefObject<HTMLInputElement | null>;
 };
+
 const SubmissionFilters = ({
   filters,
-  data,
   update,
   search,
 }: SubmissionFiltersProps) => {
@@ -66,36 +67,31 @@ const SubmissionFilters = ({
     return () => clearTimeout(timer);
   }, [input, filters.q]);
 
-  const counts = data?.counts;
-  const forms = new Map<string, string>();
-  const excluded = new Set<string>();
-  for (const form of data?.activeForms ?? []) {
-    if (!form.sourceFormId) continue;
-    if (isInboxForm(form)) forms.set(form.sourceFormId, form.name);
-    else excluded.add(form.sourceFormId);
-  }
-  for (const source of Object.keys(counts?.byForm ?? {})) {
-    if (!forms.has(source) && !excluded.has(source)) forms.set(source, source);
-  }
+  const counts = useCounts(filters);
+  const forms = new Map<Id, string>();
+  for (const { id, name } of [...(useActiveForms() ?? []), ...counts.forms])
+    forms.set(id, name ?? '');
   const views: [Filters['view'], string][] = [
     ['open', t`To handle`],
     ['all', t`All`],
     ['held', t`Needs review`],
-    ['handled', t({ message: 'Done', context: 'Website forms' })],
+    ['done', t({ message: 'Done', context: 'Website forms' })],
     ['spam', t`Spam`],
   ];
   return (
     <div className={toolbar}>
       <div className={pills}>
         {views.map(([view, label]) =>
-          view === 'held' && !counts?.held && filters.view !== 'held' ? null : (
+          view === 'held' && !counts.held && filters.view !== 'held' ? null : (
             <button
               key={view}
               aria-pressed={view === filters.view}
               onClick={() => update({ view })}
             >
               {label}
-              {view === 'open' && counts && <b>{counts.open}</b>}
+              {view === 'open' && counts.open !== undefined && (
+                <b>{counts.open}</b>
+              )}
             </button>
           ),
         )}
@@ -114,20 +110,20 @@ const SubmissionFilters = ({
       </label>
       <div className={pills}>
         <button
-          aria-pressed={!filters.sourceFormId}
-          onClick={() => update({ sourceFormId: '', event: '' })}
+          aria-pressed={!filters.form}
+          onClick={() => update({ form: '', event: '' })}
         >{t`All forms`}</button>
-        {Array.from(forms, ([sourceFormId, name]) => (
+        {Array.from(forms, ([form, name]) => (
           <button
-            key={sourceFormId}
-            aria-pressed={filters.sourceFormId === sourceFormId}
-            onClick={() => update({ sourceFormId, event: '' })}
+            key={form}
+            aria-pressed={filters.form === form}
+            onClick={() => update({ form, event: '' })}
           >
             {name}
           </button>
         ))}
       </div>
-      {(!!counts?.events.length || filters.event) && (
+      {(!!counts.events.length || filters.event) && (
         <select
           aria-label={t({ message: 'Event', context: 'Website forms' })}
           value={filters.event}
@@ -135,12 +131,12 @@ const SubmissionFilters = ({
         >
           <option value="">{t`All events`}</option>
           {filters.event &&
-            !counts?.events.some((event) => event.name === filters.event) && (
+            !counts.events.some(({ name }) => name === filters.event) && (
               <option value={filters.event}>{filters.event}</option>
             )}
-          {counts?.events.map((event) => (
-            <option key={event.name} value={event.name}>
-              {event.name} ({event.count})
+          {counts.events.map(({ name, count }) => (
+            <option key={name} value={name}>
+              {name} ({count})
             </option>
           ))}
         </select>
@@ -149,55 +145,11 @@ const SubmissionFilters = ({
   );
 };
 
-export const WebsiteFormsPage = () => {
-  const [tab, setTab] = useState('incoming');
-  const incoming = tab === 'incoming';
-  const [filters, setFilters] = useState(initialFilters);
-  const { submissionId } = useParams<{ submissionId: string }>();
-  const navigate = useNavigate();
-  const search = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const pane = useRef<HTMLDivElement>(null);
-  const [width, measure] = useWidth();
-  const mobile = width < 760;
-  const {
-    data,
-    loading,
-    reconciling,
-    failed,
-    selected,
-    change,
-    changeOwner,
-    more,
-    refresh,
-  } = useWebsiteForms(
-    incoming ? filters : { ...initialFilters, view: 'all' },
-    incoming ? submissionId : undefined,
-    incoming,
-  );
-  const rows = data?.submissions ?? [];
-  const item = submissionId ? selected : mobile ? undefined : rows[0];
-  const viewing = useRef<string | null>(null);
-  const viewKey = JSON.stringify([tab, filters, item?.id, submissionId]);
-  useLayoutEffect(() => {
-    viewing.current = viewKey;
-    return () => {
-      viewing.current = null;
-    };
-  }, [viewKey]);
-
-  const open = (id: string) =>
-    void navigate(getAppPath(AppPath.FormSubmission, { submissionId: id }));
-  const close = () => void navigate(AppPath.Forms, { replace: true });
-  const update = (changes: Partial<Filters>) => {
-    if (submissionId) close();
-    setFilters((current) => ({ ...current, ...changes }));
-  };
-
-  const keydown = useEffectEvent((event: KeyboardEvent) => {
-    const { target, key } = event;
+/** Listens to the keys of the page, but not while somebody writes or has something open above it. */
+const useKeys = (pressed: (key: string, target: HTMLElement) => boolean) => {
+  const heard = useEffectEvent((event: KeyboardEvent) => {
+    const { target } = event;
     if (
-      !incoming ||
       event.defaultPrevented ||
       event.ctrlKey ||
       event.metaKey ||
@@ -208,6 +160,44 @@ export const WebsiteFormsPage = () => {
       )
     )
       return;
+    if (pressed(event.key, target)) event.preventDefault();
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => heard(event);
+    document.addEventListener('keydown', listener);
+    return () => document.removeEventListener('keydown', listener);
+  }, []);
+};
+
+const Incoming = () => {
+  const [filters, setFilters] = useState(ALL);
+  const [limit, setLimit] = useState(PART);
+  const { submissionId } = useParams<{ submissionId: string }>();
+  const navigate = useNavigate();
+  const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const [width, measure] = useWidth();
+  const mobile = width < 760;
+  const { answer, sorry } = useSubmissions(filters, limit);
+  const rows = answer?.rows.slice(0, limit) ?? [];
+  const opened = useSubmission(submissionId);
+  const item = submissionId
+    ? (rows.find(({ id }) => id === submissionId) ?? opened)
+    : mobile
+      ? undefined
+      : rows[0];
+
+  const open = (id: Id) =>
+    void navigate(getAppPath(AppPath.FormSubmission, { submissionId: id }));
+  const close = () => void navigate(AppPath.Forms, { replace: true });
+  const update = (changes: Partial<Filters>) => {
+    if (submissionId) close();
+    setLimit(PART);
+    setFilters((current) => ({ ...current, ...changes }));
+  };
+
+  useKeys((key, target) => {
     const buttons = Array.from(
       list.current?.querySelectorAll<HTMLButtonElement>('[data-submission]') ??
         [],
@@ -215,11 +205,10 @@ export const WebsiteFormsPage = () => {
     const index = buttons.findIndex((button) => button === target);
     if (key === '/') search.current?.focus();
     else if (key === 'j' || key === 'k') {
-      const position =
-        index >= 0 ? index : rows.findIndex((row) => row.id === item?.id);
+      const at = index >= 0 ? index : rows.findIndex(({ id }) => id === item?.id);
       const next = Math.max(
         0,
-        Math.min(rows.length - 1, position + (key === 'j' ? 1 : -1)),
+        Math.min(rows.length - 1, at + (key === 'j' ? 1 : -1)),
       );
       buttons[next]?.focus();
       if (!mobile && rows.length) open(rows[next].id);
@@ -227,127 +216,94 @@ export const WebsiteFormsPage = () => {
       const row = index >= 0 ? rows.at(index) : (item ?? rows.at(0));
       if (row) open(row.id);
       if (!mobile) pane.current?.focus();
-    } else return;
-    event.preventDefault();
+    } else return false;
+    return true;
   });
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => keydown(event);
-    document.addEventListener('keydown', listener);
-    return () => document.removeEventListener('keydown', listener);
-  }, []);
-  const panel = item && data && (
+
+  // One that was opened stays open when it has left the list.
+  const panel = item && (
     <SubmissionDetailPanel
       key={item.id}
       submission={item}
-      members={data.members}
-      onChange={(updated) => {
-        startTransition(() => {
-          if (viewing.current === viewKey && !submissionId) open(item.id);
-          change(item, updated);
-        });
-      }}
-      onRequeue={(requeued) => {
-        change(requeued, { ...requeued, state: 'pending', task: null });
-        if (viewing.current === viewKey) {
-          close();
-          refresh();
-        }
-      }}
+      onDone={() => submissionId || open(item.id)}
     />
   );
   return (
-    <PageCardLayout
-      header={
-        <PageCardHeader title={t`Forms`} icon={<IconForms size={18} />} />
-      }
-    >
-      <div className={page} ref={measure}>
-        <Tabs.Root
-          value={tab}
-          onValueChange={(value) => {
-            if (submissionId) close();
-            setTab(value);
-          }}
-        >
-          <Tabs.List aria-label={t`Forms`}>
-            <Tabs.Tab value="incoming">{t`Incoming`}</Tabs.Tab>
-            <Tabs.Tab value="active">{t`Active forms`}</Tabs.Tab>
-            <Tabs.Indicator />
-          </Tabs.List>
-          {failed && (
-            <Notice
-              tone="warning"
-              action={<Button onClick={refresh}>{t`Try again`}</Button>}
-            >{t`Could not load submissions. Check your access and try again.`}</Notice>
-          )}
-          <Tabs.Panel value="incoming">
-            <SubmissionFilters
-              filters={filters}
-              data={data}
-              update={update}
-              search={search}
-            />
-            <div className={split} data-mobile={mobile}>
-              <div className={queue} ref={list} aria-busy={loading}>
-                {rows.map((row) => (
-                  <button
-                    key={row.id}
-                    data-submission=""
-                    aria-pressed={item?.id === row.id}
-                    onClick={() => open(row.id)}
-                  >
-                    <span>
-                      <strong>{senderName(row)}</strong>
-                      <ReceivedTime value={row.receivedAt} />
-                    </span>
-                    <span>{row.company || row.email}</span>
-                    <span>{row.message || row.eventName}</span>
-                    <span>
-                      {formName(row)} <SubmissionStatus item={row} />
-                    </span>
-                  </button>
-                ))}
-                {loading ? (
-                  <div className={empty}>
-                    <Skeleton width="85%" height={14} />
-                    <Skeleton width="60%" height={12} />
-                  </div>
-                ) : (
-                  data &&
-                  !rows.length && (
-                    <div className={empty}>{t`No matching submissions.`}</div>
-                  )
-                )}
-                {data?.nextCursor && (
-                  <Button disabled={loading || reconciling} onClick={more}>
-                    {t({ message: 'Show more', context: 'Website forms' })}
-                  </Button>
-                )}
-              </div>
-              {mobile ? (
-                panel && (
-                  <Sheet label={senderName(item)} onClose={close}>
-                    {panel}
-                  </Sheet>
-                )
-              ) : (
-                <div
-                  className={reading}
-                  tabIndex={-1}
-                  ref={pane}
-                  key={item?.id}
-                >
-                  {panel}
-                </div>
-              )}
+    <>
+      {sorry && (
+        <Notice tone="warning">{t`Could not load submissions. Check your access and try again.`}</Notice>
+      )}
+      <SubmissionFilters filters={filters} update={update} search={search} />
+      <div className={split} data-mobile={mobile} ref={measure}>
+        <div className={queue} ref={list} aria-busy={!answer}>
+          {rows.map((row) => (
+            <button
+              key={row.id}
+              data-submission=""
+              aria-pressed={item?.id === row.id}
+              onClick={() => open(row.id)}
+            >
+              <span>
+                <strong>{senderName(row)}</strong>
+                <ReceivedTime value={row.received ?? ''} />
+              </span>
+              <span>{row.company || row.email}</span>
+              <span>{row.message || row.event}</span>
+              <span>
+                {formName(row)} <SubmissionStatus state={row.state} />
+              </span>
+            </button>
+          ))}
+          {!answer && !sorry && (
+            <div className={empty}>
+              <Skeleton width="85%" height={14} />
+              <Skeleton width="60%" height={12} />
             </div>
-            <footer>{t`For privacy, job applications are only shown under Recruitment → Applications.`}</footer>
-          </Tabs.Panel>
-          <Tabs.Panel value="active">
-            {data && <ActiveForms data={data} changeOwner={changeOwner} />}
-          </Tabs.Panel>
-        </Tabs.Root>
+          )}
+          {answer && !rows.length && (
+            <div className={empty}>{t`No matching submissions.`}</div>
+          )}
+          {answer && answer.rows.length > limit && (
+            <Button onClick={() => setLimit(limit + PART)}>
+              {t({ message: 'Show more', context: 'Website forms' })}
+            </Button>
+          )}
+        </div>
+        {mobile ? (
+          panel && (
+            <Sheet label={senderName(item)} onClose={close}>
+              {panel}
+            </Sheet>
+          )
+        ) : (
+          <div className={reading} tabIndex={-1} ref={pane} key={item?.id}>
+            {panel}
+          </div>
+        )}
       </div>
-    </PageCardLayout>
+      <footer>{t`For privacy, job applications are only shown under Recruitment → Applications.`}</footer>
+    </>
   );
 };
+
+export const WebsiteFormsPage = () => (
+  <PageCardLayout
+    header={<PageCardHeader title={t`Forms`} icon={<IconForms size={18} />} />}
+  >
+    <div className={page}>
+      <Tabs.Root defaultValue="incoming">
+        <Tabs.List aria-label={t`Forms`}>
+          <Tabs.Tab value="incoming">{t`Incoming`}</Tabs.Tab>
+          <Tabs.Tab value="active">{t`Active forms`}</Tabs.Tab>
+          <Tabs.Indicator />
+        </Tabs.List>
+        <Tabs.Panel value="incoming">
+          <Incoming />
+        </Tabs.Panel>
+        <Tabs.Panel value="active">
+          <ActiveForms />
+        </Tabs.Panel>
+      </Tabs.Root>
+    </div>
+  </PageCardLayout>
+);

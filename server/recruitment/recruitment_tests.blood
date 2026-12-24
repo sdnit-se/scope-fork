@@ -104,7 +104,7 @@ test "how long a case is kept follows from its stages, its day, its hold and wha
             let _ = tried(olga, "erase", Erase { id: one })?
             // One that was closed when it came has no day until somebody writes it. The day it came here is never used.
             let two = applied(rut, [to("name", "Lo"), to("stage", "lost")])?
-            assert case_says(rut, "application", two, "keeping")? == "date"
+            assert case_says(rut, "application", two, "keeping")? == "check"
             case_set(rut, two, "closed_on", to("x", "2020-05-05").1)?
             assert case_says(rut, "application", two, "keeping")? == "over" && case_says(rut, "application", two, "kept_until")? == "2020-11-05"
         }
@@ -119,12 +119,12 @@ test "a case from the old program is kept until somebody who may has said that i
             let one = applied(rut, [to("name", "Kim"), to("stage", "application")])?
             case_set(rut, one, "stage", to("x", "lost").1)?
             Db.say("BEGIN; ALTER TABLE application DISABLE TRIGGER keep; UPDATE application SET confirmed_at = NULL; ALTER TABLE application ENABLE TRIGGER keep; UPDATE change SET at = at - interval '1 year'; COMMIT")?
-            assert case_says(rut, "application", one, "keeping")? == "confirm" && refusal(rut, "case.confirm", scope.recruitment.ThisCase { application: one }).starts_with("forbidden") && refusal(olga()?, "case.confirm", scope.recruitment.ThisCase { application: one }).starts_with("forbidden")
+            assert case_says(rut, "application", one, "keeping")? == "check" && case_says(rut, "application", one, "closed_at")? == "null" && refusal(rut, "case.confirm", scope.recruitment.ThisCase { application: one }).starts_with("forbidden") && refusal(olga()?, "case.confirm", scope.recruitment.ThisCase { application: one }).starts_with("forbidden")
             let _ = tried(greta, "case.confirm", scope.recruitment.ThisCase { application: one })?
             assert case_says(rut, "application", one, "keeping")? == "over"
             // A line that is missing in between means that nobody knows when it was closed.
             Db.say("UPDATE change SET was = '{\"stage\":\"offer\"}' WHERE now ->> 'stage' = 'lost'")?
-            assert case_says(rut, "application", one, "keeping")? == "date"
+            assert case_says(rut, "application", one, "keeping")? == "check"
             // Closed again here, its history is known from then on.
             Db.say("BEGIN; ALTER TABLE application DISABLE TRIGGER keep; UPDATE application SET confirmed_at = NULL; ALTER TABLE application ENABLE TRIGGER keep; UPDATE change SET was = '{\"stage\":\"application\"}' WHERE now ->> 'stage' = 'lost'; COMMIT")?
             case_set(rut, one, "stage", to("x", "offer").1)?
@@ -223,7 +223,12 @@ test "when the time is over what is confidential goes, and somebody is told of t
             cases_night()?
             assert Db.ask(sql.frag(left))? == "0 0 0 0 2"
             // Then the rest can be erased, and nothing of it stays.
-            for id in [one, two, kim] { let _ = tried(olga, "erase", Erase { id })? }
+            let _ = tried(olga, "erase", Erase { id: one })?
+            form_sent("visit-0002", "site:contact", r#"{"email":"kim@example.test","message":"Kim Berg"}"#)?
+            assert count(sql"SELECT FROM submission WHERE person = $kim")? == "1" && at(tried(greta, "application.moves", Nothing {})?, "moves.*.now") == "hired|application" && at(tried(hired("Nils", ["newcomer"])?, "application.moves", Nothing {})?, "moves") == "[]"
+            // Whoever is erased takes along the other case and what they sent.
+            let _ = tried(olga, "erase", Erase { id: kim })?
+            assert count(sql"SELECT FROM application")? == "0" && count(sql"SELECT FROM submission")? == "0"
             assert Db.ask(sql"SELECT count(*) FROM change WHERE record IN ($one, $two, $kim) AND NOT now ? 'erased'")? == "0"
         }
     }

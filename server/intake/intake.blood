@@ -16,7 +16,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("body", "Everything that was sent", .Data, closed: true, needed: true, fixed: true, program: true)
     b.field("received", "Received", .Time, needed: true, fixed: true, program: true)
     // `new` until somebody has made sense of it, and again to have it done once more.
-    b.field("state", "State", .Choice, choices: "new=New, open=To handle, held=Needs review, done=Done, spam=Spam")
+    b.field("state", "Status", .Choice, choices: "new=New, open=To handle, held=Needs review, done=Done, spam=Spam")
     b.goes_by("submission.state", "new open held done spam", "What is still to be done with a form goes by it.")
     b.once("submission.once", "ALTER TABLE submission ADD CONSTRAINT \"submission.once\" UNIQUE (key, outside_id)")
     b.once("submission.found", "CREATE INDEX submission_received ON submission (received); $SAME")

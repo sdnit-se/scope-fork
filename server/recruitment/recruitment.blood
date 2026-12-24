@@ -16,11 +16,11 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("name", "Name", .Text, searched: true)
     b.field("company", "Company", .Link, to: "company")
     b.field("owner", "Owner", .Link, to: "member")
-    b.field("state", "State", .Choice, choices: "draft=Draft, open=Open, closed=Closed")
-    b.field("applications", "Applications", .Links, to: "application", formula: scope.linking("application", "opening"), reads: "application.opening")
+    b.field("state", "Status", .Choice, choices: "draft=Draft, open=Open now, closed=Closed")
+    b.field("applications", "Job applications", .Links, to: "application", formula: scope.linking("application", "opening"), reads: "application.opening")
     b.field("place", "Place", .Number)
 
-    b.kind("application", "Applications", single: "Application")
+    b.kind("application", "Job applications", single: "Job application")
     b.field("name", "Name", .Text)
     b.field("person", "Person", .Link, to: "person")
     b.field("opening", "Opening", .Link, to: "opening")
@@ -30,19 +30,19 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     // The next review and its task are one thing in two places, which `reviewed` and `task_moved` keep the same.
     b.field("review", "Next review", .Time)
     b.field("review_task", "Task to review it", .Link, to: "task", program: true)
-    b.field("why_not", "Why not", .Choice, choices: "not_a_fit=Not a fit, not_now=Not now, declined=Declined")
+    b.field("why_not", "Reason for a no", .Choice, choices: "not_a_fit=Not a fit, not_now=Not now, declined=Declined")
     // Only for one that was closed before it came here, and then only when somebody knows the day. What is seen here goes before it.
     b.field("closed_on", "Closed on, before it came here", .Date)
     // The history of a case that began here is whole. Of one that came from elsewhere somebody has to say so.
     b.field("confirmed_at", "Its stages were confirmed", .Time, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
     b.once("case", CASE)
-    b.field("closed_at", "Case closed", .Time, formula: "case_closed(t.id, t.stage, t.closed_on)", reads: "stage closed_on")
+    b.field("closed_at", "Case closed", .Time, formula: "CASE WHEN t.confirmed_at IS NOT NULL THEN case_closed(t.id, t.stage, t.closed_on) END", reads: "stage closed_on confirmed_at")
     b.field("kept_until", "Kept until", .Date, formula: "(SELECT u FROM case_state(t.id, t.stage, t.closed_on, t.confirmed_at) x (s, u))", reads: KEPT)
     b.field("keeping", "How long it is kept", .Choice, choices: KEEPING, formula: "(SELECT s FROM case_state(t.id, t.stage, t.closed_on, t.confirmed_at) x (s, u))", reads: KEPT)
 
     b.more("person")
-    b.field("applications", "Applications", .Links, to: "application", formula: scope.linking("application", "person"), reads: "application.person")
+    b.field("applications", "Job applications", .Links, to: "application", formula: scope.linking("application", "person"), reads: "application.person")
     b.field("candidate", "Candidate", .Choice, choices: "warm_up=To warm up, not_ready=Not ready, hot_lead=Hot lead, disqualified=Disqualified")
     // Where candidates come from is a company's own, so it has no choices until somebody gives it some.
     b.field("came_from", "How they came in", .Choice)
@@ -60,6 +60,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.rule("review-has-its-task", ["application"], ["review", "owner"], reviewed)?
     b.rule("task-has-its-review", ["task"], ["state", "due"], task_moved)?
     b.rule("what-is-held-stays", ["application"], ["person"], held_stays, checks: true)?
+    b.rule("goes-with-its-person", ["application", "submission"], ["person"], gone_along)?
+    b.reads("application.moves", "The latest changes of stage, of every application.", moves)?
 
     b.kind("sealed", "Confidential notes", single: "Confidential note", label: "made_at", on: "about")
     // It follows when two people turn out to be one, and nobody has the right to change it.
@@ -81,7 +83,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
 
 /// The stages of a case that is open. The one that is on hold is too.
 pub const OPEN_STAGES: str = "application=Application, interview=Interview 1, second_interview=Interview 2, technical_interview=Technical interview, reference=References, offer=Offer, on_hold=On hold"
-priv const KEEPING: str = "open=Kept while it is open, held=On legal hold, confirm=Somebody has to confirm its stages, date=Somebody has to say when it was closed, unset=Kept: nobody has said for how long, kept=Kept as evidence, over=Its time is over: erase it"
+priv const KEEPING: str = "open=Kept while it is open, held=On legal hold, check=Somebody has to look at it, unset=Kept: nobody has said for how long, kept=Kept as evidence, over=Its time is over: erase it"
 priv const KEPT: str = "stage closed_on confirmed_at hold.held"
 
 /// When a case was closed, and what that means for how long it is kept. The day is when its history last goes from an open stage to a
@@ -95,7 +97,7 @@ priv const CASE: str = """
           AND (SELECT now FROM line ORDER BY nr DESC LIMIT 1) = stage_now AND NOT EXISTS (SELECT FROM line WHERE was IS DISTINCT FROM before)), said::timestamp AT TIME ZONE 'UTC') END $$$$;
     CREATE FUNCTION case_months() RETURNS int LANGUAGE sql STABLE AS $$$$ SELECT CASE WHEN jsonb_typeof(value) = 'number' AND (value #>> '{}') ~ '^[0-9]{1,3}$$' AND (value #>> '{}')::int BETWEEN 1 AND 120 THEN (value #>> '{}')::int END FROM setting WHERE name = 'recruitment.months' AND trashed_at IS NULL $$$$;
     CREATE FUNCTION case_state(one uuid, stage text, said date, confirmed timestamptz, OUT state text, OUT until date) LANGUAGE sql STABLE AS $$$$
-      SELECT CASE WHEN EXISTS (SELECT FROM hold h WHERE h.held = one AND h.trashed_at IS NULL) THEN 'held' WHEN NOT is_closed(stage) THEN 'open' WHEN confirmed IS NULL THEN 'confirm' WHEN closed IS NULL THEN 'date' WHEN months IS NULL THEN 'unset' WHEN ends > now() THEN 'kept' ELSE 'over' END, ends::date
+      SELECT CASE WHEN EXISTS (SELECT FROM hold h WHERE h.held = one AND h.trashed_at IS NULL) THEN 'held' WHEN NOT is_closed(stage) THEN 'open' WHEN confirmed IS NULL OR closed IS NULL THEN 'check' WHEN months IS NULL THEN 'unset' WHEN ends > now() THEN 'kept' ELSE 'over' END, ends::date
       FROM (SELECT closed, months, closed + make_interval(months => months) AS ends FROM (SELECT case_closed(one, stage, said) AS closed, case_months() AS months) x) x $$$$
     """
 
@@ -207,6 +209,15 @@ priv fn held_stays(lines: Vec<scope.Done>) needs { scope.Records } fails { scope
     }
 }
 
+/// Whoever is erased takes along their applications and what they sent from the website, since both say who they are.
+priv fn gone_along(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for line in lines {
+        if line.before("person").is_empty() || !line.value("person").is_empty() { continue }
+        if scope.known<Here>(sql"SELECT r.id FROM record r WHERE r.id = ${line.record} AND NOT EXISTS (SELECT FROM record p WHERE p.id::text = ${line.before("person")})")?.is_empty() { continue }
+        scope.Records.erase(line.record)?
+    }
+}
+
 /// A note is about an application or a person, and nothing is added to a case whose time is over.
 priv fn note_fits(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     for line in lines {
@@ -314,6 +325,22 @@ priv fn answers(ask: ThisCase) -> Answers needs { scope.Records } fails { scope.
         FROM submission s WHERE s.application = ${ask.application} ORDER BY s.received LIMIT 1
         """)?
     Answers { answers: found, rests: ["application", "submission"] }
+}
+
+@derive(std.Json, scope.Ts)
+pub struct Moves { pub moves: Vec<Move>, pub rests: Vec<str> }
+
+@derive(std.Json, scope.Ts)
+pub struct Move { pub n: u64, pub at: str, pub application: scope.Id, pub name: Option<str>, pub was: Option<str>, pub now: Option<str>, pub who: Option<str> }
+
+/// History is read from its beginning, so the latest of it takes a question of its own. Whoever may not see a stage gets nothing.
+priv fn moves(_ask: scope.Nothing) -> Moves needs { scope.Records } fails { scope.Refusal } {
+    let sees = scope.Records.kinds()?.any { kind => kind.name == "application" && kind.fields.any({ field => field.name == "stage" }) && kind.fields.any({ field => field.name == "name" }) }
+    if !sees { return Moves { moves: [], rests: ["application"] } }
+    Moves { rests: ["application"], moves: scope.known(sql"""
+        SELECT c.n, c.at, c.record AS application, a.name, c.was ->> 'stage' AS was, c.now ->> 'stage' AS now, coalesce((SELECT concat_ws(' ', m.given, m.family) FROM member m WHERE m.id = c.by), c.via) AS who
+        FROM change c JOIN application a ON a.id = c.record WHERE c.kind = 'application' AND c.now ? 'stage' AND a.trashed_at IS NULL ORDER BY c.at DESC, c.n DESC LIMIT 200
+        """)? }
 }
 
 // ── When the time is over ──

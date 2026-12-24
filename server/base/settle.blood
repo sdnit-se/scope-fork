@@ -76,11 +76,13 @@ priv fn seeds(book: Book) -> str needs { Vault } {
 priv struct Better { id: Id, make: bool, set: std.json.Value }
 
 /// The choices of a field `f` that is there, joined with those that `e.value` brings, one by one by their permanent value. What
-/// somebody else has reworded, coloured, retired or taken away stays so, and so does their order, with new ones last.
+/// somebody else has reworded, coloured, retired or taken away stays so, and so does their order, with new ones last. In a list
+/// that somebody has changed, the usual one stays the usual one, since a release that marks another would change what new records get.
 priv const JOINED: str = """
     (SELECT jsonb_agg(one ORDER BY CASE WHEN by_hand THEN is_nr ELSE new_nr END, new_nr, is_nr) FROM (
       SELECT is_nr, new_nr, CASE WHEN n.one IS NULL OR EXISTS (SELECT FROM change c WHERE c.record = f.id AND c.rule IS DISTINCT FROM 'release' AND c.now ? 'choices'
-        AND jsonb_path_query_first(c.was -> 'choices', $PICK) IS DISTINCT FROM jsonb_path_query_first(c.now -> 'choices', $PICK)) THEN t.one ELSE n.one END AS one
+        AND jsonb_path_query_first(c.was -> 'choices', $PICK) IS DISTINCT FROM jsonb_path_query_first(c.now -> 'choices', $PICK)) THEN t.one
+        WHEN by_hand THEN jsonb_strip_nulls(n.one || jsonb_build_object('usual', t.one -> 'usual')) ELSE n.one END AS one
       FROM jsonb_array_elements(there -> 'choices') WITH ORDINALITY t (one, is_nr) FULL JOIN jsonb_array_elements(e.value) WITH ORDINALITY n (one, new_nr) ON n.one -> 'is' = t.one -> 'is') x WHERE one IS NOT NULL)
     """
 priv const PICK: str = "'$$[*] ? (@.is == $$is)', coalesce(t.one, n.one)"

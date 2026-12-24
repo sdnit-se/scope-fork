@@ -67,7 +67,7 @@ priv fn made(w: Work, kind: Kind, changes: [Change]) -> u64 needs { Db, Vault } 
     kind.needs("make")?
     let names = names_in(changes[0])
     for field in kind.fields {
-        if field.needed && !names.contains(field.name) && !(field.choices ?? []).any({ one => one.usual ?? false }) { fail Refusal.on(field.name, "${field.words} is needed.") }
+        if field.needed && !names.contains(field.name) && !(field.choices ?? []).any({ one => one.is_given() }) { fail Refusal.on(field.name, "${field.words} is needed.") }
     }
     let ids: Vec<Id> = []
     let made: Vec<str> = []

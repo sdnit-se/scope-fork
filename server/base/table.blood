@@ -10,7 +10,7 @@ priv fn shaped(lines: Vec<Done>) -> Vec<str> needs { Db } fails { Refusal } {
     for line in lines {
         match line.kind {
             _ if line.touched("erased") => continue,
-            "kind" => if line.is_new() { table_made(line)? },
+            "kind" => if line.is_new() { table_made(line)? } else { still_called(line)? },
             "field" => if line.is_new() { column_made(line)? } else { column_changed(line)? },
             _ => continue,
         }
@@ -82,17 +82,31 @@ priv fn usual_kept(line: Done, kind: str, name: str, holds: Holds) needs { Db } 
 
 priv fn usual(choices: str, holds: Holds) -> Option<str> {
     let all: Vec<Choice> = std.json.decode(choices) ?? []
-    let some: Vec<Option<str>> = [.Some(one.value.clone()) for one in all if one.usual ?? false]
+    let some: Vec<Option<str>> = [.Some(one.value.clone()) for one in all if one.is_given()]
     if some.is_empty() { .None } else if holds is .Choices { .Some(pg.encode_text_array(some)) } else { some[0].clone() }
+}
+
+/// Without the field that a kind is called by, its records have no name in a link and are not found. A new kind may come before that
+/// field, and so may one in a release, where the book has been looked through.
+priv fn still_called(line: Done) needs { Db } fails { Refusal } {
+    if line.rule == .Some(RELEASED) || !line.touched("label") && !line.touched("trashed_at") { return }
+    let lost = Db.ask(sql"""
+        SELECT words || ' would be called by ' || label || ', which is no field of theirs or is in the trash.' FROM kind k WHERE id = ${line.record} AND trashed_at IS NULL AND NOT EXISTS (
+          SELECT FROM every_field l WHERE l.kind = k.name AND l.name = k.label AND NOT l.trashed AND NOT EXISTS (SELECT FROM field r WHERE r.kind = k.name AND r.name = ANY (l.reads) AND r.trashed_at IS NOT NULL))
+        """)?
+    if !lost.is_empty() { fail Refusal.on("label", lost) }
+}
+
+/// Refuses to take away the field that a kind is called by, unless the kind is in the trash too.
+priv fn not_the_name(field: Id, gone: str) needs { Db } fails { Refusal } {
+    let called = Db.ask(sql"SELECT k.words FROM field f JOIN kind k ON k.name = f.kind AND k.trashed_at IS NULL JOIN field l ON l.kind = k.name AND l.name = k.label WHERE f.id = $field AND (f.id = l.id OR f.name = ANY (l.reads))")?
+    if !called.is_empty() { fail Refusal.new(.Invalid, "$called are called by this, so it cannot be $gone.") }
 }
 
 /// Marks on a field that is there. Its kind and permanent name are `fixed`, so the database refuses to change those, and its type is so
 /// for everybody but a release.
 priv fn column_changed(line: Done) needs { Db } fails { Refusal } {
-    if !line.value("trashed_at").is_empty() {
-        let called = Db.ask(sql"SELECT k.words FROM field f JOIN kind k ON k.name = f.kind JOIN field l ON l.kind = k.name AND l.name = k.label WHERE f.id = ${line.record} AND (f.id = l.id OR f.name = ANY (l.reads))")?
-        if !called.is_empty() { fail Refusal.new(.Invalid, "$called are called by this, so it cannot be turned off.") }
-    }
+    if !line.value("trashed_at").is_empty() { not_the_name(line.record, "turned off")? }
     let at = Db.ask(sql"SELECT kind || '.' || name || '.' || type FROM field WHERE id = ${line.record} AND formula IS NULL")?.split(".")
     if at.len() != 3 { return }
     let (kind, name, holds) = (at[0].clone(), at[1].clone(), decoded<Holds>("\"${at[2]}\"")?)
@@ -125,6 +139,7 @@ priv fn shape_goes(kind: str, id: Id) needs { Db } fails { Refusal } {
     let (of, name) = (Db.ask(if kind == "kind" { sql"SELECT name FROM kind WHERE id = $id" } else { sql"SELECT kind FROM field WHERE id = $id" })?, Db.ask(sql"SELECT name FROM ${sql.ident(kind)} WHERE id = $id")?)
     if !name.starts_with("c_") { fail Refusal.new(.Forbidden, "This came with Scope and cannot be erased. In the trash it is out of the way.") }
     if kind == "field" {
+        not_the_name(id, "erased")?
         let _ = Db.ask(sql"DELETE FROM word WHERE kind = $of AND field = $name")?
         return patient("ALTER TABLE \"$of\" DROP COLUMN IF EXISTS \"$name\"")?
     }

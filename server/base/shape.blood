@@ -55,6 +55,9 @@ pub struct Choice {
     @std.Json(omit_empty) pub usual: Option<bool> = .None,
 }
 
+/// Whether a new record has it when nobody says. Nobody picks a retired one, so nobody is given it either.
+pub fn Choice.is_given(c: Choice) -> bool { (c.usual ?? false) && !(c.retired ?? false) }
+
 /// `won=Won` as it stands in an area's list, or `*todo=To do` for the usual one.
 pub fn Choice.of(text: str) -> Choice {
     if (try text.strip_prefix("*")).ok() is .Some(usual) { return Choice { usual: .Some(true), ..Choice.of(usual) } }

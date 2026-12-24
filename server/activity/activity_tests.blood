@@ -14,6 +14,13 @@ test "a new task is to be done unless somebody says otherwise, and what becomes 
                 let _ = tried(sven, "change", these([Change.make("deal", if usual == "*" { after } else { new_id()? }, [to("name", "Later $usual")])]))?
             }
             assert at(tried(sven, "find", asking("deal", r#"{"fields":["stage"],"order":["name"]}"#))?, "rows.*.stage") == "null|null|meeting"
+            // A retired one is given to nobody, though it is still marked.
+            let retired: std.json.Value = std.json.decode(r#"[{"is":"draft","usual":true,"retired":true},{"is":"open"}]"#)?
+            for (needed, said) in [(true, "invalid: State is needed."), (false, "done")] {
+                let _ = tried(olga, "change", these([Change.to("field", id_of("field:opening.state"), [to("choices", retired), to("needed", needed)])]))?
+                assert refusal(sven, "change", these([Change.make("opening", new_id()?, [to("name", "Carpenter")])])) == said
+            }
+            assert at(tried(sven, "find", asking("opening", r#"{"fields":["state"]}"#))?, "rows.*.state") == "null"
         }
     }
 }

@@ -1,0 +1,81 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { type Find, scope } from 'scope';
+
+import { ROW } from '@/lists/styles';
+import { Table } from '@/lists/Table';
+import { ListContext, useListOf } from '@/lists/useList';
+import { viewOf } from '@/lists/view';
+import { around, field, kind } from '@/records/__tests__/cell';
+
+const deal = kind('deal', [field('name'), field('made_at', { type: 'time', common: true })]);
+const all = viewOf({ id: 'v', name: 'All', looks: 'table', ask: { kind: 'deal', order: ['name'] }, columns: [{ field: 'name', width: 200 }], groups: null });
+
+/** A server with these records, which tells all who look when they are others. */
+const serve = (names: string[]) => {
+  let rows = names.map((name) => ({ id: `id-${name}`, name }));
+  const looking = new Set<() => void>();
+  const asked: Find[] = [];
+  jest.spyOn(scope, 'act').mockImplementation((async (does: string, ask: Find) => {
+    if (does === 'find') asked.push(ask);
+    return { answer: does === 'total' ? { groups: [{ key: null, count: rows.length }] } : { rows: rows.slice(ask.skip ?? 0, (ask.skip ?? 0) + (ask.limit ?? 100)) } };
+  }) as unknown as typeof scope.act);
+  jest.spyOn(scope, 'watch').mockImplementation(((ask: () => Promise<unknown>, hear: (answer: unknown) => void) => {
+    const look = () => void ask().then(hear);
+    looking.add(look);
+    look();
+    return () => looking.delete(look);
+  }) as unknown as typeof scope.watch);
+  return {
+    asked,
+    change: (next: string[]) => {
+      rows = next.map((name) => ({ id: `id-${name}`, name }));
+      return act(async () => looking.forEach((look) => look()));
+    },
+  };
+};
+
+const start = async () => {
+  const { World } = around([deal]);
+  const List = () => (
+    <ListContext.Provider value={useListOf('place', deal, [all], all)}>
+      <Table />
+    </ListContext.Provider>
+  );
+  render(<List />, { wrapper: World });
+  const first = await screen.findByText('deal 000');
+  const box = first.closest('[data-row]')!.parentElement!.parentElement!;
+  return {
+    box,
+    goTo: (line: number) =>
+      act(async () => {
+        box.scrollTop = line * ROW;
+        fireEvent.scroll(box);
+      }),
+  };
+};
+const names = (many: number) => Array.from({ length: many }, (_, n) => `deal ${String(n).padStart(3, '0')}`);
+
+afterEach(() => jest.restoreAllMocks());
+
+it('draws only the rows that show, and has the next hundred before somebody comes there', async () => {
+  const { asked } = serve(names(350));
+  const { goTo } = await start();
+  expect(document.querySelectorAll('[data-row]').length).toBeLessThan(60);
+  expect(asked.map(({ skip }) => skip)).toEqual([0]);
+  await goTo(60);
+  expect(asked.some(({ skip }) => skip === 100)).toBe(true);
+  await goTo(120);
+  expect(await screen.findByText('deal 125')).toBeVisible();
+  expect(screen.queryByText('deal 000')).toBeNull();
+});
+
+it('keeps what somebody reads where it is when a colleague adds a row above, or takes one away', async () => {
+  const { change } = serve(names(300));
+  const { box, goTo } = await start();
+  await goTo(50);
+  await change(['a new one', ...names(300)]);
+  await waitFor(() => expect(box.scrollTop).toBe(51 * ROW));
+  fireEvent.scroll(box);
+  await change(names(300).slice(2));
+  await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
+});

@@ -61,3 +61,23 @@ test "whoever leaves is out for good, somebody else has what was theirs to do, a
         }
     }
 }
+
+test "whoever may give access gives nobody more than they have, by a role, an invitation or an address" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            // Somebody at the office lets people in, keeps their names in order, and sells.
+            let office = hired("Rut", ["office", "seller"])?
+            let _ = as_scope([Change.make("rights", new_id()?, [to("role", "office"), to("kind", kind), to("may", worded_list("see make change trash"))]) for kind in ["member", "holds", "invitation"]])?
+            let (olga, sven, id) = (olga()?, hired("Sven", ["seller"])?, new_id()?)
+            let _ = hired("Ada", ["admin"])?
+            assert refusal(office, "change", these([Change.make("invitation", new_id()?, [to("email", "nils@else.test"), to("role", "seller")])])) == "done"
+            assert refusal(office, "change", these([Change.make("invitation", new_id()?, [to("email", "rut@else.test"), to("role", "owner")])])).contains("more than you may")
+            assert refusal(office, "change", these([Change.make("holds", new_id()?, [to("member", sven.member), to("role", "admin")])])).contains("more than you may") && refusal(office, "change", these([Change.make("holds", id, [to("member", sven.member), to("role", "newcomer")])])) == "done"
+            assert refusal(office, "change", these([Change { kind: "holds", fits: .Some(Where { field: .Some("role"), equals: .Some(to("x", "admin").1) }), trash: .Some(true) }])).contains("more than you may")
+            assert refusal(office, "change", these([Change.to("member", olga.member ?? id, [to("email", "rut@else.test")])])).contains("more than you may") && refusal(office, "change", these([Change.to("member", olga.member ?? id, [to("given", "Olga Maria")])])) == "done"
+            assert refusal(office, "change", these([Change.to("member", sven.member ?? id, [to("email", "sven@else.test")])])) == "done"
+            // He hears of it where he was.
+            assert Db.ask(sql"SELECT recipient || ': ' || subject FROM letter WHERE recipient LIKE 'sven%'")? == "sven@example.test: Din adress i Scope är ändrad"
+        }
+    }
+}

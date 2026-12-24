@@ -26,6 +26,23 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
 @derive(Copy, std.Json)
 priv struct Held { member: scope.Id, program: bool = false }
 
+@derive(std.Json)
+priv struct Role { role: str }
+
+@derive(Copy, std.Json)
+priv struct More { more: bool }
+
+/// Whether a role may do or see something that whoever asks may not. They give it to nobody, or they could come in with it themselves. The one
+/// for what is confidential is given by name, by whoever gives roles and does not see that either.
+pub fn opens_more(role: str) -> bool needs { scope.Records } fails { scope.Refusal } {
+    let by = scope.Records.by()
+    let found: Option<More> = scope.known_one(sql"""
+        SELECT $role <> 'confidential' AND (EXISTS (SELECT FROM sight(ARRAY[$role], NULL) s LEFT JOIN sight(${scope.listed(by.roles)}, ${by.narrow}) m ON m.kind = s.kind WHERE (s.may <@ m.may AND s.sees <@ m.sees) IS NOT TRUE)
+          OR EXISTS (SELECT FROM rights r WHERE r.role = $role AND 'do' = ANY (r.may) AND r.trashed_at IS NULL AND NOT granted(${scope.listed(by.roles)}, ${by.narrow}, r.kind))) AS more
+        """)?
+    found is .Some(one) && one.more
+}
+
 /// A role is given by somebody else, so that nobody locks themselves out or lets themselves in.
 priv fn not_ones_own(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     let by = scope.Records.by()
@@ -36,8 +53,11 @@ priv fn not_ones_own(lines: Vec<scope.Done>) needs { scope.Records } fails { sco
         // Whoever had one would be Scope itself, and pass by all that is checked.
         if one.program { fail scope.Refusal.on("role", "Only Scope itself has that role.") }
         if by.member == .Some(one.member) { fail scope.Refusal.new(.Forbidden, "Somebody else changes your roles, so that you cannot lock yourself out.") }
+        for held in scope.known<Role>(sql"SELECT role FROM holds WHERE id = ${line.record}")? { if opens_more(held.role)? { fail scope.Refusal.on("role", MORE) } }
     }
 }
+
+pub const MORE: str = "That role may do more than you may, so somebody who has it gives it and takes it away."
 
 @derive(std.Json)
 priv struct Newcomer { id: scope.Id, name: str, first: str, email: str, at: str }

@@ -79,6 +79,8 @@ priv fn leads_back(address: str) -> bool {
     let kind = two.before.lower()
     if address.len() > 1_000 || std.bytes.of_str(address).any({ c => c <= ' ' || c == '"' || c == '<' || c == '\\' || c == '#' || c >= 127 }) { return false }
     if kind == "http" { return on_this_machine(address) }
+    // `https://claude.ai@example.com` is at example.com, and whoever is asked would read the name before it.
+    if host_of(address).contains("@") { return false }
     !kind.is_empty() && std.bytes.of_str(kind).all({ c => c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == '+' }) && !(kind is "javascript" | "data" | "vbscript" | "file" | "blob" | "about" | "view-source" | "ws" | "wss" | "ftp")
 }
 
@@ -230,11 +232,7 @@ priv fn may_give(role: str) needs { scope.Records } fails { scope.Refusal } {
     let by = scope.Records.by()
     if !by.in_person() { fail scope.Refusal.new(.Forbidden, "Only a colleague does this, signed in as themselves.") }
     if scope.known<Now>(sql"SELECT 1 AS now FROM role WHERE name = $role AND NOT program AND trashed_at IS NULL")?.is_empty() { fail scope.Refusal.on("role", "There is no role called $role.") }
-    let more = scope.known<Now>(sql"""
-        SELECT 1 AS now FROM sight(ARRAY[$role], NULL) s LEFT JOIN sight(${scope.listed(by.roles)}, NULL) m ON m.kind = s.kind WHERE (s.may <@ m.may AND s.sees <@ m.sees) IS NOT TRUE
-        UNION ALL SELECT 1 FROM rights r WHERE r.role = $role AND 'do' = ANY (r.may) AND r.trashed_at IS NULL AND NOT granted(${scope.listed(by.roles)}, NULL, r.kind) LIMIT 1
-        """)?
-    if !more.is_empty() || role == "confidential" && !by.roles.contains("confidential") { fail scope.Refusal.on("role", "A key cannot open more than you may open yourself.") }
+    if scope.colleagues.opens_more(role)? || role == "confidential" && !by.roles.contains("confidential") { fail scope.Refusal.on("role", "A key cannot open more than you may open yourself.") }
 }
 
 priv fn key_make(ask: KeyMake) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {

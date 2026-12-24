@@ -2,6 +2,7 @@ import { type Refusal, Refused } from 'scope';
 
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { profileState } from '~/areas/signin/standing';
+import said from '~/areas/signin/sv.json';
 
 const LOST: Refusal = {
   code: 'busy',
@@ -33,8 +34,18 @@ export const goToGoogle = () => {
   window.location.assign(`/auth/google?back=${encodeURIComponent(back)}`);
 };
 
-/** What the server said when it sent the browser here. */
-export const told = () => ({ step: here().get('step'), sorry: here().get('sorry') });
+/** What the server said when it sent the browser here. Anybody can write such an address, so nothing is shown that the server does not say. */
+export const told = () => {
+  const sorry = here().get('sorry');
+
+  return {
+    step: here().get('step'),
+    sorry:
+      sorry === null || Object.hasOwn(said, sorry)
+        ? sorry
+        : 'That did not work. Sign in again.',
+  };
+};
 
 const LEAVING = 'scope-leaving';
 

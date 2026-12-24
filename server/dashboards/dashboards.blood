@@ -1,0 +1,14 @@
+/// Dashboards: pages of charts, lists and text that people arrange themselves. Each chart keeps the very question that `total` takes, and each
+/// list the name of a view, so the figures follow the rights of whoever looks.
+namespace scope.dashboards
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    b.right("seller", "dashboard", "see make change trash")
+    b.right("recruiter", "dashboard", "see")
+
+    b.kind("dashboard", "Dashboards", single: "Dashboard")
+    b.field("name", "Name", .Text, searched: true)
+    // Its tabs and what stands on them, in the form that `front/src/areas/dashboards/layout.ts` describes:
+    // {"tabs":[{"id":"…","title":"Now","icon":"IconClock","blocks":[{"id":"…","type":"chart","title":"New deals","at":{"row":0,"column":0,"rows":5,"columns":6},"looks":"bars","ask":{"kind":"deal","by":"stage"}}]}]}
+    b.field("layout", "Layout", .Data)
+}

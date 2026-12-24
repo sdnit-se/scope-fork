@@ -153,10 +153,7 @@ export const TabList = ({
       if (behaveAsLinks) {
         navigate(
           { search: location.search, hash: `#${tabId}` },
-          {
-            replace: workspaceSurface.type === 'side-panel',
-            state: location.state,
-          },
+          { replace: true, state: location.state },
         );
       }
 
@@ -168,7 +165,6 @@ export const TabList = ({
       location.search,
       location.state,
       navigate,
-      workspaceSurface.type,
     ],
   );
 

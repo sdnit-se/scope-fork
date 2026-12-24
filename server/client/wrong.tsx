@@ -16,3 +16,5 @@ export const e = () => useFind("kinds", { fields: ["id"] })
 export const f = () => scope.set("person", "x", { name: "Kim" })
 // @ts-expect-error a field that only Scope itself fills in
 export const g = () => scope.set("company", "x", { pays_after: 30 })
+// @ts-expect-error a secret is read as whether there is one, and written as its text
+export const i = () => scope.set("setting", "x", { secret: true })

@@ -4,3 +4,4 @@ export const a = () => scope.make("view", { name: "Mine", looks: "table", ask: {
 export const b = () => scope.make("page", { sort: "dashboard", layout: { tabs: [{ title: "Contacts", blocks: [] }] } })
 export const c = () => scope.set("field", "x", { choices: [{ is: "won", words: "Won", color: "green", usual: true }], shown: { decimals: 0, as: "percent" } })
 export const d = () => scope.set("person", "x", { company: "y", known_as: ["customer"], more_emails: ["kim@example.test"], picked: null })
+export const e = () => scope.make("setting", { name: "kleer.key", secret: "a word" }).then(() => scope.set("setting", "x", { secret: null }))

@@ -39,7 +39,7 @@ pub fn Holds.forms(h: Holds) -> (str, str) {
         .Choices | .Emails => ("text[]", "string[]"),
         .Link | .Any => ("uuid", "Linked"),
         .Data => ("jsonb", "unknown"),
-        .Secret => ("text", "boolean"),
+        .Secret => ("text", "Secret"),
         .Id => ("uuid", "Id"),
     }
 }

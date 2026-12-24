@@ -108,7 +108,6 @@ priv fn changed(w: Work, kind: Kind, ask: Change) -> u64 needs { Db, Vault } fai
         let set = cleaned(w, kind, ask)?
         for one in set {
             let field = kind.field(one.0)?
-            if field.needed && one.1 == "null" { fail Refusal.on(field.name, "${field.words} cannot be empty.") }
             if field.one && ask.id is .Some(id) { alone(kind, field, [id], [one.1.clone()])? }
         }
         if !set.is_empty() {
@@ -142,6 +141,7 @@ priv fn cleaned(w: Work, kind: Kind, ask: Change) -> Vec<(str, str)> needs { Vau
         let field = kind.field(keys.get(i))?
         if !field.sets { fail Refusal { code: .Forbidden, ..Refusal.on(field.name, "${field.words} is filled in by Scope or closed to your role.") } }
         let value = clean(w.by, field, values.get(i))? ?? "null"
+        if field.needed && value == "null" { fail Refusal.on(field.name, "${field.words} cannot be empty.") }
         if field.holds is .Secret && value != "null" {
             // It is sealed to its place, so there has to be one place.
             let .Some(id) = ask.id else { fail Refusal.on(field.name, "${field.words} is set for one record at a time.") }

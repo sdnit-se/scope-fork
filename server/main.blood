@@ -72,6 +72,7 @@ priv fn serve() needs { std.sys.Host, std.Log, std.tasks.Tasks, Limits } fails {
         std.sys.IoError { kind, .. } => fail Stopped { exit: 1, why: "the server stopped: ${kind.message()}" },
         Stopped { exit, why } => fail Stopped { exit, why },
         http.RouteConflict.InvalidPattern { path, reason, .. } => fail Stopped { exit: 1, why: "the address $path cannot be served: $reason" },
+        http.WorkerLimitExceeded { requested, limit } => fail Stopped { exit: 1, why: "Scope needs $requested threads for requests, and this machine gives it $limit" },
         _ => fail Stopped { exit: 1, why: "SCOPE_LISTEN $listen cannot be served" },
     }
 }

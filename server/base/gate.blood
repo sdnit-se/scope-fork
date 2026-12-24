@@ -25,9 +25,10 @@ priv const JOB: u64 = 600_000 * MILLISECOND
 /// Cells for callers, and how many of them one caller may have at once. The jobs and the news have their own.
 priv const CELLS: u64 = 12
 priv const CELLS_EACH: u64 = 4
-/// Requests in hand and waiting, and how many of them may be one caller's.
-priv const REQUESTS: u64 = 192
-priv const REQUESTS_EACH: u64 = 48
+/// Requests in hand and waiting, and how many of them may be one caller's. Each has a thread, and with sixteen cores or fewer Blood
+/// gives a pool at most 190.
+priv const REQUESTS: u64 = 160
+priv const REQUESTS_EACH: u64 = 40
 
 /// Somebody unknown can fill every connection with an input before anybody looks at who they are, so these two together are
 /// what a stranger can make the gate hold: about 340 MB.

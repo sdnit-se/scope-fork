@@ -30,6 +30,22 @@ test "an agent finds out what there is, reads the types of what it needs, and ha
     }
 }
 
+test "a field that another cell has just made is in the types at once" {
+    provide { Trying } {
+        let place = trial()?
+        provide { Db.Session(place), Vault.Live(WORD), Outside.Pretend } {
+            let (olga, book) = (olga()?, whole_book()?)
+            // This cell has read what a deal holds, and remembers it.
+            let _ = tried(olga, "find", asking("deal", r#"{"fields":["name"]}"#))?
+            assert !types(book, olga)?.contains("c_budget")
+            provide { Db.Session(place) } { let _ = tried(olga, "change", these([Change.make("field", new_id()?, [to("kind", "deal"), to("words", "Budget"), to("type", "number"), to("name", "c_budget")])]))? }
+            assert types(book, olga)?.contains("c_budget: number | null") && index(book, olga)?.contains("c_budget") && types_of(book, olga, ["deal"])?.contains("c_budget")
+            // What links and secrets are written in comes along.
+            assert types_of(book, olga, ["deal"])?.contains("export interface Linked") && types_of(book, olga, ["deal"])?.contains("export interface Money") && types_of(book, olga, ["setting"])?.contains("export type Secret")
+        }
+    }
+}
+
 test "everything in the types has a name of its own, or TypeScript would make one thing of two" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

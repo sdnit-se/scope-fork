@@ -356,6 +356,10 @@ export interface Refusal {
 
 export type Code = | "invalid" | "signed-out" | "forbidden" | "unknown" | "taken" | "moved" | "unsure" | "busy" | "unset" | "broken"
 
+/** A link as an answer carries it. Write the id alone. */
+export interface Linked { id: Id; name: string | null; kind?: string }
+/** A secret as an answer carries it: whether there is one. Write the text, or null to empty it. */
+export type Secret = boolean & { readonly secret: true }
 /** Everything there is to do. */
 export interface Operations {
   /** Rows of one kind that fit a test, in an order. */
@@ -646,7 +650,7 @@ export interface Kinds {
     /** Value */
     value: unknown | null
     /** Secret value */
-    secret: boolean
+    secret: Secret
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */
@@ -1378,13 +1382,11 @@ export interface Kinds {
   }
 }
 
-/** A link as an answer carries it. Write the id alone. */
-export interface Linked { id: Id; name: string | null; kind?: string }
 export type Row<K extends keyof Kinds, F extends keyof Kinds[K]> = Pick<Kinds[K], F | ("id" & keyof Kinds[K])>
 type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 /** The fields that can be written: those that are not `readonly`. */
 export type Written<K extends keyof Kinds> = { [F in keyof Kinds[K]]: Same<Pick<Kinds[K], F>, { -readonly [G in F]: Kinds[K][G] }> extends true ? F : never }[keyof Kinds[K]]
-export type Values<K extends keyof Kinds> = { [F in Written<K>]?: unknown extends Kinds[K][F] ? Kinds[K][F] : Linked extends Kinds[K][F] ? Id | null : Kinds[K][F] }
+export type Values<K extends keyof Kinds> = { [F in Written<K>]?: unknown extends Kinds[K][F] ? Kinds[K][F] : [Kinds[K][F]] extends [Secret] ? string | null : Linked extends Kinds[K][F] ? Id | null : Kinds[K][F] }
 export interface How { id?: Id; part_of?: Id; preview?: boolean; expect?: string | null }
 
 export class Refused extends Error {

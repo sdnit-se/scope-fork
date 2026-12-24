@@ -12,9 +12,6 @@ priv fn next_release(mut b: Book) needs { Records, Outside } fails { Refusal } {
     b.sends("boat.tell", "Tells the harbour something.", harbour_ask, harbour_told, harbour_kept)?
     b.asks("boat.ask", "Asks the harbour something.", harbour_ask, harbour_asked, harbour_kept)?
     b.sends("boat.trip", "Asks the harbour for a trip, for as long as it takes, and counts it.", harbour_ask, harbour_asked, trip_counted, open: .Granted, harmless: true, every: "1 day")?
-    b.writes("boat.film", "Keeps so many megabytes of film with a boat, from one part on.", film_kept)?
-    b.reads("boat.show", "Shows the film of a boat.", film_shown)?
-    b.door("GET", "/boat/{id}/film", "boat.show")
     b.sends("boat.pilot", "Asks the pilot, who is not there.", pilot_ask, harbour_asked, harbour_kept, harmless: true, every: "1 second")?
 }
 
@@ -30,27 +27,6 @@ priv fn pilot_ask(_ask: Nothing) -> Harbour needs { Records } fails { Refusal } 
 priv fn harbour_told(ask: Harbour) -> Heard2 needs { Outside } fails { Refusal } { Heard2 { said: std.text.from_utf8_lossy(Outside.web(Ask.post(ask.url, "text/plain", std.bytes.of_str("x")))?.body) } }
 priv fn harbour_asked(ask: Harbour) -> Heard2 needs { Outside } fails { Refusal } { if ask.url.is_empty() { Heard2 { said: "" } } else { Heard2 { said: std.text.from_utf8_lossy(Outside.web(Ask { seconds: 60, ..Ask.get(ask.url) })?.body) } } }
 priv fn harbour_kept(_ask: Harbour, said: Heard2) -> Heard2 { said.clone() }
-
-@derive(Copy, std.Json, Ts)
-@std.Json(deny_unknown_fields)
-pub struct Film { pub boat: Id, pub part: u64, pub megabytes: u64 }
-
-/// Every byte tells where it stands, so one that is missing or in another place is seen.
-priv fn film_kept(ask: Film) -> Nothing needs { Records } fails { Refusal } {
-    for n in ask.part..ask.part + ask.megabytes {
-        let part: Vec<u8> = Vec.filled(1_000_003, 0)
-        for i in 0..part.len() { let at = n * 1_000_003 + i; part[i] = ((at * 7 + at / 1_009) % 256).to_u8() }
-        Records.store(ask.boat, n, part)?
-    }
-    Nothing {}
-}
-
-priv fn film_shown(visit: Visit) -> Page needs { Records } fails { Refusal } {
-    let id = Id.parse(visit.names[0]) catch { _ => fail Refusal.new(.Unknown, "There is no such boat.") }
-    // As any reading of it would, this refuses whoever may not see the boat.
-    let _ = Records.find(Find { kind: "boat", fits: .Some(Where { field: .Some("id"), equals: .Some(.Str("$id")) }) })?
-    Page { status: 200, kind: "video/mp4", stored: .Some(id) }
-}
 
 @derive(std.Json)
 priv struct Trips { trips: Option<u64> }

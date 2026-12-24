@@ -54,6 +54,9 @@ priv struct Once { pub name: str, pub text: str, pub breaks: bool }
 @derive(bind.Pack)
 priv struct Door { pub method: str, pub path: str, pub does: str }
 
+/// A choice that the program goes by, such as the stage of a deal that is won.
+priv struct GoesBy { pub field: str, pub value: str, pub why: str }
+
 priv struct Follows { pub name: str, pub kinds: Vec<str>, pub fields: Vec<str> }
 
 pub struct Book {
@@ -80,11 +83,12 @@ pub struct Book {
     priv onces: Vec<Once>,
     priv doors: Vec<Door>,
     priv rules: Vec<Follows>,
+    priv goes_by: Vec<GoesBy>,
     priv known: Known,
 }
 
 pub fn Book.open(page: Walk, want: str = "", input: str = "", taken: str = "", news: Vec<Done> = []) -> Book {
-    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", adds: false, speaks: "", rests: [], address: "", reach: .World, answer: "", does: [], brings: [], onces: [], doors: [], rules: [], known: Known.new() }
+    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", adds: false, speaks: "", rests: [], address: "", reach: .World, answer: "", does: [], brings: [], onces: [], doors: [], rules: [], goes_by: [], known: Known.new() }
 }
 
 /// The whole book, read once when a cell starts.
@@ -93,8 +97,25 @@ priv fn whole_book(address: str = "", reach: Reach = .World) -> Book needs { Vau
     book.address = address.clone()
     book.reach = reach.clone()
     provide { Records.Shut, Outside.Shut } { areas(mut book)? }
+    book.tell_choices()
     if fault_in(book) is .Some(fault) { fail Refusal.new(.Broken, "The book does not hold together: $fault.") }
     book
+}
+
+/// Writes on each field which of its choices the program goes by, with the reason. What stands in a figure is found here.
+priv fn Book.tell_choices(mut b: Book) {
+    let figures = [one.clone() for one in b.brings if one.set.value("formula") is .Str]
+    for one in mut b.brings {
+        if one.kind != "field" { continue }
+        let choices: Vec<Choice> = std.json.decode(std.json.encode(one.set.value("choices"))) ?? []
+        let why = std.json.object()
+        for choice in choices {
+            let figure = figures.find_index({ f => f.set.value("formula") is .Str(sql) && sql.contains("'${choice.value}'") && (std.json.decode<Vec<str>>(std.json.encode(f.set.value("reads"))) ?? []).any({ read => one.path == read || one.path == "${f.path.split(".")[0]}.$read" }) })
+            let said = b.goes_by.find_index({ g => g.field == one.path && g.value == choice.value })
+            if said is .Some(at) { why.push(choice.value, .Str { value: b.goes_by[at].why.clone() }) } else if figure is .Some(at) && figures[at].set.value("words") is .Str(words) { why.push(choice.value, .Str { value: "$words is worked out from it." }) }
+        }
+        if why.keys.len() > 0 { one.set.fields.push(("goes_by", why.finish())) }
+    }
 }
 
 /// The names in the book are only text to the compiler. One that is written wrong, or that another area has changed, is found
@@ -127,6 +148,10 @@ priv fn fault_in(book: Book) -> Option<str> {
                 if !is_field(there, whole) || there.contains("figure $whole") { return .Some("the figure ${one.path} reads $read, which is no stored field") }
             }
         }
+    }
+    for one in book.goes_by {
+        let .Some(at) = book.brings.find_index({ field => field.kind == "field" && field.path == one.field }) else { return .Some("the program goes by ${one.value} of ${one.field}, which is no field") }
+        if !(std.json.decode<Vec<Choice>>(std.json.encode(book.brings[at].set.value("choices"))) ?? []).any({ choice => choice.value == one.value }) { return .Some("the program goes by ${one.value}, which is no choice of ${one.field}") }
     }
     for rule in book.rules {
         for kind in rule.kinds { if !there.contains("kind $kind") { return .Some("the rule ${rule.name} waits for $kind, which is no kind") } }
@@ -251,6 +276,12 @@ pub fn Book.field(mut b: Book, name: str, words: str, holds: Holds, more: AField
         a_text("kind", kind), a_text("name", name), a_text("words", words), to("type", holds), a_text("links", more.to), to("choices", choices), a_text("formula", more.formula), to("reads", reads),
         a_flag("closed", more.closed), a_flag("one", more.one), a_flag("needed", more.needed), a_flag("fixed", more.fixed), a_flag("program", more.program), a_flag("searched", more.searched), ("shown", shown_as(more.shown)),
     ]) })
+}
+
+/// Choices of a field that the program itself writes or goes by, so that nobody takes one away or retires it: `b.goes_by("deal.stage", "won",
+/// "A deal that is won makes its company a customer.")`. The reason is told to whoever tries. Those in a formula are found without this.
+pub fn Book.goes_by(mut b: Book, field: str, values: str, why: str) {
+    if b.page is .List { for value in worded_list(values) { b.goes_by.push(GoesBy { field: field.clone(), value: value.clone(), why: why.clone() }) } }
 }
 
 pub struct ARight {
@@ -383,6 +414,9 @@ pub fn Book.operation(b: Book, name: str) -> Option<view Does> {
     let .Some(at) = b.does.find_index({ one => one.name == name }) else { return .None }
     b.does.get_view(at)
 }
+
+/// The words of a text with a space between them.
+pub fn words_of(text: str) -> Vec<str> { worded_list(text) }
 
 priv fn worded_list(text: str) -> Vec<str> { if text.is_empty() { [] } else { text.split(" ") } }
 

@@ -23,11 +23,13 @@ test "each role may what stands here and nothing else" {
             std.test.assert_msg(said == """
                 seller about: see make change trash erase
                 seller application: see make change trash erase
-                seller company: see make change trash erase, not revenue kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                seller company: see make change trash erase, not revenue logo_of kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
                 seller connection: see
                 seller dashboard: see make change trash
                 seller deal: see make change trash erase, not invoiced_since_won months_since_won
                 seller entry: see
+                seller file: see make change trash
+                seller file.done: do
                 seller form: see
                 seller form.assign: do
                 seller form.deal: do
@@ -52,15 +54,18 @@ test "each role may what stands here and nothing else" {
                 seller pause: see
                 seller person: see make change trash erase
                 seller phrase: see make change trash
+                seller picture.drop: do
                 seller submission: see change, not body
                 seller task: see make change trash erase
                 seller view: see make change trash do
                 recruiter about: see make change
                 recruiter application: see make change
-                recruiter company: see, not revenue deals latest deal_list kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                recruiter company: see, not revenue deals latest deal_list logo_of kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
                 recruiter connection: see
                 recruiter dashboard: see
                 recruiter entry: see
+                recruiter file: see make change trash
+                recruiter file.done: do
                 recruiter form: see
                 recruiter gmail.check: do
                 recruiter gmail.connect: do
@@ -73,10 +78,14 @@ test "each role may what stands here and nothing else" {
                 recruiter page: see
                 recruiter pause: see
                 recruiter person: see make change, not latest deal_list lists
+                recruiter picture.drop: do
                 recruiter submission: see, not body
                 recruiter task: see make change
                 recruiter view: see make change trash
+                newcomer file: see make change
+                newcomer file.done: do
                 newcomer pause: see
+                newcomer picture.drop: do
                 confidential application.answers: do
                 confidential case.confirm: do
                 confidential sealed: see make

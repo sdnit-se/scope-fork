@@ -1,4 +1,330 @@
-/// Files on records. Nothing is here yet.
+/// Files on records. A file is a record on another one: it has the rights of that and goes when that is erased. The browser makes the
+/// record with a name, sends the bytes in parts and says when all of them are here. Until then nobody else sees it.
 namespace scope.files
 
-pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}
+pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside } fails { scope.Refusal } {
+    for role in ["seller", "recruiter"] { b.right(role, "file", "see make change trash") }
+    // Whoever has just come in gives themselves a face.
+    b.right("newcomer", "file", "see make change")
+    for role in ["seller", "recruiter", "newcomer"] { for one in ["file.done", "picture.drop"] { b.right(role, one, "do") } }
+
+    b.kind("file", "Files", single: "File", on: "on")
+    b.field("name", "Name", .Text, needed: true, searched: true)
+    b.field("on", "Is on", .Any, program: true)
+    // What the bytes are, and not what the name says. Empty until all of them are here.
+    b.field("type", "What it is", .Text, program: true)
+    b.field("size", "Size in bytes", .Number, program: true)
+    b.field("picture", "Is the picture of its record", .Flag, program: true)
+    b.rule("a-file-goes-by-its-record", ["file"], [], may_touch, checks: true)?
+
+    for kind in ["person", "member"] {
+        b.more(kind)
+        b.field("picture", "Picture", .Link, to: "file", program: true)
+    }
+    b.more("company")
+    b.field("logo", "Logo", .Link, to: "file", program: true)
+    b.field("logo_of", "Web address that the logo was asked from", .Text, closed: true, program: true)
+    // The id of a file on this very setting. Everybody may see the logo, since it stands on the page where one signs in.
+    b.setting("logo", "The company's logo", .Text)
+
+    b.door("POST", "/file/{file}/{part}", "file.part")
+    b.writes("file.part", "Takes a part of a file that somebody is sending.", take_part, open: .Inside)?
+    b.writes("file.done", "Puts a file whose parts have all been sent on a record, or makes it the record's picture.", finish, open: .Granted, untried: "It takes the id of a file whose bytes were just sent.")?
+    b.writes("picture.drop", "Takes the picture of a person, of yourself or of the company away.", drop_picture, open: .Granted)?
+    b.reads("pictures", "Which records have a picture, and which file it is.", pictures)?
+    b.door("GET", "/file/{file}", "file.get")
+    b.reads("file.get", "Gives a file to whoever may see its record.", give, open: .Inside)?
+    b.door("GET", "/logo", "logo.get")
+    b.writes("logo.get", "Gives the company's logo to anybody.", give_logo, open: .Inside)?
+    b.writes("files.tidy", "Erases what somebody began to send more than a day ago and never finished.", tidy, open: .Inside, every: "03:50")?
+    b.sends("logos.fetch", "Asks companies' own websites for their logos, a few at a time.", without_logo, fetch_logos, keep_logos, open: .Inside, harmless: true, every: "10 minutes")?
+}
+
+priv const LARGEST: u64 = 1_073_741_824
+/// What a picture may be. It is shown to others without their asking.
+priv const PICTURES: Vec<str> = ["image/png", "image/jpeg", "image/gif", "image/webp"]
+priv const LARGEST_PICTURE: u64 = 10_485_760
+
+// ── In ──
+
+@derive(std.Json)
+priv struct Begun { name: str, type: Option<str>, on: Option<scope.Id>, picture: Option<bool> }
+
+@derive(Copy, std.Json)
+priv struct Row { id: scope.Id }
+
+/// The caller's own file, which nobody else sees yet.
+priv fn begun(id: scope.Id) -> Begun needs { scope.Records } fails { scope.Refusal } {
+    let found: Vec<Row> = seen("file", [id])?
+    if found.is_empty() { fail scope.Refusal.new(.Unknown, "That file is gone, or closed to you.") }
+    let one: Option<Begun> = scope.known_one(sql"SELECT name, type, \"on\", picture FROM file WHERE id = $id")?
+    let file = one ?? fail scope.Refusal.broken()
+    if file.type.is_some() { fail scope.Refusal.new(.Taken, "All of that file is here already.") }
+    file
+}
+
+/// Those of these records that the caller sees.
+priv fn seen(kind: str, ids: Vec<scope.Id>) -> Vec<Row> needs { scope.Records } fails { scope.Refusal } {
+    scope.Records.find(scope.Find { kind: kind.clone(), fields: .Some([]), limit: .Some(2_000), fits: .Some(scope.Where { field: .Some("id"), equals: .Some(std.json.decode(std.json.encode(ids)) ?? .Null) }) })?.each()?
+}
+
+priv fn take_part(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
+    let id = scope.Id.parse(visit.names[0]) catch { _ => fail scope.Refusal.new(.Unknown, "There is nothing at this address.") }
+    let part = std.num.parse_u64(visit.names[1]) catch { _ => fail scope.Refusal.new(.Unknown, "There is nothing at this address.") }
+    let bytes = visit.bytes()
+    if bytes.is_empty() || bytes.len() > scope.PART_OF_FILE || part >= LARGEST / scope.PART_OF_FILE { fail scope.Refusal.new(.Invalid, "A file is sent in parts of ${scope.PART_OF_FILE} bytes, the last one maybe less, and may be a gigabyte.") }
+    let _ = begun(id)?
+    scope.Records.store(id, part, bytes)?
+    scope.Page.json(200, scope.Nothing {})
+}
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Finish {
+    pub id: scope.Id,
+    /// The record it is on.
+    pub on: scope.Id,
+    /// How many bytes were sent.
+    pub size: u64,
+    /// Whether it becomes the picture of that record, or the logo when that is the setting `logo`.
+    pub picture: bool = false,
+}
+
+@derive(Copy, std.Json)
+priv struct Came { parts: u64, last: Option<u64>, size: u64, whole: bool }
+
+priv fn finish(ask: Finish) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    let file = begun(ask.id)?
+    let kind = on_record(ask.on)?
+    let found: Option<Came> = scope.known_one(sql"SELECT count(*) AS parts, max(n) AS last, coalesce(sum(length(bytes)), 0) AS size, coalesce(bool_and(length(bytes) = ${scope.PART_OF_FILE} OR n = last), true) AS whole FROM (SELECT n, bytes, max(n) OVER () AS last FROM part WHERE record = ${ask.id}) x")?
+    let came = found ?? fail scope.Refusal.broken()
+    let .Some(last) = came.last else { fail scope.Refusal.new(.Invalid, "${file.name} is empty.") }
+    if came.size != ask.size || came.parts != last + 1 || !came.whole { fail scope.Refusal.new(.Invalid, "Not all of ${file.name} has come. Send it again.") }
+    let type = what_it_is(file.name, scope.Records.stored(ask.id, 0)?) ?? fail scope.Refusal.new(.Invalid, "${file.name} does not hold what its name says. Look whether it is damaged, or has the wrong ending.")
+    if ask.picture && (!PICTURES.contains(type) || came.size > LARGEST_PICTURE) { fail scope.Refusal.new(.Invalid, "A picture is a PNG, JPEG, GIF or WebP of 10 MB at most.") }
+    scope.Records.acting("file")?
+    let _ = scope.Records.put([scope.Change.to("file", ask.id, [scope.to("on", ask.on), scope.to("type", type), scope.to("size", came.size), scope.to("picture", ask.picture)])])?
+    if ask.picture { shows(kind, ask.on, .Some(ask.id))? }
+    scope.Nothing {}
+}
+
+@derive(std.Json)
+priv struct Of { kind: str }
+
+/// The kind of a record that the caller may put a file on, or take one from: whoever may change it, and each colleague on themselves.
+priv fn on_record(id: scope.Id) -> str needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<Of> = scope.known_one(sql"SELECT kind FROM record WHERE id = $id")?
+    let kind = (found ?? fail scope.Refusal.new(.Unknown, "The record is gone, or closed to you.")).kind
+    if scope.Records.by().member == .Some(id) { return kind }
+    if !scope.Records.kinds()?.any({ one => one.name == kind && one.may.contains("change") }) { fail scope.Refusal.new(.Forbidden, "Your role may not change what that file is on.") }
+    if seen(kind, [id])?.is_empty() { fail scope.Refusal.new(.Unknown, "The record is gone, or closed to you.") }
+    kind
+}
+
+/// Whoever changes or throws away a file has to be allowed to change what it is on.
+priv fn may_touch(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for line in lines {
+        if line.touched("erased") { continue }
+        let on: Option<On> = scope.known_one(sql"SELECT \"on\" FROM file WHERE id = ${line.record} AND \"on\" IS NOT NULL")?
+        if on is .Some(one) { let _ = on_record(one.on)? }
+    }
+}
+
+@derive(Copy, std.Json)
+priv struct On { on: scope.Id }
+
+// ── Pictures ──
+
+/// The field that says which file is the picture of a record of this kind. A company's own kinds have one too, once somebody has added a
+/// link to files to them.
+priv const PICTURE_OF: str = "SELECT DISTINCT ON (kind) kind, name FROM field WHERE type = 'link' AND links = 'file' AND trashed_at IS NULL ORDER BY kind, made_at, name"
+
+@derive(std.Json)
+priv struct PictureOf { kind: str, name: str }
+
+@derive(Copy, std.Json)
+priv struct Shown { file: Option<scope.Id> }
+
+/// Gives a record another picture, or none. The one before is gone for good.
+priv fn shows(kind: str, on: scope.Id, file: Option<scope.Id>) needs { scope.Records } fails { scope.Refusal } {
+    let (before, change): (Option<Shown>, scope.Change) = if kind == "setting" {
+        let logo: Option<Shown> = scope.known_one(sql"SELECT (value #>> '{}')::uuid AS file FROM setting WHERE id = $on AND name = 'logo'")?
+        if logo.is_none() { fail scope.Refusal.new(.Invalid, "Only the setting logo has a picture.") }
+        (logo, scope.Change.to("setting", on, [scope.to("value", file)]))
+    } else {
+        let field: Option<PictureOf> = scope.known_one(sql"SELECT * FROM (${sql.frag(PICTURE_OF)}) x WHERE kind = $kind")?
+        let .Some(one) = field else { fail scope.Refusal.new(.Invalid, "Records of this kind have no picture.") }
+        (scope.known_one(sql"SELECT ${sql.ident(one.name)} AS file FROM ${sql.ident(kind)} WHERE id = $on")?, scope.Change.to(kind, on, [scope.to(one.name, file)]))
+    }
+    let _ = scope.Records.put([change])?
+    if before is .Some(old) && old.file is .Some(gone) && old.file != file {
+        // One that was led here from another record is maybe still that one's.
+        let mine: Option<On> = scope.known_one(sql"SELECT \"on\" FROM file WHERE id = $gone AND \"on\" = $on AND picture")?
+        if mine.is_some() { scope.Records.erase(gone)? }
+    }
+}
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct DropPicture { pub of: scope.Id }
+
+priv fn drop_picture(ask: DropPicture) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    let kind = on_record(ask.of)?
+    scope.Records.acting("file")?
+    shows(kind, ask.of, .None)?
+    scope.Nothing {}
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Pictures {
+    /// Records of any kind, at most 2,000.
+    pub of: Vec<scope.Id>,
+}
+
+@derive(Copy, std.Json, scope.Ts)
+pub struct Picture { pub of: scope.Id, pub file: scope.Id }
+
+@derive(std.Json, scope.Ts)
+pub struct Seen { pub pictures: Vec<Picture>, pub rests: Vec<str> }
+
+/// What `find` answers for each kind, so nobody learns of a picture that is closed to them.
+priv fn pictures(ask: Pictures) -> Seen needs { scope.Records } fails { scope.Refusal } {
+    if ask.of.len() > 2_000 { fail scope.Refusal.on("of", "At most 2,000 records at a time.") }
+    let all = scope.listed(["$id" for id in ask.of])
+    let kinds = scope.Records.kinds()?
+    let fields: Vec<PictureOf> = scope.known(sql"SELECT * FROM (${sql.frag(PICTURE_OF)}) x WHERE kind IN (SELECT kind FROM record WHERE id = ANY ($all::uuid[]))")?
+    let (out, rests): (Vec<Picture>, Vec<str>) = ([], ["file"])
+    for one in fields {
+        if !kinds.any({ kind => kind.name == one.kind && kind.fields.any({ field => field.name == one.name }) }) { continue }
+        rests.push(one.kind.clone())
+        let found = scope.Records.find(scope.Find { kind: one.kind.clone(), fields: .Some([one.name.clone()]), limit: .Some(2_000), fits: .Some(scope.Where { all: .Some([
+            scope.Where { field: .Some("id"), equals: .Some(std.json.decode(std.json.encode(ask.of)) ?? .Null) }, scope.Where { field: .Some(one.name.clone()), empty: .Some(false) },
+        ]) }) })?
+        for row in found.each<std.json.Value>()? {
+            let .Some(link) = row.get_view(one.name) else { continue }
+            let (of, file): (Row, Row) = (scope.decoded(std.json.encode(row))?, scope.decoded(std.json.encode(link))?)
+            out.push(Picture { of: of.id, file: file.id })
+        }
+    }
+    Seen { pictures: out, rests }
+}
+
+// ── Out ──
+
+@derive(std.Json)
+priv struct Whole { name: str, type: str, size: u64 }
+
+/// What a browser shows by itself without running anything. All else is a download, whatever somebody asks for.
+priv const HARMLESS: Vec<str> = ["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif", "image/x-icon", "text/plain", "audio/mpeg", "audio/wav", "audio/ogg", "audio/mp4", "video/mp4", "video/webm"]
+
+priv fn give(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
+    let id = scope.Id.parse(visit.names[0]) catch { _ => fail scope.Refusal.new(.Unknown, "There is nothing at this address.") }
+    let found: Option<Whole> = scope.known_one(sql"SELECT name, type, size FROM file WHERE id = $id AND type IS NOT NULL")?
+    let file = found ?? fail scope.Refusal.new(.Unknown, "That file is gone, or closed to you.")
+    // It asks for the rights. Those who have seen it once need not get it again, since a file never changes.
+    let first = scope.Records.stored(id, 0)?
+    let head: Vec<scope.Header> = [
+        one_line("content-disposition", "${if HARMLESS.contains(file.type) && visit.asked("save").is_none() { "inline" } else { "attachment" }}; filename*=UTF-8''${escaped(file.name)}"), one_line("etag", "\"$id\""),
+        one_line("cache-control", if file.type.starts_with("image/") { "private, max-age=86400" } else { "private, no-cache" }), one_line("x-content-type-options", "nosniff"), one_line("accept-ranges", "bytes"),
+    ]
+    // Chrome shows no PDF in a sandbox. It runs nothing of one anyway.
+    if file.type != "application/pdf" { head.push(one_line("content-security-policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'")) }
+    if visit.header("if-none-match") == .Some("\"$id\"") { return scope.Page { status: 304, kind: file.type, head } }
+    let (status, from, to): (u64, u64, u64) = (200, 0, file.size)
+    match http.parse_byte_range(visit.header("range") ?? "", file.size) {
+        .Satisfied(some) => {
+            status = 206
+            from = some.start
+            to = some.end
+            head.push(one_line("content-range", "bytes $from-${to - 1}/${file.size}"))
+        },
+        .Unsatisfiable => {
+            head.push(one_line("content-range", "bytes */${file.size}"))
+            return scope.Page { status: 416, kind: file.type, head }
+        },
+        _ => (),
+    }
+    // Whoever asks for the head alone still hears how much there would be.
+    if visit.method == "HEAD" { return scope.Page { status, kind: file.type, head, rest: .Some(scope.Rest { file: "$id", from, to }) } }
+    let part = from / scope.PART_OF_FILE
+    let bytes = if part == 0 { first } else { scope.Records.stored(id, part)? }
+    let end = std.num.min(part * scope.PART_OF_FILE + bytes.len(), to)
+    let some = bytes.view_of()[from % scope.PART_OF_FILE..end - part * scope.PART_OF_FILE]
+    scope.Page { status, kind: if file.type == "text/plain" { "text/plain; charset=utf-8" } else { file.type }, content: std.enc.base64_str(some, .Standard), packed: true, head, rest: if end < to { .Some(scope.Rest { file: "$id", from: end, to }) } else { .None } }
+}
+
+priv fn one_line(name: str, value: str) -> scope.Header { scope.Header { name: name.clone(), value: value.clone() } }
+
+priv fn escaped(text: str) -> str {
+    let out: str = ""
+    std.url.encode_component(mut out, text)
+    out.replace("'", "%27").replace("(", "%28").replace(")", "%29").replace("*", "%2A")
+}
+
+/// It is small enough to be sent at once.
+priv fn give_logo(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<Logo> = scope.known_one(sql"SELECT f.id, f.type, f.size FROM file f JOIN setting s ON s.name = 'logo' AND s.trashed_at IS NULL AND s.value #>> '{}' = f.id::text WHERE f.type IS NOT NULL AND f.trashed_at IS NULL")?
+    let .Some(logo) = found else { return scope.Page { status: 404, kind: "text/plain", head: [one_line("cache-control", "no-cache")] } }
+    let head: Vec<scope.Header> = [one_line("etag", "\"${logo.id}\""), one_line("cache-control", "no-cache"), one_line("x-content-type-options", "nosniff"), one_line("content-security-policy", "sandbox; default-src 'none'")]
+    if visit.header("if-none-match") == .Some("\"${logo.id}\"") { return scope.Page { status: 304, kind: logo.type, head } }
+    scope.Records.acting("logo")?
+    let bytes: Vec<u8> = []
+    for part in 0..(logo.size + scope.PART_OF_FILE - 1) / scope.PART_OF_FILE { bytes.append_copy(scope.Records.stored(logo.id, part)?) }
+    scope.Page { status: 200, kind: logo.type, content: std.enc.base64_str(bytes, .Standard), packed: true, head }
+}
+
+@derive(std.Json)
+priv struct Logo { id: scope.Id, type: str, size: u64 }
+
+priv fn tidy(_ask: scope.Nothing) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    scope.Records.acting("unfinished-file")?
+    for one in scope.known<Row>(sql"SELECT id FROM file WHERE type IS NULL AND made_at < now() - interval '1 day' LIMIT 500")? { scope.Records.erase(one.id)? }
+    scope.Nothing {}
+}
+
+// ── What a file is ──
+
+/// How the first bytes of a file look, in hex after so many bytes, and what it then is.
+priv const LOOKS: Vec<(u64, str, str)> = [
+    (0, "89504e470d0a1a0a", "image/png"), (0, "ffd8ff", "image/jpeg"), (0, "474946383761", "image/gif"), (0, "474946383961", "image/gif"), (8, "57454250", "image/webp"), (0, "00000100", "image/x-icon"), (0, "424d", "image/bmp"),
+    (0, "49492a00", "image/tiff"), (0, "4d4d002a", "image/tiff"), (4, "6674797061766966", "image/avif"), (4, "6674797068656963", "image/heic"), (4, "667479704d3441", "audio/mp4"), (4, "667479707174", "video/quicktime"), (4, "66747970", "video/mp4"),
+    (0, "1a45dfa3", "video/webm"), (8, "57415645", "audio/wav"), (0, "4f676753", "audio/ogg"), (0, "494433", "audio/mpeg"), (0, "fffb", "audio/mpeg"), (0, "fff3", "audio/mpeg"), (0, "664c6143", "audio/flac"),
+    (0, "504b0304", "application/zip"), (0, "d0cf11e0a1b11ae1", "application/x-cfb"), (0, "1f8b", "application/gzip"), (0, "377abcaf271c", "application/x-7z-compressed"), (0, "526172211a07", "application/vnd.rar"), (0, "7b5c727466", "application/rtf"),
+]
+
+/// What the endings of names say, and how a file like that begins, unless it is only text.
+priv const ENDINGS: Vec<(str, str, str)> = [
+    ("pdf", "application/pdf", "application/pdf"), ("png", "image/png", "image/png"), ("jpg jpeg", "image/jpeg", "image/jpeg"), ("gif", "image/gif", "image/gif"), ("webp", "image/webp", "image/webp"), ("ico", "image/x-icon", "image/x-icon"), ("bmp", "image/bmp", "image/bmp"),
+    ("tif tiff", "image/tiff", "image/tiff"), ("avif", "image/avif", "image/avif"), ("heic", "image/heic", "image/heic"), ("m4a", "audio/mp4", "audio/mp4"), ("mov", "video/quicktime", "video/quicktime"), ("mp4 m4v", "video/mp4", "video/mp4"), ("webm", "video/webm", "video/webm"),
+    ("wav", "audio/wav", "audio/wav"), ("ogg oga", "audio/ogg", "audio/ogg"), ("mp3", "audio/mpeg", "audio/mpeg"), ("flac", "audio/flac", "audio/flac"), ("zip", "application/zip", "application/zip"), ("gz", "application/gzip", "application/gzip"),
+    ("7z", "application/x-7z-compressed", "application/x-7z-compressed"), ("rar", "application/vnd.rar", "application/vnd.rar"), ("rtf", "application/rtf", "application/rtf"),
+    ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/zip"), ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/zip"),
+    ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/zip"), ("odt", "application/vnd.oasis.opendocument.text", "application/zip"), ("ods", "application/vnd.oasis.opendocument.spreadsheet", "application/zip"),
+    ("odp", "application/vnd.oasis.opendocument.presentation", "application/zip"), ("doc", "application/msword", "application/x-cfb"), ("xls", "application/vnd.ms-excel", "application/x-cfb"), ("ppt", "application/vnd.ms-powerpoint", "application/x-cfb"), ("msg", "application/vnd.ms-outlook", "application/x-cfb"),
+    ("csv", "text/csv", ""), ("json", "application/json", ""), ("md", "text/markdown", ""), ("html htm", "text/html", ""), ("svg", "image/svg+xml", ""), ("xml", "application/xml", ""), ("ics", "text/calendar", ""), ("vcf", "text/vcard", ""), ("eml", "message/rfc822", ""),
+]
+
+/// What a file is, by what is in it. The ending of its name only says which of several that begin alike it is, and which sort of text.
+/// Nothing when the name promises something that is not there.
+pub fn what_it_is(name: str, first: Vec<u8>) -> Option<str> {
+    let begins = std.enc.hex_str(first.view_of()[..std.num.min(first.len(), 1_024)])
+    let looks = if begins.contains("255044462d") { "application/pdf" } else { "" }
+    for (at, sign, type) in LOOKS { if looks.is_empty() && begins.len() >= at * 2 && begins[at * 2..].starts_with(sign) { looks = type.clone() } }
+    let parts = name.lower().split(".")
+    let ending = if parts.len() > 1 { parts[parts.len() - 1].clone() } else { "" }
+    let .Some(at) = ENDINGS.find_index({ one => one.0.split(" ").contains(ending) }) else {
+        if !looks.is_empty() { return .Some(looks) }
+        return .Some(if first.contains(0) || !is_text(first) { "application/octet-stream" } else { "text/plain" })
+    }
+    let (_, type, begins_as) = ENDINGS[at]
+    if looks == begins_as || looks.is_empty() && begins_as.is_empty() { return .Some(type.clone()) }
+    // A picture that is another sort of picture than its name says is still a picture.
+    if looks.is_empty() { .None } else { .Some(looks) }
+}
+
+/// The first part may end in the middle of a character.
+priv fn is_text(first: Vec<u8>) -> bool {
+    for less in 0..if first.len() == scope.PART_OF_FILE { 4u64 } else { 1 } { if std.bytes.is_valid_utf8_range(first, 0, first.len() - less) { return true } }
+    false
+}

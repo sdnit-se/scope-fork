@@ -21,6 +21,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("owner", "Account owner", .Link, to: "member")
     b.field("sort", "Kind of company", .Choice, choices: "public=Public sector, private=Private, telecom=Telecom")
     b.field("customer", "Customer", .Choice, choices: "desired=Desired, current=Current, former=Former")
+    b.goes_by("company.customer", "current", "A company that somebody wins a deal with becomes one.")
     b.field("parent", "Belongs to", .Link, to: "company")
     b.field("revenue", "Revenue", .Money, closed: true)
     // What a company sells is its own, so these three have no choices until somebody gives them some.
@@ -68,6 +69,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("owner", "Seller", .Link, to: "member")
     b.field("sort", "Kind of deal", .Choice, choices: "*consulting=Consulting, recruitment=Recruitment, other=Other")
     b.field("stage", "Stage", .Choice, choices: "*qualification=Qualification, meeting=Meeting, proposal=Proposal, negotiation=Negotiation, won=Won, lost=Lost")
+    b.goes_by("deal.stage", "won", "A deal that is won makes its company a customer.")
+    b.goes_by("deal.stage", "lost", "A deal that is lost is closed, and nobody is reminded of it.")
+    b.goes_by("deal.sort", "recruitment", "A recruitment is no sale, so it makes nobody a customer.")
     b.field("amount", "Amount", .Money)
     b.field("chance", "Chance", .Number, shown: "as=percent")
     b.field("closes", "Closes", .Date)

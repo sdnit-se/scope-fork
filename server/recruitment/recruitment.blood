@@ -50,6 +50,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("pool_evidence", "Where that is written", .Text)
     b.field("pool_until", "In the talent pool until", .Date, formula: "CASE WHEN t.pool_consent <= current_date THEN (t.pool_consent + interval '1 year')::date END", reads: "pool_consent")
     b.field("pool", "Talent pool", .Choice, choices: "in=In the talent pool, expired=The year is over: ask again or erase, review=No reason to keep it: ask or erase", formula: POOL, reads: "pool_consent candidate came_from known_as application.person application.stage application.closed_on application.confirmed_at hold.held")
+    b.goes_by("person.known_as", "recruitment", "It is what makes somebody a candidate, whom no mailing is sold to.")
+    b.goes_by("application.stage", "hired lost", "A case that is hired or lost is closed, and its time begins to run.")
     b.once("candidate", CANDIDATE)
 
     b.setting("recruitment.months", "How many months a closed case is kept, from 1 to 120, once somebody who knows the law has said so. Without it nothing is erased", .Number)

@@ -100,12 +100,12 @@ test "a release brings choices one by one, and what somebody has made of them st
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let olga = olga()?
             // One reworded, coloured and made the usual one, one as it was, and one taken away. In another list only a word is hers.
-            let hers: std.json.Value = std.json.decode(r#"[{"is":"application","words":"Ansökan","color":"blue","usual":true},{"is":"contact","words":"Contact"}]"#)?
+            let hers: std.json.Value = std.json.decode(r#"[{"is":"application","words":"Ansökan","color":"blue","usual":true},{"is":"contact","words":"Contact"},{"is":"event","words":"Event"}]"#)?
             let _ = tried(olga, "change", these([Change.to("field", id_of("field:form.sort"), [to("choices", hers)]), Change.to("field", id_of("field:task.state"), [to("choices", chosen("*todo=To do, doing=At it, done=Done"))])]))?
             for (book, form, opening, linkedin) in [
-                (next_book(false)?, "*application=Ansökan blue, contact=Contact us, visit=Visit, call=Call", "draft=Draft, open=Open now, *paused=Paused, closed=Closed", "prose"),
+                (next_book(false)?, "*application=Ansökan blue, contact=Contact us, event=Event, visit=Visit, call=Call", "draft=Draft, open=Open now, *paused=Paused, closed=Closed", "prose"),
                 // The older program puts back its own words, and takes nothing away.
-                (whole_book()?, "*application=Ansökan blue, contact=Contact, visit=Visit, call=Call", "draft=Draft, open=Open, closed=Closed, *paused=Paused", "text"),
+                (whole_book()?, "*application=Ansökan blue, contact=Contact, event=Event, visit=Visit, call=Call", "draft=Draft, open=Open, closed=Closed, *paused=Paused", "text"),
             ] {
                 settle(book)?
                 assert choices_of("form.sort")? == form && choices_of("opening.state")? == opening && choices_of("task.state")? == "*todo=To do, doing=At it, done=Done"
@@ -231,13 +231,15 @@ test "a company erases what it added, and turns off what it did not" {
             let _ = tried(olga, "change", these([budget_field(wrong, .Text)]))?
             let _ = tried(olga, "change", these([Change { kind: "field", id: .Some(wrong), trash: .Some(true) }]))?
             assert refusal(olga, "change", these([budget_field(right, .Number)])) == "taken: There is a field called that already, maybe in the trash. Take it back or erase it."
-            assert refusal(olga, "erase", Erase { id: wrong }) == "done" && refusal(olga, "change", these([budget_field(right, .Number)])) == "done"
+            assert refusal(olga, "change", these([Change { kind: "field", id: .Some(wrong), trash: .Some(true) }])) == "done" && refusal(olga, "erase", Erase { id: wrong }) == "done" && refusal(olga, "change", these([budget_field(right, .Number)])) == "done"
             assert refusal(sven, "change", these([Change.make("company", new_id()?, [to("name", "Acme"), to("c_budget", 5u64)])])) == "done"
             // A kind goes with its records, but not while another leads to it.
             let _ = tried(olga, "change", these([Change.make("kind", kind, [to("name", "c_boat"), to("words", "Boats"), to("label", "id")])]))?
             let lead = new_id()?
             let _ = tried(olga, "change", these([Change.make("c_boat", boat, []), Change.make("field", lead, [to("kind", "company"), to("name", "c_boat"), to("words", "Boat"), to("type", "link"), to("links", "c_boat")])]))?
             assert refusal(olga, "erase", Erase { id: kind }) == "invalid: The field company.c_boat leads to it. Erase that first."
+            assert refusal(olga, "erase", Erase { id: lead }).starts_with("invalid: Turn the field off first")
+            let _ = tried(olga, "change", these([Change { kind: "field", id: .Some(lead), trash: .Some(true) }]))?
             let _ = tried(olga, "erase", Erase { id: lead })?
             let _ = tried(olga, "erase", Erase { id: kind })?
             assert Db.ask(sql"SELECT to_regclass('c_boat')")?.is_empty() && count(sql"SELECT FROM record WHERE kind = 'c_boat'")? == "0"

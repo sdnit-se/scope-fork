@@ -49,7 +49,11 @@ priv fn restored(ids: str) -> str needs { Db, Vault, Outside } fails { Refusal }
     for id in there_again(ids)? {
         // It may have gone with another.
         if Db.ask(sql"SELECT 1 FROM record WHERE id = $id")?.is_empty() { erased += 1; continue }
-        let went = try by_hand("erase", std.json.encode(Erase { id }))
+        let went = try {
+            // A field is turned off before it goes, and in the backup it may be on.
+            if !Db.ask(sql"SELECT 1 FROM field WHERE id = $id AND trashed_at IS NULL")?.is_empty() { let _ = by_hand("change", std.json.encode(Changes { changes: [Change { kind: "field", id: .Some(id), trash: .Some(true) }] }))? }
+            by_hand("erase", std.json.encode(Erase { id }))?
+        }
         if went is .Err(e) { kept.push("$id is still there: ${e.sentence}") } else { erased += 1 }
     }
     let leaves = [one.name.clone() for one in whole_book()?.does if one.how is .Sends && !one.harmless]

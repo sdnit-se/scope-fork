@@ -22,12 +22,16 @@ pub struct Page {
     pub kind: str = "application/json",
     pub content: str = "",
     pub packed: bool = false,
-    /// In place of `content`: the bytes that `Records.store` has kept with this record. They go out piece by piece, so it does not matter how
-    /// large they are, and a browser may ask for some of them, as it does in a film. Whoever says this has asked whether the visitor may.
-    @std.Json(omit_empty) pub stored: Option<Id> = .None,
     /// Other header fields, such as `location` and `set-cookie`.
     pub head: Vec<Header> = [],
+    /// What comes after `content`, when a file is too large to be sent at once.
+    @std.Json(omit_empty) pub rest: Option<Rest> = .None,
 }
+
+/// The bytes of a file that are still to come. They are read a part at a time while the visitor takes them, each with the rights that the
+/// visitor has at that moment.
+@derive(std.Json, Ts, bind.Pack)
+pub struct Rest { pub file: str, pub from: u64, pub to: u64 }
 
 @derive(std.Json, Ts)
 pub struct Header { pub name: str, pub value: str }

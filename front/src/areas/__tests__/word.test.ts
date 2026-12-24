@@ -8,6 +8,8 @@ const SWEDISH = {
   'There are {many} mails (or more) in {where}.':
     'Det finns {many} mejl (eller fler) i {where}.',
   'Try again.': 'Försök igen.',
+  City: 'Stad',
+  'Somebody has that {field}.': 'Någon har samma {field}.',
 };
 
 it('says in Swedish what the server says, also when it has something of its own in it', () => {
@@ -29,6 +31,9 @@ it('says in Swedish what the server says, also when it has something of its own 
     'Det finns 26 mejl (eller fler) i the {harbour}.',
   );
   expect(word('Try again.')).toBe('Försök igen.');
+  expect(word('Somebody has that City.')).toBe('Någon har samma Stad.');
+  expect(word('Somebody has that city.')).toBe('Någon har samma stad.');
+  expect(word('Somebody has that boat.')).toBe('Någon har samma boat.');
   i18n.load('en', {});
   i18n.activate('en');
   expect(word('There are 26 mails (or more) in it.')).toBe(

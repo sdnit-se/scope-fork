@@ -11,6 +11,7 @@ import { v4 } from 'uuid';
 import { edit, see, seen } from '@/records/seen';
 import { type Values } from '@/records/values';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
+import { word } from '~/areas/word';
 
 export type Made = { kind: string; id: string; values?: Values };
 
@@ -53,7 +54,7 @@ export const useSorry = () => {
           : { code: undefined, record: undefined };
       const toast = enqueueToast({
         status: 'error',
-        children: sentence(error),
+        children: word(sentence(error)),
         // Whoever wrote something reads this first, and may want it back.
         ...(again && { duration: 30_000 }),
         action: again ? (

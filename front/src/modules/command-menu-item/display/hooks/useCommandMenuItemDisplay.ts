@@ -15,7 +15,8 @@ export const useCommandMenuItemDisplay = (item: CommandMenuItemDefinition) => {
     commandMenuContextApi,
   );
 
-  const Icon = getIcon(iconKey, COMMAND_MENU_DEFAULT_ICON);
+  const Icon =
+    item.areaButton?.Icon ?? getIcon(iconKey, COMMAND_MENU_DEFAULT_ICON);
 
   const { handleClick, disabled, progress, showDisabledLoader } =
     useCommandMenuItemClick({ item, Icon, label });

@@ -36,6 +36,10 @@ import {
   FeatureFlagKey,
   PermissionFlagType,
 } from '~/generated-metadata/graphql';
+import { areas } from '~/areas/all';
+import { type SettingsLine } from '~/areas/area';
+import { SETTINGS } from '~/areas/routes';
+import { word } from '~/areas/word';
 import { openUrlInNewTab } from '~/utils/openUrlInNewTab';
 
 export type SettingsNavigationSection = {
@@ -72,6 +76,22 @@ const useSettingsNavigationItems = (): SettingsNavigationSection[] => {
   const isAppPreferencesEnabled = useIsFeatureEnabled(
     FeatureFlagKey.IS_APP_PREFERENCES_ENABLED,
   );
+
+  const areaLines = (within: SettingsLine['group']) =>
+    areas.flatMap(({ settings = [], addresses = [] }) =>
+      settings
+        .filter(({ group }) => group === within)
+        .map(({ label, Icon, address }): SettingsNavigationItem => {
+          const may = addresses.find((one) => one.address === address)?.may;
+
+          return {
+            label: word(label),
+            path: address.slice(SETTINGS.length) as SettingsPath,
+            Icon,
+            isHidden: may !== undefined && !permissionFlagMap[may],
+          };
+        }),
+    );
 
   return [
     {
@@ -121,6 +141,7 @@ const useSettingsNavigationItems = (): SettingsNavigationSection[] => {
                 },
               ],
         },
+        ...areaLines('user'),
       ],
     },
     {
@@ -176,6 +197,7 @@ const useSettingsNavigationItems = (): SettingsNavigationSection[] => {
           Icon: IconMessageCircle,
           isHidden: !permissionFlagMap[PermissionFlagType.WORKSPACE],
         },
+        ...areaLines('workspace'),
       ],
     },
     {

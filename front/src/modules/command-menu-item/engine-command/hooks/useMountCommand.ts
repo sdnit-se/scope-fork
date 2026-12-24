@@ -4,6 +4,7 @@ import { headlessCommandContextApisState } from '@/command-menu-item/engine-comm
 import { buildHeadlessCommandContextApi } from '@/command-menu-item/engine-command/utils/buildHeadlessCommandContextApi';
 import { useStore } from 'jotai';
 import { isDefined } from 'twenty-shared/utils';
+import { type Button } from '~/areas/area';
 import {
   type EngineComponentKey,
   type CommandMenuItemPayload,
@@ -18,6 +19,7 @@ type MountCommandParams = {
   navigationTargetObjectMetadataId?: string | null;
   creationTargetObjectMetadataId?: string;
   isInSidePanel?: boolean;
+  areaButton?: Button;
 };
 
 export const useMountCommand = () => {
@@ -33,16 +35,20 @@ export const useMountCommand = () => {
       navigationTargetObjectMetadataId,
       creationTargetObjectMetadataId,
       isInSidePanel,
+      areaButton,
     }: MountCommandParams) => {
-      const headlessEngineCommandContextApi = buildHeadlessCommandContextApi({
-        store,
-        contextStoreInstanceId,
-        engineComponentKey,
-        payload,
-        navigationTargetObjectMetadataId,
-        creationTargetObjectMetadataId,
-        isInSidePanel,
-      });
+      const headlessEngineCommandContextApi = {
+        ...buildHeadlessCommandContextApi({
+          store,
+          contextStoreInstanceId,
+          engineComponentKey,
+          payload,
+          navigationTargetObjectMetadataId,
+          creationTargetObjectMetadataId,
+          isInSidePanel,
+        }),
+        areaButton,
+      };
 
       const commandState = isDefined(frontComponentId)
         ? { ...headlessEngineCommandContextApi, frontComponentId }

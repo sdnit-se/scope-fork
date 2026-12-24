@@ -21,6 +21,7 @@
         "@linaria/react": "^7.0.1",
         "@lingui/core": "^5.9.5",
         "@lingui/detect-locale": "^5.9.5",
+        "@lingui/message-utils": "^5.9.5",
         "@lingui/react": "^5.9.5",
         "@monaco-editor/react": "^4.7.0",
         "@nivo/core": "^0.99.0",

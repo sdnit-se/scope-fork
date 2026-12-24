@@ -17,8 +17,8 @@
     "build": "NODE_OPTIONS=--max-old-space-size=8192 vite build",
     "typecheck": "bun run --filter './packages/*' typecheck && tsgo -p tsconfig.json",
     "lint": "oxlint src packages",
-    "test": "jest",
-    "words": "lingui extract --overwrite --clean && lingui compile --typescript",
+    "test": "jest --silent",
+    "words": "lingui compile --typescript",
     "test:packages": "bun run --filter './packages/*' test"
   },
   "browserslist": {
@@ -55,6 +55,7 @@
     "@linaria/react": "^7.0.1",
     "@lingui/core": "^5.9.5",
     "@lingui/detect-locale": "^5.9.5",
+    "@lingui/message-utils": "^5.9.5",
     "@lingui/react": "^5.9.5",
     "@monaco-editor/react": "^4.7.0",
     "@nivo/core": "^0.99.0",

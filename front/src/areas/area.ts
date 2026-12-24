@@ -1,0 +1,58 @@
+import { type ComponentType } from 'react';
+import { type CommandMenuContextApi } from 'twenty-shared/types';
+import { type IconComponent } from 'twenty-ui/icon';
+
+import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
+import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
+import { type PermissionFlagType } from '~/generated-metadata/graphql';
+
+/**
+ * What an area adds to the program. `index.ts` in the area's folder exports one as its default, and no other file names
+ * the area. `sv.json` beside it holds the Swedish words by the English ones they stand for: `{ "Ponds": "Dammar" }`.
+ * That goes for everything the area puts in `t`, for what `word` is asked, and for new texts in the old screens it changes.
+ *
+ * Every `index.ts` is part of the first page that loads, so name pages and blocks with `lazy(() => import(...))`.
+ */
+export type Area = {
+  addresses?: Address[];
+  settings?: SettingsLine[];
+  /** What shows a block on a page, by the block's type. An old type can be named too and is then shown by this. */
+  blocks?: Record<string, ComponentType<{ widget: PageLayoutWidget }>>;
+  buttons?: Button[];
+};
+
+/** A page and where it is. It comes before an old page with the same address. */
+export type Address = {
+  /** From the root, such as `/ponds/:id`. Under `/settings/` the page is shown among the settings. */
+  address: `/${string}`;
+  page: ComponentType;
+  /** The right somebody needs. Without it they are sent to their profile, and a line in Settings is not shown. */
+  may?: PermissionFlagType;
+  /** Whether the page can also be opened in the panel beside a list. */
+  beside?: boolean;
+};
+
+/** A line in the menu of Settings that leads to one of the area's addresses. */
+export type SettingsLine = {
+  group: 'user' | 'workspace';
+  label: string;
+  Icon: IconComponent;
+  address: `/settings/${string}`;
+};
+
+/** A button above lists and records, also found in the command menu. */
+export type Button = {
+  /** Its own among all buttons, such as `pond.fill`. */
+  name: string;
+  label: string;
+  Icon: IconComponent;
+  /** Always there, there with a kind of record on the screen, or there with records selected or one opened. */
+  place: 'everywhere' | 'kind' | 'records';
+  /** The only kind of record it is for, such as `company`. */
+  kind?: string;
+  when?: (here: CommandMenuContextApi) => boolean;
+  /** Whether it stands above the page and not only in the menu. */
+  shown?: boolean;
+  /** A hook that gives what pressing does. The button rests until that is over, and an error is told to the person. */
+  usePress: () => (here: HeadlessCommandContextApi) => unknown;
+};

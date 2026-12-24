@@ -9,6 +9,7 @@ import {
 import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObject';
 import { HostedPage } from '@/hosted-page/components/HostedPage';
 import { HOSTED_PAGE_ROUTE_PREFIX } from '@/hosted-page/constants/HostedPageRoutePrefix';
+import { areaRoutes } from '~/areas/routes';
 import { RecordIndexSkeletonLoader } from '@/object-record/record-index/components/RecordIndexSkeletonLoader';
 
 const InboxPage = lazy(() =>
@@ -63,11 +64,13 @@ const SETTINGS_ROOT_PATH = AppPath.SettingsCatchAll.replace('/*', '');
 export const createWorkspaceRouteObjects = ({
   isAdminPageEnabled,
 }: CreateWorkspaceRouteObjectsArgs): WorkspaceRouteObject[] => {
-  const settingsRouteObjects = createSettingsRouteObjects({
-    isAdminPageEnabled,
-  });
+  const settingsRouteObjects = [
+    ...areaRoutes(true),
+    ...createSettingsRouteObjects({ isAdminPageEnabled }),
+  ];
 
   return [
+    ...areaRoutes(false),
     {
       path: AppPath.Index,
       element: <RecordIndexSkeletonLoader />,

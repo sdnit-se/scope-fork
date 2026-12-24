@@ -140,7 +140,8 @@ export default defineConfig(({ mode }) => {
     plugins: [
       buildVersionFilePlugin(),
       react({
-        plugins: [['@lingui/swc-plugin', {}]],
+        // Keeps the English text in the code, so that one that no catalogue has yet is shown and not its id.
+        plugins: [['@lingui/swc-plugin', { stripNonEssentialFields: false }]],
       }),
       svgr(),
       emojibaseDataPlugin(),
@@ -203,11 +204,9 @@ export default defineConfig(({ mode }) => {
         './node_modules/.cache',
         './node_modules/twenty-ui',
       ],
-      // Pre-bundle React and the heavy libraries reached through lazy() chains
-      // (charts, rich-text editors). Otherwise a lazy story (e.g. a graph widget)
-      // makes Vite discover the dep mid-render, triggering a re-optimize + page
-      // reload that 404s every in-flight story import in browser-mode Storybook
-      // tests (vite 8 / rolldown).
+      // React and the heavy libraries behind lazy() (charts, rich-text editors)
+      // are bundled at the start. Otherwise Vite finds them while a page is being
+      // drawn, and loads the page again.
       include: [
         'react',
         'react-dom',

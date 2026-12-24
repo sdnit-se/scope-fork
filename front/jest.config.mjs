@@ -13,6 +13,14 @@ const isCI = process.env.CI === 'true';
 
 process.env.TZ = 'GMT';
 process.env.LC_ALL = 'en_US.UTF-8';
+const swcOptions = {
+  jsc: {
+    parser: { syntax: 'typescript', tsx: true },
+    transform: { react: { runtime: 'automatic' } },
+    experimental: { plugins: [['@lingui/swc-plugin', {}]] },
+  },
+};
+
 const jestConfig = {
   // Jest 29 can't format inline snapshots with Prettier 3 (fixed in Jest 30).
   prettierPath: null,
@@ -28,25 +36,8 @@ const jestConfig = {
     '/packages/',
   ],
   transform: {
-    '^.+\\.(ts|js|tsx|jsx|mjs)$': [
-      '@swc/jest',
-      {
-        jsc: {
-          parser: {
-            syntax: 'typescript',
-            tsx: true,
-          },
-          transform: {
-            react: {
-              runtime: 'automatic',
-            },
-          },
-          experimental: {
-            plugins: [['@lingui/swc-plugin', {}]],
-          },
-        },
-      },
-    ],
+    '/src/areas/(all|swedish)\\.ts$': ['./jest-glob.cjs', swcOptions],
+    '^.+\\.(ts|js|tsx|jsx|mjs)$': ['@swc/jest', swcOptions],
   },
   moduleNameMapper: {
     '\\.(jpg|jpeg|png|gif|webp|svg|svg\\?react)$':

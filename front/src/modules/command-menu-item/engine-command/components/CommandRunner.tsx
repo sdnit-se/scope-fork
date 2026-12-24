@@ -1,3 +1,4 @@
+import { AreaButtonCommand } from '@/command-menu-item/engine-command/components/AreaButtonCommand';
 import { CommandMenuItemErrorBoundary } from '@/command-menu-item/display/components/CommandMenuItemErrorBoundary';
 import { ENGINE_COMPONENT_KEY_COMPONENT_MAP } from '@/command-menu-item/engine-command/constants/EngineComponentKeyHeadlessComponentMap';
 import { useUnmountCommand } from '@/command-menu-item/engine-command/hooks/useUnmountEngineCommand';
@@ -27,7 +28,11 @@ export const CommandRunner = () => {
                 shouldReportToSentry
                 onError={() => unmountCommand(commandMenuItemId)}
               >
-                {ENGINE_COMPONENT_KEY_COMPONENT_MAP[context.engineComponentKey]}
+                {context.areaButton === undefined ? (
+                  ENGINE_COMPONENT_KEY_COMPONENT_MAP[context.engineComponentKey]
+                ) : (
+                  <AreaButtonCommand {...context.areaButton} />
+                )}
               </CommandMenuItemErrorBoundary>
             </CommandComponentInstanceContext.Provider>
           </ContextStoreComponentInstanceContext.Provider>

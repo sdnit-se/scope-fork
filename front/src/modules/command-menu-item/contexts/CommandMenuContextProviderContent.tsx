@@ -26,6 +26,7 @@ import { useContext, useMemo } from 'react';
 import { isString } from '@sniptt/guards';
 import { type CommandMenuContextApi } from 'twenty-shared/types';
 import { evaluateConditionalAvailabilityExpression } from 'twenty-shared/utils';
+import { areaButtons } from '~/areas/buttons';
 import { EngineComponentKey } from '~/generated-metadata/graphql';
 
 type CommandMenuContextProviderContentProps = {
@@ -82,7 +83,10 @@ export const CommandMenuContextProviderContent = ({
       ? (commandMenuItemsDraft ?? commandMenuItems)
       : commandMenuItems;
 
-    const contextCommandMenuItems = commandMenuItemsToDisplay
+    const contextCommandMenuItems = [
+      ...commandMenuItemsToDisplay,
+      ...areaButtons(commandMenuContextApiForAvailability),
+    ]
       .filter(
         (item) => !REMOVED_ENGINE_COMPONENT_KEYS.has(item.engineComponentKey),
       )

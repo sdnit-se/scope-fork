@@ -4,13 +4,17 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { type Operations, scope, useFind } from 'scope';
 
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
-import { useUnsent } from '~/areas/unsent';
+import { useDraft } from '~/areas/unsent';
 import { word } from '~/areas/word';
 import { MailPanel, useOneAtATime } from './MailPanel';
 import { SaveOn } from './SaveOn';
 
 type Begun = Operations['mail.begin']['gives'];
 type Review = Operations['mail.review']['gives'];
+type Draft = Record<
+  'from' | 'to' | 'cc' | 'subject' | 'text' | 'answers',
+  string
+>;
 
 const addresses = (text: string) =>
   text
@@ -31,19 +35,20 @@ export default function WriteMail() {
   const { closeSidePanelMenu } = useSidePanelMenu();
   const { busy, sorry, run } = useOneAtATime();
   const [begun, setBegun] = useState<Begun>();
-  const [from, setFrom] = useState('');
-  const [asked] = useSearchParams();
-  const [to, setTo] = useState(asked.get('to') ?? '');
-  const [cc, setCc] = useState('');
-  const [keptSubject, keepSubject] = useUnsent(`mail ${id} subject`);
-  const [keptText, keepText] = useUnsent(`mail ${id}`);
-  const [subject, setSubject] = useState(keptSubject);
-  const [text, setText] = useState(keptText);
-  const [answers, setAnswers] = useState('');
+  const [draft, write, letGo] = useDraft<Draft>(`mail about ${id}`);
+  const { cc = '', subject = '', text = '', answers = '' } = draft;
+  const to = draft.to ?? begun?.to.join(', ') ?? '';
+  const from =
+    begun?.senders.find((one) => one.address === draft.from)?.address ??
+    begun?.senders.find((one) => one.usual)?.address ??
+    '';
+  const asked = useSearchParams()[0].get('to');
   const [phrase, setPhrase] = useState('');
   const [review, setReview] = useState<Review>();
   const [links, setLinks] = useState<string[]>([]);
-  const [note, setNote] = useState('');
+  // What has been handed over is on the note. Here it is needed only by whoever is told that it did not go.
+  const [handed, setHanded] = useState<{ note: string; draft: typeof draft }>();
+  const note = handed?.note ?? '';
   // Whether they are asked if opens and clicks may be counted.
   const [asks, setAsks] = useState(false);
   const phrases = useFind('phrase', {
@@ -57,25 +62,17 @@ export default function WriteMail() {
 
   const begin = () =>
     run(async () => {
-      const { answer } = await scope.act('mail.begin', { id });
-      const usual = answer.senders.find((one) => one.usual)?.address ?? '';
-
-      setBegun(answer);
-      setFrom((now) =>
-        answer.senders.some((one) => one.address === now) ? now : usual,
-      );
-      setTo((now) => now || answer.to.join(', '));
+      setBegun((await scope.act('mail.begin', { id })).answer);
     });
 
   // oxlint-disable-next-line react/exhaustive-deps
   useEffect(() => void begin(), [id]);
 
-  // What has been handed over is on the note. Here it is needed only by whoever is told that it did not go.
+  // Whoever has pressed an address writes there, whatever they began before.
   useEffect(() => {
-    keepSubject(note ? '' : subject);
-    keepText(note ? '' : text);
+    if (asked && !addresses(draft.to ?? '').includes(asked)) write({ to: asked });
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [note, subject, text]);
+  }, [asked]);
 
   const look = (asking = asks, chosen?: string[]) =>
     run(async () => {
@@ -105,7 +102,8 @@ export default function WriteMail() {
     );
 
     if (done) {
-      setNote(reviewed.mail.note);
+      setHanded({ note: reviewed.mail.note, draft });
+      letGo();
       setReview(undefined);
     }
   };
@@ -119,9 +117,9 @@ export default function WriteMail() {
   const answer = (which: string) => {
     const old = begun?.threads.find((one) => one.note === which)?.subject;
 
-    setAnswers(which);
+    write({ answers: which });
     if (old && !subject) {
-      setSubject(/^(re|sv):/i.test(old) ? old : `Re: ${old}`);
+      write({ subject: /^(re|sv):/i.test(old) ? old : `Re: ${old}` });
     }
   };
 
@@ -129,17 +127,14 @@ export default function WriteMail() {
     const one = phrases?.find((each) => each.id === which);
 
     if (!answers && one?.subject) {
-      setSubject(one.subject);
+      write({ subject: one.subject });
     }
-    setText(one?.text ?? '');
+    write({ text: one?.text ?? '' });
     setPhrase('');
   };
 
   const again = () => {
-    setNote('');
-    setSubject('');
-    setText('');
-    setAnswers('');
+    setHanded(undefined);
     setAsks(false);
     void begin();
   };
@@ -198,7 +193,13 @@ export default function WriteMail() {
         {state === 'unsure' && settled(note)}
         <div className="actions last">
           {state === 'not_sent' ? (
-            <button type="button" onClick={() => setNote('')}>{t`Edit`}</button>
+            <button
+              type="button"
+              onClick={() => {
+                write(handed?.draft ?? {});
+                setHanded(undefined);
+              }}
+            >{t`Edit`}</button>
           ) : (
             <button type="button" onClick={again}>{t`Write a new mail`}</button>
           )}
@@ -249,7 +250,7 @@ export default function WriteMail() {
               {t`From`}
               <select
                 value={from}
-                onChange={(event) => setFrom(event.target.value)}
+                onChange={(event) => write({ from: event.target.value })}
               >
                 {begun.senders.map(({ address, name }) => (
                   <option key={address} value={address}>
@@ -276,7 +277,7 @@ export default function WriteMail() {
               value={to}
               autoComplete="off"
               placeholder={t`name@customer.com`}
-              onChange={(event) => setTo(event.target.value)}
+              onChange={(event) => write({ to: event.target.value })}
             />
           </label>
           {begun.people.length > 0 && (
@@ -288,7 +289,9 @@ export default function WriteMail() {
                     key={address}
                     type="button"
                     disabled={addresses(to).includes(address)}
-                    onClick={() => setTo([...addresses(to), address].join(', '))}
+                    onClick={() =>
+                      write({ to: [...addresses(to), address].join(', ') })
+                    }
                   >
                     + {name ? `${name} (${address})` : address}
                   </button>
@@ -301,7 +304,7 @@ export default function WriteMail() {
             <input
               value={cc}
               autoComplete="off"
-              onChange={(event) => setCc(event.target.value)}
+              onChange={(event) => write({ cc: event.target.value })}
             />
           </label>
           {begun.threads.length > 0 && (
@@ -355,7 +358,7 @@ export default function WriteMail() {
             <input
               value={subject}
               maxLength={200}
-              onChange={(event) => setSubject(event.target.value)}
+              onChange={(event) => write({ subject: event.target.value })}
             />
           </label>
           <label className="field">
@@ -364,7 +367,7 @@ export default function WriteMail() {
               value={text}
               rows={10}
               maxLength={20000}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => write({ text: event.target.value })}
             />
           </label>
           <div className="actions last">

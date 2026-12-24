@@ -28,10 +28,6 @@
   display: flex;
   gap: var(--t-spacing-1);
 }
-.chevron:dir(rtl) {
-  transform: scaleX(-1);
-}
-
 .calendar :global(.react-datepicker) {
   background: transparent;
   border: none;

@@ -2,8 +2,7 @@ import { useAtomValue } from 'jotai';
 import { type Hit, type Kind, scope, useAnswer } from 'scope';
 import { useDebounce } from 'use-debounce';
 
-import { kindsState } from '@/records/kinds';
-import { isInner } from '@/start/kinds';
+import { isInner, kindsState } from '@/records/kinds';
 
 /** Whose latest records show before anybody has typed. */
 const USUAL = ['person', 'company', 'deal', 'note', 'task'];

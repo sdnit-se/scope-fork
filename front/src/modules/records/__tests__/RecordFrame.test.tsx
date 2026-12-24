@@ -283,7 +283,7 @@ it('is arranged where it stands: a new tab with a block on it, and nothing saved
   const title = within(beside).getByRole('textbox');
   await userEvent.clear(title);
   await userEvent.type(title, 'Var');
-  await userEvent.click(within(beside).getByRole('button', { name: /Pick a/ }));
+  await userEvent.click(within(beside).getByRole('button', { name: /Välj ett/ }));
   await userEvent.click(await screen.findByRole('option', { name: 'city' }));
 
   expect(store.get(draftsState)['record.company'].tabs.at(-1)).toMatchObject({

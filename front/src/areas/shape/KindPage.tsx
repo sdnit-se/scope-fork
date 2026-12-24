@@ -24,26 +24,25 @@ import { Card } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { normalizeSearchText } from 'twenty-ui/utilities';
 
+import { many } from '@/records/kinds';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { SaveAndCancelButtons } from '@/settings/components/SaveAndCancelButtons/SaveAndCancelButtons';
 import { SettingsNameCellSecondaryLabel } from '@/settings/components/SettingsNameCellSecondaryLabel';
 import { SettingsOptionCardContentSelect } from '@/settings/components/SettingsOptions/SettingsOptionCardContentSelect';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
-import { many } from '@/start/kinds';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 import { Select } from '@/ui/input/components/Select';
 import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
+import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
 import { Table } from '@/ui/layout/table/components/Table';
 import { TableCell } from '@/ui/layout/table/components/TableCell';
 import { TableHeader } from '@/ui/layout/table/components/TableHeader';
 import { TableRow } from '@/ui/layout/table/components/TableRow';
-import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { word } from '~/areas/word';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
-
 import { type About, KindAbout } from './KindAbout';
 import {
   type FieldRow,
@@ -417,9 +416,9 @@ const Shown = ({ kind, shape }: { kind: KindRow; shape: Shape }) => {
         of((key) => began[key]),
       )
       .then(
-      () => setChanged(undefined),
-      (e) => enqueueToast({ status: 'error', children: word(sentence(e)) }),
-    );
+        () => setChanged(undefined),
+        (e) => enqueueToast({ status: 'error', children: word(sentence(e)) }),
+      );
     setBusy(false);
   };
 

@@ -1,9 +1,6 @@
 import { type ComponentStateKey } from '@/ui/utilities/state/component-state/types/ComponentStateKey';
 import { type ComponentFamilySelector } from '@/ui/utilities/state/jotai/types/ComponentFamilySelector';
-import {
-  type ComponentFamilyStateKey,
-  type ComponentFamilyState,
-} from '@/ui/utilities/state/jotai/types/ComponentFamilyState';
+import { type ComponentFamilyStateKey, type ComponentFamilyState } from '@/ui/utilities/state/jotai/types/ComponentFamilyState';
 import { type ComponentSelector } from '@/ui/utilities/state/jotai/types/ComponentSelector';
 import { type ComponentState } from '@/ui/utilities/state/jotai/types/ComponentState';
 import { type FamilySelector } from '@/ui/utilities/state/jotai/types/FamilySelector';
@@ -39,16 +36,3 @@ export type SelectorGetter = {
   };
 };
 
-export type SelectorSetter = SelectorGetter & {
-  set: {
-    <ValueType>(
-      state: State<ValueType>,
-      value: ValueType | ((prev: ValueType) => ValueType),
-    ): void;
-    <ValueType, FamilyKey>(
-      familyState: FamilyState<ValueType, FamilyKey>,
-      familyKey: FamilyKey,
-      value: ValueType | ((prev: ValueType) => ValueType),
-    ): void;
-  };
-};

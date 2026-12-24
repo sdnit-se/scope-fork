@@ -1,7 +1,12 @@
 import { lazy } from 'react';
-import { IconAdjustments, IconServer } from 'twenty-ui/icon';
+import {
+  IconAdjustments,
+  IconAlertTriangle,
+  IconServer,
+} from 'twenty-ui/icon';
 
 import { type Area } from '~/areas/area';
+import { useTellWrong } from '~/areas/production/wrong';
 import { PermissionFlagType } from '~/types/old';
 
 export default {
@@ -29,6 +34,15 @@ export default {
       label: 'Running Scope',
       Icon: IconServer,
       address: '/settings/operations',
+    },
+  ],
+  buttons: [
+    {
+      name: 'production.wrong',
+      label: 'Something is wrong',
+      Icon: IconAlertTriangle,
+      place: 'everywhere',
+      usePress: useTellWrong,
     },
   ],
 } satisfies Area;

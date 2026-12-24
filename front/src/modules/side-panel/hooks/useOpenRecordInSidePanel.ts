@@ -1,20 +1,20 @@
-import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
-import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
-import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
-import { objectMetadataItemFamilySelector } from '@/object-metadata/states/objectMetadataItemFamilySelector';
-import { getLabelIdentifierFieldMetadataItem } from '@/object-metadata/utils/getLabelIdentifierFieldMetadataItem';
-import { useOpenNewRecordTitleCell } from '@/object-record/record-title-cell/hooks/useOpenNewRecordTitleCell';
-import { newRecordTitleCellToOpenState } from '@/object-record/record-title-cell/states/newRecordTitleCellToOpenState';
-import { tabsOf } from '@/records/page/pages';
-import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
-import { AppPath } from 'twenty-shared/types';
-
 import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
-import { getAppPath, isDefined } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
+import { AppPath } from 'twenty-shared/types';
+import { getAppPath, isDefined } from 'twenty-shared/utils';
 import { useIsMobile } from 'twenty-ui/utilities';
+
+import { useOpenNewRecordTitleCell } from '@/object-record/record-title-cell/hooks/useOpenNewRecordTitleCell';
+import { newRecordTitleCellToOpenState } from '@/object-record/record-title-cell/states/newRecordTitleCellToOpenState';
+import { kindOf, kindsState } from '@/records/kinds';
+import { tabsOf } from '@/records/page/pages';
+import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
+import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
+import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
+import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
+import { word } from '~/areas/word';
 import { useNavigateApp } from '~/hooks/useNavigateApp';
 
 export const useOpenRecordInSidePanel = () => {
@@ -41,6 +41,9 @@ export const useOpenRecordInSidePanel = () => {
       isNewRecord?: boolean;
       resetNavigationStack?: boolean;
     }) => {
+      const kind = kindOf(store.get(kindsState), objectNameSingular);
+      const single = word(kind?.single ?? kind?.words ?? '');
+
       if (isMobile) {
         // Mobile escapes the panel router and cannot hand its hash to the main navigator, so seed the main tab
         if (isDefined(tab)) {
@@ -52,21 +55,10 @@ export const useOpenRecordInSidePanel = () => {
           );
         }
 
-        const objectMetadataItemForRecordPage = store.get(
-          objectMetadataItemFamilySelector.selectorFamily({
-            objectName: objectNameSingular,
-            objectNameType: 'singular',
-          }),
-        );
-
-        const labelIdentifierField = isDefined(objectMetadataItemForRecordPage)
-          ? getLabelIdentifierFieldMetadataItem(objectMetadataItemForRecordPage)
-          : undefined;
-
-        if (isNewRecord && isDefined(labelIdentifierField)) {
+        if (isNewRecord && kind) {
           store.set(newRecordTitleCellToOpenState.atom, {
             recordId,
-            fieldName: labelIdentifierField.name,
+            fieldName: kind.label,
           });
         }
 
@@ -114,26 +106,15 @@ export const useOpenRecordInSidePanel = () => {
         return currentNavigationStackItem.pageId;
       }
 
-      const objectMetadataItem = store.get(
-        objectMetadataItemFamilySelector.selectorFamily({
-          objectName: objectNameSingular,
-          objectNameType: 'singular',
-        }),
-      );
-
-      if (!objectMetadataItem) {
+      if (!kind) {
         throw new Error(
-          doNotTranslate(
-            `No object metadata item found for object name ${objectNameSingular}`,
-          ),
+          doNotTranslate(`There is no kind ${objectNameSingular}`),
         );
       }
 
       const pageComponentInstanceId = openRoutedPageInSidePanel({
         path: recordPathWithTab,
-        pageTitle: isNewRecord
-          ? t`New ${objectMetadataItem.labelSingular}`
-          : undefined,
+        pageTitle: isNewRecord ? t`New ${single}` : undefined,
         resetNavigationStack,
       });
 
@@ -142,15 +123,7 @@ export const useOpenRecordInSidePanel = () => {
       }
 
       if (isNewRecord) {
-        const labelIdentifierField =
-          getLabelIdentifierFieldMetadataItem(objectMetadataItem);
-
-        if (isDefined(labelIdentifierField)) {
-          openNewRecordTitleCell({
-            recordId,
-            fieldName: labelIdentifierField.name,
-          });
-        }
+        openNewRecordTitleCell({ recordId, fieldName: kind.label });
       }
 
       // Callers seeding state for the record need the panel page's own context store instance

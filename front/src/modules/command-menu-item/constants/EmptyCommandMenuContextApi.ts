@@ -1,7 +1,6 @@
-import {
-  ContextStorePageType,
-  type CommandMenuContextApi,
-} from 'twenty-shared/types';
+import { ContextStorePageType } from 'twenty-shared/types';
+
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 
 export const EMPTY_COMMAND_MENU_CONTEXT_API: CommandMenuContextApi = {
   pageType: ContextStorePageType.Index,
@@ -10,15 +9,6 @@ export const EMPTY_COMMAND_MENU_CONTEXT_API: CommandMenuContextApi = {
   favoriteRecordIds: [],
   isSelectAll: false,
   numberOfSelectedRecords: 0,
-  objectPermissions: {
-    canReadObjectRecords: false,
-    canUpdateObjectRecords: false,
-    canSoftDeleteObjectRecords: false,
-    canDestroyObjectRecords: false,
-    restrictedFields: {},
-    objectMetadataId: '',
-  },
   selectedRecords: [],
   permissionFlags: {},
-  objectMetadataItem: {},
 };

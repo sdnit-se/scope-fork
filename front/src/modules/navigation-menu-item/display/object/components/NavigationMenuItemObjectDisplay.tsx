@@ -1,43 +1,47 @@
-import { getObjectMetadataForNavigationMenuItem } from '@/navigation-menu-item/display/object/utils/getObjectMetadataForNavigationMenuItem';
-import { NavigationDrawerItemForObjectMetadataItem } from '@/navigation-menu-item/display/object/components/NavigationDrawerItemForObjectMetadataItem';
-import type { NavigationMenuItemSectionContentProps } from '@/navigation-menu-item/display/sections/types/NavigationMenuItemSectionContentProps';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
+import { useNavigate } from 'react-router-dom';
+
+import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
+import { lastClickedNavigationMenuItemIdState } from '@/navigation-menu-item/common/states/lastClickedNavigationMenuItemIdState';
+import { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';
+import { useIdentifyActiveNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useIdentifyActiveNavigationMenuItems';
+import { type NavigationMenuItemSectionContentProps } from '@/navigation-menu-item/display/sections/types/NavigationMenuItemSectionContentProps';
+import { useShown } from '@/navigation-menu-item/display/shown';
+import { NavigationDrawerItem } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerItem';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { viewsSelector } from '@/views/states/selectors/viewsSelector';
+import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
 
-type NavigationMenuItemObjectDisplayProps =
-  NavigationMenuItemSectionContentProps;
-
+/** A line that leads to a list, a view of one or a record. */
 export const NavigationMenuItemObjectDisplay = ({
   item,
   editModeProps,
   isDragging,
   rightOptions,
-  onActiveObjectMetadataItemClick,
-}: NavigationMenuItemObjectDisplayProps) => {
-  const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
-  const views = useAtomStateValue(viewsSelector);
-  const objectMetadataItem = getObjectMetadataForNavigationMenuItem(
-    item,
-    objectMetadataItems,
-    views,
-  );
-  if (!objectMetadataItem) {
-    return null;
-  }
+}: NavigationMenuItemSectionContentProps) => {
+  const isArranging = useAtomStateValue(isLayoutCustomizationModeEnabledState);
+  const shown = useShown()(item);
+  const navigate = useNavigate();
+  const { activeNavigationMenuItemIds } =
+    useIdentifyActiveNavigationMenuItems();
+  const setLastClicked = useSetAtomState(lastClickedNavigationMenuItemIdState);
+
+  if (!shown) return null;
+  const go = () => {
+    if (isDragging) return;
+    setLastClicked(item.id);
+    navigate(shown.to);
+  };
+
   return (
-    <NavigationDrawerItemForObjectMetadataItem
-      objectMetadataItem={objectMetadataItem}
-      navigationMenuItem={item}
+    <NavigationDrawerItem
+      label={shown.label}
+      to={isArranging || isDragging ? undefined : shown.to}
+      onClick={isArranging ? editModeProps?.onEditModeClick : go}
+      Icon={() => <NavigationMenuItemIcon item={item} shown={shown} />}
+      active={activeNavigationMenuItemIds.includes(item.id)}
       isSelectedInEditMode={editModeProps?.isSelectedInEditMode}
-      onEditModeClick={editModeProps?.onEditModeClick}
       isDragging={isDragging}
+      triggerEvent={isArranging ? 'CLICK' : undefined}
       rightOptions={rightOptions}
-      onActiveItemClickWhenNotInEditMode={
-        onActiveObjectMetadataItemClick
-          ? () => onActiveObjectMetadataItemClick(objectMetadataItem, item.id)
-          : undefined
-      }
     />
   );
 };

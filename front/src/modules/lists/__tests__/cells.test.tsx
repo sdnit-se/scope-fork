@@ -33,7 +33,7 @@ it.each([
   ['only the first line of what is long', field('x', { type: 'prose' }), '\nFirst\nSecond', 'First'],
   ['an amount', field('x', { type: 'money', shown: { as: 'full' } }), { amount: 150000, currency: 'SEK' }, 'SEK 150,000'],
   ['a share', field('x', { type: 'number', shown: { as: 'percent', decimals: 1 } }), 0.125, '12.5%'],
-  ['a day', field('x', { type: 'date' }), '2026-12-24', '2026 Dec 24'],
+  ['a day', field('x', { type: 'date' }), '2026-12-24', '2026 dec. 24'],
   ['a choice', field('x', { type: 'choice', choices }), 'won', 'Vunnen'],
   ['choices in their order', field('x', { type: 'choices', choices }), ['lost', 'won'], 'VunnenFörlorad'],
   ['some of many links', field('x', { type: 'links', links: 'company' }), { count: 12, first: [link('a', 'Ark'), link('b', 'Bark')] }, /Ark.*Bark\+10$/],
@@ -45,7 +45,7 @@ it.each([
 });
 
 it('says through what a record came when nobody made it', () => {
-  expect(show(field('made_by', { type: 'link', links: 'member', common: true }), null, { made_via: 'import' })).toBe('import');
+  expect(show(field('made_by', { type: 'link', links: 'member', common: true }), null, { made_via: 'import' })).toBe('Importen');
 });
 
 it('opens a name with a press, and leaves a new tab to the browser', () => {

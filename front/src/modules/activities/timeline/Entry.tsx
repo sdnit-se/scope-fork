@@ -32,7 +32,7 @@ import { useSorry } from '@/records/useSave';
 import { isEmpty, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { where } from '~/areas/measuring/where';
-import { word } from '~/areas/word';
+import { through, word } from '~/areas/word';
 
 /** As high as the bar that the icons stand on is wide. */
 export const SLOT = 28;
@@ -286,6 +286,8 @@ type EntryProps = {
   /** The name of whoever reads. */
   me: string;
   isLast: boolean;
+  /** Whether what it holds is seen from the start. */
+  isUnfolded?: boolean;
 };
 
 export const Entry = ({
@@ -294,6 +296,7 @@ export const Entry = ({
   recordName,
   me,
   isLast,
+  isUnfolded = false,
 }: EntryProps) => {
   const { did, kind, id, name, calls, fields } = entry;
   const theme = useTheme();
@@ -301,7 +304,7 @@ export const Entry = ({
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const known = useKind(kind);
   const isOwn = id === record;
-  const [isOpen, setIsOpen] = useState(isOwn);
+  const [isOpen, setIsOpen] = useState(isOwn || isUnfolded);
   const label = word(known?.single ?? kind).toLowerCase();
   const seen = fields.filter(
     (change) => fieldOf(known, change.name) !== undefined,
@@ -311,8 +314,8 @@ export const Entry = ({
     entry.who === null
       ? did === 'clicked'
         ? t`Somebody`
-        : (entry.via ?? 'Scope')
-      : `${entry.who === me ? t`You` : entry.who}${entry.via ? ` (${entry.via})` : ''}`;
+        : through(entry.via ?? 'Scope')
+      : `${entry.who === me ? t`You` : entry.who}${entry.via ? ` (${through(entry.via)})` : ''}`;
   const subject = isOwn ? recordName : (name ?? t`Untitled`);
   const Icon =
     ICONS[

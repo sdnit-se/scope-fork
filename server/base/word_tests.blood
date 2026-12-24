@@ -7,9 +7,10 @@ priv const NEXT_WORD: str = "another word that is long enough too"
 priv fn started_with(word: str, before: str = "", reach: Reach = .World) -> str needs { Db, Crypto, std.Log } {
     try {
         let key = naming_key(word, before)?
-        provide { Vault.Live(word), Vault.Before(before), Vault.Naming(key) } { settled_with(whole_book("", reach)?, key)? }
+        // One that is refused has left its rounds too.
+        let went = try { provide { Vault.Live(word), Vault.Before(before), Vault.Naming(key) } { settled_with(whole_book("", reach)?, key)? }; "up" } catch { e => said_no(e) }
         no_nights()?
-        "up"
+        went
     } catch { e => said_no(e) }
 }
 

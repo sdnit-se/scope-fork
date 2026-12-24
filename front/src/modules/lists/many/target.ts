@@ -27,9 +27,9 @@ export const targetState = atom<Target | null>(null);
 /** The list that a button was pressed over, also from the menu beside it. The page of a record that is open there has none. */
 export const useListPressed = () => {
   const store = useStore();
-  return ({ objectMetadataItem, contextStoreInstanceId }: HeadlessCommandContextApi) => {
+  return ({ kind, contextStoreInstanceId }: HeadlessCommandContextApi) => {
     const here = store.get(listHere);
-    return here?.kind.name === objectMetadataItem?.nameSingular && contextStoreInstanceId === MAIN_CONTEXT_STORE_INSTANCE_ID ? here : null;
+    return here?.kind.name === kind?.name && contextStoreInstanceId === MAIN_CONTEXT_STORE_INSTANCE_ID ? here : null;
   };
 };
 
@@ -38,9 +38,9 @@ export const useTarget = () => {
   const store = useStore();
   const listOf = useListPressed();
   return (pressed: HeadlessCommandContextApi): Target => {
-    const { objectMetadataItem, targetedRecordsRule, selectedRecords } = pressed;
+    const { targetedRecordsRule, selectedRecords } = pressed;
     const here = listOf(pressed);
-    const kind = objectMetadataItem?.nameSingular ?? '';
+    const kind = pressed.kind?.name ?? '';
     const isAll = targetedRecordsRule.mode === 'exclusion';
     if (here && isAll) {
       const picks = store.get(picksIn(here.place));

@@ -138,7 +138,7 @@ it('does not write over what a colleague saved while an input was open, unless o
   await act(() => save({ name: 'Åkdon' }));
   expect(seen(store, '1')?.name).toBe('Skepp');
   await userEvent.click(
-    await screen.findByRole('button', { name: 'Save my change' }),
+    await screen.findByRole('button', { name: 'Spara min ändring' }),
   );
   await waitFor(() => expect(seen(store, '1')?.name).toBe('Åkdon'));
   expect(changes(call).map(({ from }) => from)).toEqual([
@@ -201,7 +201,7 @@ it('says it when another record has a value that only one may have', async () =>
   const call = jest.spyOn(scope, 'call').mockRejectedValue(
     new Refused({
       code: 'taken',
-      sentence: 'Another record already has that name.',
+      sentence: 'En annan post har redan samma name.',
       field: 'name',
     }),
   );
@@ -212,6 +212,6 @@ it('says it when another record has a value that only one may have', async () =>
   );
   expect(call).toHaveBeenCalledTimes(1);
   expect(
-    await screen.findByText('Another record already has that name.'),
+    await screen.findByText('En annan post har redan samma name.'),
   ).toBeVisible();
 });

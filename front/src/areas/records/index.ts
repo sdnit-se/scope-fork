@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { type CommandMenuContextApi, AppPath } from 'twenty-shared/types';
+import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
 import {
   IconChevronDown,
@@ -11,8 +11,9 @@ import {
 } from 'twenty-ui/icon';
 
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { useEnterLayoutCustomizationMode } from '@/layout-customization/hooks/useEnterLayoutCustomizationMode';
-import { kindsState } from '@/records/kinds';
+import { INNER, kindsState } from '@/records/kinds';
 import { neighbours } from '@/records/neighbours';
 import { useBegin } from '@/records/useBegin';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
@@ -37,11 +38,11 @@ const useStep = (way: 'before' | 'after') => {
   const navigate = useNavigate();
 
   return async ({
-    objectMetadataItem,
+    kind: at,
     selectedRecords: [one],
   }: HeadlessCommandContextApi) => {
-    if (!objectMetadataItem || !one) return;
-    const kind = objectMetadataItem.nameSingular;
+    if (!at || !one) return;
+    const kind = at.name;
     const { [way]: next } = await neighbours(store, kind, one.id);
     if (next === undefined) return;
     const address = getAppPath(AppPath.RecordShowPage, {
@@ -55,8 +56,8 @@ const useStep = (way: 'before' | 'after') => {
 const useBefore = () => useStep('before');
 const useAfter = () => useStep('after');
 
-const singleOf = ({ objectMetadataItem }: CommandMenuContextApi) =>
-  String(objectMetadataItem.labelSingular ?? '');
+const singleOf = ({ kind }: CommandMenuContextApi) =>
+  word(kind?.single ?? kind?.words ?? '');
 
 const isPage = (here: CommandMenuContextApi) =>
   String(here.pageType) === 'RECORD_PAGE' && !here.isInSidePanel;

@@ -1,32 +1,29 @@
-import { NavigationMenuItemFolderContentDispatcherEffect } from '@/navigation-menu-item/edit/components/NavigationMenuItemFolderContentDispatcher';
-import { useNavigationMenuItemsByFolder } from '@/navigation-menu-item/display/folder/hooks/useNavigationMenuItemsByFolder';
-import { MainNavigationDrawerScrollableItems } from '@/navigation/components/MainNavigationDrawerScrollableItems';
 import { currentNavigationMenuItemFolderIdState } from '@/navigation-menu-item/common/states/currentNavigationMenuItemFolderIdState';
+import { NavigationMenuItemFolderContent } from '@/navigation-menu-item/display/folder/components/NavigationMenuItemFolderContent';
+import { useNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useNavigationMenuItems';
+import { useShown } from '@/navigation-menu-item/display/shown';
+import { MainNavigationDrawerScrollableItems } from '@/navigation/components/MainNavigationDrawerScrollableItems';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
 export const MainNavigationDrawerNavigationContent = () => {
-  const currentNavigationMenuItemFolderId = useAtomStateValue(
-    currentNavigationMenuItemFolderIdState,
+  const id = useAtomStateValue(currentNavigationMenuItemFolderIdState);
+  const shown = useShown();
+  const sections = [
+    useNavigationMenuItems('workspace'),
+    useNavigationMenuItems('favorite'),
+  ];
+  const section = sections.find(({ items }) =>
+    items.some((item) => item.id === id),
   );
-  const { navigationMenuItemsByFolder } = useNavigationMenuItemsByFolder();
+  const folder = section?.items.find((item) => item.id === id);
 
-  const openedNavigationMenuItemFolder = navigationMenuItemsByFolder.find(
-    (folder) => folder.id === currentNavigationMenuItemFolderId,
-  );
-
-  return (
-    <>
-      {openedNavigationMenuItemFolder ? (
-        <NavigationMenuItemFolderContentDispatcherEffect
-          folderName={openedNavigationMenuItemFolder.folderName}
-          folderId={openedNavigationMenuItemFolder.id ?? ''}
-          navigationMenuItems={
-            openedNavigationMenuItemFolder.navigationMenuItems
-          }
-        />
-      ) : (
-        <MainNavigationDrawerScrollableItems />
-      )}
-    </>
+  return folder ? (
+    <NavigationMenuItemFolderContent
+      folderId={folder.id}
+      folderName={shown(folder)?.label ?? ''}
+      navigationMenuItems={section?.folderChildrenById.get(folder.id) ?? []}
+    />
+  ) : (
+    <MainNavigationDrawerScrollableItems />
   );
 };

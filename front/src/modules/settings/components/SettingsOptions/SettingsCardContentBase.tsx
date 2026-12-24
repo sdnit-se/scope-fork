@@ -43,9 +43,3 @@ export const StyledSettingsCardDescription = styled.div`
     z-index: 1;
   }
 `;
-
-export const StyledSettingsCardThirdLine = styled.div`
-  color: ${themeCssVariables.font.color.light};
-  font-size: ${themeCssVariables.font.size.xs};
-  margin-top: ${themeCssVariables.spacing[1]};
-`;

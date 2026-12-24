@@ -19,7 +19,7 @@ priv fn settled_with(book: Book, key: str, before: str) needs { Db, Vault, std.L
 priv struct SealedOne { id: Id, sealed: str }
 
 @derive(std.Json)
-priv struct SealedCall { id: Id, steps: Option<str>, began: Option<str> }
+priv struct SealedCall { id: Id, steps: str }
 
 /// Everything that is sealed, in fields and in what is still to be done. It says nothing new about anybody, so history does not hear of it.
 priv fn sealed_again() needs { Db, Vault, std.Log } fails { Refusal } {
@@ -39,19 +39,13 @@ priv fn sealed_again() needs { Db, Vault, std.Log } fails { Refusal } {
         }
         patient(all_triggers(field.kind, wears, "ENABLE"))?
     }
-    for one in rows<SealedCall>(sql"SELECT id, steps::text AS steps, began::text AS began FROM call WHERE strpos(concat(steps, began), '\"sealed\"') > 0")? {
-        let _ = Db.ask(sql"UPDATE call SET steps = ${resealed_in(one.steps, mut count, mut lost)}::json, began = ${resealed_in(one.began, mut count, mut lost)}::json WHERE id = ${one.id}")?
+    for one in rows<SealedCall>(sql"SELECT id, steps::text AS steps FROM call WHERE strpos(steps::text, '\"sealed\"') > 0")? {
+        let _ = Db.ask(sql"UPDATE call SET steps = ${resealed(std.json.decode(one.steps) ?? .Null, mut count, mut lost)}::json WHERE id = ${one.id}")?
     }
     std.Log.info("sealed again", [.Uint("count", count), .Uint("lost", lost)])
 }
 
 priv fn all_triggers(kind: str, names: Vec<str>, turn: str) -> str { std.text.join(["ALTER TABLE \"$kind\" $turn TRIGGER \"$one\"" for one in names], "; ") }
-
-priv fn resealed_in(text: Option<str>, mut count: u64, mut lost: u64) -> Option<str> needs { Vault } {
-    let .Some(json) = text else { return .None }
-    let whole: std.json.Value = std.json.decode(json) catch { std.json.Bad { .. } => return text.clone() }
-    .Some(resealed(whole, mut count, mut lost))
-}
 
 /// The same JSON with every secret in it sealed anew.
 priv fn resealed(value: std.json.Value, mut count: u64, mut lost: u64) -> str needs { Vault } {

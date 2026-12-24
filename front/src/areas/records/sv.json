@@ -1,8 +1,16 @@
 {
   "Add URL": "Lägg till webbadress",
+  "All fields ({count})": "Alla fält ({count})",
+  "Business": "Verksamhet",
+  "Create another": "Skapa en till",
+  "Create {single}": "Skapa {single}",
   "Created {beautifiedCreatedAt}": "Skapad {beautifiedCreatedAt}",
+  "Edit form": "Redigera formulär",
+  "Hide fields": "Dölj fält",
   "Last name": "Efternamn",
   "Nothing here yet": "Inget här än",
+  "Save my change": "Spara min ändring",
   "Show fields": "Visa fält",
-  "Write a new one": "Skriv en ny"
+  "Write a new one": "Skriv en ny",
+  "{single} created": "{single} skapad"
 }

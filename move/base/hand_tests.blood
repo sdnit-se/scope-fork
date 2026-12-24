@@ -287,15 +287,21 @@ test "an area does not change hands while something of it waits for a piece, or 
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
-            there("INSERT INTO \"messageCampaign\" (name) VALUES ('News'); INSERT INTO \"_kleerMonth\" (\"of\") VALUES ('x'); INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO \"timelineActivity\" (id, \"targetMessageCampaignId\", \"timelineActivityTypeSnapshot\", properties) VALUES (n(301), n(9), '{\"action\":\"created\"}', '{}'); UPDATE person SET \"avatarUrl\" = 'x'")?
-            there("INSERT INTO person (id, \"nameLastName\", \"avatarUrl\") VALUES (n(111), 'P', 'x')")?
-            let _ = laid_again()?
-            let mailings = handing(["mailings"])?
-            assert mailings.contains("the table messageCampaign: mailings lays it") && mailings.contains("0 values do not fit, and 2 wait for a piece") && !mailings.contains("_kleerMonth") && here("SELECT count(*) AS n FROM move.handed")? == "0"
-            assert handing(["news"])? == "done"
-            assert handing(["mailings"], 0, 1)?.contains("--waits=2") && handing(["mailings"], 0, 2)? == "done"
+            there("CREATE TABLE \"boat\" (id int); INSERT INTO \"boat\" VALUES (1); CREATE TABLE \"oar\" (id int); INSERT INTO \"oar\" VALUES (1); INSERT INTO person (id, \"nameLastName\", \"avatarUrl\") VALUES (n(111), 'P', 'x')")?
+            let plan = small_plan()
+            for area in ["oars", "pictures", "boats"] { plan.says(area) }
+            plan.awaits("boat")
+            plan.lays("person", "person")
+            plan.same("family", "nameLastName")
+            plan.waits("avatarUrl", "pictures")
+            plan.says("oars")
+            plan.awaits("oar")
+            let boats = std.text.join(handed_over(ready(plan, [], NEW_WORD)?, ["oars"], 0, 0)?.1, "\n")
+            assert boats.contains("the table oar: oars lays it") && boats.contains("0 values do not fit, and 1 wait for a piece") && !boats.contains("boat") && here("SELECT count(*) AS n FROM move.handed")? == "0"
+            assert std.text.join(handed_over(ready(plan, [], NEW_WORD)?, ["pictures"], 0, 0)?.1, "\n").contains("person.avatarUrl: pictures brings it")
+            assert !handed_over(ready(plan, [], NEW_WORD)?, ["oars"], 0, 2)?.0 && handed_over(ready(plan, [], NEW_WORD)?, ["oars"], 0, 1)?.0
             // It belongs to nobody, so it is in everybody's way.
-            there("CREATE TABLE \"somethingNew\" (id int); INSERT INTO \"somethingNew\" VALUES (1)")?
+            there("DROP TABLE \"boat\", \"oar\"; CREATE TABLE \"somethingNew\" (id int); INSERT INTO \"somethingNew\" VALUES (1)")?
             assert handing(["menu"])?.contains("Nothing has changed hands: 1 differences.") && refused_there("INSERT INTO \"messageList\" (name) VALUES ('open')") == "done"
         }
     }

@@ -13,8 +13,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.kind("form", "Website forms", single: "Website form", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
     b.field("source", "What the website calls it", .Text, one: true)
-    b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, demo=Demo, download=Download, newsletter=Newsletter, event=Event, application=Job application, other=Other")
-    b.field("state", "State", .Choice, choices: "draft=Draft, active=Active, retired=Retired")
+    b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, demo=Demo, download=File to download, newsletter=Newsletter, event=Sign-up for an event, application=Job application, other=Other")
+    b.field("state", "Status", .Choice, choices: "draft=Draft, active=Active, retired=Retired")
     b.goes_by("form.sort", "contact", "What becomes of a form goes by it.")
     b.goes_by("form.state", "active", "Only a form that is active is made sense of.")
     b.field("owner", "Responsible", .Link, to: "member")
@@ -33,12 +33,12 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("person", "Person", .Link, to: "person")
     b.field("task", "Task", .Link, to: "task", program: true)
     b.field("deal", "Deal", .Link, to: "deal", program: true)
-    b.field("application", "Application", .Link, to: "application", program: true)
+    b.field("application", "Job application", .Link, to: "application", program: true)
     b.field("agreed", "Said yes to the newsletter", .Flag, program: true)
     b.field("why", "Why it needs review", .Text, program: true)
     b.once("submission.said", SAID)
     b.field("sender", "Sender", .Text, formula: SENDER, reads: SHOWN)
-    for (name, words) in [("email", "E-mail"), ("company", "Company"), ("phone", "Phone"), ("message", "Message"), ("event", "Event")] { b.field(name, words, .Text, formula: "nullif(btrim(said(t.body, t.form) ->> '$name'), '')", reads: SHOWN) }
+    for (name, words) in [("email", "E-mail"), ("company", "Company"), ("phone", "Phone"), ("message", "Message"), ("event", "Event it is about")] { b.field(name, words, .Text, formula: "nullif(btrim(said(t.body, t.form) ->> '$name'), '')", reads: SHOWN) }
     b.field("page", "Page on the website", .Text, formula: "CASE WHEN said(t.body, t.form) IS NOT NULL THEN t.body ->> 'pageUrl' END", reads: SHOWN)
     b.field("said", "What the visitor said", .Data, formula: "said(t.body, t.form)", reads: SHOWN)
     // The website hides a field that no person fills in.
@@ -260,13 +260,15 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
     changes
 }
 
-/// All that the visitor filled in, a line for each field.
+/// All that the visitor filled in, a line for each field. A stranger wrote it, so a picture or a link in it is only the words it is made of, and
+/// nothing in it passes for what the note says itself.
 priv fn everything(one: Unsorted) -> str {
     let lines: Vec<str> = []
-    if one.fields is .Object { keys, values } {
-        for i in 0..keys.len() { lines.push("- **${keys.get(i)}**: ${told(values.get(i)).replace("\r", "").replace("\n", "\n  ")}") }
+    if one.fields is .Object { keys, values } { for i in 0..keys.len() { lines.push("- **${scope.mail.plain(keys.get(i))}**: ${std.text.join([scope.mail.plain(line) for line in told(values.get(i)).replace("\r", "").split("\n")], "\\\n  ")}") } }
+    if one.page is .Some(page) {
+        let whole = page.starts_with("https://") && !std.bytes.of_str(page).any({ c => c <= ' ' || c == '<' || c == '>' })
+        lines.push("- **${said(one, "sida", "page")}**: ${if whole { "<$page>" } else { scope.mail.plain(page) }}")
     }
-    if one.page is .Some(page) { lines.push("- **${said(one, "sida", "page")}**: $page") }
     std.text.join(lines, "\n")
 }
 
@@ -293,7 +295,7 @@ priv fn tell(id: scope.Id, one: Unsorted) needs { scope.Records } fails { scope.
     if now.person is .Some(person) { lines.push("${said(one, "Öppna kontakt", "Open the contact")}: $home/object/person/$person") }
     if now.task is .Some(task) { lines.push("${said(one, "Öppna uppgift", "Open the task")}: $home/object/task/$task") }
     let subject = std.text.join("${said(one, "Nytt formulär", "New form")}: ${one.name} – $sender".replace("\n", " ").replace("\r", " ").split(" ").filter { word => !word.is_empty() }, " ")
-    let _ = scope.Records.put([scope.Change.make("letter", letter, [scope.to("subject", subject), scope.to("recipient", one.address), scope.to("body", std.text.join(lines, "\n"))])]) ?? 0
+    scope.letters.write([scope.letters.Letter { id: letter, goes_by: "letter.send", to: one.address.clone(), subject, text: std.text.join(lines, "\n") }]) ?? ()
 }
 
 // ── What a colleague does with it ──

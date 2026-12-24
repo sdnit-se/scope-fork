@@ -1,4 +1,4 @@
-import { type Kind } from 'scope';
+import { type Field, type Kind } from 'scope';
 
 import { fieldOf, kindOf } from '@/records/kinds';
 import { isAbout, lookOf } from '@/records/values';
@@ -8,6 +8,8 @@ export type Layout = {
   tabs: Tab[];
   /** The tab that is open from the start where there is no room for the first one beside the others: on a phone and in the panel. */
   opens?: string;
+  /** `false` when the first tab does not stand to the left of the others, but among them. */
+  left?: false;
 };
 
 /** The first tab stands to the left of the others, where there is room for it. */
@@ -34,7 +36,10 @@ export type FieldsBlock = Block & {
   groups?: { title?: string | null; fields: string[] }[];
   /** Those that stand folded under "More". */
   more?: string[];
-  /** Fields that the page does not name, such as those made later, stand last among the groups, and else under "More" or nowhere. */
+  /**
+   * Where the fields are that the page does not name: under "More", or nowhere. With `shown` those that the company makes for
+   * itself later on stand last among the groups, and only what a release brings is under "More".
+   */
   rest?: 'shown' | 'more' | 'none';
 };
 
@@ -47,11 +52,12 @@ export type FieldBlock = Block & {
 };
 
 export const layoutOf = (kept: unknown): Layout | undefined => {
-  const { tabs, opens } = (kept ?? {}) as Partial<Layout>;
+  const { tabs, opens, left } = (kept ?? {}) as Partial<Layout>;
   if (!Array.isArray(tabs)) return undefined;
 
   return {
-    opens,
+    ...(opens !== undefined && { opens }),
+    ...(left === false && { left }),
     tabs: tabs.map((tab, at) => ({
       ...tab,
       id: tab.id ?? `tab-${at}`,
@@ -80,6 +86,32 @@ const isApart = (kind: Kind, name: string) => {
   );
 };
 
+/** Whether a new record can be given a value in a field, be it in the parts that a name is made of. */
+const isAsked = (kind: Kind, field: Field) =>
+  !['links', 'secret', 'data'].includes(field.type) &&
+  (lookOf(field).as === 'name'
+    ? (field.reads ?? []).some((part) => fieldOf(kind, part)?.sets)
+    : field.sets);
+
+/** What the form for a new record asks for, and the other fields that can be filled in. */
+export const askedBy = (layout: Layout, kind: Kind) => {
+  const asked = kind.fields
+    .filter((field) => isAsked(kind, field))
+    .map(({ name }) => name);
+  const named = layout.tabs
+    .flatMap(({ blocks }) => blocks as FieldsBlock[])
+    .flatMap(({ groups = [] }) => groups.flatMap(({ fields }) => fields));
+  const shown = [...new Set(named)].filter((name) => asked.includes(name));
+  const others = asked.filter(
+    (name) =>
+      !shown.includes(name) && (name === kind.label || !isApart(kind, name)),
+  );
+
+  return shown.length > 0
+    ? { shown, others }
+    : { shown: others, others: [] as string[] };
+};
+
 /** Fields that a block names and that may be seen, group by group, with those it does not name where it says that they go. */
 export const groupsOf = (block: FieldsBlock, kind: Kind) => {
   const seen = (names: string[] = []) =>
@@ -93,18 +125,34 @@ export const groupsOf = (block: FieldsBlock, kind: Kind) => {
   const rest = kind.fields
     .map(({ name }) => name)
     .filter((name) => !named.has(name) && !isApart(kind, name));
-  const where = block.rest ?? (block.groups ? 'more' : 'shown');
+  if (!block.groups)
+    return { groups: [{ title: undefined, fields: rest }], more };
 
-  if (where === 'shown' && rest.length > 0) {
-    const last = groups.at(-1);
-    if (last === undefined) groups.push({ title: undefined, fields: rest });
-    else last.fields = [...last.fields, ...rest];
-  }
+  const shown = rest.filter(
+    (name) => block.rest === 'shown' && name.startsWith('c_'),
+  );
+  const last = groups.at(-1);
+  if (last === undefined) groups.push({ title: undefined, fields: shown });
+  else last.fields = [...last.fields, ...shown];
 
   return {
     groups: groups.filter(({ fields }) => fields.length > 0),
-    more: where === 'more' ? [...more, ...rest] : more,
+    more:
+      block.rest === 'none'
+        ? more
+        : [...more, ...rest.filter((name) => !shown.includes(name))],
   };
+};
+
+/** The form of a kind that nobody has arranged one for. */
+export const usualForm: Layout = {
+  tabs: [
+    {
+      id: 'new',
+      title: 'New',
+      blocks: [{ id: 'fields', type: 'fields', title: 'Fields' }],
+    },
+  ],
 };
 
 /** The page of a kind that nobody has arranged one for: its fields, what links to it, and what every record can have. */

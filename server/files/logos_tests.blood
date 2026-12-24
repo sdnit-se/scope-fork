@@ -1,0 +1,9 @@
+namespace scope.files
+
+test "a site's page is read for its icon however large it was made, and whatever letters stand in it" {
+    let page = "${"<".repeat(3_000_000)}<LINK title=\"\u{0130}\u{0130}\u{212A}\" rel=icon href=/a.png><link rel=icon href="
+    let before = std.perf.heap_bytes()
+    assert icons_in("https://example.test/om", page) == ["https://example.test/a.png", "https://example.test/favicon.ico"]
+    // It is done in a cell, which holds 256 MB in all.
+    assert std.perf.heap_bytes() - before < 1_000_000
+}

@@ -1,16 +1,26 @@
 import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
-import { useCallback } from 'react';
+import { createContext, useCallback, useContext, useRef } from 'react';
 import { Refused, scope, sentence } from 'scope';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
+import { Button } from 'twenty-ui/primitives/input';
+import { v4 } from 'uuid';
 
-import { edit, seen } from '@/records/seen';
+import { edit, see, seen } from '@/records/seen';
 import { type Values } from '@/records/values';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 
 export type Made = { kind: string; id: string; values?: Values };
+
+/**
+ * A record that somebody is writing and that is on no server yet. What is saved on it stays in the browser, with the records
+ * that were made for it on the way.
+ */
+export type Draft = { id: string; made: Made[] };
+
+export const DraftContext = createContext<Draft | undefined>(undefined);
 
 /** A new record, as `change` takes it. The id is chosen here, so that a second try never makes a second record. */
 export const making = ({ kind, id, values = {} }: Made) => ({
@@ -31,40 +41,136 @@ const written = (values: Values): Values =>
     ]),
   );
 
-/** Says why something was refused, with a way to the record that is in the way. */
+/** Says why something was refused, with a way to the record that is in the way, or to try once more. */
 export const useSorry = () => {
-  const { enqueueToast } = useToast();
+  const { enqueueToast, closeToast } = useToast();
 
   return useCallback(
-    (error: unknown, kind?: string) => {
+    (error: unknown, kind?: string, again?: () => void) => {
       const { code, record } =
         error instanceof Refused
           ? error.refusal
           : { code: undefined, record: undefined };
-
-      enqueueToast({
+      const toast = enqueueToast({
         status: 'error',
         children: sentence(error),
-        action: code === 'taken' && record && kind !== undefined && (
-          <NavigationButton
-            to={getAppPath(AppPath.RecordShowPage, {
-              objectNameSingular: kind,
-              objectRecordId: record,
-            })}
+        // Whoever wrote something reads this first, and may want it back.
+        ...(again && { duration: 30_000 }),
+        action: again ? (
+          <Button
             variant="ghost"
             size="sm"
+            onClick={() => {
+              closeToast(toast);
+              again();
+            }}
           >
-            {t`View existing record`}
-          </NavigationButton>
+            {code === 'moved' ? t`Save my change` : t`Try again`}
+          </Button>
+        ) : (
+          code === 'taken' &&
+          record &&
+          kind !== undefined && (
+            <NavigationButton
+              to={getAppPath(AppPath.RecordShowPage, {
+                objectNameSingular: kind,
+                objectRecordId: record,
+              })}
+              variant="ghost"
+              size="sm"
+            >
+              {t`View existing record`}
+            </NavigationButton>
+          )
         ),
       });
     },
-    [enqueueToast],
+    [enqueueToast, closeToast],
   );
 };
 
 const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  JSON.stringify(written({ x: a }).x ?? null) ===
+  JSON.stringify(written({ x: b }).x ?? null);
+
+type Saving = {
+  kind: string;
+  id: string;
+  values: Values;
+  /** Records that the values lead to and that are not there yet. They are made in the same call. */
+  made?: Made[];
+  /** What somebody had before them when they began to write, if that was not just now. */
+  saw?: Values;
+  /** The same for each try, so that it is done once also when only the answer was lost. */
+  call?: string;
+};
+
+const useSaving = () => {
+  const store = useStore();
+  const sorry = useSorry();
+  const draft = useContext(DraftContext);
+
+  return useCallback(
+    async function save(saving: Saving): Promise<boolean> {
+      const { kind, id, values, made = [], saw = {}, call = v4() } = saving;
+      if (draft?.id === id) {
+        draft.made.push(...made);
+        see(store, kind, [{ id, ...values }]);
+
+        return true;
+      }
+      const before = seen(store, id) ?? { id };
+      const next = Object.fromEntries(
+        Object.entries(values).filter(
+          ([field, value]) =>
+            !same(value, before[field]) &&
+            !(field in saw && same(value, saw[field])),
+        ),
+      );
+      if (Object.keys(next).length === 0) return true;
+
+      try {
+        await edit(
+          store,
+          kind,
+          id,
+          next,
+          (from) =>
+            scope.call(
+              [
+                {
+                  do: 'change',
+                  with: {
+                    changes: [
+                      ...made.map(making),
+                      { kind, id, set: written(next), from: written(from) },
+                    ],
+                  },
+                },
+              ],
+              { id: call },
+            ),
+          saw,
+        );
+
+        return true;
+      } catch (error) {
+        const code = error instanceof Refused ? error.refusal.code : 'busy';
+        // What a colleague wrote is shown by now, so whoever saves theirs all the same has seen it.
+        const again =
+          code === 'moved'
+            ? { ...saving, saw: undefined, call: undefined }
+            : code === 'busy' || code === 'broken'
+              ? { ...saving, call }
+              : undefined;
+        sorry(error, kind, again && (() => void save(again)));
+
+        return false;
+      }
+    },
+    [store, sorry, draft],
+  );
+};
 
 /**
  * Saves fields of one record. They show at once, and go back with a sentence if they are refused or somebody else was
@@ -72,47 +178,32 @@ const same = (a: unknown, b: unknown) =>
  * saved.
  */
 export const useSave = () => {
-  const store = useStore();
-  const sorry = useSorry();
+  const save = useSaving();
 
   return useCallback(
-    async (
-      kind: string,
-      id: string,
-      values: Values,
-      ...made: Made[]
-    ): Promise<boolean> => {
-      const before = seen(store, id) ?? { id };
-      const next = Object.fromEntries(
-        Object.entries(values).filter(
-          ([field, value]) =>
-            !same(written({ x: value }).x, written({ x: before[field] }).x),
-        ),
-      );
-      if (Object.keys(next).length === 0) return true;
+    (kind: string, id: string, values: Values, ...made: Made[]) =>
+      save({ kind, id, values, made }),
+    [save],
+  );
+};
 
-      try {
-        await edit(store, kind, id, next, (from) =>
-          scope.call([
-            {
-              do: 'change',
-              with: {
-                changes: [
-                  ...made.map(making),
-                  { kind, id, set: written(next), from: written(from) },
-                ],
-              },
-            },
-          ]),
-        );
+/**
+ * The same for an input that somebody writes in for a while. What stood there when it was opened is what they have seen, whatever a
+ * colleague has saved since, so that is not written over without a word.
+ */
+export const useInputSave = (kind: string | undefined, id: string) => {
+  const store = useStore();
+  const save = useSaving();
+  const saw = useRef<Values>(seen(store, id) ?? {});
 
-        return true;
-      } catch (error) {
-        sorry(error, kind);
+  return useCallback(
+    async (values: Values, ...made: Made[]) => {
+      if (kind === undefined) return false;
+      const before = saw.current;
+      saw.current = { ...before, ...values };
 
-        return false;
-      }
+      return save({ kind, id, values, made, saw: before });
     },
-    [store, sorry],
+    [kind, id, save],
   );
 };

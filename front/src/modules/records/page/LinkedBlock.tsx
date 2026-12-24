@@ -1,6 +1,6 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { type Field, type Kind, type Linked } from 'scope';
 import { Button } from 'twenty-ui/primitives/input';
 import { IconChevronDown, IconPlus, IconUnlink } from 'twenty-ui/icon';
@@ -93,8 +93,7 @@ const StyledFoot = styled.div`
 const AT_FIRST = 5;
 
 type ListedProps = {
-  /** The record that they are linked to, and the link of theirs that leads to it. */
-  to: Row;
+  /** The link of theirs that leads to the record. */
   by: Field;
   of: Kind;
   rows: Row[];
@@ -102,67 +101,100 @@ type ListedProps = {
   place: string;
 };
 
+type CardProps = Pick<ListedProps, 'of' | 'columns' | 'place'> & {
+  row: Row;
+  head?: ReactNode;
+  isOpenAtFirst?: boolean;
+  onDetach?: () => void;
+};
+
+const Card = ({
+  of,
+  row,
+  columns,
+  place,
+  head,
+  isOpenAtFirst = false,
+  onDetach,
+}: CardProps) => {
+  const [isOpen, setIsOpen] = useState(isOpenAtFirst);
+
+  return (
+    <StyledCard>
+      <StyledHead onClick={() => setIsOpen(!isOpen)}>
+        {head ?? (
+          <RecordChip
+            objectNameSingular={of.name}
+            record={{ __typename: of.name, ...row }}
+          />
+        )}
+        <StyledButtons>
+          {onDetach && (
+            <IconButton
+              size="sm"
+              variant="ghost"
+              aria-label={t`Detach`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDetach();
+              }}
+            >
+              <IconUnlink />
+            </IconButton>
+          )}
+          <IconButton
+            size="sm"
+            variant="ghost"
+            aria-expanded={isOpen}
+            aria-label={t`Show fields`}
+          >
+            <IconChevronDown />
+          </IconButton>
+        </StyledButtons>
+      </StyledHead>
+      {isOpen && (
+        <StyledFields>
+          {columns.map(({ field: name }) => {
+            const field = fieldOf(of, name);
+
+            return (
+              field && (
+                <Cell
+                  key={name}
+                  kind={of}
+                  field={field}
+                  row={row}
+                  place={place}
+                  isNamed
+                />
+              )
+            );
+          })}
+        </StyledFields>
+      )}
+    </StyledCard>
+  );
+};
+
 const Cards = ({ by, of, rows, columns, place }: ListedProps) => {
   const save = useSave();
-  const [open, setOpen] = useState<string>();
   const [most, setMost] = useState(AT_FIRST);
 
   return (
     <div>
       {rows.slice(0, most).map((one) => (
-        <StyledCard key={one.id}>
-          <StyledHead
-            onClick={() => setOpen(open === one.id ? undefined : one.id)}
-          >
-            <RecordChip
-              objectNameSingular={of.name}
-              record={{ __typename: of.name, ...one }}
-            />
-            <StyledButtons>
-              {mayEdit(of, by, one) && !by.needed && (
-                <IconButton
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t`Detach`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void save(of.name, one.id, { [by.name]: null });
-                  }}
-                >
-                  <IconUnlink />
-                </IconButton>
-              )}
-              <IconButton
-                size="sm"
-                variant="ghost"
-                aria-expanded={open === one.id}
-                aria-label={t`Show fields`}
-              >
-                <IconChevronDown />
-              </IconButton>
-            </StyledButtons>
-          </StyledHead>
-          {open === one.id && (
-            <StyledFields>
-              {columns.map(({ field: name }) => {
-                const field = fieldOf(of, name);
-
-                return (
-                  field && (
-                    <Cell
-                      key={name}
-                      kind={of}
-                      field={field}
-                      row={one}
-                      place={place}
-                      isNamed
-                    />
-                  )
-                );
-              })}
-            </StyledFields>
-          )}
-        </StyledCard>
+        <Card
+          key={one.id}
+          of={of}
+          row={one}
+          columns={columns}
+          place={place}
+          onDetach={
+            mayEdit(of, by, one) && !by.needed
+              ? () => void save(of.name, one.id, { [by.name]: null })
+              : undefined
+          }
+        />
       ))}
       {rows.length > most && (
         <Button
@@ -212,7 +244,13 @@ const Table = ({ of, rows, columns, place }: ListedProps) => {
                 return (
                   <td key={name}>
                     {field && (
-                      <Cell kind={of} field={field} row={one} place={place} />
+                      <Cell
+                        kind={of}
+                        field={field}
+                        row={one}
+                        place={place}
+                        isBlank
+                      />
                     )}
                   </td>
                 );
@@ -232,6 +270,52 @@ type LinkedBlockProps = {
   field: Field;
 };
 
+const columnsOf = (
+  { columns }: FieldBlock,
+  of: Kind | undefined,
+  without: string,
+  most: number,
+) =>
+  (
+    columns ??
+    (of ? usualColumns(of, without, most) : []).map((name) => ({
+      field: name,
+      width: undefined,
+    }))
+  ).filter(({ field: name }) => name !== of?.label && fieldOf(of, name));
+
+/** The record that a link leads to, with its fields. Another one is picked where its name stands. */
+export const LinkBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
+  const of = useKind(field.links ?? '');
+  const id = (row[field.name] as Linked | null | undefined)?.id;
+  const columns = columnsOf(block, of, '', 10);
+  const { rows } = useRows(
+    field.links ?? '',
+    of && id
+      ? {
+          fields: [of.label, ...columns.map(({ field: name }) => name)],
+          where: { field: 'id', is: id },
+        }
+      : undefined,
+  );
+  const one = id === undefined ? undefined : rows?.find((it) => it.id === id);
+  const head = <Cell kind={kind} field={field} row={row} place={block.id} />;
+
+  return of && one ? (
+    <Card
+      key={one.id}
+      of={of}
+      row={one}
+      columns={columns}
+      place={`${block.id}-${one.id}`}
+      head={head}
+      isOpenAtFirst
+    />
+  ) : (
+    head
+  );
+};
+
 /** The records that link to this one, as cards that open or in a table. A new one is made with the link filled in. */
 export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
   const begin = useBegin();
@@ -239,13 +323,7 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
   const of = useKind(from.of);
   const by = fieldOf(of, from.by);
   const isTable = block.looks === 'table';
-  const columns = (
-    block.columns ??
-    (of ? usualColumns(of, from.by, isTable ? 6 : 10) : []).map((name) => ({
-      field: name,
-      width: undefined,
-    }))
-  ).filter(({ field: name }) => name !== of?.label && fieldOf(of, name));
+  const columns = columnsOf(block, of, from.by, isTable ? 6 : 10);
   const { rows, sorry } = useRows(
     from.of,
     of && by
@@ -266,7 +344,6 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
 
   const here: Linked = { id: row.id, name: nameOf(kind, row) };
   const listed = {
-    to: row,
     by,
     of,
     rows: rows ?? [],
@@ -289,7 +366,7 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
             size="sm"
             variant="ghost"
             startIcon={<IconPlus />}
-            onClick={() => void begin(of.name, { [by.name]: here })}
+            onClick={() => void begin(of.name, { [by.name]: here }, false)}
           >
             {t`Add New`}
           </Button>

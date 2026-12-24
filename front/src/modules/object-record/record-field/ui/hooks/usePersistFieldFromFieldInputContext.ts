@@ -1,22 +1,22 @@
 import { useCallback, useContext } from 'react';
 
 import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-import { useSave } from '@/records/useSave';
+import { useInputSave } from '@/records/useSave';
 import { type Values } from '@/records/values';
 
 /** Saves what an input gave on the record of its cell. */
 export const usePersistFieldFromFieldInputContext = () => {
   const { fieldDefinition, recordId } = useContext(FieldContext);
-  const save = useSave();
-  const kind = fieldDefinition.metadata.objectMetadataNameSingular;
+  const save = useInputSave(
+    fieldDefinition.metadata.objectMetadataNameSingular,
+    recordId,
+  );
 
   const persistFieldFromFieldInputContext = useCallback(
     (values: Values | undefined) => {
-      if (kind !== undefined && values !== undefined) {
-        void save(kind, recordId, values);
-      }
+      if (values !== undefined) void save(values);
     },
-    [kind, recordId, save],
+    [save],
   );
 
   return { persistFieldFromFieldInputContext };

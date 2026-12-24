@@ -45,7 +45,7 @@ async function pair(many = false, from = "move_old") {
   const old = new SQL(url(`${name}_old`), { max: 8 }), now = new SQL(url(`${name}_new`), { max: 4 })
   await root.unsafe(`ALTER DATABASE ${name}_old SET search_path = workspace_trial, core, public`)
   if (many) await old.unsafe(MANY)
-  const env: Record<string, string | undefined> = { ...process.env, OLD_DATABASE_URL: url(`${name}_old`), OLD_MARKETING_URL: url("move_silent"), OLD_PAGES_URL: url("postgres"), SCOPE_DATABASE_URL: url(`${name}_new`), SCOPE_SECRET: "a word that is long enough for this one", OLD_SECRET: process.env.OLD_COMPANY_SECRET ?? "x", SCOPE_ADDRESS: "https://crm.example.test" }
+  const env: Record<string, string | undefined> = { ...process.env, OLD_DATABASE_URL: url(`${name}_old`), OLD_MARKETING_URL: url("move_silent"), OLD_PAGES_URL: url("move_pages"), SCOPE_DATABASE_URL: url(`${name}_new`), SCOPE_SECRET: "a word that is long enough for this one", OLD_SECRET: process.env.OLD_COMPANY_SECRET ?? "x", SCOPE_ADDRESS: "https://crm.example.test" }
   const start = (...args: string[]) => {
     const child = Bun.spawn([`${dir}/move`, ...args], { env, stdout: "pipe", stderr: "pipe" })
     children.add(child)
@@ -195,9 +195,10 @@ await part("people work while it changes hands", async () => {
   const here = Array.from({ length: 4 }, async () => {
     while (going) { const one = id(); (await ask("sess_x", "change", { changes: [{ kind: "list", id: one, make: true, set: { name: "y" } }] })).ok && kept.here.add(one); await wait(5) }
   })
-  await wait(700)
+  // As many as say something, which takes a slow machine longer.
+  await until(async () => kept.there.size > 40)
   const start = performance.now(), hand = await p.run("hand", "audience"), took = performance.now() - start
-  await wait(700)
+  await until(async () => kept.here.size > 40)
   const [first, second] = [kept.there.size, kept.here.size]
   const missing = async (db: SQL, table: string, all: Set<string>) => {
     const ids = [...all], got = new Set((await db.unsafe(`SELECT id::text FROM ${table}`)).map((r: any) => r.id))

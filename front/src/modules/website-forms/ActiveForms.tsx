@@ -1,101 +1,119 @@
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
-import { isInboxForm, type WebsiteSubmissionsPage } from 'twenty-shared/types';
+import { type Id, scope, sentence, useFind, useTotal } from 'scope';
+
+import { useKind } from '@/records/kinds';
+import { Notice } from '@/settings/mail-sorting/MailSortingParts';
+import { word } from '~/areas/word';
 import { MemberSelect } from './SubmissionParts';
-import { websiteFormsApi } from './websiteFormsApi';
+import { useActiveForms } from './useSubmissions';
 import { activeForms } from './websiteFormsStyles';
 
-const kindName = (kind: string | null) => {
-  switch (kind) {
-    case 'CONTACT_REQUEST':
+const sortName = (sort: string | null) => {
+  switch (sort) {
+    case 'contact':
       return t`Contact request`;
-    case 'DEMO_REQUEST':
+    case 'demo':
       return t`Demo request`;
-    case 'EVENT_REGISTRATION':
+    case 'event':
       return t`Event registration`;
-    case 'NEWSLETTER_SIGNUP':
+    case 'newsletter':
       return t`Newsletter signup`;
-    case 'DOWNLOAD':
+    case 'download':
       return t({ message: 'Download', context: 'Website forms' });
     default:
       return t`Other`;
   }
 };
 
-type ActiveFormsProps = {
-  data: WebsiteSubmissionsPage;
-  changeOwner: (formId: string, followUpOwnerId: string | null) => void;
+type FormRowProps = {
+  form: NonNullable<ReturnType<typeof useActiveForms>>[number];
+  mayChange: boolean;
 };
-type FormRowProps = ActiveFormsProps & {
-  form: WebsiteSubmissionsPage['activeForms'][number];
-};
-const FormRow = ({ form, data, changeOwner }: FormRowProps) => {
-  const ownerId = form.followUpOwnerId;
+
+const FormRow = ({ form, mayChange }: FormRowProps) => {
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const save = async (value: string) => {
-    if (busy) return;
+  const [sorry, setSorry] = useState('');
+  const count = useTotal({
+    kind: 'submission',
+    where: {
+      all: [
+        { field: 'form', is: form.id },
+        { field: 'state', not: 'spam' },
+      ],
+    },
+  })?.[0]?.count;
+  const save = async (owner: Id) => {
     setBusy(true);
-    setFailed(false);
-    try {
-      const result = await websiteFormsApi.owner(form.id, value || null);
-      changeOwner(form.id, result.followUpOwnerId);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
+    setSorry('');
+    await scope
+      .set(
+        'form',
+        form.id,
+        { owner: owner || null },
+        { owner: form.owner?.id ?? null },
+      )
+      .catch((error: unknown) => setSorry(word(sentence(error))));
+    setBusy(false);
   };
-  const count = form.sourceFormId
-    ? (data.counts.byForm[form.sourceFormId] ?? 0)
-    : 0;
   return (
     <section>
       <div>
         <strong>{form.name}</strong>
-        <small>{kindName(form.kind)}</small>
+        <small>{sortName(form.sort)}</small>
       </div>
-      <span>{count}</span>
-      {data.canUpdateFormOwner ? (
+      <span>{Number(count ?? 0)}</span>
+      {mayChange ? (
         <MemberSelect
-          members={data.members}
           clearable
           label={t`Follow-up owner` + ' · ' + form.name}
-          value={ownerId}
+          value={form.owner?.id ?? null}
           disabled={busy}
-          onSelect={(value) => void save(value)}
+          onSelect={(owner) => void save(owner)}
         />
       ) : (
-        <span>
-          {data.members.find((member) => member.id === ownerId)?.name ||
-            t`Unassigned`}
-        </span>
+        <span>{form.owner?.name || t`Unassigned`}</span>
       )}
-      {failed && (
-        <small role="alert">{t`Could not update the owner. Try again.`}</small>
-      )}
+      {sorry && <small role="alert">{sorry}</small>}
     </section>
   );
 };
 
-export const ActiveForms = ({ data, changeOwner }: ActiveFormsProps) => {
-  const forms = data.activeForms.filter(isInboxForm);
+/** Without a key everything that the website sends is turned away, which nobody sees who only waits for forms. */
+const NoKey = () => {
+  const keys = useFind('setting', {
+    fields: ['name'],
+    where: {
+      all: [
+        { field: 'name', has: 'form.key.' },
+        { field: 'secret', empty: false },
+      ],
+    },
+  });
+  return (
+    keys?.length === 0 && (
+      <Notice tone="warning">
+        {t`The website cannot send any forms yet: no key that it signs with is set up.`}
+      </Notice>
+    )
+  );
+};
+
+export const ActiveForms = () => {
+  const forms = useActiveForms();
+  const mayChange = useKind('form')?.may.includes('change') ?? false;
   return (
     <div className={activeForms}>
+      {mayChange && <NoKey />}
       <header>
         <span>{t`Form`}</span>
         <span>{t`Submissions`}</span>
         <span>{t`Follow-up owner`}</span>
       </header>
-      {forms.map((form) => (
-        <FormRow
-          key={form.id}
-          form={form}
-          data={data}
-          changeOwner={changeOwner}
-        />
+      {forms?.map((form) => (
+        <FormRow key={form.id} form={form} mayChange={mayChange} />
       ))}
-      {!forms.length && <p>{t`No active website forms.`}</p>}
+      {forms?.length === 0 && <p>{t`No active website forms.`}</p>}
     </div>
   );
 };

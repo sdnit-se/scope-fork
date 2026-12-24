@@ -96,6 +96,14 @@ test "nothing that does harm is passed on in a signature" {
     for no in ["https://mail.google.com/mail/u/0?view=att&permmsgid=msg-f:255&attid=0.1", "https://elsewhere.test/?view=fimg&permmsgid=msg-f:255&attid=0.1", "https://mail.google.com/mail/u/0?view=fimg&permmsgid=msg-a:255&attid=0.1"] { assert place_in_gmail(no).is_none() }
 }
 
+test "a mail did not come later than it came, whatever the clock of its sender said" {
+    let one = part_of(std.bytes.of_str("From: a@example.test\r\nDate: Fri, 1 Jan 2038 00:00:00 +0000\r\n\r\nHej"))
+    let came = (message_of(one, "1798000000000") ?? fail NotFound {}).at
+    assert came == .Some("2026-12-23T04:26:40Z") && (message_of(one) ?? fail NotFound {}).at == .Some("2038-01-01T00:00:00Z")
+    let before = part_of(std.bytes.of_str("From: a@example.test\r\nDate: Mon, 21 Dec 2026 09:00:00 +0000\r\n\r\nHej"))
+    assert (message_of(before, "1798000000000") ?? fail NotFound {}).at == .Some("2026-12-21T09:00:00Z")
+}
+
 test "a character that no text can hold is left out" {
     let one = read("From: Kim\0 <kim@example.test>\nSubject: =?utf-8?B?YQBi?=\nMessage-ID: <a\0b@example.test>\n\nHej\0")?
     assert one.from == .Some(Person { address: "kim@example.test", name: "Kim" }) && one.subject == "ab" && one.id == "ab@example.test" && one.text == "Hej"

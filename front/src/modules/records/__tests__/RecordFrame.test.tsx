@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { type Find } from 'scope';
 
 import { around, field, kind } from '@/records/__tests__/cell';
+import { type Page, pagesState } from '@/records/page/pages';
 import { RecordPage } from '@/records/page/RecordPage';
 import { Trashed } from '@/records/page/Trashed';
 import { useRow } from '@/records/seen';
@@ -51,6 +52,14 @@ const layout = {
   ],
 };
 
+const page: Page = {
+  id: 'l',
+  name: null,
+  sort: 'record',
+  kind: 'company',
+  layout,
+};
+
 type Asked = { do: string; with: Find & { changes?: unknown[] } };
 
 /** A server that has these rows, by kind. A test on the id is the only one it knows. What it gives back is all it was asked. */
@@ -88,8 +97,9 @@ const kim = { id: 'p1', name: 'Kim Lund', title: 'IT-chef' };
 beforeEach(() => localStorage.clear());
 
 it('is arranged as the company has it: fields to the left, and the rest in tabs', async () => {
-  const asked = serve({ page: [{ id: 'l', layout }], person: [kim] });
-  const { World } = around([company, person, kind('page', [field('layout')])]);
+  const asked = serve({ person: [kim] });
+  const { store, World } = around([company, person]);
+  store.set(pagesState, [page]);
   const row = { id: 'c1', name: 'Nordkraft', city: 'Umeå', street: null };
   render(
     <World>
@@ -112,8 +122,9 @@ it('is arranged as the company has it: fields to the left, and the rest in tabs'
 });
 
 it('makes a new record of a table with the link filled in', async () => {
-  const asked = serve({ page: [{ id: 'l', layout }], person: [] });
-  const { World } = around([company, person, kind('page', [field('layout')])]);
+  const asked = serve({ person: [] });
+  const { store, World } = around([company, person]);
+  store.set(pagesState, [page]);
   render(
     <World>
       <RecordPage kind={company} row={{ id: 'c1', name: 'Nordkraft' }} />

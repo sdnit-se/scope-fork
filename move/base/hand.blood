@@ -315,6 +315,7 @@ priv fn records_here(r: Ready, at: u64, ids: Vec<str>, line: u64) -> str needs {
     let s: view Source = r.plan.sources[at]
     let figures: Vec<str> = []
     for one in r.held { if one.kind == s.kind && one.formula is .Some(formula) { figures.push("${literal(one.name)}, ($formula)") } }
+    for one in s.knows { figures.push("${literal(one.0)}, (${one.1})::text") }
     let text = New.ask("""
         SELECT coalesce(json_agg(json_build_object('id', t.id, 'mark', '', 'touched', (SELECT coalesce(json_agg(DISTINCT k), '[]') FROM change c, jsonb_object_keys(c.now) k WHERE c.record = t.id AND c.n > $line), 'row', to_jsonb(t) || jsonb_build_object(${std.text.join(figures, ", ")}))), '[]')
         FROM ${quoted(s.kind)} t WHERE t.id = ANY ($$1::uuid[])
@@ -367,6 +368,7 @@ priv fn written_there(r: Ready, at: u64, ids: Vec<str>, line: u64, changes: bool
 priv fn sent(r: Ready, at: u64) -> str {
     let kind = r.plan.sources[at].kind.clone()
     let shape = std.text.join(["${quoted(one.name)} ${if one.type == "money" { "jsonb" } else { typed(one) }}" for one in r.held if one.kind == kind && one.name != "id"], ", ")
+    for one in r.plan.sources[at].knows { shape.push(", ${quoted(one.0)} text") }
     "n AS MATERIALIZED (SELECT (x ->> 'id')::uuid AS id, array(SELECT jsonb_array_elements_text(x -> 'touched')) AS touched, r.* FROM jsonb_array_elements($$1::jsonb) x CROSS JOIN LATERAL jsonb_to_record(x -> 'row') r ($shape))"
 }
 

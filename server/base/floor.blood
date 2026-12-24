@@ -18,8 +18,8 @@ priv const TABLES: str = """
     CREATE INDEX change_call ON change (call);
     CREATE INDEX change_shape ON change (n) WHERE kind IN ('kind', 'field', 'role', 'rights');
     -- Answers that were given, work that is due, and what has been begun outside. Of a call that is done only the mark of what it
-    -- asked is kept, since that can hold a secret, and what its operations answered. What it changed stands in `change`. `began` is what
-    -- was handed to somebody outside, and when that is done it is only `{}`. `away` says that the last try found nobody there.
+    -- asked is kept, since that can hold a secret, and what its operations answered. What it changed stands in `change`. `began` is `{}`
+    -- once something was handed to somebody outside. `away` says that the last try found nobody there.
     CREATE TABLE call (id uuid PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), by uuid, via text, role text, cause uuid, timer text, steps json, asked text,
       due timestamptz, tries int NOT NULL DEFAULT 0, away boolean NOT NULL DEFAULT false, began json, answer json, trouble text);
     CREATE INDEX call_open ON call (due) WHERE steps IS NOT NULL;

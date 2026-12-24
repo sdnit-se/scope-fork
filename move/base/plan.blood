@@ -43,9 +43,9 @@ pub struct Line {
     secret: bool = true,
 }
 
-/// How the old program sealed something: with a key of the company's, or with one that all of the program shares.
+/// How the old program sealed something: with a key of the company's, with one that all of the program shares, or not at all.
 @derive(Copy, Eq)
-pub enum Sealed { Company, Program }
+pub enum Sealed { Company, Program, Open }
 
 /// An old table that becomes records of one kind.
 pub struct Source {
@@ -61,6 +61,8 @@ pub struct Source {
     odd: Vec<(str, str)> = [],
     /// What a row that is made on the way back needs besides, each column with how.
     gives: Vec<(str, str)> = [],
+    /// What the way back needs and no field says, each name with how the new Scope finds it.
+    knows: Vec<(str, str)> = [],
     /// What is written on the way back beside the rows themselves.
     tells: str = "",
     more: ASource,
@@ -138,10 +140,11 @@ priv struct Silent { table: str, only: str, why: str, piece: str }
 /// `here` is given that and answers with a list of texts, one for each thing that is not settled.
 priv struct Unsettled { area: str, place: Place, why: str, there: str, here: str }
 
-/// Something sealed that the plan itself has to know.
+/// Something that the plan itself has to know: sealed, or in another of the old databases than the table that is laid.
 priv struct Opens { area: str, name: str, asks: str, sealed: Sealed, more: AnOpening }
 
 pub struct AnOpening {
+    pub place: Place = .Records,
     /// On the way back: what it is to say, as a question to the new Scope that gives JSON, or no row when nothing was changed since the line
     /// of history `{line}`. And the statement that writes that in the old database, sealed, as `$1`.
     pub here: str = "",
@@ -196,6 +199,12 @@ pub fn Plan.made(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str,
 /// Something the new Scope works out by itself, and what the old one had. On the way back the old one is given it.
 pub fn Plan.figure(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str, str)> = []) { p.line(Line { figure: true, ..worked_out(field, reads, says, back) }) }
 
+/// The same of one of a list.
+pub fn Plan.figure_chosen(mut p: Plan, field: str, column: str, renamed: str) {
+    let pairs = pairs_in(renamed)
+    p.line(Line { figure: true, chosen: true, renamed: pairs.clone(), ..worked_out(field, column, called("t.${quoted(column)}::text", pairs, "lower"), [(column.clone(), called("n.${quoted(field)}", turned(pairs), "upper"))]) })
+}
+
 /// One of a list. It is called here what it was called there in small letters, but for those in `renamed`: `"MEETING_BOOKED=meeting"`.
 pub fn Plan.choice(mut p: Plan, field: str, column: str, renamed: str = "") {
     let (pairs, (there, here)) = (pairs_in(renamed), ("t.${quoted(column)}::text", "n.${quoted(field)}"))
@@ -221,6 +230,9 @@ pub fn Plan.secret(mut p: Plan, field: str, column: str, sealed: Sealed) { p.lin
 
 /// A part of a value that is sealed in the old database and holds JSON, worked out from that as `v`. It does not go back.
 pub fn Plan.part(mut p: Plan, field: str, reads: str, says: str, sealed: Sealed, part: str, secret: bool = false) { p.line(Line { sealed: .Some(sealed), part: part.clone(), secret, ..worked_out(field, reads, says, []) }) }
+
+/// Text that anybody could read in the old database and that is sealed in the new Scope.
+pub fn Plan.seals(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str, str)> = []) { p.line(Line { sealed: .Some(.Open), ..worked_out(field, reads, says, back) }) }
 
 /// Columns that nobody here needs, though they hold something. With `only`, a test over `t`, just where that holds.
 pub fn Plan.leaves(mut p: Plan, columns: str, why: str, only: str = "true") { for column in words_in(columns) { p.sources[p.at].leaves.push(Leaves { column: column.clone(), why: why.clone(), only: only.clone(), piece: "" }) } }
@@ -255,12 +267,15 @@ pub fn Plan.silent_yet(mut p: Plan, only: str, piece: str) { p.silent.push(Silen
 /// What an old row needs that this kind says nothing of, over `n`, when it is made on the way back.
 pub fn Plan.gives(mut p: Plan, column: str, says: str) { p.sources[p.at].gives.push((column.clone(), says.clone())) }
 
+/// Something that the way back needs and that no field says, as SQL over the record `t` in the new Scope. It is `n` and that name, as text.
+pub fn Plan.knows(mut p: Plan, name: str, says: str) { p.sources[p.at].knows.push((name.clone(), says.clone())) }
+
 /// A statement for the old database on the way back, for what the next pass reads in another table than the row. `FROM one n` are the
 /// records that rows there were given, one for each, `n.touched` names their fields that were written here, and the rows are still as they
 /// were.
 pub fn Plan.tells_back(mut p: Plan, statement: str) { p.sources[p.at].tells = statement.clone() }
 
-/// Reads something sealed before anything else, for `{name}` in the plan. `asks` gives one value.
+/// Reads something before anything else, for `{name}` in the plan. `asks` gives one value.
 pub fn Plan.opens(mut p: Plan, name: str, asks: str, sealed: Sealed, more: AnOpening = AnOpening {}) { p.opened.push(Opens { area: p.area.clone(), name: name.clone(), asks: asks.clone(), sealed, more: more.clone() }) }
 
 priv fn words_in(text: str) -> Vec<str> { text.split(" ").filter { one => !one.trim().is_empty() } }

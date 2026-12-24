@@ -107,6 +107,31 @@ test "nothing is passed over when reading fails, and after twelve times it stops
     }
 }
 
+test "a mail that the model never takes does not keep the others waiting for long, and a server that is silent is not asked fifty times" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let box = a_sorted_mailbox()?
+            let _ = tried(box.sven, "sort.on", Nothing {})?
+            let _ = worked_off()?
+            for id in ["a1", "a2", "a3", "a4", "a5"] { in_gmail(id, "\"INBOX\"", "x".repeat(50_000), "y".repeat(50_000)) }
+            arrived(["a1", "a2", "a3", "a4", "a5"], "110")
+            Posted.answers("/run/@cf/cloudflare/clef", 503, "")
+            next_look()?
+            assert asked_out("/run/@cf/cloudflare/clef") == 3 && Posted.posted().all({ one => one.len() < 20_000 })
+            Posted.answers("/run/@cf/cloudflare/clef", 400, "{}")
+            for _ in 0..5 { next_look()? }
+            assert Db.ask(sql"SELECT concat_ws(' ', place, failures) FROM connection")? == "100 6"
+            next_look()?
+            assert Db.ask(sql"SELECT concat_ws(' ', place, failures, sorts) FROM connection")? == "110 0 t" && stands()?.is_empty()
+            Posted.answers("messages/a", 503, "")
+            arrived(["a1", "a2", "a3", "a4", "a5"], "120")
+            let before = asked_out("/messages/a")
+            next_look()?
+            assert asked_out("/messages/a") == before + 3
+        }
+    }
+}
+
 test "it stops at once without access, or when Gmail has forgotten the position, and begins from now when it is turned on again" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

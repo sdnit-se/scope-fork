@@ -97,7 +97,7 @@ priv fn looked_up(said: Plan, words: Words) -> Ready needs { Old, New, Crypto } 
         ("{rights}", literal(New.ask("SELECT coalesce(json_agg(json_build_object('role', r.role, 'kind', r.kind, 'may', coalesce((SELECT c.now -> 'may' FROM change c WHERE c.record = r.id AND c.rule = 'release' AND c.now ? 'may' ORDER BY c.n DESC LIMIT 1), to_jsonb(r.may)))), '[]') FROM rights r", [])?)),
         ("{closed}", literal(New.ask("SELECT coalesce(json_agg(json_build_object('kind', kind, 'field', name)), '[]') FROM field WHERE closed", [])?))]
     for one in plan.opened {
-        let sealed = Old.ask(.Records, one.asks, [])?
+        let sealed = if Old.has(one.more.place) { Old.ask(one.more.place, one.asks, [])? } else { "" }
         known.push(("{${one.name}}", literal(if !one.more.part.is_empty() { parts_opened(sealed, one, words)? } else if sealed.is_empty() { "" } else { opened(sealed, one.sealed, words)? })))
     }
     fill(mut plan, known)
@@ -357,7 +357,7 @@ priv fn fetched_open(r: Ready, s: Source, ids: Vec<str>, from: Place) -> str nee
     let rows: Vec<Came> = read(text)?
     for one in mut rows { for line in sealed {
         let .Some(.Str(value)) = one.row.get_view(line.field) else { continue }
-        one.row = with_value(one.row, line.field, opened(value, line.sealed ?? .Company, r.words)?)
+        one.row = with_value(one.row, line.field, opened(value.clone(), line.sealed ?? .Company, r.words)?)
     } }
     let parts = std.text.join(["${literal(line.field)}, (SELECT ${as_json(line.part)} FROM (SELECT (x -> 'row' ->> ${literal(line.field)})::jsonb AS v) y)" for line in sealed if !line.part.is_empty()], ", ")
     if parts.is_empty() { return std.json.encode(rows) }

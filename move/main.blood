@@ -54,7 +54,7 @@ priv fn areas(mut p: Plan) fails { Trouble } {
     p.says("production")
     moving.production.area(mut p)
     // These have nothing to lay. They rest until somebody hands them over too, or their work would be done by both programs.
-    for area in ["export", "letters", "many", "news", "old"] { p.says(area) }
+    for area in ["letters", "many", "news", "old"] { p.says(area) }
 }
 
 priv fn addressed(name: str) -> pg.Config needs { std.sys.Env } fails { Trouble } {

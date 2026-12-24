@@ -7,7 +7,7 @@ import { SidePanelEmailPageStylePage } from '@/side-panel/pages/email-block-sett
 import { SidePanelAddToMessageListPage } from '@/side-panel/pages/add-to-message-list/components/SidePanelAddToMessageListPage';
 import { SidePanelComposeEmailPage } from '@/side-panel/pages/compose-email/components/SidePanelComposeEmailPage';
 import { SidePanelCreateRelatedRecordPage } from '@/side-panel/pages/create-related-record/components/SidePanelCreateRelatedRecordPage';
-import { SidePanelRecordCreationFormPage } from '@/side-panel/pages/record-creation-form/components/SidePanelRecordCreationFormPage';
+import { NewRecord } from '@/records/form/NewRecord';
 import { SidePanelRecordCreationFormSettingsPage } from '@/side-panel/pages/record-creation-form-settings/components/SidePanelRecordCreationFormSettingsPage';
 import { SidePanelDashboardRecordTableSettings } from '@/side-panel/pages/page-layout/components/dashboard/SidePanelDashboardRecordTableSettings';
 import { SidePanelRecordPageFieldSettings } from '@/side-panel/pages/page-layout/components/record-page/SidePanelRecordPageFieldSettings';
@@ -56,7 +56,7 @@ export const SIDE_PANEL_PAGES_CONFIG = new Map<
   [SidePanelPages.CommandMenuEdit, <SidePanelCommandMenuItemEditPage />],
   [SidePanelPages.ComposeEmail, <SidePanelComposeEmailPage />],
   [SidePanelPages.CreateRelatedRecord, <SidePanelCreateRelatedRecordPage />],
-  [SidePanelPages.RecordCreationForm, <SidePanelRecordCreationFormPage />],
+  [SidePanelPages.RecordCreationForm, <NewRecord />],
   [
     SidePanelPages.RecordCreationFormSettings,
     <SidePanelRecordCreationFormSettingsPage />,

@@ -105,7 +105,7 @@ test "a release brings choices one by one, and what somebody has made of them st
             for (book, form, opening, linkedin) in [
                 (next_book(false)?, "*application=Ansökan blue, contact=Contact us, event=Event, visit=Visit, call=Call", "draft=Draft, open=Open now, *paused=Paused, closed=Closed", "prose"),
                 // The older program puts back its own words, and takes nothing away.
-                (whole_book()?, "*application=Ansökan blue, contact=Contact, event=Event, visit=Visit, call=Call", "draft=Draft, open=Open, closed=Closed, *paused=Paused", "text"),
+                (whole_book()?, "*application=Ansökan blue, contact=Contact, event=Event, visit=Visit, call=Call", "draft=Draft, open=Open now, closed=Closed, *paused=Paused", "text"),
             ] {
                 settle(book)?
                 assert choices_of("form.sort")? == form && choices_of("opening.state")? == opening && choices_of("task.state")? == "*todo=To do, doing=At it, done=Done"

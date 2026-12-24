@@ -285,7 +285,7 @@ export const save = async (
     let id = crypto.randomUUID();
     while (left.length > 0) {
       try {
-        const { id } = await scope.change(
+        await scope.change(
           left.map(({ change }) => change),
           { id, part_of: whole, through: 'import' },
         );

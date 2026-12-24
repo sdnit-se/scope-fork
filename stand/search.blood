@@ -40,11 +40,12 @@ priv fn bits_of(q: str) -> Vec<str> {
     out
 }
 
-/// A dash belongs to what stands right behind it. One that stands alone, as in `boat -`, means nothing.
+/// A dash belongs to what stands right behind it, and many in a row are one. With nothing behind it, as in `boat -`, it means nothing.
 priv fn ends_bit(mut out: Vec<str>, bit: str, before_bracket: bool) {
-    let rest = if bit.starts_with("-") { bit[1..].clone() } else { bit.clone() }
-    if bit.len() > rest.len() && (before_bracket || !rest.is_empty()) { out.push("-") }
-    if !rest.is_empty() { out.push(rest) }
+    let dashes: u64 = 0
+    while dashes < bit.len() && bit.byte(dashes) == '-' { dashes += 1 }
+    if dashes > 0 && (before_bracket || dashes < bit.len()) { out.push("-") }
+    if dashes < bit.len() { out.push(bit[dashes..].clone()) }
 }
 
 priv fn all_from(bits: Vec<str>, mut at: u64) -> Want fails { Unknown } {

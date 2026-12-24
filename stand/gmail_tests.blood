@@ -76,6 +76,8 @@ test "Gmail's search finds what a person would expect" {
             ("after:2026/12/22", ["Ten offers"]), ("before:2026/12/22", ["Re: The boat", "The boat"]), ("newer_than:1d", []), ("newer_than:2d", ["Ten offers"]), ("newer_than:3d boat", ["Re: The boat", "The boat"]), ("older_than:1m in:anywhere", ["Old offer"]), ("smaller:10", []), ("larger:10 larger:1K", []),
             // A dash that stands alone means nothing, and one before an operator holds for all that is in its brackets.
             ("boat -", ["Re: The boat", "The boat"]), ("- boat", ["Re: The boat", "The boat"]), ("(boat - )", ["Re: The boat", "The boat"]), ("boat OR -", []), ("-from:(news OR kim)", ["Re: The boat"]), ("-\"the boat\"", ["Ten offers"]), ("--boat", ["Ten offers"]),
+            // However many there are, they are one.
+            ("--", ["Ten offers", "Re: The boat", "The boat"]), ("boat --", ["Re: The boat", "The boat"]), ("boat OR --", []), ("--- boat", ["Re: The boat", "The boat"]), ("--from:(news OR kim)", ["Re: The boat"]), ("from:(-kim)", ["Ten offers", "Re: The boat"]),
         ]
         for (q, expected) in all {
             let these = found(mut w, b, q)
@@ -83,6 +85,17 @@ test "Gmail's search finds what a person would expect" {
         }
         for q in ["foo:bar", "is:blue", "after:soon", "(boat", "boat)", "boat OR )", "has:drive", "newer_than:2å", "newer_than:d", "newer_than:-2d", "after:99999999999999999", "after:9999/01/01", "newer_than:999999999999999999d", "larger:18446744073709551615m", "larger:18446744073709551615", "after:2026/å/1", "(".repeat(400), "(".repeat(20_000), "-(".repeat(20_000)] { assert mine(mut w, b, "GET", "messages?q=${closed(q)}").answer.status == 501 }
     }
+}
+
+test "no search ends the program, whatever signs it is made of" {
+    let signs = ["-", "(", ")", "{", "\"", " ", " OR ", "from:", "boat"]
+    let (read, refused): (u64, u64) = (0, 0)
+    for n in 0u64..59_049 {
+        let (q, rest) = ("", n)
+        for _ in 0..5 { q.push(signs[rest % 9]); rest /= 9 }
+        if (try wanted(q)).is_ok() { read += 1 } else { refused += 1 }
+    }
+    assert read + refused == 59_049 && read > 0 && refused > 0
 }
 
 test "a long list comes page by page, and what arrives meanwhile moves nothing" {
@@ -95,6 +108,9 @@ test "a long list comes page by page, and what arrives meanwhile moves nothing" 
         let second = got(mut w, b, "messages?maxResults=2&pageToken=${at(first, "nextPageToken")}")
         assert second.get_view("messages") is .Some(one) && one.len() == 1 && at(got(mut w, b, "messages/${at(second, "messages.0.id")}"), "snippet") == "Is the boat ready?" && at(second, "nextPageToken").is_empty()
         assert mine(mut w, b, "GET", "messages?pageToken=x").answer.status == 400 && got(mut w, b, "messages?q=nothinglikeit").get_view("messages").is_none() && got(mut w, b, "messages?labelIds=INBOX&labelIds=UNREAD&q=boat").get_view("messages") is .Some(both) && both.len() == 1
+        // Of two that came at the same moment, the later one is the newer.
+        let last = at(tell(mut w, "POST", "gmail/arrive", "{\"account\":\"$ME\",\"raw\":\"Subject: Newer\\r\\n\\r\\nHi\"}"), "id")
+        assert at(got(mut w, b, "messages?maxResults=1"), "messages.0.id") == last
         // Five hundred is the most at once.
         assert page_of(["$i" for i in 0..600], Asked.new("GET", "/x?maxResults=5000", [], [])) is .Some((_, to, _)) && to == 500
     }

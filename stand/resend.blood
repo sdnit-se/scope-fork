@@ -87,7 +87,7 @@ pub fn World.hands_message(w: World, asked: Asked, now: i64) -> Answer {
 }
 
 /// Something that goes out from here: a POST to Scope.
-pub struct Call { pub id: str, pub to: str, pub lines: Vec<Line>, pub body: str }
+pub struct Call { priv began: u64, pub id: str, pub to: str, pub lines: Vec<Line>, pub body: str }
 
 /// The next thing that Resend has to tell, signed for this moment. It counts as tried.
 pub fn World.has_to_tell(mut w: World, now: i64) -> Option<Call> {
@@ -97,12 +97,14 @@ pub fn World.has_to_tell(mut w: World, now: i64) -> Option<Call> {
     let (id, body, at) = (w.resend.hooks[i].id.clone(), w.resend.hooks[i].body.clone(), "${now / 1_000}")
     let key = from_base64(w.setup.resend.secret.strip_prefix("whsec_") ?? w.setup.resend.secret) ?? []
     let mark = std.enc.base64_str(std.crypto.hmac_sha256(key, "$id.$at.$body"), .Standard)
-    .Some(Call { id: id.clone(), to: w.setup.resend.tells.clone(), lines: [Line.new("content-type", "application/json"), Line.new("svix-id", id), Line.new("svix-timestamp", at), Line.new("svix-signature", "v1,$mark")], body })
+    .Some(Call { began: w.began, id: id.clone(), to: w.setup.resend.tells.clone(), lines: [Line.new("content-type", "application/json"), Line.new("svix-id", id), Line.new("svix-timestamp", at), Line.new("svix-signature", "v1,$mark")], body })
 }
 
-/// How it went. 0 is no answer. Only a yes ends it before the last try.
-pub fn World.was_told(mut w: World, id: str, status: u16, now: i64) {
-    let .Some(i) = w.resend.hooks.find_index({ one => one.id == id }) else { return }
+/// How it went. 0 is no answer. Only a yes ends it before the last try. What the world before this one told counts for nothing here,
+/// where another notice may have the same id.
+pub fn World.was_told(mut w: World, call: Call, status: u16, now: i64) {
+    if call.began != w.began { return }
+    let .Some(i) = w.resend.hooks.find_index({ one => one.id == call.id }) else { return }
     w.resend.hooks[i].statuses.push(status)
     let tries = w.resend.hooks[i].tries
     if status >= 200 && status < 300 || tries > WAITS.len() { w.resend.hooks[i].done = true } else { w.resend.hooks[i].next = .Some(now + WAITS[tries - 1]) }

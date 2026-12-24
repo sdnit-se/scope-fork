@@ -33,7 +33,7 @@ test "Resend tells again until it is heard, with longer and longer between, and 
         // While one try is on its way there is no other, however long it takes.
         let .Some(first) = w.has_to_tell(TODAY) else { fail Wrong { why: "nothing to tell" } }
         assert w.has_to_tell(TODAY + HOUR).is_none()
-        w.was_told(first.id, 503, TODAY + 14_000)
+        w.was_told(first, 503, TODAY + 14_000)
         assert w.has_to_tell(TODAY + 18_999).is_none()
         let (now, tries, ids): (i64, u64, Set<str>) = (TODAY + 19_000, 1, Set.new())
         while tries < 20 {
@@ -41,14 +41,33 @@ test "Resend tells again until it is heard, with longer and longer between, and 
                 let _ = ids.insert(call.id.clone())
                 tries += 1
                 assert w.has_to_tell(now).is_none()
-                w.was_told(call.id, if tries == 2 { 0 } else { 503 }, now)
+                w.was_told(call, if tries == 2 { 0 } else { 503 }, now)
             }
             now += MINUTE
             if now > TODAY + 3 * DAY { break }
         }
         assert tries == 8 && ids.len() == 1 && at(tell(mut w, "GET", "resend/told"), "0.done") == "true"
         let _ = tell(mut w, "POST", "resend/arrive", "{\"raw\":\"Subject: two\\r\\n\\r\\n\",\"to\":[]}", now)
-        if w.has_to_tell(now) is .Some(call) { w.was_told(call.id, 200, now) }
+        if w.has_to_tell(now) is .Some(call) { w.was_told(call, 200, now) }
         assert w.has_to_tell(now + DAY).is_none() && at(tell(mut w, "GET", "resend/told"), "1.statuses.0") == "200"
+    }
+}
+
+test "what came of a notice from before the world began again is not written on a new one with the same id" {
+    provide { Trying } {
+        let w = example()?
+        w.setup.resend.tells = "http://127.0.0.1:1/hook"
+        w.setup.seed = "one"
+        let calls: Vec<Call> = []
+        for _ in 0..2 {
+            let _ = tell(mut w, "POST", "over")
+            let _ = tell(mut w, "POST", "resend/arrive", "{\"raw\":\"Subject: one\\r\\n\\r\\n\",\"to\":[]}")
+            if w.has_to_tell(TODAY) is .Some(call) { calls.push(call.clone()) }
+        }
+        assert calls.len() == 2 && calls[0].id == calls[1].id
+        w.was_told(calls[0], 500, TODAY)
+        assert at(tell(mut w, "GET", "resend/told"), "0.statuses") == "[]" && w.has_to_tell(TODAY + DAY).is_none()
+        w.was_told(calls[1], 200, TODAY)
+        assert at(tell(mut w, "GET", "resend/told"), "0.statuses") == "[200]" && w.has_to_tell(TODAY + DAY).is_none()
     }
 }

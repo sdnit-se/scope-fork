@@ -167,13 +167,13 @@ pub fn Account.renames(mut a: Account, id: str, asked: Asked) -> Answer {
 
 pub fn Asked.sent(a: Asked) -> std.json.Value { std.json.decode_bytes(a.body) ?? .Null }
 
-/// Up to `maxResults` at a time, newest first, and never what lies in the trash unless it is asked for.
+/// Up to `maxResults` at a time, newest first, also among those that came at the same moment, and never what lies in the trash unless it is asked for.
 pub fn Account.finds(a: Account, asked: Asked, now: i64) -> Answer {
     let want = wanted(asked.said("q")) catch { Unknown { what } => return beyond("the search \"$what\" in Gmail") }
     let labels = asked.all_said("labelIds")
     let deep = asked.said("includeSpamTrash") == "true" || want.looks_everywhere() || labels.contains("TRASH") || labels.contains("SPAM")
     let found = [j for j in 0..a.mails.len() if labels.all({ one => a.mails[j].labels.contains(one) }) && (deep || !a.mails[j].labels.any({ one => one is "SPAM" | "TRASH" })) && want.fits(a, a.mails[j], now)]
-    found.sort_by({ x, y => a.mails[y].at.cmp(a.mails[x].at) })
+    found.sort_by({ x, y => a.mails[y].at.cmp(a.mails[x].at).then(y.cmp(x)) })
     let page = page_of([a.mails[j].id.clone() for j in found], asked)
     let .Some((from, to, next)) = page else { return google_no(400, "invalidArgument", "Invalid pageToken") }
     let out: Vec<(str, std.json.Value)> = [("resultSizeEstimate", number(found.len()))]

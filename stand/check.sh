@@ -15,8 +15,14 @@ WANT=usage fails "$WORK/stand"
 WANT='cannot be read' fails "$WORK/stand" "$WORK/none.json"
 echo '{"googel":{}}' > "$WORK/wrong.json"; WANT='cannot be read at' fails "$WORK/stand" "$WORK/wrong.json"
 WANT='not a certificate' fails env STAND_CERT="$WORK/none.pem" "$WORK/stand" world.json
-STAND_CERT="$WORK/cert.pem" "$WORK/stand" world.json > "$WORK/places" & STAND=$!
-for _ in $(seq 100); do [ -s "$WORK/places" ] && break; sleep 0.05; done
+# Twice, since the same message gets another id in another run.
+for run in 1 2; do
+  [ -z "${STAND:-}" ] || { kill "$STAND"; wait "$STAND" || true; }
+  : > "$WORK/places"; STAND_CERT="$WORK/cert.pem" "$WORK/stand" world.json > "$WORK/places" & STAND=$!
+  for _ in $(seq 100); do [ -s "$WORK/places" ] && break; sleep 0.05; done
+  curl -sS -d '{"account":"seller@scope.example.test","raw":"Subject: Hi\r\n\r\nx"}' "$(jq -r .control "$WORK/places")/gmail/arrive" | jq -er .id > "$WORK/id$run"
+done
+if cmp -s "$WORK/id1" "$WORK/id2"; then echo "two runs gave the same id"; exit 1; fi
 for at in http https; do
   curl -sS --cacert "$WORK/cert.pem" -H 'X-Token: kleer-key' -H 'Content-Type: application/json' "$(jq -r .$at "$WORK/places")/api.kleer.se/v1/company/4711/client" | jq -e '.size == 2' > /dev/null
 done

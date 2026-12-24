@@ -35,7 +35,7 @@ pub struct World {
     pub heard: Vec<Heard>,
     pub letters: Vec<Letter>,
     priv heard_before: u64,
-    /// The last question that was put to the world before this one.
+    /// Every question to this world has a higher number. No other world has the same.
     priv began: u64,
     priv google: Google,
     priv kleer: KleerSetup,
@@ -56,11 +56,12 @@ pub fn World.new(setup: Setup, now: i64, chance: str = "") -> World fails { Wron
     w
 }
 
-/// Forgets everything. The numbers of the questions go on, so whoever still waits for an answer is known to have asked the world before.
+/// Forgets everything. The numbers of the questions go on, and one is left out, so what began in the world before is known from what
+/// begins in this one: whoever still waits for an answer, and what Resend is still telling.
 pub fn World.begins_again(mut w: World, setup: Setup, now: i64) fails { Wrong } {
     let chance = w.fresh("world")
     let next = World.new(setup, now, chance)?
-    next.began = w.heard_before + w.heard.len()
+    next.began = w.heard_before + w.heard.len() + 1
     next.heard_before = next.began
     w = next
 }

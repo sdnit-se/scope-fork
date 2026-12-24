@@ -26,7 +26,7 @@ priv fn to_queue(does: str, more: Vec<(str, std.json.Value)> = [], pen: Pen = Pe
     ], std.bytes.of_str(body))
 }
 
-priv fn queue(mut w: World, does: str, more: Vec<(str, std.json.Value)> = [], now: i64 = TODAY) -> Turn<Answer> { w.web(to_queue(does, more, Pen { at: now }), now) }
+priv fn queue(mut w: World, does: str, more: Vec<(str, std.json.Value)> = [], now: i64 = TODAY, name: str = "letters-events") -> Turn<Answer> { w.web(to_queue(does, more, Pen { at: now, queue: name.clone() }), now) }
 
 /// Everything in the queue, read and taken away.
 priv fn reports(mut w: World, now: i64 = TODAY, from: str = "letters-events") -> Vec<std.json.Value> {
@@ -123,6 +123,14 @@ test "what is taken from the queue comes back unless it is taken away, and is pu
         // The receipt from before is worth nothing now.
         let _ = queue(mut w, "DeleteMessage", [("ReceiptHandle", text(at(first, "Messages.0.ReceiptHandle")))])
         assert w.amazon.queue.len() == 2
+        // One that is right counts in its own queue alone, and only there is something out of sight.
+        let receipt = ("ReceiptHandle", text(at(second, "Messages.0.ReceiptHandle")))
+        let _ = queue(mut w, "DeleteMessage", [receipt.clone()], TODAY, "mailings-events")
+        assert w.amazon.queue.len() == 2 && queue(mut w, "ChangeMessageVisibility", [receipt, ("VisibilityTimeout", number(0))], TODAY, "mailings-events").answer.status == 400
+        for (name, seen, hidden) in [("letters-events", "0", "1"), ("mailings-events", "1", "0")] {
+            let all = body_of(queue(mut w, "GetQueueAttributes", [("AttributeNames", texts(["All"]))], TODAY + 121_000, name))
+            assert at(all, "Attributes.ApproximateNumberOfMessages") == seen && at(all, "Attributes.ApproximateNumberOfMessagesNotVisible") == hidden
+        }
         assert queue(mut w, "ChangeMessageVisibility", [("ReceiptHandle", text(at(second, "Messages.0.ReceiptHandle"))), ("VisibilityTimeout", number(300))]).answer.status == 200 && came(queue(mut w, "ReceiveMessage", none, TODAY + 299_000)) == "200 {}"
         assert queue(mut w, "ChangeMessageVisibility", [("ReceiptHandle", text(at(second, "Messages.0.ReceiptHandle"))), ("VisibilityTimeout", number(0))]).answer.status == 200
         assert queue(mut w, "ChangeMessageVisibility", [("ReceiptHandle", text(at(second, "Messages.0.ReceiptHandle"))), ("VisibilityTimeout", number(43_201))]).answer.status == 400

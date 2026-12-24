@@ -287,8 +287,7 @@ test "nobody has Scope write to strangers as often as they like" {
             assert refusal(sven, "email.ask", scope.signin.AskEmail { email: "sven5@else.test" }).starts_with("forbidden: So many") && refusal(tove, "email.ask", scope.signin.AskEmail { email: "sven5@else.test" }) == "done"
             // Whoever invites may do so for a whole office, but not send the same one an eleventh letter in a week.
             let changes = [Change.make("invitation", new_id()?, [to("email", "new$n@else.test"), to("role", "seller")]) for n in 0u64..30]
-            // In parts, since one call has two and a half seconds, and a machine may be busy.
-            for part in 0u64..3 { let _ = tried(olga, "change", these(changes.slice(part * 10, part * 10 + 10)))? }
+            let _ = tried(olga, "change", these(changes))?
             assert refusal(olga, "email.ask", scope.signin.AskEmail { email: "olga@else.test" }) == "done"
             let again = these([Change.to("invitation", changes[0].id ?? new_id()?, [to("ends_at", Option<str>.None)])])
             for _ in 0u64..9 { assert refusal(olga, "change", again) == "done" }

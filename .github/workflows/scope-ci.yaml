@@ -113,7 +113,7 @@ jobs:
           ]
 
           # What has a check.sh of its own in its folder, and the paths that each is made from.
-          BLOOD = ("try", "workspace.blood", "package.lock", "blood-lint.json")
+          BLOOD = ("try", "start", "workspace.blood", "package.lock", "blood-lint.json")
           PROGRAMS = {"front": ("front/",), "move": ("move/", "server/", *BLOOD), "server": ("server/", *BLOOD), "stand": ("stand/", *BLOOD)}
           scripts = subprocess.run(["git", "ls-tree", "--name-only", "HEAD", *(f"{name}/check.sh" for name in PROGRAMS)], capture_output=True, text=True, check=True).stdout.split()
           PROGRAMS = {name: made_from for name, made_from in PROGRAMS.items() if f"{name}/check.sh" in scripts}

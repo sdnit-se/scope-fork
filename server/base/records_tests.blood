@@ -33,6 +33,7 @@ test "two currencies are never added together, and money keeps every decimal" {
             }
             let sum = tried(sven, "total", asking("deal", r#"{"sum":["amount"]}"#))?
             assert at(sum, "groups.0.amount.SEK") == "0.3" && at(sum, "groups.0.amount.USD") == "123456789012.34"
+            assert refusal(sven, "total", asking("deal", r#"{"sum":["name"]}"#)) == "invalid: Name cannot be added up."
         }
     }
 }
@@ -79,6 +80,14 @@ test "what nobody has opened is closed, roles add up, and an agent has no more t
             assert refusal(agent, "change", these([Change.to("company", acme, [to("name", "x")])])).starts_with("forbidden")
             let told = called(Actor { via: .Some("Claude"), ..sven.clone() }, "change", these([Change.to("company", acme, [to("name", "Acme AB")])]))?
             assert at(told, "changes.0.who") == "Sven" && at(told, "changes.0.via") == "Claude"
+            // Nor does history tell what was in a closed field, or search find anything by it.
+            let (rich, five, seven): (Id, Money, Money) = (new_id()?, std.json.decode(r#"{"amount":5,"currency":"SEK"}"#)?, std.json.decode(r#"{"amount":7,"currency":"SEK"}"#)?)
+            let _ = as_scope([Change.make("company", rich, [to("name", "Rich"), to("revenue", five)]), Change.to("company", rich, [to("name", "Richer"), to("revenue", seven)])])?
+            let _ = tried(sven, "change", these([Change.make("person", new_id()?, [to("given", "Åsa"), to("email", "quokka@example.test")])]))?
+            let words = std.json.decode<std.json.Value>(r#"{"words":"quokka"}"#)?
+            assert std.json.encode(tried(both, "changes", Since { record: .Some(rich) })?).contains("revenue") && at(tried(sven, "search", words)?, "hits.*.name") == "Åsa"
+            let _ = as_scope([Change.to("field", id_of("field:person.email"), [to("closed", true)])])?
+            assert !std.json.encode(tried(sven, "changes", Since { record: .Some(rich) })?).contains("revenue") && at(tried(sven, "search", words)?, "hits.*.name") == ""
         }
     }
 }
@@ -265,6 +274,8 @@ test "what was taken off can be put on again" {
             let _ = tried(sven, "change", these([Change.make("company", company, [to("name", "Acme")]), Change.make("note", note, [to("body", "Hello")]), Change.make("about", link, [to("item", note), to("target", company)])]))?
             let again = Change.make("about", new_id()?, [to("item", note), to("target", company)])
             assert refusal(sven, "change", these([again.clone()])) == "taken: That is linked already."
+            // A link leads to something that is there.
+            assert refusal(sven, "change", these([Change.make("about", new_id()?, [to("item", note), to("target", new_id()?)])])).starts_with("invalid: That does not fit")
             let _ = tried(sven, "change", these([Change { kind: "about", id: .Some(link), trash: .Some(true) }]))?
             assert refusal(sven, "change", these([again])) == "done" && refusal(sven, "change", these([Change { kind: "about", id: .Some(link), trash: .Some(false) }])) == "taken: That is linked already."
             let held = uuid(Db.ask(sql"SELECT id FROM holds WHERE role = 'seller'")?)?

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
+import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 import { within } from '@testing-library/react/pure';
 
 import { PermissionFlagType } from '~/generated-metadata/graphql';
@@ -69,6 +70,14 @@ it('is there with it, in Swedish', async () => {
   expect(fill.querySelector('.tabler-icon-bolt')).not.toBeNull();
   fill.click();
   await screen.findByRole('heading', { name: `Det här är damm ${POND}` });
+
+  // The old screens go on calling it what they did.
+  const { word } = require('~/areas/word') as typeof import('~/areas/word');
+  const { i18n } = require('@lingui/core') as typeof import('@lingui/core');
+  expect([word('City'), i18n._(generateMessageId('City'))]).toEqual([
+    'Ort',
+    'Stad',
+  ]);
 });
 
 it.each(['/inbox', '/settings/general', '/objects/ponds', '/page/ponds'])(
@@ -159,7 +168,7 @@ it('is found by Vite', () => {
        const { areas } = await vite.ssrLoadModule(here + 'all.ts');
        const { swedish } = await vite.ssrLoadModule(here + 'swedish.ts');
        const page = (await vite.transformRequest(here + 'ponds/Pond.tsx')).code;
-       process.stdout.write('\\n' + JSON.stringify({ areas, swedish: Object.values(swedish), page }));
+       process.stdout.write('\\n' + JSON.stringify({ areas, swedish: Object.values(swedish({})), page }));
        await vite.close();`,
     ],
     {

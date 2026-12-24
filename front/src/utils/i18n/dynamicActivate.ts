@@ -24,7 +24,8 @@ export const dynamicActivate = async (locale: keyof typeof APP_LOCALES) => {
   const { messages } = await import(`../../locales/generated/${locale}.ts`);
   i18n.load(locale, messages);
   if (locale === APP_LOCALES['sv-SE']) {
-    i18n.load(locale, (await import('~/areas/swedish')).swedish);
+    const { swedish } = await import('~/areas/swedish');
+    i18n.load(locale, swedish(messages));
   }
   i18n.activate(locale);
 

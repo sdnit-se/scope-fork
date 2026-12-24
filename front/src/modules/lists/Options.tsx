@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Dropdown } from 'twenty-ui/components/navigation';
-import { IconCopy, IconEye, IconEyeOff, IconGripVertical, IconLayout, IconLayoutList, IconListDetails, IconTrash } from 'twenty-ui/icon';
+import { IconCopy, IconDeviceFloppy, IconEye, IconEyeOff, IconGripVertical, IconLayout, IconLayoutList, IconListDetails, IconRefresh, IconTrash } from 'twenty-ui/icon';
 import { LightButton } from 'twenty-ui/components/input';
 
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
@@ -12,12 +12,12 @@ import { everyGroup } from '@/lists/groups';
 import { totalWords } from '@/lists/totals';
 import { useList } from '@/lists/useList';
 import { columnsOf, type Groups, type Looks, mayGroup, shownFields } from '@/lists/view';
-import { LOOKS, looksWords } from '@/lists/Views';
+import { LOOKS, looksWords, Says, viewName } from '@/lists/Views';
 import { wordOf } from '@/records/Shown';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 import { word } from '~/areas/word';
 
-type Page = 'looks' | 'fields' | 'more' | 'groups' | 'by' | 'total';
+type Page = 'looks' | 'fields' | 'more' | 'groups' | 'by' | 'total' | 'all';
 type Go = (page: Page | undefined) => void;
 
 const Back = ({ to, words, go }: { to?: Page; words: string; go: Go }) => (
@@ -170,7 +170,7 @@ const GroupsPage = ({ go }: { go: Go }) => {
 
 /** What a list looks like, which columns and groups it has, and the trash. */
 export const Options = () => {
-  const { place, kind, view, set, tryOut, trashed } = useList();
+  const { place, kind, view, kept, set, tryOut, trashed, isOther, mayKeep, keep, reset } = useList();
   const [page, go] = useState<Page>();
   const { copyToClipboard } = useCopyToClipboard();
   const LooksIcon = LOOKS[view.looks];
@@ -248,6 +248,13 @@ export const Options = () => {
         <GroupTotals />
       </>
     ),
+    all: (
+      <>
+        <Back words={t`Change for everybody`} go={go} />
+        <Says>{t`Everybody who opens ${viewName(kept, kind.words)} will see it as you have it now.`}</Says>
+        <Dropdown.ActionItem startIcon={<IconDeviceFloppy />} onClick={() => void keep()}>{t`Change for everybody`}</Dropdown.ActionItem>
+      </>
+    ),
   };
 
   return (
@@ -264,6 +271,10 @@ export const Options = () => {
               <Dropdown.ActionItem closeOnClick={false} hasSubmenu startIcon={<IconLayoutList />} description={by && word(by.words)} onClick={() => go('groups')}>{t`Group`}</Dropdown.ActionItem>
             )}
             <Dropdown.ActionItem startIcon={<IconCopy />} onClick={() => copyToClipboard(window.location.href, t`Link copied to clipboard`)}>{t`Copy link to view`}</Dropdown.ActionItem>
+            {isOther && <Dropdown.ActionItem startIcon={<IconRefresh />} onClick={reset}>{t`Reset`}</Dropdown.ActionItem>}
+            {isOther && mayKeep && !kept.owner && (
+              <Dropdown.ActionItem closeOnClick={false} hasSubmenu startIcon={<IconDeviceFloppy />} onClick={() => go('all')}>{t`Change for everybody`}</Dropdown.ActionItem>
+            )}
             <Dropdown.ActionItem startIcon={trashed ? <IconLayout /> : <IconTrash />} onClick={() => tryOut({ trashed: !trashed })}>
               {trashed ? t`Hide deleted` : t`Deleted records`}
             </Dropdown.ActionItem>

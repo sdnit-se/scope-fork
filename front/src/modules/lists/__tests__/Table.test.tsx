@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createStore } from 'jotai';
 import { type Find, scope } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { ListContext, useListOf } from '@/lists/useList';
+import { ListContext, triedIn, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 
@@ -91,4 +92,21 @@ it('looks for what somebody types under the name of a column, and turns the orde
   await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
   await userEvent.click(screen.getByLabelText('Sortera name fallande'));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
+});
+
+describe('what somebody makes of a view that is everybody’s', () => {
+  const NAME = 'main-deal:v';
+  const kept = () => JSON.parse(localStorage.getItem(`list::${NAME}`) ?? 'null');
+
+  it('stays in this browser, but for the words and the trash', () => {
+    const store = createStore();
+    store.set(triedIn(NAME), { order: ['-name'], words: 'boat', trashed: true });
+    expect(store.get(triedIn(NAME))).toEqual({ order: ['-name'], words: 'boat', trashed: true });
+    expect(kept()).toEqual({ order: ['-name'] });
+    // A link shows something once, and what was left stays.
+    store.set(triedIn(NAME), { where: { field: 'name', has: 'x' }, passing: true });
+    expect(kept()).toEqual({ order: ['-name'] });
+    store.set(triedIn(NAME), {});
+    expect(kept()).toBeNull();
+  });
 });

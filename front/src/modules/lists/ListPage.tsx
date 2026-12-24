@@ -73,7 +73,7 @@ const OneView = ({ kind, views, view }: { kind: Kind; views: View[]; view: View 
   useEffect(() => {
     const said = fromAddress(search, kind);
     if (!said) return;
-    tryOut((was) => ({ ...was, ...said.tried }));
+    tryOut((was) => ({ ...was, ...said.tried, passing: true }));
     setSearch(said.rest, { replace: true });
   }, [kind, search, setSearch, tryOut]);
 

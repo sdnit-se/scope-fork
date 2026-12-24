@@ -2,6 +2,8 @@ import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { createContext, useContext, useMemo } from 'react';
 import { type Kind, type Where } from 'scope';
 
+import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
+import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { kindOf, kindsState } from '@/records/kinds';
 import { useRows } from '@/records/seen';
@@ -9,12 +11,14 @@ import { useSave } from '@/records/useSave';
 import { type Row } from '@/records/values';
 import { both, isKept, orderOf, type View, VIEW_FIELDS, viewOf, wholeKind } from '@/lists/view';
 
-/** What somebody has tried in a list without keeping it for the next time. Nobody else sees it. */
+/** What somebody has made of a list for themselves. It stays as they left it in this browser, and nobody else sees it. */
 export type Tried = Partial<Pick<View, 'columns' | 'groups' | 'looks'>> & {
   where?: Where | null;
   order?: string[];
   words?: string;
   trashed?: boolean;
+  /** Whether a link brought them here. What it asks for is shown once, and what they had left stays for the next time. */
+  passing?: boolean;
 };
 
 /** The records that somebody has picked: these, or all that fit but these. */
@@ -30,17 +34,47 @@ export type Came = {
   by?: string;
 };
 
-const family = <T,>(first: T) => {
-  const known = new Map<string, ReturnType<typeof atom<T>>>();
+const family = <A,>(make: (name: string) => A) => {
+  const known = new Map<string, A>();
   return (name: string) => {
-    const one = known.get(name) ?? atom(first);
+    const one = known.get(name) ?? make(name);
     known.set(name, one);
     return one;
   };
 };
-export const triedIn = family<Tried>({});
-export const picksIn = family<Picks>({ all: false, ids: [] });
-export const cameFrom = family<Came | null>(null);
+
+const keyOf = (name: string) => `list:${jotaiStore.get(currentWorkspaceMemberState.atom)?.id ?? ''}:${name}`;
+const left = (name: string): Tried => {
+  try {
+    return JSON.parse(localStorage.getItem(keyOf(name)) ?? '{}');
+  } catch {
+    return {};
+  }
+};
+const leave = (name: string, { words: _, trashed: __, passing, ...tried }: Tried) => {
+  // A block on a page has no buttons that would tell of it.
+  if (passing || name.startsWith('block-')) return;
+  try {
+    if (Object.values(tried).every((one) => one === undefined)) localStorage.removeItem(keyOf(name));
+    else localStorage.setItem(keyOf(name), JSON.stringify(tried));
+  } catch {
+    // A browser that lets nobody keep anything has it until the page closes.
+  }
+};
+/** Two tabs go each their own way, and the one that was changed last is what the next one begins with. */
+export const triedIn = family((name) => {
+  const now = atom(left(name));
+  return atom(
+    (get) => get(now),
+    (get, set, change: Tried | ((was: Tried) => Tried)) => {
+      const next = typeof change === 'function' ? change(get(now)) : change;
+      set(now, next);
+      leave(name, next);
+    },
+  );
+});
+export const picksIn = family(() => atom<Picks>({ all: false, ids: [] }));
+export const cameFrom = family(() => atom<Came | null>(null));
 
 /** Records as they are now on the screen, with what somebody has just typed. */
 export const useNow = (ids: string[]) => {
@@ -90,12 +124,16 @@ export type List = {
   asked: View['ask'];
   /** Whether the tests, the words or the order are others than the view has. */
   isTried: boolean;
-  /** Whether what is changed here is changed in the view. */
+  /** Whether anything at all is, such as the columns or the groups. */
+  isOther: boolean;
   mayKeep: boolean;
   tryOut: (tried: Tried) => void;
-  /** Changes the view for whoever sees it, or only here for one who may not. */
+  /** Changes a view that is somebody's own, and one that is everybody's only for whoever does it. */
   set: (change: Partial<View>) => void;
-  keep: () => Promise<boolean>;
+  /** Makes the view as it is on the screen now, for all who see it. */
+  keep: () => Promise<void>;
+  /** Shows the view as it is kept. */
+  reset: () => void;
 };
 
 export const ListContext = createContext<List | null>(null);
@@ -120,6 +158,7 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
     const mayKeep = isKept(kept) && may.includes('change') && (kept.owner !== null || may.includes('do'));
     const tryOut = (more: Tried) => setTried((was) => ({ ...was, ...more }));
     const asked = { ...view.ask, where: both(view.ask.where, words.trim() !== '' && { words: words.trim() }) };
+    const isOwn = kept.owner !== null;
     const isTried = !same(asked.where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
 
     return {
@@ -134,18 +173,21 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
       asked,
       order: orderOf(kind, order),
       isTried,
+      isOther: isTried || (['columns', 'groups', 'looks'] as const).some((one) => !same(view[one], kept[one])),
       mayKeep,
       tryOut,
       set: ({ columns, groups, looks, ...rest }) => {
         const change = { ...rest, ...(columns && { columns }), ...(groups !== undefined && { groups }), ...(looks && { looks }) };
-        if (mayKeep) void save('view', kept.id, change);
+        if (mayKeep && isOwn) void save('view', kept.id, change);
         else tryOut(change as Tried);
       },
       keep: async () => {
-        const isDone = await save('view', kept.id, { ask: asked });
-        if (isDone) setTried(({ where: _, order: __, words: ___, ...was }) => was);
-        return isDone;
+        // What somebody happens to look for is not what everybody wants to see.
+        const { columns, groups, looks } = view;
+        const isDone = await save('view', kept.id, { ask: isOwn ? asked : view.ask, columns, groups, looks });
+        if (isDone) setTried(({ words, trashed }) => ({ trashed, ...(!isOwn && { words }) }));
       },
+      reset: () => setTried({}),
     };
     // `kept` is the same as long as nothing in it changes.
     // oxlint-disable-next-line react-hooks/exhaustive-deps

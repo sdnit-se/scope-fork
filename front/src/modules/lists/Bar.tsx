@@ -23,7 +23,7 @@ import { FieldChoices, useFieldIcon } from '@/lists/Fields';
 import { GroupMenu, TestMenu, useFieldAt, useSaid, useTests } from '@/lists/TestMenu';
 import { Options } from '@/lists/Options';
 import { testOf, testsIn } from '@/lists/tests';
-import { isKept, maySort, sortOf } from '@/lists/view';
+import { maySort, sortOf } from '@/lists/view';
 import { type List, useList, usePicks } from '@/lists/useList';
 import { useMenuOpen, Views } from '@/lists/Views';
 import { word } from '~/areas/word';
@@ -183,7 +183,7 @@ const SortButton = ({ list }: { list: List }) => {
 /** What stands above a list: which view it is, the words to look for, tests, orders and how it looks. */
 export const Bar = ({ count }: { count?: number }) => {
   const list = useList();
-  const { place, kind, view, kept, words, trashed, isTried, mayKeep, tryOut, keep } = list;
+  const { place, kind, view, kept, words, trashed, isTried, tryOut, keep, reset } = list;
   const picks = usePicks(place);
   const isMobile = useIsMobile();
   const [isNew, setIsNew] = useState(false);
@@ -243,9 +243,8 @@ export const Bar = ({ count }: { count?: number }) => {
             </div>
             {isTried && (
               <div>
-                <LightButton emphasis="subtle" onClick={() => tryOut({ where: undefined, order: undefined, words: '' })}>{t`Reset`}</LightButton>
-                {mayKeep && <Button size="sm" variant="solid" color="accent" onClick={() => void keep()}>{t`Update view`}</Button>}
-                <Button size="sm" variant="outline" color="accent" onClick={saveAs}>{isKept(view) && mayKeep ? t`Create view` : t`Save as new view`}</Button>
+                <LightButton emphasis="subtle" onClick={reset}>{t`Reset`}</LightButton>
+                {!isMobile && <Button size="sm" variant="outline" color="accent" onClick={() => (kept.owner ? void keep() : saveAs())}>{kept.owner ? t`Update view` : t`Save as mine`}</Button>}
               </div>
             )}
           </Chips>

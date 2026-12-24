@@ -202,7 +202,7 @@ if (walks) {
       await go(page, to).catch(() => go(page, to)).catch((e) => { it.stuck = String(e.message).split("\n")[0] })
       it.ms = Math.round(took.get(page) ?? 0)
       const wrong = async () => { it.screen = await look(page); return then && !then.stuck && differs(then, it, names, day.began).screen.length }
-      for (const since = Date.now(); (await wrong()) && Date.now() - since < 8_000; ) await wait(500)
+      for (const since = Date.now(); (await wrong()) && Date.now() - since < 3_000; ) await wait(300)
       tells(it, then)
     }
   }))

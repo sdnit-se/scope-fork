@@ -23,3 +23,20 @@ export const forgetBefore = () => {
     // A browser that lets nobody keep anything has nothing to forget.
   }
 };
+
+/**
+ * What stands in this tab, such as a mail that is not sent yet or one that sorting has shown, is for whoever was signed in when it came
+ * there. Says whether that was somebody else, and then it is gone.
+ */
+export const takeTab = (id: string) => {
+  try {
+    const before = window.sessionStorage.getItem('whose');
+    if (before === id) return false;
+    if (before !== null) window.sessionStorage.clear();
+    window.sessionStorage.setItem('whose', id);
+
+    return before !== null;
+  } catch {
+    return false;
+  }
+};

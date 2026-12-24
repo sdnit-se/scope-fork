@@ -30,7 +30,7 @@ import { begin } from '@/activities/words';
 import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
 import { kindsState } from '@/records/kinds';
 import { pagesState } from '@/records/page/pages';
-import { forgetBefore } from '@/start/before';
+import { forgetBefore, takeTab } from '@/start/before';
 import { fields, objects } from '@/start/kinds';
 import {
   colleague,
@@ -140,8 +140,8 @@ export const start = () => {
   const known: Partial<Known> = {};
   const stops: (() => void)[] = [];
   const learn = (news: Partial<Known>) => {
-    // Another person has signed in, in another tab. What stands on the page is not theirs.
-    if (news.me && known.me && news.me.id !== known.me.id)
+    // Another person has signed in, in another tab or in this one. What stands on the page is not theirs.
+    if (news.me && news.me.id !== known.me?.id && (takeTab(news.me.id) || known.me))
       return window.location.reload();
     Object.assign(known, news);
     if (Object.keys(known).length === 6) void fill(known as Known);

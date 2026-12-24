@@ -56,6 +56,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     for role in ["owner", "admin"] { b.right(role, "night", "see trash", opens: "*") }
 
     b.more("company")
+    b.field("assignments", "Consultants", .Links, to: "assignment", formula: scope.linking("assignment", "company"), reads: "assignment.company")
+    b.field("months", "Invoiced by month", .Links, to: "month", formula: scope.linking("month", "company"), reads: "month.company")
     // Which customers in Kleer it is. One may have several numbers, and somebody can write them by hand.
     b.field("kleer_numbers", "Customer numbers in Kleer", .Choices, closed: true)
     b.rule("customer-numbers-are-numbers", ["company"], ["kleer_numbers"], are_numbers, checks: true)?

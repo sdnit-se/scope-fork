@@ -68,7 +68,7 @@ export const steps: Step[] = [
     await type(page, "Nätverksdrift 2027")
     await key(page, "Enter")
     await write(page, "Belopp", "240000")
-    await says(page, "$240k")
+    await says(page, /(\$|SEK )240k/)
   }],
   ["seller", "moves a deal on the board", "boards", async ({ page }) => {
     await menu(page, /^Affärer ·/)
@@ -101,10 +101,10 @@ export const steps: Step[] = [
     await says(page, "Skicka offerten till Nora")
     await key(page, "Escape")
   }],
-  ["seller", "finishes a task", "activity", async ({ page }) => {
+  ["seller", "finishes a task", "activity", async ({ page, old }) => {
     await open(page, "task", TASK, 6)
-    await pick(page, "Status", "Done")
-    await says(page, "Done")
+    await pick(page, "Status", old ? "Done" : "Klar")
+    await says(page, old ? "Done" : "Klar")
   }],
   ["seller", "deletes a task by mistake and takes it back", "many", async ({ page, old }) => {
     await open(page, "task", TASK, 9)

@@ -3,7 +3,7 @@ namespace scope
 /// What waits in somebody's inbox, by title and in its order.
 priv fn whats(by: Actor) -> str needs { Db, Vault, Outside } fails { Refusal } { std.text.join([one.title.clone() for one in inbox_of(by)?.items if !one.dismissed && one.until.is_none()], "|") }
 
-priv fn inbox_of(by: Actor) -> scope.inbox.Inbox needs { Db, Vault, Outside } fails { Refusal } { decoded(std.json.encode(tried(by, "inbox", Nothing {})?))? }
+priv fn inbox_of(by: Actor) -> scope.inbox.Contents needs { Db, Vault, Outside } fails { Refusal } { decoded(std.json.encode(tried(by, "inbox", Nothing {})?))? }
 
 /// The only one with this title.
 priv fn inbox_item(by: Actor, title: str) -> scope.inbox.Item needs { Db, Vault, Outside } fails { Refusal } {
@@ -130,6 +130,9 @@ test "what I left to be done and could not be waits for me and nobody else" {
             let _ = write_letter(sven, "Unsure")?
             let _ = worked_off()?
             assert whats(sven)? == "letter.send" && inbox_item(sven, "letter.send")?.state == "unsure" && whats(tove)? == ""
+            // What nobody left comes to whoever can mend how Scope is set up.
+            let _ = Db.ask(sql"INSERT INTO call (id, via, steps, due, trouble) VALUES (gen_random_uuid(), 'a door', '[{\"do\":\"form.sort\"}]', NULL, 'It would not')")?
+            assert whats(olga()?)? == "form.sort" && whats(sven)? == "letter.send"
         }
     }
 }

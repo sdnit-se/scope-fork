@@ -322,7 +322,7 @@ export interface GmailGiven {
   client: string
 }
 
-export interface InboxInbox {
+export interface InboxContents {
   /** Also those that are set aside or dismissed, which say so. */
   items: Array<InboxItem>
   /** How many wait and are not read. */
@@ -552,7 +552,7 @@ export interface Operations {
   /** Ends a connection of yours. Nothing here can use it from then on, and Google is told too. */
   "gmail.disconnect": { with: GmailDisconnect, gives: Nothing, writes: true }
   /** What waits for you: website forms, tasks, deals that should have closed, applications to look at, and what you left to be done and could not be. What is late comes first, then what is due soonest. */
-  "inbox": { with: Nothing, gives: InboxInbox, writes: false }
+  "inbox": { with: Nothing, gives: InboxContents, writes: false }
   /** Marks something in your inbox as read, sets it aside until a time, dismisses it as it stands now, or takes it back. */
   "inbox.mark": { with: InboxMark, gives: Nothing, writes: true }
   /** Says how a letter ended that nobody knew the end of, once somebody has looked. */

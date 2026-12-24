@@ -108,7 +108,7 @@ priv fn session_of(sessions: std.sync.Mutex<Sessions>, s: http.TlsStream) -> Ses
     let found: Option<Session> = sessions.with { mut all =>
         if http.TlsStream.parts(all.cap, s) is .Some((id, _)) { all.open.get_cloned(id) } else { .None }
     }
-    found ?? fail tls_refused("", .Closed, "the TLS stream is closed")
+    found ?? fail tls_refused("", .Protocol, "the TLS stream is closed")
 }
 
 priv fn taken(sessions: std.sync.Mutex<Sessions>, move s: http.TlsStream) -> Option<Session> {

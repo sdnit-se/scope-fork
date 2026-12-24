@@ -11,8 +11,7 @@ pub struct Where {
     @std.Json(omit_empty) pub any: Option<Vec<Where>> = .None,
     /// None of these may fit. An empty value fits no test, so a record without one passes.
     @std.Json(omit_empty) pub none: Option<Vec<Where>> = .None,
-    /// Has this text somewhere in what you may see of it, or in the name of a record that it links to. Each row then says in `matched` in
-    /// which fields, with a few words around it.
+    /// Has this text somewhere in what you may see of it, or in the name of a record that it links to. Each row then says in `matched` where.
     @std.Json(omit_empty) pub words: Option<str> = .None,
     /// A field, or a field of the record it links to, such as `company.customer`.
     @std.Json(omit_empty) pub field: Option<str> = .None,
@@ -90,9 +89,12 @@ priv fn rows_found(hand: Actor, by: Actor, ask: Find) -> Found needs { Db } fail
         shown.push(sql"${field.told()} AS ${sql.ident(field.name)}")
     }
     for name in ask.fields ?? [] { let _ = kind.field(name)? }
-    if ask.fits is .Some(fits) && looked_for(fits) is .Some(text) {
+    let sought = if ask.fits is .Some(fits) { looked_for(fits) } else { [] }
+    if !sought.is_empty() {
+        let places: Vec<sql.Query> = [sql"SELECT NULL AS field, NULL AS value, NULL AS sought WHERE false"]
+        for text in sought { for one in places_of(hand, kind, text, mut rests)? { places.push(sql"SELECT ${one.field}, ${one.words}, ${one.sought} WHERE ${one.fits}") } }
         shown.push(sql"""
-            (SELECT coalesce(json_agg(json_build_object('field', field, 'quote', btrim(substr(value, greatest(strpos(lower(value), lower(sought)) - 40, 1), length(sought) + 80)))), '[]') FROM ${texts_of(kind, text)?} v WHERE strpos(lower(value), lower(sought)) > 0) AS matched
+            (SELECT coalesce(json_agg(json_build_object('field', field, 'quote', btrim(substr(value, greatest(strpos(lower(value), lower(sought)) - 40, 1), length(sought) + 80)))), '[]') FROM (${sql.join_queries(places, " UNION ALL ")}) v) AS matched
             """)
     }
     let keys = ordered(kind, ask.order ?? [], mut rests)?
@@ -163,7 +165,10 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
     if fits.none is .Some(none) {
         for one in none { parts.push(sql"(${tested(hand, by, kind, one, mut rests)?}) IS NOT TRUE") }
     }
-    if fits.words is .Some(text) { parts.push(mentions(hand, kind, text, mut rests)?) }
+    if fits.words is .Some(text) {
+        let ways = [one.fits.clone() for one in places_of(hand, kind, text, mut rests)?]
+        parts.push(if ways.is_empty() { sql"false" } else { sql.or_all(ways) })
+    }
     let .Some(path) = fits.field else { return if parts.is_empty() { sql"true" } else { sql.and_all(parts) } }
     if (try path.split_once(".")).ok() is .Some(step) {
         let link = kind.field(step.before)?
@@ -231,72 +236,55 @@ priv fn looked_in(kind: Kind) -> Vec<Field> needs { Db } fails { Refusal } {
     out
 }
 
-/// Text anywhere in what the caller may see. A choice is found by its words and a link by the name of what it leads to.
-priv fn mentions(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> sql.Query needs { Db } fails { Refusal } {
-    let plain: Vec<sql.Query> = [sql"''"]
-    let ways: Vec<sql.Query> = []
+/// A field in which a text is looked for: whether it fits a row `t`, and the words that it then stands among. What is `sought` there is the
+/// text itself, or in a phone number the number that somebody may mean by it.
+priv struct Place { field: str, fits: sql.Query, words: sql.Query, sought: str }
+
+/// Everywhere that a text may stand in what the caller may see. A choice is found by its words and a link by the name of what it leads to.
+priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<Place> needs { Db } fails { Refusal } {
+    let out: Vec<Place> = []
     for field in looked_in(kind)? {
-        let at = field.at()
-        match field.holds {
+        let (at, sought) = (field.at(), text.clone())
+        let stands = match field.holds {
             .Choice | .Choices if field.choices.is_some() => {
-                let meant: Vec<str> = [one.value.clone() for one in field.choices ?? [] if (one.words ?? one.value).lower().contains(text.lower())]
-                if !meant.is_empty() { ways.push(if field.holds is .Choice { sql"$at = ANY (${listed(meant)})" } else { sql"$at && ${listed(meant)}" }) }
+                let meant = [one.clone() for one in field.choices ?? [] if (one.words ?? one.value).lower().contains(text.lower())]
+                if meant.is_empty() { continue }
+                let (all, values) = (if field.holds is .Choice { sql"ARRAY[$at]" } else { at.clone() }, listed([one.value.clone() for one in meant]))
+                out.push(Place { field: field.name.clone(), fits: sql"$all && $values", words: sql"(SELECT string_agg(w, ', ') FROM unnest($values, ${listed([(one.words ?? one.value).clone() for one in meant])}) c (v, w) WHERE v = ANY ($all))", sought })
+                continue
             },
-            .Text | .Prose | .Email | .Web | .Choice => plain.push(at),
-            .Phone | .Phones => if part_of_number(text, field.country ?? "") is .Some(part) { ways.push(sql"strpos(array_to_string(ARRAY[$at], ' '), $part) > 0") },
-            .Choices | .Emails => plain.push(sql"array_to_string($at, ' ')"),
-            .Number => plain.push(sql"$at::text"),
-            .Money => plain.push(sql"($at).amount::text"),
-            .Link => {
+            .Link | .Links => {
                 let .Some(named) = field.named else { continue }
                 rested(mut rests, field)
-                ways.push(sql"$at IN (SELECT x.id FROM (${sql.frag(named)}) x WHERE strpos(lower(x.name), lower($text)) > 0)")
-            },
-            .Links => {
-                let .Some(named) = field.named else { continue }
-                rested(mut rests, field)
-                if field.links.is_some() { ways.push(sql"$at && array(SELECT x.id FROM (${sql.frag(named)}) x WHERE strpos(lower(x.name), lower($text)) > 0)"); continue }
                 // What may be of any kind is found the way that everything is, among the kinds that have no long text of their own.
-                let kinds: Vec<str> = [one.name.clone() for one in shapes(by)? if !one.fields.any({ field => field.holds is .Prose })]
-                let hits = searched(by, Search { words: text.clone(), kinds: .Some(kinds), limit: .Some(200) })?.hits
-                if !hits.is_empty() { ways.push(sql"$at && ${listed(["${hit.id}" for hit in hits])}::uuid[]") }
+                let there = if field.links.is_some() { sql"(SELECT x.id, x.name FROM (${sql.frag(named)}) x WHERE strpos(lower(x.name), lower($text)) > 0) h" } else {
+                    let kinds: Vec<str> = [one.name.clone() for one in shapes(by)? if !one.fields.any({ field => field.holds is .Prose })]
+                    let hits = searched(by, Search { words: text.clone(), kinds: .Some(kinds), limit: .Some(200) })?.hits
+                    if hits.is_empty() { continue }
+                    sql"unnest(${listed(["${hit.id}" for hit in hits])}::uuid[], ${listed([hit.name.clone() for hit in hits])}) h (id, name)"
+                }
+                let (fits, mine) = if field.holds is .Link { (sql"$at IN (SELECT h.id FROM $there)", sql"h.id = $at") } else { (sql"$at && array(SELECT h.id FROM $there)", sql"h.id = ANY ($at)") }
+                out.push(Place { field: field.name.clone(), fits, words: sql"(SELECT string_agg(h.name, ', ') FROM $there WHERE $mine)", sought })
+                continue
             },
-            _ => (),
-        }
-    }
-    sql.or_all(both([sql"strpos(lower(concat_ws(E'\\n', ${sql.join_queries(plain, ", ")})), lower($text)) > 0"], ways))
-}
-
-/// The text that a question looks for wherever it may stand.
-priv fn looked_for(fits: Where) -> Option<str> {
-    if fits.words.is_some() { return fits.words.clone() }
-    for one in fits.all ?? [] { if looked_for(one) is .Some(text) { return .Some(text) } }
-    .None
-}
-
-/// Every text in a row `t` that `mentions` looks in, as rows of `field` and `value`: a link is the name of what it leads to, and a choice its
-/// words. What is `sought` there is the text itself, or in a phone number the number that somebody may mean by it.
-priv fn texts_of(kind: Kind, text: str) -> sql.Query needs { Db } fails { Refusal } {
-    let all: Vec<sql.Query> = []
-    for field in looked_in(kind)? {
-        let choices = std.json.encode(field.choices ?? [])
-        let words = sql"SELECT string_agg(coalesce(c ->> 'words', c ->> 'is'), ', ') FROM jsonb_array_elements($choices::jsonb) c"
-        let sought = text.clone()
-        if field.holds is .Phone | .Phones { sought = part_of_number(text, field.country ?? "") ?? continue }
-        let value = match field.holds {
-            .Choice if field.choices.is_some() => sql"($words WHERE c ->> 'is' = ${field.at()})",
-            .Choices if field.choices.is_some() => sql"($words WHERE c ->> 'is' = ANY (${field.at()}))",
-            .Text | .Prose | .Email | .Phone | .Web | .Choice => field.at(),
-            .Emails | .Phones | .Choices => sql"array_to_string(${field.at()}, ', ')",
-            .Number => sql"${field.at()}::text",
-            .Money => sql"(${field.at()}).amount::text",
-            .Link => if field.named is .Some(named) { sql"(SELECT x.name FROM (${sql.frag(named)}) x WHERE x.id = ${field.at()})" } else { continue },
-            .Links if field.links.is_some() => if field.named is .Some(named) { sql"(SELECT string_agg(x.name, ', ') FROM (${sql.frag(named)}) x WHERE x.id = ANY (${field.at()}))" } else { continue },
+            .Phone | .Phones => { sought = part_of_number(text, field.country ?? "") ?? continue; sql"array_to_string(ARRAY[$at], ', ')" },
+            .Text | .Prose | .Email | .Web | .Choice => at,
+            .Choices | .Emails => sql"array_to_string($at, ', ')",
+            .Number => sql"$at::text",
+            .Money => sql"($at).amount::text",
             _ => continue,
         }
-        all.push(sql"SELECT ${field.name} AS field, $value AS value, $sought AS sought")
+        out.push(Place { field: field.name.clone(), fits: sql"strpos(lower($stands), lower($sought)) > 0", words: stands, sought })
     }
-    if all.is_empty() { sql"(SELECT '' AS field, '' AS value, '' AS sought WHERE false)" } else { sql"(${sql.join_queries(all, " UNION ALL ")})" }
+    out
+}
+
+/// The texts that a question looks for wherever they may stand.
+priv fn looked_for(fits: Where) -> Vec<str> {
+    let out: Vec<str> = if fits.words is .Some(text) { [text.clone()] } else { [] }
+    for one in fits.all ?? [] { out.append_move(looked_for(one)) }
+    for one in fits.any ?? [] { out.append_move(looked_for(one)) }
+    out
 }
 
 priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails { Refusal } {

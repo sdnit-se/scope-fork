@@ -119,7 +119,8 @@ priv fn index(book: Book, by: Actor) -> str needs { Db } fails { Refusal } {
 
 priv const CLIENT: str = """
 
-    export type Row<K extends keyof Kinds, F extends keyof Kinds[K]> = Pick<Kinds[K], F | ("id" & keyof Kinds[K])>
+    /** When a text was looked for with `words`, `matched` says in which fields it stood, with some words around it. */
+    export type Row<K extends keyof Kinds, F extends keyof Kinds[K]> = Pick<Kinds[K], F | ("id" & keyof Kinds[K])> & { matched?: { field: string; quote: string }[] }
     type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
     /** The fields that can be written: those that are not `readonly`. */
     export type Written<K extends keyof Kinds> = { [F in keyof Kinds[K]]: Same<Pick<Kinds[K], F>, { -readonly [G in F]: Kinds[K][G] }> extends true ? F : never }[keyof Kinds[K]]

@@ -104,7 +104,7 @@ priv fn plain_allowed(url: str) -> bool { url.starts_with("http://127.0.0.1:") |
 priv fn unreached(e: http.ClientError, harmless: bool) -> Refusal needs { std.Log } {
     if e is http.ClientError.Request { kind: .Insecure, .. } { return Refusal.new(.Invalid, "Nothing leaves this machine without TLS.") }
     let (why, before) = match e {
-        http.ClientError.Request { kind, .. } => (std.text.show(kind), kind is .InvalidUrl { .. } | .InvalidHeader { .. } | .Insecure | .Connect { .. } | .Dns { .. } | .Timeout { phase: .Connect } || kind is .Tls { kind: seal, .. } && !(seal is .Protocol | .Closed)),
+        http.ClientError.Request { kind, .. } => (std.text.show(kind), kind is .InvalidUrl { .. } | .InvalidHeader { .. } | .Insecure | .Connect { .. } | .Dns { .. } | .Timeout { phase: .Connect } || kind is .Tls { kind: seal, .. } && !(seal is .Protocol)),
         http.ClientError.Response { kind, .. } => (std.text.show(kind), false),
     }
     std.Log.error("a server outside gave no whole answer", [.Str("why", why), .Bool("unsure", !before && !harmless)])

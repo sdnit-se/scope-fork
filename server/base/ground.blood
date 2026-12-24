@@ -24,6 +24,8 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     // Where a person stands in what is kept.
     b.once("personal", PERSONAL)
 
+    // An older program cannot read a field of a type that it does not know, so it steps aside. Each release that has new types says so here.
+    b.once("types phone phones web", "", breaks: true)
     b.kind("field", "Fields", single: "Field", whose: "nobody")
     b.field("kind", "Kind", .Text, needed: true, fixed: true)
     b.field("name", "Permanent name", .Text, needed: true, fixed: true)

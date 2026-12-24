@@ -10,7 +10,7 @@ const customers: Area = {
     {
       address: '/new-deal/:person',
       page: lazy(() => import('./NewDeal')),
-      beside: true,
+      beside: 'New deal',
     },
   ],
   buttons: [

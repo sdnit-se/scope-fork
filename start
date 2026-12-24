@@ -3,25 +3,33 @@
 # in, and all of it ends when it does. What was written stays in .blood/start for the next time.
 #
 #     ./start                 nobody works here yet
-#     ./start company         a whole invented company, brought here from the old program by `move`, and a way in for everybody
+#     ./start company         a whole invented company, and a way in for everybody
 #     ./start company anew    the same as it was at first
 #     ./start company -- front/look.ts /objects/companies     has a command done while it runs. This one says what a page looks like
 #
 # The screens are the ones in front/ as they are now, and they change while you write.
 #
 # The clock of all of it is moved with, for example, `echo +3d > .blood/start/clock` or `echo @2027-01-31 23:59:30 > .blood/start/clock`.
-# COMPANY is a folder with the old program's three databases, as `pg_dump | zstd` writes them, and the word it sealed with. START_PORT is the
-# port of the server.
+# Where the folder COMPANY is there, with the old program's three databases as `pg_dump | zstd` writes them and the word it sealed with, `move`
+# brings the company from those. Elsewhere it is the one in stand/company.blood. START_PORT is the port of the server, which each
+# worktree otherwise has one of its own for. BUILT is a folder with `scope`, `stand`, `move` and `front` as an image of Scope has them, and then
+# those are started and nothing here is built.
 set -euo pipefail
 cd "$(dirname "$0")"
 command=(); for ((i = 1; i <= $#; i++)); do if [ "${!i}" = -- ]; then command=("${@:i+1}"); set -- "${@:1:i-1}"; fi; done
-what=${1:-nobody} port=${START_PORT:-8791} place=$PWD/.blood/start; at=$place/$what
-name=scope-start-$(sha1sum <<< "$at" | cut -c1-12)
+what=${1:-nobody} place=$PWD/.blood/start; at=$place/$what
+from=${COMPANY:-$HOME/work/company} mark=$(sha1sum <<< "$at" | cut -c1-12); name=scope-start-$mark
+# Ports of its own for each worktree, or two that start at once would take the same.
+port=${START_PORT:-$((10000 + 16#${mark::6} % 4000 * 2))}
 if [ "${2:-}" = anew ]; then rm -rf "$at"; fi
 mkdir -p "$at/data"; [ -e "$place/clock" ] || echo +0 > "$place/clock"
 exec 7> "$at/lock"; flock --nonblock 7 || { echo "It has been started already."; exit 1; }
-programs=(stand scope); if [ "$what" = company ]; then programs+=(move); fi
-for one in "${programs[@]}"; do ./try blood build --dev "${one/move/moving}.main" -o "$place/$one"; done
+programs=(stand scope); if [ "$what" = company ] && [ -d "$from" ]; then programs+=(move); fi
+if [ -n "${BUILT:-}" ]; then
+  export SCOPE_FRONT=$BUILT/front; for one in "${programs[@]}"; do cp --remove-destination "$BUILT/$one" "$place/$one"; done
+else
+  for one in "${programs[@]}"; do ./try blood build --dev "${one/move/moving}.main" -o "$place/$one"; done
+fi
 [ -e "$place/cert.pem" ] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=localhost -addext subjectAltName=DNS:localhost -out "$place/cert.pem" -keyout "$place/cert.pem.key" 2>/dev/null
 
 # A PostgreSQL whose clock can be moved, and which writes as whoever started this.
@@ -47,18 +55,21 @@ taken() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (exec 3<>"/dev/tcp/::
 free() { local port=$1; while taken "$port"; do port=$((port + 1)); done; echo "$port"; }
 port=$(free "$port") server=http://localhost:$port
 # Two that start at once each look in a place of their own, or both would find the same.
-screens=$(free $((30000 + 16#$(sha1sum <<< "$at" | cut -c1-3) * 4)))
+screens=$(free $((30000 + 16#${mark::3} * 4)))
+# A front end that is built comes from the server itself.
+if [ -n "${BUILT:-}" ]; then screens=$port; fi
 # People, letters and whoever sends somebody back all come to the screens, which pass on what is the server's.
 export SCREENS="http://localhost:$screens"
 export SCOPE_DATABASE_URL SCOPE_SECRET="a word that keeps nothing secret here" SCOPE_ADDRESS="$SCREENS" SCOPE_LISTEN="127.0.0.1:$port" SSL_CERT_FILE="$place/cert.pem"
-# At once, so that nobody else takes the port.
-(cd front && bun install --silent --frozen-lockfile)
-(cd front && REACT_APP_SERVER_BASE_URL=$server REACT_APP_PORT=$screens exec bun run start) > "$at/screens" 2>&1 & front=$!
+if [ -z "${BUILT:-}" ]; then
+  # At once, so that nobody else takes the port.
+  (cd front && bun install --silent --frozen-lockfile)
+  (cd front && VITE_HOST=127.0.0.1 REACT_APP_SERVER_BASE_URL=$server REACT_APP_PORT=$screens exec bun run start) > "$at/screens" 2>&1 & front=$!
+fi
 SCOPE_DATABASE_URL=$(database scope)
 if [ ! -e "$at/made" ]; then
   sql postgres 2>/dev/null -c 'DROP DATABASE IF EXISTS scope' -c 'CREATE DATABASE scope'
-  if [ "$what" = company ]; then
-    from=${COMPANY:-$HOME/work/company}
+  if [ "$what" = company ] && [ -d "$from" ]; then
     for one in default marketing_authoring platform; do
       sql postgres 2>/dev/null -c "DROP DATABASE IF EXISTS old_$one" -c "CREATE DATABASE old_$one"
       zstd --decompress --stdout "$from/$one.sql.zst" | sql "old_$one" >/dev/null
@@ -70,12 +81,10 @@ if [ ! -e "$at/made" ]; then
     areas=$("$place/move" hand 2>&1 | sed 's/.*There are: //; s/\..*//; s/,//g' || true) # it names them when it is told of none
     # What does not fit yet is said, and does not stand in the way here.
     "$place/move" hand $areas > "$at/moved" || "$place/move" hand $areas $(grep -o -e '--[a-z]*=[0-9]*' "$at/moved") >> "$at/moved" || { cat "$at/moved"; exit 1; }
-    # Everybody's way in is a session with their own first name.
-    sql scope -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"start\"}', true); INSERT INTO pass (id, hash, member) SELECT gen_random_uuid(), encode(sha256(convert_to('start-' || lower(split_part(email, '@', 1)), 'UTF8')), 'hex'), id FROM member WHERE left_at IS NULL AND trashed_at IS NULL; COMMIT" >/dev/null
   fi
 fi
 
-./try types "$place/scope"
+[ -n "${BUILT:-}" ] || ./try types "$place/scope"
 
 sed "s/localhost:8791/localhost:$screens/" stand/world.json > "$at/world.json"
 STAND_CERT="$place/cert.pem" moved "$place/stand" "$at/world.json" > "$at/stand" & sleep 0.1
@@ -90,9 +99,14 @@ until curl --silent --fail --output /dev/null "$server/readyz"; do
 done
 owner=$("$place/scope" key look owner)
 if [ ! -e "$at/made" ]; then
+  asks() { curl --silent --fail-with-body --show-error "$server/do" -H "authorization: Bearer $owner" -H 'content-type: application/json' --data @- > "$at/answer" || { cat "$at/answer"; exit 1; }; }
+  if [ "$what" = company ]; then
+    if [ ! -d "$from" ]; then "$place/stand" company | while IFS= read -r call; do asks <<< "$call"; done; fi
+    # Everybody's way in is a session with the beginning of their own address.
+    sql scope -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"start\"}', true); INSERT INTO pass (id, hash, member) SELECT gen_random_uuid(), encode(sha256(convert_to('start-' || lower(split_part(email, '@', 1)), 'UTF8')), 'hex'), id FROM member WHERE left_at IS NULL AND trashed_at IS NULL; COMMIT" >/dev/null
+  fi
   # What the website signs with here: the key is called `website`, and its secret is `start-website`.
-  curl --silent --fail --output /dev/null "$server/do" -H "authorization: Bearer $owner" -H 'content-type: application/json' \
-    --data '{"steps":[{"do":"change","with":{"changes":[{"kind":"setting","id":"5c0be000-0000-4000-8000-000000000001","make":true,"set":{"name":"form.key.website","secret":"start-website"}}]}}]}'
+  asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"setting","id":"5c0be000-0000-4000-8000-000000000001","make":true,"set":{"name":"form.key.website","secret":"start-website"}}]}}]}'
   touch "$at/made"
 fi
 
@@ -100,14 +114,16 @@ fi
 is() { printf '{"kind":"setting","id":"%s","set":{"value":"%s"%s}}' "$(sql scope --tuples-only --no-align -c "SELECT id FROM setting WHERE name = '$1'")" "$2" "${3:+,\"secret\":\"$3\"}"; }
 said=$(curl --silent --fail-with-body "$server/do" -H "authorization: Bearer $owner" -H 'content-type: application/json' --data "{\"steps\":[{\"do\":\"change\",\"with\":{\"changes\":[
   $(is outside "$(grep -o '"http":"[^"]*' "$at/stand" | cut -d'"' -f4)/"),$(is google.client scope.apps.googleusercontent.com google-secret),$(is gmail.client scope.apps.googleusercontent.com google-secret),$(is sorting acc clef-token)]}}]}") || { echo "$said"; exit 1; }
-until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 $front || { cat "$at/screens"; exit 1; }; sleep 0.1; done
+until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 "${front:-$scope}" || { cat "$at/screens"; exit 1; }; sleep 0.1; done
+control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
 if [ ${#command[@]} != 0 ]; then
+  # What is done finds the stand by these: its doors, and the one where it is told what to do.
+  export CONTROL=$control OUTSIDE; OUTSIDE=$(< "$at/stand")
   [ ! -d "$HOME/work/browsers" ] || export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/work/browsers}
   "${command[@]}"; exit
 fi
 cat "$at/stand"
 printf '\n%s   the server: %s   owner: %s\n' "$SCREENS" "$server" "$owner"
-control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
 [ "$what" = nobody ] || sql scope --tuples-only --no-align -c "SELECT format('$control/in?pass=start-%s&to=$SCREENS   %s, %s', lower(split_part(email, '@', 1)), name, (SELECT string_agg(role, ' ') FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL)) FROM (SELECT *, concat_ws(' ', given, family) AS name FROM member) m WHERE left_at IS NULL AND trashed_at IS NULL ORDER BY made_at"
 echo
 wait $scope

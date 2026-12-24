@@ -1,27 +1,35 @@
 // What a person does with a page, for the steps of the day. After each of these the page is given the time it takes until nothing on it moves
 // any more, and that time is what the step took. So a slow page makes a step slower, and never wrong.
-import type { Locator, Page } from "playwright-core"
+import type { Locator, Page, Request } from "playwright-core"
 
-/** Runs in every page before anything else, and knows what is asked for and when something last changed. */
-export const WATCHED = `(() => {
-  let busy = 0, last = 0
-  const real = window.fetch
-  window.fetch = (...a) => { busy++; return real(...a).finally(() => { busy--; last = performance.now() }) }
+/** Runs in every page before anything else, and knows when something on it last changed. */
+const WATCHED = `(() => {
+  let last = 0
   new MutationObserver(() => { last = performance.now() }).observe(document, { subtree: true, childList: true, characterData: true })
-  window.still = () => ({ busy, since: performance.now() - last })
+  window.still = () => performance.now() - last
 })()`
 
-const QUIET = 300, PATIENCE = 12_000
+const QUIET = 300, PATIENCE = 30_000
 export const took = new WeakMap<Page, number>()
+const asked = new WeakMap<Page, Set<Request>>()
 
 export const wait = (ms: number) => new Promise((go) => setTimeout(go, ms))
+
+/** Keeps count of what a page asks for, but for the line it listens on, which never ends. */
+export async function watch(page: Page) {
+  const open = new Set<Request>()
+  asked.set(page, open)
+  await page.addInitScript(WATCHED)
+  page.on("request", (one) => { if (!one.url().endsWith("/live") && !(one.headers().accept ?? "").includes("event-stream")) open.add(one) })
+  for (const over of ["requestfinished", "requestfailed"] as const) page.on(over, (one) => open.delete(one))
+}
 
 /** Waits until the page and what it frames are at rest. */
 export async function rest(page: Page, since = performance.now()) {
   let at = performance.now()
   for (const from = at; performance.now() - from < PATIENCE; ) {
-    const all = await Promise.all(page.frames().map((f) => f.evaluate("window.still?.()").catch(() => ({ busy: 1, since: 0 })))) as ({ busy: number; since: number } | undefined)[]
-    const latest = Math.min(...all.map((one) => (one ? (one.busy ? 0 : one.since) : Infinity)))
+    const all = await Promise.all(page.frames().map((f) => f.evaluate("window.still?.()").catch(() => 0))) as (number | undefined)[]
+    const latest = asked.get(page)?.size ? 0 : Math.min(...all.map((one) => one ?? Infinity))
     at = performance.now() - latest
     if (latest >= QUIET) break
     await wait(Math.max(20, QUIET - latest))
@@ -44,7 +52,7 @@ export const click = (page: Page, one: Locator) => then(page, () => one.click())
 const ready = (page: Page) => page.waitForFunction(`(() => { const on = document.activeElement; return on && (on.matches("input, textarea") || on.isContentEditable || on.tagName === "IFRAME") })()`, undefined, { timeout: 5_000 }).catch(() => {})
 export const type = (page: Page, text: string) => then(page, async () => { await ready(page); await page.keyboard.type(text, { delay: 5 }) })
 export const key = (page: Page, name: string) => then(page, () => page.keyboard.press(name))
-export const go = (page: Page, path: string) => then(page, () => page.goto(path))
+export const go = (page: Page, path: string) => then(page, () => page.goto(path, { timeout: 90_000 }))
 export const again = (page: Page) => then(page, () => page.reload())
 export const menu = (page: Page, name: string | RegExp) => then(page, () => page.getByRole("link", { name, exact: typeof name === "string" }).first().click())
 export const folder = async (page: Page, name: string, item: string | RegExp) => {

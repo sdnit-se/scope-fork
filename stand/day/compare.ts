@@ -22,9 +22,15 @@ export function timeless(screen: string, began: number) {
 export const MEANT: [line: RegExp, why: string][] = []
 const counts = (line: string) => !MEANT.some(([meant]) => meant.test(line))
 
+/** The menu stands beside every page. It counts where somebody reads it, and elsewhere only the number at the inbox does. */
+function without_menu(screen: string) {
+  const lines = screen.split("\n"), end = lines.findIndex((one) => one.includes("Ändra storlek på navigeringspanelen"))
+  return end < 0 ? screen : [...lines.slice(0, end).filter((one) => /link "Inkorg/.test(one)), ...lines.slice(end + 1)].join("\n")
+}
+
 /** The lines that only one of two screens has, as `- ` for the first and `+ ` for the second. Another order alone is one line. */
-export function screens(a: string, b: string): string[] {
-  const line = (text: string) => text.trim().replace(ID, "id"), [x, y] = [a, b].map((one) => one.split("\n").map(line).filter(Boolean))
+export function screens(a: string, b: string, menu = false): string[] {
+  const line = (text: string) => text.trim().replace(ID, "id"), [x, y] = (menu ? [a, b] : [a, b].map(without_menu)).map((one) => one.split("\n").map(line).filter((one) => one && !/^- (img|separator)$/.test(one)))
   const left = new Map<string, number[]>()
   y.forEach((one, i) => left.set(one, [...(left.get(one) ?? []), i]))
   const out: string[] = []

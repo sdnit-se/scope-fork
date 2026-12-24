@@ -133,5 +133,9 @@
   "What it concerns": "Vad det gäller",
   "Hash of the address": "Adressens kontrollsumma",
   "Last said to being measured": "Senaste svar om att mätas",
-  "Opens and clicks": "Öppningar och klick"
+  "Opens and clicks": "Öppningar och klick",
+  "confirmation": "Bekräftelsen",
+  "preferences": "Utskicksvalen",
+  "stop-link": "Avregistreringslänken",
+  "import": "Importen"
 }

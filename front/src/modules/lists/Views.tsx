@@ -25,7 +25,7 @@ export const looksWords = (looks: Looks) => ({ table: t`Table`, board: t`Kanban`
 
 /** The name of a view. The one of all records has none of its own, so it is called what they are. */
 export const viewName = ({ name }: View, words: string) => {
-  const objectLabelPlural = word(words);
+  const objectLabelPlural = word(words).toLocaleLowerCase();
   return name ? word(name) : t`All ${objectLabelPlural}`;
 };
 

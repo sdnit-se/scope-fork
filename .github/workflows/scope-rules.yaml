@@ -26,14 +26,25 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-          sparse-checkout: scripts
+          sparse-checkout: |
+            front
+            scripts
+            server
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.14
-          install: false
+          install_args: bun
       - run: mise run enterprise:check "$SINCE"
       - run: mise run secrets:check "$SINCE"
+      # Most of what fell out of the queue lacked a word in Swedish, or had two for the same. This is seen in seconds, without the program.
+      - name: Every text has its Swedish
+        working-directory: front
+        run: |
+          if git diff --quiet "$SINCE...HEAD" -- . ../server; then exit; fi
+          bun install --frozen-lockfile --ignore-scripts
+          bun run lint
+          bun test ./src/areas/__tests__/swedish.test.ts
       - name: An upgrade step of the old program comes alone
         run: |
           step=packages/twenty-server/src/database/commands/upgrade-version-command/

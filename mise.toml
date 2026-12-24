@@ -11,7 +11,7 @@ description = "Install workspace dependencies"
 run = ["bun install --frozen-lockfile", "bun prune"]
 
 [tasks."enterprise:check"]
-description = "Fail if a line that main does not have carries Twenty's Enterprise licence header"
+description = "Fail if any file carries Twenty's Enterprise licence header"
 run = "scripts/check-no-enterprise-code.sh"
 
 [tasks."secrets:check"]

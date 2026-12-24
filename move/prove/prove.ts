@@ -134,19 +134,22 @@ await part("a second", async () => {
 
 await part("kill it while it lays", async () => {
   const p = await pair(true)
-  const whole = performance.now()
-  const other = await pair(true)
-  const made = performance.now()
+  const other = await pair(true), start = performance.now()
   await other.run("lay", "once")
-  const takes = performance.now() - made
+  let takes = performance.now() - start
+  // Three to five of them on GitHub's machines. What makes PostgreSQL work at every row shows here first.
+  is("a first pass over 3,000 people and what hangs on them takes seconds", takes < (process.env.CI ? 15_000 : 60_000), { ms: Math.round(takes) })
   let cuts = 0, half = 0
   for (let i = 0; cuts < 10 && i < 100; i++) {
+    // Once a pass has come to its end the next ones have less to do, and end sooner.
+    const began = performance.now()
     if (await p.cut(Math.random() * takes, "lay", "once")) cuts++
+    else takes = performance.now() - began
     const [records, laid, off] = [await p.one(p.now, "SELECT count(*)::int FROM record r JOIN kind k ON k.name = r.kind WHERE k.name = 'person'"), await p.one(p.now, "SELECT count(*)::int FROM move.laid WHERE source = 'person'").catch(() => 0), await p.one(p.now, "SELECT count(*)::int FROM pg_trigger WHERE tgname IN ('keep', 'copied') AND tgenabled <> 'O'")]
     if (records !== laid || (records !== 0 && records !== 3_000) || off !== 0) half++
     if (records) await p.old.unsafe(`UPDATE person SET "jobTitle" = '${i}'`)
   }
-  is("cut off at ten moments, nothing is half done", half === 0 && cuts === 10, { cuts, half, "one pass takes ms": Math.round(takes) })
+  is("cut off at ten moments, nothing is half done", half === 0 && cuts === 10, { cuts, half })
   const [last, again, same] = [await p.run("lay", "once"), await p.run("lay", "once"), await p.run("compare")]
   is("the next pass brings all of it, the one after writes nothing, and both hold the same", last.code === 0 && again.err.includes('"laid":0,"erased":0,"lines":0,"bettered":0') && same.out.includes("Both hold the same."), same.out.split("\n").slice(-2)[0])
 })

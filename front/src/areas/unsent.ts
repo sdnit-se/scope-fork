@@ -1,3 +1,5 @@
+import { type useStore } from 'jotai';
+
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomState';
 
@@ -44,3 +46,13 @@ export const useDraft = <T extends Record<string, string>>(about: string) => {
     () => setTexts(({ [about]: _, ...others }) => others),
   ] as const;
 };
+
+/** What `useUnsent` keeps, for what is no part of a screen, such as the moment when a page is left. */
+export const unsentIn = (store: ReturnType<typeof useStore>) => ({
+  read: (about: string) => store.get(inTab.atom)[about] ?? '',
+  write: (about: string, text: string) => {
+    const { [about]: was = '', ...others } = store.get(inTab.atom);
+    if (text !== was)
+      store.set(inTab.atom, text ? { ...others, [about]: text } : others);
+  },
+});

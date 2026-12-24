@@ -26,14 +26,17 @@ priv const KINDS: str = """
 priv const FIRST: str = "(kind = 'deal' AND field IN ('sort', 'stage') AND \"defaultValue\" #>> '{}' IS NULL AND (c ->> 'position')::numeric = (SELECT min((i ->> 'position')::numeric) FROM jsonb_array_elements(options) i))"
 
 /// The choices are always those of the company, down to their words. One old field that has become several here has given none of them its
-/// name. Where two old tables have become one kind the first of them counts.
+/// name. Where two old tables have become one kind the first of them counts, and where two choices have become one it is the one that had
+/// that name already.
 priv const FIELDS: str = """
     WITH old AS (SELECT x ->> 'kind' AS kind, x ->> 'field' AS field, x ->> 'table' AS said, (x ->> 'chosen')::boolean AS chosen, x -> 'renamed' AS renamed, count(*) OVER (PARTITION BY f.id) = 1 AS alone, f.*
       FROM jsonb_array_elements({fields}::jsonb) x JOIN core."objectMetadata" o ON o."nameSingular" = ltrim(x ->> 'table', '_') JOIN core."fieldMetadata" f ON f."objectMetadataId" = o.id
         AND NOT EXISTS (SELECT FROM jsonb_array_elements_text(x -> 'reads') one WHERE one !~ ('^' || f.name || '([A-Z].*)?$$'))),
       better AS (SELECT kind || '.' || field AS key, said, jsonb_strip_nulls(jsonb_build_object(
-        'choices', CASE WHEN chosen THEN (SELECT jsonb_agg(jsonb_build_object('is', coalesce(renamed ->> (c ->> 'value'), lower(c ->> 'value')), 'words', c ->> 'label', 'color', c ->> 'color',
-          'usual', CASE WHEN "defaultValue" #>> '{}' = '''' || (c ->> 'value') || '''' OR $FIRST THEN true END) ORDER BY (c ->> 'position')::numeric, nr) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(options) = 'array' THEN options END) WITH ORDINALITY y (c, nr)) END)
+        'choices', CASE WHEN chosen THEN (SELECT jsonb_agg(jsonb_build_object('is', one, 'words', c ->> 'label', 'color', c ->> 'color',
+          'usual', CASE WHEN "defaultValue" #>> '{}' = '''' || (c ->> 'value') || '''' OR $FIRST THEN true END) ORDER BY (c ->> 'position')::numeric, nr)
+          FROM (SELECT DISTINCT ON (one) one, c, nr FROM jsonb_array_elements(CASE WHEN jsonb_typeof(options) = 'array' THEN options END) WITH ORDINALITY y (c, nr) CROSS JOIN LATERAL (SELECT coalesce(renamed ->> (c ->> 'value'), lower(c ->> 'value')) AS one) o
+            ORDER BY one, lower(c ->> 'value') = one DESC, (c ->> 'position')::numeric, nr) z) END)
         || CASE WHEN alone THEN jsonb_build_object('words', ${over("old", "label")}, 'description', ${over("old", "description")}, 'icon', coalesce(${over("old", "icon")}, icon), 'trashed_at', CASE WHEN NOT coalesce(${over("old", "isActive")}::boolean, "isActive") THEN "updatedAt" END,
           'shown', CASE WHEN type = 'NUMBER' AND jsonb_typeof(settings) = 'object' THEN nullif(jsonb_strip_nulls(jsonb_build_object('decimals', settings -> 'decimals', 'as', CASE settings ->> 'type' WHEN 'percentage' THEN 'percent' END)), '{}') END) ELSE '{}' END) AS set FROM old)
     SELECT DISTINCT ON (key) key, set FROM better WHERE set <> '{}' ORDER BY key, said

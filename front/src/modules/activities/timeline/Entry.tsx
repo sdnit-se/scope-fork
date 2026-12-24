@@ -361,7 +361,9 @@ export const Entry = ({
     linked: () =>
       kind === 'message' || kind === 'reply'
         ? active(t`wrote`, what)
-        : active(t`linked a ${label}`, what),
+        : entry.sort === 'email'
+          ? active(t`kept the mail`, what)
+          : active(t`linked a ${label}`, what),
     unlinked: () => active(t`took off a ${label}`, what),
     clicked: () => active(t`clicked in`, what),
     changed: () =>

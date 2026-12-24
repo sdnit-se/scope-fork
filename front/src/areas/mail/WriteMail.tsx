@@ -5,6 +5,7 @@ import { type Operations, scope, useFind } from 'scope';
 
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { useDraft } from '~/areas/unsent';
+import { moment } from '~/areas/mailbox/mail';
 import { word } from '~/areas/word';
 import { MailPanel, useOneAtATime } from './MailPanel';
 import { SaveOn } from './SaveOn';
@@ -215,10 +216,7 @@ export default function WriteMail() {
 
   return (
     <MailPanel aria-label={t`Send mail`}>
-      <h2>{review ? t`Look it over before you send` : t`Send mail`}</h2>
-      {!review && (
-        <p className="muted">{t`It goes from your Gmail, and you look it over first.`}</p>
-      )}
+      {review && <h2>{t`Look it over before you send`}</h2>}
       {sorry && <p role="alert">{sorry}</p>}
       {!begun && sorry && !busy && (
         <button type="button" onClick={() => void begin()}>{t`Try again`}</button>
@@ -236,7 +234,7 @@ export default function WriteMail() {
             {unsure.map((one) => (
               <li key={one.note}>
                 {one.subject || t`(no subject)`}
-                {one.at && ` · ${new Date(one.at).toLocaleString()}`}
+                {one.at && ` · ${moment(one.at)}`}
                 {settled(one.note)}
               </li>
             ))}

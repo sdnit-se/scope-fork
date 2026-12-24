@@ -101,7 +101,7 @@ priv fn records_compared(r: Ready, at: u64, mut c: Compared) needs { Old, New, C
         for one in whys { c.said.push("  set aside, ${one.many}: ${one.why}") }
     }
     for one in s.odd {
-        let many = counted(Old.ask(s.more.place, "SELECT count(*) FROM ${table_named(s.table)} t WHERE (${s.more.only}) AND (${one.0})", [])?)?
+        let many = counted(Old.ask(s.more.place, "SELECT count(*) FROM ${from_there(s)} WHERE (${s.more.only}) AND (${one.0})", [])?)?
         if many > 0 { c.aside += many; c.said.push("  $many are laid, but look at them: ${one.1}") }
     }
     for i in 0..figures.len() {
@@ -115,15 +115,24 @@ priv fn records_compared(r: Ready, at: u64, mut c: Compared) needs { Old, New, C
 /// What is sealed is another text each time, so it is held against the other when both are open.
 priv fn sealed_compared(r: Ready, s: Source, ids: Vec<str>) -> Vec<Off> needs { Old, New, Crypto } fails { Trouble } {
     let off: Vec<Off> = []
+    if !s.lines.any({ line => line.sealed.is_some() }) { return off }
+    let text = fetched_open(r, s, ids, s.more.place)?
+    let there: Vec<Came> = read(text)?
     for line in s.lines {
-        let .Some(how) = line.sealed else { continue }
-        let there: Vec<Kept> = read(Old.ask(s.more.place, "SELECT coalesce(json_agg(json_build_object('id', id, 'value', row ->> ${literal(line.field)})), '[]') FROM (${rows_there(s)}) x WHERE id = ANY ($$1::uuid[])", [as_list(ids)])?)?
-        let here: Vec<Kept> = read(New.ask("SELECT coalesce(json_agg(json_build_object('id', id, 'value', ${quoted(line.field)})), '[]') FROM ${quoted(s.kind)} WHERE id = ANY ($$1::uuid[])", [as_list(ids)])?)?
+        if line.sealed.is_none() { continue }
+        let sealed = quoted(line.field)
+        if !line.secret {
+            let others: Vec<str> = read(New.ask("SELECT coalesce(json_agg(x ->> 'id'), '[]') FROM jsonb_array_elements($$1::jsonb) x LEFT JOIN ${quoted(s.kind)} n ON n.id = (x ->> 'id')::uuid WHERE nullif(x -> 'row' -> ${literal(line.field)}, 'null') IS DISTINCT FROM ${as_json("n.$sealed")}", [text.clone()])?)?
+            for id in others { off.push(Off { id: id.clone(), fields: [line.field.clone()] }) }
+            continue
+        }
+        let here: Vec<Kept> = read(New.ask("SELECT coalesce(json_agg(json_build_object('id', id, 'value', $sealed)), '[]') FROM ${quoted(s.kind)} WHERE id = ANY ($$1::uuid[])", [as_list(ids)])?)?
         for one in there {
+            let was: Option<str> = if one.row.get_view(line.field) is .Some(.Str(open)) { .Some(open.clone()) } else { .None }
             let other = if here.find_index({ h => h.id == one.id }) is .Some(at) { here[at].value.clone() } else { Option<str>.None }
-            let same = match (one.value, other) {
+            let same = match (was, other) {
                 (.None, .None) => true,
-                (.Some(a), .Some(b)) => opened(a, how, r.words)? == opened_here(b, "${s.kind}.${line.field}:${one.id}", r.words)?,
+                (.Some(a), .Some(b)) => a == opened_here(b, "${s.kind}.${line.field}:${one.id}", r.words)?,
                 _ => false,
             }
             if !same { off.push(Off { id: one.id.clone(), fields: [line.field.clone()] }) }
@@ -173,7 +182,7 @@ priv fn typed(held: Held) -> str {
 /// Every row of a table is laid, or something says why it is not.
 priv fn rows_spoken_for(s: Source, mut c: Compared) needs { Old } fails { Trouble } {
     let tests = ["(${one.0}) IS TRUE" for one in s.passes]
-    let left = "SELECT count(*) FROM ${table_named(s.table)} t WHERE (${s.more.only}) IS NOT TRUE"
+    let left = "SELECT count(*) FROM ${from_there(s)} WHERE (${s.more.only}) IS NOT TRUE"
     for i in 0..tests.len() {
         let many = counted(Old.ask(s.more.place, "$left AND ${tests[i]}", [])?)?
         if many > 0 { c.said.push("  $many stay behind: ${s.passes[i].1}") }

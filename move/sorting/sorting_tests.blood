@@ -1,0 +1,51 @@
+namespace moving
+
+/// Something of a mailbox as the old program sealed it.
+priv fn sealed_mail(words: Words, text: str) -> str needs { Crypto } fails { Trouble } { literal(sealed_there(text, .Company, words)?) }
+
+test "a mailbox goes on sorting where it stood, with its labels and all that can be undone" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            let words = Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() }
+            let box = r#"{"userWorkspaceId":"it","connection":{"account":"Sven@Skeppet.example.test","connectionId":"c","revision":"r","refreshToken":"the key","scope":"modify","historyId":"4711","checkedAt":1798099200000,"failures":0,"labelIds":{"kunder":"Label_1","boats":"Label_2"},"rename":["boats"],"config":{"labels":[{"key":"kunder","name":"Customers","on":true,"action":"label"},{"key":"nyhetsbrev","name":"Letters","on":false,"action":"skipInbox"},{"key":"boats","name":" Boats ","on":true,"action":"skipInbox","when":[{"field":"from","contains":"@boats.test"}],"ask":"About boats"}]}}}"#
+            let mail = r#"{"userWorkspaceId":"it","activity":{"sender":"Kim <kim@boats.test>","subject":"It's here","threadId":"t1","labels":["Boats"],"labelKeys":["boats"],"why":{"who":null,"what":"notification","by":{"boats":"rule"}},"held":null,"senderFact":"customer","archived":true,"source":"incoming"},"change":{"id":"a1","added":["Label_2"],"archived":true,"manual":["boats"],"historyId":"9"}}"#
+            there("""
+                INSERT INTO scope.sortera VALUES (n(22), ${sealed_mail(words, box)?}), (n(21), ${sealed_mail(words, r#"{"userWorkspaceId":"it","connection":{"account":"olga@skeppet.example.test","refreshToken":"hers","scope":"readonly","interrupted":true}}"#)?});
+                INSERT INTO scope.sortera_label (member, message_id, label_id, history_id, undoable) VALUES (n(22), 'a1', '{"added":["Label_2"],"manual":["boats"],"archived":true}', '9', true), (n(22), 'a2', 'Label_1', '8', true), (n(22), 'a3', '{"added":[],"manual":["kunder"],"archived":false}', '7', false);
+                INSERT INTO scope.sortera_activity (member, message_id, sorted_at, detail, undone, pending_since) VALUES (n(22), 'a4', '2026-12-20 10:00+00', ${sealed_mail(words, mail)?}, true, NULL), (n(22), 'a1', '2026-12-21 10:00+00', ${sealed_mail(words, mail)?}, NULL, NULL), (n(22), 'a5', '2026-12-22 10:00+00', ${sealed_mail(words, mail)?}, NULL, '10');
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT source, field, why FROM move.misfit")? == ""
+            assert here("SELECT account, purpose, changes, sorts, place, checked_at AT TIME ZONE 'UTC' AS checked_at, stopped FROM connection ORDER BY account")? == "olga@skeppet.example.test|sort|false|false|-|-|failing\nsven@skeppet.example.test|sort|true|true|4711|2026-12-24T08:00:00|-"
+            let id = here("SELECT id FROM connection WHERE account LIKE 'sven%'")?
+            assert opened_here(here("SELECT key FROM connection WHERE id = '$id'")?, "connection.key:$id", words)? == "the key"
+            assert here("SELECT member = n(32) AS sven, key, name, \"on\", leaves, rules, asks, gmail, called FROM label ORDER BY made_at")? == """
+                true|kunder|Customers|true|false|-|-|Label_1|Customers
+                true|nyhetsbrev|Letters|false|true|-|-|-|-
+                true|boats|Boats|true|true|[{"field": "from", "contains": "@boats.test"}]|About boats|Label_2|-
+                """
+            assert here("SELECT message, state, added, \"left\", keys, names, thread, known, source, why FROM sorted ORDER BY message")? == """
+                a1|done|["Label_2"]|true|["boats"]|["Boats"]|t1|customer|incoming|{"by": [{"by": "rule", "key": "boats"}], "what": "notification"}
+                a2|done|["Label_1"]|-|-|-|-|-|-|-
+                a3|done|-|false|-|-|-|-|-|-
+                a4|undone|["Label_2"]|true|["boats"]|["Boats"]|t1|customer|incoming|{"by": [{"by": "rule", "key": "boats"}], "what": "notification"}
+                a5|unsure|["Label_2"]|true|["boats"]|["Boats"]|t1|customer|incoming|{"by": [{"by": "rule", "key": "boats"}], "what": "notification"}
+                """
+            let one = here("SELECT id FROM sorted WHERE message = 'a1'")?
+            assert opened_here(here("SELECT subject FROM sorted WHERE id = '$one'")?, "sorted.subject:$one", words)? == "It's here"
+            // Nothing of who wrote or of the key stands open anywhere, and nothing is laid twice.
+            assert here("SELECT count(*) AS n FROM sorted s, connection c WHERE s::text LIKE '%kim@%' OR c::text LIKE '%the key%'")? == "0" && here("SELECT count(*) AS n FROM change WHERE now::text LIKE '%kim@%'")? == "0"
+            assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+            // One that is undone there is undone here, and what goes on there is followed.
+            there("DELETE FROM scope.sortera_label WHERE message_id = 'a1'; UPDATE scope.sortera_activity SET undone = true WHERE message_id = 'a1'; UPDATE scope.sortera SET connection = ${sealed_mail(words, box.replace("4711", "4712").replace("Customers", "Clients"))?} WHERE member = n(22)")?
+            let _ = laid_again()?
+            assert here("SELECT state FROM sorted WHERE message = 'a1'")? == "undone" && here("SELECT place FROM connection WHERE sorts")? == "4712" && here("SELECT name FROM label WHERE key = 'kunder'")? == "Clients" && compared_now([])? == "the same"
+            assert handing(["gmail", "sorting"])? == "done"
+            assert refused_there("UPDATE scope.sortera SET connection = 'x'").contains("has moved to the new Scope")
+            assert giving(["gmail", "sorting"])?.starts_with("0 rows were written")
+            let _ = laid_again()?
+            assert compared_now([])? == "the same"
+        }
+    }
+}

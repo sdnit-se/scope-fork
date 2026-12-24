@@ -1,6 +1,86 @@
-/// How a colleague's mail is sorted. Nothing of it is laid yet.
+/// The mailboxes that sort themselves, their labels, and what was done to which mail, so that each can still be undone and none is sorted twice.
+/// All of it is sealed there. It does not go back: the old program goes on from where it stood when it was handed over, and takes no mail that
+/// was sorted here for its own.
 namespace moving.sorting
 
 pub fn area(mut p: moving.Plan) {
-    p.awaits("scope.sortera scope.sortera_label scope.sortera_activity")
+    // The labels with their ids in Gmail, and which of them still have their old name there. No key to a mailbox comes along.
+    p.opens("labels", "SELECT json_object_agg(member, connection) FROM scope.sortera", .Company, moving.AnOpening { part: LABELS.clone() })
+
+    p.lays("connection", "scope.sortera", only: "($MEMBER) IS NOT NULL", id: "md5('sorting ' || t.member)::uuid", back: "false", personal: true)
+    p.made("member", "member", MEMBER)
+    p.made("purpose", "", "'sort'::text")
+    p.made("made_at", "", "($CAME)")
+    for (field, part) in [
+        ("account", "lower(btrim(v #>> '{connection,account}'))"),
+        ("changes", "v #>> '{connection,scope}' = 'modify'"),
+        ("sorts", "v #>> '{connection,historyId}' IS NOT NULL"),
+        ("place", "v #>> '{connection,historyId}'"),
+        ("checked_at", "to_timestamp((v #>> '{connection,checkedAt}')::numeric / 1000)"),
+        ("tried_at", "to_timestamp((v #>> '{connection,attemptedAt}')::numeric / 1000)"),
+        ("failures", "(v #>> '{connection,failures}')::numeric"),
+        ("stopped", "CASE WHEN v #>> '{connection,historyId}' IS NULL AND v #>> '{connection,interrupted}' = 'true' THEN 'failing' END"),
+    ] { p.part(field, "connection", "t.connection", .Company, part) }
+    p.part("key", "connection", "t.connection", .Company, "v #>> '{connection,refreshToken}'", true)
+    p.passes("($MEMBER) IS NULL", "Its owner is no colleague any more")
+
+    p.lays("label", "scope.sortera", only: "($MEMBER) IS NOT NULL", id: "md5('label ' || t.member || ' ' || (l ->> 'key'))::uuid", each: "jsonb_array_elements(nullif({labels}::jsonb -> t.member::text, 'null')) WITH ORDINALITY e (l, nr)", back: "false", personal: true)
+    p.made("member", "member", MEMBER)
+    p.made("key", "", "l ->> 'key'")
+    p.made("name", "", "btrim(l ->> 'name')")
+    p.made("on", "", "(l ->> 'on')::boolean")
+    p.made("leaves", "", "l ->> 'action' = 'skipInbox'")
+    p.made("rules", "", "l -> 'when'")
+    p.made("asks", "", "l ->> 'ask'")
+    p.made("gmail", "", "l ->> 'gmail'")
+    p.made("called", "", "l ->> 'called'")
+    // Their own stand in the order in which they were made.
+    p.made("made_at", "", "($CAME) + nr * interval '1 second'")
+    p.passes("($MEMBER) IS NULL", "Its owner is no colleague any more")
+
+    // What can be undone. Who wrote and about what is known of the latest 500.
+    p.lays("sorted", "scope.sortera_label", only: "($MEMBER) IS NOT NULL", id: "md5('sorted ' || t.member || ' ' || t.message_id)::uuid", back: "false", personal: true)
+    let line = "(SELECT a.detail FROM scope.sortera_activity a WHERE a.member = t.member AND a.message_id = t.message_id AND a.pending_since IS NULL AND a.undone IS NULL ORDER BY a.id DESC LIMIT 1)"
+    p.made("member", "member", MEMBER)
+    p.same("message", "message_id")
+    sorted(mut p, "", line)
+    // Of an older one nobody knows when, so it comes last.
+    p.made("made_at", "", "coalesce((SELECT a.sorted_at FROM scope.sortera_activity a WHERE a.member = t.member AND a.message_id = t.message_id AND a.pending_since IS NULL AND a.undone IS NULL ORDER BY a.id DESC LIMIT 1), ($CAME))")
+    p.made("added", "label_id", "CASE WHEN t.label_id LIKE '{%' THEN t.label_id::jsonb -> 'added' ELSE jsonb_build_array(t.label_id) END")
+    p.made("left", "label_id", "CASE WHEN t.label_id LIKE '{%' THEN (t.label_id::jsonb ->> 'archived')::boolean END")
+    p.made("state", "", "'done'::text")
+    p.leaves("history_id undoable", "What was changed says whether there is something to undo")
+    p.passes("($MEMBER) IS NULL", "Its owner is no colleague any more")
+
+    // What was undone, and what nobody knows the end of.
+    p.lays("sorted", "scope.sortera_activity", only: "($MEMBER) IS NOT NULL AND $OVER", id: "md5('activity ' || t.member || ' ' || t.id)::uuid", back: "false", personal: true)
+    p.made("member", "member", MEMBER)
+    p.same("message", "message_id")
+    sorted(mut p, "detail", "t.detail")
+    p.same("made_at", "sorted_at")
+    p.part("added", "", "t.detail", .Company, "v #> '{change,added}'")
+    p.part("left", "", "t.detail", .Company, "(v #>> '{activity,archived}')::boolean")
+    p.made("state", "pending_since undone", "CASE WHEN t.pending_since IS NOT NULL THEN 'unsure' WHEN t.undone THEN 'undone' ELSE 'kept' END")
+    p.passes("($MEMBER) IS NULL", "Its owner is no colleague any more")
+    p.passes("NOT $OVER", "It is laid with what can be undone")
 }
+
+/// What is known of a mail that was sorted, from the line about it.
+priv fn sorted(mut p: moving.Plan, reads: str, line: str) {
+    p.part("sender", reads, line, .Company, "v #>> '{activity,sender}'", true)
+    p.part("subject", reads, line, .Company, "v #>> '{activity,subject}'", true)
+    for (field, part) in [
+        ("thread", "v #>> '{activity,threadId}'"), ("keys", "coalesce(v #> '{activity,labelKeys}', v #> '{change,manual}')"), ("names", "v #> '{activity,labels}'"), ("leaves", "(v #>> '{activity,archived}')::boolean"), ("held", "v #>> '{activity,held}'"),
+        ("why", "CASE WHEN jsonb_typeof(v #> '{activity,why}') = 'object' THEN jsonb_strip_nulls(jsonb_build_object('who', v #> '{activity,why,who}', 'what', v #> '{activity,why,what}')) || jsonb_build_object('by', (SELECT coalesce(jsonb_agg(jsonb_build_object('key', key, 'by', value) ORDER BY key), '[]') FROM jsonb_each(v #> '{activity,why,by}'))) END"),
+        ("known", "v #>> '{activity,senderFact}'"), ("source", "v #>> '{activity,source}'"),
+    ] { p.part(field, reads, line, .Company, part) }
+}
+
+priv const MEMBER: str = r#"SELECT m.id FROM core."userWorkspace" w JOIN "workspaceMember" m ON m."userId" = w."userId" WHERE w.id = t.member"#
+/// When its owner came to the company.
+priv const CAME: str = r#"SELECT w."createdAt" FROM core."userWorkspace" w WHERE w.id = t.member"#
+priv const OVER: str = "(t.pending_since IS NOT NULL OR t.undone IS NOT NULL)"
+priv const LABELS: str = """
+    (SELECT jsonb_agg(l || jsonb_build_object('gmail', v -> 'connection' -> 'labelIds' ->> (l ->> 'key'), 'called', CASE WHEN v -> 'connection' -> 'labelIds' ? (l ->> 'key') AND NOT coalesce(v -> 'connection' -> 'rename' ? (l ->> 'key'), false) THEN btrim(l ->> 'name') END) ORDER BY nr)
+      FROM jsonb_array_elements(v -> 'connection' -> 'config' -> 'labels') WITH ORDINALITY e (l, nr))
+    """

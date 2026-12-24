@@ -22,7 +22,7 @@ priv fn program(folder: str, text: str) -> str needs { std.sys.Fs, std.sys.Proce
     path
 }
 
-test "an errand that a cell had started on goes to no other cell, and one that hangs is ended in time" {
+test "an errand that a cell had started on goes to one more where that does no harm, and one that hangs is ended in time" {
     provide { std.sys.Host, std.Log.Null } {
         let folder = std.r#test.TempDir.with_prefix("scope")?
         let place = folder.path().clone()
@@ -37,6 +37,13 @@ test "an errand that a cell had started on goes to no other cell, and one that h
         // One whose connection was cut while it waited has not started on it, so the next one does it at once.
         let stale = program(place, "head -c ${framed(Errand.Settle).len()} >/dev/null\ncat $place/reply\nhead -c 1 >/dev/null\nexit $STALE")?
         provide { Cells.Live(stale) } { for _ in 0..3 { assert Cells.send(.Settle, soon)?.status == 200 } }
+        let dies = program(place, "echo x >> $place/deaths\nhead -c 1 >/dev/null")?
+        provide { Cells.Live(dies) } {
+            assert (try Cells.send(.Visit { does: "way_out", method: "POST", names: [], query: "", head: "", body: [] }, soon)) is .Err(.Crashed) && std.sys.Fs.read_text("$place/deaths")? == "x\n"
+            assert (try Cells.send(.Do { head: "", input: [], id: "" }, soon)) is .Err(.Crashed) && std.sys.Fs.read_text("$place/deaths")? == "x\nx\nx\n"
+        }
+        let next = program(place, "head -c 1 >/dev/null\n[ -e $place/been ] && exec cat $place/reply\ntouch $place/been")?
+        provide { Cells.Live(next) } { assert Cells.send(.Do { head: "", input: [], id: "" }, soon)?.status == 200 }
         let hangs = program(place, "exec sleep 60")?
         let started = std.sys.Clock.now()
         provide { Cells.Live(hangs) } { assert (try Cells.send(.Settle, started + 300 * MILLISECOND)) is .Err(.Late) }

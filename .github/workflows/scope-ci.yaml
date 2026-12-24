@@ -11,8 +11,9 @@ on:
 permissions:
   contents: read
 
+# On main one run goes on and only the newest waits. It looks at all that came since the last run that held.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -24,64 +25,16 @@ defaults:
     shell: bash
 
 jobs:
-  enterprise-code:
-    if: github.repository == 'sdnit-se/scope'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
-        with:
-          version: 2026.10.23
-          install: false
-      - run: mise run enterprise:check
-
-  secrets:
-    if: github.repository == 'sdnit-se/scope'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-      - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
-        with:
-          version: 2026.10.23
-          install: false
-      # What main already has was looked at when it came.
-      - run: mise run secrets:check "$SINCE"
-        env:
-          SINCE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || github.event.before }}
-
-  upgrade-step-alone:
-    if: github.repository == 'sdnit-se/scope' && github.ref != 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - run: |
-          step=packages/twenty-server/src/database/commands/upgrade-version-command/
-          changed=$(git diff --name-only origin/main...HEAD)
-          grep -q "^$step" <<< "$changed" || exit 0
-          others=$(echo "$changed" | grep -v -e "^$step" -e '^packages/twenty-server/src/database/typeorm/core/core-baseline\.sql$' -e '\.md$' -e '^docs/' || true)
-          test -z "$others" && exit 0
-          echo "::error::This branch changes an upgrade step and code the server, worker or front end runs. Ship the code change first, with no step, then the step alone: the old pods keep serving while the step runs, so the code before and after it must be the same. A step must not hold a lock for long either."
-          echo "$others"
-          exit 1
-
   changes:
     if: github.repository == 'sdnit-se/scope'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
+      actions: read
       attestations: read
+      contents: read
     outputs:
+      since: ${{ steps.since.outputs.since }}
       shared: ${{ steps.affected.outputs.shared }}
       front: ${{ steps.affected.outputs.front }}
       server: ${{ steps.affected.outputs.server }}
@@ -96,11 +49,20 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           sparse-checkout: .github
+      - id: since
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=origin/main
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            since=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scope-ci.yaml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')
+          fi
+          echo "since=$since" | tee -a "$GITHUB_OUTPUT"
       - id: affected
         env:
           EVENT_NAME: ${{ github.event_name }}
           GIT_REF: ${{ github.ref }}
-          SINCE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || github.event.before }}
+          SINCE: ${{ steps.since.outputs.since }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os, subprocess
@@ -200,6 +162,38 @@ jobs:
             fi
             jq -c --arg image "$image" --arg tag "$tag" --arg digest "$digest" '. + {$image, $tag, $digest}' <<< "$entry"
           done | jq -rs '"images=\(.)"' | tee -a "$GITHUB_OUTPUT"
+
+  rules:
+    if: github.repository == 'sdnit-se/scope'
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+        with:
+          version: 2026.10.23
+          install: false
+      - run: mise run enterprise:check
+      # What main already has was looked at when it came.
+      - run: mise run secrets:check "$SINCE"
+        env:
+          SINCE: ${{ needs.changes.outputs.since }}
+      - name: An upgrade step of the old program comes alone
+        if: github.ref != 'refs/heads/main'
+        run: |
+          step=packages/twenty-server/src/database/commands/upgrade-version-command/
+          changed=$(git diff --name-only origin/main...HEAD)
+          grep -q "^$step" <<< "$changed" || exit 0
+          others=$(echo "$changed" | grep -v -e "^$step" -e '^packages/twenty-server/src/database/typeorm/core/core-baseline\.sql$' -e '\.md$' -e '^docs/' || true)
+          test -z "$others" && exit 0
+          echo "::error::This branch changes an upgrade step and code the server, worker or front end runs. Ship the code change first, with no step, then the step alone: the old pods keep serving while the step runs, so the code before and after it must be the same. A step must not hold a lock for long either."
+          echo "$others"
+          exit 1
 
   install:
     if: github.repository == 'sdnit-se/scope' && (needs.changes.outputs.shared == 'true' || needs.changes.outputs.front == 'true' || needs.changes.outputs.server == 'true' || needs.changes.outputs.look == 'true')
@@ -492,10 +486,8 @@ jobs:
     # A check that timed out counts as cancelled, which !failure() lets through.
     if: github.repository == 'sdnit-se/scope' && github.ref == 'refs/heads/main' && !cancelled() && needs.image.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     needs:
-      - enterprise-code
-      - secrets
-      - upgrade-step-alone
       - changes
+      - rules
       - install
       - check-shared
       - lint-front

@@ -46,6 +46,10 @@ const Chips = styled.div`
     scrollbar-width: none;
   }
 
+  & > div:not(:first-child) {
+    flex-shrink: 0;
+  }
+
   & hr {
     background: ${themeCssVariables.background.quaternary};
     border: none;
@@ -120,7 +124,7 @@ const TestChip = ({ list, where, n }: { list: List; where: Where; n: number }) =
         render={
           <Chip
             Icon={at ? iconOf(at.field) : IconFilter}
-            name={at ? at.words : where.words ? t`Any field` : t`Advanced filter`}
+            name={at ? at.words : where.words ? t`Search` : t`Advanced filter`}
             value={at ? said : where.words ? `: ${where.words}` : ` · ${inside}`}
             onRemove={() => change(undefined)}
           />
@@ -235,7 +239,7 @@ export const Bar = ({ count }: { count?: number }) => {
                 );
               })}
               {order.length > 0 && isAsking && <hr />}
-              {words.trim() !== '' && <Chip Icon={IconFilter} name={t`Any field`} value={`: ${words.trim()}`} onRemove={() => tryOut({ words: '' })} />}
+              {words.trim() !== '' && <Chip Icon={IconFilter} name={t`Search`} value={`: ${words.trim()}`} onRemove={() => tryOut({ words: '' })} />}
               {tests.map((test, n) => (
                 <TestChip key={`${n} ${testOf(test)?.field ?? ''}`} list={list} where={test} n={n} />
               ))}

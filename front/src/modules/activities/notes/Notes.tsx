@@ -24,29 +24,24 @@ const StyledNotes = styled.div`
   gap: ${themeCssVariables.spacing[3]};
 `;
 
-const StyledTiles = styled.div`
-  align-self: stretch;
-  display: grid;
-  gap: ${themeCssVariables.spacing[4]};
-  grid-auto-rows: 1fr;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-`;
-
 const StyledOlder = styled.div`
   padding: ${themeCssVariables.spacing[3]};
 `;
 
-const FIELDS = ['title', 'body', 'about'];
+const FIELDS = [
+  'title',
+  'heading',
+  'body',
+  'sort',
+  'at',
+  'made_by',
+  'origin_owner',
+  'about',
+];
 const MORE = 60;
 
 const Tiles = ({ notes }: { notes: Row[] }) =>
-  notes.length > 0 && (
-    <StyledTiles>
-      {notes.map((note) => (
-        <NoteTile key={note.id} note={note} />
-      ))}
-    </StyledTiles>
-  );
+  notes.map((note) => <NoteTile key={note.id} note={note} />);
 
 const About = ({ id, kind }: { id: Id; kind: string }) => {
   const [many, setMany] = useState(MORE);
@@ -56,7 +51,7 @@ const About = ({ id, kind }: { id: Id; kind: string }) => {
   const { rows, sorry } = useRows('note', {
     fields: FIELDS,
     where: { field: 'about', is: id },
-    order: ['-made_at'],
+    order: ['-at'],
     limit: many,
   });
   const notes = rows?.filter((note) => note.id !== draft) ?? [];

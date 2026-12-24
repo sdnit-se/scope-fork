@@ -8,8 +8,6 @@ import { NavigationMenuItemDroppableIds } from '@/navigation-menu-item/common/co
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';
 import { NavigationMenuItemSortableItem } from '@/navigation-menu-item/display/dnd/components/NavigationMenuItemSortableItem';
-import { getNavigationMenuItemObjectNameSingular } from '@/navigation-menu-item/display/object/utils/getNavigationMenuItemObjectNameSingular';
-import { getObjectNavigationMenuItemSecondaryLabel } from '@/navigation-menu-item/display/object/utils/getObjectNavigationMenuItemSecondaryLabel';
 import { getNavigationMenuItemComputedLink } from '@/navigation-menu-item/display/utils/getNavigationMenuItemComputedLink';
 import { getNavigationMenuItemLabel } from '@/navigation-menu-item/display/utils/getNavigationMenuItemLabel';
 import { NavigationMenuItemBackButton } from '@/navigation-menu-item/edit/components/NavigationMenuItemBackButton';
@@ -54,11 +52,6 @@ export const NavigationMenuItemFolderContent = ({
           views,
           lastVisitedViewPerObjectMetadataItem,
         });
-        const objectNameSingular = getNavigationMenuItemObjectNameSingular(
-          navigationMenuItem,
-          objectMetadataItems,
-          views,
-        );
 
         return (
           <NavigationMenuItemSortableItem
@@ -68,11 +61,6 @@ export const NavigationMenuItemFolderContent = ({
             group={folderDroppableId}
           >
             <NavigationDrawerItem
-              secondaryLabel={getObjectNavigationMenuItemSecondaryLabel({
-                isView: navigationMenuItem.type === NavigationMenuItemType.VIEW,
-                objectMetadataItems,
-                navigationMenuItemObjectNameSingular: objectNameSingular ?? '',
-              })}
               label={label}
               Icon={() => (
                 <NavigationMenuItemIcon

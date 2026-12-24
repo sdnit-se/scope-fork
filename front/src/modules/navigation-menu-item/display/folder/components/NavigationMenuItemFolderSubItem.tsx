@@ -9,9 +9,7 @@ import { useNavigateToNavigationMenuItemLink } from '@/navigation-menu-item/comm
 import { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';
 import { useIdentifyActiveNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useIdentifyActiveNavigationMenuItems';
 import { useIsNavigationMenuItemEditHighlighted } from '@/navigation-menu-item/display/hooks/useIsNavigationMenuItemEditHighlighted';
-import { getNavigationMenuItemObjectNameSingular } from '@/navigation-menu-item/display/object/utils/getNavigationMenuItemObjectNameSingular';
 import { getObjectMetadataForNavigationMenuItem } from '@/navigation-menu-item/display/object/utils/getObjectMetadataForNavigationMenuItem';
-import { getObjectNavigationMenuItemSecondaryLabel } from '@/navigation-menu-item/display/object/utils/getObjectNavigationMenuItemSecondaryLabel';
 import { getNavigationMenuItemComputedLink } from '@/navigation-menu-item/display/utils/getNavigationMenuItemComputedLink';
 import { getNavigationMenuItemLabel } from '@/navigation-menu-item/display/utils/getNavigationMenuItemLabel';
 import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
@@ -76,12 +74,6 @@ export const NavigationMenuItemFolderSubItem = ({
     views,
     lastVisitedViewPerObjectMetadataItem,
   });
-  const objectNameSingular = getNavigationMenuItemObjectNameSingular(
-    navigationMenuItem,
-    objectMetadataItems,
-    views,
-  );
-
   const objectMetadataItem =
     navigationMenuItem.type === NavigationMenuItemType.OBJECT ||
     navigationMenuItem.type === NavigationMenuItemType.VIEW ||
@@ -111,21 +103,9 @@ export const NavigationMenuItemFolderSubItem = ({
           navigateToNavigationMenuItemLink(computedLink);
         });
 
-  const viewSecondaryLabel =
-    navigationMenuItem.type === NavigationMenuItemType.VIEW
-      ? getObjectNavigationMenuItemSecondaryLabel({
-          isView: true,
-          objectMetadataItems,
-          navigationMenuItemObjectNameSingular: objectNameSingular ?? '',
-        })
-      : undefined;
-
-  const secondaryLabel = viewSecondaryLabel;
-
   return (
     <NavigationMenuItemEditable item={navigationMenuItem}>
       <NavigationDrawerSubItem
-        secondaryLabel={secondaryLabel}
         label={label}
         Icon={() => (
           <NavigationMenuItemIcon navigationMenuItem={navigationMenuItem} />

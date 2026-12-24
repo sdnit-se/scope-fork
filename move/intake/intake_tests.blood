@@ -93,3 +93,21 @@ test "what a visitor sent and somebody erased here is gone there with all that b
         }
     }
 }
+
+test "what a visitor sent is the same on both sides after what came of it was erased there, while this went on laying" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
+            there(MADE_OF_THEM)?
+            there_too(SENT)?
+            let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
+            let _ = pass(r, mut since, .All)?
+            assert here("SELECT count(person) > 0 AS some FROM submission")? == "true"
+            // The table of what was sent stands in another database, which goes on naming them.
+            there("DELETE FROM person")?
+            let _ = pass(r, mut since, .Since)?
+            assert here("SELECT count(person) AS n FROM submission")? == "0" && here("SELECT count(*) > 0 AS some FROM move.misfit WHERE source = 'submission' AND field = 'person'")? == "true"
+            assert (looked_over(whole_plan()?, ["intake"])?).1.differs == 0
+        }
+    }
+}

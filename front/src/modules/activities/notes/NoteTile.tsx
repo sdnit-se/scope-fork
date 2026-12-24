@@ -1,80 +1,118 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
+import { useState } from 'react';
+import { type Linked } from 'scope';
+import { LightButton } from 'twenty-ui/components/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { About } from '@/activities/About';
 import { plain } from '@/activities/plain';
+import { formatDateISOStringToCustomUnicodeFormat } from '@/localization/utils/formatDateISOStringToCustomUnicodeFormat';
+import { useDateTimeFormat } from '@/localization/hooks/useDateTimeFormat';
+import { dateLocaleState } from '@/localization/states/dateLocaleState';
+import { fieldOf, useKind } from '@/records/kinds';
+import { wordOf } from '@/records/Shown';
 import { type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
 const StyledCard = styled.div`
-  align-items: flex-start;
   background: ${themeCssVariables.background.secondary};
   border: 1px solid ${themeCssVariables.border.color.medium};
   border-radius: ${themeCssVariables.border.radius.md};
-  display: flex;
-  flex-direction: column;
-  height: 300px;
-  justify-content: space-between;
-  min-width: 0;
-`;
-
-const StyledNote = styled.div`
-  align-items: flex-start;
-  align-self: stretch;
-  box-sizing: border-box;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[2]};
-  height: calc(100% - 45px);
-  justify-content: start;
-  padding: ${themeCssVariables.spacing[4]};
+  min-width: 0;
+  padding: ${themeCssVariables.spacing[3]};
+`;
+
+const StyledWhen = styled.div`
+  color: ${themeCssVariables.font.color.tertiary};
 `;
 
 const StyledTitle = styled.div`
   color: ${themeCssVariables.font.color.primary};
   font-weight: ${themeCssVariables.font.weight.medium};
+  overflow-wrap: anywhere;
 `;
 
 const StyledText = styled.div`
-  align-self: stretch;
-  color: ${themeCssVariables.font.color.secondary};
+  color: ${themeCssVariables.font.color.primary};
+  line-height: 1.5;
+  max-width: 80ch;
   overflow-wrap: anywhere;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: pre-line;
 `;
 
-const StyledFooter = styled.div`
-  align-items: center;
-  align-self: stretch;
-  border-top: 1px solid ${themeCssVariables.border.color.light};
-  color: ${themeCssVariables.font.color.primary};
-  display: flex;
-  justify-content: center;
-  padding: ${themeCssVariables.spacing[2]};
-`;
+/** A call takes a few lines. What is longer than this is mostly a mail with all that it answers. */
+const LINES = 20;
+const LETTERS = 2000;
 
+/** A note as one reads it before a call: when it was, who wrote it, what it was, and what it says. */
 export const NoteTile = ({ note }: { note: Row }) => {
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
+  const { timeZone } = useDateTimeFormat();
+  const { localeCatalog } = useAtomStateValue(dateLocaleState);
+  const sort = fieldOf(useKind('note'), 'sort')?.choices?.find(
+    ({ is }) => is === note.sort,
+  );
+  const [isWhole, setIsWhole] = useState(false);
+
+  const at = note.at as string | null;
+  const isThisYear =
+    at?.slice(0, 4) === new Date().toISOString().slice(0, 4);
+  const day =
+    at &&
+    formatDateISOStringToCustomUnicodeFormat({
+      date: at,
+      timeZone,
+      dateFormat: isThisYear ? 'd MMM' : 'd MMM yyyy',
+      localeCatalog,
+    });
+  const who =
+    (note.origin_owner as string | null) ??
+    (note.made_by as Linked | null)?.name;
+  const lines = plain(note.body as string | null);
+  const isLong =
+    lines.length > LINES || lines.join('\n').length > LETTERS;
+  const text =
+    isLong && !isWhole
+      ? `${lines.slice(0, LINES).join('\n').slice(0, LETTERS)} …`
+      : lines.join('\n');
 
   return (
-    <StyledCard>
-      <StyledNote
-        onClick={() =>
-          openRecordInSidePanel({
-            recordId: note.id,
-            objectNameSingular: 'note',
-          })
-        }
-      >
-        <StyledTitle>{(note.title as string | null) ?? t`Note`}</StyledTitle>
-        <StyledText>{plain(note.body as string | null).join('\n')}</StyledText>
-      </StyledNote>
-      <StyledFooter>
+    <StyledCard
+      onClick={() => {
+        // Whoever marks some words wants those, and not the note.
+        if (window.getSelection()?.isCollapsed === false) return;
+        openRecordInSidePanel({
+          recordId: note.id,
+          objectNameSingular: 'note',
+        });
+      }}
+    >
+      <StyledWhen>
+        {[day, who, wordOf(sort ?? { is: 'note', words: 'Note' })]
+          .filter(Boolean)
+          .join(' · ')}
+      </StyledWhen>
+      {Boolean(note.heading) && <StyledTitle>{String(note.title)}</StyledTitle>}
+      {text !== '' && <StyledText>{text}</StyledText>}
+      {isLong && !isWhole && (
+        <div>
+          <LightButton
+            onClick={(event) => {
+              event.stopPropagation();
+              setIsWhole(true);
+            }}
+          >{t`Show all of it`}</LightButton>
+        </div>
+      )}
+      <div onClick={(event) => event.stopPropagation()}>
         <About kind="note" item={note} />
-      </StyledFooter>
+      </div>
     </StyledCard>
   );
 };

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore } from 'jotai';
 import { type Find, scope } from 'scope';
@@ -109,4 +109,26 @@ describe('what somebody makes of a view that is everybody’s', () => {
     store.set(triedIn(NAME), {});
     expect(kept()).toBeNull();
   });
+});
+
+it('looks among all when nothing of one’s own fits, for as long as somebody looks for something', async () => {
+  const mine = { field: 'owner', is: 'me' };
+  const view = viewOf({ id: 'mine', name: 'Mine', looks: 'table', ask: { kind: 'deal', where: mine }, columns: [], groups: null });
+  const { World } = around([deal]);
+  const { result } = renderHook(() => useListOf('main-deal', deal, [view], view), { wrapper: World });
+  const now = () => [result.current.where, result.current.wider];
+  expect(now()).toEqual([mine, undefined]);
+  act(() => result.current.tryOut({ words: 'boat' }));
+  expect(now()).toEqual([{ all: [mine, { words: 'boat' }] }, { words: 'boat' }]);
+  act(() => result.current.tryOut({ wide: true }));
+  expect(now()).toEqual([{ words: 'boat' }, undefined]);
+  act(() => result.current.tryOut({ words: '' }));
+  act(() => result.current.tryOut({ words: 'boat' }));
+  expect(now()).toEqual([{ all: [mine, { words: 'boat' }] }, { words: 'boat' }]);
+  act(() => result.current.tryOut({ wide: true }));
+  // What is tested meanwhile comes beside the view's own.
+  act(() => result.current.tryOut({ where: { field: 'name', has: 'x' } }));
+  expect(now()[0]).toEqual({ all: [{ field: 'name', has: 'x' }, { words: 'boat' }] });
+  act(() => result.current.reset());
+  expect(now()).toEqual([mine, undefined]);
 });

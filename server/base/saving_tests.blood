@@ -64,6 +64,9 @@ test "a link leads to what is there, and one that leads into the trash is as emp
             }
             assert refusal(sven, "change", over("person", asa, "company", std.json.Value.Null, to("", nord).1)) == "done" && refusal(sven, "change", over("person", asa, "company", std.json.Value.Null, to("", nord).1)).starts_with("moved")
             assert refusal(sven, "change", these([Change.to("person", asa, [to("company", acme)])])) == "unknown: What you chose for Company is gone, in the trash, or closed to you."
+            // Whoever saves all of a record leaves a link as it was, wherever that leads by now.
+            let _ = tried(sven, "change", these([Change { trash: .Some(true), ..Change.to("company", nord, []) }]))?
+            assert refusal(sven, "change", these([Change.to("person", asa, [to("company", nord), to("title", "Mate")])])) == "done"
         }
     }
 }
@@ -152,6 +155,9 @@ priv fn Office.value(mut o: Office, field: Field) -> std.json.Value {
         .Text | .Prose => ["\"Åsa  B\"", "\" b\\nc\"", "\"\"", "\"100%_'\\\"\\\\\""],
         .Email => ["\"a@example.test\"", "\"B@Example.test\"", "\"c@example.test\"", "\"\""],
         .Emails => ["[\"a@example.test\",\"B@example.test\"]", "[]", "[\"d@example.test\"]", "[\"a@example.test\"]"],
+        .Phone => ["\"+46 70-123 45 67\"", "\"0701234567\"", "\"08-123 456 78\"", "\"\""],
+        .Phones => ["[\"0701234567\",\"+46701234567\"]", "[]", "[\"08-123 456 78\"]", "[\"+4687654321\"]"],
+        .Web => ["\"https://www.One.test/\"", "\"one.test\"", "\"two.test\"", "\"\""],
         .Money => ["{\"amount\":100.50,\"currency\":\"SEK\"}", "{\"amount\":0,\"currency\":\"SEK\"}", "{\"amount\":7,\"currency\":\"EUR\"}", "{\"amount\":-3.333,\"currency\":\"EUR\"}"],
         .Number => ["0", "0.5", "-2", "1000000.25"],
         .Flag => ["true", "false", "true", "false"],
@@ -335,7 +341,7 @@ priv fn Office.totals_hold(mut o: Office) needs { Db, Vault, Outside } fails { R
             assert "$there" == at(items.get(i), "count")
         }
         // The pages of a list are the list.
-        let sorts = kind.fields.filter { one => !(one.holds is .Data | .Secret | .Choices | .Emails | .Any | .Links) }
+        let sorts = kind.fields.filter { one => !(one.holds is .Data | .Secret | .Any | .Links) && one.holds.forms().0 != "text[]" }
         let order: Vec<str> = ["${if o.dice.throw(2) == 0 { "-" } else { "" }}${sorts[o.dice.throw(sorts.len())].name}", "${if o.dice.throw(2) == 0 { "-" } else { "" }}${sorts[o.dice.throw(sorts.len())].name}"]
         let whole = at(o.asks(by, "find", Find { kind: kind.name.clone(), fields: .Some([]), order: .Some(order.clone()), limit: .Some(2_000) })?, "rows.*.id")
         let (pages, after): (Vec<str>, Option<Id>) = ([], .None)
@@ -406,12 +412,14 @@ test "whatever several people do in any order, history, tables, lists and totals
             provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
                 let o = Office { book: whole_book()?, dice: Dice { seed }, people: [olga()?, hired("Sven", ["seller"])?, hired("Tove", ["seller"])?] }
                 for i in 1..=steps {
-                    if i == steps / 2 { o.sleeps()? }
-                    if i % 3 == 0 { o.opens()? }
-                    let after = Db.ask(sql"SELECT max(n) FROM change")?
-                    o.goes_on() catch { e => { let _ = dbg("seed $seed, step $i: ${said_no(e)}"); fail e } }
-                    o.screens_hold(after)?
-                    if i % 30 == 0 { history_holds()?; o.totals_hold()? }
+                    try {
+                        if i == steps / 2 { o.sleeps()? }
+                        if i % 3 == 0 { o.opens()? }
+                        let after = Db.ask(sql"SELECT max(n) FROM change")?
+                        o.goes_on()?
+                        o.screens_hold(after)?
+                        if i % 30 == 0 { history_holds()?; o.totals_hold()? }
+                    } catch { e => { let _ = dbg("seed $seed, step $i: ${said_no(e)}"); fail e } }
                 }
                 let _ = dbg("seed $seed: ${std.text.join(["$what $n" for (what, n) in o.went.entries()], ", ")}")
             }

@@ -1,0 +1,14 @@
+namespace moving
+
+test "what the old program was set to is not left behind in silence" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            for (mode, said) in [("direct", "direct: The old program tells Slack each day"), ("off", "")] {
+                there("DELETE FROM core.\"applicationVariable\"; INSERT INTO core.\"applicationVariable\" (key, value, \"applicationId\") VALUES ('SLACK_DUE_TASK_MODE', '${sealed_there(mode, .Company, Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() })?}', n(2))")?
+                let _ = laid_again()?
+                assert if said.is_empty() { handing(["production"])? == "done" } else { handing(["production"])?.contains(said) }
+            }
+        }
+    }
+}

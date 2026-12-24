@@ -1,11 +1,10 @@
 #!/bin/bash
-# Checks, lints, tests and builds `move`, and then tries the whole program from outside. It needs Docker, Bun, OpenSSL's headers and Blood,
-# and the server's folder beside it, or wherever SERVER says. `check.sh kill` does only the parts of the last step that have "kill" in
-# their name. With OLD_COMPANY, a running PostgreSQL's address of an old database, that one is moved in the last step too.
+# Lints, tests and builds `move`, and then tries the whole program from outside. It needs Docker, Bun, OpenSSL and Blood. `check.sh tests`
+# stops after the tests, and `check.sh kill` does only the parts of the last step that have "kill" in their name. With OLD_COMPANY, a
+# running PostgreSQL's address of an old database, that one is moved in the last step too.
 set -euo pipefail
-cd "$(dirname "$0")"
-export BLOOD_QUERY_V2_COLD=1 BLOOD_JOBS="${BLOOD_JOBS:-4}" WORK; WORK="$(mktemp -d)"
-SERVER="$(cd "${SERVER:-../server}" && pwd)"
+cd "$(dirname "$0")/.."
+export WORK; WORK="$(mktemp -d)"
 pg=move-check-$$
 trap 'docker rm --force --volumes "$pg" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 trap 'exit 1' INT TERM
@@ -15,14 +14,12 @@ export MOVE_TRIAL_URL="postgres://postgres:admin@127.0.0.1:$port/postgres?sslmod
 until docker exec "$pg" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.2; done
 sql() { docker exec --interactive "$pg" psql --quiet --no-psqlrc --username postgres --set ON_ERROR_STOP=1 --dbname "$@" >/dev/null; }
 
-blood pkg fetch
-blood build -o "$WORK/move" & build=$!
-( cd "$SERVER" && blood pkg fetch && blood build -o "$WORK/scope" )
-wait "$build"
+if [ "${1:-}" != tests ]; then ./try blood build moving.main -o "$WORK/move"; fi
+./try blood build scope.main -o "$WORK/scope"
 
 # An old database as the old program would have left it, and a new one as the server makes it, where somebody has said where the company is.
 sql postgres -c 'CREATE DATABASE move_old' -c 'CREATE DATABASE move_new'
-sql move_old < trial/old.sql
+sql move_old < move/trial/old.sql
 export SCOPE_SECRET="a word that is long enough for this one" SCOPE_ADDRESS=https://crm.example.test SCOPE_LISTEN="127.0.0.1:$((port + 1))"
 scope() { SCOPE_DATABASE_URL="${MOVE_TRIAL_URL%/*}/$1?sslmode=disable" "$WORK/scope" "${@:2}" 2>"$WORK/scope.log" || { cat "$WORK/scope.log"; return 1; }; }
 scope move_new types >/dev/null
@@ -36,8 +33,10 @@ curl --silent --fail --output /dev/null "http://$SCOPE_LISTEN/do" -H "authorizat
 kill "$server"; wait "$server" 2>/dev/null || true
 if [ -n "${OLD_COMPANY:-}" ]; then sql postgres -c 'CREATE DATABASE old_company'; docker run --rm --network host docker.io/library/postgres:16 pg_dump --no-owner --no-privileges "$OLD_COMPANY" | sql old_company; fi
 
+if [ "${1:-tests}" = tests ]; then ./try blood lint move; ./try blood test --timeout 300 move; fi
+if [ "${1:-}" = tests ]; then exit; fi
+cd move
 if [ $# = 0 ]; then
-  blood check; blood lint move; blood test --timeout 300
   # The two parts that cut it off take longest, and neither minds the other. How fast it is shows when nothing else is under way.
   bun prove/prove.ts 'kill it while it lays' & cut=$!
   bun prove/prove.ts 'kill it while lists'; wait "$cut"

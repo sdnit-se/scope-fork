@@ -55,8 +55,8 @@ test "a mail goes as it was reviewed, once, and is a note on the records that we
             assert Posted.posted().all({ one => !one.contains("messages/send") })
             let ask = written_mail(review, [desk.kim])
             let note = uuid(at(tried(desk.sven, "mail.write", ask)?, "id"))?
-            // It is a note before Gmail is asked.
-            assert Db.ask(sql"SELECT went || ' ' || sender || ' ' || (SELECT count(*) FROM about WHERE item = n.id) FROM note n WHERE id = $note")? == "sending sven@other.test 1" && handed_over().is_empty()
+            // It is a note before Gmail is asked, on Kim and by rule on the company that he works at.
+            assert Db.ask(sql"SELECT went || ' ' || sender || ' ' || (SELECT count(*) FROM about WHERE item = n.id) FROM note n WHERE id = $note")? == "sending sven@other.test 2" && handed_over().is_empty()
             assert refusal(desk.sven, "mail.write", ask).starts_with("taken:")
             assert worked_off()? == 1
             let source = handed_over()
@@ -192,10 +192,10 @@ test "a mail is kept once in the whole company, and those in it become people on
             assert std.json.encode(tried(desk.sven, "mail.log", ask)?) == r#"{"kept":1,"again":0,"linked":0,"people":1}"#
             let body = Db.ask(sql"SELECT body FROM note WHERE message_id = 'harbour@new.test'")?
             std.test.assert_msg(body.contains("**From:** Ola Ek \\<ola@new.test\\>\\\n") && body.contains("\n\n\\- One\\_two\\\n"), body)
-            assert Db.ask(sql"SELECT concat_ws(' ', heading, sender, direction, to_char(happened AT TIME ZONE 'UTC', 'HH24:MI'), (SELECT count(*) FROM about WHERE item = n.id)) FROM note n WHERE message_id = 'harbour@new.test'")? == "Email: The harbour ola@new.test received 08:00 2"
-            // Somebody else keeps the same mail on something more.
+            assert Db.ask(sql"SELECT concat_ws(' ', heading, sender, direction, to_char(happened AT TIME ZONE 'UTC', 'HH24:MI'), (SELECT count(*) FROM about WHERE item = n.id)) FROM note n WHERE message_id = 'harbour@new.test'")? == "Email: The harbour ola@new.test received 08:00 3"
+            // Somebody else keeps the same mail on what it stands on already.
             let eva = hired("Eva", ["seller"])?
-            assert std.json.encode(tried(eva, "mail.log", scope.mail.Log { links: [desk.kim, desk.company], people: [], ..ask.clone() })?) == r#"{"kept":0,"again":1,"linked":1,"people":0}"#
+            assert std.json.encode(tried(eva, "mail.log", scope.mail.Log { links: [desk.kim, desk.company], people: [], ..ask.clone() })?) == r#"{"kept":0,"again":1,"linked":0,"people":0}"#
             assert at(tried(eva, "mail.open", scope.mail.Open { about: desk.kim, source: .Some(PASTED) })?, "strangers") == "[]"
             let note = uuid(Db.ask(sql"SELECT id FROM note WHERE message_id = 'harbour@new.test'")?)?
             let _ = tried(eva, "change", these([Change { kind: "note", id: .Some(note), trash: .Some(true) }]))?

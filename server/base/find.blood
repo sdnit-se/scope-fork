@@ -194,7 +194,7 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
         for one in none { parts.push(sql"(${tested(hand, by, kind, one, mut rests)?}) IS NOT TRUE") }
     }
     if fits.words is .Some(text) {
-        let ways = [one.fits.clone() for one in places_of(hand, kind, text, mut rests)?]
+        let ways = [one.among(kind)? for one in places_of(hand, kind, text, mut rests)?]
         parts.push(if ways.is_empty() { sql"false" } else { sql.or_all(ways) })
     }
     let .Some(path) = fits.field else { return if parts.is_empty() { sql"true" } else { sql.and_all(parts) } }
@@ -275,7 +275,19 @@ priv fn looked_in(kind: Kind) -> Vec<Field> needs { Db } fails { Refusal } {
 /// A field in which a text is looked for: whether it fits a row `t`, and the words that it then stands among. What is `sought` there is the
 /// text itself, or in a phone number the number that somebody may mean by it. `fits` is for all rows there are, and `shows` says the same of a
 /// row that is at hand already.
-priv struct Place { field: str, fits: sql.Query, shows: sql.Query, words: sql.Query, sought: str }
+priv struct Place {
+    field: str, fits: sql.Query, shows: sql.Query, words: sql.Query, sought: str,
+    /// Whether it is stored text that may be long, which has an index of every three letters that stand in it.
+    long: bool = false,
+}
+
+/// The test for a place among all rows there are. Where long text has it is looked up first. What stands in very many is not, since a list then
+/// has its first hundred as soon as it begins to look.
+priv fn Place.among(p: Place, kind: Kind) -> sql.Query needs { Db } fails { Refusal } {
+    if !p.long { return p.fits.clone() }
+    let ids = worded_list(Db.ask(sql"SELECT string_agg(id::text, ' ') FROM (SELECT t.id FROM ${sql.ident(kind.name)} t WHERE ${p.shows} LIMIT 5000) x")?)
+    if ids.len() == 5_000 { p.shows.clone() } else { sql"t.id IN (SELECT unnest(${listed(ids)}::uuid[]))" }
+}
 
 /// Whether a text stands in another, small letters or not. PostgreSQL knows how seldom that is, as it does not of `strpos`, and so finds the
 /// quickest way there.
@@ -325,13 +337,7 @@ priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<
             _ => continue,
         }
         let shows = stands_in(sought, stands)
-        // Long text has an index of all that stands in it, from three letters on, which it takes a question of its own to use. What stands in
-        // very many is not looked up there: a list has its first hundred as soon as it begins to look.
-        let fits = if field.holds is .Prose && field.formula.is_none() && sought.len() > 2 {
-            let there = sql"SELECT t.id FROM ${sql.ident(kind.name)} t WHERE $shows"
-            sql"CASE WHEN (SELECT count(*) FROM ($there LIMIT 5000) x) = 5000 THEN $shows ELSE t.id IN ($there) END"
-        } else { shows.clone() }
-        out.push(Place { field: field.name.clone(), fits, shows, words: stands, sought })
+        out.push(Place { field: field.name.clone(), fits: shows.clone(), shows, words: stands, sought, long: field.holds is .Prose && field.formula.is_none() && text.len() > 2 })
     }
     out
 }

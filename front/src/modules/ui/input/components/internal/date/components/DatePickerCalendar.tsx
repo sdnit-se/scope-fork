@@ -1,7 +1,9 @@
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
+import { dateLocaleState } from '@/localization/states/dateLocaleState';
 import { getDatePickerWeekStartOrThrow } from '@/ui/input/components/internal/date/utils/getDatePickerWeekStartOrThrow';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { t } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react';
 import { useState } from 'react';
 import { Temporal } from 'temporal-polyfill';
 import { SOURCE_LOCALE } from 'twenty-shared/translations';
@@ -36,6 +38,11 @@ export const DatePickerCalendar = ({
   loadingFallback,
 }: DatePickerCalendarProps) => {
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
+  const { localeCatalog } = useAtomStateValue(dateLocaleState);
+  const { i18n } = useLingui();
+  const [su, mo, tu, we, th, fr, sa] = ([0, 1, 2, 3, 4, 5, 6] as const).map(
+    (day) => localeCatalog.localize.day(day, { width: 'short' }),
+  );
   const currentToday = today ?? Temporal.Now.plainDateISO().toString();
   const referenceDate = highlightedRange?.start ?? value ?? currentToday;
   const referenceKey = isDefined(highlightedRange)
@@ -64,7 +71,8 @@ export const DatePickerCalendar = ({
         weekStart ??
         getDatePickerWeekStartOrThrow(currentWorkspaceMember?.calendarStartDay)
       }
-      locale={SOURCE_LOCALE}
+      locale={i18n.locale || SOURCE_LOCALE}
+      weekdayLabels={[su, mo, tu, we, th, fr, sa]}
       previousMonthLabel={t`Previous`}
       nextMonthLabel={t`Next`}
       monthLabel={t`Month`}

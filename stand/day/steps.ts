@@ -257,11 +257,11 @@ export const steps: Step[] = [
   }],
   ["recruiter", "is refused the deals", "colleagues", async ({ page }) => { await go(page, "/objects/opportunities") }],
   ["marketer", "reads a list", "audience", async ({ page }) => {
-    await folder(page, "Email", /^All audiences/)
+    await folder(page, "Email", /^(All audiences|Alla målgrupper)/)
     await open(page, "messageList", LIST, 0)
   }],
   ["marketer", "starts a list", "audience", async ({ page }) => {
-    await folder(page, "Email", /^All audiences/)
+    await folder(page, "Email", /^(All audiences|Alla målgrupper)/)
     await click(page, page.getByRole("button", { name: /^Skapa/ }).last())
     await type(page, "Vårens frukostmöte")
     await key(page, "Enter")

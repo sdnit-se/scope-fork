@@ -136,7 +136,7 @@ it('keeps what was typed when the server refuses it', async () => {
   expect(store.get(formState.atomFamily({ instanceId: page }))).toBeDefined();
 });
 
-it('has what somebody wrote and never made when they begin again, also after the page was loaded anew', async () => {
+it('offers what somebody wrote and never made when they begin again, also after the page was loaded anew', async () => {
   const changed = serve();
   const world = around([deal]);
   await begin(world);
@@ -149,10 +149,12 @@ it('has what somebody wrote and never made when they begin again, also after the
   cleanup();
 
   await begin(world);
-  expect(await screen.findByText('Åkeriet')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Börja om' }));
+  // Whoever types at once writes something new, and can still have what they wrote before.
   expect(screen.queryByText('Åkeriet')).toBeNull();
-  expect(sessionStorage.getItem('unsent')).not.toContain('Åkeriet');
+  expect(sessionStorage.getItem('unsent')).toContain('Åkeriet');
+  await userEvent.click(screen.getByRole('button', { name: 'Hämta det' }));
+  expect(await screen.findByText('Åkeriet')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
   expect(changed).toEqual([]);
 });
 
@@ -167,5 +169,5 @@ it('lets go of what was written once it is made', async () => {
   );
   cleanup();
   await begin(world);
-  expect(screen.queryByText('Åkeriet')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
 });

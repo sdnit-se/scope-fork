@@ -41,7 +41,6 @@ pub fn area(mut p: moving.Plan) {
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('noteUpdated', 'taskUpdated')", "The note or task says the same itself")
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' = 'calendarEventLinked'", "Nobody has a calendar here")
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('attachmentLinked', 'attachmentUnlinked')", "The file says itself what it is on, since when and by whom")
-    p.silent_yet("h.\"targetDashboardId\" IS NOT NULL", "pages")
     p.silent_yet("h.\"targetWebsiteFormId\" IS NOT NULL", "forms")
     p.silent("h.\"targetMenuChoiceId\" IS NOT NULL OR h.\"targetBackgroundLeaseId\" IS NOT NULL", "The old program kept its own things as records")
     p.silent("h.\"targetApplicationStageChangeId\" IS NOT NULL OR h.\"targetCandidateNoteId\" IS NOT NULL", "The change of stage is told for itself, and there was never a confidential note")

@@ -8,7 +8,20 @@ pub fn area(mut p: moving.Plan) {
     p.same("name", "title")
     p.made("layout", "pageLayoutId", layout())
     p.leaves("position", "Lists have an order of their own")
+    p.tells(timeline())
     p.odd("(${layout()})::text ~ '$UNSAID|\"nothing[\".]|[.]nothing\"'", "A chart asks for something that the new Scope has no word for. It says so in its place, and somebody has to choose anew")
+}
+
+/// The timeline of a dashboard. What stood on it was never written there, so the layout is not worked out for its lines, which would take minutes.
+priv fn timeline() -> moving.Tells {
+    let action = "h.\"timelineActivityTypeSnapshot\" ->> 'action'"
+    let title = "h.properties #> '{diff,title}'"
+    moving.Tells {
+        table: "timelineActivity", from: "\"timelineActivity\" h", only: "h.\"targetDashboardId\" IS NOT NULL AND h.\"linkedRecordId\" IS NULL AND ($action IN ('created', 'deleted', 'restored') OR $title IS NOT NULL)",
+        mark: moving.LINE_MARK.clone(), id: "h.id", at: "h.\"happensAt\"", by: moving.LINE_BY.clone(), via: moving.LINE_VIA.clone(), kind: "'dashboard'", record: "h.\"targetDashboardId\"",
+        was: "CASE $action WHEN 'created' THEN NULL WHEN 'deleted' THEN '{\"trashed_at\": null}'::jsonb WHEN 'restored' THEN jsonb_build_object('trashed_at', h.\"happensAt\") ELSE jsonb_build_object('name', $title -> 'before') END",
+        now: "CASE $action WHEN 'created' THEN '{}' WHEN 'deleted' THEN jsonb_build_object('trashed_at', h.\"happensAt\") WHEN 'restored' THEN '{\"trashed_at\": null}'::jsonb ELSE jsonb_build_object('name', $title -> 'after') END",
+    }
 }
 
 /// Where the new Scope has no words for a test, this stands with what was asked. The server refuses it, so the chart says so and never shows

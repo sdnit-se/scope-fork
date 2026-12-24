@@ -39,7 +39,9 @@ test "a dashboard comes with its tabs, and each chart as the question that it as
             assert pie == "{\"ask\": {\"by\": \"company.city\", \"kind\": \"deal\"}, \"type\": \"chart\", \"looks\": \"pie\", \"order\": \"-value\", \"whole\": true, \"no_legend\": true, \"skip_empty\": true}"
             assert drawn("65", "{\"configurationType\": \"RECORD_TABLE\", \"viewId\": \"${n(9)}\", \"recordLimit\": 30, \"isUIEditable\": true}")? == "{\"type\": \"table\", \"view\": \"${n(9)}\", \"edits\": true, \"limit\": 30}"
             assert here("SELECT name, layout #>> '{tabs,0,title}' AS tab, layout #>> '{tabs,0,icon}' AS icon, layout #>> '{tabs,0,blocks,0,at}' AS at, layout #>> '{tabs,0,blocks,0,title}' AS title FROM dashboard")? == "Now|Today|IconClock|{\"row\": 1, \"rows\": 3, \"column\": 2, \"columns\": 4}|It"
+            there("INSERT INTO \"timelineActivity\" (id, \"targetDashboardId\", \"timelineActivityTypeSnapshot\", properties, \"happensAt\") VALUES (n(601), n(500), '{\"action\":\"created\"}', '{}', '2026-01-02'), (n(602), n(500), '{\"action\":\"updated\"}', '{\"diff\":{\"title\":{\"before\":\"Then\",\"after\":\"Now\"}}}', '2026-01-03')")?
             assert told_by_comparison()?.contains("dashboard: 1 there, 0 differ\n")
+            assert here("SELECT string_agg(concat_ws(' ', was, now), ', ' ORDER BY at) AS said FROM change WHERE kind = 'dashboard'")? == "{}, {\"name\": \"Then\"} {\"name\": \"Now\"}"
         }
     }
 }

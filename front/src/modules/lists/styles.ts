@@ -117,10 +117,34 @@ export const headClass = css`
     box-shadow: inset 2px 0 0 ${themeCssVariables.color.blue};
   }
 
-  & > span {
+  & > button {
+    align-items: center;
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  /* The name takes all the room that the arrow beside it leaves. */
+  & > button[data-name] {
+    align-self: stretch;
+    background: none;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    flex: 1;
+    font: inherit;
+    gap: ${themeCssVariables.spacing[1]};
+    min-width: 0;
+    padding: 0;
+  }
+
+  & > button > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  & > button[data-sorted] {
+    color: ${themeCssVariables.color.blue};
   }
 `;
 

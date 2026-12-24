@@ -1,9 +1,9 @@
 import { t } from '@lingui/core/macro';
 import { useAtomValue } from 'jotai';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
 import { type Field, type Kind, type Where } from 'scope';
 import { Dropdown } from 'twenty-ui/components/navigation';
-import { IconChevronRight, IconPlus, IconTrash, IconUserCircle } from 'twenty-ui/icon';
+import { IconChevronRight, IconFilter, IconPlus, IconTrash, IconUserCircle } from 'twenty-ui/icon';
 
 import { ChoiceTag, wordOf } from '@/records/Shown';
 import { fieldOf, kindOf, kindsState, useKind } from '@/records/kinds';
@@ -12,8 +12,11 @@ import { useFound } from '@/records/Picker';
 import { useRows } from '@/records/seen';
 import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
 import { Select } from '@/ui/input/components/Select';
+import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { FieldChoices, useFieldIcon } from '@/lists/Fields';
 import { type Asks, asksOf, isWhole, type Stretch, stretchWords, type Test, testOf, testsIn, type Unit, whereOf, wordsOf } from '@/lists/tests';
+import { type List } from '@/lists/useList';
+import { both } from '@/lists/view';
 import { word } from '~/areas/word';
 
 /** The field that a test is on, also when it is one of a record that this kind links to, such as `company.city`. */
@@ -90,7 +93,7 @@ const StretchValue = ({ test, onChange }: Omit<ValueProps, 'field'>) => {
   );
 };
 
-const LinkValue = ({ field, test, onChange }: ValueProps) => {
+const LinkValue = ({ field, test, onChange, onWords }: ValueProps & { onWords?: (words: string) => void }) => {
   const [words, setWords] = useState('');
   const kinds = useAtomValue(kindsState);
   // What may be of any kind is mostly one of these.
@@ -105,9 +108,10 @@ const LinkValue = ({ field, test, onChange }: ValueProps) => {
   );
   return (
     <>
-      <Dropdown.Search value={words} placeholder={t`Search`} aria-label={t`Search`} onValueChange={setWords} />
+      <Dropdown.Search autoFocus value={words} placeholder={t`Search`} aria-label={t`Search`} onValueChange={setWords} />
       <Dropdown.Separator />
       <Dropdown.Section>
+        {onWords && words.trim() !== '' && <Dropdown.ActionItem startIcon={<IconFilter />} onClick={() => onWords(words.trim())}>{t`All with “${words.trim()}” in the name`}</Dropdown.ActionItem>}
         {field.links === 'member' && words === '' && line('me', t`Me`, <IconUserCircle />)}
         {words === '' && picked.filter((id) => id !== 'me').map((id) => line(id, nameOf(id)))}
         {hits.filter(({ id }) => words !== '' || !picked.includes(id)).map(({ id, name }) => line(id, name || t`Untitled`))}
@@ -116,11 +120,12 @@ const LinkValue = ({ field, test, onChange }: ValueProps) => {
   );
 };
 
-const Value = ({ field, test, onChange }: ValueProps) => {
+const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkValue>) => {
   const [typed, setTyped] = useState(test.value === undefined ? '' : String(test.value));
+  const { closeDropdown } = useCloseDropdown();
   const picked = listed(test.value);
   if (test.asks === 'near') return <StretchValue test={test} onChange={onChange} />;
-  if (field.type === 'link' || field.type === 'links' || field.type === 'any') return <LinkValue field={field} test={test} onChange={onChange} />;
+  if (field.type === 'link' || field.type === 'links' || field.type === 'any') return <LinkValue field={field} test={test} onChange={onChange} onWords={onWords} />;
   if (field.type === 'flag') {
     return (
       <Dropdown.Section>
@@ -159,6 +164,7 @@ const Value = ({ field, test, onChange }: ValueProps) => {
       value={typed}
       placeholder={word(field.words)}
       aria-label={word(field.words)}
+      onKeyDown={({ key }) => key === 'Enter' && closeDropdown()}
       onValueChange={(text) => {
         setTyped(text);
         if (!isNumber) onChange(field.type === 'choices' ? (text === '' ? undefined : [text]) : text);
@@ -168,9 +174,25 @@ const Value = ({ field, test, onChange }: ValueProps) => {
   );
 };
 
+/** Sets the tests of a list. While a menu is open it goes on setting the same one, and does not add another with each letter. */
+export const useTests = ({ view, tryOut }: Pick<List, 'view' | 'tryOut'>) => {
+  const [begun, setBegun] = useState<Where[]>();
+  const tests = begun ?? testsIn(view.ask.where);
+  return {
+    tests,
+    change: (n: number, next: Where | undefined) => {
+      setBegun(tests);
+      tryOut({ where: both(...(next ? (n < tests.length ? tests.with(n, next) : [...tests, next]) : tests.toSpliced(n, 1))) ?? null });
+    },
+    end: () => setBegun(undefined),
+  };
+};
+
 type TestMenuProps = {
   kind: Kind;
   where?: Where;
+  /** The one field it is about, for a menu that begins with what to look for in it. */
+  field?: Field;
   /** The fields that show, which come first among those to choose from. */
   first?: string[];
   children?: ReactNode;
@@ -178,10 +200,10 @@ type TestMenuProps = {
 };
 
 /** Sets one test: on which field, what is asked of it, and with what value. It counts as soon as it says something. */
-export const TestMenu = ({ kind, where, first, children, onChange }: TestMenuProps) => {
+export const TestMenu = ({ kind, where, field: only, first, children, onChange }: TestMenuProps) => {
   const kinds = useAtomValue(kindsState);
   const fieldAt = useFieldAt(kind);
-  const [test, setTest] = useState<Test | undefined>(() => where && testOf(where));
+  const [test, setTest] = useState<Test | undefined>(() => (where ? testOf(where) : only && { field: only.name, asks: asksOf(only)[0] }));
   const [within, setWithin] = useState<Field>();
   const [isAsking, setIsAsking] = useState(false);
   const there = kindOf(kinds, within?.links);
@@ -221,6 +243,18 @@ export const TestMenu = ({ kind, where, first, children, onChange }: TestMenuPro
 
   const { field, words } = at;
   const link = !test.field.includes('.') && field.links && kindOf(kinds, field.links);
+  const label = link && fieldOf(link, link.label);
+  const value = (
+    <Value
+      key={`${test.field} ${test.asks}`}
+      field={field}
+      test={test}
+      onChange={(value) => change({ ...test, value }, field)}
+      onWords={label && test.asks === 'is' ? (words) => change({ field: `${test.field}.${label.name}`, asks: 'has', value: words }, label) : undefined}
+    />
+  );
+  // Under the name of a column one types at once. What is asked is said only where it is not plain.
+  if (only && test.asks === asksOf(field)[0] && !['date', 'time', 'number', 'money'].includes(field.type)) return value;
   return (
     <>
       <Dropdown.Header>
@@ -254,7 +288,7 @@ export const TestMenu = ({ kind, where, first, children, onChange }: TestMenuPro
       {!isWhole(test.asks) && !isAsking && (
         <>
           <Dropdown.Separator />
-          <Value key={`${test.field} ${test.asks}`} field={field} test={test} onChange={(value) => change({ ...test, value }, field)} />
+          {value}
         </>
       )}
     </>

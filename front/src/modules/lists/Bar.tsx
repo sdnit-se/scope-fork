@@ -13,16 +13,17 @@ import { useDebouncedCallback } from 'use-debounce';
 import { fieldOf } from '@/records/kinds';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
+import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
 import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { TopBar } from '@/ui/layout/top-bar/components/TopBar';
 import { Chip } from '@/lists/Chip';
 import { FieldChoices, useFieldIcon } from '@/lists/Fields';
-import { GroupMenu, TestMenu, useFieldAt, useSaid } from '@/lists/TestMenu';
+import { GroupMenu, TestMenu, useFieldAt, useSaid, useTests } from '@/lists/TestMenu';
 import { Options } from '@/lists/Options';
 import { testOf, testsIn } from '@/lists/tests';
-import { both, isKept, maySort, sortOf } from '@/lists/view';
+import { isKept, maySort, sortOf } from '@/lists/view';
 import { type List, useList, usePicks } from '@/lists/useList';
 import { useMenuOpen, Views } from '@/lists/Views';
 import { word } from '~/areas/word';
@@ -102,20 +103,18 @@ const Search = () => {
   );
 };
 
-const replaced = (tests: Where[], n: number, next: Where | undefined) => both(...(next ? (n < tests.length ? tests.with(n, next) : [...tests, next]) : tests.toSpliced(n, 1)));
-
-const TestChip = ({ list, tests, n }: { list: List; tests: Where[]; n: number }) => {
-  const { place, kind, tryOut } = list;
-  const where = tests[n];
+const TestChip = ({ list, where, n }: { list: List; where: Where; n: number }) => {
+  const { place, kind } = list;
+  const tests = useTests(list);
   const test = testOf(where);
   const at = useFieldAt(kind)(test?.field ?? '');
   const said = useSaid(at?.field, test);
   const iconOf = useFieldIcon();
-  const change = (next: Where | undefined) => tryOut({ where: replaced(tests, n, next) ?? null });
+  const change = (next: Where | undefined) => tests.change(n, next);
   const inside = testsIn(where.any ? { all: where.any } : where.none ? { all: where.none } : where).length;
 
   return (
-    <DropdownRoot dropdownId={`${place}-test-${n}`} type="picker">
+    <DropdownRoot dropdownId={`${place}-test-${n}`} type="picker" onOpenChange={tests.end}>
       <Dropdown.Trigger
         nativeButton={false}
         render={
@@ -127,7 +126,7 @@ const TestChip = ({ list, tests, n }: { list: List; tests: Where[]; n: number })
           />
         }
       />
-      <DropdownContent align="start" sideOffset={8}>
+      <DropdownContent align="start" sideOffset={8} width={GenericDropdownContentWidth.ExtraLarge}>
         {at ? <TestMenu kind={kind} where={where} onChange={(next) => next && change(next)} /> : <GroupMenu kind={kind} where={where} onChange={change} />}
       </DropdownContent>
     </DropdownRoot>
@@ -135,22 +134,16 @@ const TestChip = ({ list, tests, n }: { list: List; tests: Where[]; n: number })
 };
 
 const FilterButton = ({ list }: { list: List }) => {
-  const { place, kind, view, tryOut } = list;
-  const tests = testsIn(view.ask.where);
-  const [begun, setBegun] = useState<Where[]>();
+  const { place, kind, view } = list;
+  const { tests, change: set, end } = useTests(list);
   const [isGroup, setIsGroup] = useState(false);
-  // While the menu is open it goes on setting the same test, and does not add another with each letter.
-  const before = begun ?? tests;
-  const change = (next: Where | undefined) => {
-    setBegun(before);
-    tryOut({ where: replaced(before, before.length, next) ?? null });
-  };
+  const change = (next: Where | undefined) => set(tests.length, next);
   return (
-    <DropdownRoot dropdownId={`${place}-filter`} type="picker" onOpenChange={() => { setBegun(undefined); setIsGroup(false); }}>
+    <DropdownRoot dropdownId={`${place}-filter`} type="picker" onOpenChange={() => { end(); setIsGroup(false); }}>
       <Dropdown.Trigger render={<LightButton>{t`Filter`}</LightButton>} />
-      <DropdownContent align="end" sideOffset={8}>
+      <DropdownContent align="end" sideOffset={8} width={GenericDropdownContentWidth.ExtraLarge}>
         {isGroup ? (
-          <GroupMenu kind={kind} where={testsIn(view.ask.where)[before.length] ?? { any: [] }} onChange={change} />
+          <GroupMenu kind={kind} where={testsIn(view.ask.where)[tests.length] ?? { any: [] }} onChange={change} />
         ) : (
           <TestMenu kind={kind} first={view.columns.map(({ field }) => field)} onChange={change}>
             <Dropdown.ActionItem closeOnClick={false} startIcon={<IconFilter />} onClick={() => setIsGroup(true)}>{t`Advanced filter`}</Dropdown.ActionItem>
@@ -244,7 +237,7 @@ export const Bar = ({ count }: { count?: number }) => {
               {order.length > 0 && isAsking && <hr />}
               {words.trim() !== '' && <Chip Icon={IconFilter} name={t`Any field`} value={`: ${words.trim()}`} onRemove={() => tryOut({ words: '' })} />}
               {tests.map((test, n) => (
-                <TestChip key={`${n} ${testOf(test)?.field ?? ''}`} list={list} tests={tests} n={n} />
+                <TestChip key={`${n} ${testOf(test)?.field ?? ''}`} list={list} where={test} n={n} />
               ))}
               <LightButton emphasis="subtle" startIcon={<IconPlus />} onClick={() => openFilter(true)}>{t`Add filter`}</LightButton>
             </div>

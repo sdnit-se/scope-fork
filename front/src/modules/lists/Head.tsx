@@ -1,17 +1,65 @@
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
+import { type Field } from 'scope';
+import { LightIconButton } from 'twenty-ui/components/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
-import { IconArrowDown, IconArrowUp, IconPlus } from 'twenty-ui/icon';
+import { IconArrowDown, IconArrowsSort, IconArrowUp, IconPlus } from 'twenty-ui/icon';
 import { Checkbox } from 'twenty-ui/primitives/input';
 
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
+import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
 import { Edge } from '@/lists/Edge';
 import { FieldChoices, FieldIcon } from '@/lists/Fields';
 import { checkClass, headClass, ROW, stuckClass, TRAIL } from '@/lists/styles';
+import { TestMenu, useTests } from '@/lists/TestMenu';
+import { testOf } from '@/lists/tests';
 import { useList, usePicks } from '@/lists/useList';
 import { LEAST_WIDTH, maySort, shownFields, type Shown, sortOf } from '@/lists/view';
 import { word } from '~/areas/word';
+
+/** The name of a column. A click opens a box to look for something in it, and the arrow beside it turns the order. */
+const Name = ({ field }: { field: Field }) => {
+  const list = useList();
+  const { place, kind, view, tryOut } = list;
+  const { tests, change, end } = useTests(list);
+  const at = tests.findIndex((one) => testOf(one)?.field.split('.')[0] === field.name);
+  const fieldLabel = word(field.words);
+  const sorted = sortOf(view.ask.order?.[0] ?? '');
+  const isSorted = sorted.field === field.name;
+  // Of days and amounts one wants the latest and the most first.
+  const isDown = isSorted ? !sorted.down : ['date', 'time', 'number', 'money'].includes(field.type);
+  const Arrow = !isSorted ? IconArrowsSort : sorted.down ? IconArrowDown : IconArrowUp;
+
+  return (
+    <>
+      <DropdownRoot dropdownId={`${place}-head-${field.name}`} type="picker" onOpenChange={end}>
+        <Dropdown.Trigger
+          render={
+            <button type="button" data-name title={fieldLabel}>
+              <FieldIcon field={field} />
+              <span>{fieldLabel}</span>
+            </button>
+          }
+        />
+        <DropdownContent align="start" sideOffset={0} width={GenericDropdownContentWidth.ExtraLarge}>
+          <TestMenu kind={kind} field={field} where={tests[at]} onChange={(next) => change(at < 0 ? tests.length : at, next)} />
+        </DropdownContent>
+      </DropdownRoot>
+      {maySort(field) && (
+        <LightIconButton
+          size="sm"
+          emphasis="subtle"
+          data-sorted={isSorted || undefined}
+          aria-label={isDown ? t`Sort ${fieldLabel} descending` : t`Sort ${fieldLabel} ascending`}
+          onClick={() => tryOut({ order: [isDown ? `-${field.name}` : field.name] })}
+        >
+          <Arrow />
+        </LightIconButton>
+      )}
+    </>
+  );
+};
 
 type HeadProps = {
   columns: Shown[];
@@ -20,14 +68,11 @@ type HeadProps = {
   onResize: (preview?: { field: string; width: number }) => void;
 };
 
-/** The names of the columns. One sorts by them, drags them to another place, makes them wider, and adds more. */
+/** The names of the columns. One looks for something in them, sorts by them, drags them to another place, makes them wider, and adds more. */
 export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
-  const list = useList();
-  const { place, kind, view, order, set, tryOut } = list;
+  const { place, kind, view, set } = useList();
   const picks = usePicks(place);
   const [moved, setMoved] = useState<{ field: string; over?: string }>();
-  const sorted = sortOf(order[0]);
-  const isSorted = view.ask.order !== undefined && view.ask.order.length > 0;
 
   const drop = (over: string) => {
     if (!moved || moved.field === over) return;
@@ -60,7 +105,6 @@ export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
           key={field.name}
           className={n === 0 ? `${headClass} ${stuckClass}` : headClass}
           style={{ width, ...(n === 0 && { position: 'sticky' }) }}
-          title={word(field.words)}
           draggable={n > 0}
           data-over={moved?.over === field.name || undefined}
           onDragStart={(event) => {
@@ -74,14 +118,8 @@ export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
           }}
           onDrop={() => drop(field.name)}
           onDragEnd={() => setMoved(undefined)}
-          onClick={({ target }) => {
-            if ((target as Element).closest('[role="separator"]') || !maySort(field)) return;
-            tryOut({ order: [isSorted && sorted.field === field.name && !sorted.down ? `-${field.name}` : field.name] });
-          }}
         >
-          <FieldIcon field={field} />
-          <span>{word(field.words)}</span>
-          {isSorted && sorted.field === field.name && (sorted.down ? <IconArrowDown size={14} /> : <IconArrowUp size={14} />)}
+          <Name field={field} />
           <Edge
             width={width}
             least={LEAST_WIDTH}

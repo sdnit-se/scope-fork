@@ -1,7 +1,6 @@
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 
-import { Buffer } from 'buffer';
-import { base64UrlEncode, isDefined } from 'twenty-shared/utils';
+import { isDefined } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
 
 export const encodeCursor = (record: ObjectRecord) => {
@@ -17,5 +16,9 @@ export const encodeCursor = (record: ObjectRecord) => {
     id: record.id,
   };
 
-  return base64UrlEncode(Buffer.from(JSON.stringify(payload), 'utf-8'));
+  // An id and a number, so there is nothing that `btoa` cannot take.
+  return btoa(JSON.stringify(payload))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=/g, '');
 };

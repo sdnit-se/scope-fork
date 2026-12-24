@@ -18,7 +18,6 @@ import { RecordCreationFormProvider } from '@/object-record/record-form/componen
 import { DialogManager } from '@/ui/feedback/dialog-manager/components/DialogManager';
 import { DialogComponentInstanceContext } from '@/ui/feedback/dialog-manager/contexts/DialogComponentInstanceContext';
 import { AppToaster } from '@/ui/feedback/toast/components/AppToaster';
-import { GlobalFilePreviewModal } from '@/ui/field/display/components/GlobalFilePreviewModal';
 import { UserThemeProviderEffect } from '@/workspace-member/effect-components/UserThemeProviderEffect';
 import { UserUiScaleProviderEffect } from '@/workspace-member/effect-components/UserUiScaleProviderEffect';
 import { PageFavicon } from '@/app/components/PageFavicon';
@@ -47,7 +46,6 @@ export const WorkspaceAppProviders = () => {
                   <PageFavicon />
                   <RecordCreationFormProvider>
                     <Outlet />
-                    <GlobalFilePreviewModal />
                     <CommandMenuConfirmationModalManager />
                     <CommandRunner />
                   </RecordCreationFormProvider>

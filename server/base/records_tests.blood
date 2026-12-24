@@ -74,12 +74,13 @@ test "a row that is found by a text says in which of its fields it stood, with s
             let (acme, asa, bo) = (new_id()?, new_id()?, new_id()?)
             let _ = tried(sven, "change", these([
                 Change.make("company", acme, [to("name", "Fjordbyn"), to("city", "Lund"), to("sort", "public")]), Change.make("person", asa, [to("given", "Åsa"), to("title", "Captain of the fjord"), to("more_emails", worded_list("asa@skepp.test"))]),
-                Change.make("person", bo, [to("given", "Bo"), to("company", acme)]), Change.make("note", new_id()?, [to("body", "${"x ".repeat(60)}About the fjord and what comes after it${" y".repeat(60)}")]),
+                Change.make("person", bo, [to("given", "Bo"), to("company", acme)]), Change.make("note", new_id()?, [to("body", "${"x ".repeat(60)}About the fjord and what comes after it${" y".repeat(60)}"), to("blocks", "[{\"text\":\"About the fjord\"}]")]),
             ]))?
             let found = tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"words":"FJORD"},"order":["name"]}"#))?
             assert at(found, "rows.*.name") == "Bo|Åsa" && at(found, "rows.0.matched.*.field").contains("company") && at(found, "rows.0.matched.0.quote") == "Fjordbyn" && at(found, "rows.1.matched") == r#"[{"field":"title","quote":"Captain of the fjord"}]"#
-            let note = at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"all":[{"words":"the fjord"}]}}"#))?, "rows.0.matched.*.quote")
-            assert note.contains("About the fjord and what comes after") && at(tried(sven, "find", asking("company", r#"{"fields":["name"],"where":{"words":"public sec"}}"#))?, "rows.0.matched.0.field") == "sort"
+            let note = at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"all":[{"words":"the fjord"}]}}"#))?, "rows.0.matched")
+            // Once, in the text itself, and not as the editor keeps it nor in the title that is made of it.
+            assert at(std.json.decode(note)?, "*.field") == "body" && note.contains("About the fjord and what comes after") && at(tried(sven, "find", asking("company", r#"{"fields":["name"],"where":{"words":"public sec"}}"#))?, "rows.0.matched.0.field") == "sort"
             // A question that looks for no text says nothing of it, and what somebody may not see is not quoted.
             assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"field":"title","has":"fjord"}}"#))?, "rows.0") == "{\"id\":\"$asa\",\"name\":\"Åsa\"}"
             let _ = as_scope([Change.to("field", id_of("field:person.title"), [to("closed", true)])])?
@@ -155,9 +156,10 @@ test "text is found in a link's name and in the words of a choice, and never in 
             let _ = as_scope([
                 Change.make("company", acme, [to("name", "Åkeri Öst"), to("customer", "former"), to("kleer_said", "quagga")]),
                 Change.make("person", new_id()?, [to("given", "Åsa"), to("company", acme), to("more_emails", worded_list("second@example.test"))]), Change.make("person", own, [to("given", "Bo"), to("picked", sven.member)]),
+                Change.make("note", new_id()?, [to("body", "As written"), to("blocks", "The editor keeps it so")]),
             ])?
-            for (kind, words, names) in [("company", "ÖST", "Åkeri Öst"), ("company", "form", "Åkeri Öst"), ("company", "quagga", ""), ("person", "keri", "Åsa"), ("person", "second@", "Åsa"), ("person", "sven", "Bo"), ("person", "zebra", "")] {
-                assert at(tried(sven, "find", asking(kind, "{\"fields\":[\"name\"],\"where\":{\"words\":\"$words\"}}"))?, "rows.*.name") == names
+            for (kind, words, names) in [("company", "ÖST", "Åkeri Öst"), ("company", "form", "Åkeri Öst"), ("company", "quagga", ""), ("note", "editor", ""), ("note", "written", "As written"), ("person", "keri", "Åsa"), ("person", "second@", "Åsa"), ("person", "sven", "Bo"), ("person", "zebra", "")] {
+                assert at(tried(sven, "find", asking(kind, "{\"where\":{\"words\":\"$words\"}}"))?, if kind == "note" { "rows.*.title" } else { "rows.*.name" }) == names
             }
         }
     }

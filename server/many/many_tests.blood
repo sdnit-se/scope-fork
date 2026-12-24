@@ -28,19 +28,60 @@ test "a merge moves everything that was linked, fills what was missing, can be s
     }
 }
 
-test "a seller cannot merge away what they may not see" {
+/// A value that a field may hold, with `n` in it.
+priv fn such(holds: Holds, n: str) -> std.json.Value fails { Refusal } {
+    decoded(match holds { .Money => "{\"amount\":$n,\"currency\":\"SEK\"}", .Number => n.clone(), .Date => "\"2026-01-0$n\"", .Time => "\"2026-01-0${n}T00:00:00Z\"", .Choices => "[\"$n\"]", _ => "\"$n\"" })?
+}
+
+test "a seller merges companies whatever is closed to them, and what the one that stays has otherwise lies in the trash with the others" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
-            let (stays, goes, bare) = (new_id()?, new_id()?, new_id()?)
-            let (five, six): (Money, Money) = (std.json.decode(r#"{"amount":5,"currency":"SEK"}"#)?, std.json.decode(r#"{"amount":6,"currency":"SEK"}"#)?)
-            let _ = as_scope([Change.make("company", stays, [to("name", "A"), to("revenue", five)]), Change.make("company", goes, [to("name", "B"), to("revenue", six)]), Change.make("company", bare, [to("name", "C")])])?
-            assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: stays, from: [goes] }) == "forbidden: One of them holds something that you may not see, and it would vanish unseen. Somebody who may see it has to merge them."
-            // Where the first one has nothing it goes along unseen, and nothing vanishes.
-            assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: bare, from: [goes] }) == "done" && Db.ask(sql"SELECT (revenue).amount FROM company WHERE id = $bare")? == "6"
-            assert refusal(olga()?, "merge", scope.many.Merge { kind: "company", into: stays, from: [bare] }) == "done"
+            let (stays, goes, bare): (Vec<(str, std.json.Value)>, Vec<(str, std.json.Value)>, Id) = ([to("name", "A")], [to("name", "B")], new_id()?)
+            // Two companies that differ in every field that is closed to a seller, the bookkeeping's figures and all.
+            let closed = shape(Actor.scope(), "company")?.fields
+            let open = shape(sven, "company")?
+            for field in closed {
+                if open.fields.any({ one => one.name == field.name }) || field.formula.is_some() || field.links.is_some() { continue }
+                stays.push((field.name.clone(), such(field.holds, "1")?))
+                goes.push((field.name.clone(), such(field.holds, "2")?))
+            }
+            assert stays.len() > 15
+            let (one, other) = (new_id()?, new_id()?)
+            let _ = as_scope([Change.make("company", one, stays), Change.make("company", other, goes), Change.make("company", bare, [to("name", "C")])])?
+            assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: one, from: [other] }) == "done" && Db.ask(sql"SELECT string_agg((revenue).amount::text || kleer_numbers::text, ' ' ORDER BY name) FROM company WHERE name <> 'C'")? == "1{1,2} 2{2}"
+            // Where the first one has nothing it goes along unseen.
+            assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: bare, from: [one] }) == "done" && Db.ask(sql"SELECT (revenue).amount FROM company WHERE id = $bare")? == "1"
         }
     }
+}
+
+test "the one that stays can be given what no two may share, and one that is taken back is a record of its own" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, stays, goes, one, other) = (hired("Sven", ["seller"])?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", stays, [to("name", "A"), to("domain", "a.test")]), Change.make("company", goes, [to("name", "B"), to("domain", "b.test")]),
+                Change.make("person", one, [to("given", "Eva"), to("email", "eva@a.test")]), Change.make("person", other, [to("given", "Eva"), to("email", "eva@b.test")]),
+            ]))?
+            let call = at(called(sven, "merge", scope.many.Merge { kind: "company", into: stays, from: [goes] })?, "id")
+            let _ = tried(sven, "merge", scope.many.Merge { kind: "person", into: one, from: [other] })?
+            assert refusal(sven, "change", these([Change.to("company", stays, [to("domain", "b.test")]), Change.to("person", one, [to("email", "eva@b.test"), to("more_emails", worded_list("eva@a.test"))])])) == "done"
+            assert refusal(sven, "undo", Undo { call: uuid(call)? }) == "taken: Web address is the same as on another record."
+            assert refusal(sven, "change", these([Change { kind: "company", id: .Some(goes), trash: .Some(false) }])) == "done" && Db.ask(sql"SELECT count(*) FROM company WHERE trashed_at IS NULL AND merged_into IS NULL")? == "2"
+        }
+    }
+}
+
+test "every link to a record that can be merged can be led to another, or the merge would leave something behind" {
+    provide { Crypto } { provide { Vault.Live(WORD) } {
+        let book = whole_book()?
+        let merged: Set<str> = Set.new()
+        for one in book.brings { if one.kind == "field" && one.path.ends_with(".merged_into") { let _ = merged.insert(one.path.split(".")[0].clone()) } }
+        let stuck = [one.path.clone() for one in book.brings if one.kind == "field" && one.set.value("fixed") is .Bool { value: true } && (one.set.value("type") == to("", "any").1 || one.set.value("links") is .Str(kind) && merged.contains(kind))]
+        // A legal hold is copied.
+        assert merged.len() == 8 && stuck == ["hold.held"]
+    } }
 }
 
 test "a merge keeps every address, number and yes, and the figures that are closed to whoever merges" {

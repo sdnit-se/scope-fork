@@ -36,6 +36,8 @@ export type Address = {
   may?: PermissionFlagType;
   /** Whether the page can also be opened in the panel beside a list. */
   beside?: boolean;
+  /** Whether it can be moved from that panel to the whole window, since it holds nothing half written that would be lost. */
+  widens?: boolean;
 };
 
 /** A line in the menu of Settings that leads to one of the area's addresses. */
@@ -62,7 +64,11 @@ export type Button = {
   /** The text on it there, such as `Fill`. Without one it is only its icon. */
   text?: string;
   /** Asked before it is done, for what cannot be taken back. */
-  asks?: (here: HeadlessCommandContextApi) => { title: string; text: string; does: string };
+  asks?: (here: HeadlessCommandContextApi) => {
+    title: string;
+    text: string;
+    does: string;
+  };
   /** A hook that gives what pressing does. The button rests until that is over, and an error is told to the person. */
   usePress: () => (here: HeadlessCommandContextApi) => unknown;
 };

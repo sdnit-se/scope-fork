@@ -62,7 +62,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.rule("what-is-held-stays", ["application"], ["person"], held_stays, checks: true)?
 
     b.kind("sealed", "Confidential notes", single: "Confidential note", label: "made_at", on: "about")
-    b.field("about", "Application or person", .Any, needed: true, fixed: true)
+    // It follows when two people turn out to be one, and nobody has the right to change it.
+    b.field("about", "Application or person", .Any, needed: true)
     b.field("text", "Text", .Secret, needed: true, fixed: true)
     b.field("written", "First written", .Time, fixed: true)
     b.once("sealed.about", "CREATE INDEX sealed_about ON sealed (about); $HELD")

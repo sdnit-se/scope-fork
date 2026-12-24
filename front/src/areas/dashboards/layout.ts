@@ -60,7 +60,13 @@ export type Chart = Placed & {
 };
 
 /** The rows of a view. Whoever changes the view changes this too. */
-export type Table = Placed & { type: 'table'; view?: string; limit?: number };
+export type Table = Placed & {
+  type: 'table';
+  view?: string;
+  limit?: number;
+  /** Whether somebody can write in its cells there and then. */
+  edits?: boolean;
+};
 
 /** Text as the editor keeps it. */
 export type Text = Placed & { type: 'text'; body?: unknown };

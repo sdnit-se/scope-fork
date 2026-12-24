@@ -1,6 +1,6 @@
 /// Many records at once. Merging: records that turn out to be the same company or person become one. What was linked to the others is
 /// linked to the one that stays, and the others lie in the trash and lead there. It is one call, so it can be looked at first and taken
-/// back.
+/// back. What the one that stays has otherwise than the others lies in the trash with them, also what is closed to whoever merges.
 namespace scope.many
 
 /// The kinds that can be merged.
@@ -18,6 +18,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
         b.more(kind)
         b.field("merged_into", "Merged into", .Link, to: kind.clone(), program: true)
     }
+    b.rule("back-is-a-record-of-its-own", MERGED, ["trashed_at"], stands_alone)?
     b.right("seller", "merge", "do")
     b.writes("merge", "Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order, and what can hold several holds all of them. A yes of any is a yes.", merge, open: .Granted)?
     b.reads("alike", "Records of a kind that may be the same: people by name, address, phone or LinkedIn, companies by name or LinkedIn. Companies that belong to each other are different ones.", alike)?
@@ -71,15 +72,13 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
             continue
         }
         let from = if field.type is .Flag { rows.find_index({ one => held_in(one.row, field.name) is .Some(.Bool { value: true }) }) ?? giver(rows, field.name) } else { giver(rows, field.name) }
-        // Which field it is would say too much. What the program fills in it fills in again.
-        if from == 0 && !field.program && !kinds[0].fields.any({ one => one.name == field.name }) && rows[1..].any({ one => held_in(one.row, field.name) is .Some(other) && std.json.encode(other) != std.json.encode(held_in(rows[0].row, field.name)) }) {
-            fail scope.Refusal.new(.Forbidden, "One of them holds something that you may not see, and it would vanish unseen. Somebody who may see it has to merge them.")
-        }
+        // What no two may share the one that stays can be given now or later, so the others let go of it. What only the program writes there,
+        // such as the id of a mail, says that it has been here.
+        if field.one { for i in 1..rows.len() { if (from == i || !field.program) && held_in(rows[i].row, field.name).is_some() { changes.push(scope.Change.to(ask.kind, ids[i], [scope.to(field.name, std.json.Value.Null)])) } } }
         if from == 0 { continue }
         let value = held_in(rows[from].row, field.name) ?? .Null
         // A company may have belonged to the one that it now is.
         if value is .Str(text) && ids.any({ id => "$id" == text }) { continue }
-        if field.one { changes.push(scope.Change.to(ask.kind, ids[from], [scope.to(field.name, std.json.Value.Null)])) }
         taken.push((field.name.clone(), value))
     }
 
@@ -97,6 +96,14 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
 
 @derive(std.Json)
 priv struct Hold { why: str }
+
+/// Whoever takes one back that was merged away wants it as a record of its own again. All else that the merge did stays.
+priv fn stands_alone(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for line in lines {
+        if line.is_new() || !line.value("trashed_at").is_empty() || scope.known<Row>(sql"SELECT id FROM ${sql.ident(line.kind)} WHERE id = ${line.record} AND merged_into IS NOT NULL")?.is_empty() { continue }
+        let _ = scope.Records.put([scope.Change.to(line.kind, line.record, [scope.to("merged_into", std.json.Value.Null)])])?
+    }
+}
 
 /// Leads what a link of one kind led to the others to the one that stays.
 priv fn led(link: Leads, ask: Merge, ids: Vec<scope.Id>) -> u64 needs { scope.Records } fails { scope.Refusal } {

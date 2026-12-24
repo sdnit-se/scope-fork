@@ -6,7 +6,6 @@ import { getSafeUrl, isDefined, TIPTAP_NODE_TYPES } from 'twenty-shared/utils';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { getFileType } from '@/activities/files/utils/getFileType';
 import { isImageFile } from '@/advanced-text-editor/utils/isImageFile';
 import { FileIcon } from '@/file/components/FileIcon';
 
@@ -88,7 +87,7 @@ export const FileNodeView = ({
     return (
       <NodeViewWrapper>
         <StyledFileLine contentEditable={false}>
-          <FileIcon fileCategory={getFileType(node.attrs.name)} />
+          <FileIcon name={node.attrs.name} />
           <StyledUploadingFileName>{node.attrs.name}</StyledUploadingFileName>
         </StyledFileLine>
       </NodeViewWrapper>
@@ -100,7 +99,7 @@ export const FileNodeView = ({
       <NodeViewWrapper>
         <StyledFileLine contentEditable={false}>
           <FileIcon
-            fileCategory={getFileType(node.attrs.name)}
+            name={node.attrs.name}
             thumbnailUrl={safeUrl}
           />
           <StyledLink href={safeUrl} target="_blank" rel="noopener noreferrer">

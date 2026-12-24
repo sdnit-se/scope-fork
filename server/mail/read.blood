@@ -141,33 +141,35 @@ priv fn from_quoted(text: [u8], header: bool) -> Vec<u8> {
     out
 }
 
-/// Text in the letters it was written with. Whatever says it is something else and can be read as UTF-8 is UTF-8, as what Gmail gives is.
+/// Text in the letters it was written with. Whatever says it is something else and can be read as UTF-8 is UTF-8, as what Gmail gives is. The
+/// character that says nothing is left out, since PostgreSQL takes no text with it.
 priv fn words_from(bytes: [u8], letters: str) -> str {
-    if (try std.text.from_utf8_slice(bytes)) is .Ok(text) { return text.clone() }
-    if letters.lower() is "utf-8" | "utf8" { std.text.from_utf8_lossy(bytes) } else { std.text.from_windows_1252(bytes) }
+    let text = if std.bytes.is_valid_utf8(bytes) || letters.lower() is "utf-8" | "utf8" { std.text.from_utf8_lossy(bytes) } else { std.text.from_windows_1252(bytes) }
+    text.replace("\0", "")
 }
 
 /// A header with what is written in other letters made readable: `=?utf-8?B?...?=`. Two of those have nothing between them.
 pub fn readable(value: str) -> str {
-    let out = ""
-    let rest = value.clone()
-    let before = false
+    let (out, at, from, before): (str, u64, u64, bool) = ("", 0, 0, false)
     loop {
-        let start = rest.find("=?") catch { NotFound => { out.push(rest); return out } }
-        let parts = rest[start + 2..].clone().split("?")
-        // The letters, how it is written, the text, and then `=`.
-        if parts.len() < 4 || !parts[3].starts_with("=") || parts[0].is_empty() || parts[0].contains(" ") || !(parts[1].lower() is "b" | "q") {
-            out.push(rest[..start + 2])
-            rest = rest[start + 2..].clone()
-            before = false
-            continue
-        }
-        if !(before && rest[..start].trim().is_empty()) { out.push(rest[..start]) }
-        let bytes = if parts[1].lower() == "b" { from_base64(std.bytes.of_str(parts[2])) } else { from_quoted(std.bytes.of_str(parts[2]), true) }
-        out.push(words_from(bytes, parts[0].split("*")[0]))
-        rest = rest[start + 2 + parts[0].len() + 1 + parts[1].len() + 1 + parts[2].len() + 2..].clone()
+        let start = value.find_from("=?", from) catch { NotFound => { out.push(value[at..]); return out } }
+        let .Some(word) = word_at(value, start + 2) else { before = false; from = start + 2; continue }
+        if !(before && value[at..start].trim().is_empty()) { out.push(value[at..start]) }
+        out.push(word.0)
         before = true
+        at = word.1
+        from = at
     }
+}
+
+/// What such a word says and where it ends: the letters, how it is written, the text, and then `=`.
+priv fn word_at(value: str, from: u64) -> Option<(str, u64)> {
+    let ends: Vec<u64> = [from - 1]
+    for _ in 0u64..3 { ends.push((try value.find_from("?", ends[ends.len() - 1] + 1)).ok()?) }
+    let (letters, how, end): (str, str, u64) = (value[from..ends[1]].clone(), value[ends[1] + 1..ends[2]].lower(), ends[3] + 1)
+    if end >= value.len() || value.byte(end) != '=' || letters.is_empty() || letters.contains(" ") || !(how is "b" | "q") { return .None }
+    let text = std.bytes.of_str(value[ends[2] + 1..ends[3]])
+    .Some((words_from(if how == "b" { from_base64(text) } else { from_quoted(text, true) }, letters.split("*")[0]), end + 1))
 }
 
 // ── What Gmail makes of it ──
@@ -244,7 +246,7 @@ pub fn came_at(milliseconds: str) -> Option<str> {
 
 /// Everybody in a header such as `Kim Lund <kim@example.com>, "Lund, Ola" <ola@example.com>`, each address once.
 pub fn people_in(value: str) -> Vec<Person> {
-    let out: Vec<Person> = []
+    let (out, there): (Vec<Person>, Set<str>) = ([], [])
     let (name, address): (str, str) = ("", "")
     let (quoted, angle, comment, skip): (bool, bool, u64, bool) = (false, false, 0, false)
     for c in "$value,".chars() {
@@ -262,7 +264,7 @@ pub fn people_in(value: str) -> Vec<Person> {
         let plain = if address.is_empty() { name.trim().clone() } else { address.trim().clone() }
         let known = scope.mail_address(plain)
         // An address inside the company may have no dot in it, which is no address to write to.
-        if known is .Some(good) && !out.any({ one => one.address == good }) { out.push(Person { address: good, name: if address.is_empty() { "" } else { readable(name.trim()).trim().clone() } }) }
+        if known is .Some(good) && there.insert(good.clone()) { out.push(Person { address: good, name: if address.is_empty() { "" } else { readable(name.trim()).trim().clone() } }) }
         name = ""
         address = ""
     }

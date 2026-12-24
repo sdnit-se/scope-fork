@@ -1,0 +1,141 @@
+/// The invented company, as the calls that make it in an empty Scope. `stand company` prints one to a line, for `/do`. A record's id says what
+/// it is: company 42 is `0a0b0c0d-0000-4000-800c-000000000042`. Every day is counted from today, so there is always something to do.
+namespace stand
+
+priv const PLACES: [str; 14] = ["Norrsken", "Björkudden", "Kvarnholmen", "Stenvik", "Älvsjö", "Granlunda", "Havsbris", "Lövberga", "Rimfrost", "Solgården", "Tallmo", "Vikinge", "Åsblick", "Örnnäs"]
+priv const TRADES: [str; 10] = ["Energi", "Bygg", "Logistik", "Data", "Handel", "Vård", "Teknik", "Media", "Finans", "Livs"]
+priv const FIRST: [str; 40] = [
+    "Adam", "Agnes", "Albin", "Alva", "Anton", "Astrid", "Axel", "Britta", "Dag", "Ebba", "Edvin", "Elin", "Emil", "Eskil", "Frida", "Greta", "Gustav", "Hanna", "Hedda", "Hugo",
+    "Ida", "Ingrid", "Ivar", "Jonna", "Karin", "Kim", "Lars", "Lea", "Love", "Majken", "Mats", "Nils", "Oskar", "Petra", "Ragna", "Sixten", "Stina", "Sven", "Tove", "Ylva",
+]
+priv const LAST: [str; 20] = ["Ahlgren", "Alm", "Asp", "Backlund", "Berg", "Björk", "Blom", "Boström", "Dahl", "Ek", "Falk", "Fors", "Gran", "Hed", "Holm", "Kvist", "Lind", "Nord", "Sjö", "Ström"]
+priv const TITLES: [str; 8] = ["IT-chef", "Inköpare", "VD", "Driftansvarig", "Nätverkstekniker", "Ekonomichef", "Projektledare", "Systemutvecklare"]
+priv const CITIES: [str; 6] = ["Umeå", "Växjö", "Falun", "Visby", "Kalmar", "Luleå"]
+
+priv const COMPANIES: u64 = 140
+priv const PEOPLE: u64 = 800
+/// The first of them are consultants and applicants. Those after them work at the companies, in turn.
+priv const CONSULTANTS: u64 = 60
+priv const APPLICATIONS: u64 = 72
+
+priv const MEMBER: str = "001"
+priv const TASK: str = "00a"
+priv const PERSON: str = "00b"
+priv const COMPANY: str = "00c"
+priv const DEAL: str = "00d"
+priv const NOTE: str = "00e"
+priv const OPENING: str = "010"
+priv const APPLICATION: str = "011"
+priv const LIST: str = "012"
+priv const FORM: str = "013"
+priv const LINK: str = "016"
+
+priv fn id_of(kind: str, n: u64) -> str {
+    let id = "0a0b0c0d-0000-4000-8$kind-"
+    id.push_pad_start(std.text.show(n), 12, std.text.Char('0'))
+    id
+}
+priv fn led(kind: str, n: u64) -> std.json.Value { text(id_of(kind, n)) }
+priv fn company_name(n: u64) -> str { "${PLACES[n % 14]} ${TRADES[n / 14 % 10]}" }
+/// As it stands in an address.
+priv fn plain(name: str) -> str { name.lower().replace("å", "a").replace("ä", "a").replace("ö", "o").replace(" ", "-") }
+priv fn one_of(values: [str], n: u64) -> std.json.Value { text(values[n % values.len()]) }
+priv fn money(kronor: u64) -> std.json.Value { object([("amount", number(kronor)), ("currency", text("SEK"))]) }
+priv fn at_work(n: u64) -> u64 { CONSULTANTS + APPLICATIONS + n }
+
+priv struct Makes { calls: Vec<str>, kind: str, changes: Vec<std.json.Value>, today: i64 }
+
+pub fn Makes.record(mut m: Makes, kind: str, id: str, set: Vec<(str, std.json.Value)>) {
+    // Two of the same person or link in one call would each have to wait for the other's place, and large calls hold everybody up.
+    if m.kind != kind || m.changes.len() == 200 { m.ends() }
+    m.kind = kind.clone()
+    m.changes.push(object([("kind", text(kind)), ("id", text(id)), ("make", .Bool(true)), ("set", object(set))]))
+}
+
+pub fn Makes.ends(mut m: Makes) {
+    if m.changes.is_empty() { return }
+    m.calls.push(std.json.encode(object([("steps", listed([object([("do", text("change")), ("with", object([("changes", listed(std.mem.take(mut m.changes)))]))])]))])))
+}
+
+/// A whole hour, so many days from today.
+pub fn Makes.day(m: Makes, days: i64, hour: u64) -> std.json.Value { text(iso(m.today + days * 86_400_000 + hour.to_i64() * 3_600_000)) }
+pub fn Makes.date(m: Makes, days: i64) -> std.json.Value {
+    let whole = iso(m.today + days * 86_400_000)
+    text(whole[..10].clone())
+}
+
+/// The calls, in order. Nobody may work here before.
+priv fn company(now: i64) -> Vec<str> {
+    let m = Makes { calls: [], kind: "", changes: [], today: now - now % 86_400_000 }
+    let staff: [(str, str, str, str); 5] = [("admin", "Alma", "Admin", "admin"), ("seller", "Sigge", "Säljare", "seller"), ("colleague", "Kerstin", "Kollega", "seller"), ("recruiter", "Rut", "Rekryterare", "recruiter"), ("marketer", "Malte", "Marknad", "owner")]
+    for i in 0..staff.len() { m.record("member", id_of(MEMBER, i), [("given", text(staff[i].1)), ("family", text(staff[i].2)), ("email", text("${staff[i].0}@scope.example.test")), ("zone", text("Europe/Stockholm"))]) }
+    for i in 0..staff.len() { m.record("holds", id_of(LINK, 9000 + i), [("member", led(MEMBER, i)), ("role", text(staff[i].3))]) }
+    let owner: [std.json.Value; 3] = [led(MEMBER, 1), led(MEMBER, 2), .Null]
+    for n in 0..COMPANIES {
+        let name = company_name(n)
+        m.record("company", id_of(COMPANY, n), [
+            ("name", text("$name AB")), ("domain", text("${plain(name)}.example.test")), ("city", one_of(CITIES, n)), ("country", text("Sweden")), ("owner", owner[n % 3].clone()),
+            ("customer", one_of(["current", "desired", "former"], n)), ("sort", one_of(["private", "public", "telecom"], n)),
+        ])
+    }
+    for n in 0..PEOPLE {
+        let (first, last) = (FIRST[n % 40], LAST[n / 40 % 20])
+        let set: Vec<(str, std.json.Value)> = [("given", text(first)), ("family", text(last)), ("phone", text("+4670174${1000 + n}")), ("title", one_of(TITLES, n))]
+        let place = if n < at_work(0) { "example.test" } else { "${plain(company_name(n % COMPANIES))}.example.test" }
+        set.push(("email", text("${plain(first)}.${plain(last)}@$place")))
+        if n < CONSULTANTS { set.append_move([("subcontractor", .Bool(true)), ("known_as", texts(["broker"]))]) }
+        else if n < at_work(0) { set.append_move([("known_as", texts(["recruitment"])), ("candidate", one_of(["warm_up", "hot_lead", "not_ready"], n))]) }
+        else { set.append_move([("known_as", texts(["customer"])), ("company", led(COMPANY, n % COMPANIES))]) }
+        m.record("person", id_of(PERSON, n), set)
+    }
+    for n in 0..90u64 {
+        let company = n * 3 % COMPANIES
+        m.record("deal", id_of(DEAL, n), [
+            ("name", text("${["Nätverksdrift", "Molnflytt", "Säkerhetsgranskning", "Konsult på plats"][n % 4]} ${PLACES[company % 14]}")), ("amount", money(50_000 + n * 12_500)), ("company", led(COMPANY, company)), ("contact", led(PERSON, COMPANIES + company)),
+            ("stage", one_of(["qualification", "meeting", "proposal", "negotiation", "won", "lost"], n)), ("sort", one_of(["consulting", "recruitment", "other"], n)), ("owner", owner[n % 3].clone()), ("closes", m.date(n.to_i64() - 30)), ("place", number(n)),
+        ])
+    }
+    for n in 0..160u64 { m.record("task", id_of(TASK, n), [
+        ("title", text("${["Ring upp", "Skicka offert till", "Boka möte med", "Följ upp"][n % 4]} ${company_name(n % COMPANIES)}")), ("body", text("Se anteckningen från förra mötet.")),
+        ("state", one_of(["todo", "todo", "doing", "done"], n)), ("owner", owner[n % 3].clone()), ("due", m.day((n % 30).to_i64() - 10, 8 + n % 9)),
+    ]) }
+    for n in 0..240u64 { m.record("note", id_of(NOTE, n), [
+        ("heading", text("${["Samtal", "Möte", "Mejl", "Anteckning"][n % 4]} med ${company_name(n % COMPANIES)}")), ("body", text("Vi gick igenom läget och kom överens om nästa steg.")),
+        ("sort", one_of(["call", "meeting", "email", "note"], n)), ("happened", m.day(0 - (n % 90).to_i64() - 1, 8 + n % 9)),
+    ]) }
+    for n in 0..160u64 { m.record("about", id_of(LINK, n), [("item", led(TASK, n)), ("target", led(COMPANY, n % COMPANIES))]) }
+    for n in 0..240u64 {
+        m.record("about", id_of(LINK, 1000 + n), [("item", led(NOTE, n)), ("target", led(COMPANY, n % COMPANIES))])
+        if n % 2 == 0 { m.record("about", id_of(LINK, 2000 + n), [("item", led(NOTE, n)), ("target", led(PERSON, COMPANIES + n % COMPANIES))]) }
+    }
+    for n in 0..8u64 { m.record("opening", id_of(OPENING, n), [("name", text("${["Nätverkstekniker", "Plattformsutvecklare", "Säkerhetsanalytiker", "Projektledare"][n % 4]} i ${CITIES[n % 6]}")), ("state", one_of(["open", "open", "draft", "closed"], n)), ("owner", led(MEMBER, 3)), ("company", led(COMPANY, n))]) }
+    for n in 0..APPLICATIONS {
+        let person = CONSULTANTS + n
+        m.record("application", id_of(APPLICATION, n), [("name", text("${FIRST[person % 40]} ${LAST[person / 40 % 20]}")), ("person", led(PERSON, person)), ("opening", led(OPENING, n % 8)), ("stage", one_of(["application", "interview", "offer", "lost"], n)), ("owner", led(MEMBER, 3))])
+    }
+    let lists: [(str, u64); 4] = [("Nyhetsbrev", 200), ("Kandidater DevOps", CONSULTANTS), ("Konsulter nätverk", 0), ("Inbjudan frukostmöte", 400)]
+    for i in 0..lists.len() { m.record("list", id_of(LIST, i), [("name", text(lists[i].0)), ("description", text("Påhittad lista"))]) }
+    for i in 0..lists.len() { for k in 0..45u64 { m.record("listed", id_of(LINK, 4000 + i * 100 + k), [("list", led(LIST, i)), ("person", led(PERSON, lists[i].1 + k))]) } }
+    let forms: [(str, str); 3] = [("Kontakta oss", "contact"), ("Nyhetsbrev", "newsletter"), ("Frukostmöte om nätverk", "event")]
+    for i in 0..forms.len() { m.record("form", id_of(FORM, i), [("name", text(forms[i].0)), ("source", text("website:${forms[i].1}")), ("sort", text(forms[i].1)), ("state", text("active")), ("owner", led(MEMBER, 1)), ("days", number(2)), ("makes_people", .Bool(true))]) }
+    m.ends()
+    m.calls
+}
+
+test "every record of the invented company has an id of its own, and nobody has another's address" {
+    let calls = company(1_798_000_000_000)
+    let (ids, addresses): (Set<str>, Set<str>) = (Set.new(), Set.new())
+    let count: u64 = 0
+    for call in calls {
+        let made: std.json.Value = std.json.decode(call)?
+        let .List(changes) = made.get("steps")?.at(0)?.get("with")?.get("changes")? else { fail std.NotFound {} }
+        for i in 0..changes.len() {
+            count += 1
+            let one = changes[i].clone()
+            assert ids.insert(text_in(one, "id"))
+            let address = text_in(one.get("set")?, "email")
+            assert address.is_empty() || addresses.insert(address)
+        }
+    }
+    assert count > 2_000 && calls[0].contains("\"seller@scope.example.test\"")
+}

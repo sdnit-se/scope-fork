@@ -1,5 +1,6 @@
 -- An old database to try things on: the tables that `move` reads, with the names, types and links that the old program gave them, and an
--- invented company. What a choice may be is invented too, where the old program did not come with it.
+-- invented company. What a choice may be is invented too, where the old program did not come with it. What only one area reads is in an
+-- `old.sql` of its own there, which comes after this and can use the same functions.
 CREATE EXTENSION "uuid-ossp";
 CREATE EXTENSION citext;
 CREATE SCHEMA core;
@@ -104,7 +105,6 @@ SELECT pg_temp.records('timelineActivity', $$"happensAt" timestamptz NOT NULL DE
 CREATE TABLE scope.history (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), txid xid8 NOT NULL DEFAULT pg_current_xact_id(), object text NOT NULL, record_id uuid NOT NULL, action text NOT NULL, via text NOT NULL, actor_source text, actor_member uuid, actor_name text, actor_context jsonb, request uuid, before jsonb, after jsonb);
 CREATE TABLE scope.event (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, txid xid8 NOT NULL DEFAULT pg_current_xact_id(), history_id bigint, object text, record_id uuid, action text, old_row jsonb, new_row jsonb, bridged_at timestamptz);
 
-CREATE TABLE scope.inbox_state (workspace_id uuid NOT NULL, member_id uuid NOT NULL, item_key text NOT NULL, read_at timestamptz, snoozed_until timestamptz, dismissed_at timestamptz, dismissed_fingerprint text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (workspace_id, member_id, item_key));
 -- The company. A record has a number, and its id is that number: `n(3)` is 00000000-0000-4000-8000-000000000003.
 CREATE FUNCTION public.n(nr int) RETURNS uuid LANGUAGE sql AS $$ SELECT ('00000000-0000-4000-8000-' || lpad(nr::text, 12, '0'))::uuid $$;
 INSERT INTO core.workspace (id, "databaseSchema") VALUES (n(1), 'workspace_trial');
@@ -122,28 +122,3 @@ INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, options
   (n(61), 'MULTI_SELECT', 'technologies', 'Technologies', '[{"value": "OARS", "label": "Oars", "color": "red", "position": 1}, {"value": "SAILS", "label": "Sails", "color": "blue", "position": 0}]'),
   (n(61), 'CURRENCY', 'annualRevenue', 'Revenue', NULL), (n(61), 'CURRENCY', 'invoicedThisYear', 'Invoiced this year', NULL), (n(61), 'TEXT', 'sourceOwner', 'Earlier owner', NULL),
   (n(63), 'SELECT', 'salesStage', 'Sales stage', '[{"value": "QUALIFICATION", "label": "First look", "color": "sky", "position": 0}, {"value": "MEETING_SCHEDULED", "label": "On board", "color": "blue", "position": 1}, {"value": "CLOSED_WON", "label": "Won", "color": "green", "position": 2}, {"value": "CLOSED_LOST", "label": "Lost", "color": "red", "position": 3}]');
-
--- Dashboards, with what stands on them.
-SELECT pg_temp.records('dashboard', 'title text, "pageLayoutId" uuid');
-CREATE TABLE core."pageLayoutTab" (id uuid PRIMARY KEY, title varchar NOT NULL, icon varchar, position double precision NOT NULL DEFAULT 0, "pageLayoutId" uuid NOT NULL, "deletedAt" timestamptz, "isActive" boolean NOT NULL DEFAULT true);
-CREATE TABLE core."pageLayoutWidget" (id uuid PRIMARY KEY, "pageLayoutTabId" uuid NOT NULL, title varchar NOT NULL, type text NOT NULL DEFAULT 'GRAPH', "objectMetadataId" uuid, "gridPosition" jsonb, position jsonb, configuration jsonb NOT NULL, "deletedAt" timestamptz, "isActive" boolean NOT NULL DEFAULT true);
-ALTER TABLE core."fieldMetadata" ADD COLUMN IF NOT EXISTS "relationTargetObjectMetadataId" uuid;
-
--- Files: what each is on, and where its bytes lie. Those that somebody has sent belong to a program too.
-ALTER TABLE core.application ADD COLUMN "universalIdentifier" uuid NOT NULL DEFAULT uuid_generate_v4(), ADD COLUMN "createdAt" timestamptz NOT NULL DEFAULT now();
-CREATE TYPE core.file_status_enum AS ENUM ('PENDING', 'UPLOADED');
-CREATE TABLE core.file (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), size bigint NOT NULL, "workspaceId" uuid, "createdAt" timestamptz NOT NULL DEFAULT now(), "applicationId" uuid, path varchar NOT NULL, "updatedAt" timestamptz NOT NULL DEFAULT now(), "deletedAt" timestamptz,
-  "isStaticAsset" boolean NOT NULL DEFAULT false, settings jsonb, "mimeType" varchar NOT NULL DEFAULT 'application/octet-stream', status core.file_status_enum NOT NULL DEFAULT 'UPLOADED', "applicationRegistrationId" uuid, "contentSha256" varchar);
-CREATE TYPE "attachment_fileCategory_enum" AS ENUM ('TEXT_DOCUMENT', 'IMAGE', 'OTHER');
-SELECT pg_temp.records('messageCampaign', 'name text');
-SELECT pg_temp.records('attachment', 'name text, file jsonb, "fullPath" text, "fileCategory" "attachment_fileCategory_enum" NOT NULL DEFAULT ''OTHER'', "searchVector" tsvector, "targetTaskId" uuid, "targetNoteId" uuid, "targetPersonId" uuid, "targetCompanyId" uuid, "targetOpportunityId" uuid, "targetDashboardId" uuid,
-  "targetBackgroundLeaseId" uuid, "targetJobApplicationId" uuid, "targetCandidateNoteId" uuid, "targetApplicationStageChangeId" uuid, "targetRecruitingJobId" uuid, "targetWebsiteFormId" uuid, "targetMessageListId" uuid, "targetMessageCampaignId" uuid, "targetMenuChoiceId" uuid, "targetKleerAssignmentId" uuid, "targetKleerMonthId" uuid');
-
--- What colleagues have connected of their own.
-CREATE TABLE core."connectionProvider" (id uuid PRIMARY KEY, name varchar NOT NULL);
-CREATE TABLE core."connectedAccount" (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), handle varchar NOT NULL, "externalAccountId" varchar, provider varchar NOT NULL DEFAULT 'google', "accessToken" varchar, "refreshToken" varchar, "lastCredentialsRefreshedAt" timestamptz, "accessTokenExpiresAt" timestamptz, "authFailedAt" timestamptz, "authFailedReason" varchar, "archivedAt" timestamptz,
-  "handleAliases" varchar[], scopes varchar[], "connectionParameters" jsonb, "lastSignedInAt" timestamptz, "oidcTokenClaims" jsonb, "userWorkspaceId" uuid NOT NULL REFERENCES core."userWorkspace" ON DELETE CASCADE, "connectionProviderId" uuid REFERENCES core."connectionProvider" ON DELETE CASCADE, "applicationId" uuid, name varchar, scope varchar NOT NULL DEFAULT 'USER',
-  visibility varchar NOT NULL DEFAULT 'user', "workspaceId" uuid, "createdAt" timestamptz NOT NULL DEFAULT now(), "updatedAt" timestamptz NOT NULL DEFAULT now());
-CREATE TABLE scope.sortera (member uuid PRIMARY KEY REFERENCES core."userWorkspace" (id) ON DELETE CASCADE, connection text NOT NULL);
-CREATE TABLE scope.sortera_label (member uuid REFERENCES scope.sortera ON DELETE CASCADE, message_id text NOT NULL, label_id text NOT NULL, history_id text NOT NULL, undoable boolean NOT NULL DEFAULT true, PRIMARY KEY (member, message_id));
-CREATE TABLE scope.sortera_activity (member uuid REFERENCES scope.sortera ON DELETE CASCADE, id bigint GENERATED ALWAYS AS IDENTITY, message_id text NOT NULL, sorted_at timestamptz NOT NULL DEFAULT now(), detail text NOT NULL, undone boolean, pending_since text, PRIMARY KEY (member, id));

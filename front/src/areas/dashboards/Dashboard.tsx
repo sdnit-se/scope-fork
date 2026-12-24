@@ -31,6 +31,7 @@ import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { TabList } from '@/ui/layout/tab-list/components/TabList';
+import { TabListRoot } from '@/ui/layout/tab-list/components/TabListRoot';
 import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
 import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
@@ -130,7 +131,7 @@ const BlockBody = ({
         />
       );
     case 'table':
-      return <Table table={block} />;
+      return <Table table={block} still={onWrite !== undefined} />;
     case 'text':
       return (
         <Suspense fallback={<WidgetSkeletonLoader />}>
@@ -258,10 +259,12 @@ export default function Dashboard() {
   };
   const copy = async () => {
     try {
-      const { id: made } = await scope.make('dashboard', {
-        name: t`${name} (copy)`,
-        layout: row?.layout,
-      });
+      const made = crypto.randomUUID();
+      await scope.make(
+        'dashboard',
+        { name: t`${name} (copy)`, layout: row?.layout },
+        made,
+      );
       navigate(`/object/dashboard/${made}`);
     } catch (error) {
       tell(error);
@@ -412,59 +415,64 @@ export default function Dashboard() {
             )}
             {(layout.tabs.length > 1 || isArranging || hasPeriod(kept)) && (
               <StyledTabs>
-                <TabList
-                  aria-label={t`Tabs`}
+                <TabListRoot
                   componentInstanceId={tabList}
-                  behaveAsLinks={!isArranging}
-                  onClickTab={() => setPicked(undefined)}
-                  tabs={layout.tabs.map((one) => ({
-                    id: one.id,
-                    title: one.title,
-                    Icon: one.icon ? getIcon(one.icon) : undefined,
-                  }))}
-                  rightComponent={
-                    isArranging ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        startIcon={<IconPlus />}
-                        onClick={addTab}
-                      >{t`New tab`}</Button>
-                    ) : (
-                      hasPeriod(kept) && (
-                        <Select
-                          dropdownId={`dashboard-period-${id}`}
-                          value={chosen[id] ?? saved ?? null}
-                          options={(Object.keys(PERIODS) as Period[]).map(
-                            (value) => ({
-                              value,
-                              label: periods[value],
-                              Icon: IconCalendarEvent,
-                            }),
-                          )}
-                          pinnedOption={
-                            saved
-                              ? undefined
-                              : {
-                                  value: null,
-                                  label: t`As saved`,
-                                  Icon: IconCalendarEvent,
-                                }
-                          }
-                          selectSizeVariant="small"
-                          dropdownWidth={160}
-                          onChange={(value) =>
-                            setChosen(({ [id]: _, ...others }) =>
-                              value === null
-                                ? others
-                                : { ...others, [id]: value as Period },
-                            )
-                          }
-                        />
+                  enabled={isArranging}
+                >
+                  <TabList
+                    aria-label={t`Tabs`}
+                    componentInstanceId={tabList}
+                    behaveAsLinks={!isArranging}
+                    onClickTab={() => setPicked(undefined)}
+                    tabs={layout.tabs.map((one) => ({
+                      id: one.id,
+                      title: one.title,
+                      Icon: one.icon ? getIcon(one.icon) : undefined,
+                    }))}
+                    rightComponent={
+                      isArranging ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          startIcon={<IconPlus />}
+                          onClick={addTab}
+                        >{t`New tab`}</Button>
+                      ) : (
+                        hasPeriod(kept) && (
+                          <Select
+                            dropdownId={`dashboard-period-${id}`}
+                            value={chosen[id] ?? saved ?? null}
+                            options={(Object.keys(PERIODS) as Period[]).map(
+                              (value) => ({
+                                value,
+                                label: periods[value],
+                                Icon: IconCalendarEvent,
+                              }),
+                            )}
+                            pinnedOption={
+                              saved
+                                ? undefined
+                                : {
+                                    value: null,
+                                    label: t`As saved`,
+                                    Icon: IconCalendarEvent,
+                                  }
+                            }
+                            selectSizeVariant="small"
+                            dropdownWidth={160}
+                            onChange={(value) =>
+                              setChosen(({ [id]: _, ...others }) =>
+                                value === null
+                                  ? others
+                                  : { ...others, [id]: value as Period },
+                              )
+                            }
+                          />
+                        )
                       )
-                    )
-                  }
-                />
+                    }
+                  />
+                </TabListRoot>
               </StyledTabs>
             )}
             <StyledBeside>

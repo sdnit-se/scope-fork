@@ -1,6 +1,6 @@
 # What does not hold yet
 
-Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes to each of them once (#302): 6 of 58 steps hold, and 11 of 250 pages. `-` is what the old program has, and `+` what is here instead. What is meant to be otherwise stands with its reason in `MEANT` in compare.ts, and no longer here.
+Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold yet, on 4f0427a9ed (#325): 7 of 58 steps hold, and 9 of 250 pages. `-` is what the old program has, and `+` what is here instead. What is meant to be otherwise stands with its reason in `MEANT` in compare.ts, and no longer here.
 
 ## activity
 
@@ -23,7 +23,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
 
 - [ ] The admin makes a key for a program
   - `stuck: fill: Timeout 15000ms exceeded. Call log:   - waiting for getByPlaceholder('T.ex. bakre kontor integration')`
-- [ ] 2 of 2 pages say something else, such as for the admin at /settings/developers
+- [ ] 2 of 2 pages say something else, such as for the marketer at /settings/developers
   - `2 × - - link "Arbetsyta"`
   - `2 × - - /url: /settings/general`
   - `2 × - - listitem: Utvecklare`
@@ -67,17 +67,17 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - button "Mejl och webb"`
   - `- - button "Logga mejl"`
   - `- - button "Ny affär"`
-  - and 120 more
+  - and 118 more
 - [ ] The marketer reads a list
   - `- - text: Listor / Nyhetsbrev (1/4)`
   - `- - button "Navigera till nästa Lista"`
   - `- - button "Navigera till föregående Lista"`
-  - `- - button "Lägg till i favoriter"`
   - `- - button "List members and sender": Medlemmar`
   - `- - button "Audience source"`
   - `- - button "Duplicera lista": Duplicera`
-  - `- - heading "Nyhetsbrev" [level=3]`
-  - and 259 more
+  - `- - text: Fält`
+  - `- - text: Skapelsedatum nu`
+  - and 255 more
 - [ ] The marketer starts a list
   - `- - text: Listor`
   - `- - button "All audiences · 5"`
@@ -87,7 +87,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - button "Skapelsedatum Sortera Skapelsedatum stigande"`
   - `- - button "Skapelsedatum"`
   - `- - text: Skapelsedatum`
-  - and 41 more
+  - and 39 more
 
 ## boards
 
@@ -100,7 +100,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - button "Fler alternativ"`
   - `- - button "Lägg till ny"`
   - `- - button "Möte bokat 3.1m Fler alternativ Lägg till ny"`
-  - and 521 more
+  - and 571 more
 
 ## colleagues
 
@@ -179,7 +179,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - button "Redigera instrumentpanel": Redigera`
   - `- - button "Kommandomeny"`
   - `- - text: Senaste dialoger · Latest conversations`
-  - and 84 more
+  - and 83 more
 - [ ] 3 of 3 pages say something else, such as for the marketer at /objects/dashboards?viewId=42ca0b0c-a79d-493e-96c3-058aa87fc291
   - `3 × - - text: Titel`
   - `3 × - - text: Skapelsedatum`
@@ -192,7 +192,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
 ## designer
 
 - [ ] The marketer writes a newsletter
-  - `96 lines differ, in words that are the company's own`
+  - `86 lines differ, in words that are the company's own`
 - [ ] The marketer puts a mail in the archive
   - `21 lines differ, in words that are the company's own`
 - [ ] 4 of 4 pages say something else, such as for the recruiter at /shebang/mail
@@ -203,13 +203,13 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
 - [ ] The seller files a contract
   - `- - in the inbox: 56`
   - `- - text: Företag / Havsbris Energi AB (7/140)`
-  - `- - button "Navigera till nästa Företag"`
-  - `- - button "Navigera till föregående Företag"`
-  - `- - button "Ta bort från favoriter"`
   - `- - button "Skicka e-post"`
-  - `- - heading "Havsbris Energi AB" [level=3]`
   - `- - link "Anteckningar"`
-  - and 162 more
+  - `- - link "Konsulter"`
+  - `- - /url: /object/company/id#id`
+  - `- - link "Uppgifter"`
+  - `- - /url: /object/company/id#id`
+  - and 145 more
 
 ## forms
 
@@ -240,18 +240,16 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
 
 - [ ] The seller sees a colleague change a deal as it happens
   - `- - text: Affärer / Konsult på plats Lövberga (13/96 i Efter stadium → New)`
-  - `- - button "Navigera till nästa Affär"`
-  - `- - button "Navigera till föregående Affär"`
-  - `- - button "Lägg till i favoriter"`
   - `- - button "Skicka e-post"`
-  - `- - heading "Konsult på plats Lövberga" [level=3]`
   - `- - link "Tidslinje"`
   - `- - /url: /object/deal/id#id`
-  - and 111 more
+  - `- - link "Uppgifter"`
+  - `- - /url: /object/deal/id#id`
+  - `- - link "Anteckningar"`
+  - `- - /url: /object/deal/id#id`
+  - and 103 more
 - [ ] The seller and a colleague change the same deal at the same time
   - `stuck: There is no field Win probability.`
-- [ ] The seller and a colleague change the same amount at the same time, and one is told
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText(/\u00E4ndra|hann f\u00F6re|n\u00E5gon annan|annan har/i).visible().first() to be visible`
 
 ## front-start
 
@@ -264,17 +262,17 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - text: Kontoinnehavare`
   - `- - text: Pågående diskussioner`
   - `- - text: Intresseområden`
-  - and 47 more
+  - and 55 more
 - [ ] The recruiter signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
-  - `- - link "Inkorg 8"`
-  - `- - /url: /inbox`
-  - `- - text: Inkorg 8`
-  - `- - link "Kunder · Företag"`
-  - `- - text: Kunder · Företag`
-  - `- - link "Mina kontakter · Personer"`
-  - and 396 more
+  - `- - button "Kampanjer"`
+  - `- - button "Lägg till filter"`
+  - `- - text: Domännamn`
+  - `- - text: Kontoinnehavare`
+  - `- - text: Pågående diskussioner`
+  - `- - text: Intresseområden`
+  - and 9 more
 - [ ] The marketer signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
@@ -284,7 +282,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - text: Kontoinnehavare`
   - `- - text: Pågående diskussioner`
   - `- - text: Intresseområden`
-  - and 47 more
+  - and 45 more
 - [ ] The admin signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
@@ -294,19 +292,39 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - text: Kontoinnehavare`
   - `- - text: Pågående diskussioner`
   - `- - text: Intresseområden`
-  - and 47 more
-- [ ] 7 of 9 pages say something else, such as for the admin at /settings/layout
+  - and 55 more
+- [ ] 9 of 9 pages say something else, such as for the marketer at /settings/layout
   - `5 × There is no such page here.`
   - `2 × - - text: Kommandon 99`
   - `2 × - - text: Visningar 111`
   - `2 × - - text: Sidor 69`
   - `2 × - - text: Widgets 17`
-  - `2 × + - text: Visningar 71`
-  - `2 × + - text: Sidor 14`
+  - `2 × + - text: Visningar 78`
+  - `2 × + - text: Sidor 18`
+  - `2 × - - link "E-postmeddelanden"`
+  - `2 × - - /url: /settings/communications#emails`
+  - `2 × - - link "WhatsApp Snart" [disabled]`
+  - `2 × - - /url: /settings/communications#whatsapp`
+  - `2 × - - link "Samtal Snart" [disabled]`
+  - `2 × - - /url: /settings/communications#calls`
+  - `2 × - - heading "Kanaler" [level=2]`
+  - `2 × - - text: Addresses your workspace uses to receive email in shared inboxes`
+  - `2 × - - button "Lägg till e-postkanal"`
+  - `2 × - - heading "Synkronisera" [level=2]`
+  - `2 × - - text: Styr vad arbetsytan importerar från anslutna e-postlådor och kalendrar`
+  - `2 × - - text: Synkronisera interna e-postmeddelanden Inkludera e-postmeddelanden där alla deltagare delar samma domän.`
+  - `2 × - - switch "Synkronisera interna e-postmeddelanden"`
+  - `2 × - - heading "Blocklista" [level=2]`
+  - `2 × - - text: Uteslut följande personer och domäner från e-post- och kalendersynkroniseringen för varje arbetsytemedlem`
+  - `2 × - - button "Hantera blockeringslista"`
+  - `2 × - - text: Hantera blockeringslista`
+  - `2 × + - heading "Ny delad inkorg" [level=2]`
+  - `2 × + - text: En adress som kunder skriver till, till exempel info@example.com. Det som kommer dit läser och besvarar alla.`
+  - `2 × + - paragraph: Ingen har sagt var mejl kommer in ännu. Det gör inställningarna resend, delivery.key och resend.domain.`
 
 ## gmail
 
-- [ ] 9 of 13 pages say something else, such as for the admin at /settings/accounts
+- [ ] 9 of 13 pages say something else, such as for the marketer at /settings/accounts
   - `6 × There is no such page here.`
   - `3 × - - listitem: Konto`
   - `3 × - - text: Konto`
@@ -350,16 +368,16 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - text: "Tilldelad: Jag"`
   - `- - 'button "Status: Inte Done"'`
   - `- - text: "Status: Inte Done"`
-  - and 91 more
+  - and 92 more
 - [ ] The seller brings people in from a file
   - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Välj fil', exact: true }).or(getByText('Välj fil', { exact: true })).visible().last()`
 
 ## inbox
 
 - [ ] The seller reads the inbox and puts something off
-  - `stored: mark "2e82cbbd-94e9-8d5b-8ce9-c86a5cc26d17" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
-  - `stored: mark "75794665-3d44-8f98-8490-d6812083b66d" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
-  - `stored: mark "75794665-3d44-8f98-8490-d6812083b66d" dismissed_as: - as it was + "negotiation 2026-11-26"`
+  - `stored: mark "569c6b15-ab6f-894d-8947-ecf675081a5d" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
+  - `stored: mark "b3e50aea-e6ac-8cae-8fa7-aead82c22352" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
+  - `stored: mark "b3e50aea-e6ac-8cae-8fa7-aead82c22352" dismissed_as: - as it was + "negotiation 2026-11-26"`
 - [ ] The seller finds what was put off when its day has come
   - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Ring upp Norrsken Energi').visible().first() to be visible`
 - [ ] 3 of 4 pages say something else, such as for the recruiter at /inbox
@@ -400,11 +418,6 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
 - [ ] The seller sees what a visitor has just written on the website
   - `stuck: The website got 401: {"error":"The signature is not valid."}`
 
-## kleer
-
-- [ ] `move` leaves these old tables behind
-  - `_kleerAssignment, _kleerMonth`
-
 ## lists
 
 - [ ] The seller reads the customer list
@@ -416,7 +429,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - text: "Vilket fält som helst: stenvik"`
   - `- - button "Lägg till filter"`
   - `- - button "Återställ"`
-  - and 85 more
+  - and 83 more
 - [ ] The seller reads the customer list on a phone
   - `- - button "Skapa Företag"`
   - `- - button "Lägg till filter"`
@@ -424,9 +437,9 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - text: Kontoinnehavare`
   - `- - text: Pågående diskussioner`
   - `- - text: Intresseområden`
-  - `- - text: Senaste faktura`
   - `+ - button "Skapa ny post"`
-  - and 8 more
+  - `+ - text: Webbadress`
+  - and 6 more
 - [ ] 93 of 93 pages say something else, such as for the marketer at /objects/companies?viewId=ae206d0b-5bc3-4092-be6e-64939e660f27
   - `67 × - - button "Lägg till filter"`
   - `32 × + - region "Aviseringar"`
@@ -458,7 +471,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `10 × - - text: Viktat belopp`
   - `9 × - - button "Fler alternativ"`
   - `9 × - - button "Lägg till ny"`
-  - and 1158 more
+  - and 1087 more
 
 ## mailings
 
@@ -470,13 +483,13 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
 - [ ] The seller deletes a task by mistake and takes it back
   - `- - in the inbox: 56`
   - `- - text: Uppgifter / Skicka offert till Solgården Energi (23/173)`
-  - `- - button "Navigera till nästa Uppgift"`
-  - `- - button "Navigera till föregående Uppgift"`
-  - `- - button "Lägg till i favoriter"`
-  - `- - heading "Skicka offert till Solgården Energi" [level=3]`
   - `- - text: Fält`
   - `- - text: Förfallodatum 2026 dec. 22 09:00`
-  - and 23 more
+  - `- - text: Status To do`
+  - `- - text: Tilldelad Sigge Säljare`
+  - `- - text: Relationer`
+  - `- - text: Id före importen Id före importen`
+  - and 15 more
 - [ ] The seller makes one of two people who are the same
   - `- - in the inbox: 56`
   - `- - button "Mina kontakter · 728"`
@@ -486,7 +499,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `- - text: Senaste aktivitet`
   - `- - text: Befattning`
   - `- - text: E-post`
-  - and 25 more
+  - and 35 more
 
 ## menu
 
@@ -503,25 +516,33 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
 - [ ] The seller finds a person by name
   - `- - in the inbox: 56`
   - `- - text: Personer / Ida Boström (313/2 313)`
-  - `- - button "Navigera till nästa Person"`
-  - `- - button "Navigera till föregående Person"`
-  - `- - button "Lägg till i favoriter"`
   - `- - button "Mejl och webb"`
   - `- - button "Ny affär"`
   - `- - button "Skicka e-post"`
-  - and 140 more
+  - `- - button "Ida Boström"`
+  - `- - heading "Ida Boström" [level=3]`
+  - `- - link "Tidslinje"`
+  - and 134 more
 - [ ] The seller keeps a customer as a favourite
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Lägg till i favoriter', exact: true }).or(getByText('Lägg till i favoriter', { exact: true })).visible().last()`
+  - `- - text: Företag / Havsbris Energi AB (7/140)`
+  - `- - button "Navigera till nästa Företag"`
+  - `- - button "Navigera till föregående Företag"`
+  - `- - button "Ta bort från favoriter"`
+  - `- - button "Skicka mejl"`
+  - `- - button "Logga mejl"`
+  - `- - button "Skicka e-post"`
+  - `- - button "Kommandomeny"`
+  - and 255 more
 - [ ] The recruiter opens every folder of the menu
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
-  - `- - link "Inkorg 8"`
-  - `- - /url: /inbox`
-  - `- - text: Inkorg 8`
-  - `- - link "Kunder · Företag"`
-  - `- - text: Kunder · Företag`
-  - `- - link "Mina kontakter · Personer"`
-  - and 348 more
+  - `- - link "Mina kunder · Företag"`
+  - `- - /url: /objects/companies`
+  - `- - text: Mina kunder · Företag`
+  - `- - link "My overdue follow-ups · Uppgifter"`
+  - `- - /url: /objects/tasks`
+  - `- - text: My overdue follow-ups · Uppgifter`
+  - and 284 more
 - [ ] The marketer opens every folder of the menu
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
@@ -561,11 +582,7 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
 - [ ] The seller opens a customer on a phone and writes a note
   - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Anteckningar', exact: true }).last()`
 - [ ] 44 of 44 pages say something else, such as for the recruiter at /object/company/0a0b0c0d-0000-4000-800c-000000000003
-  - `40 × - - button "Lägg till i favoriter"`
   - `40 × - - text: Fält`
-  - `40 × + - button "Add to Favorites"`
-  - `40 × + - button "Föregående post"`
-  - `40 × + - button "Nästa post"`
   - `40 × + - heading "Fält" [level=2]`
   - `34 × + - button "Ta bort"`
   - `33 × - - text: Skapad av oracle`
@@ -591,12 +608,16 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `20 × - - text: Telefoner`
   - `20 × + - button "Allmänt" [expanded]`
   - `18 × + - text: Webbadress`
-  - and 815 more
+  - `18 × - - text: Tidslinje`
+  - `18 × + - text: E-mail`
+  - `18 × + - text: Telefon`
+  - `18 × + - heading "Företag" [level=2]`
+  - and 770 more
 
 ## recruitment
 
 - [ ] The recruiter reads jobs and applications
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Recruitment', exact: true }).or(getByText('Recruitment', { exact: true })).visible().last()`
+  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Jobs', exact: true }).first()`
 - [ ] The recruiter takes an applicant to the next interview
   - `stuck: There is no field Stadium.`
 - [ ] The recruiter says no to an applicant
@@ -607,7 +628,6 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `19 × - - text: Applications`
   - `16 × + - text: Jobbansökningar`
   - `12 × + - text: Fas`
-  - `12 × - - button "Lägg till i favoriter"`
   - `12 × - - link "Tidslinje"`
   - `12 × - - link "Uppgifter"`
   - `12 × - - link "Anteckningar"`
@@ -620,9 +640,6 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `12 × - - button "Filtrera tidslinje"`
   - `12 × - - button "Skapa relaterad"`
   - `12 × - - text: Ingen aktivitet ännu Det finns ingen aktivitet kopplad till den här posten.`
-  - `12 × + - button "Add to Favorites"`
-  - `12 × + - button "Föregående post"`
-  - `12 × + - button "Nästa post"`
   - `12 × + - heading "Fält" [level=2]`
   - `12 × + - button "Fler (2)"`
   - `12 × + - text: Fler (2)`
@@ -634,7 +651,11 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `11 × - - text: Inga Application hittades Inga poster som matchar filterkriterierna hittades.`
   - `11 × - - button "Lägg till Application"`
   - `9 × + - button "Välj"`
-  - and 272 more
+  - `9 × + - button "Ta bort"`
+  - `8 × - - button "-"`
+  - `8 × - - button "Fler alternativ"`
+  - `8 × - - button "Lägg till ny"`
+  - and 266 more
 
 ## shape
 
@@ -678,8 +699,8 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `4 × + - button "Koppla en app"`
   - `4 × + - button "Logga ut alla andra"`
   - `4 × + - text: Där du är inloggad`
-  - `4 × + - text: Okänd enhet ::ffff:10.10.20.140 · 23 dec. 2026 23:06`
-  - and 604 more
+  - `4 × + - text: Okänd enhet 10.10.20.140 · 23 dec. 2026 23:06`
+  - and 625 more
 
 ## signin
 
@@ -724,4 +745,4 @@ Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes 
   - `4 × + - text: Appinställningar`
   - `4 × + - link "Utskick"`
   - `4 × + - /url: /settings/mailings`
-  - and 80 more
+  - and 83 more

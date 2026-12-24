@@ -56,6 +56,7 @@ const answered = (status: number, answer: object) => {
 };
 
 beforeEach(() => {
+  global.fetch = jest.fn().mockResolvedValue({ type: 'basic' });
   i18n.load('en', {});
   i18n.activate('en');
   // The digits ask what is on top of them, which jsdom has no word for.
@@ -107,4 +108,15 @@ it('leads whoever is in away from the pages before that, and says what those had
   expect(screen.getByText('the program')).toBeVisible();
   expect(screen.getByText('That link is too old.')).toBeVisible();
   expect(window.location.pathname).toBe('/');
+});
+
+it('leads anybody to the program itself, and to how the company treats what it knows once it has said so', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ type: 'opaqueredirect' });
+  at('/welcome', 'out');
+
+  expect(await screen.findByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+  expect(screen.getByRole('link', { name: 'Source code' })).toHaveAttribute(
+    'href',
+    expect.stringContaining('github.com'),
+  );
 });

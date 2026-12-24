@@ -5,6 +5,10 @@ namespace scope.signin
 
 pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
     b.setting("signin.second", "Whether everybody needs a second factor beside Google", .Flag)
+    // Whoever signs in is to be able to read it before that, so it is for anybody.
+    b.setting("privacy", "The address of the page where the company says how it treats what it knows about people", .Text)
+    b.door("GET", "/privacy", "privacy.get")
+    b.reads("privacy.get", "Leads to the page where the company says how it treats what it knows about people.", privacy, open: .Inside)?
 
     b.more("member")
     b.field("title", "Job title", .Text)
@@ -389,4 +393,11 @@ priv fn profile_change(ask: ProfileChange) -> scope.Touched needs { scope.Record
 
 priv fn other_account(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     for line in lines { if !line.is_new() { let _ = scope.Records.put([scope.Change.to("member", line.record, [scope.to("google", std.json.Value.Null)])])? } }
+}
+
+/// It leads to a sealed address and to nothing else, whatever somebody has written there.
+priv fn privacy(_visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
+    let address: str = scope.setting("privacy") ?? ""
+    if !address.starts_with("https://") || std.bytes.of_str(address).any({ c => c <= ' ' || c == 127 }) { return scope.Page.json(404, scope.Nothing {}) }
+    scope.Page { status: 302, kind: "text/plain", head: [scope.Header { name: "location", value: address }, scope.Header { name: "cache-control", value: "no-cache" }] }
 }

@@ -8,6 +8,7 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { t } from '@lingui/core/macro';
 import {
   IconAppWindow,
+  IconBrandGithub,
   IconCode,
   IconColorSwatch,
   type IconComponent,
@@ -22,6 +23,8 @@ import { areas } from '~/areas/all';
 import { type SettingsLine } from '~/areas/area';
 import { SETTINGS } from '~/areas/routes';
 import { word } from '~/areas/word';
+import { SOURCE_URL } from '~/config';
+import { openUrlInNewTab } from '~/utils/openUrlInNewTab';
 
 export type SettingsNavigationSection = {
   label: string;
@@ -117,6 +120,12 @@ export const settingsSections = (
     {
       label: t`Other`,
       items: [
+        {
+          label: t`Source code`,
+          onClick: () => openUrlInNewTab(SOURCE_URL),
+          Icon: IconBrandGithub,
+          matchSubPages: false,
+        },
         {
           label: t`Logout`,
           onClick: () => void signOut(),

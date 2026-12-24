@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 
 // Whoever starts Jest gets the packages and the words as they are now.
 execSync('bun run --silent packages', {
@@ -65,7 +66,8 @@ const jestConfig = {
   ],
   coverageDirectory: './coverage',
   cacheDirectory: './node_modules/.cache/jest',
-  maxWorkers: 3,
+  // GitHub's machines have four processors, and their memory is enough for three.
+  maxWorkers: availableParallelism() >= 16 ? 12 : 3,
   workerIdleMemoryLimit: '512MB',
   errorOnDeprecated: true,
   testTimeout: 30000,

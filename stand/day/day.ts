@@ -151,6 +151,13 @@ const look = async (page: Page) => {
   return was
 }
 
+/** Has an operation done from the page of whoever it is, as an agent of theirs would. */
+const asks = (who: Who) => async (what: string, input: unknown = {}) => (await as(who)).evaluate(async ([what, input]) => {
+  const got = await fetch("/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ steps: [{ do: what, with: input }] }) }), said = await got.json()
+  if (!got.ok) throw new Error(said.sentence)
+  return said.answers[0]
+}, [what, input] as const)
+
 const world = async (what: string, body?: unknown) => {
   const got = await fetch(`${process.env.CONTROL}/${what}`, body === undefined ? {} : { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) })
   if (!got.ok) throw new Error(`The stand said ${got.status}: ${await got.text()}`)
@@ -228,7 +235,7 @@ for (const [who, what, part, how] of walks ? [] : side.old ? steps : [...steps, 
     await does(`${who} signs in`, "front-start", who, () => as(who))
     await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of folders) if (await page.getByText(name, { exact: true }).first().isVisible()) await press(page, name) })
   }
-  await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), stranger: () => browse(), later, old: !!side.old, visits, world }))
+  await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), stranger: () => browse(), later, old: !!side.old, visits, world, asks: asks(who) }))
 }
 await browser.close()
 if (args.includes("--list")) list(out, against ? against.replace(/[^/]*$/, "") : undefined)

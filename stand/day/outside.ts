@@ -2,7 +2,7 @@
 // the rest. There is nothing to hold these against, so each says itself what must be true when it is done.
 import { createHmac } from "node:crypto"
 import type { Page } from "playwright-core"
-import { click, COMPANY, field, go, id, open, PERSON, press, rest, says, tab, then, type } from "./hands.ts"
+import { click, COMPANY, field, go, id, open, PERSON, press, rest, says, tab, then, type, wait } from "./hands.ts"
 import type { Step } from "./steps.ts"
 
 const must = (holds: unknown, sentence: string) => { if (!holds) throw new Error(sentence) }
@@ -78,6 +78,19 @@ export const outside: Step[] = [
     await open(page, "company", COMPANY, 3)
     await tab(page, "Anteckningar")
     await says(page, "The boat")
+  }],
+  ["marketer", "sends a mail to many, and each gets one", "mailings", async ({ page, world, asks }) => {
+    await asks("mailings.turn", { to: "on" })
+    await go(page, "/shebang/mail")
+    await click(page, page.getByRole("listitem").filter({ hasText: "Nyhetsbrev i januari" }).getByRole("link").first())
+    await click(page, page.getByRole("button", { name: "Granska och skicka" }).or(page.getByRole("link", { name: "Granska och skicka" })).first())
+    await click(page, page.getByRole("button", { name: /^Skicka till/ }).last())
+    await press(page, "Ja, skicka nu")
+    let letters: { to: string[] }[] = []
+    for (const since = Date.now(); letters.length < 45 && Date.now() - since < 60_000; await wait(1_000)) letters = await world("letters")
+    const to = letters.map((one) => String(one.to))
+    must(to.length >= 40, `Only ${to.length} letters came to the mail server.`)
+    must(new Set(to).size === to.length, "Somebody got it twice.")
   }],
   ["seller", "and a colleague change the same amount at the same time, and one is told", "front-records", async ({ page, as }) => {
     const colleague = await as("colleague"), deal = id("00d", 9)

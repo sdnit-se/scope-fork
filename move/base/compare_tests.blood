@@ -1,5 +1,13 @@
 namespace moving
 
+/// Everything that is moved, and an invented area that does not lay its table yet.
+priv fn plan_with_a_harbour() -> Ready needs { Old, New, Crypto } fails { Trouble } {
+    let plan = everything()?
+    plan.says("harbour")
+    plan.awaits("boat")
+    made_ready(plan)?
+}
+
 test "a comparison finds whatever is not the same, on either side" {
     provide { Trying } {
         let (old, new) = trial()?
@@ -31,14 +39,14 @@ test "a comparison stops at a table, a column, a row or a line that nobody speak
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
-                CREATE TABLE "somethingNew" (id int); CREATE TABLE core.nothing (id int); ALTER TABLE company ADD "favouriteColour" text, ADD "neverUsed" text; INSERT INTO company (id, name, "favouriteColour") VALUES (n(101), 'A', 'red'); CREATE TABLE message (id int); INSERT INTO message VALUES (1);
+                CREATE TABLE "somethingNew" (id int); CREATE TABLE core.nothing (id int); ALTER TABLE company ADD "favouriteColour" text, ADD "neverUsed" text; INSERT INTO company (id, name, "favouriteColour") VALUES (n(101), 'A', 'red'); CREATE TABLE boat (id int); INSERT INTO boat VALUES (1);
                 INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(101), '{"action":"sung"}', '{}')
                 """)?
             assert !told_by_comparison()?.contains("somethingNew")
             there("INSERT INTO \"somethingNew\" VALUES (1)")?
-            let said = compared_now([])?
+            let said = std.text.join(looked_over(plan_with_a_harbour()?, [])?.1.said, "\n")
             assert said.contains("the table somethingNew holds something, and nobody says what becomes of it") && !said.contains("core.nothing") && said.contains("company.favouriteColour holds something on 1, and") && !said.contains("neverUsed")
-            assert said.contains("1 lines of timelineActivity are not told") && said.contains("the table message: mailbox lays it, and does not yet")
+            assert said.contains("1 lines of timelineActivity are not told") && said.contains("the table boat: harbour lays it, and does not yet")
         }
     }
 }
@@ -86,17 +94,17 @@ test "a comparison counts what differs, what waits, other figures and what does 
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
-                INSERT INTO company (id, name, "accountDealCount") VALUES (n(101), 'A', 7); INSERT INTO "messageListMember" (id) VALUES (n(211)); CREATE TABLE message (id int); INSERT INTO message VALUES (1); INSERT INTO person (id, "nameLastName", "avatarUrl", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode") VALUES (n(111), 'P', 'x', '46701234567', '+46');
+                INSERT INTO company (id, name, "accountDealCount") VALUES (n(101), 'A', 7); INSERT INTO "messageListMember" (id) VALUES (n(211)); CREATE TABLE boat (id int); INSERT INTO boat VALUES (1); INSERT INTO person (id, "nameLastName", "avatarUrl", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode") VALUES (n(111), 'P', 'x', '46701234567', '+46');
                 INSERT INTO "timelineActivity" (id, "targetDashboardId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(9), '{"action":"created"}', '{}');
                 INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(302), n(101), '{"action":"updated"}', '{"diff":{"name":{"before":"B","after":"A"},"favouriteColour":{"before":"red","after":"blue"}}}'), (n(303), n(101), '{"action":"updated"}', '{"diff":{"favouriteColour":{"before":"blue","after":"red"}}}'),
                   (n(304), n(101), '{"action":"updated"}', '{"diff":{"position":{"before":1,"after":2}}}');
                 INSERT INTO "timelineActivity" (id, "targetPersonId", "timelineActivityTypeSnapshot", properties) VALUES (n(305), n(111), '{"action":"updated"}', '{"diff":{"avatarFile":{"before":null,"after":"x"}}}')
                 """)?
-            let (new, c) = looked_over(whole_plan()?, [])?
+            let (new, c) = looked_over(plan_with_a_harbour()?, [])?
             let said = std.text.join(c.said, "\n")
             assert new > 0 && "${c.differs} ${c.waits} ${c.figures} ${c.aside}" == "2 2 1 1"
             assert said.contains("2 lines tell of company.favouriteColour, and nothing says what becomes of it") && !said.contains("avatarFile") && said.contains("the figure deals is another on 1") && said.contains("1 are laid, but look at them: A phone number does not fit the country")
-            assert looked_over(whole_plan()?, [])?.0 == 0
+            assert looked_over(plan_with_a_harbour()?, [])?.0 == 0
         }
     }
 }

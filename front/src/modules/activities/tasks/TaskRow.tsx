@@ -51,8 +51,9 @@ const StyledText = styled.div`
 
 const StyledRight = styled.div`
   align-items: center;
-  display: inline-flex;
+  display: flex;
   max-width: 50%;
+  min-width: 0;
 `;
 
 const StyledDue = styled.div<{ isLate: boolean }>`
@@ -62,6 +63,7 @@ const StyledDue = styled.div<{ isLate: boolean }>`
       ? themeCssVariables.font.color.danger
       : themeCssVariables.font.color.secondary};
   display: flex;
+  flex-shrink: 0;
   gap: ${themeCssVariables.spacing[1]};
   padding-left: ${themeCssVariables.spacing[1]};
   white-space: nowrap;
@@ -72,6 +74,7 @@ const StyledAbout = styled.div`
   justify-content: flex-end;
   margin-left: ${themeCssVariables.spacing[2]};
   max-width: 200px;
+  min-width: 0;
   overflow: clip;
 `;
 

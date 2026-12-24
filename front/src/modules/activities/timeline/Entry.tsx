@@ -103,8 +103,20 @@ const StyledWords = styled.div`
   overflow: hidden;
 `;
 
+const StyledWhen = styled.div`
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  gap: ${themeCssVariables.spacing[1]};
+`;
+
 const StyledDid = styled.span`
   color: ${themeCssVariables.font.color.secondary};
+`;
+
+const StyledSubject = styled.span`
+  overflow: hidden;
+  text-overflow: ellipsis;
 `;
 
 const StyledName = styled.span`
@@ -200,10 +212,11 @@ const Change = ({
 /** What stands in a note or a task, without opening it. */
 const Text = ({ kind, id }: { kind: string; id: string }) => {
   const { row } = useRow(kind, id, ['body']);
+  const text = plain(row?.body as string | null | undefined).join('\n');
 
   return (
     <StyledText>
-      {plain(row?.body as string | null | undefined).join('\n')}
+      {text === '' && row ? <StyledQuiet>{t`Empty`}</StyledQuiet> : text}
     </StyledText>
   );
 };
@@ -306,7 +319,7 @@ export const Entry = ({
           <Change kind={kind} change={seen[0]} />
         ) : count > 0 ? (
           <>
-            <span>{t`${count} fields on ${subject}`}</span>
+            <StyledSubject>{t`${count} fields on ${subject}`}</StyledSubject>
             <Fold open={isOpen} onTurn={() => setIsOpen(!isOpen)} />
           </>
         ) : (
@@ -331,7 +344,7 @@ export const Entry = ({
               <Fold open={isOpen} onTurn={() => setIsOpen(!isOpen)} />
             )}
           </StyledWords>
-          <StyledWords>
+          <StyledWhen>
             {calls.length > 0 && (
               <IconButton
                 data-back
@@ -348,7 +361,7 @@ export const Entry = ({
               </IconButton>
             )}
             <When at={entry.at} />
-          </StyledWords>
+          </StyledWhen>
         </StyledSaid>
         {isOpen && isWritten && (
           <StyledCard>

@@ -35,7 +35,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("below", "Companies that belong to it", .Links, to: "company", formula: scope.linking("company", "parent"), reads: "parent")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
-    b.kind("person", "People", single: "Person")
+    b.kind("person", "People", single: "Person", whose: "id")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
     b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name")
@@ -61,7 +61,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("deal_list", "Deals", .Links, to: "deal", formula: scope.linking("deal", "contact"), reads: "deal.contact")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
-    b.kind("deal", "Deals", single: "Deal")
+    b.kind("deal", "Deals", single: "Deal", whose: "company")
     b.field("name", "Name", .Text, searched: true)
     b.field("company", "Company", .Link, to: "company")
     b.field("account", "Account", .Link, to: "company", formula: ITS_ACCOUNT, reads: "company company.parent")

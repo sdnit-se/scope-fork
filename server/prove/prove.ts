@@ -117,7 +117,7 @@ const setting = async (owner: ReturnType<typeof connect>, name: string, set: any
 const mailed = async (owner: ReturnType<typeof connect>, port: number) => { await setting(owner, "mail", { value: `smtps://u@localhost:${port}`, secret: "hush" }); await setting(owner, "mail.from", { value: "crm@example.test" }); await setting(owner, "mail.pause", { value: 0 }) }
 
 /** Writes letters as Scope does, since no role may. */
-const write = async (server: { db: string; base: string }, subjects: string[], ids = subjects.map(id)) => connect(server.base, await key(server.db, "inside", "scope")).change(subjects.map((subject, i) => (
+const write = async (server: { db: string; base: string }, subjects: string[], ids = subjects.map(id), token?: string) => connect(server.base, token ?? await key(server.db, "inside", "scope")).change(subjects.map((subject, i) => (
   { kind: "letter", id: ids[i], make: true, set: { subject, recipient: "kund@example.test", content: JSON.stringify({ text: "Hej" }), goes_by: "letter.send" } as any })))
 
 /** The website, and what a visitor sends through it. */
@@ -435,21 +435,21 @@ function post(slow = 5, silent = false) {
 await part("a new word", 5, async () => {
   const { db, server, sql, owner } = await company(), mail = post(), old = env(db).SCOPE_SECRET, now = "the word that comes after it, just as long"
   await mailed(owner, mail.port)
-  const sends = async (base: string, token: string, subject: string) => {
-    await connect(base, token).make("letter", { subject, recipient: "kund@example.test", body: "Hej" } as any)
+  const sends = async (one: Parameters<typeof write>[0], subject: string) => {
+    await write(one, [subject], [id()], token)
     return until(() => mail.got.has(subject), 3_000)
   }
-  const token = await key(db)
-  is("a letter goes with the password that is sealed", await sends(server.base, token, "First"))
+  const token = await key(db, "inside", "scope")
+  is("a letter goes with the password that is sealed", await sends(server, "First"))
   await server.end()
   const both = await serve(db, scope, true, { SCOPE_SECRET: now, SCOPE_SECRET_BEFORE: old })
-  is("with a new word beside the old one everything is sealed again", (await both.log()).includes('"msg":"sealed again","fields":{"count":1,"lost":0}') && (await sends(both.base, token, "Second")))
+  is("with a new word beside the old one everything is sealed again", (await both.log()).includes('"msg":"sealed again","fields":{"count":2,"lost":0}') && (await sends(both, "Second")))
   await both.end()
   const after = await serve(db, scope, true, { SCOPE_SECRET: now })
-  is("and the old one is needed no more", await sends(after.base, token, "Third"))
+  is("and the old one is needed no more", await sends(after, "Third"))
   await after.end()
   const thief = await serve(db)
-  is("nor does it open anything", !(await sends(thief.base, token, "Fourth")) && String((await sql`SELECT trouble FROM call WHERE trouble IS NOT NULL ORDER BY at DESC LIMIT 1`)[0]?.trouble).includes("was sealed with another key"))
+  is("nor does it open anything", !(await sends(thief, "Fourth")) && String((await sql`SELECT trouble FROM call WHERE trouble IS NOT NULL ORDER BY at DESC LIMIT 1`)[0]?.trouble).includes("was sealed with another key"))
   mail.stop()
 })
 

@@ -130,6 +130,7 @@ test "people and companies that may be the same are named with the reason, and t
                 Change.make("person", new_id()?, [to("given", "Åsa")]), Change.make("person", new_id()?, [to("given", "Åsa")]),
                 Change.make("company", acme, [to("name", "Acme")]), Change.make("company", new_id()?, [to("name", "ACME"), to("parent", acme)]), Change.make("company", new_id()?, [to("name", "Nord")]), Change.make("company", new_id()?, [to("name", "nord ")]),
             ])?
+            let _ = as_scope([Change.make("person", new_id()?, [to("given", name), to("phone", "08-765 43 21")]) for name in ["Bo", "Eva", "Ida", "Jan", "Kim"]])?
             let people = tried(sven, "alike", scope.many.Alike { kind: "person" })?
             assert at(people, "pairs.*.why") == "[\"name\",\"phone\"]" && at(tried(sven, "alike", scope.many.Alike { kind: "company" })?, "pairs.*.names.0").lower().trim() == "nord"
             assert at(tried(sven, "alike", scope.many.Alike { kind: "company", id: .Some(acme) })?, "pairs") == "[]"

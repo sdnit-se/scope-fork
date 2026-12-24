@@ -1,0 +1,210 @@
+/// Everything that is kept about one person, for whoever asks to be told and for whoever asks to be forgotten. Each kind says where it is
+/// declared whose words it keeps, so what an area brings is found here without a line.
+namespace scope.many
+
+priv fn about_one(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for role in ["seller", "recruiter"] { b.right(role, "person.all", "do") }
+    b.right("seller", "person.erase", "do")
+    b.reads("person.all", "Everything that is kept about a person and that you may see, with what becomes of each if they are erased.", all_about, open: .Granted)?
+    b.writes("person.erase", "Erases a person for good with everything that is only about them. What is about others too, or only names them, goes or stays as you say of each, and what stays forgets what it said before.", forgotten, open: .Granted, untried: "It takes a word on each record that names the person.")?
+}
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct AllAbout { pub person: scope.Id }
+
+/// What becomes of a record when the person is erased.
+@derive(Copy, Eq, std.Json, scope.Ts)
+pub enum Ends {
+    /// It is theirs and is erased with them.
+    @std.Json(rename: "goes") Goes,
+    /// It is about others too, so somebody has to say.
+    @std.Json(rename: "shared") Shared,
+    /// It only names them, so somebody has to say.
+    @std.Json(rename: "named") Named,
+    /// It stays, without the link to them.
+    @std.Json(rename: "loses") Loses,
+    /// It stays as it is, for the reason that its kind gives.
+    @std.Json(rename: "stays") Stays,
+}
+
+@derive(std.Json, scope.Ts)
+pub struct Dossier {
+    /// First the person and those who were merged into them.
+    pub parts: Vec<Kept>,
+    pub history: Vec<scope.Told>,
+    pub rests: Vec<str>,
+}
+
+/// Records of one kind that have the same end, with every field that you may see.
+@derive(std.Json, scope.Ts)
+pub struct Kept { pub kind: str, pub ends: Ends, @std.Json(omit_empty) pub why: Option<str>, @std.Json(raw) pub rows: str }
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Forget {
+    pub person: scope.Id,
+    /// Those that are about others too, or only name them, and go all the same.
+    pub erase: Vec<scope.Id>,
+    /// Those of them that stay. Whatever is about the person has to be taken out first.
+    pub keep: Vec<scope.Id>,
+}
+
+/// How somebody is known. `written` is a pattern of their addresses, and `called` one of their names and numbers too, however those are written.
+@derive(std.Json)
+priv struct Known { ids: Vec<scope.Id>, mails: Vec<str>, names: Vec<str>, written: Option<str>, called: Option<str> }
+
+/// Where in a kind a person may stand. `leads` is the field that says whose a record is, and `private` that only one colleague sees it.
+@derive(std.Json)
+priv struct Place { kind: str, private: bool, leads: Option<str>, holds: Option<scope.Holds>, stays: Option<str>, texts: Vec<str>, links: Vec<str> }
+
+@derive(std.Json)
+priv struct Found { id: scope.Id, kind: str, ends: Ends }
+
+/// Everything about them, whoever asks.
+priv struct Gathered { who: Known, found: Vec<Found>, places: Vec<Place> }
+
+priv fn gather(person: scope.Id) -> Gathered needs { scope.Records } fails { scope.Refusal } {
+    // Whoever was merged into them is them. An address that they had before is theirs unless it is somebody else's now.
+    let known: Option<Known> = scope.known_one(sql"""
+        WITH RECURSIVE p AS (SELECT $person::uuid AS id UNION SELECT q.id FROM person q JOIN p ON q.merged_into = p.id), x AS MATERIALIZED (SELECT t.* FROM person t JOIN p USING (id)),
+          once AS (SELECT lower(v) AS mail FROM change c JOIN p ON c.record = p.id CROSS JOIN LATERAL (SELECT c.was ->> 'email' UNION ALL SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(c.was -> 'more_emails') = 'array' THEN c.was -> 'more_emails' ELSE '[]' END)) o (v)),
+          mail AS (SELECT lower(m) AS mail FROM x, unnest(array_append(x.more_emails, x.email)) m WHERE m <> '' UNION SELECT mail FROM once WHERE mail <> '' AND NOT EXISTS (SELECT FROM person o WHERE o.id NOT IN (SELECT id FROM p) AND mail = ANY (array_append(o.more_emails, o.email)))),
+          name AS (SELECT DISTINCT lower(btrim(given) || ' ' || btrim(family)) AS name FROM x WHERE given <> '' AND family <> ''),
+          digits AS (SELECT DISTINCT right(regexp_replace(n, '[^0-9]', '', 'g'), 9) AS n FROM x, unnest(array_append(x.more_phones, x.phone)) n WHERE n ~ '([0-9][^0-9]*){7}'),
+          words AS (SELECT mail IS NOT NULL AS mailed, regexp_replace(coalesce(mail, name), '([^[:alnum:]])', '\\\\\\1', 'g') AS word FROM mail FULL JOIN name ON false UNION ALL SELECT false, regexp_replace(n, '(.)(?=.)', '\\1[^0-9]{0,3}', 'g') FROM digits)
+        SELECT array(SELECT id FROM p) AS ids, array(SELECT mail FROM mail) AS mails, array(SELECT name FROM name) AS names,
+          (SELECT string_agg(word, '|') FROM words WHERE mailed) AS written, (SELECT string_agg(word, '|') FROM words) AS called
+        """)?
+    let who = known ?? fail scope.Refusal.broken()
+    // A link between two records goes with either of them, and a colleague is not a person whom the company keeps something about.
+    let places: Vec<Place> = scope.known(sql"""
+        SELECT k.name AS kind, k.mine IS NOT NULL AS private, l.name AS leads, l.type AS holds, k.stays, array(SELECT field FROM personal p WHERE p.kind = k.name AND p.holds <> 'link' AND p.type <> 'secret') AS texts,
+          array(SELECT f.name FROM field f WHERE f.kind = k.name AND f.links = 'person' AND f.type = 'link' AND f.formula IS NULL) AS links
+        FROM kind k LEFT JOIN field l ON l.kind = k.name AND l.name = coalesce(k.whose, k."on") WHERE k.whose IS DISTINCT FROM 'nobody' AND k.name NOT IN ('person', 'about', 'member') AND l.links IS DISTINCT FROM 'member'
+        """)?
+    let found: Vec<Found> = [Found { id, kind: "person", ends: .Goes } for id in who.ids]
+    // What is theirs has things of its own, such as the files on an application.
+    for _ in 0..8 {
+        let (before, theirs) = (found.len(), ids_of(found))
+        look(mut found, places, { place => if whose(place, theirs, who) is .Some(fits) { .Some((if place.stays.is_some() { Ends.Stays } else { Ends.Goes }, fits)) } else { .None } })?
+        if found.len() == before { break }
+    }
+    let theirs = ids_of(found)
+    look(mut found, places, { place => if is_about(place) { .Some((Ends.Shared, sql"EXISTS (SELECT FROM about a WHERE a.item = t.id AND a.target = ANY (${scope.listed(theirs)}::uuid[]))")) } else { .None } })?
+    // Nobody can be asked about what a colleague keeps for themselves, such as what was done to their own mail, so that goes.
+    look(mut found, places, { place => if !place.texts.is_empty() { .Some((if place.private { Ends.Goes } else { Ends.Named }, says(place.texts, who.called))) } else { .None } })?
+    // Somebody may have taken their name out already, and then it stands in the history still.
+    let asked = scope.listed([place.kind.clone() for place in places if !place.private && place.stays.is_none()])
+    found.append_move(scope.known(sql"SELECT DISTINCT c.record AS id, c.kind, 'named' AS ends FROM change c JOIN record USING (kind) WHERE record.id = c.record AND c.kind = ANY ($asked) AND c.record <> ALL (${scope.listed(ids_of(found))}::uuid[]) AND concat(c.was, c.now) ~* ${who.called}")?)
+    look(mut found, places, { place => if !place.links.is_empty() { .Some((Ends.Loses, sql.or_all([sql"t.${sql.ident(link)} = ANY (${scope.listed(theirs)}::uuid[])" for link in place.links]))) } else { .None } })?
+    Gathered { who, found, places }
+}
+
+priv fn ids_of(found: Vec<Found>) -> Vec<str> { ["${one.id}" for one in found] }
+
+/// Adds what fits a test, with its end, unless it is there already.
+priv fn look(mut found: Vec<Found>, places: Vec<Place>, fitting: Place -> Option<(Ends, sql.Query)> from {}) needs { scope.Records } fails { scope.Refusal } {
+    let there = ids_of(found)
+    let all: Vec<sql.Query> = []
+    for place in places {
+        let .Some((ends, fits)) = fitting(place) else { continue }
+        all.push(sql"SELECT t.id, ${place.kind}::text AS kind, ${std.json.encode(ends).replace("\"", "")}::text AS ends FROM ${sql.ident(place.kind)} t WHERE t.id <> ALL (${scope.listed(there)}::uuid[]) AND $fits")
+    }
+    if !all.is_empty() { found.append_move(scope.known(sql.join_queries(all, " UNION ALL "))?) }
+}
+
+/// Whether notes and tasks of this kind say whose they are by what they are linked to.
+priv fn is_about(place: Place) -> bool { place.holds is .Some(.Links) }
+
+/// The test for what is theirs and nobody else's.
+priv fn whose(place: Place, theirs: Vec<str>, who: Known) -> Option<sql.Query> {
+    let .Some(field) = place.leads else { return .None }
+    let at = sql"t.${sql.ident(field)}"
+    match place.holds ?? .Text {
+        .Link | .Any => .Some(sql"$at = ANY (${scope.listed(theirs)}::uuid[])"),
+        .Links => .Some(sql"(SELECT bool_and(a.target = ANY (${scope.listed(theirs)}::uuid[])) FROM about a WHERE a.item = t.id AND a.trashed_at IS NULL)"),
+        .Email => .Some(sql"lower($at) = ANY (${scope.listed(who.mails)})"),
+        .Emails => .Some(sql"$at && ${scope.listed(who.mails)}"),
+        // An address may be kept as nothing but its hash.
+        _ => .Some(sql"(${says([field.clone()], who.written)} OR $at::text IN (SELECT encode(sha256(convert_to(m, 'UTF8')), 'hex') FROM unnest(${scope.listed(who.mails)}) m))"),
+    }
+}
+
+/// Whether any of these fields has something in it that fits the pattern.
+priv fn says(fields: Vec<str>, pattern: Option<str>) -> sql.Query { sql"concat_ws(E'\\n', ${sql.join_queries([sql"t.${sql.ident(field)}::text" for field in fields], ", ")}) ~* $pattern" }
+
+/// What the caller sees of these, those in the trash too, and how many that are. That there is more is never said, since that alone can tell
+/// that somebody has applied for a job.
+priv fn seen_of(kinds: Vec<scope.Kind>, kind: str, ids: Vec<scope.Id>) -> (str, u64) needs { scope.Records } fails { scope.Refusal } {
+    let .Some(at) = kinds.find_index({ one => one.name == kind }) else { return ("[]", 0) }
+    let fields = [field.name.clone() for field in kinds[at].fields if field.name != "id" && !(field.holds is .Links)]
+    let (rows, count): (Vec<str>, u64) = ([], 0)
+    let from: u64 = 0
+    while from < ids.len() {
+        let some = ids.slice(from, std.num.min(from + 1_000, ids.len()))
+        for trashed in [false, true] {
+            let found = scope.Records.find(scope.Find { kind: kind.clone(), fields: .Some(fields.clone()), limit: .Some(2_000), trashed, fits: .Some(scope.Where { field: .Some("id"), equals: .Some(scope.to("id", some).1) }) })?
+            count += found.each<Row>()?.len()
+            let inner = found.rows.trim().clone()
+            if inner != "[]" { rows.push(inner[1..inner.len() - 1].clone()) }
+        }
+        from += 1_000
+    }
+    ("[${std.text.join(rows, ",")}]", count)
+}
+
+/// Refuses for somebody who may not see that person.
+priv fn person_seen(kinds: Vec<scope.Kind>, person: scope.Id) needs { scope.Records } fails { scope.Refusal } {
+    if seen_of(kinds, "person", [person])?.1 == 0 { fail scope.Refusal.new(.Unknown, "That person is gone, or closed to you.") }
+}
+
+priv fn all_about(ask: AllAbout) -> Dossier needs { scope.Records } fails { scope.Refusal } {
+    let kinds = scope.Records.kinds()?
+    person_seen(kinds, ask.person)?
+    let all = gather(ask.person)?
+    let parts: Vec<Kept> = []
+    let names: Vec<str> = ["person"]
+    for place in all.places { names.push(place.kind.clone()) }
+    for ends in [Ends.Goes, Ends.Shared, Ends.Named, Ends.Loses, Ends.Stays] {
+        for kind in names {
+            let ids = [one.id for one in all.found if one.ends == ends && one.kind == kind]
+            if ids.is_empty() { continue }
+            let (rows, count) = seen_of(kinds, kind, ids)?
+            if count > 0 { parts.push(Kept { kind: kind.clone(), ends, why: if all.places.find_index({ place => place.kind == kind }) is .Some(at) { all.places[at].stays.clone() } else { .None }, rows }) }
+        }
+    }
+    let history: Vec<scope.Told> = []
+    for id in all.who.ids { history.append_move(scope.Records.told(scope.Since { record: .Some(id) })?) }
+    Dossier { parts, history, rests: ["*"] }
+}
+
+priv fn forgotten(ask: Forget) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
+    let kinds = scope.Records.kinds()?
+    person_seen(kinds, ask.person)?
+    kinds[kinds.find_index({ kind => kind.name == "person" }) ?? 0].needs("erase")?
+    let all = gather(ask.person)?
+    let open = [one.clone() for one in all.found if one.ends == .Shared || one.ends == .Named]
+    let (unsaid, hidden): (u64, bool) = (0, false)
+    for one in open {
+        if ask.erase.contains(one.id) || ask.keep.contains(one.id) { continue }
+        if seen_of(kinds, one.kind, [one.id])?.1 == 0 { hidden = true } else { unsaid += 1 }
+    }
+    if hidden { fail scope.Refusal.new(.Forbidden, "Something that names them is closed to you, so somebody who may see that has to do this.") }
+    if unsaid > 0 { fail scope.Refusal.new(.Moved, "$unsaid records are about others too, or only name them. Say of each whether it goes or stays.") }
+    for id in ask.erase { if !open.any({ one => one.id == id }) { fail scope.Refusal { record: .Some(id), ..scope.Refusal.new(.Moved, "One of those that you say should go does not name them any more. Look again.") } } }
+
+    scope.Records.acting("person.erase")?
+    // A legal hold on any of it stops all of it, and says so itself.
+    let touched: u64 = 0
+    for one in all.found {
+        // Some have gone with another already.
+        if one.ends != .Goes && !ask.erase.contains(one.id) || scope.known<Row>(sql"SELECT id FROM record WHERE id = ${one.id}")?.is_empty() { continue }
+        scope.Records.erase(one.id)?
+        if kinds.any({ kind => kind.name == one.kind }) { touched += 1 }
+    }
+    let words = all.who.mails.clone()
+    words.append_cloned(all.who.names)
+    scope.Records.unsay([one.id for one in open if ask.keep.contains(one.id)], words)?
+    scope.Touched { touched }
+}

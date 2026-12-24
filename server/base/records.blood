@@ -34,6 +34,9 @@ pub service Records {
     /// Blanks what calls of more than a week ago asked and answered, since it can name people, and makes one line of text that was
     /// saved many times within a minute.
     fn forget() fails { Refusal };
+    /// Takes what these records said before out of their history, so that only what they say now is left, and blanks every call that asked
+    /// or answered something with one of these words in it.
+    fn unsay(ids: Vec<Id>, words: Vec<str>) fails { Refusal };
 
     fn by() -> Actor;
     /// Where this Scope is, for a link in a letter.
@@ -129,6 +132,7 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
     fn leave(does: str, input: str, why: str, when: Option<str>) fails { Refusal } { left(Working.now(), does, input, why, when)? }
     fn job(id: Id, again: bool) fails { Refusal } { job_turned(id, again)? }
     fn forget() fails { Refusal } { calls_forgotten()?; texts_joined()? }
+    fn unsay(ids: Vec<Id>, words: Vec<str>) fails { Refusal } { unsaid(ids, words)? }
     fn by() -> Actor { Working.now().by }
     fn address() -> str { Working.now().home }
     fn abroad(url: str) -> str { Working.now().reach.of(url) }
@@ -153,6 +157,7 @@ pub layer Records.Shut: Records {
     fn leave(_does: str, _input: str, _why: str, _when: Option<str>) fails { Refusal } { fail shut() }
     fn job(_id: Id, _again: bool) fails { Refusal } { fail shut() }
     fn forget() fails { Refusal } { fail shut() }
+    fn unsay(_ids: Vec<Id>, _words: Vec<str>) fails { Refusal } { fail shut() }
     fn by() -> Actor { Actor.scope() }
     fn address() -> str { "" }
     fn abroad(_url: str) -> str { "" }

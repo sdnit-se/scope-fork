@@ -18,7 +18,7 @@ export const toAddress = (where: Where | undefined, order?: string[]) =>
 
 /** The tests and the order that an address has, and what is left of it without them. */
 export const fromAddress = (search: URLSearchParams, kind: Kind): { tried: Tried; rest: URLSearchParams } | undefined => {
-  const names = [...search.keys()].filter((name) => name === 'where' || name === 'order' || name === 'words' || /^(filter|sort)/.test(name));
+  const names = [...search.keys()].filter((name) => name === 'where' || name === 'order' || name === 'words' || name === 'trashed' || /^(filter|sort)/.test(name));
   if (names.length === 0) return undefined;
   const rest = new URLSearchParams(search);
   names.forEach((name) => rest.delete(name));
@@ -44,6 +44,6 @@ export const fromAddress = (search: URLSearchParams, kind: Kind): { tried: Tried
 
   return {
     rest,
-    tried: { where: both(read(), ...tests) ?? undefined, ...(order && { order }), ...(search.get('words') && { words: search.get('words') ?? '' }) },
+    tried: { where: both(read(), ...tests) ?? undefined, ...(order && { order }), ...(search.get('words') && { words: search.get('words') ?? '' }), ...(search.has('trashed') && { trashed: true }) },
   };
 };

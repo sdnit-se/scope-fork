@@ -11,8 +11,12 @@ test "every kind that somebody's words may stand in says whose they are, or they
         book.field("name", "Name", .Text)
         book.field("page", "Page", .Prose)
         assert nobody_said_whose(book) == ["diary, which keeps diary.name, diary.page"]
-        book.field("writer", "Writer", .Link, to: "person")
-        assert nobody_said_whose(book).is_empty()
+        // That it leads to a person does not say that it is theirs. A deal does too, and stays when they are forgotten.
+        book.kind("meeting", "Meetings", label: "id")
+        book.field("guest", "Guest", .Link, to: "person")
+        book.kind("letterbox", "Letterboxes", label: "id", whose: "guest")
+        book.field("guest", "Guest", .Link, to: "person")
+        assert nobody_said_whose(book) == ["diary, which keeps diary.name, diary.page", "meeting, which keeps meeting.guest"]
     } }
 }
 

@@ -92,7 +92,7 @@ jobs:
           # What a change beside these can break is seen by one part of their checks. On main all of `move` and the server is tried then too.
           FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/")), "server": ("tests", ("server/", "stand/"))}
           # A check that takes long is shared by several machines, and each is told which part is its own.
-          PARTS = {"front": ["1/2", "2/2"]}
+          PARTS = {"front": ["1/2", "2/2"], "move": ["tests", "trials"], "server": ["tests", "trials"]}
 
           def emit(shared=True, front=True, server=True, rust=True, look=True, programs=PROGRAMS, images=IMAGES, fits=()):
               for k, v in [("shared", shared), ("front", front), ("server", server), ("rust", rust), ("look", look)]:
@@ -351,7 +351,9 @@ jobs:
       # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept, and
       # it keeps a new one every hour. Of more than 10 GB GitHub throws away what has not been asked for longest. The front end makes those types
       # with the server's.
-      - run: echo "HOUR=$(date -u +%F-%H)" >> "$GITHUB_ENV"
+      - run: printf '%s\n' "STORE=$STORE-$BLOOD_SHA256-" "HOUR=$(date -u +%F-%H)" >> "$GITHUB_ENV"
+        env:
+          STORE: ${{ matrix.program == 'front' && 'server-tests' || join(matrix.*, '-') }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: matrix.program != 'front' || steps.types.outputs.cache-hit != 'true'
         with:
@@ -359,14 +361,14 @@ jobs:
             .blood
             ~/.cache/blood
             ~/.cache/scope-try
-          key: ${{ matrix.program == 'front' && 'server' || matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.HOUR }}
-          restore-keys: ${{ matrix.program == 'front' && 'server' || matrix.program }}-${{ env.BLOOD_SHA256 }}-
+          key: ${{ env.STORE }}${{ env.HOUR }}
+          restore-keys: ${{ env.STORE }}
       - run: ${{ matrix.program }}/check.sh ${{ matrix.part }}
       - if: github.ref == 'refs/heads/main' && matrix.program != 'front' && !cancelled()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *kept
-          key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.HOUR }}
+          key: ${{ env.STORE }}${{ env.HOUR }}
 
   look-scope-list:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.look == 'true'

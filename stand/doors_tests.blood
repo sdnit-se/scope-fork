@@ -70,7 +70,9 @@ test "mail comes in sealed from the first word or once it is asked, and arrives 
             for i in 0 1; do jq -j ".[$i].raw" letters.json | cmp - letter && jq -c ".[$i].odd" letters.json; done; jq length letters.json
             # What was said in the open right behind STARTTLS is forgotten, or somebody on the way could put words in.
             python3 -I -c 'import socket, ssl, sys; line = socket.create_connection(("localhost", int(sys.argv[1]))); line.sendall(b"EHLO a\r\nSTARTTLS\r\nNOOP\r\n"); [*iter(line.makefile("rb").readline, b"220 Ready to start TLS\r\n")]; line = ssl._create_unverified_context().wrap_socket(line); line.sendall(b"EHLO b\r\n"); print(line.recv(999).split()[0].decode())' ${SMTP##*:}
-        "#)? == "0\n55\n67\n[]\n[]\n2\n250-stand"
+            # Whoever is in the middle of a dialog when the stand begins again is hung up on, so no letter gets from one world into the next.
+            python3 -I -c 'import socket, subprocess, sys; line = socket.create_connection(("localhost", int(sys.argv[1]))); line.recv(999); subprocess.run(["curl", "-sSd", "", sys.argv[2]], stdout=subprocess.DEVNULL); line.sendall(b"NOOP\r\n"); print(line.recv(999))' ${SMTP##*:} "$CONTROL/over"
+        "#)? == "0\n55\n67\n[]\n[]\n2\n250-stand\nb''"
     }
 }
 
@@ -136,7 +138,9 @@ priv fn reaches(at: std.sys.Ipv4Addr, port: u16) -> bool needs { std.sys.Net } {
 test "nobody but this machine can tell the stand what to do, wherever its other doors open" {
     provide { Trying } {
         let apart = std.sys.Ipv4Addr.parse("127.0.0.2")?
-        let doors = opened_doors(apart, Ports {}, "")?
+        let doors = opened_doors(apart, Ports { https: 9, smtps: 9 }, "")?
+        // Nothing is sealed without a certificate, whatever was asked for.
+        assert doors.ports.https == 0 && doors.ports.smtps == 0
         assert reaches(apart, doors.ports.http) && !reaches(apart, doors.ports.control) && reaches(std.sys.Ipv4Addr.LOCALHOST, doors.ports.control)
         for one in doors.all { std.sys.Net.close_quiet(std.os.from_raw(one.fd)) }
     }

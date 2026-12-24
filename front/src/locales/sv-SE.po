@@ -24857,9 +24857,7 @@ msgstr "Uppfyllt"
 #: src/modules/settings/experience/components/DateTimeSettingsCalendarStartDaySelect.tsx
 #: src/modules/settings/experience/components/DateTimeSettingsCalendarStartDaySelect.tsx
 msgid "Saturday"
-msgstr ""
-"L\n"
-"urdag"
+msgstr "lördag"
 
 #. js-lingui-id: tfDRzk
 #: src/modules/activities/notes/components/NoteQuickComposer.tsx
@@ -27824,9 +27822,7 @@ msgstr "Sammanfattning är inte tillgänglig"
 #: src/modules/settings/experience/components/DateTimeSettingsCalendarStartDaySelect.tsx
 #: src/modules/settings/experience/components/DateTimeSettingsCalendarStartDaySelect.tsx
 msgid "Sunday"
-msgstr ""
-"S\n"
-"nd"
+msgstr "söndag"
 
 #. js-lingui-id: XYLcNv
 #: src/modules/navigation/components/MultiWorkspaceDropdown/internal/MultiWorkspaceDropdownDefaultComponents.tsx

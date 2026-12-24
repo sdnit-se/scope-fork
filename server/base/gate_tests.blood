@@ -179,13 +179,18 @@ priv layer Cells.Echo: Cells {
     }
 }
 
-/// The status and the body of a whole answer.
-priv fn asked_of(port: u16, ask: str) -> str needs { std.sys.Net } {
+/// All that is answered, head and body.
+priv fn all_of(port: u16, ask: str) -> str needs { std.sys.Net } {
     let line = sent_to(port, "$ask HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n") catch { std.sys.IoError { .. } => return "" }
     defer std.sys.Net.close_quiet(move line)
     let got = std.bytes.Bytes.new()
     while (std.sys.Net.recv(line, mut got) ?? 0) > 0 {}
-    let text = std.text.from_utf8_lossy(got)
+    std.text.from_utf8_lossy(got)
+}
+
+/// The status and the body of a whole answer.
+priv fn asked_of(port: u16, ask: str) -> str needs { std.sys.Net } {
+    let text = all_of(port, ask)
     let parts = text.split_once("\r\n\r\n") catch { NotFound => return text }
     "${parts.before[9..12]} ${parts.after}"
 }
@@ -249,6 +254,8 @@ test "an address leads to its door with what stands at its names, or to a file o
                     // As much as a browser sends through a proxy with the cookies of a whole website, and a little more. Beyond that nobody comes.
                     let many = std.text.join(["\r\nx-field-$i: ${"y".repeat(24)}" for i in 0..29], "")
                     assert asked_of(port, "GET / HTTP/1.1\r\nCookie: a=${"z".repeat(6_500)}$many\r\nX-Last: 1").starts_with("431") && asked_of(port, "GET / HTTP/1.1$many\r\nX-Rest:").starts_with("200")
+                    // A page runs what was built with it and nothing else.
+                    assert all_of(port, "GET /object/person/1").contains("content-security-policy: script-src 'self' 'wasm-unsafe-eval';")
                     // Both come in parts, and whole.
                     assert asked_of(port, "GET /assets/large-1.js").replace("y", "").len() < 60 && asked_of(port, "GET /assets/large-1.js").split("y").len() == LARGE + 2
                     assert asked_of(port, "GET /scope.ts").split("x").len() == LARGE + 2

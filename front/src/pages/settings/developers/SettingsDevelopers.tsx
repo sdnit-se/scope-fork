@@ -10,9 +10,7 @@ import { SettingsDiscoveryHeroCard } from '@/settings/components/SettingsDiscove
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import PlaygroundCoverDark from '@/settings/developers/assets/cover-dark.png';
 import PlaygroundCoverLight from '@/settings/developers/assets/cover-light.png';
-import { PlaygroundSetupForm } from '@/settings/developers/components/PlaygroundSetupForm';
 import { SettingsApiKeysTable } from '@/settings/developers/components/SettingsApiKeysTable';
-import { SettingsWebhooksTable } from '@/settings/developers/components/SettingsWebhooksTable';
 import { SETTINGS_DEVELOPERS_TABS } from '@/settings/developers/constants/SettingsDevelopersTabs';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
@@ -21,20 +19,12 @@ import { getSettingsPath } from 'twenty-shared/utils';
 import { Section } from 'twenty-ui/components/layout';
 import {
   IconApi,
-  IconApps,
   IconPlus,
   IconSparkles,
   IconSparkle2,
-  IconTerminal2,
-  IconWebhook,
 } from 'twenty-ui/icon';
 import { MOBILE_VIEWPORT, themeCssVariables } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
-import AppsCoverDark from '~/pages/settings/applications/assets/cover-dark.png';
-import AppsCoverLight from '~/pages/settings/applications/assets/cover-light.png';
-import { SettingsDevelopersClaimErrorTabEffect } from '~/pages/settings/developers/components/SettingsDevelopersClaimErrorTabEffect';
-import { SettingsDevelopersAppsTab } from '~/pages/settings/developers/tabs/SettingsDevelopersAppsTab';
-import { SettingsDevelopersCliTab } from '~/pages/settings/developers/tabs/SettingsDevelopersCliTab';
 
 type TabKey =
   (typeof SETTINGS_DEVELOPERS_TABS.TABS_IDS)[keyof typeof SETTINGS_DEVELOPERS_TABS.TABS_IDS];
@@ -75,21 +65,6 @@ export const SettingsDevelopers = () => {
       Icon: IconApi,
     },
     {
-      id: SETTINGS_DEVELOPERS_TABS.TABS_IDS.WEBHOOKS,
-      title: t`Webhooks`,
-      Icon: IconWebhook,
-    },
-    {
-      id: SETTINGS_DEVELOPERS_TABS.TABS_IDS.APPS,
-      title: t`Apps`,
-      Icon: IconApps,
-    },
-    {
-      id: SETTINGS_DEVELOPERS_TABS.TABS_IDS.CLI,
-      title: t`CLI`,
-      Icon: IconTerminal2,
-    },
-    {
       id: SETTINGS_DEVELOPERS_TABS.TABS_IDS.MCP,
       title: t`MCP`,
       Icon: IconSparkles,
@@ -102,8 +77,6 @@ export const SettingsDevelopers = () => {
       tabs.map((tab) => tab.id),
     ) as TabKey) ?? SETTINGS_DEVELOPERS_TABS.TABS_IDS.API;
 
-  const isAppsTab = activeTab === SETTINGS_DEVELOPERS_TABS.TABS_IDS.APPS;
-  const isCliTab = activeTab === SETTINGS_DEVELOPERS_TABS.TABS_IDS.CLI;
   const isMcpTab = activeTab === SETTINGS_DEVELOPERS_TABS.TABS_IDS.MCP;
 
   return (
@@ -124,30 +97,14 @@ export const SettingsDevelopers = () => {
         { children: t`Developers` },
       ]}
     >
-      <SettingsDevelopersClaimErrorTabEffect
-        tabListId={SETTINGS_DEVELOPERS_TABS.COMPONENT_INSTANCE_ID}
-        appsTabId={SETTINGS_DEVELOPERS_TABS.TABS_IDS.APPS}
-      />
       <SettingsPageContainer>
         <Section.Root>
           <SettingsDiscoveryHeroCard
-            lightSrc={
-              isMcpTab
-                ? McpCoverLight
-                : isAppsTab
-                  ? AppsCoverLight
-                  : PlaygroundCoverLight
-            }
-            darkSrc={
-              isMcpTab
-                ? McpCoverDark
-                : isAppsTab
-                  ? AppsCoverDark
-                  : PlaygroundCoverDark
-            }
+            lightSrc={isMcpTab ? McpCoverLight : PlaygroundCoverLight}
+            darkSrc={isMcpTab ? McpCoverDark : PlaygroundCoverDark}
             instanceIdPrefix={SETTINGS_DEVELOPERS_HERO_INSTANCE_ID_PREFIX}
             tabs={
-              isAppsTab || isCliTab || isMcpTab
+              isMcpTab
                 ? []
                 : [
                     {
@@ -167,14 +124,6 @@ export const SettingsDevelopers = () => {
           <StyledTabContent>
             <Section.Root>
               <Section.Header
-                title={t`Documentation`}
-                description={t`Try our REST or GraphQL API playgrounds`}
-              />
-              <PlaygroundSetupForm />
-            </Section.Root>
-
-            <Section.Root>
-              <Section.Header
                 title={t`API Keys`}
                 description={t`Active API keys created by you or your team.`}
               />
@@ -192,32 +141,6 @@ export const SettingsDevelopers = () => {
             </Section.Root>
           </StyledTabContent>
         )}
-
-        {activeTab === SETTINGS_DEVELOPERS_TABS.TABS_IDS.WEBHOOKS && (
-          <StyledTabContent>
-            <Section.Root>
-              <Section.Header
-                title={t`Webhooks`}
-                description={t`Establish Webhook endpoints for notifications on asynchronous events.`}
-              />
-              <StyledTableContainer isMobile={isMobile}>
-                <SettingsWebhooksTable />
-                <StyledButtonContainer>
-                  <NavigationButton
-                    startIcon={<IconPlus />}
-                    size="sm"
-                    to={getSettingsPath(SettingsPath.NewWebhook)}
-                    variant="outline"
-                  >{t`Create webhook`}</NavigationButton>
-                </StyledButtonContainer>
-              </StyledTableContainer>
-            </Section.Root>
-          </StyledTabContent>
-        )}
-
-        {isAppsTab && <SettingsDevelopersAppsTab />}
-
-        {isCliTab && <SettingsDevelopersCliTab />}
 
         {isMcpTab && <SettingsMcpSetup />}
       </SettingsPageContainer>

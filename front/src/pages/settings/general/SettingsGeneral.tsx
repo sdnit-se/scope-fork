@@ -1,17 +1,13 @@
 import { useLingui } from '@lingui/react/macro';
 
-import { isMultiWorkspaceEnabledState } from '@/client-config/states/isMultiWorkspaceEnabledState';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
-import { SettingsWorkspaceDomainCard } from '@/settings/domains/components/SettingsWorkspaceDomainCard';
-import { DeleteWorkspace } from '@/settings/profile/components/DeleteWorkspace';
 import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 import { SettingsSecuritySettings } from '@/settings/security/components/SettingsSecuritySettings';
 import { NameField } from '@/settings/workspace/components/NameField';
 import { WorkspaceLogoUploader } from '@/settings/workspace/components/WorkspaceLogoUploader';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { Section } from 'twenty-ui/components/layout';
 import { IconKey, IconSettings2 } from 'twenty-ui/icon';
 import { PermissionFlagType } from '~/generated-metadata/graphql';
@@ -23,10 +19,6 @@ const GENERAL_TAB_SECURITY = 'security';
 
 export const SettingsGeneral = () => {
   const { t } = useLingui();
-
-  const isMultiWorkspaceEnabled = useAtomStateValue(
-    isMultiWorkspaceEnabledState,
-  );
 
   const hasSecurityPermission = useHasPermissionFlag(
     PermissionFlagType.SECURITY,
@@ -65,18 +57,6 @@ export const SettingsGeneral = () => {
             description={t`Name of your workspace`}
           />
           <NameField />
-        </Section.Root>
-        {isMultiWorkspaceEnabled && (
-          <Section.Root>
-            <Section.Header
-              title={t`Workspace domain`}
-              description={t`Edit your subdomain name or set a custom domain.`}
-            />
-            <SettingsWorkspaceDomainCard />
-          </Section.Root>
-        )}
-        <Section.Root>
-          <DeleteWorkspace />
         </Section.Root>
       </>
     );

@@ -50,7 +50,7 @@ import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
 /** Everything that a page needs to know before it can show anything. */
-type Known = {
+export type Known = {
   me: Me;
   kinds: Kind[];
   members: Member[];
@@ -59,9 +59,10 @@ type Known = {
   entries: Entry[];
 };
 
+/** What is as it was stays the very same, so that nothing is drawn again for it. */
 const show = <T>(state: State<T>, value: T) => {
-  if (!isDeeplyEqual(jotaiStore.get(state.atom), value))
-    jotaiStore.set(state.atom, value);
+  const was = jotaiStore.get(state.atom);
+  jotaiStore.set(state.atom, isDeeplyEqual(was, value) ? was : value);
 };
 
 const keep = (key: MetadataEntityKey, current: object[]) => {
@@ -83,7 +84,7 @@ const speak = async (language: string) => {
 };
 
 /** Lays what the server said in the stores that the screens read. */
-const fill = async (known: Known) => {
+export const fill = async (known: Known) => {
   const me = self(known.me, known.members);
   const mine = member(me);
   await speak(mine.locale ?? SOURCE_LOCALE);

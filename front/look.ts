@@ -35,6 +35,8 @@ const page = await browser.newPage({
 const wrong = new Set<string>();
 page.on('pageerror', (error) => wrong.add(`error: ${error.message}`));
 page.on('console', (one) => {
+  // Nobody writes while it looks, so it does without Vite's line for that.
+  if (/websocket/i.test(one.text())) return;
   if (['error', 'warning'].includes(one.type()))
     wrong.add(`${one.type()}: ${one.text().slice(0, 300)}`);
 });

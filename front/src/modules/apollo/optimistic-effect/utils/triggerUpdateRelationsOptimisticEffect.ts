@@ -168,14 +168,12 @@ const triggerUpdateRelationOptimisticEffect = ({
   }
 
   const currentFieldValueOnSourceRecord:
-    | RecordGqlConnectionEdgesRequired
-    | RecordGqlNode
-    | null = currentSourceRecord?.[fieldMetadataItemOnSourceRecord.name];
+    RecordGqlConnectionEdgesRequired | RecordGqlNode | null =
+    currentSourceRecord?.[fieldMetadataItemOnSourceRecord.name];
 
   const updatedFieldValueOnSourceRecord:
-    | RecordGqlConnectionEdgesRequired
-    | RecordGqlNode
-    | null = updatedSourceRecord?.[fieldMetadataItemOnSourceRecord.name];
+    RecordGqlConnectionEdgesRequired | RecordGqlNode | null =
+    updatedSourceRecord?.[fieldMetadataItemOnSourceRecord.name];
 
   const noDiff = isDeeplyEqual(
     currentFieldValueOnSourceRecord,
@@ -334,14 +332,12 @@ const triggerUpdateMorphRelationOptimisticEffect = ({
     }
 
     const currentFieldValueOnSourceRecord:
-      | RecordGqlConnectionEdgesRequired
-      | RecordGqlNode
-      | null = currentSourceRecord?.[gqlFieldMorphRelation];
+      RecordGqlConnectionEdgesRequired | RecordGqlNode | null =
+      currentSourceRecord?.[gqlFieldMorphRelation];
 
     const updatedFieldValueOnSourceRecord:
-      | RecordGqlConnectionEdgesRequired
-      | RecordGqlNode
-      | null = updatedSourceRecord?.[gqlFieldMorphRelation];
+      RecordGqlConnectionEdgesRequired | RecordGqlNode | null =
+      updatedSourceRecord?.[gqlFieldMorphRelation];
 
     const noDiff = isDeeplyEqual(
       currentFieldValueOnSourceRecord,

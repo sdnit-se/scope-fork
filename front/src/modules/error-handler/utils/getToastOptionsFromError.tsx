@@ -1,52 +1,23 @@
-import { NavigationButton } from '@/ui/input/components/NavigationButton';
-import { isErrorLike } from '@apollo/client/errors';
 import { t } from '@lingui/core/macro';
-import { AppPath } from 'twenty-shared/types';
-import { getAppPath, isDefined } from 'twenty-shared/utils';
+import { Refused } from 'scope';
 import { type ToastOptions } from 'twenty-ui/components/feedback';
 
-import { getConflictingRecordFromApolloError } from '~/utils/get-conflicting-record-from-apollo-error.util';
-import { getErrorMessageFromApolloError } from '~/utils/get-error-message-from-apollo-error.util';
+import { word } from '~/areas/word';
 
-type GetToastOptionsFromErrorParams = Omit<ToastOptions, 'status'> & {
-  error: unknown;
-};
-
+/** What to tell somebody whose wish came to nothing: the server's own sentence, in their language when an area has it. */
 export const getToastOptionsFromError = ({
   error,
   ...options
-}: GetToastOptionsFromErrorParams): ToastOptions | undefined => {
-  const errorLike = isErrorLike(error) ? error : undefined;
-
-  if (errorLike?.name === 'AbortError') {
-    return;
-  }
-
-  const conflictingRecord = isDefined(errorLike)
-    ? getConflictingRecordFromApolloError(errorLike)
-    : null;
-
-  return {
-    ...options,
-    children:
-      options.children ??
-      (isDefined(errorLike)
-        ? getErrorMessageFromApolloError(errorLike)
-        : t`An error occurred.`),
-    action:
-      options.action ??
-      (isDefined(conflictingRecord) ? (
-        <NavigationButton
-          to={getAppPath(AppPath.RecordShowPage, {
-            objectNameSingular: conflictingRecord.conflictingObjectNameSingular,
-            objectRecordId: conflictingRecord.conflictingRecordId,
-          })}
-          variant="ghost"
-          size="sm"
-        >
-          {t`View existing record`}
-        </NavigationButton>
-      ) : undefined),
-    status: 'error',
-  };
-};
+}: Omit<ToastOptions, 'status'> & { error: unknown }):
+  ToastOptions | undefined =>
+  error instanceof Error && error.name === 'AbortError'
+    ? undefined
+    : {
+        ...options,
+        status: 'error',
+        children:
+          options.children ??
+          (error instanceof Refused
+            ? word(error.refusal.sentence)
+            : t`An error occurred.`),
+      };

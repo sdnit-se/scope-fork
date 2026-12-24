@@ -1,1 +1,0 @@
-export const SCOPE_LIST_TRAILING_CELL_WIDTH = 32;

@@ -4,8 +4,6 @@ import { join } from 'node:path';
 import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 import { within } from '@testing-library/react/pure';
 
-import { PermissionFlagType } from '~/generated-metadata/graphql';
-
 declare global {
   // Where jest-glob.cjs looks for areas, if not among the real ones.
   var AREAS: string | undefined;
@@ -38,7 +36,7 @@ it('is not there without its folder', async () => {
   remove();
   const screen = await show({
     address: '/ponds/7',
-    rights: [PermissionFlagType.WORKSPACE],
+    admin: true,
     selected: [POND],
   });
 
@@ -49,7 +47,7 @@ it('is not there without its folder', async () => {
 it('is there with it, in Swedish', async () => {
   const screen = await show({
     address: '/ponds/7',
-    rights: [PermissionFlagType.WORKSPACE],
+    admin: true,
     selected: [POND],
   });
 
@@ -105,7 +103,7 @@ it('keeps out those without the right', async () => {
 
   const other = await show({
     address: '/settings/ponds',
-    rights: [PermissionFlagType.WORKSPACE],
+    admin: true,
   });
 
   await other.findByRole('heading', { name: 'Det här är damm none' });

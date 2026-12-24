@@ -41,8 +41,7 @@ export const triggerUpdateGroupByQueriesOptimisticEffect = ({
         { readField, toReference, storeFieldName },
       ) => {
         const cachedGroupByConnections = cachedGroupByQueryResult as
-          | RecordGqlGroupByConnection[]
-          | undefined;
+          RecordGqlGroupByConnection[] | undefined;
 
         if (!Array.isArray(cachedGroupByConnections)) {
           return cachedGroupByQueryResult;

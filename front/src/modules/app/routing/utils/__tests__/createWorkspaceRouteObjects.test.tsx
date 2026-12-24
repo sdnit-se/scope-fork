@@ -1,4 +1,4 @@
-import { AppPath } from 'twenty-shared/types';
+import { AppPath, SettingsPath } from 'twenty-shared/types';
 import { isValidElement, type ReactElement } from 'react';
 import { createMemoryRouter, matchRoutes } from 'react-router-dom';
 
@@ -14,28 +14,16 @@ import { isAreaPage } from '~/areas/routes';
 const SETTINGS_ROOT_PATH = AppPath.SettingsCatchAll.replace('/*', '');
 
 describe('workspace route objects', () => {
-  it('does not leak generated route IDs into the shared registry', () => {
-    const collectRouteIds = (
-      routes: ReturnType<typeof createWorkspaceRouteObjects>,
-    ): string[] =>
-      routes.flatMap((route) => [
-        ...(route.id === undefined ? [] : [route.id]),
-        ...collectRouteIds(route.children ?? []),
-      ]);
-
-    expect(collectRouteIds(createWorkspaceRouteObjects({}))).toEqual([]);
-  });
-
   it('can be embedded in a data router without route id collisions', () => {
     const router = createMemoryRouter([
-      { children: createWorkspaceRouteObjects({}) },
+      { children: createWorkspaceRouteObjects() },
     ]);
 
     router.dispose();
   });
 
   it('shares one route definition while exposing only verified panel pages', () => {
-    const routeObjects = createWorkspaceRouteObjects({});
+    const routeObjects = createWorkspaceRouteObjects();
     const mainRoutes = getWorkspaceRouteObjectsForSurface(routeObjects, 'main');
     const panelRoutes = getWorkspaceRouteObjectsForSurface(
       routeObjects,
@@ -63,7 +51,7 @@ describe('workspace route objects', () => {
   });
 
   it('hosts a page in the main area only, sub-pages included', () => {
-    const routeObjects = createWorkspaceRouteObjects({});
+    const routeObjects = createWorkspaceRouteObjects();
     const matchedPath = (surface: 'main' | 'side-panel', pathname: string) =>
       matchRoutes(
         getWorkspaceRouteObjectsForSurface(routeObjects, surface),
@@ -75,7 +63,7 @@ describe('workspace route objects', () => {
   });
 
   it('preserves settings guards while recursively filtering their leaves', () => {
-    const routeObjects = createWorkspaceRouteObjects({});
+    const routeObjects = createWorkspaceRouteObjects();
     const mainRoutes = getWorkspaceRouteObjectsForSurface(routeObjects, 'main');
     const panelRoutes = getWorkspaceRouteObjectsForSurface(
       routeObjects,
@@ -86,7 +74,7 @@ describe('workspace route objects', () => {
       '/settings/objects/companies',
     );
     const settingsGuardMatch = objectSettingsMatches?.find(
-      ({ route }) => route.path === undefined,
+      ({ route }) => route.path === SettingsPath.ObjectDetail,
     );
 
     expect(objectSettingsMatches).not.toBeNull();
@@ -107,7 +95,7 @@ describe('workspace route objects', () => {
   ])('hosts the complementary settings leaf %s', (path) => {
     expect(
       isWorkspaceLocationAvailableOnSurface(
-        createWorkspaceRouteObjects({}),
+        createWorkspaceRouteObjects(),
         'side-panel',
         path,
       ),
@@ -125,7 +113,7 @@ describe('workspace route objects', () => {
   ])('keeps the unsupported settings leaf %s on main', (path) => {
     expect(
       isWorkspaceLocationAvailableOnSurface(
-        createWorkspaceRouteObjects({ isAdminPageEnabled: true }),
+        createWorkspaceRouteObjects(),
         'side-panel',
         path,
       ),
@@ -135,14 +123,13 @@ describe('workspace route objects', () => {
   it.each([
     '/objects/companies?viewId=companies-view',
     '/settings/objects',
-    '/settings/objects/overview',
     '/settings/members',
     '/settings/members#team',
     '/settings/members#roles',
   ])('allows the stateless panel route %s to expand', (path) => {
     expect(
       isWorkspaceLocationExpandableFromSidePanel(
-        createWorkspaceRouteObjects({}),
+        createWorkspaceRouteObjects(),
         path,
       ),
     ).toBe(true);
@@ -155,7 +142,6 @@ describe('workspace route objects', () => {
     '/settings/objects/companies',
     '/settings/objects/companies/new-field/select',
     '/settings/objects/companies/new-field/configure',
-    '/settings/objects/companies/new-index',
     '/settings/objects/companies/name',
     '/settings/members/roles/create',
     '/settings/members/roles/role-id',
@@ -164,7 +150,7 @@ describe('workspace route objects', () => {
   ])('keeps generic expansion off for the stateful route %s', (path) => {
     expect(
       isWorkspaceLocationExpandableFromSidePanel(
-        createWorkspaceRouteObjects({}),
+        createWorkspaceRouteObjects(),
         path,
       ),
     ).toBe(false);

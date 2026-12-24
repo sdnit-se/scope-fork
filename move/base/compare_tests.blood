@@ -103,9 +103,10 @@ test "a comparison counts what differs, what waits, other figures and what does 
 
 test "a comparison looks through every old database that it is given, and says which it was not" {
     provide { Trying } {
-        let ((old, new), (other, _)) = (trial()?, trial()?)
+        let (old, new) = trial()?
+        let other = with_marketing(old)?[1].clone()
         provide { Old.Session([Place.Records, Place.Marketing], [old, other]), New.Session(new) } {
-            Old.say(.Marketing, "DROP SCHEMA core CASCADE; DROP SCHEMA scope CASCADE; DROP SCHEMA workspace_trial CASCADE; CREATE SCHEMA marketing_delivery; CREATE TABLE marketing_delivery.contact AS SELECT 1 AS id; CREATE TABLE marketing_delivery.contact_of_a_new_kind AS SELECT 1 AS id; CREATE TABLE marketing_delivery.staff_block AS SELECT 1 AS id")?
+            Old.say(.Marketing, "CREATE TABLE marketing_delivery.contact AS SELECT 1 AS id; CREATE TABLE marketing_delivery.contact_of_a_new_kind AS SELECT 1 AS id; CREATE TABLE marketing_delivery.staff_block AS SELECT 1 AS id")?
             let c = looked_over(whole_plan()?, [])?.1
             let said = std.text.join(c.said, "\n")
             assert said.contains("the table marketing_delivery.contact: audience lays it, and does not yet") && said.contains("the table marketing_delivery.contact_of_a_new_kind holds something, and nobody says") && !said.contains("staff_block") && c.differs == 2 && c.waits == 1

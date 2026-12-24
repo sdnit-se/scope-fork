@@ -45,6 +45,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.rule("new-submission-is-sorted", ["submission"], ["state"], sort_later)?
     b.rule("task-goes-with-its-submission", ["submission"], ["state"], task_goes_along)?
     b.writes("form.sort", "Makes sense of what a visitor wrote.", sort_form, open: .Inside)?
+    b.writes("forms.left", "Sorts what should have been sorted and was not.", sort_what_is_left, open: .Inside, every: "10 minutes")?
     b.writes("form.assign", "Gives what a visitor sent to a colleague to answer, with a task.", assign_form, open: .Granted, untried: "It takes a submission that has been sorted.")?
     b.writes("form.deal", "Starts a deal with whoever sent it, once, and marks it done.", start_deal, open: .Granted, untried: "It takes a submission that has a person.")?
 }
@@ -73,6 +74,14 @@ priv fn sort_later(submissions: Vec<scope.Done>) needs { scope.Records } fails {
         }
         if one.value("state") == "new" { scope.later("form.sort", SortForm { submission: one.record }, "submission:${one.record}:${one.n}")? }
     }
+}
+
+/// A job is given up when it has failed too often, and what the old program had not come to never had one.
+priv fn sort_what_is_left(_ask: scope.Nothing) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    let left: Vec<Here> = scope.known(sql"SELECT id FROM submission s WHERE state = 'new' AND received < now() - interval '10 minutes' AND NOT EXISTS (SELECT FROM job j WHERE j.does = 'form.sort' AND j.due IS NOT NULL AND j.steps -> 0 -> 'with' ->> 'submission' = s.id::text) LIMIT 100")?
+    let now = scope.moment()?
+    for one in left { scope.later("form.sort", SortForm { submission: one.id }, "submission:${one.id}:$now")? }
+    scope.Nothing {}
 }
 
 /// Whoever is done with a submission is done with its task, and opens both again.

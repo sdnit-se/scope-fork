@@ -92,6 +92,8 @@ pub struct ASource {
     pub rule: str = "",
     /// Which records go back, as a test over `n`.
     pub back: str = "true",
+    /// The trigger there that lets nobody change a row. It is off while records go back.
+    pub locked: str = "",
     /// The field that leads to the old row that a record is written into on the way back, when it never had one of its own.
     pub into: str = "",
 }
@@ -129,7 +131,7 @@ priv struct Silent { table: str, only: str, why: str, piece: str }
 
 /// Something that no row can carry and that somebody has to decide before a hand-over. `there` asks the old database and gives JSON, and
 /// `here` is given that and answers with a list of texts, one for each thing that is not settled.
-priv struct Unsettled { area: str, why: str, there: str, here: str }
+priv struct Unsettled { area: str, place: Place, why: str, there: str, here: str }
 
 /// Something sealed that the plan itself has to know.
 priv struct Opens { area: str, name: str, asks: str, sealed: Sealed, more: AnOpening }
@@ -229,15 +231,15 @@ pub fn Plan.stays(mut p: Plan, tables: str, why: str, place: Place = .Records) {
 /// Old tables that the area named will lay, and does not yet. It cannot be handed over while one of them holds something.
 pub fn Plan.awaits(mut p: Plan, tables: str, piece: str, place: Place = .Records) { for table in words_in(tables) { p.stays.push(Stays { place, table: table.clone(), why: "$piece lays it, and does not yet", piece: piece.clone() }) } }
 
-pub fn Plan.unsettled(mut p: Plan, why: str, there: str, here: str) { p.unsettled.push(Unsettled { area: p.area.clone(), why: why.clone(), there: there.clone(), here: here.clone() }) }
+pub fn Plan.unsettled(mut p: Plan, why: str, there: str, here: str, place: Place = .Records) { p.unsettled.push(Unsettled { area: p.area.clone(), place, why: why.clone(), there: there.clone(), here: here.clone() }) }
 
 pub fn Plan.betters(mut p: Plan, kind: str, sets: str, says: str) { p.betters.push(Betters { area: p.area.clone(), kind: kind.clone(), sets: words_in(sets), says: says.clone() }) }
 
 /// Lines of history from somewhere else than the old timeline's lines about a record itself, which `told` brings.
 pub fn Plan.tells(mut p: Plan, one: Tells) { p.tells.push(one.clone()) }
 
-/// Lines of the old timeline, called `h`, that say nothing here, or that the area named will tell.
-pub fn Plan.silent(mut p: Plan, only: str, why: str) { p.silent.push(Silent { table: "timelineActivity", only: only.clone(), why: why.clone(), piece: "" }) }
+/// Lines of the old timeline, or of another table that is told, called `h`, that say nothing here, or that the area named will tell.
+pub fn Plan.silent(mut p: Plan, only: str, why: str, table: str = "timelineActivity") { p.silent.push(Silent { table: table.clone(), only: only.clone(), why: why.clone(), piece: "" }) }
 pub fn Plan.silent_yet(mut p: Plan, only: str, piece: str) { p.silent.push(Silent { table: "timelineActivity", only: only.clone(), why: "$piece brings them, and does not yet", piece: piece.clone() }) }
 
 /// What an old row needs that this kind says nothing of, over `n`, when it is made on the way back.

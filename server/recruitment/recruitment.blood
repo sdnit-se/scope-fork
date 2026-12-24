@@ -87,9 +87,9 @@ priv const KEPT: str = "stage closed_on confirmed_at hold.held"
 priv const CASE: str = """
     CREATE FUNCTION is_closed(stage text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$$$ SELECT stage IN ('hired', 'lost') IS TRUE $$$$;
     CREATE FUNCTION case_closed(one uuid, stage_now text, said date) RETURNS timestamptz LANGUAGE sql STABLE AS $$$$
-      WITH line AS (SELECT n, at, was ->> 'stage' AS was, now ->> 'stage' AS now, lag(now ->> 'stage', 1, was ->> 'stage') OVER (ORDER BY n) AS before FROM change WHERE record = one AND now ? 'stage')
-      SELECT CASE WHEN is_closed(stage_now) THEN coalesce((SELECT max(at) FROM line WHERE n = (SELECT max(n) FROM line WHERE is_closed(now) AND was IS NOT NULL AND NOT is_closed(was) AND n > (SELECT coalesce(max(n), 0) FROM line WHERE NOT is_closed(now)))
-          AND (SELECT now FROM line ORDER BY n DESC LIMIT 1) = stage_now AND NOT EXISTS (SELECT FROM line WHERE was IS DISTINCT FROM before)), said::timestamp AT TIME ZONE 'UTC') END $$$$;
+      WITH line AS (SELECT nr, at, was, now, lag(now, 1, was) OVER (ORDER BY nr) AS before FROM (SELECT row_number() OVER (ORDER BY at, n) AS nr, at, was ->> 'stage' AS was, now ->> 'stage' AS now FROM change WHERE record = one AND now ? 'stage') x)
+      SELECT CASE WHEN is_closed(stage_now) THEN coalesce((SELECT max(at) FROM line WHERE nr = (SELECT max(nr) FROM line WHERE is_closed(now) AND was IS NOT NULL AND NOT is_closed(was) AND nr > (SELECT coalesce(max(nr), 0) FROM line WHERE NOT is_closed(now)))
+          AND (SELECT now FROM line ORDER BY nr DESC LIMIT 1) = stage_now AND NOT EXISTS (SELECT FROM line WHERE was IS DISTINCT FROM before)), said::timestamp AT TIME ZONE 'UTC') END $$$$;
     CREATE FUNCTION case_months() RETURNS int LANGUAGE sql STABLE AS $$$$ SELECT CASE WHEN jsonb_typeof(value) = 'number' AND (value #>> '{}') ~ '^[0-9]{1,3}$$' AND (value #>> '{}')::int BETWEEN 1 AND 120 THEN (value #>> '{}')::int END FROM setting WHERE name = 'recruitment.months' AND trashed_at IS NULL $$$$;
     CREATE FUNCTION case_state(one uuid, stage text, said date, confirmed timestamptz, OUT state text, OUT until date) LANGUAGE sql STABLE AS $$$$
       SELECT CASE WHEN EXISTS (SELECT FROM hold h WHERE h.held = one AND h.trashed_at IS NULL) THEN 'held' WHEN NOT is_closed(stage) THEN 'open' WHEN confirmed IS NULL THEN 'confirm' WHEN closed IS NULL THEN 'date' WHEN months IS NULL THEN 'unset' WHEN ends > now() THEN 'kept' ELSE 'over' END, ends::date

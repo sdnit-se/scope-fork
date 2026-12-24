@@ -1,0 +1,76 @@
+namespace moving
+
+/// What visitors sent to the old program, one for each way that it could end, with what it made of them.
+priv const SENT: str = """
+    INSERT INTO intake_submission (id, key_id, submission_id, source_form_id, payload, payload_hash, received_at) SELECT ('00000000-0000-4000-8000-000000000' || nr)::uuid, 'site-1', 'visit-' || nr, 'site:contact',
+        jsonb_build_object('submissionId', 'visit-' || nr, 'sourceFormId', 'site:contact', 'occurredAt', '2026-12-20T10:00:00.000Z', 'pageUrl', NULL, 'visitorId', NULL, 'trap', CASE nr WHEN 405 THEN 'x' ELSE '' END, 'fields', jsonb_build_object('email', 'p@example.test', 'message', 'Hej ' || nr)), repeat('a', 64), '2026-12-20 10:00:01+00' FROM generate_series(401, 408) nr;
+    INSERT INTO intake_processing (submission, state, reason, form_id, person_id, resolution, outcome, handled_at, handled_by, handled_by_name, opportunity_id, triage_state) SELECT ('00000000-0000-4000-8000-000000000' || nr)::uuid, state, reason, ('00000000-0000-4000-8000-000000000' || form)::uuid, ('00000000-0000-4000-8000-000000000' || person)::uuid, NULL, outcome::jsonb, at::timestamptz, ('00000000-0000-4000-8000-0000000000' || by)::uuid, name, ('00000000-0000-4000-8000-000000000' || deal)::uuid, triage FROM (VALUES
+      (401, 'processed', NULL, 161, 111, '{"task":"created","note":"created","consent":"granted"}', NULL, NULL, NULL, NULL, 'open'), (402, 'processed', NULL, 161, 111, '{"task":"created","consent":"not-given"}', '2026-12-21+00', 32, 'Sven Seller', 121, 'handled'),
+      (403, 'held', 'form-not-active', 161, NULL, '{"task":"created"}', NULL, NULL, NULL, NULL, 'open'), (404, 'held', 'recruitment-routing-incomplete: owner, due days', NULL, NULL, '{"task":"no-owner"}', NULL, NULL, NULL, NULL, 'open'),
+      (405, 'spam', 'honeypot', NULL, NULL, '{}', NULL, NULL, NULL, NULL, 'spam'), (406, 'processed', NULL, 161, NULL, '{"application":"created","applicationId":"00000000-0000-4000-8000-000000000131","formKind":"RECRUITMENT"}', NULL, NULL, NULL, NULL, 'open'),
+      (407, 'processed', NULL, 161, 111, '{}', '2026-12-21+00', NULL, 'Gone Person', NULL, 'spam'), (408, 'pending', NULL, NULL, NULL, '{}', NULL, NULL, NULL, NULL, 'open')) y (nr, state, reason, form, person, outcome, at, by, name, deal, triage);
+    """
+priv const MADE_OF_THEM: str = """
+    INSERT INTO person (id, "nameLastName") VALUES (n(111), 'P'); INSERT INTO opportunity (id, name) VALUES (n(121), 'D'); INSERT INTO "_jobApplication" (id, name) VALUES (n(131), 'A'); INSERT INTO "_websiteForm" (id, name, "sourceFormId", kind, status) VALUES (n(161), 'Contact', 'site:contact', 'CONTACT_REQUEST', 'ACTIVE');
+    INSERT INTO task (id, title) VALUES (uuid_generate_v5(n(401), 'task'), 'one'), (uuid_generate_v5(n(402), 'task'), 'two'), (uuid_generate_v5(n(403), 'held-task'), 'three');
+    """
+
+test "what visitors sent comes with what became of it, and none of it waits to be sorted but what waited there" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
+            there(MADE_OF_THEM)?
+            there_too(SENT)?
+            let _ = laid_again()?
+            assert here("""
+                SELECT right(s.outside_id, 1) AS nr, s.state, s.why, f.name AS form, p.family AS person, k.title AS task, d.name AS deal, a.name AS application, s.agreed, (SELECT given FROM member m WHERE m.id = s.changed_by) AS by, s.changed_via AS via, s.changed_at::date AS at FROM submission s
+                  LEFT JOIN form f ON f.id = s.form LEFT JOIN person p ON p.id = s.person LEFT JOIN task k ON k.id = s.task LEFT JOIN deal d ON d.id = s.deal LEFT JOIN application a ON a.id = s.application ORDER BY 1
+                """)? == """
+                1|open|-|Contact|P|one|-|-|true|-|-|-
+                2|done|-|Contact|P|two|D|-|false|Sven|-|2026-12-21
+                3|held|The form is not active.|Contact|-|three|-|-|-|-|-|-
+                4|held|The form has nobody who is responsible for it.|-|-|-|-|-|-|-|-|-
+                5|spam|-|-|-|-|-|-|-|-|-|-
+                6|done|-|Contact|-|-|-|A|-|-|-|-
+                7|spam|-|Contact|P|-|-|-|-|-|Gone Person|2026-12-21
+                8|new|-|-|-|-|-|-|-|-|-|-
+                """.trim()
+            assert here("SELECT body #>> '{fields,message}' AS message, received, made_at = received AS made, key, sender FROM (SELECT s.*, (SELECT coalesce(x ->> 'email', '') FROM said(s.body, s.form) x) AS sender FROM submission s) s WHERE outside_id = 'visit-401'")? == "Hej 401|2026-12-20T10:00:01+00:00|true|site-1|p@example.test"
+            // Nobody writes there again after this, so what is needed to go on has to be here: the key that the website signs with.
+            assert handing(["customers", "recruitment", "activity", "forms", "intake"])?.contains("form.key.site-1: The website signs with a key that is not set up here")
+            there_too("UPDATE intake_processing SET triage_state = 'handled', handled_at = '2026-12-22+00', handled_by = '00000000-0000-4000-8000-000000000033' WHERE state = 'pending'; UPDATE intake_processing SET state = 'processed' WHERE state = 'pending'")?
+            let _ = laid_again()?
+            assert here("SELECT state, changed_at::date AS at FROM submission WHERE outside_id = 'visit-408'")? == "done|2026-12-22" && laid_again()? == "0 0 0 0"
+        }
+    }
+}
+
+test "what became of a submission here is so there, also of one that only came here, and the evidence is locked again" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
+            there(MADE_OF_THEM)?
+            there_too(SENT)?
+            assert handing(["customers", "recruitment", "activity", "forms", "intake"], 1)? == "done"
+            done_here("""
+                UPDATE submission SET state = 'done' WHERE outside_id = 'visit-401'; UPDATE submission SET state = 'open', why = NULL, person = n(111) WHERE outside_id = 'visit-403'; UPDATE submission SET state = 'spam' WHERE outside_id = 'visit-404';
+                INSERT INTO submission (id, key, outside_id, source, body, received, state, form, person, agreed) VALUES (n(501), 'site-1', 'visit-501', 'site:contact', '{"submissionId":"visit-501","sourceFormId":"site:contact","occurredAt":"2026-12-28T10:00:00Z","fields":{"email":"q@example.test"}}', now(), 'open', n(161), n(111), true),
+                  (n(502), 'site-1', 'visit-502', 'x', '{"trap":"x"}', now(), 'spam', NULL, NULL, NULL), (n(503), 'site-1', 'visit-503', 'x', '{}', now(), 'held', NULL, NULL, NULL); UPDATE submission SET why = 'No form in Scope has the name that the website uses.' WHERE id = n(503)
+                """)?
+            let said = giving(["customers", "recruitment", "activity", "forms", "intake"])?
+            // There the task of one that was held is another than that of one that was not.
+            std.test.assert_msg(said == "6 rows were written in the old Scope.\nsubmission 00000000-0000-4000-8000-000000000403 did not go back whole: task. The old Scope has no place for that, or somebody else there has it.", said)
+            assert Old.ask(.Marketing, seen("SELECT s.submission_id AS id, x.state, x.reason, x.triage_state AS triage, x.handled_by IS NOT NULL AS by, x.person_id IS NOT NULL AS person, x.outcome ->> 'consent' AS consent FROM marketing_delivery.intake_submission s JOIN marketing_delivery.intake_processing x ON x.submission = s.id WHERE s.submission_id ~ '(401|403|404|50.)$$' ORDER BY 1"), [])? == """
+                visit-401|processed|-|handled|true|true|granted
+                visit-403|processed|-|open|false|true|-
+                visit-404|held|recruitment-routing-incomplete: owner|spam|true|false|-
+                visit-501|processed|-|open|false|true|granted
+                visit-502|spam|-|spam|false|false|-
+                visit-503|held|unknown-form|open|false|false|-
+                """.trim()
+            assert (try Old.say(.Marketing, "UPDATE marketing_delivery.intake_submission SET key_id = 'x'")) is .Err(e) && e.why.contains("Immutable intake evidence")
+            let _ = laid_again()?
+            assert here("SELECT string_agg(state, ' ' ORDER BY outside_id) AS all FROM submission")? == "done done open spam spam done spam new open spam held"
+        }
+    }
+}

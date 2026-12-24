@@ -1,0 +1,66 @@
+/// What visitors have sent, with what became of it there. Nothing is sorted again: whoever was made, written to or given a task there stays so.
+namespace moving.intake
+
+pub fn area(mut p: moving.Plan) {
+    // What somebody wrote stands in one table, which lets nobody change it, and what became of it in another.
+    p.lays("submission", "marketing_delivery.intake_submission", place: .Marketing, always: true, personal: true, locked: "protect_intake_submission")
+    p.same("key", "key_id")
+    p.same("outside_id", "submission_id")
+    p.same("source", "source_form_id")
+    p.same("body", "payload")
+    p.same("received", "received_at")
+    p.made("made_at", "received_at", "t.received_at")
+    p.made("state", "id", "(SELECT CASE WHEN x.triage_state = 'spam' OR x.state = 'spam' THEN 'spam' WHEN x.triage_state = 'handled' OR x.outcome ? 'application' THEN 'done' WHEN x.state = 'held' THEN 'held' WHEN x.state = 'pending' THEN 'new' ELSE 'open' END $BECAME)")
+    p.made("why", "id", "(SELECT CASE WHEN x.state = 'held' THEN CASE ${std.text.join(["WHEN x.reason LIKE '${one.0}' THEN '${one.1}'" for one in REASONS], " ")} ELSE coalesce(x.reason, 'It says no reason.') END END $BECAME)")
+    p.made("form", "id", "(SELECT x.form_id $BECAME)")
+    p.made("person", "id", "(SELECT x.person_id $BECAME)")
+    p.made("deal", "id", "(SELECT x.opportunity_id $BECAME)")
+    p.made("application", "id", "(SELECT (x.outcome ->> 'applicationId')::uuid $BECAME)")
+    p.made("agreed", "id", "(SELECT x.outcome ->> 'consent' = 'granted' $BECAME AND x.outcome ? 'consent')")
+    p.made("task", "id", "(SELECT CASE WHEN x.outcome ->> 'task' = 'created' THEN CASE x.state WHEN 'held' THEN ${named("held-task")} WHEN 'processed' THEN ${named("task")} END END $BECAME)")
+    // Who was done with it, and when.
+    p.made("changed_at", "id", "(SELECT x.handled_at $BECAME)")
+    p.made("changed_by", "id", "(SELECT x.handled_by $BECAME)")
+    p.made("changed_via", "id", "(SELECT x.handled_by_name $BECAME AND x.handled_by IS NULL)")
+    p.leaves("payload_hash", "How the old program knew one that came again. Here it is known by what it says")
+    // One that came here first is new there, and what the old program compares it by was made of the text that came, which nobody has.
+    p.gives("payload_hash", "encode(sha256(convert_to(n.body::text, 'UTF8')), 'hex')")
+    p.tells_back("""
+        INSERT INTO marketing_delivery.intake_processing (submission, state, reason, form_id, person_id, opportunity_id, outcome, updated_at, handled_at, handled_by, handled_by_name, triage_state, triage_initialized)
+          SELECT n.id, x.state, x.reason, n.form, n.person, n.deal, x.outcome, now(), x.handled, CASE WHEN x.handled IS NOT NULL THEN n.changed_by END, CASE WHEN x.handled IS NOT NULL THEN n.changed_via END, x.triage, true
+          FROM one n CROSS JOIN LATERAL (SELECT CASE WHEN btrim(coalesce(n.body ->> 'trap', '')) <> '' THEN 'spam' WHEN n.state = 'new' THEN 'pending' WHEN n.why IS NOT NULL THEN 'held' ELSE 'processed' END AS state,
+            CASE ${std.text.join(["WHEN n.why = '${one.1}' THEN '${one.2}'" for one in REASONS], " ")} ELSE n.why END AS reason, CASE n.state WHEN 'done' THEN 'handled' WHEN 'spam' THEN 'spam' ELSE 'open' END AS triage, CASE WHEN n.state IN ('done', 'spam') THEN coalesce(n.changed_at, n.made_at) END AS handled,
+            jsonb_strip_nulls(jsonb_build_object('consent', CASE WHEN n.agreed THEN 'granted' END, 'application', CASE WHEN n.application IS NOT NULL THEN 'created' END, 'applicationId', n.application, 'formKind', CASE WHEN n.application IS NOT NULL THEN 'RECRUITMENT' END, 'opportunity', CASE WHEN n.deal IS NOT NULL THEN 'created' END, 'task', CASE WHEN n.task IS NOT NULL THEN 'created' END)) AS outcome) x
+          ON CONFLICT (submission) DO UPDATE SET state = excluded.state, reason = excluded.reason, form_id = excluded.form_id, person_id = excluded.person_id, opportunity_id = excluded.opportunity_id, outcome = intake_processing.outcome || excluded.outcome, updated_at = excluded.updated_at,
+            handled_at = excluded.handled_at, handled_by = excluded.handled_by, handled_by_name = excluded.handled_by_name, triage_state = excluded.triage_state
+        """)
+
+    // The website goes on signing with the same keys, and they were in a file. Without them every form would be turned away.
+    p.unsettled("The website signs with a key that is not set up here, so every form that it sends would be turned away. Write the key as the secret value of the setting that is named.",
+        "SELECT coalesce(json_agg(DISTINCT 'form.key.' || key_id), '[]') FROM marketing_delivery.intake_submission WHERE received_at > now() - interval '60 days'",
+        "SELECT coalesce(json_agg(x), '[]') FROM jsonb_array_elements_text($1::jsonb) x WHERE NOT EXISTS (SELECT FROM setting WHERE name = x AND secret IS NOT NULL AND trashed_at IS NULL)", .Marketing)
+}
+
+priv const BECAME: str = "FROM marketing_delivery.intake_processing x WHERE x.submission = t.id"
+/// What the old program wrote as its reason for holding one, what that is called here, and what it is there again.
+priv const REASONS: Vec<(str, str, str)> = [
+    ("unknown-form", "No form in Scope has the name that the website uses.", "unknown-form"), ("ambiguous-form-configuration", "Several forms have the name that the website uses.", "ambiguous-form-configuration"), ("form-not-active", "The form is not active.", "form-not-active"),
+    ("kind-missing", "The form does not say what kind of form it is.", "kind-missing"), ("invalid-fields%", "The visitor gave no e-mail address that works.", "invalid-fields: A valid email field is required."),
+    ("recruitment-routing-incomplete%owner%", "The form has nobody who is responsible for it.", "recruitment-routing-incomplete: owner"), ("recruitment-routing-incomplete%", "The form does not say in how many days an application is to be answered.", "recruitment-routing-incomplete: due days"),
+]
+
+/// The old program gave what it made of a submission an id made from that one's and a name: a UUID of version 5, which is cut from a SHA-1.
+/// PostgreSQL has none of its own, and the table is in a database without extensions.
+priv fn named(name: str) -> str {
+    let all = "4294967295"
+    """
+    (WITH RECURSIVE text AS (SELECT uuid_send(t.id) || convert_to('$name', 'UTF8') AS b), block AS (SELECT b || '\\x80'::bytea || decode(repeat('00', 55 - length(b)), 'hex') || int8send(length(b) * 8) AS b FROM text),
+        words AS (SELECT 16 AS n, (SELECT array_agg(get_byte(b, i)::bigint * 16777216 + get_byte(b, i + 1) * 65536 + get_byte(b, i + 2) * 256 + get_byte(b, i + 3) ORDER BY i) FROM generate_series(0, 60, 4) i) AS w FROM block
+          UNION ALL SELECT n + 1, w || (((v << 1) | (v >> 31)) & $all) FROM (SELECT n, w, w[n - 2] # w[n - 7] # w[n - 13] # w[n - 15] AS v FROM words WHERE n < 80) y),
+        round AS (SELECT 0 AS n, 1732584193::bigint AS a, 4023233417::bigint AS b, 2562383102::bigint AS c, 271733878::bigint AS d, 3285377520::bigint AS e
+          UNION ALL SELECT r.n + 1, ((((a << 5) | (a >> 27)) & $all) + e + y.w[r.n + 1] + CASE WHEN r.n < 20 THEN ((b & c) | ((b # $all) & d)) + 1518500249 WHEN r.n < 40 THEN (b # c # d) + 1859775393 WHEN r.n < 60 THEN ((b & c) | (b & d) | (c & d)) + 2400959708 ELSE (b # c # d) + 3395469782 END) & $all, a, ((b << 30) | (b >> 2)) & $all, c, d
+            FROM round r CROSS JOIN (SELECT w FROM words WHERE n = 80) y WHERE r.n < 80)
+      SELECT overlay(overlay(h PLACING '5' FROM 13 FOR 1) PLACING to_hex(('x' || substr(h, 17, 1))::bit(4)::int & 3 | 8) FROM 17 FOR 1)::uuid
+        FROM (SELECT concat(lpad(to_hex((a + 1732584193) & $all), 8, '0'), lpad(to_hex((b + 4023233417) & $all), 8, '0'), lpad(to_hex((c + 2562383102) & $all), 8, '0'), lpad(to_hex((d + 271733878) & $all), 8, '0')) AS h FROM round WHERE n = 80) z)
+    """
+}

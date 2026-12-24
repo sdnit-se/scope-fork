@@ -58,6 +58,11 @@ test "a website form and its task are one thing, and one that nobody answers for
             let _ = visit_with(submission("visit-0002", "site:unknown", "{}"))?
             let _ = worked_off()?
             assert whats(sven)? == "Åsa" && whats(olga()?)? == "site:unknown"
+            // Here the form is known, and nobody answers for it.
+            let _ = tried(olga()?, "change", these([Change.make("form", new_id()?, [to("name", "Event"), to("source", "site:event"), to("sort", "contact"), to("state", "active")])]))?
+            let _ = visit_with(submission("visit-0003", "site:event", r#"{"email":"kim@example.test","name":"Kim"}"#))?
+            let _ = worked_off()?
+            assert whats(sven)? == "Åsa" && whats(olga()?)?.split("|").contains("Kim")
         }
     }
 }

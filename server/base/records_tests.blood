@@ -15,6 +15,8 @@ test "a list, with a filter through a link and by a figure, says what it rests o
             let found = tried(sven, "find", asking("deal", r#"{"fields":["name","company","weighted"],"where":{"all":[{"field":"stage","is":["proposal","negotiation"]},{"field":"amount","from":350000},{"field":"company.name","has":"öst"}]},"order":["-weighted"]}"#))?
             assert at(found, "rows.*.name") == "Deal 4|Deal 3" && at(found, "rows.0.weighted") == "325000.00" && at(found, "rows.0.company.name") == "Åkeri Öst"
             assert at(found, "rests.*") == "deal|company"
+            // A test through a link counts together with those beside it.
+            assert at(tried(sven, "find", asking("deal", r#"{"fields":["name"],"where":{"field":"company.name","has":"öst","all":[{"field":"stage","is":["lost","meeting"]}],"any":[{"field":"name","has":"5"},{"field":"name","has":"4"}]}}"#))?, "rows.*.name") == "Deal 5"
             let pages = tried(sven, "find", asking("deal", r#"{"fields":["name"],"order":["stage","name"],"limit":2}"#))?
             let more = tried(sven, "find", asking("deal", "{\"fields\":[\"name\"],\"order\":[\"stage\",\"name\"],\"limit\":9,\"after\":\"${at(pages, "rows.1.id")}\"}"))?
             assert "${at(pages, "rows.*.name")}|${at(more, "rows.*.name")}" == "Deal 0|Deal 1|Deal 2|Deal 4|Deal 3|Deal 5"

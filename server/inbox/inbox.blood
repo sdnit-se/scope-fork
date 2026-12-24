@@ -58,7 +58,7 @@ priv const FORMS: str = r#"{"kind":"submission","fields":["sender","source","sta
 /// A form that nobody answers for waits for everybody who can put that right, and so does one that nobody has made sense of for
 /// some minutes.
 priv fn lost_forms(some_minutes_ago: str) -> str {
-    "{\"kind\":\"submission\",\"fields\":[\"sender\",\"source\",\"state\",\"received\",\"task\"],\"limit\":500,\"where\":{\"all\":[{\"field\":\"form\",\"empty\":true},{\"any\":[{\"field\":\"state\",\"is\":\"held\"},{\"all\":[{\"field\":\"state\",\"is\":\"new\"},{\"field\":\"received\",\"before\":\"$some_minutes_ago\"}]}]}]}}"
+    "{\"kind\":\"submission\",\"fields\":[\"sender\",\"source\",\"state\",\"received\",\"task\"],\"limit\":500,\"where\":{\"any\":[{\"field\":\"form.owner\",\"empty\":true,\"all\":[{\"field\":\"state\",\"is\":[\"open\",\"held\"]}]},{\"field\":\"form\",\"empty\":true,\"any\":[{\"field\":\"state\",\"is\":\"held\"},{\"field\":\"received\",\"before\":\"$some_minutes_ago\",\"all\":[{\"field\":\"state\",\"is\":\"new\"}]}]}]}}"
 }
 
 priv fn waiting(_ask: scope.Nothing) -> Inbox needs { scope.Records } fails { scope.Refusal } {

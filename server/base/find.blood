@@ -153,7 +153,8 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
         if link.holds is .Any { fail Refusal.on(path, "${link.words} leads to many kinds, so a test cannot look through it.") }
         let there = shape(hand, link.links ?? "")?
         let inner = Where { field: .Some(step.after.clone()), all: .None, any: .None, ..fits.clone() }
-        return sql"EXISTS (SELECT FROM (SELECT ${link.at()} AS to_id) o JOIN ${sql.ident(there.name)} t ON t.id = o.to_id WHERE ${there.guard()} AND ${tested(hand, by, there, inner, mut rests)?})"
+        parts.push(sql"EXISTS (SELECT FROM (SELECT ${link.at()} AS to_id) o JOIN ${sql.ident(there.name)} t ON t.id = o.to_id WHERE ${there.guard()} AND ${tested(hand, by, there, inner, mut rests)?})")
+        return sql.and_all(parts)
     }
     let field = kind.field(path)?
     rested(mut rests, field)

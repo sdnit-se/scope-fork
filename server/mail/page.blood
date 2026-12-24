@@ -106,7 +106,7 @@ priv fn sign_of(name: str) -> Option<u32> {
         found
     }
     let n = number?
-    if n < 32 && n != 9 && n != 10 || n > 1_114_111 || n >= 55_296 && n <= 57_343 { .None } else { .Some(n.to_u32()) }
+    if n < 32 && n != 9 && n != 10 || n > 1_114_111 || n >= 55_296 && n <= 57_343 || n == 0x202d || n == 0x202e { .None } else { .Some(n.to_u32()) }
 }
 
 // ── In plain words ──

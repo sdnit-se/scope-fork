@@ -154,11 +154,14 @@ priv fn every_order(looks: str) needs { std.sys.Host, std.Log, Crypto, std.test.
     }
 }
 
-// Whether it runs at five moments can be so in 32 ways. All of them have been gone through, and these find every fault that the others do.
-test "nobody comes back whom somebody has erased, whichever way things go, when it never ran before" { provide { Trying } { every_order("00000")? } }
-test "nobody comes back whom somebody has erased, whichever way things go, when it has run once" { provide { Trying } { every_order("00100")? } }
-test "nobody comes back whom somebody has erased, whichever way things go, when it is stopped and started" { provide { Trying } { every_order("10100")? } }
-test "nobody comes back whom somebody has erased, whichever way things go, while it runs" { provide { Trying } { every_order("11111")? } }
+test "every way 0" { provide { Trying } { for looks in ["00000", "01000", "10000", "11000"] { every_order(looks)? } } }
+test "every way 1" { provide { Trying } { for looks in ["00001", "01001", "10001", "11001"] { every_order(looks)? } } }
+test "every way 2" { provide { Trying } { for looks in ["00010", "01010", "10010", "11010"] { every_order(looks)? } } }
+test "every way 3" { provide { Trying } { for looks in ["00011", "01011", "10011", "11011"] { every_order(looks)? } } }
+test "every way 4" { provide { Trying } { for looks in ["00100", "01100", "10100", "11100"] { every_order(looks)? } } }
+test "every way 5" { provide { Trying } { for looks in ["00101", "01101", "10101", "11101"] { every_order(looks)? } } }
+test "every way 6" { provide { Trying } { for looks in ["00110", "01110", "10110", "11110"] { every_order(looks)? } } }
+test "every way 7" { provide { Trying } { for looks in ["00111", "01111", "10111", "11111"] { every_order(looks)? } } }
 
 test "what a backup gave back and somebody erased here afterwards does not come back with it" {
     provide { Trying } {

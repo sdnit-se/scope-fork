@@ -21,8 +21,32 @@ export function timeless(screen: string, began: number) {
 /** Differences that are meant, with the reason. Each fits a line as `screens` and `stored` write it. */
 export const MEANT: [line: RegExp, why: string][] = [
   [/^\+ - (button|text:) "?(Lägg till kolumn|Beräkna)"?$/, "One list took the place of two, and does everywhere what one of them did"],
+  [/^\+ - button "Sortera .* (stigande|fallande)"$/, "The heading of a column says aloud what pressing it does"],
+  [/^\+ - region "Aviseringar"$/, "The place where notices come is there before the first one"],
+  [/Webbformulären är tillfälligt otillgängliga/, "The old program's forms were not up yet when that page was recorded"],
+  [/[Ll]ösenord/, "Nobody has a password here"],
+  [/Senast aktiv nu/, "Each run has browsers of its own"],
   [/^- - button "Skicka e-post"$/, "Skicka mejl beside it does the same, from the colleague's own Gmail"],
   [/^[-+] - button "Skapa [^"]*": Skapa$/, "The button says Skapa on both, and only what is read aloud differs"],
+  [/^\+ - (button|text:) "?(Ta bort|Ta tillbaka|Koppla från|Visa fält|Fler \(\d+\))"?$/, "What can be done stands on the page and not behind a menu"],
+  [/^- - button "(Fler alternativ|Expandera relation|Redigera relation|Dölj detaljer)"$/, "What can be done stands on the page and not behind a menu"],
+  [/^\+ - (row|cell) ".*Koppla från/, "What can be done stands on the page and not behind a menu"],
+  [/^- - button "(Ny|Skapa) anteckning"$/, "The box to write in stands open above the notes"],
+  [/^- - button "(Konfidentiella anteckningar|Confidential notes|Website application)"$/, "Only those who were given confidential recruitment by name know of it"],
+  [/^- - text: (Legal hold|Legal hold reason Legal hold reason|Sealed notes Sealed notes|Stage history( Stage history)?|Retention explanation.*|Retention.*)$/, "It stands in the panels of the application, for those who may see it"],
+  [/^- - text: "Retention explanation/, "It stands in the panels of the application, for those who may see it"],
+  [/^- - text: (Falskt|Underkonsult \(gammal\) Underkonsult \(gammal\))$/, "An empty mark says nothing"],
+  [/^[-+] - text: (För För|Förmedlat åt Förmedlat åt|Talent pool Talent pool|Talangpool Talangpool)$/, "The field has another name"],
+  [/^deal ".*" place: - -?\d+ \+ as it was$/, "A card has a place of its own only when somebody has moved it"],
+  [/^deal ".*" amount: - \{"amount":\d+,"currency":"USD"\} \+ \{"amount":\d+,"currency":"SEK"\}$/, "An amount is in kronor unless somebody says otherwise"],
+  [/^(note|task) ".*" blocks: /, "A text is kept once"],
+  [/^\+ company ".*" changed: \{"logo_of":"[^,]*\}$/, "Scope fetches the logos itself"],
+  [/^(note|task) ".*" (body|heading|title): - "(Submitted on|Website form|Follow up)/, "What came from the website is told in Swedish, and without what only a programmer reads"],
+  [/^application ".*" confirmed_at: - as it was \+ "nu"$/, "Here no change of stage can have been missed"],
+  [/^- - text: Relationer$/, "What is linked stands under names of its own"],
+  [/^[-+] - \/url: \/objects\/\w+\?(filter|where)/, "The address of a list with a test is written in another way"],
+  [/^[-+] - (link|text:) "?(Webbformulär|Formulär på webben)"?$/, "The forms of the website are a list like every other"],
+  [/^- - \/url: (\/page\/id|\/objects\/messageCampaigns)$|^\+ - \/url: \/(mailbox|settings\/mailings)$/, "The shared inbox and mail to many are pages of the program's own"],
 ]
 /** Pages that the record says nothing of use about. */
 export const UNKNOWN: [page: RegExp, why: string][] = [[/at \/settings\/mail-sorting$/, "The old program's sorter was not set up where the record was made"]]
@@ -36,20 +60,27 @@ function without_menu(all: string[]) {
 }
 
 /** What the new program calls the kinds of record in an address. The old names go on leading there. */
-const KINDS: Record<string, string> = { opportunity: "deal", opportunities: "deals", jobApplication: "application", jobApplications: "applications", recruitingJob: "opening", recruitingJobs: "openings", messageList: "list", messageLists: "lists", websiteForm: "form", websiteForms: "forms" }
+const KINDS: Record<string, string> = { opportunity: "deal", opportunities: "deals", jobApplication: "application", jobApplications: "applications", recruitingJob: "opening", recruitingJobs: "openings", messageList: "list", messageLists: "lists", websiteForm: "form", websiteForms: "forms", kleerAssignment: "assignment", kleerAssignments: "assignments", kleerMonth: "month", kleerMonths: "months" }
 
 /** What the old program had an English word for, or one that said less than it could, and what people read here. */
 const RENAMED: [old: string, now: string][] = [
-  ["Affärsmöjligheter", "Affärer"], ["Affärsmöjlighet", "Affär"], ["Engagement type", "Typ av affär"], ["Win probability", "Sannolikhet"], ["Weighted amount (SEK)", "Viktat belopp"], ["Master account", "Huvudbolag"],
-  ["HubSpot owner", "Ägare före importen"], ["HubSpot ID", "Id före importen"], ["Activity type", "Typ"], ["Occurred at", "Inträffade"], ["Technologies", "Tekniker"], ["Skills (konsult)", "Färdigheter"], ["Kompetensområden (konsult)", "Kompetensområden"],
-  ["Roll (klassificering)", "Roll i köpet"], ["Säljsteg", "Stadium"], ["Telefoner", "Telefon"], ["Typ av kund", "Kund"], ["Skapelsedatum", "Skapad"], ["Senaste uppdatering", "Senast ändrad"], ["Uppdaterad av", "Ändrad av"],
-  ["Listmedlemmar", "På en utskickslista"], ["Listmedlem", "På en utskickslista"],
+  ["Affärsmöjligheter", "Affärer"], ["Affärsmöjlighet", "Affär"], ["Engagement type", "Typ av affär"], ["Consulting", "Konsult"], ["Win probability", "Sannolikhet"], ["Weighted amount (SEK)", "Viktat belopp"], ["Fakturerat sedan vunnen", "Fakturerat sedan den vanns"],
+  ["Master account", "Huvudbolag"], ["Account entities", "Dotterbolag"], ["Account", "Konto"], ["Antal affärer", "Affärer"], ["Technologies", "Tekniker"], ["Typ av kund", "Kund"],
+  ["Betalar i snitt, dagar", "Betalar efter dagar"], ["Senaste 3 mån", "Fakturerat på tre månader"], ["Kleer-kund-id", "Kundnummer i Kleer"], ["Kund enligt Kleer", "Vad Kleer senast sa om kunden"], ["Fakturering per månad", "Fakturerat per månad"],
+  ["Skills (konsult)", "Färdigheter"], ["Kompetensområden (konsult)", "Kompetensområden"], ["Roll (klassificering)", "Roll i köpet"], ["Telefoner", "Telefon"], ["Beställde senast", "Senaste beställning"],
+  ["Hur kom kandidaten in? (rekrytering)", "Hur de kom in"], ["Kandidatstatus", "Kandidat"], ["Talent pool consent expires", "I talangpoolen till"], ["Talent pool consent given", "Samtyckte till talangpoolen"], ["Talent pool consent evidence", "Var det står"],
+  ["Utskick blockerade", "Inga utskick sedan"], ["Utskick: anledning", "Varför utskick blockerades eller tilläts"], ["Declined email tracking", "Vill inte bli mätt"],
+  ["Applications", "Jobbansökningar"], ["Application", "Jobbansökan"], ["Jobs", "Tjänster"], ["Job", "Tjänst"], ["Next review", "Nästa granskning"], ["Follow-up task ID", "Uppgift för uppföljningen"], ["Case closed on (from source)", "Avslutad, innan den kom hit"],
+  ["Stage history confirmed", "Faserna bekräftade"], ["Case closed", "Ärendet avslutat"], ["Evidence kept until", "Sparas till"],
+  ["HubSpot owner", "Ägare före importen"], ["HubSpot ID", "Id före importen"], ["Activity type", "Typ"], ["Occurred at", "Inträffade"], ["Done", "Klar"], ["To do", "Att göra"], ["Draft", "Utkast"],
+  ["Listmedlemmar", "På en utskickslista"], ["Listmedlem", "På en utskickslista"], ["Listor", "Utskickslistor"], ["Email", "E-post"], ["Recruitment", "Rekrytering"], ["Website forms", "Formulär på webben"],
 ]
+const WORDS = RENAMED.map(([old, now]) => [new RegExp(String.raw`(?<![\p{L}\d])${old.replace(/[().?]/g, String.raw`\$&`)}(?![\p{L}\d])`, "gu"), now] as const)
 
 /** A line as it counts. The letter in a round picture says nothing that the name beside it does not, and a record's address may say which list it
  * was opened from. */
 const plain = (line: string) => line.trim().replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "").replace(/ : /g, ": ")
-export const renamed = (screen: string) => RENAMED.reduce((all, [old, now]) => all.replaceAll(old, now), screen)
+export const renamed = (screen: string) => WORDS.reduce((all, [old, now]) => all.replace(old, now), screen)
 
 /** The rows of a list that are drawn beyond those in sight are as many as each program likes, so both end at the same row. */
 function as_long(all: string[][]) {
@@ -96,19 +127,26 @@ export function changes(before: Rows, after: Rows): Change[] {
  * aside in their inbox, nor as what. */
 const ASIDE = new Set(["id", "dismissed_as", "made_via", "changed_via", "changed_at", "changed_by"])
 
-/** Holds what one step did to two databases against each other. `names` leads from the ids that came on the first side to those of the second. */
-export function stored(a: Change[], b: Change[], names: Map<string, string>, began: number): string[] {
-  const plain = (value: unknown): string => {
-    // Nothing is nothing, however it is written.
-    const text = JSON.stringify(value === false || value === "" || (Array.isArray(value) && !value.length) ? null : (value ?? null)).replace(ID, (id) => names.get(id) ?? id)
-    return text.replace(/"\d{4}-\d\d-\d\dT[\d:.+Z-]+"/g, (at) => (Date.parse(JSON.parse(at)) >= began - 1000 ? '"nu"' : JSON.stringify(new Date(JSON.parse(at)).toISOString())))
+/** Nothing is nothing, however it is written, and what stands beside each other in a value has no order. */
+function tidy(value: unknown): unknown {
+  if (value === false || value === "" || value === undefined || (Array.isArray(value) && !value.length)) return null
+  if (Array.isArray(value)) return value.map(tidy)
+  return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, tidy(one)] as const).filter(([, one]) => one !== null).sort(([m], [n]) => (m < n ? -1 : 1))) : value
+}
+
+/** Holds what one step did to two databases against each other. `names` leads from the ids that came on the first side to those of the second, and
+ * `began` is when each of the two days did. */
+export function stored(a: Change[], b: Change[], names: Map<string, string>, began: [number, number]): string[] {
+  const plain = (value: unknown, side: 0 | 1): string => {
+    const text = JSON.stringify(tidy(value)).replace(ID, (id) => names.get(id) ?? id)
+    return text.replace(/"\d{4}-\d\d-\d\dT[\d:.+Z-]+"/g, (at) => (Date.parse(JSON.parse(at)) >= began[side] - 1000 ? '"nu"' : JSON.stringify(new Date(JSON.parse(at)).toISOString())))
   }
-  const fields = (one: Change) => {
+  const fields = (one: Change, side: 0 | 1) => {
     const all = new Set([...Object.keys(one.before ?? {}), ...Object.keys(one.after ?? {})]), out: Record<string, string> = {}
-    for (const name of all) if (!ASIDE.has(name) && plain(one.before?.[name]) !== plain(one.after?.[name])) out[name] = plain(one.after?.[name])
+    for (const name of all) if (!ASIDE.has(name) && plain(one.before?.[name], side) !== plain(one.after?.[name], side)) out[name] = plain(one.after?.[name], side)
     return out
   }
-  const [x, y] = [a, b].map((all) => all.map((one) => ({ ...one, how: !one.before ? "made" : !one.after ? "gone" : "changed", now: fields(one) })))
+  const [x, y] = ([a, b] as const).map((all, side) => all.map((one) => ({ ...one, how: !one.before ? "made" : !one.after ? "gone" : "changed", now: fields(one, side as 0 | 1) })))
   const pairs: [typeof x[0], typeof y[0]][] = [], left = new Set(y)
   for (const one of x) {
     const same = [...left].find((other) => other.id === (names.get(one.id) ?? one.id))
@@ -124,7 +162,9 @@ export function stored(a: Change[], b: Change[], names: Map<string, string>, beg
   const short = (text: string | undefined) => (text === undefined ? "as it was" : text.length > 160 ? `${text.slice(0, 160)}…` : text)
   for (const one of x) if (!pairs.some(([m]) => m === one) && Object.keys(one.now).length) out.push(`- ${called(one)} ${one.how}: ${short(JSON.stringify(one.now))}`)
   for (const [m, n] of pairs) {
-    const [was, is] = [fields(m), fields(n)]
+    // Of two that became one the other is in the trash here, and knows which it became, so that it can be taken back.
+    if (m.how === "gone" && n.after?.merged_into) continue
+    const [was, is] = [fields(m, 0), fields(n, 1)]
     for (const name of new Set([...Object.keys(was), ...Object.keys(is)])) if (was[name] !== is[name] && !(name === "made_by" && was[name] === undefined)) out.push(`${called(n)} ${name}: - ${short(was[name])} + ${short(is[name])}`)
   }
   for (const one of left) if (Object.keys(one.now).length) out.push(`+ ${called(one)} ${one.how}: ${short(JSON.stringify(one.now))}`)

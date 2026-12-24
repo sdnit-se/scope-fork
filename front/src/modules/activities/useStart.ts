@@ -3,6 +3,7 @@ import { type Id } from 'scope';
 import { v4 } from 'uuid';
 
 import { kindOf, kindsState } from '@/records/kinds';
+import { keepTyped } from '@/records/keepTyped';
 import { useMake } from '@/records/useMake';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 
@@ -22,6 +23,7 @@ export const useStart = () => {
 
   return async (item: 'note' | 'task', about: Id) => {
     const id = v4();
+    const endTyped = keepTyped();
     const isMade = await make(
       { kind: item, id },
       { kind: 'about', id: v4(), values: { item: id, target: about } },
@@ -32,6 +34,6 @@ export const useStart = () => {
         objectNameSingular: item,
         isNewRecord: true,
       });
-    }
+    } else endTyped();
   };
 };

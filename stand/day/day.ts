@@ -17,7 +17,7 @@ import { createHmac } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import type { Page } from "playwright-core"
 import { changes, timeless, type Rows } from "./compare.ts"
-import { again, APPLICATION, COMPANY, DEAL, go, id, LIST, PERSON, press, rest, shifted, TASK, took, wait, watch } from "./hands.ts"
+import { again, APPLICATION, click, COMPANY, DEAL, go, heading, id, LIST, PERSON, rest, shifted, TASK, took, wait, watch } from "./hands.ts"
 import { differs, holds, list, says_so, type Day, type Done } from "./open.ts"
 import { outside } from "./outside.ts"
 import { steps, type Who } from "./steps.ts"
@@ -60,7 +60,7 @@ if (!process.env.IN_DAY) {
 }
 ;(0, eval)(shifted(Number(process.env.IN_DAY)))
 mkdirSync(out, { recursive: true })
-const day: Day = { began: Date.now(), steps: [] }
+const day: Day = { began: Date.now(), steps: [] }, starts: [number, number] = [other?.began ?? Date.now(), Date.now()]
 
 /** Everything in the database but the history and the program's own. */
 async function rows(): Promise<Rows> {
@@ -173,7 +173,7 @@ async function does(step: string, part: string, who: Who, how: () => Promise<Pag
   if (page && !it.stuck) {
     it.ms = Math.round(took.get(page) ?? performance.now() - since)
     // Some of what a page says is worked out after the work itself.
-    const wrong = async () => { it.screen = await look(page); return then && !then.stuck && differs(then, it, names, day.began).screen.length }
+    const wrong = async () => { it.screen = await look(page); return then && !then.stuck && differs(then, it, names, starts).screen.length }
     for (const since = Date.now(); (await wrong()) && Date.now() - since < 8_000; ) await wait(500)
     // What is right only when the page has been loaded again was not heard of live.
     if (await wrong()) { await again(page).catch(() => {}); it.reloaded = await look(page) }
@@ -186,14 +186,14 @@ async function does(step: string, part: string, who: Who, how: () => Promise<Pag
 
 function tells(it: Done, then?: Done) {
   day.steps.push(it)
-  console.log(says_so(it, then, names, day.began))
+  console.log(says_so(it, then, names, starts))
   writeFileSync(`${out}/${kept}`, JSON.stringify(day, null, 1))
 }
 
 /** Every address that the menus lead somebody to in the old program, and one record of each kind. */
 async function ways(page: Page): Promise<string[]> {
   const links = async () => (await page.locator("a[href^='/']").evaluateAll((all) => all.map((one) => one.getAttribute("href")!))).filter((one) => !/^\/object\/|\/settings\/objects\/.*\/./.test(one))
-  for (const name of folders) await press(page, name).catch(() => {})
+  for (const name of folders) await click(page, heading(page, name)).catch(() => {})
   const all = await links()
   await go(page, "/settings/profile")
   for (let from = 0; from < 2; from++) all.push(...(await links()))
@@ -219,7 +219,7 @@ if (walks) {
       took.set(page, 0)
       await go(page, to).catch(() => go(page, to)).catch((e) => { it.stuck = String(e.message).split("\n")[0] })
       it.ms = Math.round(took.get(page) ?? 0)
-      const wrong = async () => { it.screen = await look(page); return then && !then.stuck && differs(then, it, names, day.began).screen.length }
+      const wrong = async () => { it.screen = await look(page); return then && !then.stuck && differs(then, it, names, starts).screen.length }
       for (const since = Date.now(); (await wrong()) && Date.now() - since < 3_000; ) await wait(300)
       tells(it, then)
     }
@@ -232,7 +232,7 @@ for (const [who, what, part, how] of walks ? [] : side.old ? steps : [...steps, 
   if (!met.has(who)) {
     met.add(who)
     await does(`${who} signs in`, "front-start", who, () => as(who))
-    await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of folders) if (await page.getByText(name, { exact: true }).first().isVisible()) await press(page, name) })
+    await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of folders) if (await heading(page, name).isVisible()) await click(page, heading(page, name)) })
   }
   await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), stranger: () => browse(), later, old: !!side.old, visits, world, asks: asks(who) }))
 }

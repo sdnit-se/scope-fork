@@ -4,8 +4,15 @@
 //     ./start company -- front/look.ts /objects/companies
 //     ./start company -- front/look.ts /objects/people --as recruiter --wide 390 'await page.getByText("Kim Lund").click()' 'await page.keyboard.press("Escape")'
 //
+// Another Scope than the one that `start` has is looked at with a session of one's own there, which stands alone in a file, and with the
+// address that leads to a copy of it, where there is one that a cookie tells the browser of:
+//
+//     bun front/look.ts /objects/companies --at https://crm.example.com --session FILE --by /trial
+//
 // `--as` is the beginning of a colleague's address, and `nobody` is somebody who is not signed in. Each text after the address is done to the page (Playwright's `page`), and after each one there is a picture in .look/. It says what the page
 // reads, and what went wrong in it.
+import { readFileSync } from 'node:fs';
+
 import { chromium, type Request } from 'playwright-core';
 
 const args = process.argv.slice(2);
@@ -18,6 +25,11 @@ const [as, wide, high, dark] = [
   Number(said('wide', '1400')),
   Number(said('high', '900')),
   said('look', 'light'),
+];
+const [at, session, by] = [
+  said('at', process.env.SCREENS ?? ''),
+  said('session', ''),
+  said('by', ''),
 ];
 const [address = '/', ...steps] = args;
 const to = `${import.meta.dir}/../.look/`;
@@ -54,7 +66,15 @@ if (as !== 'nobody')
   await page
     .context()
     .addCookies([
-      { name: 'twenty-session', value: `start-${as}`, url: process.env.SCREENS! },
+      session === ''
+        ? { name: 'twenty-session', value: `start-${as}`, url: at }
+        : {
+            name: '__Host-twenty-session',
+            value: readFileSync(session, 'utf8').trim(),
+            url: at,
+            secure: true,
+            httpOnly: true,
+          },
     ]);
 
 const picture = async (n: number) => {
@@ -75,7 +95,8 @@ await page.route(
       .fulfill({ response: await one.fetch({ maxRedirects: 0 }) })
       .catch(() => {}),
 );
-await page.goto(process.env.SCREENS + address, { timeout: 120_000 });
+if (by !== '') await page.goto(at + by, { waitUntil: 'commit' });
+await page.goto(at + address, { timeout: 120_000 });
 await page
   .waitForFunction(
     () => document.querySelector('#root')?.textContent,

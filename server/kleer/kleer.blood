@@ -15,7 +15,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.bring("setting", "kleer.newcomer", [scope.to("name", "kleer.newcomer"), scope.to("words", "The task about a new customer in Kleer: its title, and under it the text"), scope.to("type", scope.Holds.Prose), scope.to("value", NEWCOMER)])
     b.rule("kleer-is-set-up-right", ["setting"], ["value"], fits, checks: true)?
 
-    b.kind("month", "Invoiced by month", single: "Invoiced month", whose: "company")
+    b.kind("month", "Invoiced by month", single: "Invoiced month", whose: "nobody")
     b.field("name", "Period", .Text, formula: "to_char(t.month, 'YYYY-MM')", reads: "month")
     b.field("company", "Company", .Link, to: "company", program: true)
     b.field("month", "Month", .Date, program: true)

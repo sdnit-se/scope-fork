@@ -86,7 +86,7 @@ async function play() {
       const url = await empty(name), vars = { ...env, ...others, SCOPE_DATABASE_URL: url, SCOPE_SECRET: secret, SCOPE_ADDRESS: "https://crm.example.test" }
       await $`${bin}/scope settle`.env(vars).quiet()
       const sql = new SQL(url, { max: 1 })
-      await sql.unsafe(`BEGIN; SELECT set_config('scope.who', '{"via":"a night played again"}', true); UPDATE setting SET value = to_jsonb(CASE name WHEN 'zone' THEN '${settings.zone ?? ZONE}' ELSE 'http://127.0.0.1:${kleer.port}/' END) WHERE name IN ('zone', 'outside'); COMMIT`)
+      await sql.unsafe(`BEGIN; SELECT set_config('scope.who', '{"via":"a night played again"}', true); UPDATE setting SET value = to_jsonb('${settings.zone ?? ZONE}'::text) WHERE name = 'zone'; COMMIT`)
       await $`${bin}/move lay once`.env({ ...vars, OLD_DATABASE_URL: from }).quiet()
       await sql.unsafe("DO $$ DECLARE one text; BEGIN FOR one IN SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgname = 'copied' LOOP EXECUTE format('ALTER TABLE %I DISABLE TRIGGER copied', one); END LOOP; DELETE FROM resting; END $$")
       return { sql, vars }
@@ -95,7 +95,7 @@ async function play() {
       const port = 20_000 + Math.floor(Math.random() * 12_000), at = `http://127.0.0.1:${port}`
       const key = (await $`${bin}/scope key nights owner`.env(vars).quiet().text()).trim()
       // The copy holds real addresses and keys. Nothing leaves this machine without TLS, and here it trusts nobody.
-      const server = Bun.spawn([`${bin}/scope`, "serve"], { env: { ...vars, SCOPE_LISTEN: `127.0.0.1:${port}`, SSL_CERT_FILE: "/dev/null", SSL_CERT_DIR: "/dev/null" }, stdout: "ignore", stderr: "ignore" })
+      const server = Bun.spawn([`${bin}/scope`, "serve"], { env: { ...vars, SCOPE_OUTSIDE: `http://127.0.0.1:${kleer.port}`, SCOPE_LISTEN: `127.0.0.1:${port}`, SSL_CERT_FILE: "/dev/null", SSL_CERT_DIR: "/dev/null" }, stdout: "ignore", stderr: "ignore" })
       children.push(server)
       for (let i = 0; i < 300 && !(await fetch(`${at}/readyz`).then((r) => r.ok, () => false)); i++) await Bun.sleep(50)
       const act = async (does: string, input: unknown) => {

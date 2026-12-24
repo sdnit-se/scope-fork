@@ -77,10 +77,10 @@ test "somebody who is forgotten stands nowhere any more, whatever kinds there ar
             let told = at(all, "parts.*.kind").split("|")
             for kind in put { std.test.assert_msg(told.contains(kind) || kind == "sealed", "$kind is not told") }
             assert at(all, "history.0.now.email") == "asa@zorn.test"
-            let deal = Db.ask(sql"SELECT id FROM deal")?
+            let named = Db.ask(sql"SELECT string_agg(id::text, ' ') FROM (SELECT id FROM deal UNION ALL SELECT id FROM assignment) x")?.split(" ")
             let forget = scope.many.Forget { person, erase: [], keep: [] }
-            assert refusal(olga, "person.erase", forget) == "moved: 1 records are about others too, or only name them. Say of each whether it goes or stays."
-            let _ = tried(olga, "person.erase", scope.many.Forget { erase: [uuid(deal)?], ..forget })?
+            assert refusal(olga, "person.erase", forget) == "moved: 2 records are about others too, or only name them. Say of each whether it goes or stays."
+            let _ = tried(olga, "person.erase", scope.many.Forget { erase: [uuid(id)? for id in named], ..forget })?
             std.test.assert_msg(tables_with("zorn|hemma|7a6f726e|$person")? == "change 1", "They stand in ${tables_with("zorn|hemma|7a6f726e|$person")?}")
             // The no is still there, for whoever asks with the address.
             assert Db.ask(sql"SELECT string_agg(a.key || c.about, '') = encode(sha256('asa@zorn.test'), 'hex') || 'newsletters' FROM address a JOIN consent c ON c.address = a.id")? == "t"

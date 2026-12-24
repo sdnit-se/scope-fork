@@ -1,0 +1,5 @@
+seller about: see make change trash erase
+seller note: see make change trash erase
+seller task: see make change trash erase
+recruiter about: see make change
+recruiter task: see make change

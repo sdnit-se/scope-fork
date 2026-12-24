@@ -79,6 +79,8 @@ case "${1:-}" in
   blood) exec "$@" ;;
   *)
     if [ $# = 1 ] && [ -e "$1/package.blood" ]; then once "$1" -- program "$1"
-    elif [ $# = 1 ] && [ -d "$1" ]; then blood test --timeout 60 "$1"; echo "These were the tests in $1. ./try ${1%%/*} runs all that may have changed, and so does the pipeline."
+    elif [ $# = 1 ] && [ -d "$1" ]; then
+      rights=(); if [[ $1 = server/* && $1 != server/base* ]]; then rights=(server/base/rights_tests.blood); fi # Each area says there what the roles may do.
+      blood test --timeout 60 "$1" "${rights[@]}"; echo "These were the tests in $1. ./try ${1%%/*} runs all that may have changed, and so does the pipeline."
     else exec blood test "$@"; fi ;;
 esac

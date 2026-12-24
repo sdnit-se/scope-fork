@@ -145,10 +145,11 @@ function crowd(bases: string[], token: string, how = 8) {
       }
     }
   }))
+  /** Until so much has been answered that it says something, which takes a slow machine longer. */
+  const busy = () => until(async () => answered.length > 60, 20_000)
   return {
-    /** Until so much has been answered that it says something, which takes a slow machine longer. */
-    busy: () => until(async () => answered.length > 60, 20_000),
-    stop: async () => { going = false; await all },
+    busy,
+    stop: async () => { await busy(); going = false; await all },
     /** Nothing that was answered is missing, and nothing is half there or there twice. */
     check: async (sql: SQL, what: string, most = Infinity) => {
       const rows = await sql`SELECT split_part(title, ' ', 1) AS call, count(*) AS n FROM task GROUP BY 1`

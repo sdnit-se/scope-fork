@@ -1,0 +1,8 @@
+seller connection: see
+seller gmail.check: do
+seller gmail.connect: do
+seller gmail.disconnect: do
+recruiter connection: see
+recruiter gmail.check: do
+recruiter gmail.connect: do
+recruiter gmail.disconnect: do

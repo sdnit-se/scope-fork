@@ -126,7 +126,7 @@ pub struct Beside { pub id: Id, pub list: Find }
 
 /// Where it stands there, counted from one, or nothing when it does not. After the last one comes the first.
 @derive(std.Json, Ts)
-pub struct Neighbours { pub at: Option<u64>, pub count: u64, pub before: Option<Id>, pub after: Option<Id>, pub rests: Vec<str> = [] }
+pub struct Neighbours { pub at: Option<u64>, pub count: u64, pub before: Option<Id>, pub after: Option<Id>, pub rests: Vec<str> }
 
 priv fn neighbours(hand: Actor, by: Actor, ask: Beside) -> Neighbours needs { Db } fails { Refusal } {
     let kind = shape(hand, ask.list.kind)?
@@ -135,7 +135,7 @@ priv fn neighbours(hand: Actor, by: Actor, ask: Beside) -> Neighbours needs { Db
     let tests = in_list(hand, by, kind, ask.list, mut rests)?
     let found: Option<Neighbours> = first(sql"""
         WITH l AS MATERIALIZED (SELECT t.id, row_number() OVER (ORDER BY $order) AS n FROM ${sql.ident(kind.name)} t WHERE ${sql.and_all(tests)}), c AS (SELECT count(*) AS count FROM l)
-        SELECT m.n AS at, c.count, (SELECT id FROM l WHERE n = CASE m.n WHEN 1 THEN c.count ELSE m.n - 1 END) AS before, (SELECT id FROM l WHERE n = m.n % c.count + 1) AS after FROM c LEFT JOIN l m ON m.id = ${ask.id}
+        SELECT m.n AS at, c.count, (SELECT id FROM l WHERE n = CASE m.n WHEN 1 THEN c.count ELSE m.n - 1 END) AS before, (SELECT id FROM l WHERE n = m.n % c.count + 1) AS after, '{}'::text[] AS rests FROM c LEFT JOIN l m ON m.id = ${ask.id}
         """)?
     Neighbours { rests: once_each(rests), ..(found ?? fail Refusal.broken()).clone() }
 }

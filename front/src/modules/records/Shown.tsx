@@ -18,7 +18,12 @@ import { getCurrencyLabel } from '@/localization/utils/getCurrencyLabel';
 import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { Contacts, wayOf } from '@/records/Contacts';
-import { allIn, lookOf, type Row } from '@/records/values';
+import {
+  allIn,
+  lookOf,
+  type Row,
+  valueOf,
+} from '@/records/values';
 import { useWritten } from '@/records/written';
 import { BooleanDisplay } from '@/ui/field/display/components/BooleanDisplay';
 import { EllipsisDisplay } from '@/ui/field/display/components/internal/EllipsisDisplay/EllipsisDisplay';
@@ -102,7 +107,7 @@ export const Shown = ({
   trigger,
   onLink,
 }: ShownProps) => {
-  const value = row?.[field.name];
+  const value = valueOf(field, row);
   const look = lookOf(field);
   const way = wayOf(field);
 

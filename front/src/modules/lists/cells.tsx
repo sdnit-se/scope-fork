@@ -22,6 +22,7 @@ import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/compon
 import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUserTimezone';
 import { LINK_CHIP_CLICK_OUTSIDE_ID } from '@/ui/navigation/link/constants/LinkChipClickOutsideId';
 import { isNavigationModifierPressed } from '@/ui/navigation/utils/isNavigationModifierPressed';
+import { word } from '~/areas/word';
 
 const textClass = css`
   min-width: 0;
@@ -207,9 +208,12 @@ export const useCells = () => {
           </span>
         );
       }
-      // Nobody did it by hand, so it says through what it came.
-      if (!value && (field.name === 'made_by' || field.name === 'changed_by')) return <span className={textClass}>{String(row[field.name.replace('by', 'via')] ?? '')}</span>;
-      if (value === undefined || value === null || value === '') return null;
+      if (value === undefined || value === null || value === '') {
+        // Nobody did it by hand, so it says through what it came.
+        const { more } = lookOf(field);
+        const through = more && row[more];
+        return through ? <span className={textClass}>{word(String(through))}</span> : null;
+      }
 
       switch (field.type) {
         case 'money':

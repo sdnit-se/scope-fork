@@ -1,0 +1,14 @@
+seller brand: see change
+seller design: see make change trash
+seller draft: see make change trash
+seller draft.save: do
+seller picture: see
+seller picture.add: do
+seller section: see make change trash
+recruiter brand: see change
+recruiter design: see make change trash
+recruiter draft: see make change trash
+recruiter draft.save: do
+recruiter picture: see
+recruiter picture.add: do
+recruiter section: see make change trash

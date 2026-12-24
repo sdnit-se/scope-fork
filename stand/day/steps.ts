@@ -55,7 +55,7 @@ export const steps: Step[] = [
   ["seller", "writes a note after a call", "activity", async ({ page }) => {
     await open(page, "company", COMPANY, 3)
     await tab(page, "Anteckningar")
-    await click(page, page.getByText("Samtal", { exact: true }))
+    await click(page, page.getByText("Samtal", { exact: true }).first())
     await click(page, page.getByText("Skriv en anteckning").or(page.getByPlaceholder("Skriv en anteckning")).first())
     await type(page, "Nora vill ha offert på nätverksdrift före jul.")
     await press(page, "Spara")

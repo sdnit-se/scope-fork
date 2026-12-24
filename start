@@ -59,14 +59,20 @@ if [ ! -e "$at/made" ]; then
     # Everybody's way in is a session with their own first name.
     sql scope -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"start\"}', true); INSERT INTO pass (id, hash, member) SELECT gen_random_uuid(), encode(sha256(convert_to('start-' || lower(split_part(email, '@', 1)), 'UTF8')), 'hex'), id FROM member WHERE left_at IS NULL AND trashed_at IS NULL; COMMIT" >/dev/null
   fi
-  touch "$at/made"
 fi
 
 STAND_CERT="$place/cert.pem" moved "$place/stand" stand/world.json > "$at/stand" & sleep 0.1
 moved "$place/scope" serve 2> "$at/log" & scope=$!
 until curl --silent --fail --output /dev/null "$SCOPE_ADDRESS/readyz"; do kill -0 $scope || { cat "$at/log"; exit 1; }; sleep 0.05; done
 cat "$at/stand"
-printf '\n%s   owner: %s\n' "$SCOPE_ADDRESS" "$("$place/scope" key look owner)"
+owner=$("$place/scope" key look owner)
+if [ ! -e "$at/made" ]; then
+  # What the website signs with here: the key is called `website`, and its secret is `start-website`.
+  curl --silent --fail --output /dev/null "$SCOPE_ADDRESS/do" -H "authorization: Bearer $owner" -H 'content-type: application/json' \
+    --data '{"steps":[{"do":"change","with":{"changes":[{"kind":"setting","id":"5c0be000-0000-4000-8000-000000000001","make":true,"set":{"name":"form.key.website","secret":"start-website"}}]}}]}'
+  touch "$at/made"
+fi
+printf '\n%s   owner: %s\n' "$SCOPE_ADDRESS" "$owner"
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
 [ "$what" = nobody ] || sql scope --tuples-only --no-align -c "SELECT format('$control/in?pass=start-%s&to=$SCOPE_ADDRESS   %s, %s', lower(split_part(email, '@', 1)), name, (SELECT string_agg(role, ' ') FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL)) FROM (SELECT *, concat_ws(' ', given, family) AS name FROM member) m WHERE left_at IS NULL AND trashed_at IS NULL ORDER BY made_at"
 echo

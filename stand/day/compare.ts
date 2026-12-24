@@ -21,6 +21,11 @@ export function timeless(screen: string, began: number) {
 /** Differences that are meant, with the reason. Each fits a line as `screens` and `stored` write it. */
 export const MEANT: [line: RegExp, why: string][] = [
   [/^\+ - (button|text:) "?(Lägg till kolumn|Beräkna)"?$/, "One list took the place of two, and does everywhere what one of them did"],
+  [/^\+ - button "Sortera .* (stigande|fallande)"$/, "The heading of a column says aloud what pressing it does"],
+  [/^\+ - region "Aviseringar"$/, "The place where notices come is there before the first one"],
+  [/Webbformulären är tillfälligt otillgängliga/, "The old program's forms were not up yet when that page was recorded"],
+  [/[Ll]ösenord/, "Nobody has a password here"],
+  [/Senast aktiv nu/, "Each run has browsers of its own"],
   [/^- - button "Skicka e-post"$/, "Skicka mejl beside it does the same, from the colleague's own Gmail"],
   [/^[-+] - button "Skapa [^"]*": Skapa$/, "The button says Skapa on both, and only what is read aloud differs"],
 ]

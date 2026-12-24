@@ -83,16 +83,16 @@ jobs:
 
           # What has a check.sh of its own in its folder, and the paths that each is made from.
           BLOOD = ("try", "start", "workspace.blood", "package.lock", "blood-lint.json")
-          PROGRAMS = {"front": ("front/", "server/client/"), "move": ("move/", *BLOOD), "server": ("server/", *BLOOD), "stand": ("stand/", *BLOOD)}
-          # Which part of their checks shows whether they still fit the server, when nothing but that has changed.
-          FITS = {"front": "types", "move": "tests"}
+          PROGRAMS = {"front": ("front/", "server/client/"), "move": ("move/base/", "move/prove/", "move/main.blood", "move/check.sh", "move/package.blood", *BLOOD), "server": ("server/", *BLOOD), "stand": ("stand/", *BLOOD)}
+          # What a change beside these can break is seen by one part of their checks. On main all of `move` is tried then too.
+          FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/"))}
           # A check that takes long is shared by several machines, and each is told which part is its own.
           PARTS = {"front": ["1/2", "2/2"]}
 
-          def emit(shared=True, front=True, server=True, rust=True, look=True, programs=PROGRAMS, images=IMAGES):
+          def emit(shared=True, front=True, server=True, rust=True, look=True, programs=PROGRAMS, images=IMAGES, fits=()):
               for k, v in [("shared", shared), ("front", front), ("server", server), ("rust", rust), ("look", look)]:
                   print(f"{k}={'true' if v else 'false'}")
-              parts = {name: PARTS.get(name, [""]) if name in programs else [FITS[name]] for name in PROGRAMS if name in programs or name in FITS and "server" in programs}
+              parts = {name: PARTS.get(name, [""]) if name in programs else [FITS[name][0]] for name in PROGRAMS if name in programs or name in fits}
               print(f"programs={json.dumps([{'program': name, **({'part': part} if part else {})} for name in parts for part in parts[name]])}")
               print(f"images={json.dumps(images)}")
 
@@ -107,20 +107,22 @@ jobs:
               raise SystemExit(0)
 
           shared = front = server = rust = look = False
-          apps, programs = set(), set()
+          apps, programs, fits = set(), set(), set()
           for path in files:
               look = look or path.startswith(LOOK)
               if os.environ["GIT_REF"] == "refs/heads/main":
                   # What lands on main can go live, so every image that it changes is built and signed.
                   apps.update(image["app"] for image in IMAGES if any(f"{path}/".startswith(f"{one}/") for one in image["paths"].split()))
-                  # And all of `move` is tried with it, as on the evening when it is used.
-                  programs.update(["move"] if path.startswith("server/") else [])
+                  programs.update(["move"] if path.startswith(FITS["move"][1]) else [])
               # And one that is packed or tried otherwise is tried before it lands.
               apps.update(image["app"] for image in IMAGES if path.startswith((f"{image['folder']}/Dockerfile", f"{image['folder']}/verify-image.sh")))
-              touched = [name for name, made_from in PROGRAMS.items() if path.startswith(made_from)]
-              if touched:
-                  programs.update(touched)
-              elif path == "package.json" or path.endswith("/package.json"):
+              touched = {name for name, made_from in PROGRAMS.items() if path.startswith(made_from)}
+              fitted = {name for name, (_, beside) in FITS.items() if path.startswith(beside)}
+              programs |= touched
+              fits |= fitted
+              if touched or fitted:
+                  continue
+              if path == "package.json" or path.endswith("/package.json"):
                   shared = front = server = True
                   apps.add("crm")
               elif path.startswith(RUST):
@@ -143,7 +145,7 @@ jobs:
               elif not (path.endswith((".md", ".gitignore")) or path.startswith(("docs/", "blood/compiler/", ".github/workflows/blood.yaml"))):
                   programs.update(PROGRAMS)
 
-          emit(shared, front, server, rust, look, programs, [image for image in IMAGES if image["app"] in apps])
+          emit(shared, front, server, rust, look, programs, [image for image in IMAGES if image["app"] in apps], fits)
           PY
           cat "$GITHUB_OUTPUT"
       - name: Look for a signed image of the same files
@@ -335,8 +337,9 @@ jobs:
           path: ~/.cache/scope-try/*-*
           key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}-${{ matrix.part }}
       # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept, and
-      # it keeps a new one every fourth hour, since GitHub throws the oldest away at 10 GB. The front end makes those types with the server's.
-      - run: echo "FOURTH_HOUR=$(date -u +%F)-$(( 10#$(date -u +%H) / 4 ))" >> "$GITHUB_ENV"
+      # it keeps a new one every hour. Of more than 10 GB GitHub throws away what has not been asked for longest. The front end makes those types
+      # with the server's.
+      - run: echo "HOUR=$(date -u +%F-%H)" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: matrix.program != 'front' || steps.types.outputs.cache-hit != 'true'
         with:
@@ -344,14 +347,14 @@ jobs:
             .blood
             ~/.cache/blood
             ~/.cache/scope-try
-          key: ${{ matrix.program == 'front' && 'server' || matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.FOURTH_HOUR }}
+          key: ${{ matrix.program == 'front' && 'server' || matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.HOUR }}
           restore-keys: ${{ matrix.program == 'front' && 'server' || matrix.program }}-${{ env.BLOOD_SHA256 }}-
       - run: ${{ matrix.program }}/check.sh ${{ matrix.part }}
-      - if: github.ref == 'refs/heads/main' && matrix.program != 'front'
+      - if: github.ref == 'refs/heads/main' && matrix.program != 'front' && !cancelled()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *kept
-          key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.FOURTH_HOUR }}
+          key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.HOUR }}
 
   look-scope-list:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.look == 'true'

@@ -1,0 +1,16 @@
+namespace moving
+
+test "a colleague's word about somebody's mail comes with the person, and goes when it is lifted" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO person (id, \"nameLastName\", \"automatedEmailBlock\", \"automatedEmailBlockedAt\", \"automatedEmailBlockReason\", \"updatedAt\", \"emailTrackingDeclined\") VALUES (n(1), 'a', 'BLOCKED', '2026-06-06+00', 'Asked', now(), true), (n(2), 'b', 'BLOCKED', NULL, NULL, '2026-07-07+00', NULL)")?
+            let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
+            let _ = pass(r, mut since, .All)?
+            assert here("SELECT blocked_at::date AS at, blocked_why, not_measured FROM person ORDER BY id")? == "2026-06-06|Asked|true\n2026-07-07|-|-"
+            there("UPDATE person SET \"automatedEmailBlock\" = NULL, \"automatedEmailBlockedAt\" = NULL, \"automatedEmailBlockReason\" = 'Let in again' WHERE id = n(1)")?
+            let _ = pass(r, mut since, .Since)?
+            assert here("SELECT blocked_at, blocked_why FROM person WHERE id = n(1)")? == "-|Let in again"
+        }
+    }
+}

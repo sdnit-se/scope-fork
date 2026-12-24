@@ -1,0 +1,12 @@
+/// What makes a note a mail that was sent or logged. It is laid with the rest of the note.
+namespace moving.mail
+
+pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
+    p.more("note")?
+    p.same("sender", "emailFrom")
+    p.choice("direction", "emailDirection", "INBOUND=received OUTBOUND=sent")
+    p.same("message_id", "emailMessageId")
+    p.same("thread_id", "emailThreadKey")
+    p.same("mailed_at", "emailSentAt")
+    p.choice("went", "emailSendStatus", "UNCERTAIN=unsure")
+}

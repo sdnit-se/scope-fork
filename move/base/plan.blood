@@ -1,0 +1,276 @@
+/// The plan: which old table becomes which kind of record, field by field, and what stays behind. Each area says its part in a folder
+/// of its own, and `areas` in `main.blood` is the whole of it. Everything that `move` does, it reads from here.
+///
+/// What an area writes in SQL always runs in the old database, both ways. On the way here `t` is an old row, and each field is worked
+/// out from it. On the way back `n` is a record of the new Scope, its figures included, and each old column is worked out from that. In
+/// both, `{zone}` is the time zone of the company, and `{name}` is what `opens` has read under that name.
+namespace moving
+
+/// Which of the old program's databases a table is in. `Trash` is a backup of `Records` from before the old program emptied its trash.
+/// Its newest row says when it was made, so nobody may have written in it since.
+@derive(Copy, Eq, Show)
+pub enum Place { Records, Marketing, Pages, Trash }
+
+/// Where the environment says how to reach it.
+pub fn Place.address(p: Place) -> str {
+    match p {
+        .Records => "OLD_DATABASE_URL",
+        .Marketing => "OLD_MARKETING_URL",
+        .Pages => "OLD_PAGES_URL",
+        .Trash => "OLD_TRASH_URL",
+    }
+}
+
+/// One field of a kind and what it comes from.
+pub struct Line {
+    area: str,
+    field: str,
+    /// The old columns that it is worked out from.
+    reads: Vec<str>,
+    says: str,
+    /// The old columns that are worked out from it, each with how.
+    back: Vec<(str, str)>,
+    /// Worked out by the new Scope itself, so it is held against the old one and never laid.
+    figure: bool = false,
+    /// Who and when, which go back with whatever else does.
+    stamp: bool = false,
+    /// Whether it is chosen from a list, and what a choice is called here when that is not the old value in small letters.
+    chosen: bool = false,
+    renamed: Vec<(str, str)> = [],
+    sealed: Option<Sealed> = .None,
+}
+
+/// How the old program sealed something: with a key of the company's, or with one that all of the program shares.
+@derive(Copy, Eq)
+pub enum Sealed { Company, Program }
+
+/// An old table that becomes records of one kind.
+pub struct Source {
+    name: str,
+    area: str,
+    kind: str,
+    table: str,
+    lines: Vec<Line> = [],
+    /// Columns and rows that stay behind, each with the reason.
+    leaves: Vec<Leaves> = [],
+    passes: Vec<(str, str)> = [],
+    /// Rows that are laid otherwise than anybody would want, each with what is wrong.
+    odd: Vec<(str, str)> = [],
+    /// What a row that is made on the way back needs besides, each column with how.
+    gives: Vec<(str, str)> = [],
+    /// What is written on the way back beside the rows themselves.
+    tells: str = "",
+    more: ASource,
+}
+
+/// `piece` is the area that is going to lay it, or empty when nobody ever does.
+priv struct Leaves { column: str, why: str, only: str, piece: str }
+
+pub struct ASource {
+    pub place: Place = .Records,
+    /// Only these rows, as a test over `t`. What it leaves out says why with `passes`.
+    pub only: str = "true",
+    /// The id of the record, when it is not the old one. It is then only a part of what the row says, so the area says who made it and when.
+    pub id: str = "t.id",
+    /// It rests on other tables too, and nobody may wait for it, so every look goes through all of it. Only for a table with few rows.
+    pub always: bool = false,
+    /// What the old timeline calls it. The lines there become the history of the record.
+    pub told: str = "",
+    /// The field that gets the time when the row is gone in the old program, instead of the record being erased.
+    pub gone: str = "",
+    /// It is about one person, who may ask to have it erased. A backup gives it back only on the old program's own word that a night took it.
+    pub personal: bool = false,
+    /// The new Scope makes records of this kind too, so only those that came from the old one are kept from other hands.
+    pub beside: bool = false,
+    /// Evidence that both programs add to. After it is handed over new rows go on coming, and a value fills what is empty here and never
+    /// takes the place of another.
+    pub adds: bool = false,
+    /// Programs that go on until the switch write in the table too, so `hand` leaves it open.
+    pub open: bool = false,
+    /// Rows that the old program made by itself, as a test over `t`, and the rule that makes such records here.
+    pub ruled: str = "",
+    pub rule: str = "",
+    /// Which records go back, as a test over `n`.
+    pub back: str = "true",
+    /// The field that leads to the old row that a record is written into on the way back, when it never had one of its own.
+    pub into: str = "",
+}
+
+/// Records that came with a release and that people have changed: words, choices, rights. Only what differs is laid, as a change like any
+/// other, so no release takes it away again. `says` gives rows of `key` and `set`.
+priv struct Betters { area: str, kind: str, sets: Vec<str>, says: str }
+
+/// Rows that become lines of history. `at` and the rest are SQL over what `from` names.
+pub struct Tells {
+    /// The old table that the lines are in.
+    pub table: str,
+    pub from: str,
+    /// The table in `from` whose rows they are.
+    pub row: str = "h",
+    /// What is joined only to say what was and what is, after `from`.
+    pub joins: str = "",
+    pub only: str = "true",
+    /// What changes when the line does.
+    pub mark: str,
+    pub id: str,
+    pub at: str,
+    pub by: str = "NULL::uuid",
+    pub via: str = "NULL::text",
+    pub kind: str,
+    pub record: str,
+    pub was: str,
+    pub now: str,
+}
+
+priv struct Stays { place: Place, table: str, why: str, piece: str }
+
+/// Lines in an old table of history that say nothing here, as a test over its rows.
+priv struct Silent { table: str, only: str, why: str, piece: str }
+
+/// Something that no row can carry and that somebody has to decide before a hand-over. `there` asks the old database and gives JSON, and
+/// `here` is given that and answers with a list of texts, one for each thing that is not settled.
+priv struct Unsettled { area: str, why: str, there: str, here: str }
+
+/// Something sealed that the plan itself has to know.
+priv struct Opens { area: str, name: str, asks: str, sealed: Sealed, more: AnOpening }
+
+pub struct AnOpening {
+    /// On the way back: what it is to say, as a question to the new Scope that gives JSON, or no row when nothing was changed since the line
+    /// of history `{line}`. And the statement that writes that in the old database, sealed, as `$1`.
+    pub here: str = "",
+    pub there: str = "",
+}
+
+pub struct Plan {
+    /// Who is speaking, and the source that the lines after it belong to.
+    priv area: str,
+    priv at: u64,
+    priv areas: Vec<str>,
+    priv sources: Vec<Source>,
+    priv betters: Vec<Betters>,
+    priv tells: Vec<Tells>,
+    priv silent: Vec<Silent>,
+    priv opened: Vec<Opens>,
+    priv unsettled: Vec<Unsettled>,
+    /// Old tables that nobody lays, each with the reason or with the piece that is going to.
+    priv stays: Vec<Stays>,
+}
+
+pub fn Plan.new() -> Plan { Plan { area: "", at: 0, areas: [], sources: [], betters: [], tells: [], silent: [], opened: [], unsettled: [], stays: [] } }
+
+/// Everything after this is said by this area, until the next.
+pub fn Plan.says(mut p: Plan, area: str) {
+    p.area = area.clone()
+    if !p.areas.contains(area) { p.areas.push(area.clone()) }
+}
+
+/// An old table, written as `person` or `core.userSession`, and the kind of record that each of its rows becomes.
+pub fn Plan.lays(mut p: Plan, kind: str, table: str, more: ASource = ASource {}) {
+    let name = if p.sources.any({ one => one.name == kind }) { "$kind from $table" } else { kind.clone() }
+    p.sources.push(Source { name, area: p.area.clone(), kind: kind.clone(), table: table.clone(), more: more.clone() })
+    p.at = p.sources.len() - 1
+}
+
+/// The lines after this add to a kind that another area lays. One hand lays the record all the same, with what both have said.
+pub fn Plan.more(mut p: Plan, kind: str) fails { Trouble } { p.at = p.sources.find_index({ one => one.kind == kind }) ?? fail trouble("${p.area} adds to $kind, which nobody lays before it.") }
+
+priv fn Plan.line(mut p: Plan, line: Line) { p.sources[p.at].lines.push(Line { area: p.area.clone(), ..line.clone() }) }
+
+priv fn worked_out(field: str, reads: str, says: str, back: Vec<(str, str)>) -> Line { Line { area: "", field: field.clone(), reads: words_in(reads), says: says.clone(), back: back.clone() } }
+
+/// The same value under another name.
+pub fn Plan.same(mut p: Plan, field: str, column: str) { p.line(worked_out(field, column, "t.${quoted(column)}", [(column.clone(), "n.${quoted(field)}")])) }
+
+/// A value worked out from the columns in `reads`, and what becomes of them on the way back.
+pub fn Plan.made(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str, str)> = []) { p.line(worked_out(field, reads, says, back)) }
+
+/// Something the new Scope works out by itself, and what the old one had. On the way back the old one is given it.
+pub fn Plan.figure(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str, str)> = []) { p.line(Line { figure: true, ..worked_out(field, reads, says, back) }) }
+
+/// One of a list. It is called here what it was called there in small letters, but for those in `renamed`: `"MEETING_BOOKED=meeting"`.
+pub fn Plan.choice(mut p: Plan, field: str, column: str, renamed: str = "") {
+    let (pairs, (there, here)) = (pairs_in(renamed), ("t.${quoted(column)}::text", "n.${quoted(field)}"))
+    p.line(Line { chosen: true, renamed: pairs.clone(), ..worked_out(field, column, called(there, pairs, "lower"), [(column.clone(), called(here, turned(pairs), "upper"))]) })
+}
+
+/// Several of a list.
+pub fn Plan.choices(mut p: Plan, field: str, column: str, renamed: str = "") {
+    let pairs = pairs_in(renamed)
+    let (here, there) = (each_called("t.${quoted(column)}::text[]", pairs, "lower"), each_called("n.${quoted(field)}", turned(pairs), "upper"))
+    p.line(Line { chosen: true, renamed: pairs, ..worked_out(field, column, here, [(column.clone(), there)]) })
+}
+
+/// An amount in one currency. The old program keeps it in two columns, in millionths.
+pub fn Plan.money(mut p: Plan, field: str, column: str) {
+    let (micros, currency, here) = ("${column}AmountMicros", "${column}CurrencyCode", "n.${quoted(field)}")
+    p.made(field, "$micros $currency", "CASE WHEN t.${quoted(micros)} IS NOT NULL THEN jsonb_build_object('amount', trim_scale(t.${quoted(micros)}::numeric / 1000000), 'currency', nullif(t.${quoted(currency)}, '')) END",
+        [(micros, "($here ->> 'amount')::numeric * 1000000"), (currency, "$here ->> 'currency'")])
+}
+
+/// A value that is sealed in the old database, and is opened and sealed anew on its way.
+pub fn Plan.secret(mut p: Plan, field: str, column: str, sealed: Sealed) { p.line(Line { sealed: .Some(sealed), ..worked_out(field, column, "t.${quoted(column)}", [(column.clone(), "n.${quoted(field)}")]) }) }
+
+/// Columns that nobody here needs, though they hold something. With `only`, a test over `t`, just where that holds.
+pub fn Plan.leaves(mut p: Plan, columns: str, why: str, only: str = "true") { for column in words_in(columns) { p.sources[p.at].leaves.push(Leaves { column: column.clone(), why: why.clone(), only: only.clone(), piece: "" }) } }
+
+/// Columns that the piece named will lay, and has not yet. While one of them holds something its table cannot be handed over.
+pub fn Plan.waits(mut p: Plan, columns: str, piece: str) { for column in words_in(columns) { p.sources[p.at].leaves.push(Leaves { column: column.clone(), why: "$piece brings it, and does not yet", only: "true", piece: piece.clone() }) } }
+
+/// Rows that become nothing here, as a test over `t`.
+pub fn Plan.passes(mut p: Plan, only: str, why: str) { p.sources[p.at].passes.push((only.clone(), why.clone())) }
+
+/// Rows that are laid, but not as anybody would want, as a test over `t`. They are counted with what does not fit, so that somebody has
+/// looked at them before the hand-over.
+pub fn Plan.odd(mut p: Plan, only: str, why: str) { p.sources[p.at].odd.push((only.clone(), why.clone())) }
+
+/// Old tables that nobody lays. They are in the last dump and nowhere else.
+pub fn Plan.stays(mut p: Plan, tables: str, why: str, place: Place = .Records) { for table in words_in(tables) { p.stays.push(Stays { place, table: table.clone(), why: why.clone(), piece: "" }) } }
+
+/// Old tables that the area named will lay, and does not yet. It cannot be handed over while one of them holds something.
+pub fn Plan.awaits(mut p: Plan, tables: str, piece: str, place: Place = .Records) { for table in words_in(tables) { p.stays.push(Stays { place, table: table.clone(), why: "$piece lays it, and does not yet", piece: piece.clone() }) } }
+
+pub fn Plan.unsettled(mut p: Plan, why: str, there: str, here: str) { p.unsettled.push(Unsettled { area: p.area.clone(), why: why.clone(), there: there.clone(), here: here.clone() }) }
+
+pub fn Plan.betters(mut p: Plan, kind: str, sets: str, says: str) { p.betters.push(Betters { area: p.area.clone(), kind: kind.clone(), sets: words_in(sets), says: says.clone() }) }
+
+/// Lines of history from somewhere else than the old timeline's lines about a record itself, which `told` brings.
+pub fn Plan.tells(mut p: Plan, one: Tells) { p.tells.push(one.clone()) }
+
+/// Lines of the old timeline, called `h`, that say nothing here, or that the area named will tell.
+pub fn Plan.silent(mut p: Plan, only: str, why: str) { p.silent.push(Silent { table: "timelineActivity", only: only.clone(), why: why.clone(), piece: "" }) }
+pub fn Plan.silent_yet(mut p: Plan, only: str, piece: str) { p.silent.push(Silent { table: "timelineActivity", only: only.clone(), why: "$piece brings them, and does not yet", piece: piece.clone() }) }
+
+/// What an old row needs that this kind says nothing of, over `n`, when it is made on the way back.
+pub fn Plan.gives(mut p: Plan, column: str, says: str) { p.sources[p.at].gives.push((column.clone(), says.clone())) }
+
+/// A statement for the old database on the way back, for what the next pass reads in another table than the row. `FROM one n` are the
+/// records that rows there were given, one for each, `n.touched` names their fields that were written here, and the rows are still as they
+/// were.
+pub fn Plan.tells_back(mut p: Plan, statement: str) { p.sources[p.at].tells = statement.clone() }
+
+/// Reads something sealed before anything else, for `{name}` in the plan. `asks` gives one value.
+pub fn Plan.opens(mut p: Plan, name: str, asks: str, sealed: Sealed, more: AnOpening = AnOpening {}) { p.opened.push(Opens { area: p.area.clone(), name: name.clone(), asks: asks.clone(), sealed, more: more.clone() }) }
+
+priv fn words_in(text: str) -> Vec<str> { text.split(" ").filter { one => !one.trim().is_empty() } }
+
+priv fn pairs_in(text: str) -> Vec<(str, str)> {
+    let pairs: Vec<(str, str)> = []
+    for one in words_in(text) {
+        let two = one.split("=")
+        if two.len() == 2 { pairs.push((two[0].clone(), two[1].clone())) }
+    }
+    pairs
+}
+
+priv fn turned(pairs: Vec<(str, str)>) -> Vec<(str, str)> { [(pair.1.clone(), pair.0.clone()) for pair in pairs] }
+
+/// `value` with its new name, or in small or capital letters.
+priv fn called(value: str, pairs: Vec<(str, str)>, letters: str) -> str {
+    if pairs.is_empty() { return "$letters($value)" }
+    "CASE $value ${std.text.join(["WHEN ${literal(pair.0)} THEN ${literal(pair.1)}" for pair in pairs], " ")} ELSE $letters($value) END"
+}
+
+priv fn each_called(list: str, pairs: Vec<(str, str)>, letters: str) -> str { "(SELECT array_agg(${called("v", pairs, letters)} ORDER BY nr) FROM unnest($list) WITH ORDINALITY x (v, nr))" }
+
+/// `person` or `core.userSession` as SQL takes it.
+priv fn table_named(table: str) -> str { std.text.join([quoted(part) for part in table.split(".")], ".") }

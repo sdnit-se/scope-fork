@@ -1,0 +1,72 @@
+namespace moving
+
+test "a company, a person and a deal keep their ids, their times to the microsecond, whoever made them and everything they hold" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"Europe/Stockholm\"' WHERE name = 'zone'; COMMIT")?
+            there("""
+                INSERT INTO company (id, name, "domainNamePrimaryLinkUrl", "addressAddressCity", "addressAddressStreet1", "accountOwnerId", "customerRelationship", "companyType", "annualRevenueAmountMicros", "annualRevenueCurrencyCode", technologies, "createdAt", "updatedAt", "createdBySource", "createdByWorkspaceMemberId", "createdByName", "updatedBySource", "updatedByName", "kleerClientIds", "invoicedThisYearAmountMicros", "invoicedThisYearCurrencyCode", "lastInvoiceAt", buys)
+                  VALUES (n(101), 'Kvastbinderiet', 'https://www.Kvastbinderiet.Example/about?x=1', '', 'Kajen 1', n(32), 'CURRENT', 'TELECOM', 12500005000, 'SEK', '{SAILS,OARS}', '2025-03-04 05:06:07.123456+00', '2026-12-01 10:00:00.654321+00', 'MANUAL', n(32), 'Sven Seller', 'API', 'Night job', '17, 4 och 23', 99000000, 'SEK', '2026-11-30', '{BOATS}');
+                INSERT INTO company (id, name, "masterAccountId", "createdBySource", "createdByName", "deletedAt") VALUES (n(100), 'Kvastbinderiet Syd', n(101), 'IMPORT', 'Kim Who Left', '2026-12-23 16:00+00');
+                INSERT INTO person (id, "nameFirstName", "nameLastName", "emailsPrimaryEmail", "emailsAdditionalEmails", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode", "phonesPrimaryPhoneCountryCode", "phonesAdditionalPhones", "companyId", "contactTypes", "businessRole", "lastOrderedAt")
+                  VALUES (n(111), 'Åsa', NULL, ' Asa@Kvastbinderiet.example ', '["a@x.example", "B@x.example"]', '070-123 45 67', '+46', 'SE', '[{"number": "31 22", "callingCode": "+47", "countryCode": "NO"}, {"number": "+358 9", "callingCode": "+358"}]', n(101), '{CUSTOMER,CONSULTANT_BROKER}', 'IT_MANAGER', '2026-05-01');
+                INSERT INTO opportunity (id, name, "companyId", "pointOfContactId", "ownerId", stage, "salesStage", "engagementType", "amountAmountMicros", "amountCurrencyCode", "winProbability", "closeDate", position)
+                  VALUES (n(121), 'Two boats', n(101), n(111), n(32), 'CUSTOMER', 'MEETING_SCHEDULED', 'CONSULTING', 150000500000, 'EUR', 0.4, '2026-12-31 23:00:00+00', -2.5);
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT name, domain, city, street, (SELECT given FROM member m WHERE m.id = c.owner) AS owner, customer, sort, revenue, technologies, kleer_numbers, invoiced_this_year, last_invoice, buys FROM company c WHERE id = n(101)")?
+                == "Kvastbinderiet|kvastbinderiet.example|-|Kajen 1|Sven|current|telecom|{\"amount\":12500.005,\"currency\":\"SEK\"}|[\"sails\",\"oars\"]|[\"17\",\"4\",\"23\"]|{\"amount\":99,\"currency\":\"SEK\"}|2026-11-30|[\"boats\"]"
+            assert here("SELECT made_at, made_by = n(32) AS by, made_via, changed_at, changed_by, changed_via FROM company WHERE id = n(101)")? == "2025-03-04T05:06:07.123456+00:00|true|-|2026-12-01T10:00:00.654321+00:00|-|Night job"
+            // One that belongs to a company with a higher number, was made by somebody who has left, and lies in the trash.
+            assert here("SELECT parent = n(101) AS parent, made_via, trashed_at FROM company WHERE id = n(100)")? == "true|Kim Who Left|2026-12-23T16:00:00+00:00"
+            assert here("SELECT given, family, email, more_emails, phone, more_phones, known_as, buys_as, last_ordered FROM person")? == "Åsa|-|asa@kvastbinderiet.example|[\"a@x.example\",\"b@x.example\"]|+46701234567|[\"+473122\",\"+358 9\"]|[\"customer\",\"broker\"]|it_manager|2026-05-01"
+            assert here("SELECT stage, sort, amount, chance, closes, place FROM deal")? == "meeting|consulting|{\"amount\":150000.5,\"currency\":\"EUR\"}|0.4|2027-01-01|-2.5"
+            // They are found by their words as if the server had written them, and laying them counted as nobody's work.
+            assert here("SELECT count(*) AS n FROM word WHERE words @@ to_tsquery('simple', 'asa:* & kvastbinderiet:*') AND field = 'email'")? == "1" && here("SELECT count(*) AS n FROM change WHERE kind IN ('company', 'person', 'deal')")? == "0"
+            assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "a seller is picked only where the old program would say that somebody chose them" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO person (id, "nameLastName", "responsibleId", "responsibleFromAccountId") VALUES
+                  (n(1), 'a nobody', NULL, NULL), (n(2), 'b nobody, and it was the account', NULL, n(32)), (n(3), 'c the same in both', n(32), n(32)),
+                  (n(4), 'd nothing beside', n(32), NULL), (n(5), 'e another beside', n(32), n(33)), (n(6), 'f the mark beside', n(32), '928e0425-338d-53a5-9e67-e41bd2736b2c');
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT left(family, 1) AS who, picked IS NOT NULL AS picked FROM person ORDER BY 1")? == "a|false\nb|false\nc|false\nd|true\ne|true\nf|true"
+        }
+    }
+}
+
+test "a subcontractor is one by the tick box or by the older choice" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO person (\"nameLastName\", \"isSubcontractor\", subcontractor) VALUES ('a', true, NULL), ('b', true, 'NO'), ('c', false, 'YES'), ('d', false, 'NO'), ('e', false, NULL)")?
+            let _ = laid_again()?
+            assert here("SELECT family, subcontractor FROM person ORDER BY 1")? == "a|true\nb|true\nc|true\nd|false\ne|false"
+        }
+    }
+}
+
+test "a phone number gets the code of its country only where nobody can mistake it, and the rest are kept as they were written and counted" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO person ("nameLastName", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode") VALUES ('a', '0612345678', '+39'), ('b', '0046701234567', '+46'), ('c', '46701234567', '+46'), ('d', '08-123 45 67 ankn 12', '+46'), ('e', '070-123 45 67', '+46'), ('f', '46 12 34 56', '+46'), ('g', '+47 22 33', '+46'), ('h', '0701234567', ''), ('i', '0047221234', '+46'), ('j', '-', '+46'), ('k', '', '+46');
+                INSERT INTO person ("nameLastName", "phonesAdditionalPhones") VALUES ('l', '[{"number": "0101020304", "callingCode": "+225"}, {"number": "46701234567", "callingCode": "+46"}]')
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT family, phone, more_phones FROM person ORDER BY 1")? == "a|+390612345678|-\nb|+46701234567|-\nc|46701234567|-\nd|08-123 45 67 ankn 12|-\ne|+46701234567|-\nf|+4646123456|-\ng|+47 22 33|-\nh|0701234567|-\ni|0047221234|-\nj|-|-\nk|-|-\nl|-|[\"+2250101020304\",\"46701234567\"]"
+            let c = looked_over(whole_plan()?, ["customers"])?.1
+            assert c.aside == 4 && std.text.join(c.said, "\n").contains("4 are laid, but look at them: A phone number does not fit the country")
+        }
+    }
+}

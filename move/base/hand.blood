@@ -1,0 +1,454 @@
+/// Handing over and going back. A kind of record has one owner at a time. While it is the old program, a trigger here refuses everybody
+/// but `move`. Once it is the new Scope, a trigger there refuses everybody but what follows from another table.
+namespace moving
+
+/// In the old database, in a schema that goes when nothing needs it any more. It looks when the writer is done, and then what the row led
+/// to tells the two apart: gone is what a person took along or what two who became one left behind, and there is what a hand has written.
+priv const CLOSED: str = r#"
+    CREATE SCHEMA IF NOT EXISTS move;
+    CREATE OR REPLACE FUNCTION move.closed() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+    DECLARE was jsonb := CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END; gone boolean; i int := 0;
+    BEGIN
+      WHILE was IS NOT NULL AND i < TG_NARGS LOOP
+        IF was ->> TG_ARGV[i] IS NOT NULL THEN
+          EXECUTE format('SELECT NOT EXISTS (SELECT FROM %s WHERE id = $1)', TG_ARGV[i + 1]) INTO gone USING (was ->> TG_ARGV[i])::uuid;
+          IF gone THEN RETURN NULL; END IF;
+        END IF;
+        i := i + 2;
+      END LOOP;
+      -- The old program puts words of its own in the place of what it knows, and a code of ours it does not know.
+      RAISE EXCEPTION USING ERRCODE = 'MOVED', MESSAGE = 'This has moved to the new Scope, so it is not saved here. Load the page again.';
+    END $$;
+    "#
+
+/// Has every copy refuse other writers. A release goes on bringing its own words, fields and rights.
+priv fn copies_guarded(r: Ready, live: Vec<str>) needs { New } fails { Trouble } {
+    let there: Vec<str> = read(New.ask("SELECT coalesce(json_agg(c.relname), '[]') FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgname = 'copied'", [])?)?
+    let on: Vec<str> = read(New.ask("SELECT coalesce(json_agg(c.relname), '[]') FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgname = 'copied' AND t.tgenabled <> 'D'", [])?)?
+    let done: Vec<str> = []
+    let copies: Vec<(str, str)> = [(s.kind.clone(), if s.more.beside || s.more.adds { "beside" } else { "" }) for s in r.plan.sources if !s.live(live)]
+    for one in r.plan.betters { if !live.contains(one.area) { copies.push((one.kind.clone(), "release")) } }
+    for (kind, how) in [(one.0.clone(), one.1.clone()) for one in copies] {
+        if done.contains(kind) || on.contains(kind) { continue }
+        done.push(kind.clone())
+        New.say(if there.contains(kind) { "ALTER TABLE ${quoted(kind)} ENABLE TRIGGER copied" } else { "CREATE TRIGGER copied BEFORE INSERT OR UPDATE OR DELETE ON ${quoted(kind)} FOR EACH ROW EXECUTE FUNCTION move.copied(${literal(how)})" })?
+    }
+}
+
+/// The kinds that some areas own, laid or bettered.
+priv fn kinds_of(r: Ready, areas: Vec<str>) -> Vec<str> {
+    let kinds: Vec<str> = []
+    for s in r.plan.sources { if areas.contains(s.area) && !kinds.contains(s.kind) { kinds.push(s.kind.clone()) } }
+    for one in r.plan.betters { if areas.contains(one.area) && !kinds.contains(one.kind) { kinds.push(one.kind.clone()) } }
+    kinds
+}
+
+/// Refuses areas that are not there, and those that would leave one kind with both programs. A kind goes with the area that lays it, and with
+/// it go the fields that others have added.
+priv fn whole_kinds(r: Ready, areas: Vec<str>) fails { Trouble } {
+    if areas.is_empty() { fail trouble("Name the areas, such as customers. There are: ${std.text.join(r.plan.areas, ", ")}.") }
+    for area in areas { if !r.plan.areas.contains(area) { fail trouble("There is no area called $area. There are: ${std.text.join(r.plan.areas, ", ")}.") } }
+    for s in r.plan.sources { for other in r.plan.sources {
+        if other.kind == s.kind && areas.contains(s.area) != areas.contains(other.area) { fail trouble("Records of the kind ${s.kind} are laid by ${s.area} and ${other.area}, so they change hands together.") }
+    } }
+}
+
+/// What an area goes on reading from the old program after it is handed over: the fields that it has on somebody else's records.
+priv fn still_there(r: Ready, areas: Vec<str>, live: Vec<str>) -> Vec<str> {
+    let said: Vec<str> = []
+    for s in r.plan.sources {
+        if areas.contains(s.area) || s.live(live) { continue }
+        for area in areas { if s.lines.any({ line => line.area == area }) { said.push("The fields of $area on the kind ${s.kind} stay with the old Scope until ${s.area} is handed over.") } }
+    }
+    said
+}
+
+/// The old tables that some areas close, place by place. A table that other old programs write in stays open until the switch.
+priv fn tables_closed(r: Ready, areas: Vec<str>, place: Place) -> Vec<str> {
+    let tables: Vec<str> = []
+    for s in r.plan.sources { if areas.contains(s.area) && s.more.place == place && !s.more.open && !tables.contains(s.table) { tables.push(s.table.clone()) } }
+    tables
+}
+
+/// Hands areas over. The old tables are locked against writing from before the last look at them until the end, so whoever writes there
+/// waits, and then gets a refusal or, when this comes to nothing, goes on as if nothing had been. Values that do not fit, and those that
+/// wait for a piece, stand in the way until somebody says how many there are, and so that they know of them. It says what it found, and
+/// whether the areas have changed hands.
+priv fn handed_over(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bool, Vec<str>) needs { Old, New, Crypto } fails { Trouble } {
+    whole_kinds(plan, areas)?
+    let places = old_places()
+    for place in places {
+        let tables = [table_named(one) for one in tables_closed(plan, areas, place)]
+        // The lock comes before the first look, so that nothing written while it waited is missed.
+        Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ${if tables.is_empty() { "" } else { "; LOCK TABLE ${std.text.join(tables, ", ")} IN SHARE ROW EXCLUSIVE MODE" }}")?
+    }
+    New.say("BEGIN; $OURS; SELECT pg_advisory_xact_lock(7305)")?
+    let went = try {
+        let r = plan.again()?
+        let live = areas_handed()?
+        for area in areas { if live.contains(area) { fail trouble("$area has been handed over already.") } }
+        let _ = gone_through(r, live, [], EVERYTHING)?
+        New.say("TRUNCATE came")?
+        let c = compared(r, live, areas)?
+        let said = c.said.clone()
+        if c.differs > 0 || c.waits != waits || c.aside != aside {
+            said.push(if c.differs > 0 { "Nothing has changed hands: ${c.differs} differences." } else { "Nothing has changed hands: ${c.aside} values do not fit, and ${c.waits} wait for a piece that does not lay them yet. Say --aside=${c.aside} --waits=${c.waits} when you know of every one and they may stay behind." })
+            return_from(said, false)
+        } else {
+            for place in places { closed_there(r, areas, place)? }
+            // Turned off and not dropped, since that would have to wait for whoever reads, and whoever comes after would wait for it.
+            for kind in kinds_of(r, areas) { New.say("ALTER TABLE ${quoted(kind)} DISABLE TRIGGER copied")? }
+            let _ = New.ask("INSERT INTO move.handed (area, line) SELECT a, (SELECT coalesce(max(n), 0) FROM change) FROM unnest(${listed(areas)}) a", [])?
+            New.say("DELETE FROM resting WHERE area = ANY (${listed(areas)}); SELECT pg_notify('scope', '')")?
+            said.append_move(still_there(r, areas, live))
+            return_from(said, true)
+        }
+    }
+    let good = went is .Ok(one) && one.0
+    // The old side first. If this is cut off in between, nobody can write for a moment, and doing it again goes on from there. In the
+    // other order both could.
+    for place in places { Old.say(place, if good { "COMMIT" } else { "ROLLBACK" })? }
+    New.say(if good { "COMMIT" } else { "ROLLBACK" })?
+    went?
+}
+
+priv fn return_from(said: Vec<str>, done: bool) -> (bool, Vec<str>) { (done, said.clone()) }
+
+priv fn closed_there(r: Ready, areas: Vec<str>, place: Place) needs { Old } fails { Trouble } {
+    let tables = tables_closed(r, areas, place)
+    if tables.is_empty() { return }
+    Old.say(place, CLOSED)?
+    for table in tables {
+        let leads: Vec<str> = []
+        for column in r.columns { if column.table == table && column.leads is .Some(to) { leads.push("${literal(column.name)}, ${literal(to)}") } }
+        if Old.ask(place, "SELECT 1 FROM pg_trigger WHERE tgname = 'closed' AND tgrelid = ${literal(table_named(table))}::regclass", [])? != "" { Old.say(place, "ALTER TABLE ${table_named(table)} ENABLE TRIGGER closed")?; continue }
+        Old.say(place, "CREATE CONSTRAINT TRIGGER closed AFTER INSERT OR UPDATE OR DELETE ON ${table_named(table)} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION move.closed(${std.text.join(leads, ", ")})")?
+    }
+}
+
+@derive(std.Json)
+priv struct Touched { changed: Vec<Vec<str>>, erased: Vec<str> }
+
+/// Gives areas back. What has been written in them since they were handed over, by whomever, is written into the old tables, only the columns
+/// that rest on what was changed, and then the old program may write again. What it has no place for is named, and stays in the history here.
+/// It says first whether there was nothing of that.
+priv fn given_back(r: Ready, areas: Vec<str>) -> (bool, Vec<str>) needs { Old, New, Crypto } fails { Trouble } {
+    whole_kinds(r, areas)?
+    let places = old_places()
+    // From here on nobody writes in them. What is said about how far they had come stays until the old side is done.
+    New.say("BEGIN; $OURS; SELECT pg_advisory_xact_lock(7305)")?
+    let begun = try {
+        let live = areas_handed()?
+        for area in areas { if !live.contains(area) { fail trouble("$area has not been handed over.") } }
+        let line = counted(New.ask("SELECT min(line) FROM move.handed WHERE area = ANY (${listed(areas)})", [])?)?
+        copies_guarded(r, [one.clone() for one in live if !areas.contains(one)])?
+        New.say("UPDATE move.handed SET back = true WHERE area = ANY (${listed(areas)})")?
+        line
+    }
+    New.say(if begun.is_ok() { "COMMIT" } else { "ROLLBACK" })?
+    let line = begun?
+
+    New.say("BEGIN; $OURS")?
+    for place in places { Old.say(place, "BEGIN")? }
+    let went = try { written_back(r, areas, line, places)? }
+    for place in places { Old.say(place, if went.is_ok() { "COMMIT" } else { "ROLLBACK" })? }
+    // Also when the old side was done before: what was written here meanwhile is known, and every old row is held against its record anew.
+    if went.is_ok() { New.say("INSERT INTO move.written SELECT $line, max(n), ${listed(kinds_of(r, areas))} FROM change; DELETE FROM move.handed WHERE area = ANY (${listed(areas)}); DELETE FROM move.misfit m WHERE EXISTS (SELECT FROM change h WHERE h.record = m.id AND h.now ? 'erased'); UPDATE move.laid SET mark = '' WHERE NOT kept AND source = ANY (${listed([s.name.clone() for s in r.plan.sources if areas.contains(s.area)])}); INSERT INTO resting SELECT a, now() FROM unnest(${listed(areas)}) a ON CONFLICT (area) DO NOTHING")? }
+    New.say(if went.is_ok() { "COMMIT" } else { "ROLLBACK" })?
+    went?
+}
+
+priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>) -> (bool, Vec<str>) needs { Old, New, Crypto } fails { Trouble } {
+    let shut: u64 = 0
+    for place in places {
+        for table in tables_closed(r, areas, place) {
+            shut += counted(Old.ask(place, "SELECT count(*) FROM pg_trigger WHERE tgname = 'closed' AND tgenabled <> 'D' AND tgrelid = ${literal(table_named(table))}::regclass", [])?)?
+            if Old.ask(place, "SELECT 1 FROM pg_trigger WHERE tgname = 'closed' AND tgrelid = ${literal(table_named(table))}::regclass", [])? != "" { Old.say(place, "ALTER TABLE ${table_named(table)} DISABLE TRIGGER closed")? }
+        }
+    }
+    let (count, stays, all): (u64, Vec<str>, Vec<Touched>) = (0, [], [])
+    for i in 0..r.plan.sources.len() { all.push(if areas.contains(r.plan.sources[i].area) && r.plan.sources[i].more.back != "false" { touched(r.plan.sources[i], line)? } else { Touched { changed: [], erased: [] } }) }
+    // Without one the old side was done before this was cut off, and people may have written there since. What never got a row there is still
+    // to be put away here.
+    if shut == 0 && places.any({ place => !tables_closed(r, areas, place).is_empty() }) {
+        for kind in kinds_of(r, areas) { stays.append_move(stranded(r, kind, all, true)?) }
+        let said: Vec<str> = ["What was written here had gone back already."]
+        said.append_cloned(stays)
+        return return_from(said, stays.is_empty())
+    }
+    let told: Vec<str> = []
+    for i in 0..all.len() {
+        if r.plan.sources[i].more.into.is_empty() { count += let_go_there(r, i, all[i], line)?; continue }
+        count += taken_off(r, i, all[i].erased)?
+        told.append_move(ids_there(r.plan.sources[i], all[i].erased)?)
+    }
+    for step in [false, true] { for i in 0..all.len() { for ids in all[i].changed { count += sent_back(r, i, ids, line, step, mut stays)? } } }
+    // Whoever was erased goes when nothing is left there that leads to them, and links go before what they lead to.
+    for i in 0..all.len() {
+        let at = all.len() - 1 - i
+        if r.plan.sources[at].more.into.is_empty() { count += taken_there(r, at, all[at].erased)? }
+    }
+    // The next pass finds these there, unless what they were written on has gone by now.
+    for s in r.plan.sources { if !s.more.into.is_empty() { for id in ids_there(s, told)? { stays.push("${s.name} $id is over there and not erased, since the old Scope goes on telling of it.") } } }
+    count += sealed_back(r, areas, line)?
+    // Held against each other as before, but now it is the old side that may lack something.
+    for i in 0..all.len() { if r.plan.sources[i].more.into.is_empty() { for ids in all[i].changed { stays.append_move(not_back(r, i, ids)?) } } }
+    for kind in kinds_of(r, areas) { stays.append_move(stranded(r, kind, all, false)?) }
+    // The old program would tell of what was just written as if somebody had done it there, and it stands in the history here.
+    if r.newer { Old.say(.Records, "DELETE FROM scope.event WHERE txid = pg_current_xact_id(); DELETE FROM scope.history WHERE txid = pg_current_xact_id()")? }
+    let others = [one.kind.clone() for one in r.plan.betters if areas.contains(one.area)]
+    for s in r.plan.sources { if areas.contains(s.area) && s.more.back == "false" && !r.plan.sources.any({ other => other.kind == s.kind && other.more.back != "false" }) { others.push(s.kind.clone()) } }
+    let found: Vec<Many> = read(New.ask("SELECT coalesce(json_agg(x), '[]') FROM (SELECT kind AS why, count(DISTINCT record) AS many FROM change WHERE n > $line AND kind = ANY (${listed(others)}) AND coalesce(rule, '') NOT IN ('release', 'move') GROUP BY kind) x", [])?)?
+    for one in found { stays.push("${one.many} of the kind ${one.why} were changed here and have no place in the old Scope. They stay here.") }
+    let whole = stays.is_empty()
+    let said: Vec<str> = ["$count rows were written in the old Scope."]
+    said.append_move(move stays)
+    (whole, said)
+}
+
+/// The records of a source that somebody has written here since a line of history, and those that were erased. Where several lead to one
+/// record there, whose row has place for one, that one goes which holds: the one that stands there already, or else the newest.
+priv fn touched(s: Source, line: u64) -> Touched needs { New } fails { Trouble } {
+    let (kind, table) = (literal(s.kind), quoted(s.kind))
+    let ids = "SELECT record AS id, row_number() OVER (ORDER BY min(n)) AS nr FROM change c WHERE n > $line AND kind = $kind AND EXISTS (SELECT FROM $table t WHERE t.id = c.record) GROUP BY record"
+    if !s.more.into.is_empty() {
+        let into = quoted(s.more.into)
+        ids = """
+            SELECT id, row_number() OVER (ORDER BY id) AS nr FROM (SELECT DISTINCT ON (t.$into) t.id FROM $table t WHERE t.$into IN (SELECT o.$into FROM $table o JOIN ($ids) x USING (id))
+              ORDER BY t.$into, t.trashed_at IS NULL DESC, EXISTS (SELECT FROM move.laid l WHERE l.source = ${literal(s.name)} AND l.id = t.id AND NOT l.kept) DESC, t.made_at DESC, t.id) y
+            """
+    }
+    read(New.ask("WITH changed AS ($ids) SELECT json_build_object('changed', $PARTED, 'erased', (SELECT coalesce(json_agg(DISTINCT record), '[]') FROM change WHERE n > $line AND kind = $kind AND now ? 'erased'))", [])?)?
+}
+
+/// Makes room there before anything is written, since what no two may have can have gone from one to another here. A value that has changed
+/// here is let go of. What was thrown away or erased here is thrown away there first, or taken out of a table that has no trash.
+priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64) -> u64 needs { Old, New } fails { Trouble } {
+    let s: view Source = r.plan.sources[at]
+    if all.changed.is_empty() && all.erased.is_empty() { return 0 }
+    let table = table_named(s.table)
+    let trashed: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM ${quoted(s.kind)} WHERE trashed_at IS NOT NULL AND id IN (SELECT record FROM change WHERE n > $line AND kind = ${literal(s.kind)})", [])?)?
+    for one in goes_back(r, at) {
+        if !one.column.one || one.column.needed { continue }
+        let ids: Vec<str> = read(New.ask("SELECT coalesce(json_agg(DISTINCT record), '[]') FROM change WHERE n > $line AND kind = ${literal(s.kind)} AND (now ? ${literal(one.field)} OR now ? 'erased')", [])?)?
+        Old.say(s.more.place, "UPDATE $table SET ${quoted(one.column.name)} = NULL WHERE id = ANY ('${as_list(ids)}')")?
+    }
+    if !has_trash(r, s) { return taken_there(r, at, trashed)? + taken_there(r, at, all.erased)? }
+    Old.say(s.more.place, "UPDATE $table SET \"deletedAt\" = coalesce(\"deletedAt\", now()) WHERE id = ANY ('${as_list(trashed)}') OR id = ANY ('${as_list(all.erased)}')")?
+    0
+}
+
+/// Of a record that stood in the row of another and was erased here, that row says what it would if somebody had thrown it away. What holds
+/// there instead comes after it.
+priv fn taken_off(r: Ready, at: u64, erased: Vec<str>) -> u64 needs { Old, New } fails { Trouble } {
+    let s: view Source = r.plan.sources[at]
+    let rows = Old.ask(s.more.place, "SELECT json_object_agg(${s.more.id}, t.id) FROM ${table_named(s.table)} t WHERE (${s.more.only}) AND ${s.more.id} = ANY ($$1::uuid[])", [as_list(erased)])?
+    if rows.is_empty() { return 0 }
+    let thrown_away = New.ask("""
+        SELECT json_agg(json_build_object('id', o.key, 'touched', ARRAY['trashed_at'], 'row', json_build_object(${literal(s.more.into)}, o.value, 'trashed_at', c.at, 'changed_by', c.by, 'changed_via', c.via)))
+        FROM json_each_text($$1::json) o JOIN LATERAL (SELECT * FROM change c WHERE c.record = o.key::uuid AND c.now ? 'erased' ORDER BY n DESC LIMIT 1) c ON true
+        """, [rows])?
+    counted(Old.ask(s.more.place, changing_there(r, at, goes_back(r, at)), [thrown_away])?)?
+}
+
+/// Those of some records that the old program has.
+priv fn ids_there(s: Source, ids: Vec<str>) -> Vec<str> needs { Old } fails { Trouble } { read(Old.ask(s.more.place, "SELECT coalesce(json_agg(${s.more.id}), '[]') FROM ${table_named(s.table)} t WHERE (${s.more.only}) AND ${s.more.id} = ANY ($$1::uuid[])", [as_list(ids)])?)? }
+
+/// Deletes rows in the old database as that program would, but for one thing: there some columns that only repeat what could be worked out,
+/// such as the account of a contact, take their row along. So whatever leads to one of these lets go of it first.
+priv fn taken_there(r: Ready, at: u64, ids: Vec<str>) -> u64 needs { Old } fails { Trouble } {
+    if ids.is_empty() { return 0 }
+    let s: view Source = r.plan.sources[at]
+    let mine = r.columns.find_index({ one => one.table == s.table }) ?? 0
+    for column in r.columns {
+        if column.needed || column.leads != .Some(r.columns[mine].whole.clone()) { continue }
+        Old.say(s.more.place, "UPDATE ${column.whole} SET ${quoted(column.name)} = NULL WHERE ${quoted(column.name)} = ANY ('${as_list(ids)}')")?
+    }
+    counted(Old.ask(s.more.place, "WITH done AS (DELETE FROM ${table_named(s.table)} WHERE id = ANY ($1::uuid[]) RETURNING 1) SELECT count(*) FROM done", [as_list(ids)])?)?
+}
+
+/// Writes what the old program keeps sealed, where the new Scope would have it say something else.
+priv fn sealed_back(r: Ready, areas: Vec<str>, line: u64) -> u64 needs { Old, New, Crypto } fails { Trouble } {
+    let count: u64 = 0
+    for one in r.plan.opened {
+        if one.more.here.is_empty() || !areas.contains(one.area) { continue }
+        let now = New.ask(one.more.here.replace("{line}", "$line"), [])?
+        if now.is_empty() { continue }
+        let _ = Old.ask(.Records, one.more.there, [sealed_there(read<str>(now)?, one.sealed, r.words)?])?
+        count += 1
+    }
+    count
+}
+
+/// An old column as it is written on the way back.
+priv struct Goes { column: Column, says: str, field: str, always: bool }
+
+/// What each old column of a source becomes. A choice or a record that the old program does not have is left out.
+priv fn goes_back(r: Ready, at: u64) -> Vec<Goes> {
+    let s: view Source = r.plan.sources[at]
+    let all: Vec<Goes> = []
+    for line in s.lines { for pair in line.back {
+        let .Some(nr) = r.columns.find_index({ one => one.table == s.table && one.name == pair.0 && !one.made }) else { continue }
+        let column = r.columns[nr].clone()
+        let says = "(${pair.1})"
+        if column.chosen { says = if column.many { "(SELECT array_agg(v) FROM unnest($says::text[]) v WHERE v = ANY (enum_range(NULL::${column.type.replace("[]", "")})::text[]))" } else { "CASE WHEN $says::text = ANY (enum_range(NULL::${column.type})::text[]) THEN $says::text END" } }
+        if column.leads is .Some(to) { says = "(SELECT l.id FROM $to l WHERE l.id = $says)" }
+        all = all.filter { one => one.column.name != column.name }
+        all.push(Goes { column, says, field: line.field.clone(), always: line.figure || line.stamp || !s.more.into.is_empty() })
+    } }
+    all
+}
+
+/// Records as the way back needs them: whole, with their figures, and with the names of the fields that were written after a line.
+priv fn records_here(r: Ready, at: u64, ids: Vec<str>, line: u64) -> str needs { New, Crypto } fails { Trouble } {
+    let s: view Source = r.plan.sources[at]
+    let figures: Vec<str> = []
+    for one in r.held { if one.kind == s.kind && one.formula is .Some(formula) { figures.push("${literal(one.name)}, ($formula)") } }
+    let text = New.ask("""
+        SELECT coalesce(json_agg(json_build_object('id', t.id, 'mark', '', 'touched', (SELECT coalesce(json_agg(DISTINCT k), '[]') FROM change c, jsonb_object_keys(c.now) k WHERE c.record = t.id AND c.n > $line), 'row', to_jsonb(t) || jsonb_build_object(${std.text.join(figures, ", ")}))), '[]')
+        FROM ${quoted(s.kind)} t WHERE t.id = ANY ($$1::uuid[])
+        """, [as_list(ids)])?
+    if !s.lines.any({ one => one.sealed.is_some() }) { return text }
+    let rows: Vec<Whole> = read(text)?
+    for one in mut rows { for l in s.lines {
+        let .Some(how) = l.sealed else { continue }
+        let .Some(.Str(value)) = one.row.get_view(l.field) else { continue }
+        let open = opened_here(value, "${s.kind}.${l.field}:${one.id}", r.words)?
+        one.row = with_value(one.row, l.field, sealed_there(open, how, r.words)?)
+    } }
+    std.json.encode(rows)
+}
+
+@derive(std.Json)
+priv struct Whole { id: str, touched: Vec<str>, row: std.json.Value }
+
+/// Writes records into their old table: first the rows that are not there, and in a second round what was changed. By then every row that
+/// one of them leads to is there. One that the old database refuses goes without the value that somebody else has there, or else not at all.
+priv fn sent_back(r: Ready, at: u64, ids: Vec<str>, line: u64, changes: bool, mut stays: Vec<str>) -> u64 needs { Old, New, Crypto } fails { Trouble } {
+    let s: view Source = r.plan.sources[at]
+    if !changes && !s.more.into.is_empty() { return 0 }
+    let went = try written_there(r, at, ids, line, changes, "")
+    let .Err(e) = went else { return went? }
+    if !e.of_a_row() { fail Trouble { why: "${s.name}: ${e.why}", ..e.clone() } }
+    if ids.len() > 1 {
+        let half = ids.len() / 2
+        return sent_back(r, at, ids.slice(0, half), line, changes, mut stays)? + sent_back(r, at, ids.slice(half, ids.len()), line, changes, mut stays)?
+    }
+    for one in goes_back(r, at) { if one.column.one && (try written_there(r, at, ids, line, changes, one.column.name)) is .Ok(count) { return count } }
+    let why = "${s.name} ${ids[0]} did not go back: ${e.why}"
+    if !stays.contains(why) { stays.push(why) }
+    0
+}
+
+/// `without` is a column that is left as it is.
+priv fn written_there(r: Ready, at: u64, ids: Vec<str>, line: u64, changes: bool, without: str) -> u64 needs { Old, New, Crypto } fails { Trouble } {
+    let place = r.plan.sources[at].more.place
+    let goes = [one.clone() for one in goes_back(r, at) if one.column.name != without]
+    let rows = records_here(r, at, ids, line)?
+    Old.say(place, "SAVEPOINT few")?
+    let went = try { counted(Old.ask(place, if changes { changing_there(r, at, goes) } else { making_there(r, at, goes) }, [rows])?)? }
+    Old.say(place, if went.is_ok() { "RELEASE few" } else { "ROLLBACK TO few; RELEASE few" })?
+    let count = went?
+    if changes { count } else { 0 }
+}
+
+/// The records that were sent, as rows `n` with the fields that the plan speaks of.
+priv fn sent(r: Ready, at: u64) -> str {
+    let kind = r.plan.sources[at].kind.clone()
+    let shape = std.text.join(["${quoted(one.name)} ${if one.type == "money" { "jsonb" } else { typed(one) }}" for one in r.held if one.kind == kind && one.name != "id"], ", ")
+    "n AS MATERIALIZED (SELECT (x ->> 'id')::uuid AS id, array(SELECT jsonb_array_elements_text(x -> 'touched')) AS touched, r.* FROM jsonb_array_elements($$1::jsonb) x CROSS JOIN LATERAL jsonb_to_record(x -> 'row') r ($shape))"
+}
+
+priv fn making_there(r: Ready, at: u64, goes: Vec<Goes>) -> str {
+    let s: view Source = r.plan.sources[at]
+    let table = table_named(s.table)
+    let (names, says, values): (Vec<str>, Vec<str>, Vec<str>) = ([], [], [])
+    for one in goes {
+        // A row that it leads to may come later.
+        if one.column.leads.is_some() && !one.column.needed { continue }
+        names.push(quoted(one.column.name))
+        says.push("${one.says} AS ${quoted(one.column.name)}")
+        values.push(or_usual(one.column))
+    }
+    for pair in s.gives {
+        names.push(quoted(pair.0))
+        says.push("(${pair.1}) AS ${quoted(pair.0)}")
+        values.push("v.${quoted(pair.0)}")
+    }
+    """
+    WITH ${sent(r, at)}, done AS (INSERT INTO $table (id, ${std.text.join(names, ", ")}) SELECT n.id, ${std.text.join(values, ", ")} FROM n CROSS JOIN LATERAL (SELECT to_jsonb(y) AS row FROM (SELECT ${std.text.join(says, ", ")}) y) w CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, w.row) v
+      WHERE ${has_a_row(r, s)} AND NOT EXISTS (SELECT FROM $table o WHERE o.id = n.id) RETURNING 1) SELECT count(*) FROM done
+    """
+}
+
+/// Who made a row and when is written only where the row is.
+priv fn changing_there(r: Ready, at: u64, all: Vec<Goes>) -> str {
+    let s: view Source = r.plan.sources[at]
+    let (table, into) = (table_named(s.table), if s.more.into.is_empty() { "n.id" } else { "n.${quoted(s.more.into)}" })
+    let goes = all.filter { one => !(one.field is "made_at" | "made_by" | "made_via") }
+    let sets = ["${quoted(one.column.name)} = ${if one.always { or_usual(one.column) } else { "CASE WHEN ${literal(one.field)} = ANY (v_.touched) THEN ${or_usual(one.column)} ELSE o.${quoted(one.column.name)} END" }}" for one in goes]
+    """
+    WITH ${sent(r, at)}, one AS (SELECT n.* FROM n WHERE ${has_a_row(r, s)}),
+      v_ AS (SELECT $into AS id, n.touched, to_jsonb(y) AS row FROM one n CROSS JOIN LATERAL (SELECT ${std.text.join(["${one.says} AS ${quoted(one.column.name)}" for one in goes], ", ")}) y),
+      ${if s.tells.is_empty() { "" } else { "told AS (${s.tells}), " }}done AS (UPDATE $table o SET ${std.text.join(sets, ", ")} FROM v_ CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, v_.row) v WHERE o.id = v_.id RETURNING 1) SELECT count(*) FROM done
+    """
+}
+
+priv fn has_trash(r: Ready, s: Source) -> bool { r.columns.any({ one => one.table == s.table && one.name == "deletedAt" }) }
+
+/// Whether a record `n` has a row there. In a table without a trash one that was thrown away has none.
+priv fn has_a_row(r: Ready, s: Source) -> str { if has_trash(r, s) || !s.more.into.is_empty() { "(${s.more.back})" } else { "(${s.more.back}) AND n.trashed_at IS NULL" } }
+
+priv fn or_usual(column: Column) -> str { if column.needed && column.usual is .Some(usual) { "coalesce(v.${quoted(column.name)}, $usual)" } else { "v.${quoted(column.name)}" } }
+
+/// What some records hold here and the old program does not hold after all, by record and field.
+priv fn not_back(r: Ready, at: u64, ids: Vec<str>) -> Vec<str> needs { Old, New, Crypto } fails { Trouble } {
+    let s: view Source = r.plan.sources[at]
+    let fields = [line.field.clone() for line in s.lines if !line.figure && line.sealed.is_none() && (!line.stamp || line.field == "trashed_at")]
+    let table = quoted(s.kind)
+    come(fetched(r, s, ids, s.more.place)?)?
+    let off: Vec<Off> = read(New.ask("""
+        SELECT coalesce(json_agg(json_build_object('id', id, 'fields', fields)), '[]') FROM (SELECT t.id, json_agg(f) AS fields FROM came c JOIN $table t USING (id) CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, c.row) n CROSS JOIN unnest(${listed(fields)}) f
+          WHERE to_jsonb(n) -> f IS DISTINCT FROM to_jsonb(t) -> f AND to_jsonb(t) -> f NOT IN ('null', 'false') GROUP BY t.id) x
+        """, [])?)?
+    New.say("TRUNCATE came")?
+    ["${s.name} ${one.id} did not go back whole: ${std.text.join(one.fields, ", ")}. The old Scope has no place for that, or somebody else there has it." for one in off]
+}
+
+/// A record that did not go back at all goes into the trash here, with its history, or what is a copy again would hold more than there is. A
+/// hold on something that cannot be held there, or that another holds there, goes on holding here, and is named. When the old side was done
+/// `before`, whatever came from there and is gone has been erased there since. Of something that was made here nobody can tell, so what is
+/// about one person is left as it is and named.
+priv fn stranded(r: Ready, kind: str, all: Vec<Touched>, before: bool) -> Vec<str> needs { Old, New } fails { Trouble } {
+    let (there, ids, homeless, unsure): (Vec<str>, Vec<str>, Vec<str>, bool) = ([], [], [], false)
+    for i in 0..all.len() {
+        let s: view Source = r.plan.sources[i]
+        if s.kind != kind { continue }
+        if s.more.personal { unsure = before }
+        for changed in all[i].changed {
+            let some = changed.clone()
+            if !s.more.into.is_empty() {
+                let into = quoted(s.more.into)
+                some = read(New.ask("SELECT json_agg(id) FROM ${quoted(kind)} WHERE $into IN (SELECT $into FROM ${quoted(kind)} WHERE id = ANY ($$1::uuid[]))", [as_list(changed)])?)?
+                let led = New.ask("SELECT coalesce(array_agg($into), '{}') FROM ${quoted(kind)} WHERE id = ANY ($$1::uuid[])", [as_list(changed)])?
+                let rows: Vec<str> = read(Old.ask(s.more.place, "SELECT coalesce(json_agg(id), '[]') FROM ${table_named(s.table)} WHERE id = ANY ($$1::uuid[])", [led])?)?
+                let without: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM ${quoted(kind)} WHERE id = ANY ($$1::uuid[]) AND trashed_at IS NULL AND ($into <> ALL ($$2::uuid[]) OR id <> ALL ($$3::uuid[]))", [as_list(some), as_list(rows), as_list(changed)])?)?
+                homeless.append_move(move without)
+            }
+            for id in some { if !ids.contains(id) { ids.push(id.clone()) } }
+            there.append_move(ids_there(s, some)?)
+        }
+    }
+    let gone = ids.filter { id => !there.contains(id) }
+    if before { gone = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM unnest($1::uuid[]) id WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.id = id.id)", [as_list(gone)])?)? }
+    if gone.is_empty() { return [] }
+    if unsure { return ["$kind $id is not there. It did not go back, or somebody has erased it there since." for id in gone] }
+    let names = [s.name.clone() for s in r.plan.sources if s.kind == kind]
+    New.say("""
+        SELECT set_config('scope.who', '{"via":"the old Scope","rule":"move","acted":true}', true);
+        ALTER TABLE ${quoted(kind)} DISABLE TRIGGER copied; UPDATE ${quoted(kind)} SET trashed_at = coalesce(trashed_at, now()) WHERE id = ANY ('${as_list(gone.filter { id => !homeless.contains(id) })}'); ALTER TABLE ${quoted(kind)} ENABLE TRIGGER copied;
+        UPDATE move.laid SET kept = true WHERE source = ANY (${listed(names)}) AND id = ANY ('${as_list(gone)}');
+        INSERT INTO move.laid SELECT ${literal(names[0])}, x.id, '', true FROM unnest('${as_list(gone)}'::uuid[]) x (id) WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.source = ANY (${listed(names)}) AND l.id = x.id)
+        """)?
+    ["$kind $id has no place there. It goes on here." for id in homeless]
+}

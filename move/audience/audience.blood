@@ -1,0 +1,23 @@
+/// Mailing lists, who is on them, and what a colleague has said about somebody's mail.
+namespace moving.audience
+
+pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
+    p.more("person")?
+    // A block can stand without a day, and then it is from when the person was last written.
+    p.made("blocked_at", "automatedEmailBlock automatedEmailBlockedAt updatedAt", "CASE WHEN t.\"automatedEmailBlock\" IS NOT NULL THEN coalesce(t.\"automatedEmailBlockedAt\", t.\"updatedAt\") END",
+        [("automatedEmailBlock", "CASE WHEN n.blocked_at IS NOT NULL THEN 'BLOCKED' END"), ("automatedEmailBlockedAt", "n.blocked_at")])
+    p.same("blocked_why", "automatedEmailBlockReason")
+    p.same("not_measured", "emailTrackingDeclined")
+
+    p.lays("list", "messageList", told: "messageList")
+    p.same("name", "name")
+    p.same("description", "description")
+    p.same("view", "sourceViewId")
+    p.leaves("position", "Lists have an order of their own")
+
+    p.lays("listed", "messageListMember", only: "t.\"listId\" IS NOT NULL AND t.\"personId\" IS NOT NULL")
+    p.same("list", "listId")
+    p.same("person", "personId")
+    p.passes("t.\"listId\" IS NULL OR t.\"personId\" IS NULL", "It puts nobody on a list, or on no list")
+    p.leaves("position", "Nobody orders them")
+}

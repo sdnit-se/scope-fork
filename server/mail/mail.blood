@@ -27,8 +27,10 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.sends("mail.send", "Hands a mail to Gmail.", take, send, keep, open: .Inside)?
     b.writes("mail.settle", "Says whether a mail of yours was sent, once you have looked in Gmail for one that nobody knows the end of.", settle, open: .Granted, untried: "It takes a mail that was sent.")?
     b.sends("mail.find", "Finds the id that Gmail gave a mail, so that an answer to it is known.", seek, look, sought, open: .Inside, harmless: true)?
-    b.asks("mail.search", "Looks in your own Gmail.", ask_for, search, as_found, untried: "It needs a Gmail that is connected.")?
-    b.asks("mail.open", "Reads a message, a conversation or the source of a mail, and says what it can be kept on. Nothing is kept.", pick, read_picked, show, untried: "It needs a mail.")?
+    b.asks("mail.search", "Looks in your own Gmail.", ask_for, search, as_found, open: .Granted, untried: "It needs a Gmail that is connected.")?
+    b.asks("mail.open", "Reads a message, a conversation or the source of a mail, and says what it can be kept on. Nothing is kept.", pick, read_picked, show, open: .Granted, untried: "It needs a mail.")?
     b.writes("mail.log", "Keeps mails as notes on the records you choose, each once in the whole company.", log, open: .Granted, untried: "It takes mails that were opened.")?
-    for does in ["mail.write", "mail.settle", "mail.log"] { b.right("seller", does, "do") }
+    // To look in somebody's Gmail is given by name too. An agent that may only look sees what they see here, and that is far more: codes and
+    // links to all else that they have.
+    for does in ["mail.write", "mail.settle", "mail.log", "mail.search", "mail.open"] { b.right("seller", does, "do") }
 }

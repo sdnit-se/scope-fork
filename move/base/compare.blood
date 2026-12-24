@@ -98,7 +98,7 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
         let ours: Vec<str> = read(New.ask("SELECT coalesce(json_agg(DISTINCT h.record), '[]') FROM change h JOIN move.written w ON h.n > w.since AND h.n <= w.until AND h.kind = ANY (w.kinds) WHERE h.kind = ${literal(s.kind)}", [])?)?
         off = off.filter { one => !ours.contains(one.id) }
     }
-    let words = counted(New.ask("SELECT count(*) FROM $table t JOIN field f ON f.kind = ${literal(s.kind)} AND f.searched AND f.formula IS NULL LEFT JOIN word w ON w.record = t.id AND w.field = f.name WHERE w.words IS DISTINCT FROM CASE WHEN to_jsonb(t) ->> f.name IS NOT NULL THEN words(to_jsonb(t) ->> f.name) END", [])?)?
+    let words = counted(New.ask("SELECT count(*) FROM $table t JOIN field f ON f.kind = ${literal(s.kind)} AND f.searched AND f.formula IS NULL LEFT JOIN word w ON w.record = t.id AND w.field = f.name WHERE coalesce(w.words, '') <> coalesce(words(to_jsonb(t) ->> f.name), '')", [])?)?
     let (aside, kept) = (counted(New.ask("SELECT count(*) FROM move.misfit WHERE source = $name", [])?)?, counted(New.ask("SELECT count(*) FROM move.laid l JOIN $table t USING (id) WHERE l.source = $name AND l.kept", [])?)?)
 
     c.differs += off.len() + words

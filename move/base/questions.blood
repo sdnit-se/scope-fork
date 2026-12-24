@@ -147,7 +147,8 @@ priv fn told_newly(s: Source, columns: Vec<Column>) -> Tells {
         from: "scope.history h",
         joins: "${said_of(s, columns, "coalesce(h.before, '{}')", "coalesce(h.after, '{}')", "array(SELECT jsonb_object_keys(jsonb_strip_nulls(coalesce(h.after, '{}')) || coalesce(h.before, '{}')))")}",
         only: "h.object = ${literal(s.table)} AND h.at < now() - interval '5 minutes' AND NOT EXISTS (SELECT FROM \"timelineActivity\" x WHERE $target = h.record_id AND x.\"timelineActivityTypeSnapshot\" ->> 'action' = h.action AND h.at BETWEEN x.\"createdAt\" - interval '1 minute' AND x.\"updatedAt\" + interval '1 minute')",
-        mark: "h.id::text",
+        // Whoever did it may be no colleague any more, and then it is told by their name.
+        mark: "concat_ws('|', h.id, (SELECT m.id FROM \"workspaceMember\" m WHERE m.id = h.actor_member))",
         id: "md5('scope.history ' || h.id)::uuid",
         at: "h.at",
         by: "(SELECT m.id FROM \"workspaceMember\" m WHERE m.id = h.actor_member)",

@@ -9,6 +9,7 @@ priv const OWN: str = r#"
     CREATE SCHEMA IF NOT EXISTS move;
     CREATE TABLE IF NOT EXISTS move.laid (source text, id uuid, mark text NOT NULL, kept boolean NOT NULL DEFAULT false, PRIMARY KEY (source, id));
     ALTER TABLE move.laid ADD COLUMN IF NOT EXISTS seen timestamptz;
+    CREATE INDEX IF NOT EXISTS kept ON move.laid (id) WHERE kept;
     CREATE TABLE IF NOT EXISTS move.misfit (source text, id uuid, field text, why text NOT NULL, value jsonb, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (source, id, field));
     CREATE TABLE IF NOT EXISTS move.handed (area text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), line bigint NOT NULL, back boolean NOT NULL DEFAULT false);
     CREATE TABLE IF NOT EXISTS move.written (since bigint, until bigint, kinds text[]);
@@ -250,7 +251,11 @@ priv fn gone_through(r: Ready, live: Vec<str>, since: Vec<Since>, turn: u64) -> 
     if found { laid_and_erased(r, live, dues, !since.is_empty(), mut passed)? }
     if bytes { moving.files.bytes_come()? }
     if pictures { moving.designer.bytes_come()? }
-    for ids in lines { passed.lines += told(r, .Records, ids)? }
+    for i in 0..lines.len() {
+        // The database plans for a table as it was when it was last counted, and here a few lines become hundreds of thousands.
+        if i is 1 | 20 { New.say("ANALYZE change; ANALYZE move.laid")? }
+        passed.lines += told(r, .Records, lines[i])?
+    }
     if !events.is_empty() { events_known(events)? }
     // Laying leaves no line in the history, so whoever keeps open pages true hears the names of the kinds from here.
     New.say("SELECT pg_notify('scope', coalesce((SELECT string_agg(DISTINCT kind, ' ') FROM seen), ''))")?

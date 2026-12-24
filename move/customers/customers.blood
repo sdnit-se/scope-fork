@@ -92,4 +92,4 @@ priv const NUMBER: str = r#"(SELECT CASE WHEN code = '' OR digits = '' OR left(s
 priv const BY_HAND: str = "928e0425-338d-53a5-9e67-e41bd2736b2c"
 
 /// Nobody there: it follows the account. The same one in both columns: it follows. Anything else beside the seller, or nothing: picked.
-priv const PICKED: str = r#"CASE WHEN t."responsibleId" IS DISTINCT FROM t."responsibleFromAccountId" THEN (SELECT m.id FROM "workspaceMember" m WHERE m.id = t."responsibleId") END"#
+priv const PICKED: str = r#"CASE WHEN t."responsibleId" IS DISTINCT FROM t."responsibleFromAccountId" THEN t."responsibleId" END"#

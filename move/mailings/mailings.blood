@@ -54,8 +54,9 @@ pub fn area(mut p: moving.Plan) {
     p.made("name", "name subject", "coalesce(nullif(btrim(t.name), ''), nullif(btrim(t.subject), ''), 'Mailing')", [("name", "n.name")])
     p.same("subject", "subject")
     p.made("sender", "fromAddressPrimaryEmail", "CASE WHEN t.\"fromAddressPrimaryEmail\" LIKE '%@%' THEN lower(btrim(t.\"fromAddressPrimaryEmail\")) END")
-    p.made("list", "listId", "(SELECT l.id FROM \"messageList\" l WHERE l.id = t.\"listId\")")
-    p.made("list_name", "listId", "(SELECT l.name FROM \"messageList\" l WHERE l.id = t.\"listId\")")
+    p.same("list", "listId")
+    // A line of history says nothing of the name, which can be another by now.
+    p.made("list_name", "listId", "(SELECT l.name FROM \"messageList\" l WHERE l.id = t.\"listId\" AND t.id IS NOT NULL)")
     p.made("test", "id", "false")
     p.made("ours", "id", "false")
     p.made("goes_at", "sentAt scheduledAt createdAt", "coalesce(t.\"sentAt\", t.\"scheduledAt\", t.\"createdAt\")")

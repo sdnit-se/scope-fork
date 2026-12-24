@@ -1,5 +1,6 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
+import { useMemo } from 'react';
 import { type Kind } from 'scope';
 import { themeCssVariables } from 'twenty-ui/theme';
 
@@ -26,7 +27,16 @@ const StyledFrame = styled.div`
 
 type ShownViewProps = TableProps & { kind: Kind; view: View };
 
-const ShownView = ({ table, still, kind, view }: ShownViewProps) => {
+const ShownView = ({ table, still, kind: whole, view }: ShownViewProps) => {
+  const { edits } = table;
+  // The rows are only read, unless the block says otherwise.
+  const kind = useMemo(
+    () =>
+      edits
+        ? whole
+        : { ...whole, may: whole.may.filter((right) => right === 'see') },
+    [edits, whole],
+  );
   const list = useListOf(`block-${table.id}`, kind, [view], view);
   const Looks =
     view.groups && view.looks === 'board'

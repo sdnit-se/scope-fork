@@ -2,6 +2,7 @@ import { atom, useAtomValue, useStore } from 'jotai';
 import { useMemo } from 'react';
 import { type Where } from 'scope';
 
+import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
 import { kindOf, kindsState } from '@/records/kinds';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
@@ -23,14 +24,25 @@ export type Target = { kind: string; ids?: string[]; where?: Where; trashed: boo
 /** What was picked when a page beside the list was opened. It stays, whatever becomes of the list meanwhile. */
 export const targetState = atom<Target | null>(null);
 
+/** The list that a button was pressed over, also from the menu beside it. The page of a record that is open there has none. */
+export const useListPressed = () => {
+  const store = useStore();
+  return ({ objectMetadataItem, contextStoreInstanceId }: HeadlessCommandContextApi) => {
+    const here = store.get(listHere);
+    return here?.kind.name === objectMetadataItem?.nameSingular && contextStoreInstanceId === MAIN_CONTEXT_STORE_INSTANCE_ID ? here : null;
+  };
+};
+
 /** The records that a pressed button is about: those that are picked in the list, or the one that is open. */
 export const useTarget = () => {
   const store = useStore();
-  return ({ objectMetadataItem, targetedRecordsRule, selectedRecords, isInSidePanel }: HeadlessCommandContextApi): Target => {
-    const here = store.get(listHere);
+  const listOf = useListPressed();
+  return (pressed: HeadlessCommandContextApi): Target => {
+    const { objectMetadataItem, targetedRecordsRule, selectedRecords } = pressed;
+    const here = listOf(pressed);
     const kind = objectMetadataItem?.nameSingular ?? '';
     const isAll = targetedRecordsRule.mode === 'exclusion';
-    if (here && here.kind.name === kind && isAll && !isInSidePanel) {
+    if (here && isAll) {
       const picks = store.get(picksIn(here.place));
       return { kind, where: pickedOnly(picks, here.where), trashed: here.trashed, count: here.count - picks.ids.length, place: here.place };
     }

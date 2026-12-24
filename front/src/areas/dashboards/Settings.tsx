@@ -472,6 +472,10 @@ const TableSettings = ({
           onTable({ limit: Math.min(Math.max(number(text) ?? 10, 1), 200) })
         }
       />
+      <Turn
+        on={table.edits === true}
+        onTurn={(on) => onTable({ edits: on || undefined })}
+      >{t`Change values in it`}</Turn>
     </>
   );
 };

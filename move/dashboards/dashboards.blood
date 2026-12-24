@@ -98,7 +98,7 @@ priv const GROUP: str = """
 priv const LAYOUT: str = """
     (WITH {names}, block AS (SELECT w."pageLayoutTabId" AS tab, (w.place ->> 'row')::int AS row, (w.place ->> 'column')::int AS col, jsonb_build_object('id', w.id, 'title', w.title, 'at',
           jsonb_build_object('row', (w.place ->> 'row')::int, 'column', (w.place ->> 'column')::int, 'rows', (w.place ->> 'rowSpan')::int, 'columns', (w.place ->> 'columnSpan')::int)) || CASE
-        WHEN c ->> 'configurationType' = 'RECORD_TABLE' THEN jsonb_build_object('type', 'table', 'view', c ->> 'viewId', 'limit', coalesce((c ->> 'recordLimit')::int, 10))
+        WHEN c ->> 'configurationType' = 'RECORD_TABLE' THEN jsonb_build_object('type', 'table', 'view', c ->> 'viewId', 'limit', coalesce((c ->> 'recordLimit')::int, 10)) || CASE WHEN (c ->> 'isUIEditable')::boolean THEN '{"edits": true}' ELSE '{}'::jsonb END
         WHEN c ->> 'configurationType' = 'IFRAME' THEN jsonb_build_object('type', 'web', 'address', c ->> 'url')
         WHEN c ->> 'configurationType' = 'STANDALONE_RICH_TEXT' THEN jsonb_build_object('type', 'text', 'body', CASE WHEN c #>> '{body,tiptap}' LIKE '{%' THEN (c #>> '{body,tiptap}')::jsonb
           ELSE jsonb_build_object('type', 'doc', 'content', jsonb_build_array(jsonb_build_object('type', 'paragraph', 'content', jsonb_build_array(jsonb_build_object('type', 'text', 'text', coalesce(nullif(c #>> '{body,markdown}', ''), ' ')))))) END)

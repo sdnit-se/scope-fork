@@ -158,6 +158,7 @@ test "a night that Kleer refuses, cuts short or answers in another way changes n
             let answers: Vec<(str, u16, str, str)> = [
                 ("client/invoice", 500, "", "Kleer answered 500 to client/invoice."), ("user", 401, "", "Kleer does not accept the key."), ("client", 200, "{'clients':", "$unread client: "), ("product", 200, "{'products':{}}", "$unread product: "),
                 ("dimension", 200, "{}", "$unread dimension: "), ("client/invoice", 200, "{'client-invoices':[$invoice],'size':2}", "Kleer gave 1 of the 2 in client/invoice."),
+                ("client", 200, "{'clients':[]}", "Kleer gave invoices, but no customers that they are about."), ("product", 200, "{'products':[],'size':0}", "Kleer gave invoices, but no products that they are about."),
                 ("client/invoice", 200, "{'client-invoices':[]}", "Kleer gave no invoices at all, and there were some before."), ("client/invoice", 200, "{'client-invoices':[${invoice.replace("100000", "'much'")}]}", "$unread client/invoice: "),
                 ("client/invoice", 200, "{'client-invoices':[${invoice.replace("'amount'", "'sum'")}]}", "$unread client/invoice: "), ("client/invoice", 200, "{'client-invoices':[${invoice.replace("10000,", "1e300,")}]}", "$unread client/invoice: an amount that no invoice has."),
                 ("client/invoice", 200, "{'client-invoices':[${invoice.replace("2026-11-30','amount'", "soon','amount'")}]}", "$unread client/invoice: soon is no day."), ("client/invoice", 200, "{'client-invoices':[${invoice.replace("client-ref", "client")}]}", "$unread client/invoice: "),
@@ -174,9 +175,11 @@ test "a night that Kleer refuses, cuts short or answers in another way changes n
             }
             // More than a thousand come in parts, and every part has to come.
             let many = std.text.join([invoice.clone() for _ in 0..1_000], ",")
-            Posted.answers("/4711/client/invoice?", 200, quoted("{'client-invoices':[$many],'size':1001}"))
-            Posted.answers("offset=1000&", 200, quoted("{'client-invoices':[${kleer_invoice("2026-12-01")}],'size':1001}"))
-            assert kleer_night("2026-12-24")? == "" && kleer_last("invoices")? == "1001" && kleer_on(company, "last_invoice")? == "2026-12-01" && kleer_on(company, "invoiced_this_year")? == "{\"amount\": 1001000, \"currency\": \"SEK\"}"
+            for size in [",'size':1001", ""] {
+                Posted.answers("/4711/client/invoice?", 200, quoted("{'client-invoices':[$many]$size}"))
+                Posted.answers("offset=1000&", 200, quoted("{'client-invoices':[${kleer_invoice("2026-12-01")}]$size}"))
+                assert kleer_night("2026-12-24")? == "" && kleer_last("invoices")? == "1001" && kleer_on(company, "last_invoice")? == "2026-12-01" && kleer_on(company, "invoiced_this_year")? == "{\"amount\": 1001000, \"currency\": \"SEK\"}"
+            }
         }
     }
 }

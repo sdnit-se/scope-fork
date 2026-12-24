@@ -1,0 +1,82 @@
+/// What a row of an invoice says, as Kleer writes it.
+namespace scope.kleer
+
+priv fn known_here() -> Known {
+    let names = Names { user: "Colleague", project: "Project", dimensions: ["Trade"], resold: "To resell" }
+    names.products.insert("Hours", "consulting")
+    names.products.insert("Licences", "software")
+    names.products.insert("Travel", "cost")
+    names.areas.insert("Boats", "boats")
+    names.areas.insert("Nets", "nets")
+    let known = Known { names, products: Map.new(), users: ["", "Ada Lind", "Ada Lindqvist", "Bo Ek", "Bo", ""], tags: Map.new() }
+    for (id, name) in [(1u64, "Hours"), (2, "Licences"), (3, "Travel"), (4, "Gifts")] { known.products.insert(id, name.clone()) }
+    for (id, name, dimension) in [(11u64, "Cia Berg", "Colleague"), (12, "Dag Dal", "Colleague"), (21, "Kvast - Skipper - Night", "Project"), (22, "Kvast", "Project"), (31, "Boats", "Trade"), (32, "Nets", "Trade"), (33, "To resell", "Trade"), (34, "", "Trade")] { known.tags.insert(id, Tag { id, name: name.clone(), dimension: dimension.clone() }) }
+    known
+}
+
+/// Reads one row of an invoice from 30 November, and says what it is: what was sold, the sum, and who did it in what month, where and as what.
+priv fn told(row: str, work: bool = true, rate: f64 = 1.0) -> str {
+    let read: BillRow = std.json.decode(row.replace("'", "\"")) catch { e => return e.format() }
+    let unknown: std.BTreeSet<str> = std.BTreeSet.new()
+    let one = row_in(read, known_here(), "2026-11-30", work, rate, true, mut unknown) catch { e => return e.sentence }
+    let who = if one.worked is .Some(it) { " | ${it.who} ${it.project} ${it.role} ${it.area} ${it.month}" } else { "" }
+    "${one.sells} ${one.sum}$who${if unknown.is_empty() { "" } else { " ? ${std.text.join(unknown.to_vec_cloned(), ",")}" }}"
+}
+
+test "the consultant is the colleague whom a row names last, or its only tag, or whoever its text ends with" {
+    let all: Vec<(str, str)> = [
+        ("'description':'Bo Ek for Ada Lind'", "Ada Lind"), ("'description':'ADA LIND, was Bo Ek before'", "Bo Ek"), ("'description':'Work by Ada Lindqvist'", "Ada Lindqvist"), ("'description':'Bo'", "Bo"),
+        ("'description':'Hours in November','dimensions':{'dimension-entries':[{'id':21},{'id':11}]}", "Cia Berg"), ("'description':'Hours - Eva Holm','dimensions':{'dimension-entries':[{'id':11},{'id':12}]}", "Eva Holm"),
+        ("'description':'Hours - 2026 - \u{a0}Eva Holm\u{feff} '", "Eva Holm"), ("'description':'Hours in November'", ""), ("'description':'Hours-Eva'", ""), ("'description':null", ""),
+    ]
+    for (row, who) in all {
+        let said = told("{'quantity':1,'price':100,'product':{'id':1},$row}")
+        let project = if row.contains("21") { "21 Skipper - Night" } else { "0 " }
+        std.test.assert_msg(said == (if who.is_empty() { "consulting 100" } else { "consulting 100 | $who $project  2026-10" }), "$row says $said")
+    }
+}
+
+test "a row sells a business area, hours, software or nothing, and only hours of work that stands are somebody's" {
+    let tagged = "'dimensions':{'dimension-entries':[{'id':34},{'id':999},{'id':32},{'id':31}]}"
+    let by = "'description':'Bo Ek','period':{'start-date':'2026-09-01','end-date':'2026-09-30'}"
+    let all: Vec<(str, bool, str)> = [
+        ("'product':{'id':1},$by,$tagged", true, "nets 500 | Bo Ek 0  nets 2026-09"), ("'product':{'id':1},$by,$tagged", false, "nets 500"), ("'product':{'id':1},$by", true, "consulting 500 | Bo Ek 0   2026-09"),
+        ("'product':{'id':2},$by,$tagged", true, "software 500"), ("'product':{'id':3},$by,$tagged", true, " 500"), ("'product':{'id':4},$by,$tagged", true, " 500 ? Gifts"), ("$by", true, " 500"),
+        // What was bought to be sold again is software, whatever the product says, and hours are still somebody's.
+        ("'product':{'id':1},$by,'dimensions':{'dimension-entries':[{'id':33},{'id':22},{'id':31}]}", true, "software 500 | Bo Ek 22  boats 2026-09"),
+    ]
+    for (row, work, what) in all {
+        let said = told("{'quantity':2,'price':250,$row}", work)
+        std.test.assert_msg(said == what, "$row says $said")
+    }
+}
+
+test "amounts are whole hundredths in kronor, and halves go up, below zero too" {
+    let rows: Vec<(f64, f64, f64, str)> = [(1.5, 101.0, 1.0, "152"), (1.0, -2.5, 1.0, "-2"), (1.0, -2.6, 1.0, "-3"), (3.0, 100.0, 11.2345, "3370"), (0.0, 100.0, 1.0, "0")]
+    for (quantity, price, rate, sum) in rows {
+        assert told("{'quantity':$quantity,'price':$price,'product':{'id':3}}", true, rate) == " $sum"
+    }
+    assert told("{'quantity':1,'price':'100','product':{'id':3}}").contains("found") && told("{'product':{'id':3}}") == " 0"
+    let sums: Vec<(i64, str)> = [(0, "0"), (5, "0.05"), (-5, "-0.05"), (123450, "1234.50"), (-100, "-1"), (1230, "12.30")]
+    for (sum, amount) in sums { assert money(true, sum) is .Some(one) && one.amount.text == amount && one.currency == "SEK" }
+    assert money(false, 5).is_none()
+}
+
+test "the middle of how long they took to pay is one of them, or the mean of two, and halves go up" {
+    let all: Vec<(Vec<i64>, Option<i64>)> = [([], .None), ([30], .Some(30)), ([40, 10, 20], .Some(20)), ([31, 30], .Some(31)), ([-3, -2], .Some(-2)), ([10, 90, 20, 30], .Some(25))]
+    for (waits, days) in all { assert middle(waits) == days }
+}
+
+test "three months in a row and then none may be the end, three without any is, and until the 15th nobody waits for the last month" {
+    let all: Vec<(str, str, str)> = [
+        ("2026-08 2026-09 2026-10", "2026-12-15", "ongoing 3"), ("2026-08 2026-09 2026-10", "2026-12-16", "may_have_ended 3"), ("2026-08 2026-09 2026-10", "2027-01-15", "may_have_ended 3"), ("2026-08 2026-09 2026-10", "2027-02-01", "may_have_ended 3"), ("2026-08 2026-09 2026-10", "2027-02-16", "ended 3"),
+        ("2026-09 2026-10", "2026-12-16", "ongoing 2"), ("2026-06 2026-07 2026-09 2026-10", "2027-01-16", "ongoing 2"), ("2026-09 2026-10", "2027-02-16", "ended 2"), ("2025-11 2025-12 2026-01", "2026-01-20", "ongoing 3"),
+    ]
+    for (months, day, says) in all {
+        let some: std.BTreeSet<str> = std.BTreeSet.new()
+        for month in months.split(" ") { some.insert(month.clone()) }
+        let one = standing(some, day)
+        std.test.assert_msg("${one.state} ${one.run}" == says, "$months on $day is ${one.state} ${one.run}")
+    }
+    assert month_text(month_of("2026-12-31") + 1) == "2027-01" && years_before("2028-02-29", 1) == "2027-02-29"
+}

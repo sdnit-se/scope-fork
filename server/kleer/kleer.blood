@@ -1,10 +1,61 @@
-/// Kleer: what the bookkeeping knows about a customer. These are the fields that it fills in, and nobody fills them in yet.
+/// Kleer, the bookkeeping: what each customer has been invoiced, what they buy, and which consultant works where. All of it is read every
+/// night, and what has changed since is written in one call. So a bad night changes nothing, and a wrong one is taken back like any other
+/// call. Nothing is ever written in Kleer.
+///
+/// `books.blood` reads, `figures.blood` works out what every record should say, and here the two meet what is in Scope.
 namespace scope.kleer
 
-pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
+    b.setting("kleer", "The number of the company in Kleer, with the key as the secret value", .Text)
+    b.bring("setting", "kleer.names", [scope.to("name", "kleer.names"), scope.to("words", "What the names of products and tags in Kleer mean, and what is not a part of a company's name"), scope.to("type", scope.Holds.Data), scope.to("value", Names { endings: ENDINGS.split(" ") })])
+    b.setting("kleer.sets_customer", "Whether an invoice makes a company a current customer, and a year without one a former", .Flag)
+    b.setting("kleer.makes_tasks", "Whether a new customer and an assignment that may have ended become tasks", .Flag)
+    b.setting("kleer.member", "Who gets those tasks, where the company has no owner", .Link)
+    b.bring("setting", "kleer.ended", [scope.to("name", "kleer.ended"), scope.to("words", "The task about an assignment that may have ended: its title, and under it the text"), scope.to("type", scope.Holds.Prose), scope.to("value", ENDED)])
+    b.bring("setting", "kleer.newcomer", [scope.to("name", "kleer.newcomer"), scope.to("words", "The task about a new customer in Kleer: its title, and under it the text"), scope.to("type", scope.Holds.Prose), scope.to("value", NEWCOMER)])
+    b.rule("kleer-is-set-up-right", ["setting"], ["value"], fits, checks: true)?
+
+    b.kind("month", "Invoiced by month", single: "Invoiced month")
+    b.field("name", "Period", .Text, formula: "to_char(t.month, 'YYYY-MM')", reads: "month")
+    b.field("company", "Company", .Link, to: "company", program: true)
+    b.field("month", "Month", .Date, program: true)
+    // As in what a company buys. Empty for costs that were passed on.
+    b.field("area", "Business area", .Choice, program: true)
+    b.field("amount", "Invoiced", .Money, closed: true, program: true)
+    b.field("recent", "In the last twelve months", .Flag, formula: "t.month > date_trunc('month', now()) - interval '12 months'", reads: "month")
+
+    b.kind("assignment", "Assignments", single: "Assignment")
+    b.field("name", "Consultant", .Text, searched: true, program: true)
+    b.field("role", "Role", .Text, program: true)
+    b.field("area", "Business area", .Choice, program: true)
+    b.field("company", "Company", .Link, to: "company", program: true)
+    b.field("via", "Through", .Text, program: true)
+    b.field("since", "Since", .Date, program: true)
+    b.field("last", "Last invoiced month", .Date, program: true)
+    b.field("state", "State", .Choice, choices: "ongoing=Ongoing, may_have_ended=May have ended, ended=Ended", program: true)
+    b.field("key", "Customer, project and consultant in Kleer", .Text, one: true, program: true)
+    b.right("seller", "assignment", "see change trash erase")
+
+    // Every night leaves one, and so does every trial. The same call that made it changed all the rest, so that is the one to take back.
+    b.kind("night", "Nights with Kleer", single: "Night with Kleer", label: "day")
+    b.field("day", "The day it was", .Date, program: true)
+    b.field("trial", "Only to see", .Flag, program: true)
+    b.field("invoices", "Invoices", .Number, program: true)
+    b.field("customers", "Customers in Kleer", .Number, program: true)
+    b.field("paired", "Customers that are a company here", .Number, program: true)
+    b.field("unpaired", "Customers that are no company here, or several", .Data, program: true)
+    b.field("unmatched", "References on invoices that are nobody here, or several", .Number, program: true)
+    b.field("unknown", "Products that mean nothing here yet", .Choices, program: true)
+    b.field("changed", "Records that were changed", .Number, program: true)
+    // Closed, since it holds what is closed on the records themselves.
+    b.field("held", "What it would have changed", .Data, closed: true, program: true)
+    // Nobody erases one, since it tells what was taken back with its night from what somebody has thrown away.
+    for role in ["owner", "admin"] { b.right(role, "night", "see trash", opens: "*") }
+
     b.more("company")
     // Which customers in Kleer it is. One may have several numbers, and somebody can write them by hand.
     b.field("kleer_numbers", "Customer numbers in Kleer", .Choices, closed: true)
+    b.rule("customer-numbers-are-numbers", ["company"], ["kleer_numbers"], are_numbers, checks: true)?
     // Kept because the kind of customer is written only when this changes, so that what a seller has chosen stands until then.
     b.field("kleer_said", "What Kleer last said of the customer", .Text, closed: true, program: true)
     b.field("invoiced_this_year", "Invoiced this year", .Money, closed: true, program: true)
@@ -29,6 +80,159 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("last_ordered", "Last ordered", .Date, program: true)
 
     b.more("deal")
+    // All that the company was invoiced since then, so two won deals at one company show the same money.
     b.field("invoiced_since_won", "Invoiced since it was won", .Money, closed: true, program: true)
     b.field("months_since_won", "Months since it was won", .Number, closed: true, program: true)
+
+    b.sends("kleer.night", "Reads all of the bookkeeping in Kleer and brings customers, months, assignments, contacts and won deals up to date with it. As a trial it only writes down what it would change, in a `night`.", begin, read, bring_up_to_date, open: .Granted, every: "04:30", harmless: true)?
+}
+
+/// What says what kind of company it is, and so nothing about which.
+priv const ENDINGS: str = "ab aktiebolag publ ltd limited inc oy as gmbh"
+
+priv const ENDED: str = """
+    {consultant} at {customer} may have ended
+    There is no invoice for {month}, after {run} months in a row. Ask the customer whether the assignment goes on.
+    """
+
+priv const NEWCOMER: str = """
+    New customer in Kleer: {customer}
+    Kleer has invoiced {customer} in the last year, but no company here is paired with that customer.
+
+    - If the company is here already, write {number} among its customer numbers in Kleer.
+    - If it is not, make the company and write {number} there.
+
+    The next night fills in what it has been invoiced.
+    """
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Night {
+    /// Only write down what it would change.
+    pub trial: bool = false,
+    /// The day to take it for, such as `2027-01-01`, when a night that has been is played again. Otherwise it is today.
+    @std.Json(omit_empty) pub day: Option<str> = .None,
+}
+
+@derive(std.Json)
+priv struct Filled { name: str, value: std.json.Value, nobody: bool }
+
+/// Refuses what no night could use, where it is filled in. Without the names every night would stop, and nobody would hear of it.
+priv fn fits(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for line in lines {
+        let found: Option<Filled> = scope.known_one(sql"""
+            SELECT name, coalesce(value, 'null') AS value, name = 'kleer.member' AND NOT EXISTS (SELECT FROM member WHERE id::text = value #>> '{}' AND left_at IS NULL AND trashed_at IS NULL) AS nobody
+            FROM setting WHERE id = ${line.record} AND (name IN ('kleer', 'kleer.member') AND value IS NOT NULL OR name = 'kleer.names')
+            """)?
+        let .Some(one) = found else { continue }
+        if one.nobody { fail scope.Refusal.on("value", "Nobody who works here has that id.") }
+        if one.name == "kleer" && !(one.value is .Str { value } && (std.num.parse_u64(value) ?? 0) > 0) { fail scope.Refusal.on("value", "The company in Kleer is a number, such as 1234.") }
+        if one.name != "kleer.names" { continue }
+        let names: Names = std.json.decode(std.json.encode(one.value)) catch { e => fail scope.Refusal.on("value", "What the names in Kleer mean cannot be read: ${e.format()}.") }
+        for (product, what) in names.products.entries() { if !(what is "consulting" | "software" | "cost") { fail scope.Refusal.on("value", "The product $product can be consulting, software or cost, and not $what.") } }
+        let sold = names.products.values().filter { what => what != "cost" }
+        sold.append_move(names.areas.values())
+        let odd: Option<Plain> = scope.known_one(sql"""
+            SELECT x || ' is no choice of ' || f.words || ' on ' || k.words AS text FROM unnest(${scope.listed(sold)}) x, field f JOIN kind k ON k.name = f.kind
+            WHERE ((f.kind, f.name) IN (('company', 'buys'), ('month', 'area')) OR (f.kind, f.name) = ('assignment', 'area') AND x NOT IN ('consulting', 'software')) AND NOT f.choices @> jsonb_build_array(jsonb_build_object('is', x)) LIMIT 1
+            """)?
+        if odd is .Some(what) { fail scope.Refusal.on("value", "${what.text}.") }
+    }
+}
+
+/// A number with anything beside it would never be found in Kleer, and nobody would know. Which one it is, is not said, since companies are
+/// merged by people who may not see the numbers.
+priv fn are_numbers(companies: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let ids: Vec<str> = ["${one.record}" for one in companies]
+    let odd: Vec<Plain> = scope.known(sql"SELECT n AS text FROM company c, unnest(c.kleer_numbers) n WHERE c.id = ANY (${scope.listed(ids)}::uuid[]) AND n !~ '^[1-9][0-9]*$$' LIMIT 1")?
+    if !odd.is_empty() { fail scope.Refusal.on("kleer_numbers", "A customer number in Kleer is digits alone.") }
+}
+
+/// Decides what is read. The rest is decided when it has been, since much can change here meanwhile.
+priv fn begin(ask: Night) -> Reading needs { scope.Records } fails { scope.Refusal } {
+    let (at, key) = (scope.outside("api.kleer.se/v1/company/${scope.setting<str>("kleer")?}")?, scope.secret_of("kleer")?)
+    let found: Option<Today> = scope.known_one(sql"SELECT coalesce(${ask.day}::date, (now() AT TIME ZONE $ZONE)::date) AS day, EXISTS (SELECT FROM company WHERE last_invoice IS NOT NULL) AS had_some")?
+    let now = found ?? fail scope.Refusal.broken()
+    Reading { at, key, day: now.day, had_some: now.had_some, trial: ask.trial, names: scope.setting("kleer.names")? }
+}
+
+@derive(std.Json)
+priv struct Today { day: str, had_some: bool }
+
+/// Where the company is.
+priv const ZONE: sql.Query = sql"(SELECT value #>> '{}' FROM setting WHERE name = 'zone')"
+
+/// Writes down everything that the books say otherwise than Scope, or nothing.
+priv fn bring_up_to_date(r: Reading, books: Books) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
+    let companies: Vec<Company> = scope.known(sql"""
+        SELECT c.id, coalesce(c.name, '') AS name, c.customer, c.kleer_said AS said, coalesce(c.kleer_numbers, '{}') AS numbers,
+          (SELECT m.id FROM member m WHERE m.id = c.owner AND m.left_at IS NULL AND m.trashed_at IS NULL) AS owner
+        FROM company c WHERE c.trashed_at IS NULL ORDER BY c.id
+        """)?
+    let customers = alike([one.name.clone() for one in books.customers], r.names.endings)?
+    let pairs = paired(books, customers, companies, alike([one.name.clone() for one in companies], r.names.endings)?)
+    let tallies = tallied(books, pairs, companies, r.day)
+
+    let (steps, held): (Vec<scope.Change>, Vec<scope.Change>) = ([], [])
+    let (sets_customer, makes_tasks) = (said("kleer.sets_customer", false)?, said("kleer.makes_tasks", false)?)
+    let (wanted, kinds): (Vec<Wanted>, Vec<Wanted>) = ([], [])
+    for i in 0..companies.len() {
+        wanted.push(Wanted { id: companies[i].id, set: figures(tallies[i], pairs.numbers[i], companies[i], r.day) })
+        if kind_of_customer(companies[i], tallies[i].last, r.day) is .Some(set) { kinds.push(Wanted { id: companies[i].id, set }) }
+    }
+    steps.append_move(differing("company", wanted)?)
+    put_in(mut steps, mut held, differing("company", kinds)?, sets_customer)
+    steps.append_move(months_brought(tallies, companies, r.day)?)
+    let (assignments, gone) = assignments_brought(assignments_in(books), books, pairs, companies, r.day)?
+    steps.append_move(assignments)
+    let (people, unmatched) = people_brought(books, pairs, companies, r.names.endings)?
+    steps.append_move(people)
+    steps.append_move(deals_brought(tallies, pairs, companies, r.day)?)
+    put_in(mut steps, mut held, tasks_brought(gone, books, pairs, companies, r.day)?, makes_tasks)
+
+    scope.Records.acting("kleer")?
+    let changes = [scope.Change { from: .None, ..one.clone() } for one in steps]
+    let changed = if r.trial { rehearsed(changes)? } else { scope.Records.put(changes)? }
+    if r.trial { held.append_move(steps) }
+    let night = scope.Change.make("night", scope.Records.fresh()?, [
+        scope.to("day", r.day), scope.to("trial", r.trial), scope.to("invoices", books.invoices.len()), scope.to("customers", books.customers.len()), scope.to("paired", pairs.of.len()),
+        scope.to("unpaired", pairs.unpaired), scope.to("unmatched", unmatched), scope.to("unknown", books.unknown), scope.to("changed", changed), scope.to("held", held),
+    ])
+    scope.Touched { touched: changed + scope.Records.put([night])? }
+}
+
+/// Names are the same however they are spelled: without case, accents, marks and what kind of company it is.
+priv fn alike(names: Vec<str>, endings: Vec<str>) -> Vec<str> needs { scope.Records } fails { scope.Refusal } {
+    let plain: Vec<Plain> = scope.known(sql"SELECT plain(x) AS text FROM unnest(${scope.listed(names)}) WITH ORDINALITY y (x, nr) ORDER BY nr")?
+    [std.text.join(one.text.split(" ").filter { word => !word.is_empty() && !endings.contains(word) }, " ") for one in plain]
+}
+
+@derive(std.Json)
+priv struct Plain { text: str }
+
+/// What somebody has filled in, or what goes when nobody has.
+priv fn said<T: std.Json>(name: str, move usual: T) -> T needs { scope.Records } fails { scope.Refusal } { scope.setting<T>(name) catch { scope.Refusal { code: .Unset, .. } => usual, _ => ? } }
+
+/// What a switch that is off holds back is only told.
+priv fn put_in(mut steps: Vec<scope.Change>, mut held: Vec<scope.Change>, move some: Vec<scope.Change>, on: bool) { if on { steps.append_move(some) } else { held.append_move(some) } }
+
+/// Meets what would refuse these changes, and makes none of them: they are put whole or not at all, and the last is of a record that nobody
+/// has.
+priv fn rehearsed(changes: Vec<scope.Change>) -> u64 needs { scope.Records } fails { scope.Refusal } {
+    let (all, nobody) = (changes.clone(), scope.Records.fresh()?)
+    all.push(scope.Change { kind: "night", id: .Some(nobody), trash: .Some(true) })
+    scope.Records.put(all) catch { e => if e.record == .Some(nobody) { 0 } else { fail e.clone() } }
+}
+
+/// Fields and values that a record should have.
+@derive(std.Json)
+priv struct Wanted { id: scope.Id, @std.Json(raw) set: str }
+
+/// The records of a kind that are otherwise than `wanted`, each with only what differs, as it is and as it should be.
+priv fn differing(kind: str, wanted: Vec<Wanted>) -> Vec<scope.Change> needs { scope.Records } fails { scope.Refusal } {
+    scope.known(sql"""
+        SELECT $kind AS kind, t.id, jsonb_object_agg(e.key, to_jsonb(t) -> e.key) AS "from", jsonb_object_agg(e.key, e.value) AS set
+        FROM jsonb_to_recordset(${std.json.encode(wanted)}::jsonb) w (id uuid, set jsonb) JOIN ${sql.ident(kind)} t ON t.id = w.id CROSS JOIN LATERAL jsonb_each(w.set) e
+        WHERE to_jsonb(t) -> e.key IS DISTINCT FROM e.value GROUP BY t.id ORDER BY t.id
+        """)?
 }

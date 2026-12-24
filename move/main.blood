@@ -24,6 +24,8 @@ priv fn areas(mut p: Plan) fails { Trouble } {
     moving.activity.area(mut p)
     p.says("mail")
     moving.mail.area(mut p)?
+    p.says("dashboards")
+    moving.dashboards.area(mut p)
 }
 
 priv fn addressed(name: str) -> pg.Config needs { std.sys.Env } fails { Trouble } {

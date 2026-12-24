@@ -104,3 +104,9 @@ INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, options
   (n(61), 'MULTI_SELECT', 'technologies', 'Technologies', '[{"value": "OARS", "label": "Oars", "color": "red", "position": 1}, {"value": "SAILS", "label": "Sails", "color": "blue", "position": 0}]'),
   (n(61), 'CURRENCY', 'annualRevenue', 'Revenue', NULL), (n(61), 'CURRENCY', 'invoicedThisYear', 'Invoiced this year', NULL), (n(61), 'TEXT', 'sourceOwner', 'Earlier owner', NULL),
   (n(63), 'SELECT', 'salesStage', 'Sales stage', '[{"value": "QUALIFICATION", "label": "First look", "color": "sky", "position": 0}, {"value": "MEETING_SCHEDULED", "label": "On board", "color": "blue", "position": 1}, {"value": "CLOSED_WON", "label": "Won", "color": "green", "position": 2}, {"value": "CLOSED_LOST", "label": "Lost", "color": "red", "position": 3}]');
+
+-- Dashboards, with what stands on them.
+SELECT pg_temp.records('dashboard', 'title text, "pageLayoutId" uuid');
+CREATE TABLE core."pageLayoutTab" (id uuid PRIMARY KEY, title varchar NOT NULL, icon varchar, position double precision NOT NULL DEFAULT 0, "pageLayoutId" uuid NOT NULL, "deletedAt" timestamptz, "isActive" boolean NOT NULL DEFAULT true);
+CREATE TABLE core."pageLayoutWidget" (id uuid PRIMARY KEY, "pageLayoutTabId" uuid NOT NULL, title varchar NOT NULL, type text NOT NULL DEFAULT 'GRAPH', "objectMetadataId" uuid, "gridPosition" jsonb, position jsonb, configuration jsonb NOT NULL, "deletedAt" timestamptz, "isActive" boolean NOT NULL DEFAULT true);
+ALTER TABLE core."fieldMetadata" ADD COLUMN IF NOT EXISTS "relationTargetObjectMetadataId" uuid;

@@ -1,5 +1,6 @@
 /// Who works here and what they may see. The kinds `member`, `role`, `rights` and `holds` are in `base/ground.blood`, since nothing
-/// can be asked without them. What a role may do with the records of an area stands in that area.
+/// can be asked without them. What a role may do with the records of an area stands in that area, and once more in its `rights.txt`, which
+/// `base/rights_tests.blood` holds against what is so.
 namespace scope.colleagues
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {

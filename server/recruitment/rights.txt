@@ -1,0 +1,21 @@
+owner application.answers: nothing
+owner case.confirm: nothing
+owner sealed: nothing
+owner sealed.erase: nothing
+owner sealed.read: nothing
+admin application.answers: nothing
+admin case.confirm: nothing
+admin sealed: nothing
+admin sealed.erase: nothing
+admin sealed.read: nothing
+seller application: see make change trash erase
+seller hold: see make change trash
+seller opening: see make change trash erase
+recruiter application: see make change
+recruiter hold: see make change trash
+recruiter opening: see make change
+confidential application.answers: do
+confidential case.confirm: do
+confidential sealed: see make
+confidential sealed.erase: do
+confidential sealed.read: do

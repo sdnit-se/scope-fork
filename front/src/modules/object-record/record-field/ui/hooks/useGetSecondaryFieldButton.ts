@@ -9,6 +9,7 @@ import {
 import { led, useCopy, wayOf } from '@/records/Contacts';
 import { useFieldHere } from '@/records/useFieldHere';
 import { allIn, lookOf } from '@/records/values';
+import { useWriteTo } from '~/areas/mail/useWriteTo';
 import { openUrlInNewTab } from '~/utils/openUrlInNewTab';
 
 type SecondaryFieldButton = {
@@ -21,6 +22,7 @@ type SecondaryFieldButton = {
 export const useGetSecondaryFieldButton = (): SecondaryFieldButton[] => {
   const { field, row } = useFieldHere();
   const copy = useCopy();
+  const writeTo = useWriteTo();
   const way = field && wayOf(field);
   const [main] = field ? allIn(field, row) : [];
   if (field === undefined || way === undefined || main === undefined) return [];
@@ -38,7 +40,7 @@ export const useGetSecondaryFieldButton = (): SecondaryFieldButton[] => {
   return [
     way === 'mail'
       ? {
-          onClick: () => openUrlInNewTab(led(way, main).href),
+          onClick: () => void writeTo(main),
           Icon: IconMail,
           ariaLabel: t`Open in app`,
         }

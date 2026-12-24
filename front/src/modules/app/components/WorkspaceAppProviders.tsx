@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { Outlet } from 'react-router-dom';
 
-import { SharedAppProviders } from '@/app/components/SharedAppProviders';
+import { BaseThemeProvider } from '@/ui/theme/components/BaseThemeProvider';
 import { WorkspaceAppPageTitle } from '@/app/components/WorkspaceAppPageTitle';
 import { ButtonKeysEffect } from '@/app/effect-components/ButtonKeysEffect';
 import { PageChangeEffect } from '@/app/effect-components/PageChangeEffect';
@@ -19,7 +19,7 @@ import { UserContextProvider } from '@/users/components/UserContextProvider';
 
 export const WorkspaceAppProviders = () => {
   return (
-    <SharedAppProviders>
+    <BaseThemeProvider>
       <UserContextProvider>
         <UserThemeProviderEffect />
         <UserUiScaleProviderEffect />
@@ -44,6 +44,6 @@ export const WorkspaceAppProviders = () => {
         </ContextStoreComponentInstanceContext.Provider>
         <PageChangeEffect />
       </UserContextProvider>
-    </SharedAppProviders>
+    </BaseThemeProvider>
   );
 };

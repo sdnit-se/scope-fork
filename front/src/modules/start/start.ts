@@ -102,12 +102,7 @@ export const fill = async (known: Known) => {
   );
   show(
     currentWorkspaceDeletedMembersState,
-    known.members
-      .filter(({ left_at }) => left_at)
-      .map((one) => ({
-        ...colleague(one),
-        __typename: 'DeletedWorkspaceMember',
-      })),
+    known.members.filter(({ left_at }) => left_at).map(colleague),
   );
   show(currentWorkspaceState, company(me));
   show(currentUserWorkspaceState, rights(known.kinds));
@@ -118,10 +113,7 @@ export const fill = async (known: Known) => {
     jotaiStore.set(pagesState, known.pages);
   keep('objectMetadataItems', objects(known.kinds));
   keep('fieldMetadataItems', fields(known.kinds));
-  for (const [key, rows] of Object.entries({
-    ...views(known.kinds, known.views),
-  }))
-    keep(key as MetadataEntityKey, rows);
+  keep('views', views(known.kinds, known.views));
   keep('navigationMenuItems', entries(known.kinds, known.entries));
   show(takenAwayState, takenAway(known.entries));
 

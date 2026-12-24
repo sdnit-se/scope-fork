@@ -2,5 +2,5 @@ import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/Enriche
 
 export type FlatObjectMetadataItem = Omit<
   EnrichedObjectMetadataItem,
-  'fields' | 'readableFields' | 'updatableFields' | 'indexMetadatas'
+  'fields' | 'readableFields' | 'updatableFields'
 >;

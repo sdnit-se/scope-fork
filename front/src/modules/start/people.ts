@@ -59,14 +59,12 @@ const ANYBODY = [
 ];
 
 const name = ({ given, family }: Pick<Member, 'given' | 'family'>) => ({
-  __typename: 'FullName' as const,
   firstName: given ?? '',
   lastName: family ?? '',
 });
 
 /** A colleague as lists of people show them. */
 export const colleague = (one: Member): PartialWorkspaceMember => ({
-  __typename: 'WorkspaceMember',
   id: one.id,
   userId: one.id,
   userWorkspaceId: one.id,

@@ -9,27 +9,28 @@ import {
   type PartialFieldMetadataItemOption,
 } from 'twenty-shared/types';
 import { type ThemeColor } from 'twenty-ui/theme';
-import { type Field } from '~/types/old';
+import { type FieldMetadataType } from '~/types/old';
 
 export type FieldMetadataItemOption = PartialFieldMetadataItemOption & {
   color: ThemeColor;
 };
 
-export type FieldMetadataItem = Omit<
-  Field,
-  | '__typename'
-  | 'applicationId'
-  | 'defaultValue'
-  | 'objectMetadataId'
-  | 'options'
-  | 'relation'
-  | 'morphRelations'
-  // Deprecated GraphQL field kept server-side for one release; no longer queried
-  | 'isUIReadOnly'
-> & {
-  __typename?: string;
-  applicationId?: string;
+/** A field of a kind, as the screens from before know it. */
+export type FieldMetadataItem = {
+  /** Its kind and its name, such as `deal.amount`. */
+  id: string;
+  name: string;
+  label: string;
+  type: FieldMetadataType;
+  icon?: string | null;
+  description?: string | null;
+  isActive?: boolean | null;
+  isNullable?: boolean | null;
+  isSystem?: boolean | null;
+  isUIEditable?: boolean | null;
+  isUnique?: boolean | null;
   objectMetadataId?: string;
+  // oxlint-disable-next-line typescript/no-explicit-any
   defaultValue?: any;
   options?: FieldMetadataItemOption[] | null;
   relation?: FieldMetadataItemRelation | null;
@@ -39,6 +40,4 @@ export type FieldMetadataItem = Omit<
     | FieldMetadataMultiItemSettings
     | FieldRelationMetadataSettings
     | null;
-  isLabelSyncedWithName?: boolean | null;
-  morphId?: string | null;
 };

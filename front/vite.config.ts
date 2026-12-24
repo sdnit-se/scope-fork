@@ -169,18 +169,12 @@ export default defineConfig(({ mode }) => {
               [
                 '@floating-ui/react',
                 '@sniptt/guards',
-                'addressparser',
-                'lodash.camelcase',
-                'lodash.escaperegexp',
                 'qs',
                 'react',
                 'react-qr-code',
                 'react/jsx-runtime',
-                'transliteration',
               ].map((name) => [name, { unknown: 'allow' as const }]),
             ),
-            // Node cannot load the one that is meant for bundlers.
-            'class-validator': { mock: 'class-validator/cjs/index.js' },
           },
           include: [
             path.resolve(import.meta.dirname, 'src') + '/**/*.{ts,tsx}',

@@ -1,17 +1,10 @@
 import { type Id, type Kind, type Linked, type Row } from 'scope';
-import { NavigationMenuItemType, ViewType } from 'twenty-shared/types';
+import { NavigationMenuItemType } from 'twenty-shared/types';
 
-import { type FlatView } from '@/metadata-store/types/FlatView';
-import { type FlatViewField } from '@/metadata-store/types/FlatViewField';
-import { type FlatViewGroup } from '@/metadata-store/types/FlatViewGroup';
-import { type FlatViewSort } from '@/metadata-store/types/FlatViewSort';
-import { AggregateOperations } from '@/object-record/record-table/constants/AggregateOperations';
 import { objects } from '@/start/kinds';
+import { type View as Listed } from '@/views/types/View';
 import { ViewKey } from '@/views/types/ViewKey';
-import {
-  ViewSortDirection,
-  ViewVisibility,
-} from '~/types/old';
+import { ViewType, ViewVisibility } from '~/types/old';
 import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 export const VIEW = [
@@ -52,24 +45,10 @@ const MADE = {
   isSystemSideEffect: false,
 };
 
-type Column = { field: string; width?: number; total?: string };
-type Groups = {
-  by: string;
-  shown?: string[];
-  sum?: string;
-  hide_empty?: boolean;
-};
-type Ask = { kind: string; where?: object; order?: string[] };
+type Ask = { kind: string };
 
-const figure = (total?: string) =>
-  total === undefined
-    ? null
-    : (AggregateOperations[
-        total.toUpperCase() as keyof typeof AggregateOperations
-      ] ?? null);
-
-/** The views in the stores that the lists read. A kind without one has a list of its first fields. */
-export const views = (kinds: Kind[], all: View[]) => {
+/** The views that somebody can go to. A kind without one has a list of its first fields. */
+export const views = (kinds: Kind[], all: View[]): Listed[] => {
   const known = new Map(kinds.map((kind) => [kind.name, kind]));
   const own = objects(kinds)
     .filter(
@@ -91,79 +70,28 @@ export const views = (kinds: Kind[], all: View[]) => {
       place: 0,
       owner: null,
     }));
-  const listed: FlatView[] = [];
-  const viewFields: FlatViewField[] = [];
-  const viewSorts: FlatViewSort[] = [];
-  const viewGroups: FlatViewGroup[] = [];
 
-  for (const view of [...own, ...all]) {
-    const ask = view.ask as Ask;
-    const groups = view.groups as Groups | null;
-    const field = (name: string) => `${ask.kind}.${name}`;
-    // What somebody may not see, or what is gone, is not asked for.
-    const seen = (name: string) =>
-      known.get(ask.kind)?.fields.some((one) => one.name === name) ?? false;
-    if (!known.has(ask.kind)) continue;
+  // What somebody may not see, or what is gone, is not among them.
+  return [...own, ...all].flatMap((view) => {
+    const kind = known.get((view.ask as Ask).kind);
+    if (!kind) return [];
 
-    listed.push({
+    return {
       id: view.id,
       name: view.name ?? '',
       icon: view.icon ?? '',
       key: isStandIn(view.id) ? ViewKey.INDEX : null,
       type: view.looks === 'board' ? ViewType.KANBAN : ViewType.TABLE,
-      objectMetadataId: ask.kind,
+      objectMetadataId: kind.name,
       position: view.place ?? 0,
       visibility: view.owner
         ? ViewVisibility.UNLISTED
         : ViewVisibility.WORKSPACE,
-      createdByUserWorkspaceId: view.owner?.id,
-      isActive: true,
-      isCompact: false,
-      shouldHideEmptyGroups: groups?.hide_empty ?? false,
-      mainGroupByFieldMetadataId:
-        groups && seen(groups.by) ? field(groups.by) : null,
-      kanbanAggregateOperation: groups?.sum
-        ? AggregateOperations.SUM
-        : AggregateOperations.COUNT,
-      kanbanAggregateOperationFieldMetadataId: groups?.sum && field(groups.sum),
-    });
-    ((view.columns ?? []) as Column[])
-      .filter((column) => seen(column.field))
-      .forEach((column, position) =>
-        viewFields.push({
-          id: `${view.id}.${column.field}`,
-          viewId: view.id,
-          fieldMetadataId: field(column.field),
-          position,
-          size: column.width ?? 150,
-          aggregateOperation: figure(column.total),
-          isActive: true,
-          isVisible: true,
-        }),
-      );
-    (ask.order ?? []).forEach((order) => {
-      const name = order.replace(/^-/, '');
-      viewSorts.push({
-        id: `${view.id}.${name}`,
-        viewId: view.id,
-        fieldMetadataId: field(name),
-        direction: order.startsWith('-')
-          ? ViewSortDirection.DESC
-          : ViewSortDirection.ASC,
-      });
-    });
-    (groups?.shown ?? []).forEach((fieldValue, position) =>
-      viewGroups.push({
-        id: `${view.id}.${fieldValue}`,
-        viewId: view.id,
-        fieldValue,
-        position,
-        isVisible: true,
-      }),
-    );
-  }
-
-  return { views: listed, viewFields, viewSorts, viewGroups };
+      columns: ((view.columns ?? []) as { field: string }[])
+        .map(({ field }) => field)
+        .filter((name) => kind.fields.some((one) => one.name === name)),
+    };
+  });
 };
 
 const leadsTo = ({ kind, target, address }: Entry) => {

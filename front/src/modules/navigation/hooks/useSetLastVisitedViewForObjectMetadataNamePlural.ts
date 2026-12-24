@@ -2,7 +2,7 @@ import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/l
 import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
 import { viewsSelector } from '@/views/states/selectors/viewsSelector';
 import { ViewKey } from '@/views/types/ViewKey';
-import { type ViewWithRelations } from '@/views/types/ViewWithRelations';
+import { type View } from '@/views/types/View';
 import { useCallback } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { useStore } from 'jotai';
@@ -19,7 +19,7 @@ export const useSetLastVisitedViewForObjectMetadataNamePlural = () => {
     }) => {
       const views = store.get(viewsSelector.atom);
 
-      const view = views.find((view: ViewWithRelations) => view.id === viewId);
+      const view = views.find((view: View) => view.id === viewId);
 
       const objectMetadataItems = store.get(objectMetadataItemsSelector.atom);
 

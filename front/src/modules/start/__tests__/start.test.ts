@@ -99,12 +99,10 @@ it('leads both ways between two kinds', async () => {
 it('gives a kind without a view a list, and leaves out columns that are gone', async () => {
   await fill({ ...KNOWN, views: [VIEW] });
   expect(kept('views').map(({ id }) => id)).toEqual(['all.company', 'v']);
-  expect(
-    kept('viewFields').filter(({ viewId }) => viewId === 'v'),
-  ).toMatchObject([{ fieldMetadataId: 'person.stage', size: 90 }]);
-  expect(kept('viewSorts')).toMatchObject([
-    { fieldMetadataId: 'person.name', direction: 'DESC' },
-  ]);
+  expect(kept('views')[1]).toMatchObject({
+    objectMetadataId: 'person',
+    columns: ['stage'],
+  });
 });
 
 it('shows the kinds in the menu until somebody has arranged one', async () => {

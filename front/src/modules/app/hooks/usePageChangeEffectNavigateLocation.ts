@@ -20,6 +20,12 @@ const BEFORE: Record<string, string> = {
   websiteForm: 'form',
 };
 
+/** Pages of Settings that have become a part of another one. */
+const WITHIN: Record<string, string> = {
+  '/settings/security': '/settings/general',
+  '/settings/members/roles': '/settings/members#roles',
+};
+
 /** Where somebody who opens this address is sent instead, if anywhere. */
 export const usePageChangeEffectNavigateLocation = (): string | undefined => {
   const { defaultHomePagePath } = useDefaultHomePagePath();
@@ -30,6 +36,8 @@ export const usePageChangeEffectNavigateLocation = (): string | undefined => {
   );
 
   if (pathname === AppPath.Index) return defaultHomePagePath;
+
+  if (WITHIN[pathname]) return WITHIN[pathname];
 
   // An area answers for its own pages, also where a list or a page would be.
   if (isAreaPage(pathname)) return;

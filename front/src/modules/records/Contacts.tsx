@@ -12,6 +12,7 @@ import { lookOf } from '@/records/values';
 import { checkUrlType } from '@/ui/field/display/utils/checkUrlType';
 import { getDisplayValueByUrlType } from '@/ui/field/display/utils/getDisplayValueByUrlType';
 import { RoundedLink } from '@/ui/navigation/link/components/RoundedLink/RoundedLink';
+import { useWriteTo } from '~/areas/mail/useWriteTo';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 
 /** The ways to reach somebody that a field can hold: addresses, phone numbers and places on the web. */
@@ -84,6 +85,7 @@ type ContactsProps = {
 
 /** Each address, number or link is a link of its own. A click beside them is for whoever shows them. */
 export const Contacts = ({ way, all, copies, counted }: ContactsProps) => {
+  const writeTo = useWriteTo();
   const copy = useCopy();
 
   const links = all.map((text) => {
@@ -98,7 +100,8 @@ export const Contacts = ({ way, all, copies, counted }: ContactsProps) => {
         onClick={(event) => {
           if (!copies) return;
           event.preventDefault();
-          copy(way, text);
+          if (copies) copy(way, text);
+          else void writeTo(text);
         }}
       />
     );

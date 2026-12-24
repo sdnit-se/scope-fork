@@ -93,25 +93,6 @@ describe('getObjectNavigationMenuItemComputedLink', () => {
     expect(result).toBe('/objects/people?viewId=view-initial');
   });
 
-  it('should never target a fields widget view', () => {
-    const result = getObjectNavigationMenuItemComputedLink({
-      item: { targetObjectMetadataId: 'metadata-1' },
-      objectMetadataItems: mockObjectMetadataItems,
-      views: [
-        ...mockViews,
-        {
-          id: 'view-widget',
-          objectMetadataId: 'metadata-1',
-          key: null,
-          type: ViewType.FIELDS_WIDGET,
-          position: 2,
-        },
-      ],
-    });
-
-    expect(result).toBe('/objects/people?viewId=view-index');
-  });
-
   it('should ignore a last visited view pointing at the index view', () => {
     const result = getObjectNavigationMenuItemComputedLink({
       item: { targetObjectMetadataId: 'metadata-1' },

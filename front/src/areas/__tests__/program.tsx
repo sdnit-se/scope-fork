@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { type Kind } from 'scope';
 import { ToastProvider } from 'twenty-ui/components/feedback';
 
-import { SharedAppProviders } from '@/app/components/SharedAppProviders';
+import { BaseThemeProvider } from '@/ui/theme/components/BaseThemeProvider';
 import { usePageChangeEffectNavigateLocation } from '@/app/hooks/usePageChangeEffectNavigateLocation';
 import { WorkspaceRouteObjectsContext } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
 import { WorkspaceRoutes } from '@/app/routing/components/WorkspaceRoutes';
@@ -101,7 +101,7 @@ export const show = async ({
           <I18nProvider i18n={i18n}>
             <MemoryRouter initialEntries={[address]}>
               <ToastProvider>
-                <SharedAppProviders>
+                <BaseThemeProvider>
                   <ContextStoreComponentInstanceContext.Provider value={here}>
                     <CommandMenuComponentInstanceContext.Provider value={here}>
                       <Guard />
@@ -156,7 +156,7 @@ export const show = async ({
                       </WorkspaceRouteObjectsContext.Provider>
                     </CommandMenuComponentInstanceContext.Provider>
                   </ContextStoreComponentInstanceContext.Provider>
-                </SharedAppProviders>
+                </BaseThemeProvider>
               </ToastProvider>
             </MemoryRouter>
           </I18nProvider>

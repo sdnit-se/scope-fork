@@ -216,7 +216,8 @@ priv fn whole_or_nothing(r: Ready, since: Vec<Since>, look: Look) -> Passed need
         let turn = if look is .Turn(at) { at } else { EVERYTHING }
         let passed = gone_through(r, live, since, turn)?
         passed.aside = counted(New.ask("SELECT count(*) FROM move.misfit", [])?)?
-        if look is .All || turn == r.plan.sources.len() { let _ = New.ask("INSERT INTO resting SELECT a, now() FROM unnest(${listed(r.plan.areas)}) a WHERE a <> ALL (${listed(live)}) ON CONFLICT (area) DO UPDATE SET copied_at = excluded.copied_at", [])? }
+        // It is at work, which is what the server and whoever switches want to know. A whole round of turns can take many minutes.
+        if !(look is .Since) { let _ = New.ask("INSERT INTO resting SELECT a, now() FROM unnest(${listed(r.plan.areas)}) a WHERE a <> ALL (${listed(live)}) ON CONFLICT (area) DO UPDATE SET copied_at = excluded.copied_at", [])? }
         // Last, so that a word that has become another meanwhile is seen.
         same_word(r.words)?
         passed

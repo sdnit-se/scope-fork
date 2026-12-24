@@ -34,6 +34,8 @@ jobs:
       attestations: read
       contents: read
     outputs:
+      # The newest main that held.
+      held: ${{ steps.since.outputs.held }}
       since: ${{ steps.since.outputs.since }}
       shared: ${{ steps.affected.outputs.shared }}
       front: ${{ steps.affected.outputs.front }}
@@ -53,11 +55,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          since=origin/main
-          if [ "$GITHUB_REF" = refs/heads/main ]; then
-            since=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scope-ci.yaml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')
-          fi
-          echo "since=$since" | tee -a "$GITHUB_OUTPUT"
+          held=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scope-ci.yaml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')
+          since=origin/main; if [ "$GITHUB_REF" = refs/heads/main ]; then since=$held; fi
+          printf 'held=%s\nsince=%s\n' "$held" "$since" | tee -a "$GITHUB_OUTPUT"
       - id: affected
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -296,11 +296,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
           # The old program is large, and none of these is made from it.
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /*
             !/packages/
+      # A branch is tried together with main, or two that hold by themselves could break it when they meet. It is the last main that held, so
+      # that a fault there is not everybody's.
+      - if: github.ref != 'refs/heads/main'
+        env:
+          HELD: ${{ needs.changes.outputs.held }}
+        run: |
+          git -c user.name=ci -c user.email=ci@localhost merge --quiet --no-edit "$HELD" ||
+            { git merge --abort; echo "::notice::This conflicts with $HELD on main, so it is tried as it stands."; }
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.14

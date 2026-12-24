@@ -7,41 +7,11 @@ import { Button } from 'twenty-ui/primitives';
 import { kindsState } from '@/records/kinds';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
-import { type Shown } from '~/areas/sheets/exported';
-import { pagesOf } from '~/areas/sheets/exported';
+import { pagesOf, type Shown } from '~/areas/sheets/exported';
+import { type Place, placeFor } from '~/areas/sheets/place';
 import { written } from '~/areas/sheets/written';
 import { zipped } from '~/areas/sheets/zip';
 import { word } from '~/areas/word';
-
-type Place = {
-  write: (bytes: Uint8Array<ArrayBuffer>) => Promise<void>;
-  close: () => Promise<void>;
-};
-
-/** Where the archive goes: straight to a file where the browser can do that, and else into memory first. */
-const placeFor = async (name: string): Promise<Place> => {
-  const { showSaveFilePicker: pick } = window as unknown as {
-    showSaveFilePicker?: (options: object) => Promise<{
-      createWritable: () => Promise<Place>;
-    }>;
-  };
-  if (pick) return (await pick({ suggestedName: name })).createWritable();
-  const parts: Uint8Array<ArrayBuffer>[] = [];
-
-  return {
-    write: async (bytes) => void parts.push(bytes),
-    close: async () => {
-      const address = URL.createObjectURL(
-        new Blob(parts, { type: 'application/zip' }),
-      );
-      Object.assign(document.createElement('a'), {
-        href: address,
-        download: name,
-      }).click();
-      setTimeout(() => URL.revokeObjectURL(address), 60_000);
-    },
-  };
-};
 
 /** Everything that Scope has, as one archive that any program can read: for a company that moves on, or that wants a copy of its own. */
 export default function Everything() {

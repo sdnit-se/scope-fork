@@ -14,3 +14,17 @@ priv fn there_again(list: str) -> Vec<Id> needs { Db } fails { Refusal } {
     for line in list.lines() { if !line.trim().is_empty() { ids.push("${uuid(line.trim())?}") } }
     [one.id for one in rows<OneId>(sql"SELECT id FROM record WHERE id = ANY (${listed(ids)}::uuid[]) ORDER BY kind <> 'hold', kind IN ('field', 'kind'), kind = 'kind', id")?]
 }
+
+/// A line that said nothing else goes, but the one that says when a record was made.
+priv fn unsaid(ids: Vec<Id>, words: Vec<str>) needs { Db } fails { Refusal } {
+    let (all, said) = (listed(["$id" for id in ids]), listed([word.lower() for word in words if !word.is_empty()]))
+    let _ = Db.ask(sql"""
+        WITH text AS (SELECT kind, array_agg(name) AS names FROM field WHERE type IN ('text', 'prose', 'data', 'email', 'emails', 'phone', 'phones') GROUP BY kind)
+        UPDATE change c SET was = c.was - t.names, now = c.now - t.names FROM text t WHERE t.kind = c.kind AND c.record = ANY ($all::uuid[])
+        """)?
+    let _ = Db.ask(sql"DELETE FROM change WHERE record = ANY ($all::uuid[]) AND was = '{}' AND now = '{}'")?
+    let _ = Db.ask(sql"""
+        UPDATE call SET steps = NULL, answer = '{}', due = NULL, began = CASE WHEN began IS NOT NULL THEN '{}'::json END
+        WHERE EXISTS (SELECT FROM unnest($said) w WHERE strpos(lower(concat(steps, began, answer)), w) > 0)
+        """)?
+}

@@ -22,6 +22,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.right("seller", "merge", "do")
     b.writes("merge", "Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order, and what can hold several holds all of them. A yes of any is a yes.", merge, open: .Granted)?
     b.reads("alike", "Records of a kind that may be the same: people by name, address, phone or LinkedIn, companies by name or LinkedIn. Companies that belong to each other are different ones.", alike)?
+    about_one(mut b)?
 }
 
 @derive(std.Json, scope.Ts)
@@ -180,7 +181,8 @@ priv const SIGNS: Vec<(str, str, str)> = [
     ("person", "linkedin", "lower(rtrim(t.linkedin, '/'))"), ("company", "linkedin", "lower(rtrim(t.linkedin, '/'))"),
 ]
 
-/// At most 200 pairs. Nobody is told by what two are alike when they may not see it.
+/// At most 200 pairs. What more than four have, such as the number of a switchboard, says nothing of who they are. Nobody is told by what two
+/// are alike when they may not see it.
 priv fn alike(ask: Alike) -> Pairs needs { scope.Records } fails { scope.Refusal } {
     let kinds = scope.Records.kinds()?.filter { kind => kind.name == ask.kind }
     let signs = SIGNS.filter { sign => sign.0 == ask.kind && kinds.any({ kind => kind.fields.any({ field => field.name == sign.1 }) }) }
@@ -190,7 +192,7 @@ priv fn alike(ask: Alike) -> Pairs needs { scope.Records } fails { scope.Refusal
     let apart = if ask.kind == "company" { sql"NOT EXISTS (SELECT FROM company a, company b WHERE a.id = x.id AND b.id = y.id AND (a.parent = b.id OR b.parent = a.id OR a.parent = b.parent))" } else { sql"true" }
     let name = sql.frag(if ask.kind == "person" { "concat_ws(' ', t.given, t.family)" } else { "coalesce(t.name, '')" })
     Pairs { rests: [ask.kind.clone()], pairs: scope.known(sql"""
-        WITH s AS MATERIALIZED (SELECT * FROM ($each) s WHERE v <> '')
+        WITH s AS MATERIALIZED (SELECT id, sign, v FROM (SELECT *, count(*) OVER (PARTITION BY sign, v) AS shared FROM ($each) s WHERE v <> '') s WHERE shared <= 4)
         SELECT x.id AS one, y.id AS other, ARRAY[(SELECT $name FROM $table t WHERE t.id = x.id), (SELECT $name FROM $table t WHERE t.id = y.id)] AS names, array_agg(DISTINCT x.sign) AS why
         FROM s x JOIN s y ON y.sign = x.sign AND y.v = x.v AND y.id > x.id WHERE $apart AND coalesce(${ask.id} IN (x.id, y.id), true)
         GROUP BY 1, 2 ORDER BY count(DISTINCT x.sign) DESC, 3 LIMIT 200

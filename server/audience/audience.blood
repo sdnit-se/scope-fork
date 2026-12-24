@@ -14,7 +14,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("people", "People", .Links, to: "person", formula: scope.linking_by("listed", "list", "person"), reads: "listed.list listed.person")
     b.once("list.follows", "ALTER TABLE list DROP CONSTRAINT list_view_fkey, ADD CONSTRAINT \"list.follows\" FOREIGN KEY (view) REFERENCES view ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"list.follows\" ON list IS 'A mailing list follows this view, and would go to others without it. Say first whom that list is for.'")
 
-    b.kind("listed", "On a mailing list", single: "On a mailing list", label: "id")
+    b.kind("listed", "On a mailing list", single: "On a mailing list", label: "id", whose: "person")
     b.field("list", "Mailing list", .Link, to: "list", needed: true)
     b.field("person", "Person", .Link, to: "person", needed: true)
     b.once("listed.once", "CREATE UNIQUE INDEX \"listed.once\" ON listed (list, person) WHERE trashed_at IS NULL; COMMENT ON INDEX \"listed.once\" IS 'They are on that list already.'")

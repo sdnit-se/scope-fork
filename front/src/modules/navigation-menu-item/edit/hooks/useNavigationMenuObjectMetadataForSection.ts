@@ -4,7 +4,7 @@ import { getObjectMetadataIdsInDraft } from '@/navigation-menu-item/common/utils
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { viewsSelector } from '@/views/states/selectors/viewsSelector';
 import { ViewKey } from '@/views/types/ViewKey';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 type NavigationMenuItemForDedup = Pick<
   NavigationMenuItem,

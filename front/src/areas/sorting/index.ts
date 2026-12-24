@@ -8,6 +8,7 @@ export default {
     {
       address: '/settings/mail-sorting',
       page: lazy(() => import('~/pages/settings/accounts/SettingsMailSorting')),
+      named: { label: 'Mail sorting', icon: 'IconMailCog' },
     },
   ],
   settings: [

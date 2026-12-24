@@ -1,6 +1,7 @@
 import { signOut } from '~/areas/signin/doors';
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
-import { supportChatState } from '@/client-config/states/supportChatState';
+import { permissionFlagMapSelector } from '@/settings/roles/states/permissionFlagMapSelector';
+import { PermissionFlagType } from '~/generated-metadata/graphql';
 import { useOpenRecordInPreference } from '@/settings/experience/hooks/useOpenRecordInPreference';
 import { SelectOptionIcon } from '@/ui/input/components/SelectOptionIcon';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
@@ -11,7 +12,6 @@ import { useColorScheme } from '@/workspace-member/hooks/useColorScheme';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { getWorkspaceAvatarColorSeed } from '@/workspace/utils/getWorkspaceAvatarColorSeed';
 import { useLingui } from '@lingui/react/macro';
-import { isNonEmptyString } from '@sniptt/guards';
 import { Link } from 'react-router-dom';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
@@ -20,23 +20,20 @@ import { Dropdown } from 'twenty-ui/components/navigation';
 import {
   IconDotsVertical,
   IconLogout,
-  IconMessage,
   IconSettings,
   IconUserPlus,
 } from 'twenty-ui/icon';
 import { Avatar } from 'twenty-ui/primitives/data-display';
 import { useIsMobile } from 'twenty-ui/utilities';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
-import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 export const MultiWorkspaceDropdownDefaultComponents = () => {
   const currentWorkspace = useAtomStateValue(currentWorkspaceState);
   const { t } = useLingui();
   const { colorScheme, colorSchemeList } = useColorScheme();
-  const supportChat = useAtomStateValue(supportChatState);
-  const isSupportChatConfigured =
-    supportChat?.supportDriver === 'FRONT' &&
-    isNonEmptyString(supportChat.supportFrontChatId);
+  const mayInvite = useAtomStateValue(permissionFlagMapSelector)[
+    PermissionFlagType.WORKSPACE_MEMBERS
+  ];
   const { openRecordInPreference } = useOpenRecordInPreference();
   const navigateSettings = useNavigateSettings();
   const isMobile = useIsMobile();
@@ -46,10 +43,6 @@ export const MultiWorkspaceDropdownDefaultComponents = () => {
     navigateSettings(SettingsPath.ProfilePage);
   };
 
-  const handleSupport = () => {
-    window.FrontChat?.('show');
-  };
-
   return (
     <>
       <Dropdown.Header>
@@ -57,9 +50,7 @@ export const MultiWorkspaceDropdownDefaultComponents = () => {
           imageProps={{ alt: '' }}
           name={currentWorkspace?.displayName || ''}
           colorSeed={getWorkspaceAvatarColorSeed(currentWorkspace?.displayName)}
-          src={getAbsoluteImageUrl(
-            currentWorkspace?.logo ?? DEFAULT_WORKSPACE_LOGO,
-          )}
+          src={DEFAULT_WORKSPACE_LOGO}
         />
         <Dropdown.Title>{currentWorkspace?.displayName}</Dropdown.Title>
         <DropdownRoot
@@ -79,7 +70,10 @@ export const MultiWorkspaceDropdownDefaultComponents = () => {
           />
           <DropdownContent align="end">
             <Dropdown.Section>
-              <Dropdown.ActionItem startIcon={<IconLogout />} onClick={() => void signOut()}>
+              <Dropdown.ActionItem
+                startIcon={<IconLogout />}
+                onClick={() => void signOut()}
+              >
                 {t`Log out`}
               </Dropdown.ActionItem>
             </Dropdown.Section>
@@ -101,7 +95,9 @@ export const MultiWorkspaceDropdownDefaultComponents = () => {
               Icon={colorSchemeList.find(({ id }) => id === colorScheme)?.icon}
             />
           }
-          description={colorScheme}
+          description={
+            { System: t`System`, Dark: t`Dark`, Light: t`Light` }[colorScheme]
+          }
           page="themes"
         >
           {t`Theme`}
@@ -121,22 +117,16 @@ export const MultiWorkspaceDropdownDefaultComponents = () => {
             {t`Open in`}
           </Dropdown.ActionItem>
         )}
-        <Dropdown.ActionItem
-          render={
-            <Link
-              to={`${getSettingsPath(SettingsPath.WorkspaceMembersPage)}#invite`}
-            />
-          }
-          startIcon={<IconUserPlus />}
-        >
-          {t`Invite user`}
-        </Dropdown.ActionItem>
-        {isSupportChatConfigured && (
+        {mayInvite && (
           <Dropdown.ActionItem
-            startIcon={<IconMessage />}
-            onClick={handleSupport}
+            render={
+              <Link
+                to={`${getSettingsPath(SettingsPath.WorkspaceMembersPage)}#invite`}
+              />
+            }
+            startIcon={<IconUserPlus />}
           >
-            {t`Support`}
+            {t`Invite user`}
           </Dropdown.ActionItem>
         )}
       </Dropdown.Section>

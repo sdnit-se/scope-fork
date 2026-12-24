@@ -3,7 +3,7 @@ import { type View } from '@/views/types/View';
 import { computeObjectViewTargetIds } from '@/views/utils/computeObjectViewTargetIds';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath, isDefined } from 'twenty-shared/utils';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 export const getObjectNavigationMenuItemComputedLink = ({
   item,

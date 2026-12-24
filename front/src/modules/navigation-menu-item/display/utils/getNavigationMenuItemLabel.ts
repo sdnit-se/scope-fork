@@ -6,7 +6,7 @@ import { getViewNavigationMenuItemLabel } from '@/navigation-menu-item/display/v
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { type View } from '@/views/types/View';
 import { NavigationMenuItemType } from 'twenty-shared/types';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 export const getNavigationMenuItemLabel = (
   item: NavigationMenuItem,

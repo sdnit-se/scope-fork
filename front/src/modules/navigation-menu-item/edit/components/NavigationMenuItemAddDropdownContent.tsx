@@ -83,13 +83,7 @@ export const NavigationMenuItemAddDropdownContent = ({
       setNavigationMenuItemIdToRename(itemId);
     }
   };
-  const {
-    getItems,
-    standalonePagesLoading,
-    standalonePagesError,
-    recordSearchLoading,
-    isSearchDebouncing,
-  } = useNavigationMenuItemAddOptions({
+  const { getItems, isLooking } = useNavigationMenuItemAddOptions({
     step,
     search,
     objectId,
@@ -125,7 +119,7 @@ export const NavigationMenuItemAddDropdownContent = ({
         { label: t`Pages`, items: getItems('page').filter(matchesSearch) },
         {
           label: t`Records`,
-          items: isSearchDebouncing ? [] : getItems('record'),
+          items: getItems('record'),
         },
         {
           label: t`Other`,
@@ -145,26 +139,10 @@ export const NavigationMenuItemAddDropdownContent = ({
         },
       ];
   const items = groups.flatMap((group) => group.items);
-  const getEmptyMessage = () => {
-    if (step === 'page' && isDefined(standalonePagesError)) {
-      return t`Couldn't load pages`;
-    }
-
-    if (
-      (step === 'record' || isSearchingAllItems) &&
-      (recordSearchLoading || isSearchDebouncing)
-    ) {
-      return t`Loading...`;
-    }
-
-    if ((step === 'page' || isSearchingAllItems) && standalonePagesLoading) {
-      return t`Loading...`;
-    }
-
-    return t`No results found`;
-  };
-
-  const emptyMessage = getEmptyMessage();
+  const emptyMessage =
+    isLooking && (step === 'record' || isSearchingAllItems)
+      ? t`Loading...`
+      : t`No results found`;
 
   return (
     <>

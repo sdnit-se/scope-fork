@@ -2,7 +2,6 @@ import { type Kind, type Row } from 'scope';
 import { CalendarStartDay } from 'twenty-shared/constants';
 import { OpenRecordIn } from 'twenty-shared/types';
 
-import { type CurrentUser } from '@/auth/states/currentUserState';
 import { type CurrentUserWorkspace } from '@/auth/states/currentUserWorkspaceState';
 import { type CurrentWorkspaceMember } from '@/auth/states/currentWorkspaceMemberState';
 import { type CurrentWorkspace } from '@/auth/states/currentWorkspaceState';
@@ -10,10 +9,7 @@ import { type Myself } from '~/areas/signin/standing';
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
 import { permissions } from '@/start/kinds';
 import {
-  OnboardingStatus,
   PermissionFlagType,
-  WorkspaceActivationStatus,
-  WorkspaceDiscoverability,
   WorkspaceMemberDateFormatEnum,
   WorkspaceMemberNumberFormatEnum,
   WorkspaceMemberTimeFormatEnum,
@@ -85,19 +81,6 @@ const of = <K extends string, T>(
   usual: T,
 ) => (value === null ? usual : means[value]);
 
-export const user = (me: Myself): CurrentUser => ({
-  id: me.id,
-  email: me.email ?? '',
-  firstName: me.given ?? '',
-  lastName: me.family ?? '',
-  canAccessFullAdminPanel: false,
-  canImpersonate: false,
-  hasPassword: false,
-  isWorkspaceCreator: false,
-  onboardingStatus: OnboardingStatus.COMPLETED,
-  userVars: {},
-});
-
 /** Themselves, with how they want it to look. What they have not chosen is as their computer has it. */
 export const member = (me: Myself): CurrentWorkspaceMember => ({
   ...colleague({ ...me, left_at: null }),
@@ -156,8 +139,6 @@ export const member = (me: Myself): CurrentWorkspaceMember => ({
 
 /** What they may do. */
 export const rights = (kinds: Kind[]): CurrentUserWorkspace => ({
-  isImpersonating: false,
-  twoFactorAuthenticationMethodSummary: [],
   objectsPermissions: permissions(kinds),
   permissionFlags: [
     ...ANYBODY,
@@ -169,33 +150,7 @@ export const rights = (kinds: Kind[]): CurrentUserWorkspace => ({
   ],
 });
 
-export const company = (me: Myself, members: Member[]): CurrentWorkspace => ({
-  id: 'scope',
+export const company = (me: Myself): CurrentWorkspace => ({
   displayName: me.company ?? 'Scope',
-  activationStatus: WorkspaceActivationStatus.ACTIVE,
-  workspaceDiscoverability: WorkspaceDiscoverability.HIDDEN,
-  workspaceMembersCount: members.filter(({ left_at }) => !left_at).length,
-  allowImpersonation: false,
-  editableProfileFields: [
-    'firstName',
-    'lastName',
-    'jobTitle',
-    'profilePicture',
-  ],
-  featureFlags: [],
-  installedApplications: [],
-  isCustomDomainEnabled: false,
-  isGoogleAuthBypassEnabled: false,
-  isGoogleAuthEnabled: true,
   isInternalMessagesImportEnabled: false,
-  isMicrosoftAuthBypassEnabled: false,
-  isMicrosoftAuthEnabled: false,
-  isPasswordAuthBypassEnabled: false,
-  isPasswordAuthEnabled: false,
-  isPublicInviteLinkEnabled: false,
-  isTwoFactorAuthenticationEnforced: false,
-  subdomain: '',
-  trashRetentionDays: 0,
-  workspaceCustomApplication: null,
-  workspaceUrls: { subdomainUrl: window.location.origin },
 });

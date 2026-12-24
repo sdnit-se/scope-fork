@@ -1,11 +1,9 @@
-import { clearAllSessionLocalStorageKeys } from '@/auth/utils/clearAllSessionLocalStorageKeys';
 import { createStore } from 'jotai';
 
 export let jotaiStore = createStore();
 
+/** For tests, which begin with nothing known. */
 export const resetJotaiStore = () => {
-  clearAllSessionLocalStorageKeys();
-
   jotaiStore = createStore();
 
   return jotaiStore;

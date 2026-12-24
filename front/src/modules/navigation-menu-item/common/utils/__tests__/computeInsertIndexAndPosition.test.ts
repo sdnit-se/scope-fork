@@ -1,5 +1,5 @@
 import { computeInsertIndexAndPosition } from '@/navigation-menu-item/common/utils/computeInsertIndexAndPosition';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 describe('computeInsertIndexAndPosition', () => {
   it('should compute flatIndex and position for insert in folder', () => {

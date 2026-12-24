@@ -1,6 +1,6 @@
 import { NavigationMenuItemType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 import { getObjectMetadataForNavigationMenuItem } from '@/navigation-menu-item/display/object/utils/getObjectMetadataForNavigationMenuItem';
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
@@ -26,8 +26,7 @@ export const isNavigationMenuItemReadable = ({
 
   if (
     itemType === NavigationMenuItemType.FOLDER ||
-    itemType === NavigationMenuItemType.LINK ||
-    itemType === NavigationMenuItemType.PAGE_LAYOUT
+    itemType === NavigationMenuItemType.LINK
   ) {
     return true;
   }

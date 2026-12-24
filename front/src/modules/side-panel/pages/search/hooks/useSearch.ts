@@ -25,11 +25,15 @@ const latest = async (kinds: Kind[]): Promise<Hit[]> => {
   );
 };
 
-/** Records of every kind that people have lists of, or of one, by the beginnings of words. */
-export const useSearch = (words: string, only?: string | null) => {
+/** Records of every kind that people have lists of, or of one, by the beginnings of words. Nothing is asked until it is wanted. */
+export const useSearch = (
+  words: string,
+  only?: string | null,
+  isWanted = true,
+) => {
   const [asked] = useDebounce(words.trim(), 150);
   const kinds = useAtomValue(kindsState).filter(
-    ({ name }) => !isInner(name) && (!only || name === only),
+    ({ name }) => isWanted && !isInner(name) && (!only || name === only),
   );
   const { answer, sorry } = useAnswer(
     async () => ({

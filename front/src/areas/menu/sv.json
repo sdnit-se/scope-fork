@@ -4,6 +4,13 @@
   "Go to Settings": "Gå till inställningar",
   "Go to settings: {page}": "Gå till inställningar: {page}",
   "Go to {list}": "Gå till {list}",
+  "Go to {page}": "Gå till {page}",
+  "In the folder": "I mappen",
+  "Kind of entry": "Typ av menyval",
+  "Leads to the address": "Leder till adressen",
+  "Leads to the kind": "Leder till typen av post",
+  "Only for": "Bara för",
   "Remove from Favorites": "Ta bort från favoriter",
+  "Takes away": "Tar bort",
   "Use ‘{words}’ with...": "Använd ‘{words}’ med..."
 }

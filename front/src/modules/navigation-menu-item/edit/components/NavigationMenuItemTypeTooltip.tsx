@@ -7,7 +7,6 @@ import {
   IconBox,
   IconFolder,
   IconLink,
-  IconPerspective,
   IconTable,
   type IconComponent,
 } from 'twenty-ui/icon';
@@ -37,7 +36,6 @@ export const NavigationMenuItemTypeTooltip = ({
     RECORD: { label: t`Record`, Icon: IconAddressBook },
     LINK: { label: t`Link`, Icon: IconLink },
     FOLDER: { label: t`Folder`, Icon: IconFolder },
-    PAGE_LAYOUT: { label: t`Page`, Icon: IconPerspective },
   };
 
   const { label, Icon } = labelsByType[type];

@@ -1,11 +1,8 @@
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { type View } from '@/views/types/View';
-import {
-  NavigationMenuItemType,
-  ViewKey,
-  ViewType,
-  type NavigationMenuItem,
-} from '~/generated-metadata/graphql';
+import { ViewKey, ViewType } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import { NavigationMenuItemType } from 'twenty-shared/types';
 
 import { getNavigationMenuItemComputedLink } from '@/navigation-menu-item/display/utils/getNavigationMenuItemComputedLink';
 
@@ -32,8 +29,6 @@ const objectItem: NavigationMenuItem = {
   type: NavigationMenuItemType.OBJECT,
   targetObjectMetadataId: 'obj-1',
   position: 0,
-  createdAt: '',
-  updatedAt: '',
 };
 
 describe('getNavigationMenuItemComputedLink', () => {

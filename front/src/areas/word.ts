@@ -28,6 +28,14 @@ const known = (english: string) =>
     (id) => id in i18n.messages,
   );
 
+/** What stands inside another text, such as the name of a field, which may begin with a small letter there. */
+const inside = (text: string): string => {
+  const large = text.charAt(0).toUpperCase() + text.slice(1);
+  const said = word(text) === text ? word(large) : word(text);
+
+  return said === large ? text : large === text ? said : said.charAt(0).toLowerCase() + said.slice(1);
+};
+
 /** An English text in the reader's language, for texts that `t` cannot see, such as those from the server. */
 export const word = (english: string) => {
   const id = known(english);
@@ -42,7 +50,7 @@ export const word = (english: string) => {
     if (found && id) {
       return i18n._(
         id,
-        Object.fromEntries(names.map((name, i) => [name, found[i + 1]])),
+        Object.fromEntries(names.map((name, i) => [name, inside(found[i + 1])])),
       );
     }
   }

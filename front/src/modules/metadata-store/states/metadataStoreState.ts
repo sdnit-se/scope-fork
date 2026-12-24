@@ -2,9 +2,7 @@ import { metadataStoreStorage } from '@/metadata-store/storage/metadataStoreStor
 import { createAtomFamilyState } from '@/ui/utilities/state/jotai/utils/createAtomFamilyState';
 
 export type MetadataEntityStoreStatus =
-  | 'empty'
-  | 'draft-pending'
-  | 'up-to-date';
+  'empty' | 'draft-pending' | 'up-to-date';
 
 export const ALL_METADATA_ENTITY_KEYS = [
   'objectMetadataItems',
@@ -17,15 +15,7 @@ export const ALL_METADATA_ENTITY_KEYS = [
   'viewGroups',
   'viewFilterGroups',
   'viewFieldGroups',
-  'logicFunctions',
   'navigationMenuItems',
-  'commandMenuItems',
-  'frontComponents',
-  'webhooks',
-  'roles',
-  'roleTargets',
-  // TODO: clarify what is metadata (syncable entity?) vs core engine or broadcastable entity
-  'applications',
 ] as const;
 
 export type MetadataEntityKey = (typeof ALL_METADATA_ENTITY_KEYS)[number];

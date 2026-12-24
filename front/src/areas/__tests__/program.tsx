@@ -131,18 +131,18 @@ export const show = async ({
                         isInPreviewMode={false}
                       >
                         <CommandMenuContext.Consumer>
-                          {({ commandMenuItems }) =>
-                            commandMenuItems.map((item) => (
+                          {({ buttons }) =>
+                            buttons.map((button) => (
                               <div
-                                key={item.id}
+                                key={button.name}
                                 role="group"
                                 aria-label={
-                                  item.isPinned
+                                  button.shown
                                     ? 'above the list'
                                     : 'in the menu'
                                 }
                               >
-                                <CommandMenuItemRenderer item={item} />
+                                <CommandMenuItemRenderer button={button} />
                               </div>
                             ))
                           }

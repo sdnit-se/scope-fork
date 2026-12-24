@@ -84,7 +84,7 @@ const One = ({ setting }: { setting: Setting }) => {
           ...('value' in set && { from: { value } }),
         },
       ])
-      .catch((error) => setSorry(sentence(error)));
+      .catch((error) => setSorry(word(sentence(error))));
   };
   const leave = (text: string) => {
     if (text === before) return;

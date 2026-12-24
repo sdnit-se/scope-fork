@@ -29,6 +29,7 @@ export default {
       label: 'Export',
       Icon: IconFileExport,
       place: 'kind',
+      group: 'view',
       usePress: useExport,
     },
     {

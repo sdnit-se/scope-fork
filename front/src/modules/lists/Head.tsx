@@ -136,7 +136,7 @@ export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
           }
         />
         <DropdownContent align="start">
-          <FieldChoices kind={kind} fields={hidden} onPick={({ name }) => set({ columns: [...view.columns, { field: name }] })} />
+          <FieldChoices closes kind={kind} fields={hidden} onPick={({ name }) => set({ columns: [...view.columns, { field: name }] })} />
         </DropdownContent>
       </DropdownRoot>
     </div>

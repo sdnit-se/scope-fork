@@ -184,8 +184,7 @@ export const Table = () => {
   const fields = useMemo(() => {
     // Where somebody looks for words, each row says in which field they were found.
     const more = words ? kind.fields.filter(({ common, type }) => !common && !['secret', 'data', 'flag'].includes(type)).map(({ name }) => name) : [];
-    const names = view.columns.flatMap(({ field }) => (field === 'made_by' ? [field, 'made_via'] : field === 'changed_by' ? [field, 'changed_via'] : [field]));
-    return [...askedFor(kind, [...names, ...more]), 'trashed_at'];
+    return askedFor(kind, [...view.columns.map(({ field }) => field), ...more, 'trashed_at']);
   }, [kind, view.columns, words]);
   const { at, known, sorry } = usePages({ kind: kind.name, fields, order, trashed }, wanted);
   if (!isCounted) guessed.current[''] = known('') ?? PAGE;
@@ -207,7 +206,10 @@ export const Table = () => {
       for (let step = 1; step <= PAGE; step++) {
         const now = [was.line + step, was.line - step].find((line) => rowAt(line)?.id === was.id);
         if (now === undefined) continue;
-        scroller.scrollTop += (now - was.line) * ROW;
+        const to = scroller.scrollTop + (now - was.line) * ROW;
+        scroller.scrollTop = to;
+        // At the end of the list there is no room for it until somebody has counted them again.
+        if (scroller.scrollTop < to - 1) return;
         break;
       }
     }

@@ -76,9 +76,14 @@ export const columnsOf = (kind: Kind, view: View) =>
   });
 export type Shown = ReturnType<typeof columnsOf>[number];
 
-/** What a list is sorted by when nobody has said: the order somebody gave the records by hand, or the newest first. */
-export const orderOf = (kind: Kind, order: string[] | undefined) =>
-  order?.length ? order : fieldOf(kind, 'place') ? ['place'] : ['-made_at'];
+/**
+ * What a list is sorted by when nobody has said: the order somebody gave the records by hand, or the newest first. A view
+ * may be sorted by what is closed to whoever looks, and then it does without that.
+ */
+export const orderOf = (kind: Kind, order: string[] | undefined) => {
+  const seen = (order ?? []).filter((one) => fieldOf(kind, sortOf(one).field));
+  return seen.length > 0 ? seen : fieldOf(kind, 'place') ? ['place'] : ['-made_at'];
+};
 
 export const sortOf = (order: string) => ({ field: order.replace(/^-/, ''), down: order.startsWith('-') });
 

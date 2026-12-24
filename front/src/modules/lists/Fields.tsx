@@ -32,18 +32,20 @@ type FieldChoicesProps = {
   first?: string[];
   picked?: string;
   children?: ReactNode;
+  /** Whether one that is picked is all that was asked. */
+  closes?: boolean;
   onPick: (field: Field) => void;
 };
 
 /** Lets somebody find one of a kind's fields by its name. */
-export const FieldChoices = ({ fields, first = [], picked, children, onPick }: FieldChoicesProps) => {
+export const FieldChoices = ({ fields, first = [], picked, children, closes = false, onPick }: FieldChoicesProps) => {
   const [words, setWords] = useState('');
   const iconOf = useFieldIcon();
   const fit = fields.filter((field) => word(field.words).toLocaleLowerCase().includes(words.trim().toLocaleLowerCase()));
   const shown = first.flatMap((name) => fit.filter((field) => field.name === name));
   const others = fit.filter((field) => !first.includes(field.name)).toSorted((a, b) => word(a.words).localeCompare(word(b.words), 'sv'));
   const line = (field: Field) => (
-    <Dropdown.OptionItem key={field.name} selected={field.name === picked} onSelect={() => onPick(field)} startIcon={<SelectOptionIcon Icon={iconOf(field)} />}>
+    <Dropdown.OptionItem key={field.name} selected={field.name === picked} closeOnSelect={closes} onSelect={() => onPick(field)} startIcon={<SelectOptionIcon Icon={iconOf(field)} />}>
       {word(field.words)}
     </Dropdown.OptionItem>
   );
@@ -52,7 +54,7 @@ export const FieldChoices = ({ fields, first = [], picked, children, onPick }: F
     <>
       <Dropdown.Search value={words} placeholder={t`Search fields`} aria-label={t`Search fields`} onValueChange={setWords} />
       <Dropdown.Separator />
-      {children}
+      {words === '' && children}
       {shown.length > 0 && <Dropdown.Section label={t`Visible fields`}>{shown.map(line)}</Dropdown.Section>}
       {shown.length > 0 && others.length > 0 && <Dropdown.Separator />}
       {others.length > 0 && <Dropdown.Section label={first.length > 0 ? t`Hidden fields` : undefined}>{others.map(line)}</Dropdown.Section>}

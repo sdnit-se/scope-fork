@@ -1,23 +1,15 @@
-import { type CommandMenuItemDefinition } from '@/command-menu-item/types/CommandMenuItemDefinition';
-import { AppMenuItem } from '@/applications/components/AppMenuItem';
-import { useIsThirdPartyApplication } from '@/applications/hooks/useIsThirdPartyApplication';
+import { styled } from '@linaria/react';
+import { useContext } from 'react';
+import { Loader } from 'twenty-ui/primitives/feedback';
+
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
-import { CommandMenuItemButtonHotkeyEffect } from '@/command-menu-item/display/components/CommandMenuItemButtonHotkeyEffect';
-import { CommandListItemLoader } from '@/command-menu-item/display/components/CommandListItemLoader';
 import { CommandMenuDropdownActionItem } from '@/command-menu-item/display/components/CommandMenuDropdownActionItem';
-import { useCommandMenuItemDisplay } from '@/command-menu-item/display/hooks/useCommandMenuItemDisplay';
-import { getCommandMenuItemButtonHotKey } from '@/command-menu-item/display/utils/getCommandMenuItemButtonHotKey';
-import { ENGINE_COMPONENT_KEYS_WITH_SUB_MENU } from '@/command-menu-item/engine-command/constants/EngineComponentKeysWithSubMenu';
+import { CommandMenuItemButtonHotkeyEffect } from '@/command-menu-item/display/components/CommandMenuItemButtonHotkeyEffect';
+import { useButton } from '@/command-menu-item/hooks/useButton';
 import { CommandMenuButton } from '@/command-menu/components/CommandMenuButton';
 import { CommandMenuItem } from '@/command-menu/components/CommandMenuItem';
 import { SelectableListItem } from '@/ui/layout/selectable-list/components/SelectableListItem';
-import { SelectableListComponentInstanceContext } from '@/ui/layout/selectable-list/states/contexts/SelectableListComponentInstanceContext';
-import { isSelectedItemIdComponentFamilyState } from '@/ui/layout/selectable-list/states/isSelectedItemIdComponentFamilyState';
-import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
-import { useAtomComponentFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentFamilyStateValue';
-import { styled } from '@linaria/react';
-import { useContext } from 'react';
-import { assertUnreachable, isDefined } from 'twenty-shared/utils';
+import { type Button } from '~/areas/area';
 
 const StyledPreviewWrapper = styled.div`
   cursor: not-allowed;
@@ -27,171 +19,71 @@ const StyledPreviewWrapper = styled.div`
   }
 `;
 
-type CommandMenuItemRendererProps = {
-  item: CommandMenuItemDefinition;
-  isPrimaryAction?: boolean;
-  shouldHideLabel?: boolean;
-  shouldShowHotKey?: boolean;
-};
+type Shown = { button: Button; hidesText?: boolean };
 
-type CommandMenuItemButtonRendererProps = CommandMenuItemRendererProps;
-
-const CommandMenuItemButtonRenderer = ({
-  item,
-  isPrimaryAction = false,
-  shouldHideLabel = false,
-  shouldShowHotKey = false,
-}: CommandMenuItemButtonRendererProps) => {
-  const { isInPreviewMode } = useContext(CommandMenuContext);
-  const {
-    Icon,
-    label,
-    shortLabel,
-    handleClick,
-    disabled,
-    progress,
-    isLoading,
-  } = useCommandMenuItemDisplay(item);
-
-  const command = {
-    key: item.id,
-    label,
-    shortLabel,
-    Icon,
-    hotKeys: item.hotKeys,
-  };
-
-  const buttonHotKey = getCommandMenuItemButtonHotKey(item);
-
-  if (isInPreviewMode) {
-    return (
-      <StyledPreviewWrapper>
-        <CommandMenuButton
-          command={command}
-          hotKey={shouldShowHotKey ? buttonHotKey : undefined}
-          isPrimaryAction={isPrimaryAction}
-          shouldHideLabel={shouldHideLabel}
-        />
-      </StyledPreviewWrapper>
-    );
-  }
+const AboveThePage = ({ button, hidesText }: Shown) => {
+  const { isInPreviewMode, commandMenuContextApi } =
+    useContext(CommandMenuContext);
+  const { label, text, keys, isAtWork, press } = useButton(button);
+  const shown = (
+    <CommandMenuButton
+      label={label}
+      text={hidesText ? undefined : text}
+      keys={keys}
+      Icon={button.Icon}
+      isAtWork={isAtWork}
+      onClick={press}
+    />
+  );
+  if (isInPreviewMode)
+    return <StyledPreviewWrapper>{shown}</StyledPreviewWrapper>;
 
   return (
     <>
-      {isDefined(buttonHotKey) && (
-        <CommandMenuItemButtonHotkeyEffect
-          hotKey={buttonHotKey}
-          disabled={disabled}
-          onHotkeyTriggered={handleClick}
-        />
-      )}
-      <CommandMenuButton
-        command={command}
-        hotKey={shouldShowHotKey ? buttonHotKey : undefined}
-        onClick={disabled ? undefined : handleClick}
-        disabled={disabled}
-        progress={progress}
-        loading={isLoading}
-        isPrimaryAction={isPrimaryAction}
-        shouldHideLabel={shouldHideLabel}
-      />
+      {button.keys?.length === 1 &&
+        !isAtWork &&
+        !commandMenuContextApi.isInSidePanel && (
+          <CommandMenuItemButtonHotkeyEffect
+            keys={button.keys[0]}
+            onPress={press}
+          />
+        )}
+      {shown}
     </>
   );
 };
 
-type CommandMenuItemSelectableRendererProps = Pick<
-  CommandMenuItemRendererProps,
-  'item'
->;
-
-const CommandMenuItemSelectableRenderer = ({
-  item,
-}: CommandMenuItemSelectableRendererProps) => {
-  const { Icon, label, handleClick, disabled, progress, isLoading } =
-    useCommandMenuItemDisplay(item);
-
-  const selectableListInstanceId = useAvailableComponentInstanceIdOrThrow(
-    SelectableListComponentInstanceContext,
-  );
-
-  const isSelectedItemId = useAtomComponentFamilyStateValue(
-    isSelectedItemIdComponentFamilyState,
-    item.id,
-    selectableListInstanceId,
-  );
-
-  const isThirdPartyApp = useIsThirdPartyApplication(item.applicationId);
-
-  const onItemClick = () => {
-    if (disabled) {
-      return;
-    }
-    handleClick();
-  };
-
-  const loaderComponent = isLoading ? (
-    <CommandListItemLoader progress={progress} />
-  ) : undefined;
-
-  if (isThirdPartyApp) {
-    return (
-      <SelectableListItem itemId={item.id} onEnter={onItemClick}>
-        <AppMenuItem
-          applicationId={item.applicationId}
-          text={label}
-          onClick={disabled ? undefined : handleClick}
-          focused={!disabled && isSelectedItemId}
-          disabled={disabled}
-          RightComponent={loaderComponent}
-        />
-      </SelectableListItem>
-    );
-  }
+const InTheList = ({ button }: Shown) => {
+  const { label, keys, isAtWork, press } = useButton(button);
 
   return (
-    <SelectableListItem itemId={item.id} onEnter={onItemClick}>
+    <SelectableListItem
+      itemId={button.name}
+      onEnter={() => !isAtWork && press()}
+    >
       <CommandMenuItem
-        id={item.id}
-        Icon={Icon}
+        id={button.name}
+        Icon={button.Icon}
         label={label}
-        onClick={disabled ? undefined : handleClick}
-        hotKeys={item.hotKeys}
-        hasSubMenu={ENGINE_COMPONENT_KEYS_WITH_SUB_MENU.has(
-          item.engineComponentKey,
-        )}
-        disabled={disabled}
-        RightComponent={loaderComponent}
+        onClick={isAtWork ? undefined : press}
+        hotKeys={keys}
+        hasSubMenu={button.opens}
+        disabled={isAtWork}
+        RightComponent={isAtWork ? <Loader /> : undefined}
       />
     </SelectableListItem>
   );
 };
 
-export const CommandMenuItemRenderer = ({
-  item,
-  isPrimaryAction,
-  shouldHideLabel,
-  shouldShowHotKey,
-}: CommandMenuItemRendererProps) => {
-  const { displayType } = useContext(CommandMenuContext);
+const WAYS = {
+  button: AboveThePage,
+  listItem: InTheList,
+  dropdownItem: CommandMenuDropdownActionItem,
+};
 
-  if (displayType === 'button') {
-    return (
-      <CommandMenuItemButtonRenderer
-        item={item}
-        isPrimaryAction={isPrimaryAction}
-        shouldHideLabel={shouldHideLabel}
-        shouldShowHotKey={shouldShowHotKey}
-      />
-    );
-  }
+/** A button, in the way of the place it stands in. */
+export const CommandMenuItemRenderer = (shown: Shown) => {
+  const Way = WAYS[useContext(CommandMenuContext).displayType];
 
-  if (displayType === 'listItem') {
-    return <CommandMenuItemSelectableRenderer item={item} />;
-  }
-
-  if (displayType === 'dropdownItem') {
-    return <CommandMenuDropdownActionItem item={item} />;
-  }
-
-  return assertUnreachable(displayType, 'Unsupported display type');
+  return <Way {...shown} />;
 };

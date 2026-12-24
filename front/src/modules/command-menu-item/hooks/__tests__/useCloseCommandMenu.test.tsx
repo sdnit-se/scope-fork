@@ -1,9 +1,9 @@
+import { EMPTY_COMMAND_MENU_CONTEXT_API } from '@/command-menu-item/constants/EmptyCommandMenuContextApi';
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
 import { useCloseCommandMenu } from '@/command-menu-item/hooks/useCloseCommandMenu';
 import { CommandMenuItemContainerType } from '@/command-menu-item/types/CommandMenuItemContainerType';
 import { act, renderHook } from '@testing-library/react';
 import { type ReactNode } from 'react';
-import { ContextStorePageType } from 'twenty-shared/types';
 
 const TEST_COMMAND_MENU_ID = 'test-cmd-menu-1';
 
@@ -42,33 +42,10 @@ const getWrapper =
       value={{
         containerType,
         displayType: 'button',
-        commandMenuItems: [],
+        buttons: [],
         commandMenuContextApi: {
-          pageType: ContextStorePageType.Index,
+          ...EMPTY_COMMAND_MENU_CONTEXT_API,
           isInSidePanel,
-          isDashboardPageLayoutInEditMode: false,
-          isLayoutCustomizationModeEnabled: false,
-          favoriteRecordIds: [],
-          isSelectAll: false,
-          hasAnySoftDeleteFilterOnView: false,
-          numberOfSelectedRecords: 0,
-          objectPermissions: {
-            canReadObjectRecords: false,
-            canUpdateObjectRecords: false,
-            canSoftDeleteObjectRecords: false,
-            canDestroyObjectRecords: false,
-            restrictedFields: {},
-            objectMetadataId: '',
-          },
-          selectedRecords: [],
-          featureFlags: {},
-          permissionFlags: {},
-          targetObjectReadPermissions: {},
-          targetObjectWritePermissions: {},
-          canImpersonate: false,
-          canAccessFullAdminPanel: false,
-          objectMetadataItem: {},
-          objectMetadataLabel: '',
         },
         isInPreviewMode: false,
       }}

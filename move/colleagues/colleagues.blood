@@ -99,7 +99,8 @@ priv const DENIED: str = "SELECT coalesce(json_agg(d), '[]') FROM ($FIELDS_DENIE
 
 /// What a role may do with a kind is what the release says, less what the old role may not. What it opens are the closed fields that the old
 /// role could read, and one that was hidden from a single role there is closed here and opened to the others. A kind that the old program left
-/// open to everybody stays as the release has it, and so do the roles with a star. Of two old roles with one name here the first counts. What
+/// open to everybody stays as the release has it, such as the menu, which stood among its own tables and not among the records. So do the roles
+/// with a star. Of two old roles with one name here the first counts. What
 /// the release itself closes, such as the bookkeeping figures, stays closed to a role that nobody there has: that it could read them is no
 /// habit of anybody's, and maybe nobody ever looked at it.
 priv const RIGHTS: str = """
@@ -111,7 +112,7 @@ priv const RIGHTS: str = """
         SELECT jsonb_agg(c.field ORDER BY c.field) FROM closed c JOIN came f ON f.kind = c.kind AND f.field = c.field AND ltrim(f.said, '_') = o."nameSingular" WHERE c.kind = h.kind AND (EXISTS (SELECT FROM core."roleTarget" x WHERE x."roleId" = r.id AND x."userWorkspaceId" IS NOT NULL)
           OR NOT EXISTS (SELECT FROM jsonb_array_elements({closed}::jsonb) x WHERE x ->> 'kind' = c.kind AND x ->> 'field' = c.field)) AND NOT EXISTS (
           SELECT FROM denied d WHERE d.role = h.role AND d.kind = c.kind AND d.field = c.field AND d.unseen)), '[]')) AS set
-    FROM here h JOIN LATERAL (SELECT r.* FROM core.role r WHERE $ROLE = h.role ORDER BY r."createdAt", r.id LIMIT 1) r ON true JOIN (SELECT DISTINCT kind, ltrim(said, '_') AS name FROM came) k ON k.kind = h.kind JOIN core."objectMetadata" o ON o."nameSingular" = k.name AND NOT o."isSystem"
+    FROM here h JOIN LATERAL (SELECT r.* FROM core.role r WHERE $ROLE = h.role ORDER BY r."createdAt", r.id LIMIT 1) r ON true JOIN (SELECT DISTINCT kind, ltrim(said, '_') AS name FROM came c WHERE NOT EXISTS (SELECT FROM came x WHERE x.kind = c.kind AND x.said LIKE 'core.%')) k ON k.kind = h.kind JOIN core."objectMetadata" o ON o."nameSingular" = k.name AND NOT o."isSystem"
       LEFT JOIN core."objectPermission" p ON p."roleId" = r.id AND p."objectMetadataId" = o.id
       CROSS JOIN LATERAL (SELECT array_remove(ARRAY[CASE WHEN coalesce(p."canReadObjectRecords", r."canReadAllObjectRecords") THEN 'see' END, CASE WHEN coalesce(p."canUpdateObjectRecords", r."canUpdateAllObjectRecords") THEN 'make' END,
         CASE WHEN coalesce(p."canUpdateObjectRecords", r."canUpdateAllObjectRecords") THEN 'change' END, CASE WHEN coalesce(p."canSoftDeleteObjectRecords", r."canSoftDeleteAllObjectRecords") THEN 'trash' END,

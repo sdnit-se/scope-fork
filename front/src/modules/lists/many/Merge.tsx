@@ -2,6 +2,7 @@ import { plural, t } from '@lingui/core/macro';
 import { useAtomValue, useStore } from 'jotai';
 import { useEffect, useState } from 'react';
 import { type Kind, scope, sentence } from 'scope';
+import { AppPath } from 'twenty-shared/types';
 
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { fieldOf } from '@/records/kinds';
@@ -20,6 +21,7 @@ import { picksIn } from '@/lists/useList';
 import { useSay } from '@/lists/useSay';
 import { shownFields } from '@/lists/view';
 import { word } from '~/areas/word';
+import { useNavigateApp } from '~/hooks/useNavigateApp';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -35,6 +37,7 @@ const MergeOf = ({ kind, ids }: { kind: Kind; ids: string[] }) => {
   const say = useSay();
   const { closeSidePanelMenu } = useSidePanelMenu();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
+  const goTo = useNavigateApp();
   const [stays, setStays] = useState(ids[0]);
   const [after, setAfter] = useState<{ row?: Row; why?: string }>({});
   const [isBusy, setIsBusy] = useState(false);
@@ -50,7 +53,7 @@ const MergeOf = ({ kind, ids }: { kind: Kind; ids: string[] }) => {
     scope
       .call([{ do: 'merge', with: with_ }, { do: 'find', with: { kind: kind.name, fields: names, where: { field: 'id', is: stays } } }], { preview: true })
       .then(({ answers }) => !isOver && setAfter({ row: answers[1].rows[0] }))
-      .catch((error) => !isOver && setAfter({ why: sentence(error) }));
+      .catch((error) => !isOver && setAfter({ why: word(sentence(error)) }));
     return () => {
       isOver = true;
     };
@@ -64,7 +67,10 @@ const MergeOf = ({ kind, ids }: { kind: Kind; ids: string[] }) => {
       const here = store.get(listHere);
       if (here) store.set(picksIn(here.place), { all: false, ids: [] });
       closeSidePanelMenu();
-      openRecordInSidePanel({ recordId: stays, objectNameSingular: kind.name });
+      // The page may be one of theirs, and then it is the one that stayed that belongs there.
+      const open = ids.find((id) => window.location.pathname.includes(id));
+      if (!open) openRecordInSidePanel({ recordId: stays, objectNameSingular: kind.name });
+      else if (open !== stays) goTo(AppPath.RecordShowPage, { objectNameSingular: kind.name, objectRecordId: stays });
       say(t`Merged`, () => scope.act('undo', { call }).catch((error) => sorry(error, kind.name)));
     } catch (error) {
       sorry(error, kind.name);

@@ -1,0 +1,79 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { type Field } from 'scope';
+
+import { useCells } from '@/lists/cells';
+import { around, field, kind } from '@/records/__tests__/cell';
+
+const opened = jest.fn();
+const mailed = jest.fn();
+jest.mock('@/records/useOpen', () => ({ useOpen: () => opened }));
+jest.mock('@/activities/emails/hooks/useOpenEmailInAppOrFallback', () => ({ useOpenEmailInAppOrFallback: () => ({ openEmail: mailed }) }));
+
+const show = (one: Field, value: unknown, more = {}) => {
+  const deal = kind('deal', [field('name'), one]);
+  const { World } = around([deal, kind('company', [field('name')])]);
+  const Cell = () => {
+    const { draw, ...ears } = useCells();
+    return (
+      <div data-testid="cell" {...ears}>
+        {draw(deal, one, { id: 'd', name: 'Mast', [one.name]: value, ...more })}
+      </div>
+    );
+  };
+  render(<Cell />, { wrapper: World });
+  return screen.getByTestId('cell').textContent?.replace(/[\s  ]+/g, ' ');
+};
+const choices = [{ is: 'won', words: 'Vunnen', color: 'green' }, { is: 'lost', words: 'Förlorad' }];
+const link = (id: string, name: string) => ({ id, name });
+
+beforeEach(() => jest.clearAllMocks());
+
+it.each([
+  ['its name', field('name'), 'Mast', /Mast$/],
+  ['a text of several lines', field('x'), 'Åsa\nÖst', 'Åsa Öst'],
+  ['only the first line of what is long', field('x', { type: 'prose' }), '\nFirst\nSecond', 'First'],
+  ['an amount', field('x', { type: 'money', shown: { as: 'full' } }), { amount: 150000, currency: 'SEK' }, 'SEK 150,000'],
+  ['a share', field('x', { type: 'number', shown: { as: 'percent', decimals: 1 } }), 0.125, '12.5%'],
+  ['a day', field('x', { type: 'date' }), '2026-12-24', '2026 Dec 24'],
+  ['a choice', field('x', { type: 'choice', choices }), 'won', 'Vunnen'],
+  ['choices in their order', field('x', { type: 'choices', choices }), ['lost', 'won'], 'VunnenFörlorad'],
+  ['some of many links', field('x', { type: 'links', links: 'company' }), { count: 12, first: [link('a', 'Ark'), link('b', 'Bark')] }, /Ark.*Bark\+10$/],
+  ['nothing of what is empty', field('x'), null, ''],
+])('draws %s', (_, one, value, expected) => {
+  const text = show(one, value);
+  if (expected instanceof RegExp) expect(text).toMatch(expected);
+  else expect(text).toBe(expected);
+});
+
+it('says through what a record came when nobody made it', () => {
+  expect(show(field('made_by', { type: 'link', links: 'member', common: true }), null, { made_via: 'import' })).toBe('import');
+});
+
+it('opens a name with a press, and leaves a new tab to the browser', () => {
+  show(field('x', { type: 'link', links: 'company' }), link('c', 'Nordkraft'));
+  const name = screen.getByRole('link');
+  expect(name).toHaveAttribute('href', '/object/company/c');
+  fireEvent.mouseDown(name, { ctrlKey: true });
+  fireEvent.click(name, { ctrlKey: true, detail: 1 });
+  expect(opened).not.toHaveBeenCalled();
+  fireEvent.mouseDown(name);
+  expect(fireEvent.click(name, { detail: 1 })).toBe(false);
+  expect(opened.mock.calls).toEqual([['company', 'c']]);
+});
+
+it('opens a name once from the keyboard', () => {
+  show(field('x', { type: 'link', links: 'company' }), link('c', 'Nordkraft'));
+  fireEvent.click(screen.getByRole('link'), { detail: 0 });
+  expect(opened).toHaveBeenCalledTimes(1);
+});
+
+it('leaves a colleague to the cell, since they have no page', () => {
+  show(field('x', { type: 'link', links: 'member' }), link('m', 'Sven'));
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('writes to an address', () => {
+  show(field('x', { type: 'email', shown: { more: 'more' } }), 'a@x.example', { more: ['b@x.example'] });
+  expect(fireEvent.click(screen.getByText('b@x.example'), { detail: 1 })).toBe(false);
+  expect(mailed).toHaveBeenCalledWith('b@x.example');
+});

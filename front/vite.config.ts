@@ -1,0 +1,267 @@
+import { lingui } from '@lingui/vite-plugin';
+import { isNonEmptyString } from '@sniptt/guards';
+import react from '@vitejs/plugin-react-swc';
+import wyw from '@wyw-in-js/vite';
+import fs from 'fs';
+import { createRequire } from 'module';
+import { Features } from 'lightningcss';
+import path from 'path';
+import { visualizer } from 'rollup-plugin-visualizer';
+import {
+  defineConfig,
+  loadEnv,
+  type PluginOption,
+  searchForWorkspaceRoot,
+} from 'vite';
+import svgr from 'vite-plugin-svgr';
+
+import {
+  API_PROXY_PATHS,
+  buildApiProxyMatcher,
+} from './src/config/apiProxyPrefixes.ts';
+
+const EMOJIBASE_DATA_FILE_NAMES = ['data.json', 'messages.json'];
+
+// The emoji picker fetches Emojibase data at runtime; serving it ourselves
+// keeps it working where its default CDN is unreachable
+const emojibaseDataPlugin = (): PluginOption => {
+  const emojibaseDataDirectory = path.dirname(
+    createRequire(import.meta.url).resolve('emojibase-data/en/data.json'),
+  );
+
+  return {
+    name: 'emojibase-data',
+    configureServer: (server) => {
+      server.middlewares.use('/emojibase/en', (request, response, next) => {
+        const fileName = (request.url ?? '').replace(/^\//, '');
+
+        if (!EMOJIBASE_DATA_FILE_NAMES.includes(fileName)) {
+          next();
+
+          return;
+        }
+
+        response.setHeader('Content-Type', 'application/json');
+        response.end(
+          fs.readFileSync(path.join(emojibaseDataDirectory, fileName)),
+        );
+      });
+    },
+    generateBundle() {
+      for (const fileName of EMOJIBASE_DATA_FILE_NAMES) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `emojibase/en/${fileName}`,
+          source: fs.readFileSync(path.join(emojibaseDataDirectory, fileName)),
+        });
+      }
+    },
+  };
+};
+
+const buildVersionFilePlugin = (): PluginOption => ({
+  name: 'build-version-file',
+  apply: 'build',
+  generateBundle(_options, bundle) {
+    const entryChunk = Object.values(bundle).find(
+      (chunk) =>
+        chunk.type === 'chunk' &&
+        chunk.isEntry &&
+        chunk.fileName.startsWith('assets/index-'),
+    );
+
+    if (entryChunk !== undefined) {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'build-version.txt',
+        source: `/${entryChunk.fileName}\n`,
+      });
+    }
+  },
+});
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, import.meta.dirname, '');
+
+  const {
+    VITE_BUILD_SOURCEMAP,
+    VITE_HOST,
+    SSL_CERT_PATH,
+    SSL_KEY_PATH,
+    REACT_APP_PORT,
+    REACT_APP_SERVER_BASE_URL,
+    IS_DEBUG_MODE,
+  } = env;
+
+  const port = isNonEmptyString(REACT_APP_PORT)
+    ? parseInt(REACT_APP_PORT)
+    : 3001;
+
+  const apiProxyTarget = isNonEmptyString(REACT_APP_SERVER_BASE_URL)
+    ? REACT_APP_SERVER_BASE_URL
+    : 'http://localhost:3000';
+
+  const apiProxy = Object.fromEntries(
+    API_PROXY_PATHS.map((apiPath) => [
+      buildApiProxyMatcher(apiPath),
+      { target: apiProxyTarget },
+    ]),
+  );
+
+  if (VITE_BUILD_SOURCEMAP === 'true') {
+    console.log(`VITE_BUILD_SOURCEMAP: ${VITE_BUILD_SOURCEMAP}`);
+  }
+
+  return {
+    root: import.meta.dirname,
+
+    server: {
+      port: port,
+      proxy: apiProxy,
+      ...(VITE_HOST ? { host: VITE_HOST } : {}),
+      ...(SSL_KEY_PATH && SSL_CERT_PATH
+        ? {
+            protocol: 'https',
+            https: {
+              key: fs.readFileSync(env.SSL_KEY_PATH),
+              cert: fs.readFileSync(env.SSL_CERT_PATH),
+            },
+          }
+        : {
+            protocol: 'http',
+          }),
+      fs: {
+        allow: [searchForWorkspaceRoot(process.cwd())],
+      },
+    },
+
+    plugins: [
+      buildVersionFilePlugin(),
+      react({
+        // Keeps the English text in the code, so that one that no catalogue has yet is shown and not its id.
+        plugins: [['@lingui/swc-plugin', { descriptorFields: 'message' }]],
+      }),
+      svgr(),
+      emojibaseDataPlugin(),
+      lingui({
+        configPath: path.resolve(import.meta.dirname, './lingui.config.ts'),
+      }),
+      {
+        // Before the code is compiled, because it looks for the styles in the source.
+        ...wyw({
+          importOverrides: {
+            '@lingui/core': { mock: './lingui-while-building.mjs' },
+            '@lingui/core/macro': { mock: './lingui-while-building.mjs' },
+            // Nothing needs to be said about these, which are in the old module format.
+            ...Object.fromEntries(
+              [
+                '@floating-ui/react',
+                '@sniptt/guards',
+                'addressparser',
+                'lodash.camelcase',
+                'lodash.escaperegexp',
+                'qs',
+                'react',
+                'react-qr-code',
+                'react/jsx-runtime',
+                'transliteration',
+              ].map((name) => [name, { unknown: 'allow' as const }]),
+            ),
+            // Node cannot load the one that is meant for bundlers.
+            'class-validator': { mock: 'class-validator/cjs/index.js' },
+          },
+          include: [
+            path.resolve(import.meta.dirname, 'src') + '/**/*.{ts,tsx}',
+          ],
+        }),
+        enforce: 'pre',
+      },
+      ...(env.ANALYZE === 'true'
+        ? [
+            visualizer({
+              open: !process.env.CI,
+              gzipSize: true,
+              brotliSize: true,
+              filename: 'dist/stats.html',
+            }) as PluginOption,
+          ]
+        : []),
+    ],
+
+    optimizeDeps: {
+      exclude: [
+        './node_modules/.vite',
+        './node_modules/.cache',
+        './node_modules/twenty-ui',
+      ],
+      // React and the heavy libraries behind lazy() (charts, rich-text editors)
+      // are bundled at the start. Otherwise Vite finds them while a page is being
+      // drawn, and loads the page again.
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        '@tiptap/extension-code',
+        '@tiptap/extension-code-block',
+        '@tiptap/extension-drag-handle-react',
+        '@tiptap/extension-file-handler',
+        '@tiptap/extension-image',
+        '@tiptap/extension-table',
+        '@tiptap/extension-text-align',
+        '@tiptap/extension-text-style',
+        '@nivo/core',
+        '@nivo/pie',
+        '@nivo/line',
+        '@nivo/arcs',
+        '@react-spring/web',
+        'd3-shape',
+        '@tiptap/pm/tables',
+      ],
+    },
+
+    build: {
+      outDir: 'build',
+      sourcemap: VITE_BUILD_SOURCEMAP === 'true' ? 'hidden' : false,
+      chunkSizeWarningLimit: Infinity,
+    },
+
+    envPrefix: 'REACT_APP_',
+
+    define: {
+      'process.env': {
+        IS_DEBUG_MODE,
+        IS_DEV_ENV: mode === 'development' ? 'true' : 'false',
+      },
+    },
+    css: {
+      modules: {
+        localsConvention: 'camelCaseOnly',
+      },
+      lightningcss: {
+        exclude: Features.DirSelector,
+      },
+    },
+    resolve: {
+      tsconfigPaths: true,
+      alias: [
+        // wyw-in-js 1.x resolves modules in its CSS evaluator via vite's
+        // resolve.alias (not resolve.tsconfigPaths), so the `@/` and `~/`
+        // tsconfig path aliases must be mirrored here.
+        {
+          find: /^@\//,
+          replacement: path.resolve(import.meta.dirname, 'src/modules') + '/',
+        },
+        {
+          find: /^~\//,
+          replacement: path.resolve(import.meta.dirname, 'src') + '/',
+        },
+        {
+          find: 'path',
+          replacement: 'rollup-plugin-node-polyfills/polyfills/path',
+        },
+      ],
+    },
+  };
+});

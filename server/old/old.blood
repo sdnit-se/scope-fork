@@ -1,4 +1,37 @@
-/// What the program before this one answered to, and what is said there now. Nothing is here yet.
+/// What a window says to us that has been open since the program before this one, and whoever else goes on asking for addresses that it had.
+/// They are told what to do. Addresses that lead on still, such as links in mail that has been sent, belong to the areas that answer them.
 namespace scope.old
 
-pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    b.reads("old.window", "Tells a window that has been open since before that it has to be loaded again.", tell_window, open: .Inside)?
+    b.reads("old.address", "Tells whoever asks for an address that is no more where to go instead.", tell_other, open: .Inside)?
+    for path in ["/graphql", "/metadata"] { for method in ["GET", "POST"] { b.door(method, path, "old.window") } }
+    for path in ["/rest", "/marketing", "/platform", "/scope", "/s", "/admin-panel"] { for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] { b.door(method, "$path/*rest", "old.address") } }
+}
+
+/// The people whom this is shown to read one of the two, and the old window has no other place for it than the message itself.
+priv const AGAIN: str = "Scope has been renewed. Load the page again, and what you were writing is still there. · Scope är förnyat. Ladda om sidan, så finns det du höll på att skriva kvar."
+
+@derive(std.Json)
+priv struct Errors { data: Option<str>, errors: Vec<OldError> }
+
+@derive(std.Json)
+priv struct OldError { message: str, extensions: Extensions }
+
+@derive(std.Json)
+priv struct Extensions { code: str, @std.Json(rename: "userFriendlyMessage") friendly: str }
+
+/// In the form that it knows: with this code it shows the sentence, and does not sign anybody out or try again.
+priv fn tell_window(_visit: scope.Visit) -> scope.Page needs {} fails { scope.Refusal } {
+    scope.Page.json(200, Errors { data: .None, errors: [OldError { message: "App version mismatch.", extensions: Extensions { code: "APP_VERSION_MISMATCH", friendly: AGAIN.clone() } }] })
+}
+
+@derive(std.Json)
+priv struct Gone { error: str, message: str }
+
+/// Pages and programs of old show one of these two when an answer is a no.
+priv fn tell_other(visit: scope.Visit) -> scope.Page needs {} fails { scope.Refusal } {
+    let program = !(visit.header("authorization") ?? "").is_empty()
+    let words = if program { "This interface is gone. Ask an administrator for a new key. GET /scope.ts tells what can be done with it." } else { AGAIN.clone() }
+    scope.Page { head: [scope.Header { name: "cache-control", value: "no-store" }], ..scope.Page.json(410, Gone { error: words.clone(), message: words }) }
+}

@@ -1,0 +1,25 @@
+namespace scope
+
+/// What somebody without a name is told at an old address.
+priv fn told_at(does: str, method: str, head: str = "") -> Page needs { Db, Vault, Outside } fails { Refusal } {
+    decoded(attended(whole_book()?, Actor.nobody(does), does, std.json.encode(Visit { method: method.clone(), names: ["a/b"], query: "", head: head.clone(), content: "" }))?)?
+}
+
+test "a window from before is told to load again, in the way that it shows and that signs nobody out" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let page = told_at("old.window", "POST")?
+            let said: std.json.Value = std.json.decode(page.content)?
+            assert page.status == 200 && at(said, "errors.0.extensions.code") == "APP_VERSION_MISMATCH" && at(said, "errors.0.extensions.userFriendlyMessage").contains("Ladda om sidan")
+        }
+    }
+}
+
+test "an old address says that it is gone, and tells a program where to look" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (page, program) = (told_at("old.address", "GET")?, told_at("old.address", "PATCH", "Authorization: Bearer old")?)
+            assert page.status == 410 && page.content.contains("Load the page again") && program.status == 410 && program.content.contains("/scope.ts")
+        }
+    }
+}

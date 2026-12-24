@@ -541,7 +541,7 @@ await part("an upgrade while people work", 20, async () => {
   const many = crowd([server.base], token, 4)
   await wait(500)
   const start = Date.now(), newer = await serve(db, next), took = Date.now() - start
-  await wait(1_000)
+  await many.busy()
   await many.stop()
   going = false
   await readers

@@ -1,0 +1,57 @@
+name: Scope rules
+
+# What holds for every change, whatever it touches. A branch has only this checked before it goes to the queue, which looks once more.
+on:
+  push:
+    branches-ignore: [main, 'gh-readonly-queue/**', 'try/**']
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rules-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  holds:
+    if: github.repository == 'sdnit-se/scope'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # What main has was looked at before it came there.
+      SINCE: ${{ github.event.merge_group.base_sha || 'origin/main' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            front
+            scripts
+            server
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.14
+          install_args: bun
+      - run: mise run enterprise:check "$SINCE"
+      - run: mise run secrets:check "$SINCE"
+      # Most of what fell out of the queue lacked a word in Swedish, or had two for the same. This is seen in seconds, without the program.
+      - name: Every text has its Swedish
+        working-directory: front
+        run: |
+          if git diff --quiet "$SINCE...HEAD" -- . ../server; then exit; fi
+          bun install --frozen-lockfile --ignore-scripts
+          bun run lint
+          bun test ./src/areas/__tests__/swedish.test.ts
+      - name: An upgrade step of the old program comes alone
+        run: |
+          step=packages/twenty-server/src/database/commands/upgrade-version-command/
+          changed=$(git diff --name-only "$SINCE...HEAD")
+          grep -q "^$step" <<< "$changed" || exit 0
+          others=$(echo "$changed" | grep -v -e "^$step" -e '^packages/twenty-server/src/database/typeorm/core/core-baseline\.sql$' -e '\.md$' -e '^docs/' || true)
+          test -z "$others" && exit 0
+          echo "::error::This branch changes an upgrade step and code the server, worker or front end runs. Ship the code change first, with no step, then the step alone: the old pods keep serving while the step runs, so the code before and after it must be the same. A step must not hold a lock for long either."
+          echo "$others"
+          exit 1

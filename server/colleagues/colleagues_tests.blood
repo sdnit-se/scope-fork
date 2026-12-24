@@ -28,8 +28,8 @@ test "each role may what stands here and nothing else" {
                 seller form: see
                 seller letter: see make
                 seller letter.settle: do
-                seller list: see make change trash
-                seller listed: see make change trash
+                seller list: see make change trash erase
+                seller listed: see make change trash erase
                 seller mark: see make change
                 seller member: see
                 seller merge: do
@@ -37,10 +37,10 @@ test "each role may what stands here and nothing else" {
                 seller note: see make change trash
                 seller opening: see make change trash
                 seller page: see
-                seller person: see make change trash
+                seller person: see make change trash erase
                 seller submission: see change, not body
-                seller task: see make change trash
-                seller view: see make change trash
+                seller task: see make change trash erase
+                seller view: see make change trash do
                 recruiter about: see make change
                 recruiter application: see make change
                 recruiter company: see, not revenue deals latest kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
@@ -51,9 +51,9 @@ test "each role may what stands here and nothing else" {
                 recruiter news: see
                 recruiter opening: see make change
                 recruiter page: see
-                recruiter person: see make change, not latest
+                recruiter person: see make change, not latest deal_list lists
                 recruiter task: see make change
-                recruiter view: see
+                recruiter view: see make change trash
                 """, said)
         }
     }

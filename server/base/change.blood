@@ -140,7 +140,9 @@ priv fn cleaned(w: Work, kind: Kind, ask: Change) -> Vec<(str, str)> needs { Vau
     for i in 0..keys.len() {
         let field = kind.field(keys.get(i))?
         if !field.sets { fail Refusal { code: .Forbidden, ..Refusal.on(field.name, "${field.words} is filled in by Scope or closed to your role.") } }
-        let value = clean(w.by, field, values.get(i))? ?? "null"
+        // Scope itself moves a choice that is no longer offered along with its record.
+        let offered = !(w.rule.is_some() && field.choices is .Some(all) && all.any({ one => one.retired ?? false }))
+        let value = (if offered { clean(w.by, field, values.get(i))? } else { clean(w.by, Field { choices: .None, ..field.to_owned() }, values.get(i))? }) ?? "null"
         if field.needed && value == "null" { fail Refusal.on(field.name, "${field.words} cannot be empty.") }
         if field.holds is .Secret && value != "null" {
             // It is sealed to its place, so there has to be one place.

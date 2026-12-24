@@ -4,11 +4,14 @@
 namespace scope.many
 
 /// The kinds that can be merged.
-priv const MERGED: Vec<str> = ["company", "person"]
+priv const MERGED: Vec<str> = ["company", "person", "deal", "task", "note", "opening", "application", "list"]
 
 /// Fields that are one thing together, and those of them that say whether a record has it. It comes whole from one record, or a person
 /// with the first name of one and the last name of another would come of it. A block brings its own reason.
-priv const TOGETHER: Vec<(str, str)> = [("given family", "given family"), ("street street2 postcode city region country", "street street2 postcode city region country"), ("blocked_at blocked_why", "blocked_at")]
+priv const TOGETHER: Vec<(str, str)> = [("given family", "given family"), ("street street2 postcode city region country", "street street2 postcode city region country"), ("blocked_at blocked_why", "blocked_at"), ("heading body blocks", "heading body blocks")]
+
+/// Where there is room for one and for more, nothing is lost: what the first one did not have as its own stands among the others.
+priv const MORE: Vec<(str, str)> = [("email", "more_emails"), ("phone", "more_phones")]
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for kind in MERGED {
@@ -16,7 +19,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
         b.field("merged_into", "Merged into", .Link, to: kind.clone(), program: true)
     }
     b.right("seller", "merge", "do")
-    b.writes("merge", "Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order.", merge, open: .Granted)?
+    b.writes("merge", "Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order, and what can hold several holds all of them. A yes of any is a yes.", merge, open: .Granted)?
+    b.reads("alike", "Records of a kind that may be the same: people by name, address, phone or LinkedIn, companies by name or LinkedIn. Companies that belong to each other are different ones.", alike)?
 }
 
 @derive(std.Json, scope.Ts)
@@ -36,7 +40,7 @@ priv struct Row { id: scope.Id }
 priv struct Whole { row: std.json.Value }
 
 @derive(std.Json)
-priv struct Stored { name: str, type: scope.Holds, one: bool }
+priv struct Stored { name: str, type: scope.Holds, one: bool, program: bool }
 
 @derive(std.Json)
 priv struct Leads { kind: str, name: str }
@@ -56,16 +60,22 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
     let table = sql.ident(ask.kind)
     let all = scope.listed(["$id" for id in ids])
     let rows: Vec<Whole> = scope.known(sql"SELECT to_jsonb(t) AS row FROM $table t WHERE t.id = ANY ($all::uuid[]) ORDER BY array_position($all::uuid[], t.id)")?
-    let fields: Vec<Stored> = scope.known(sql"SELECT name, type, one FROM field WHERE kind = ${ask.kind} AND formula IS NULL AND name <> 'merged_into'")?
+    let fields: Vec<Stored> = scope.known(sql"SELECT name, type, one, program FROM field WHERE kind = ${ask.kind} AND formula IS NULL AND name <> 'merged_into'")?
     let taken: Vec<(str, std.json.Value)> = []
     let changes: Vec<scope.Change> = []
     for field in fields {
-        // Which field it is would say too much.
-        if !kinds[0].fields.any({ one => one.name == field.name }) && rows[1..].any({ one => held_in(one.row, field.name).is_some() }) {
+        if field.type is .Secret { continue }
+        if field.type is .Emails | .Choices {
+            let (all, first) = (gathered(rows, field.name), gathered(rows[..1], field.name))
+            if all.len() > first.len() { taken.push(scope.to(field.name, all)) }
+            continue
+        }
+        let from = if field.type is .Flag { rows.find_index({ one => held_in(one.row, field.name) is .Some(.Bool { value: true }) }) ?? giver(rows, field.name) } else { giver(rows, field.name) }
+        // Which field it is would say too much. What the program fills in it fills in again.
+        if from == 0 && !field.program && !kinds[0].fields.any({ one => one.name == field.name }) && rows[1..].any({ one => held_in(one.row, field.name) is .Some(other) && std.json.encode(other) != std.json.encode(held_in(rows[0].row, field.name)) }) {
             fail scope.Refusal.new(.Forbidden, "One of them holds something that you may not see, and it would vanish unseen. Somebody who may see it has to merge them.")
         }
-        let from = giver(rows, field.name)
-        if from == 0 || field.type is .Secret { continue }
+        if from == 0 { continue }
         let value = held_in(rows[from].row, field.name) ?? .Null
         // A company may have belonged to the one that it now is.
         if value is .Str(text) && ids.any({ id => "$id" == text }) { continue }
@@ -101,13 +111,78 @@ priv fn led(link: Leads, ask: Merge, ids: Vec<scope.Id>) -> u64 needs { scope.Re
     }
     let all = try scope.Records.put(changes)
     if !(all is .Err(e) && e.code is .Taken) { return all? }
-    // Some were linked to both, and one link is enough.
+    // Some were linked to both. Of what is nothing but a link one is enough, and anything else would vanish with what it holds.
+    let own: Vec<Named> = scope.known(sql"SELECT name FROM field WHERE kind = ${link.kind} AND formula IS NULL AND type NOT IN ('link', 'any')")?
     let touched: u64 = 0
     for change in changes {
         let went = try scope.Records.put([change.clone()])
-        touched += if went is .Err(e) && e.code is .Taken { scope.Records.put([scope.Change { kind: change.kind.clone(), id: change.id, trash: .Some(true) }])? } else { went? }
+        if !(went is .Err(e) && e.code is .Taken) { touched += went?; continue }
+        let there: Option<Whole> = scope.known_one(sql"SELECT to_jsonb(t) AS row FROM $table t WHERE t.id = ${change.id}")?
+        if there is .Some(one) && own.any({ field => held_in(one.row, field.name).is_some() }) {
+            let what = scope.known_one<Named>(sql"SELECT coalesce(single, words) AS name FROM kind WHERE name = ${link.kind}")?
+            fail scope.Refusal { record: change.id, ..scope.Refusal.new(.Taken, "Both have a ${(what ?? Named { name: link.kind.clone() }).name.lower()} where only one can stay. Settle which one it is first.") }
+        }
+        touched += scope.Records.put([scope.Change { kind: change.kind.clone(), id: change.id, trash: .Some(true) }])?
     }
     touched
+}
+
+@derive(std.Json)
+priv struct Named { name: str }
+
+/// Everything that any of them has in a field that holds several, the first one's own before the others', each once.
+priv fn gathered(rows: [Whole], field: str) -> Vec<str> {
+    let main = MORE.find_index({ pair => pair.1 == field })
+    // The one that the merged record is going to have by itself.
+    let own = ""
+    let all: Vec<str> = []
+    for one in rows {
+        if main is .Some(at) && held_in(one.row, MORE[at].0) is .Some(.Str { value }) {
+            if own.is_empty() { own = value.clone() }
+            all.push(value.clone())
+        }
+        if held_in(one.row, field) is .Some(.List { items }) { for i in 0..items.len() { if items.get(i) is .Str { value } { all.push(value.clone()) } } }
+    }
+    scope.once_each(all).filter { value => value != own }
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Alike {
+    pub kind: str,
+    /// Only what may be the same as this one.
+    @std.Json(omit_empty) pub id: Option<scope.Id> = .None,
+}
+
+@derive(std.Json, scope.Ts)
+pub struct Pair { pub one: scope.Id, pub other: scope.Id, pub names: Vec<str>, pub why: Vec<str> }
+
+@derive(std.Json, scope.Ts)
+pub struct Pairs { pub pairs: Vec<Pair>, pub rests: Vec<str> }
+
+/// What makes two records alike, as a field and SQL that gives each value of it.
+priv const SIGNS: Vec<(str, str, str)> = [
+    ("person", "name", "plain(concat_ws(' ', nullif(t.given, ''), t.family)) WHERE t.given <> '' AND t.family <> ''"),
+    ("person", "email", "one FROM unnest(array_append(t.more_emails, t.email)) one"), ("person", "phone", "right(regexp_replace(one, '[^0-9]', '', 'g'), 9) FROM unnest(array_append(t.more_phones, t.phone)) one WHERE one ~ '([0-9][^0-9]*){7}'"),
+    ("company", "name", "plain(t.name)"),
+    ("person", "linkedin", "lower(rtrim(t.linkedin, '/'))"), ("company", "linkedin", "lower(rtrim(t.linkedin, '/'))"),
+]
+
+/// At most 200 pairs. Nobody is told by what two are alike when they may not see it.
+priv fn alike(ask: Alike) -> Pairs needs { scope.Records } fails { scope.Refusal } {
+    let kinds = scope.Records.kinds()?.filter { kind => kind.name == ask.kind }
+    let signs = SIGNS.filter { sign => sign.0 == ask.kind && kinds.any({ kind => kind.fields.any({ field => field.name == sign.1 }) }) }
+    if signs.is_empty() { fail scope.Refusal.on("kind", "Records of the kind ${ask.kind} cannot be told alike.") }
+    let table = sql.ident(ask.kind)
+    let each = sql.join_queries([sql"SELECT t.id, ${sign.1} AS sign, btrim(s.v) AS v FROM $table t CROSS JOIN LATERAL (SELECT ${sql.frag(sign.2)}) s (v) WHERE t.trashed_at IS NULL" for sign in signs], " UNION ")
+    let apart = if ask.kind == "company" { sql"NOT EXISTS (SELECT FROM company a, company b WHERE a.id = x.id AND b.id = y.id AND (a.parent = b.id OR b.parent = a.id OR a.parent = b.parent))" } else { sql"true" }
+    let name = sql.frag(if ask.kind == "person" { "concat_ws(' ', t.given, t.family)" } else { "coalesce(t.name, '')" })
+    Pairs { rests: [ask.kind.clone()], pairs: scope.known(sql"""
+        WITH s AS MATERIALIZED (SELECT * FROM ($each) s WHERE v <> '')
+        SELECT x.id AS one, y.id AS other, ARRAY[(SELECT $name FROM $table t WHERE t.id = x.id), (SELECT $name FROM $table t WHERE t.id = y.id)] AS names, array_agg(DISTINCT x.sign) AS why
+        FROM s x JOIN s y ON y.sign = x.sign AND y.v = x.v AND y.id > x.id WHERE $apart AND coalesce(${ask.id} IN (x.id, y.id), true)
+        GROUP BY 1, 2 ORDER BY count(DISTINCT x.sign) DESC, 3 LIMIT 200
+        """)? }
 }
 
 /// Which record a field comes from: the one that stays when it has it, and else the first that does.

@@ -217,6 +217,21 @@ await part("the client", 3, async () => {
     await tx`INSERT INTO pass (id, hash, member) VALUES (${id()}, encode(sha256(convert_to(${session}, 'UTF8')), 'hex'), ${member})`
   })
   is("a session counts on our own pages only", await as("https://evil.test") === 403 && await as("https://crm.example.test") === 200)
+  // Two pages are open, one by that session and one by a key. The session ends, and the page with it.
+  const open = async (headers: Record<string, string>) => {
+    const page = { words: "", over: false }, live = await fetch(`${server.base}/live`, { headers })
+    void (async () => { for await (const part of live.body!.pipeThrough(new TextDecoderStream())) page.words += part; page.over = true })().catch(() => {})
+    return page
+  }
+  const [hers, ours] = [await open({ cookie: `__Host-scope=${session}` }), await open({ authorization: `Bearer ${token}` })]
+  await owner.set("deal", deal, { name: "Both hear" })
+  is("a page that is open hears of what happens", await until(() => hers.words.includes("deal") && ours.words.includes("deal"), 3_000))
+  const ended = Date.now()
+  await sql.begin(async (tx) => { await tx`SELECT set_config('scope.who', '{"via":"Kim"}', true)`; await tx`UPDATE pass SET ends_at = now() WHERE member IS NOT NULL` })
+  is("and ends with the session that let it in, while the others stay", await until(() => hers.over, 3_000) && !ours.over, `${Date.now() - ended} ms`)
+  const asked = Date.now()
+  await server.end()
+  is("a page that is open does not hold up the end of the program", ours.over && Date.now() - asked < 5_000, `${Date.now() - asked} ms`)
 })
 
 await part("killing cells", 5, async () => {

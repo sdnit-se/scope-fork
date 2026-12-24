@@ -1447,8 +1447,10 @@ export function connect(base = "", key?: string) {
     while (open.size) {
       const stop = new AbortController()
       try {
-        const reader = (await fetch(base + "/live", { headers, signal: stop.signal })).body!.pipeThrough(new TextDecoderStream()).getReader()
-        tell(["*"]) // whatever happened while nobody listened
+        const live = await fetch(base + "/live", { headers, signal: stop.signal })
+        tell(["*"]) // whatever happened while nobody listened, or that nobody may listen any more
+        if (!live.ok) { await new Promise((next) => setTimeout(next, 5_000)); continue }
+        const reader = live.body!.pipeThrough(new TextDecoderStream()).getReader()
         for (let rest = "", part = await reader.read(); !part.done && open.size; part = await reader.read()) {
           const lines = (rest + part.value).split("\n")
           rest = lines.pop()!

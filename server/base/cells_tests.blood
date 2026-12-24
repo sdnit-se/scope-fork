@@ -34,6 +34,9 @@ test "an errand that a cell had started on goes to no other cell, and one that h
             assert Cells.send(.Settle, soon)?.status == 200
             assert (try Cells.send(.Settle, soon)) is .Err(.Crashed)
         }
+        // One whose connection was cut while it waited has not started on it, so the next one does it at once.
+        let stale = program(place, "head -c ${framed(Errand.Settle).len()} >/dev/null\ncat $place/reply\nhead -c 1 >/dev/null\nexit $STALE")?
+        provide { Cells.Live(stale) } { for _ in 0..3 { assert Cells.send(.Settle, soon)?.status == 200 } }
         let hangs = program(place, "exec sleep 60")?
         let started = std.sys.Clock.now()
         provide { Cells.Live(hangs) } { assert (try Cells.send(.Settle, started + 300 * MILLISECOND)) is .Err(.Late) }

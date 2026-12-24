@@ -67,7 +67,8 @@ pub layer Cells.Live(program: str): Cells needs { std.sys.Process, std.sys.Clock
                 },
                 .Err(e) => {
                     let (lost, started) = bury(move cell, e.kind)
-                    if lost is .Unavailable { shunned.store(std.sys.Clock.now() + PAUSE, .Release) }
+                    // One that has waited here may have lost its line while the database is well.
+                    if fresh && lost is .Unavailable { shunned.store(std.sys.Clock.now() + PAUSE, .Release) }
                     if fresh || started { fail lost }
                 },
             }

@@ -175,3 +175,43 @@ it('makes a record once when one presses again after an answer was lost', async 
   expect(call.mock.calls[1]).toEqual(call.mock.calls[0]);
   expect(call.mock.calls[0][1]).toEqual({ id: 'd1' });
 });
+
+it('writes what was typed since on the record that the first try made', async () => {
+  const call = jest
+    .spyOn(scope, 'call')
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockRejectedValueOnce(
+      new Refused({ code: 'taken', sentence: 'That id was used.' }),
+    )
+    .mockResolvedValue({ ...said });
+  const { World } = around([deal]);
+  const { result } = renderHook(useMake, { wrapper: World });
+  const boats = { kind: 'deal', id: 'd1', values: { name: 'Boats' } };
+  await act(async () => expect(await result.current(boats)).toBe(false));
+  const oars = { ...boats, values: { name: 'Oars', company: { id: 'c1' } } };
+  await act(async () => expect(await result.current(oars)).toBe(true));
+  expect(changes(call)[2]).toEqual({
+    kind: 'deal',
+    id: 'd1',
+    set: { name: 'Oars', company: 'c1' },
+  });
+});
+
+it('says it when another record has a value that only one may have', async () => {
+  const call = jest.spyOn(scope, 'call').mockRejectedValue(
+    new Refused({
+      code: 'taken',
+      sentence: 'Another record already has that name.',
+      field: 'name',
+    }),
+  );
+  const { World } = around([deal]);
+  const { result } = renderHook(useMake, { wrapper: World });
+  await act(async () =>
+    expect(await result.current({ kind: 'deal', id: 'd1' })).toBe(false),
+  );
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(
+    await screen.findByText('Another record already has that name.'),
+  ).toBeVisible();
+});

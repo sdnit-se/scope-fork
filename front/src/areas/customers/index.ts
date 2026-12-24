@@ -1,9 +1,8 @@
 import { lazy } from 'react';
 import { IconTargetArrow } from 'twenty-ui/icon';
 
-import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
 import { type Area } from '~/areas/area';
-import { word } from '~/areas/word';
+import { useBeside } from '~/areas/beside';
 
 const customers: Area = {
   addresses: [
@@ -23,15 +22,7 @@ const customers: Area = {
       kind: 'person',
       when: ({ numberOfSelectedRecords }) => numberOfSelectedRecords === 1,
       shown: true,
-      usePress: () => {
-        const { openRoutedPageInSidePanel } = useOpenRoutedPageInSidePanel();
-
-        return ({ selectedRecords: [person] }) =>
-          openRoutedPageInSidePanel({
-            path: `/new-deal/${person.id}`,
-            pageTitle: word('New deal'),
-          });
-      },
+      usePress: () => useBeside('/new-deal'),
     },
   ],
 };

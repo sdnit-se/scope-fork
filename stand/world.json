@@ -6,10 +6,10 @@
         "secret": "google-secret",
         "returns": [
           "http://localhost:8791/auth/google/redirect",
-          "http://localhost:8791/auth/apps/callback",
-          "http://localhost:8791/rest/metadata/mail-sorting/google"
+          "http://localhost:8791/auth/apps/callback"
         ]
-      }
+      },
+      { "id": "sorting.apps.googleusercontent.com", "secret": "sorting-secret", "returns": ["http://localhost:8791/rest/metadata/mail-sorting/google"] }
     ],
     "accounts": [
       { "email": "admin@scope.example.test", "given": "Ada", "family": "Admin" },
@@ -56,8 +56,7 @@
     "key": "AKIAEXAMPLEQUEUE",
     "secret": "queue-secret",
     "senders": ["scope.example.test"],
-    "sets": ["letters"],
-    "queue": "letters-events"
+    "sets": [{ "name": "letters", "queue": "letters-events" }, { "name": "mailings", "queue": "mailings-events" }]
   },
   "mail": { "user": "u@example.test", "password": "a password" },
   "cloudflare": { "account": "acc", "token": "clef-token", "judges": [{ "has": "boat", "question": "boats", "noul": 0.93 }] }

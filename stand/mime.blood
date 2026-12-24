@@ -24,7 +24,8 @@ priv fn part_of(raw: [u8], id: str) -> Part {
     let file = if header(placed, "filename").is_empty() { header(more, "name") } else { header(placed, "filename") }
     let edge = header(more, "boundary")
     let parts: Vec<Part> = []
-    if kind.starts_with("multipart/") && !edge.is_empty() {
+    // A part more than fifty parts deep is not opened.
+    if kind.starts_with("multipart/") && !edge.is_empty() && id.len() < 100 {
         for (start, end) in pieces(raw, from, "--$edge") { parts.push(part_of(raw[start..end], if id.is_empty() { "${parts.len()}" } else { "$id.${parts.len()}" })) }
     }
     let body: Vec<u8> = if parts.is_empty() { undone(raw[from..], header(lines, "content-transfer-encoding").trim().lower()) } else { [] }
@@ -34,7 +35,11 @@ priv fn part_of(raw: [u8], id: str) -> Part {
 /// The lines before the first empty one, each in one piece and readable, and where the rest begins.
 pub fn head_of(raw: [u8]) -> (Vec<Line>, u64) {
     let (lines, at) = lines_of(raw)
-    for one in mut lines { one.value = plain_words(one.value) }
+    for one in mut lines {
+        if !one.value.contains("=?") { continue }
+        // A comma that comes out of a name must not part it in two.
+        one.value = if one.name.lower() is "from" | "sender" | "reply-to" | "to" | "cc" | "bcc" { std.text.join([who.written() for who in people(one.value)], ", ") } else { plain_words(one.value) }
+    }
     (lines, at)
 }
 
@@ -86,7 +91,7 @@ priv fn kind_of(value: str) -> (str, Vec<Line>) {
         if kind.is_empty() { kind = one.trim().lower(); continue }
         let two = one.split_once("=") catch { NotFound => continue }
         let name = two.before.trim().lower()
-        let said = std.text.trim_matches(two.after.trim(), "\"").replace("\\\"", "\"")
+        let said = bare(two.after)
         if name.ends_with("*") {
             // filename*=UTF-8''r%C3%A5d.pdf
             let last = said.rsplit_once("'") catch { NotFound => continue }
@@ -98,10 +103,13 @@ priv fn kind_of(value: str) -> (str, Vec<Line>) {
 
 priv fn outside_quotes(value: str, edge: u8) -> Vec<str> {
     let out: Vec<str> = []
-    let (from, quoted): (u64, bool) = (0, false)
+    let (from, quoted, meant): (u64, bool, bool) = (0, false, false)
     for i in 0..value.len() {
         let c = value.byte(i)
-        if c == '"' && !(i > 0 && value.byte(i - 1) == '\\') { quoted = !quoted }
+        // What stands behind a backslash means nothing but itself.
+        if meant { meant = false; continue }
+        if quoted && c == '\\' { meant = true }
+        if c == '"' { quoted = !quoted }
         if c == edge && !quoted {
             out.push(value[from..i].clone())
             from = i + 1
@@ -168,12 +176,26 @@ priv fn plain_words(value: str) -> str {
 @derive(std.Json, Eq)
 pub struct Person { pub name: str, pub email: str }
 
-/// Everybody in a line such as `"Lund, Kim" <kim@example.test>, bo@example.test`.
+/// Text without the quotes around it and the backslashes in it.
+priv fn bare(value: str) -> str { std.text.trim_matches(value.trim(), "\"").replace("\\\"", "\"").replace("\\\\", "\\") }
+
+/// As they stand in a line, readable, with quotes around a name that would mean something else without them.
+pub fn Person.written(p: Person) -> str {
+    let name = plain_words(p.name)
+    if name.is_empty() { return p.email.clone() }
+    let odd = std.bytes.of_str(name).any({ c => c is ',' | ';' | ':' | '<' | '>' | '@' | '"' | '(' | ')' | '\\' })
+    "${if odd { "\"${name.replace("\\", "\\\\").replace("\"", "\\\"")}\"" } else { name }} <${p.email}>"
+}
+
+/// Everybody in a line such as `"Lund, Kim" <kim@example.test>, bo@example.test`. In `Crew: kim@example.test;` Crew is the name of a group,
+/// and one such as `undisclosed-recipients:;` has nobody in it.
 pub fn people(value: str) -> Vec<Person> {
     let out: Vec<Person> = []
-    for one in outside_quotes(value, ',') {
-        if one.trim().is_empty() { continue }
-        if (try one.rsplit_once("<")) is .Ok(two) { out.push(Person { name: std.text.trim_matches(two.before.trim(), "\"").replace("\\\"", "\""), email: std.text.trim_matches(two.after.trim(), ">").trim() }) } else { out.push(Person { name: "", email: one.trim() }) }
+    for part in outside_quotes(value, ',') {
+        let bits = outside_quotes(part, ':')
+        let one = std.text.trim_matches(bits[bits.len() - 1].trim(), ";").trim()
+        if one.is_empty() { continue }
+        if (try one.rsplit_once("<")) is .Ok(two) { out.push(Person { name: bare(two.before), email: std.text.trim_matches(two.after.trim(), ">").trim() }) } else { out.push(Person { name: "", email: one }) }
     }
     out
 }
@@ -227,6 +249,7 @@ pub fn files_in(part: Part) -> Vec<Part> {
 
 /// `Wed, 23 Dec 2026 10:15:00 +0100` as milliseconds.
 pub fn from_mail_date(value: str) -> Option<i64> {
+    if !std.text.is_ascii(value) { return .None }
     let words = [one.clone() for one in value.split_whitespace() if !one.ends_with(",")]
     if words.len() < 5 { return .None }
     let months: Vec<str> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]

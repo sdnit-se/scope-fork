@@ -13,6 +13,9 @@ namespace stand
 @derive(std.Json)
 @std.Json(deny_unknown_fields)
 pub struct Setup {
+    /// What every id is made from. With the same one, the same story gives the same ids, so a test can be run again. Without one they are
+    /// new each time, or a Scope that keeps its database would take the next message for one it has seen.
+    pub seed: str = "",
     pub google: GoogleSetup = GoogleSetup {},
     pub kleer: KleerSetup = KleerSetup {},
     pub resend: ResendSetup = ResendSetup {},
@@ -25,12 +28,15 @@ pub struct Wrong { pub why: str }
 
 pub struct World {
     priv setup: Setup,
+    priv seed: str,
     priv made: u64,
     priv ways: Vec<Way>,
     /// What was asked, and what the mail servers took, both in order.
     pub heard: Vec<Heard>,
     pub letters: Vec<Letter>,
     priv heard_before: u64,
+    /// The last question that was put to the world before this one.
+    priv began: u64,
     priv google: Google,
     priv kleer: KleerSetup,
     priv resend: Resend,
@@ -38,19 +44,31 @@ pub struct World {
     priv clef: ClefSetup,
 }
 
-pub fn World.new(setup: Setup, now: i64) -> World fails { Wrong } {
+/// `chance` is what its ids are made from when the setup does not say.
+pub fn World.new(setup: Setup, now: i64, chance: str = "") -> World fails { Wrong } {
     let w = World {
-        setup: setup.clone(), made: 0, ways: [], heard: [], heard_before: 0, google: Google.new(setup.google), kleer: setup.kleer.clone(), resend: Resend { mails: [], hooks: [] },
-        amazon: Amazon.new(setup.amazon, now), letters: [], clef: setup.cloudflare.clone(),
+        setup: setup.clone(), seed: if setup.seed.is_empty() { chance.clone() } else { setup.seed.clone() }, made: 0, ways: [], heard: [], heard_before: 0, began: 0, google: Google.new(setup.google), kleer: setup.kleer.clone(), resend: Resend { mails: [], hooks: [] },
+        amazon: Amazon { setup: setup.amazon.clone(), blocked: [], queue: [], aside: [] }, letters: [], clef: setup.cloudflare.clone(),
     }
     for one in setup.google.accounts { w.opens_account(one, now)? }
+    // Amazon says so once in each queue when the reports are switched on, and it is no JSON.
+    for one in setup.amazon.sets { if !one.queue.is_empty() && !w.amazon.queue.any({ told => told.queue == one.queue }) { w.puts_in_queue(one.queue, "Successfully validated SNS topic for Amazon SES event publishing.", now) } }
     w
 }
 
-/// 64 hex signs that look like chance and come out the same in every run, so a test can be run again.
+/// Forgets everything. The numbers of the questions go on, so whoever still waits for an answer is known to have asked the world before.
+pub fn World.begins_again(mut w: World, setup: Setup, now: i64) fails { Wrong } {
+    let chance = w.fresh("world")
+    let next = World.new(setup, now, chance)?
+    next.began = w.heard_before + w.heard.len()
+    next.heard_before = next.began
+    w = next
+}
+
+/// 64 hex signs that look like chance.
 pub fn World.fresh(mut w: World, what: str) -> str {
     w.made += 1
-    std.enc.hex_str(std.crypto.sha256("$what ${w.made}"))
+    std.enc.hex_str(std.crypto.sha256("${w.seed} $what ${w.made}"))
 }
 
 // ---- Asking
@@ -65,7 +83,7 @@ pub fn Asked.new(method: str, target: str, lines: Vec<Line>, body: Vec<u8>, seal
     let here = header(lines, "host")
     let bits = path.split("/")
     let first = bits.get(1) ?? ""
-    let named = first == "stand" || first.contains(".") && !first.starts_with(".")
+    let named = first.contains(".") && !first.starts_with(".")
     let host = if named { first.clone() } else { here.split(":")[0].lower() }
     let rest = if named { path[first.len() + 1..].clone() } else { path.clone() }
     let root = if named { "${if sealed { "https" } else { "http" }}://$here/" } else { "https://" }
@@ -134,8 +152,11 @@ pub struct Way {
     pub reason: str = "",
     pub text: Option<str> = .None,
     /// How long it takes, for any of them.
-    pub ms: u64 = 0,
+    pub ms: u32 = 0,
 }
+
+/// The way of a server that says no, or is gone before it has done anything.
+priv fn undoing(way: Option<Way>) -> Option<Way> { if way is .Some(told) && told.how is .Refuse | .Drop { .Some(told.clone()) } else { .None } }
 
 /// From now on a server behaves so.
 pub fn World.behaves(mut w: World, way: Way) { w.ways.push(way.clone()) }
@@ -161,7 +182,7 @@ pub struct Heard {
     pub n: u64, pub at: str, pub what: str, pub lines: Vec<Line>,
     /// As text, or in base64 when it is none.
     pub body: str, pub base64: bool,
-    /// 0 while nothing has been answered, and when nothing was.
+    /// 0 while nothing has been answered, when nothing was, and when what a mail server said began with no number.
     pub status: u16,
     /// How the server had been told to behave.
     pub how: Option<How>,
@@ -170,7 +191,9 @@ pub struct Heard {
 /// So many of the latest are remembered.
 priv const REMEMBERED: u64 = 5_000
 
-pub fn World.hears_of(mut w: World, what: str, lines: Vec<Line>, body: [u8], way: Option<Way>, now: i64) -> u64 {
+/// Writes down what somebody asks. Gives how the server is to behave, and the question's number.
+pub fn World.hears_of(mut w: World, what: str, lines: Vec<Line>, body: [u8], now: i64) -> (Option<Way>, u64) {
+    let way = w.way_for(what)
     if w.heard.len() >= REMEMBERED {
         w.heard = w.heard.slice(REMEMBERED / 2, w.heard.len())
         w.heard_before += REMEMBERED / 2
@@ -179,7 +202,7 @@ pub fn World.hears_of(mut w: World, what: str, lines: Vec<Line>, body: [u8], way
     let plain = try std.bytes.to_str(body)
     let how: Option<How> = if way is .Some(told) { .Some(told.how) } else { .None }
     w.heard.push(Heard { n, at: iso(now), what: what.clone(), lines: lines.clone(), body: if plain is .Ok(said) { said.clone() } else { std.enc.base64_str(body, .Standard) }, base64: plain.is_err(), status: 0, how })
-    n
+    (way, n)
 }
 
 pub fn World.came_of(mut w: World, n: u64, status: u16) {
@@ -196,50 +219,67 @@ pub enum End {
     Dead,
 }
 
-pub struct Turn { pub answer: Answer, pub end: End, pub ms: u64 }
+/// What a server says: an answer on the web, or a line of mail.
+pub trait Reply {
+    fn number(r: Self) -> u16
+    /// Something else entirely.
+    fn nonsense() -> Self
+}
+
+impl Reply for Answer {
+    fn number(r: Answer) -> u16 { r.status }
+    fn nonsense() -> Answer { answer(200, "text/html", IT_WORKS) }
+}
+
+priv const IT_WORKS: str = "<html><body><h1>It works!</h1></body></html>"
+
+@derive(Copy)
+pub struct Turn<T> { pub answer: T, pub end: End, pub ms: u32 }
+
+/// How an answer goes out from a server that was told to behave so.
+pub fn World.gives<T: Reply + std.Clone>(mut w: World, way: Option<Way>, n: u64, reply: T) -> Turn<T> {
+    let turn = Turn<T> { answer: reply.clone(), end: .Whole, ms: 0 }
+    if way is .Some(told) {
+        turn.ms = told.ms
+        match told.how {
+            .Drop | .Lose => { turn.end = .Dead },
+            .Cut => { turn.end = .Cut },
+            .Garble => { turn.answer = Reply.nonsense<T>() },
+            .Refuse | .Slow => (),
+        }
+    }
+    if turn.end is .Whole { w.came_of(n, turn.answer.number()) }
+    turn
+}
 
 /// Somebody who has asked and has no answer yet.
 pub struct Guest { pub asked: Asked, priv way: Option<Way>, priv n: u64, priv since: i64 }
 
 pub fn World.lets_in(mut w: World, asked: Asked, now: i64) -> Guest {
-    // Those who tell the stand what to do are not part of the world.
-    if asked.host == "stand" { return Guest { asked: asked.clone(), way: .None, n: 0, since: now } }
-    let what = asked.what()
-    let way = w.way_for(what)
-    let n = w.hears_of(what, asked.lines, asked.body, way, now)
+    let (way, n) = w.hears_of(asked.what(), asked.lines, asked.body, now)
     Guest { asked: asked.clone(), way, n, since: now }
 }
 
 /// The answer, unless the server keeps its guest waiting. Then it is asked again a little later.
-pub fn World.answers(mut w: World, guest: Guest, now: i64) -> Option<Turn> needs { Signs } {
-    let ms = if guest.way is .Some(way) { way.ms } else { 0 }
-    let how: Option<How> = if guest.way is .Some(way) { .Some(way.how) } else { .None }
-    if how is .Some(.Drop) { return .Some(Turn { answer: answer(0, "", ""), end: .Dead, ms }) }
-    let given = if guest.way is .Some(way) && way.how == How.Refuse { refusal(guest.asked.host, way) } else { w.reply(guest.asked, guest.since, now) }
-    if given.later { return .None }
-    let (sent, end): (Answer, End) = match how {
-        .Some(.Lose) => (given, .Dead),
-        .Some(.Cut) => (given, .Cut),
-        .Some(.Garble) => (answer(200, "text/html", "<html><body><h1>It works!</h1></body></html>"), .Whole),
-        _ => (given, .Whole),
-    }
-    if guest.n > 0 { w.came_of(guest.n, if end is .Whole { sent.status } else { 0 }) }
-    .Some(Turn { answer: sent, end, ms })
+pub fn World.answers(mut w: World, guest: Guest, now: i64) -> Option<Turn<Answer>> {
+    // Whoever asked the world before this one gets nothing from this.
+    if guest.n <= w.began { return .Some(Turn { answer: answer(0, "", ""), end: .Dead, ms: 0 }) }
+    let given = if undoing(guest.way) is .Some(way) { refusal(guest.asked.host, way) } else { w.reply(guest.asked, guest.since, now) }
+    if given.later { .None } else { .Some(w.gives(guest.way, guest.n, given)) }
 }
 
 /// Longer than any server keeps somebody waiting.
 priv const PATIENT: i64 = 30_000
 
 /// Both at once, for whoever has the world in hand. Whoever would be kept waiting has waited.
-pub fn World.web(mut w: World, asked: Asked, now: i64) -> Turn needs { Signs } {
+pub fn World.web(mut w: World, asked: Asked, now: i64) -> Turn<Answer> {
     let guest = w.lets_in(asked, now)
     w.answers(guest, now) ?? w.answers(guest, now + PATIENT) ?? Turn { answer: beyond(asked.what()), end: .Whole, ms: 0 }
 }
 
-pub fn World.reply(mut w: World, asked: Asked, since: i64, now: i64) -> Answer needs { Signs } {
+pub fn World.reply(mut w: World, asked: Asked, since: i64, now: i64) -> Answer {
     let host = asked.host
     match host {
-        "stand" => w.told(asked, now),
         "accounts.google.com" | "oauth2.googleapis.com" | "www.googleapis.com" | "openidconnect.googleapis.com" => w.google_answers(asked, now),
         "gmail.googleapis.com" => w.gmail_answers(asked, now),
         "api.kleer.se" => w.kleer_answers(asked),

@@ -17,12 +17,13 @@ pub enum Want {
 priv fn wanted(q: str) -> Want fails { Unknown } {
     let at: u64 = 0
     let bits = bits_of(q)
+    if bits.len() > 500 { fail Unknown { what: "with ${bits.len()} words" } }
     let out = all_from(bits, mut at)?
     if at < bits.len() { fail Unknown { what: q.clone() } }
     out
 }
 
-/// Words, brackets and quoted phrases. A phrase keeps its quotes, and an operator stays with its value.
+/// Words, brackets, quoted phrases, and the dash before any of them. A phrase keeps its quotes, and an operator stays with its value.
 priv fn bits_of(q: str) -> Vec<str> {
     let out: Vec<str> = []
     let (now, quoted): (str, bool) = ("", false)
@@ -30,13 +31,20 @@ priv fn bits_of(q: str) -> Vec<str> {
         let sign = std.text.from_scalar(c)
         if sign == "\"" { quoted = !quoted }
         if !quoted && (sign.trim().is_empty() || sign is "(" | ")" | "{" | "}") {
-            // `from:(a b)` and `-(a b)` keep what stands before the bracket.
-            if !now.is_empty() { out.push(now.clone()); now = "" }
+            ends_bit(mut out, now, sign is "(" | "{")
+            now = ""
             if !sign.trim().is_empty() { out.push(sign) }
         } else { now.push(sign) }
     }
-    if !now.is_empty() { out.push(now) }
+    ends_bit(mut out, now, false)
     out
+}
+
+/// A dash belongs to what stands right behind it. One that stands alone, as in `boat -`, means nothing.
+priv fn ends_bit(mut out: Vec<str>, bit: str, before_bracket: bool) {
+    let rest = if bit.starts_with("-") { bit[1..].clone() } else { bit.clone() }
+    if bit.len() > rest.len() && (before_bracket || !rest.is_empty()) { out.push("-") }
+    if !rest.is_empty() { out.push(rest) }
 }
 
 priv fn all_from(bits: Vec<str>, mut at: u64) -> Want fails { Unknown } {
@@ -63,8 +71,8 @@ priv fn one_from(bits: Vec<str>, mut at: u64) -> Want fails { Unknown } {
         at += 1
         return if bit == "{" && inner is .All(each) { .Any(each.clone()) } else { inner }
     }
+    if bit is ")" | "}" { fail Unknown { what: "a bracket that never opened" } }
     if bit == "-" { return .Not([one_from(bits, mut at)?]) }
-    if bit.starts_with("-") { return .Not([term(bit[1..].clone())?]) }
     if bit.ends_with(":") && at < bits.len() && bits[at] is "(" | "{" {
         // The operator holds for each word in the brackets.
         let inner = one_from(bits, mut at)?
@@ -112,8 +120,7 @@ priv fn split_words(value: str) -> Vec<str> {
 
 /// `2026/12/24`, or seconds since 1970.
 priv fn day_of(value: str) -> Option<i64> {
-    let seconds: Option<i64> = try std.num.parse_i64(value)
-    if seconds is .Some(s) { return .Some(s * 1_000) }
+    if times(value, 1_000) is .Some(at) { return .Some(at) }
     let bits = value.replace("-", "/").split("/")
     if bits.len() != 3 { return .None }
     from_iso("${bits[0]}-${padded(try_number(bits[1])?, 2)}-${padded(try_number(bits[2])?, 2)}T00:00:00Z")
@@ -121,9 +128,15 @@ priv fn day_of(value: str) -> Option<i64> {
 
 /// `2d`, `3m` or `1y`.
 priv fn span_of(value: str) -> Option<i64> {
-    if value.len() < 2 { return .None }
-    let count = try_number(value[..value.len() - 1].clone())?.to_i64()
-    match value[value.len() - 1..] { "h" => .Some(count * HOUR), "d" => .Some(count * DAY), "m" => .Some(count * 30 * DAY), "y" => .Some(count * 365 * DAY), _ => .None }
+    for (sign, one) in [("h", HOUR), ("d", DAY), ("m", 30 * DAY), ("y", 365 * DAY)] { if (try value.strip_suffix(sign)) is .Ok(count) { return times(count, one) } }
+    .None
+}
+
+/// So many times `one`, unless that is more than there is.
+priv fn times(count: str, one: i64) -> Option<i64> {
+    let n: Option<i64> = try std.num.parse_i64(count)
+    if n? < 0 { return .None }
+    (try std.i64.checked_mul(n?, one)).ok()
 }
 
 /// Whether it asks for the trash by name.
@@ -140,7 +153,8 @@ pub fn Want.fits(w: Want, a: Account, m: Mail, now: i64) -> bool {
         .All(each) => each.all({ one => one.fits(a, m, now) }),
         .Any(each) => each.any({ one => one.fits(a, m, now) }),
         .Not(each) => !each.any({ one => one.fits(a, m, now) }),
-        .Words { place, words } => has_words(m, place, words),
+        // `me` is every address that is one's own.
+        .Words { place, words } => if place is "from" | "to" | "cc" | "bcc" && words.len() == 1 && words[0] == "me" { a.sends_as.any({ one => one.proven && has_words(m, place, split_words(one.email)) }) } else { has_words(m, place, words) },
         .Is { what, value } => m.is_so(a, what, value.lower(), now),
     }
 }
@@ -182,8 +196,8 @@ pub fn Mail.is_so(m: Mail, a: Account, what: str, value: str, now: i64) -> bool 
         "is" => if value == "read" { !m.labels.contains("UNREAD") } else { m.labels.contains(value.upper()) },
         "has" => !files_in(message(m.raw)).is_empty(),
         "rfc822msgid" => std.text.trim_matches(m.of.lower(), "<>") == std.text.trim_matches(value, "<>"),
-        "larger" => m.raw.len() > (size_of(value) ?? 0),
-        "smaller" => m.raw.len() < (size_of(value) ?? 0),
+        "larger" => m.raw.len().to_i64() > (size_of(value) ?? 0),
+        "smaller" => m.raw.len().to_i64() < (size_of(value) ?? 0),
         "after" | "newer" => m.at >= (day_of(value) ?? 0),
         "before" | "older" => m.at < (day_of(value) ?? 0),
         "newer_than" => m.at > now - (span_of(value) ?? 0),
@@ -192,9 +206,8 @@ pub fn Mail.is_so(m: Mail, a: Account, what: str, value: str, now: i64) -> bool 
 }
 
 /// `10M`, `200k` or bytes.
-priv fn size_of(value: str) -> Option<u64> {
+priv fn size_of(value: str) -> Option<i64> {
     let lower = value.lower()
-    let times: u64 = if lower.ends_with("m") { 1_048_576 } else if lower.ends_with("k") { 1_024 } else { 1 }
-    let count = try_number(if times == 1 { lower } else { lower[..lower.len() - 1].clone() })?
-    .Some(count * times)
+    for (sign, one) in [("m", 1_048_576i64), ("k", 1_024)] { if (try lower.strip_suffix(sign)) is .Ok(count) { return times(count, one) } }
+    times(lower, 1)
 }

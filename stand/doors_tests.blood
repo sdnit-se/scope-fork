@@ -1,9 +1,9 @@
-/// The doors, tried with programs that others wrote: `curl` for HTTP, mail and Amazon's signature, and `openssl` for TLS and Google's.
+/// The doors, tried with programs that others wrote: `curl` for HTTP, mail and Amazon's signature, and `openssl` for TLS.
 namespace stand
 
-/// Runs a script against a stand of its own and gives what it prints. The script has the doors in $HTTP, $HTTPS, $SMTP and $SMTPS, and
-/// `ask` is `curl` that trusts the certificate. With `tells`, Resend tells what comes to the stand itself, as `scope.example.test`.
-priv fn against(script: str, tells: bool = false) -> str needs { std.sys.Host, Tls, Signs, std.tasks.Tasks, std.test.Asserts } fails { std.sys.IoError, std.Malformed, std.json.Bad, Wrong } {
+/// Runs a script against a stand of its own and gives what it prints. The script has the doors in $HTTP, $HTTPS, $SMTP, $SMTPS and
+/// $CONTROL, and `ask` is `curl` that trusts the certificate. Resend tells what comes to `tells`, or to the stand itself, as `scope.example.test`.
+priv fn against(script: str, tells: str = "") -> str needs { std.sys.Host, Tls, std.tasks.Tasks, std.test.Asserts } fails { std.sys.IoError, std.Malformed, std.json.Bad, Wrong } {
     let dir = std.r#test.TempDir.with_prefix("stand")?
     defer std.r#test.TempDir.close_quiet(move dir)
     let cert = dir.join("cert.pem")?
@@ -13,8 +13,8 @@ priv fn against(script: str, tells: bool = false) -> str needs { std.sys.Host, T
     w.amazon.queue = []
     let doors = opened_doors(std.sys.Ipv4Addr.LOCALHOST, Ports {}, cert)?
     let p = doors.ports
-    if tells { w.setup.resend.tells = "http://localhost:${p.http}/scope.example.test/hook" }
-    let head = "HTTP=http://localhost:${p.http} HTTPS=https://localhost:${p.https} SMTP=smtp://localhost:${p.smtp} SMTPS=smtps://localhost:${p.smtps}; ask() { curl -sS --cacert $cert -m 20 \"$$@\"; }"
+    w.setup.resend.tells = if tells.is_empty() { "http://localhost:${p.http}/scope.example.test/hook" } else { tells.clone() }
+    let head = "HTTP=http://localhost:${p.http} HTTPS=https://localhost:${p.https} SMTP=smtp://localhost:${p.smtp} SMTPS=smtps://localhost:${p.smtps} CONTROL=http://localhost:${p.control}; ask() { curl -sS --cacert $cert -m 20 \"$$@\"; }"
     let over: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
     let (all, place) = ("$head\n$script", dir.path())
     scope {
@@ -38,27 +38,27 @@ priv fn shell(script: str, dir: str) -> std.sys.Output needs { std.sys.Process }
 }
 
 test "HTTP is spoken in the open and sealed, one question after the other on one line, in one piece or in many" {
-    provide { Trying, std.tasks.PoolTasks, Signs.OpenSsl } {
+    provide { Trying, std.tasks.PoolTasks } {
         assert against(r#"
             K=(-H 'X-Token: kleer-key' -H 'Content-Type: application/json')
             for at in "$HTTP" "$HTTPS"; do ask -o /dev/null -o /dev/null -w '%{http_code} %{num_connects}\n' "${K[@]}" "$at/api.kleer.se/v1/company/4711/client" "$at/api.kleer.se/v1/company/4711/user"; done
             # A large body in many pieces, which curl asks leave for first.
             head -c 3000000 /dev/zero | tr '\0' 'x' > large
             ask -H 'Transfer-Encoding: chunked' -H 'Expect: 100-continue' --data-binary @large "$HTTPS/a.example.com/x" -o /dev/null -w '%{http_code}\n'
-            ask "$HTTP/stand/asked?to=a.example.com" | jq '.[0].body | length'
+            ask "$CONTROL/asked?to=a.example.com" | jq '.[0].body | length'
             ask -I "$HTTP/api.kleer.se/" -o /dev/null -w '%{http_code}\n'
             printf 'nonsense\r\n\r\n' | ask -T - "telnet://${HTTP#http://}" | head -1
             # Two that come at once are answered one after the other.
             printf 'GET /a.example.com/ HTTP/1.1\r\n\r\nGET /b.example.com/ HTTP/1.1\r\nconnection: close\r\n\r\n' | ask -T - "telnet://${HTTP#http://}" | grep -o 'to be [ab]'
             # Somebody who leaves in the middle harms nobody.
             printf 'POST / HTTP/1.1\r\ncontent-length: 9\r\n\r\nx' | ask -m 1 -T - "telnet://${HTTP#http://}" 2>/dev/null
-            ask "$HTTP/stand/letters"
+            ask "$CONTROL/letters"
         "#)? == "200 1\n200 0\n200 1\n200 0\n502\n3000000\n501\nHTTP/1.1 400 Bad Request\r\nto be a\nto be b\n[]"
     }
 }
 
 test "mail comes in sealed from the first word or once it is asked, and arrives as it was sent" {
-    provide { Trying, std.tasks.PoolTasks, Signs.OpenSsl } {
+    provide { Trying, std.tasks.PoolTasks } {
         assert against(r#"
             { printf 'From: a@example.test\r\nTo: b@example.test\r\nDate: Thu, 24 Dec 2026 06:00:00 +0000\r\nMessage-ID: <1@example.test>\r\nSubject: Large\r\n\r\n.\r\n..two\r\n'; seq 40000 | sed 's|$| is a line of some length, as they come in letters\r|'; } > letter
             send() { ask --mail-from a@example.test --mail-rcpt b@example.test -T letter "$@"; }
@@ -66,29 +66,34 @@ test "mail comes in sealed from the first word or once it is asked, and arrives 
             # In the open nobody gets so far as to say a password, and a wrong one is refused.
             send -u 'u@example.test:a password' "$SMTP" 2>/dev/null; echo $?
             send -u 'u@example.test:wrong' "$SMTPS" 2>/dev/null; echo $?
-            ask "$HTTP/stand/letters" > letters.json
+            ask "$CONTROL/letters" > letters.json
             for i in 0 1; do jq -j ".[$i].raw" letters.json | cmp - letter && jq -c ".[$i].odd" letters.json; done; jq length letters.json
-        "#)? == "0\n55\n67\n[]\n[]\n2"
+            # What was said in the open right behind STARTTLS is forgotten, or somebody on the way could put words in.
+            python3 -I -c 'import socket, ssl, sys; line = socket.create_connection(("localhost", int(sys.argv[1]))); line.sendall(b"EHLO a\r\nSTARTTLS\r\nNOOP\r\n"); [*iter(line.makefile("rb").readline, b"220 Ready to start TLS\r\n")]; line = ssl._create_unverified_context().wrap_socket(line); line.sendall(b"EHLO b\r\n"); print(line.recv(999).split()[0].decode())' ${SMTP##*:}
+        "#)? == "0\n55\n67\n[]\n[]\n2\n250-stand"
     }
 }
 
 test "a line goes dead, an answer is cut, and one that is slow keeps nobody else waiting" {
-    provide { Trying, std.tasks.PoolTasks, Signs.OpenSsl } {
+    provide { Trying, std.tasks.PoolTasks } {
         assert against(r#"
             # A line that was sealed and goes dead without a word is 56 to curl, and one in the open 52.
-            tells() { ask -d "$1" "$HTTP/stand/ways" > /dev/null; }
+            tells() { ask -d "$1" "$CONTROL/ways" > /dev/null; }
+            # Google's yes has no body, so its head is cut, and nobody gets the address with the code in it.
+            tells '{"how":"cut","to":"accounts.google.com"}'
+            ask -i "$HTTP/accounts.google.com/o/oauth2/v2/choose?client_id=scope.apps.googleusercontent.com&redirect_uri=http://localhost:8791/auth/google/redirect&response_type=code&scope=openid&account=seller@scope.example.test" 2>/dev/null | grep -c code=
             for how in drop lose cut; do for at in "$HTTP" "$HTTPS"; do tells "{\"how\":\"$how\",\"to\":\"api.kleer.se\"}"; ask -o /dev/null "$at/api.kleer.se/" 2>/dev/null; echo "$how $?"; done; done | sort -u
             tells '{"how":"slow","to":"slow.example.com","ms":1500}'
             began=$(date +%s%N); ask -o /dev/null "$HTTP/slow.example.com/" & sleep 0.2
             for _ in 1 2 3; do ask -o /dev/null "$HTTPS/quick.example.com/"; done
             quick=$(( ($(date +%s%N) - began) / 1000000 )); wait; slow=$(( ($(date +%s%N) - began) / 1000000 ))
             [ $quick -lt 1200 ] && [ $slow -ge 1500 ] && [ $slow -lt 4000 ] && echo in time || echo "$quick $slow"
-        "#)? == "cut 18\ncut 56\ndrop 52\ndrop 56\nlose 52\nlose 56\nin time"
+        "#)? == "0\ncut 18\ncut 56\ndrop 52\ndrop 56\nlose 52\nlose 56\nin time"
     }
 }
 
 test "Amazon's queue takes a signature that curl made, and answers as soon as there is something to say" {
-    provide { Trying, std.tasks.PoolTasks, Signs.OpenSsl } {
+    provide { Trying, std.tasks.PoolTasks } {
         assert against(r#"
             Q='"QueueUrl":"https://sqs.eu-north-1.amazonaws.com/111122223333/letters-events"'
             queue() { ask --aws-sigv4 aws:amz:eu-north-1:sqs -u "AKIAEXAMPLEQUEUE:$1" -H 'content-type: application/x-amz-json-1.0' -H "x-amz-target: AmazonSQS.$2" -d "{$Q$3}" "$HTTPS/sqs.eu-north-1.amazonaws.com/"; }
@@ -99,34 +104,40 @@ test "Amazon's queue takes a signature that curl made, and answers as soon as th
             [ $(( ($(date +%s%N) - began) / 1000000 )) -lt 5000 ] && echo at once
             queue queue-secret DeleteMessage ",\"ReceiptHandle\":\"$(jq -r '.Messages[0].ReceiptHandle' got)\""
             queue queue-secret ReceiveMessage | jq -r '.Messages[0].Body' | jq -r .bounce.bounceType
-        "#)? == "com.amazon.coral.service#InvalidSignatureException\nSend\nat once\n{}Permanent"
-    }
-}
-
-test "what Google signs can be checked with the key it publishes" {
-    provide { Trying, std.tasks.PoolTasks, Signs.OpenSsl } {
-        assert against(r#"
-            bytes() { tr -- '-_' '+/' | awk '{ while (length($0) % 4) $0 = $0 "="; print }' | openssl base64 -d -A; }
-            token=$(ask -d '{"account":"seller@scope.example.test","scopes":["email"]}' "$HTTPS/stand/google/token" | jq -r .id_token)
-            ask "$HTTPS/www.googleapis.com/oauth2/v3/certs" | jq -r '.keys[0].n' | bytes | od -An -v -tx1 | tr -d ' \n' > n
-            printf 'asn1=SEQUENCE:whole\n[whole]\nkind=SEQUENCE:kind\nkey=BITWRAP,SEQUENCE:key\n[kind]\nof=OID:rsaEncryption\nmore=NULL\n[key]\nn=INTEGER:0x%s\ne=INTEGER:65537\n' "$(cat n)" > conf
-            openssl asn1parse -genconf conf -noout -out key.der && openssl pkey -pubin -inform DER -in key.der -pubout -out key.pem
-            printf %s "${token##*.}" | bytes > mark
-            printf %s "${token%.*}" | openssl dgst -sha256 -verify key.pem -signature mark
-            printf %s "${token%.*}x" | openssl dgst -sha256 -verify key.pem -signature mark 2>/dev/null
-        "#)? == "Verified OK\nVerification failure"
+            # Whoever waits when the stand begins again is hung up on, and takes nothing from the queue of the new one. The numbers go on.
+            queue queue-secret ReceiveMessage > waited 2>&1 & sleep 0.5
+            ask -d '' "$CONTROL/over" > /dev/null; wait; grep -c '^curl' waited
+            queue queue-secret ReceiveMessage | jq '.Messages | length'; ask "$CONTROL/asked" | jq '.[0].n > 5'
+        "#)? == "com.amazon.coral.service#InvalidSignatureException\nSend\nat once\n{}Permanent\n1\n1\ntrue"
     }
 }
 
 test "Resend tells what came, and goes on when nobody is there" {
-    provide { Trying, std.tasks.PoolTasks, Signs.OpenSsl } {
+    provide { Trying, std.tasks.PoolTasks } {
         let script = r#"
-            ask -d '{"to":"scope.example.test","how":"refuse","status":200,"text":"ok"}' "$HTTP/stand/ways" > /dev/null
-            ask -d '{"raw":"Subject: Hi\r\n\r\nx","to":["in@example.resend.app"]}' "$HTTP/stand/resend/arrive" > came
-            for _ in $(seq 60); do ask "$HTTP/stand/resend/told" > told; jq -e '.[0].statuses | length > 0' told > /dev/null && break; sleep 0.1; done
+            ask -d '{"to":"scope.example.test","how":"refuse","status":200,"text":"ok"}' "$CONTROL/ways" > /dev/null
+            ask -d '{"raw":"Subject: Hi\r\n\r\nx","to":["in@example.resend.app"]}' "$CONTROL/resend/arrive" > came
+            for _ in $(seq 60); do ask "$CONTROL/resend/told" > told; jq -e '.[0].statuses | length > 0' told > /dev/null && break; sleep 0.1; done
             jq -c '.[0] | [.done, .tries, .statuses]' told
-            ask "$HTTP/stand/asked?to=POST%20scope.example.test/hook" | jq -r --slurpfile came came '.[0] | [(.lines[] | select(.name | startswith("svix-")) | .name), (.body | fromjson | .data.email_id == $came[0].email_id)] | join(" ")'
+            ask "$CONTROL/asked?to=POST%20scope.example.test/hook" | jq -r --slurpfile came came '.[0] | [(.lines[] | select(.name | startswith("svix-")) | .name), (.body | fromjson | .data.email_id == $came[0].email_id)] | join(" ")'
         "#
-        assert against(script, true)? == "[true,1,[200]]\nsvix-id svix-timestamp svix-signature true"
+        assert against(script)? == "[true,1,[200]]\nsvix-id svix-timestamp svix-signature true"
+        // Where nobody listens, that is what came of it, and it is tried again.
+        assert against(script, "http://127.0.0.1:1/")?.starts_with("[false,1,[0]]")
+    }
+}
+
+priv fn reaches(at: std.sys.Ipv4Addr, port: u16) -> bool needs { std.sys.Net } {
+    let line = std.sys.Net.connect(std.sys.SocketAddr.v4(at, port), .Some(std.os.Timespec { sec: 1, nsec: 0 })) catch { std.sys.IoError { .. } => return false }
+    std.sys.Net.close_quiet(move line)
+    true
+}
+
+test "nobody but this machine can tell the stand what to do, wherever its other doors open" {
+    provide { Trying } {
+        let apart = std.sys.Ipv4Addr.parse("127.0.0.2")?
+        let doors = opened_doors(apart, Ports {}, "")?
+        assert reaches(apart, doors.ports.http) && !reaches(apart, doors.ports.control) && reaches(std.sys.Ipv4Addr.LOCALHOST, doors.ports.control)
+        for one in doors.all { std.sys.Net.close_quiet(std.os.from_raw(one.fd)) }
     }
 }

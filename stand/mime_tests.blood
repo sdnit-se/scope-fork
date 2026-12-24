@@ -50,7 +50,21 @@ test "a message is read as a person would read it" {
     assert words_in(message(std.bytes.of_str(LETTER))) == words_in(part).replace("\r", "")
 }
 
+test "a name keeps its commas, and a group its members" {
+    // The way that other programs write `Lund, Åsa`.
+    let (lines, _) = head_of(as_mail("From: =?utf-8?q?Lund=2C_=C3=85sa?= <asa@kund.example.test>\nTo: undisclosed-recipients:;\nCc: Crew: kim@example.test, \"Ek: 5\\\", \\\\\" <bo@example.test>;\nSubject: =?utf-8?q?Lund=2C_=C3=85sa?=\n\n"))
+    assert header(lines, "from") == "\"Lund, Åsa\" <asa@kund.example.test>" && people(header(lines, "from")) == [Person { name: "Lund, Åsa", email: "asa@kund.example.test" }] && header(lines, "subject") == "Lund, Åsa"
+    assert people(header(lines, "to")).is_empty() && people(header(lines, "cc")) == [Person { name: "", email: "kim@example.test" }, Person { name: "Ek: 5\", \\", email: "bo@example.test" }]
+    for one in people(header(lines, "cc")) { assert people(one.written()) == [one.clone()] }
+}
+
 test "a message that breaks the rules is still read" {
+    for bad in ["Mon, 21 Dec 2026 09:00:00 +aåb", "Mon, 21 Dec 2026 é9:00 +0100", "99999999999999999999 Dec 2026 09:00:00 +0100", "1 Dec 9999 09:00:00 +0100", "1 2 3 4 5", ""] { assert from_mail_date(bad).is_none() }
+    // Parts within parts are opened, but not when they go deeper than anybody means it.
+    for (deep, words) in [(40u64, "in"), (60, "")] {
+        let open = std.text.join(["Content-Type: multipart/mixed; boundary=b$i\n\n--b$i\n" for i in 0..deep], "")
+        assert words_in(message(as_mail("$open\nin${std.text.join(["\n--b${deep - 1 - i}--" for i in 0..deep], "")}"))).trim() == words
+    }
     assert snippet(message(std.bytes.of_str("Subject: only a head"))) == "" && message([]).kind == "text/plain"
     let open = message(as_mail("Content-Type: multipart/mixed; boundary=x\n\n--x\n\nfirst\n--x\n\nsecond, and no end"))
     assert words_in(open).trim() == "first"

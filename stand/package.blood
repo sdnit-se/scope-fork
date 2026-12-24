@@ -4,7 +4,7 @@ Package {
     toolchain: "0.0.21"
     entry: "stand.main"
     ffi: Ffi {
-        symbols: ["TLS_server_method", "SSL_*", "ERR_clear_error", "EVP_*", "BN_*"]
+        symbols: ["TLS_server_method", "SSL_*", "ERR_clear_error"]
         linux: Link { libs: ["ssl", "crypto"] }
     }
 }

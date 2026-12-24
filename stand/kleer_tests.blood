@@ -1,7 +1,7 @@
 namespace stand
 
 test "Kleer gives its lists a page at a time, only to whoever has the key" {
-    provide { Trying, Signs.OpenSsl } {
+    provide { Trying } {
         let w = example()?
         let many = listed([object([("id", number(i)), ("name", text("Customer $i"))]) for i in 0..1_005])
         let _ = tell(mut w, "POST", "kleer", std.json.encode(object([("company", text("4711")), ("key", text("kleer-key")), ("clients", many)])))
@@ -17,7 +17,7 @@ test "Kleer gives its lists a page at a time, only to whoever has the key" {
 }
 
 test "invoices are those that are certified and fall within the dates" {
-    provide { Trying, Signs.OpenSsl } {
+    provide { Trying } {
         let w = example()?
         let all: Vec<(str, str)> = [("", "2"), ("filter=certified", "1"), ("invoiceDateLower=2026-12-01", "1"), ("invoiceDateUpper=2026-11-29", "0"), ("filter=certified&invoiceDateLower=2026-11-30&invoiceDateUpper=2026-11-30&ignoreFiles=1", "1")]
         for (query, size) in all { assert at(body_of(asks(mut w, "GET", "/api.kleer.se/v1/company/4711/client/invoice?$query", kleer_lines())), "size") == size }

@@ -25,16 +25,19 @@ pub fn World.opens_account(mut w: World, one: AccountSetup, now: i64) fails { Wr
     let email = one.email.lower()
     if !is_address(email) || w.google.accounts.any({ other => other.email == email }) { fail Wrong { why: "${one.email} is not an address, or stands twice." } }
     let own = Alias { email: email.clone(), name: "${one.given} ${one.family}".trim(), reply_to: one.reply_to.clone(), signature: one.signature.clone(), first: !one.aliases.any({ other => other.first }) }
+    let began = now.to_u64() + 1_000 * w.google.accounts.len()
     let all: Vec<Alias> = [own]
     all.append_cloned(one.aliases)
     w.google.accounts.push(Account {
         sub: "1${std.num.parse_u64(std.text.join(["${c % 10}" for c in std.crypto.sha256(email)[..19]], "")) ?? 0}", email, given: one.given.clone(), family: one.family.clone(), verified: one.verified,
-        sends_as: all, labels: [Label { id: name.clone(), name: name.clone(), own: false } for name in SYSTEM], mails: [], turn: 1_000 * (w.google.accounts.len() + 1), forgotten: 0, changes: [],
+        // A position is never lower than one from before, so what Scope kept of an older world is one that Gmail has forgotten.
+        sends_as: all, labels: [Label { id: name.clone(), name: name.clone(), own: false } for name in SYSTEM], mails: [], turn: began, forgotten: began, changes: [],
     })
     let i = w.google.accounts.len() - 1
     for mail in one.mail {
         for name in mail.labels { if !w.google.accounts[i].labels.any({ label => label.id == name }) { w.google.accounts[i].labels.push(Label { id: name.clone(), name: name.clone(), own: true }) } }
-        let _ = w.arrives(i, std.bytes.of_str(mail.raw), mail.labels, now)
+        let raw = std.bytes.of_str(mail.raw)
+        let _ = w.arrives(i, raw, mail.labels, from_mail_date(header(head_of(raw).0, "date")) ?? now)
     }
 }
 
@@ -46,14 +49,14 @@ pub fn Account.thread_for(a: Account, lines: Vec<Line>) -> Option<str> {
     .None
 }
 
-/// Puts a message in a mailbox. It is as old as it says itself.
-pub fn World.arrives(mut w: World, i: u64, raw: [u8], labels: Vec<str>, now: i64) -> str {
+/// Puts a message in a mailbox. Gmail goes by when it came, whatever it says itself.
+pub fn World.arrives(mut w: World, i: u64, raw: [u8], labels: Vec<str>, at: i64) -> str {
     let id = w.fresh("mail")[..16].clone()
     let (lines, _) = head_of(raw)
     let place = w.google.accounts[i].thread_for(lines) ?? id.clone()
     w.google.accounts[i].turn += 1
     let turn = w.google.accounts[i].turn
-    w.google.accounts[i].mails.push(Mail { id: id.clone(), thread: place.clone(), labels: labels.clone(), at: from_mail_date(header(lines, "date")) ?? now, turn, raw: std.slice.to_vec(raw), of: header(lines, "message-id") })
+    w.google.accounts[i].mails.push(Mail { id: id.clone(), thread: place.clone(), labels: labels.clone(), at, turn, raw: std.slice.to_vec(raw), of: header(lines, "message-id") })
     w.google.accounts[i].changes.push(Change { turn, did: .Came, id: id.clone(), thread: place, now: labels.clone(), labels: labels.clone() })
     id
 }
@@ -146,8 +149,7 @@ pub fn Account.misnamed(a: Account, name: str, but: str) -> Option<Answer> {
 pub fn World.makes_label(mut w: World, i: u64, asked: Asked) -> Answer {
     let name = text_in(asked.sent(), "name")
     if w.google.accounts[i].misnamed(name, "") is .Some(no) { return no }
-    w.made += 1
-    let label = Label { id: "Label_${w.made}", name, own: true }
+    let label = Label { id: "Label_${w.fresh("label")[..16]}", name, own: true }
     w.google.accounts[i].labels.push(label.clone())
     json(200, label.shown())
 }
@@ -380,6 +382,8 @@ pub struct Field { name: str, inner: Vec<Field> }
 
 /// `id,payload(headers,parts/body)`, or nothing when it cannot be read.
 priv fn fields_of(value: str) -> Option<Vec<Field>> {
+    // Nobody asks for so much, and each bracket goes one step deeper.
+    if value.len() > 2_000 { return .None }
     let at: u64 = 0
     let out = fields_from(value, mut at)?
     if at == value.len() { .Some(out) } else { .None }

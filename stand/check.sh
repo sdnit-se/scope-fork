@@ -1,6 +1,6 @@
 #!/bin/bash
-# Checks, lints, tests and builds the stand, and starts it once the way a person does. It needs Blood, OpenSSL, curl and jq, and leaves
-# nothing behind.
+# Checks, lints, tests and builds the stand, and starts it once the way a person does. It needs Blood, OpenSSL, curl, jq and
+# Python, and leaves nothing behind.
 set -euo pipefail
 cd "$(dirname "$0")"
 export BLOOD_QUERY_V2_COLD=1 BLOOD_JOBS="${BLOOD_JOBS:-4}" WORK; WORK="$(mktemp -d)"
@@ -20,5 +20,6 @@ for _ in $(seq 100); do [ -s "$WORK/places" ] && break; sleep 0.05; done
 for at in http https; do
   curl -sS --cacert "$WORK/cert.pem" -H 'X-Token: kleer-key' -H 'Content-Type: application/json' "$(jq -r .$at "$WORK/places")/api.kleer.se/v1/company/4711/client" | jq -e '.size == 2' > /dev/null
 done
+curl -sS "$(jq -r .control "$WORK/places")/asked" | jq -e 'length == 2' > /dev/null
 WANT='cannot be opened' fails env STAND_HTTP="$(jq -r .http "$WORK/places" | cut -d: -f3)" "$WORK/stand" world.json
 echo "ok: the stand starts, answers and says no to a wrong setup"

@@ -20,36 +20,40 @@ priv enum Expects { Command, User, Password { user: str }, Both, Letter }
 pub fn Dialog.new(seal: Seal) -> Dialog { Dialog { seal, greeted: false, user: "", from: .None, to: [], expects: .Command, got: [] } }
 
 /// What is said back. An empty text is nothing yet.
-pub struct Said { pub text: str, pub end: End, pub ms: u64, pub seals: bool, pub leaves: bool }
+pub struct Said { pub text: str, pub seals: bool = false, pub leaves: bool = false }
+
+impl Reply for Said {
+    fn number(r: Said) -> u16 { std.num.parse_u16(r.text[..r.text.floor_char_boundary(std.num.min(3, r.text.len()))]) ?? 0 }
+    fn nonsense() -> Said { says(IT_WORKS) }
+}
 
 priv const LARGEST_LETTER: u64 = 41_943_040
 
-priv fn says(what: str) -> Said { Said { text: what.clone(), end: .Whole, ms: 0, seals: false, leaves: false } }
+priv fn says(what: str) -> Said { Said { text: what.clone() } }
 
 /// The first word, to somebody who has just come.
-pub fn World.greets(mut w: World, now: i64) -> Said {
-    let (way, n) = w.heeds("smtp connect", now)
-    let said = says(if way is .Some(told) && told.how == How.Refuse { refused_line(told, "421 Too many connections, try again later.") } else { "220 stand ESMTP" })
-    w.minded(way, n, said)
+pub fn World.greets(mut w: World, now: i64) -> Turn<Said> {
+    let (way, n) = w.hears_of("smtp connect", [], [], now)
+    let said = if undoing(way) is .Some(told) { refused_line(told, "421 Too many connections, try again later.") } else { "220 stand ESMTP" }
+    w.gives(way, n, says(said))
 }
 
 /// One line with its ending, as it came. The lines of a letter get no answer until the last.
-pub fn World.hears(mut w: World, mut d: Dialog, line: [u8], now: i64) -> Said {
+pub fn World.hears(mut w: World, mut d: Dialog, line: [u8], now: i64) -> Turn<Said> {
     let in_letter = d.expects is .Letter
     if in_letter && !std.slice.eq(line, b".\r\n") {
         if d.got.len() <= LARGEST_LETTER { d.got.append_copy(std.slice.to_vec(if line.len() > 1 && line[0] == '.' { line[1..] } else { line })) }
-        return says("")
+        return Turn<Said> { answer: says(""), end: .Whole, ms: 0 }
     }
     let said = std.text.from_utf8_lossy(line).trim_end()
-    let (way, n) = w.heeds("smtp $said", now)
-    if way is .Some(told) && told.how is .Refuse | .Drop {
+    let (way, n) = w.hears_of("smtp $said", [], [], now)
+    let reply = if undoing(way) is .Some(told) {
         // What was refused has not happened, and what was half said is forgotten.
         d.expects = .Command
         if in_letter { d.forgets() }
-        return w.minded(way, n, says(refused_line(told, "451 4.3.0 The stand was told to refuse.")))
-    }
-    let reply = w.minds(mut d, said, now)
-    w.minded(way, n, reply)
+        says(refused_line(told, "451 4.3.0 The stand was told to refuse."))
+    } else { w.obeys(mut d, said, now) }
+    w.gives(way, n, reply)
 }
 
 priv fn refused_line(way: Way, usual: str) -> str {
@@ -57,33 +61,9 @@ priv fn refused_line(way: Way, usual: str) -> str {
     if way.status == 0 { usual.clone() } else { "${way.status} ${if way.reason.is_empty() { "The stand was told to refuse." } else { way.reason }}" }
 }
 
-pub fn World.heeds(mut w: World, what: str, now: i64) -> (Option<Way>, u64) {
-    let way = w.way_for(what)
-    let n = w.hears_of(what, [], [], way, now)
-    (way, n)
-}
-
-/// The answer the way the server was told to give it.
-pub fn World.minded(mut w: World, way: Option<Way>, n: u64, said: Said) -> Said {
-    let .Some(told) = way else {
-        w.came_of(n, status_of(said.text))
-        return said.clone()
-    }
-    let out = Said { ms: told.ms, ..said.clone() }
-    match told.how {
-        .Drop | .Lose => { out.end = .Dead; out.text = "" },
-        .Cut => { out.end = .Cut },
-        .Garble => { out.text = "<html><body><h1>It works!</h1></body></html>" },
-        .Refuse | .Slow => w.came_of(n, status_of(said.text)),
-    }
-    out
-}
-
-priv fn status_of(line: str) -> u16 { if line.len() < 3 { 0 } else { std.num.parse_u16(line[..3]) ?? 0 } }
-
 pub fn Dialog.forgets(mut d: Dialog) { d.from = .None; d.to = []; d.got = []; d.expects = .Command }
 
-pub fn World.minds(mut w: World, mut d: Dialog, line: str, now: i64) -> Said {
+pub fn World.obeys(mut w: World, mut d: Dialog, line: str, now: i64) -> Said {
     let expected = std.mem.replace(mut d.expects, .Command)
     match expected {
         .Letter => return w.takes(mut d, now),
@@ -127,6 +107,7 @@ pub fn World.minds(mut w: World, mut d: Dialog, line: str, now: i64) -> Said {
         "MAIL" | "RCPT" | "DATA" if d.user.is_empty() => says("530 Authentication required"),
         "MAIL" => {
             let (address, more) = address_after(rest, "FROM:") ?? return says("501 Invalid MAIL FROM address provided")
+            if address.is_empty() && d.user == w.amazon.setup.user { return says("501 Invalid MAIL FROM address provided") }
             if d.from.is_some() { return says("503 Error: nested MAIL command") }
             if (std.num.parse_u64(more.lower().split("size=").get(1) ?? "") ?? 0) > LARGEST_LETTER { return says("552 5.3.4 Message size exceeds fixed limit") }
             d.from = .Some(address)
@@ -147,13 +128,14 @@ pub fn World.minds(mut w: World, mut d: Dialog, line: str, now: i64) -> Said {
     }
 }
 
-/// `FROM:<a@example.test> SIZE=9` as the address and the rest.
+/// `FROM:<a@example.test> SIZE=9` as the address and the rest. Letters that are no ASCII would have to be offered first. A notice that
+/// something could not be delivered comes from nobody, `<>`.
 priv fn address_after(rest: str, word: str) -> Option<(str, str)> {
     if !rest.upper().starts_with(word) { return .None }
     let said = rest[word.len()..].trim()
     if !said.starts_with("<") { return .None }
     let two = (try said[1..].clone().split_once(">")).ok()?
-    if is_address(two.before) { .Some((two.before.clone(), two.after.trim())) } else { .None }
+    if two.before.is_empty() && word == "FROM:" || is_address(two.before) && std.text.is_ascii(two.before) { .Some((two.before.clone(), two.after.trim())) } else { .None }
 }
 
 pub fn World.knows_both(mut w: World, mut d: Dialog, sent: str) -> Said {
@@ -190,18 +172,18 @@ pub fn World.posts(mut w: World, user: str, password: str, from: str, to: Vec<st
     let d = Dialog.new(.Done)
     let hello = w.greets(now)
     if !(hello.end is .Whole) { return .Gone }
-    if !hello.text.starts_with("220") { return .Refused { said: hello.text } }
+    if !hello.answer.text.starts_with("220") { return .Refused { said: hello.answer.text.clone() } }
     let before: Vec<(str, str)> = [("EHLO test", "250"), ("AUTH PLAIN ${std.enc.base64_str("\0$user\0$password", .Standard)}", "235"), ("MAIL FROM:<$from>", "250")]
     for one in to { before.push(("RCPT TO:<$one>", "250")) }
     before.push(("DATA", "354"))
     for (line, good) in before {
         let said = w.hears(mut d, std.bytes.of_str("$line\r\n"), now)
         if !(said.end is .Whole) { return .Gone }
-        if !said.text.starts_with(good) { return .Refused { said: said.text } }
+        if !said.answer.text.starts_with(good) { return .Refused { said: said.answer.text.clone() } }
     }
     let whole = if message.ends_with("\n") { message.clone() } else { "$message\r\n" }
     d.got = std.bytes.of_str(whole)
     let last = w.hears(mut d, b".\r\n", now)
     if !(last.end is .Whole) { return .Unknown }
-    if last.text.starts_with("250") { .Taken { said: last.text } } else { .Refused { said: last.text } }
+    if last.answer.text.starts_with("250") { .Taken { said: last.answer.text.clone() } } else { .Refused { said: last.answer.text.clone() } }
 }

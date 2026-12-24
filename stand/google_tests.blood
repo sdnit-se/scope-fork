@@ -17,22 +17,30 @@ priv fn wish(more: Vec<Line> = []) -> str {
 }
 
 /// Somebody presses an account. Gives where the browser is sent.
-priv fn chosen(mut w: World, query: str, pressed: str = "account=seller%40scope.example.test") -> str needs { Signs } { header(asks(mut w, "GET", "/accounts.google.com/o/oauth2/v2/choose?$query&$pressed").answer.lines, "location") }
+priv fn chosen(mut w: World, query: str, pressed: str = "account=seller%40scope.example.test") -> str { header(asks(mut w, "GET", "/accounts.google.com/o/oauth2/v2/choose?$query&$pressed").answer.lines, "location") }
 priv fn said_back(address: str, name: str) -> str { header(pairs(address.split("?").get(1) ?? ""), name) }
 
-priv fn token(mut w: World, more: Vec<Line>, now: i64 = TODAY) -> Turn needs { Signs } {
+priv fn token(mut w: World, more: Vec<Line>, now: i64 = TODAY) -> Turn<Answer> {
     let all: Vec<Line> = [Line.new("client_id", "scope.apps.googleusercontent.com"), Line.new("client_secret", "google-secret")]
     for one in more { all.retain({ old => old.name != one.name }) }
     all.append_cloned(more)
     asks(mut w, "POST", "/oauth2.googleapis.com/token", [Line.new("content-type", "application/x-www-form-urlencoded")], joined(all), now)
 }
 
+/// The same sign-in as another program, which has its own connections.
+priv const OTHER: Vec<(str, str)> = [("client_id", "sorting.apps.googleusercontent.com"), ("client_secret", "sorting-secret")]
+priv fn as_other(lines: Vec<Line>) -> Vec<Line> {
+    let all = lines.clone()
+    for one in OTHER { all.push(Line.new(one.0, one.1)) }
+    all
+}
+
 priv fn trades(code: str, verifier: str = VERIFIER) -> Vec<Line> { [Line.new("grant_type", "authorization_code"), Line.new("code", code), Line.new("redirect_uri", BACK), Line.new("code_verifier", verifier)] }
 priv fn renews(refresh: str) -> Vec<Line> { [Line.new("grant_type", "refresh_token"), Line.new("refresh_token", refresh)] }
-priv fn who(mut w: World, access: str, now: i64 = TODAY) -> str needs { Signs } { came(asks(mut w, "GET", "/openidconnect.googleapis.com/v1/userinfo", [Line.new("authorization", "Bearer $access")], "", now)) }
+priv fn who(mut w: World, access: str, now: i64 = TODAY) -> str { came(asks(mut w, "GET", "/openidconnect.googleapis.com/v1/userinfo", [Line.new("authorization", "Bearer $access")], "", now)) }
 
 test "somebody chooses an account and is sent back with a code that gives tokens, once" {
-    provide { Trying, Signs.OpenSsl } {
+    provide { Trying } {
         let w = example()?
         let page = came(asks(mut w, "GET", "$AUTH?${wish([Line.new("login_hint", "admin@scope.example.test")])}"))
         assert page.starts_with("200 ") && page.contains("Sven Säljare &lt;$ME&gt;") && page.find("admin@scope")? < page.find("Sven")? && page.contains("value=\"a state &amp; more\"")
@@ -52,7 +60,7 @@ test "somebody chooses an account and is sent back with a code that gives tokens
 }
 
 test "Google shows its own page for a question that is wrong, and sends back whoever says no" {
-    provide { Trying, Signs.OpenSsl } {
+    provide { Trying } {
         let w = example()?
         for (name, value, says) in [("client_id", "x", "401 "), ("redirect_uri", "https://evil.example.com/", "400 "), ("scope", "", "400 "), ("scope", "email world", "400 "), ("response_type", "token", "400 ")] {
             let query = wish([Line.new(name, value)])
@@ -70,12 +78,14 @@ test "Google shows its own page for a question that is wrong, and sends back who
 }
 
 test "a code is worth nothing without everything that belongs to it" {
-    provide { Trying, Signs.OpenSsl } {
+    provide { Trying } {
         let w = example()?
         let code = said_back(chosen(mut w, wish()), "code")
         let whole = trades(code)
         assert at(body_of(token(mut w, trades(code, "another"))), "error_description") == "Invalid code verifier." && at(body_of(token(mut w, trades(code, ""))), "error_description") == "Missing code verifier."
         whole.push(Line.new("client_secret", "wrong"))
+        // Another program that Google knows cannot use what was meant for this one.
+        assert at(body_of(token(mut w, as_other(trades(code)))), "error") == "invalid_grant"
         assert came(token(mut w, whole)) == "401 {\"error\":\"invalid_client\",\"error_description\":\"Unauthorized\"}"
         let elsewhere = [if one.name == "redirect_uri" { Line.new("redirect_uri", "http://localhost:8791/auth/google/redirect") } else { one.clone() } for one in trades(code)]
         assert at(body_of(token(mut w, elsewhere)), "error") == "redirect_uri_mismatch"
@@ -85,7 +95,7 @@ test "a code is worth nothing without everything that belongs to it" {
 }
 
 test "the lasting token comes with the first yes, or when it is asked for again" {
-    provide { Trying, Signs.OpenSsl } {
+    provide { Trying } {
         let w = example()?
         for (prompt, access, expected) in [("select_account", "offline", true), ("select_account", "offline", false), ("consent", "offline", true), ("consent", "online", false)] {
             let code = said_back(chosen(mut w, wish([Line.new("prompt", prompt), Line.new("access_type", access)])), "code")
@@ -101,18 +111,23 @@ test "the lasting token comes with the first yes, or when it is asked for again"
 }
 
 test "ending one connection ends all that a person gave, or only that one" {
-    provide { Trying, Signs.OpenSsl } {
+    provide { Trying } {
         for all in [true, false] {
             let w = example()?
             w.google.setup.ends_all = all
             let ask = "{\"account\":\"$ME\",\"scopes\":[\"openid\"]}"
             let (read, send) = (tell(mut w, "POST", "google/token", ask), tell(mut w, "POST", "google/token", ask))
             let other = tell(mut w, "POST", "google/token", "{\"account\":\"admin@scope.example.test\",\"scopes\":[\"openid\"]}")
+            let sorts = tell(mut w, "POST", "google/token", "{\"account\":\"$ME\",\"scopes\":[\"openid\"],\"client\":\"sorting.apps.googleusercontent.com\"}")
             let ends = joined([Line.new("token", at(read, "access_token"))])
             assert came(asks(mut w, "POST", "/oauth2.googleapis.com/revoke", [], ends)) == "200 {}" && at(body_of(asks(mut w, "POST", "/oauth2.googleapis.com/revoke", [], ends)), "error") == "invalid_token"
             assert token(mut w, renews(at(read, "refresh_token"))).answer.status == 400 && who(mut w, at(read, "access_token")).starts_with("401 ")
             assert (token(mut w, renews(at(send, "refresh_token"))).answer.status == 400) == all && who(mut w, at(send, "access_token")).starts_with("401 ") == all
             assert token(mut w, renews(at(other, "refresh_token"))).answer.status == 200
+            // What the same person gave another program stays, and works for that one only.
+            assert token(mut w, as_other(renews(at(sorts, "refresh_token")))).answer.status == 200 && who(mut w, at(sorts, "access_token")).starts_with("200 ") && token(mut w, renews(at(sorts, "refresh_token"))).answer.status == 400
+            // The lasting token ends it as well as the one for an hour.
+            assert asks(mut w, "POST", "/oauth2.googleapis.com/revoke", [], joined([Line.new("token", at(sorts, "refresh_token"))])).answer.status == 200 && who(mut w, at(sorts, "access_token")).starts_with("401 ")
         }
         // Somebody takes it back at Google, or only the hour is over.
         let w = example()?
@@ -124,8 +139,8 @@ test "ending one connection ends all that a person gave, or only that one" {
     }
 }
 
-test "who somebody is stands in a token that Google signed, and only as much as was asked for" {
-    provide { Trying, Signs.OpenSsl } {
+test "who somebody is stands in the id token, and only as much as was asked for" {
+    provide { Trying } {
         let w = example()?
         let code = said_back(chosen(mut w, wish([Line.new("scope", "email profile"), Line.new("nonce", "n-1")]), "account=unproven%40scope.example.test"), "code")
         let given = body_of(token(mut w, trades(code)))
@@ -133,8 +148,7 @@ test "who somebody is stands in a token that Google signed, and only as much as 
         let bits = at(given, "id_token").split(".")
         let body: std.json.Value = std.json.decode_bytes(from_base64(bits[1]) ?? [])?
         assert bits.len() == 3 && at(body, "iss") == "https://accounts.google.com" && at(body, "aud") == "scope.apps.googleusercontent.com" && at(body, "email_verified") == "false" && at(body, "nonce") == "n-1" && at(body, "name") == "Una Unproven" && at(body, "exp") == "${(TODAY + HOUR) / 1_000}"
-        let keys = body_of(asks(mut w, "GET", "/www.googleapis.com/oauth2/v3/certs"))
-        assert at(keys, "keys.0.kid") == "stand-1" && (from_base64(at(keys, "keys.0.n")) ?? []).len() == 256 && (from_base64(bits[2]) ?? []).len() == 256
-        assert at(body_of(asks(mut w, "GET", "/accounts.google.com/.well-known/openid-configuration", [Line.new("host", "localhost:9")])), "token_endpoint") == "http://localhost:9/oauth2.googleapis.com/token"
+        // It is signed by nobody, and whoever asks for the keys is told that there are none.
+        assert asks(mut w, "GET", "/www.googleapis.com/oauth2/v3/certs").answer.status == 501
     }
 }

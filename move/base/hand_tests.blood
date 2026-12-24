@@ -186,12 +186,13 @@ test "a role that takes the place of another, a legal hold and the right to what
             there("INSERT INTO \"_jobApplication\" (id, name, \"createdAt\", \"createdByWorkspaceMemberId\", \"createdByName\", \"retentionHold\", \"retentionHoldReason\") VALUES (n(131), 'a', '2026-10-01+00', n(31), 'Olga Owner', true, 'A dispute'), (n(132), 'b', '2026-10-02+00', n(31), 'Olga Owner', false, NULL); INSERT INTO core.\"applicationVariable\" (key) VALUES ('RECRUITMENT_MEMBER_IDS')")?
             let all: Vec<str> = ["shape", "colleagues", "recruitment"]
             assert handing(all)? == "done"
+            done_here("DELETE FROM record WHERE id = n(51)")?
             done_here("""
-                UPDATE holds SET trashed_at = now() WHERE member = n(32); INSERT INTO holds (id, member, role) VALUES (n(53), n(32), 'recruiter'), (n(54), n(33), 'confidential'), (n(55), n(31), 'confidential');
+                INSERT INTO holds (id, member, role) VALUES (n(57), n(31), 'seller'); UPDATE holds SET trashed_at = now() WHERE member = n(32); INSERT INTO holds (id, member, role) VALUES (n(53), n(32), 'recruiter'), (n(54), n(33), 'confidential'), (n(55), n(31), 'confidential');
                 UPDATE hold SET trashed_at = now() WHERE held = n(131); INSERT INTO hold (id, held, why) VALUES (n(56), n(132), 'A new one')
                 """)?
             let said = giving(all)?
-            assert !said.contains("did not go back") && asked_there("SELECT (SELECT label FROM core.role r WHERE r.id = \"roleId\") AS role FROM core.\"roleTarget\" WHERE \"userWorkspaceId\" = n(22)")? == "Recruitment operator"
+            assert !said.contains("did not go back") && asked_there("SELECT (SELECT label FROM core.role r WHERE r.id = \"roleId\") AS role FROM core.\"roleTarget\" WHERE \"userWorkspaceId\" IN (n(21), n(22)) ORDER BY \"userWorkspaceId\"")? == "Member\nRecruitment operator"
             assert asked_there("SELECT name, \"retentionHold\", \"retentionHoldReason\", \"deletedAt\", \"createdAt\"::date AS made, \"createdByName\" FROM \"_jobApplication\" ORDER BY 1")? == "a|false|-|-|2026-10-01|Olga Owner\nb|true|A new one|-|2026-10-02|Olga Owner"
             let words = Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() }
             assert opened(asked_there("SELECT value FROM core.\"applicationVariable\"")?, .Company, words)? == "${n(31)} ${n(33)}"
@@ -254,11 +255,11 @@ test "a row that goes back still says who made it there and how" {
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
-            there("INSERT INTO company (id, name, \"createdBySource\", \"createdByName\", \"createdByWorkspaceMemberId\", \"createdAt\") VALUES (n(101), 'a', 'IMPORT', 'HubSpot', NULL, '2026-01-01+00'), (n(102), 'b', 'IMPORT', 'Sven Seller', n(32), '2026-01-02+00'), (n(103), 'c', 'WEBHOOK', 'Website', NULL, '2026-01-03+00')")?
+            there("INSERT INTO company (id, name, \"createdBySource\", \"createdByName\", \"createdByWorkspaceMemberId\", \"createdAt\") VALUES (n(101), 'a', 'IMPORT', 'The old CRM', NULL, '2026-01-01+00'), (n(102), 'b', 'IMPORT', 'Sven Seller', n(32), '2026-01-02+00'), (n(103), 'c', 'WEBHOOK', 'Website', NULL, '2026-01-03+00')")?
             assert handing(["shape", "customers", "kleer"])? == "done"
             done_here("UPDATE company SET city = 'Lund'; INSERT INTO company (id, name) VALUES (n(104), 'd')")?
             assert giving(["shape", "customers", "kleer"])? == "4 rows were written in the old Scope."
-            assert asked_there("SELECT \"createdBySource\", \"createdByName\", \"createdAt\"::date AS at, \"addressAddressCity\", \"updatedByName\" FROM company ORDER BY id")? == "IMPORT|HubSpot|2026-01-01|Lund|Sven Seller\nIMPORT|Sven Seller|2026-01-02|Lund|Sven Seller\nWEBHOOK|Website|2026-01-03|Lund|Sven Seller\nMANUAL|Sven Seller|${here("SELECT now()::date AS d")?}|-|Sven Seller"
+            assert asked_there("SELECT \"createdBySource\", \"createdByName\", \"createdAt\"::date AS at, \"addressAddressCity\", \"updatedByName\" FROM company ORDER BY id")? == "IMPORT|The old CRM|2026-01-01|Lund|Sven Seller\nIMPORT|Sven Seller|2026-01-02|Lund|Sven Seller\nWEBHOOK|Website|2026-01-03|Lund|Sven Seller\nMANUAL|Sven Seller|${here("SELECT now()::date AS d")?}|-|Sven Seller"
         }
     }
 }
@@ -309,11 +310,13 @@ test "the old side closes before the new one opens, and opens again after the ne
             New.say("CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$$$ BEGIN RAISE EXCEPTION 'gone away'; END $$$$; CREATE CONSTRAINT TRIGGER no AFTER INSERT OR DELETE ON move.handed DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION no()")?
             let (r, all): (Ready, Vec<str>) = (whole_plan()?, ["audience"])
             assert (try handed_over(r, all, 0, 0)) is .Err(e) && e.why == "gone away"
+            Old.say(.Records, "ROLLBACK")?
             assert refused_there("UPDATE \"messageList\" SET name = 'x'").starts_with("This has moved") && refused_here("UPDATE list SET name = 'x'").starts_with("This is still kept")
             New.say("ROLLBACK; ALTER TABLE move.handed DISABLE TRIGGER no")?
             assert handing(all)? == "done" && refused_here("UPDATE list SET name = 'here' WHERE id = n(141)") == "done"
             New.say("ALTER TABLE move.handed ENABLE TRIGGER no")?
             assert (try given_back(whole_plan()?, all)) is .Err(e) && e.why == "gone away"
+            Old.say(.Records, "ROLLBACK")?
             assert asked_there("SELECT name FROM \"messageList\" WHERE id = n(141)")? == "here" && refused_there("UPDATE \"messageList\" SET name = 'there' WHERE id = n(141)") == "done" && refused_here("UPDATE list SET name = 'x'").starts_with("This is still kept")
             New.say("ROLLBACK; ALTER TABLE move.handed DISABLE TRIGGER no")?
             assert giving(all)? == "What was written here had gone back already." && laid_again()? == "1 0 0 0" && here("SELECT name FROM list WHERE id = n(141)")? == "there"

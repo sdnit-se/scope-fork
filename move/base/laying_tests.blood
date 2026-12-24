@@ -23,6 +23,10 @@ test "a value that does not fit is set aside with the reason and its record come
             assert here("SELECT email, phone FROM person")? == "not an address|ask at the desk" && here("SELECT field, why FROM move.misfit WHERE source = 'holds'")?.contains("role")
             let said = compared_now([])?
             assert said.contains("company: 2 there, 0 differ, 3 set aside") && said.contains("set aside, 1: revenue: It is an amount without a currency.") && laid_again()? == "0 0 0 0"
+            // What one of them led to comes, and nothing of its own is written.
+            there("INSERT INTO task (id, title) VALUES (n(999), 'T')")?
+            let _ = laid_again()?
+            assert here("SELECT review_task = n(999) AS it FROM application")? == "true" && here("SELECT count(*) AS n FROM move.misfit WHERE source = 'application'")? == "0"
             there("UPDATE company SET \"annualRevenueCurrencyCode\" = 'SEK', technologies = '{SAILS}' WHERE id = n(101); UPDATE company SET \"domainNamePrimaryLinkUrl\" = 'even.example' WHERE id = n(102); UPDATE \"_jobApplication\" SET \"followUpTaskId\" = NULL; UPDATE core.\"roleTarget\" SET \"roleId\" = n(42)")?
             let _ = laid_again()?
             assert here("SELECT count(*) AS n FROM move.misfit")? == "0" && here("SELECT revenue, domain FROM company ORDER BY id")? == "{\"amount\":7,\"currency\":\"SEK\"}|odd.example\n-|even.example" && compared_now([])? == "the same"
@@ -234,11 +238,16 @@ test "what somebody erased from the trash there is not brought back by a backup,
     provide { Trying } {
         let ((old, new), (backup, _)) = (trial()?, trial()?)
         provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
-            for place in [Place.Records, Place.Trash] { Old.say(place, "SET search_path = workspace_trial, core, public; INSERT INTO person (id, \"nameLastName\", \"deletedAt\") VALUES (n(111), 'older, and still there', '2026-12-08+00'), (n(112), 'younger, and erased by hand', '2026-12-09+00')")? }
-            there("DELETE FROM person WHERE id = n(112)")?
+            for place in [Place.Records, Place.Trash] { Old.say(place, "SET search_path = workspace_trial, core, public; INSERT INTO person (id, \"nameLastName\", \"deletedAt\") VALUES (n(110), 'does not fit', '2026-12-01+00'), (n(111), 'older, and still there', '2026-12-08+00'), (n(112), 'younger, and erased by hand', '2026-12-09+00')")? }
+            there("DELETE FROM person WHERE id IN (n(110), n(112))")?
+            New.say("ALTER TABLE person ADD CONSTRAINT trial CHECK (family <> 'does not fit')")?
             let r = whole_plan()?
             let _ = pass(r, mut Vec.new<Since>(), .All)?
             assert rescued(r)?.1 == "1 of person" && here("SELECT family FROM person")? == "older, and still there"
+            // One that this database refuses is not forgotten with the next pass, and comes when it is mended.
+            assert laid_again()? == "0 0 0 0" && here("SELECT id FROM move.misfit")? == n(110)
+            New.say("ALTER TABLE person DROP CONSTRAINT trial")?
+            assert in_words(rescued(r)?.0) == "1 0 0 0" && here("SELECT count(*) AS n FROM person")? == "2" && here("SELECT count(*) AS n FROM move.misfit")? == "0"
         }
     }
 }

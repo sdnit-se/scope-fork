@@ -208,8 +208,7 @@ priv fn touched(s: Source, line: u64) -> Touched needs { New } fails { Trouble }
 }
 
 /// Makes room there before anything is written, since what no two may have can have gone from one to another here. A value that has changed
-/// here is let go of. What was thrown away here is thrown away there first, or taken out of a table that has no trash, and what nothing
-/// leads to goes at once when it was erased.
+/// here is let go of. What was thrown away or erased here is thrown away there first, or taken out of a table that has no trash.
 priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64) -> u64 needs { Old, New } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
     if !s.more.into.is_empty() || all.changed.is_empty() && all.erased.is_empty() { return 0 }
@@ -220,24 +219,19 @@ priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64) -> u64 needs { 
         let ids: Vec<str> = read(New.ask("SELECT coalesce(json_agg(DISTINCT record), '[]') FROM change WHERE n > $line AND kind = ${literal(s.kind)} AND (now ? ${literal(one.field)} OR now ? 'erased')", [])?)?
         Old.say(s.more.place, "UPDATE $table SET ${quoted(one.column.name)} = NULL WHERE id = ANY ('${as_list(ids)}')")?
     }
-    let whole = whole_name(r, s)
-    let gone = if r.columns.any({ one => one.leads == .Some(whole.clone()) }) { 0 } else { taken_there(r, at, all.erased)? }
-    if !has_trash(r, s) { return gone + taken_there(r, at, trashed)? }
+    if !has_trash(r, s) { return taken_there(r, at, trashed)? + taken_there(r, at, all.erased)? }
     Old.say(s.more.place, "UPDATE $table SET \"deletedAt\" = coalesce(\"deletedAt\", now()) WHERE id = ANY ('${as_list(trashed)}') OR id = ANY ('${as_list(all.erased)}')")?
-    gone
+    0
 }
-
-/// The old table of a source, as PostgreSQL names it where another leads to it.
-priv fn whole_name(r: Ready, s: Source) -> str { if r.columns.find_index({ one => one.table == s.table }) is .Some(at) { r.columns[at].whole.clone() } else { "" } }
 
 /// Deletes rows in the old database as that program would, but for one thing: there some columns that only repeat what could be worked out,
 /// such as the account of a contact, take their row along. So whatever leads to one of these lets go of it first.
 priv fn taken_there(r: Ready, at: u64, ids: Vec<str>) -> u64 needs { Old } fails { Trouble } {
     if ids.is_empty() { return 0 }
     let s: view Source = r.plan.sources[at]
-    let whole = whole_name(r, s)
+    let mine = r.columns.find_index({ one => one.table == s.table }) ?? 0
     for column in r.columns {
-        if column.needed || column.leads != .Some(whole.clone()) { continue }
+        if column.needed || column.leads != .Some(r.columns[mine].whole.clone()) { continue }
         Old.say(s.more.place, "UPDATE ${column.whole} SET ${quoted(column.name)} = NULL WHERE ${quoted(column.name)} = ANY ('${as_list(ids)}')")?
     }
     counted(Old.ask(s.more.place, "WITH done AS (DELETE FROM ${table_named(s.table)} WHERE id = ANY ($1::uuid[]) RETURNING 1) SELECT count(*) FROM done", [as_list(ids)])?)?

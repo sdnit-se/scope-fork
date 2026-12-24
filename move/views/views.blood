@@ -94,23 +94,25 @@ priv const TEST: str = """
     CASE WHEN operand = 'IS_EMPTY' THEN jsonb_build_object('field', field, 'empty', true) WHEN operand IN ('IS_NOT_EMPTY', 'IS_NOT_NULL') THEN jsonb_build_object('field', field, 'empty', false)
       -- It was a mark, and is the time that it was made.
       WHEN field = 'blocked_at' THEN jsonb_build_object('field', field, 'empty', operand IN ('IS_NOT', 'DOES_NOT_CONTAIN'))
-      WHEN field = 'made_via' AND picked @> '["manual"]' THEN jsonb_build_object('field', field, 'empty', operand NOT IN ('IS_NOT', 'DOES_NOT_CONTAIN'))
-      WHEN operand = 'IS_IN_PAST' THEN jsonb_build_object('field', field, 'before', CASE type WHEN 'DATE' THEN 'today' ELSE 'now' END)
-      WHEN operand = 'IS_IN_FUTURE' THEN jsonb_build_object('field', field, 'from', CASE type WHEN 'DATE' THEN 'today+1d' ELSE 'now' END)
+      WHEN operand = 'IS_IN_PAST' THEN jsonb_build_object('field', field, 'before', 'now')
+      WHEN operand = 'IS_IN_FUTURE' THEN jsonb_build_object('field', field, 'from', 'now')
       WHEN operand = 'IS_TODAY' THEN jsonb_build_object('field', field, 'from', 'today', 'before', 'today+1d')
       WHEN said = '' OR picked = '[]' THEN NULL
+      -- What came in some other way than by hand has its name here, and not of which sort it was.
+      WHEN type = 'ACTOR' AND part = 'source' THEN jsonb_build_object('field', field, 'empty', (picked @> '["manual"]') = (operand <> 'IS_NOT'))
       WHEN operand = 'IS_RELATIVE' THEN (SELECT jsonb_build_object('field', field, 'from', start || CASE way WHEN 'PAST' THEN '-' || many * n || unit WHEN 'NEXT' THEN '+' || n || unit ELSE '' END, 'before', start || CASE way WHEN 'PAST' THEN '' WHEN 'NEXT' THEN '+' || (many + 1) * n || unit ELSE '+' || n || unit END)
         FROM (SELECT split_part(said, '_', 1) AS way, coalesce(nullif(regexp_replace(split_part(said, '_', 2), '[^0-9]', '', 'g'), '')::int, 1) AS many OFFSET 0) w
-        JOIN (VALUES ('HOUR', 'hour', 1, 'h'), ('DAY', 'today', 1, 'd'), ('WEEK', 'week', 1, 'w'), ('MONTH', 'month', 1, 'm'), ('QUARTER', 'quarter', 3, 'm'), ('YEAR', 'year', 1, 'y')) u (name, start, n, unit) ON u.name = substring(said FROM '^[A-Z]+_[0-9a-z]*_?([A-Z]+)'))
+        LEFT JOIN (VALUES ('HOUR', 'hour', 1, 'h'), ('DAY', 'today', 1, 'd'), ('WEEK', 'week', 1, 'w'), ('MONTH', 'month', 1, 'm'), ('QUARTER', 'quarter', 3, 'm'), ('YEAR', 'year', 1, 'y')) u (name, start, n, unit) ON u.name = substring(said FROM '^[A-Z]+_[0-9a-z]*_?([A-Z]+)'))
       WHEN type = 'BOOLEAN' THEN jsonb_build_object('field', field, 'is', (lower(said) = 'true') = (operand <> 'IS_NOT'))
-      WHEN type IN ('DATE', 'DATE_TIME') THEN jsonb_build_object('field', field) || CASE WHEN operand = 'IS_BEFORE' THEN jsonb_build_object('before', CASE type WHEN 'DATE' THEN left(said, 10) ELSE said END)
-        WHEN operand = 'IS' THEN jsonb_build_object('from', left(said, 10), 'before', left(said, 10)::date + 1) ELSE jsonb_build_object('from', CASE type WHEN 'DATE' THEN left(said, 10) ELSE said END) END
+      WHEN type IN ('DATE', 'DATE_TIME') THEN jsonb_build_object('field', field) || CASE operand WHEN 'IS_BEFORE' THEN jsonb_build_object('before', CASE type WHEN 'DATE' THEN left(said, 10) ELSE said END)
+        WHEN 'IS' THEN (SELECT jsonb_build_object('from', day, 'before', day + 1) FROM (SELECT CASE WHEN said LIKE '%T%' THEN (said::timestamptz AT TIME ZONE {zone})::date ELSE said::date END AS day) d)
+        ELSE jsonb_build_object('from', CASE type WHEN 'DATE' THEN left(said, 10) ELSE said END) END
       WHEN type IN ('NUMBER', 'NUMERIC', 'POSITION') OR type = 'CURRENCY' AND part <> 'currencyCode' THEN CASE operand WHEN 'GREATER_THAN_OR_EQUAL' THEN jsonb_build_object('field', field, 'from', said::numeric) WHEN 'LESS_THAN_OR_EQUAL' THEN jsonb_build_object('field', field, 'to', said::numeric)
         WHEN 'IS_NOT' THEN jsonb_build_object('none', jsonb_build_array(jsonb_build_object('field', field, 'from', said::numeric, 'to', said::numeric))) ELSE jsonb_build_object('field', field, 'from', said::numeric, 'to', said::numeric) END
-      WHEN type IN ('SELECT', 'MULTI_SELECT', 'RELATION', 'RATING', 'UUID', 'ACTOR') OR type = 'CURRENCY' THEN CASE WHEN type = 'CURRENCY' THEN jsonb_build_object('any', (SELECT jsonb_agg(jsonb_build_object('field', field, 'has', upper(c))) FROM jsonb_array_elements_text(picked) c))
-        ELSE jsonb_build_object('field', field, CASE WHEN operand IN ('IS_NOT', 'DOES_NOT_CONTAIN') THEN 'not' ELSE 'is' END, picked) END
+      WHEN type = 'CURRENCY' THEN jsonb_build_object(CASE operand WHEN 'IS_NOT' THEN 'none' ELSE 'any' END, (SELECT jsonb_agg(jsonb_build_object('field', field, 'has', upper(c))) FROM jsonb_array_elements_text(picked) c))
+      WHEN type IN ('SELECT', 'MULTI_SELECT', 'RELATION', 'RATING', 'UUID') OR type = 'ACTOR' AND operand LIKE 'IS%' OR part = 'addressCountry' THEN jsonb_build_object('field', field, CASE WHEN operand IN ('IS_NOT', 'DOES_NOT_CONTAIN') THEN 'not' ELSE 'is' END, picked)
       ELSE (SELECT CASE WHEN operand IN ('DOES_NOT_CONTAIN', 'IS_NOT') THEN jsonb_build_object('none', all_) WHEN jsonb_array_length(all_) = 1 THEN all_ -> 0 ELSE jsonb_build_object('any', all_) END
-        FROM (SELECT jsonb_agg(jsonb_build_object('field', one, 'has', said)) AS all_ FROM unnest(CASE field WHEN 'email' THEN '{email,more_emails}' WHEN 'phone' THEN '{phone,more_phones}' ELSE ARRAY[field] END) one OFFSET 0) h) END
+        FROM (SELECT jsonb_agg(jsonb_build_object('field', one, 'has', said)) AS all_ FROM unnest(CASE WHEN type = 'ACTOR' THEN ARRAY[field || '.name', replace(field, '_by', '_via')] WHEN field = 'email' THEN '{email,more_emails}' WHEN field = 'phone' THEN '{phone,more_phones}' ELSE ARRAY[field] END) one OFFSET 0) h) END
     """
 
 /// The tests of a view that stand together, as a list.
@@ -121,7 +123,7 @@ priv fn tests(which: str) -> str {
         CASE jsonb_typeof(value) WHEN 'string' THEN value #>> '{}' WHEN 'null' THEN '' ELSE value::text END AS said
       FROM (SELECT v.id, v.value, v."subFieldName", v."createdAt", v."positionInViewFilterGroup", v.operand::text AS operand, $FIELDS -> v."fieldMetadataId"::text AS f, $FIELDS -> v."relationTargetFieldMetadataId"::text AS far
         FROM core."viewFilter" v WHERE v."viewId" = t.id AND v."deletedAt" IS NULL AND $which OFFSET 0) x OFFSET 0) y
-      CROSS JOIN LATERAL (SELECT CASE WHEN type = 'ACTOR' AND part = 'source' THEN 'made_via' WHEN part <> '' AND far IS NULL THEN coalesce(f -> 'parts' ->> part, whole) ELSE whole END AS field,
+      CROSS JOIN LATERAL (SELECT CASE WHEN type = 'ACTOR' AND part = 'source' THEN replace(whole, '_by', '_via') WHEN part <> '' AND far IS NULL THEN coalesce(f -> 'parts' ->> part, whole) ELSE whole END AS field,
         CASE WHEN said ~ '^ *[{]' THEN coalesce(said::jsonb -> 'selectedRecordIds', '[]') || CASE WHEN said::jsonb ->> 'isCurrentWorkspaceMemberSelected' = 'true' THEN '["me"]' ELSE '[]' END::jsonb
           WHEN said = '' THEN '[]' ELSE (SELECT coalesce(jsonb_agg(v ORDER BY nr), '[]') FROM jsonb_array_elements_text(CASE WHEN said ~ '^ *[[]' THEN said::jsonb ELSE jsonb_build_array(said) END) WITH ORDINALITY e (c, nr)
             CROSS JOIN LATERAL unnest(CASE WHEN renamed IS NOT NULL THEN ARRAY[${renamed("c", "renamed")}] WHEN type = 'ACTOR' THEN ARRAY[lower(c)] ELSE ARRAY[c] END) v) END AS picked OFFSET 0) z OFFSET 0) w), '[]')

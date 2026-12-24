@@ -47,7 +47,9 @@ test "what two who become one, and one who is erased, leave on a list that has b
             // The row that was thrown off is no more there, and the next pass has nothing to do about it.
             let r = whole_plan()?
             let at = r.plan.sources.find_index({ s => s.name == "listed" }) ?? 0
+            there("BEGIN")?
             assert due(r.plan.sources[at], [], true)?.gone.is_empty()
+            there("COMMIT")?
             assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
         }
     }

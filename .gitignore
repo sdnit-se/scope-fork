@@ -71,3 +71,4 @@ screenshots/
 /target
 .blood/
 /server/client/scope.ts
+/.look/

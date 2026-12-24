@@ -5,7 +5,8 @@
 #     ./start                 nobody works here yet
 #     ./start company         a whole invented company, and a way in for everybody
 #     ./start company anew    the same as it was at first
-#     ./start company -- front/look.ts /objects/companies     has a command done while it runs. This one says what a page looks like
+#     ./start company -- front/look.ts /objects/companies     has a command done while it runs. This one says what a page looks like. When it
+#                                                              runs already, in another window, the command is done with that one, in seconds
 #
 # The screens are the ones in front/ as they are now, and they change while you write.
 #
@@ -23,7 +24,15 @@ from=${COMPANY:-$HOME/work/company} mark=$(sha1sum <<< "$at" | cut -c1-12); name
 port=${START_PORT:-$((10000 + 16#${mark::6} % 4000 * 2))}
 if [ "${2:-}" = anew ]; then rm -rf "$at"; fi
 mkdir -p "$at/data"; [ -s "$place/clock" ] || echo +0 > "$place/clock"
-exec 7> "$at/lock"; flock --nonblock 7 || { echo "It has been started already."; exit 1; }
+exec 7> "$at/lock"
+if ! flock --nonblock 7; then
+  # The day needs a clock of its own.
+  if [ ${#command[@]} = 0 ] || [ "${command[0]}" = stand/day/day.ts ]; then echo "It has been started already."; exit 1; fi
+  until [ -s "$at/up" ]; do if flock --nonblock 7; then exec 7>&-; exec "$0" "$what" -- "${command[@]}"; fi; sleep 0.2; done
+  # shellcheck disable=SC1091
+  source "$at/up"; exec "${command[@]}"
+fi
+rm -f "$at/up"
 # While the database is made ready its clock is right, or it would take that for having waited for hours.
 time=$(< "$place/clock"); echo +0 > "$place/clock"
 programs=(stand scope); if [ "$what" = company ] && [ -d "$from" ]; then programs+=(move); fi
@@ -95,7 +104,7 @@ if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then
   days=$((($(date +%s) - $(head -c 200 "$from/day/day.json" | grep -o '"began": *[0-9]*' | grep -o '[0-9]*$') / 1000 + 43200) / 86400)); time=+0; if [ $days != 0 ]; then time=-${days}d; fi
 fi
 if [ "$time" != +0 ]; then echo "$time" > "$place/clock"; sleep 1.5; fi
-sed "s/localhost:8791/localhost:$screens/" stand/world.json > "$at/world.json"
+sed "s/localhost:8791/localhost:$screens/; s|\"tells\": \"\"|\"tells\": \"$server/webhooks/messaging/resend\"|" stand/world.json > "$at/world.json"
 rm -f "$at/stand"
 STAND_CERT="$place/cert.pem" moved "$place/stand" "$at/world.json" > "$at/stand" &
 until [ -s "$at/stand" ]; do kill -0 $!; sleep 0.05; done
@@ -118,6 +127,7 @@ if [ ! -e "$at/made" ]; then
     # Everybody's way in is a session with the beginning of their own address.
     sql scope -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"start\"}', true); INSERT INTO pass (id, hash, member) SELECT gen_random_uuid(), encode(sha256(convert_to('start-' || lower(split_part(email, '@', 1)), 'UTF8')), 'hex'), id FROM member WHERE left_at IS NULL AND trashed_at IS NULL; COMMIT" >/dev/null
   fi
+  asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"mailbox","id":"5c0be000-0000-4000-8000-000000000002","make":true,"set":{"name":"Info","address":"info@scope.example.test","forwards_to":"ch_0123456789ab@in.example.test"}}]}}]}'
   # What the website signs with here: the key is called `website`, and its secret is `start-website`.
   asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"setting","id":"5c0be000-0000-4000-8000-000000000001","make":true,"set":{"name":"form.key.website","secret":"start-website"}}]}}]}'
   touch "$at/made"
@@ -129,15 +139,14 @@ said=$(curl --silent --fail-with-body "$server/do" -H "authorization: Bearer $ow
   $(is google.client scope.apps.googleusercontent.com google-secret),$(is gmail.client scope.apps.googleusercontent.com google-secret),$(is sorting acc clef-token),
   $(is mail "$(grep -o 'smtps://[^"]*' "$at/stand" | sed 's/smtps:../&AKIAEXAMPLESMTP@/')" smtp-secret),$(is mail.from crm@scope.example.test),$(is mail.senders '["scope.example.test"]'),$(is mail.set letters),
   $(is reports.queue '["https://sqs.eu-north-1.amazonaws.com/111122223333/letters-events","https://sqs.eu-north-1.amazonaws.com/111122223333/mailings-events"]'),$(is reports.key AKIAEXAMPLEQUEUE queue-secret),
-  $(is mailings.domains '["scope.example.test"]'),$(is kleer 4711 kleer-key)]}}]}") || { echo "$said"; exit 1; }
+  $(is mailings.domains '["scope.example.test"]'),$(is resend stand re_example),$(is resend.domain in.example.test),$(is delivery.key stand whsec_c2VjcmV0),$(is kleer 4711 kleer-key)]}}]}") || { echo "$said"; exit 1; }
 until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 "${front:-$scope}" || { cat "$at/screens"; exit 1; }; sleep 0.1; done
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
-if [ ${#command[@]} != 0 ]; then
-  # What is done finds the stand by these: its doors, and the one where it is told what to do.
-  export CONTROL=$control OUTSIDE; OUTSIDE=$(< "$at/stand")
-  [ ! -d "$HOME/work/browsers" ] || export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/work/browsers}
-  "${command[@]}"; exit
-fi
+# What is done while it runs finds the stand by these: its doors, and the one where it is told what to do.
+export CONTROL=$control OUTSIDE; OUTSIDE=$(< "$at/stand")
+if [ -d "$HOME/work/browsers" ]; then export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/work/browsers}; fi
+declare -px | grep -E '^declare -x (CONTROL|OUTSIDE|PLAYWRIGHT_BROWSERS_PATH|SCREENS|SCOPE_[A-Z_]+|SSL_CERT_FILE)=' > "$at/up.new"; mv "$at/up.new" "$at/up"
+if [ ${#command[@]} != 0 ]; then "${command[@]}"; exit; fi
 cat "$at/stand"
 printf '\n%s   the server: %s   owner: %s\n' "$SCREENS" "$server" "$owner"
 [ "$what" = nobody ] || sql scope --tuples-only --no-align -c "SELECT format('$control/in?pass=start-%s&to=$SCREENS   %s, %s', lower(split_part(email, '@', 1)), name, (SELECT string_agg(role, ' ') FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL)) FROM (SELECT *, concat_ws(' ', given, family) AS name FROM member) m WHERE left_at IS NULL AND trashed_at IS NULL ORDER BY made_at"

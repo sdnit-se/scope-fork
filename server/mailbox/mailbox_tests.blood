@@ -18,7 +18,7 @@ priv fn shared_mailbox() -> Id needs { Db, Vault, Outside } fails { Refusal } {
 /// Resend tells of a mail, signed as it signs, and gives the status of the answer.
 priv fn mail_told(mail: str, to: str = "ch_0123456789ab@in.example.test", word: str = RESEND_WORD, late: i64 = 0) -> u64 needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
     let at = Db.ask(sql"SELECT floor(extract(epoch FROM now()))::bigint + $late")?
-    let body = "{\"type\":\"email.received\",\"created_at\":\"2026-12-24T10:00:00Z\",\"data\":{\"email_id\":\"$mail\",\"received_for\":[\"$to\"],\"to\":[\"info@boats.test\"],\"subject\":\"x\"}}"
+    let body = "{\"type\":\"email.received\",\"created_at\":\"2026-12-24T10:00:00Z\",\"data\":{\"email_id\":\"$mail\",\"received_for\":[\"$to\"],\"to\":[\"info@boats.test\",null],\"subject\":\"x\"}}"
     let key = std.enc.base64_decode_vec(word.strip_prefix("whsec_") ?? "", .Standard) ?? []
     let mark = std.enc.base64_str(Vault.hmac(.Sha256, key, std.bytes.of_str("msg_$mail.$at.$body")), .Standard)
     let head = "Host: crm.example.test\r\nsvix-id: msg_$mail\r\nsvix-timestamp: $at\r\nsvix-signature: v1,AAAA v1,$mark\r\n"
@@ -68,11 +68,48 @@ test "a mail to the shared address is told of, fetched and kept once, and stands
             assert at(tried(sven, "find", asking("person", r#"{"fields":["latest"]}"#))?, "rows.0.latest") == "null"
             // Told of again, and once more under another name at Resend, it is the same mail.
             assert mail_told(first)? == 200 && worked_off()? == 0
-            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a1@kund.test", "", "Is the boat ready?")?)?
-            assert count(sql"SELECT FROM message")? == "1"
+            let again = plain_mail("Kim <kim@kund.test>", "a0@kund.test", "", "Is the boat ready?", -9)?
+            for _ in 0u64..2 { let _ = arrives(again)? }
+            assert count(sql"SELECT FROM message")? == "2" && count(sql"SELECT FROM thread")? == "2"
             // Her answer finds its conversation by what it answers, whatever its subject.
             let _ = arrives(plain_mail("Kim <kim@kund.test>", "a2@kund.test", "In-Reply-To: <a1@kund.test>\r\n", "Hello?", 1)?.replace("Subject: The boat", "Subject: Other words"))?
-            assert count(sql"SELECT FROM thread")? == "1" && count(sql"SELECT FROM message")? == "2"
+            assert count(sql"SELECT FROM thread")? == "2" && count(sql"SELECT FROM message")? == "3"
+        }
+    }
+}
+
+test "somebody whose program gives all mail the same id is heard each time" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = shared_mailbox()?
+            for (n, text) in [(1i64, "One"), (2, "Two"), (3, "Three")] {
+                let source = plain_mail("Shop <shop@kund.test>", "order@kund.test", "", text, n)?
+                for _ in 0u64..2 { let _ = arrives(source)? }
+            }
+            assert Db.ask(sql"SELECT string_agg(body || ' ' || (message_id = 'order@kund.test'), ', ' ORDER BY at) FROM message")? == "One true, Two false, Three false" && count(sql"SELECT FROM thread")? == "3"
+        }
+    }
+}
+
+test "a mail that is too large stands there with all but its files, and so does what comes when too much has come in a day" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, _) = (hired("Sven", ["seller"])?, shared_mailbox()?)
+            let files = "Content-Type: multipart/mixed; boundary=b\r\n"
+            let body = "--b\r\n\r\nHere it is, Åsa\r\n--b\r\nContent-Type: application/zip\r\nContent-Disposition: attachment; filename=boat.zip\r\n\r\nPK\r\n--b--"
+            Posted.answers("message.eml", 413, "")
+            let _ = arrives(plain_mail("Kim Lund <kim@kund.test>", "a1@kund.test", "${files}References: <a0@kund.test>\r\nCc: Bo <bo@kund.test>\r\n", body, -5)?)?
+            let _ = Posted.told("DELETE /ways", "")?
+            let all = r#"{"fields":["answer_name","subject","body","message_id","others","left_out"],"order":["-at"]}"#
+            let one = tried(sven, "find", asking("message", all))?
+            assert at(one, "rows.0.answer_name") == "Kim Lund" && at(one, "rows.0.subject") == "The boat" && at(one, "rows.0.body") == "Here it is, Åsa" && at(one, "rows.0.message_id") == "a1@kund.test" && at(one, "rows.0.others.*.address") == "bo@kund.test" && at(one, "rows.0.left_out.*") == "boat.zip"
+            assert Db.ask(sql"SELECT refers[1] || ' ' || (at < now() - interval '4 minutes') FROM message")? == "a0@kund.test true" && count(sql"SELECT FROM file")? == "0"
+            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a2@kund.test", files, body, -4)?)?
+            assert count(sql"SELECT FROM file")? == "2" && at(tried(sven, "find", asking("message", all))?, "rows.0.left_out") == "[]"
+            Db.say("SET session_replication_role = replica; UPDATE file SET size = 300000000 WHERE name = 'boat.zip'; RESET session_replication_role")?
+            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a3@kund.test", files, body, -3)?)?
+            let _ = arrives(plain_mail("Bo <bo@kund.test>", "b1@kund.test", files, body, -2)?)?
+            assert at(tried(sven, "find", asking("message", all))?, "rows.1.left_out.*") == "boat.zip" && count(sql"SELECT FROM file")? == "4"
         }
     }
 }
@@ -153,7 +190,7 @@ test "a mail with a file in many parts is kept whole, and a cell may die at any 
             let file = std.enc.base64_str("0123456789abcdef".repeat(100_000), .Standard)
             let source = "From: Kim <kim@kund.test>\r\nTo: info@boats.test\r\nSubject: Large\r\nMessage-ID: <big@kund.test>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nLook\r\n--b\r\nContent-Type: application/zip\r\nContent-Disposition: attachment; filename=boat.zip\r\nContent-Transfer-Encoding: base64\r\n\r\n$file\r\n--b--\r\n"
             let _ = arrives(source)?
-            assert Db.ask(sql"SELECT string_agg(f.size || ' ' || (SELECT sum(octet_length(bytes)) FROM part WHERE record = f.id), ', ' ORDER BY f.size) FROM file f")? == "1600000 1600000, ${source.len()} ${source.len()}"
+            assert Db.ask(sql"SELECT string_agg(f.size || ' ' || (SELECT sum(octet_length(bytes)) FROM part WHERE record = f.id), ', ' ORDER BY f.size) FROM file f")? == "${source.len() - file.len()} ${source.len() - file.len()}, 1600000 1600000"
             let (at_statement, lived): (u64, bool) = (0, false)
             while !lived {
                 let id = "mortal-$at_statement"

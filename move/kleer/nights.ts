@@ -35,6 +35,8 @@ async function keep(file: string) {
       const got = await fetch(`${at}/${asked}`, { headers: { "x-token": key, "content-type": "application/json" }, signal: AbortSignal.timeout(120_000) })
       if (!got.ok) stop(`Kleer answered ${got.status} to ${path}, so nothing was kept`)
       const page = JSON.parse((kept.said[asked] = await got.text()))
+      // Of a dimension that nothing stands under it says nothing at all.
+      if (list === "dimension-entries" && !Object.keys(page).length) return items
       if (!Array.isArray(page[list])) stop(`Kleer's answer to ${path} has no ${list}, so nothing was kept`)
       items.push(...page[list])
       const size = page.size ?? items.length

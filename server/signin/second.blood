@@ -175,8 +175,7 @@ pub struct RecoverSecond {
 }
 
 priv fn second_recover(ask: RecoverSecond) -> Checked needs { scope.Records, scope.Vault } fails { scope.Refusal } {
-    let by = scope.Records.by()
-    if !by.in_person() || by.member == .Some(ask.member) { fail scope.Refusal.new(.Forbidden, "A colleague does this for you, with a second factor of their own.") }
+    if scope.Records.by().member == .Some(ask.member) { fail scope.Refusal.new(.Forbidden, "A colleague does this for you, with a second factor of their own.") }
     let phone = phone_of(ask.member)? ?? fail scope.Refusal.new(.Unknown, "They have no second factor.")
     if ask.hash.len() != 64 || !std.enc.is_lower_hex(ask.hash) { fail scope.Refusal.on("hash", "Send the SHA-256 of the code in hex.") }
     scope.Records.acting("second-factor")?

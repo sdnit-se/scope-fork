@@ -1,0 +1,207 @@
+/// A mail server. Whoever signs in as Amazon's user is with Amazon, and any other with an ordinary server that takes everything.
+namespace stand
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct MailSetup { pub user: str = "", pub password: str = "" }
+
+/// Whether a line is sealed, will be once it is asked, or never can.
+@derive(Copy)
+pub enum Seal { Done, Offered, Never }
+
+/// How far somebody has come.
+pub struct Dialog {
+    pub seal: Seal,
+    priv greeted: bool, priv user: str, priv from: Option<str>, priv to: Vec<str>,
+    priv expects: Expects, priv got: Vec<u8>,
+}
+
+priv enum Expects { Command, User, Password { user: str }, Both, Letter }
+
+pub fn Dialog.new(seal: Seal) -> Dialog { Dialog { seal, greeted: false, user: "", from: .None, to: [], expects: .Command, got: [] } }
+
+/// What is said back. An empty text is nothing yet.
+pub struct Said { pub text: str, pub end: End, pub ms: u64, pub seals: bool, pub leaves: bool }
+
+priv const LARGEST_LETTER: u64 = 41_943_040
+
+priv fn says(what: str) -> Said { Said { text: what.clone(), end: .Whole, ms: 0, seals: false, leaves: false } }
+
+/// The first word, to somebody who has just come.
+pub fn World.greets(mut w: World, now: i64) -> Said {
+    let (way, n) = w.heeds("smtp connect", now)
+    let said = says(if way is .Some(told) && told.how == How.Refuse { refused_line(told, "421 Too many connections, try again later.") } else { "220 stand ESMTP" })
+    w.minded(way, n, said)
+}
+
+/// One line with its ending, as it came. The lines of a letter get no answer until the last.
+pub fn World.hears(mut w: World, mut d: Dialog, line: [u8], now: i64) -> Said {
+    let in_letter = d.expects is .Letter
+    if in_letter && !std.slice.eq(line, b".\r\n") {
+        if d.got.len() <= LARGEST_LETTER { d.got.append_copy(std.slice.to_vec(if line.len() > 1 && line[0] == '.' { line[1..] } else { line })) }
+        return says("")
+    }
+    let said = std.text.from_utf8_lossy(line).trim_end()
+    let (way, n) = w.heeds("smtp $said", now)
+    if way is .Some(told) && told.how is .Refuse | .Drop {
+        // What was refused has not happened, and what was half said is forgotten.
+        d.expects = .Command
+        if in_letter { d.forgets() }
+        return w.minded(way, n, says(refused_line(told, "451 4.3.0 The stand was told to refuse.")))
+    }
+    let reply = w.minds(mut d, said, now)
+    w.minded(way, n, reply)
+}
+
+priv fn refused_line(way: Way, usual: str) -> str {
+    if way.text is .Some(whole) { return whole.clone() }
+    if way.status == 0 { usual.clone() } else { "${way.status} ${if way.reason.is_empty() { "The stand was told to refuse." } else { way.reason }}" }
+}
+
+pub fn World.heeds(mut w: World, what: str, now: i64) -> (Option<Way>, u64) {
+    let way = w.way_for(what)
+    let n = w.hears_of(what, [], [], way, now)
+    (way, n)
+}
+
+/// The answer the way the server was told to give it.
+pub fn World.minded(mut w: World, way: Option<Way>, n: u64, said: Said) -> Said {
+    let .Some(told) = way else {
+        w.came_of(n, status_of(said.text))
+        return said.clone()
+    }
+    let out = Said { ms: told.ms, ..said.clone() }
+    match told.how {
+        .Drop | .Lose => { out.end = .Dead; out.text = "" },
+        .Cut => { out.end = .Cut },
+        .Garble => { out.text = "<html><body><h1>It works!</h1></body></html>" },
+        .Refuse | .Slow => w.came_of(n, status_of(said.text)),
+    }
+    out
+}
+
+priv fn status_of(line: str) -> u16 { if line.len() < 3 { 0 } else { std.num.parse_u16(line[..3]) ?? 0 } }
+
+pub fn Dialog.forgets(mut d: Dialog) { d.from = .None; d.to = []; d.got = []; d.expects = .Command }
+
+pub fn World.minds(mut w: World, mut d: Dialog, line: str, now: i64) -> Said {
+    let expected = std.mem.replace(mut d.expects, .Command)
+    match expected {
+        .Letter => return w.takes(mut d, now),
+        .User => {
+            d.expects = .Password { user: std.text.from_utf8_lossy(from_base64(line) ?? []) }
+            return says("334 UGFzc3dvcmQ6")
+        },
+        .Password { user } => return w.knows(mut d, user, std.text.from_utf8_lossy(from_base64(line) ?? [])),
+        .Both => return w.knows_both(mut d, line),
+        .Command => (),
+    }
+    let words = line.splitn(" ", 2)
+    let (verb, rest) = (words[0].upper(), (words.get(1) ?? "").trim())
+    let open = d.seal is .Offered
+    match verb {
+        "EHLO" => {
+            d.greeted = true
+            d.forgets()
+            let last = if open { "250-STARTTLS" } else { "250-AUTH PLAIN LOGIN" }
+            says("250-stand\r\n250-8BITMIME\r\n250-SIZE $LARGEST_LETTER\r\n$last\r\n250 Ok")
+        },
+        "HELO" => { d.greeted = true; says("250 stand") },
+        "NOOP" => says("250 Ok"),
+        "RSET" => { d.forgets(); says("250 Ok") },
+        "QUIT" => Said { leaves: true, ..says("221 Bye") },
+        "STARTTLS" => if open {
+            // Everything said in the open is forgotten.
+            d = Dialog.new(.Done)
+            Said { seals: true, ..says("220 Ready to start TLS") }
+        } else { says("454 TLS not available") },
+        "AUTH" | "MAIL" | "RCPT" | "DATA" if open => says("530 Must issue a STARTTLS command first"),
+        "AUTH" | "MAIL" | "RCPT" | "DATA" if !d.greeted => says("503 Error: send EHLO first"),
+        "AUTH" => {
+            let how = rest.splitn(" ", 2)
+            match how[0].upper() {
+                "PLAIN" => if how.len() > 1 { w.knows_both(mut d, how[1]) } else { d.expects = .Both; says("334 ") },
+                "LOGIN" => if how.len() > 1 { d.expects = .Password { user: std.text.from_utf8_lossy(from_base64(how[1]) ?? []) }; says("334 UGFzc3dvcmQ6") } else { d.expects = .User; says("334 VXNlcm5hbWU6") },
+                _ => says("504 Unrecognized authentication type"),
+            }
+        },
+        "MAIL" | "RCPT" | "DATA" if d.user.is_empty() => says("530 Authentication required"),
+        "MAIL" => {
+            let (address, more) = address_after(rest, "FROM:") ?? return says("501 Invalid MAIL FROM address provided")
+            if d.from.is_some() { return says("503 Error: nested MAIL command") }
+            if (std.num.parse_u64(more.lower().split("size=").get(1) ?? "") ?? 0) > LARGEST_LETTER { return says("552 5.3.4 Message size exceeds fixed limit") }
+            d.from = .Some(address)
+            says("250 Ok")
+        },
+        "RCPT" => {
+            if d.from.is_none() { return says("503 Error: need MAIL command") }
+            let (address, _) = address_after(rest, "TO:") ?? return says("501 Invalid RCPT TO address provided")
+            d.to.push(address)
+            says("250 Ok")
+        },
+        "DATA" => {
+            if d.to.is_empty() { return says("503 Error: need RCPT command") }
+            d.expects = .Letter
+            says("354 End data with <CR><LF>.<CR><LF>")
+        },
+        _ => says("500 Error: command not implemented"),
+    }
+}
+
+/// `FROM:<a@example.test> SIZE=9` as the address and the rest.
+priv fn address_after(rest: str, word: str) -> Option<(str, str)> {
+    if !rest.upper().starts_with(word) { return .None }
+    let said = rest[word.len()..].trim()
+    if !said.starts_with("<") { return .None }
+    let two = (try said[1..].clone().split_once(">")).ok()?
+    if is_address(two.before) { .Some((two.before.clone(), two.after.trim())) } else { .None }
+}
+
+pub fn World.knows_both(mut w: World, mut d: Dialog, sent: str) -> Said {
+    let bits = std.text.from_utf8_lossy(from_base64(sent) ?? []).split("\0")
+    if bits.len() == 3 { w.knows(mut d, bits[1], bits[2]) } else { says("501 Invalid Base64 or format") }
+}
+
+pub fn World.knows(mut w: World, mut d: Dialog, user: str, password: str) -> Said {
+    let known = (user == w.setup.mail.user && password == w.setup.mail.password) || (user == w.amazon.setup.user && password == w.amazon.setup.password)
+    if user.is_empty() || !known { return says("535 Authentication Credentials Invalid") }
+    d.user = user.clone()
+    says("235 Authentication successful.")
+}
+
+/// The whole letter is here.
+pub fn World.takes(mut w: World, mut d: Dialog, now: i64) -> Said {
+    let (raw, to, from) = (std.mem.take(mut d.got), d.to.clone(), d.from.clone() ?? "")
+    let amazon = d.user == w.amazon.setup.user
+    d.forgets()
+    if raw.len() > LARGEST_LETTER { return says("552 5.3.4 Message size exceeds fixed limit") }
+    if amazon { return says(w.amazon_takes(from, to, raw, now)) }
+    let id = w.fresh("letter")[..10].clone()
+    let said = "250 2.0.0 Ok: queued as ${id.upper()}"
+    let whole = std.text.from_utf8_lossy(raw)
+    w.letters.push(Letter { server: "mail", at: iso(now), from, to, raw: whole.clone(), sent: whole, said: said.clone(), id: id.upper(), odd: oddities(raw), set: "", tags: [], when: now })
+    says(said)
+}
+
+/// What came of a whole letter, for whoever has the world in hand. Nobody knows when the line went dead after the last dot.
+pub enum Handed { Taken { said: str }, Refused { said: str }, Gone, Unknown }
+
+/// Hands over one letter the way a mail program does. Its lines end as they come.
+pub fn World.posts(mut w: World, user: str, password: str, from: str, to: Vec<str>, message: str, now: i64) -> Handed {
+    let d = Dialog.new(.Done)
+    let hello = w.greets(now)
+    if !(hello.end is .Whole) { return .Gone }
+    if !hello.text.starts_with("220") { return .Refused { said: hello.text } }
+    let before: Vec<(str, str)> = [("EHLO test", "250"), ("AUTH PLAIN ${std.enc.base64_str("\0$user\0$password", .Standard)}", "235"), ("MAIL FROM:<$from>", "250")]
+    for one in to { before.push(("RCPT TO:<$one>", "250")) }
+    before.push(("DATA", "354"))
+    for (line, good) in before {
+        let said = w.hears(mut d, std.bytes.of_str("$line\r\n"), now)
+        if !(said.end is .Whole) { return .Gone }
+        if !said.text.starts_with(good) { return .Refused { said: said.text } }
+    }
+    let whole = if message.ends_with("\n") { message.clone() } else { "$message\r\n" }
+    d.got = std.bytes.of_str(whole)
+    let last = w.hears(mut d, b".\r\n", now)
+    if !(last.end is .Whole) { return .Unknown }
+    if last.text.starts_with("250") { .Taken { said: last.text } } else { .Refused { said: last.text } }
+}

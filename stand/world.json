@@ -1,0 +1,64 @@
+{
+  "google": {
+    "clients": [
+      {
+        "id": "scope.apps.googleusercontent.com",
+        "secret": "google-secret",
+        "returns": [
+          "http://localhost:8791/auth/google/redirect",
+          "http://localhost:8791/auth/apps/callback",
+          "http://localhost:8791/rest/metadata/mail-sorting/google"
+        ]
+      }
+    ],
+    "accounts": [
+      { "email": "admin@scope.example.test", "given": "Ada", "family": "Admin" },
+      {
+        "email": "seller@scope.example.test",
+        "given": "Sven",
+        "family": "Säljare",
+        "signature": "<b>Sven Säljare</b><br>Scope Example",
+        "aliases": [
+          { "email": "sven@other.example.test", "name": "Sven at Other", "reply_to": "hello@other.example.test", "signature": "Sven" },
+          { "email": "waiting@other.example.test", "proven": false }
+        ],
+        "mail": [
+          { "raw": "From: Kim Lund <kim@kund.example.test>\r\nTo: seller@scope.example.test\r\nSubject: The boat\r\nDate: Mon, 21 Dec 2026 09:00:00 +0100\r\nMessage-ID: <boat-1@kund.example.test>\r\n\r\nIs the boat ready?\r\n", "labels": ["INBOX", "UNREAD"] },
+          { "raw": "From: Sven <seller@scope.example.test>\r\nTo: kim@kund.example.test\r\nSubject: Re: The boat\r\nDate: Mon, 21 Dec 2026 10:00:00 +0100\r\nMessage-ID: <boat-2@mail.gmail.com>\r\nIn-Reply-To: <boat-1@kund.example.test>\r\n\r\nOn Friday.\r\n", "labels": ["SENT"] },
+          { "raw": "From: News <news@letters.example.test>\r\nTo: seller@scope.example.test\r\nSubject: Ten offers\r\nDate: Tue, 22 Dec 2026 08:00:00 +0100\r\nMessage-ID: <offers@letters.example.test>\r\nList-Id: <offers.letters.example.test>\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Buy <b>now</b></p>\r\n", "labels": ["INBOX"] }
+        ]
+      },
+      { "email": "colleague@scope.example.test", "given": "Kaj", "family": "Kollega" },
+      { "email": "recruiter@scope.example.test", "given": "Rut", "family": "Rekryterare" },
+      { "email": "marketer@scope.example.test", "given": "Maja", "family": "Marknad" },
+      { "email": "newcomer@scope.example.test", "given": "Nils", "family": "Ny" },
+      { "email": "unproven@scope.example.test", "given": "Una", "family": "Unproven", "verified": false }
+    ]
+  },
+  "kleer": {
+    "company": "4711",
+    "key": "kleer-key",
+    "clients": [{ "id": 10, "name": "Nordkraft AB", "orgno": "" }, { "id": 11, "name": "Fjordbyn", "orgno": "" }],
+    "products": [{ "id": 1, "name": "Hours" }, { "id": 2, "name": "Licences" }],
+    "users": [{ "id": 1, "name": "Sven Säljare", "active": true }],
+    "dimensions": [{ "id": 100, "name": "Project" }],
+    "entries": [{ "dimension": 100, "entries": [{ "id": 101, "name": "Nordkraft - Boats" }] }],
+    "invoices": [
+      { "invoice-date": "2026-11-30", "due-date": "2026-12-30", "amount": 1250000, "remaining": 1250000, "status": "UNPAID", "currency": "SEK", "currency-rate": 1, "certified": true, "disabled": false, "your-reference": "Kim Lund", "client-ref": { "id": 10 }, "rows": { "rows": [{ "quantity": 10, "price": 125000, "product": { "id": 1 }, "description": "Hours", "period": { "start-date": "2026-11-01", "end-date": "2026-11-30" }, "dimensions": { "dimension-entries": [{ "id": 101, "percentage": 100 }] } }] } },
+      { "invoice-date": "2026-12-20", "amount": 990000, "remaining": 990000, "status": "DRAFT", "currency": "SEK", "currency-rate": 1, "certified": false, "client-ref": { "id": 11 }, "rows": { "rows": [] } }
+    ]
+  },
+  "resend": { "key": "re_example", "secret": "whsec_c2VjcmV0", "tells": "" },
+  "amazon": {
+    "account": "111122223333",
+    "user": "AKIAEXAMPLESMTP",
+    "password": "smtp-secret",
+    "key": "AKIAEXAMPLEQUEUE",
+    "secret": "queue-secret",
+    "senders": ["scope.example.test"],
+    "sets": ["letters"],
+    "queue": "letters-events"
+  },
+  "mail": { "user": "u@example.test", "password": "a password" },
+  "cloudflare": { "account": "acc", "token": "clef-token", "judges": [{ "has": "boat", "question": "boats", "noul": 0.93 }] }
+}

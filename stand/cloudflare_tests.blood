@@ -1,0 +1,19 @@
+namespace stand
+
+priv const CLEF: str = "/api.cloudflare.com/client/v4/accounts/acc/ai/run/@cf/cloudflare/clef"
+priv const QUESTIONS: str = "{\"model\":\"clef\",\"state\":{\"subject\":\"The Boat\"},\"questions\":{\"label0\":{\"type\":\"noul\",\"instructions\":\"Fits?\",\"criteria\":{\"true\":\"Mail about boats\",\"false\":\"Else\"}},\"who\":{\"type\":\"choice\",\"instructions\":\"Who?\",\"criteria\":{\"customer\":\"Buys\",\"vendor\":\"Sells\",\"stranger\":\"Else\"}}}}"
+
+test "the model answers every question as it was told to judge, and otherwise says no and takes the last choice" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let key = [Line.new("Authorization", "Bearer clef-token")]
+        let answers = body_of(asks(mut w, "POST", CLEF, [one.clone() for one in key], QUESTIONS))
+        assert at(answers, "result.answers.label0.noul") == "0.93" && at(answers, "result.answers.who.choice") == "stranger" && at(answers, "success") == "true"
+        let _ = tell(mut w, "POST", "cloudflare", "{\"account\":\"acc\",\"token\":\"clef-token\",\"judges\":[{\"has\":\"boat\",\"question\":\"who\",\"choice\":\"vendor\",\"sure\":0.9},{\"question\":\"who\",\"choice\":\"nobody\"}]}")
+        let told = body_of(asks(mut w, "POST", CLEF, [one.clone() for one in key], QUESTIONS))
+        assert at(told, "result.answers.label0.noul") == "0.02" && at(told, "result.answers.who.choice") == "vendor" && at(told, "result.answers.who.probabilities.vendor") == "0.9" && at(told, "result.answers.who.probabilities.customer").starts_with("0.04")
+        // A judgement that names no choice there is does not count.
+        assert at(body_of(asks(mut w, "POST", CLEF, [one.clone() for one in key], QUESTIONS.replace("Boat", "car"))), "result.answers.who.choice") == "stranger"
+        assert at(body_of(asks(mut w, "POST", CLEF, [], QUESTIONS)), "errors.0.code") == "10000" && asks(mut w, "POST", "${CLEF}x", [one.clone() for one in key], QUESTIONS).answer.status == 400 && asks(mut w, "POST", CLEF, [one.clone() for one in key], "{}").answer.status == 400
+    }
+}

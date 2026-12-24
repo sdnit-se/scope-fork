@@ -1,0 +1,149 @@
+namespace stand
+
+/// Hands Amazon a letter and gives its answer.
+priv fn amazon(mut w: World, to: str, more: str = "X-SES-CONFIGURATION-SET: letters\nX-SES-MESSAGE-TAGS: letter=one, try=2\n", from: str = "crm@scope.example.test") -> str {
+    let said = talks_with(mut w, and_then(["EHLO me", in_as("AKIAEXAMPLESMTP", "smtp-secret"), "MAIL FROM:<crm@scope.example.test>", "RCPT TO:<$to>", "DATA"], and_then("From: Scope <$from>\nTo: $to\nSubject: Hi\nMessage-ID: <mine@example.invalid>\nDate: Thu, 24 Dec 2026 06:00:00 +0000\n$more\nHello".split("\n"), ["."]))).split("\n")
+    said[said.len() - 1].clone()
+}
+
+/// How a question is signed.
+priv struct Pen { secret: str = "queue-secret", host: str = "sqs.eu-north-1.amazonaws.com", path: str = "/", at: i64 = TODAY, queue: str = "letters-events" }
+
+/// A question to the queue, signed as Amazon wants it.
+priv fn to_queue(does: str, more: Vec<(str, std.json.Value)> = [], pen: Pen = Pen {}) -> Asked {
+    let all: Vec<(str, std.json.Value)> = [("QueueUrl", text("https://sqs.eu-north-1.amazonaws.com/111122223333/${pen.queue}"))]
+    all.append_cloned(more)
+    let body = std.json.encode(object(all))
+    let stamp = std.time.format_civil(civil(pen.at), "%Y%m%dT%H%M%SZ")
+    let day = stamp[..8].clone()
+    let head = "POST\n${pen.path}\n\nhost:${pen.host}\nx-amz-date:$stamp\nx-amz-target:AmazonSQS.$does\n\nhost;x-amz-date;x-amz-target\n${std.enc.hex_str(std.crypto.sha256(body))}"
+    let key = std.slice.to_vec(std.crypto.hmac_sha256("AWS4${pen.secret}", day))
+    for one in ["eu-north-1", "sqs", "aws4_request"] { key = std.slice.to_vec(std.crypto.hmac_sha256(key, one)) }
+    let mark = std.enc.hex_str(std.crypto.hmac_sha256(key, "AWS4-HMAC-SHA256\n$stamp\n$day/eu-north-1/sqs/aws4_request\n${std.enc.hex_str(std.crypto.sha256(head))}"))
+    Asked.new("POST", "/sqs.eu-north-1.amazonaws.com/", [
+        Line.new("content-type", "application/x-amz-json-1.0"), Line.new("host", "localhost:9"), Line.new("x-amz-date", stamp), Line.new("x-amz-target", "AmazonSQS.$does"),
+        Line.new("authorization", "AWS4-HMAC-SHA256 Credential=AKIAEXAMPLEQUEUE/$day/eu-north-1/sqs/aws4_request, SignedHeaders=host;x-amz-date;x-amz-target, Signature=$mark"),
+    ], std.bytes.of_str(body))
+}
+
+priv fn queue(mut w: World, does: str, more: Vec<(str, std.json.Value)> = [], now: i64 = TODAY) -> Turn needs { Signs } { w.web(to_queue(does, more, Pen { at: now }), now) }
+
+/// Everything in the queue, read and taken away.
+priv fn reports(mut w: World, now: i64 = TODAY) -> Vec<std.json.Value> needs { Signs } {
+    let out: Vec<std.json.Value> = []
+    loop {
+        let one = body_of(queue(mut w, "ReceiveMessage", [("WaitTimeSeconds", number(0))], now))
+        let receipt = at(one, "Messages.0.ReceiptHandle")
+        if receipt.is_empty() { return out }
+        out.push(std.json.decode(at(one, "Messages.0.Body")) ?? text(at(one, "Messages.0.Body")))
+        let _ = queue(mut w, "DeleteMessage", [("ReceiptHandle", text(receipt))], now)
+    }
+}
+
+priv fn kinds(all: Vec<std.json.Value>) -> str { std.text.join([at(one, "eventType") for one in all], " ") }
+
+test "Amazon takes a letter, gives it an id of its own, and reports on it by the tags it carried" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let said = amazon(mut w, "kim@kund.example.test")
+        let id = said.strip_prefix("250 Ok ")?
+        assert w.letters[0].id == id && w.letters[0].sent.contains("Message-ID: <$id@eu-north-1.amazonses.com>") && !w.letters[0].sent.contains("X-SES") && !w.letters[0].sent.contains("mine@example.invalid") && w.letters[0].odd.is_empty()
+        let all = reports(mut w)
+        // The first thing in the queue is no JSON.
+        assert all[0] == text("Successfully validated SNS topic for Amazon SES event publishing.") && kinds(all).trim() == "Send Delivery"
+        assert at(all[2], "mail.messageId") == id && at(all[2], "mail.tags.letter.0") == "one" && at(all[2], "mail.tags.try.0") == "2" && at(all[2], "mail.tags.ses:configuration-set.0") == "letters" && at(all[2], "delivery.recipients.0") == "kim@kund.example.test" && at(all[2], "mail.sendingAccountId") == "111122223333"
+        // Without a set nobody hears anything.
+        let _ = amazon(mut w, "kim@kund.example.test", "")
+        assert reports(mut w).is_empty() && w.letters.len() == 2
+    }
+}
+
+test "Amazon refuses a sender it does not know, a set it does not have, and too many at once" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        assert amazon(mut w, "kim@kund.example.test", "", "crm@else.example.test") == "554 Message rejected: Email address is not verified. The following identities failed the check in region EU-NORTH-1: crm@else.example.test"
+        assert amazon(mut w, "kim@kund.example.test", "X-SES-CONFIGURATION-SET: none\n").starts_with("554 Configuration set <none>") && w.letters.is_empty() && reports(mut w).len() == 1
+        assert w.amazon_takes("crm@scope.example.test", ["a$i@example.test" for i in 0..51], as_mail("From: crm@scope.example.test\n\n"), TODAY).starts_with("554 Transaction failed: Recipient count")
+    }
+}
+
+test "an address that bounced for good or complained is blocked by Amazon itself from then on" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let all: Vec<(str, str)> = [("bounce@simulator.amazonses.com", "Send Bounce"), ("bounce+x@simulator.amazonses.com", "Send Bounce"), ("complaint@simulator.amazonses.com", "Send Delivery Complaint"), ("suppressionlist@simulator.amazonses.com", "Send Bounce"), ("success@simulator.amazonses.com", "Send Delivery")]
+        let _ = reports(mut w)
+        for (to, expected) in all { let _ = amazon(mut w, to); assert kinds(reports(mut w)) == expected }
+        for (kind, blocked) in [("Transient", false), ("Bounce", true), ("Complaint", true)] {
+            let to = "${kind.lower()}@kund.example.test"
+            let id = amazon(mut w, to).strip_prefix("250 Ok ")?
+            let _ = reports(mut w)
+            // It says so later, when the letter was long thought to have arrived.
+            let _ = tell(mut w, "POST", "amazon/report", "{\"message\":\"$id\",\"kind\":\"$kind\"}", TODAY + HOUR)
+            let late = reports(mut w, TODAY + HOUR)
+            assert late.len() == 1 && at(late[0], "mail.timestamp") == "2026-12-24T06:00:00.000Z" && std.json.encode(late[0]).contains("2026-12-24T07:00:00.000Z")
+            let _ = amazon(mut w, to)
+            let after = reports(mut w)
+            assert kinds(after) == (if blocked { "Send Bounce" } else { "Send Delivery" }) && (at(after[1], "bounce.bounceSubType") == "OnAccountSuppressionList") == blocked
+        }
+    }
+}
+
+test "what is taken from the queue comes back unless it is taken away, and is put aside after eight times" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let none: Vec<(str, std.json.Value)> = [("WaitTimeSeconds", number(0))]
+        let first = body_of(queue(mut w, "ReceiveMessage", none))
+        assert at(first, "Messages.0.Attributes.ApproximateReceiveCount") == "1" && at(first, "Messages.0.MD5OfBody") == std.enc.hex_str(std.crypto.md5("Successfully validated SNS topic for Amazon SES event publishing."))
+        assert came(queue(mut w, "ReceiveMessage", none)) == "200 {}" && came(queue(mut w, "ReceiveMessage", none, TODAY + 119_000)) == "200 {}"
+        let second = body_of(queue(mut w, "ReceiveMessage", none, TODAY + 121_000))
+        assert at(second, "Messages.0.Attributes.ApproximateReceiveCount") == "2" && at(second, "Messages.0.ReceiptHandle") != at(first, "Messages.0.ReceiptHandle")
+        // The receipt from before is worth nothing now.
+        let _ = queue(mut w, "DeleteMessage", [("ReceiptHandle", text(at(first, "Messages.0.ReceiptHandle")))])
+        assert w.amazon.queue.len() == 1
+        assert queue(mut w, "ChangeMessageVisibility", [("ReceiptHandle", text(at(second, "Messages.0.ReceiptHandle"))), ("VisibilityTimeout", number(0))]).answer.status == 200
+        for _ in 0..6 { assert !at(body_of(queue(mut w, "ReceiveMessage", [("WaitTimeSeconds", number(0)), ("VisibilityTimeout", number(0))])), "Messages.0.Body").is_empty() }
+        assert came(queue(mut w, "ReceiveMessage", none)) == "200 {}" && at(tell(mut w, "GET", "amazon/queue"), "aside.0.taken") == "8"
+        // What nobody fetches for four days is gone.
+        let _ = tell(mut w, "POST", "amazon/queue", "{\"body\":\"anything at all\"}")
+        assert at(body_of(queue(mut w, "ReceiveMessage", none, TODAY + 3 * DAY)), "Messages.0.Body") == "anything at all" && came(queue(mut w, "ReceiveMessage", none, TODAY + 5 * DAY)) == "200 {}"
+    }
+}
+
+test "whoever asks an empty queue is kept waiting until something comes, or their time is over" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let _ = reports(mut w)
+        let asked = to_queue("ReceiveMessage", [("WaitTimeSeconds", number(20))])
+        let guest = w.lets_in(asked, TODAY)
+        assert w.answers(guest, TODAY).is_none() && w.answers(guest, TODAY + 19_999).is_none() && w.answers(guest, TODAY + 20_000) is .Some(nothing) && came(nothing) == "200 {}"
+        let other = w.lets_in(asked, TODAY)
+        assert w.answers(other, TODAY).is_none()
+        let _ = tell(mut w, "POST", "amazon/queue", "{\"body\":\"news\"}")
+        assert w.answers(other, TODAY + 1) is .Some(turn) && at(body_of(turn), "Messages.0.Body") == "news"
+        // It was one question, however often the stand looked.
+        assert tell(mut w, "GET", "asked?to=ReceiveMessage&after=${other.n - 1}").len() == 1
+    }
+}
+
+test "a question to the queue counts only with a signature that holds" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let good = queue(mut w, "GetQueueAttributes", [("AttributeNames", texts(["All"]))])
+        assert at(body_of(good), "Attributes.QueueArn") == "arn:aws:sqs:eu-north-1:111122223333:letters-events" && at(body_of(good), "Attributes.VisibilityTimeout") == "120" && at(body_of(good), "Attributes.RedrivePolicy").contains("\"maxReceiveCount\":8")
+        // Signed for the address that led here is as good. For anywhere else, with another secret or at another time it is not.
+        let all: Vec<(Pen, u16, str)> = [
+            (Pen { host: "localhost:9", path: "/sqs.eu-north-1.amazonaws.com/" }, 200, ""), (Pen { host: "sqs.us-east-1.amazonaws.com" }, 403, "The request signature"), (Pen { path: "/x" }, 403, "The request signature"), (Pen { secret: "wrong" }, 403, "The request signature"),
+            (Pen { at: TODAY - 6 * MINUTE }, 403, "Signature expired"), (Pen { at: TODAY + 6 * MINUTE }, 403, "Signature expired"), (Pen { at: TODAY - 4 * MINUTE }, 200, ""), (Pen { queue: "other" }, 400, "The specified queue does not exist."),
+        ]
+        for (pen, status, why) in all {
+            let turn = w.web(to_queue("GetQueueAttributes", [], pen), TODAY)
+            assert turn.answer.status == status && at(body_of(turn), "message").starts_with(why)
+        }
+        assert at(body_of(asks(mut w, "POST", "/sqs.eu-north-1.amazonaws.com/", [Line.new("content-type", "application/x-amz-json-1.0")], "{}")), "__type").ends_with("MissingAuthenticationTokenException")
+        let elsewhere = to_queue("ReceiveMessage")
+        elsewhere.body = std.bytes.of_str(std.text.from_utf8_lossy(elsewhere.body).replace("letters-events", "other"))
+        assert w.web(elsewhere, TODAY).answer.status == 403
+        for (more, status) in [(("MaxNumberOfMessages", number(11)), 400u16), (("WaitTimeSeconds", number(21)), 400)] { assert queue(mut w, "ReceiveMessage", [more.clone()]).answer.status == status }
+        assert queue(mut w, "PurgeQueue").answer.status == 501
+    }
+}

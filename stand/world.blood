@@ -1,0 +1,264 @@
+/// The world outside Scope, pretended: Google, Kleer, Resend, Amazon's mail with its reports, a mail server and Cloudflare's model.
+/// It keeps what a real one would, refuses what a real one would, and remembers what it was asked. It touches no socket and no clock
+/// itself, so it can stand behind the doors in `doors.blood` or inside a test:
+///
+///     let w = World.new(std.json.decode(setup)?, now)?
+///     let turn = w.web(Asked.new("GET", "/gmail.googleapis.com/gmail/v1/users/me/profile", [Line.new("authorization", "Bearer $token")], []), now)
+///
+/// A letter is handed over with `w.posts(...)`, and `w.behaves(...)` says what goes wrong next. What nobody pretends is answered with
+/// 501 or 502 and a sentence, never with something that looks like success.
+namespace stand
+
+/// What a world begins with. Everything in it is invented, and `world.json` is an example.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Setup {
+    pub google: GoogleSetup = GoogleSetup {},
+    pub kleer: KleerSetup = KleerSetup {},
+    pub resend: ResendSetup = ResendSetup {},
+    pub amazon: AmazonSetup = AmazonSetup {},
+    pub mail: MailSetup = MailSetup {},
+    pub cloudflare: ClefSetup = ClefSetup {},
+}
+
+pub struct Wrong { pub why: str }
+
+pub struct World {
+    priv setup: Setup,
+    priv made: u64,
+    priv ways: Vec<Way>,
+    /// What was asked, and what the mail servers took, both in order.
+    pub heard: Vec<Heard>,
+    pub letters: Vec<Letter>,
+    priv heard_before: u64,
+    priv google: Google,
+    priv kleer: KleerSetup,
+    priv resend: Resend,
+    priv amazon: Amazon,
+    priv clef: ClefSetup,
+}
+
+pub fn World.new(setup: Setup, now: i64) -> World fails { Wrong } {
+    let w = World {
+        setup: setup.clone(), made: 0, ways: [], heard: [], heard_before: 0, google: Google.new(setup.google), kleer: setup.kleer.clone(), resend: Resend { mails: [], hooks: [] },
+        amazon: Amazon.new(setup.amazon, now), letters: [], clef: setup.cloudflare.clone(),
+    }
+    for one in setup.google.accounts { w.opens_account(one, now)? }
+    w
+}
+
+/// 64 hex signs that look like chance and come out the same in every run, so a test can be run again.
+pub fn World.fresh(mut w: World, what: str) -> str {
+    w.made += 1
+    std.enc.hex_str(std.crypto.sha256("$what ${w.made}"))
+}
+
+// ---- Asking
+
+/// A question to one of the servers. `host` is the real one's name.
+pub struct Asked { pub method: str, pub host: str, pub path: str, pub query: str, pub lines: Vec<Line>, pub body: Vec<u8>, priv root: str, priv written: str }
+
+/// `target` is the address as it was asked for. The real server's name stands first in it, as in
+/// `/api.resend.com/emails/receiving/1`, or else in the line `Host`, which is for programs that can only be led here by name.
+pub fn Asked.new(method: str, target: str, lines: Vec<Line>, body: Vec<u8>, sealed: bool = false) -> Asked {
+    let (path, query) = if (try target.split_once("?")) is .Ok(two) { (two.before.clone(), two.after.clone()) } else { (target.clone(), "") }
+    let here = header(lines, "host")
+    let bits = path.split("/")
+    let first = bits.get(1) ?? ""
+    let named = first == "stand" || first.contains(".") && !first.starts_with(".")
+    let host = if named { first.clone() } else { here.split(":")[0].lower() }
+    let rest = if named { path[first.len() + 1..].clone() } else { path.clone() }
+    let root = if named { "${if sealed { "https" } else { "http" }}://$here/" } else { "https://" }
+    Asked { method: method.upper(), host, path: if rest.is_empty() { "/" } else { rest }, query, lines: lines.clone(), body: body.clone(), root, written: path }
+}
+
+/// An address on a real server that leads here for whoever asked this.
+pub fn Asked.link(a: Asked, rest: str) -> str { "${a.root}$rest" }
+pub fn Asked.line(a: Asked, name: str) -> str { header(a.lines, name) }
+pub fn Asked.said(a: Asked, name: str) -> str { header(pairs(a.query), name) }
+pub fn Asked.all_said(a: Asked, name: str) -> Vec<str> { [one.value.clone() for one in pairs(a.query) if one.name == name] }
+pub fn Asked.text(a: Asked) -> str { std.text.from_utf8_lossy(a.body) }
+pub fn Asked.bearer(a: Asked) -> str { (a.line("authorization").strip_prefix("Bearer ") ?? "").trim() }
+/// Amazon's queue has one address for everything, so what is wanted of it is said behind.
+pub fn Asked.what(a: Asked) -> str { "${a.method} ${a.host}${a.path}${if a.query.is_empty() { "" } else { "?${a.query}" }} ${a.line("x-amz-target")}".trim() }
+
+pub struct Answer { pub status: u16, pub kind: str, pub lines: Vec<Line>, pub body: Vec<u8>, priv later: bool }
+
+priv const JSON: str = "application/json; charset=UTF-8"
+
+priv fn answer(status: u16, kind: str, body: str) -> Answer { Answer { status, kind: kind.clone(), lines: [], body: std.bytes.of_str(body), later: false } }
+priv fn json(status: u16, value: std.json.Value) -> Answer { answer(status, JSON, std.json.encode(value)) }
+priv fn sends_to(address: str) -> Answer { answer(302, "text/html; charset=UTF-8", "").with("Location", address) }
+/// There is nothing to say yet. It is asked again until there is.
+priv fn not_yet() -> Answer { Answer { later: true, ..answer(204, "", "") } }
+pub fn Answer.with(a: Answer, name: str, value: str) -> Answer {
+    let lines = a.lines.clone()
+    lines.push(Line.new(name, value))
+    Answer { lines, ..a.clone() }
+}
+/// The real server may well do this. Nobody has taught this one.
+priv fn beyond(what: str) -> Answer { json(501, object([("stand", text("Nobody pretends this here: $what"))])) }
+
+// ---- Being told how to behave
+
+/// What a server does next, whatever is asked of it.
+@derive(std.Json, Copy, Eq, Show)
+@std.Json(rename_all: "lowercase")
+pub enum How {
+    /// Says no and does nothing.
+    Refuse,
+    /// Hangs up and has done nothing.
+    Drop,
+    /// Does what was asked and hangs up without a word.
+    Lose,
+    /// Does what was asked and hangs up in the middle of its answer.
+    Cut,
+    /// Does what was asked and answers something else entirely.
+    Garble,
+    /// Does what was asked and takes its time to say so.
+    Slow,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Way {
+    /// A part of what is asked, such as `POST gmail.googleapis.com/gmail/v1/users/me/messages/send`, `api.kleer.se` `AmazonSQS.DeleteMessage` or `smtp RCPT TO`.
+    /// `smtp connect` is a guest at the door and `smtp .` the end of a letter. Empty fits everything.
+    pub to: str = "",
+    pub how: How,
+    /// How many it lets by first, and how many it then meets. 0 is all of them, until it is taken back.
+    pub skip: u64 = 0,
+    pub times: u64 = 1,
+    /// For a refusal: its number, and the reason in that server's own words, such as `rateLimitExceeded`. Or `text`, the whole of it.
+    pub status: u16 = 0,
+    pub reason: str = "",
+    pub text: Option<str> = .None,
+    /// How long it takes, for any of them.
+    pub ms: u64 = 0,
+}
+
+/// From now on a server behaves so.
+pub fn World.behaves(mut w: World, way: Way) { w.ways.push(way.clone()) }
+
+/// The first of the counted ones that fits, or else the last of those that always hold.
+pub fn World.way_for(mut w: World, what: str) -> Option<Way> {
+    let always: Option<Way> = .None
+    for i in 0..w.ways.len() {
+        if !what.contains(w.ways[i].to) { continue }
+        if w.ways[i].skip > 0 { w.ways[i].skip -= 1; continue }
+        let way = w.ways[i].clone()
+        if way.times == 0 { always = .Some(way); continue }
+        w.ways[i].times -= 1
+        if way.times == 1 { let _ = w.ways.remove(i) ?? way }
+        return .Some(way)
+    }
+    always
+}
+
+/// What was asked, and what came of it.
+@derive(std.Json)
+pub struct Heard {
+    pub n: u64, pub at: str, pub what: str, pub lines: Vec<Line>,
+    /// As text, or in base64 when it is none.
+    pub body: str, pub base64: bool,
+    /// 0 while nothing has been answered, and when nothing was.
+    pub status: u16,
+    /// How the server had been told to behave.
+    pub how: Option<How>,
+}
+
+/// So many of the latest are remembered.
+priv const REMEMBERED: u64 = 5_000
+
+pub fn World.hears_of(mut w: World, what: str, lines: Vec<Line>, body: [u8], way: Option<Way>, now: i64) -> u64 {
+    if w.heard.len() >= REMEMBERED {
+        w.heard = w.heard.slice(REMEMBERED / 2, w.heard.len())
+        w.heard_before += REMEMBERED / 2
+    }
+    let n = w.heard_before + w.heard.len() + 1
+    let plain = try std.bytes.to_str(body)
+    let how: Option<How> = if way is .Some(told) { .Some(told.how) } else { .None }
+    w.heard.push(Heard { n, at: iso(now), what: what.clone(), lines: lines.clone(), body: if plain is .Ok(said) { said.clone() } else { std.enc.base64_str(body, .Standard) }, base64: plain.is_err(), status: 0, how })
+    n
+}
+
+pub fn World.came_of(mut w: World, n: u64, status: u16) {
+    if n > w.heard_before { w.heard[n - w.heard_before - 1].status = status }
+}
+
+@derive(Copy, Eq, Show)
+pub enum End {
+    /// The whole answer goes out.
+    Whole,
+    /// Half of it does.
+    Cut,
+    /// Nothing does, and the line goes dead.
+    Dead,
+}
+
+pub struct Turn { pub answer: Answer, pub end: End, pub ms: u64 }
+
+/// Somebody who has asked and has no answer yet.
+pub struct Guest { pub asked: Asked, priv way: Option<Way>, priv n: u64, priv since: i64 }
+
+pub fn World.lets_in(mut w: World, asked: Asked, now: i64) -> Guest {
+    // Those who tell the stand what to do are not part of the world.
+    if asked.host == "stand" { return Guest { asked: asked.clone(), way: .None, n: 0, since: now } }
+    let what = asked.what()
+    let way = w.way_for(what)
+    let n = w.hears_of(what, asked.lines, asked.body, way, now)
+    Guest { asked: asked.clone(), way, n, since: now }
+}
+
+/// The answer, unless the server keeps its guest waiting. Then it is asked again a little later.
+pub fn World.answers(mut w: World, guest: Guest, now: i64) -> Option<Turn> needs { Signs } {
+    let ms = if guest.way is .Some(way) { way.ms } else { 0 }
+    let how: Option<How> = if guest.way is .Some(way) { .Some(way.how) } else { .None }
+    if how is .Some(.Drop) { return .Some(Turn { answer: answer(0, "", ""), end: .Dead, ms }) }
+    let given = if guest.way is .Some(way) && way.how == How.Refuse { refusal(guest.asked.host, way) } else { w.reply(guest.asked, guest.since, now) }
+    if given.later { return .None }
+    let (sent, end): (Answer, End) = match how {
+        .Some(.Lose) => (given, .Dead),
+        .Some(.Cut) => (given, .Cut),
+        .Some(.Garble) => (answer(200, "text/html", "<html><body><h1>It works!</h1></body></html>"), .Whole),
+        _ => (given, .Whole),
+    }
+    if guest.n > 0 { w.came_of(guest.n, if end is .Whole { sent.status } else { 0 }) }
+    .Some(Turn { answer: sent, end, ms })
+}
+
+/// Longer than any server keeps somebody waiting.
+priv const PATIENT: i64 = 30_000
+
+/// Both at once, for whoever has the world in hand. Whoever would be kept waiting has waited.
+pub fn World.web(mut w: World, asked: Asked, now: i64) -> Turn needs { Signs } {
+    let guest = w.lets_in(asked, now)
+    w.answers(guest, now) ?? w.answers(guest, now + PATIENT) ?? Turn { answer: beyond(asked.what()), end: .Whole, ms: 0 }
+}
+
+pub fn World.reply(mut w: World, asked: Asked, since: i64, now: i64) -> Answer needs { Signs } {
+    let host = asked.host
+    match host {
+        "stand" => w.told(asked, now),
+        "accounts.google.com" | "oauth2.googleapis.com" | "www.googleapis.com" | "openidconnect.googleapis.com" => w.google_answers(asked, now),
+        "gmail.googleapis.com" => w.gmail_answers(asked, now),
+        "api.kleer.se" => w.kleer_answers(asked),
+        "api.resend.com" | "inbound-cdn.resend.com" => w.resend_answers(asked, now),
+        "api.cloudflare.com" => w.clef_answers(asked),
+        _ => if host.starts_with("sqs.") && host.ends_with(".amazonaws.com") { w.queue_answers(asked, since, now) } else { json(502, object([("stand", text("Nobody pretends to be $host here."))])) },
+    }
+}
+
+/// A no the way that server says it.
+priv fn refusal(host: str, way: Way) -> Answer {
+    let status = if way.status == 0 { 503 } else { way.status }
+    if way.text is .Some(whole) { return answer(status, if whole.starts_with("{") || whole.starts_with("[") { JSON } else { "text/plain" }, whole) }
+    let why = way.reason
+    match host {
+        "accounts.google.com" | "oauth2.googleapis.com" => oauth_no(status, if !why.is_empty() { why } else { match status { 400 => "invalid_grant", 401 => "invalid_client", _ => "internal_failure" } }, "The stand was told to refuse."),
+        "gmail.googleapis.com" | "www.googleapis.com" | "openidconnect.googleapis.com" => google_no(status, if !why.is_empty() { why } else { match status { 400 => "invalidArgument", 401 => "authError", 403 => "insufficientPermissions", 404 => "notFound", 429 => "rateLimitExceeded", _ => "backendError" } }, "The stand was told to refuse."),
+        "api.resend.com" => resend_no(status, if !why.is_empty() { why } else { match status { 401 => "missing_api_key", 403 => "invalid_api_key", 404 => "not_found", 429 => "rate_limit_exceeded", _ => "application_error" } }, "The stand was told to refuse."),
+        "api.cloudflare.com" => clef_no(status, std.num.parse_u64(why) ?? (match status { 401 => 10_000, 429 => 3_040, _ => 3_043 }), "The stand was told to refuse."),
+        _ => if host.starts_with("sqs.") { queue_no(status, if why.is_empty() { "InternalFailure" } else { why }, "The stand was told to refuse.") } else { json(status, object([])) },
+    }
+}

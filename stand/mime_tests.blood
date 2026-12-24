@@ -1,0 +1,60 @@
+namespace stand
+
+/// A message with everything in it that a reader can trip over. Its lines end the way mail wants them.
+priv const LETTER: str = """
+    From: =?utf-8?Q?=C3=85sa_Ek?= <asa@kund.example.test>
+    To: "Lund, Kim" <kim@example.test>, bo@example.test
+    Subject: =?utf-8?B?TcO2dGUgcMOl?=
+      =?utf-8?B?IGZyZWRhZw==?= kl. 10
+    Date: Wed, 23 Dec 2026 10:15:00 +0100
+    Message-ID: <one@kund.example.test>
+    Content-Type: multipart/mixed; boundary="a;b"
+
+    Nobody reads this.
+    --a;b
+    Content-Type: multipart/alternative; boundary=inner
+
+    --inner
+    Content-Type: text/plain; charset=iso-8859-1
+    Content-Transfer-Encoding: quoted-printable
+
+    Hej=2C <vi> ses p=E5 fre=
+    dag.
+    --inner
+    Content-Type: text/html; charset=utf-8
+
+    <style>p{}</style><p>Hej</p>
+    --inner--
+    --a;b
+    Content-Type: application/pdf; name="fel.pdf"
+    Content-Disposition: attachment; filename*=UTF-8''r%C3%A5d.pdf
+    Content-Transfer-Encoding: base64
+
+    JVBERi0x
+    LjQ=
+    --a;b--
+    """
+
+priv fn as_mail(value: str) -> Vec<u8> { std.bytes.of_str(value.replace("\n", "\r\n")) }
+
+test "a message is read as a person would read it" {
+    let part = message(as_mail(LETTER))
+    assert header(part.lines, "subject") == "Möte på fredag kl. 10" && people(header(part.lines, "From")) == [Person { name: "Åsa Ek", email: "asa@kund.example.test" }]
+    assert people(header(part.lines, "to")) == [Person { name: "Lund, Kim", email: "kim@example.test" }, Person { name: "", email: "bo@example.test" }]
+    assert words_in(part).trim() == "Hej, <vi> ses på fredag." && snippet(part) == "Hej, &lt;vi&gt; ses på fredag."
+    let files = files_in(part)
+    assert files.len() == 1 && files[0].file == "råd.pdf" && files[0].id == "1" && std.text.from_utf8_lossy(files[0].body) == "%PDF-1.4"
+    assert part.parts[0].parts[1].id == "0.1" && part.parts[0].parts[1].kind == "text/html" && part.parts.len() == 2
+    assert from_mail_date(header(part.lines, "date")) is .Some(at) && iso(at) == "2026-12-23T09:15:00.000Z" && mail_date(at) == "Wed, 23 Dec 2026 09:15:00 +0000"
+    // Lines that end the way files do give the same message.
+    assert words_in(message(std.bytes.of_str(LETTER))) == words_in(part).replace("\r", "")
+}
+
+test "a message that breaks the rules is still read" {
+    assert snippet(message(std.bytes.of_str("Subject: only a head"))) == "" && message([]).kind == "text/plain"
+    let open = message(as_mail("Content-Type: multipart/mixed; boundary=x\n\n--x\n\nfirst\n--x\n\nsecond, and no end"))
+    assert words_in(open).trim() == "first"
+    assert plain_words("=?utf-8?B?broken") == "=?utf-8?B?broken" && plain_words("50 =?q") == "50 =?q"
+    assert snippet(message(as_mail("Content-Type: text/html\n\n<html><style>p { x }</style><script>no</script><p>Tom &amp; Ida</p>"))) == "Tom &amp; Ida"
+    assert is_address("kim@example.test") && !is_address("kim") && !is_address("kim lund@example.test") && !is_address("a@b@example.test") && !is_address("@example.test")
+}

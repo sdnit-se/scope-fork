@@ -1,0 +1,368 @@
+/// The doors to the world: HTTP and mail, in the open and sealed. One loop serves everybody, so a server that takes its time keeps
+/// nobody else waiting, and the world has one owner.
+namespace stand
+
+@derive(Copy, std.Json)
+pub struct Ports { pub http: u16 = 0, pub https: u16 = 0, pub smtp: u16 = 0, pub smtps: u16 = 0 }
+
+pub struct Doors { pub ports: Ports, priv fds: Vec<i32>, priv ctx: u64 }
+
+/// Opens the doors. A port that is 0 becomes any that is free. Without a certificate nothing is sealed, and those two stay shut.
+pub fn opened_doors(at: std.sys.Ipv4Addr, ports: Ports, cert: str) -> Doors needs { std.sys.Net, Tls } fails { Wrong, std.sys.IoError } {
+    let ctx: u64 = if cert.is_empty() { 0 } else { seal_with(cert)? }
+    let d = Doors { ports, fds: [], ctx }
+    d.ports.http = d.listens(at, ports.http)?
+    d.ports.smtp = d.listens(at, ports.smtp)?
+    if ctx != 0 {
+        d.ports.https = d.listens(at, ports.https)?
+        d.ports.smtps = d.listens(at, ports.smtps)?
+    }
+    d
+}
+
+pub fn Doors.listens(mut d: Doors, at: std.sys.Ipv4Addr, port: u16) -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
+    let fd = std.sys.Net.listen(std.sys.SocketAddr.v4(at, port), std.sys.ListenOptions {})?
+    std.sys.Net.set_nonblocking(fd, true) catch { e => { std.sys.Net.close_quiet(move fd); fail e } }
+    let real = std.sys.Net.local_port(fd) ?? port
+    d.fds.push(std.os.into_raw(move fd))
+    real
+}
+
+priv enum Talk { Web, Mail, Tells { id: str } }
+
+/// What happens when an answer has gone out.
+@derive(Copy)
+priv enum Then { Stay, Leave, Vanish, Seal }
+
+/// Somebody on the line.
+priv struct Conn {
+    fd: i32, ssl: u64, shaking: bool, talk: Talk, since: i64,
+    /// What has come, and how much of it has been dealt with.
+    rx: std.bytes.Bytes, at: u64, left: bool,
+    /// What goes out, when, and what then.
+    tx: std.bytes.Bytes, sent: u64, going: bool, due: i64, then: Then, wants_out: bool,
+    guest: Option<Guest>, keeps: bool, continued: bool,
+    dialog: Dialog, greeted: bool,
+}
+
+priv const BLOCK: u64 = 65_536
+priv const LARGEST_HEAD: u64 = 65_536
+priv const LARGEST_INPUT: u64 = 67_108_864
+/// How long somebody may take to answer when they are told something.
+priv const PATIENCE: i64 = 15_000
+
+priv fn Conn.new(fd: i32, talk: Talk, now: i64, seal: Seal) -> Conn {
+    Conn {
+        fd, ssl: 0, shaking: false, talk: talk.clone(), since: now, rx: std.bytes.Bytes.new(), at: 0, left: false, tx: std.bytes.Bytes.new(), sent: 0, going: false, due: 0, then: .Stay, wants_out: false,
+        guest: .None, keeps: true, continued: false, dialog: Dialog.new(seal), greeted: false,
+    }
+}
+
+/// Serves until `stops` says so, which is asked several times a second. Somebody who hangs up must not end the program, so it no
+/// longer hears of that by signal.
+pub fn World.serves(mut w: World, d: Doors, stops: () -> bool) needs { Tls, Signs, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+    std.sys.Process.ignore_sigpipe()
+    let poller = std.sys.Poll.open()?
+    defer { let _ = try std.sys.Poll.close(mut poller) }
+    let conns: Vec<Conn> = []
+    for i in 0..d.fds.len() { std.sys.Poll.register(mut poller, d.fds[i], std.sys.Token { raw: 0 }, std.sys.Interest.of(.Readable))? }
+    let events: Vec<std.sys.PollEvent> = []
+    while !stops() {
+        let now = std.sys.Clock.wall().ns / 1_000_000
+        for i in 0..d.fds.len() {
+            let sealed = i >= 2
+            loop {
+                let door = std.os.from_raw(d.fds[i])
+                let come = try std.sys.Net.accept_nonblocking(door)
+                let _ = std.os.into_raw(move door)
+                match move come {
+                    .Ok(line) => {
+                        let fd = std.os.into_raw(move line)
+                        let c = Conn.new(fd, if i % 2 == 0 { .Web } else { .Mail }, now, if sealed { .Done } else if d.ctx != 0 { .Offered } else { .Never })
+                        if sealed { c.seals(d.ctx) }
+                        std.sys.Poll.register(mut poller, fd, std.sys.Token { raw: 0 }, std.sys.Interest.of(.Readable))?
+                        conns.push(move c)
+                    },
+                    .Err(_) => break,
+                }
+            }
+        }
+        while w.has_to_tell(now) is .Some(call) {
+            if calls(call, now) is .Some(c) {
+                std.sys.Poll.register(mut poller, c.fd, std.sys.Token { raw: 0 }, std.sys.Interest.of(.Readable))?
+                conns.push(c.clone())
+            } else { w.was_told(call.id, 0) }
+        }
+        let i: u64 = 0
+        while i < conns.len() {
+            let wanted_out = conns[i].wants_out
+            if conns[i].goes_on(mut w, d.ctx, now) {
+                if conns[i].wants_out != wanted_out {
+                    let both = std.sys.Interest.of(.Readable)
+                    std.sys.Poll.modify(mut poller, conns[i].fd, std.sys.Token { raw: 0 }, if conns[i].wants_out { both.with(.Writable) } else { both })?
+                }
+                i += 1
+            } else {
+                std.sys.Poll.deregister(mut poller, conns[i].fd)?
+                conns[i].hangs_up()
+                let _ = conns.swap_remove(i) ?? break
+            }
+        }
+        let _ = std.sys.Poll.wait(mut poller, mut events, .Some(pause(conns, now)))?
+    }
+    for c in mut conns { c.hangs_up() }
+    for fd in d.fds { std.sys.Net.close_quiet(std.os.from_raw(fd)) }
+    if d.ctx != 0 { Tls.ctx_free(d.ctx) }
+}
+
+/// How long nothing can happen unless somebody says something.
+priv fn pause(conns: Vec<Conn>, now: i64) -> u64 {
+    let ms: i64 = 200
+    for c in conns {
+        if c.guest.is_some() { ms = std.num.min(ms, 50) }
+        if c.going { ms = std.num.min(ms, std.num.max(c.due - now, 1)) }
+    }
+    ms.to_u64() * 1_000_000
+}
+
+pub fn Conn.seals(mut c: Conn, ctx: u64) needs { Tls } {
+    c.ssl = Tls.new(ctx)
+    let _ = Tls.set_fd(c.ssl, c.fd)
+    c.shaking = true
+}
+
+pub fn Conn.hangs_up(mut c: Conn) needs { Tls, std.sys.Net } {
+    if c.ssl != 0 {
+        if !(c.then is .Vanish) { let _ = Tls.shutdown(c.ssl) }
+        Tls.free(c.ssl)
+    }
+    std.sys.Net.close_quiet(std.os.from_raw(c.fd))
+}
+
+/// Does all that can be done now, and says whether the line stays.
+pub fn Conn.goes_on(mut c: Conn, mut w: World, ctx: u64, now: i64) -> bool needs { Tls, Signs, std.sys.Net } {
+    if c.shaking {
+        Tls.clear_errors()
+        match went(c.ssl, Tls.accept(c.ssl)) { .Bytes(_) => { c.shaking = false }, .Later => return true, .Left => return false }
+    }
+    c.reads()
+    loop {
+        if c.going {
+            if now < c.due { break }
+            if !c.writes() { return false }
+            if c.sent < c.tx.len() { break }
+            c.going = false
+            c.tx.clear()
+            c.sent = 0
+            match c.then {
+                .Stay => (),
+                .Leave | .Vanish => return false,
+                .Seal => {
+                    // What was said too early, in the open, does not count.
+                    c.rx.clear()
+                    c.at = 0
+                    c.seals(ctx)
+                    return true
+                },
+            }
+        }
+        let more = match c.talk {
+            .Web => c.asks(mut w, now),
+            .Mail => c.talks(mut w, now),
+            .Tells { id } => {
+                if c.is_told(mut w, id, now) { return false }
+                false
+            },
+        }
+        if !more { break }
+    }
+    if c.at > 0 {
+        let rest = std.slice.to_vec(c.rx.view_of()[c.at..])
+        c.rx = std.bytes.Bytes.from_vec(move rest)
+        c.at = 0
+    }
+    !c.left && c.rx.len() <= LARGEST_INPUT
+}
+
+pub fn Conn.reads(mut c: Conn) needs { Tls, std.sys.Net } {
+    while !c.left && c.rx.len() <= LARGEST_INPUT {
+        let came: Went = if c.ssl != 0 {
+            let into: Vec<u8> = Vec.filled(BLOCK, 0)
+            Tls.clear_errors()
+            let n = Tls.read(c.ssl, mut into.items.slice_mut(0, BLOCK), BLOCK.to_i32())
+            let how = went(c.ssl, n)
+            if how is .Bytes(count) { c.rx.push_bytes(into.view_of()[..count]) }
+            how
+        } else {
+            let fd = std.os.from_raw(c.fd)
+            let n = try std.sys.Net.recv_upto(fd, mut c.rx, BLOCK)
+            let _ = std.os.into_raw(move fd)
+            match n { .Ok(count) => if count == 0 { .Left } else { .Bytes(count) }, .Err(e) => if e.kind is std.sys.IoKind.WouldBlock { .Later } else { .Left } }
+        }
+        match came { .Bytes(_) => (), .Later => return, .Left => { c.left = true } }
+    }
+}
+
+/// Sends what the line takes. False when it is gone.
+pub fn Conn.writes(mut c: Conn) -> bool needs { Tls, std.sys.Net } {
+    c.wants_out = false
+    while c.sent < c.tx.len() {
+        let how: Went = if c.ssl != 0 {
+            let part = c.tx.view_of()[c.sent..std.num.min(c.sent + BLOCK, c.tx.len())]
+            Tls.clear_errors()
+            went(c.ssl, Tls.write(c.ssl, part, part.len().to_i32()))
+        } else {
+            let fd = std.os.from_raw(c.fd)
+            let n = try std.sys.Net.send_from(fd, c.tx, c.sent)
+            let _ = std.os.into_raw(move fd)
+            match n { .Ok(count) => .Bytes(count), .Err(e) => if e.kind is std.sys.IoKind.WouldBlock { .Later } else { .Left } }
+        }
+        match how { .Bytes(count) => { c.sent += count }, .Later => { c.wants_out = true; return true }, .Left => return false }
+    }
+    true
+}
+
+/// `half` is where an answer is cut off, if it is to be.
+pub fn Conn.sends(mut c: Conn, end: End, then: Then, due: i64, half: u64 = 0) {
+    if end is .Cut { c.tx.truncate(half) }
+    if end is .Dead { c.tx.clear() }
+    c.then = if end is .Whole { then } else { .Vanish }
+    c.due = due
+    c.going = true
+}
+
+// ---- HTTP
+
+/// Deals with the next request, if all of it is here. Says whether there is more to do.
+pub fn Conn.asks(mut c: Conn, mut w: World, now: i64) -> bool needs { Signs } {
+    let guest: Guest = if c.guest is .Some(waiting) { waiting.clone() } else {
+        match request_in(c.rx.view_of()[c.at..], c.ssl != 0) {
+            .Partly { waits } => {
+                if !waits || c.continued { return false }
+                c.continued = true
+                c.tx.push_str("HTTP/1.1 100 Continue\r\n\r\n")
+                c.sends(.Whole, .Stay, now)
+                return true
+            },
+            .Broken => {
+                c.tx.push_str("HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                c.sends(.Whole, .Leave, now)
+                return true
+            },
+            .Whole { asked, size, keeps } => {
+                c.at += size
+                c.keeps = keeps
+                c.continued = false
+                w.lets_in(asked, now)
+            },
+        }
+    }
+    let .Some(turn) = w.answers(guest, now) else {
+        c.guest = .Some(guest)
+        return false
+    }
+    c.guest = .None
+    let given: view Answer = turn.answer
+    c.tx.push_str("HTTP/1.1 ${given.status} ${reason(given.status)}\r\ncontent-type: ${given.kind}\r\ncontent-length: ${given.body.len()}\r\nconnection: ${if c.keeps { "keep-alive" } else { "close" }}\r\n")
+    for one in given.lines { c.tx.push_str("${one.name}: ${one.value}\r\n") }
+    c.tx.push_str("\r\n")
+    let half = c.tx.len() + given.body.len() / 2
+    if guest.asked.method != "HEAD" { c.tx.push_bytes(given.body) }
+    c.sends(turn.end, if c.keeps { .Stay } else { .Leave }, now + turn.ms.to_i64(), half)
+    true
+}
+
+priv fn reason(status: u16) -> str { match status { 200 => "OK", 302 => "Found", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 409 => "Conflict", 413 => "Content Too Large", 429 => "Too Many Requests", 500 => "Internal Server Error", 501 => "Not Implemented", 502 => "Bad Gateway", 503 => "Service Unavailable", _ => "Told" } }
+
+priv enum Request { Partly { waits: bool }, Broken, Whole { asked: Asked, size: u64, keeps: bool } }
+
+/// The request that `bytes` begins with.
+priv fn request_in(bytes: [u8], sealed: bool) -> Request {
+    let end = std.bytes.find(bytes, 0, bytes.len(), b"\r\n\r\n")
+    if end >= bytes.len() { return if bytes.len() > LARGEST_HEAD { .Broken } else { .Partly { waits: false } } }
+    let first = std.bytes.find_byte(bytes, 0, end, '\r')
+    let words = std.text.from_utf8_lossy(bytes[..first]).split(" ")
+    if words.len() != 3 || !words[2].starts_with("HTTP/1.") || !words[1].starts_with("/") { return .Broken }
+    let lines = lines_of(bytes[std.num.min(first + 2, end)..end + 2]).0
+    let from = end + 4
+    let keeps = words[2] == "HTTP/1.1" && header(lines, "connection").lower() != "close"
+    let waits = header(lines, "expect").lower() == "100-continue"
+    if header(lines, "transfer-encoding").lower().contains("chunked") {
+        let body: Vec<u8> = []
+        let at = from
+        loop {
+            let stop = std.bytes.find_byte(bytes, at, bytes.len(), '\n')
+            if stop >= bytes.len() { return .Partly { waits } }
+            let size = from_hex(std.text.from_utf8_lossy(bytes[at..stop]).split(";")[0].trim()) ?? return .Broken
+            at = stop + 1
+            if at + size + 2 > bytes.len() { return .Partly { waits } }
+            body.append_copy(std.slice.to_vec(bytes[at..at + size]))
+            at += size + 2
+            if size == 0 { return .Whole { asked: Asked.new(words[0], words[1], lines, body, sealed), size: at, keeps } }
+        }
+    }
+    let size = if header(lines, "content-length").is_empty() { 0 } else { try_number(header(lines, "content-length")) ?? return .Broken }
+    if size > LARGEST_INPUT { return .Broken }
+    if from + size > bytes.len() { return .Partly { waits } }
+    .Whole { asked: Asked.new(words[0], words[1], lines, std.slice.to_vec(bytes[from..from + size]), sealed), size: from + size, keeps }
+}
+
+priv fn from_hex(value: str) -> Option<u64> {
+    if value.is_empty() || value.len() > 8 { return .None }
+    let out: u64 = 0
+    for i in 0..value.len() { out = out * 16 + std.enc.hex_nibble(value.byte(i))?.to_u64() }
+    .Some(out)
+}
+
+// ---- Mail
+
+/// Deals with the next line of a dialog.
+pub fn Conn.talks(mut c: Conn, mut w: World, now: i64) -> bool {
+    let said: Said = if !c.greeted {
+        c.greeted = true
+        w.greets(now)
+    } else {
+        let bytes = c.rx.view_of()
+        let end = std.bytes.find_byte(bytes, c.at, bytes.len(), '\n')
+        if end >= bytes.len() { return false }
+        let line = std.slice.to_vec(bytes[c.at..end + 1])
+        c.at = end + 1
+        w.hears(mut c.dialog, line, now)
+    }
+    if said.text.is_empty() && said.end is .Whole { return true }
+    c.tx.push_str("${said.text}\r\n")
+    c.sends(said.end, if said.seals { .Seal } else if said.leaves || said.text.starts_with("421") { .Leave } else { .Stay }, now + said.ms.to_i64(), said.text.len() / 2)
+    true
+}
+
+// ---- Telling
+
+/// Begins to tell somebody something. Nothing when there is nobody to reach.
+priv fn calls(call: Call, now: i64) -> Option<Conn> needs { std.sys.Net, std.sys.Dns } {
+    let rest = call.to.strip_prefix("http://") catch { NotFound => return .None }
+    let (place, path): (str, str) = if (try rest.split_once("/")) is .Ok(two) { (two.before.clone(), "/${two.after}") } else { (rest.clone(), "/") }
+    let (host, port): (str, u16) = if (try place.split_once(":")) is .Ok(two) { (two.before.clone(), (try_number(two.after) ?? 0).to_u16()) } else { (place.clone(), 80) }
+    let there: Option<std.sys.SocketAddr> = .None
+    let places: Vec<str> = if host == "localhost" { ["127.0.0.1"] } else if (try std.sys.Ipv4Addr.parse(host)).is_ok() { [host.clone()] } else { std.sys.Dns.resolve(host) ?? [] }
+    for one in places { if there.is_none() { there = (try std.sys.SocketAddr.parse_ip(one, port)).ok() } }
+    let begun = try std.sys.Net.connect_start(there?)
+    let fd: i32 = match move begun {
+        .Ok(.Connected { fd }) | .Ok(.InProgress { fd }) => std.os.into_raw(move fd),
+        .Err(_) => return .None,
+    }
+    let c = Conn.new(fd, .Tells { id: call.id.clone() }, now, .Never)
+    c.tx.push_str("POST $path HTTP/1.1\r\nhost: $place\r\ncontent-length: ${call.body.len()}\r\nconnection: close\r\n")
+    for one in call.lines { c.tx.push_str("${one.name}: ${one.value}\r\n") }
+    c.tx.push_str("\r\n${call.body}")
+    c.sends(.Whole, .Stay, now)
+    .Some(c)
+}
+
+/// Whether the other side has answered, or never will.
+pub fn Conn.is_told(c: Conn, mut w: World, id: str, now: i64) -> bool {
+    let line = std.text.from_utf8_lossy(c.rx).split("\r\n")[0].clone()
+    let status = if line.starts_with("HTTP/1.") && line.len() >= 12 { status_of(line[9..].clone()) } else { 0 }
+    if status == 0 && !c.left && now - c.since < PATIENCE { return false }
+    w.was_told(id, status)
+    true
+}

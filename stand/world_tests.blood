@@ -1,0 +1,118 @@
+namespace stand
+
+priv bundle Trying = { std.sys.Host, Tls, Keys }
+
+/// A little after the youngest message in the example world.
+priv const TODAY: i64 = 1_798_092_000_000
+
+priv fn example() -> World needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, Wrong } {
+    // Tests run where the package is, or where the workspace is that it stands in.
+    let place = if std.sys.Fs.exists("world.json")? { "world.json" } else { "stand/world.json" }
+    World.new(std.json.decode(std.sys.Fs.read_text(place)?)?, TODAY)?
+}
+
+priv fn asks(mut w: World, method: str, target: str, lines: Vec<Line> = [], body: str = "", now: i64 = TODAY) -> Turn needs { Signs } { w.web(Asked.new(method, target, lines, std.bytes.of_str(body)), now) }
+
+/// What came back, as `status body`.
+priv fn came(turn: Turn) -> str { "${turn.answer.status} ${std.text.from_utf8_lossy(turn.answer.body)}" }
+priv fn body_of(turn: Turn) -> std.json.Value { std.json.decode_bytes(turn.answer.body) ?? .Null }
+
+/// What stands at `path` in an answer, such as `messages.0.id`. Nothing when it is not there.
+priv fn at(value: std.json.Value, path: str) -> str {
+    let two = if (try path.split_once(".")) is .Ok(bits) { (bits.before.clone(), bits.after.clone()) } else { (path.clone(), "") }
+    let next: Option<view std.json.Value> = if value.is_array() { value.at_view(try_number(two.0) ?? value.len()) } else { value.get_view(two.0) }
+    let .Some(found) = next else { return "" }
+    if two.1.is_empty() { found.as_str() ?? std.json.encode(found) } else { at(found, two.1) }
+}
+
+/// Tells the stand something, and stops the test when it does not understand.
+priv fn tell(mut w: World, method: str, what: str, body: str = "", now: i64 = TODAY) -> std.json.Value needs { Signs, std.test.Asserts } {
+    let turn = asks(mut w, method, "/stand/$what", [], body, now)
+    std.test.assert_msg(turn.answer.status == 200, "$method $what: ${came(turn)}")
+    body_of(turn)
+}
+
+priv const KLEER: str = "/api.kleer.se/v1/company/4711/client?offset=0&limit=1000"
+priv fn kleer_lines() -> Vec<Line> { [Line.new("X-Token", "kleer-key"), Line.new("Content-Type", "application/json")] }
+
+test "a server does what it is told, once or until it is told otherwise, and says afterwards what it was asked" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let good = came(asks(mut w, "GET", KLEER, kleer_lines()))
+        assert good.starts_with("200 {\"clients\"")
+        // The counted ones first, in the order they were given, and each lets by as many as it should.
+        let _ = tell(mut w, "POST", "ways", "[{\"to\":\"api.kleer.se\",\"how\":\"refuse\",\"status\":500,\"times\":0},{\"to\":\"client?\",\"how\":\"refuse\",\"status\":429,\"skip\":1},{\"to\":\"client?\",\"how\":\"refuse\",\"text\":\"{\\\"no\\\":1}\"}]")
+        let all = [came(asks(mut w, "GET", KLEER, kleer_lines())) for _ in 0..4]
+        assert all == ["503 {\"no\":1}", "429 {}", "500 {}", "500 {}"]
+        let _ = tell(mut w, "DELETE", "ways")
+        assert came(asks(mut w, "GET", KLEER, kleer_lines())) == good
+        let heard = tell(mut w, "GET", "asked?to=api.kleer.se&after=2")
+        assert heard.len() == 4 && at(heard, "0.n") == "3" && at(heard, "0.status") == "429" && at(heard, "0.how") == "refuse" && at(heard, "3.status") == "200" && at(heard, "0.what") == "GET ${KLEER[1..]}" && at(heard, "0.lines.0.value") == "kleer-key"
+    }
+}
+
+test "an answer is lost, cut off, late or nonsense after the work is done, and a dropped line did nothing" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let token = at(tell(mut w, "POST", "google/token", "{\"account\":\"seller@scope.example.test\",\"scopes\":[\"https://www.googleapis.com/auth/gmail.modify\"]}"), "access_token")
+        let mine: Vec<Line> = [Line.new("Authorization", "Bearer $token"), Line.new("Content-Type", "application/json")]
+        let labels = "/gmail.googleapis.com/gmail/v1/users/me/labels"
+        for (how, end, done) in [("drop", End.Dead, false), ("refuse", End.Whole, false), ("lose", End.Dead, true), ("cut", End.Cut, true), ("garble", End.Whole, true), ("slow", End.Whole, true)] {
+            let _ = tell(mut w, "POST", "ways", "{\"to\":\"POST gmail\",\"how\":\"$how\",\"ms\":700}")
+            let turn = asks(mut w, "POST", labels, mine, "{\"name\":\"$how\"}")
+            assert turn.end == end && turn.ms == 700 && came(asks(mut w, "GET", labels, mine)).contains("\"name\":\"$how\"") == done
+            assert at(tell(mut w, "GET", "asked?to=POST gmail"), "0.how") == "drop"
+            if how == "garble" { assert came(turn).starts_with("200 <html>") }
+            if how == "refuse" { assert at(body_of(turn), "error.errors.0.reason") == "backendError" }
+        }
+    }
+}
+
+test "each server says no in its own way" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let all: Vec<(str, u16, str, str, str)> = [
+            ("/gmail.googleapis.com/gmail/v1/users/me/profile", 403, "rateLimitExceeded", "error.errors.0.reason", "rateLimitExceeded"), ("/gmail.googleapis.com/gmail/v1/users/me/profile", 429, "", "error.status", "RESOURCE_EXHAUSTED"),
+            ("/oauth2.googleapis.com/token", 400, "", "error", "invalid_grant"), ("/api.resend.com/emails/receiving/x", 429, "", "name", "rate_limit_exceeded"), ("/api.cloudflare.com/client/v4/x", 429, "4006", "errors.0.code", "4006"),
+            ("/sqs.eu-north-1.amazonaws.com/", 503, "ServiceUnavailable", "__type", "com.amazonaws.sqs#ServiceUnavailable"),
+        ]
+        for (target, status, reason, path, expected) in all {
+            let _ = tell(mut w, "POST", "ways", "{\"how\":\"refuse\",\"status\":$status,\"reason\":\"$reason\"}")
+            let turn = asks(mut w, "POST", target)
+            assert turn.answer.status == status && at(body_of(turn), path) == expected
+        }
+    }
+}
+
+test "what nobody pretends looks like no success, and a word the stand does not know is refused" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        assert came(asks(mut w, "GET", "/crm.example.com/x")).starts_with("502 ") && came(asks(mut w, "GET", "/")).starts_with("502 ")
+        assert came(asks(mut w, "GET", "/www.googleapis.com/calendar/v3/calendars/primary/events")).starts_with("501 ") && came(asks(mut w, "POST", KLEER, kleer_lines())).starts_with("501 ")
+        for (what, body) in [("ways", "{\"how\":\"explode\"}"), ("ways", "{\"to\":\"x\",\"how\":\"lose\",\"time\":2}"), ("google/token", "{\"account\":\"nobody@example.test\",\"scopes\":[]}"), ("nothing", ""), ("over", "{\"googel\":{}}")] { assert came(asks(mut w, "POST", "/stand/$what", [], body)).starts_with("400 {\"stand\":") }
+        // The name may also stand in the line `Host`, for a program that can only be led here by name.
+        let named = kleer_lines()
+        named.push(Line.new("Host", "api.kleer.se:443"))
+        assert came(asks(mut w, "GET", KLEER.replace("/api.kleer.se", ""), named)).starts_with("200 ")
+    }
+}
+
+test "beginning again forgets everything, and the same story gives the same names" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let ask = "{\"account\":\"seller@scope.example.test\",\"scopes\":[\"email\"]}"
+        let first = at(tell(mut w, "POST", "google/token", ask), "refresh_token")
+        let _ = tell(mut w, "POST", "over")
+        assert tell(mut w, "GET", "asked").len() == 0 && at(tell(mut w, "POST", "google/token", ask), "refresh_token") == first
+        let _ = tell(mut w, "POST", "over", "{\"kleer\":{\"company\":\"1\",\"key\":\"kleer-key\"}}")
+        assert came(asks(mut w, "GET", "/api.kleer.se/v1/company/1/client", kleer_lines())) == "200 {\"clients\":[],\"offset\":0,\"limit\":100,\"size\":0}"
+    }
+}
+
+test "only the latest questions are remembered, and their numbers go on" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = World.new(Setup {}, TODAY)?
+        for _ in 0..REMEMBERED + 10 { let _ = asks(mut w, "GET", "/a.example.com/") }
+        assert w.heard.len() == REMEMBERED / 2 + 10 && w.heard[w.heard.len() - 1].n == REMEMBERED + 10 && w.heard[w.heard.len() - 1].status == 502
+    }
+}

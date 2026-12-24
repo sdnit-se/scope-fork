@@ -1,0 +1,111 @@
+/// How a test, or a person with `curl`, tells the stand what to do and asks what it has seen. All of it stands under `/stand/`:
+///
+/// | | |
+/// |---|---|
+/// | `GET asked?to=PART&after=N` | What was asked, oldest first |
+/// | `POST ways` | A `Way`, or a list of them: how a server behaves next |
+/// | `DELETE ways` | They behave again |
+/// | `POST over` | Begins again, with the setup in the body or else the one it began with |
+/// | `GET letters` | What the mail servers took |
+/// | `POST google/token` | `{account, scopes}` gives the tokens that signing in would |
+/// | `POST google/end` | `{account, access}`: what was given runs out, only the hour's token or all of it |
+/// | `POST gmail/arrive` | `{account, raw, labels}`: a message comes |
+/// | `POST gmail/change` | `{account, id, add, remove}`: its owner sorts it by hand |
+/// | `POST gmail/forget` | `{account}`: Gmail forgets the positions it has given |
+/// | `POST resend/arrive` | `{raw, to}`: a message comes to the shared inbox, and Resend tells of it |
+/// | `GET resend/told` | What Resend told, and what came of it |
+/// | `POST amazon/report` | `{message, kind, recipient}`: Amazon has more to say about a letter |
+/// | `POST amazon/queue` | `{body}`: anything at all comes to stand in the queue |
+/// | `GET amazon/queue` | What waits there, and what was put aside |
+/// | `POST kleer` | Other books, as in the setup |
+/// | `POST cloudflare` | Another judgement, as in the setup |
+namespace stand
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct TellToken { account: str, scopes: Vec<str>, client: str = "" }
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct TellEnd { account: str, access: bool = false }
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct TellMail { account: str, raw: str, labels: Vec<str> = ["INBOX", "UNREAD"] }
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct TellChange { account: str, id: str, add: Vec<str> = [], remove: Vec<str> = [] }
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct TellForget { account: str }
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct TellArrive { raw: str, to: Vec<str> }
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct TellQueue { body: str }
+
+pub fn World.told(mut w: World, asked: Asked, now: i64) -> Answer needs { Signs } {
+    w.does(asked, now) catch {
+        Wrong { why } => json(400, object([("stand", text(why))])),
+        std.json.Bad { at, expected, .. } => json(400, object([("stand", text("The body cannot be read at $at, where $expected should stand."))])),
+    }
+}
+
+pub fn World.does(mut w: World, asked: Asked, now: i64) -> Answer needs { Signs } fails { Wrong, std.json.Bad } {
+    let body = asked.text()
+    json(200, match "${asked.method} ${asked.path}" {
+        "GET /asked" => {
+            let (to, after) = (asked.said("to"), std.num.parse_u64(asked.said("after")) ?? 0)
+            shown([one.clone() for one in w.heard if one.n > after && one.what.contains(to)])
+        },
+        "POST /ways" => {
+            let more: Vec<Way> = if body.trim().starts_with("[") { std.json.decode(body)? } else { [std.json.decode(body)?] }
+            for one in more { w.behaves(one) }
+            shown(w.ways)
+        },
+        "DELETE /ways" => { w.ways = []; shown(w.ways) },
+        "POST /over" => {
+            let setup: Setup = if body.trim().is_empty() { w.setup.clone() } else { std.json.decode(body)? }
+            w = World.new(setup, now)?
+            object([])
+        },
+        "GET /letters" => shown(w.letters),
+        "POST /google/token" => {
+            let ask: TellToken = std.json.decode(body)?
+            w.gives_token(ask.account, ask.scopes, ask.client, now)?
+        },
+        "POST /google/end" => {
+            let ask: TellEnd = std.json.decode(body)?
+            w.ends_all(ask.account, ask.access)?
+            object([])
+        },
+        "POST /gmail/arrive" => {
+            let ask: TellMail = std.json.decode(body)?
+            let i = w.account_of(ask.account)?
+            let id = w.arrives(i, std.bytes.of_str(ask.raw), ask.labels, now)
+            object([("id", text(id))])
+        },
+        "POST /gmail/change" => {
+            let ask: TellChange = std.json.decode(body)?
+            let i = w.account_of(ask.account)?
+            let j = w.google.accounts[i].mails.find_index({ one => one.id == ask.id }) ?? fail Wrong { why: "${ask.account} has no message ${ask.id}." }
+            w.google.accounts[i].relabels(j, ask.add, ask.remove)
+            shown(w.google.accounts[i].mails[j].labels)
+        },
+        "POST /gmail/forget" => {
+            let ask: TellForget = std.json.decode(body)?
+            let i = w.account_of(ask.account)?
+            w.google.accounts[i].turn += 1
+            w.google.accounts[i].forgotten = w.google.accounts[i].turn
+            w.google.accounts[i].changes = []
+            object([])
+        },
+        "POST /resend/arrive" => {
+            let ask: TellArrive = std.json.decode(body)?
+            object([("email_id", text(w.comes_in(std.bytes.of_str(ask.raw), ask.to, now)))])
+        },
+        "GET /resend/told" => shown(w.resend.hooks),
+        "POST /amazon/report" => w.reports_more(std.json.decode(body)?, now)?,
+        "POST /amazon/queue" => {
+            let ask: TellQueue = std.json.decode(body)?
+            w.puts_in_queue(ask.body, now)
+            object([])
+        },
+        "GET /amazon/queue" => object([("waiting", shown(w.amazon.queue)), ("aside", shown(w.amazon.aside))]),
+        "POST /kleer" => { w.kleer = std.json.decode(body)?; object([]) },
+        "POST /cloudflare" => { w.clef = std.json.decode(body)?; object([]) },
+        other => fail Wrong { why: "The stand has no \"$other\". The list is at the top of control.blood." },
+    })
+}

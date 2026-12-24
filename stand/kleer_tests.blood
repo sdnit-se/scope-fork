@@ -1,0 +1,26 @@
+namespace stand
+
+test "Kleer gives its lists a page at a time, only to whoever has the key" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let many = listed([object([("id", number(i)), ("name", text("Customer $i"))]) for i in 0..1_005])
+        let _ = tell(mut w, "POST", "kleer", std.json.encode(object([("company", text("4711")), ("key", text("kleer-key")), ("clients", many)])))
+        // More than a thousand never come at once, whoever asks for them.
+        let first = body_of(asks(mut w, "GET", "/api.kleer.se/v1/company/4711/client?offset=0&limit=5000", kleer_lines()))
+        let last = body_of(asks(mut w, "GET", "/api.kleer.se/v1/company/4711/client?offset=1000&limit=1000", kleer_lines()))
+        assert first.get_view("clients") is .Some(some) && some.len() == 1_000 && at(first, "size") == "1005" && at(first, "limit") == "1000"
+        assert last.get_view("clients") is .Some(rest) && rest.len() == 5 && at(last, "clients.4.name") == "Customer 1004" && at(last, "offset") == "1000"
+        assert came(asks(mut w, "GET", "/api.kleer.se/v1/company/4711/client?offset=2000&limit=1000", kleer_lines())).contains("\"clients\":[]")
+        assert asks(mut w, "GET", KLEER, [Line.new("X-Token", "wrong"), Line.new("Content-Type", "application/json")]).answer.status == 401 && asks(mut w, "GET", KLEER, [Line.new("X-Token", "kleer-key")]).answer.status == 400
+        assert asks(mut w, "GET", "/api.kleer.se/v1/company/1/client", kleer_lines()).answer.status == 404
+    }
+}
+
+test "invoices are those that are certified and fall within the dates" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let all: Vec<(str, str)> = [("", "2"), ("filter=certified", "1"), ("invoiceDateLower=2026-12-01", "1"), ("invoiceDateUpper=2026-11-29", "0"), ("filter=certified&invoiceDateLower=2026-11-30&invoiceDateUpper=2026-11-30&ignoreFiles=1", "1")]
+        for (query, size) in all { assert at(body_of(asks(mut w, "GET", "/api.kleer.se/v1/company/4711/client/invoice?$query", kleer_lines())), "size") == size }
+        assert came(asks(mut w, "GET", "/api.kleer.se/v1/company/4711/dimension/100/entry", kleer_lines())) == "200 {\"dimension-entries\":[{\"id\":101,\"name\":\"Nordkraft - Boats\"}],\"offset\":0,\"limit\":100,\"size\":1}" && asks(mut w, "GET", "/api.kleer.se/v1/company/4711/dimension/7/entry", kleer_lines()).answer.status == 404
+    }
+}

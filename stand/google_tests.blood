@@ -1,0 +1,140 @@
+namespace stand
+
+priv const AUTH: str = "/accounts.google.com/o/oauth2/v2/auth"
+priv const ME: str = "seller@scope.example.test"
+priv const BACK: str = "http://localhost:8791/auth/apps/callback"
+priv const VERIFIER: str = "a-verifier-that-is-long-enough-to-be-one-0123456789"
+
+/// What Scope asks Google for, with `more` in place of what is said here.
+priv fn wish(more: Vec<Line> = []) -> str {
+    let all: Vec<Line> = [
+        Line.new("client_id", "scope.apps.googleusercontent.com"), Line.new("redirect_uri", BACK), Line.new("response_type", "code"), Line.new("scope", "openid email https://www.googleapis.com/auth/gmail.readonly"), Line.new("state", "a state & more"),
+        Line.new("access_type", "offline"), Line.new("prompt", "consent"), Line.new("code_challenge_method", "S256"), Line.new("code_challenge", std.enc.base64_str(std.crypto.sha256(VERIFIER), .UrlNoPad)),
+    ]
+    for one in more { all.retain({ old => old.name != one.name }) }
+    all.append_cloned(more)
+    joined(all)
+}
+
+/// Somebody presses an account. Gives where the browser is sent.
+priv fn chosen(mut w: World, query: str, pressed: str = "account=seller%40scope.example.test") -> str needs { Signs } { header(asks(mut w, "GET", "/accounts.google.com/o/oauth2/v2/choose?$query&$pressed").answer.lines, "location") }
+priv fn said_back(address: str, name: str) -> str { header(pairs(address.split("?").get(1) ?? ""), name) }
+
+priv fn token(mut w: World, more: Vec<Line>, now: i64 = TODAY) -> Turn needs { Signs } {
+    let all: Vec<Line> = [Line.new("client_id", "scope.apps.googleusercontent.com"), Line.new("client_secret", "google-secret")]
+    for one in more { all.retain({ old => old.name != one.name }) }
+    all.append_cloned(more)
+    asks(mut w, "POST", "/oauth2.googleapis.com/token", [Line.new("content-type", "application/x-www-form-urlencoded")], joined(all), now)
+}
+
+priv fn trades(code: str, verifier: str = VERIFIER) -> Vec<Line> { [Line.new("grant_type", "authorization_code"), Line.new("code", code), Line.new("redirect_uri", BACK), Line.new("code_verifier", verifier)] }
+priv fn renews(refresh: str) -> Vec<Line> { [Line.new("grant_type", "refresh_token"), Line.new("refresh_token", refresh)] }
+priv fn who(mut w: World, access: str, now: i64 = TODAY) -> str needs { Signs } { came(asks(mut w, "GET", "/openidconnect.googleapis.com/v1/userinfo", [Line.new("authorization", "Bearer $access")], "", now)) }
+
+test "somebody chooses an account and is sent back with a code that gives tokens, once" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let page = came(asks(mut w, "GET", "$AUTH?${wish([Line.new("login_hint", "admin@scope.example.test")])}"))
+        assert page.starts_with("200 ") && page.contains("Sven Säljare &lt;$ME&gt;") && page.find("admin@scope")? < page.find("Sven")? && page.contains("value=\"a state &amp; more\"")
+        let back = chosen(mut w, wish())
+        assert back.starts_with("$BACK?state=a%20state%20%26%20more&code=4%2F0A") && said_back(back, "state") == "a state & more" && said_back(back, "scope") == "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/gmail.readonly"
+        let code = said_back(back, "code")
+        let given = token(mut w, trades(code))
+        let (access, refresh) = (at(body_of(given), "access_token"), at(body_of(given), "refresh_token"))
+        assert given.answer.status == 200 && at(body_of(given), "expires_in") == "3599" && at(body_of(given), "token_type") == "Bearer" && access.starts_with("ya29.") && refresh.starts_with("1//")
+        assert came(token(mut w, trades(code))) == "400 {\"error\":\"invalid_grant\",\"error_description\":\"Malformed auth code.\"}"
+        assert who(mut w, access).contains("\"email\":\"$ME\",\"email_verified\":true") && !who(mut w, access).contains("name")
+        // An hour later the token is over, and the lasting one gives another. That one is not told again.
+        assert who(mut w, access, TODAY + HOUR).starts_with("401 ")
+        let again = token(mut w, renews(refresh), TODAY + HOUR)
+        assert again.answer.status == 200 && at(body_of(again), "refresh_token").is_empty() && who(mut w, at(body_of(again), "access_token"), TODAY + HOUR).starts_with("200 ")
+    }
+}
+
+test "Google shows its own page for a question that is wrong, and sends back whoever says no" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        for (name, value, says) in [("client_id", "x", "401 "), ("redirect_uri", "https://evil.example.com/", "400 "), ("scope", "", "400 "), ("scope", "email world", "400 "), ("response_type", "token", "400 ")] {
+            let query = wish([Line.new(name, value)])
+            for step in ["auth", "choose"] {
+                let turn = asks(mut w, "GET", "/accounts.google.com/o/oauth2/v2/$step?$query&account=$ME")
+                assert came(turn).starts_with(says) && came(turn).contains("Access blocked") && turn.answer.lines.is_empty()
+            }
+        }
+        assert chosen(mut w, wish(), "cancel=1") == "$BACK?state=a%20state%20%26%20more&error=access_denied"
+        assert said_back(header(asks(mut w, "GET", "$AUTH?${wish([Line.new("prompt", "none")])}").answer.lines, "location"), "error") == "interaction_required"
+        // Whoever unticks a scope gives less than was asked for, and nobody says so but the answer.
+        let less = chosen(mut w, wish(), "ticks=1&grant=openid&account=$ME")
+        assert at(body_of(token(mut w, trades(said_back(less, "code")))), "scope") == "openid" && said_back(chosen(mut w, wish(), "ticks=1&account=$ME"), "error") == "access_denied"
+    }
+}
+
+test "a code is worth nothing without everything that belongs to it" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let code = said_back(chosen(mut w, wish()), "code")
+        let whole = trades(code)
+        assert at(body_of(token(mut w, trades(code, "another"))), "error_description") == "Invalid code verifier." && at(body_of(token(mut w, trades(code, ""))), "error_description") == "Missing code verifier."
+        whole.push(Line.new("client_secret", "wrong"))
+        assert came(token(mut w, whole)) == "401 {\"error\":\"invalid_client\",\"error_description\":\"Unauthorized\"}"
+        let elsewhere = [if one.name == "redirect_uri" { Line.new("redirect_uri", "http://localhost:8791/auth/google/redirect") } else { one.clone() } for one in trades(code)]
+        assert at(body_of(token(mut w, elsewhere)), "error") == "redirect_uri_mismatch"
+        assert token(mut w, trades(code), TODAY + 11 * MINUTE).answer.status == 400 && token(mut w, trades(code)).answer.status == 200
+        assert came(token(mut w, [Line.new("grant_type", "password")])).contains("unsupported_grant_type") && at(body_of(token(mut w, renews("1//0made-up"))), "error") == "invalid_grant"
+    }
+}
+
+test "the lasting token comes with the first yes, or when it is asked for again" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        for (prompt, access, expected) in [("select_account", "offline", true), ("select_account", "offline", false), ("consent", "offline", true), ("consent", "online", false)] {
+            let code = said_back(chosen(mut w, wish([Line.new("prompt", prompt), Line.new("access_type", access)])), "code")
+            assert at(body_of(token(mut w, trades(code))), "refresh_token").is_empty() != expected
+        }
+        // The hundred and first ends the first.
+        let first = at(tell(mut w, "POST", "google/token", "{\"account\":\"admin@scope.example.test\",\"scopes\":[\"openid\"]}"), "refresh_token")
+        for _ in 0..99 { let _ = tell(mut w, "POST", "google/token", "{\"account\":\"admin@scope.example.test\",\"scopes\":[\"openid\"]}") }
+        assert token(mut w, renews(first)).answer.status == 200
+        let _ = tell(mut w, "POST", "google/token", "{\"account\":\"admin@scope.example.test\",\"scopes\":[\"openid\"]}")
+        assert token(mut w, renews(first)).answer.status == 400
+    }
+}
+
+test "ending one connection ends all that a person gave, or only that one" {
+    provide { Trying, Signs.OpenSsl } {
+        for all in [true, false] {
+            let w = example()?
+            w.google.setup.ends_all = all
+            let ask = "{\"account\":\"$ME\",\"scopes\":[\"openid\"]}"
+            let (read, send) = (tell(mut w, "POST", "google/token", ask), tell(mut w, "POST", "google/token", ask))
+            let other = tell(mut w, "POST", "google/token", "{\"account\":\"admin@scope.example.test\",\"scopes\":[\"openid\"]}")
+            let ends = joined([Line.new("token", at(read, "access_token"))])
+            assert came(asks(mut w, "POST", "/oauth2.googleapis.com/revoke", [], ends)) == "200 {}" && at(body_of(asks(mut w, "POST", "/oauth2.googleapis.com/revoke", [], ends)), "error") == "invalid_token"
+            assert token(mut w, renews(at(read, "refresh_token"))).answer.status == 400 && who(mut w, at(read, "access_token")).starts_with("401 ")
+            assert (token(mut w, renews(at(send, "refresh_token"))).answer.status == 400) == all && who(mut w, at(send, "access_token")).starts_with("401 ") == all
+            assert token(mut w, renews(at(other, "refresh_token"))).answer.status == 200
+        }
+        // Somebody takes it back at Google, or only the hour is over.
+        let w = example()?
+        let one = tell(mut w, "POST", "google/token", "{\"account\":\"$ME\",\"scopes\":[\"openid\"]}")
+        let _ = tell(mut w, "POST", "google/end", "{\"account\":\"$ME\",\"access\":true}")
+        assert who(mut w, at(one, "access_token")).starts_with("401 ") && token(mut w, renews(at(one, "refresh_token"))).answer.status == 200
+        let _ = tell(mut w, "POST", "google/end", "{\"account\":\"$ME\"}")
+        assert token(mut w, renews(at(one, "refresh_token"))).answer.status == 400
+    }
+}
+
+test "who somebody is stands in a token that Google signed, and only as much as was asked for" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let code = said_back(chosen(mut w, wish([Line.new("scope", "email profile"), Line.new("nonce", "n-1")]), "account=unproven%40scope.example.test"), "code")
+        let given = body_of(token(mut w, trades(code)))
+        assert at(given, "scope") == "https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile openid"
+        let bits = at(given, "id_token").split(".")
+        let body: std.json.Value = std.json.decode_bytes(from_base64(bits[1]) ?? [])?
+        assert bits.len() == 3 && at(body, "iss") == "https://accounts.google.com" && at(body, "aud") == "scope.apps.googleusercontent.com" && at(body, "email_verified") == "false" && at(body, "nonce") == "n-1" && at(body, "name") == "Una Unproven" && at(body, "exp") == "${(TODAY + HOUR) / 1_000}"
+        let keys = body_of(asks(mut w, "GET", "/www.googleapis.com/oauth2/v3/certs"))
+        assert at(keys, "keys.0.kid") == "stand-1" && (from_base64(at(keys, "keys.0.n")) ?? []).len() == 256 && (from_base64(bits[2]) ?? []).len() == 256
+        assert at(body_of(asks(mut w, "GET", "/accounts.google.com/.well-known/openid-configuration", [Line.new("host", "localhost:9")])), "token_endpoint") == "http://localhost:9/oauth2.googleapis.com/token"
+    }
+}

@@ -1,0 +1,54 @@
+/// Kleer, the bookkeeping. Scope only reads it, so nothing else is answered.
+namespace stand
+
+/// The books. Every list holds what Kleer would give, as it would give it.
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct KleerSetup {
+    pub company: str = "", pub key: str = "",
+    pub clients: Vec<std.json.Value> = [],
+    pub products: Vec<std.json.Value> = [],
+    pub users: Vec<std.json.Value> = [],
+    pub dimensions: Vec<std.json.Value> = [],
+    pub entries: Vec<Entries> = [],
+    pub invoices: Vec<std.json.Value> = [],
+}
+
+/// What stands under one dimension.
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct Entries { pub dimension: u64, pub entries: Vec<std.json.Value> }
+
+/// The most Kleer gives at once, whatever is asked for.
+priv const KLEER_PAGE: u64 = 1_000
+
+pub fn World.kleer_answers(w: World, asked: Asked) -> Answer {
+    if asked.method != "GET" { return beyond(asked.what()) }
+    // It wants to be told what is sent also when nothing is.
+    if asked.line("content-type") != "application/json" { return json(400, object([])) }
+    if w.kleer.key.is_empty() || asked.line("x-token") != w.kleer.key { return json(401, object([])) }
+    let rest = asked.path.strip_prefix("/v1/company/${w.kleer.company}/") catch { NotFound => return json(404, object([])) }
+    let (name, items): (str, Vec<std.json.Value>) = match rest {
+        "client" => ("clients", w.kleer.clients.clone()),
+        "product" => ("products", w.kleer.products.clone()),
+        "user" => ("users", w.kleer.users.clone()),
+        "dimension" => ("dimensions", w.kleer.dimensions.clone()),
+        "client/invoice" => ("client-invoices", [one.clone() for one in w.kleer.invoices if is_asked_for(one, asked)]),
+        _ => {
+            let bits = rest.split("/")
+            if bits.len() != 3 || bits[0] != "dimension" || bits[2] != "entry" { return beyond(asked.what()) }
+            let .Some(i) = w.kleer.entries.find_index({ one => "${one.dimension}" == bits[1] }) else { return json(404, object([])) }
+            ("dimension-entries", w.kleer.entries[i].entries.clone())
+        },
+    }
+    let offset = std.num.parse_u64(asked.said("offset")) ?? 0
+    let limit = std.num.min(std.num.parse_u64(asked.said("limit")) ?? 100, KLEER_PAGE)
+    let from = std.num.min(offset, items.len())
+    json(200, object([(name, listed(items.slice(from, std.num.min(from + limit, items.len())))), ("offset", number(offset)), ("limit", number(limit)), ("size", number(items.len()))]))
+}
+
+/// Dates stand as `2026-12-24`, so they are in order as text.
+priv fn is_asked_for(invoice: std.json.Value, asked: Asked) -> bool {
+    let day = text_in(invoice, "invoice-date")
+    let (from, to) = (asked.said("invoiceDateLower"), asked.said("invoiceDateUpper"))
+    if asked.said("filter") == "certified" && !(invoice.get_view("certified") is .Some(yes) && yes.as_bool() == .Some(true)) { return false }
+    (from.is_empty() || day >= from) && (to.is_empty() || day <= to)
+}

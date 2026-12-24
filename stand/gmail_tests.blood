@@ -1,0 +1,163 @@
+namespace stand
+
+/// Somebody's Gmail as a program with a key sees it.
+priv struct Box { token: str }
+priv fn box(mut w: World, scope: str = "modify", account: str = ME) -> Box needs { Signs, std.test.Asserts } { Box { token: at(tell(mut w, "POST", "google/token", "{\"account\":\"$account\",\"scopes\":[\"https://www.googleapis.com/auth/gmail.$scope\"]}"), "access_token") } }
+
+priv fn mine(mut w: World, b: Box, method: str, rest: str, body: str = "", now: i64 = TODAY) -> Turn needs { Signs } { asks(mut w, method, "/gmail.googleapis.com/gmail/v1/users/me/$rest", [Line.new("authorization", "Bearer ${b.token}"), Line.new("content-type", "application/json")], body, now) }
+priv fn got(mut w: World, b: Box, rest: str, now: i64 = TODAY) -> std.json.Value needs { Signs } { body_of(mine(mut w, b, "GET", rest, "", now)) }
+
+/// The ids that a search finds, newest first.
+priv fn found(mut w: World, b: Box, q: str) -> Vec<str> needs { Signs } {
+    let all = got(mut w, b, "messages?q=${closed(q)}")
+    let out: Vec<str> = []
+    for i in 0..number_in(all, "resultSizeEstimate") ?? 0 { out.push(at(got(mut w, b, "messages/${at(all, "messages.$i.id")}?format=metadata&metadataHeaders=Subject"), "payload.headers.0.value")) }
+    out
+}
+
+priv fn letter(more: str, words: str = "Hello") -> str { std.json.encode(object([("raw", text(std.enc.base64_str(as_mail("$more\n\n$words\n"), .Url)))])) }
+
+test "labels are found, made and renamed, and two that differ only in their capitals are not" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let b = box(mut w)
+        let made = mine(mut w, b, "POST", "labels", "{\"name\":\"My boats\"}")
+        let id = at(body_of(made), "id")
+        assert made.answer.status == 200 && at(body_of(made), "type") == "user" && came(mine(mut w, b, "GET", "labels")).contains("\"name\":\"My boats\"")
+        let again = mine(mut w, b, "POST", "labels", "{\"name\":\"MY BOATS\"}")
+        assert again.answer.status == 409 && at(body_of(again), "error.message") == "Label name exists or conflicts"
+        assert mine(mut w, b, "POST", "labels", "{\"name\":\"inbox\"}").answer.status == 400 && mine(mut w, b, "POST", "labels", "{}").answer.status == 400
+        assert at(body_of(mine(mut w, b, "PATCH", "labels/$id", "{\"name\":\"my Boats\"}")), "name") == "my Boats"
+        let _ = mine(mut w, b, "POST", "labels", "{\"name\":\"Else\"}")
+        assert mine(mut w, b, "PATCH", "labels/$id", "{\"name\":\"else\"}").answer.status == 409 && mine(mut w, b, "PATCH", "labels/INBOX", "{\"name\":\"x\"}").answer.status == 400 && mine(mut w, b, "PATCH", "labels/none", "{\"name\":\"x\"}").answer.status == 404
+    }
+}
+
+test "a message is sorted, the position tells of it, and what changes nothing leaves no trace" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let b = box(mut w)
+        let from = at(got(mut w, b, "profile"), "historyId")
+        let id = at(got(mut w, b, "messages?q=boat+in:inbox"), "messages.0.id")
+        let label = at(body_of(mine(mut w, b, "POST", "labels", "{\"name\":\"Boats\"}")), "id")
+        let sorted = body_of(mine(mut w, b, "POST", "messages/$id/modify", "{\"addLabelIds\":[\"$label\"],\"removeLabelIds\":[\"INBOX\"]}"))
+        assert at(sorted, "labelIds") == "[\"UNREAD\",\"$label\"]"
+        let after = got(mut w, b, "history?startHistoryId=$from")
+        assert at(after, "history.0.labelsAdded.0.labelIds.0") == label && at(after, "history.1.labelsRemoved.0.labelIds.0") == "INBOX" && at(after, "history.0.labelsAdded.0.message.id") == id && at(after, "historyId") == at(got(mut w, b, "messages/$id?format=minimal"), "historyId")
+        let _ = mine(mut w, b, "POST", "messages/$id/modify", "{\"addLabelIds\":[\"$label\"]}")
+        assert at(got(mut w, b, "profile"), "historyId") == at(after, "historyId")
+        // Only what is asked for, and a position that Gmail has forgotten or never gave is gone.
+        let _ = tell(mut w, "POST", "gmail/arrive", "{\"account\":\"$ME\",\"raw\":\"Subject: New\\r\\n\\r\\nHi\"}")
+        let added = got(mut w, b, "history?startHistoryId=$from&historyTypes=messageAdded&labelId=INBOX")
+        assert added.get_view("history") is .Some(one) && one.len() == 1 && at(added, "history.0.messagesAdded.0.message.labelIds.0") == "INBOX"
+        assert got(mut w, b, "history?startHistoryId=${at(added, "historyId")}").get_view("history").is_none()
+        let _ = tell(mut w, "POST", "gmail/forget", "{\"account\":\"$ME\"}")
+        assert mine(mut w, b, "GET", "history?startHistoryId=${at(added, "historyId")}").answer.status == 404 && mine(mut w, b, "GET", "history?startHistoryId=99999999").answer.status == 404 && mine(mut w, b, "GET", "history").answer.status == 400
+        for bad in ["{\"addLabelIds\":[\"nothing\"]}", "{\"removeLabelIds\":[\"SENT\"]}", "{\"addLabelIds\":[\"$label\"],\"removeLabelIds\":[\"$label\"]}", "{}"] { assert mine(mut w, b, "POST", "messages/$id/modify", bad).answer.status == 400 }
+        let reads = box(mut w, "readonly")
+        assert mine(mut w, reads, "POST", "messages/$id/modify", "{\"addLabelIds\":[\"STARRED\"]}").answer.status == 403 && mine(mut w, reads, "POST", "labels", "{\"name\":\"x\"}").answer.status == 403
+        assert at(tell(mut w, "POST", "gmail/change", "{\"account\":\"$ME\",\"id\":\"$id\",\"add\":[\"STARRED\"],\"remove\":[\"$label\"]}"), "1") == "STARRED"
+    }
+}
+
+test "Gmail's search finds what a person would expect" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let b = box(mut w)
+        let _ = tell(mut w, "POST", "gmail/arrive", std.json.encode(object([("account", text(ME)), ("raw", text("From: Kim <kim@kund.example.test>\r\nTo: x@example.test\r\nCc: $ME\r\nSubject: Old offer\r\nDate: Sun, 1 Nov 2026 10:00:00 +0100\r\nMessage-ID: <Old@kund.example.test>\r\nContent-Type: application/pdf; name=\"price list.pdf\"\r\n\r\nx")), ("labels", texts(["TRASH"]))])))
+        let all: Vec<(str, Vec<str>)> = [
+            ("", ["Ten offers", "Re: The boat", "The boat"]), ("boat", ["Re: The boat", "The boat"]), ("BOAT is", ["The boat"]), ("\"the boat\" ready", ["The boat"]), ("\"boat the\"", []), ("boa", []),
+            ("from:kim@kund.example.test", ["The boat"]), ("from:kund", ["The boat"]), ("to:kim", ["Re: The boat"]), ("subject:boat -from:me", ["Re: The boat", "The boat"]), ("in:sent", ["Re: The boat"]), ("-in:sent -in:draft -in:chats", ["Ten offers", "The boat"]),
+            ("is:unread", ["The boat"]), ("is:read in:inbox", ["Ten offers"]), ("from:news OR from:kim", ["Ten offers", "The boat"]), ("from:(news OR kim)", ["Ten offers", "The boat"]), ("{from:news to:kim}", ["Ten offers", "Re: The boat"]), ("-(boat friday)", ["Ten offers", "The boat"]),
+            ("in:trash", ["Old offer"]), ("in:anywhere offer", ["Old offer"]), ("offer", []), ("in:anywhere has:attachment", ["Old offer"]), ("in:trash filename:price to:seller", ["Old offer"]), ("rfc822msgid:<boat-1@kund.example.test>", ["The boat"]), ("in:anywhere rfc822msgid:old@kund.example.test", ["Old offer"]),
+            ("after:2026/12/22", ["Ten offers"]), ("before:2026/12/22", ["Re: The boat", "The boat"]), ("newer_than:1d", []), ("newer_than:2d", ["Ten offers"]), ("newer_than:3d boat", ["Re: The boat", "The boat"]), ("older_than:1m in:anywhere", ["Old offer"]), ("smaller:10", []), ("larger:10 larger:1K", []),
+        ]
+        for (q, expected) in all {
+            let these = found(mut w, b, q)
+            std.test.assert_eq(q, std.text.join(these, ", "), std.text.join(expected, ", "))
+        }
+        for q in ["foo:bar", "is:blue", "after:soon", "(boat", "has:drive"] { assert mine(mut w, b, "GET", "messages?q=${closed(q)}").answer.status == 501 }
+    }
+}
+
+test "a long list comes page by page, and what arrives meanwhile moves nothing" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let b = box(mut w, "readonly")
+        let first = got(mut w, b, "messages?maxResults=2")
+        assert first.get_view("messages") is .Some(two) && two.len() == 2 && at(first, "resultSizeEstimate") == "3"
+        let _ = tell(mut w, "POST", "gmail/arrive", "{\"account\":\"$ME\",\"raw\":\"Subject: New\\r\\n\\r\\nHi\"}")
+        let second = got(mut w, b, "messages?maxResults=2&pageToken=${at(first, "nextPageToken")}")
+        assert second.get_view("messages") is .Some(one) && one.len() == 1 && at(got(mut w, b, "messages/${at(second, "messages.0.id")}"), "snippet") == "Is the boat ready?" && at(second, "nextPageToken").is_empty()
+        assert mine(mut w, b, "GET", "messages?pageToken=x").answer.status == 400 && got(mut w, b, "messages?q=nothinglikeit").get_view("messages").is_none() && got(mut w, b, "messages?labelIds=INBOX&labelIds=UNREAD&q=boat").get_view("messages") is .Some(both) && both.len() == 1
+    }
+}
+
+test "a message is shown whole, in part, by its head or as it came, and its files are fetched" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let b = box(mut w, "readonly")
+        let raw = std.text.from_utf8_lossy(as_mail(LETTER))
+        let id = at(tell(mut w, "POST", "gmail/arrive", std.json.encode(object([("account", text(ME)), ("raw", text(raw))]))), "id")
+        assert from_base64(at(got(mut w, b, "messages/$id?format=raw"), "raw")) is .Some(bytes) && std.text.from_utf8_lossy(bytes) == raw
+        let whole = got(mut w, b, "messages/$id")
+        assert at(whole, "payload.mimeType") == "multipart/mixed" && at(whole, "payload.parts.0.parts.1.partId") == "0.1" && at(whole, "payload.parts.1.filename") == "råd.pdf" && at(whole, "payload.parts.1.body.data").is_empty() && at(whole, "internalDate") == "1798017300000"
+        assert from_base64(at(whole, "payload.parts.0.parts.1.body.data")) is .Some(page) && std.text.from_utf8_lossy(page).contains("<p>Hej</p>")
+        let file = got(mut w, b, "messages/$id/attachments/${at(whole, "payload.parts.1.body.attachmentId")}")
+        assert from_base64(at(file, "data")) is .Some(pdf) && std.text.from_utf8_lossy(pdf) == "%PDF-1.4" && at(file, "size") == "8"
+        assert std.json.encode(got(mut w, b, "messages/$id?format=metadata&metadataHeaders=subject&fields=id,payload(headers)")) == "{\"id\":\"$id\",\"payload\":{\"headers\":[{\"name\":\"Subject\",\"value\":\"Möte på fredag kl. 10\"}]}}"
+        assert std.json.encode(got(mut w, b, "messages/$id?fields=payload/parts(partId,body/size),threadId")) == "{\"payload\":{\"parts\":[{\"partId\":\"0\",\"body\":{\"size\":0}},{\"partId\":\"1\",\"body\":{\"size\":8}}]},\"threadId\":\"$id\"}"
+        assert mine(mut w, b, "GET", "messages/$id?fields=payload(").answer.status == 400 && mine(mut w, b, "GET", "messages/$id?format=blue").answer.status == 400 && mine(mut w, b, "GET", "messages/$id/attachments/x").answer.status == 400
+        assert mine(mut w, b, "GET", "messages/abc123").answer.status == 404 && mine(mut w, b, "GET", "messages/settings").answer.status == 400
+    }
+}
+
+test "a message is sent once with an id of Gmail's own, from an address that is proven, and to a colleague who is here too" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let (b, reads) = (box(mut w, "send"), box(mut w, "readonly"))
+        let sent = body_of(mine(mut w, b, "POST", "messages/send", letter("From: sven@other.example.test\nTo: Kaj <colleague@scope.example.test>\nBcc: hidden@example.test\nSubject: Hi\nMessage-ID: <mine@scope.example.test>")))
+        let whole = got(mut w, reads, "messages/${at(sent, "id")}?format=metadata")
+        let lines = std.json.encode(whole)
+        assert at(sent, "labelIds.0") == "SENT" && lines.contains("@mail.gmail.com>") && !lines.contains("mine@scope") && lines.contains("sven@other.example.test") && lines.contains("hidden@example.test") && lines.contains("Thu, 24 Dec 2026")
+        let kaj = box(mut w, "readonly", "colleague@scope.example.test")
+        let theirs = mine(mut w, kaj, "GET", "messages/${at(got(mut w, kaj, "messages"), "messages.0.id")}")
+        assert came(theirs).contains("\"value\":\"Hi\"") && !came(theirs).contains("hidden@example.test") && at(body_of(theirs), "labelIds.0") == "INBOX"
+        // An address that is not proven, or somebody else's, becomes one's own.
+        for from in ["waiting@other.example.test", "admin@scope.example.test"] {
+            let one = body_of(mine(mut w, b, "POST", "messages/send", letter("From: $from\nTo: a@example.test\nSubject: x")))
+            assert std.json.encode(got(mut w, reads, "messages/${at(one, "id")}?format=metadata&metadataHeaders=From")).contains("\"value\":\"$ME\"")
+        }
+        for (bad, status) in [(letter("Subject: nobody"), 400u16), (letter("To: not an address"), 400), ("{}", 400), ("{\"raw\":\"***\"}", 400)] { assert mine(mut w, b, "POST", "messages/send", bad).answer.status == status }
+        assert mine(mut w, reads, "POST", "messages/send", letter("To: a@example.test")).answer.status == 403 && mine(mut w, b, "GET", "messages").answer.status == 403 && mine(mut w, b, "GET", "profile").answer.status == 403
+    }
+}
+
+test "an answer goes into its thread only with the right subject and the right reference" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let b = box(mut w)
+        let thread = at(got(mut w, b, "messages?q=rfc822msgid:boat-1@kund.example.test"), "messages.0.threadId")
+        let sends = [("Re: The boat", "<boat-2@mail.gmail.com>", true), ("Another thing", "<boat-2@mail.gmail.com>", false), ("Re: The boat", "<other@example.test>", false)]
+        for (subject, answers, inside) in sends {
+            let raw = std.enc.base64_str(as_mail("To: kim@kund.example.test\nSubject: $subject\nIn-Reply-To: $answers\n\nYes\n"), .UrlNoPad)
+            let sent = body_of(mine(mut w, b, "POST", "messages/send", "{\"raw\":\"$raw\",\"threadId\":\"$thread\"}"))
+            assert (at(sent, "threadId") == thread) == inside
+        }
+        let whole = got(mut w, b, "threads/$thread?format=minimal")
+        assert whole.get_view("messages") is .Some(three) && three.len() == 3 && at(whole, "messages.0.snippet") == "Is the boat ready?" && mine(mut w, b, "GET", "threads/abc123").answer.status == 404
+        assert mine(mut w, b, "POST", "messages/send", "{\"raw\":\"VG86IGFAZXhhbXBsZS50ZXN0DQoNCng=\",\"threadId\":\"abc123\"}").answer.status == 404
+    }
+}
+
+test "who one may send as is told with their signatures" {
+    provide { Trying, Signs.OpenSsl } {
+        let w = example()?
+        let b = box(mut w, "readonly")
+        let all = got(mut w, b, "settings/sendAs")
+        assert at(all, "sendAs.0.isPrimary") == "true" && at(all, "sendAs.0.isDefault") == "true" && at(all, "sendAs.1.verificationStatus") == "accepted" && at(all, "sendAs.1.replyToAddress") == "hello@other.example.test" && at(all, "sendAs.2.verificationStatus") == "pending"
+        assert at(got(mut w, b, "settings/sendAs/seller%40scope.example.test"), "signature").starts_with("<b>Sven") && mine(mut w, b, "GET", "settings/sendAs/x@example.test").answer.status == 404
+        assert mine(mut w, Box { token: "made-up" }, "GET", "profile").answer.status == 401 && mine(mut w, b, "GET", "drafts").answer.status == 501
+        assert asks(mut w, "GET", "/gmail.googleapis.com/gmail/v1/users/admin%40scope.example.test/profile", [Line.new("authorization", "Bearer ${b.token}")]).answer.status == 403
+    }
+}

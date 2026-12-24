@@ -1,0 +1,63 @@
+/// Cloudflare's model that judges mail. What it asks and answers was seen by letting the sorter that is in use today talk to a server that
+/// wrote down what it heard. How the real one judges is not pretended: a test says what the answer is.
+namespace stand
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct ClefSetup {
+    pub account: str = "", pub token: str = "",
+    /// The first that fits decides. Without one, a yes-or-no question gets `otherwise`, and a choice its last answer.
+    pub judges: Vec<Judgement> = [],
+    pub otherwise: f64 = 0.02,
+}
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct Judgement {
+    /// Words in what is judged, whatever their capitals.
+    pub has: str = "",
+    /// The question's name, or a part of what it asks.
+    pub question: str = "",
+    /// How surely yes.
+    pub noul: Option<f64> = .None,
+    pub choice: Option<str> = .None, pub sure: f64 = 0.95,
+}
+
+priv const MODELS: Vec<str> = ["clef", "clef-flash"]
+
+priv fn clef_no(status: u16, code: u64, why: str) -> Answer { json(status, object([("success", flag(false)), ("errors", listed([object([("code", number(code)), ("message", text(why))])])), ("messages", listed([])), ("result", .Null)])) }
+
+pub fn World.clef_answers(w: World, asked: Asked) -> Answer {
+    let s: view ClefSetup = w.clef
+    if s.token.is_empty() || asked.bearer() != s.token { return clef_no(401, 10_000, "Authentication error") }
+    let model = asked.path.strip_prefix("/client/v4/accounts/${s.account}/ai/run/@cf/cloudflare/") catch { NotFound => return clef_no(404, 7_003, "Could not route to ${asked.path}, perhaps your object identifier is invalid?") }
+    if !MODELS.contains(model) { return clef_no(400, 5_007, "No such model @cf/cloudflare/$model or task") }
+    if asked.method != "POST" { return clef_no(405, 10_405, "Method not allowed for this authentication scheme") }
+    let sent = asked.sent()
+    let .Some(questions) = sent.get_view("questions") else { return clef_no(400, 5_006, "Error: required properties at '/' are 'questions'") }
+    let .Some(state) = sent.get_view("state") else { return clef_no(400, 5_006, "Error: required properties at '/' are 'state'") }
+    let judged = std.json.encode(state).lower()
+    let answers: Vec<(str, std.json.Value)> = []
+    for name in names_in(questions) {
+        let .Some(question) = questions.get_view(name) else { continue }
+        let whole = std.json.encode(question)
+        let offered: Vec<str> = if question.get_view("criteria") is .Some(all) { names_in(all) } else { [] }
+        let sort = text_in(question, "type")
+        let found = s.judges.find_index({ one => judged.contains(one.has.lower()) && (one.question == name || whole.contains(one.question)) && (if sort == "noul" { one.noul.is_some() } else { offered.contains(one.choice.clone() ?? "") }) })
+        match sort {
+            "noul" => answers.push((name.clone(), object([("noul", std.json.Value.from_f64(if found is .Some(i) { s.judges[i].noul ?? 0.0 } else { s.otherwise }))]))),
+            "choice" if offered.len() > 1 => {
+                let choice = if found is .Some(i) { s.judges[i].choice.clone() ?? "" } else { offered[offered.len() - 1].clone() }
+                let sure = if found is .Some(i) { s.judges[i].sure } else { 1.0 - s.otherwise }
+                let rest = (1.0 - sure) / (offered.len() - 1).to_f64()
+                answers.push((name.clone(), object([("choice", text(choice)), ("probabilities", object([(one.clone(), std.json.Value.from_f64(if one == choice { sure } else { rest })) for one in offered]))])))
+            },
+            _ => return clef_no(400, 5_006, "Error: '/questions/$name' has no type that can be answered"),
+        }
+    }
+    json(200, object([("result", object([("answers", object(answers)), ("usage", object([("input_tokens", number(asked.body.len() / 4))]))])), ("success", flag(true)), ("errors", listed([])), ("messages", listed([]))]))
+}
+
+priv fn names_in(value: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    if value is .Object { keys, .. } { for i in 0..keys.len() { out.push(keys.get(i).clone()) } }
+    out
+}

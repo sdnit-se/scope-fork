@@ -1,0 +1,108 @@
+/// Resend, which takes the mail to the shared inbox, tells Scope that it came, and hands it out when asked.
+namespace stand
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct ResendSetup {
+    pub key: str = "",
+    /// What it signs with, as Resend shows it: `whsec_` and base64.
+    pub secret: str = "",
+    /// Where it tells that something came, such as `http://127.0.0.1:8791/webhooks/messaging/resend`. Empty tells nobody.
+    pub tells: str = "",
+}
+
+pub struct Resend { mails: Vec<Received>, hooks: Vec<Hook> }
+pub struct Received { id: str, raw: Vec<u8>, to: Vec<str>, at: i64 }
+
+/// Something that Resend tells, and how that went.
+@derive(std.Json)
+pub struct Hook { pub id: str, pub mail: str, pub body: str, pub tries: u64, pub next: i64, pub done: bool, pub statuses: Vec<u16> }
+
+/// How long after one that failed it tries again. After the last it gives up.
+priv const WAITS: Vec<i64> = [5_000, 5 * MINUTE, 30 * MINUTE, 2 * HOUR, 5 * HOUR, 10 * HOUR, 10 * HOUR]
+/// How long the address of the whole message works.
+priv const DOWNLOAD: i64 = HOUR
+
+priv fn resend_no(status: u16, name: str, why: str) -> Answer { json(status, object([("statusCode", number(status.to_u64())), ("name", text(name)), ("message", text(why))])) }
+
+priv fn uuid_from(hex: str) -> str { "${hex[..8]}-${hex[8..12]}-4${hex[13..16]}-8${hex[17..20]}-${hex[20..32]}" }
+
+/// A message comes to the shared inbox.
+pub fn World.comes_in(mut w: World, raw: Vec<u8>, to: Vec<str>, now: i64) -> str {
+    let id = uuid_from(w.fresh("resend"))
+    let part = message(raw)
+    w.resend.mails.push(Received { id: id.clone(), raw: raw.clone(), to: to.clone(), at: now })
+    let data: Vec<(str, std.json.Value)> = [("email_id", text(id)), ("received_for", texts(to))]
+    data.append_cloned(outside_of(part, now))
+    let body = std.json.encode(object([("type", text("email.received")), ("created_at", text(iso(now))), ("data", object(data))]))
+    w.resend.hooks.push(Hook { id: "msg_${w.fresh("hook")[..27]}", mail: id.clone(), body, tries: 0, next: now, done: w.setup.resend.tells.is_empty(), statuses: [] })
+    id
+}
+
+/// What stands on the envelope of a message, the way Resend writes it both when it tells and when it is asked.
+priv fn outside_of(part: Part, at: i64) -> Vec<(str, std.json.Value)> {
+    let files: Vec<std.json.Value> = []
+    for one in files_in(part) { files.push(object([("id", text(uuid_from(std.enc.hex_str(std.crypto.sha256("${one.id} ${one.file}"))))), ("filename", text(one.file)), ("content_type", text(one.kind)), ("content_disposition", text("attachment")), ("content_id", text(header(one.lines, "content-id")))])) }
+    [
+        ("created_at", text(iso(at))), ("from", text(header(part.lines, "from"))), ("to", addresses_in(part, "to")), ("cc", addresses_in(part, "cc")), ("bcc", addresses_in(part, "bcc")),
+        ("message_id", text(header(part.lines, "message-id"))), ("subject", text(header(part.lines, "subject"))), ("attachments", listed(files)),
+    ]
+}
+
+priv fn addresses_in(part: Part, name: str) -> std.json.Value { texts([one.email.clone() for one in people(header(part.lines, name))]) }
+
+pub fn World.resend_answers(w: World, asked: Asked, now: i64) -> Answer {
+    if asked.host == "inbound-cdn.resend.com" { return w.hands_message(asked, now) }
+    if asked.line("authorization").is_empty() { return resend_no(401, "missing_api_key", "Missing API key in the authorization header.") }
+    if w.setup.resend.key.is_empty() || asked.bearer() != w.setup.resend.key { return resend_no(403, "invalid_api_key", "API key is invalid") }
+    let id = asked.path.strip_prefix("/emails/receiving/") catch { NotFound => return beyond(asked.what()) }
+    if asked.method != "GET" || id.contains("/") { return beyond(asked.what()) }
+    let .Some(i) = w.resend.mails.find_index({ one => one.id == id }) else { return resend_no(404, "not_found", "Email not found") }
+    let one: view Received = w.resend.mails[i]
+    let part = message(one.raw)
+    let until = now + DOWNLOAD
+    let out: Vec<(str, std.json.Value)> = [("object", text("email")), ("id", text(id))]
+    out.append_cloned(outside_of(part, one.at))
+    let page = ""
+    gather(part, "text/html", mut page)
+    let lines = object([(line.name.lower(), text(line.value)) for line in part.lines])
+    out.append_cloned([
+        ("reply_to", addresses_in(part, "reply-to")), ("text", text(words_in(part))), ("html", if page.is_empty() { .Null } else { text(page) }), ("headers", lines),
+        ("raw", object([("download_url", text(asked.link("inbound-cdn.resend.com/$id/message.eml?expires=$until&signature=${w.download_mark(id, until)}"))), ("expires_at", text(iso(until)))])),
+    ])
+    json(200, object(out))
+}
+
+pub fn World.download_mark(w: World, id: str, until: i64) -> str { std.enc.hex_str(std.crypto.hmac_sha256(w.setup.resend.key, "$id $until")) }
+
+/// The whole message, for whoever has the address. It needs no key and does not work for long.
+pub fn World.hands_message(w: World, asked: Asked, now: i64) -> Answer {
+    let id = asked.path.split("/").get(1) ?? ""
+    let until = std.num.parse_i64(asked.said("expires")) ?? 0
+    let found = w.resend.mails.find_index({ one => one.id == id })
+    if now > until || asked.said("signature") != w.download_mark(id, until) { return answer(403, "application/xml", "<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>") }
+    let .Some(i) = found else { return answer(404, "application/xml", "<Error><Code>NoSuchKey</Code></Error>") }
+    Answer { body: w.resend.mails[i].raw.clone(), ..answer(200, "message/rfc822", "") }
+}
+
+/// Something that goes out from here: a POST to Scope.
+pub struct Call { pub id: str, pub to: str, pub lines: Vec<Line>, pub body: str }
+
+/// The next thing that Resend has to tell, signed for this moment. It counts as tried.
+pub fn World.has_to_tell(mut w: World, now: i64) -> Option<Call> {
+    let i = w.resend.hooks.find_index({ one => !one.done && one.next <= now })?
+    let tries = w.resend.hooks[i].tries
+    w.resend.hooks[i].tries += 1
+    // Until it is known how this went, and that is before the next is due.
+    if tries < WAITS.len() { w.resend.hooks[i].next = now + WAITS[tries] } else { w.resend.hooks[i].done = true }
+    let (id, body, at) = (w.resend.hooks[i].id.clone(), w.resend.hooks[i].body.clone(), "${now / 1_000}")
+    let key = from_base64(w.setup.resend.secret.strip_prefix("whsec_") ?? w.setup.resend.secret) ?? []
+    let mark = std.enc.base64_str(std.crypto.hmac_sha256(key, "$id.$at.$body"), .Standard)
+    .Some(Call { id: id.clone(), to: w.setup.resend.tells.clone(), lines: [Line.new("content-type", "application/json"), Line.new("svix-id", id), Line.new("svix-timestamp", at), Line.new("svix-signature", "v1,$mark")], body })
+}
+
+/// How it went. 0 is no answer. Only a yes ends it.
+pub fn World.was_told(mut w: World, id: str, status: u16) {
+    let .Some(i) = w.resend.hooks.find_index({ one => one.id == id }) else { return }
+    w.resend.hooks[i].statuses.push(status)
+    if status >= 200 && status < 300 { w.resend.hooks[i].done = true }
+}

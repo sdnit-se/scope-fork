@@ -1,0 +1,281 @@
+/// Google's sign-in and its tokens. The choice of account is a page with a form, so a person can press it, a browser can be led
+/// through it, and a test can go to the address behind the button by writing `choose` for `auth`.
+namespace stand
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct GoogleSetup {
+    pub clients: Vec<Client> = [],
+    pub accounts: Vec<AccountSetup> = [],
+    /// Whether ending one connection ends all that the same person gave the same client. What Google does was never tried, so both
+    /// ways have to work.
+    pub ends_all: bool = true,
+}
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct Client { pub id: str, pub secret: str, pub returns: Vec<str> }
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct AccountSetup {
+    pub email: str, pub given: str = "", pub family: str = "",
+    /// Whether Google itself vouches for the address.
+    pub verified: bool = true,
+    pub signature: str = "",
+    pub reply_to: str = "",
+    /// Other addresses it may send from, and those it has asked for and not yet proven.
+    pub aliases: Vec<Alias> = [],
+    pub mail: Vec<MailIn> = [],
+}
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct Alias { pub email: str, pub name: str = "", pub reply_to: str = "", pub signature: str = "", pub proven: bool = true, pub first: bool = false }
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct MailIn { pub raw: str, pub labels: Vec<str> = ["INBOX"] }
+
+pub struct Google { setup: GoogleSetup, accounts: Vec<Account>, codes: Vec<Code>, given: Vec<Given>, keys: Vec<Key> }
+
+pub fn Google.new(setup: GoogleSetup) -> Google { Google { setup: GoogleSetup { accounts: [], ..setup.clone() }, accounts: [], codes: [], given: [], keys: [] } }
+
+/// What a person said yes to, and has not been given to anybody yet.
+pub struct Code { code: str, client: str, account: u64, scopes: Vec<str>, back: str, proof: str, hashed: bool, offline: bool, again: bool, nonce: str, until: i64 }
+/// A connection that lasts, by its refresh token.
+pub struct Given { token: str, client: str, account: u64, scopes: Vec<str> }
+/// A token for an hour. `from` is the refresh token behind it, if there is one.
+pub struct Key { token: str, client: str, account: u64, scopes: Vec<str>, from: str, until: i64 }
+
+priv const ACCOUNTS: str = "https://accounts.google.com"
+priv const LASTS: i64 = HOUR
+/// More connections than this for one person and one client, and the oldest ends without a word.
+priv const CONNECTIONS: u64 = 100
+
+pub fn World.account_of(w: World, email: str) -> u64 fails { Wrong } {
+    w.google.accounts.find_index({ one => one.email == email.lower() }) ?? fail Wrong { why: "Google has no account $email here." }
+}
+
+pub fn World.google_answers(mut w: World, asked: Asked, now: i64) -> Answer needs { Signs } {
+    let host = asked.host
+    match "${asked.method} ${asked.path}" {
+        "GET /o/oauth2/v2/auth" | "GET /o/oauth2/auth" if host == "accounts.google.com" => w.asks_whom(asked),
+        "GET /o/oauth2/v2/choose" | "GET /o/oauth2/choose" if host == "accounts.google.com" => w.has_chosen(asked, now),
+        "GET /.well-known/openid-configuration" if host == "accounts.google.com" => describes(asked),
+        "POST /token" | "POST /oauth2/v4/token" | "POST /o/oauth2/token" => w.exchanges(asked, now),
+        "POST /revoke" => w.revokes(asked, now),
+        "GET /oauth2/v3/certs" => certificates(),
+        "GET /oauth2/v3/userinfo" | "GET /v1/userinfo" => w.says_who(asked, now),
+        _ => beyond(asked.what()),
+    }
+}
+
+priv fn oauth_no(status: u16, error: str, why: str) -> Answer { json(status, object([("error", text(error)), ("error_description", text(why))])) }
+
+priv fn page(status: u16, title: str, inner: str) -> Answer {
+    answer(status, "text/html; charset=UTF-8", "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>$title</title><body style=\"font:16px system-ui;max-width:28rem;margin:4rem auto;padding:0 16px\"><h1>$title</h1><p><small>Pretended for trying Scope. This is not Google.</small></p>$inner</body></html>")
+}
+
+/// What Google does about a question it will not put to anybody. It shows a page of its own then, and sends nobody back.
+pub fn World.unfit(w: World, asked: Asked) -> Option<Answer> {
+    let no = if w.google.setup.clients.find_index({ one => one.id == asked.said("client_id") }) is .Some(i) {
+        if !w.google.setup.clients[i].returns.contains(asked.said("redirect_uri")) { "Error 400: redirect_uri_mismatch" } else if asked.said("response_type") != "code" { "Error 400: unsupported_response_type" } else if asked.said("scope").trim().is_empty() { "Error 400: invalid_request (Missing required parameter: scope)" } else if whole_scopes(asked.said("scope")).any({ one => !known_scope(one) }) { "Error 400: invalid_scope" } else { return .None }
+    } else { "Error 401: invalid_client (The OAuth client was not found.)" }
+    .Some(page(if no.starts_with("Error 401") { 401 } else { 400 }, "Access blocked", "<p>${escaped(no)}</p>"))
+}
+
+/// The page where somebody chooses an account, takes away what they do not want to give, and says yes or goes back.
+pub fn World.asks_whom(w: World, asked: Asked) -> Answer {
+    if w.unfit(asked) is .Some(no) { return no }
+    if asked.said("prompt") == "none" { return sends_to(back_with(asked, [Line.new("error", "interaction_required")])) }
+    let inner = "<form action=\"choose\" method=\"get\"><input type=\"hidden\" name=\"ticks\" value=\"1\">"
+    for one in pairs(asked.query) { inner.push("<input type=\"hidden\" name=\"${escaped(one.name)}\" value=\"${escaped(one.value)}\">") }
+    for one in whole_scopes(asked.said("scope")) { inner.push("<p><label><input type=\"checkbox\" name=\"grant\" value=\"${escaped(one)}\" checked> ${escaped(one)}</label></p>") }
+    let hint = asked.said("login_hint").lower()
+    for first in [true, false] {
+        for one in w.google.accounts { if (one.email == hint) == first { inner.push("<p><button name=\"account\" value=\"${escaped(one.email)}\">${escaped(one.name())} &lt;${escaped(one.email)}&gt;</button></p>") } }
+    }
+    inner.push("<p><button name=\"cancel\" value=\"1\">Cancel</button></p></form>")
+    page(200, "Choose an account", inner)
+}
+
+/// What the button leads to: `choose` with everything that `auth` was asked, and `account`, or `cancel`. With `ticks`, only the
+/// scopes in `grant` are given.
+pub fn World.has_chosen(mut w: World, asked: Asked, now: i64) -> Answer {
+    if w.unfit(asked) is .Some(no) { return no }
+    if !asked.said("cancel").is_empty() { return sends_to(back_with(asked, [Line.new("error", "access_denied")])) }
+    let account = w.account_of(asked.said("account")) catch { Wrong { why } => return page(400, "Nobody here", "<p>${escaped(why)}</p>") }
+    let kept = asked.all_said("grant")
+    let scopes = [one.clone() for one in whole_scopes(asked.said("scope")) if asked.said("ticks").is_empty() || kept.contains(one)]
+    if scopes.is_empty() { return sends_to(back_with(asked, [Line.new("error", "access_denied")])) }
+    if asked.said("include_granted_scopes") == "true" {
+        for one in w.google.given { if one.account == account && one.client == asked.said("client_id") { for scope in one.scopes { if !scopes.contains(scope) { scopes.push(scope.clone()) } } } }
+    }
+    let code = "4/0A${w.fresh("code")}"
+    w.google.codes.push(Code {
+        code: code.clone(), client: asked.said("client_id"), account, scopes: scopes.clone(), back: asked.said("redirect_uri"), proof: asked.said("code_challenge"), hashed: asked.said("code_challenge_method") == "S256",
+        offline: asked.said("access_type") == "offline", again: asked.said("prompt").contains("consent"), nonce: asked.said("nonce"), until: now + 10 * MINUTE,
+    })
+    sends_to(back_with(asked, [Line.new("code", code), Line.new("scope", std.text.join(scopes, " ")), Line.new("authuser", "0"), Line.new("prompt", if asked.said("prompt").is_empty() { "none" } else { asked.said("prompt") })]))
+}
+
+priv fn back_with(asked: Asked, more: Vec<Line>) -> str {
+    let all: Vec<Line> = []
+    if !asked.said("state").is_empty() { all.push(Line.new("state", asked.said("state"))) }
+    all.append_cloned(more)
+    let back = asked.said("redirect_uri")
+    "$back${if back.contains("?") { "&" } else { "?" }}${joined(all)}"
+}
+
+/// A code for tokens, or a refresh token for a new one.
+pub fn World.exchanges(mut w: World, asked: Asked, now: i64) -> Answer needs { Signs } {
+    let form = pairs(asked.text())
+    let (id, secret) = (header(form, "client_id"), header(form, "client_secret"))
+    if asked.line("authorization").starts_with("Basic ") {
+        let both = std.text.from_utf8_lossy(from_base64(asked.line("authorization")[6..].clone()) ?? [])
+        if (try both.split_once(":")) is .Ok(two) { id = opened(two.before); secret = opened(two.after) }
+    }
+    let .Some(client) = w.google.setup.clients.find_index({ one => one.id == id }) else { return oauth_no(401, "invalid_client", "The OAuth client was not found.") }
+    if w.google.setup.clients[client].secret != secret { return oauth_no(401, "invalid_client", "Unauthorized") }
+    match header(form, "grant_type") {
+        "authorization_code" => {
+            let .Some(i) = w.google.codes.find_index({ one => one.code == header(form, "code") }) else { return oauth_no(400, "invalid_grant", "Malformed auth code.") }
+            let code = w.google.codes[i].clone()
+            if code.client != id || now > code.until { return oauth_no(400, "invalid_grant", "Bad Request") }
+            if code.back != header(form, "redirect_uri") { return oauth_no(400, "redirect_uri_mismatch", "Bad Request") }
+            let proof = header(form, "code_verifier")
+            if !code.proof.is_empty() && proof.is_empty() { return oauth_no(400, "invalid_grant", "Missing code verifier.") }
+            let shown_proof = if code.hashed { std.enc.base64_str(std.crypto.sha256(proof), .UrlNoPad) } else { proof.clone() }
+            if !code.proof.is_empty() && shown_proof != code.proof { return oauth_no(400, "invalid_grant", "Invalid code verifier.") }
+            // It works once.
+            w.google.codes.retain({ one => one.code != code.code })
+            let before = w.google.given.any({ one => one.client == id && one.account == code.account })
+            let lasting = if code.offline && (code.again || !before) { w.lasts(id, code.account, code.scopes) } else { "" }
+            json(200, w.hands_out(id, code.account, code.scopes, lasting, true, code.nonce, now))
+        },
+        "refresh_token" => {
+            let token = header(form, "refresh_token")
+            let .Some(i) = w.google.given.find_index({ one => one.token == token && one.client == id }) else { return oauth_no(400, "invalid_grant", "Token has been expired or revoked.") }
+            let one = w.google.given[i].clone()
+            json(200, w.hands_out(id, one.account, one.scopes, token, false, "", now))
+        },
+        other => oauth_no(400, "unsupported_grant_type", "Invalid grant_type: $other"),
+    }
+}
+
+/// A new connection. The oldest makes room when there are too many.
+pub fn World.lasts(mut w: World, client: str, account: u64, scopes: Vec<str>) -> str {
+    let token = "1//0${w.fresh("refresh")}"
+    let old = [one.token.clone() for one in w.google.given if one.client == client && one.account == account]
+    if old.len() >= CONNECTIONS { w.google.given.retain({ one => one.token != old[0] }) }
+    w.google.given.push(Given { token: token.clone(), client: client.clone(), account, scopes: scopes.clone() })
+    token
+}
+
+pub fn World.hands_out(mut w: World, client: str, account: u64, scopes: Vec<str>, from: str, first: bool, nonce: str, now: i64) -> std.json.Value needs { Signs } {
+    let token = "ya29.${w.fresh("access")}"
+    w.google.keys.retain({ one => one.until > now })
+    w.google.keys.push(Key { token: token.clone(), client: client.clone(), account, scopes: scopes.clone(), from: from.clone(), until: now + LASTS })
+    let out: Vec<(str, std.json.Value)> = [("access_token", text(token)), ("expires_in", number((LASTS / 1_000).to_u64() - 1)), ("scope", text(std.text.join(scopes, " "))), ("token_type", text("Bearer"))]
+    // The one that lasts is told once, and never when it is used.
+    if first && !from.is_empty() { out.push(("refresh_token", text(from))) }
+    if scopes.contains("openid") { out.push(("id_token", text(id_token(w.google.accounts[account], client, scopes, token, nonce, now)))) }
+    object(out)
+}
+
+/// The tokens that signing in would give, for a test that is about something else.
+pub fn World.gives_token(mut w: World, email: str, scopes: Vec<str>, client: str, now: i64) -> std.json.Value needs { Signs } fails { Wrong } {
+    let account = w.account_of(email)?
+    if w.google.setup.clients.is_empty() { fail Wrong { why: "Google knows no client here." } }
+    let id = if client.is_empty() { w.google.setup.clients[0].id.clone() } else { client.clone() }
+    let all = whole_scopes(std.text.join(scopes, " "))
+    let from = w.lasts(id, account, all)
+    w.hands_out(id, account, all, from, true, "", now)
+}
+
+/// Somebody ends what they gave, as on Google's own page about their account. Or only the hour is over.
+pub fn World.ends_all(mut w: World, email: str, only_the_hour: bool) fails { Wrong } {
+    let account = w.account_of(email)?
+    w.google.keys.retain({ one => one.account != account })
+    if !only_the_hour { w.google.given.retain({ one => one.account != account }) }
+}
+
+pub fn World.revokes(mut w: World, asked: Asked, now: i64) -> Answer {
+    let form = pairs(asked.text())
+    let token = if header(form, "token").is_empty() { asked.said("token") } else { header(form, "token") }
+    let found: Option<(str, u64, str)> = .None
+    for one in w.google.keys { if one.token == token && one.until > now { found = .Some((one.client.clone(), one.account, one.from.clone())) } }
+    for one in w.google.given { if one.token == token { found = .Some((one.client.clone(), one.account, token.clone())) } }
+    let .Some((client, account, from)) = found else { return oauth_no(400, "invalid_token", "Token expired or revoked") }
+    if w.google.setup.ends_all {
+        w.google.keys.retain({ one => one.client != client || one.account != account })
+        w.google.given.retain({ one => one.client != client || one.account != account })
+    } else {
+        w.google.keys.retain({ one => one.token != token && (from.is_empty() || one.from != from) })
+        w.google.given.retain({ one => one.token != from })
+    }
+    json(200, object([]))
+}
+
+pub fn World.key_of(w: World, asked: Asked, now: i64) -> Option<Key> {
+    let token = asked.bearer()
+    let i = w.google.keys.find_index({ one => one.token == token && one.until > now })?
+    .Some(w.google.keys[i].clone())
+}
+
+/// Who somebody is, as far as the scopes let on.
+priv fn about(a: Account, scopes: Vec<str>) -> Vec<(str, std.json.Value)> {
+    let out: Vec<(str, std.json.Value)> = [("sub", text(a.sub))]
+    if scopes.contains("https://www.googleapis.com/auth/userinfo.email") {
+        out.push(("email", text(a.email)))
+        out.push(("email_verified", flag(a.verified)))
+    }
+    if scopes.contains("https://www.googleapis.com/auth/userinfo.profile") {
+        out.push(("name", text(a.name())))
+        out.push(("given_name", text(a.given)))
+        out.push(("family_name", text(a.family)))
+        out.push(("picture", text("https://lh3.googleusercontent.com/a/${a.sub}")))
+    }
+    out
+}
+
+pub fn World.says_who(w: World, asked: Asked, now: i64) -> Answer {
+    if w.key_of(asked, now) is .Some(key) && key.scopes.contains("openid") { json(200, object(about(w.google.accounts[key.account], key.scopes))) } else { oauth_no(401, "invalid_request", "Invalid Credentials") }
+}
+
+priv fn id_token(a: Account, client: str, scopes: Vec<str>, access: str, nonce: str, now: i64) -> str needs { Signs } {
+    let hash = std.crypto.sha256(access)
+    let body: Vec<(str, std.json.Value)> = [("iss", text(ACCOUNTS)), ("azp", text(client)), ("aud", text(client)), ("at_hash", text(std.enc.base64_str(hash[..16], .UrlNoPad))), ("iat", number((now / 1_000).to_u64())), ("exp", number(((now + HOUR) / 1_000).to_u64()))]
+    if !nonce.is_empty() { body.push(("nonce", text(nonce))) }
+    body.append_cloned(about(a, scopes))
+    let head = object([("alg", text("RS256")), ("kid", text(KEY_NAME)), ("typ", text("JWT"))])
+    let signed = "${std.enc.base64_str(std.json.encode(head), .UrlNoPad)}.${std.enc.base64_str(std.json.encode(object(body)), .UrlNoPad)}"
+    "$signed.${std.enc.base64_str(Signs.sign(signed), .UrlNoPad)}"
+}
+
+priv const KEY_NAME: str = "stand-1"
+
+priv fn certificates() -> Answer needs { Signs } {
+    json(200, object([("keys", listed([object([("kty", text("RSA")), ("alg", text("RS256")), ("use", text("sig")), ("kid", text(KEY_NAME)), ("n", text(std.enc.base64_str(Signs.modulus(), .UrlNoPad))), ("e", text("AQAB"))])]))]))
+}
+
+priv fn describes(asked: Asked) -> Answer {
+    json(200, object([
+        ("issuer", text(ACCOUNTS)), ("authorization_endpoint", text(asked.link("accounts.google.com/o/oauth2/v2/auth"))), ("token_endpoint", text(asked.link("oauth2.googleapis.com/token"))),
+        ("revocation_endpoint", text(asked.link("oauth2.googleapis.com/revoke"))), ("userinfo_endpoint", text(asked.link("openidconnect.googleapis.com/v1/userinfo"))), ("jwks_uri", text(asked.link("www.googleapis.com/oauth2/v3/certs"))),
+        ("response_types_supported", texts(["code"])), ("subject_types_supported", texts(["public"])), ("id_token_signing_alg_values_supported", texts(["RS256"])), ("scopes_supported", texts(["openid", "email", "profile"])), ("code_challenge_methods_supported", texts(["plain", "S256"])),
+    ]))
+}
+
+/// The scopes as Google writes them when it gives them. Asking who somebody is brings `openid` along.
+priv fn whole_scopes(asked: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let who = false
+    for one in asked.split_whitespace() {
+        let long = match one { "email" => "https://www.googleapis.com/auth/userinfo.email", "profile" => "https://www.googleapis.com/auth/userinfo.profile", _ => one }
+        who = who || one is "email" | "profile"
+        if !out.contains(long) { out.push(long.clone()) }
+    }
+    if who && !out.contains("openid") { out.push("openid") }
+    out
+}
+
+priv fn known_scope(scope: str) -> bool {
+    scope is "openid" | "https://www.googleapis.com/auth/userinfo.email" | "https://www.googleapis.com/auth/userinfo.profile" | "https://mail.google.com/" || scope.starts_with("https://www.googleapis.com/auth/gmail.")
+}

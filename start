@@ -5,7 +5,8 @@
 #     ./start                 nobody works here yet
 #     ./start company         a whole invented company, and a way in for everybody
 #     ./start company anew    the same as it was at first
-#     ./start company -- front/look.ts /objects/companies     has a command done while it runs. This one says what a page looks like
+#     ./start company -- front/look.ts /objects/companies     has a command done while it runs. This one says what a page looks like. When it
+#                                                              runs already, in another window, the command is done with that one, in seconds
 #
 # The screens are the ones in front/ as they are now, and they change while you write.
 #
@@ -23,7 +24,15 @@ from=${COMPANY:-$HOME/work/company} mark=$(sha1sum <<< "$at" | cut -c1-12); name
 port=${START_PORT:-$((10000 + 16#${mark::6} % 4000 * 2))}
 if [ "${2:-}" = anew ]; then rm -rf "$at"; fi
 mkdir -p "$at/data"; [ -s "$place/clock" ] || echo +0 > "$place/clock"
-exec 7> "$at/lock"; flock --nonblock 7 || { echo "It has been started already."; exit 1; }
+exec 7> "$at/lock"
+if ! flock --nonblock 7; then
+  # The day needs a clock of its own.
+  if [ ${#command[@]} = 0 ] || [ "${command[0]}" = stand/day/day.ts ]; then echo "It has been started already."; exit 1; fi
+  until [ -s "$at/up" ]; do if flock --nonblock 7; then exec 7>&-; exec "$0" "$what" -- "${command[@]}"; fi; sleep 0.2; done
+  # shellcheck disable=SC1091
+  source "$at/up"; exec "${command[@]}"
+fi
+rm -f "$at/up"
 # While the database is made ready its clock is right, or it would take that for having waited for hours.
 time=$(< "$place/clock"); echo +0 > "$place/clock"
 programs=(stand scope); if [ "$what" = company ] && [ -d "$from" ]; then programs+=(move); fi
@@ -132,12 +141,11 @@ said=$(curl --silent --fail-with-body "$server/do" -H "authorization: Bearer $ow
   $(is mailings.domains '["scope.example.test"]'),$(is kleer 4711 kleer-key)]}}]}") || { echo "$said"; exit 1; }
 until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 "${front:-$scope}" || { cat "$at/screens"; exit 1; }; sleep 0.1; done
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
-if [ ${#command[@]} != 0 ]; then
-  # What is done finds the stand by these: its doors, and the one where it is told what to do.
-  export CONTROL=$control OUTSIDE; OUTSIDE=$(< "$at/stand")
-  [ ! -d "$HOME/work/browsers" ] || export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/work/browsers}
-  "${command[@]}"; exit
-fi
+# What is done while it runs finds the stand by these: its doors, and the one where it is told what to do.
+export CONTROL=$control OUTSIDE; OUTSIDE=$(< "$at/stand")
+if [ -d "$HOME/work/browsers" ]; then export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/work/browsers}; fi
+declare -px | grep -E '^declare -x (CONTROL|OUTSIDE|PLAYWRIGHT_BROWSERS_PATH|SCREENS|SCOPE_[A-Z_]+|SSL_CERT_FILE)=' > "$at/up.new"; mv "$at/up.new" "$at/up"
+if [ ${#command[@]} != 0 ]; then "${command[@]}"; exit; fi
 cat "$at/stand"
 printf '\n%s   the server: %s   owner: %s\n' "$SCREENS" "$server" "$owner"
 [ "$what" = nobody ] || sql scope --tuples-only --no-align -c "SELECT format('$control/in?pass=start-%s&to=$SCREENS   %s, %s', lower(split_part(email, '@', 1)), name, (SELECT string_agg(role, ' ') FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL)) FROM (SELECT *, concat_ws(' ', given, family) AS name FROM member) m WHERE left_at IS NULL AND trashed_at IS NULL ORDER BY made_at"

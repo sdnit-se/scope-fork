@@ -76,6 +76,28 @@ describe('an amount', () => {
     ]);
   });
 
+  it.each([
+    ['125 000,50', 125000.5],
+    ['1.250.000', 1250000],
+    ['75.50', 75.5],
+    ['150000 kr', 150000],
+  ])('is read when somebody types %s', async (typed, amountOf) => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), `${typed}{Enter}`);
+    expect(left[0].saved).toEqual({
+      amount: { amount: amountOf, currency: 'SEK' },
+    });
+  });
+
+  it('stays in the box when it could be two', async () => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), '150.000{Enter}');
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    expect(left).toEqual([{ by: 'escape' }]);
+  });
+
   it('keeps its currency, and is nothing when it is emptied', async () => {
     const euros = { amount: { amount: 1200, currency: 'EUR' } };
     const { box, left, unmount } = open(amount, euros);

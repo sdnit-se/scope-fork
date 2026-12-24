@@ -45,9 +45,10 @@ priv const LAYOUT: str = """
               SELECT ${moving.as_changed("g", "name")} AS title, coalesce((${moving.as_changed("g", "position")})::numeric, -1) AS at, jsonb_agg(n.name ORDER BY n.place, n.id) AS fields FROM named n LEFT JOIN core."viewFieldGroup" g ON g.id = n.its WHERE n.view = c ->> 'viewId' AND n.seen AND n.name NOT IN ('message_id', 'thread_id', 'origin') GROUP BY g.id) y),
             'more', CASE WHEN c -> 'shouldAllowUserToSeeHiddenFields' = 'true' THEN (SELECT jsonb_agg(n.name ORDER BY n.place, n.id) FROM named n WHERE n.view = c ->> 'viewId' AND NOT n.seen) END,
             'rest', CASE WHEN c -> 'newFieldDefaultVisibility' = 'true' THEN 'shown' WHEN c -> 'shouldAllowUserToSeeHiddenFields' = 'true' THEN 'more' ELSE 'none' END))
-          WHEN 'FIELD' THEN jsonb_strip_nulls(jsonb_build_object('type', 'field', 'field', coalesce(f -> (c ->> 'fieldMetadataId') ->> 'field', f -> (c ->> 'fieldMetadataId') ->> 'was', 'nothing'),
+          -- The file itself was a field there, and is not one here.
+          WHEN 'FIELD' THEN CASE WHEN $KIND = 'file' AND f -> (c ->> 'fieldMetadataId') ->> 'field' = 'type' THEN '{"type": "preview"}' ELSE jsonb_strip_nulls(jsonb_build_object('type', 'field', 'field', coalesce(f -> (c ->> 'fieldMetadataId') ->> 'field', f -> (c ->> 'fieldMetadataId') ->> 'was', 'nothing'),
             'looks', CASE c ->> 'fieldDisplayMode' WHEN 'CARD' THEN 'cards' WHEN 'TABLE' THEN 'table' WHEN 'EDITOR' THEN 'editor' END,
-            'columns', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('field', n.name, 'width', n.size)) ORDER BY n.place, n.id) FROM named n WHERE n.view = c ->> 'viewId' AND n.seen)))
+            'columns', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('field', n.name, 'width', n.size)) ORDER BY n.place, n.id) FROM named n WHERE n.view = c ->> 'viewId' AND n.seen))) END
           WHEN 'FORM_FIELD' THEN jsonb_build_object('type', 'field', 'field', coalesce(f -> (c ->> 'fieldMetadataId') ->> 'field', 'nothing'))
           WHEN 'FIELD_RICH_TEXT' THEN '{"type": "field", "field": "body", "looks": "editor"}'
           WHEN 'EMAILS' THEN '{"type": "mail"}' WHEN 'IFRAME' THEN jsonb_build_object('type', 'web', 'address', c ->> 'url') WHEN 'STANDALONE_RICH_TEXT' THEN jsonb_build_object('type', 'text', 'body', CASE WHEN c #>> '{body,tiptap}' LIKE '{%' THEN (c #>> '{body,tiptap}')::jsonb ELSE c #> '{body,markdown}' END)

@@ -64,7 +64,7 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
   const { at, count, name, by } = useNeighbours(kind, row);
   const field = by === undefined ? undefined : fieldOf(kind, by);
   const group = field && saidOf(field, row);
-  const [rank, total] = [formatNumber(at), formatNumber(count)];
+  const [rank, total] = [formatNumber(at ?? 0), formatNumber(count)];
   const viewName = word(name ?? '');
   const Icon = getIcon(kind.icon);
 
@@ -97,7 +97,7 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
         size={isMobile ? 'sm' : 'xs'}
         place={RecordTitleCellContainerType.PageHeader}
       />
-      {!isMobile && at > 0 && (
+      {!isMobile && !!at && (
         <StyledPlace>
           {name === null || name === undefined
             ? `(${rank}/${total})`

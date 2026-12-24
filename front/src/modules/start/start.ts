@@ -20,7 +20,7 @@ import {
   PAGE,
   type Page,
   takenAway,
-  VIEW,
+  VIEWS,
   type View,
   views,
 } from '@/start/arrangement';
@@ -189,11 +189,7 @@ export const start = () => {
   );
   watch(
     () =>
-      scope.find('view', {
-        fields: [...VIEW],
-        order: ['place', 'name'],
-        limit: 2000,
-      }),
+      scope.find('view', VIEWS),
     ({ rows }) => ({ views: rows }),
   );
   watch(

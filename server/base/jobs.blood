@@ -24,12 +24,12 @@ priv fn next(every: str) -> sql.Query {
 }
 
 /// Leaves the next round of a repeated operation. When a round begins it takes the place of any that has failed, and when Scope starts of one
-/// that this release has at another time. A round that was missed meanwhile is done all the same. Its id is made from its time, so two
-/// programs leave one.
-priv fn next_round(does: Does, now: Option<Id> = .None) needs { Db, Vault } fails { Refusal } {
+/// that this release has at another time. A round that was missed meanwhile is done all the same, unless it is passed `over` since its area
+/// rests. Its id is made from its time, so two programs leave one.
+priv fn next_round(does: Does, now: Option<Id> = .None, over: bool = false) needs { Db, Vault } fails { Refusal } {
     let steps: Vec<Step> = [Step { name: does.name.clone(), input: "" }]
     let at = Db.ask(sql"SELECT ${next(does.every)}")?
-    let _ = Db.ask(sql"DELETE FROM call WHERE timer = ${does.name} AND answer IS NULL AND began IS NULL AND id IS DISTINCT FROM $now AND ($now::uuid IS NOT NULL OR tries = 0 AND due > now()) AND NOT in_hand(id)")?
+    let _ = Db.ask(sql"DELETE FROM call WHERE timer = ${does.name} AND answer IS NULL AND began IS NULL AND id IS DISTINCT FROM $now AND ($now::uuid IS NOT NULL OR $over OR tries = 0 AND due > now()) AND NOT in_hand(id)")?
     let _ = Db.ask(sql"INSERT INTO call (id, via, timer, steps, due) VALUES (${id_of("${does.name} at $at")}, 'Scope', ${does.name}, ${std.json.encode(steps)}::json, $at::timestamptz) ON CONFLICT DO NOTHING")?
 }
 
@@ -93,7 +93,7 @@ priv fn passed_over(book: Book) -> sql.Query { sql"due <= now() AND timer = ANY 
 
 /// Takes the next job that is due, counted as tried before it starts, so one that ends its cell cannot come round for ever.
 priv fn due_taken(book: Book, outside: bool) -> Option<Due> needs { Db, Vault } fails { Refusal } {
-    if !outside { for name in worded_list(Db.ask(sql"SELECT string_agg(DISTINCT timer, ' ') FROM job WHERE ${passed_over(book)}")?) { if book.operation(name) is .Some(does) { next_round(does)? } } }
+    if !outside { for name in worded_list(Db.ask(sql"SELECT string_agg(DISTINCT timer, ' ') FROM job WHERE ${passed_over(book)}")?) { if book.operation(name) is .Some(does) { next_round(does, over: true)? } } }
     let found = Db.ask(sql"""
         UPDATE call SET tries = tries + 1, away = false, due = CASE WHEN tries + 1 < $TRIES OR away AND tries + 1 < $AWAY_TRIES THEN now() + make_interval(secs => least(15 * 2 ^ least(tries, 10), 3600)) END, trouble = 'It has not come to an end.'
         WHERE id = (SELECT id FROM job WHERE ${takeable(book, outside)} ORDER BY due, id LIMIT 1)

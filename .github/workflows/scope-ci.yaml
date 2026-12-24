@@ -348,10 +348,10 @@ jobs:
         with:
           path: ~/.cache/scope-try/*-*
           key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}-${{ matrix.part }}
-      # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept, and
-      # it keeps a new one every hour. Of more than 10 GB GitHub throws away what has not been asked for longest. The front end makes those types
-      # with the server's.
-      - run: printf '%s\n' "STORE=$STORE-$BLOOD_SHA256-" "HOUR=$(date -u +%F-%H)" >> "$GITHUB_ENV"
+      # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept, and it keeps
+      # a new one every twenty minutes, since an older one saves little on a busy day. Of more than 10 GB GitHub throws away what has not been
+      # asked for longest. The front end makes those types with the server's.
+      - run: printf '%s\n' "STORE=$STORE-$BLOOD_SHA256-" "TURN=$(($(date +%s) / 1200))" >> "$GITHUB_ENV"
         env:
           STORE: ${{ matrix.program == 'front' && 'server-tests' || join(matrix.*, '-') }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -361,14 +361,14 @@ jobs:
             .blood
             ~/.cache/blood
             ~/.cache/scope-try
-          key: ${{ env.STORE }}${{ env.HOUR }}
+          key: ${{ env.STORE }}${{ env.TURN }}
           restore-keys: ${{ env.STORE }}
       - run: ${{ matrix.program }}/check.sh ${{ matrix.part }}
       - if: github.ref == 'refs/heads/main' && matrix.program != 'front' && !cancelled()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *kept
-          key: ${{ env.STORE }}${{ env.HOUR }}
+          key: ${{ env.STORE }}${{ env.TURN }}
 
   look-scope-list:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.look == 'true'

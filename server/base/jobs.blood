@@ -8,6 +8,7 @@ priv const TRIES: u64 = 8
 priv const AWAY_TRIES: u64 = 80
 
 priv fn left(w: Work, does: str, input: str, why: str, when: Option<str>) needs { Db, Vault } fails { Refusal } {
+    if !w.leaves.contains(" $does ") { fail Refusal.new(.Broken, "$does cannot be left to be done: there is no such operation, or it changes and sends nothing.") }
     let step: Vec<Step> = [Step { name: does.clone(), input: input.clone() }]
     let _ = Db.ask(sql"""
         INSERT INTO call (id, by, via, role, cause, steps, due) VALUES (${id_of(why)}, ${w.by.member}, ${w.by.via}, ${w.by.lesser()}, ${w.call}, ${std.json.encode(step)}::json, coalesce($when::timestamptz, now())) ON CONFLICT DO NOTHING
@@ -54,7 +55,8 @@ priv fn due_one(book: Book, outside: bool) -> bool needs { Db, Vault, Outside, s
 priv fn job_done(book: Book, job: Due) needs { Db, Vault, Outside, std.Log } fails { Refusal } {
     let steps: Vec<Step> = decoded(job.steps)?
     let went = try { done(book, Call { id: .Some(job.id), steps: steps.clone() }, whoever_left(job)?, true)? }
-    std.Log.info("job", [.Str("does", steps[0].name), .Str("id", std.text.show(job.id)), .Str("outcome", if went is .Err(e) { e.sentence.clone() } else { "ok" })])
+    // The sentence can hold somebody's address, so it stands with the job and not in the log.
+    std.Log.info("job", [.Str("does", steps[0].name), .Str("id", std.text.show(job.id)), .Str("outcome", if went is .Err(e) { std.text.show(e.code) } else { "ok" })])
     let .Err(e) = went else { return }
     let away = e.code is .Busy | .Unset
     // What the company has not set up is not to be done, so nobody has to hear of it.
@@ -79,13 +81,14 @@ priv fn resting_does(book: Book) -> sql.Query {
     sql"array(SELECT x.does FROM unnest(${listed([one.name.clone() for one in book.does])}, ${listed([one.area.clone() for one in book.does])}) x (does, area) JOIN resting USING (area))"
 }
 
-/// What can be taken now. A job that this release does not know is left for one that does, and so is one whose area rests. Of each
-/// operation only one job is under way at a time, so a server that does not answer keeps one lane waiting and not all. Where nothing may
-/// leave, nothing that reaches outside is taken.
+/// What can be taken now. A job that this release does not know is left for one that does, and so is one whose area rests, unless it is a
+/// trial. Of each operation only one job is under way at a time, so a server that does not answer keeps one lane waiting and not all. Where
+/// nothing may leave, nothing that reaches outside is taken.
 priv fn takeable(book: Book, outside: bool) -> sql.Query {
     if outside && book.reach is .Nowhere { return sql"false" }
     let names = listed([one.name.clone() for one in book.does if (one.how is .Asks | .Sends) == outside])
-    sql"due <= now() AND does = ANY ($names) AND does <> ALL (${resting_does(book)}) AND state = 'waiting' AND does <> ALL (array(SELECT does FROM job WHERE tries > 0 AND state = 'under way'))"
+    let tried = sql"(does = ANY (${listed([one.name.clone() for one in book.does if one.trials])}) AND steps -> 0 -> 'with' ->> 'trial' = 'true')"
+    sql"due <= now() AND does = ANY ($names) AND (does <> ALL (${resting_does(book)}) OR $tried) AND state = 'waiting' AND does <> ALL (array(SELECT does FROM job WHERE tries > 0 AND state = 'under way'))"
 }
 
 /// A round whose time comes while its area rests. The old program does that work, so it is passed over and the next one waits for its time.

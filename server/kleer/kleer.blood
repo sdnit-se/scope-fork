@@ -87,7 +87,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("invoiced_since_won", "Invoiced since it was won", .Money, closed: true, program: true)
     b.field("months_since_won", "Months since it was won", .Number, closed: true, program: true)
 
-    b.sends("kleer.night", "Reads all of the bookkeeping in Kleer and brings customers, months, assignments, contacts and won deals up to date with it. As a trial it only writes down what it would change, in a `night`.", begin, read, bring_up_to_date, open: .Granted, every: "04:30", harmless: true)?
+    b.sends("kleer.night", "Reads all of the bookkeeping in Kleer and brings customers, months, assignments, contacts and won deals up to date with it. As a trial it only writes down what it would change, in a `night`.", begin, read, bring_up_to_date, open: .Granted, every: "04:30", harmless: true, trials: true)?
 }
 
 /// What says what kind of company it is, and so nothing about which.

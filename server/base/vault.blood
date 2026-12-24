@@ -73,7 +73,7 @@ pub layer Vault.Live(word: str): Vault needs { Crypto } {
     fn random(length: u64) -> Vec<u8> { drawn(length) }
 }
 
-/// Opens as well what is still sealed with the word before. That is needed for as long as it takes to seal it again.
+/// Opens as well what is still sealed with the word before. That is for sealing it again and for nothing else.
 pub layer Vault.Before(word: str): Vault needs { Vault, Crypto } {
     fn open(secret: Secret) -> str fails { Refusal } {
         let opened = try Vault.open(secret)

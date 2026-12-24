@@ -27,7 +27,8 @@ pub service Records {
     fn know(query: sql.Query) -> str fails { Refusal };
     /// From here on the operation writes as Scope, for a reason that history keeps. Only one that is not open to everybody may.
     fn acting(why: str) fails { Refusal };
-    /// Leaves an operation to be done as soon as this is safe, or `at` a time. The same `why` never leaves it twice.
+    /// Leaves an operation to be done as soon as this is safe, or `at` a time. The same `why` never leaves it twice. One that is not there, or
+    /// that only looks, is refused: nobody would ever do it, or hear what it said.
     fn leave(does: str, input: str, why: str, when: Option<str>) fails { Refusal };
     /// Has a job tried again, or given up. One that is under way is refused.
     fn job(id: Id, again: bool) fails { Refusal };
@@ -97,6 +98,8 @@ priv struct Work {
     call: Id,
     home: str,
     reach: Reach,
+    /// The operations that can be left to be done, with a space around each.
+    leaves: str = "",
     rule: Option<str>,
     /// Whether Scope does this for a reason of its own, and not because a rule follows from what somebody wrote.
     acted: bool = false,
@@ -110,7 +113,7 @@ priv fn hand(w: Work) -> Actor { if w.rule.is_some() { Actor.scope() } else { w.
 
 priv fn worked(book: Book, by: Actor, id: Option<Id>) -> Work needs { Db } fails { Refusal } {
     let call = id ?? uuid(Db.ask(sql"SELECT gen_random_uuid()")?)?
-    Work { by: by.clone(), call, home: book.address.clone(), reach: book.reach.clone(), rule: .None }
+    Work { by: by.clone(), call, home: book.address.clone(), reach: book.reach.clone(), leaves: " ${std.text.join([one.name.clone() for one in book.does if !(one.how is .Reads)], " ")} ", rule: .None }
 }
 
 pub layer Records.Live: Records needs { Db, Vault, Working } {

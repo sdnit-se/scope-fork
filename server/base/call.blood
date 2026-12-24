@@ -244,6 +244,7 @@ priv fn sent(book: Book, asker: Work, step: Step, marks: bool) -> str needs { Db
         fail e.clone()
     }
     // What has happened has happened, so when somebody else holds up all writing this waits for longer than others do.
+    let why = Refusal.new(.Unsure, "It was done, but that could not be written down.")
     for _ in 0..20 {
         let kept = try closed(try {
             opened(book, .Writes)?
@@ -251,10 +252,14 @@ priv fn sent(book: Book, asker: Work, step: Step, marks: bool) -> str needs { Db
             remember(w, .None, std.json.encode(step), kept)?
             kept.answers.clone()
         }, true)
-        if kept is .Err(e) && e.code is .Busy && Db.alive() { continue }
+        if kept is .Err(e) && e.code is .Busy && Db.alive() {
+            // What does no harm is simply done again another time.
+            if !marks { why = e.clone() }
+            continue
+        }
         return kept?
     }
-    fail Refusal.new(.Unsure, "It was done, but that could not be written down.")
+    fail why
 }
 
 /// The ids it makes are others than those of the first part.

@@ -2,6 +2,7 @@
 // `check.sh` starts it with three builds: this release, the next one, and a next one that an older cannot work beside. Each part is a program
 // of its own, and four go at a time, the longest first.
 import { $, SQL } from "bun"
+import { createCipheriv, createHash, createHmac, randomBytes } from "node:crypto"
 import { connect, Refused, type Id } from "../client/scope.ts"
 
 const container = "scope-trials-19", dir = process.env.WORK!, only = process.argv[2], alone = process.env.PART, ports = Number(process.env.PORTS)
@@ -222,7 +223,7 @@ await part("the client", 8, async () => {
   const [session, short, left] = ["long", "short", "left"].map((name) => `sess_${name}_${id()}`), [mia, bo] = [id(), id()]
   await hand(async (tx) => {
     await tx`INSERT INTO member (id, given, email) VALUES (${mia}, 'Mia', 'mia@example.test'), (${bo}, 'Bo', 'bo@example.test')`
-    for (const [one, member, ends] of [[session, mia, null], [short, mia, new Date(Date.now() + 4_000)], [left, bo, null]] as const) await tx`INSERT INTO pass (id, hash, member, ends_at) VALUES (${id()}, encode(sha256(convert_to(${one}, 'UTF8')), 'hex'), ${member}, ${ends})`
+    for (const [one, member, ends] of [[session, mia, new Date("2700-01-01")], [short, mia, new Date(Date.now() + 4_000)], [left, bo, null]] as const) await tx`INSERT INTO pass (id, hash, member, ends_at) VALUES (${id()}, encode(sha256(convert_to(${one}, 'UTF8')), 'hex'), ${member}, ${ends})`
   })
   is("a session counts on our own pages only", await as("https://evil.test") === 403 && await as("https://crm.example.test") === 200)
   // Each has a page open, and one is open by a key. A page ends with what let it in.
@@ -493,6 +494,16 @@ await part("a new word", 5, async () => {
   const both = await serve(db, scope, true, { SCOPE_SECRET: now, SCOPE_SECRET_BEFORE: old }), late = await secret(server.base, "too late")
   is("with a new word beside the old one everything is sealed again", /"sealed again","fields":\{"count":\d+,"lost":0\}/.test(await both.log()) && await sends(both, "Second"))
   is("the program that has only the old one steps aside, so nothing is sealed with it any more", late.status === 503 && late.text.includes("sealed with another word"), late.text)
+  // Whoever has the word that leaked could otherwise go on saying yes for a colleague.
+  const kim = id(), proof = id(), sealed = async (word: string) => {
+    const nonce = randomBytes(12), cipher = createCipheriv("aes-256-gcm", createHmac("sha256", "scope: sealed fields").update(word).digest(), nonce).setAAD(Buffer.from("yes"))
+    const yes = { until: Math.floor(Date.now() / 1000) + 60, member: kim, name: "Agent", looks: false, client: "c", back: "https://agent.test", challenge: createHash("sha256").update(proof).digest("base64url"), chance: id() }
+    const code = Buffer.concat([nonce, cipher.update(JSON.stringify(yes)), cipher.final(), cipher.getAuthTag()]).toString("base64url")
+    return (await fetch(`${both.base}/oauth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: "c", code_verifier: proof }) })).status
+  }
+  await connect(both.base, token).change([{ kind: "member", id: kim, make: true, set: { given: "Kim", email: "kim@example.test" } }])
+  const [with_new, with_old] = [await sealed(now), await sealed(old)]
+  is("what somebody seals with the old one counts for nothing", with_new === 200 && with_old === 400, [with_new, with_old])
   await server.end()
   await both.end()
   const after = await serve(db, scope, true, { SCOPE_SECRET: now })

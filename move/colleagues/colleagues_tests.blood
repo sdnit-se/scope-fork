@@ -14,11 +14,11 @@ test "colleagues come with their roles, their sessions and who has left" {
                 """)?
             let _ = laid_again()?
             assert here("SELECT given, email, zone, left_at::date AS left_at, look, week, opens, dates, trashed_at FROM member ORDER BY id")? == """
-                Olga|olga@skeppet.example.test|Europe/Stockholm|-|dark|-|beside|-|-
-                Sven|sven@skeppet.example.test|-|-|-|-|beside|-|-
-                Tove|tove@skeppet.example.test|-|-|-|-|beside|-|-
+                Olga|olga@skeppet.example.test|Europe/Stockholm|-|dark|-|-|-|-
+                Sven|sven@skeppet.example.test|-|-|-|-|-|-|-
+                Tove|tove@skeppet.example.test|-|-|-|-|-|-|-
                 Nina|nina@skeppet.example.test|-|2026-11-11|-|monday|page|year_first|-
-                Kim|kim@skeppet.example.test|-|${here("SELECT now()::date AS d")?}|-|-|beside|-|-
+                Kim|kim@skeppet.example.test|-|${here("SELECT now()::date AS d")?}|-|-|-|-|-
                 """
             assert here("SELECT m.given, h.role FROM holds h JOIN member m ON m.id = h.member ORDER BY h.id")? == "Olga|owner\nSven|seller\nTove|recruiter" && here("SELECT why FROM move.misfit WHERE source = 'holds'")?.contains("\"role\"")
             // Whichever comes first: its own end, or when it was ended. One that nobody uses for a month opens nothing here either. One where somebody is somebody else is not one.

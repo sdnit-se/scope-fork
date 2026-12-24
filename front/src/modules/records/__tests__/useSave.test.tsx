@@ -1,9 +1,11 @@
 import { act, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Refused, scope } from 'scope';
 
 import { around, field, kind } from '@/records/__tests__/cell';
 import { see, seen } from '@/records/seen';
-import { useSave } from '@/records/useSave';
+import { useInputSave, useSave } from '@/records/useSave';
+import { type Values } from '@/records/values';
 
 const deal = kind('deal', [
   field('name'),
@@ -108,4 +110,53 @@ it('sends two edits of the same field one after the other', async () => {
     { name: 'First' },
   ]);
   expect(name()).toBe('Second');
+});
+
+const open = () => {
+  const { store, World } = around([deal]);
+  see(store, 'deal', [{ id: '1', name: 'Boats', company: null }]);
+  const { result } = renderHook(() => useInputSave('deal', '1'), {
+    wrapper: World,
+  });
+
+  return { store, save: (values: Values) => result.current(values) };
+};
+
+it('does not write over what a colleague saved while an input was open, unless one says so', async () => {
+  const call = jest
+    .spyOn(scope, 'call')
+    .mockRejectedValueOnce(
+      new Refused({ code: 'moved', sentence: 'Kajsa var först.' }),
+    )
+    .mockResolvedValue({ ...said });
+  const { store, save } = open();
+  act(() => see(store, 'deal', [{ id: '1', name: 'Skepp' }]));
+  await act(() => save({ name: 'Boats' }));
+  expect(call).not.toHaveBeenCalled();
+
+  await act(() => save({ name: 'Åkdon' }));
+  expect(seen(store, '1')?.name).toBe('Skepp');
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Save my change' }),
+  );
+  await waitFor(() => expect(seen(store, '1')?.name).toBe('Åkdon'));
+  expect(changes(call).map(({ from }) => from)).toEqual([
+    { name: 'Boats' },
+    { name: 'Skepp' },
+  ]);
+});
+
+it('keeps what was typed while the network is gone, and sends the same call when it is back', async () => {
+  const call = jest
+    .spyOn(scope, 'call')
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValue({ ...said });
+  const { store, save } = open();
+  await act(() => save({ name: 'Åkdon' }));
+  expect(seen(store, '1')?.name).toBe('Boats');
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Försök igen' }),
+  );
+  await waitFor(() => expect(seen(store, '1')?.name).toBe('Åkdon'));
+  expect(call.mock.calls[1]).toEqual(call.mock.calls[0]);
 });

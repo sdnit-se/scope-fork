@@ -45,7 +45,7 @@ export const see = (store: Store, kind: string, rows: Row[]) => {
 
 /**
  * Shows values on a record at once and has them sent, after those that are on their way already. `send` is given the values
- * that stood there when this was typed. If it fails, what the server last said is shown again.
+ * that stood there when this was typed: those of `saw`, or else what the server last said. If it fails, that is shown again.
  */
 export const edit = (
   store: Store,
@@ -53,6 +53,7 @@ export const edit = (
   id: string,
   values: Values,
   send: (from: Values) => Promise<unknown>,
+  saw: Values = {},
 ): Promise<void> => {
   const edits: Edits = edited.get(id) ?? {
     truth: store.get(place(id)) ?? { id, __typename: kind },
@@ -71,12 +72,14 @@ export const edit = (
         Object.fromEntries(
           Object.keys(values)
             // What this window has not seen it cannot compare with.
-            .filter((field) => field in truth)
+            .filter((field) => field in truth || field in saw)
             .map((field) => [
               field,
-              (edits.saved[field] !== saved[field] ? edits.saved : truth)[
-                field
-              ] ?? null,
+              (field in saw
+                ? saw
+                : edits.saved[field] !== saved[field]
+                  ? edits.saved
+                  : truth)[field] ?? null,
             ]),
         ),
       );

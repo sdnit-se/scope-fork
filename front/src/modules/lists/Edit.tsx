@@ -20,7 +20,7 @@ import { recordFieldInputLayoutDirectionComponentState } from '@/object-record/r
 import { recordFieldInputLayoutDirectionLoadingComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionLoadingComponentState';
 import { getFieldInputAnchorPosition } from '@/object-record/record-field/ui/utils/getFieldInputAnchorPosition';
 import { Input } from '@/records/Input';
-import { useSave } from '@/records/useSave';
+import { useInputSave } from '@/records/useSave';
 import { opensList, type Row, type Values } from '@/records/values';
 import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
@@ -49,7 +49,7 @@ type EditProps = {
 
 /** Edits a cell in a box over it. What is typed is saved on the record that the box was opened for, whatever has become of the list. */
 export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditProps) => {
-  const save = useSave();
+  const save = useInputSave(kind.name, row.id);
   const store = useStore();
   const instanceId = `list-${row.id}-${field.name}`;
   const { pushFocusItemToFocusStack } = usePushFocusItemToFocusStack();
@@ -94,7 +94,7 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
     const leave =
       (way?: Way): FieldInputEvent =>
       ({ newValue, skipPersist, skipClose }) => {
-        if (!skipPersist && newValue) void (onSave ? onSave(newValue) : save(kind.name, row.id, newValue));
+        if (!skipPersist && newValue) void (onSave ?? save)(newValue);
         if (!skipClose) onDone(way);
       };
     return {
@@ -112,7 +112,7 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
         leave()(rest);
       },
     };
-  }, [instanceId, kind.name, onDone, onSave, row.id, save, store]);
+  }, [instanceId, onDone, onSave, save, store]);
 
   const input = <Input kind={kind} field={field} row={row} typed={typed} />;
 

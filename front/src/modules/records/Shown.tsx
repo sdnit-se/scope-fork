@@ -115,7 +115,13 @@ export const Shown = ({
       />
     );
   }
-  if (value === undefined || value === null || value === '') return null;
+  if (value === undefined || value === null || value === '') {
+    const through = look.more && row?.[look.more];
+
+    return through ? (
+      <EllipsisDisplay>{word(String(through))}</EllipsisDisplay>
+    ) : null;
+  }
 
   switch (field.type) {
     case 'text':

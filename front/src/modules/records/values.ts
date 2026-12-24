@@ -25,7 +25,19 @@ export type Look = {
   copies?: boolean;
 };
 
-export const lookOf = (field: Field) => (field.shown ?? {}) as Look;
+/** What every record has: when as so long ago, and by whom with what did it where that was no colleague. */
+const COMMON: Record<string, Look> = {
+  made_at: { as: 'relative' },
+  changed_at: { as: 'relative' },
+  trashed_at: { as: 'relative' },
+  made_by: { more: 'made_via' },
+  changed_by: { more: 'changed_via' },
+};
+
+export const lookOf = (field: Field) =>
+  (field.shown ??
+    (field.common ? COMMON[field.name] : undefined) ??
+    {}) as Look;
 
 /** The fields that a field is shown and edited with, itself first. */
 export const partsOf = (field: Field): string[] => {

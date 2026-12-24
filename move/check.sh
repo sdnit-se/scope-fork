@@ -1,11 +1,12 @@
 #!/bin/bash
 # Lints, tests and builds `move`, and then tries the whole program from outside. It needs Bun beside what `try` needs. `check.sh tests` stops after
-# the tests, and `check.sh kill` does only the parts of the last step that have "kill" in their name. With COMPANY, a folder with a
-# company as `start` takes it, that one is moved in the last step too.
+# the tests, `check.sh trials` does only the last step, and `check.sh kill` only those parts of it that have "kill" in their name. With COMPANY,
+# a folder with a company as `start` takes it, that one is moved in the last step too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "${1:-tests}" = tests ]; then ./try move; fi
 if [ "${1:-}" = tests ]; then exit; fi
+if [ "${1:-}" = trials ]; then shift; fi
 export WORK; WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT; trap 'exit 1' INT TERM
 ./try blood build moving.main -o "$WORK/move"
 ./try blood build --dev scope.main -o "$WORK/scope"

@@ -121,16 +121,16 @@ jobs:
 
           # What has a check.sh of its own in its folder, and the paths that each is made from.
           BLOOD = ("try", "start", "workspace.blood", "package.lock", "blood-lint.json")
-          PROGRAMS = {"front": ("front/", "server/client/"), "move": ("move/", "server/", *BLOOD), "server": ("server/", *BLOOD), "stand": ("stand/", *BLOOD)}
-          scripts = subprocess.run(["git", "ls-tree", "--name-only", "HEAD", *(f"{name}/check.sh" for name in PROGRAMS)], capture_output=True, text=True, check=True).stdout.split()
-          PROGRAMS = {name: made_from for name, made_from in PROGRAMS.items() if f"{name}/check.sh" in scripts}
+          PROGRAMS = {"front": ("front/", "server/client/"), "move": ("move/", "server/", *BLOOD), "server": ("server/", *BLOOD), "stand": ("stand/", *BLOOD), "types": ("server/",)}
 
-          # A check that takes long is shared by several machines, and each is told which part is its own.
-          PARTS = {"front": [{"part": "1/3"}, {"part": "2/3"}, {"part": "3/3"}]}
+          # A check that takes long is shared by several machines, and each is told which part is its own. When only the server has changed, the
+          # screens are not tried again, but it is seen whether they still fit it.
+          PARTS = {"front": [{"part": "1/3"}, {"part": "2/3"}, {"part": "3/3"}], "types": [{"program": "front", "part": "types"}]}
 
           def emit(shared=True, front=True, server=True, rust=True, look=True, programs=PROGRAMS, images=IMAGES):
               for k, v in [("shared", shared), ("front", front), ("server", server), ("rust", rust), ("look", look)]:
                   print(f"{k}={'true' if v else 'false'}")
+              programs = set(programs) - ({"types"} if "front" in programs else set())
               print(f"programs={json.dumps([{'program': name, **part} for name in sorted(programs) for part in PARTS.get(name, [{}])])}")
               print(f"images={json.dumps(images)}")
 
@@ -315,19 +315,27 @@ jobs:
           echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c -
           mkdir "$RUNNER_TEMP/blood" && tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
           echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      # The types that the screens are written against, from whichever check met this server first.
+      - id: types
+        if: matrix.program == 'front' || matrix.program == 'server'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/scope-try/types
+          key: types-${{ env.BLOOD_SHA256 }}-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'server/**/*.blood', '!server/**/*_tests.blood') }}
       # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept, and
-      # it keeps a new one every fourth hour, since GitHub throws the oldest away at 10 GB.
+      # it keeps a new one every fourth hour, since GitHub throws the oldest away at 10 GB. The front end makes those types with the server's.
       - run: echo "FOURTH_HOUR=$(date -u +%F)-$(( 10#$(date -u +%H) / 4 ))" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.program != 'front' || steps.types.outputs.cache-hit != 'true'
         with:
           path: &kept |
             .blood
             ~/.cache/blood
             ~/.cache/scope-try
-          key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.FOURTH_HOUR }}
-          restore-keys: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-
+          key: ${{ matrix.program == 'front' && 'server' || matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.FOURTH_HOUR }}
+          restore-keys: ${{ matrix.program == 'front' && 'server' || matrix.program }}-${{ env.BLOOD_SHA256 }}-
       - run: ${{ matrix.program }}/check.sh ${{ matrix.part }}
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && matrix.program != 'front'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *kept

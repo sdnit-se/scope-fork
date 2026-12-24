@@ -1,12 +1,22 @@
-// Builds the packages and the compiled words, each only when something that it is made from has changed.
+// Builds the packages, the compiled words and the types of the server, each only when something that it is made from has changed.
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  globSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 
 const root = `${import.meta.dirname}/`;
 const shared = 'packages/twenty-shared';
 const ui = 'packages/twenty-ui';
 const renderer = 'packages/twenty-front-component-renderer';
+
+// Where the image is built there is no server beside this, and its types have been laid here already.
+if (existsSync(`${root}../try`))
+  execSync('../try types', { cwd: root, stdio: ['ignore', 2, 2] });
 
 for (const { into, from, run } of [
   { into: `${shared}/dist`, from: [shared], run: 'build' },

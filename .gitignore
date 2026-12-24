@@ -70,3 +70,4 @@ screenshots/
 /.narrow*.mjs
 /target
 .blood/
+/server/client/scope.ts

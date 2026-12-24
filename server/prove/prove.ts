@@ -183,8 +183,6 @@ await part("starting", 22, async () => {
 
 await part("the client", 3, async () => {
   const { db, server, sql, owner, token } = await company()
-  const types = await (await fetch(`${server.base}/scope.ts`, { headers: { authorization: `Bearer ${token}` } })).text()
-  is("the types that the screens are built with are the ones that the server gives", types.trim() === (await Bun.file(`${import.meta.dir}/../client/scope.ts`).text()).trim())
   const [deal, acme] = [id(), id()]
   await owner.change([{ kind: "company", id: acme, make: true, set: { name: "Acme" } }, { kind: "deal", id: deal, make: true, set: { name: "First", company: acme } }])
   let shown: any, at = 0

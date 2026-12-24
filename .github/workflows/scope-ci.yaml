@@ -307,7 +307,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      fail-fast: false
+      # The first that fails in the queue ends the others, since all that stands behind it waits to start over.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.programs) }}
     env:

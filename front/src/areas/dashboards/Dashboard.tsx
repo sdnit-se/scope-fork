@@ -3,8 +3,9 @@ import { useLingui } from '@lingui/react/macro';
 import { useAtom, useAtomValue } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { type Id, Refused, scope, sentence } from 'scope';
+import { NavigationMenuItemType } from 'twenty-shared/types';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import {
@@ -13,6 +14,8 @@ import {
   IconChevronUp,
   IconCopy,
   IconDotsVertical,
+  IconHeart,
+  IconHeartOff,
   IconPencil,
   IconPlus,
   IconPrinter,
@@ -22,6 +25,9 @@ import {
 import { Button } from 'twenty-ui/primitives';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
+import { getNextUserFavoritePosition } from '@/navigation-menu-item/common/utils/getNextUserFavoritePosition';
+import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
 import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';
 import { kindOf, kindsState } from '@/records/kinds';
 import { useRow, useRows } from '@/records/seen';
@@ -155,6 +161,11 @@ export default function Dashboard() {
   const { getIcon } = useIcons();
   const navigate = useNavigate();
   const periods = usePeriodNames();
+  const menu = useNavigationMenuItemsData();
+  const changeMenu = useChangeMenu();
+  const favourite = menu.navigationMenuItems.find(
+    ({ targetRecordId }) => targetRecordId === id,
+  );
   const [chosen, setChosen] = useAtom(chosenState);
   const kind = kindOf(useAtomValue(kindsState), 'dashboard');
   const { row, sorry } = useRow('dashboard', id, FIELDS);
@@ -233,15 +244,12 @@ export default function Dashboard() {
       tabs: kept.tabs.length === 0 ? [first] : kept.tabs,
     });
   };
-  // One that has just been made is empty, and somebody made it to put something there.
-  const { isNewRecord } = (useLocation().state ?? {}) as {
-    isNewRecord?: boolean;
-  };
-  const isNew = isNewRecord === true && !!row && may('change');
+  // One with nothing on it has nothing to show, so whoever may put something there begins with that.
+  const isBare = !!row && kept.tabs.length === 0 && may('change');
   const begin = useEffectEvent(arrange);
   useEffect(() => {
-    if (isNew) begin();
-  }, [id, isNew]);
+    if (isBare) begin();
+  }, [id, isBare]);
   const save = async () => {
     if (!draft) return;
     setSaving(true);
@@ -286,6 +294,23 @@ export default function Dashboard() {
       tell(error);
     }
   };
+  const keep = () =>
+    changeMenu(
+      favourite
+        ? { gone: [favourite.id] }
+        : {
+            make: [
+              {
+                id: crypto.randomUUID(),
+                type: NavigationMenuItemType.RECORD,
+                targetRecordId: id,
+                targetObjectMetadataId: 'dashboard',
+                userWorkspaceId: menu.currentUserWorkspaceId,
+                position: getNextUserFavoritePosition(menu.navigationMenuItems),
+              },
+            ],
+          },
+    ).catch(tell);
   const throwAway = async (trash: boolean) => {
     try {
       await scope.change([{ kind: 'dashboard', id, trash }]);
@@ -383,6 +408,16 @@ export default function Dashboard() {
                     />
                     <DropdownContent align="end">
                       <Dropdown.Section>
+                        <Dropdown.ActionItem
+                          startIcon={
+                            favourite ? <IconHeartOff /> : <IconHeart />
+                          }
+                          onClick={() => void keep()}
+                        >
+                          {favourite
+                            ? t`Remove from favorites`
+                            : t`Add to favorites`}
+                        </Dropdown.ActionItem>
                         {may('make') && (
                           <Dropdown.ActionItem
                             startIcon={<IconCopy />}

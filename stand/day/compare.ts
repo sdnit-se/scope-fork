@@ -50,6 +50,9 @@ export const MEANT: [line: RegExp, why: string][] = [
   [/^- - (link "Hoppa till innehållet"|\/url: "#innehall")$/, "What was a page within a page is one of the program's own"],
   [/^- - text: Inga \S+ hittades|^- - button "Lägg till (relation|\S+)"|^\+ - text: Inget här än$/, "What is empty says so in fewer words"],
   [/^[-+] - (button |text: |')"?(Säljare|Ägare)(: Jag)?"?'?$|^[-+] - '?(button|text:) "(Säljare|Ägare): Jag"'?$/, "Whoever has a deal is called its seller"],
+  [/^\+ - text: Inget hittades$/, "An empty list says that it is"],
+  [/^- - button "(Uppdatera vy|Visa uppdateringsalternativ)"$|^\+ - button "Spara som min"$/, "A list stays as somebody left it, and is kept for the others only by who says so"],
+  [/^\+ - button "Jobbar på /, "Who seems to work at a customer is put there with one press"],
   [/^- - text: Stadium New$/, "The old program had a stage of its own beside the company's, and nobody used it"],
   [/^- - button "Filtrera tidslinje"$/, "A timeline with nothing in it has nothing to leave out"],
   [/^[-+] - in the inbox: \d+$/, "The number at the inbox is right at once here, and one step later in the old program"],
@@ -78,6 +81,7 @@ export const UNKNOWN: [page: RegExp, why: string][] = [
   [/at \/settings\/(accounts\/(emails|calendars)|applications|admin-panel|community|profile\/two-factor-authentication\/TOTP)$/, "One's own Gmail and codes are connected in other places, and what the rest was for is not here"],
   [/at \/objects\/jobApplications\?viewId=(4f688195|a9a0175f)/, "The old program works out how long an application is kept by a job that was off where the record was made"],
   [/^(seller|recruiter|marketer) at \/shebang\/access$/, "Whoever may not see that page comes to the one about themselves"],
+  [/at \/(page\/[-0-9a-f]{36}|objects\/messageCampaigns\b.*)$/, "The shared inbox stands at /mailbox and mail to many at /settings/mailings"],
   [/^recruiter at \/object\/(opportunity|note|websiteForm)\//, "Of what somebody may not see it is not said that it is there"],
 ]
 const counts = (line: string) => !MEANT.some(([meant]) => meant.test(line))
@@ -93,8 +97,8 @@ function without_menu(all: string[]) {
 const KINDS: Record<string, string> = { opportunity: "deal", opportunities: "deals", jobApplication: "application", jobApplications: "applications", recruitingJob: "opening", recruitingJobs: "openings", messageList: "list", messageLists: "lists", websiteForm: "form", websiteForms: "forms", kleerAssignment: "assignment", kleerAssignments: "assignments", kleerMonth: "month", kleerMonths: "months" }
 
 /** What the old program had an English word for, or one that said less than it could, and what people read here. */
-const RENAMED: [old: string, now: string][] = [
-  ["Affärsmöjligheter", "Affärer"], ["Affärsmöjlighet", "Affär"], ["affärsmöjligheter", "affärer"], ["affärsmöjlighet", "affär"], ["Engagement type", "Typ av affär"], ["Consulting", "Konsult"], ["Win probability", "Sannolikhet"], ["Weighted amount (SEK)", "Viktat belopp"], ["Fakturerat sedan vunnen", "Fakturerat sedan den vanns"],
+const RENAMED: [old: string | RegExp, now: string][] = [
+  ["Affärsmöjligheter", "Affärer"], ["Affärsmöjlighet", "Affär"], ["affärsmöjligheter", "affärer"], ["affärsmöjlighet", "affär"], ["Engagement type", "Typ av affär"], [/\bConsulting\b(?! pipeline)/g, "Konsult"], ["Win probability", "Sannolikhet"], ["Weighted amount (SEK)", "Viktat belopp"], ["Fakturerat sedan vunnen", "Fakturerat sedan den vanns"],
   ["Master account", "Huvudbolag"], ["Account entities", "Dotterbolag"], ["Account", "Konto"], ["Antal affärer", "Affärer"], ["Technologies", "Tekniker"], ["Typ av kund", "Kund"],
   ["Betalar i snitt, dagar", "Betalar efter dagar"], ["Senaste 3 mån", "Fakturerat på tre månader"], ["Kleer-kund-id", "Kundnummer i Kleer"], ["Kund enligt Kleer", "Vad Kleer senast sa om kunden"], ["Fakturering per månad", "Fakturerat per månad"],
   ["Skills (konsult)", "Färdigheter"], ["Kompetensområden (konsult)", "Kompetensområden"], ["Roll (klassificering)", "Roll i köpet"], ["Telefoner", "Telefon"], ["Beställde senast", "Senaste beställning"],
@@ -103,9 +107,9 @@ const RENAMED: [old: string, now: string][] = [
   ["Applications", "Jobbansökningar"], ["Application", "Jobbansökan"], ["Jobs", "Tjänster"], ["Job", "Tjänst"], ["Next review", "Nästa granskning"], ["Follow-up task ID", "Uppgift för uppföljningen"], ["Case closed on (from source)", "Avslutad, innan den kom hit"],
   ["Stage history confirmed", "Faserna bekräftade"], ["Case closed", "Ärendet avslutat"], ["Evidence kept until", "Sparas till"],
   ["HubSpot owner", "Ägare före importen"], ["HubSpot ID", "Id före importen"], ["Activity type", "Typ"], ["Occurred at", "Inträffade"], ["Done", "Klar"], ["To do", "Att göra"], ["Draft", "Utkast"],
-  ["Listmedlemmar", "På en utskickslista"], ["Listmedlem", "På en utskickslista"], ["Listor", "Utskickslistor"], ["Email", "E-post"], ["Recruitment", "Rekrytering"], ["nu vunnen", "nu den vanns"], ["Mejl och webb", "Formulär på webben"], ["Förfluten", "är i det förflutna"], ["In progress", "Pågående"], ["Automatiska utskick", "Inga utskick sedan"], ["Website forms", "Formulär på webben"],
+  ["Listmedlemmar", "På en utskickslista"], ["Listmedlem", "På en utskickslista"], ["Listor", "Utskickslistor"], [/\bEmail\b(?! history)/g, "E-post"], [/Talent pool Talent pool$/gm, "Talangpool Talangpool"], ["Recruitment", "Rekrytering"], ["nu vunnen", "nu den vanns"], ["Mejl och webb", "Formulär på webben"], ["Förfluten", "är i det förflutna"], ["In progress", "Pågående"], ["Automatiska utskick", "Inga utskick sedan"], ["Website forms", "Formulär på webben"],
 ]
-const WORDS = RENAMED.map(([old, now]) => [new RegExp(String.raw`(?<![\p{L}\d])${old.replace(/[().?]/g, String.raw`\$&`)}(?![\p{L}\d])`, "gu"), now] as const)
+const WORDS = RENAMED.map(([old, now]) => [old instanceof RegExp ? old : new RegExp(String.raw`(?<![\p{L}\d])${old.replace(/[().?]/g, String.raw`\$&`)}(?![\p{L}\d])`, "gu"), now] as const)
 
 /** A line as it counts. The letter in a round picture says nothing that the name beside it does not, and a record's address may say which list it
  * was opened from. */
@@ -127,7 +131,7 @@ const words = (line: string) => (line.startsWith("- /url") ? [said(line).trim()]
  * how often it says a thing do not count, and records that both have must stand in the same order. */
 export function screens(a: string, b: string, menu = false): string[] {
   // Behind these stands an example that says nothing.
-  for (const [said, why] of [["Utanför den vältrampade stigen", "There is no such page here."], ["Tyvärr, något gick fel", "The page breaks down."]]) if (b.includes(said) && !a.includes(said)) return [why]
+  for (const [said, why] of [["Det finns ingen sida här", "There is no such page here."], ["Tyvärr, något gick fel", "The page breaks down."]]) if (b.includes(said) && !a.includes(said)) return [why]
   const [x, y] = as_long((menu ? [renamed(a), b] : without_menu([renamed(a), b])).map((one) => one.split("\n").map(plain).filter(Boolean)))
   const only = (some: string[], others: string[], mark: string) => {
     const there = new Set(others.flatMap(words))

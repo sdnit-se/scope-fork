@@ -3,8 +3,10 @@ import { useStore } from 'jotai';
 import { useToast } from 'twenty-ui/components/feedback';
 
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
+import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
 import { useListPressed, useTarget } from '@/lists/many/target';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { exported } from '~/areas/sheets/exported';
 import { word } from '~/areas/word';
 
@@ -13,6 +15,7 @@ export const useExport = () => {
   const { t } = useLingui();
   const store = useStore();
   const { enqueueToast } = useToast();
+  const { closeSidePanelMenu } = useSidePanelMenu();
   const listOf = useListPressed();
   const targetOf = useTarget();
 
@@ -38,6 +41,8 @@ export const useExport = () => {
       },
       { word, amount: t`Amount`, currency: t`Currency` },
     );
+    if (pressed.contextStoreInstanceId === MAIN_CONTEXT_STORE_INSTANCE_ID)
+      closeSidePanelMenu();
     if (count === 0)
       enqueueToast({
         status: 'info',

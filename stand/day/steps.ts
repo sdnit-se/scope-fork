@@ -151,19 +151,27 @@ export const steps: Step[] = [
     await click(page, page.getByText(/^Exportera( vy)?$/).last())
     await (await download).cancel()
   }],
-  ["seller", "brings people in from a file", "import-export", async ({ page }) => {
+  ["seller", "brings people in from a file", "import-export", async ({ page, old }) => {
     await go(page, "/objects/people")
     await press(page, "Kommandomeny")
     await click(page, page.getByRole("button", { name: /^Importera( Personer)?$/ }).last())
     const chooser = page.waitForEvent("filechooser")
-    await press(page, "Välj fil")
+    await click(page, page.getByLabel("Välj en fil").or(page.getByRole("button", { name: "Välj fil", exact: true })).first())
     const text = "Förnamn,Efternamn,E-post,Befattning\nDisa,Inläst,disa@inlast.example.test,Inköpare\nEgil,Inläst,egil@inlast.example.test,VD\n"
     await then(page, async () => (await chooser).setFiles({ name: "kontakter.csv", mimeType: "text/csv", buffer: Buffer.from(text) }))
-    await click(page, page.getByRole("button", { name: "Välj kolumn..." }))
-    await type(page, "E-post")
-    await click(page, page.getByRole("button", { name: /^E-post . Primär E-post/ }))
-    await press(page, "Nästa steg")
-    await press(page, "Bekräfta")
+    if (old) {
+      await click(page, page.getByRole("button", { name: "Välj kolumn..." }))
+      await type(page, "E-post")
+      await click(page, page.getByRole("button", { name: /^E-post . Primär E-post/ }))
+      await press(page, "Nästa steg")
+      await press(page, "Bekräfta")
+    } else {
+      // Every heading finds its field by itself.
+      await press(page, "Nästa")
+      await press(page, "Nästa")
+      await press(page, "Spara 2 rader")
+      await press(page, "Stäng")
+    }
     await click(page, page.getByRole("button", { name: "Sök", exact: true }).first())
     await type(page, "Disa Inläst")
     await click(page, page.getByText("Disa Inläst").last())

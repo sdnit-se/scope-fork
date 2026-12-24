@@ -34,7 +34,7 @@ const ShownView = ({ table, still, kind: whole, view }: ShownViewProps) => {
     () =>
       edits
         ? whole
-        : { ...whole, may: whole.may.filter((right) => right === 'see') },
+        : { ...whole, may: whole.may.filter((right) => right !== 'change') },
     [edits, whole],
   );
   const list = useListOf(`block-${table.id}`, kind, [view], view);

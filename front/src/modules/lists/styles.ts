@@ -143,7 +143,8 @@ export const headClass = css`
     white-space: nowrap;
   }
 
-  & > button[data-sorted] {
+  & > button[data-sorted],
+  & > button[data-tested] {
     color: ${themeCssVariables.color.blue};
   }
 `;

@@ -36,7 +36,7 @@ const Name = ({ field }: { field: Field }) => {
       <DropdownRoot dropdownId={`${place}-head-${field.name}`} type="picker" onOpenChange={end}>
         <Dropdown.Trigger
           render={
-            <button type="button" data-name title={fieldLabel}>
+            <button type="button" data-name data-tested={at >= 0 || undefined} title={fieldLabel}>
               <FieldIcon field={field} />
               <span>{fieldLabel}</span>
             </button>

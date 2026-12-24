@@ -75,16 +75,17 @@ const Row = styled.div`
   }
 `;
 
-const Uses = styled.div`
+/** A few words in a menu, before somebody does what cannot be seen from it. */
+export const Says = styled.div`
   color: ${themeCssVariables.font.color.tertiary};
   max-width: 240px;
   padding: ${themeCssVariables.spacing[2]};
 `;
 
-const NameAndIcon = ({ name, icon, onName, onIcon }: { name: string; icon: string | null; onName: (name: string) => void; onIcon: (icon: string) => void }) => (
+const NameAndIcon = ({ name, icon, onName, onIcon, onEnter }: { name: string; icon: string | null; onName: (name: string) => void; onIcon: (icon: string) => void; onEnter: () => void }) => (
   <Row>
     <IconPicker selectedIconKey={icon ?? 'IconList'} onChange={({ iconKey }) => onIcon(iconKey)} />
-    <Dropdown.Search autoFocus value={name} placeholder={t`View name`} aria-label={t`View name`} onValueChange={onName} />
+    <Dropdown.Search autoFocus value={name} placeholder={t`View name`} aria-label={t`View name`} onValueChange={onName} onKeyDown={({ key }) => key === 'Enter' && onEnter()} />
   </Row>
 );
 
@@ -102,9 +103,9 @@ const Remove = ({ view, onDone }: { view: View; onDone: () => void }) => {
   return (
     <>
       {used && (
-        <Uses>
+        <Says>
           {t`It is used by:`} {used.join(', ')}
-        </Uses>
+        </Says>
       )}
       <Dropdown.ActionItem closeOnClick={false} color="danger" startIcon={<IconTrash />} onClick={() => void press()}>
         {used ? t`Delete it anyway` : t`Delete view`}
@@ -117,24 +118,21 @@ const Edited = ({ view, onDone }: { view: View; onDone: () => void }) => {
   const list = useList();
   const { rename, share } = useViewActions(list);
   const [name, setName] = useState(viewName(view, list.kind.words));
+  const finish = () => {
+    if (name.trim() !== '') rename(view.id, { name: name.trim() });
+    onDone();
+  };
   return (
     <>
-      <NameAndIcon name={name} icon={view.icon} onName={setName} onIcon={(icon) => rename(view.id, { icon })} />
+      <NameAndIcon name={name} icon={view.icon} onName={setName} onIcon={(icon) => rename(view.id, { icon })} onEnter={finish} />
       <Dropdown.Separator />
       <Dropdown.Section>
-        <Dropdown.OptionItem selected={!view.owner} closeOnSelect={false} onSelect={() => void share(view.id, true)}>{t`Workspace`}</Dropdown.OptionItem>
-        <Dropdown.OptionItem selected={Boolean(view.owner)} closeOnSelect={false} onSelect={() => void share(view.id, false)}>{t`Unlisted`}</Dropdown.OptionItem>
+        <Dropdown.OptionItem selected={!view.owner} closeOnSelect={false} onSelect={() => void share(view.id, true)}>{t`Everybody`}</Dropdown.OptionItem>
+        <Dropdown.OptionItem selected={Boolean(view.owner)} closeOnSelect={false} onSelect={() => void share(view.id, false)}>{t`Only me`}</Dropdown.OptionItem>
         {list.views.length > 1 && <Remove view={view} onDone={onDone} />}
       </Dropdown.Section>
       <Row>
-        <Button
-          size="sm"
-          color="accent"
-          onClick={() => {
-            if (name.trim() !== '') rename(view.id, { name: name.trim() });
-            onDone();
-          }}
-        >{t`Save`}</Button>
+        <Button size="sm" color="accent" onClick={finish}>{t`Save`}</Button>
       </Row>
     </>
   );
@@ -148,15 +146,20 @@ const New = ({ onDone }: { onDone: () => void }) => {
   const [icon, setIcon] = useState<string | null>(null);
   const [looks, setLooks] = useState<Looks>(view.looks);
   const [by, setBy] = useState<string | undefined>(view.groups?.by);
-  const [isShared, setIsShared] = useState(list.mayKeep || !isKept(view));
+  const [isShared, setIsShared] = useState(false);
   const fields = kind.fields.filter((field) => (looks === 'calendar' ? field.type === 'date' || field.type === 'time' : mayGroup(field) && !field.common));
   const needsField = looks === 'board' || looks === 'calendar';
   const chosen = fields.some((field) => field.name === by) ? by : fields[0]?.name;
   const groups: Groups | null = !needsField || !chosen ? null : { by: chosen, ...(looks === 'calendar' && { per: 'month' as const }) };
+  const isReady = name.trim() !== '' && (!needsField || groups !== null);
+  const finish = () => {
+    void actions.make({ name: name.trim(), icon, isShared, looks, groups });
+    onDone();
+  };
 
   return (
     <>
-      <NameAndIcon name={name} icon={icon} onName={setName} onIcon={setIcon} />
+      <NameAndIcon name={name} icon={icon} onName={setName} onIcon={setIcon} onEnter={() => isReady && finish()} />
       <Dropdown.Separator />
       <Dropdown.Section label={t`View type`}>
         {(Object.keys(LOOKS) as Looks[]).map((one) => {
@@ -178,19 +181,11 @@ const New = ({ onDone }: { onDone: () => void }) => {
         </Dropdown.Section>
       )}
       <Dropdown.Section label={t`Visibility`}>
-        <Dropdown.OptionItem selected={isShared} closeOnSelect={false} onSelect={() => setIsShared(true)}>{t`Workspace`}</Dropdown.OptionItem>
-        <Dropdown.OptionItem selected={!isShared} closeOnSelect={false} onSelect={() => setIsShared(false)}>{t`Unlisted`}</Dropdown.OptionItem>
+        <Dropdown.OptionItem selected={isShared} closeOnSelect={false} onSelect={() => setIsShared(true)}>{t`Everybody`}</Dropdown.OptionItem>
+        <Dropdown.OptionItem selected={!isShared} closeOnSelect={false} onSelect={() => setIsShared(false)}>{t`Only me`}</Dropdown.OptionItem>
       </Dropdown.Section>
       <Row>
-        <Button
-          size="sm"
-          color="accent"
-          disabled={name.trim() === '' || (needsField && !groups)}
-          onClick={() => {
-            void actions.make({ name: name.trim(), icon, isShared, looks, groups });
-            onDone();
-          }}
-        >{t`Create`}</Button>
+        <Button size="sm" color="accent" disabled={!isReady} onClick={finish}>{t`Create`}</Button>
       </Row>
     </>
   );
@@ -271,8 +266,8 @@ export const Views = ({ count, isNew, onNew }: { count?: number; isNew: boolean;
           <Edited key={editing.id} view={editing} onDone={done} />
         ) : (
           <>
-            <Dropdown.Section label={own.length > 0 ? t`Workspace` : undefined}>{shared.map(line)}</Dropdown.Section>
-            {own.length > 0 && <Dropdown.Section label={t`My unlisted views`}>{own.map(line)}</Dropdown.Section>}
+            <Dropdown.Section label={own.length > 0 ? t`Everybody’s views` : undefined}>{shared.map(line)}</Dropdown.Section>
+            {own.length > 0 && <Dropdown.Section label={t`My views`}>{own.map(line)}</Dropdown.Section>}
             <Dropdown.Separator />
             <Dropdown.ActionItem closeOnClick={false} startIcon={<IconPlus />} onClick={() => onNew(true)}>{t`Add view`}</Dropdown.ActionItem>
           </>

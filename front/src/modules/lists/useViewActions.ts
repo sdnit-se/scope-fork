@@ -11,7 +11,7 @@ import { type List } from '@/lists/useList';
 import { type View } from '@/lists/view';
 
 /** Making, naming and removing the views of a list, and going to another. */
-export const useViewActions = ({ kind, view, views, asked, tryOut }: List) => {
+export const useViewActions = ({ kind, view, views, asked, reset }: List) => {
   const make = useMake();
   const save = useSave();
   const sorry = useSorry();
@@ -38,7 +38,7 @@ export const useViewActions = ({ kind, view, views, asked, tryOut }: List) => {
       const id = v4();
       const values = { name, icon, looks, groups, columns: view.columns, ask: asked, place: views.length, ...(!isShared && { owner: { id: 'me', name: null } }) };
       if (!(await make({ kind: 'view', id, values }))) return;
-      tryOut({ where: undefined, order: undefined, words: '' });
+      reset();
       show(id);
     },
     rename: (id: string, change: Partial<Pick<View, 'name' | 'icon'>>) => void save('view', id, change),

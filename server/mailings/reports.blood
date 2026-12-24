@@ -29,14 +29,14 @@ priv const WHATS: str = "delivered=Arrived, bounced=Bounced for good, passing=Bo
 priv const LISTENS: str = "(NOT EXISTS (SELECT FROM setting WHERE name = 'reports.queue' AND trashed_at IS NULL AND value IS NOT NULL AND value <> '[]') OR EXISTS (SELECT FROM call WHERE timer = 'reports.fetch' AND answer IS NOT NULL AND at > now() - interval '5 minutes'))"
 
 @derive(std.Json)
-priv struct Queues { urls: Vec<str>, key: str, secret: scope.Secret, stamp: str }
+priv struct Queues { urls: Vec<str>, door: str, key: str, secret: scope.Secret, stamp: str }
 
 @derive(std.Json)
 priv struct Stamped { stamp: str }
 
 priv fn queues() -> Queues needs { scope.Records } fails { scope.Refusal } {
     let now: Option<Stamped> = scope.known_one(sql"SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD\"T\"HH24MISS\"Z\"') AS stamp")?
-    Queues { urls: scope.setting("reports.queue")?, key: scope.setting("reports.key")?, secret: scope.secret_of("reports.key")?, stamp: (now ?? fail scope.Refusal.broken()).stamp }
+    Queues { urls: scope.setting("reports.queue")?, door: scope.outside("")?, key: scope.setting("reports.key")?, secret: scope.secret_of("reports.key")?, stamp: (now ?? fail scope.Refusal.broken()).stamp }
 }
 
 priv fn ask_queues(_ask: scope.Nothing) -> Queues needs { scope.Records } fails { scope.Refusal } { queues()? }
@@ -80,12 +80,11 @@ priv fn fetch(ask: Queues) -> Fetched needs { scope.Outside, scope.Vault } fails
     Fetched { came }
 }
 
-/// Asks a queue something, signed the way that Amazon wants it. A program that stands in for Amazon has an address of its own before that name.
+/// Asks a queue something, signed the way that Amazon wants it.
 priv fn queue_says(ask: Queues, url: str, what: str, more: str) -> str needs { scope.Outside, scope.Vault } fails { scope.Refusal } {
-    let parts = url.split("/")
-    let .Some(at) = parts.find_index({ one => one.starts_with("sqs.") && one.split(".").len() > 2 }) else { fail scope.Refusal.new(.Invalid, "$url is not the address of a queue.") }
-    let (host, zone) = (parts[at].clone(), parts[at].split(".")[1].clone())
-    let body = "{\"QueueUrl\":${std.json.encode("https://${std.text.join(parts.slice(at, parts.len()), "/")}")},$more}"
+    let host = url.split("/").get(2) ?? ""
+    if !host.starts_with("sqs.") || host.split(".").len() < 3 { fail scope.Refusal.new(.Invalid, "$url is not the address of a queue.") }
+    let (body, zone) = ("{\"QueueUrl\":${std.json.encode(url)},$more}", host.split(".")[1].clone())
     let (day, target) = (ask.stamp[..8].clone(), "AmazonSQS.$what")
     let request = "POST\n/\n\ncontent-type:application/x-amz-json-1.0\nhost:$host\nx-amz-date:${ask.stamp}\nx-amz-target:$target\n\ncontent-type;host;x-amz-date;x-amz-target\n${std.enc.hex_str(std.crypto.sha256(body))}"
     let key = std.bytes.of_str("AWS4${scope.Vault.open(ask.secret)?}")
@@ -95,7 +94,7 @@ priv fn queue_says(ask: Queues, url: str, what: str, more: str) -> str needs { s
         scope.Header { name: "x-amz-date", value: ask.stamp.clone() }, scope.Header { name: "x-amz-target", value: target },
         scope.Header { name: "authorization", value: "AWS4-HMAC-SHA256 Credential=${ask.key}/$day/$zone/sqs/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-target, Signature=$mark" },
     ]
-    let got = scope.Outside.web(scope.Ask { harmless: true, ..scope.Ask.post("${std.text.join(parts.slice(0, at + 1), "/")}/", "application/x-amz-json-1.0", std.bytes.of_str(body), head) })?
+    let got = scope.Outside.web(scope.Ask { harmless: true, ..scope.Ask.post("${ask.door}$host/", "application/x-amz-json-1.0", std.bytes.of_str(body), head) })?
     let said = std.text.from_utf8_lossy(got.body)
     if !got.good() { fail scope.Refusal.new(.Busy, "The queue said no: ${scope.shortly(said)}") }
     said

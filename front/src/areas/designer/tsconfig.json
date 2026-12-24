@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "noUncheckedIndexedAccess": true,
+    "types": ["svelte", "node", "jest"]
+  },
+  "include": ["../../vite-env.d.ts", "show.ts", "lib", "mail", "ui"]
+}

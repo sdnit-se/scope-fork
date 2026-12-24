@@ -582,3 +582,16 @@ test "the id that Amazon gives a letter is kept from its answer" {
         }
     }
 }
+
+test "the password of the mail server goes to no other server" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            mail_set_up()?
+            let (olga, mail) = (olga()?, id_of("setting:mail"))
+            for (server, secret, stays) in [("smtps://another@mail.example.test:465", "", "t"), ("smtps://u@mail.else.test:465", "", "f"), ("smtps://u@mail.example.test:465", "hush", "t"), ("smtps://u@mail.else.test:465", "other", "t")] {
+                let _ = tried(olga, "change", these([Change.to("setting", mail, if secret.is_empty() { [to("value", server)] } else { [to("value", server), to("secret", secret)] })]))?
+                std.test.assert_msg(Db.ask(sql"SELECT secret IS NOT NULL FROM setting WHERE id = $mail")? == stays, server)
+            }
+        }
+    }
+}

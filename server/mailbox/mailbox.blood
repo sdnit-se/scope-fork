@@ -47,6 +47,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("outsiders", "Everybody in it who does not work here", .Emails, fixed: true, program: true)
     b.field("body", "Text", .Prose, searched: true, fixed: true, program: true)
     b.field("quoted", "What it quotes", .Prose, fixed: true, program: true)
+    // The names of files that came with it and are not kept here, since it was too large or too much came at once.
+    b.field("left_out", "Files that are not here", .Choices, fixed: true, program: true)
     // Our own reply, which the shared address got a copy of.
     b.field("reply", "The reply that this is", .Link, to: "reply", formula: "(SELECT $COPY_OF FROM (SELECT t.*) m)", reads: "thread message_id direction answer_to outsiders")
     b.once("message.found", "CREATE INDEX message_thread ON message (thread, made_at); CREATE INDEX message_refers ON message USING gin (refers); CREATE INDEX message_outsiders ON message USING gin (outsiders); CREATE INDEX person_more_emails ON person USING gin (more_emails)")
@@ -103,7 +105,7 @@ pub struct FetchMail {
 priv fn told(deliveries: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     for one in deliveries {
         let found: Option<Told> = scope.known_one(sql"""
-            SELECT body #>> '{data,email_id}' AS mail, array(SELECT DISTINCT lower(a) FROM unnest('{received_for,to,cc}'::text[]) k, jsonb_array_elements_text(CASE WHEN jsonb_typeof(body -> 'data' -> k) = 'array' THEN body -> 'data' -> k ELSE '[]' END) a) AS to
+            SELECT body #>> '{data,email_id}' AS mail, array(SELECT DISTINCT lower(a) FROM unnest('{received_for,to,cc}'::text[]) k, jsonb_array_elements_text(CASE WHEN jsonb_typeof(body -> 'data' -> k) = 'array' THEN body -> 'data' -> k ELSE '[]' END) a WHERE a <> '') AS to
             FROM delivery WHERE id = ${one.record} AND body ->> 'type' = 'email.received'
             """)?
         let .Some(event) = found else { continue }
@@ -119,9 +121,9 @@ priv fn told(deliveries: Vec<scope.Done>) needs { scope.Records } fails { scope.
 @derive(std.Json)
 priv struct Asked { mail: str, mailbox: Option<scope.Id>, at: str, key: Option<scope.Secret> }
 
-/// A mail as it came, in base64.
+/// A mail as it came, in base64. One that was too large is made of what Resend says of it, which is all but its files.
 @derive(std.Json)
-priv struct Fetched { came: Option<str>, source: str }
+priv struct Fetched { came: Option<str>, source: str, left_out: Vec<str> }
 
 @derive(std.Json)
 priv struct Source { download_url: str }
@@ -145,11 +147,38 @@ priv fn fetch_mail(ask: Asked) -> Option<Fetched> needs { scope.Outside, scope.V
     let said = scope.Outside.web(scope.Ask.get("${ask.at}${ask.mail}", [scope.Header { name: "authorization", value: "Bearer $key" }]))?
     // Whatever is wrong there, it may be right in an hour, and the mail is still with them.
     if !said.good() { fail scope.Refusal.new(.Busy, "Resend answers ${said.status} when it is asked for a mail.") }
-    let one: AtResend = std.json.decode(std.text.from_utf8_lossy(said.body)) catch { _ => fail scope.Refusal.new(.Busy, "Resend gave no mail that can be read.") }
+    let text = std.text.from_utf8_lossy(said.body)
+    let one: AtResend = std.json.decode(text) catch { _ => fail scope.Refusal.new(.Busy, "Resend gave no mail that can be read.") }
     let .Some(source) = one.raw else { fail scope.Refusal.new(.Busy, "Resend does not say where the mail is.") }
     let whole = scope.Outside.web(scope.Ask.get(source.download_url))?
+    if whole.status == 413 {
+        let told: Outline = std.json.decode(text) catch { _ => fail scope.Refusal.new(.Busy, "Resend gave no mail that can be read.") }
+        let files = [one.filename.clone() ?? "unnamed" for one in told.attachments ?? []]
+        return .Some(Fetched { came: one.created_at.clone(), source: std.enc.base64_str(told.written(), .Standard), left_out: if files.is_empty() { ["unnamed"] } else { files } })
+    }
     if !whole.good() { fail scope.Refusal.new(.Busy, "Resend answers ${whole.status} when a mail is fetched.") }
-    .Some(Fetched { came: one.created_at.clone(), source: std.enc.base64_str(whole.body, .Standard) })
+    .Some(Fetched { came: one.created_at.clone(), source: std.enc.base64_str(whole.body, .Standard), left_out: [] })
+}
+
+/// What Resend says of a mail beside where all of it is.
+@derive(std.Json)
+priv struct Outline {
+    from: Option<str>, to: Option<Vec<str>>, cc: Option<Vec<str>>, reply_to: Option<Vec<str>>, subject: Option<str>, message_id: Option<str>, text: Option<str>, html: Option<str>, headers: Option<std.json.Value>, attachments: Option<Vec<Named>>,
+}
+
+@derive(std.Json)
+priv struct Named { filename: Option<str> }
+
+/// As mail is written, so that it is read like every other.
+priv fn Outline.written(o: Outline) -> str {
+    let (words, page) = ((o.text ?? "").clone(), (o.html ?? "").clone())
+    let lines: Vec<(str, str)> = [
+        ("from", (o.from ?? "").clone()), ("to", std.text.join(o.to ?? [], ", ")), ("cc", std.text.join(o.cc ?? [], ", ")), ("reply-to", std.text.join(o.reply_to ?? [], ", ")), ("subject", (o.subject ?? "").clone()), ("message-id", (o.message_id ?? "").clone()),
+        ("content-type", "text/${if words.trim().is_empty() { "html" } else { "plain" }}; charset=utf-8"), ("content-transfer-encoding", "8bit"),
+    ]
+    let known = [name.clone() for (name, _) in lines]
+    if o.headers is .Some(.Object { keys, values }) { for i in 0..keys.len() { if !known.contains(keys.get(i).lower()) && values.get(i) is .Str { value } { lines.push((keys.get(i).clone(), value.clone())) } } }
+    "${std.text.join(["$name: ${value.replace("\r", " ").replace("\n", " ")}\n" for (name, value) in lines if !value.is_empty()], "")}\n${if words.trim().is_empty() { page } else { words }}"
 }
 
 /// What there is to know of a mail before it is kept.
@@ -193,6 +222,16 @@ priv struct Clock { at: str }
 /// More than these are not looked at. The mail itself is kept whole.
 priv const MOST_OTHERS: u64 = 500
 priv const MOST_FILES: u64 = 100
+/// How much may come in a day from one address, and from all together, in bytes. What comes after that is kept without its files, so nobody
+/// fills the disk by writing here.
+priv const MOST_FROM_ONE: u64 = 268_435_456
+priv const MOST_IN_A_DAY: u64 = 1_073_741_824
+
+@derive(Copy, std.Json)
+priv struct Before { same: bool }
+
+@derive(Copy, std.Json)
+priv struct Much { much: bool }
 
 /// Puts it where it belongs. The same mail that comes twice, here or from the old program, is there once.
 priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
@@ -202,8 +241,13 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
     let whole = scope.mail.part_of(source)
     let one = read(whole)?
     let mail: view scope.mail.Message = one.mail
-    let before: Option<Ref> = scope.known_one(sql"SELECT id FROM message WHERE message_id = ${mail.id}")?
-    if before.is_some() { return scope.Touched { touched: 0 } }
+    // The time that the mail gives, unless its clock was wrong.
+    let clock: Vec<Clock> = scope.known(sql"SELECT CASE WHEN x.said BETWEEN x.came - interval '7 days' AND x.came + interval '10 minutes' THEN x.said ELSE x.came END AS at FROM (SELECT ${mail.at}::timestamptz AS said, coalesce(${came.came}::timestamptz, now()) AS came) x")?
+    // Some programs give all that they send the same id. What was written at another time is another mail, and goes by what stands in it.
+    let made = scope.mail.id_from(mail.from, mail.at, mail.subject, mail.text)
+    let before: Vec<Before> = scope.known(sql"SELECT message_id = $made OR at = ${clock[0].at}::timestamptz AS same FROM message WHERE message_id IN (${mail.id}, $made)")?
+    if before.any({ one => one.same }) { return scope.Touched { touched: 0 } }
+    let id = if before.is_empty() { mail.id.clone() } else { made }
     let here = ours()?
     // Google writes itself as the sender of what goes through a group, and whoever wrote stands beside it.
     let from: Vec<scope.mail.Person> = one.reply_to.clone()
@@ -226,15 +270,17 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
     // somebody is in both, since a colleague may have written that one to many who do not know of each other.
     let home: Option<Home> = scope.known_one(sql"""
         SELECT x.thread, t.trashed_at IS NOT NULL AS trashed FROM (
-          SELECT thread, made_at AS came FROM message WHERE message_id = ANY (${scope.listed(one.refers)}) OR refers && ARRAY[${mail.id}] OR refers && ${scope.listed(one.refers)} AND outsiders && ${scope.listed(outsiders)}
+          SELECT thread, made_at AS came FROM message WHERE message_id = ANY (${scope.listed(one.refers)}) OR refers && ARRAY[$id] OR refers && ${scope.listed(one.refers)} AND outsiders && ${scope.listed(outsiders)}
           UNION ALL SELECT r.thread, r.made_at FROM reply r LEFT JOIN letter l ON l.id = r.letter WHERE r.id = ${reply} OR coalesce(l.known_as, l.id::text, r.known_as) = ANY (${scope.listed([id.split("@")[0].clone() for id in one.refers])})) x
         JOIN thread t ON t.id = x.thread WHERE t.mailbox = $mailbox ORDER BY x.came DESC LIMIT 1
         """)?
-    // The time that the mail gives, unless its clock was wrong.
-    let clock: Vec<Clock> = scope.known(sql"SELECT CASE WHEN x.said BETWEEN x.came - interval '7 days' AND x.came + interval '10 minutes' THEN x.said ELSE x.came END AS at FROM (SELECT ${mail.at}::timestamptz AS said, coalesce(${came.came}::timestamptz, now()) AS came) x")?
     // A page that shows a list reads the texts of all in it, so none may be as long as somebody likes.
     let (body, quoted) = cut(mail.text[..mail.text.floor_char_boundary(std.num.min(scope.mail.LONGEST_KEPT, mail.text.len()))].clone())
     if mail.text.len() > scope.mail.LONGEST_KEPT { body.push("\n\n[Cut after ${scope.mail.LONGEST_KEPT} characters. All of it is in the original.]") }
+    let much: Option<Much> = scope.known_one(sql"""
+        SELECT coalesce(sum(f.size) > $MOST_IN_A_DAY OR sum(f.size) FILTER (WHERE m.answer_to = ${address_of(to)}) > $MOST_FROM_ONE, false) AS much FROM file f JOIN message m ON m.id = f."on" WHERE f.made_at > now() - interval '1 day'
+        """)?
+    let full = much is .Some(it) && it.much
     let message = scope.Records.id_for("mail:${ask.mail}:message")?
     let thread = if home is .Some(there) { there.thread } else { scope.Records.id_for("mail:${ask.mail}:thread")? }
     let changes: Vec<scope.Change> = []
@@ -242,9 +288,9 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
     // Somebody who writes again is heard, though the conversation was thrown away.
     if home is .Some(there) && there.trashed && !one.spam { changes.push(scope.Change { kind: "thread", id: .Some(thread), trash: .Some(false) }) }
     changes.push(scope.Change.make("message", message, [
-        scope.to("thread", thread), scope.to("subject", short(mail.subject)), scope.to("message_id", mail.id), scope.to("refers", one.refers), scope.to("direction", if sent { "sent" } else { "received" }), scope.to("at", clock[0].at),
+        scope.to("thread", thread), scope.to("subject", short(mail.subject)), scope.to("message_id", id), scope.to("refers", one.refers), scope.to("direction", if sent { "sent" } else { "received" }), scope.to("at", clock[0].at),
         scope.to("sender", address_of(mail.from)), scope.to("sender_name", short(name_of(mail.from))), scope.to("answer_to", address_of(to)), scope.to("answer_name", short(name_of(to))),
-        scope.to("others", others), scope.to("outsiders", outsiders), scope.to("body", body), scope.to("quoted", quoted),
+        scope.to("others", others), scope.to("outsiders", outsiders), scope.to("body", body), scope.to("quoted", quoted), scope.to("left_out", if full { [file.name.clone() for file in mail.files] } else { came.left_out.clone() }),
     ]))
     scope.Records.acting("mail-arrived")?
     // What a mail server has called spam lies in the trash, where somebody can find it when that was wrong.
@@ -253,21 +299,31 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
     if !one.spam { stands_on([thread])? }
     if reply is .Some(id) { came_back(id, mail.id)? }
     let called = if mail.subject.is_empty() { "mail" } else { scope.shortly(mail.subject).replace("/", "-") }
-    keep_file(scope.Records.id_for("mail:${ask.mail}:file 0")?, message, "$called.eml", "message/rfc822", source)?
-    let _ = keep_files(whole, ask.mail, message, 1)?
+    if full || !came.left_out.is_empty() { return scope.Touched { touched } }
+    let apart: Vec<(u64, u64)> = []
+    let _ = keep_files(whole, ask.mail, message, 1, mut apart)?
+    // The mail itself with what its page looked like, and without the files that are kept beside it.
+    let (rest, from): (std.bytes.Bytes, u64) = (std.bytes.Bytes.new(), 0)
+    for (start, end) in apart {
+        rest.push_bytes(source[from..start])
+        from = end
+    }
+    rest.push_bytes(source[from..])
+    keep_file(scope.Records.id_for("mail:${ask.mail}:file 0")?, message, "$called.eml", "message/rfc822", rest.view_of())?
     scope.Touched { touched }
 }
 
-/// Keeps the files that a person would see on it, and gives the number of the next. They are read out of the mail one by one, since all of them
+/// Keeps the files that a person would see on it, and gives the number of the next. `apart` gets where they stand in the source. They are read out of the mail one by one, since all of them
 /// beside it would be more than a cell can hold.
-priv fn keep_files(part: scope.mail.Part, mail: str, message: scope.Id, first: u64) -> u64 needs { scope.Records } fails { scope.Refusal } {
+priv fn keep_files(part: scope.mail.Part, mail: str, message: scope.Id, first: u64, mut apart: Vec<(u64, u64)>) -> u64 needs { scope.Records } fails { scope.Refusal } {
     let n = first
-    for one in part.parts { n = keep_files(one, mail, message, n)? }
+    for one in part.parts { n = keep_files(one, mail, message, n, mut apart)? }
     if n > MOST_FILES { return n }
     let .Some(name) = scope.mail.name_of(part) else { return n }
     // What it is goes by its bytes, and not by what somebody has written beside it. A mail that was enclosed is a file like the others.
     let type = scope.files.what_it_is(name, std.slice.to_vec(part.body[..std.num.min(scope.PART_OF_FILE, part.body.len())])) ?? ""
     keep_file(scope.Records.id_for("mail:$mail:file $n")?, message, if name.len() <= 255 { name } else { "${name[..name.floor_char_boundary(200)]}…${name[name.floor_char_boundary(name.len() - 40)..]}" }, if type is "" | "message/rfc822" { "application/octet-stream" } else { type }, part.body)?
+    apart.push((part.from, part.to))
     n + 1
 }
 

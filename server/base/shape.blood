@@ -219,4 +219,7 @@ pub fn linking(kind: str, link: str) -> str { "array(SELECT o.id FROM \"$kind\" 
 pub fn linking_by(kind: str, link: str, other: str) -> str { "array(SELECT o.\"$other\" FROM \"$kind\" o WHERE o.\"$link\" = t.id AND o.trashed_at IS NULL ORDER BY o.made_at, o.id)" }
 
 /// The name of a linked record, for sorting.
-pub fn Field.name_of(f: Field) -> sql.Query { sql"(${f.told()} ->> 'name')" }
+pub fn Field.name_of(f: Field) -> sql.Query {
+    let .Some(name) = f.named else { return sql"NULL::text" }
+    sql"(SELECT x.name FROM (${sql.frag(name)}) x WHERE x.id = ${f.at()})"
+}

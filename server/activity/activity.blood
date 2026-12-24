@@ -37,6 +37,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.reads("timeline", "What has happened with a record: who, when, from what to what, and what was linked to it and taken off.", timeline)?
 
     b.once("first line", FIRST_LINE)
+    b.once("notes in order", IN_ORDER)
     b.once("dated", DATED)
     b.rule("a-link-needs-the-right-to-change", ["about"], [], may_be_linked)?
     b.rule("on-the-account", ["about"], [], on_the_account)?
@@ -55,6 +56,21 @@ priv const FIRST_LINE: str = r#"
       SELECT CASE WHEN length(line) > 80 THEN left(line, 79) || '…' ELSE line END FROM (
         SELECT nr, btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(ltrim(x), '^(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)', ''), '!?\[([^\]]*)\]\([^)]*\)', '\1', 'g'), '(\*\*|__|`)', '', 'g'), '\\([\\`*_{}\[\]()#+.!>|~-])', '\1', 'g')) AS line
           FROM regexp_split_to_table(left(body, 5000), '\n') WITH ORDINALITY y (x, nr)) z WHERE line <> '' ORDER BY nr LIMIT 1 $$
+    "#
+/// There are more notes than anything else. So the lists that people have of them, by title and by when they were made or happened, stand in
+/// order already, and what is looked for in their text is found without reading all of it. The first line is worked out by half: it ends at
+/// the first line that has words. The titles go by the text of `TITLE` as it is here, so when that changes there has to be another index.
+priv const IN_ORDER: str = r#"
+    CREATE OR REPLACE FUNCTION first_line(body text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+      SELECT CASE WHEN length(line) > 80 THEN left(line, 79) || '…' ELSE line END FROM (
+        SELECT btrim(CASE WHEN x ~ '[][\\*_`#>+0-9-]' THEN regexp_replace(regexp_replace(regexp_replace(regexp_replace(ltrim(x), '^(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)', ''), '!?\[([^\]]*)\]\([^)]*\)', '\1', 'g'), '(\*\*|__|`)', '', 'g'), '\\([\\`*_{}\[\]()#+.!>|~-])', '\1', 'g') ELSE x END) AS line
+          FROM string_to_table(left(body, 5000), E'\n') x) z WHERE line <> '' LIMIT 1 $$;
+    CREATE EXTENSION IF NOT EXISTS pg_trgm;
+    CREATE INDEX note_text ON note USING gin (lower(body) gin_trgm_ops);
+    CREATE INDEX note_happened ON note (happened DESC NULLS LAST, id);
+    CREATE INDEX note_made ON note (made_at DESC NULLS LAST, id);
+    CREATE INDEX note_title ON note (lower(btrim((coalesce(nullif(btrim(regexp_replace(regexp_replace(heading, '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')), ''), first_line(body))))) COLLATE "sv-x-icu", id);
+    CREATE INDEX note_title_down ON note (lower(btrim((coalesce(nullif(btrim(regexp_replace(regexp_replace(heading, '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')), ''), first_line(body))))) COLLATE "sv-x-icu" DESC NULLS LAST, id)
     "#
 /// When what a link leads to happened, or nothing: a note when it was, or else when it was written, and a task when it was done. A mail that
 /// never left did not happen.
@@ -136,8 +152,8 @@ priv struct Of { id: scope.Id }
 /// becomes a candidate takes earlier notes off the accounts. Only links that Scope made go, and they do not come again by themselves.
 priv fn off_the_accounts(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     let links: Vec<Of> = scope.known(sql"""
-        WITH changed AS (SELECT unnest(${ids(lines)}) AS id), item AS (SELECT item FROM about WHERE id IN (SELECT id FROM changed) OR target IN (SELECT id FROM changed) OR target IN (SELECT person FROM application WHERE id IN (SELECT id FROM changed)))
-        SELECT a.id FROM about a JOIN company c ON c.id = a.target WHERE a.item IN (SELECT item FROM item) AND a.made_via = 'on-the-account' AND a.trashed_at IS NULL AND EXISTS (SELECT FROM apart x WHERE x.item = a.item)
+        WITH item AS (SELECT item FROM about WHERE id = ANY (${ids(lines)}) UNION SELECT item FROM about WHERE target = ANY (array(SELECT unnest(${ids(lines)}) UNION SELECT person FROM application WHERE id = ANY (${ids(lines)}))))
+        SELECT a.id FROM item JOIN about a USING (item) JOIN company c ON c.id = a.target WHERE a.made_via = 'on-the-account' AND a.trashed_at IS NULL AND EXISTS (SELECT FROM apart x WHERE x.item = a.item)
         """)?
     let _ = scope.Records.put([scope.Change { kind: "about", id: .Some(link.id), trash: .Some(true) } for link in links])?
 }

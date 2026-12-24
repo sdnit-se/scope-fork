@@ -125,10 +125,12 @@ export const askedBy = (layout: Layout, kind: Kind) => {
     : { shown: others, others: [] as string[] };
 };
 
-/** Fields that a block names and that may be seen, group by group, with those it does not name where it says that they go. */
+/** Fields that a block names and that people can see and read, group by group, with those it does not name where it says that they go. */
 export const groupsOf = (block: FieldsBlock, kind: Kind) => {
   const seen = (names: string[] = []) =>
-    names.filter((name) => fieldOf(kind, name) !== undefined);
+    names.filter(
+      (name) => (fieldOf(kind, name)?.type ?? 'data') !== 'data',
+    );
   const groups = (block.groups ?? []).map(({ title, fields }) => ({
     title,
     fields: seen(fields),

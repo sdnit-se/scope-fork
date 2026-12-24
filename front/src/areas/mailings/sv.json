@@ -78,5 +78,6 @@
   "Sent to": "Skickat till",
   "Why it did not go": "Varför det inte gick iväg",
   "Mail to many is off, test or on.": "Utskick är av, bara test eller på.",
-  "Your role may turn mail to many off, or on for tests, but not on for customers.": "Din roll får stänga av utskick eller välja bara test, men inte slå på dem för kunder."
+  "Your role may turn mail to many off, or on for tests, but not on for customers.": "Din roll får stänga av utskick eller välja bara test, men inte slå på dem för kunder.",
+  "the old Scope": "det gamla Scope"
 }

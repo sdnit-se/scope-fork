@@ -7,6 +7,7 @@ import { Section } from 'twenty-ui/components/layout';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { MailPanel, useOneAtATime } from '~/areas/mail/MailPanel';
+import { word } from '~/areas/word';
 
 type Mode = 'off' | 'test' | 'on';
 const MODES: Mode[] = ['off', 'test', 'on'];
@@ -53,7 +54,7 @@ export default function Switch() {
       dateStyle: 'medium',
       timeStyle: 'short',
     });
-  const who = answer?.turned_by ?? 'Scope';
+  const who = word(answer?.turned_by ?? 'Scope');
 
   return (
     <SettingsPageLayout

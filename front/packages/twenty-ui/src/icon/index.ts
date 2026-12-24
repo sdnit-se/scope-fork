@@ -9,27 +9,6 @@
 
 export { IconAddressBook } from './components/IconAddressBook';
 export { IconGoogle } from './components/IconGoogle';
-export { IllustrationIconArray } from './components/IllustrationIconArray';
-export { IllustrationIconCalendarEvent } from './components/IllustrationIconCalendarEvent';
-export { IllustrationIconCalendarTime } from './components/IllustrationIconCalendarTime';
-export { IllustrationIconCurrency } from './components/IllustrationIconCurrency';
-export { IllustrationIconFile } from './components/IllustrationIconFile';
-export { IllustrationIconJson } from './components/IllustrationIconJson';
-export { IllustrationIconLink } from './components/IllustrationIconLink';
-export { IllustrationIconMail } from './components/IllustrationIconMail';
-export { IllustrationIconMap } from './components/IllustrationIconMap';
-export { IllustrationIconNumbers } from './components/IllustrationIconNumbers';
-export { IllustrationIconOneToMany } from './components/IllustrationIconOneToMany';
-export { IllustrationIconPhone } from './components/IllustrationIconPhone';
-export { IllustrationIconSetting } from './components/IllustrationIconSetting';
-export { IllustrationIconStar } from './components/IllustrationIconStar';
-export { IllustrationIconTag } from './components/IllustrationIconTag';
-export { IllustrationIconTags } from './components/IllustrationIconTags';
-export { IllustrationIconText } from './components/IllustrationIconText';
-export { IllustrationIconToggle } from './components/IllustrationIconToggle';
-export { IllustrationIconUid } from './components/IllustrationIconUid';
-export { IllustrationIconUser } from './components/IllustrationIconUser';
-export { IllustrationIconWrapper } from './components/IllustrationIconWrapper';
 export type { TablerIconsProps } from './components/TablerIcons';
 export {
   Icon123,

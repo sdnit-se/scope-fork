@@ -115,6 +115,7 @@ priv fn read(r: Reading) -> Books needs { scope.Outside, scope.Vault } fails { s
     kleer.each<Bill>("client/invoice", "client-invoices", { one => if !one.disabled { invoices.push(invoice_in(one, known, years_before(r.day, 2), mut unknown)?) } }, certified)?
     // A mistake there or on the way that would empty everything here.
     if invoices.is_empty() && r.had_some { fail scope.Refusal.new(.Busy, "Kleer gave no invoices at all, and there were some before.") }
+    if r.had_some && (customers.is_empty() || known.products.is_empty()) { fail scope.Refusal.new(.Busy, "Kleer gave invoices, but no ${if customers.is_empty() { "customers" } else { "products" }} that they are about.") }
     Books { customers, invoices, unknown: unknown.to_vec_cloned() }
 }
 
@@ -131,8 +132,9 @@ priv fn Kleer.each<T: std.Json>(k: Kleer, path: str, list: str, work: T -> () fr
         let (some, all): (Vec<T>, Option<u64>) = try { (page.field(list)?.decode()?, page.opt_u64("size")?) } catch { e => fail unreadable("$path: ${e.format()}") }
         for one in some { work(one)? }
         had += some.len()
-        size = all ?? had
         offset += 1_000
+        // When it does not say how many there are, a page that is full may have another after it.
+        size = all ?? had + some.len() / 1_000
     }
     // Half of a list would look like customers who have left.
     if had < size { fail scope.Refusal.new(.Busy, "Kleer gave $had of the $size in $path.") }

@@ -12,7 +12,7 @@ import { FieldDescriptionTooltipProvider } from '@/object-record/record-field/ui
 import { Cell } from '@/records/Cell';
 import { fieldOf } from '@/records/kinds';
 import { type FieldsBlock as Block, groupsOf } from '@/records/page/layout';
-import { type Row } from '@/records/values';
+import { isEmpty, isWritten, type Row } from '@/records/values';
 import { word } from '~/areas/word';
 
 /** What a reader has folded and unfolded, by block and group. It stays so on the next record. */
@@ -92,7 +92,22 @@ type FieldsBlockProps = { block: Block; kind: Kind; row: Row };
 
 /** The fields of a record in the groups that the company has put them in. */
 export const FieldsBlock = ({ block, kind, row }: FieldsBlockProps) => {
-  const { groups, more } = groupsOf(block, kind);
+  const { groups: all, more: rest } = groupsOf(block, kind);
+  // What only Scope fills in says nothing until it has, and nobody could write there.
+  const isVain = (name: string) => {
+    const field = fieldOf(kind, name);
+
+    return (
+      field !== undefined && isEmpty(field, row) && !isWritten(kind, field)
+    );
+  };
+  const groups = all
+    .map((group) => ({
+      ...group,
+      fields: group.fields.filter((name) => !isVain(name)),
+    }))
+    .filter(({ fields }) => fields.length > 0);
+  const more = [...all.flatMap(({ fields }) => fields.filter(isVain)), ...rest];
   const cells = (names: string[]) => (
     <StyledGroup>
       {names.map((name) => {

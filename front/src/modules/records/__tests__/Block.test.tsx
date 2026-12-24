@@ -33,3 +33,33 @@ it('leaves the rest of the page alone when one block cannot be shown', () => {
   expect(screen.getByText('This cannot be shown')).toBeVisible();
   expect(screen.getByText('Umeå')).toBeVisible();
 });
+
+it('keeps a field that nobody can write under "More" for as long as nothing stands in it', () => {
+  const deal = kind('deal', [
+    field('place'),
+    field('sent_on', { sets: false }),
+    field('invoiced', { sets: false }),
+  ]);
+  const { World } = around([deal]);
+  render(
+    <World>
+      <Block
+        block={{
+          id: 'fields',
+          type: 'fields',
+          groups: [{ title: 'Deal', fields: ['place', 'sent_on', 'invoiced'] }],
+        }}
+        kind={deal}
+        row={{ id: 'd1', invoiced: 'In May' }}
+        isAlone={false}
+      />
+    </World>,
+  );
+
+  expect(screen.getAllByText('place')[0]).toBeVisible();
+  expect(screen.getByText('In May')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Fler (1)' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+});

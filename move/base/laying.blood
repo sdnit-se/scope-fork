@@ -101,7 +101,7 @@ priv fn looked_up(said: Plan, words: Words) -> Ready needs { Old, New, Crypto } 
         ("{rights}", literal(New.ask("SELECT coalesce(json_agg(json_build_object('role', r.role, 'kind', r.kind, 'may', coalesce((SELECT c.now -> 'may' FROM change c WHERE c.record = r.id AND c.rule = 'release' AND c.now ? 'may' ORDER BY c.n DESC LIMIT 1), to_jsonb(r.may)))), '[]') FROM rights r", [])?)),
         ("{closed}", literal(New.ask("SELECT coalesce(json_agg(json_build_object('kind', kind, 'field', name)), '[]') FROM field WHERE closed", [])?))]
     for one in plan.opened {
-        let sealed = if Old.has(one.more.place) { Old.ask(one.more.place, one.asks, [])? } else { "" }
+        let sealed = if Old.has(one.more.place) { Old.ask(one.more.place, filled(one.asks, known), [])? } else { "" }
         known.push(("{${one.name}}", literal(if !one.more.part.is_empty() { parts_opened(sealed, one, words)? } else if sealed.is_empty() { "" } else { opened(sealed, one.sealed, words)? })))
     }
     fill(mut plan, known)
@@ -173,6 +173,13 @@ priv struct Due { changed: Vec<Vec<str>>, gone: Vec<str> }
 /// The old databases that were given, other than a backup.
 priv fn old_places() -> Vec<Place> needs { Old } { [place for place in [Place.Records, Place.Marketing, Place.Pages] if Old.has(place)] }
 
+/// Begins to look at an old database as it is at one moment. All its tables are held before that moment comes: one that is written anew, as
+/// whenever a list there gets another choice, looks empty to whoever began before that was done, and then all of it would be erased here.
+priv fn look_at(place: Place, how: str) needs { Old } fails { Trouble } {
+    let tables = Old.ask(place, "SELECT string_agg(oid::regclass::text, ', ') FROM pg_class WHERE relkind IN ('r', 'p') AND relpersistence <> 't' AND relnamespace::regnamespace::text !~ '^(pg_|information_schema)' AND has_table_privilege(oid, 'SELECT')", [])?
+    Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ $how; LOCK TABLE $tables IN ACCESS SHARE MODE")?
+}
+
 /// How much of the old program a pass looks at.
 @derive(Copy, Eq)
 priv enum Look {
@@ -187,7 +194,7 @@ priv enum Look {
 /// before.
 priv fn pass(r: Ready, mut since: Vec<Since>, look: Look) -> Passed needs { Old, New, Crypto } fails { Trouble } {
     let places = old_places()
-    for place in places { Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")? }
+    for place in places { look_at(place, "READ ONLY")? }
     let now: Vec<Since> = []
     for place in places {
         let at: Vec<str> = read(Old.ask(place, "SELECT json_build_array(pg_snapshot_xmin(s)::text, pg_snapshot_xmax(s)::text) FROM pg_current_snapshot() s", [])?)?
@@ -578,7 +585,7 @@ priv fn settled(r: Ready, live: Vec<str>) -> u64 needs { New } fails { Trouble }
 /// also tells of the night, and what else the backup holds that is neither there nor here.
 priv fn rescued(r: Ready) -> (Passed, Night, str) needs { Old, New, Crypto } fails { Trouble } {
     let places = [Place.Records, Place.Trash]
-    for place in places { Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")? }
+    for place in places { look_at(place, "READ ONLY")? }
     New.say("BEGIN; $OURS")?
     let went = try {
         let live = areas_handed()?

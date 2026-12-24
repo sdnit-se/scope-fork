@@ -236,8 +236,12 @@ test "somebody who has agreed to be measured takes that back on the same page an
             ])?
             assert at_way_out("GET", "token")?.contains("Sluta mäta") && at_way_out("POST", "token", "action=stop")?.contains("Klart") && !at_way_out("GET", "token")?.contains("Sluta mäta")
             assert left_out(sven, list, "newsletter")? == "anna:gets it" && Db.ask(sql"SELECT count(*) FROM consent WHERE about = 'measuring' AND said = 'no'")? == "1"
-            let old = run(working_book()?, .Visit { does: "way_out.unmeasured", method: "GET", names: ["a-choice", "a-signature"], query: "", head: "Host: crm.example.test\r\n", body: [] })
-            assert old.status == 200 && std.text.from_utf8_lossy(old.body).contains("mäter inte längre")
+            // The program before this one asked in a colleague's own mail, with a link of another kind to the same page.
+            for (method, body, says) in [("GET", "", "Får vi se när du öppnar våra mejl?"), ("POST", "action=no", "Klart"), ("POST", "action=yes", "Tack!"), ("GET", "", "Sluta mäta")] {
+                let old = run(working_book()?, .Visit { does: if method == "GET" { "way_out.show" } else { "way_out.press" }, method: method.clone(), names: worded_list("token a-signature an-invitation"), query: "", head: "Host: crm.example.test\r\n", body: std.bytes.of_str(body) })
+                assert old.status == 200 && std.text.from_utf8_lossy(old.body).contains(says)
+            }
+            assert Db.ask(sql"SELECT string_agg(said, ' ' ORDER BY happened) FROM consent WHERE about = 'personal'")? == "no yes"
         }
     }
 }

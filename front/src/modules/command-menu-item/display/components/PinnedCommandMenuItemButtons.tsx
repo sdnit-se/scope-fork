@@ -4,18 +4,12 @@ import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuCont
 import { PinnedCommandMenuItemsInlineMeasurements } from '@/command-menu-item/display/components/PinnedCommandMenuItemsInlineMeasurements';
 import { PINNED_COMMAND_MENU_ITEMS_GAP } from '@/command-menu-item/display/constants/PinnedCommandMenuItemsGap';
 import { usePinnedCommandMenuItemsInlineLayout } from '@/command-menu-item/display/hooks/usePinnedCommandMenuItemsInlineLayout';
-import { getLabelledPinnedCommandMenuItemId } from '@/command-menu-item/display/utils/getLabelledPinnedCommandMenuItemId';
 import { NodeDimension } from '@/ui/utilities/dimensions/components/NodeDimension';
 import { styled } from '@linaria/react';
-import { isDefined } from 'twenty-shared/utils';
 import { motion } from 'framer-motion';
-import { useContext, useMemo } from 'react';
+import { useContext } from 'react';
 import { useTheme } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
-import {
-  type CommandMenuItemFieldsFragment,
-  EngineComponentKey,
-} from '~/generated-metadata/graphql';
 
 const StyledCommandMenuItemContainer = styled(motion.div)`
   align-items: center;
@@ -46,67 +40,42 @@ const StyledItemsContainer = styled.div<{ shouldReverse: boolean }>`
   overflow: hidden;
 `;
 
+/** The buttons that stand above a page or below a record in the panel, as many as there is room for. */
 export const PinnedCommandMenuItemButtons = ({
   containerWidth,
 }: {
-  // When set, the row shrinks to fit instead of stretching to measure free space, keeping sibling actions adjacent.
+  /** The room there is. The row then shrinks to fit, so that what stands beside it stays close. */
   containerWidth?: number;
 }) => {
   const theme = useTheme();
-  const { commandMenuItems, containerType } = useContext(CommandMenuContext);
+  const { buttons, containerType } = useContext(CommandMenuContext);
   const isMobile = useIsMobile();
-
-  const isSidePanelFooter =
+  const isBelow =
     containerType === CommandMenuItemContainerType.SidePanelFooter;
+  const shown = buttons.filter((button) => button.shown);
 
-  // Headers keep their title even on mobile, so their actions stay icon-only; only the footer has a full row for a label.
-  const shouldLabelSingleCommandMenuItem = isSidePanelFooter;
+  // A title stands beside those above a page, so on a phone they are icons alone. Below a record one has room for its text.
+  const withText = shown.find(({ text }) => text !== undefined)?.name;
+  const hidesText = (name: string) => (isBelow ? name !== withText : isMobile);
 
-  const pinnedCommandMenuItems = useMemo(
-    () => commandMenuItems.filter((item) => item.isPinned === true),
-    [commandMenuItems],
-  );
+  const { fitting, others, onRoom, onWidth } =
+    usePinnedCommandMenuItemsInlineLayout({
+      buttons: shown,
+      layoutKey: isBelow ? 'side-panel-footer' : 'page-header',
+      containerWidth,
+    });
 
-  const labelledCommandMenuItemId = shouldLabelSingleCommandMenuItem
-    ? getLabelledPinnedCommandMenuItemId(pinnedCommandMenuItems)
-    : null;
-
-  const shouldHideCommandMenuItemLabel = (commandMenuItemId: string) =>
-    (isMobile && !isSidePanelFooter) ||
-    (shouldLabelSingleCommandMenuItem &&
-      commandMenuItemId !== labelledCommandMenuItemId);
-
-  const {
-    pinnedInlineCommandMenuItems,
-    pinnedOverflowCommandMenuItems,
-    shouldShowHotKeys,
-    onContainerDimensionChange,
-    onCommandMenuItemDimensionChange,
-  } = usePinnedCommandMenuItemsInlineLayout({
-    pinnedCommandMenuItems,
-    layoutKey: isSidePanelFooter ? 'side-panel-footer' : 'page-header',
-    containerWidth,
-  });
-
-  const isCommandMenuItemLabelled = (
-    commandMenuItem: CommandMenuItemFieldsFragment,
-  ) =>
-    isDefined(commandMenuItem.shortLabel) &&
-    !shouldHideCommandMenuItemLabel(commandMenuItem.id);
-
-  // Labelled items last: rightmost in the footer, leftmost in the reversed header row.
-  const displayedInlineCommandMenuItems = [
-    ...pinnedInlineCommandMenuItems.filter(
-      (item) => !isCommandMenuItemLabelled(item),
-    ),
-    ...pinnedInlineCommandMenuItems.filter(isCommandMenuItemLabelled),
-  ];
-
-  const inlineItemsRow = (
-    <StyledItemsContainer shouldReverse={!isSidePanelFooter}>
-      {displayedInlineCommandMenuItems.map((item) => (
+  // Those with a text come last, which is to the right below a record and to the left above a page.
+  const hasText = ({ name, text }: (typeof shown)[number]) =>
+    text !== undefined && !hidesText(name);
+  const row = (
+    <StyledItemsContainer shouldReverse={!isBelow}>
+      {[
+        ...fitting.filter((button) => !hasText(button)),
+        ...fitting.filter(hasText),
+      ].map((button) => (
         <StyledCommandMenuItemContainer
-          key={item.id}
+          key={button.name}
           initial={{ width: 0, opacity: 0 }}
           animate={{ width: 'unset', opacity: 1 }}
           exit={{ width: 0, opacity: 0 }}
@@ -116,16 +85,8 @@ export const PinnedCommandMenuItemButtons = ({
           }}
         >
           <CommandMenuItemRenderer
-            item={item}
-            shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
-            shouldShowHotKey={shouldShowHotKeys}
-            isPrimaryAction={
-              item.engineComponentKey ===
-                EngineComponentKey.CREATE_NEW_RECORD ||
-              item.engineComponentKey === EngineComponentKey.COMPOSE_CAMPAIGN ||
-              item.engineComponentKey ===
-                EngineComponentKey.SEND_MESSAGE_CAMPAIGN
-            }
+            button={button}
+            hidesText={hidesText(button.name)}
           />
         </StyledCommandMenuItemContainer>
       ))}
@@ -135,23 +96,18 @@ export const PinnedCommandMenuItemButtons = ({
   return (
     <>
       <PinnedCommandMenuItemsInlineMeasurements
-        pinnedCommandMenuItems={[
-          ...pinnedInlineCommandMenuItems,
-          ...pinnedOverflowCommandMenuItems,
-        ]}
-        shouldHideCommandMenuItemLabel={shouldHideCommandMenuItemLabel}
-        onPinnedCommandMenuItemDimensionChange={
-          onCommandMenuItemDimensionChange
-        }
+        buttons={[...fitting, ...others]}
+        hidesText={hidesText}
+        onWidth={onWidth}
       />
-      {isDefined(containerWidth) ? (
-        inlineItemsRow
-      ) : (
+      {containerWidth === undefined ? (
         <StyledWrapper>
-          <NodeDimension onDimensionChange={onContainerDimensionChange}>
-            <StyledContainer>{inlineItemsRow}</StyledContainer>
+          <NodeDimension onDimensionChange={onRoom}>
+            <StyledContainer>{row}</StyledContainer>
           </NodeDimension>
         </StyledWrapper>
+      ) : (
+        row
       )}
     </>
   );

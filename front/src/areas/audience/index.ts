@@ -79,8 +79,7 @@ export default {
       Icon: IconUserPlus,
       kind: 'person',
       place: 'kind',
-      when: ({ pageType, numberOfSelectedRecords }) =>
-        String(pageType) === 'INDEX_PAGE' && numberOfSelectedRecords === 0,
+      group: 'view',
       usePress: () =>
         useBesideMany('/audience/add', 'Add to a mailing list', true),
     },

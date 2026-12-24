@@ -1,9 +1,11 @@
-import { type Shortcut as ShortcutMenuEntry } from '@/keyboard-shortcut-menu/types/Shortcut';
 import { useShortcutAccessibleKeyLabels } from '@/ui/navigation/hooks/useShortcutAccessibleKeyLabels';
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { Fragment } from 'react';
-import { Shortcut } from 'twenty-ui/primitives/typography';
+import {
+  Shortcut,
+  type ShortcutDefinition,
+} from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 const StyledItem = styled.div`
@@ -23,17 +25,22 @@ const StyledShortcuts = styled.span`
 `;
 
 type KeyboardMenuItemProps = {
-  shortcut: ShortcutMenuEntry;
+  label: string;
+  /** Any of these does it. */
+  shortcuts: readonly ShortcutDefinition[];
 };
 
-export const KeyboardMenuItem = ({ shortcut }: KeyboardMenuItemProps) => {
+export const KeyboardMenuItem = ({
+  label,
+  shortcuts,
+}: KeyboardMenuItemProps) => {
   const accessibleKeyLabels = useShortcutAccessibleKeyLabels();
 
   return (
     <StyledItem>
-      {t(shortcut.label)}
+      {label}
       <StyledShortcuts>
-        {shortcut.shortcuts.map((definition, index) => (
+        {shortcuts.map((definition, index) => (
           <Fragment key={index}>
             {index > 0 && t`or`}
             <Shortcut

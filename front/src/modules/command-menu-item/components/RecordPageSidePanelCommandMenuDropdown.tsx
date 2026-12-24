@@ -4,7 +4,7 @@ import { usePinnedCommandMenuItemsInlineLayout } from '@/command-menu-item/displ
 import { useSidePanelFooterPinnedItemsAvailableWidth } from '@/command-menu-item/hooks/useSidePanelFooterPinnedItemsAvailableWidth';
 import { sidePanelWidgetFooterCommandMenuItemsState } from '@/ui/layout/side-panel/states/sidePanelWidgetFooterCommandMenuItemsState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { useContext, useMemo } from 'react';
+import { useContext } from 'react';
 import { isNonEmptyArray } from 'twenty-shared/utils';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { SidePanelOptionsDropdown } from '@/side-panel/components/SidePanelOptionsDropdown';
@@ -12,10 +12,9 @@ import { getSidePanelCommandMenuDropdownIdFromCommandMenuId } from '@/command-me
 import { CommandMenuComponentInstanceContext } from '@/command-menu/states/contexts/CommandMenuComponentInstanceContext';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { CommandMenuDropdownActionItem } from '@/command-menu-item/display/components/CommandMenuDropdownActionItem';
-import { CommandMenuItemAvailabilityType } from '~/generated-metadata/graphql';
 
 export const RecordPageSidePanelCommandMenuDropdown = () => {
-  const { commandMenuItems } = useContext(CommandMenuContext);
+  const { buttons } = useContext(CommandMenuContext);
 
   const commandMenuId = useAvailableComponentInstanceIdOrThrow(
     CommandMenuComponentInstanceContext,
@@ -32,29 +31,13 @@ export const RecordPageSidePanelCommandMenuDropdown = () => {
       (commandMenuItem) => commandMenuItem.isPinned === false,
     );
 
-  const recordSelectionCommandMenuItems = useMemo(
-    () =>
-      commandMenuItems.filter(
-        (item) =>
-          item.availabilityType ===
-          CommandMenuItemAvailabilityType.RECORD_SELECTION,
-      ),
-    [commandMenuItems],
-  );
-
-  const pinnedCommandMenuItems = useMemo(
-    () => commandMenuItems.filter((item) => item.isPinned === true),
-    [commandMenuItems],
-  );
-
   const availableWidth = useSidePanelFooterPinnedItemsAvailableWidth();
 
-  const { pinnedOverflowCommandMenuItems } =
-    usePinnedCommandMenuItemsInlineLayout({
-      pinnedCommandMenuItems,
-      layoutKey: 'side-panel-footer',
-      containerWidth: availableWidth,
-    });
+  const { fitting } = usePinnedCommandMenuItemsInlineLayout({
+    buttons: buttons.filter(({ shown }) => shown),
+    layoutKey: 'side-panel-footer',
+    containerWidth: availableWidth,
+  });
 
   // A widget owning the footer hides the pinned buttons and leaves their measurements stale, so list every pinned item here.
   const hasPinnedWidgetCommandMenuItems =
@@ -62,17 +45,11 @@ export const RecordPageSidePanelCommandMenuDropdown = () => {
       (commandMenuItem) => commandMenuItem.isPinned !== false,
     );
 
-  const pinnedOverflowCommandMenuItemIds = new Set(
-    pinnedOverflowCommandMenuItems.map((item) => item.id),
+  const listed = buttons.filter(
+    (button) =>
+      button.place === 'records' &&
+      (hasPinnedWidgetCommandMenuItems || !fitting.includes(button)),
   );
-
-  const listedCommandMenuItems = hasPinnedWidgetCommandMenuItems
-    ? recordSelectionCommandMenuItems
-    : recordSelectionCommandMenuItems.filter(
-        (item) =>
-          item.isPinned !== true ||
-          pinnedOverflowCommandMenuItemIds.has(item.id),
-      );
 
   return (
     <SidePanelOptionsDropdown dropdownId={dropdownId}>
@@ -85,10 +62,11 @@ export const RecordPageSidePanelCommandMenuDropdown = () => {
           {commandMenuItem.label}
         </Dropdown.ActionItem>
       ))}
-      {isNonEmptyArray(dropdownWidgetCommandMenuItems) &&
-        isNonEmptyArray(listedCommandMenuItems) && <Dropdown.Separator />}
-      {listedCommandMenuItems.map((item) => (
-        <CommandMenuDropdownActionItem item={item} key={item.id} />
+      {isNonEmptyArray(dropdownWidgetCommandMenuItems) && listed.length > 0 && (
+        <Dropdown.Separator />
+      )}
+      {listed.map((button) => (
+        <CommandMenuDropdownActionItem button={button} key={button.name} />
       ))}
     </SidePanelOptionsDropdown>
   );

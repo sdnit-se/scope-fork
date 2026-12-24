@@ -344,6 +344,9 @@ jobs:
             ~/.cache/scope-try
           key: ${{ env.STORE }}${{ env.TURN }}
           restore-keys: ${{ env.STORE }}
+      # Machine code is never thrown away by itself. Main makes it anew before it keeps it, so that what all others fetch does not grow.
+      - if: github.ref == 'refs/heads/main'
+        run: rm -rf ~/.cache/blood/objs .blood/store-main/k2-objects
       - run: ${{ matrix.program }}/check.sh ${{ matrix.part }}
       - if: github.ref == 'refs/heads/main' && matrix.program != 'front' && !cancelled()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -234,6 +234,20 @@ it('keeps what is written, from whom and to whom while another page is looked at
   expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
 });
 
+it('answers nobody who was in an earlier mail and is not in the latest', async () => {
+  const { user, unmount } = opened();
+  await press(user, 'Reply to all');
+  await user.type(screen.getByLabelText('Message'), 'On Friday');
+  unmount();
+  const before = rows.message;
+  rows.message = () => [{ ...before()[0], others: [] }];
+  const back = opened();
+  await press(back.user, 'Review reply');
+  await screen.findByRole('region', { name: 'Review reply' });
+  expect(did('reply.write')[0].steps[0].with.also).toEqual([]);
+  rows.message = before;
+});
+
 it('asks how a reply ended that nobody knows the end of, and lets nobody answer meanwhile', async () => {
   state = 'unsure';
   const user = show();

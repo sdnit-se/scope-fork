@@ -1,0 +1,72 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { type ActivityEntry, scope } from 'scope';
+
+import { Entry } from '@/activities/timeline/Entry';
+import { around, field, kind } from '@/records/__tests__/cell';
+
+const deal = kind('deal', [
+  field('name', { words: 'Name' }),
+  field('stage', {
+    words: 'Stage',
+    type: 'choice',
+    choices: [
+      { is: 'meeting', words: 'Meeting' },
+      { is: 'won', words: 'Won' },
+    ],
+  }),
+]);
+const note = kind('note', [field('body', { type: 'prose' })]);
+
+const show = (entry: Partial<ActivityEntry>) =>
+  render(
+    <Entry
+      record="1"
+      recordName="Två båtar"
+      me="Sven Säljare"
+      isLast
+      entry={{
+        at: '2026-12-01T10:00:00Z',
+        did: 'changed',
+        kind: 'deal',
+        id: '1',
+        name: 'Två båtar',
+        sort: null,
+        who: 'Sven Säljare',
+        via: null,
+        rule: null,
+        calls: [],
+        fields: [],
+        ...entry,
+      }}
+    />,
+    { wrapper: around([deal, note]).World },
+  );
+
+const text = () => document.body.textContent;
+
+test('a change says who, what it was and what it became, and is taken back with one press', async () => {
+  const act = jest.spyOn(scope, 'act').mockResolvedValue({} as never);
+  show({
+    via: 'Claude',
+    calls: ['later', 'first'],
+    fields: [{ name: 'stage', was: 'meeting', now: 'won' }],
+  });
+  expect(text()).toMatch(/^Du \(Claude\)uppdaterad.*Möte→Won/);
+  await userEvent.click(screen.getByRole('button'));
+  expect(act).toHaveBeenCalledWith('undo', { call: 'later', also: ['first'] });
+});
+
+test('what was linked is named, and a field that is closed to the reader is not told of', () => {
+  show({
+    did: 'linked',
+    kind: 'note',
+    id: '2',
+    name: 'Ringde Åsa',
+    who: 'Tove',
+  });
+  expect(text()).toMatch(/^Tove.*Ringde Åsa/);
+  cleanup();
+  show({ fields: [{ name: 'secret', was: null, now: 'x' }] });
+  expect(text()).not.toContain('secret');
+});

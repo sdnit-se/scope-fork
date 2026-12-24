@@ -26,6 +26,7 @@ import {
   type View,
   views,
 } from '@/start/arrangement';
+import { begin } from '@/activities/words';
 import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
 import { kindsState } from '@/records/kinds';
 import { pagesState } from '@/records/page/pages';
@@ -126,6 +127,7 @@ export const fill = async (known: Known) => {
 
   show(profileState, me);
   show(standingState, me.waits ? 'waits' : 'in');
+  if (!me.waits) begin(me.id);
 };
 
 /** Nobody is signed in. What the page knows of whoever was is forgotten, and the page where one signs in shows itself. */

@@ -69,11 +69,11 @@ test "a choice that Scope goes by stays, with the reason, on every road" {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let olga = olga()?
             let stage = field_id("deal", "stage")?
-            assert refusal(olga, "choice.drop", scope.shape.DropChoice { kind: "deal", field: "stage", value: "won" }).starts_with("invalid: Stage needs the choice Won. A deal that is won makes its company a customer.")
+            assert refusal(olga, "choice.drop", scope.shape.DropChoice { kind: "deal", field: "stage", value: "won" }).starts_with("invalid: Sales stage needs the choice Won. A deal that is won makes its company a customer.")
             assert refusal(olga, "choice.drop", scope.shape.DropChoice { kind: "deal", field: "stage", value: "proposal" }).contains("Weighted amount is worked out from it")
             let words = r#"[{"is":"qualification","words":"Ny"},{"is":"meeting","words":"Möte"},{"is":"proposal","words":"Offert"},{"is":"negotiation","words":"Affär"},{"is":"won","words":"Vunnen","retired":RETIRED},{"is":"lost","words":"Förlorad"}]"#
-            assert refusal(olga, "change", these([Change.to("field", stage, [to("choices", json_of(words.replace("RETIRED", "true")))])])).starts_with("invalid: Stage needs the choice Won.")
-            assert refusal(olga, "change", these([Change.to("field", stage, [to("choices", json_of("[]"))])])).starts_with("invalid: Stage needs")
+            assert refusal(olga, "change", these([Change.to("field", stage, [to("choices", json_of(words.replace("RETIRED", "true")))])])).starts_with("invalid: Sales stage needs the choice Won.")
+            assert refusal(olga, "change", these([Change.to("field", stage, [to("choices", json_of("[]"))])])).starts_with("invalid: Sales stage needs")
             let _ = tried(olga, "change", these([Change.to("field", stage, [to("choices", json_of(words.replace("RETIRED", "false")))])]))?
             // Two releases in a row undo nothing of it.
             for _ in 0u64..2 { settle(whole_book()?)? }

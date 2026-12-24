@@ -15,6 +15,8 @@ export type Look = {
   as?: 'name' | 'phone' | 'web' | 'percent' | 'short' | 'full' | 'relative';
   /** The field with the further ones. Both are shown and edited as one, and the first of them stands in this. */
   more?: string;
+  /** The field that is written in when somebody changes this one, which is worked out. */
+  through?: string;
   decimals?: number;
   /** The currency that a new amount is in. */
   currency?: string;
@@ -41,11 +43,12 @@ export const lookOf = (field: Field) =>
 
 /** The fields that a field is shown and edited with, itself first. */
 export const partsOf = (field: Field): string[] => {
-  const { as, more } = lookOf(field);
+  const { as, more, through } = lookOf(field);
 
   return [
     field.name,
     ...(as === 'name' ? (field.reads ?? []) : more ? [more] : []),
+    ...(through ? [through] : []),
   ];
 };
 
@@ -65,6 +68,21 @@ export const askedFor = (kind: Kind, names: string[]) => [
 /** Whether a field lists what a note or a task is about, which is picked on it. All other links here are made at their other end. */
 export const isAbout = (field: Field) => field.type === 'links' && !field.links;
 
+/** Whether whoever is signed in writes in the field at all, be it in its parts or through another. */
+export const isWritten = (kind: Kind, field: Field): boolean => {
+  const { as, through } = lookOf(field);
+  const sets = (name: string) => fieldOf(kind, name)?.sets ?? false;
+
+  return (
+    isAbout(field) ||
+    (as === 'name'
+      ? (field.reads ?? []).some(sets)
+      : through
+        ? sets(through)
+        : field.sets)
+  );
+};
+
 /** Whether whoever is signed in may write the field on this record. */
 export const mayEdit = (
   kind: Kind | undefined,
@@ -75,10 +93,7 @@ export const mayEdit = (
   field !== undefined &&
   kind.may.includes('change') &&
   !row?.trashed_at &&
-  (isAbout(field) ||
-    (lookOf(field).as === 'name'
-      ? (field.reads ?? []).some((part) => fieldOf(kind, part)?.sets)
-      : field.sets));
+  isWritten(kind, field);
 
 export const isEmpty = (field: Field, row: Row | null | undefined) =>
   (lookOf(field).more === undefined ? [field.name] : partsOf(field)).every(
@@ -150,7 +165,9 @@ export const called = (kind: Kind, name: string): Values => {
     return { given, family: family.join(' ') || null };
   }
 
-  return label.sets ? { [label.name]: name } : {};
+  return isWritten(kind, label)
+    ? { [lookOf(label).through ?? label.name]: name }
+    : {};
 };
 
 /** Whether a field is edited in a list that opens from its cell, and not in a box over it. */

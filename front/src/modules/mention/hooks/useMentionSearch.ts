@@ -1,76 +1,66 @@
-import { SEARCH_QUERY } from '@/command-menu/graphql/queries/search';
-import { useApolloCoreClient } from '@/object-metadata/hooks/useApolloCoreClient';
-import { useFilteredObjectMetadataItems } from '@/object-metadata/hooks/useFilteredObjectMetadataItems';
-import { filterReadableActiveObjectMetadataItems } from '@/object-metadata/utils/filterReadableActiveObjectMetadataItems';
-import { useObjectPermissions } from '@/object-record/hooks/useObjectPermissions';
-import { useCallback, useMemo } from 'react';
-import {
-  type SearchQuery,
-  type SearchQueryVariables,
-} from '~/generated/graphql';
-import type { MentionSearchResult } from '@/mention/types/MentionSearchResult';
+import { useAtomValue } from 'jotai';
+import { useCallback } from 'react';
+import { type Hit, scope } from 'scope';
 
-const MENTION_SEARCH_LIMIT = 50;
+import type { MentionSearchResult } from '@/mention/types/MentionSearchResult';
+import { kindOf, kindsState } from '@/records/kinds';
+import { word } from '~/areas/word';
+
+/** Whom and what a text can mention. */
+const KINDS = [
+  'member',
+  'person',
+  'company',
+  'deal',
+  'opening',
+  'task',
+  'note',
+];
+const COLLEAGUES = 5;
 
 export const useMentionSearch = () => {
-  const { activeObjectMetadataItems } = useFilteredObjectMetadataItems();
-  const apolloCoreClient = useApolloCoreClient();
-  const { objectPermissionsByObjectMetadataId } = useObjectPermissions();
-
-  const searchableObjectMetadataItems = useMemo(
-    () =>
-      filterReadableActiveObjectMetadataItems(
-        activeObjectMetadataItems,
-        objectPermissionsByObjectMetadataId,
-      ).filter((item) => !item.isSystem && item.isSearchable),
-    [activeObjectMetadataItems, objectPermissionsByObjectMetadataId],
-  );
-
-  const objectLabelPluralByNameSingular = useMemo(
-    () =>
-      Object.fromEntries(
-        searchableObjectMetadataItems.map(({ nameSingular, labelPlural }) => [
-          nameSingular,
-          labelPlural,
-        ]),
-      ),
-    [searchableObjectMetadataItems],
-  );
-
-  const objectsToSearch = useMemo(
-    () => searchableObjectMetadataItems.map(({ nameSingular }) => nameSingular),
-    [searchableObjectMetadataItems],
-  );
+  const kinds = useAtomValue(kindsState);
 
   const searchMentionRecords = useCallback(
     async (query: string): Promise<MentionSearchResult[]> => {
-      const { data } = await apolloCoreClient.query<
-        SearchQuery,
-        SearchQueryVariables
-      >({
-        query: SEARCH_QUERY,
-        variables: {
-          searchInput: query,
-          limit: MENTION_SEARCH_LIMIT,
-          includedObjectNameSingulars: objectsToSearch,
-        },
+      // Before anything is typed it is most often a colleague that is meant.
+      const hits: Hit[] =
+        query.trim() === ''
+          ? (
+              await scope.find('member', {
+                fields: ['name'],
+                where: { field: 'left_at', empty: true },
+                order: ['name'],
+                limit: COLLEAGUES,
+              })
+            ).rows.map(({ id, name }) => ({
+              id,
+              name: name ?? '',
+              kind: 'member',
+            }))
+          : (
+              await scope.act('search', {
+                words: query,
+                kinds: KINDS,
+                limit: 50,
+              })
+            ).answer.hits;
+
+      return hits.map(({ id, kind: name, name: label }) => {
+        const kind = kindOf(kinds, name);
+
+        return {
+          recordId: id,
+          objectNameSingular: name,
+          objectLabelSingular: word(kind?.single ?? name),
+          objectLabelPlural: word(kind?.words ?? name),
+          label,
+          imageUrl: '',
+        };
       });
-
-      const searchRecords = data?.search.edges.map((edge) => edge.node) ?? [];
-
-      return searchRecords.map((searchRecord) => ({
-        recordId: searchRecord.recordId,
-        objectNameSingular: searchRecord.objectNameSingular,
-        objectLabelSingular: searchRecord.objectLabelSingular,
-        objectLabelPlural:
-          objectLabelPluralByNameSingular[searchRecord.objectNameSingular] ??
-          searchRecord.objectLabelSingular,
-        label: searchRecord.label,
-        imageUrl: searchRecord.imageUrl ?? '',
-      }));
     },
-    [apolloCoreClient, objectsToSearch, objectLabelPluralByNameSingular],
+    [kinds],
   );
 
-  return { searchMentionRecords, searchableObjectMetadataItems };
+  return { searchMentionRecords };
 };

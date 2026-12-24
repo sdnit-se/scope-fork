@@ -5,6 +5,7 @@ import { type ThemeColor } from 'twenty-ui/theme';
 import { type CurrentUserWorkspaceObjectPermissions } from '@/auth/types/CurrentUserWorkspaceObjectPermissions';
 import { type FlatFieldMetadataItem } from '@/metadata-store/types/FlatFieldMetadataItem';
 import { type FlatObjectMetadataItem } from '@/metadata-store/types/FlatObjectMetadataItem';
+import { isWritten } from '@/records/values';
 import { word } from '~/areas/word';
 import {
   FieldMetadataType,
@@ -76,7 +77,7 @@ export const objects = (kinds: Kind[]): FlatObjectMetadataItem[] =>
     labelSingular: word(kind.single ?? kind.words),
     labelPlural: word(kind.words),
     icon: kind.icon,
-    description: kind.description,
+    description: kind.description ? word(kind.description) : undefined,
     isAuditLogged: true,
     isLabelSyncedWithName: false,
     isRemote: false,
@@ -146,13 +147,13 @@ export const fields = (kinds: Kind[]): FlatFieldMetadataItem[] =>
           name: field.name,
           label: word(field.words),
           icon: field.icon,
-          description: field.description,
+          description: field.description ? word(field.description) : undefined,
           type: TYPES[field.type],
           isNullable: !field.needed,
           isUnique: field.one,
           isSystem: field.common,
-          isUIEditable: field.sets,
-          writability: field.sets
+          isUIEditable: isWritten(kind, field),
+          writability: isWritten(kind, field)
             ? MetadataWritability.OPEN
             : MetadataWritability.SYSTEM,
           defaultValue:
@@ -172,17 +173,17 @@ export const fields = (kinds: Kind[]): FlatFieldMetadataItem[] =>
 export const permissions = (
   kinds: Kind[],
 ): CurrentUserWorkspaceObjectPermissions[] =>
-  kinds.map(({ name, may, fields }) => ({
-    objectMetadataId: name,
+  kinds.map((kind) => ({
+    objectMetadataId: kind.name,
     canReadObjectRecords: true,
-    canUpdateObjectRecords: may.includes('change'),
-    canSoftDeleteObjectRecords: may.includes('trash'),
-    canDestroyObjectRecords: may.includes('erase'),
+    canUpdateObjectRecords: kind.may.includes('change'),
+    canSoftDeleteObjectRecords: kind.may.includes('trash'),
+    canDestroyObjectRecords: kind.may.includes('erase'),
     restrictedFields: Object.fromEntries(
-      fields
-        .filter(({ sets }) => !sets)
+      kind.fields
+        .filter((field) => !isWritten(kind, field))
         .map((field) => [
-          `${name}.${field.name}`,
+          `${kind.name}.${field.name}`,
           { canRead: true, canUpdate: false },
         ]),
     ),

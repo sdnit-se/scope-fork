@@ -19,11 +19,11 @@ describe('groupMentionSearchResultsBySection', () => {
   it('puts teammates first and groups records by object in rank order', () => {
     const items = [
       buildResult('Acme', CoreObjectNameSingular.Company),
-      buildResult('Grace', CoreObjectNameSingular.WorkspaceMember),
+      buildResult('Grace', 'member'),
       buildResult('Ada', CoreObjectNameSingular.Person),
-      buildResult('Phil', CoreObjectNameSingular.WorkspaceMember),
+      buildResult('Phil', 'member'),
       buildResult('Globex', CoreObjectNameSingular.Company),
-      buildResult('Tim', CoreObjectNameSingular.WorkspaceMember),
+      buildResult('Tim', 'member'),
     ];
 
     expect(

@@ -274,6 +274,7 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
       aria-label={word(kind.single ?? kind.words)}
       componentInstanceId={tabList}
       defaultActiveTabId={isNarrow ? opens : undefined}
+      behaveAsLinks={!isArranging}
       onClickTab={isArranging ? (tab) => pick({ tab }) : undefined}
       rightComponent={
         isArranging && (

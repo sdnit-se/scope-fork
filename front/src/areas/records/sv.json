@@ -1,4 +1,6 @@
 {
+  "({rank}/{total} in {viewName} → {group})": "({rank}/{total} i {viewName} → {group})",
+  "({rank}/{total} in {viewName})": "({rank}/{total} i {viewName})",
   "A record in it is gone, or closed to you.": "En post i det är borta eller stängd för dig.",
   "A record in the trash already has that {field}. Take it back instead.": "En post i papperskorgen har redan samma {field}. Ta tillbaka den i stället.",
   "Add URL": "Lägg till webbadress",
@@ -26,6 +28,8 @@
   "Link existing": "Koppla befintlig",
   "Looks": "Utseende",
   "Name of the group": "Gruppens namn",
+  "Navigate to next {single}": "Navigera till nästa {single}",
+  "Navigate to previous {single}": "Navigera till föregående {single}",
   "Next record": "Nästa post",
   "Nothing here yet": "Inget här än",
   "On": "På",

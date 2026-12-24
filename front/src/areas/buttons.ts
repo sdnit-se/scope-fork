@@ -14,11 +14,15 @@ const isAmongRecords = ({ pageType }: CommandMenuContextApi) =>
 
 /** The buttons that belong where the person is. */
 export const buttonsFor = (here: CommandMenuContextApi) =>
-  allButtons().filter(
-    ({ place, group, kind, when }) =>
-      (place === 'everywhere' || isAmongRecords(here)) &&
-      (place !== 'records' || here.numberOfSelectedRecords > 0) &&
-      (group !== 'view' || here.numberOfSelectedRecords === 0) &&
-      (kind === undefined || kind === here.objectMetadataItem.nameSingular) &&
-      (when === undefined || when(here)),
-  );
+  allButtons()
+    .filter(
+      ({ place, group, kind, when }) =>
+        (place === 'everywhere' || isAmongRecords(here)) &&
+        (place !== 'records' || here.numberOfSelectedRecords > 0) &&
+        (group !== 'view' || here.numberOfSelectedRecords === 0) &&
+        (kind === undefined || kind === here.objectMetadataItem.nameSingular) &&
+        (when === undefined || when(here)),
+    )
+    .map((button) =>
+      button.says ? { ...button, label: button.says(here) } : button,
+    );

@@ -492,6 +492,7 @@ pub struct Hits { pub hits: Vec<Hit> }
 
 /// Every word must begin a word in a field that the caller may see, so nobody finds a person by an address hidden from them. A number is
 /// looked for as it stands and as somebody in the company's own country may have meant it.
+/// `OFFSET 0` makes PostgreSQL look each word up by itself. Without it, it takes them for many and reads every word there is.
 priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } {
     let names = Db.ask(sql"""
         SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, coalesce(l.formula, 't.' || quote_ident(l.name)), '', k.name,
@@ -502,7 +503,7 @@ priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } 
     if names.is_empty() || sought.is_empty() { return Hits { hits: [] } }
     Hits { hits: rows(sql"""
         WITH s AS MATERIALIZED (SELECT kind, sees FROM ${sight(by)?} WHERE ${if ask.kinds is .Some(kinds) { sql"kind = ANY (${listed(kinds)})" } else { sql"true" }}), asked AS (SELECT word::tsquery AS word FROM unnest(${listed(sought)}) word),
-          h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, a.word)) AS rank FROM asked a JOIN word w ON w.words @@ a.word
+          h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, a.word)) AS rank FROM asked a CROSS JOIN LATERAL (SELECT * FROM word WHERE words @@ a.word OFFSET 0) w
             JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) GROUP BY 1, 2 HAVING count(DISTINCT a.word) = (SELECT count(*) FROM asked))
         SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank FROM h) x WHERE name IS NOT NULL ORDER BY rank DESC, name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
         """)? }

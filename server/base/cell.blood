@@ -45,7 +45,7 @@ priv fn errands(book: Book) needs { Db, Vault, Outside, std.Log, std.sys.Clock, 
 
 priv const JSON: str = "application/json"
 
-priv fn ok(text: str) -> Reply { Reply { status: 200, kind: JSON, head: [], body: std.bytes.of_str(text) } }
+priv fn ok(text: str) -> Reply { Reply { status: 200, kind: JSON, head: [], body: std.bytes.of_str(text), rest: .None } }
 
 priv fn refused_with(e: Refusal) -> Reply { Reply { status: e.status(), ..ok(std.json.encode(e)) } }
 
@@ -83,6 +83,15 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
                 let by = visitor(book, head, method, does)
                 who = named_caller(by)
                 visited(book, by, does, Visit { method: method.clone(), names: named, query: query.clone(), head: head.clone(), content: std.enc.base64_str(body, .Standard) })?
+            },
+            .More { head, rest } => {
+                let by = caller(book, head, "GET")?
+                let part = closed(try { opened(book, .Reads)?; part_read(by, uuid(rest.file)?, rest.from / PART_OF_FILE)? }, false)?
+                let after = rest.from - rest.from % PART_OF_FILE + part.len()
+                let end = std.num.min(after, rest.to)
+                if end <= rest.from { fail Refusal.new(.Unknown, "The file ends there.") }
+                let body = std.slice.to_vec(part.view_of()[rest.from % PART_OF_FILE..part.len() - (after - end)])
+                Reply { body, rest: if end < rest.to { .Some(Rest { from: end, ..rest.clone() }) } else { .None }, ..ok("") }
             },
             .Hear { after } => {
                 let out: Vec<u8> = []
@@ -131,5 +140,5 @@ priv fn visited(book: Book, by: Actor, does: str, visit: Visit) -> Reply needs {
     let answer = attended(book, by, does, std.json.encode(visit))?
     let page: Page = std.json.decode(answer) catch { _ => fail Refusal.new(.Broken, "$does gave no page.") }
     let body = if page.packed { std.enc.base64_decode_vec(page.content, .Standard) ?? [] } else { std.bytes.of_str(page.content) }
-    Reply { status: page.status.to_u16(), kind: page.kind.clone(), head: [(one.name.clone(), one.value.clone()) for one in page.head], body }
+    Reply { status: page.status.to_u16(), kind: page.kind.clone(), head: [(one.name.clone(), one.value.clone()) for one in page.head], body, rest: page.rest.clone() }
 }

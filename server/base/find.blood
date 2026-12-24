@@ -237,7 +237,10 @@ priv fn mentions(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> sql.Q
     sql.or_all(both([sql"strpos(lower(concat_ws(E'\\n', ${sql.join_queries(plain, ", ")})), lower($text)) > 0"], ways))
 }
 
-priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails { Refusal } {
+priv fn among(by: Actor, asked: Field, value: std.json.Value) -> sql.Query fails { Refusal } {
+    // What nobody can pick any more can still be looked for.
+    let field = asked.clone()
+    if asked.choices is .Some(all) { field.choices = .Some([Choice { retired: .None, ..one.clone() } for one in all]) }
     if field.holds is .Links {
         let one = Field { holds: .Link, ..field.clone() }
         let ids: Vec<str> = []

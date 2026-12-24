@@ -142,12 +142,13 @@ priv fn shape_goes(kind: str, id: Id) needs { Db } fails { Refusal } {
     if !name.starts_with("c_") { fail Refusal.new(.Forbidden, "This came with Scope and cannot be erased. In the trash it is out of the way.") }
     if kind == "field" {
         not_the_name(id, "erased")?
+        if Db.ask(sql"SELECT 1 FROM field f JOIN kind k ON k.name = f.kind WHERE f.id = $id AND (f.trashed_at IS NOT NULL OR k.trashed_at IS NOT NULL)")?.is_empty() { fail Refusal.new(.Invalid, "Turn the field off first, so that it shows whether something goes by it.") }
         let _ = Db.ask(sql"DELETE FROM word WHERE kind = $of AND field = $name")?
         return patient("ALTER TABLE \"$of\" DROP COLUMN IF EXISTS \"$name\"")?
     }
     let leads = Db.ask(sql"SELECT kind || '.' || name FROM field WHERE links = $name AND kind <> $name LIMIT 1")?
     if !leads.is_empty() { fail Refusal.new(.Invalid, "The field $leads leads to it. Erase that first.") }
     let _ = Db.ask(sql"DELETE FROM record WHERE kind = $name")?
-    let _ = Db.ask(sql"DELETE FROM record WHERE id IN (SELECT id FROM field WHERE kind = $name)")?
+    let _ = Db.ask(sql"DELETE FROM record WHERE id IN (SELECT id FROM field WHERE kind = $name UNION ALL SELECT id FROM rights WHERE kind = $name)")?
     patient("DROP TABLE \"$name\"")?
 }

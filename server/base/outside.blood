@@ -11,6 +11,8 @@ pub struct Ask {
     /// Whether asking twice does no harm. Then trouble on the way is never `Unsure`.
     pub harmless: bool,
     pub seconds: u64,
+    /// Whether somebody else has said where to ask, so that the question must not find its way to what only this machine can reach.
+    pub stranger: bool = false,
 }
 
 pub fn Ask.get(url: str, head: Vec<Header> = []) -> Ask { Ask { method: .Get, url: url.clone(), head: head.clone(), body: [], harmless: true, seconds: 30 } }
@@ -48,7 +50,7 @@ pub layer Outside.Live: Outside needs { http.Tls, http.HostLookup, std.sys.Net, 
         for one in ask.head { request.headers.append(one.name, one.value) catch { _ => fail Refusal.new(.Invalid, "The header ${one.name} cannot be sent.") } }
         if !ask.body.is_empty() || ask.method is .Post | .Put | .Patch { request.body = http.ClientBody.Bytes(ask.body.clone()) }
         let near = plain_allowed(ask.url)
-        let config = http.StreamConfig { allow_http: near, allow_private_ips: true, max_body_bytes: .Some(LARGEST_ANSWER) }
+        let config = http.StreamConfig { allow_http: near, allow_private_ips: !ask.stranger, max_body_bytes: .Some(LARGEST_ANSWER) }
         let stream = http.HttpStream.open(request, config) catch { e => fail unreached(e, ask.harmless) }
         defer http.HttpStream.close(move stream)
         let body = stream.read_all_bytes() catch { e => fail unreached(e, ask.harmless) }

@@ -23,6 +23,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("type", "Holds", .Text, needed: true, fixed: true)
     b.field("links", "Links to", .Text, fixed: true)
     b.field("choices", "Choices", .Data)
+    b.field("goes_by", "Choices that Scope goes by, and why", .Data, program: true)
     // How a screen writes it, such as {"decimals":0,"as":"percent"}.
     b.field("shown", "How it is shown", .Data)
     b.field("formula", "Worked out from", .Text, program: true)

@@ -499,6 +499,36 @@ await part("large answers and slow readers", 17, async () => {
   is("sixty readers who do not read cost the gate little, and others are answered", most < 420 && small > 56 && server.child.exitCode === null, `${before.toFixed(0)} MB before, ${most.toFixed(0)} MB at most, ${small} of 60 answered`)
 })
 
+await part("a large file in and out", 12, async () => {
+  const { server, owner, token } = await company(), sven = await key(server.db, "Sven", "seller")
+  const memory = async () => Number((await Bun.file(`/proc/${server.child.pid}/status`).text()).match(/VmRSS:\s+(\d+)/)![1]) / 1024
+  const PART = 1_048_576, size = 300 * PART + 17, on = id(), file = id(), headers = { authorization: `Bearer ${sven}` }
+  const bytes = (n: number) => new Uint8Array(Math.min(PART, size - n * PART)).fill(n % 251 + 1)
+  const seller = connect(server.base, sven), before = await memory()
+  await seller.make("company", { name: "Fjäll" }, on)
+  await seller.make("file", { name: "film.bin" }, file)
+  let most = 0, slowest = 0, busy = true
+  const others = (async () => { while (busy) { const one = await call(server.base, token, [{ do: "change", with: { changes: [{ kind: "task", id: id(), make: true, set: { title: "x" } }] } }]); slowest = Math.max(slowest, one.status === 200 ? one.ms : 1e6); most = Math.max(most, await memory()); await wait(50) } })()
+  let start = Date.now(), next = 0, bad = 0
+  await Promise.all([0, 1, 2].map(async () => { while (next * PART < size) { const n = next++; if (!(await fetch(`${server.base}/file/${file}/${n}`, { method: "POST", headers, body: bytes(n) })).ok) bad++ } }))
+  await seller.act("file.done", { id: file, on, size, picture: false })
+  const sent = Date.now() - start
+  start = Date.now()
+  const hash = new Bun.CryptoHasher("sha256"), same = new Bun.CryptoHasher("sha256")
+  for await (const some of (await fetch(`${server.base}/file/${file}`, { headers })).body!) hash.update(some)
+  for (let n = 0; n * PART < size; n++) same.update(bytes(n))
+  busy = false; await others
+  is("300 MB come in and go out the same while others save, and the gate keeps little of them", bad === 0 && hash.digest("hex") === same.digest("hex") && most < before + 120 && slowest < 2_000, `in ${sent} ms, out ${Date.now() - start} ms, slowest save ${slowest.toFixed(0)} ms, ${before.toFixed(0)} MB before and ${most.toFixed(0)} MB at most`)
+  const some = await fetch(`${server.base}/file/${file}`, { headers: { ...headers, range: `bytes=${PART - 2}-${3 * PART}` } }), got = new Uint8Array(await some.arrayBuffer())
+  is("a player gets the piece it asks for", some.status === 206 && got.length === 2 * PART + 3 && got[0] === 1 && got[2] === 2 && some.headers.get("content-range") === `bytes ${PART - 2}-${3 * PART}/${size}`)
+  const slow = Array.from({ length: 30 }, () => fetch(`${server.base}/file/${file}`, { headers }))
+  const started = await Promise.all(slow), well = await call(server.base, token, [{ do: "me" }])
+  is("thirty who take a file and stop reading cost a part each, and others are answered", started.every((r) => r.ok) && well.status === 200 && (await memory()) < before + 250, `${(await memory()).toFixed(0)} MB`)
+  for (const r of started) await r.body!.cancel()
+  await owner.act("erase", { id: on })
+  is("it is gone with its record", (await fetch(`${server.base}/file/${file}`, { headers })).status === 404 && Number((await new SQL(url(server.db))`SELECT count(*) AS n FROM part`)[0].n) === 0)
+})
+
 await part("an upgrade while people work", 20, async () => {
   const { db, server, sql, token, owner } = await company()
   await owner.change(Array.from({ length: 300 }, (_, i) => ({ kind: "company", id: id(), make: true, set: { name: `Company ${i}` } })))

@@ -15,6 +15,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("source", "What the website calls it", .Text, one: true)
     b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, demo=Demo, download=Download, newsletter=Newsletter, event=Event, application=Job application, other=Other")
     b.field("state", "State", .Choice, choices: "draft=Draft, active=Active, retired=Retired")
+    b.goes_by("form.sort", "contact", "What becomes of a form goes by it.")
+    b.goes_by("form.state", "active", "Only a form that is active is made sense of.")
     b.field("owner", "Responsible", .Link, to: "member")
     b.field("days", "Days to answer", .Number)
     b.field("makes_people", "Makes new people", .Flag)

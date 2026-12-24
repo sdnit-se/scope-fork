@@ -24,7 +24,14 @@ pub struct Page {
     pub packed: bool = false,
     /// Other header fields, such as `location` and `set-cookie`.
     pub head: Vec<Header> = [],
+    /// What comes after `content`, when a file is too large to be sent at once.
+    @std.Json(omit_empty) pub rest: Option<Rest> = .None,
 }
+
+/// The bytes of a file that are still to come. They are read a part at a time while the visitor takes them, each with the rights that the
+/// visitor has at that moment.
+@derive(std.Json, Ts, bind.Pack)
+pub struct Rest { pub file: str, pub from: u64, pub to: u64 }
 
 @derive(std.Json, Ts)
 pub struct Header { pub name: str, pub value: str }

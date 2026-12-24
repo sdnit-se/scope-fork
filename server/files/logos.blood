@@ -1,0 +1,124 @@
+/// Companies' logos. Scope asks each company's own website once and keeps what it gets, so nobody outside learns who the customers are.
+namespace scope.files
+
+@derive(std.Json)
+priv struct Without { companies: Vec<Company> }
+
+@derive(std.Json)
+priv struct Company { id: scope.Id, domain: str }
+
+/// An empty `picture` says that there was none to be had.
+@derive(std.Json)
+priv struct Fetched { logos: Vec<Fetch> }
+
+@derive(std.Json)
+priv struct Fetch { company: scope.Id, domain: str, type: str, picture: str }
+
+/// Those whose address is another than the one that was asked last.
+priv fn without_logo(_ask: scope.Nothing) -> Without needs { scope.Records } fails { scope.Refusal } {
+    Without { companies: scope.known(sql"SELECT id, domain FROM company WHERE domain IS NOT NULL AND logo_of IS DISTINCT FROM domain AND trashed_at IS NULL ORDER BY made_at DESC LIMIT 10")? }
+}
+
+priv fn fetch_logos(ask: Without) -> Fetched needs { scope.Outside } {
+    Fetched { logos: [logo_of(company) for company in ask.companies] }
+}
+
+priv const LARGEST_LOGO: u64 = 262_144
+
+priv fn logo_of(company: Company) -> Fetch needs { scope.Outside } {
+    let none = Fetch { company: company.id, domain: company.domain.clone(), type: "", picture: "" }
+    let .Some(host) = host_in(company.domain) else { return none }
+    for start in ["https://$host/", "https://www.$host/"] {
+        let .Some((page, body)) = got(start) else { continue }
+        for address in icons_in(page, std.text.from_utf8_lossy(body)) {
+            let .Some((_, bytes)) = got(address) else { continue }
+            let type = what_it_is("", bytes) ?? ""
+            if (PICTURES.contains(type) || type == "image/x-icon") && bytes.len() <= LARGEST_LOGO { return Fetch { type, picture: std.enc.base64_str(bytes, .Standard), ..none } }
+        }
+        return none
+    }
+    none
+}
+
+/// `nordkraft.se` of `https://www.Nordkraft.se/om`. Anything that is no name on the internet is nothing.
+priv fn host_in(domain: str) -> Option<str> {
+    let text = domain.trim().lower()
+    let after = if (try text.split_once("://")).ok() is .Some(pair) { pair.after.clone() } else { text }
+    let host = after.split("/")[0].split("?")[0].replace("www.", "")
+    let fine = host.contains(".") && host.len() <= 253 && std.bytes.of_str(host).all({ c => std.text.is_ascii_alnum(c) || c == '.' || c == '-' }) && !std.text.is_ascii_digit(host.byte(host.len() - 1))
+    if fine { .Some(host) } else { .None }
+}
+
+/// What is at an address, and which address that was in the end. Somebody else has said where to look, so nothing that only this machine
+/// can reach is asked, wherever it leads.
+priv fn got(address: str) -> Option<(str, Vec<u8>)> needs { scope.Outside } {
+    let at = address.clone()
+    for _ in 0u64..5 {
+        let got = scope.Outside.web(scope.Ask { stranger: true, seconds: 8, ..scope.Ask.get(at, [one_line("user-agent", "Scope"), one_line("accept", "*/*")]) }) catch { scope.Refusal { .. } => return .None }
+        if got.good() { return if got.body.is_empty() { .None } else { .Some((at, got.body.clone())) } }
+        if !(got.status is 301 | 302 | 303 | 307 | 308) { return .None }
+        at = led_to(at, got.header("location") ?? return .None)
+        if !at.starts_with("https://") { return .None }
+    }
+    .None
+}
+
+/// Where an address in a page leads.
+priv fn led_to(page: str, address: str) -> str {
+    let text = address.trim().replace("&amp;", "&")
+    if text.contains("://") || text.starts_with("data:") { return text }
+    if text.starts_with("//") { return "https:$text" }
+    let parts = page.split("/")
+    let home = "https://${if parts.len() > 2 { parts[2].clone() } else { "" }}"
+    if text.starts_with("/") { return "$home$text" }
+    let path = if (try std.text.rsplit_once(page.split("?")[0], "/")).ok() is .Some(pair) && parts.len() > 3 { pair.before.clone() } else { home }
+    "$path/$text"
+}
+
+/// The pictures that a page calls its icon, the best one first: the one for phones is large and has no transparent edge. Where every
+/// browser looks comes last.
+priv fn icons_in(page: str, html: str) -> Vec<str> {
+    let found: Vec<(u64, str)> = []
+    for tag in html.split("<").slice(1, html.split("<").len()) {
+        if tag.len() < 5 || !tag[..tag.floor_char_boundary(5)].eq_ignore_ascii_case("link ") { continue }
+        let (sort, address) = (said_by(tag, "rel").lower(), said_by(tag, "href"))
+        if address.is_empty() || !sort.split(" ").any({ one => one is "icon" | "apple-touch-icon" | "apple-touch-icon-precomposed" }) { continue }
+        let size = std.num.parse_u64(said_by(tag, "sizes").lower().split("x")[0]) ?? 16
+        found.push((if sort.starts_with("apple") { 1_000 + size } else { size }, led_to(page, address)))
+    }
+    found.sort_by { a, b => b.0.cmp(a.0) }
+    let out = [one.1.clone() for one in found].slice(0, std.num.min(found.len(), 4))
+    out.push(led_to(page, "/favicon.ico"))
+    out
+}
+
+/// What a tag says after `name=`, with quotes around it or without.
+priv fn said_by(tag: str, name: str) -> str {
+    let low = tag.lower()
+    // Letters may take other room when they are made small.
+    if low.len() != tag.len() { return "" }
+    let at = low.find(" $name=") ?? return ""
+    let rest = tag[at + name.len() + 2..].clone()
+    if rest.is_empty() { return "" }
+    let mark = rest.byte(0)
+    let ends = if mark == '"' { "\"" } else if mark == '\'' { "'" } else { " " }
+    let said = if ends == " " { rest } else { rest[1..].clone() }
+    said.split(ends)[0].split(">")[0].trim().clone()
+}
+
+priv fn keep_logos(_ask: Without, got: Fetched) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    scope.Records.acting("logo")?
+    for one in got.logos {
+        let there: Vec<Row> = scope.known(sql"SELECT id FROM company WHERE id = ${one.company}")?
+        if there.is_empty() { continue }
+        let bytes = std.enc.base64_decode_vec(one.picture, .Standard) ?? []
+        let logo: Option<scope.Id> = if bytes.is_empty() { .None } else { .Some(scope.Records.fresh()?) }
+        if logo is .Some(id) {
+            let _ = scope.Records.put([scope.Change.make("file", id, [scope.to("name", "${host_in(one.domain) ?? "logo"}"), scope.to("on", one.company), scope.to("type", one.type), scope.to("size", bytes.len()), scope.to("picture", true)])])?
+            scope.Records.store(id, 0, bytes)?
+        }
+        shows("company", one.company, logo)?
+        let _ = scope.Records.put([scope.Change.to("company", one.company, [scope.to("logo_of", one.domain)])])?
+    }
+    scope.Nothing {}
+}

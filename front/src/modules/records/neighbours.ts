@@ -1,14 +1,12 @@
 import { type createStore, useAtom, useAtomValue } from 'jotai';
 import { useEffect } from 'react';
-import { type Kind, type Linked, scope, useAnswer, type Where } from 'scope';
+import { type Kind, type Linked, type Neighbours, scope, useAnswer, type Where } from 'scope';
 
 import { type Came, cameFrom, useViews } from '@/lists/useList';
 import { both, orderOf } from '@/lists/view';
 import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
 import { seen } from '@/records/seen';
 import { type Row } from '@/records/values';
-
-const PAGE = 2000;
 
 /** The view that the reader has last seen a kind in, or the first one, for a record that they came to in another way. */
 const useCame = (kind: Kind) => {
@@ -46,47 +44,21 @@ const asked = ({ kind, where, order, by }: Came, row: Row, trashed = false) => {
   return { kind, where: both(where, group), order, trashed };
 };
 
-const read = async (ask: ReturnType<typeof asked>) => {
-  const ids: string[] = [];
-  for (;;) {
-    const { answer } = await scope.act('find', {
-      ...ask,
-      fields: [],
-      limit: PAGE,
-      after: ids.at(-1),
-    });
-    const rows = answer.rows as { id: string }[];
-    ids.push(...rows.map(({ id }) => id));
-    if (rows.length < PAGE) return { ids, rests: answer.rests };
-  }
-};
+const NOWHERE: Neighbours = { count: 0, rests: [] };
 
-const beside = (ids: string[], id: string) => {
-  const at = ids.indexOf(id);
-
-  return {
-    /** Counted from one, and nothing when the list does not have it. */
-    at: at + 1,
-    count: ids.length,
-    before: at < 0 ? undefined : (ids[at - 1] ?? ids.at(-1)),
-    after: at < 0 ? undefined : (ids[at + 1] ?? ids[0]),
-  };
-};
+const beside = (id: string, list: ReturnType<typeof asked>) =>
+  scope.act('beside', { id, list }).then(({ answer }) => answer);
 
 /** Where a record stands in the list that the reader came from, for as long as somebody looks. */
 export const useNeighbours = (kind: Kind, row: Row) => {
   const came = useCame(kind);
   const ask = came && asked(came, row, Boolean(row.trashed_at));
   const { answer } = useAnswer(
-    async () => (ask ? read(ask) : { ids: [], rests: [] }),
-    JSON.stringify(ask),
+    async () => (ask ? beside(row.id, ask) : NOWHERE),
+    JSON.stringify([row.id, ask]),
   );
 
-  return {
-    ...beside(answer?.ids ?? [], row.id),
-    name: came?.name,
-    by: came?.by,
-  };
+  return { ...(answer ?? NOWHERE), name: came?.name, by: came?.by };
 };
 
 /** The records before and after it once, for a step from one to the next. */
@@ -98,6 +70,6 @@ export const neighbours = async (
   const came = store.get(cameFrom(kind));
 
   return came === null
-    ? { before: undefined, after: undefined }
-    : beside((await read(asked(came, seen(store, id) ?? { id }))).ids, id);
+    ? NOWHERE
+    : beside(id, asked(came, seen(store, id) ?? { id }));
 };

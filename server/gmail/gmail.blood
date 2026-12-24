@@ -331,12 +331,13 @@ priv fn left(members: Vec<scope.Done>) needs { scope.Records } fails { scope.Ref
 }
 
 /// An account at one Google client. Whether ending one connection ends all that the same account gave the same client is not known, so Google
-/// is told of any only when none of them is used any more. Then all of them are ended, whichever way it is.
+/// is told of any only when none of them is used any more. Then all of them are ended, whichever way it is. One that came from the old program
+/// does not say which client it was given to, so it may be the same.
 @derive(std.Json, scope.Ts)
 @std.Json(deny_unknown_fields)
 pub struct Given { pub account: str, pub client: str }
 
-priv const UNUSED: str = "FROM connection c WHERE c.over_at IS NOT NULL AND NOT EXISTS (SELECT FROM connection o WHERE o.account = c.account AND o.client IS NOT DISTINCT FROM c.client AND o.over_at IS NULL)"
+priv const UNUSED: str = "FROM connection c WHERE c.over_at IS NOT NULL AND NOT EXISTS (SELECT FROM connection o WHERE o.account = c.account AND (o.client = c.client) IS NOT FALSE AND o.over_at IS NULL)"
 
 priv fn told(connections: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     let all: Vec<Given> = scope.known(sql"SELECT DISTINCT account, coalesce(client, '') AS client ${sql.frag(UNUSED)} AND c.id = ANY (${scope.listed(["${one.record}" for one in connections])}::uuid[])")?

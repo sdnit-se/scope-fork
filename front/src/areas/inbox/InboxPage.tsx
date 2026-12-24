@@ -14,14 +14,15 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { type InboxItem as Item } from 'scope';
-import { AppPath } from 'twenty-shared/types';
-import { getAppPath } from 'twenty-shared/utils';
+import { AppPath, SettingsPath } from 'twenty-shared/types';
+import { getAppPath, getSettingsPath } from 'twenty-shared/utils';
 import {
   IconInbox,
   IconForms,
   IconCheckbox,
   IconTargetArrow,
   IconBriefcase,
+  IconMail,
   IconRefresh,
   IconAlertTriangle,
 } from 'twenty-ui/icon';
@@ -58,6 +59,11 @@ const categories = () => ({
     Icon: IconBriefcase,
     open: t`Open application`,
   },
+  connection: {
+    label: t`Mail sorting`,
+    Icon: IconMail,
+    open: t`Open Mail sorting`,
+  },
   job: { label: t`Did not go through`, Icon: IconAlertTriangle, open: '' },
 });
 type Category = keyof ReturnType<typeof categories>;
@@ -66,6 +72,7 @@ const CATEGORIES: Category[] = [
   'task',
   'deal',
   'application',
+  'connection',
   'job',
 ];
 const isCategory = (kind: string | null): kind is Category =>
@@ -86,12 +93,14 @@ const titleOf = (item: Item) =>
 const addressOf = ({ kind, id }: Item) =>
   kind === 'submission'
     ? getAppPath(AppPath.FormSubmission, { submissionId: id })
-    : kind === 'job'
-      ? undefined
-      : getAppPath(AppPath.RecordShowPage, {
-          objectNameSingular: kind,
-          objectRecordId: id,
-        });
+    : kind === 'connection'
+      ? getSettingsPath(SettingsPath.MailSorting)
+      : kind === 'job'
+        ? undefined
+        : getAppPath(AppPath.RecordShowPage, {
+            objectNameSingular: kind,
+            objectRecordId: id,
+          });
 
 export const snoozeUntil = (preset: string, now = new Date()) => {
   const date = new Date(now);

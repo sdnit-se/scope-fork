@@ -120,7 +120,11 @@ priv fn closed_there(r: Ready, areas: Vec<str>, place: Place) needs { Old } fail
     Old.say(place, CLOSED)?
     for table in tables {
         let leads: Vec<str> = []
-        for column in r.columns { if column.table == table && column.leads is .Some(to) { leads.push("${literal(column.name)}, ${literal(to)}") } }
+        for column in r.columns {
+            let .Some(to) = column.leads else { continue }
+            // Whether what it leads to is gone can only be seen by an id.
+            if column.table == table && (!r.columns.any({ one => one.whole == to }) || r.columns.any({ one => one.whole == to && one.name == "id" })) { leads.push("${literal(column.name)}, ${literal(to)}") }
+        }
         if Old.ask(place, "SELECT 1 FROM pg_trigger WHERE tgname = 'closed' AND tgrelid = ${literal(table_named(table))}::regclass", [])? != "" { Old.say(place, "ALTER TABLE ${table_named(table)} ENABLE TRIGGER closed")?; continue }
         Old.say(place, "CREATE CONSTRAINT TRIGGER closed AFTER INSERT OR UPDATE OR DELETE ON ${table_named(table)} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION move.closed(${std.text.join(leads, ", ")})")?
     }
@@ -249,7 +253,7 @@ priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64) -> u64 needs { 
 /// there instead comes after it.
 priv fn taken_off(r: Ready, at: u64, erased: Vec<str>) -> u64 needs { Old, New } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
-    let rows = Old.ask(s.more.place, "SELECT json_object_agg(${s.more.id}, t.id) FROM ${table_named(s.table)} t WHERE (${s.more.only}) AND ${s.more.id} = ANY ($$1::uuid[])", [as_list(erased)])?
+    let rows = Old.ask(s.more.place, "SELECT json_object_agg(${s.more.id}, t.id) FROM ${from_there(s)} WHERE (${s.more.only}) AND ${s.more.id} = ANY ($$1::uuid[])", [as_list(erased)])?
     if rows.is_empty() { return 0 }
     let thrown_away = New.ask("""
         SELECT json_agg(json_build_object('id', o.key, 'touched', ARRAY['trashed_at'], 'row', json_build_object(${literal(s.more.into)}, o.value, 'trashed_at', c.at, 'changed_by', c.by, 'changed_via', c.via)))
@@ -259,7 +263,7 @@ priv fn taken_off(r: Ready, at: u64, erased: Vec<str>) -> u64 needs { Old, New }
 }
 
 /// Those of some records that the old program has.
-priv fn ids_there(s: Source, ids: Vec<str>) -> Vec<str> needs { Old } fails { Trouble } { read(Old.ask(s.more.place, "SELECT coalesce(json_agg(${s.more.id}), '[]') FROM ${table_named(s.table)} t WHERE (${s.more.only}) AND ${s.more.id} = ANY ($$1::uuid[])", [as_list(ids)])?)? }
+priv fn ids_there(s: Source, ids: Vec<str>) -> Vec<str> needs { Old } fails { Trouble } { read(Old.ask(s.more.place, "SELECT coalesce(json_agg(${s.more.id}), '[]') FROM ${from_there(s)} WHERE (${s.more.only}) AND ${s.more.id} = ANY ($$1::uuid[])", [as_list(ids)])?)? }
 
 /// Deletes rows in the old database as that program would, but for one thing: there some columns that only repeat what could be worked out,
 /// such as the account of a contact, take their row along. So whatever leads to one of these lets go of it first.

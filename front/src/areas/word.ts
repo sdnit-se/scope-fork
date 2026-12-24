@@ -4,11 +4,48 @@ import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 /** The id under which `word` finds what an area says. The old catalogue may have the same English text for something else. */
 export const wordId = (english: string) => generateMessageId(english, 'word');
 
-/** An English text in the reader's language, for texts that `t` cannot see, such as those from the server. */
-export const word = (english: string) => {
-  const id = [wordId(english), generateMessageId(english)].find(
+type Shape = { english: string; names: string[]; fits: RegExp };
+
+const shapes: Shape[] = [];
+
+/** Lets `word` know a text that has something of its own in it, such as `Your role may not {right} {kind}.` */
+export const learn = (english: string) => {
+  const names: string[] = [];
+  const pattern = english
+    .replace(/[.*+?^$()|[\]\\]/g, String.raw`\$&`)
+    .replace(/\{(\w+)\}/g, (_, name: string) => {
+      names.push(name);
+      return '(.+?)';
+    });
+
+  if (names.length > 0) {
+    shapes.push({ english, names, fits: new RegExp(`^${pattern}$`, 's') });
+  }
+};
+
+const known = (english: string) =>
+  [wordId(english), generateMessageId(english)].find(
     (id) => id in i18n.messages,
   );
 
-  return id === undefined ? english : i18n._(id);
+/** An English text in the reader's language, for texts that `t` cannot see, such as those from the server. */
+export const word = (english: string) => {
+  const id = known(english);
+
+  if (id !== undefined) {
+    return i18n._(id);
+  }
+  for (const { english: text, names, fits } of shapes) {
+    const found = fits.exec(english);
+    const id = found && known(text);
+
+    if (found && id) {
+      return i18n._(
+        id,
+        Object.fromEntries(names.map((name, i) => [name, found[i + 1]])),
+      );
+    }
+  }
+
+  return english;
 };

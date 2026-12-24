@@ -237,7 +237,7 @@ pub fn bare_id(value: str) -> str {
 /// Whether it is an id that mail programs know, and not one that was made here for want of one.
 pub fn is_real(id: str) -> bool { !id.is_empty() && !id.starts_with("sha256:") && !id.starts_with("crm-send:") }
 
-priv fn came_at(milliseconds: str) -> Option<str> {
+pub fn came_at(milliseconds: str) -> Option<str> {
     let ms: Option<i64> = try std.num.parse_i64(milliseconds)
     .Some(std.time.format_rfc3339(std.time.Timestamp { ns: ms? * 1_000_000 }))
 }

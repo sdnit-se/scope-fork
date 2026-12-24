@@ -1,0 +1,16 @@
+seller label: see make change trash
+seller sorted: see
+seller sort.mail: do
+seller sort.now: do
+seller sort.off: do
+seller sort.on: do
+seller sort.settle: do
+seller sort.undo: do
+recruiter label: see make change trash
+recruiter sorted: see
+recruiter sort.mail: do
+recruiter sort.now: do
+recruiter sort.off: do
+recruiter sort.on: do
+recruiter sort.settle: do
+recruiter sort.undo: do

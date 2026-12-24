@@ -1,30 +1,25 @@
-import { useParams } from 'react-router-dom';
-import { isDefined } from 'twenty-shared/utils';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
+import { AppPath } from 'twenty-shared/types';
+import { getAppPath } from 'twenty-shared/utils';
 
-import { WorkspaceRouteUnavailable } from '@/ui/layout/page/components/WorkspaceRouteUnavailable';
-import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
-import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
-import {
-  type RecordShowPageParameters,
-  RecordShowPageContent,
-} from '~/pages/object-record/RecordShowPageContent';
+import { nameNow } from '@/records/oldNames';
+import { RecordFrame } from '@/records/page/RecordFrame';
 
+/** The page of a record: `/object/{kind}/{id}`, also with a name that the kind had before. */
 export const RecordShowPage = () => {
-  const parameters = useParams<RecordShowPageParameters>();
-  const workspaceSurface = useWorkspaceSurface();
-  const { objectMetadataItems } = useObjectMetadataItems();
+  const { search, hash } = useLocation();
+  const { objectNameSingular = '', objectRecordId = '' } = useParams();
+  const kind = nameNow(objectNameSingular);
 
-  const isInSidePanel = workspaceSurface.type === 'side-panel';
-  const isRouteObjectMetadataAvailable =
-    isDefined(parameters.objectNameSingular) &&
-    objectMetadataItems.some(
-      (objectMetadataItem) =>
-        objectMetadataItem.nameSingular === parameters.objectNameSingular,
-    );
-
-  if (isInSidePanel && !isRouteObjectMetadataAvailable) {
-    return <WorkspaceRouteUnavailable />;
-  }
-
-  return <RecordShowPageContent parameters={parameters} />;
+  return kind === objectNameSingular ? (
+    <RecordFrame kindName={kind} id={objectRecordId} />
+  ) : (
+    <Navigate
+      replace
+      to={`${getAppPath(AppPath.RecordShowPage, {
+        objectNameSingular: kind,
+        objectRecordId,
+      })}${search}${hash}`}
+    />
+  );
 };

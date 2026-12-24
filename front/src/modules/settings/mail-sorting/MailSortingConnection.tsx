@@ -14,10 +14,9 @@ import {
   IconRefresh,
   IconTag,
 } from 'twenty-ui/icon';
-import { defaultLabels } from './getExampleReview';
 import { Notice } from './MailSortingParts';
 import { accountName, confirmation, statusBar } from './mailSortingStyles';
-import { type Controls, type Mail, type Review } from './useMailSorting';
+import { type Controls, type Mail } from './useMailSorting';
 
 const actions = () => ({
   stop: [
@@ -34,7 +33,7 @@ const actions = () => ({
   ],
   disconnect: [
     t`Disconnect Gmail`,
-    t`Sorting stops and the undo history is removed. Gmail and CRM sync stay as they are.`,
+    t`Sorting stops, and your labels here and the undo history are removed. What is in Gmail stays as it is.`,
   ],
   start: [
     t`Turn on sorting`,
@@ -59,9 +58,9 @@ export const AccountMenu = ({
         </span>
       </Dropdown.Trigger>
       <Dropdown.Content align="end">
-        {!!status.undoCount && (
+        {status.undoable > 0 && (
           <Dropdown.ActionItem onClick={() => setDialog('undo')}>
-            {t`Undo all sorting`} ({status.undoCount})
+            {t`Undo all sorting`} ({status.undoable})
           </Dropdown.ActionItem>
         )}
         <Dropdown.ActionItem onClick={() => setDialog('reconnect')}>
@@ -75,9 +74,10 @@ export const AccountMenu = ({
   );
 
 export const StatusBar = ({ controls }: { controls: Controls }) => {
-  const { status, busy, running, tab, preview, run, setDialog } = controls;
+  const { status, busy, running, tab, preview, checkNow, setDialog } = controls;
   if (!status?.account) return null;
-  const { automatic, canLabel, retrying, interrupted, checkedAt } = status;
+  const { sorts, changes, retrying, stopped } = status;
+  const checkedAt = Date.parse(status.checkedAt ?? '');
   const today = new Date().setHours(0, 0, 0, 0);
   const last = checkedAt
     ? i18n.date(new Date(checkedAt), {
@@ -86,11 +86,11 @@ export const StatusBar = ({ controls }: { controls: Controls }) => {
         hour12: false,
       })
     : undefined;
-  const state = interrupted
+  const state = stopped
     ? 'interrupted'
-    : !canLabel
+    : !changes
       ? 'readonly'
-      : !automatic
+      : !sorts
         ? 'paused'
         : retrying
           ? 'retrying'
@@ -114,12 +114,7 @@ export const StatusBar = ({ controls }: { controls: Controls }) => {
       t`Nothing changes in Gmail until you turn sorting on`,
     ],
   }[state];
-  const ready =
-    tab === 'preview' &&
-    typeof preview === 'object' &&
-    !!preview?.previewId &&
-    !controls.previewBlocked;
-  const carded = tab === 'activity' && !status.history?.entries.length;
+  const carded = tab === 'activity' && !status.entries.length;
   return (
     <>
       <header className={statusBar} data-state={state}>
@@ -128,7 +123,7 @@ export const StatusBar = ({ controls }: { controls: Controls }) => {
           <strong>{title}</strong>
           <small>{detail}</small>
         </div>
-        {automatic ? (
+        {sorts ? (
           <>
             {!carded && (
               <Button
@@ -137,7 +132,7 @@ export const StatusBar = ({ controls }: { controls: Controls }) => {
                 startIcon={<IconRefresh />}
                 loading={running === 'checkNow'}
                 disabled={busy}
-                onClick={() => void run('checkNow')}
+                onClick={() => void checkNow()}
               >
                 <span data-narrow="">{t`Check now`}</span>
               </Button>
@@ -154,7 +149,6 @@ export const StatusBar = ({ controls }: { controls: Controls }) => {
             </Button>
           </>
         ) : (
-          status.available &&
           !carded && (
             <Button
               size="sm"
@@ -164,27 +158,31 @@ export const StatusBar = ({ controls }: { controls: Controls }) => {
               disabled={
                 busy ||
                 (tab === 'preview' &&
-                  (preview === undefined || controls.previewBlocked))
+                  (!preview?.readAt || controls.previewBlocked))
               }
-              onClick={() => setDialog(ready ? 'start' : 'incoming')}
+              onClick={() => setDialog('start')}
             >
               {t`Turn on sorting`}
             </Button>
           )
         )}
       </header>
-      {interrupted && (
+      {stopped && (
         <Notice
           tone="warning"
           action={
-            !!status.undoCount && (
+            status.undoable > 0 && (
               <Button size="sm" onClick={() => setDialog('undo')}>
                 {t`Undo all sorting`}
               </Button>
             )
           }
         >
-          {t`Scope stopped sorting after a problem, so nothing else changes in Gmail. Check your labels, then turn sorting on again.`}
+          {stopped === 'access'
+            ? t`Google does not let Scope into your Gmail any more, so sorting has stopped. Reconnect it, and then turn sorting on again.`
+            : stopped === 'forgotten'
+              ? t`Gmail had forgotten how far Scope had come, so sorting has stopped. Turn it on again to go on from now. Mail that came in between is not sorted.`
+              : t`Scope stopped sorting after a problem, so nothing else changes in Gmail. Check your labels, then turn sorting on again.`}
         </Notice>
       )}
     </>
@@ -204,40 +202,53 @@ const Point = ({
   </li>
 );
 
-type ConfirmationProps = {
-  controls: Controls;
-  choices?: Mail[];
-  input?: { config: NonNullable<Review['config']> };
-};
+type ConfirmationProps = { controls: Controls; choices?: Mail[] };
 export const Confirmation = ({
-  controls: { status, dialog, setDialog, run, busy },
+  controls,
   choices = [],
-  input,
 }: ConfirmationProps) => {
+  const { status, plan, dialog, setDialog, busy } = controls;
   const [include, setInclude] = useState(false);
   const [future, setFuture] = useState(true);
-  const plan = status?.plan;
-  const action = plan || dialog === 'incoming' ? 'start' : dialog;
+  const action = plan ? 'start' : dialog;
   if (!action) return null;
   const [title, description] = actions()[action];
-  const count = plan?.count ?? choices.length;
-  const leaving =
-    plan?.leaving ?? choices.filter((item) => item.skipsInbox).length;
+  const count = plan ? plan.picks.length : choices.length;
+  const leaving = plan
+    ? plan.leaving
+    : choices.filter((mail) => mail.leaves).length;
   const start = action === 'start';
-  const config = input?.config ?? status?.config ?? { labels: defaultLabels() };
-  const moving = config.labels
-    .filter((label) => label.on && label.action === 'skipInbox')
+  const moving = (status?.labels ?? [])
+    .filter((label) => label.on && label.leaves)
     .map((label) => label.name)
     .join(', ');
   const newMail = plan?.future ?? future;
   const inbox = plan ? count > 0 : include;
-  const cancel = () =>
-    plan ? void run('cancel', { id: plan.id }) : setDialog(undefined);
+  const cancel = () => (plan ? controls.forgetPlan() : setDialog(undefined));
   const confirm = () => {
-    if (plan) return run('confirm', { id: plan.id });
-    if (!start) return run(action);
-    if (include) return run('start', { ...input, include, future });
-    return run('incoming', { config });
+    if (action === 'stop') return controls.stop();
+    if (action === 'undo') return controls.undoAll();
+    if (action === 'disconnect') return controls.disconnect();
+    if (action === 'reconnect') return controls.connect();
+
+    return controls.start(
+      plan ?? {
+        // By hand it is as somebody chose. Otherwise it is decided once more, from what the model has said.
+        picks: include
+          ? choices.map(({ id, byHand, evidence }) =>
+              byHand
+                ? { message: id, labels: byHand }
+                : {
+                    message: id,
+                    seen: evidence.seen,
+                    scores: evidence.scores,
+                  },
+            )
+          : [],
+        leaving: include ? leaving : 0,
+        future: newMail,
+      },
+    );
   };
   return (
     <Dialog.Root
@@ -309,10 +320,10 @@ export const Confirmation = ({
                               : t`They all stay in the inbox.`}
                         </Point>
                       </ul>
-                      {!status?.canLabel && (
+                      {!status?.changes && (
                         <aside>
                           <IconLock size={16} />
-                          {t`Google asks for permission to manage mail, including sending. Sortera only reads mail and manages labels. You will confirm before anything changes.`}
+                          {t`Google asks for permission to manage mail, including sending. Scope only reads mail here and manages labels. You will confirm before anything changes.`}
                         </aside>
                       )}
                     </>
@@ -329,7 +340,7 @@ export const Confirmation = ({
                   onClick={() => void confirm()}
                 >
                   {start
-                    ? status?.canLabel
+                    ? status?.changes
                       ? t`Turn on`
                       : t`Continue to Google`
                     : title}

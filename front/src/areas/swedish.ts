@@ -2,12 +2,16 @@ import { type Messages } from '@lingui/core';
 import { compileMessage } from '@lingui/message-utils/compileMessage';
 import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 
-import { wordId } from '~/areas/word';
+import { learn, wordId } from '~/areas/word';
 
 const files = import.meta.glob<Record<string, string>>('./*/sv.json', {
   eager: true,
   import: 'default',
 });
+
+for (const words of Object.values(files)) {
+  Object.keys(words).forEach(learn);
+}
 
 /** What the old catalogue says for a text. Where it has no Swedish it holds the English text, and then it says nothing. */
 export const saidBefore = (old: Messages, english: string) => {

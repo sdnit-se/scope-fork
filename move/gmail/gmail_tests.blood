@@ -1,0 +1,24 @@
+namespace moving
+
+test "the Gmail that a colleague has connected goes on here, for each purpose the latest, and back with a key that was changed" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            let words = Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() }
+            let key = literal(sealed_there("the key", .Company, words)?)
+            there("""
+                INSERT INTO core."connectionProvider" VALUES (n(601), 'gmail'), (n(602), 'gmail-send'), (n(603), 'calendar');
+                INSERT INTO core."connectedAccount" (id, handle, "userWorkspaceId", "connectionProviderId", "refreshToken", "authFailedAt", "archivedAt", "updatedAt", scopes) VALUES (n(611), 'Sven@Skeppet.example.test', n(22), n(601), $key, NULL, NULL, '2026-12-02', '{mail}'), (n(612), 'sven@skeppet.example.test', n(22), n(601), $key, NULL, NULL, '2026-12-01', '{mail}'),
+                  (n(613), 'sven@skeppet.example.test', n(22), n(602), $key, '2026-12-03+00', NULL, '2026-12-01', NULL), (n(614), 'tove@skeppet.example.test', n(23), n(601), $key, NULL, '2026-12-03', '2026-12-01', NULL), (n(615), 'olga@skeppet.example.test', n(21), NULL, NULL, NULL, NULL, '2026-12-01', NULL);
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT member = n(32) AS sven, purpose, account, ended_at::date AS ended_at FROM connection ORDER BY id")? == "true|read|sven@skeppet.example.test|-\ntrue|send|sven@skeppet.example.test|2026-12-03"
+            assert opened_here(here("SELECT key FROM connection WHERE id = n(611)")?, "connection.key:${n(611)}", words)? == "the key"
+            assert compared_now([])? == "the same" && laid_again()? == "0 0 0 0"
+            assert handing(["gmail", "sorting"])? == "done"
+            done_here("UPDATE connection SET key = ${literal(sealed_here("another", "connection.key:${n(611)}", words))} WHERE id = n(611)")?
+            assert giving(["gmail", "sorting"])? == "1 rows were written in the old Scope."
+            assert opened(asked_there("SELECT \"refreshToken\" FROM core.\"connectedAccount\" WHERE id = n(611)")?, .Company, words)? == "another"
+        }
+    }
+}

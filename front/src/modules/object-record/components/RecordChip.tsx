@@ -8,7 +8,7 @@ import { AvatarOrIcon } from '@/ui/field/display/components/internal/AvatarOrIco
 import { LinkChip } from '@/ui/navigation/link/components/LinkChip/LinkChip';
 import { type TriggerEventType } from '@/ui/navigation/types/TriggerEventType';
 import { type MouseEvent } from 'react';
-import { CoreObjectNameSingular, OpenRecordIn } from 'twenty-shared/types';
+import { OpenRecordIn } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { Chip, type ChipSize } from 'twenty-ui/primitives/data-display';
 import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
@@ -64,12 +64,8 @@ export const RecordChip = ({
         }
       : undefined;
 
-  // TODO temporary until we create a record show page for Workspaces members
-
-  if (
-    forceDisableClick ||
-    objectNameSingular === CoreObjectNameSingular.WorkspaceMember
-  ) {
+  // A colleague has no page to go to, so a click on one is for whoever shows them.
+  if (forceDisableClick || objectNameSingular === 'member') {
     return (
       <Chip
         weight={isBold ? 'medium' : 'regular'}

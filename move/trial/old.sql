@@ -138,3 +138,12 @@ CREATE TYPE "attachment_fileCategory_enum" AS ENUM ('TEXT_DOCUMENT', 'IMAGE', 'O
 SELECT pg_temp.records('messageCampaign', 'name text');
 SELECT pg_temp.records('attachment', 'name text, file jsonb, "fullPath" text, "fileCategory" "attachment_fileCategory_enum" NOT NULL DEFAULT ''OTHER'', "searchVector" tsvector, "targetTaskId" uuid, "targetNoteId" uuid, "targetPersonId" uuid, "targetCompanyId" uuid, "targetOpportunityId" uuid, "targetDashboardId" uuid,
   "targetBackgroundLeaseId" uuid, "targetJobApplicationId" uuid, "targetCandidateNoteId" uuid, "targetApplicationStageChangeId" uuid, "targetRecruitingJobId" uuid, "targetWebsiteFormId" uuid, "targetMessageListId" uuid, "targetMessageCampaignId" uuid, "targetMenuChoiceId" uuid, "targetKleerAssignmentId" uuid, "targetKleerMonthId" uuid');
+
+-- What colleagues have connected of their own.
+CREATE TABLE core."connectionProvider" (id uuid PRIMARY KEY, name varchar NOT NULL);
+CREATE TABLE core."connectedAccount" (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), handle varchar NOT NULL, "externalAccountId" varchar, provider varchar NOT NULL DEFAULT 'google', "accessToken" varchar, "refreshToken" varchar, "lastCredentialsRefreshedAt" timestamptz, "accessTokenExpiresAt" timestamptz, "authFailedAt" timestamptz, "authFailedReason" varchar, "archivedAt" timestamptz,
+  "handleAliases" varchar[], scopes varchar[], "connectionParameters" jsonb, "lastSignedInAt" timestamptz, "oidcTokenClaims" jsonb, "userWorkspaceId" uuid NOT NULL REFERENCES core."userWorkspace" ON DELETE CASCADE, "connectionProviderId" uuid REFERENCES core."connectionProvider" ON DELETE CASCADE, "applicationId" uuid, name varchar, scope varchar NOT NULL DEFAULT 'USER',
+  visibility varchar NOT NULL DEFAULT 'user', "workspaceId" uuid, "createdAt" timestamptz NOT NULL DEFAULT now(), "updatedAt" timestamptz NOT NULL DEFAULT now());
+CREATE TABLE scope.sortera (member uuid PRIMARY KEY REFERENCES core."userWorkspace" (id) ON DELETE CASCADE, connection text NOT NULL);
+CREATE TABLE scope.sortera_label (member uuid REFERENCES scope.sortera ON DELETE CASCADE, message_id text NOT NULL, label_id text NOT NULL, history_id text NOT NULL, undoable boolean NOT NULL DEFAULT true, PRIMARY KEY (member, message_id));
+CREATE TABLE scope.sortera_activity (member uuid REFERENCES scope.sortera ON DELETE CASCADE, id bigint GENERATED ALWAYS AS IDENTITY, message_id text NOT NULL, sorted_at timestamptz NOT NULL DEFAULT now(), detail text NOT NULL, undone boolean, pending_since text, PRIMARY KEY (member, id));

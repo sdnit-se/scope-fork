@@ -52,7 +52,7 @@ it('is there with it, in Swedish', async () => {
   });
 
   await screen.findByRole('heading', { name: 'Det här är damm 7' });
-  await screen.findByText('Djup: 3 m');
+  await screen.findByText('Tarn, karpar: 3 m');
 
   const lines = screen.getAllByRole('link').map((link) => link.textContent);
   expect(lines.filter((line) => /damm|Allmänt/i.test(line ?? ''))).toEqual([

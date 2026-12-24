@@ -1,6 +1,30 @@
-/// A colleague's own Gmail. Nothing of it is laid yet.
+/// The Gmail that each colleague has connected to read and to send. The keys are opened and sealed anew on their way. What sorts mail stood in
+/// a table of its own and is laid by `sorting`.
 namespace moving.gmail
 
 pub fn area(mut p: moving.Plan) {
-    p.awaits("core.connectedAccount core.connectionProvider core.applicationRegistrationVariable")
+    // One made here after the hand-over is named and does not go back: that colleague connects once more there.
+    p.lays("connection", "core.connectedAccount", only: "$OURS AND ($MEMBER) IS NOT NULL AND $LATEST", back: "EXISTS (SELECT FROM core.\"connectedAccount\" x WHERE x.id = n.id) AND n.key IS NOT NULL", personal: true)
+    p.made("member", "userWorkspaceId", MEMBER)
+    p.made("purpose", "connectionProviderId", "($PROVIDER)", [])
+    p.made("account", "handle", "lower(btrim(t.handle))", [("handle", "n.account")])
+    p.secret("key", "refreshToken", .Company)
+    p.same("ended_at", "authFailedAt")
+    p.leaves("provider connectionProviderId name scope visibility scopes", "Which purpose it is for says all of it")
+    p.leaves("accessToken accessTokenExpiresAt lastCredentialsRefreshedAt", "A key for an hour is asked for each time")
+    p.leaves("lastSignedInAt oidcTokenClaims externalAccountId", "It says who signed in and when, and nothing about their mail")
+    p.leaves("applicationId workspaceId authFailedReason", "It says nothing that the rest does not")
+    p.leaves("archivedAt", "One that was put away is not laid")
+    p.leaves("handleAliases", "Gmail is asked for them each time")
+    p.passes("NOT $OURS", "Signing in with Google left it, and there is no key to any mail in it")
+    p.passes("$OURS AND ($MEMBER) IS NULL", "Its owner is no colleague any more")
+    p.passes("$OURS AND ($MEMBER) IS NOT NULL AND NOT $LATEST", "The same colleague has connected for the same purpose once more since")
+
+    p.stays("core.connectionProvider", "What the two connections were for is a part of each connection here")
+    p.stays("core.applicationRegistrationVariable", "Settings of the marketplace. The Google client that reads and sends mail is the setting gmail.client here, which is filled in by hand")
 }
+
+priv const MEMBER: str = r#"SELECT m.id FROM core."userWorkspace" w JOIN "workspaceMember" m ON m."userId" = w."userId" WHERE w.id = t."userWorkspaceId""#
+priv const PROVIDER: str = r#"SELECT CASE p.name WHEN 'gmail' THEN 'read' WHEN 'gmail-send' THEN 'send' END FROM core."connectionProvider" p WHERE p.id = t."connectionProviderId""#
+priv const OURS: str = r#"(t."refreshToken" IS NOT NULL AND t."archivedAt" IS NULL AND EXISTS (SELECT FROM core."connectionProvider" p WHERE p.id = t."connectionProviderId" AND p.name IN ('gmail', 'gmail-send')))"#
+priv const LATEST: str = r#"NOT EXISTS (SELECT FROM core."connectedAccount" x WHERE x."userWorkspaceId" = t."userWorkspaceId" AND x."connectionProviderId" = t."connectionProviderId" AND x."refreshToken" IS NOT NULL AND x."archivedAt" IS NULL AND (x."updatedAt", x.id) > (t."updatedAt", t.id))"#

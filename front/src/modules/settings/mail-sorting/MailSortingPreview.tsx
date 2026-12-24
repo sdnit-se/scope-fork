@@ -29,7 +29,7 @@ import {
   IconX,
 } from 'twenty-ui/icon';
 import { themeCssVariables as theme } from 'twenty-ui/theme';
-import type { Mail, Label, Review, Controls } from './useMailSorting';
+import type { Controls, Label, Mail } from './useMailSorting';
 import { Confirmation } from './MailSortingConnection';
 import { LabelPanel } from './LabelPanel';
 import { useDecisions } from './useDecisions';
@@ -40,17 +40,17 @@ import { chips, detail, mailSorting } from './mailSortingStyles';
 
 const labelKey = doNotTranslate('L');
 const QUEUE = '/needs';
-const outcome = (mail: Mail & { corrected: boolean }, labels: Label[]) => {
-  if (mail.alreadySorted)
+const outcome = (mail: Mail, labels: Label[]) => {
+  if (mail.sorted)
     return t`Already sorted. You can change this message’s label in Gmail.`;
-  if (mail.skipsInbox) return t`Leaves the inbox and stays under its labels.`;
-  if (!mail.inInbox) return t`Already outside the inbox.`;
-  if (mail.corrected) return t`Messages you relabel here stay in your inbox.`;
+  if (mail.leaves) return t`Leaves the inbox and stays under its labels.`;
+  if (!mail.inbox) return t`Already outside the inbox.`;
+  if (mail.byHand) return t`Messages you relabel here stay in your inbox.`;
   const held = labels.some(
-    (label) => label.action === 'skipInbox' && mail.labels.includes(label.key),
+    (label) => label.leaves && mail.labels.includes(label.key),
   );
   const why =
-    heldReason(mail.held, mail.evidence.facts?.sender) ??
+    heldReason(mail.held, mail.evidence.sender) ??
     t`Another label keeps this message in the inbox.`;
   return (
     <>
@@ -67,34 +67,41 @@ const dot = (key: string) => (
   />
 );
 
-type MailSortingPreviewProps = { review: Review; controls: Controls };
-export const MailSortingPreview = (props: MailSortingPreviewProps) => {
-  const { review: initial, controls } = props;
-  const {
-    status,
-    busy,
-    dialog,
-    partial,
-    retry,
-    cancelRead,
-    setPreviewBlocked,
-  } = controls;
-  const decisions = useDecisions(initial, controls);
-  const { rows, review, draft, offer, waiting, error, own } = decisions;
-  const { current: labels, start: input, teach, setOffer, check } = decisions;
-  const { unread = 0, total = 0 } = initial;
+type MailSortingPreviewProps = {
+  controls: Controls;
+  /** Invented mail to show how it works, before there is any other. */
+  example?: { labels: Label[]; mails: Mail[] };
+};
+export const MailSortingPreview = ({
+  controls,
+  example,
+}: MailSortingPreviewProps) => {
+  const { status, busy, dialog, read, cancelRead, setPreviewBlocked } =
+    controls;
+  const { preview, reading, trouble } = controls;
+  const decisions = useDecisions(
+    example ?? {
+      labels: status?.labels ?? [],
+      mails: preview?.mails ?? [],
+    },
+    example ? undefined : preview,
+    controls,
+  );
+  const { rows, draft, offer, waiting, error, own, unasked } = decisions;
+  const { current: labels, teach, setOffer, check } = decisions;
+  const unread = preview?.unread ?? 0;
+  const total = preview?.ids.length ?? 0;
   const received = rows.length;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
   }, []);
-  const minutes = Math.floor((now - (initial.readAt ?? now)) / 60000);
+  const readAt = example ? undefined : preview?.readAt;
+  const minutes = Math.floor((now - (readAt ?? now)) / 60000);
   const age = minutes > 0 ? t`Read ${minutes} min ago` : t`Read just now`;
-  const reading = !initial.previewId && !!status?.account;
-  const streaming = reading && !partial;
-  const example = !initial.previewId && !reading;
-  const live = status?.automatic;
+  const ready = !example && !reading && !!readAt;
+  const live = !example && status?.sorts;
   const [width, measure] = useWidth();
   const compact = width <= 720;
   const [filter, setFilter] = useState('');
@@ -120,18 +127,18 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
   };
   for (const label of labels) folders[label.key] = label.name;
   const name = (key: string) => folders[key] ?? key;
-  const available = (m: Mail) => m.inInbox && !m.alreadySorted;
-  const unsure = (mail: (typeof rows)[number]) =>
-    available(mail) && !mail.corrected && mail.outcome === 'undecided';
-  const match = (mail: (typeof rows)[number], key: string) => {
+  const available = (mail: Mail) => mail.inbox && !mail.sorted;
+  const unsure = (mail: Mail) =>
+    available(mail) && !mail.byHand && mail.outcome === 'undecided';
+  const match = (mail: Mail, key: string) => {
     if (key === QUEUE) return unsure(mail);
-    if (key === '/sorted') return !!mail.alreadySorted;
-    if (key === '/gone') return mail.skipsInbox;
-    if (key === '/outside') return !mail.inInbox;
+    if (key === '/sorted') return !!mail.sorted;
+    if (key === '/gone') return mail.leaves;
+    if (key === '/outside') return !mail.inbox;
     if (key === '/none')
-      return mail.inInbox && !mail.labels.length && !unsure(mail);
-    if (!key) return mail.inInbox;
-    return mail.inInbox && mail.labels.includes(key);
+      return mail.inbox && !mail.labels.length && !unsure(mail);
+    if (!key) return mail.inbox;
+    return mail.inbox && mail.labels.includes(key);
   };
   const count = (key: string) => rows.filter((mail) => match(mail, key)).length;
   const outsideCount = count('/outside');
@@ -142,11 +149,13 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
   const shown = rows.filter((mail) => {
     if (!match(mail, filter)) return false;
     if (!needle) return true;
-    const { fromName, fromAddress, subject, snippet } = mail;
-    const text = [fromName, fromAddress, subject, snippet].join(' ');
+    const { from, subject, begins } = mail;
+    const text = [from.name, from.address, subject, begins].join(' ');
     return text.toLowerCase().includes(needle);
   });
-  const choices = rows.filter((m) => available(m) && m.labels.length > 0);
+  const choices = rows.filter(
+    (mail) => available(mail) && mail.labels.length > 0,
+  );
   const changing = busy || waiting || !!draft;
   const blocked = changing || !!error || !labels.some((label) => label.on);
   useEffect(() => {
@@ -154,7 +163,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
     setPreviewBlocked(blocked);
     return () => setPreviewBlocked(false);
   }, [blocked, example, setPreviewBlocked]);
-  const disclosure = t`Sortera and Cloudflare’s Clef read senders, subjects and snippets. Attachments are never read.`;
+  const disclosure = t`A model at Cloudflare reads the sender, the subject, the date and the first line of each mail, and is told what the sender is in the CRM, such as a customer or a candidate. The rest of the mail and its files are never read.`;
   const select = (key: string) => {
     if (!key) setQuery('');
     setFilter(key);
@@ -213,12 +222,11 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
   const rail = (key: string, icon: ReactNode, label?: Label) => {
     const text = name(key);
     const total = count(key);
-    const unasked = review.unasked.includes(key);
     return (
       <div className="rail" key={key}>
         <ListItemButton
           active={key === filter}
-          startIcon={unasked ? <IconHelpCircle /> : icon}
+          startIcon={unasked.includes(key) ? <IconHelpCircle /> : icon}
           description={
             <span key={total} data-hot={(key === QUEUE && total) || undefined}>
               {total}
@@ -229,7 +237,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
         >
           {text}
         </ListItemButton>
-        {label && initial.previewId && (
+        {label && ready && (
           <Button
             size="sm"
             variant="ghost"
@@ -262,14 +270,12 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
     if (busy || (live && mail.labels.includes(label.key))) return;
     void decisions.correct(mail, label);
   };
-  const [mode, note] = streaming
+  const [mode, note] = reading
     ? [total ? t`Reading · ${received} of ${total}` : t`Reading your inbox…`]
     : example
       ? [
           t`Example mail`,
-          status?.available
-            ? t`Connect Gmail for a read-only preview`
-            : t`Gmail is unavailable in this workspace`,
+          t`Connect Gmail for a read-only preview`,
         ]
       : live
         ? [t`Sorting is on`, t`Label changes apply in Gmail immediately`]
@@ -286,27 +292,27 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
       )}
     </>
   );
-  const details = (mail: (typeof rows)[number]) => {
-    const editable = !reading && available(mail);
+  const details = (mail: Mail) => {
+    const { address, name: from } = mail.from;
+    const editable = (ready || !!example) && available(mail);
     return (
       <article className={detail} ref={compact ? undefined : showDetails}>
         <header>
           <strong>{mail.subject || t`No subject`}</strong>
           <span>
-            {mail.fromAddress &&
-              mail.fromName &&
-              mail.fromName.toLowerCase() !==
-                mail.fromAddress.toLowerCase() && <b>{mail.fromName} </b>}
-            {mail.fromAddress || mail.fromName || t`Unknown sender`}
+            {address &&
+              from &&
+              from.toLowerCase() !== address.toLowerCase() && <b>{from} </b>}
+            {address || from || t`Unknown sender`}
           </span>
         </header>
-        {mail.snippet && <p>{mail.snippet}</p>}
+        {mail.begins && <p>{mail.begins}</p>}
         <div className="why">
           {mail.labels.map((key) => (
             <p key={key}>
               <LabelBadge name={name(key)} color={labelColor(key)} />
               <span>
-                {whyLabel(mail.why, key, mail.evidence.facts?.sender)}
+                {whyLabel(mail.why, key, mail.evidence.sender)}
               </span>
             </p>
           ))}
@@ -318,7 +324,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             </p>
           )}
           <p data-placement="">
-            {mail.skipsInbox ? (
+            {mail.leaves ? (
               <IconArchive size={14} />
             ) : (
               <IconInbox size={14} />
@@ -355,7 +361,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             </div>
           </section>
         )}
-        {compact && offer?.mailId === mail.id && (
+        {compact && offer?.mail === mail.id && (
           <div className="offer" role="status">
             <span>{offer.message}</span>
             {offerActions}
@@ -380,7 +386,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
               endIcon={<IconExternalLink />}
               target="_blank"
               rel="noreferrer"
-              href={gmailLink(status?.account ?? '', mail.threadId)}
+              href={gmailLink(status?.account ?? '', mail.thread)}
             >{t`Open in Gmail`}</Button>
           )}
         </div>
@@ -400,7 +406,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
         <span role="status">
           <b>{mode}</b>
           {note && !compact && <span> · {note}</span>}
-          {initial.readAt && (
+          {ready && (
             <>
               <span aria-hidden="true"> · </span>
               <small>{age}</small>
@@ -414,34 +420,35 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             </small>
           )}
         </span>
-        {streaming ? (
+        {reading && !example ? (
           <Button size="sm" onClick={cancelRead}>{t`Cancel`}</Button>
         ) : (
-          initial.previewId && (
+          ready && (
             <Button
               size="sm"
               variant="ghost"
               startIcon={<IconRefresh />}
               disabled={changing}
-              onClick={retry}
+              onClick={() => void read()}
             >{t`Refresh`}</Button>
           )
         )}
       </header>
-      {reading && !!partial && (
+      {!example && !reading && trouble && (
         <Notice
           tone="warning"
           action={
-            <Button size="sm" onClick={retry}>
+            <Button size="sm" onClick={() => void read(preview)}>
               {t`Try again`}
             </Button>
           }
         >
-          {t`Could not read the rest of your mail. Nothing changed in Gmail.`}
+          {t`Could not read the rest of your mail. Nothing changed in Gmail.`}{' '}
+          {trouble}
         </Notice>
       )}
       {error && <Notice tone="warning">{error}</Notice>}
-      {!reading && !draft && !!review.unasked.length && (
+      {ready && !draft && unasked.length > 0 && (
         <Notice
           action={
             <Button size="sm" loading={waiting} onClick={() => void check()}>
@@ -478,7 +485,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             {rail('/gone', <IconArchive />)}
             <section>
               {t`Labels`}
-              {initial.previewId && (
+              {ready && (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -514,7 +521,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
               <small className="keys">{t`J K move · Enter open · L label · / search`}</small>
             )}
           </div>
-          {streaming && (
+          {reading && (
             <div className="progress" aria-hidden="true">
               <i
                 style={
@@ -527,12 +534,12 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
             ref={list}
             className="list"
             tabIndex={-1}
-            aria-busy={streaming || undefined}
+            aria-busy={reading || undefined}
           >
             {shown.map((mail) => {
-              const { id, labels: keys, fromAddress, skipsInbox } = mail;
+              const { id, labels: keys, from, leaves } = mail;
               const subject = mail.subject || t`No subject`;
-              const editable = !reading && available(mail);
+              const editable = (ready || !!example) && available(mail);
               const choose = unsure(mail) && !keys.length;
               const sorted = keys.toSorted((a, b) => +own(b) - +own(a));
               const tag =
@@ -559,7 +566,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                   )}
                 </>
               );
-              const stamp = Date.parse(mail.date);
+              const stamp = Date.parse(mail.at);
               let group = stamp >= yesterday ? t`Yesterday` : t`Earlier`;
               if (stamp >= today) group = t`Today`;
               const format = stamp >= today ? time : date;
@@ -571,7 +578,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                   {heading && <h4>{day}</h4>}
                   <div
                     className="line"
-                    data-quiet={skipsInbox || !mail.inInbox}
+                    data-quiet={leaves || !mail.inbox}
                     data-open={selected}
                   >
                     <button
@@ -583,19 +590,19 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                       onClick={() => setOpen(selected ? undefined : id)}
                     >
                       <span className="from">
-                        {mail.fromName || fromAddress || t`Unknown sender`}
+                        {from.name || from.address || t`Unknown sender`}
                       </span>
                       <span className="subject">
-                        {subject} {mail.snippet && <em>– {mail.snippet}</em>}
+                        {subject} {mail.begins && <em>– {mail.begins}</em>}
                       </span>
                     </button>
                     {compact ? (
                       <span className="pick">
                         {pills}
-                        {skipsInbox && (
+                        {leaves && (
                           <span className="out">{t`Leaves inbox`}</span>
                         )}
-                        {mail.alreadySorted && (
+                        {mail.sorted && (
                           <span className="out">
                             <IconCheck size={12} />
                             {t`Sorted`}
@@ -626,10 +633,10 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                           {pills}
                         </button>
                         <span className="marks">
-                          {skipsInbox && (
+                          {leaves && (
                             <IconArchive size={14} aria-label={name('/gone')} />
                           )}
-                          {mail.alreadySorted && (
+                          {mail.sorted && (
                             <IconCheck size={14} aria-label={name('/sorted')} />
                           )}
                         </span>
@@ -643,7 +650,7 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                 </Fragment>
               );
             })}
-            {streaming &&
+            {reading &&
               Array.from({ length: received ? 2 : 8 }, (_, index) => (
                 <div key={index} className="ghost" aria-hidden="true">
                   <i />
@@ -652,8 +659,8 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
                 </div>
               ))}
             {!shown.length &&
-              !streaming &&
-              (!reading && !unread && filter === QUEUE && !count(QUEUE) ? (
+              !reading &&
+              (ready && !unread && filter === QUEUE && !count(QUEUE) ? (
                 <div className="done">
                   <IconCircleCheck size={24} />
                   <strong>{t`All caught up`}</strong>
@@ -755,11 +762,10 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
           }}
         />
       )}
-      {dialog === 'start' && !blocked && (
+      {dialog === 'start' && !blocked && !example && (
         <Confirmation
           controls={controls}
-          input={input}
-          choices={review.unasked.length ? [] : choices}
+          choices={unasked.length ? [] : choices}
         />
       )}
     </div>
@@ -767,20 +773,10 @@ export const MailSortingPreview = (props: MailSortingPreviewProps) => {
 };
 
 export const PreviewTab = ({ controls }: { controls: Controls }) => {
-  const { preview, previewKey, status, sameSorting, retry, busy } = controls;
-  if (
-    typeof preview === 'object' &&
-    preview !== null &&
-    (!status?.account || sameSorting(preview, status))
-  )
-    return (
-      <MailSortingPreview
-        key={previewKey}
-        review={preview}
-        controls={controls}
-      />
-    );
-  if (preview === undefined)
+  const { preview, reading, trouble, read, busy } = controls;
+
+  if (preview) return <MailSortingPreview controls={controls} />;
+  if (reading)
     return (
       <div className={mailSorting} aria-busy="true">
         {Array.from({ length: 6 }, (_, index) => (
@@ -792,20 +788,18 @@ export const PreviewTab = ({ controls }: { controls: Controls }) => {
         ))}
       </div>
     );
+
   return (
     <Notice
-      tone={preview === null ? 'warning' : 'neutral'}
+      tone={trouble ? 'warning' : 'neutral'}
       action={
-        <Button size="sm" disabled={busy} onClick={() => void retry()}>
-          {preview === 'refresh' ? t`Refresh` : t`Try again`}
+        <Button size="sm" disabled={busy} onClick={() => void read()}>
+          {trouble ? t`Try again` : t`Refresh`}
         </Button>
       }
     >
-      {preview === null
-        ? t`Could not read your mail. Nothing changed in Gmail.`
-        : preview === 'cancelled'
-          ? t`Preview cancelled. Nothing changed in Gmail.`
-          : t`This preview is out of date. Refresh to read your inbox again.`}
+      {trouble ||
+        t`This preview is out of date. Refresh to read your inbox again.`}
     </Notice>
   );
 };

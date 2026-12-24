@@ -14,19 +14,19 @@ type LabelPanelProps = {
 };
 export const LabelPanel = (props: LabelPanelProps) => {
   const { label, decisions, hits, close } = props;
-  const { description, existing, review, waiting, change } = decisions;
-  const { canSkip } = decisions;
+  const { description, existing, waiting, change, unasked } = decisions;
+  const { canLeave } = decisions;
   const invalid = decisions.invalid || decisions.error;
-  const { when = [] } = label;
-  const fields = { from: t`Sender`, to: t`Recipient`, subject: t`Subject` };
-  const hints = {
+  const { rules = [] } = label;
+  const fields: Record<string, string> = { from: t`Sender`, to: t`Recipient`, subject: t`Subject` };
+  const hints: Record<string, string> = {
     from: t`@acme.se or name@acme.se`,
     to: t`team@acme.se`,
     subject: t`Project Halden`,
   };
   const rule = (index: number, patch?: Partial<Rule>) =>
     change({
-      when: when.flatMap((item, i) =>
+      rules: rules.flatMap((item, i) =>
         index !== i ? [item] : patch ? [{ ...item, ...patch }] : [],
       ),
     });
@@ -78,13 +78,13 @@ export const LabelPanel = (props: LabelPanelProps) => {
                   <UI.Textarea
                     aria-label={t`Describe what belongs here (AI)`}
                     rows={3}
-                    value={label.ask ?? ''}
+                    value={label.asks ?? ''}
                     maxLength={1000}
                     placeholder={t`e.g. Anything about the Halden rollout, even when the project name isn’t in the subject`}
-                    onValueChange={(ask) => change({ ask })}
+                    onValueChange={(asks) => change({ asks })}
                   />
                 )}
-                {review.unasked.includes(label.key) && (
+                {unasked.includes(label.key) && (
                   <UI.Button
                     size="sm"
                     loading={waiting}
@@ -95,7 +95,7 @@ export const LabelPanel = (props: LabelPanelProps) => {
               <section>
                 <h5>{t`Exact rules`}</h5>
                 <small>{t`Always match when any rule matches.`}</small>
-                {when.map(({ field, contains }, index) => (
+                {rules.map(({ field, contains }, index) => (
                   <div className="rule" key={index}>
                     <UI.Select.Root
                       value={field}
@@ -144,7 +144,7 @@ export const LabelPanel = (props: LabelPanelProps) => {
                     startIcon={<IconPlus />}
                     onClick={() =>
                       change({
-                        when: [...when, { field: 'from', contains: '' }],
+                        rules: [...rules, { field: 'from', contains: '' }],
                       })
                     }
                   >{t`Add rule`}</UI.Button>
@@ -153,23 +153,25 @@ export const LabelPanel = (props: LabelPanelProps) => {
               </section>
               <section>
                 <h5>{t`When it arrives`}</h5>
-                <SegmentedControl<Label['action']>
+                <SegmentedControl<'stays' | 'leaves'>
                   aria-label={t`When it arrives`}
                   fullWidth
                   itemWidth="equal"
-                  value={label.action}
-                  onValueChange={(action) => change({ action })}
+                  value={label.leaves ? 'leaves' : 'stays'}
+                  onValueChange={(value) =>
+                    change({ leaves: value === 'leaves' })
+                  }
                   options={[
-                    { value: 'label', label: t`Keep in inbox` },
+                    { value: 'stays', label: t`Keep in inbox` },
                     {
-                      value: 'skipInbox',
+                      value: 'leaves',
                       label: t`Leave inbox`,
-                      disabled: !canSkip || waiting,
+                      disabled: !canLeave || waiting,
                     },
                   ]}
                 />
                 <small>
-                  {canSkip
+                  {canLeave
                     ? t`Replies, starred mail and urgent messages still stay in your inbox.`
                     : t`For safety, add at least one exact rule before letting this label archive mail automatically.`}
                 </small>

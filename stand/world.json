@@ -6,7 +6,8 @@
         "secret": "google-secret",
         "returns": [
           "http://localhost:8791/auth/google/redirect",
-          "http://localhost:8791/auth/apps/callback"
+          "http://localhost:8791/auth/apps/callback",
+          "http://localhost:8791/rest/metadata/mail-sorting/google"
         ]
       },
       { "id": "sorting.apps.googleusercontent.com", "secret": "sorting-secret", "returns": ["http://localhost:8791/rest/metadata/mail-sorting/google"] }

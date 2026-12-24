@@ -74,7 +74,14 @@ const One = ({ setting }: { setting: Setting }) => {
   const save = async (set: { value?: unknown; secret?: string }) => {
     setSorry(undefined);
     await scope
-      .change([{ kind: 'setting', id: setting.id, set }])
+      .change([
+        {
+          kind: 'setting',
+          id: setting.id,
+          set,
+          ...('value' in set && { from: { value } }),
+        },
+      ])
       .catch((error) => setSorry(sentence(error)));
   };
   const leave = (text: string) => {

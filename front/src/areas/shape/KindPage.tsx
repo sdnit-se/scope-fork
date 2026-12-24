@@ -393,10 +393,12 @@ const Shown = ({ kind, shape }: { kind: KindRow; shape: Shape }) => {
   const { enqueueToast } = useToast();
   const tab = useAtomComponentStateValue(activeTabIdComponentState, TABS);
   const [changed, setChanged] = useState<Settings>();
+  // What stood there when somebody began to change it.
+  const [began, setBegan] = useState(kind);
   const [busy, setBusy] = useState(false);
   const Icon = getIcon(kind.icon);
   const words = word(kind.words ?? '');
-  const was = settingsOf(kind);
+  const was = settingsOf(changed ? began : kind);
   const onSettings = tab === 'settings';
 
   const save = async () => {
@@ -412,7 +414,7 @@ const Shown = ({ kind, shape }: { kind: KindRow; shape: Shape }) => {
         'kind',
         kind.id,
         of((key) => changed[key].trim() || null),
-        of((key) => kind[key]),
+        of((key) => began[key]),
       )
       .then(
       () => setChanged(undefined),
@@ -479,7 +481,10 @@ const Shown = ({ kind, shape }: { kind: KindRow; shape: Shape }) => {
             kind={kind}
             shape={shape}
             value={changed ?? was}
-            onChange={setChanged}
+            onChange={(now) => {
+              if (!changed) setBegan(kind);
+              setChanged(now);
+            }}
           />
         ) : (
           <FieldsTab kind={kind} shape={shape} />

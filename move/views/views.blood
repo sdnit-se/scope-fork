@@ -6,7 +6,7 @@ namespace moving.views
 pub fn area(mut p: moving.Plan) {
     // Its parts are in tables of their own, and what is changed there is found when everything is gone through, once a minute.
     p.lays("view", "core.view", back: "false", only: "${told("type")} NOT IN ('FIELDS_WIDGET', 'TABLE_WIDGET') AND $KIND IS NOT NULL")
-    p.made("name", "name", "(SELECT CASE WHEN v ~ '[{]object' THEN NULL ELSE v END FROM (SELECT ${told("name")} AS v OFFSET 0) x)")
+    p.made("name", "name overrides", "(SELECT CASE WHEN v ~ '[{]object' THEN NULL ELSE v END FROM (SELECT ${told("name")} AS v OFFSET 0) x)")
     p.made("icon", "icon", told("icon"))
     // A board by a field that is gone is a table.
     p.made("looks", "type mainGroupByFieldMetadataId", "CASE ${told("type")} WHEN 'KANBAN' THEN CASE WHEN $FIELDS -> t.\"mainGroupByFieldMetadataId\"::text ->> 'field' IS NOT NULL THEN 'board' ELSE 'table' END WHEN 'CALENDAR' THEN 'calendar' WHEN 'LIST' THEN 'list' ELSE 'table' END")

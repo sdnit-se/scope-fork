@@ -74,3 +74,22 @@ test "what became of a submission here is so there, also of one that only came h
         }
     }
 }
+
+test "what a visitor sent and somebody erased here is gone there with all that became of it, and what the old program holds on to is named" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
+            there(MADE_OF_THEM)?
+            there_too(SENT)?
+            // Beside what became of it stands a word to whoever is responsible for the form, and something that nobody knows of.
+            there_too("INSERT INTO intake_owner_notice (submission, recipient) SELECT id, 'olga@skeppet.example.test' FROM intake_submission WHERE submission_id = 'visit-401'")?
+            there("CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$$$ BEGIN RAISE EXCEPTION 'It stays.'; END $$$$; CREATE TRIGGER no BEFORE DELETE ON person FOR EACH ROW EXECUTE FUNCTION no(); INSERT INTO person (id, \"nameLastName\") VALUES (n(119), 'erased too')")?
+            let all: Vec<str> = ["customers", "recruitment", "activity", "forms", "intake"]
+            assert handing(all, 1)? == "done"
+            there_too("CREATE TABLE of_notice (notice uuid NOT NULL REFERENCES intake_owner_notice); INSERT INTO of_notice SELECT submission FROM intake_owner_notice")?
+            done_here("DELETE FROM record WHERE id IN (n(119), (SELECT id FROM submission WHERE outside_id = 'visit-401'))")?
+            assert giving(all)? == "1 rows were written in the old Scope.\nperson ${n(119)} was erased here and is still there: It stays."
+            assert Old.ask(.Marketing, "SELECT (SELECT count(*) FROM marketing_delivery.intake_submission WHERE submission_id = 'visit-401') + (SELECT count(*) FROM marketing_delivery.intake_owner_notice) + (SELECT count(*) FROM marketing_delivery.of_notice)", [])? == "0"
+        }
+    }
+}

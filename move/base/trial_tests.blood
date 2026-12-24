@@ -46,6 +46,14 @@ priv fn made_on(at: str) needs { Old } fails { Trouble } {
     Old.say(.Trash, "DO $$$$ DECLARE one regclass; BEGIN FOR one IN SELECT a.attrelid FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE a.attname = 'updatedAt' AND c.relkind = 'r' LOOP EXECUTE format('UPDATE %s SET \"updatedAt\" = %L', one, '$at'); END LOOP; END $$$$")?
 }
 
+/// As if it were this time in the new Scope.
+priv fn it_is(at: str) needs { New } fails { Trouble } { New.say("CREATE SCHEMA IF NOT EXISTS clock; CREATE OR REPLACE FUNCTION clock.now() RETURNS timestamptz LANGUAGE sql AS $$$$ SELECT '$at'::timestamptz $$$$; SET search_path = clock, pg_catalog, public")? }
+
+/// From here on the old program writes down which people go, and when. `trial.at` says what time it is there.
+priv fn written_down(place: Place) needs { Old } fails { Trouble } {
+    Old.say(place, "SET search_path = workspace_trial, core, public; CREATE FUNCTION went() RETURNS trigger LANGUAGE plpgsql AS $$$$ BEGIN INSERT INTO scope.history (at, object, record_id, action, via) VALUES (current_setting('trial.at')::timestamptz, 'person', OLD.id, 'destroyed', 'database'); RETURN NULL; END $$$$; CREATE TRIGGER went AFTER DELETE ON person FOR EACH ROW EXECUTE FUNCTION went()")?
+}
+
 /// Does something in the old program's database, as the old program would.
 priv fn there(text: str) needs { Old } fails { Trouble } { Old.say(.Records, "SET search_path = workspace_trial, core, public; $text") catch { e => fail loud(e) } }
 

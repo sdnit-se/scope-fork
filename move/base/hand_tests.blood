@@ -264,20 +264,21 @@ test "a row that goes back still says who made it there and how" {
     }
 }
 
-test "a hold stands there as the last of its holds here says, and one that has no place there goes on here" {
+test "a hold stands there as one that holds here says, and one that has no place there goes on here" {
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
-            there("INSERT INTO person (id, \"nameLastName\") VALUES (n(111), 'P'); INSERT INTO \"_jobApplication\" (id, name, \"retentionHold\", \"retentionHoldReason\") VALUES (n(131), 'a', true, 'First'), (n(132), 'b', true, 'First')")?
+            there("INSERT INTO person (id, \"nameLastName\") VALUES (n(111), 'P'); INSERT INTO \"_jobApplication\" (id, name, \"retentionHold\", \"retentionHoldReason\") VALUES (n(131), 'a', true, 'First'), (n(132), 'b', true, 'First'), (n(133), 'c', true, 'First'), (n(134), 'd', false, NULL)")?
             assert handing(["recruitment"])? == "done"
-            // One of two is over, and the other is not.
-            done_here("INSERT INTO hold (id, held, why) VALUES (n(56), n(131), 'Second'), (n(57), n(132), 'Second'), (n(58), n(111), 'A dispute')")?
+            // One of two is over, and the other is not. On the last two both hold.
+            done_here("INSERT INTO hold (id, held, why) VALUES (n(56), n(131), 'Second'), (n(57), n(132), 'Second'), (n(58), n(111), 'A dispute'), (n(59), n(133), 'Second'), (n(60), n(134), 'First')")?
+            done_here("INSERT INTO hold (id, held, why) VALUES (n(61), n(134), 'Second')")?
             done_here("UPDATE hold SET trashed_at = now() WHERE id = n(56) OR held = n(132) AND why = 'First'")?
-            assert giving(["recruitment"])? == "2 rows were written in the old Scope.\nhold ${n(58)} has no place there. It goes on here."
-            assert asked_there("SELECT name, \"retentionHold\", \"retentionHoldReason\" FROM \"_jobApplication\" ORDER BY 1")? == "a|true|First\nb|true|Second"
+            assert giving(["recruitment"])? == "4 rows were written in the old Scope.\n${std.text.join(["hold ${n(id)} has no place there. It goes on here." for id in [58u64, 59, 60]], "\n")}"
+            assert asked_there("SELECT name, \"retentionHold\", \"retentionHoldReason\" FROM \"_jobApplication\" ORDER BY 1")? == "a|true|First\nb|true|Second\nc|true|First\nd|true|Second"
             there("DELETE FROM person")?
             let _ = laid_again()?
-            assert here("SELECT family FROM person")? == "P" && here("SELECT held, why FROM hold WHERE trashed_at IS NULL ORDER BY held")? == "${n(111)}|A dispute\n${n(131)}|First\n${n(132)}|Second" && compared_now([])? == "the same"
+            assert here("SELECT family FROM person")? == "P" && here("SELECT held, why FROM hold WHERE trashed_at IS NULL ORDER BY held, why")? == "${n(111)}|A dispute\n${n(131)}|First\n${n(132)}|Second\n${n(133)}|First\n${n(133)}|Second\n${n(134)}|First\n${n(134)}|Second" && compared_now([])? == "the same"
         }
     }
 }
@@ -305,21 +306,27 @@ test "the old side closes before the new one opens, and opens again after the ne
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there(LISTS)?
+            there("INSERT INTO \"_jobApplication\" (id, name) VALUES (n(131), 'a')")?
             let _ = laid_again()?
             // The new side cannot commit, as when its server goes away in that very moment.
             New.say("CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$$$ BEGIN RAISE EXCEPTION 'gone away'; END $$$$; CREATE CONSTRAINT TRIGGER no AFTER INSERT OR DELETE ON move.handed DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION no()")?
-            let (r, all): (Ready, Vec<str>) = (whole_plan()?, ["audience"])
+            let (r, all): (Ready, Vec<str>) = (whole_plan()?, ["audience", "recruitment"])
             assert (try handed_over(r, all, 0, 0)) is .Err(e) && e.why == "gone away"
             Old.say(.Records, "ROLLBACK")?
             assert refused_there("UPDATE \"messageList\" SET name = 'x'").starts_with("This has moved") && refused_here("UPDATE list SET name = 'x'").starts_with("This is still kept")
             New.say("ROLLBACK; ALTER TABLE move.handed DISABLE TRIGGER no")?
             assert handing(all)? == "done" && refused_here("UPDATE list SET name = 'here' WHERE id = n(141)") == "done"
+            done_here("INSERT INTO hold (id, held, why) VALUES (n(56), n(131), 'A dispute'); INSERT INTO application (id, name) VALUES (n(132), 'b'); UPDATE list SET name = 'M here' WHERE id = n(142)")?
             New.say("ALTER TABLE move.handed ENABLE TRIGGER no")?
             assert (try given_back(whole_plan()?, all)) is .Err(e) && e.why == "gone away"
             Old.say(.Records, "ROLLBACK")?
             assert asked_there("SELECT name FROM \"messageList\" WHERE id = n(141)")? == "here" && refused_there("UPDATE \"messageList\" SET name = 'there' WHERE id = n(141)") == "done" && refused_here("UPDATE list SET name = 'x'").starts_with("This is still kept")
             New.say("ROLLBACK; ALTER TABLE move.handed DISABLE TRIGGER no")?
-            assert giving(all)? == "What was written here had gone back already." && laid_again()? == "1 0 0 0" && here("SELECT name FROM list WHERE id = n(141)")? == "there"
+            // Somebody has erased a list and an application there since. The application was made here, so nobody can tell.
+            there("DELETE FROM \"_jobApplication\" WHERE id = n(132); DELETE FROM \"messageList\" WHERE id = n(142)")?
+            assert giving(all)? == "What was written here had gone back already.\napplication ${n(132)} is not there. It did not go back, or somebody has erased it there since."
+            let _ = laid_again()?
+            assert here("SELECT name FROM list")? == "there" && here("SELECT held, why FROM hold WHERE trashed_at IS NULL")? == "${n(131)}|A dispute"
         }
     }
 }

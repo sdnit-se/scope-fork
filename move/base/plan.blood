@@ -78,6 +78,8 @@ pub struct ASource {
     pub told: str = "",
     /// The field that gets the time when the row is gone in the old program, instead of the record being erased.
     pub gone: str = "",
+    /// It is about one person, who may ask to have it erased. A backup gives it back only on the old program's own word that a night took it.
+    pub personal: bool = false,
     /// The new Scope makes records of this kind too, so only those that came from the old one are kept from other hands.
     pub beside: bool = false,
     /// Evidence that both programs add to. After it is handed over new rows go on coming, and a value fills what is empty here and never

@@ -101,20 +101,20 @@ test "what a row rests on elsewhere is noticed when its source has its turn, and
     }
 }
 
-test "whoever is erased there is erased here, and what the old program empties from its trash by itself stays with its links" {
+test "whoever is erased there is erased here, and of those who went while nobody looked only people stay whom a night has taken" {
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
-                INSERT INTO person (id, "nameLastName", "deletedAt") VALUES (n(111), 'long gone', now() - interval '20 days'), (n(112), 'just thrown away', now() - interval '1 day'), (n(113), 'here', NULL), (n(114), 'erased by hand', now() - interval '20 days'); INSERT INTO note (id, title) VALUES (n(1), 'N'); INSERT INTO "messageList" (id, name) VALUES (n(141), 'L');
+                INSERT INTO person (id, "nameLastName", "deletedAt") VALUES (n(111), 'long gone', '2026-11-05+00'), (n(112), 'just thrown away', '2026-11-19+00'), (n(113), 'here', NULL), (n(114), 'erased by hand', '2026-11-05+00'); INSERT INTO note (id, title) VALUES (n(1), 'N'); INSERT INTO "messageList" (id, name) VALUES (n(141), 'L');
                 INSERT INTO "noteTarget" (id, "noteId", "targetPersonId") VALUES (n(201), n(1), n(111)), (n(202), n(1), n(112)); INSERT INTO "messageListMember" (id, "listId", "personId") VALUES (n(211), n(141), n(111)), (n(212), n(141), n(113));
                 INSERT INTO "timelineActivity" (id, "targetPersonId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(111), '{"action":"created"}', '{}'), (n(302), n(112), '{"action":"created"}', '{}');
                 """)?
             let _ = laid_again()?
-            // Of people the old program tells when they went, and by itself it empties its trash at night.
-            there("DELETE FROM person; INSERT INTO scope.history (at, object, record_id, action, via) VALUES ('2026-12-20 00:10:07+00', 'person', n(111), 'destroyed', 'database'), ('2026-12-20 14:00+00', 'person', n(114), 'destroyed', 'database')")?
-            assert laid_again()? == "0 5 0 0"
-            assert here("SELECT family FROM person")? == "long gone" && here("SELECT target = n(111) AS theirs FROM about")? == "true" && here("SELECT person = n(111) AS theirs FROM listed")? == "true"
+            written_down(.Records)?
+            there("SET trial.at = '2026-11-20 00:10:07+00'; DELETE FROM person WHERE id = n(111); SET trial.at = '2026-11-20 00:20+00'; DELETE FROM person WHERE id = n(112); SET trial.at = '2026-11-20 14:00+00'; DELETE FROM person")?
+            assert laid_again()? == "0 7 0 0"
+            assert here("SELECT family FROM person")? == "long gone" && here("SELECT (SELECT count(*) FROM about) + (SELECT count(*) FROM listed) AS n")? == "0"
             // Of those who were erased only that is left.
             assert here("SELECT now FROM change WHERE record = n(112)")? == "{\"erased\": true}" && here("SELECT count(*) AS n FROM change WHERE record = n(111)")? == "1" && here("SELECT count(*) AS n FROM word WHERE record IN (n(112), n(113), n(114))")? == "0"
             assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
@@ -122,14 +122,16 @@ test "whoever is erased there is erased here, and what the old program empties f
     }
 }
 
-test "what somebody erased is gone although it led to somebody who left or to something that stays in the trash" {
+test "what goes before its eyes in the night stays with what hung on it, and what somebody erased is gone although it led to somebody who left" {
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
-            there("INSERT INTO company (id, name, \"accountOwnerId\", \"deletedAt\") VALUES (n(101), 'A', n(33), NULL), (n(102), 'emptied', NULL, now() - interval '20 days'); INSERT INTO opportunity (id, name, \"companyId\") VALUES (n(121), 'D', n(102)); INSERT INTO \"_recruitingJob\" (id, name, \"companyId\") VALUES (n(151), 'J', n(102))")?
-            let _ = laid_again()?
+            there("INSERT INTO company (id, name, \"accountOwnerId\", \"deletedAt\") VALUES (n(101), 'A', n(33), NULL), (n(102), 'emptied', NULL, '2026-11-05+00'); INSERT INTO opportunity (id, name, \"companyId\") VALUES (n(121), 'D', n(102)); INSERT INTO \"_recruitingJob\" (id, name, \"companyId\") VALUES (n(151), 'J', n(102))")?
+            let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
+            let _ = pass(r, mut since, .All)?
+            it_is("2026-11-20 00:10:07+00")?
             there("DELETE FROM \"workspaceMember\" WHERE id = n(33); DELETE FROM opportunity; DELETE FROM company")?
-            let _ = laid_again()?
+            let _ = pass(r, mut since, .Since)?
             // An opening went with its company there, and nobody had thrown it away.
             assert here("SELECT name FROM company")? == "emptied" && here("SELECT count(*) AS n FROM deal")? == "0" && here("SELECT name FROM opening")? == "J" && compared_now([])? == "the same"
         }
@@ -143,17 +145,18 @@ test "a backup gives back what the old program has emptied from its trash, with 
             for place in [Place.Records, Place.Trash] {
                 Old.say(place, """
                     SET search_path = workspace_trial, core, public; INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName", "companyId", "emailsPrimaryEmail", "deletedAt") VALUES (n(111), 'emptied', n(101), 'e@x.example', '2026-12-10 16:00+00'), (n(112), 'erased by hand', n(101), NULL, NULL), (n(113), 'here', n(101), NULL, NULL);
-                    INSERT INTO "messageList" (id, name, "deletedAt") VALUES (n(141), 'L', '2026-12-10 16:00+00'); INSERT INTO "messageListMember" (id, "listId", "personId") VALUES (n(211), n(141), n(113)), (n(212), n(141), n(112));
+                    INSERT INTO "messageList" (id, name, "deletedAt") VALUES (n(141), 'L', '2026-12-10 16:00+00'); INSERT INTO "messageListMember" (id, "listId", "personId", "deletedAt") VALUES (n(211), n(141), n(113), '2026-12-10 16:00+00'), (n(212), n(141), n(112), NULL);
                     INSERT INTO "timelineActivity" (id, "targetPersonId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(111), '{"action":"created"}', '{}'), (n(302), n(112), '{"action":"created"}', '{}'), (n(303), n(113), '{"action":"created"}', '{}')
                     """)?
             }
             made_on("2026-12-23 23:17+00")?
-            there("DELETE FROM person WHERE id IN (n(111), n(112)); DELETE FROM \"messageList\"; UPDATE company SET name = 'A today'")?
+            written_down(.Records)?
+            there("SET trial.at = '2026-12-24 00:10:07+00'; DELETE FROM person WHERE id = n(111); DELETE FROM \"messageList\"; SET trial.at = '2026-12-24 09:00+00'; DELETE FROM person WHERE id = n(112); UPDATE company SET name = 'A today'")?
             let r = whole_plan()?
             lay(r, true)?
             assert here("SELECT family, email FROM person ORDER BY family")? == "emptied|e@x.example\nhere|-" && here("SELECT name FROM company")? == "A today" && here("SELECT name FROM list")? == "L"
-            assert here("SELECT person = n(113) AS here FROM listed")? == "true" && here("SELECT record FROM change WHERE kind = 'person' ORDER BY 1")? == "${n(111)}\n${n(113)}"
-            assert rescued(r)?.2 == "1 of person, 1 of listed" && in_words(rescued(r)?.0) == "0 0 0 0" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+            assert here("SELECT person = n(113) AS here FROM listed")? == "true" && here("SELECT record FROM change WHERE kind = 'person' AND NOT now ? 'erased' ORDER BY 1")? == "${n(111)}\n${n(113)}"
+            assert rescued(r)?.2 == "1 of person: ${n(112)}, 1 of listed: ${n(212)}" && in_words(rescued(r)?.0) == "0 0 0 0" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
         }
     }
 }
@@ -240,7 +243,8 @@ test "what a backup gives back finds those it belongs to, and gives way to those
             made_on("2026-12-23 23:17+00")?
             // Somebody raised it after that night. What lies there still was left by the nights before the backup too.
             there("INSERT INTO \"messageList\" (id, name, \"deletedAt\") VALUES (n(149), 'never emptied', '2026-10-01+00')")?
-            there("DELETE FROM person WHERE id IN (n(111), n(112)); DELETE FROM opportunity; UPDATE person SET \"emailsPrimaryEmail\" = 'e@x.example' WHERE id = n(113); UPDATE core.workspace SET \"trashRetentionDays\" = 365")?
+            written_down(.Records)?
+            there("SET trial.at = '2026-12-24 00:10:07+00'; DELETE FROM person WHERE id IN (n(111), n(112)); DELETE FROM opportunity; UPDATE person SET \"emailsPrimaryEmail\" = 'e@x.example' WHERE id = n(113); UPDATE core.workspace SET \"trashRetentionDays\" = 365")?
             lay(whole_plan()?, true)?
             assert here("SELECT family, company = n(101) AS company, (SELECT given FROM member m WHERE m.id = picked) AS picked, email FROM person ORDER BY id")? == "emptied|true|Tove|-\nemptied too|true|-|h@x.example\ncomes back|-|-|e@x.example"
             assert here("SELECT company = n(101) AS company, contact = n(111) AS contact, (SELECT given FROM member m WHERE m.id = owner) AS owner FROM deal")? == "true|true|Sven" && here("SELECT record = n(121) AS it FROM change WHERE call = n(301)")? == "true"
@@ -253,21 +257,33 @@ test "what a backup gives back finds those it belongs to, and gives way to those
     }
 }
 
-test "what somebody erased from the trash there is not brought back by a backup, and is counted" {
+test "a night that did not finish has taken nothing younger than what still lies there, and what does not fit is not forgotten" {
     provide { Trying } {
         let ((old, new), (backup, _)) = (trial()?, trial()?)
         provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
-            for place in [Place.Records, Place.Trash] { Old.say(place, "SET search_path = workspace_trial, core, public; INSERT INTO person (id, \"nameLastName\", \"deletedAt\") VALUES (n(110), 'does not fit', '2026-12-01+00'), (n(111), 'older, and still there', '2026-12-08+00'), (n(112), 'younger, and erased by hand', '2026-12-09+00')")? }
+            for place in [Place.Records, Place.Trash] {
+                Old.say(place, """
+                    SET search_path = workspace_trial, core, public; INSERT INTO person (id, "nameLastName", "deletedAt") VALUES (n(110), 'does not fit', '2026-12-09+00'), (n(111), 'erased by hand', '2026-12-09+00');
+                    INSERT INTO "messageList" (id, name, "deletedAt") VALUES (n(140), 'taken', '2026-12-07+00'), (n(141), 'still there', '2026-12-08+00'), (n(142), 'erased by hand', '2026-12-09+00')
+                    """)?
+            }
             made_on("2026-12-23 23:17+00")?
-            there("DELETE FROM person WHERE id IN (n(110), n(112))")?
+            written_down(.Records)?
+            there("SET trial.at = '2026-12-24 00:10:07+00'; DELETE FROM person WHERE id = n(110); SET trial.at = '2026-12-24 09:00+00'; DELETE FROM person; DELETE FROM \"messageList\" WHERE id <> n(141)")?
             New.say("ALTER TABLE person ADD CONSTRAINT trial CHECK (family <> 'does not fit')")?
             let r = whole_plan()?
             let _ = pass(r, mut Vec.new<Since>(), .All)?
-            assert rescued(r)?.2 == "1 of person" && here("SELECT family FROM person")? == "older, and still there"
-            // One that this database refuses is not forgotten with the next pass, and comes when it is mended.
+            assert rescued(r)?.2 == "1 of person: ${n(111)}, 1 of list: ${n(142)}" && here("SELECT count(*) AS n FROM person")? == "0" && here("SELECT name FROM list ORDER BY id")? == "taken\nstill there"
+            // It comes when it is mended, and is not forgotten with the next pass.
             assert laid_again()? == "0 0 0 0" && here("SELECT id FROM move.misfit")? == n(110)
             New.say("ALTER TABLE person DROP CONSTRAINT trial")?
-            assert in_words(rescued(r)?.0) == "1 0 0 0" && here("SELECT count(*) AS n FROM person")? == "2" && here("SELECT count(*) AS n FROM move.misfit")? == "0"
+            assert in_words(rescued(r)?.0) == "1 0 0 0" && here("SELECT count(*) AS n FROM person")? == "1" && here("SELECT count(*) AS n FROM move.misfit")? == "0"
+            // Before its eyes somebody erases the last of them, and then nothing there says any more how far that night came.
+            let since: Vec<Since> = []
+            let _ = pass(r, mut since, .All)?
+            it_is("2026-12-24 10:00+00")?
+            there("DELETE FROM \"messageList\"")?
+            assert in_words(pass(r, mut since, .Since)?) == "0 1 0 0" && rescued(r)?.2.contains(n(142)) && here("SELECT name FROM list")? == "taken"
         }
     }
 }
@@ -277,56 +293,19 @@ test "of a backup only that comes back which the night after it emptied, and nob
         let ((old, new), (backup, _)) = (trial()?, trial()?)
         provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
             Old.say(.Trash, """
-                SET search_path = workspace_trial, core, public; INSERT INTO person (id, "nameLastName", "deletedAt") VALUES (n(111), 'emptied', '2026-11-10 16:00+00'), (n(112), 'erased by hand', '2026-11-10 16:00+00'), (n(113), 'gone since, and nobody knows how', '2026-11-11 08:00+00');
+                SET search_path = workspace_trial, core, public; INSERT INTO person (id, "nameLastName", "deletedAt") VALUES (n(111), 'emptied', '2026-11-10 16:00+00'), (n(112), 'erased by hand', '2026-11-10 16:00+00'), (n(113), 'taken by a later night', '2026-11-10 17:00+00');
                 INSERT INTO "messageList" (id, name, "deletedAt") VALUES (n(141), 'L', '2026-11-10 23:59+00'); INSERT INTO "timelineActivity" (id, "targetPersonId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(111), '{"action":"created"}', '{}')
                 """)?
             made_on("2026-11-23 23:17+00")?
             there("INSERT INTO scope.history (at, object, record_id, action, via) VALUES ('2026-11-24 00:10:07+00', 'person', n(111), 'destroyed', 'database'), ('2026-11-24 00:09+00', 'person', n(112), 'destroyed', 'database'), ('2026-11-25 00:10:07+00', 'person', n(113), 'destroyed', 'database')")?
             let r = whole_plan()?
             lay(r, true)?
-            assert here("SELECT family FROM person")? == "emptied" && here("SELECT name FROM list")? == "L" && rescued(r)?.1 == "2026-11-11 00:00:00+00" && rescued(r)?.2 == "2 of person"
+            assert here("SELECT family FROM person")? == "emptied" && here("SELECT name FROM list")? == "L" && rescued(r)?.1.before == "2026-11-11 00:00:00+00" && rescued(r)?.2 == "2 of person: ${n(112)} ${n(113)}"
             // Nothing here says any more that somebody erased the one who is here, and what the backup tells of them is told.
             assert here("SELECT record, now FROM change WHERE kind = 'person' ORDER BY record")? == "${n(111)}|{}\n${n(112)}|{\"erased\": true}\n${n(113)}|{\"erased\": true}" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
             // Another that was made five minutes before the same night.
             made_on("2026-11-24 00:05+00")?
-            assert rescued(r)?.1 == "2026-11-11 00:00:00+00"
-        }
-    }
-}
-
-test "whoever is erased here does not come back when a backup is read again" {
-    provide { Trying } {
-        let ((old, new), (backup, _)) = (trial()?, trial()?)
-        provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
-            for place in [Place.Records, Place.Trash] { Old.say(place, "SET search_path = workspace_trial, core, public; INSERT INTO person (id, \"nameLastName\", \"deletedAt\") VALUES (n(111), 'is erased', '2026-11-05+00'), (n(112), 'stays', '2026-11-12+00')")? }
-            made_on("2026-11-23 23:17+00")?
-            there("UPDATE core.workspace SET \"trashRetentionDays\" = 365")?
-            let r = whole_plan()?
-            lay(r, true)?
-            assert here("SELECT count(*) AS n FROM person")? == "2"
-            // Nothing from before that night lies there any more, so only what is known here tells it from what was emptied.
-            there("DELETE FROM person WHERE id = n(111)")?
-            for _ in 0..2 {
-                lay(r, true)?
-                assert here("SELECT family FROM person")? == "stays" && here("SELECT now FROM change WHERE record = n(111)")? == "{\"erased\": true}"
-            }
-        }
-    }
-}
-
-test "a night that emptied nothing gives nobody back, whether it kept the trash for longer or has not come yet" {
-    provide { Trying } {
-        let ((old, new), (backup, _)) = (trial()?, trial()?)
-        provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
-            Old.say(.Trash, "INSERT INTO workspace_trial.person (id, \"nameLastName\", \"deletedAt\") VALUES ('${n(111)}', 'erased by hand', '2026-11-10 07:00+00')")?
-            made_on("2026-11-23 23:17+00")?
-            there("UPDATE core.workspace SET \"trashRetentionDays\" = 365; INSERT INTO \"messageList\" (id, name, \"deletedAt\") VALUES (n(141), 'still there', '2026-11-10 08:00+00')")?
-            let r = whole_plan()?
-            lay(r, true)?
-            assert here("SELECT count(*) AS n FROM person")? == "0" && rescued(r)?.1 == "2025-11-25 00:00:00+00"
-            there("DELETE FROM \"messageList\"")?
-            made_on("tomorrow")?
-            assert in_words(rescued(r)?.0) == "0 0 0 0" && rescued(r)?.1 == "-infinity" && rescued(r)?.2 == "1 of person"
+            assert rescued(r)?.1.at == "2026-11-24 00:10:00+00"
         }
     }
 }
@@ -336,12 +315,14 @@ test "what is kept here of the trash that was emptied there keeps its history, a
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
-                INSERT INTO opportunity (id, name, "deletedAt") VALUES (n(121), 'D', now() - interval '20 days'); INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail", "deletedAt") VALUES (n(111), 'emptied', 'e@x.example', now() - interval '20 days'), (n(112), 'here', NULL, NULL);
+                INSERT INTO opportunity (id, name, "deletedAt") VALUES (n(121), 'D', '2026-11-05+00'); INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail", "deletedAt") VALUES (n(111), 'emptied', 'e@x.example', '2026-11-05+00'), (n(112), 'here', NULL, NULL);
                 INSERT INTO "timelineActivity" (id, "targetOpportunityId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(121), '{"action":"created"}', '{}'), (n(302), n(121), '{"action":"updated"}', '{"diff":{"name":{"before":"C","after":"D"}}}')
                 """)?
-            let _ = laid_again()?
+            let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
+            let _ = pass(r, mut since, .All)?
+            it_is("2026-11-20 00:10:07+00")?
             there("DELETE FROM opportunity; DELETE FROM person WHERE id = n(111)")?
-            let _ = laid_again()?
+            let _ = pass(r, mut since, .Since)?
             assert here("SELECT name FROM deal")? == "D" && here("SELECT record = n(121) AS it, now FROM change WHERE call IN (n(301), n(302)) ORDER BY call")? == "true|{}\ntrue|{\"name\": \"D\"}" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
             there("UPDATE person SET \"emailsPrimaryEmail\" = 'E@x.example' WHERE id = n(112)")?
             assert laid_again()? == "1 0 0 0" && here("SELECT email FROM person ORDER BY id")? == "-\ne@x.example" && here("SELECT id, why FROM move.misfit")? == "${n(111)}|Another record has the same."

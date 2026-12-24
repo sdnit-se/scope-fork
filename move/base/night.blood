@@ -1,0 +1,71 @@
+/// What is gone in the old program, and who took it.
+///
+/// The old program empties its trash by itself each night, of what was thrown away before a day. One rule holds for every kind: only what is
+/// known to have been taken by such a night stays in the trash here, or comes back from a backup. Everything else that is gone somebody has
+/// erased, or may have, so it stays away. That gives back less than there may have been, and what a backup leaves is named.
+///
+/// It is known in three ways:
+///
+/// - `lay` saw it. While it runs it looks four times a second, so what goes in the hour of the night, and had lain long enough, the night
+///   took, with whatever hung on it and goes in the same look. What goes at another hour somebody has erased, and that is remembered.
+/// - The old program wrote it down. It does so only for people. After a stop nothing else is known, so all but those people goes here too.
+/// - It was in a backup, and the first night after that took it. The people whom that night took, as it is written down, prove that it came,
+///   and that it took all that was thrown away until the end of the day when the last of them was. So whatever lay in the trash itself then
+///   comes back. What only hung on another does not, nor what was erased here or left the time before. And what is about one person comes
+///   back only when it is itself written down, which an application never is.
+///
+/// One thing cannot be known: whether somebody erased a company, a deal, a list, a note or a task from the trash after the backup was made and
+/// before the night came. So the last backup before a night is the one to take, and the log says when it was made.
+namespace moving
+
+/// The old program empties its trash at ten past midnight, and is done within the hour.
+priv const AT_NIGHT: str = "::time BETWEEN '00:10' AND '01:10'"
+
+/// How many days something lies in the trash there.
+priv const RETENTION: str = "SELECT \"trashRetentionDays\" FROM core.workspace WHERE \"deletedAt\" IS NULL AND \"databaseSchema\" <> ''"
+
+/// What was thrown away before this moment goes in a night.
+priv fn emptied_at(days: str, night: str) -> str { "date_trunc('day', $night) - ($days - 1) * interval '1 day'" }
+
+/// The people whom the old program says that a night took, each with when. It writes down that they went and not who did it.
+priv const TAKEN: str = "SELECT record_id, at FROM scope.history WHERE object = 'person' AND action = 'destroyed' AND at$AT_NIGHT"
+
+/// Whether the night took a record `t` that is gone there. `seen` says that this very program looked a moment ago.
+priv fn night_took(r: Ready, seen: bool) -> str {
+    "t.trashed_at < CASE WHEN $seen AND now()$AT_NIGHT THEN ${emptied_at(r.days, "now()")} ELSE (SELECT ${emptied_at(r.days, "n.value::timestamptz")} FROM jsonb_each_text(${literal(r.taken)}) n WHERE n.key = t.id::text) END"
+}
+
+/// The first night after a backup was made, which its newest row tells: whom it took, and before when all that it took was thrown away.
+@derive(std.Json)
+priv struct Night { made: str, at: str, people: Vec<str>, before: str }
+
+priv fn night_after_backup(r: Ready) -> Night needs { Old } fails { Trouble } {
+    let rows = ["SELECT max(\"updatedAt\") AS at FROM ${table_named(one.table)}" for one in r.columns if one.name == "updatedAt" && r.plan.sources.any({ s => s.table == one.table && s.more.place is .Records })]
+    let made = Old.ask(.Trash, "SELECT max(at) FROM (${std.text.join(rows, " UNION ALL ")}) x", [])?
+    let at = Old.ask(.Trash, "SELECT date_trunc('day', '$made'::timestamptz - interval '10 minutes') + interval '1 day 10 minutes'", [])?
+    let taken = if r.newer { Old.ask(.Records, "SELECT coalesce(json_agg(record_id), '[]') FROM ($TAKEN) x WHERE at BETWEEN '$at' AND '$at'::timestamptz + interval '1 hour'", [])? } else { "[]" }
+    let long = emptied_at(Old.ask(.Trash, RETENTION, [])?, "'$at'::timestamptz")
+    read(Old.ask(.Trash, """
+        SELECT json_build_object('made', '$made', 'at', '$at', 'people', coalesce(json_agg(id), '[]'), 'before', CASE WHEN count(*) = 0 THEN '-infinity' ELSE least($long, date_trunc('day', max("deletedAt")) + interval '1 day')::text END)
+        FROM person WHERE id IN (SELECT x::uuid FROM json_array_elements_text($$1::json) x) AND "deletedAt" < $long
+        """, [taken])?)?
+}
+
+/// The name under which `move` remembers what it left the last time that it read a backup from before this night. What spoke against something
+/// then can itself be gone now.
+priv fn left_by(night: Night) -> str { "left by the night of ${night.at}" }
+
+/// Whether a backup gives back a record in `came`.
+priv fn comes_back(r: Ready, at: u64, night: Night) -> str needs { Old } fails { Trouble } {
+    let s: view Source = r.plan.sources[at]
+    // Without a row of its own it did not lie in the trash itself.
+    if s.more.id != "t.id" || !has_trash(r, s) { return "false" }
+    // The night begins with what has lain longest. Where it did not finish, it took nothing younger than what still lies there.
+    let left = Old.ask(.Records, "SELECT coalesce(min(\"deletedAt\")::text, 'infinity') FROM ${table_named(s.table)}", [])?
+    """
+    (c.row ->> 'trashed_at')::timestamptz < least('${night.before}'::timestamptz, '$left') AND ${if s.more.personal { "c.id = ANY ('${as_list(night.people)}')" } else { "true" }}
+      AND NOT EXISTS (SELECT FROM change h WHERE h.record = c.id AND h.now ? 'erased' AND (h.rule IS DISTINCT FROM 'move' OR h.at < '${night.at}') AND NOT EXISTS (SELECT FROM move.laid l WHERE l.source = 'history' AND l.id = h.call))
+      AND NOT EXISTS (SELECT FROM move.laid l WHERE l.source = ${literal(left_by(night))} AND l.id = c.id)
+      AND NOT EXISTS (SELECT FROM unnest(${listed(ties_of(r, at).filter { tie => !r.waits(at, tie) })}) f WHERE c.row ->> f NOT IN (SELECT id::text FROM record))
+    """
+}

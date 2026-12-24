@@ -129,16 +129,17 @@ await part("kill it while it lays", async () => {
 
 await part("a backup", async () => {
   const p = await pair(), backup = await pair()
-  for (const one of [p.old, backup.old]) await one.unsafe(`INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName", "companyId", "deletedAt") VALUES (n(111), 'emptied', n(101), '2026-12-10 16:00+00'), (n(112), 'erased by hand', NULL, '2026-12-11+00'), (n(113), 'still there', NULL, '2026-12-12+00')`)
+  for (const one of [p.old, backup.old]) await one.unsafe(`INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName", "companyId", "deletedAt") VALUES (n(111), 'emptied', n(101), '2026-12-10 16:00+00'), (n(112), 'erased by hand', NULL, '2026-12-11+00'), (n(113), 'still there', NULL, '2026-12-12+00'); INSERT INTO "_jobApplication" (id, name, "personId") VALUES (n(131), 'erased by hand, sailor', n(112))`)
   // Its newest row says when it was made.
   for (const { t } of await backup.old.unsafe(`SELECT attrelid::regclass::text AS t FROM pg_attribute JOIN pg_class c ON c.oid = attrelid WHERE attname = 'updatedAt' AND relkind = 'r'`)) await backup.old.unsafe(`UPDATE ${t} SET "updatedAt" = '2026-12-23 23:17+00'`)
-  await p.old.unsafe(`DELETE FROM person WHERE id = n(111); UPDATE core.workspace SET "trashRetentionDays" = 365`)
+  // The night takes one person and writes that down. Nothing says who took the application that hung on another.
+  await p.old.unsafe(`DELETE FROM person WHERE id = n(111); INSERT INTO scope.history (at, object, record_id, action, via) VALUES ('2026-12-24 00:10:02+00', 'person', n(111), 'destroyed', 'database'); DELETE FROM "_jobApplication"; UPDATE core.workspace SET "trashRetentionDays" = 365`)
   p.env.OLD_TRASH_URL = url(`${backup.name}_old`)
   const lay = await p.run("lay", "once")
   is("the very first pass brings what the old program has emptied from its trash, with what it belonged to", (await p.one(p.now, `SELECT company::text FROM person WHERE id = '${n(111)}'`)) === n(101), lay.err.trim())
   await p.old.unsafe(`DELETE FROM person WHERE id = n(112)`)
   for (let i = 0; i < 2; i++) await p.run("lay", "once")
-  is("and nobody whom somebody has erased comes back with it, however often it is read", (await p.one(p.now, "SELECT string_agg(family, ', ' ORDER BY id) FROM person")) === "emptied, still there")
+  is("and nobody whom somebody has erased comes back with it, however often it is read", (await p.one(p.now, "SELECT string_agg(family, ', ' ORDER BY id) FROM person")) === "emptied, still there" && (await p.one(p.now, "SELECT count(*)::int FROM application")) === 0)
 })
 
 /** Whether anybody can write a list on either side. */

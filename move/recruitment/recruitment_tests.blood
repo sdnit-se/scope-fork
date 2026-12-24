@@ -82,6 +82,10 @@ test "a legal hold that was placed, ended or erased here is so there, by the sam
             assert here("SELECT a.name, h.why, coalesce((SELECT given FROM member m WHERE m.id = h.made_by), h.made_via) AS by, h.made_at::date = now()::date AS today, h.trashed_at IS NOT NULL AS over FROM hold h JOIN application a ON a.id = h.held WHERE h.id <> ALL (ARRAY[n(56), n(57), n(58), n(59)]) ORDER BY 1")? == "a|A dispute|Sven|true|false\nb|Before|Olga|false|true\nd|Another|Sven|true|false\ne|Before|Olga|false|false\nf|Before|Olga|false|true\ng|By a key|Robot|true|false"
             assert here("SELECT made_at FROM hold WHERE held = n(131) AND trashed_at IS NULL")? == placed && here("SELECT count(*) AS n FROM change c JOIN hold h ON h.id = c.record WHERE h.held = n(132) AND c.by = n(32) AND c.now ->> 'trashed_at' IS NOT NULL AND c.at = h.trashed_at")? == "1"
             assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same" && handing(["recruitment"])? == "done"
+            // Where the application goes with its hold, nothing there tells of it any more.
+            done_here("DELETE FROM record WHERE id IN (SELECT id FROM hold WHERE held = n(136))")?
+            done_here("DELETE FROM record WHERE id = n(136)")?
+            assert giving(["recruitment"])? == "2 rows were written in the old Scope."
         }
     }
 }

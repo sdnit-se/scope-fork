@@ -25,7 +25,7 @@ pub fn area(mut p: moving.Plan) {
     p.figure("latest", "lastActivityAt", "t.\"lastActivityAt\"", [("lastActivityAt", "n.latest")])
     p.leaves("position", "Lists have an order of their own, and nobody has dragged a company")
 
-    p.lays("person", "person", told: "person")
+    p.lays("person", "person", told: "person", personal: true)
     p.same("given", "nameFirstName")
     p.same("family", "nameLastName")
     p.made("email", "emailsPrimaryEmail", "lower(btrim(t.\"emailsPrimaryEmail\"))", [("emailsPrimaryEmail", "n.email")])

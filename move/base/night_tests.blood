@@ -1,0 +1,202 @@
+namespace moving
+
+/// Of every kind that has a trash there some that were thrown away before the day that the night of 24 November empties and some that were
+/// not, and some that nobody threw away and that hang on a person or a company who is taken. `n(8)` is a company that nobody touches, and so on.
+/// An id says which it is: in 7025 the scenario is 7, the family 2 and the kind 5.
+priv const KINDS: Vec<(str, str)> = [("company", "company"), ("person", "person"), ("deal", "opportunity"), ("opening", "_recruitingJob"), ("application", "_jobApplication"), ("list", "messageList"), ("listed", "messageListMember"), ("task", "task"), ("note", "note"), ("about", "noteTarget"), ("about", "taskTarget")]
+priv const TAKEN_THERE: u64 = 0
+priv const OLD_AND_ERASED: u64 = 1
+priv const YOUNG_AND_ERASED: u64 = 2
+priv const HANGING: u64 = 3
+priv const HANGING_AND_ERASED: u64 = 4
+
+priv fn filled_there(scenario: u64) -> str {
+    let all: Vec<str> = ["""
+        TRUNCATE company, person, opportunity, "_recruitingJob", "_jobApplication", "messageList", "messageListMember", task, note, "noteTarget", "taskTarget", scope.history CASCADE; UPDATE core.workspace SET "trashRetentionDays" = 14;
+        INSERT INTO company (id, name) VALUES (n(8), 'x'); INSERT INTO person (id, "nameLastName") VALUES (n(9), 'x'); INSERT INTO "messageList" (id, name) VALUES (n(7), 'x'); INSERT INTO note (id, title) VALUES (n(6), 'x'); INSERT INTO task (id, title) VALUES (n(5), 'x')
+        """]
+    for family in 0..3 {
+        let (from, at) = (scenario * 1000 + family * 100, if family == YOUNG_AND_ERASED { "2026-11-11 08:00+00" } else { "2026-11-10 08:00+00" })
+        for i in 0..KINDS.len() {
+            let given = match KINDS[i].1 {
+                "messageListMember" => ("\"listId\", \"personId\"", "n(7), n(9)"),
+                "noteTarget" => ("\"noteId\", \"targetPersonId\"", "n(6), n(9)"),
+                "taskTarget" => ("\"taskId\", \"targetPersonId\"", "n(5), n(9)"),
+                "person" => ("\"nameLastName\"", "'x'"),
+                "task" | "note" => ("title", "'x'"),
+                _ => ("name", "'x'"),
+            }
+            all.push("INSERT INTO ${quoted(KINDS[i].1)} (id, \"deletedAt\", ${given.0}) VALUES (n(${from + i}), '$at', ${given.1})")
+        }
+    }
+    let (company, person) = (scenario * 1000, scenario * 1000 + 1)
+    for family in [HANGING, HANGING_AND_ERASED] {
+        let from = scenario * 1000 + family * 100
+        all.push("""
+            INSERT INTO company (id, name, "masterAccountId") VALUES (n($from), 'x', n($company)); INSERT INTO "_recruitingJob" (id, name, "companyId") VALUES (n(${from + 3}), 'x', n($company)); INSERT INTO "_jobApplication" (id, name, "personId") VALUES (n(${from + 4}), 'x', n($person));
+            INSERT INTO "messageList" (id, name) VALUES (n(${from + 50}), 'x'); INSERT INTO "messageListMember" (id, "listId", "personId") VALUES (n(${from + 6}), n(${from + 50}), n($person)); INSERT INTO note (id, title) VALUES (n(${from + 51}), 'x'); INSERT INTO "noteTarget" (id, "noteId", "targetPersonId") VALUES (n(${from + 9}), n(${from + 51}), n($person));
+            INSERT INTO task (id, title) VALUES (n(${from + 52}), 'x'); INSERT INTO "taskTarget" (id, "taskId", "targetPersonId") VALUES (n(${from + 10}), n(${from + 52}), n($person))
+            """)
+    }
+    std.text.join(all, ";\n")
+}
+
+/// As the old program does it by itself each night, one kind after the other.
+priv fn night_there() -> str { std.text.join(["DELETE FROM ${quoted(one.1)} WHERE \"deletedAt\" < (SELECT ${emptied_at("\"trashRetentionDays\"", "'2026-11-24'::timestamptz")} FROM core.workspace)" for one in KINDS], "; ") }
+
+priv fn by_hand_there(scenario: u64) -> str {
+    let from = scenario * 1000
+    std.text.join(["DELETE FROM ${quoted(one.1)} WHERE id BETWEEN n(${from + 100}) AND n(${from + 299}) OR id BETWEEN n(${from + 400}) AND n(${from + 449})" for one in KINDS], "; ")
+}
+
+/// When something happens in an order of things: `B` a backup is made, `E` somebody erases, `N` the night comes, `R` the trash is kept longer.
+@derive(Copy)
+priv struct Order { b: u64, e: u64, n: u64, r: u64 }
+
+priv fn read_as(order: str) -> Order { Order { b: order.find("B") ?? 9, e: order.find("E") ?? 9, n: order.find("N") ?? 9, r: order.find("R") ?? 9 } }
+
+/// Goes through an order. Before the first thing and after each of them `looks` says with `1` whether `lay` is running. At the end it is
+/// started twice more. It answers with what is here at the end, as families and kinds, and says whoever was here after somebody had erased them.
+priv fn tried(r: Ready, scenario: u64, order: str, looks: str) -> (str, str) needs { Old, New, Crypto } fails { Trouble } {
+    let (since, done, backup, back): (Vec<Since>, Vec<str>, bool, str) = ([], [filled_there(scenario)], false, "")
+    let o = read_as(order)
+    there(done[0])?
+    for i in 0..6 {
+        // What comes before the night is on the evening before, and what comes after it on the day.
+        let time = if i <= o.n { "2026-11-23 23:1$i+00" } else if i == o.n + 1 { "2026-11-24 00:10:03+00" } else { "2026-11-24 1$i:00+00" }
+        if i > 0 && i < 5 {
+            let step = order[i - 1..i]
+            if step == "B" {
+                Old.say(.Trash, "SET trial.at = '$time'")?
+                for one in done { Old.say(.Trash, one)? }
+                made_on(time)?
+                backup = true
+            } else {
+                done.push("SET trial.at = '$time'; ${match step { "E" => by_hand_there(scenario), "N" => night_there(), _ => "UPDATE core.workspace SET \"trashRetentionDays\" = 365" }}")
+                there(done[done.len() - 1])?
+            }
+        }
+        let fresh = i == 0 || i == 5 || looks[i - 1..i] == "0"
+        if i < 5 && looks[i..i + 1] == "0" { continue }
+        if fresh { since = [] }
+        it_is(time)?
+        let _ = pass(r, mut since, if fresh { .All } else { .Since })?
+        New.say("UPDATE change SET at = clock.now() WHERE rule = 'move' AND at > '2026-12-01'")?
+        // One that is stopped and started gets the backup only at the end.
+        if fresh && backup && (i == 5 || looks[0..1] == "0") { let _ = rescued(r)? }
+        let away: Vec<str> = if i > o.e { erased_by_hand(o, looks) } else { [] }
+        for one in here_of(scenario)?.split(" ") { if away.contains(one) && !back.contains(one) { back.push(" $one") } }
+    }
+    (here_of(scenario)?, back)
+}
+
+priv fn here_of(scenario: u64) -> str needs { New } fails { Trouble } { here("SELECT coalesce(string_agg(lpad((right(id::text, 9)::int - ${scenario * 1000})::text, 3, '0'), ' ' ORDER BY id), '') AS all FROM record WHERE id BETWEEN n(${scenario * 1000}) AND n(${scenario * 1000 + 449}) AND right(id::text, 2)::int < 50")? }
+
+/// The records of a family. Only some kinds go along with what they hang on.
+priv fn kinds_in(family: u64) -> Vec<str> { ["$family${if i < 10 { "0" } else { "" }}$i" for i in 0..KINDS.len() if family < HANGING || i is 0 | 3 | 4 | 6 | 9 | 10] }
+
+priv const PERSON: str = "01"
+priv const APPLICATION: str = "04"
+
+/// Whether the night took anything.
+priv fn Order.took(o: Order) -> bool { o.n < o.r }
+
+/// Whether somebody erased something after the backup was made and before the night came, and nobody looked in between.
+priv fn Order.hides(o: Order, looks: str) -> bool { o.took() && o.b < o.e && o.e < o.n && !looks[o.e + 1..o.n + 1].contains("1") }
+
+/// Whoever somebody erased and who may never be here again. Only between the backup and the night, when nobody looked, nothing tells it of what
+/// is not about one person.
+priv fn erased_by_hand(o: Order, looks: str) -> Vec<str> {
+    let all = kinds_in(YOUNG_AND_ERASED)
+    // The night was there first.
+    if o.took() && o.n < o.e { return all }
+    all.append_move(kinds_in(HANGING_AND_ERASED))
+    all.append_move(if o.hides(looks) { ["$OLD_AND_ERASED$PERSON", "$OLD_AND_ERASED$APPLICATION"] } else { kinds_in(OLD_AND_ERASED) })
+    all
+}
+
+priv fn all_of(families: Vec<u64>) -> Vec<str> {
+    let all: Vec<str> = []
+    for family in families { all.append_move(kinds_in(family)) }
+    all
+}
+
+/// Everything that is to be here at the end: what is there still, and what the night took and somebody has seen it take.
+priv fn stays(o: Order, looks: str) -> Vec<str> {
+    if !o.took() { return all_of([TAKEN_THERE, HANGING]) }
+    // Whatever was to be erased after the night had gone with it.
+    let late = o.n < o.e
+    // It ran all the while that the night came.
+    if looks[o.n..o.n + 2] == "11" { return all_of(if late { [TAKEN_THERE, OLD_AND_ERASED, HANGING, HANGING_AND_ERASED] } else { [TAKEN_THERE, HANGING] }) }
+    let taken: Vec<u64> = if late { [TAKEN_THERE, OLD_AND_ERASED] } else { [TAKEN_THERE] }
+    if o.b < o.n { return all_of(if o.hides(looks) { [TAKEN_THERE, OLD_AND_ERASED] } else { taken }).filter { one => !one.ends_with(APPLICATION) && (late || one != "$OLD_AND_ERASED$PERSON") } }
+    // Only of people it is written down. It is believed for as long as the trash is emptied as it was.
+    let next = o.n + 1 + (looks[o.n + 1..].find("1") ?? 9)
+    if looks[..o.n + 1].contains("1") && next <= o.r { ["$family$PERSON" for family in taken] } else { [] }
+}
+
+priv const ORDERS: Vec<str> = ["BENR", "BERN", "BNER", "BNRE", "BREN", "BRNE", "EBNR", "EBRN", "ENBR", "ENRB", "ERBN", "ERNB", "NBER", "NBRE", "NEBR", "NERB", "NRBE", "NREB", "RBEN", "RBNE", "REBN", "RENB", "RNBE", "RNEB"]
+
+/// Goes through every order of the four things, on databases of its own.
+priv fn every_order(looks: str) needs { std.sys.Host, std.Log, Crypto, std.test.Asserts } fails { Trouble } {
+    let ((old, new), (backup, _)) = (trial()?, trial()?)
+    provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
+        for place in [Place.Records, Place.Trash] { written_down(place)? }
+        let r = whole_plan()?
+        for nr in 0..ORDERS.len() {
+            let order = ORDERS[nr].clone()
+            let (end, back) = tried(r, nr + 1, order, looks)?
+            let wanted = stays(read_as(order), looks)
+            wanted.sort()
+            std.test.assert_msg(back.is_empty(), "$order, $looks: these came back:$back")
+            std.test.assert_msg(end == std.text.join(wanted, " "), "$order, $looks: here is\n$end\nand not\n${std.text.join(wanted, " ")}")
+        }
+    }
+}
+
+// Whether it runs at five moments can be so in 32 ways. All of them have been gone through, and these find every fault that the others do.
+test "nobody comes back whom somebody has erased, whichever way things go, when it never ran before" { provide { Trying } { every_order("00000")? } }
+test "nobody comes back whom somebody has erased, whichever way things go, when it has run once" { provide { Trying } { every_order("00100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go, when it is stopped and started" { provide { Trying } { every_order("10100")? } }
+test "nobody comes back whom somebody has erased, whichever way things go, while it runs" { provide { Trying } { every_order("11111")? } }
+
+test "what a backup gave back and somebody erased here afterwards does not come back with it" {
+    provide { Trying } {
+        let ((old, new), (backup, _)) = (trial()?, trial()?)
+        provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
+            for place in [Place.Records, Place.Trash] { Old.say(place, "SET search_path = workspace_trial, core, public; INSERT INTO company (id, name, \"deletedAt\") VALUES (n(101), 'A', '2026-12-10+00'), (n(102), 'B', '2026-12-09+00'), (n(103), 'C', '2026-12-10+00'); INSERT INTO person (id, \"nameLastName\", \"deletedAt\") VALUES (n(111), 'P', '2026-12-10+00'), (n(112), 'Q', '2026-12-10+00'); UPDATE person SET \"emailsPrimaryEmail\" = 'p@x.example' WHERE id = n(111)")? }
+            made_on("2026-12-23 23:17+00")?
+            written_down(.Records)?
+            // The night left one behind, and somebody else has the address now, so not all of the one who comes back fits.
+            there("SET trial.at = '2026-12-24 00:10:07+00'; DELETE FROM company WHERE id <> n(103); DELETE FROM person; INSERT INTO person (id, \"nameLastName\", \"emailsPrimaryEmail\") VALUES (n(113), 'R', 'p@x.example')")?
+            lay(whole_plan()?, true)?
+            let areas: Vec<str> = ["shape", "customers", "kleer"]
+            assert here("SELECT count(*) AS n FROM record WHERE id IN (n(102), n(103), n(111), n(112))")? == "4" && handing(areas, 1)? == "done"
+            done_here("DELETE FROM record WHERE id IN (n(103), n(111))")?
+            let _ = giving(areas)?
+            for _ in 0..2 { lay(whole_plan()?, true)? }
+            assert here("SELECT name FROM company")? == "B" && here("SELECT family FROM person ORDER BY id")? == "Q\nR" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "an application and a place on a list that somebody erased stay away, also when a later night takes whom they belonged to" {
+    provide { Trying } {
+        let ((old, new), (backup, _)) = (trial()?, trial()?)
+        provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
+            for place in [Place.Records, Place.Trash] {
+                Old.say(place, """
+                    SET search_path = workspace_trial, core, public; INSERT INTO person (id, "nameLastName", "deletedAt") VALUES (n(111), 'P', '2026-12-12+00'), (n(112), 'Q', '2026-12-10+00'); INSERT INTO "messageList" (id, name) VALUES (n(141), 'L');
+                    INSERT INTO "_jobApplication" (id, name, "personId") VALUES (n(131), 'P, sailor', n(111)); INSERT INTO "messageListMember" (id, "listId", "personId") VALUES (n(211), n(141), n(111))
+                    """)?
+            }
+            made_on("2026-12-23 23:17+00")?
+            written_down(.Records)?
+            there("SET trial.at = '2026-12-24 00:10:07+00'; DELETE FROM person WHERE id = n(112); DELETE FROM \"_jobApplication\"; DELETE FROM \"messageListMember\"")?
+            lay(whole_plan()?, true)?
+            there("SET trial.at = '2026-12-26 00:10:07+00'; DELETE FROM person")?
+            for _ in 0..2 { lay(whole_plan()?, true)? }
+            assert here("SELECT (SELECT count(*) FROM application) + (SELECT count(*) FROM listed) AS n")? == "0" && here("SELECT string_agg(family, '' ORDER BY id) AS all FROM person")?.contains("Q")
+        }
+    }
+}

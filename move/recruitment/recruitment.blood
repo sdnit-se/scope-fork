@@ -16,7 +16,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.choice("state", "status")
     p.same("place", "position")
 
-    p.lays("application", "_jobApplication", told: "jobApplication")
+    p.lays("application", "_jobApplication", told: "jobApplication", personal: true)
     p.same("name", "name")
     p.same("person", "personId")
     p.same("opening", "recruitingJobId")

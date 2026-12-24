@@ -142,6 +142,10 @@ test "somebody who has the database but not the way in gets nothing" {
             assert caller(book, "Cookie: x=y; __Host-scope=a session\r\nOrigin: https://crm.example.test", "POST")?.member == sven.member
             assert (try caller(book, "Cookie: __Host-scope=a session\r\nOrigin: https://evil.test", "POST")) is .Err(e) && e.code is .Forbidden
             assert (try caller(book, "Cookie: __Host-scope=a session", "POST")).is_err() && caller(book, "cookie: __Host-scope=a session", "GET")?.member == sven.member
+            // The old program's cookie is as good. What is no session any more stands in nobody's way, and a session is no key.
+            assert caller(book, "Cookie: __Host-twenty-session=a session", "GET")?.member == sven.member && caller(book, "Cookie: __Host-scope=ended; __Host-twenty-session=a session", "GET")?.member == sven.member
+            assert (try caller(book, "Cookie: twenty-session=a session; scope=a session", "GET")) is .Err(e) && e.code is .SignedOut
+            assert (try caller(book, "Authorization: Bearer a session", "GET")) is .Err(e) && e.code is .SignedOut
             let _ = as_scope([Change.to("member", sven.member ?? new_id()?, [to("left_at", "2026-01-01T00:00:00Z")])])?
             assert (try admitted("a session")).is_err()
         }

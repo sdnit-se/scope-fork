@@ -212,6 +212,7 @@ export interface Erase {
 
 export interface Jobs {
   jobs: Array<Job>
+  rests: Array<string>
 }
 
 export interface Job {

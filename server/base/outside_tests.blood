@@ -13,14 +13,14 @@ priv fn trusted_cert(folder: str) -> str needs { std.sys.Host, Environment } fai
 
 /// Opens the doors of the world while somebody is at them on an errand, and gives the world as it is when they have left. They tell what did not go as it
 /// should. Without a certificate nothing is sealed there.
-priv fn at_doors(cert: str, errand: Goes) -> (stand.World, str) needs { std.sys.Host, stand.Tls, Outside, std.tasks.Tasks } fails { std.sys.IoError, stand.Wrong, std.Malformed, std.json.Bad } {
+priv fn at_doors(cert: str, errand: Goes) -> (stand.World, str) needs { std.sys.Host, std.Log, stand.Tls, http.Tls, http.HostLookup, Outside, std.tasks.Tasks } fails { std.sys.IoError, stand.Wrong, std.Malformed, std.json.Bad } {
     let w = stand.World.new(std.json.decode(std.sys.Fs.read_text("stand/world.json")?)?, 0)?
     let doors = stand.opened_doors(std.sys.Ipv4Addr.LOCALHOST, stand.Ports {}, cert)?
     let (over, p): (std.sync.Atomic<bool>, stand.Ports) = (std.sync.Atomic.new(false), doors.ports)
     scope {
         let client = fork {
             let wrong = Amiss { all: [] }
-            match errand { .Questions => asks_there(p, mut wrong), .Letters => writes_there(p, mut wrong), .Open => wrong.came("in the open", letter_there("smtp://u%40example.test@other.localhost:${p.smtp}"), "invalid: The mail server offers no TLS.") }
+            match errand { .Questions => asks_there(p, mut wrong), .Letters => writes_there(p, mut wrong), .Led => provide { Outside.Live(.Stand { web: "http://localhost:${p.http}", mail: "smtp://localhost:${p.smtp}" }) } { led_there(mut wrong) }, .Open => wrong.came("in the open", letter_there("smtp://u%40example.test@other.localhost:${p.smtp}"), "invalid: The mail server offers no TLS.") }
             over.store(true, .Release)
             wrong
         }
@@ -32,7 +32,7 @@ priv fn at_doors(cert: str, errand: Goes) -> (stand.World, str) needs { std.sys.
 }
 
 @derive(Copy)
-priv enum Goes { Questions, Letters, Open }
+priv enum Goes { Questions, Letters, Led, Open }
 
 /// What did not go as it should.
 priv struct Amiss { all: Vec<str> }
@@ -99,12 +99,19 @@ priv fn writes_there(p: stand.Ports, mut wrong: Amiss) needs { Outside, std.sys.
     wrong.came("another password", letter_there(sealed, "another"), "invalid: The mail server does not accept the user and password.")
 }
 
+/// Everything goes to the stand: the web by the name of the server that was meant, and mail with the user that was.
+priv fn led_there(mut wrong: Amiss) needs { Outside } {
+    wrong.came("the web", asked_there(Ask.get("https://api.kleer.se/v1/company/4711/client?limit=1", [Header { name: "x-token", value: "kleer-key" }, Header { name: "content-type", value: "application/json" }])), "200 {\"clients\":[{\"id\":10")
+    wrong.came("mail", letter_there("smtps://u%40example.test@mail.example.com:465"), "250 ")
+    wrong.came("another user", letter_there("smtps://nobody@mail.example.com:465"), "invalid: The mail server does not accept")
+}
+
 test "a question over HTTPS is answered, a wrong certificate is refused before anything is said, and a lost answer is unsure" {
     provide { Trying, std.tasks.PoolTasks, stand.Tls } {
         let folder = std.r#test.TempDir.with_prefix("scope")?
         defer std.r#test.TempDir.close_quiet(move folder)
         let cert = provide { Environment } { trusted_cert(folder.path())? }
-        provide { OpenSsl, http.DnsLookup, Outside.Live } {
+        provide { OpenSsl, http.DnsLookup, Outside.Live(.World) } {
             let (w, wrong) = at_doors(cert, .Questions)?
             assert wrong == ""
             assert w.heard.any({ one => one.what == "GET api.example.test/hello?y=1" && one.lines.any({ line => line.name.lower() == "authorization" && line.value == "Bearer abc" }) })
@@ -118,7 +125,7 @@ test "a letter is handed over with TLS or not at all, and what a server says aft
         let folder = std.r#test.TempDir.with_prefix("scope")?
         defer std.r#test.TempDir.close_quiet(move folder)
         let cert = provide { Environment } { trusted_cert(folder.path())? }
-        provide { OpenSsl, http.DnsLookup, Outside.Live } {
+        provide { OpenSsl, http.DnsLookup, Outside.Live(.World) } {
             let (w, wrong) = at_doors(cert, .Letters)?
             assert wrong == ""
             // Two that were taken, one whose answer was lost and one that was answered with nonsense.
@@ -144,5 +151,17 @@ test "the world inside a test answers as the one behind the doors, and does what
         assert letter_there("smtps://u@localhost:465", "hush").starts_with("250 ") && letter_there("smtps://u@localhost:465", "wrong").starts_with("invalid: ") && at(Posted.told("GET /letters", "")?, "0.to.0") == "to@example.test"
         let _ = Posted.told("POST /ways", "{\"to\":\"smtp .\",\"how\":\"drop\"}")?
         assert letter_there("smtps://u@localhost:465", "hush").starts_with("unsure: ") && Posted.posted()[Posted.posted().len() - 1].starts_with("mail to to@example.test: Subject: Hi") && Posted.posted().len() == 5
+    }
+}
+
+test "a copy of a database reaches nothing but the stand that it was started with, or nothing at all" {
+    provide { Trying, std.tasks.PoolTasks, stand.Tls, OpenSsl, http.DnsLookup, Outside.Live(.Nowhere) } {
+        let nothing = "unset: Nothing leaves this Scope: it was started with SCOPE_OUTSIDE=nowhere."
+        assert asked_there(Ask.get("http://localhost:1/")) == nothing && letter_there("smtp://u@localhost:1") == nothing
+        let (w, wrong) = at_doors("", .Led)?
+        assert wrong == "" && w.letters.len() == 1 && w.heard.any({ one => one.what == "GET api.kleer.se/v1/company/4711/client?limit=1" })
+        // A stand without mail takes none, and nobody else gets it instead.
+        assert (try Reach.Stand { web: "http://localhost:1", mail: "" }.mail_of("smtps://u@mail.example.com:465")) is .Err(e) && e.code is .Unset
+        assert Reach.Stand { web: "https://stand.example.test", mail: "" }.of("https://accounts.google.com/o/oauth2?a=b") == "https://stand.example.test/accounts.google.com/o/oauth2?a=b" && Reach.World.of("https://x.test/") == "https://x.test/"
     }
 }

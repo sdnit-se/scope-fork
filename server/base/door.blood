@@ -47,6 +47,12 @@ priv fn header_in(head: str, name: str) -> Option<str> {
     .None
 }
 
+priv fn escaped(text: str) -> str {
+    let out: str = ""
+    std.enc.push_percent(mut out, text, .Component)
+    out
+}
+
 priv fn unescaped(text: str) -> Option<str> {
     let out: str = ""
     let read = try std.url.decode_component(text, mut out)

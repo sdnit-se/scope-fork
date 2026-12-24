@@ -150,14 +150,16 @@ priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool
 /// Lets the tables and the rules follow what the call has written after line `after`, until nothing more follows. Says how far
 /// that is. What `undo` puts back has already had its consequences, and they are put back with it.
 priv fn followed(w: Work, after: u64 = 0, undone: bool = false) -> u64 needs { Db, Working, Records, Outside, Vault } fails { Refusal } {
-    let seen = after
+    let (seen, rests): (u64, Vec<str>) = (after, [])
     for _ in 0u64..8 {
         let lines: Vec<Done> = rows(sql"SELECT n, kind, record, was, now, rule FROM change WHERE call = ${w.call} AND n > $seen ORDER BY n")?
         if lines.is_empty() { return seen }
+        if seen == after { rests = worded_list(Db.ask(sql"SELECT string_agg(area, ' ') FROM resting")?) }
         seen = lines[lines.len() - 1].n
         shape_follows(lines)?
         let news = Book.open(.Follow, "", "", "", lines)
         news.undone = undone
+        news.rests = rests.clone()
         areas(mut news)?
         for one in news.rules.clone() {
             news.want = one.name.clone()

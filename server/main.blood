@@ -4,38 +4,38 @@ namespace scope
 
 /// Everything Scope is made of. An area is a function like these, in a folder of its own with its tests beside it, and a namespace of its
 /// own: it names the kinds of record it keeps, what it does, what follows by rule and the doors it answers at. A new one is a folder and a
-/// line here, in the order of the alphabet. What an area can say is in `base/book.blood`, and what its operations are given in
-/// `base/records.blood`. `customers/customers.blood` is one.
+/// line here, in the order of the alphabet. By the name in that line it rests for as long as the old program does its work. What an area can
+/// say is in `base/book.blood`, and what its operations are given in `base/records.blood`. `customers/customers.blood` is one.
 priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
     ground(mut b)?
-    scope.activity.area(mut b)?
-    scope.agents.area(mut b)?
-    scope.audience.area(mut b)?
-    scope.colleagues.area(mut b)?
-    scope.customers.area(mut b)?
-    scope.designer.area(mut b)?
-    scope.export.area(mut b)?
-    scope.files.area(mut b)?
-    scope.forms.area(mut b)?
-    scope.gmail.area(mut b)?
-    scope.inbox.area(mut b)?
-    scope.intake.area(mut b)?
-    scope.kleer.area(mut b)?
-    scope.letters.area(mut b)?
-    scope.mail.area(mut b)?
-    scope.mailbox.area(mut b)?
-    scope.mailings.area(mut b)?
-    scope.many.area(mut b)?
-    scope.menu.area(mut b)?
-    scope.news.area(mut b)?
-    scope.old.area(mut b)?
-    scope.pages.area(mut b)?
-    scope.production.area(mut b)?
-    scope.recruitment.area(mut b)?
-    scope.shape.area(mut b)?
-    scope.signin.area(mut b)?
-    scope.sorting.area(mut b)?
-    scope.views.area(mut b)?
+    b.area("activity", scope.activity.area)?
+    b.area("agents", scope.agents.area)?
+    b.area("audience", scope.audience.area)?
+    b.area("colleagues", scope.colleagues.area)?
+    b.area("customers", scope.customers.area)?
+    b.area("designer", scope.designer.area)?
+    b.area("export", scope.export.area)?
+    b.area("files", scope.files.area)?
+    b.area("forms", scope.forms.area)?
+    b.area("gmail", scope.gmail.area)?
+    b.area("inbox", scope.inbox.area)?
+    b.area("intake", scope.intake.area)?
+    b.area("kleer", scope.kleer.area)?
+    b.area("letters", scope.letters.area)?
+    b.area("mail", scope.mail.area)?
+    b.area("mailbox", scope.mailbox.area)?
+    b.area("mailings", scope.mailings.area)?
+    b.area("many", scope.many.area)?
+    b.area("menu", scope.menu.area)?
+    b.area("news", scope.news.area)?
+    b.area("old", scope.old.area)?
+    b.area("pages", scope.pages.area)?
+    b.area("production", scope.production.area)?
+    b.area("recruitment", scope.recruitment.area)?
+    b.area("shape", scope.shape.area)?
+    b.area("signin", scope.signin.area)?
+    b.area("sorting", scope.sorting.area)?
+    b.area("views", scope.views.area)?
 }
 
 priv fn required(name: str) -> str needs { std.sys.Env } fails { Stopped } {
@@ -59,10 +59,24 @@ priv fn sealing_word() -> str needs { std.sys.Env } fails { Stopped } {
 
 priv fn address_here() -> str needs { std.sys.Env } { std.text.trim_matches(std.sys.Env.var_non_empty("SCOPE_ADDRESS") ?? "", "/") }
 
+/// Everything outside is the world, unless SCOPE_OUTSIDE says `nowhere`, and then nothing leaves, or names the doors of a stand that pretends
+/// to be all of it, such as `http://127.0.0.1:40101 smtp://127.0.0.1:40103`. A copy of a database is started with one of these.
+priv fn reach_here() -> Reach needs { std.sys.Env } fails { Stopped } {
+    let said = std.sys.Env.var_non_empty("SCOPE_OUTSIDE") ?? return .World
+    if said == "nowhere" { return .Nowhere }
+    let (web, mail): (str, str) = ("", "")
+    for one in said.split(" ") {
+        if one.starts_with("http://") || one.starts_with("https://") { web = std.text.trim_matches(one, "/") } else if (try server_of(one)).is_ok() { mail = one.clone() } else { web = ""; break }
+    }
+    if web.is_empty() { fail Stopped { exit: 1, why: "SCOPE_OUTSIDE is nowhere, or the address of a stand and its mail server, such as http://127.0.0.1:40101 smtp://127.0.0.1:40103" } }
+    .Stand { web, mail }
+}
+
 priv fn serve() needs { std.sys.Host, std.Log, std.tasks.Tasks, Limits } fails { Stopped } {
     // Looked at here so that a wrong environment stops the start with its name and the reason.
     let _ = database()?
     let _ = sealing_word()?
+    let _ = reach_here()?
     if address_here().is_empty() { fail Stopped { exit: 1, why: "SCOPE_ADDRESS must be the public address, such as https://crm.example.com" } }
     let listen = std.sys.Env.var_non_empty("SCOPE_LISTEN") ?? "127.0.0.1:8791"
     try {

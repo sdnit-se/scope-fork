@@ -63,7 +63,8 @@ priv fn lost_forms(some_minutes_ago: str) -> str {
 
 priv fn waiting(_ask: scope.Nothing) -> Inbox needs { scope.Records } fails { scope.Refusal } {
     let (now, day) = (scope.moment()?, today()?)
-    let rests: Vec<str> = []
+    // Of jobs that are in trouble the stream tells as if they were records.
+    let rests: Vec<str> = ["job"]
     let forms: Vec<FormRow> = asked_if_open(FORMS, mut rests)?
     if scope.Records.kinds()?.any({ kind => kind.name == "form" && kind.may.contains("change") }) { forms.append_cloned(asked_if_open<FormRow>(lost_forms(ago(5)?), mut rests)?) }
     let items: Vec<Item> = []

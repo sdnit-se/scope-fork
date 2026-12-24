@@ -135,7 +135,7 @@ priv fn left_until(deadline: u64) -> std.time.Duration needs { std.sys.Clock } {
 
 /// Stands for the key or session in a header, or is 0 when there is none.
 priv fn key_mark(head: str) -> u64 {
-    let key = header_in(head, "authorization") ?? session_in(head) ?? return 0
+    let key = header_in(head, "authorization") ?? sessions_in(head).get_cloned(0) ?? return 0
     std.hash.fnv1a(key)
 }
 
@@ -289,9 +289,9 @@ priv fn page(front: str, req: http.Request) -> http.Response needs { std.sys.Fs 
 
 /// Keeps one cell waiting for news. Browsers are told which kinds were touched, and work that is due is handed out.
 priv fn hearing(handle: http.ServerHandle, inside: std.sync.Channel<bool>, outside: std.sync.Channel<bool>) needs { Cells, Pulse, http.SseHub, std.sys.Clock } {
-    let after: u64 = 0
+    let (after, trouble): (u64, str) = (0, "")
     while !handle.is_stopping() {
-        let news: Option<Heard> = try { news_of(Cells.send(.Hear { after }, std.sys.Clock.now() + HEARING)?)? }
+        let news: Option<Heard> = try { news_of(Cells.send(.Hear { after, trouble: trouble.clone() }, std.sys.Clock.now() + HEARING)?)? }
         let .Some(now) = news else {
             std.sys.Clock.sleep(std.time.millis(500))
             continue
@@ -302,6 +302,7 @@ priv fn hearing(handle: http.ServerHandle, inside: std.sync.Channel<bool>, outsi
             handle.wake()
         }
         after = now.n
+        trouble = now.trouble.clone()
         if now.inside { let _ = inside.try_send(true) }
         if now.outside { let _ = outside.try_send(true) }
         // Until the job is taken it is due still.
@@ -326,14 +327,15 @@ priv fn jobs(todo: std.sync.Channel<bool>, handle: http.ServerHandle, outside: b
 
 /// One lane does what stays within Scope, and two what reaches outside, where one of a kind goes at a time. So a server that
 /// does not answer keeps neither a visitor's form nor the other servers waiting.
-priv fn attending(handle: http.ServerHandle) needs { Cells, Pulse, http.SseHub, std.sys.Clock, std.tasks.Tasks } {
+/// The news has a cell of its own, the only one that listens, since what `move` tells stands nowhere else.
+priv fn attending(handle: http.ServerHandle, program: str) needs { Cells, Pulse, http.SseHub, std.sys.Process, std.sys.Clock, std.tasks.Tasks, std.Log } {
     let inside: std.sync.Channel<bool> = std.sync.Channel.new(1)
     let outside: std.sync.Channel<bool> = std.sync.Channel.new(1)
     scope {
         let one = fork { jobs(inside, handle, false) }
         let two = fork { jobs(outside, handle, true) }
         let three = fork { jobs(outside, handle, true) }
-        hearing(handle, inside, outside)
+        provide { Cells.Live(program) } { hearing(handle, inside, outside) }
         std.sync.Channel.close(inside)
         std.sync.Channel.close(outside)
         one.join_ok()
@@ -394,7 +396,7 @@ priv fn gate(address: u32, port: u16, program: str, revision: str, front: str) n
                 let working = fork { workers.run() }
                 defer working.join_ok()
                 defer workers.close()
-                let hearing = fork { attending(handle) }
+                let hearing = fork { attending(handle, program) }
                 defer hearing.join_ok()
                 // Also when the server ends by itself, or those two would wait for ever.
                 defer handle.shutdown()

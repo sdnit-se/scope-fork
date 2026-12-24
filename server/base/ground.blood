@@ -3,6 +3,11 @@
 namespace scope
 
 priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
+    // The areas whose work the old program still does, and when `move` last went through what it copies of theirs. In a company that never had
+    // an old program nothing stands here.
+    b.once("resting", "CREATE TABLE IF NOT EXISTS resting (area text PRIMARY KEY, copied_at timestamptz)")
+    b.once("call.tried", "CREATE INDEX call_tried ON call (id) WHERE steps IS NOT NULL AND tries > 0")
+
     b.kind("kind", "Kinds", single: "Kind")
     b.field("name", "Permanent name", .Text, needed: true, fixed: true)
     b.field("words", "Name", .Text, needed: true)
@@ -219,7 +224,7 @@ pub fn secret_of(name: str) -> Secret needs { Records } fails { Refusal } {
 priv struct Filled { id: Id, words: Option<str>, value: Option<std.json.Value>, secret: Option<str> }
 
 @derive(std.Json, Ts)
-pub struct Jobs { pub jobs: Vec<Job> }
+pub struct Jobs { pub jobs: Vec<Job>, pub rests: Vec<str> }
 
 @derive(std.Json, Ts)
 pub struct Job {
@@ -236,7 +241,7 @@ pub struct Job {
 priv fn jobs_listed(_ask: Nothing) -> Jobs needs { Records } fails { Refusal } {
     Jobs { jobs: known(sql"""
         SELECT id, does, state, trouble AS why, tries, due, at FROM job ORDER BY array_position('{unsure,stopped,under way,waiting}', state), at DESC LIMIT 500
-        """)? }
+        """)?, rests: ["job"] }
 }
 
 @derive(Copy, std.Json, Ts)

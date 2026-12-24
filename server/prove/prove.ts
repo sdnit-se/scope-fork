@@ -207,7 +207,15 @@ await part("the client", 3, async () => {
   })
   is("also when the change came past the program", await until(() => shown.rows[0].name === "By hand", 3_000))
   stop()
-  const as = (origin: string) => fetch(`${server.base}/do`, { method: "POST", headers: { cookie: `scope=${token}`, "content-type": "application/json", origin }, body: '{"steps":[{"do":"me"}]}' }).then((r) => r.status)
+  const as = (origin: string) => fetch(`${server.base}/do`, { method: "POST", headers: { cookie: `__Host-scope=${session}`, "content-type": "application/json", origin }, body: '{"steps":[{"do":"me"}]}' }).then((r) => r.status)
+  // A session belongs to a colleague, which a key does not.
+  const session = `sess_${id()}`
+  await sql.begin(async (tx) => {
+    const member = id()
+    await tx`SELECT set_config('scope.who', '{"via":"Kim"}', true)`
+    await tx`INSERT INTO member (id, given, email) VALUES (${member}, 'Mia', 'mia@example.test')`
+    await tx`INSERT INTO pass (id, hash, member) VALUES (${id()}, encode(sha256(convert_to(${session}, 'UTF8')), 'hex'), ${member})`
+  })
   is("a session counts on our own pages only", await as("https://evil.test") === 403 && await as("https://crm.example.test") === 200)
 })
 

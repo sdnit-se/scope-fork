@@ -172,7 +172,7 @@ test "a job that a cell has in hand is under way: nobody takes it, settles it or
                     // One of a kind at a time, so the other letter waits. What stays within Scope does not.
                     assert !due_one(book, true)?
                     leave(sven, "change", these([Change.make("task", new_id()?, [to("title", "Inside")])]), "inside")?
-                    assert due_one(book, false)? && !due_one(book, false)? && heard(book, 0)?.outside == false
+                    assert due_one(book, false)? && !due_one(book, false)? && heard(book, 0, "")?.outside == false
                     for said in [refusal(sven, "letter.settle", scope.letters.SettleLetter { letter, arrived: false }), refusal(olga, "job.again", ThisJob { job }), refusal(olga, "job.drop", ThisJob { job })] { assert said == "busy: It is under way right now. Look again in a moment." }
                     assert refusal(sven, "undo", Undo { call: uuid(Db.ask(sql"SELECT call FROM change WHERE record = $letter LIMIT 1")?)? }).starts_with("moved: Something has been done")
                 }

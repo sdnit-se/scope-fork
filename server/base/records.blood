@@ -38,6 +38,8 @@ pub service Records {
     fn by() -> Actor;
     /// Where this Scope is, for a link in a letter.
     fn address() -> str;
+    /// Where a browser finds an address outside: there, or on the stand that this Scope was started with.
+    fn abroad(url: str) -> str;
     /// An id for a new record. It is the same when the same call is shown first or sent again.
     fn fresh() -> Id fails { Refusal };
     /// The id that belongs to a cause, such as a delivery from somebody who may deliver twice.
@@ -88,6 +90,7 @@ priv struct Work {
     by: Actor,
     call: Id,
     home: str,
+    reach: Reach,
     rule: Option<str>,
     /// Whether Scope does this for a reason of its own, and not because a rule follows from what somebody wrote.
     acted: bool = false,
@@ -101,7 +104,7 @@ priv fn hand(w: Work) -> Actor { if w.rule.is_some() { Actor.scope() } else { w.
 
 priv fn worked(book: Book, by: Actor, id: Option<Id>) -> Work needs { Db } fails { Refusal } {
     let call = id ?? uuid(Db.ask(sql"SELECT gen_random_uuid()")?)?
-    Work { by: by.clone(), call, home: book.address.clone(), rule: .None }
+    Work { by: by.clone(), call, home: book.address.clone(), reach: book.reach.clone(), rule: .None }
 }
 
 pub layer Records.Live: Records needs { Db, Vault, Working } {
@@ -125,6 +128,7 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
     fn forget() fails { Refusal } { calls_forgotten()?; texts_joined()? }
     fn by() -> Actor { Working.now().by }
     fn address() -> str { Working.now().home }
+    fn abroad(url: str) -> str { Working.now().reach.of(url) }
     fn fresh() -> Id fails { Refusal } { id_of("${Working.now().call}:${Working.made()}") }
     fn id_for(why: str) -> Id fails { Refusal } { id_of(why) }
 }
@@ -148,6 +152,7 @@ pub layer Records.Shut: Records {
     fn forget() fails { Refusal } { fail shut() }
     fn by() -> Actor { Actor.scope() }
     fn address() -> str { "" }
+    fn abroad(_url: str) -> str { "" }
     fn fresh() -> Id fails { Refusal } { fail shut() }
     fn id_for(_why: str) -> Id fails { Refusal } { fail shut() }
 }

@@ -23,10 +23,12 @@ priv fn server_of(address: str) -> MailServer fails { Refusal } {
 
 priv fn away() -> Refusal { Refusal.new(.Busy, "The mail server cannot be reached.") }
 
-priv fn posted(address: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str
+/// `led` is that somebody has said in so many words that all mail goes to this server.
+priv fn posted(address: str, led: bool, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str
     needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Refusal }
 {
-    let server = server_of(address)?
+    let there = server_of(address)?
+    let server = MailServer { near: there.near || led, ..there }
     for one in both_ends(from, to) { if std.bytes.of_str(one).any({ c => c <= ' ' || c == '<' || c == '>' || c == 127 }) { fail Refusal.new(.Invalid, "$one is not an e-mail address.") } }
     let line = connected_line(server)?
     defer hung_up(move line)

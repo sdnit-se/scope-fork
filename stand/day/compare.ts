@@ -22,10 +22,11 @@ export function timeless(screen: string, began: number) {
 export const MEANT: [line: RegExp, why: string][] = []
 const counts = (line: string) => !MEANT.some(([meant]) => meant.test(line))
 
-/** The menu stands beside every page. It counts where somebody reads it, and elsewhere only the number at the inbox does. */
-function without_menu(screen: string) {
-  const lines = screen.split("\n"), end = lines.findIndex((one) => one.includes("Ändra storlek på navigeringspanelen"))
-  return end < 0 ? screen : [...lines.slice(0, end).filter((one) => /link "Inkorg/.test(one)), ...lines.slice(end + 1)].join("\n")
+/** The menu stands beside every page and is looked at by itself, but for the number at the inbox where both show one. */
+const MENU_ENDS = "Ändra storlek på navigeringspanelen", waiting = (screen: string) => /link "Inkorg (\d+)"/.exec(screen)?.[1]
+function without_menu(all: string[]) {
+  const both = all.every(waiting)
+  return all.map((one) => { const lines = one.split("\n"), end = lines.findIndex((line) => line.includes(MENU_ENDS)); return [...(both ? [`- in the inbox: ${waiting(one)}`] : []), ...lines.slice(end + 1)].join("\n") })
 }
 
 /** What the new program calls the kinds of record in an address. The old names go on leading there. */
@@ -44,7 +45,9 @@ function as_long(all: string[][]) {
 
 /** The lines that only one of two screens has, as `- ` for the first and `+ ` for the second. Another order alone is one line. */
 export function screens(a: string, b: string, menu = false): string[] {
-  const [x, y] = as_long((menu ? [a, b] : [a, b].map(without_menu)).map((one) => one.split("\n").map(plain).filter((one) => one && !/^- (img|separator)$/.test(one))))
+  // Behind these stands an example that says nothing.
+  for (const [said, why] of [["Utanför den vältrampade stigen", "There is no such page here."], ["Tyvärr, något gick fel", "The page breaks down."]]) if (b.includes(said) && !a.includes(said)) return [why]
+  const [x, y] = as_long((menu ? [a, b] : without_menu([a, b])).map((one) => one.split("\n").map(plain).filter((one) => one && !/^- (img|separator|list|listitem|navigation|complementary|banner|region|group|iframe|paragraph|strong)$/.test(one))))
   const left = new Map<string, number[]>()
   y.forEach((one, i) => left.set(one, [...(left.get(one) ?? []), i]))
   // A button within a button is there once for whoever looks.

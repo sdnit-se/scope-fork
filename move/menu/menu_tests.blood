@@ -6,7 +6,7 @@ test "the menu comes along with its folders, each colleague's favourites and wha
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO core.view (id, name, "objectMetadataId") VALUES (n(721), 'Our customers', n(61));
-                INSERT INTO core."objectMetadata" (id, "nameSingular", "labelPlural") VALUES (n(69), 'menuChoice', 'Menu choices');
+                INSERT INTO core."objectMetadata" (id, "nameSingular", "labelPlural") VALUES (n(79), 'menuChoice', 'Menu choices');
                 INSERT INTO company (id, name) VALUES (n(101), 'A');
                 INSERT INTO core."pageLayout" (id, name, type, "universalIdentifier") VALUES (n(731), 'The switch', 'STANDALONE_PAGE', 'a0acaf9f-3eb6-43e8-a026-202568c41295');
                 INSERT INTO core."navigationMenuItem" (id, type, name, "pageLayoutId", position) VALUES (n(800), 'PAGE_LAYOUT', 'Switch', n(731), 9);

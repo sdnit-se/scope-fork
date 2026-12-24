@@ -18,13 +18,13 @@ const area: Area = {
         import('./Members').then(({ Members }) => ({ default: Members })),
       ),
       may: PermissionFlagType.WORKSPACE_MEMBERS,
-      beside: true,
+      beside: 'Members',
     },
     {
       address: '/settings/members/roles/:role',
       page: lazy(() => import('./Role').then(({ Role }) => ({ default: Role }))),
       may: PermissionFlagType.ROLES,
-      beside: true,
+      beside: 'Role',
     },
     {
       address: '/settings/members/:member',

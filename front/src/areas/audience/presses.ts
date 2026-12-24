@@ -1,3 +1,4 @@
+import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
 import { useNavigate } from 'react-router-dom';
 import { scope } from 'scope';
@@ -7,28 +8,12 @@ import { getAppPath } from 'twenty-shared/utils';
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
 import { listHere, targetState, useTarget } from '@/lists/many/target';
 import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
-import { word } from '~/areas/word';
+import { useBeside } from '~/areas/beside';
 
 type Here = HeadlessCommandContextApi;
 
-/** Opens a page of the area beside the record that is picked or open. */
-export const useBeside = (address: string, title: string) => {
-  const { openRoutedPageInSidePanel } = useOpenRoutedPageInSidePanel();
-
-  return ({ selectedRecords }: Here) =>
-    openRoutedPageInSidePanel({
-      path: `${address}/${selectedRecords[0].id}`,
-      pageTitle: word(title),
-      resetNavigationStack: true,
-    });
-};
-
-/** Opens one beside all that are picked, or `whole` beside all that the list shows. */
-export const useBesideMany = (
-  address: string,
-  title: string,
-  whole = false,
-) => {
+/** Opens a page of the area beside all that are picked, or `whole` beside all that the list shows. */
+export const useBesideMany = (address: string, whole = false) => {
   const store = useStore();
   const targetOf = useTarget();
   const { openRoutedPageInSidePanel } = useOpenRoutedPageInSidePanel();
@@ -47,12 +32,16 @@ export const useBesideMany = (
           }
         : targetOf(here),
     );
-    openRoutedPageInSidePanel({
-      path: address,
-      pageTitle: word(title),
-      resetNavigationStack: true,
-    });
+    openRoutedPageInSidePanel({ path: address, resetNavigationStack: true });
   };
+};
+
+/** One person stands in the address, so that the page is the same when it is loaded again. */
+export const useStop = () => {
+  const one = useBeside('/audience/stop');
+  const many = useBesideMany('/audience/stop');
+
+  return (here: Here) => (here.selectedRecords.length === 1 ? one : many)(here);
 };
 
 /** Makes another list with the same people, or that follows the same view, and opens it. */
@@ -76,7 +65,7 @@ export const useCopy = () => {
               id: list,
               make: true,
               set: {
-                name: word('Copy of {name}').replace('{name}', name ?? ''),
+                name: t`Copy of ${name ?? ''}`,
                 description,
                 view: view?.id ?? null,
               },

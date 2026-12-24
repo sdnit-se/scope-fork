@@ -1,5 +1,6 @@
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
+import { matchRoutes } from 'react-router-dom';
 import { SidePanelPages } from 'twenty-shared/types';
 import { isDefined, isSafeInternalPath } from 'twenty-shared/utils';
 import { IconDotsVertical } from 'twenty-ui/icon';
@@ -49,7 +50,12 @@ export const useOpenRoutedPageInSidePanel = () => {
         return null;
       }
 
-      const title = pageTitle ?? routedLocation.pathname;
+      const title =
+        pageTitle ??
+        matchRoutes(routeObjects, routedLocation)
+          ?.at(-1)
+          ?.route.handle?.titleBeside?.() ??
+        routedLocation.pathname;
 
       if (replaceCurrent) {
         const navigationStack = store.get(sidePanelNavigationStackState.atom);

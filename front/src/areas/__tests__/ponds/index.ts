@@ -20,7 +20,7 @@ export default {
       address: '/settings/ponds',
       page,
       may: PermissionFlagType.WORKSPACE,
-      beside: true,
+      beside: 'Ponds',
     },
   ],
   settings: [

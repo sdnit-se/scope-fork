@@ -7,11 +7,15 @@ import {
 import { TextDecoder, TextEncoder } from 'node:util';
 
 import { i18n } from '@lingui/core';
+import { configure } from '@testing-library/dom';
 import { SOURCE_LOCALE } from 'twenty-shared/translations';
 import { messages as enMessages } from '~/locales/generated/en';
 
 i18n.load({ [SOURCE_LOCALE]: enMessages });
 i18n.activate(SOURCE_LOCALE);
+
+// A test that waits for the screen fails for what never comes, and not for a machine that has much to do.
+configure({ asyncUtilTimeout: 20_000 });
 
 // jsdom lacks TextEncoder/TextDecoder, which @ai-sdk/provider-utils builds at import.
 if (globalThis.TextDecoder === undefined) {

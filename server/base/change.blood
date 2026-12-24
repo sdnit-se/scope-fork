@@ -187,7 +187,7 @@ priv fn unmoved(w: Work, kind: Kind, from: std.json.Value, which: Vec<sql.Query>
         if field.holds is .Secret { fail Refusal.on(field.name, "${field.words} is secret, so nobody has seen it.") }
         let raw = std.json.encode(values.get(i))
         let kept = try clean(w.by, Field { choices: .None, ..field.to_owned() }, values.get(i))
-        let seen = once_each([if raw is "\"\"" | "[]" { "null" } else { raw }, if kept is .Ok(value) { value ?? "null" } else { raw }])
+        let seen = once_each([if raw is "\"\"" | "[]" { "null" } else { raw.clone() }, if kept is .Ok(value) { (value ?? "null").clone() } else { raw.clone() }])
         let column = sql.ident(field.name)
         let others = [sql"CASE WHEN NOT ${hollow(field)} THEN ${field.at()} END IS DISTINCT FROM (SELECT $column FROM jsonb_populate_record(NULL::$table, ${"{${std.json.encode(field.name)}:$one}"}::jsonb))" for one in seen]
         let moved = Db.ask(sql"SELECT 1 FROM $table t WHERE ${sql.and_all(both(which, others))} LIMIT 1")?

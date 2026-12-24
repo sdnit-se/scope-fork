@@ -83,7 +83,7 @@ test "whoever may come in is known at the next look, whatever it rests on, while
             assert here("SELECT count(*) AS n FROM pass")? == "0"
             // Whoever may erase for good there may here. The figures stay closed to a role that nobody has there.
             let may = "SELECT may @> '{erase}' AS may FROM rights WHERE kind = 'company' AND role ="
-            let opens = "SELECT 'invoiced_this_year' = ANY (opens) AS opens FROM rights WHERE kind = 'company' AND role = 'recruiter'"
+            let opens = "SELECT '{invoiced_this_year,overdue_since}' <@ opens AS opens FROM rights WHERE kind = 'company' AND role = 'recruiter'"
             there("UPDATE core.role SET label = 'Member' WHERE id = n(42); UPDATE core.role SET \"canReadAllObjectRecords\" = true WHERE id = n(43)")?
             let _ = pass(r, mut since, .Since)?
             assert here("$may 'seller'")? == "true" && here("$may 'recruiter'")? == "false" && here(opens)? == "false"

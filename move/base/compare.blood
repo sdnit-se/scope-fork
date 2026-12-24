@@ -72,9 +72,11 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
     let fields = [line.field.clone() for line in s.lines if !line.figure && line.sealed.is_none()]
     let off: Vec<Off> = []
     let figures: Map<str, Vec<str>> = Map.new()
-    let from: u64 = 0
-    while from < ids.len() {
-        let some = ids.slice(from, std.num.min(from + 500, ids.len()))
+    // What was set aside whole is not here, and maybe nobody can read it there either.
+    let whole: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM move.misfit WHERE source = $name AND field = ''", [])?)?
+    let (held, from): (Vec<str>, u64) = (if whole.is_empty() { ids.clone() } else { ids.filter { id => !whole.contains(id) } }, 0)
+    while from < held.len() {
+        let some = held.slice(from, std.num.min(from + 500, held.len()))
         from += some.len()
         come(fetched(r, s, some, s.more.place)?)?
         let found: Vec<Off> = read(New.ask("""

@@ -99,6 +99,7 @@ type Mail = Row<
   | 'others'
   | 'body'
   | 'quoted'
+  | 'left_out'
   | 'reply'
 >;
 type Reply = Row<
@@ -189,6 +190,9 @@ const Message = ({
             <IconPaperclip size={14} /> {name}
           </a>
         ))}
+      {!!one.left_out?.length && (
+        <small>{t`Too large to be kept here: ${one.left_out.join(', ')}. The original in Gmail has all of it.`}</small>
+      )}
     </li>
   );
 };
@@ -273,6 +277,7 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
       'others',
       'body',
       'quoted',
+      'left_out',
       'reply',
     ],
     where: { field: 'thread', is: id },

@@ -23,7 +23,8 @@ pub fn Ask.post(url: str, kind: str, move body: Vec<u8>, head: Vec<Header> = [])
     Ask { method: .Post, url: url.clone(), head: all, body, harmless: false, seconds: 30 }
 }
 
-/// What the server answered, whatever it was. Only whoever asked knows which answers are a no.
+/// What the server answered, whatever it was. Only whoever asked knows which answers are a no. One larger than is read has the status 413 and
+/// nothing in it.
 pub struct Got { pub status: u16, pub body: Vec<u8>, priv headers: http.ClientHeaders }
 
 pub fn Got.header(g: Got, name: str) -> Option<str> { g.headers.get(name) }
@@ -82,9 +83,9 @@ pub layer Outside.Live(reach: Reach): Outside needs { http.Tls, http.HostLookup,
         if !ask.body.is_empty() || ask.method is .Post | .Put | .Patch { request.body = http.ClientBody.Bytes(ask.body.clone()) }
         let stand = reach is .Stand { .. }
         let config = http.StreamConfig { allow_http: stand || plain_allowed(url), allow_private_ips: stand || !ask.stranger, max_body_bytes: .Some(LARGEST_ANSWER) }
-        let stream = http.HttpStream.open(request, config) catch { e => fail unreached(e, ask.harmless) }
+        let stream = http.HttpStream.open(request, config) catch { e => { if too_large(e, ask.harmless) is .Some(got) { return got }; fail unreached(e, ask.harmless) } }
         defer http.HttpStream.close(move stream)
-        let body = stream.read_all_bytes() catch { e => fail unreached(e, ask.harmless) }
+        let body = stream.read_all_bytes() catch { e => { if too_large(e, ask.harmless) is .Some(got) { return got }; fail unreached(e, ask.harmless) } }
         Got { status: stream.status(), body, headers: stream.headers() }
     }
 
@@ -98,6 +99,10 @@ pub layer Outside.Live(reach: Reach): Outside needs { http.Tls, http.HostLookup,
 
 /// Only a program on the same machine is spoken to without TLS.
 priv fn plain_allowed(url: str) -> bool { url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:") }
+
+priv fn too_large(e: http.ClientError, harmless: bool) -> Option<Got> {
+    if harmless && e is http.ClientError.Response { kind: .BodyTooLarge { .. }, headers, .. } { .Some(Got { status: 413, body: [], headers: headers.clone() }) } else { .None }
+}
 
 /// What went wrong on the way, and whether it may have arrived all the same. A sealed line that breaks once it is sealed is no refusal to
 /// be sealed: by then the question may have gone out.

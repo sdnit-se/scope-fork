@@ -1,7 +1,7 @@
-import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
 import { FieldInputAnchorContextProvider } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
 import { getFieldInputAnchorPosition } from '@/object-record/record-field/ui/utils/getFieldInputAnchorPosition';
-import { isFieldInputRenderedAsDropdown } from '@/object-record/record-field/ui/utils/isFieldInputRenderedAsDropdown';
+import { useFieldHere } from '@/records/useFieldHere';
+import { opensList } from '@/records/values';
 import { getFloatingReferenceScale } from '@/ui/layout/overlay/utils/getFloatingReferenceScale';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
@@ -85,8 +85,8 @@ export const RecordInlineCellEditMode = ({
     recordFieldInputIsFieldInErrorComponentState,
   );
 
-  const { fieldDefinition } = useContext(FieldContext);
-  const isDropdownFieldInput = isFieldInputRenderedAsDropdown(fieldDefinition);
+  const { field } = useFieldHere();
+  const isDropdownFieldInput = field !== undefined && opensList(field);
 
   const { refs, floatingStyles } = useFloating({
     placement: isCentered ? 'bottom' : 'bottom-start',

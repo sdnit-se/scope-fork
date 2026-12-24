@@ -70,6 +70,8 @@ export interface Totals {
 /** Words, or the beginnings of words, to look for in every kind. */
 export interface Search {
   words: string
+  /** Only records of these kinds. */
+  kinds?: Array<string> | null
   limit?: number | null
 }
 

@@ -4,13 +4,15 @@ import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { preventDropdownDismissOnInputElement } from '@/ui/layout/dropdown/utils/preventDropdownDismissOnInputElement';
 import { type KeyboardEvent, type ReactNode, useContext } from 'react';
+import { type Values } from '@/records/values';
 import { Key } from 'ts-key-enum';
 import { isDefined } from 'twenty-shared/utils';
 import { Dropdown } from 'twenty-ui/components/navigation';
 
-type FieldInputDropdownProps<TValue> = {
+type FieldInputDropdownProps = {
   children: ReactNode;
-  value?: TValue;
+  /** What to save when somebody goes on to the next cell. */
+  value?: Values;
   onDismiss: () => void;
   onEscape?: () => void;
   multiple?: boolean;
@@ -19,7 +21,7 @@ type FieldInputDropdownProps<TValue> = {
   shouldDismissOnOutsideInput?: boolean;
 };
 
-export const FieldInputDropdown = <TValue,>({
+export const FieldInputDropdown = ({
   children,
   value,
   onDismiss,
@@ -28,7 +30,7 @@ export const FieldInputDropdown = <TValue,>({
   width,
   shouldSkipPersist = false,
   shouldDismissOnOutsideInput = false,
-}: FieldInputDropdownProps<TValue>) => {
+}: FieldInputDropdownProps) => {
   const { fieldDefinition } = useContext(FieldContext);
   const { onTab, onShiftTab } = useContext(FieldInputEventContext);
   const { anchorRef, align, sideOffset, alignOffset, collisionPadding } =

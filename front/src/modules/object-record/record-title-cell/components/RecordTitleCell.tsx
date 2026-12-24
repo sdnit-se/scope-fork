@@ -1,158 +1,208 @@
-import { useCallback, useContext } from 'react';
+import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
+import { useContext, useRef, useState } from 'react';
+import { type Kind } from 'scope';
+import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
+import { themeCssVariables } from 'twenty-ui/theme';
 
 import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-import { FieldFocusContextProvider } from '@/object-record/record-field/ui/contexts/FieldFocusContextProvider';
-import { useIsFieldInputOnly } from '@/object-record/record-field/ui/hooks/useIsFieldInputOnly';
-
-import {
-  FieldInputEventContext,
-  type FieldInputClickOutsideEvent,
-  type FieldInputEvent,
-} from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
-import { usePersistFieldFromFieldInputContext } from '@/object-record/record-field/ui/hooks/usePersistFieldFromFieldInputContext';
-import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
-import { RecordTitleCellContainer } from '@/object-record/record-title-cell/components/RecordTitleCellContainer';
-import {
-  RecordTitleCellContext,
-  type RecordTitleCellContextProps,
-} from '@/object-record/record-title-cell/components/RecordTitleCellContext';
-import { RecordTitleCellFieldDisplay } from '@/object-record/record-title-cell/components/RecordTitleCellFieldDisplay';
-import { RecordTitleCellFieldInput } from '@/object-record/record-title-cell/components/RecordTitleCellFieldInput';
+import { ForbiddenFieldDisplay } from '@/object-record/record-field/ui/meta-types/display/components/ForbiddenFieldDisplay';
 import { useRecordTitleCell } from '@/object-record/record-title-cell/hooks/useRecordTitleCell';
-import { RecordTitleCellComponentInstanceContext } from '@/object-record/record-title-cell/states/contexts/RecordTitleCellComponentInstanceContext';
+import { isTitleCellInEditModeComponentState } from '@/object-record/record-title-cell/states/isTitleCellInEditModeComponentState';
 import { type RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
+import { useFieldHere } from '@/records/useFieldHere';
+import { useSave } from '@/records/useSave';
+import { lookOf, nameOf, partsOf, type Row } from '@/records/values';
+import { fieldOf } from '@/records/kinds';
+import { TextInput } from '@/ui/input/components/TextInput';
+import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
+import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { word } from '~/areas/word';
+
+const StyledName = styled.div<{ isStill: boolean }>`
+  align-items: center;
+  border-radius: ${themeCssVariables.border.radius.md};
+  box-sizing: border-box;
+  color: ${themeCssVariables.font.color.primary};
+  cursor: ${({ isStill }) => (isStill ? 'default' : 'pointer')};
+  display: flex;
+  height: 24px;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0 5px;
+  &:hover {
+    background: ${({ isStill }) =>
+      isStill ? 'none' : themeCssVariables.background.transparent.light};
+  }
+`;
+
+const StyledNobody = styled.div`
+  color: ${themeCssVariables.font.color.tertiary};
+`;
+
+const StyledBoxes = styled.div`
+  display: flex;
+  gap: ${themeCssVariables.spacing[1]};
+  justify-content: inherit;
+  width: 100%;
+
+  > *:not(:only-child) {
+    max-width: 50%;
+  }
+`;
+
+type Size = 'xs' | 'sm' | 'md';
+
+type BoxesProps = {
+  kind: Kind;
+  row: Row;
+  /** The fields that the name is written in: one, or the first and the last name. */
+  parts: string[];
+  id: string;
+  size?: Size;
+  onLeave: () => void;
+};
+
+const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
+  const save = useSave();
+  const box = useRef<HTMLDivElement>(null);
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(parts.map((part) => [part, String(row[part] ?? '')])),
+  );
+  const [at, setAt] = useState(0);
+  const inputs = () => box.current?.querySelectorAll('input') ?? [];
+  const [was] = useState(values);
+  const leave = (values: Record<string, string>) => {
+    void save(
+      kind.name,
+      row.id,
+      Object.fromEntries(
+        parts
+          .filter((part) => values[part] !== was[part])
+          .map((part) => [part, values[part].trim() || null]),
+      ),
+    );
+    onLeave();
+  };
+
+  useRegisterInputEvents({
+    focusId: id,
+    inputRef: box,
+    inputValue: values,
+    onEnter: leave,
+    onEscape: onLeave,
+    onClickOutside: (_, values) => leave(values),
+    onTab: (values) => {
+      const next = inputs()[at + 1];
+      if (next === undefined) leave(values);
+      else next.focus();
+    },
+    onShiftTab: (values) => {
+      const before = inputs()[at - 1];
+      if (before === undefined) leave(values);
+      else before.focus();
+    },
+  });
+
+  return (
+    <StyledBoxes ref={box}>
+      {parts.map((part, position) => (
+        <TextInput
+          key={part}
+          autoGrow
+          autoComplete="off"
+          inheritFontStyles
+          ignorePasswordManagers
+          autoFocus={position === 0}
+          sizeVariant={size}
+          placeholder={word(fieldOf(kind, part)?.words ?? '')}
+          value={values[part]}
+          onFocus={(event) => {
+            event.target.select();
+            setAt(position);
+          }}
+          onChange={(text) => setValues({ ...values, [part]: text })}
+          onPaste={(event) => {
+            const words = event.clipboardData
+              .getData('text')
+              .trim()
+              .split(/\s+/);
+            if (
+              parts.length === 1 ||
+              words.length === 1 ||
+              Object.values(values).some((text) => text !== '')
+            ) {
+              return;
+            }
+            event.preventDefault();
+            setValues({
+              [parts[0]]: words[0],
+              [parts[1]]: words.slice(1).join(' '),
+            });
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            event.preventDefault();
+          }}
+        />
+      ))}
+    </StyledBoxes>
+  );
+};
 
 type RecordTitleCellProps = {
   loading?: boolean;
-  sizeVariant?: 'xs' | 'sm' | 'md';
+  sizeVariant?: Size;
   containerType: RecordTitleCellContainerType;
 };
 
+/** What a record is called, at the top of its page. A click changes it. */
 export const RecordTitleCell = ({
-  loading,
   sizeVariant,
   containerType,
 }: RecordTitleCellProps) => {
-  const { fieldDefinition, recordId, isRecordFieldReadOnly } =
+  const { fieldDefinition, isForbidden, isRecordFieldReadOnly } =
     useContext(FieldContext);
-
-  const isFieldInputOnly = useIsFieldInputOnly();
-
-  const { closeRecordTitleCell } = useRecordTitleCell();
-
-  const closeCell = useCallback(() => {
-    closeRecordTitleCell(
-      getRecordFieldInputInstanceId({
-        recordId,
-        fieldName: fieldDefinition.metadata.fieldName,
-        prefix: containerType,
-      }),
-    );
-  }, [
-    closeRecordTitleCell,
-    containerType,
-    fieldDefinition.metadata.fieldName,
-    recordId,
-  ]);
-
-  const { persistFieldFromFieldInputContext } =
-    usePersistFieldFromFieldInputContext();
-
-  const handleEnter: FieldInputEvent = ({ newValue, skipPersist }) => {
-    if (skipPersist !== true) {
-      persistFieldFromFieldInputContext(newValue);
-    }
-
-    closeCell();
-  };
-
-  const handleClickOutside: FieldInputClickOutsideEvent = useCallback(
-    ({ newValue, skipPersist }) => {
-      if (skipPersist !== true) {
-        persistFieldFromFieldInputContext(newValue);
-      }
-
-      closeCell();
-    },
-    [closeCell, persistFieldFromFieldInputContext],
+  const { kind, field, row } = useFieldHere();
+  const { openRecordTitleCell, closeRecordTitleCell } = useRecordTitleCell();
+  const id = getRecordFieldInputInstanceId({
+    recordId: row?.id ?? '',
+    fieldName: fieldDefinition.metadata.fieldName,
+    prefix: containerType,
+  });
+  const isOpen = useAtomComponentStateValue(
+    isTitleCellInEditModeComponentState,
+    id,
   );
 
-  const handleEscape: FieldInputEvent = () => {
-    closeCell();
-  };
+  if (isForbidden) return <ForbiddenFieldDisplay />;
+  if (kind === undefined || field === undefined || !row) return null;
 
-  const handleTab: FieldInputEvent = ({ newValue, skipPersist }) => {
-    if (skipPersist !== true) {
-      persistFieldFromFieldInputContext(newValue);
-    }
+  const parts =
+    lookOf(field).as === 'name' ? partsOf(field).slice(1) : [field.name];
+  const isStill =
+    isRecordFieldReadOnly || !parts.some((part) => fieldOf(kind, part)?.sets);
 
-    closeCell();
-  };
-
-  const handleShiftTab: FieldInputEvent = ({ newValue, skipPersist }) => {
-    if (skipPersist !== true) {
-      persistFieldFromFieldInputContext(newValue);
-    }
-
-    closeCell();
-  };
-
-  const recordTitleCellContextValue: RecordTitleCellContextProps = {
-    editModeContent: (
-      <FieldInputEventContext.Provider
-        value={{
-          onClickOutside: handleClickOutside,
-          onEnter: handleEnter,
-          onEscape: handleEscape,
-          onShiftTab: handleShiftTab,
-          onTab: handleTab,
-        }}
-      >
-        <RecordTitleCellFieldInput
-          instanceId={getRecordFieldInputInstanceId({
-            recordId,
-            fieldName: fieldDefinition.metadata.fieldName,
-            prefix: containerType,
-          })}
-          sizeVariant={sizeVariant}
-        />
-      </FieldInputEventContext.Provider>
-    ),
-    displayModeContent: (
-      <RecordTitleCellFieldDisplay containerType={containerType} />
-    ),
-    editModeContentOnly: isFieldInputOnly,
-    loading: loading,
-    isReadOnly: isRecordFieldReadOnly,
-    containerType,
-  };
-
-  return (
-    <RecordFieldComponentInstanceContext.Provider
-      value={{
-        instanceId: getRecordFieldInputInstanceId({
-          recordId,
-          fieldName: fieldDefinition.metadata.fieldName,
-          prefix: containerType,
-        }),
-      }}
+  return isOpen && !isStill ? (
+    <Boxes
+      kind={kind}
+      row={row}
+      parts={parts}
+      id={id}
+      size={sizeVariant}
+      onLeave={() => closeRecordTitleCell(id)}
+    />
+  ) : (
+    <StyledName
+      isStill={isStill}
+      onClick={isStill ? undefined : () => openRecordTitleCell(id)}
     >
-      <RecordTitleCellComponentInstanceContext.Provider
-        value={{
-          instanceId: getRecordFieldInputInstanceId({
-            recordId,
-            fieldName: fieldDefinition.metadata.fieldName,
-            prefix: containerType,
-          }),
-        }}
-      >
-        <FieldFocusContextProvider>
-          <RecordTitleCellContext.Provider value={recordTitleCellContextValue}>
-            <RecordTitleCellContainer />
-          </RecordTitleCellContext.Provider>
-        </FieldFocusContextProvider>
-      </RecordTitleCellComponentInstanceContext.Provider>
-    </RecordFieldComponentInstanceContext.Provider>
+      {nameOf(kind, row).trim() === '' ? (
+        <StyledNobody>{t`Untitled`}</StyledNobody>
+      ) : (
+        <OverflowingTextWithTooltip text={nameOf(kind, row)} />
+      )}
+    </StyledName>
   );
 };

@@ -9,12 +9,14 @@ import { useRatingField } from '@/object-record/record-field/ui/meta-types/hooks
 export const RatingFieldInput = () => {
   const { rating } = useRatingField();
 
-  const { isRecordFieldReadOnly } = useContext(FieldContext);
+  const { fieldDefinition, isRecordFieldReadOnly } = useContext(FieldContext);
 
   const { onSubmit } = useContext(FieldInputEventContext);
 
   const handleChange = (newRating: FieldRatingValue) => {
-    onSubmit?.({ newValue: newRating });
+    onSubmit?.({
+      newValue: { [fieldDefinition.metadata.fieldName]: newRating },
+    });
   };
 
   return (

@@ -1,0 +1,289 @@
+import { t } from '@lingui/core/macro';
+import { useAtomValue } from 'jotai';
+import { type ReactNode, useEffect, useState } from 'react';
+import { type Hit, type Linked, scope, sentence, type Step } from 'scope';
+import { Key } from 'ts-key-enum';
+import { ListItemButton } from 'twenty-ui/components/navigation';
+import { IconForbid, IconPlus } from 'twenty-ui/icon';
+import { Avatar } from 'twenty-ui/primitives/data-display';
+import { ListItem } from 'twenty-ui/primitives/navigation';
+
+import { RecordPickerLoadingSkeletonList } from '@/object-record/record-picker/components/RecordPickerLoadingSkeletonList';
+import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { shapeOf } from '@/records/values';
+import { SelectOptionIcon } from '@/ui/input/components/SelectOptionIcon';
+import { DropdownMenuItemsContainer } from '@/ui/layout/dropdown/components/DropdownMenuItemsContainer';
+import { DropdownMenuSearchInput } from '@/ui/layout/dropdown/components/DropdownMenuSearchInput';
+import { DropdownMenuSeparator } from '@/ui/layout/dropdown/components/DropdownMenuSeparator';
+import { SelectableList } from '@/ui/layout/selectable-list/components/SelectableList';
+import { SelectableListItem } from '@/ui/layout/selectable-list/components/SelectableListItem';
+import { isSelectedItemIdComponentFamilyState } from '@/ui/layout/selectable-list/states/isSelectedItemIdComponentFamilyState';
+import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
+import { useAtomComponentFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentFamilyStateValue';
+import { word } from '~/areas/word';
+
+/** A record that can be picked, with its kind. */
+export type Picked = { id: string; kind: string; name: string };
+
+const MANY = 30;
+
+/** Records of these kinds by some words, the best first, or those that somebody touched last when there are none. */
+export const useFound = (kinds: string[], words: string) => {
+  const all = useAtomValue(kindsState);
+  const [found, setFound] = useState<{ for?: string; hits: Picked[] }>({
+    hits: [],
+  });
+  const [sorry, setSorry] = useState<string>();
+  const asked = JSON.stringify([kinds, words.trim(), all.length]);
+
+  useEffect(() => {
+    let isOver = false;
+    const text = words.trim();
+    const there = kinds
+      .map((name) => kindOf(all, name))
+      .filter((kind) => kind !== undefined);
+    const ask = async () => {
+      const { answers } = await scope.call([
+        ...(text === ''
+          ? []
+          : [{ do: 'search', with: { words: text, kinds, limit: MANY } }]),
+        // The words of a search begin a word. What stands inside one is found here.
+        ...there.map(({ name, label }): Step => ({
+          do: 'find',
+          with: {
+            kind: name,
+            fields: [label],
+            limit: Math.ceil(MANY / there.length),
+            ...(text === ''
+              ? { order: ['-changed_at'] }
+              : { order: [label], where: { field: label, has: text } }),
+          },
+        })),
+      ]);
+      const hits: Hit[] = text === '' ? [] : answers.shift().hits;
+      const more = answers.flatMap(
+        ({ rows }: { rows: Record<string, string>[] }, at: number) =>
+          rows.map((row) => ({
+            id: row.id,
+            kind: there[at].name,
+            name: row[there[at].label] ?? '',
+          })),
+      );
+      if (isOver) return;
+      setFound({
+        for: asked,
+        hits: [
+          ...hits,
+          ...more.filter(({ id }) => hits.every((hit) => hit.id !== id)),
+        ],
+      });
+      setSorry(undefined);
+    };
+    const wait = setTimeout(
+      () => ask().catch((error) => !isOver && setSorry(sentence(error))),
+      text === '' ? 0 : 100,
+    );
+
+    return () => {
+      isOver = true;
+      clearTimeout(wait);
+    };
+    // The question is all that decides what is asked.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+
+  return { hits: found.hits, isThere: found.for !== undefined, sorry };
+};
+
+type LineProps = {
+  list: string;
+  id: string;
+  picked: boolean;
+  many?: boolean;
+  icon: ReactNode;
+  beside?: string;
+  onPick: () => void;
+  children: ReactNode;
+};
+
+const Line = ({
+  list,
+  id,
+  picked,
+  many,
+  icon,
+  beside,
+  onPick,
+  children,
+}: LineProps) => (
+  <SelectableListItem itemId={id} onEnter={onPick}>
+    <ListItemButton
+      role="option"
+      onClick={onPick}
+      focused={useAtomComponentFamilyStateValue(
+        isSelectedItemIdComponentFamilyState,
+        id,
+        list,
+      )}
+      aria-selected={picked}
+      selected={picked}
+      indicator={many ? 'checkbox' : 'check'}
+      description={beside}
+      startIcon={icon}
+    >
+      {children}
+    </ListItemButton>
+  </SelectableListItem>
+);
+
+type PickerProps = {
+  /** The kinds of record to pick from. */
+  kinds: string[];
+  /** Who has the keyboard while it is open. */
+  focusId: string;
+  /** Those that are picked already, which come first. */
+  picked?: (Linked & { kind?: string })[];
+  /** Whether several can be picked, one after the other. */
+  many?: boolean;
+  /** The words for picking none. Without them one has to be picked. */
+  none?: string;
+  without?: string[];
+  /** Whether it opens upwards, with the words to look for next to what it opened from. */
+  upwards?: boolean;
+  onPick: (picked: Picked | null) => void;
+  /** Makes a new one of what was typed. */
+  onMake?: (kind: string, words: string) => void;
+  onLeave: () => void;
+};
+
+/** Finds records by words and lets somebody pick one, several or none, or make one that is not there. */
+export const Picker = ({
+  kinds,
+  focusId,
+  picked = [],
+  many,
+  none,
+  without = [],
+  upwards,
+  onPick,
+  onMake,
+  onLeave,
+}: PickerProps) => {
+  const all = useAtomValue(kindsState);
+  const [words, setWords] = useState('');
+  const { hits, isThere, sorry } = useFound(kinds, words);
+  const list = `${focusId}-list`;
+  const has = (id: string) => picked.some((one) => one.id === id);
+  const mine = picked.map(({ id, name, kind = kinds[0] }): Picked => ({
+    id,
+    kind,
+    name: name ?? '',
+  }));
+  const shown = [
+    ...(words.trim() === '' ? mine : []),
+    ...hits.filter(
+      ({ id }) => !without.includes(id) && (words.trim() !== '' || !has(id)),
+    ),
+  ];
+  const makes = onMake
+    ? kinds.filter((name) => {
+        const kind = kindOf(all, name);
+
+        return (
+          kind?.may.includes('make') && fieldOf(kind, kind.label) !== undefined
+        );
+      })
+    : [];
+
+  useHotkeysOnFocusedElement({
+    keys: Key.Escape,
+    callback: onLeave,
+    focusId,
+    dependencies: [onLeave],
+  });
+
+  const parts = [
+    <DropdownMenuSearchInput
+      key="words"
+      value={words}
+      onChange={({ target }) => setWords(target.value)}
+      autoFocus
+      role="combobox"
+    />,
+    <DropdownMenuItemsContainer key="found" hasMaxHeight isMultiSelect={many}>
+      <SelectableList
+        selectableListInstanceId={list}
+        selectableItemIdArray={[
+          ...(none === undefined ? [] : ['none']),
+          ...shown.map(({ id }) => id),
+        ]}
+        focusId={focusId}
+        // Enter would take the link away if the first line, which is none, had the keyboard.
+        shouldPreselectFirstItem={none === undefined}
+      >
+        {none !== undefined && (
+          <Line
+            list={list}
+            id="none"
+            picked={picked.length === 0}
+            icon={<SelectOptionIcon Icon={IconForbid} />}
+            onPick={() => onPick(null)}
+          >
+            {none}
+          </Line>
+        )}
+        {isThere || shown.length > 0 ? (
+          shown.map((one) => (
+            <Line
+              key={one.id}
+              list={list}
+              id={one.id}
+              picked={has(one.id)}
+              many={many}
+              beside={
+                kinds.length > 1
+                  ? word(kindOf(all, one.kind)?.single ?? one.kind)
+                  : undefined
+              }
+              icon={
+                <Avatar
+                  colorSeed={one.id}
+                  name={one.name}
+                  size="md"
+                  shape={shapeOf(one.kind)}
+                />
+              }
+              onPick={() => onPick(one)}
+            >
+              {one.name || t`Untitled`}
+            </Line>
+          ))
+        ) : sorry === undefined ? (
+          <RecordPickerLoadingSkeletonList />
+        ) : null}
+        {isThere && shown.length === 0 && (
+          <ListItem disabled>{sorry ?? t`No records found`}</ListItem>
+        )}
+      </SelectableList>
+    </DropdownMenuItemsContainer>,
+    makes.length > 0 && (
+      <DropdownMenuItemsContainer key="make" scrollable={false}>
+        {makes.map((kind) => (
+          <ListItemButton
+            key={kind}
+            startIcon={<IconPlus />}
+            onClick={() => onMake?.(kind, words.trim())}
+          >
+            {makes.length === 1
+              ? t`Add New`
+              : word(kindOf(all, kind)?.single ?? kind)}
+          </ListItemButton>
+        ))}
+      </DropdownMenuItemsContainer>
+    ),
+  ].filter(Boolean);
+
+  return (upwards ? parts.reverse() : parts).flatMap((part, at) =>
+    at === 0 ? [part] : [<DropdownMenuSeparator key={at} />, part],
+  );
+};

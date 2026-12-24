@@ -49,7 +49,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.kind("member", "Colleagues", single: "Colleague")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
-    b.field("name", "Name", .Text, formula: FULL_NAME, reads: "given family")
+    b.field("name", "Name", .Text, formula: FULL_NAME, reads: "given family", shown: "as=name")
     b.field("email", "E-mail", .Email, one: true, needed: true, searched: true)
     b.field("zone", "Time zone", .Text)
     b.field("left_at", "Left", .Time)

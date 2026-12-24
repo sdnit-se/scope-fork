@@ -131,7 +131,10 @@ export default defineConfig(({ mode }) => {
             protocol: 'http',
           }),
       fs: {
-        allow: [searchForWorkspaceRoot(process.cwd())],
+        allow: [
+          searchForWorkspaceRoot(process.cwd()),
+          path.resolve(import.meta.dirname, '../server/client'),
+        ],
       },
     },
 
@@ -245,7 +248,16 @@ export default defineConfig(({ mode }) => {
     },
     resolve: {
       tsconfigPaths: true,
+      // The client is made beside the server, where there is no React.
+      dedupe: ['react'],
       alias: [
+        {
+          find: /^scope$/,
+          replacement: path.resolve(
+            import.meta.dirname,
+            '../server/client/live.ts',
+          ),
+        },
         // wyw-in-js 1.x resolves modules in its CSS evaluator via vite's
         // resolve.alias (not resolve.tsconfigPaths), so the `@/` and `~/`
         // tsconfig path aliases must be mirrored here.

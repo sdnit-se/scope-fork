@@ -47,6 +47,8 @@ test "somebody with two names is found, sorted and shown by both, and either may
             for (name, from) in [("Ada", "the web"), ("Bea", "A friend")] { let _ = tried(sven, "change", these([Change.make("person", new_id()?, [to("given", name), to("came_from", from)])]))? }
             assert at(tried(sven, "find", asking("person", r#"{"fields":["given"],"order":["came_from"],"where":{"field":"came_from","empty":false}}"#))?, "rows.*.given") == "Ida|Bea|Ada"
             for words in ["ost eva", "annan"] { assert at(tried(sven, "search", Search { words: words.clone() })?, "hits.*.name") == "Eva Maria Öst" }
+            // Whoever picks a company to link to is shown companies only.
+            for (kind, name) in [("person", "Eva Maria Öst"), ("company", "")] { assert at(tried(sven, "search", Search { words: "eva", kinds: .Some([kind.clone()]) })?, "hits.*.name") == name }
         }
     }
 }

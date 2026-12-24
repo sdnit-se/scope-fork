@@ -18,14 +18,8 @@ export { CoreObjectNameSingular } from './CoreObjectNameSingular';
 export type { FieldMetadataMultiItemSettings } from './FieldMetadataMultiItemSettings';
 export { FieldMetadataSettingsOnClickAction } from './FieldMetadataMultiItemSettings';
 export { FieldMetadataType } from './FieldMetadataType';
-export type { FieldRatingValue } from './FieldRatingValue';
 export type { FileCategory } from './FileCategory';
 export { FILE_CATEGORIES } from './FileCategory';
-export type {
-  FilterableFieldType,
-  FilterableAndTSVectorFieldType,
-} from './FilterableFieldType';
-export { FILTERABLE_FIELD_TYPES } from './FilterableFieldType';
 export { FirstDayOfTheWeek } from './FirstDayOfTheWeek';
 export type { NavigateOptions } from './NavigateOptions';
 export { NavigationMenuItemType } from './NavigationMenuItemType';
@@ -35,7 +29,6 @@ export type { ObjectPermissions } from './ObjectPermissions';
 export type { ObjectRecord } from './ObjectRecord';
 export { OpenRecordIn } from './OpenRecordIn';
 export type { PartialFieldMetadataItemOption } from './PartialFieldMetadataOption';
-export { RecordFilterGroupLogicalOperator } from './RecordFilterGroupLogicalOperator';
 export type {
   UUIDFilterValue,
   IsFilter,

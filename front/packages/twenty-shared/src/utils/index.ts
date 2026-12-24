@@ -30,7 +30,6 @@ export type { RelativeDateFilterUnit } from './filter/dates/utils/relativeDateFi
 export { relativeDateFilterUnitSchema } from './filter/dates/utils/relativeDateFilterUnitSchema';
 export { isRecordFilterOperandExpectingValue } from './filter/isRecordFilterOperandExpectingValue';
 export { combineFilters } from './filter/utils/combineFilters';
-export { FILTER_OPERANDS_MAP } from './filter/utils/filterOperandsMap';
 export { formatToShortNumber } from './format/formatToShortNumber';
 export { getUrlSafely } from './getUrlSafely';
 export { getImageAbsoluteURI } from './image/getImageAbsoluteURI';

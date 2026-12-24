@@ -217,7 +217,7 @@ priv fn is_field(there: Set<str>, path: str) -> bool {
 
 /// One area says its part, when all do or when what is to be run stands in it.
 pub fn Book.area(mut b: Book, name: str, says: (mut Book) -> () from {} fails E) fails { E } {
-    if !(b.page is .List) && b.of != name { return }
+    if !(b.page is .List | .Names) && b.of != name { return }
     b.speaks = name.clone()
     says(mut b)?
     b.speaks = ""
@@ -415,7 +415,7 @@ priv fn Book.in_parts<I: std.Json, M: std.Json, R: std.Json, O: std.Json>(mut b:
 /// a job. It is given every line of history about one of `kinds` that touches one of `fields`, or any field when none is
 /// named, once a step is done. So the order in which somebody wrote things does not matter. It writes as Scope, and it may refuse.
 pub fn Book.rule(mut b: Book, name: str, kinds: Vec<str>, fields: Vec<str>, work: Vec<Done> -> () from {} fails E, more: ARule = ARule {}) fails { E } {
-    if b.page is .List { b.rules.push(Follows { name: name.clone(), kinds: kinds.clone(), fields: fields.clone(), area: b.speaks.clone(), checks: more.checks }) }
+    if b.page is .List | .Names { b.rules.push(Follows { name: name.clone(), kinds: kinds.clone(), fields: fields.clone(), area: b.speaks.clone(), checks: more.checks }) }
     if b.page is .Follow && b.want == name { work(b.news)? }
 }
 

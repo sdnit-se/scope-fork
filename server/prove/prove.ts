@@ -29,6 +29,7 @@ const part = async (name: string, seconds: number, work: () => Promise<void>) =>
   const start = Date.now()
   await work().catch((e) => is(name, false, String(e?.stack ?? e)))
   for (const one of running) await one.end()
+  for (const db of made) await root.unsafe(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`)
   console.log(`— ${name}: ${((Date.now() - start) / 1000).toFixed(0)} s`)
 }
 
@@ -40,9 +41,12 @@ function free() {
   }
 }
 const running = new Set<Awaited<ReturnType<typeof serve>>>()
+const made: string[] = []
 const fresh = async () => {
-  const db = `prove_${id().replaceAll("-", "")}`
-  await root.unsafe(`CREATE DATABASE ${db}`)
+  // With the second after which the tests may throw it away, if this program does not come so far as to do it.
+  const db = `prove_${Math.floor(Date.now() / 1000) + 600}_${id().replaceAll("-", "")}`
+  await root.unsafe(`CREATE DATABASE ${db} STRATEGY file_copy`)
+  made.push(db)
   return db
 }
 const env = (db: string, more = {}) => ({ ...process.env, SCOPE_DATABASE_URL: url(db), SCOPE_SECRET: "a sealing word that is long enough to be one", SCOPE_ADDRESS: "https://crm.example.test", ...more })
@@ -266,7 +270,9 @@ await part("a frozen database", 28, async () => {
   await again.stop()
   await until(() => root`SELECT 1`.then(() => true, () => false))
   await again.check(sql, "PostgreSQL crashes in the middle of it, and nothing that was answered is missing")
+  await server.end()
   await postgres.end()
+  made.length = 0
 })
 
 await part("hostile input", 8, async () => {

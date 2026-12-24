@@ -1,21 +1,29 @@
 # What does not hold yet
 
-Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold yet, on 4f0427a9ed (#325): 7 of 58 steps hold, and 9 of 250 pages. `-` is what the old program has, and `+` what is here instead. What is meant to be otherwise stands with its reason in `MEANT` in compare.ts, and no longer here.
+Written by `day.ts` on the main of f5748801ce, chore(stand): what does not hold yet, on 50930ca556 (#339): 8 of 58 steps hold, and 11 of 250 pages. `-` is what the old program has, and `+` what is here instead. What is meant to be otherwise stands with its reason in `MEANT` in compare.ts, and no longer here.
 
 ## activity
 
 - [ ] The seller writes a note after a call
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Skriv en anteckning').or(getByPlaceholder('Skriv en anteckning')).first()`
+  - `- - text: Företag / Stenvik Energi AB (4/140)`
+  - `- - button "Skicka e-post"`
+  - `- - link "Konsulter"`
+  - `- - /url: /object/company/id#id`
+  - `- - text: Fält`
+  - `- - text: Företag`
+  - `- - text: Skapelsedatum nu`
+  - `- - text: Skapad av oracle`
+  - and 123 more
 - [ ] The seller plans a task
   - `- - in the inbox: 56`
-  - `- - text: Förfallodatum`
-  - `- - 'button "Tilldelad: Jag"'`
-  - `- - text: "Tilldelad: Jag"`
   - `- - 'button "Status: Inte Done"'`
   - `- - text: "Status: Inte Done"`
-  - `- - button "Lägg till filter"`
   - `- - text: Relationer`
-  - and 82 more
+  - `- - text: 2026 dec. 13 09:00 To do`
+  - `- - text: 2026 dec. 13 09:00 In progress`
+  - `- - text: 2026 dec. 13 12:00 In progress`
+  - `- - text: 2026 dec. 13 12:00 To do`
+  - and 73 more
 - [ ] The seller finishes a task
   - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Done', { exact: true }).last()`
 
@@ -64,10 +72,10 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - button "Navigera till nästa Person"`
   - `- - button "Navigera till föregående Person"`
   - `- - button "Lägg till i favoriter"`
+  - `- - button "Skicka mejl"`
   - `- - button "Mejl och webb"`
   - `- - button "Logga mejl"`
-  - `- - button "Ny affär"`
-  - and 118 more
+  - and 105 more
 - [ ] The marketer reads a list
   - `- - text: Listor / Nyhetsbrev (1/4)`
   - `- - button "Navigera till nästa Lista"`
@@ -79,28 +87,20 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - text: Skapelsedatum nu`
   - and 255 more
 - [ ] The marketer starts a list
-  - `- - text: Listor`
-  - `- - button "All audiences · 5"`
-  - `- - text: All audiences · 5`
-  - `- - button "Namn"`
-  - `- - button "Sortera Namn stigande"`
-  - `- - button "Skapelsedatum Sortera Skapelsedatum stigande"`
-  - `- - button "Skapelsedatum"`
-  - `- - text: Skapelsedatum`
-  - and 39 more
+  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Vårens frukostmöte').visible().first() to be visible`
 
 ## boards
 
 - [ ] The seller moves a deal on the board
-  - `- - button "Affärer · 96"`
-  - `- - text: Affärer · 96`
   - `- - button "Kvalificering 1.7m Fler alternativ Lägg till ny"`
-  - `- - button "Kvalificering"`
   - `- - button "1.7m"`
-  - `- - button "Fler alternativ"`
-  - `- - button "Lägg till ny"`
   - `- - button "Möte bokat 3.1m Fler alternativ Lägg till ny"`
-  - and 571 more
+  - `- - button "Offert 5.9m Fler alternativ Lägg till ny"`
+  - `- - button "Förhandling 7.3m Fler alternativ Lägg till ny"`
+  - `- - button "Vunnen 9.4m Fler alternativ Lägg till ny"`
+  - `- - button "Förlorad 0 Fler alternativ Lägg till ny"`
+  - `- - button "Inget värde 0 Fler alternativ Lägg till ny"`
+  - and 487 more
 
 ## colleagues
 
@@ -162,11 +162,27 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
 ## customers
 
 - [ ] The seller adds a contact to a customer
-  - `stuck: There is no field Befattning.`
+  - `- - text: Företag / Stenvik Energi AB (4/140)`
+  - `- - button "Skicka e-post"`
+  - `- - link "Anteckningar"`
+  - `- - link "Konsulter"`
+  - `- - button "+3 Mer"`
+  - `- - text: Fält`
+  - `- - text: Skapelsedatum nu`
+  - `- - text: Skapad av oracle`
+  - and 358 more
 - [ ] The seller makes a deal of it
-  - `stuck: There is no field Belopp.`
+  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('$240k').visible().first() to be visible`
 - [ ] The seller wins a deal
-  - `stuck: There is no field Säljsteg.`
+  - `- - text: Affärer / Konsult på plats Solgården (9/96 i Efter stadium → New)`
+  - `- - button "Skicka e-post"`
+  - `- - text: Fält`
+  - `- - text: Stadium New`
+  - `- - text: Stängningsdatum 2026 nov. 26 10:00`
+  - `- - text: Ägare Sigge Säljare`
+  - `- - text: Skapelsedatum nu`
+  - `- - text: Skapad av oracle`
+  - and 91 more
 
 ## dashboards
 
@@ -179,20 +195,14 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - button "Redigera instrumentpanel": Redigera`
   - `- - button "Kommandomeny"`
   - `- - text: Senaste dialoger · Latest conversations`
-  - and 83 more
+  - and 48 more
 - [ ] 3 of 3 pages say something else, such as for the marketer at /objects/dashboards?viewId=42ca0b0c-a79d-493e-96c3-058aa87fc291
-  - `3 × - - text: Titel`
-  - `3 × - - text: Skapelsedatum`
-  - `3 × - - text: Senaste uppdatering`
-  - `3 × + - text: Namn`
-  - `3 × + - text: Skapad`
-  - `3 × + - text: Senast ändrad`
   - `3 × + - button`
 
 ## designer
 
 - [ ] The marketer writes a newsletter
-  - `86 lines differ, in words that are the company's own`
+  - `84 lines differ, in words that are the company's own`
 - [ ] The marketer puts a mail in the archive
   - `21 lines differ, in words that are the company's own`
 - [ ] 4 of 4 pages say something else, such as for the recruiter at /shebang/mail
@@ -204,12 +214,12 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - in the inbox: 56`
   - `- - text: Företag / Havsbris Energi AB (7/140)`
   - `- - button "Skicka e-post"`
-  - `- - link "Anteckningar"`
   - `- - link "Konsulter"`
   - `- - /url: /object/company/id#id`
-  - `- - link "Uppgifter"`
-  - `- - /url: /object/company/id#id`
-  - and 145 more
+  - `- - text: Fält`
+  - `- - text: Företag`
+  - `- - text: Skapelsedatum nu`
+  - and 113 more
 
 ## forms
 
@@ -241,15 +251,23 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
 - [ ] The seller sees a colleague change a deal as it happens
   - `- - text: Affärer / Konsult på plats Lövberga (13/96 i Efter stadium → New)`
   - `- - button "Skicka e-post"`
-  - `- - link "Tidslinje"`
-  - `- - /url: /object/deal/id#id`
-  - `- - link "Uppgifter"`
-  - `- - /url: /object/deal/id#id`
-  - `- - link "Anteckningar"`
-  - `- - /url: /object/deal/id#id`
-  - and 103 more
+  - `- - text: Fält`
+  - `- - text: Stadium New`
+  - `- - text: Stängningsdatum 2026 nov. 30 10:00`
+  - `- - text: Ägare Kerstin Kollega`
+  - `- - text: Skapelsedatum nu`
+  - `- - text: Skapad av oracle`
+  - and 86 more
 - [ ] The seller and a colleague change the same deal at the same time
-  - `stuck: There is no field Win probability.`
+  - `- - in the inbox: 56`
+  - `- - text: Affärer / Nätverksdrift Tallmo (14/96 i Efter stadium → New)`
+  - `- - button "Skicka e-post"`
+  - `- - text: Fält`
+  - `- - text: Belopp SEK 310k SEK 310k`
+  - `- - text: Stadium New`
+  - `- - text: Stängningsdatum 2026 dec. 1 10:00`
+  - `- - text: Ägare Ägare`
+  - and 93 more
 
 ## front-start
 
@@ -257,42 +275,41 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
   - `- - button "Kampanjer"`
-  - `- - button "Lägg till filter"`
-  - `- - text: Domännamn`
-  - `- - text: Kontoinnehavare`
-  - `- - text: Pågående diskussioner`
-  - `- - text: Intresseområden`
-  - and 55 more
+  - `- - link "Kvarnholmen Logistik AB"`
+  - `- - /url: /object/company/id`
+  - `- - link "kvarnholmen-logistik.example.test"`
+  - `- - /url: https://kvarnholmen-logistik.example.test`
+  - `- - text: Sigge Säljare 2026 nov. 23`
+  - and 36 more
 - [ ] The recruiter signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
   - `- - button "Kampanjer"`
-  - `- - button "Lägg till filter"`
-  - `- - text: Domännamn`
-  - `- - text: Kontoinnehavare`
-  - `- - text: Pågående diskussioner`
-  - `- - text: Intresseområden`
-  - and 9 more
+  - `+ - button "Scope"`
+  - `+ - text: Scope`
+  - `+ - button "Anpassa menyn"`
+  - `+ - button "Campaigns"`
+  - `+ - region "Aviseringar"`
 - [ ] The marketer signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
   - `- - button "Kampanjer"`
-  - `- - button "Lägg till filter"`
-  - `- - text: Domännamn`
-  - `- - text: Kontoinnehavare`
-  - `- - text: Pågående diskussioner`
-  - `- - text: Intresseområden`
-  - and 45 more
+  - `- - link "Kvarnholmen Logistik AB"`
+  - `- - /url: /object/company/id`
+  - `- - link "kvarnholmen-logistik.example.test"`
+  - `- - /url: https://kvarnholmen-logistik.example.test`
+  - `- - text: Sigge Säljare 2026 nov. 23`
+  - and 36 more
 - [ ] The admin signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
   - `- - button "Kampanjer"`
-  - `- - button "Lägg till filter"`
-  - `- - text: Domännamn`
-  - `- - text: Kontoinnehavare`
-  - `- - text: Pågående diskussioner`
-  - `- - text: Intresseområden`
-  - and 55 more
+  - `- - link "Kvarnholmen Logistik AB"`
+  - `- - /url: /object/company/id`
+  - `- - link "kvarnholmen-logistik.example.test"`
+  - `- - /url: https://kvarnholmen-logistik.example.test`
+  - `- - text: Sigge Säljare 2026 nov. 23`
+  - and 36 more
 - [ ] 9 of 9 pages say something else, such as for the marketer at /settings/layout
   - `5 × There is no such page here.`
   - `2 × - - text: Kommandon 99`
@@ -363,24 +380,30 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - in the inbox: 56`
   - `- - button "Mina uppgifter · 49"`
   - `- - text: Mina uppgifter · 49`
-  - `- - text: Förfallodatum`
-  - `- - 'button "Tilldelad: Jag"'`
-  - `- - text: "Tilldelad: Jag"`
   - `- - 'button "Status: Inte Done"'`
   - `- - text: "Status: Inte Done"`
-  - and 92 more
+  - `- - text: Relationer`
+  - `- - text: 2026 dec. 13 09:00 To do`
+  - `- - text: 2026 dec. 13 09:00 In progress`
+  - and 83 more
 - [ ] The seller brings people in from a file
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Välj fil', exact: true }).or(getByText('Välj fil', { exact: true })).visible().last()`
+  - `- - in the inbox: 56`
+  - `- - text: Telefoner`
+  - `- - text: Automatiska utskick`
+  - `+ - in the inbox: 57`
+  - `+ - button "Kommandomeny"`
+  - `+ - text: Telefon`
+  - `+ - text: Inga utskick sedan`
+  - `+ - region "Aviseringar"`
+  - and 3 more
 
 ## inbox
 
 - [ ] The seller reads the inbox and puts something off
-  - `stored: mark "569c6b15-ab6f-894d-8947-ecf675081a5d" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
-  - `stored: mark "b3e50aea-e6ac-8cae-8fa7-aead82c22352" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
-  - `stored: mark "b3e50aea-e6ac-8cae-8fa7-aead82c22352" dismissed_as: - as it was + "negotiation 2026-11-26"`
-- [ ] The seller finds what was put off when its day has come
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Ring upp Norrsken Energi').visible().first() to be visible`
-- [ ] 3 of 4 pages say something else, such as for the recruiter at /inbox
+  - `stored: mark "01fddf58-2754-886f-8af4-4837fc2dede3" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
+  - `stored: mark "b8f84087-80b9-8c1b-8e7c-b8ba111f504a" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
+  - `stored: mark "b8f84087-80b9-8c1b-8e7c-b8ba111f504a" dismissed_as: - as it was + "negotiation 2026-11-26"`
+- [ ] 3 of 4 pages say something else, such as for the admin at /inbox
   - `2 × - - alert`
   - `2 × - - text: Webbformulären är tillfälligt otillgängliga.`
   - `1 × + - alert`
@@ -416,7 +439,15 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
 ## intake
 
 - [ ] The seller sees what a visitor has just written on the website
-  - `stuck: The website got 401: {"error":"The signature is not valid."}`
+  - `- - in the inbox: 56`
+  - `- - time: denna minut · 24 dec. 2026 17:49`
+  - `+ - in the inbox: 58`
+  - `+ - time: denna minut · 24 dec. 2026 17:43`
+  - `stored: - about "e7c2290a-2243-58a3-b4f9-87d44b731665" made: {"item":"\"80511145-8dcd-5936-829d-b4b20edc5aa1\"","target":"\"3833310b-d9ec-5fb1-b41a-870ad203be90\"","made_at":"\"nu\""}`
+  - `stored: deal "Kontakta oss: Vera Visit" place: - -5 + as it was`
+  - `stored: note "6fc728d2-f7af-82eb-8aad-7b089d644c24" body: - "Submitted on **Kontakta oss** (… received 2026-12-24T16:49:19.289Z via signed site key 'website'.\nPage: https://www.scope.example.test/co… + "- **email**: ver`
+  - `stored: note "6fc728d2-f7af-82eb-8aad-7b089d644c24" blocks: - "{\"type\":\"doc\",\"attrs\":{\"schemaVersion\":1},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Submitted on \"},{\"type\":`
+  - and 8 more
 
 ## lists
 
@@ -427,56 +458,52 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - textbox "Sök": stenvik`
   - `- - 'button "Vilket fält som helst: stenvik"'`
   - `- - text: "Vilket fält som helst: stenvik"`
-  - `- - button "Lägg till filter"`
   - `- - button "Återställ"`
-  - and 83 more
+  - `- - button "Uppdatera vy"`
+  - and 74 more
 - [ ] The seller reads the customer list on a phone
   - `- - button "Skapa Företag"`
-  - `- - button "Lägg till filter"`
-  - `- - text: Domännamn`
-  - `- - text: Kontoinnehavare`
-  - `- - text: Pågående diskussioner`
-  - `- - text: Intresseområden`
   - `+ - button "Skapa ny post"`
-  - `+ - text: Webbadress`
-  - and 6 more
-- [ ] 93 of 93 pages say something else, such as for the marketer at /objects/companies?viewId=ae206d0b-5bc3-4092-be6e-64939e660f27
-  - `67 × - - button "Lägg till filter"`
+  - `+ - button "Hem"`
+  - `+ - button "Sök"`
+  - `+ - region "Aviseringar"`
+- [ ] 91 of 93 pages say something else, such as for the marketer at /objects/companies?viewId=ae206d0b-5bc3-4092-be6e-64939e660f27
   - `32 × + - region "Aviseringar"`
   - `21 × - - text: Relationer`
-  - `21 × + - text: Is about`
+  - `21 × + - text: Handlar om`
   - `17 × + - text: Namn`
-  - `17 × - - text: Stängningsdatum`
-  - `15 × + - text: Fas`
-  - `15 × + - text: Closes`
-  - `15 × + - 'button "Kind of deal: Consulting"'`
-  - `15 × + - text: "Kind of deal: Consulting"`
+  - `15 × + - 'button "Typ av affär: Konsult"'`
+  - `15 × + - text: "Typ av affär: Konsult"`
   - `14 × + - button "Välj"`
-  - `14 × + - text: Skapad`
   - `14 × - - 'button "Typ av affär: Consulting"'`
   - `14 × - - text: "Typ av affär: Consulting"`
   - `13 × - - text: Ägare`
-  - `13 × - - text: Skapelsedatum`
-  - `13 × - - text: Säljsteg`
-  - `12 × - - text: Befattning`
-  - `12 × - - text: E-post`
-  - `12 × + - text: Job title`
-  - `12 × + - text: E-mail`
   - `12 × - - button "Namn · Förnamn"`
   - `12 × - - text: Namn · Förnamn`
-  - `12 × - - text: Förfallodatum`
-  - `12 × + - text: Due`
   - `12 × + - button`
   - `12 × + - text: Säljare`
-  - `10 × - - text: Viktat belopp`
-  - `9 × - - button "Fler alternativ"`
-  - `9 × - - button "Lägg till ny"`
-  - and 1087 more
+  - `9 × - - status`
+  - `8 × - - text: Automatiska utskick`
+  - `8 × + - text: Inga utskick sedan`
+  - `8 × - - text: Kandidatstatus`
+  - `8 × + - text: Kandidat`
+  - `8 × - - 'button "Status: Inte Done"'`
+  - `8 × - - text: "Status: Inte Done"`
+  - `8 × + - 'button "Status: Inte Klar"'`
+  - `8 × + - text: "Status: Inte Klar"`
+  - `8 × - - button "Ny"`
+  - `8 × + - text: I talangpoolen till`
+  - `8 × + - text: Samtyckte till talangpoolen`
+  - `8 × + - text: Var det står`
+  - `7 × + - link "Örnnäs Handel AB"`
+  - `7 × - - text: Innehåll`
+  - `7 × + - text: Text`
+  - and 1134 more
 
 ## mailings
 
 - [ ] The marketer sends a mail to many, and each gets one
-  - `stuck: Only 0 letters came to the mail server.`
+  - `stuck: Only 1 letters came to the mail server.`
 
 ## many
 
@@ -484,22 +511,22 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - in the inbox: 56`
   - `- - text: Uppgifter / Skicka offert till Solgården Energi (23/173)`
   - `- - text: Fält`
-  - `- - text: Förfallodatum 2026 dec. 22 09:00`
   - `- - text: Status To do`
   - `- - text: Tilldelad Sigge Säljare`
   - `- - text: Relationer`
-  - `- - text: Id före importen Id före importen`
-  - and 15 more
+  - `+ - in the inbox: 57`
+  - `+ - button "Uppgifter /"`
+  - and 8 more
 - [ ] The seller makes one of two people who are the same
   - `- - in the inbox: 56`
-  - `- - button "Mina kontakter · 728"`
-  - `- - text: Mina kontakter · 728`
-  - `- - text: Senaste aktivitet`
-  - `- - button "Lägg till filter"`
-  - `- - text: Senaste aktivitet`
-  - `- - text: Befattning`
-  - `- - text: E-post`
-  - and 35 more
+  - `- - text: Telefoner`
+  - `- - text: Automatiska utskick`
+  - `+ - in the inbox: 57`
+  - `+ - text: Telefon`
+  - `+ - text: Inga utskick sedan`
+  - `+ - region "Aviseringar"`
+  - `+ - status`
+  - and 11 more
 
 ## menu
 
@@ -517,22 +544,22 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - in the inbox: 56`
   - `- - text: Personer / Ida Boström (313/2 313)`
   - `- - button "Mejl och webb"`
-  - `- - button "Ny affär"`
   - `- - button "Skicka e-post"`
   - `- - button "Ida Boström"`
   - `- - heading "Ida Boström" [level=3]`
-  - `- - link "Tidslinje"`
-  - and 134 more
+  - `- - text: Fält`
+  - `- - link "ida.bostrom@havsbris-bygg.example.test"`
+  - and 113 more
 - [ ] The seller keeps a customer as a favourite
+  - `- - in the inbox: 56`
   - `- - text: Företag / Havsbris Energi AB (7/140)`
-  - `- - button "Navigera till nästa Företag"`
-  - `- - button "Navigera till föregående Företag"`
-  - `- - button "Ta bort från favoriter"`
-  - `- - button "Skicka mejl"`
-  - `- - button "Logga mejl"`
   - `- - button "Skicka e-post"`
-  - `- - button "Kommandomeny"`
-  - and 255 more
+  - `- - link "Konsulter"`
+  - `- - /url: /object/company/id#id`
+  - `- - text: Fält`
+  - `- - text: Företag`
+  - `- - text: Skapelsedatum nu`
+  - and 263 more
 - [ ] The recruiter opens every folder of the menu
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
@@ -578,84 +605,116 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
 - [ ] The seller opens a customer and reads every tab
   - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Konsulter', exact: true }).last()`
 - [ ] The seller corrects what a person does
-  - `stuck: There is no field Befattning.`
+  - `- - in the inbox: 56`
+  - `- - text: Personer / Adam Björk (213/2 313)`
+  - `- - button "Mejl och webb"`
+  - `- - button "Skicka e-post"`
+  - `- - text: Fält`
+  - `- - text: Telefoner`
+  - `- - text: Befattning Driftchef Driftchef`
+  - `- - text: Skapelsedatum nu`
+  - and 88 more
 - [ ] The seller opens a customer on a phone and writes a note
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Anteckningar', exact: true }).last()`
+  - `- - button "Navigera till nästa Företag"`
+  - `- - button "Navigera till föregående Företag"`
+  - `- - link "Konsulter"`
+  - `- - /url: /object/company/id#id`
+  - `- - text: Anteckningar 3`
+  - `- - button "Skapa anteckning"`
+  - `- - text: Sparat ✓`
+  - `- - text: Relationer`
+  - and 10 more
 - [ ] 44 of 44 pages say something else, such as for the recruiter at /object/company/0a0b0c0d-0000-4000-800c-000000000003
   - `40 × - - text: Fält`
   - `40 × + - heading "Fält" [level=2]`
   - `34 × + - button "Ta bort"`
   - `33 × - - text: Skapad av oracle`
   - `30 × - - text: Skapelsedatum nu`
-  - `29 × - - link "Anteckningar"`
-  - `29 × - - link "Uppgifter"`
-  - `29 × - - link "Tidslinje"`
   - `26 × - - button "Expandera relation"`
   - `26 × + - button "System" [expanded]`
-  - `25 × - - button "Lägg till relation": Lägg till`
-  - `24 × - - text: E-post`
-  - `22 × + - button "Fler (2)"`
-  - `22 × + - text: Fler (2)`
-  - `21 × + - button "Koppla befintlig"`
-  - `21 × - - link "Filer"`
-  - `21 × - - button "Filtrera tidslinje"`
-  - `21 × - - button "Skapa relaterad"`
-  - `21 × + - button "Lägg till fil"`
   - `21 × - - button "Skicka e-post"`
-  - `20 × - - text: Intresseområden Intresseområden`
   - `20 × - - text: Affärer`
   - `20 × - - link "Visa alla affärsmöjligheter som är länkade till den här posten"`
   - `20 × - - text: Telefoner`
   - `20 × + - button "Allmänt" [expanded]`
-  - `18 × + - text: Webbadress`
+  - `19 × + - button "Fler (1)"`
+  - `19 × + - text: Fler (1)`
   - `18 × - - text: Tidslinje`
-  - `18 × + - text: E-mail`
   - `18 × + - text: Telefon`
   - `18 × + - heading "Företag" [level=2]`
-  - and 770 more
+  - `16 × - - button "Fler alternativ"`
+  - `15 × + - button "Koppla från"`
+  - `15 × - - text: Ägare före importen Ägare före importen`
+  - `15 × + - heading "Affärer" [level=2]`
+  - `15 × + - link "Visa alla affärer som är länkade till den här posten"`
+  - `14 × + - text: Skapelsedatum nu Skapad av oracle`
+  - `12 × - - text: Företag`
+  - `12 × - - text: Namn`
+  - `12 × - - text: E-post`
+  - `12 × + - table`
+  - `12 × + - rowgroup`
+  - `12 × + - columnheader "Namn"`
+  - `12 × + - columnheader "E-post"`
+  - and 726 more
 
 ## recruitment
 
 - [ ] The recruiter reads jobs and applications
   - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Jobs', exact: true }).first()`
 - [ ] The recruiter takes an applicant to the next interview
-  - `stuck: There is no field Stadium.`
+  - `- - text: Applications / Ingrid Alm (2/72 i By stage → Intervju 1)`
+  - `- - button "Navigera till nästa Application"`
+  - `- - button "Navigera till föregående Application"`
+  - `- - button "Confidential notes"`
+  - `- - button "Website application"`
+  - `- - text: Fält`
+  - `- - text: Stadium Intervju 2`
+  - `- - text: Person`
+  - and 47 more
 - [ ] The recruiter says no to an applicant
-  - `stuck: There is no field Stadium.`
+  - `- - text: Applications / Ivar Alm (3/72 i By stage → Intervju 2)`
+  - `- - button "Navigera till nästa Application"`
+  - `- - button "Navigera till föregående Application"`
+  - `- - button "Confidential notes"`
+  - `- - button "Website application"`
+  - `- - text: Fält`
+  - `- - text: Stadium Förlorad`
+  - `- - text: Person`
+  - and 46 more
 - [ ] The recruiter is refused an ordinary note about an applicant
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Anteckningar', exact: true }).last()`
+  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Ny anteckning', exact: true }).or(getByText('Ny anteckning', { exact: true })).visible().last()`
 - [ ] 32 of 32 pages say something else, such as for the recruiter at /objects/recruitingJobs?viewId=dfe18310-5c08-4842-ba1a-3f4245d1141a
   - `19 × - - text: Applications`
   - `16 × + - text: Jobbansökningar`
-  - `12 × + - text: Fas`
-  - `12 × - - link "Tidslinje"`
-  - `12 × - - link "Uppgifter"`
-  - `12 × - - link "Anteckningar"`
-  - `12 × - - link "Filer"`
   - `12 × - - text: Fält`
   - `12 × - - text: Skapelsedatum 2026 dec. 23 23:08`
   - `12 × - - text: Skapad av oracle`
   - `12 × - - text: Senaste uppdatering 2026 dec. 23 23:08`
   - `12 × - - text: Uppdaterad av oracle Tidslinje`
   - `12 × - - button "Filtrera tidslinje"`
-  - `12 × - - button "Skapa relaterad"`
-  - `12 × - - text: Ingen aktivitet ännu Det finns ingen aktivitet kopplad till den här posten.`
   - `12 × + - heading "Fält" [level=2]`
-  - `12 × + - button "Fler (2)"`
-  - `12 × + - text: Fler (2)`
-  - `12 × + - text: Inga filer Det finns inga kopplade filer till den här posten.`
-  - `12 × + - button "Lägg till fil"`
-  - `11 × - - button "Lägg till filter"`
-  - `11 × - - text: Stadium`
   - `11 × - - text: Retention explanation`
   - `11 × - - text: Inga Application hittades Inga poster som matchar filterkriterierna hittades.`
   - `11 × - - button "Lägg till Application"`
   - `9 × + - button "Välj"`
   - `9 × + - button "Ta bort"`
-  - `8 × - - button "-"`
-  - `8 × - - button "Fler alternativ"`
-  - `8 × - - button "Lägg till ny"`
-  - and 266 more
+  - `8 × - - button "Inget värde - Fler alternativ Lägg till ny"`
+  - `8 × - - button "Ny"`
+  - `8 × - - status`
+  - `8 × - - text: Next review`
+  - `8 × + - /url: /object/application/id`
+  - `8 × + - /url: /object/person/id`
+  - `8 × - - button "Navigera till nästa Application"`
+  - `8 × - - button "Navigera till föregående Application"`
+  - `8 × - - button "Confidential notes"`
+  - `8 × - - button "Website application"`
+  - `8 × - - text: Person`
+  - `8 × - - text: Job`
+  - `8 × - - text: Ägare före importen Ägare före importen`
+  - `8 × - - text: Next review Next review`
+  - `8 × - - text: Varför nej? Varför nej?`
+  - `8 × - - text: Follow-up task ID Follow-up task ID`
+  - and 251 more
 
 ## shape
 
@@ -668,7 +727,7 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `- - text: App Typ`
   - `- - link "Företag"`
   - `- - /url: /settings/objects/companies`
-  - and 446 more
+  - and 452 more
 - [ ] 10 of 10 pages say something else, such as for the recruiter at /settings/objects/companies
   - `6 × - - text: Namn`
   - `4 × - - link "Användare"`
@@ -700,7 +759,7 @@ Written by `day.ts` on the main of 50930ca556, chore(stand): what does not hold 
   - `4 × + - button "Logga ut alla andra"`
   - `4 × + - text: Där du är inloggad`
   - `4 × + - text: Okänd enhet 10.10.20.140 · 23 dec. 2026 23:06`
-  - and 625 more
+  - and 627 more
 
 ## signin
 

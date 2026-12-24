@@ -142,7 +142,10 @@ priv fn every_order(looks: str) needs { std.sys.Host, std.Log, Crypto, std.test.
     let ((old, new), (backup, _)) = (trial()?, trial()?)
     provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
         for place in [Place.Records, Place.Trash] { written_down(place)? }
-        let r = whole_plan()?
+        // Only the kinds that it is about, or each area that comes to `move` would make this slower.
+        let plan = everything()?
+        plan.sources.retain({ source => KINDS.any({ one => one.0 == source.kind }) })
+        let r = made_ready(plan)?
         for nr in 0..ORDERS.len() {
             let order = ORDERS[nr].clone()
             let (end, back) = tried(r, nr + 1, order, looks)?

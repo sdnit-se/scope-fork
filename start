@@ -42,7 +42,9 @@ sql() { docker exec --interactive "$name" psql --quiet --no-psqlrc --username po
 database() { echo "postgres://postgres@$(docker port "$name" 5432)/$1?sslmode=disable"; }
 moved() { LD_PRELOAD=$place/faketime.so exec "$@"; } # `exec`, so that the program itself ends with this and not only the shell around it
 
-free() { local port=$1; while (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do port=$((port + 1)); done; echo "$port"; }
+# Whether somebody listens there, by either of the two addresses that this machine calls its own.
+taken() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$1") 2>/dev/null; }
+free() { local port=$1; while taken "$port"; do port=$((port + 1)); done; echo "$port"; }
 port=$(free "$port")
 export SCOPE_DATABASE_URL SCOPE_SECRET="a word that keeps nothing secret here" SCOPE_ADDRESS="http://localhost:$port" SCOPE_LISTEN="127.0.0.1:$port" SSL_CERT_FILE="$place/cert.pem"
 SCOPE_DATABASE_URL=$(database scope)

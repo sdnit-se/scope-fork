@@ -204,12 +204,19 @@ priv fn hollow(field: Field) -> sql.Query {
     }
 }
 
-/// Text anywhere in what the caller may see. A choice is found by its words and a link by the name of what it leads to.
+@derive(std.Json)
+priv struct Called { name: str }
+
+/// Text anywhere in what the caller may see. A choice is found by its words and a link by the name of what it leads to. A figure is not
+/// looked in, and neither is long text that search leaves out, such as how an editor keeps what somebody wrote.
 priv fn mentions(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> sql.Query needs { Db } fails { Refusal } {
     let plain: Vec<sql.Query> = [sql"''"]
     let ways: Vec<sql.Query> = []
+    let left_out: Vec<Called> = decoded(remembered("prose ${kind.name}", sql"SELECT name FROM field WHERE kind = ${kind.name} AND type = 'prose' AND NOT searched")?)?
     for field in kind.fields {
-        if field.common { continue }
+        if field.common || left_out.any({ one => one.name == field.name }) || field.holds is .Number | .Money && field.formula.is_some() { continue }
+        // Such as the first line of a note, whose whole text is looked in already.
+        if field.formula.is_some() && (field.reads ?? []).any({ read => kind.fields.any({ one => one.name == read && one.holds is .Prose }) }) { continue }
         let at = field.at()
         match field.holds {
             .Choice | .Choices if field.choices.is_some() => {
@@ -222,14 +229,19 @@ priv fn mentions(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> sql.Q
             .Money => plain.push(sql"($at).amount::text"),
             .Link => {
                 let .Some(named) = field.named else { continue }
+                // What only Scope fills in, such as what a record was merged with, nobody looks for.
+                if field.formula.is_none() && !field.sets { continue }
                 rested(mut rests, field)
                 ways.push(sql"$at IN (SELECT x.id FROM (${sql.frag(named)}) x WHERE strpos(lower(x.name), lower($text)) > 0)")
             },
             .Links => {
                 let .Some(named) = field.named else { continue }
                 rested(mut rests, field)
-                // What may be of any kind is found the way that everything is.
-                ways.push(if field.links.is_some() { sql"$at && array(SELECT x.id FROM (${sql.frag(named)}) x WHERE strpos(lower(x.name), lower($text)) > 0)" } else { sql"$at && ${listed(["${hit.id}" for hit in searched(by, Search { words: text.clone(), limit: .Some(200) })?.hits])}::uuid[]" })
+                if field.links.is_some() { ways.push(sql"$at && array(SELECT x.id FROM (${sql.frag(named)}) x WHERE strpos(lower(x.name), lower($text)) > 0)"); continue }
+                // What may be of any kind is found the way that everything is, among the kinds that have no long text of their own.
+                let kinds: Vec<str> = [one.name.clone() for one in shapes(by)? if !one.fields.any({ field => field.holds is .Prose })]
+                let hits = searched(by, Search { words: text.clone(), kinds: .Some(kinds), limit: .Some(200) })?.hits
+                if !hits.is_empty() { ways.push(sql"$at && ${listed(["${hit.id}" for hit in hits])}::uuid[]") }
             },
             _ => (),
         }

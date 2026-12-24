@@ -1,50 +1,41 @@
 import { useLingui } from '@lingui/react/macro';
-import { atom, useStore } from 'jotai';
+import { useStore } from 'jotai';
 import { useToast } from 'twenty-ui/components/feedback';
 
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
-import { kindOf, kindsState } from '@/records/kinds';
-import { exported, type Shown } from '~/areas/sheets/exported';
+import { listHere, useTarget } from '@/lists/many/target';
+import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { exported } from '~/areas/sheets/exported';
 import { word } from '~/areas/word';
-
-/** What the list on the screen shows. Whoever shows a list keeps it here, so that the reader can take the same home as a file. */
-export const listOnScreenState = atom<Shown | undefined>(undefined);
 
 /** Gives the reader what is on the screen as a file: the ticked rows, or the whole list, or the record that is open with all its fields. */
 export const useExport = () => {
   const { t } = useLingui();
   const store = useStore();
   const { enqueueToast } = useToast();
+  const targetOf = useTarget();
 
-  return async ({
-    objectMetadataItem,
-    selectedRecords,
-  }: HeadlessCommandContextApi) => {
-    const kind = kindOf(
-      store.get(kindsState),
-      objectMetadataItem?.nameSingular,
-    );
+  return async (pressed: HeadlessCommandContextApi) => {
+    const { kind: name, ids, where, trashed } = targetOf(pressed);
+    const kind = kindOf(store.get(kindsState), name);
     if (!kind) return;
-    const list = store.get(listOnScreenState);
-    const isList = list?.kind === kind.name;
-    const ids = selectedRecords.map(({ id }) => id);
+    const here = store.get(listHere);
+    const list =
+      here?.kind.name === name && !pressed.isInSidePanel ? here : undefined;
+    const isWhole = ids?.length === 0;
     const count = await exported(
       {
-        kind: kind.name,
-        fields: isList
-          ? list.fields
+        kind: name,
+        fields: list
+          ? list.columns.flatMap(({ field }) => fieldOf(kind, field) ?? [])
           : kind.fields.filter(
               ({ name, common }) => !common || name === 'made_at',
             ),
-        ask:
-          ids.length > 0
-            ? {
-                ...(isList && list.ask),
-                where: { field: 'id', is: ids },
-              }
-            : isList
-              ? list.ask
-              : {},
+        ask: {
+          where: isWhole ? list?.where : where,
+          trashed: isWhole ? list?.trashed : trashed,
+          order: list?.order,
+        },
       },
       { word, amount: t`Amount`, currency: t`Currency` },
     );

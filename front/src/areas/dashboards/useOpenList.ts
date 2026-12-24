@@ -1,6 +1,7 @@
-import pluralize from 'pluralize';
 import { useNavigate } from 'react-router-dom';
 import { type Where } from 'scope';
+
+import { many } from '@/start/kinds';
 
 /** Opens the list of a kind with exactly the records that pass a test. */
 export const useOpenList = () => {
@@ -8,6 +9,6 @@ export const useOpenList = () => {
 
   return (kind: string, where: Where | undefined) =>
     navigate(
-      `/objects/${pluralize(kind)}${where ? `?where=${encodeURIComponent(JSON.stringify(where))}` : ''}`,
+      `/objects/${many(kind)}${where ? `?where=${encodeURIComponent(JSON.stringify(where))}` : ''}`,
     );
 };

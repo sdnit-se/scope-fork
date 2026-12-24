@@ -114,9 +114,9 @@ const Whole = () => {
   // Another question is another list, and what was picked in the one before is not picked in it.
   useEffect(() => () => store.set(picksIn(place), { all: false, ids: [] }), [store, place, question]);
   useLayoutEffect(() => {
-    store.set(listHere, { place, kind, where, trashed, count: count ?? 0, view: `${place}:${kept.id}` });
+    store.set(listHere, { place, kind, where, trashed, order, columns: view.columns, count: count ?? 0, view: `${place}:${kept.id}` });
     return () => store.set(listHere, null);
-  }, [store, place, kind, where, trashed, count, kept.id]);
+  }, [store, place, kind, where, trashed, order, view.columns, count, kept.id]);
   useEffect(() => store.set(cameFrom(kind.name), { kind: kind.name, where, order }), [store, kind.name, where, order]);
 
   const looks = view.looks === 'board' && view.groups ? <Board /> : view.looks === 'calendar' && view.groups ? <Calendar /> : <Table />;

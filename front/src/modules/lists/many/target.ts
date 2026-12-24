@@ -6,10 +6,12 @@ import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-comma
 import { kindOf, kindsState } from '@/records/kinds';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type List, picksIn, pickedOnly } from '@/lists/useList';
+import { type Column } from '@/lists/view';
 
 /** The list on the page, for the buttons above it. */
-export const listHere = atom<(Pick<List, 'place' | 'kind' | 'where' | 'trashed'> & {
+export const listHere = atom<(Pick<List, 'place' | 'kind' | 'where' | 'trashed' | 'order'> & {
   count: number;
+  columns: Column[];
   /** What the choices that somebody tries on this view are remembered under. */
   view: string;
 }) | null>(null);

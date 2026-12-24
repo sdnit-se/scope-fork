@@ -1,7 +1,11 @@
 import { plural, t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
 import { SidePanelPages } from 'twenty-shared/types';
-import { IconArrowMerge, IconBoxMultiple, type IconComponent } from 'twenty-ui/icon';
+import {
+  IconArrowMerge,
+  IconBoxMultiple,
+  type IconComponent,
+} from 'twenty-ui/icon';
 import { v4 } from 'uuid';
 
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
@@ -24,7 +28,14 @@ export const useMake = () => {
   };
 };
 
-const useOpen = (page: SidePanelPages.UpdateRecords | SidePanelPages.MergeRecords | SidePanelPages.MergeWithRecord, title: () => string, pageIcon: IconComponent) => {
+const useOpen = (
+  page:
+    | SidePanelPages.UpdateRecords
+    | SidePanelPages.MergeRecords
+    | SidePanelPages.MergeWithRecord,
+  title: () => string,
+  pageIcon: IconComponent,
+) => {
   const store = useStore();
   const targetOf = useTarget();
   const { navigateSidePanel } = useNavigateSidePanel();
@@ -33,9 +44,20 @@ const useOpen = (page: SidePanelPages.UpdateRecords | SidePanelPages.MergeRecord
     navigateSidePanel({ page, pageTitle: title(), pageIcon, pageId: v4() });
   };
 };
-export const useUpdate = () => useOpen(SidePanelPages.UpdateRecords, () => t`Update records`, IconBoxMultiple);
-export const useMergeHere = () => useOpen(SidePanelPages.MergeRecords, () => t`Merge records`, IconArrowMerge);
-export const useMergeWith = () => useOpen(SidePanelPages.MergeWithRecord, () => t`Merge with another`, IconArrowMerge);
+export const useUpdate = () =>
+  useOpen(
+    SidePanelPages.UpdateRecords,
+    () => t`Update records`,
+    IconBoxMultiple,
+  );
+export const useMergeHere = () =>
+  useOpen(SidePanelPages.MergeRecords, () => t`Merge records`, IconArrowMerge);
+export const useMergeWith = () =>
+  useOpen(
+    SidePanelPages.MergeWithRecord,
+    () => t`Merge with another`,
+    IconArrowMerge,
+  );
 
 export const useTrash = () => {
   const targetOf = useTarget();
@@ -55,7 +77,8 @@ const usePressErase = () => {
 const erasedWords = (count: number) =>
   plural(count, {
     one: 'This record and its history will be gone for good. Nobody can bring it back.',
-    other: 'These # records and their history will be gone for good. Nobody can bring them back.',
+    other:
+      'These # records and their history will be gone for good. Nobody can bring them back.',
   });
 
 /** The only thing here that nobody can take back, so it is asked first. */

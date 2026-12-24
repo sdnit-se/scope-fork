@@ -76,6 +76,8 @@ export type List = {
   /** The whole question, with the words that somebody looks for. */
   where?: Where;
   order: string[];
+  /** So many rows and no more, for a list that is a block on a page. */
+  limit?: number;
   /** Whether the tests or the order are others than the view has. */
   isTried: boolean;
   /** Whether what is changed here is changed in the view. */

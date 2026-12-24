@@ -115,6 +115,12 @@ export const nameOf = (
   return typeof name === 'string' ? name : '';
 };
 
+/** Whether records of a kind can have a picture, which is a file that they lead to. */
+export const hasPicture = (kind: Kind | undefined) =>
+  kind?.fields.some(
+    ({ type, links }) => type === 'link' && links === 'file',
+  ) ?? false;
+
 /** The outline of the picture beside a record's name. */
 export const shapeOf = (kind: string) =>
   kind === 'company'

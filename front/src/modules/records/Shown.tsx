@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
-import { type MouseEvent, useContext } from 'react';
+import { type MouseEvent } from 'react';
 import {
   type Choice,
   type Field,
@@ -8,31 +8,23 @@ import {
   type Links,
   type Money,
 } from 'scope';
-import { formatToShortNumber } from 'twenty-shared/utils';
 import { OverflowingList } from 'twenty-ui/components/layout';
 import { Chip, Tag } from 'twenty-ui/primitives/data-display';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { type ThemeColor } from 'twenty-ui/theme';
 
-import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
-import { dateLocaleState } from '@/localization/states/dateLocaleState';
-import { formatDateISOStringToCustomUnicodeFormat } from '@/localization/utils/formatDateISOStringToCustomUnicodeFormat';
-import { formatDateISOStringToDate } from '@/localization/utils/formatDateISOStringToDate';
-import { formatDateISOStringToDateTime } from '@/localization/utils/formatDateISOStringToDateTime';
-import { formatDateISOStringToRelativeDate } from '@/localization/utils/formatDateISOStringToRelativeDate';
 import { getCurrencyLabel } from '@/localization/utils/getCurrencyLabel';
 import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { Contacts, wayOf } from '@/records/Contacts';
 import { allIn, lookOf, type Row } from '@/records/values';
+import { useWritten } from '@/records/written';
 import { BooleanDisplay } from '@/ui/field/display/components/BooleanDisplay';
 import { EllipsisDisplay } from '@/ui/field/display/components/internal/EllipsisDisplay/EllipsisDisplay';
 import { TextDisplay } from '@/ui/field/display/components/TextDisplay/TextDisplay';
 import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
 import { type TriggerEventType } from '@/ui/navigation/types/TriggerEventType';
 import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { UserContext } from '@/users/contexts/UserContext';
 import { word } from '~/areas/word';
 
 export const wordOf = (choice: Choice) => word(choice.words ?? choice.is);
@@ -48,9 +40,8 @@ export const ChoiceTag = ({ choice }: { choice: Choice }) => (
 
 const Amount = ({ field, money }: { field: Field; money: Money }) => {
   const { i18n } = useLingui();
-  const { formatNumber } = useNumberFormat();
-  const { as, decimals } = lookOf(field);
-  const { amount, currency } = money;
+  const written = useWritten();
+  const { currency } = money;
   const label = getCurrencyLabel({
     currencyCode: currency,
     locale: i18n.locale,
@@ -66,61 +57,21 @@ const Amount = ({ field, money }: { field: Field; money: Money }) => {
       >
         <span>{getCurrencyPrefix(currency)}</span>
       </Tooltip>
-      {as === undefined || as === 'short'
-        ? formatToShortNumber(amount)
-        : formatNumber(amount, { decimals })}
+      {written(field, money)}
     </EllipsisDisplay>
   );
 };
 
-const Figure = ({ field, value }: { field: Field; value: number }) => {
-  const { formatNumber } = useNumberFormat();
-  const { as, decimals } = lookOf(field);
+const Figure = ({ field, value }: { field: Field; value: number | string }) => {
+  const written = useWritten();
 
   return (
     <EllipsisDisplay>
-      {as === 'percent'
-        ? `${formatNumber(value * 100, { decimals })}%`
-        : as === 'short'
-          ? formatToShortNumber(value)
-          : formatNumber(value, { decimals })}
-    </EllipsisDisplay>
-  );
-};
-
-const When = ({ field, value }: { field: Field; value: string }) => {
-  const { dateFormat, timeFormat, timeZone } = useContext(UserContext);
-  const { localeCatalog } = useAtomStateValue(dateLocaleState);
-  const { as, pattern } = lookOf(field);
-  // A date has no zone, so it is the same day wherever one is.
-  const here = {
-    date: value,
-    timeZone: field.type === 'date' ? 'UTC' : timeZone,
-    dateFormat,
-    localeCatalog,
-  };
-
-  return (
-    <EllipsisDisplay>
-      {as === 'relative'
-        ? formatDateISOStringToRelativeDate({
-            isoDate: value,
-            timeZone,
-            localeCatalog,
-            isDayMaximumPrecision: field.type === 'date',
-          })
-        : pattern !== undefined
-          ? formatDateISOStringToCustomUnicodeFormat({
-              ...here,
-              dateFormat: pattern,
-            })
-          : field.type === 'date'
-            ? formatDateISOStringToDate(here)
-            : formatDateISOStringToDateTime({ ...here, timeFormat })}
-      {field.type === 'time' && as !== 'relative' && (
+      {written(field, value)}
+      {field.type === 'time' && lookOf(field).as !== 'relative' && (
         <>
           {' '}
-          <TimeZoneAbbreviation instant={value} />
+          <TimeZoneAbbreviation instant={String(value)} />
         </>
       )}
     </EllipsisDisplay>
@@ -188,13 +139,12 @@ export const Shown = ({
       );
     case 'money':
       return <Amount field={field} money={value as Money} />;
-    case 'number':
-      return <Figure field={field} value={Number(value)} />;
     case 'flag':
       return <BooleanDisplay value={value as boolean} />;
+    case 'number':
     case 'date':
     case 'time':
-      return <When field={field} value={String(value)} />;
+      return <Figure field={field} value={value as number | string} />;
     case 'choice': {
       const choice = field.choices?.find(({ is }) => is === value);
 

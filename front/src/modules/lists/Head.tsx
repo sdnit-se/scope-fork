@@ -89,7 +89,7 @@ export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
         <div
           key={field.name}
           className={n === 0 ? `${headClass} ${stuckClass}` : headClass}
-          style={{ width }}
+          style={{ width, ...(n === 0 && { position: 'sticky' }) }}
           title={word(field.words)}
           draggable={n > 0 && !drag}
           data-over={moved?.over === field.name || undefined}

@@ -1,4 +1,5 @@
 import { useAtomValue, useStore } from 'jotai';
+import pluralize from 'pluralize';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { type Kind } from 'scope';
@@ -14,6 +15,7 @@ import { ObjectMetadataIcon } from '@/object-metadata/components/ObjectMetadataI
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
 import { RecordComponentInstanceContextsWrapper } from '@/object-record/components/RecordComponentInstanceContextsWrapper';
 import { kindsState } from '@/records/kinds';
+import { nameNow } from '@/records/oldNames';
 import { SidePanelPageTitleSyncEffect } from '@/side-panel/components/SidePanelPageTitleSyncEffect';
 import { SidePanelToggleButton } from '@/side-panel/components/SidePanelToggleButton';
 import { many } from '@/start/kinds';
@@ -37,16 +39,14 @@ import { type View } from '@/lists/view';
 import { viewName } from '@/lists/Views';
 import { word } from '~/areas/word';
 
-/** What a kind was called in the old program, whose addresses stand in mail and Slack for ever. */
-const ONCE: Record<string, string> = { opportunities: 'deal', messageLists: 'list', recruitingJobs: 'opening', jobApplications: 'application', websiteForms: 'form', messageThreads: 'thread' };
-
 /** The records of a kind at `/objects/companies`, as a table, a board or a calendar. */
 export const ListPage = () => {
   const { objectNamePlural = '' } = useParams<{ objectNamePlural: string }>();
   const [search] = useSearchParams();
   const kinds = useAtomValue(kindsState);
   const kind = kinds.find(({ name }) => many(name) === objectNamePlural);
-  const once = kinds.find(({ name }) => name === ONCE[objectNamePlural]);
+  // What it was called in the old program, whose addresses stand in mail and Slack for ever.
+  const once = kinds.find(({ name }) => name === nameNow(pluralize.singular(objectNamePlural)));
   const isBeside = useWorkspaceSurface().type === 'side-panel';
 
   if (!kind && once) return <Navigate replace to={`/objects/${many(once.name)}?${search}`} />;

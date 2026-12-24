@@ -1,0 +1,134 @@
+namespace scope
+
+/// The choices of a field as they stand, such as `won lost`.
+priv fn shape_choices(kind: str, field: str) -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT string_agg(c ->> 'is', ' ') FROM field f, jsonb_array_elements(f.choices) c WHERE f.kind = $kind AND f.name = $field")? }
+
+priv fn field_id(kind: str, field: str) -> Id needs { Db } fails { Refusal } { uuid(Db.ask(sql"SELECT id FROM field WHERE kind = $kind AND name = $field")?)? }
+
+priv fn json_of(text: str) -> std.json.Value { std.json.decode(text) ?? .Null }
+
+/// Every record as it is, but for when it was changed.
+priv fn all_as_is(kind: str) -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT md5(string_agg(t::text, ' ' ORDER BY id)) FROM ${sql.ident(kind)} t")? }
+
+test "a choice is added, reworded, coloured and moved without a record being touched, also when it is the usual one" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            let _ = tried(olga, "change", these([Change.make("task", new_id()?, [to("title", "Empty"), to("state", std.json.Value.Null)]), Change.make("task", new_id()?, [to("title", "Usual")]), Change.make("task", new_id()?, [to("title", "Done"), to("state", "done")])]))?
+            let before = all_as_is("task")?
+            for choices in [
+                r#"[{"is":"todo","words":"Att göra","usual":true},{"is":"doing","words":"Pågår"},{"is":"done","words":"Klar"},{"is":"waits","words":"Väntar"}]"#,
+                r#"[{"is":"done","words":"Klar","color":"green"},{"is":"waits","words":"Väntar","usual":true},{"is":"todo","words":"Kvar"},{"is":"doing","words":"Pågår"}]"#,
+            ] { let _ = tried(olga, "change", these([Change.to("field", field_id("task", "state")?, [to("choices", json_of(choices))])]))? }
+            assert all_as_is("task")? == before && shape_choices("task", "state")? == "done waits todo doing"
+            let _ = tried(olga, "change", these([Change.make("task", new_id()?, [to("title", "New")])]))?
+            assert Db.ask(sql"SELECT state FROM task WHERE title = 'New'")? == "waits"
+        }
+    }
+}
+
+test "a choice is taken off records, views and pages in one call, which can be seen first and undone" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (olga, sven) = (olga()?, hired("Sven", ["seller"])?)
+            let company = new_id()?
+            let _ = tried(olga, "change", these([
+                Change.make("company", company, [to("name", "A"), to("sort", "telecom")]), Change.make("company", new_id()?, [to("name", "B"), to("sort", "public")]),
+                Change { trash: .Some(true), ..Change.make("person", new_id()?, [to("given", "Eva"), to("known_as", words_of("broker customer")), to("company", company)]) },
+                Change.make("person", new_id()?, [to("given", "Bo"), to("known_as", words_of("broker")), to("company", company)]),
+                Change.make("view", new_id()?, [to("name", "Telecom"), to("looks", "table"), to("ask", json_of(r#"{"kind":"company","where":{"field":"sort","is":"telecom"}}"#))]),
+                Change.make("view", new_id()?, [to("name", "Their people"), to("looks", "table"), to("ask", json_of(r#"{"kind":"person","where":{"all":[{"field":"company.sort","is":["telecom","public"]},{"field":"known_as","has":"broker"}]}}"#))]),
+                Change.make("view", new_id()?, [to("name", "Others"), to("looks", "board"), to("ask", json_of(r#"{"kind":"company","where":{"any":[{"field":"sort","not":"telecom"},{"field":"name","is":"x"}]}}"#)), to("groups", json_of(r#"{"by":"sort","shown":["telecom","private"]}"#))]),
+                Change.make("dashboard", new_id()?, [to("name", "Overview"), to("layout", json_of(r#"{"tabs":[{"title":"x","blocks":[{"type":"chart","ask":{"kind":"company","by":"sort","where":{"field":"sort","is":["telecom"]}}}]}]}"#))]),
+            ]))?
+            let _ = tried(sven, "change", these([Change.make("view", new_id()?, [to("name", "Mine"), to("looks", "table"), to("owner", "me"), to("ask", json_of(r#"{"kind":"company","where":{"field":"sort","is":"telecom"}}"#))])]))?
+            let before = Db.ask(sql"SELECT string_agg(ask::text || coalesce(groups::text, ''), ' ' ORDER BY name) FROM view")?
+            let drop = scope.shape.DropChoice { kind: "company", field: "sort", value: "telecom" }
+            assert refusal(sven, "choice.drop", drop) == "forbidden: Your role has not been given choice.drop."
+            let look = calls(olga, Call { steps: [step("choice.drop", drop)], preview: true })?
+            assert at(look, "answers.0.records") == "1" && at(look, "answers.0.changed.*") == "Others|Overview|Telecom|Their people" && at(look, "answers.0.private") == "1" && shape_choices("company", "sort")? == "public private telecom"
+            let went = calls(olga, Call { steps: [step("choice.drop", drop)] })?
+            assert shape_choices("company", "sort")? == "public private" && Db.ask(sql"SELECT string_agg(name || coalesce(sort, '-'), ' ' ORDER BY name) FROM company")? == "A- Bpublic"
+            // A view that asked for it alone shows nobody now, and not everybody.
+            let telecom = tried(olga, "find", asking("view", r#"{"fields":["ask","groups"],"where":{"field":"name","is":["Telecom","Others","Their people"]},"order":["name"]}"#))?
+            assert at(telecom, "rows.0.ask.where.any.0.all") == "[]" && at(telecom, "rows.0.groups.shown") == "[\"private\"]" && at(telecom, "rows.1.ask.where.is") == "[]" && at(telecom, "rows.2.ask.where.all.0.is") == "[\"public\"]"
+            assert at(tried(olga, "find", value_at(telecom, "rows.1.ask"))?, "rows.*.id") == "" && at(tried(olga, "find", value_at(telecom, "rows.0.ask"))?, "rows.*.id").split("|").len() == 2
+            let _ = tried(olga, "undo", Undo { call: uuid(at(went, "id"))? })?
+            // Several choices are put together, also in the trash.
+            let more = calls(olga, Call { steps: [step("choice.drop", scope.shape.DropChoice { kind: "person", field: "known_as", value: "broker", becomes: .Some("customer") })] })?
+            assert Db.ask(sql"SELECT string_agg(given || known_as::text, ' ' ORDER BY given) FROM person")? == "Bo{customer} Eva{customer}" && at(more, "answers.0.changed.*") == "Their people"
+            let _ = tried(olga, "undo", Undo { call: uuid(at(more, "id"))? })?
+            assert Db.ask(sql"SELECT string_agg(given || known_as::text, ' ' ORDER BY given) FROM person")? == "Bo{broker} Eva{broker,customer}"
+            assert shape_choices("company", "sort")? == "public private telecom" && Db.ask(sql"SELECT sort FROM company WHERE name = 'A'")? == "telecom" && Db.ask(sql"SELECT string_agg(ask::text || coalesce(groups::text, ''), ' ' ORDER BY name) FROM view")? == before
+        }
+    }
+}
+
+test "a choice that Scope goes by stays, with the reason, on every road" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            let stage = field_id("deal", "stage")?
+            assert refusal(olga, "choice.drop", scope.shape.DropChoice { kind: "deal", field: "stage", value: "won" }).starts_with("invalid: Stage needs the choice Won. A deal that is won makes its company a customer.")
+            assert refusal(olga, "choice.drop", scope.shape.DropChoice { kind: "deal", field: "stage", value: "proposal" }).contains("Weighted amount is worked out from it")
+            let words = r#"[{"is":"qualification","words":"Ny"},{"is":"meeting","words":"Möte"},{"is":"proposal","words":"Offert"},{"is":"negotiation","words":"Affär"},{"is":"won","words":"Vunnen","retired":RETIRED},{"is":"lost","words":"Förlorad"}]"#
+            assert refusal(olga, "change", these([Change.to("field", stage, [to("choices", json_of(words.replace("RETIRED", "true")))])])).starts_with("invalid: Stage needs the choice Won.")
+            assert refusal(olga, "change", these([Change.to("field", stage, [to("choices", json_of("[]"))])])).starts_with("invalid: Stage needs")
+            let _ = tried(olga, "change", these([Change.to("field", stage, [to("choices", json_of(words.replace("RETIRED", "false")))])]))?
+            // Two releases in a row undo nothing of it.
+            for _ in 0u64..2 { settle(whole_book()?)? }
+            assert Db.ask(sql"SELECT choices -> 4 ->> 'words' FROM field WHERE id = $stage")? == "Vunnen"
+        }
+    }
+}
+
+test "a field that is off is out of everybody's way, unless something goes by it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (olga, sven) = (olga()?, hired("Sven", ["seller"])?)
+            let field = new_id()?
+            let _ = tried(olga, "change", these([
+                Change.make("field", field, [to("kind", "company"), to("name", "c_size"), to("words", "Size"), to("type", "choice"), to("closed", false), to("choices", json_of(r#"[{"is":"small","words":"Small"},{"is":"big","words":"Big"}]"#))])]))?
+            let _ = tried(olga, "change", these([
+                Change.make("company", new_id()?, [to("name", "A"), to("c_size", "big")]), Change.make("company", new_id()?, [to("name", "B")]),
+                Change.make("view", new_id()?, [to("name", "Big ones"), to("looks", "table"), to("ask", json_of(r#"{"kind":"person","where":{"field":"company.c_size","is":"big"}}"#)), to("columns", json_of(r#"[{"field":"name"}]"#))]),
+                Change.make("view", new_id()?, [to("name", "Shown"), to("looks", "table"), to("ask", json_of(r#"{"kind":"company"}"#)), to("columns", json_of(r#"[{"field":"c_size","width":100}]"#))]),
+            ]))?
+            let used = tried(olga, "uses", scope.shape.Uses { kind: "company", field: .Some("c_size") })?
+            assert at(used, "records") == "2" && at(used, "fields.0.filled") == "1" && at(used, "fields.0.used_in.*") == "Big ones|Shown" && at(used, "fields.0.choices.0") == "{\"is\":\"big\",\"records\":1}" && at(used, "links.*").contains("person.company")
+            assert at(tried(olga, "uses", scope.shape.Uses { kind: "company" })?, "fields.*.field").contains("c_size") && refusal(sven, "uses", scope.shape.Uses { kind: "company" }).starts_with("forbidden")
+            let off = these([Change { kind: "field", id: .Some(field), trash: .Some(true) }])
+            assert refusal(olga, "change", off) == "invalid: These sort, group or choose by Size: Big ones. Change them first." && refusal(olga, "erase", Erase { id: field }).starts_with("invalid: Turn the field off first")
+            let _ = tried(olga, "change", these([Change { kind: "view", id: .Some(uuid(Db.ask(sql"SELECT id FROM view WHERE name = 'Big ones'")?)?), trash: .Some(true) }]))?
+            let _ = tried(olga, "change", off)?
+            assert !std.json.encode(tried(sven, "kinds", Nothing {})?).contains("c_size")
+            let _ = tried(olga, "change", these([Change { kind: "field", id: .Some(field), trash: .Some(false) }]))?
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["c_size"],"order":["name"]}"#))?, "rows.0.c_size") == "big"
+            // Off and erased in one call, it takes its values along.
+            let _ = calls(olga, Call { steps: [step("change", off), step("erase", Erase { id: field })] })?
+            assert Db.ask(sql"SELECT count(*) FROM information_schema.columns WHERE table_name = 'company' AND column_name = 'c_size'")? == "0"
+        }
+    }
+}
+
+test "a kind of one's own is there for sellers at once, with its records, files and notes, and goes with all of it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (olga, sven) = (olga()?, hired("Sven", ["seller"])?)
+            let (kind, boat, note) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(olga, "change", these([
+                Change.make("kind", kind, [to("name", "c_boat"), to("words", "Boats"), to("single", "Boat"), to("label", "c_name")]),
+                Change.make("field", new_id()?, [to("kind", "c_boat"), to("name", "c_name"), to("words", "Name"), to("type", "text"), to("closed", false), to("searched", true)]),
+                Change.make("field", new_id()?, [to("kind", "c_boat"), to("name", "c_picture"), to("words", "Picture"), to("type", "link"), to("links", "file"), to("closed", false)]),
+                Change.make("rights", new_id()?, [to("role", "seller"), to("kind", "c_boat"), to("may", words_of("see make change trash"))]),
+            ]))?
+            let _ = tried(sven, "change", these([Change.make("c_boat", boat, [to("c_name", "Vega")]), Change.make("note", note, [to("body", "Nymålad")]), Change.make("about", new_id()?, [to("item", note), to("target", boat)])]))?
+            assert at(tried(sven, "search", Search { words: "vega" })?, "hits.*.kind") == "c_boat"
+            let photo = sent_in(sven, "vega.gif", std.bytes.of_str("GIF89a boat"))?
+            let _ = tried(sven, "file.done", done_with(photo, boat, 11, true))?
+            assert at(tried(sven, "pictures", scope.files.Pictures { of: [boat] })?, "pictures.*.file") == "$photo"
+            let _ = tried(olga, "erase", Erase { id: kind })?
+            assert Db.ask(sql"SELECT to_regclass('c_boat')::text")? == "" && Db.ask(sql"SELECT (SELECT count(*) FROM file) + (SELECT count(*) FROM about) + (SELECT count(*) FROM rights WHERE kind = 'c_boat')")? == "0"
+        }
+    }
+}

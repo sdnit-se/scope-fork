@@ -16,6 +16,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("owner", "For", .Link, to: "member")
     b.field("due", "Due", .Time)
     b.field("state", "State", .Choice, choices: "*todo=To do, doing=In progress, done=Done")
+    b.goes_by("task.state", "todo done", "Reminders and the inbox go by it.")
     b.field("finished_at", "Finished", .Time, program: true)
     b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     b.field("origin", "Id before the import", .Text, program: true)

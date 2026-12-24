@@ -91,7 +91,8 @@ priv fn taken_back(w: Work, ids: Vec<Id>) -> u64 needs { Db } fails { Refusal } 
         if one.rule.is_none() || one.acted || !one.rooted {
             let at = returnable(w.by, one, trusted, mut shapes)?
             while open.len() <= at { open.push([]) }
-            open[at].push("${one.record}")
+            // What Scope changed for them in somebody's private row, such as a view that went by a choice that is no more, it changes back.
+            if !(one.acted && (one.own || trusted)) { open[at].push("${one.record}") }
         }
     }
     for i in 0..open.len() {

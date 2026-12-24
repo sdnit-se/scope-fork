@@ -294,6 +294,71 @@ export interface ActivityField {
   now: unknown
 }
 
+/** What came to a door. */
+export interface Visit {
+  method: string
+  /** What stood where the door's address has names, without `%`. */
+  names: Array<string>
+  query: string
+  /** The header fields as they came, a line each. */
+  head: string
+  /** In base64, since it may be anything. */
+  content: string
+}
+
+/** What the visitor gets. `content` is in base64 when `packed` is set. */
+export interface Page {
+  status: number
+  kind?: string
+  content?: string
+  packed?: boolean
+  /** Other header fields, such as `location` and `set-cookie`. */
+  head?: Array<Header>
+  /** What comes after `content`, when a file is too large to be sent at once. */
+  rest?: Rest | null
+}
+
+export interface Header {
+  name: string
+  value: string
+}
+
+/** The bytes of a file that are still to come. They are read a part at a time while the visitor takes them, each with the rights that the visitor has at that moment. */
+export interface Rest {
+  file: string
+  from: number
+  to: number
+}
+
+export interface FilesFinish {
+  id: Id
+  /** The record it is on. */
+  on: Id
+  /** How many bytes were sent. */
+  size: number
+  /** Whether it becomes the picture of that record, or the logo when that is the setting `logo`. */
+  picture?: boolean
+}
+
+export interface FilesDropPicture {
+  of: Id
+}
+
+export interface FilesPictures {
+  /** Records of any kind, at most 2,000. */
+  of: Array<Id>
+}
+
+export interface FilesSeen {
+  pictures: Array<FilesPicture>
+  rests: Array<string>
+}
+
+export interface FilesPicture {
+  of: Id
+  file: Id
+}
+
 export interface FormsSortForm {
   submission: Id
 }
@@ -325,33 +390,6 @@ export interface GmailConnect {
 
 export interface GmailThere {
   url: string
-}
-
-/** What came to a door. */
-export interface Visit {
-  method: string
-  /** What stood where the door's address has names, without `%`. */
-  names: Array<string>
-  query: string
-  /** The header fields as they came, a line each. */
-  head: string
-  /** In base64, since it may be anything. */
-  content: string
-}
-
-/** What the visitor gets. `content` is in base64 when `packed` is set. */
-export interface Page {
-  status: number
-  kind?: string
-  content?: string
-  packed?: boolean
-  /** Other header fields, such as `location` and `set-cookie`. */
-  head?: Array<Header>
-}
-
-export interface Header {
-  name: string
-  value: string
 }
 
 export interface GmailDisconnect {
@@ -730,6 +768,51 @@ export interface RecruitmentAnswered {
   withheld: Array<string>
 }
 
+export interface ShapeUses {
+  kind: string
+  /** Only this field, and then its choices one by one. */
+  field?: string | null
+}
+
+export interface ShapeUsed {
+  /** How many records of the kind there are, without those in the trash. */
+  records: number
+  fields: Array<ShapeFieldUse>
+  /** The fields of other kinds that lead to this one, such as `deal.company`. */
+  links: Array<string>
+}
+
+export interface ShapeFieldUse {
+  field: string
+  /** How many records have a value in it. */
+  filled: number
+  /** Views and pages that show it, sort or test by it. Those of somebody's own are only counted. */
+  used_in: Array<string>
+  private: number
+  choices: Array<ShapeChoiceUse>
+}
+
+export interface ShapeChoiceUse {
+  is: string
+  records: number
+}
+
+export interface ShapeDropChoice {
+  kind: string
+  field: string
+  is: string
+  /** What the records that have it get instead. When left out they get nothing. */
+  becomes?: string | null
+}
+
+export interface ShapeDropped {
+  records: number
+  /** The views and pages that went by it. */
+  changed: Array<string>
+  /** How many views of somebody's own did. */
+  private: number
+}
+
 /** An amount in one currency. Two currencies are never added together. */
 export interface Money {
   amount: number
@@ -824,6 +907,12 @@ export interface Operations {
   "job.drop": { with: ThisJob, gives: Nothing, writes: true }
   /** What has happened with a record: who, when, from what to what, and what was linked to it and taken off. */
   "timeline": { with: ActivityTimeline, gives: ActivityHappenings, writes: false }
+  /** Puts a file whose parts have all been sent on a record, or makes it the record's picture. */
+  "file.done": { with: FilesFinish, gives: Nothing, writes: true }
+  /** Takes the picture of a person, of yourself or of the company away. */
+  "picture.drop": { with: FilesDropPicture, gives: Nothing, writes: true }
+  /** Which records have a picture, and which file it is. */
+  "pictures": { with: FilesPictures, gives: FilesSeen, writes: false }
   /** Gives what a visitor sent to a colleague to answer, with a task. */
   "form.assign": { with: FormsAssignForm, gives: Touched, writes: true }
   /** Starts a deal with whoever sent it, once, and marks it done. */
@@ -860,6 +949,10 @@ export interface Operations {
   "alike": { with: ManyAlike, gives: ManyPairs, writes: false }
   /** How Scope itself stands: its last backup, how much there is, and whether an old program still does some of its work. */
   "production.look": { with: Nothing, gives: ProductionStanding, writes: false }
+  /** How many records have a value in each field of a kind, and which views and pages show or go by it. For whoever shapes Scope. */
+  "uses": { with: ShapeUses, gives: ShapeUsed, writes: false }
+  /** Takes a choice away: from the field, from every record that has it, and from the views and pages that go by it. The records can get another one instead. */
+  "choice.drop": { with: ShapeDropChoice, gives: ShapeDropped, writes: true }
 }
 
 /** The kinds of record you may see, with the fields a company added. */
@@ -919,6 +1012,8 @@ export interface Kinds {
     links: string | null
     /** Choices */
     choices: unknown | null
+    /** Choices that Scope goes by, and why */
+    readonly goes_by: unknown | null
     /** How it is shown */
     shown: unknown | null
     /** Worked out from */
@@ -1020,6 +1115,8 @@ export interface Kinds {
     zone: string | null
     /** Left */
     left_at: string | null
+    /** Picture */
+    readonly picture: Linked | null
     /** Job title */
     title: string | null
     /** Language */
@@ -1376,6 +1473,10 @@ export interface Kinds {
     readonly below: Links | null
     /** Owner before the import */
     readonly origin_owner: string | null
+    /** Logo */
+    readonly logo: Linked | null
+    /** Web address that the logo was asked from */
+    readonly logo_of: string | null
     /** Customer numbers in Kleer */
     kleer_numbers: string[] | null
     /** What Kleer last said of the customer */
@@ -1485,6 +1586,8 @@ export interface Kinds {
     blocked_why: string | null
     /** Does not want to be measured */
     not_measured: boolean | null
+    /** Picture */
+    readonly picture: Linked | null
     /** Last ordered */
     readonly last_ordered: string | null
     /** Merged into */
@@ -1579,6 +1682,35 @@ export interface Kinds {
     name: string | null
     /** Layout */
     layout: unknown | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Files */
+  file: {
+    /** Name */
+    name: string | null
+    /** Is on */
+    readonly on: Linked | null
+    /** What it is */
+    readonly type: string | null
+    /** Size in bytes */
+    readonly size: number | null
+    /** Is the picture of its record */
+    readonly picture: boolean | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */

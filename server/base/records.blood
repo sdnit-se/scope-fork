@@ -18,7 +18,7 @@ pub service Records {
     fn erase(id: Id) fails { Refusal };
     /// Puts back everything these calls changed, and what followed from it.
     fn undo(calls: Vec<Id>) -> u64 fails { Refusal };
-    /// The bytes of a file, in parts of about a megabyte. They have the rights of their record and go when it is erased.
+    /// The bytes of a file, in parts of `PART_OF_FILE`, the last one maybe less. They have the rights of their record and go when it is erased.
     fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal };
     fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal };
 
@@ -43,6 +43,9 @@ pub service Records {
     /// The id that belongs to a cause, such as a delivery from somebody who may deliver twice.
     fn id_for(why: str) -> Id fails { Refusal };
 }
+
+/// How many bytes of a file are kept, sent and read at once.
+pub const PART_OF_FILE: u64 = 1_048_576
 
 /// Who is at work. Only the foundation can name it, so no operation takes a turn of its own.
 priv service Working {

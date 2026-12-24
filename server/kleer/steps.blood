@@ -1,0 +1,192 @@
+/// What has to change for the records to be as the books say. An event, such as a new customer, is known by the id that is made of it. So it is
+/// acted on once for ever, also when somebody has thrown away what came of it, or erased it.
+namespace scope.kleer
+
+/// A record that is there, and what the books know it by.
+@derive(std.Json)
+priv struct There {
+    id: scope.Id, key: str = "", trashed: bool = false,
+    /// Whether it lies in the trash only because its whole night was taken back.
+    undone: bool = false,
+}
+
+/// Every table is asked in the same way: what was taken back with a night went into the trash in the same moment.
+priv const UNDONE: sql.Query = sql"coalesce(t.trashed_at IN (SELECT n.trashed_at FROM night n), false)"
+
+priv fn moved(kind: str, id: scope.Id, trash: bool) -> scope.Change { scope.Change { kind: kind.clone(), id: .Some(id), trash: .Some(trash) } }
+
+/// Which of these ids something has had, whatever became of it.
+priv fn used(ids: Vec<scope.Id>) -> Set<str> needs { scope.Records } fails { scope.Refusal } {
+    let found: Vec<Plain> = scope.known(sql"SELECT x::text AS text FROM unnest(${scope.listed(["$id" for id in ids])}::uuid[]) x WHERE EXISTS (SELECT FROM change WHERE record = x) OR EXISTS (SELECT FROM call WHERE id = x)")?
+    let all: Set<str> = Set.new()
+    for one in found { all.insert(one.text.clone()) }
+    all
+}
+
+/// What a company was invoiced in a month, in one area.
+@derive(std.Json)
+priv struct Month { id: scope.Id, company: str, month: str, area: str, trashed: bool }
+
+/// What each company was invoiced in each of the last 24 months in each area. They are only figures, so one that is not in the books any more
+/// goes, and one that somebody has thrown away comes back. When two companies have become one, both have led their months there.
+priv fn months_brought(tallies: Vec<Tally>, companies: Vec<Company>, day: str) -> Vec<scope.Change> needs { scope.Records } fails { scope.Refusal } {
+    let sums: Map<(str, str, str), i64> = Map.new()
+    for i in 0..companies.len() {
+        for row in tallies[i].rows {
+            let ago = month_of(day) - month_of(row.on)
+            if ago < 0 || ago >= 24 { continue }
+            let key = ("${companies[i].id}", "${row.on[..7]}-01", row.sells.clone())
+            sums.insert(key.clone(), (sums.lookup(key) ?? 0) + row.sum)
+        }
+    }
+    let steps: Vec<scope.Change> = []
+    let wanted: Vec<Wanted> = []
+    for one in scope.known<Month>(sql"SELECT t.id, coalesce(t.company::text, '') AS company, coalesce(t.month::text, '') AS month, coalesce(t.area, '') AS area, t.trashed_at IS NOT NULL AS trashed FROM month t ORDER BY t.trashed_at NULLS FIRST, t.id")? {
+        if sums.remove((one.company.clone(), one.month.clone(), one.area.clone())) is .Some(sum) {
+            wanted.push(Wanted { id: one.id, set: scope.Values.of([scope.to("amount", money(true, sum))]).text() })
+            if one.trashed { steps.push(moved("month", one.id, false)) }
+        } else if !one.trashed { steps.push(moved("month", one.id, true)) }
+    }
+    for ((company, month, area), sum) in sums.entries() {
+        steps.push(scope.Change.make("month", scope.Records.fresh()?, [scope.to("company", company), scope.to("month", month), scope.to("area", filled(area)), scope.to("amount", money(true, sum))]))
+    }
+    steps.append_move(differing("month", wanted)?)
+    steps
+}
+
+/// An assignment that may have ended, for somebody to ask the customer about.
+priv struct Gone { key: str, who: str, customer: u64, company: u64, standing: Standing }
+
+/// The assignments as they stand, and those that may have ended.
+priv fn assignments_brought(found: Vec<Assignment>, books: Books, pairs: Pairs, companies: Vec<Company>, day: str) -> (Vec<scope.Change>, Vec<Gone>) needs { scope.Records } fails { scope.Refusal } {
+    let there: Map<str, There> = Map.new()
+    for one in scope.known<There>(sql"SELECT t.id, coalesce(t.key, t.id::text) AS key, t.trashed_at IS NOT NULL AS trashed, $UNDONE AS undone FROM assignment t")? { there.insert(one.key.clone(), one.clone()) }
+    let ids: Vec<scope.Id> = [scope.Records.id_for("kleer:assignment:${one.key}")? for one in found]
+    let before = used(ids)?
+    // Who works on at the same customer in another project has not ended anything.
+    let working: Set<str> = Set.new()
+    for one in found { if pairs.of.lookup(one.customer) is .Some(at) && month_of(one.months.last_cloned() ?? "") >= invoiced_until(day) { working.insert("$at ${one.who.lower()}") } }
+    let (steps, wanted, gone): (Vec<scope.Change>, Vec<Wanted>, Vec<Gone>) = ([], [], [])
+    for i in 0..found.len() {
+        let one: view Assignment = found[i]
+        let now = there.remove(one.key)
+        let .Some(at) = pairs.of.lookup(one.customer) else { continue }
+        // One that somebody has thrown away or erased stays away.
+        if now is .Some(row) && row.trashed && !row.undone || now.is_none() && before.contains("${ids[i]}") { continue }
+        let stands = standing(one.months, day)
+        if stands.state == "may_have_ended" {
+            if working.contains("$at ${one.who.lower()}") { stands.state = "ended" } else { gone.push(Gone { key: one.key.clone(), who: one.who.clone(), customer: one.customer, company: at, standing: stands.clone() }) }
+        }
+        let via: std.BTreeSet<str> = std.BTreeSet.new()
+        for payer in one.via.to_vec_cloned() { via.insert(name_of(payer, books, pairs, companies)) }
+        let set: Vec<(str, std.json.Value)> = [
+            scope.to("name", one.who), scope.to("role", filled(one.role)), scope.to("area", filled(one.area)), scope.to("via", filled(joined(via))), scope.to("company", companies[at].id),
+            scope.to("state", stands.state), scope.to("since", "${one.months.first_cloned() ?? stands.last}-01"), scope.to("last", "${stands.last}-01"),
+        ]
+        if now is .Some(row) {
+            if row.trashed { steps.push(moved("assignment", row.id, false)) }
+            wanted.push(Wanted { id: row.id, set: scope.Values.of(set).text() })
+        } else {
+            set.push(scope.to("key", one.key))
+            steps.push(scope.Change.make("assignment", ids[i], set))
+        }
+    }
+    // What is left is in the books no more.
+    for row in there.values() { if !row.trashed { wanted.push(Wanted { id: row.id, set: scope.Values.of([scope.to("state", "ended")]).text() }) } }
+    steps.append_move(differing("assignment", wanted)?)
+    (steps, gone)
+}
+
+@derive(std.Json)
+priv struct Contact { id: scope.Id, name: str, company: Option<scope.Id> }
+
+/// When each contact last ordered: the latest invoice with their name as its reference, at the payer or at the customer. Also says how many
+/// references are the name of nobody there, or of several.
+priv fn people_brought(books: Books, pairs: Pairs, companies: Vec<Company>, endings: Vec<str>) -> (Vec<scope.Change>, u64) needs { scope.Records } fails { scope.Refusal } {
+    let people: Vec<Contact> = scope.known(sql"SELECT t.id, concat_ws(' ', t.given, t.family) AS name, t.company FROM person t WHERE t.trashed_at IS NULL ORDER BY t.id")?
+    let names = alike([one.name.clone() for one in people], endings)?
+    let named: Map<str, Vec<u64>> = Map.new()
+    for i in 0..people.len() { if people[i].company is .Some(company) { named.push_entry("$company ${names[i]}", i) } }
+    let orders = [one.clone() for one in books.invoices if one.work && !one.reference.is_empty()]
+    let references = alike([one.reference.clone() for one in orders], endings)?
+    let latest: Vec<str> = ["" for _ in people]
+    let unmatched: Set<str> = Set.new()
+    for i in 0..orders.len() {
+        if references[i].is_empty() { continue }
+        let ends: Vec<u64> = []
+        for number in [orders[i].payer, orders[i].customer] { if pairs.of.lookup(number) is .Some(at) && !ends.contains(at) { ends.push(at) } }
+        let found: Vec<u64> = []
+        for at in ends { found.append_cloned(named.lookup("${companies[at].id} ${references[i]}") ?? []) }
+        if found.len() != 1 { unmatched.insert(references[i].clone()) } else if orders[i].on > latest[found[0]] { latest[found[0]] = orders[i].on.clone() }
+    }
+    (differing("person", [Wanted { id: people[i].id, set: scope.Values.of([scope.to("last_ordered", filled(latest[i]))]).text() } for i in 0..people.len()])?, unmatched.len())
+}
+
+@derive(std.Json)
+priv struct Deal { id: scope.Id, company: Option<scope.Id>, since: Option<str> }
+
+/// What the company of each won deal has been invoiced since. A recruitment is no such deal.
+priv fn deals_brought(tallies: Vec<Tally>, pairs: Pairs, companies: Vec<Company>, day: str) -> Vec<scope.Change> needs { scope.Records } fails { scope.Refusal } {
+    let places: Map<str, u64> = Map.new()
+    for at in pairs.of.values() { places.insert("${companies[at].id}", at) }
+    let wanted: Vec<Wanted> = []
+    for deal in scope.known<Deal>(sql"SELECT t.id, t.company, CASE WHEN t.stage = 'won' AND t.sort IS DISTINCT FROM 'recruitment' THEN t.closes END AS since FROM deal t WHERE t.trashed_at IS NULL")? {
+        let (sum, months): (Option<scope.Money>, Option<i64>) = (.None, .None)
+        if deal.company is .Some(company) && deal.since is .Some(since) && places.lookup("$company") is .Some(at) {
+            let all: i64 = 0
+            for row in tallies[at].rows { if row.on >= since { all += row.sum } }
+            sum = money(true, all)
+            months = .Some(std.num.max(month_of(day) - month_of(since), 0))
+        }
+        wanted.push(Wanted { id: deal.id, set: scope.Values.of([scope.to("invoiced_since_won", sum), scope.to("months_since_won", months)]).text() })
+    }
+    differing("deal", wanted)?
+}
+
+/// A task for each assignment that may have ended and for each new customer in Kleer, once. Without a text there is no such task.
+priv fn tasks_brought(gone: Vec<Gone>, books: Books, pairs: Pairs, companies: Vec<Company>, day: str) -> Vec<scope.Change> needs { scope.Records } fails { scope.Refusal } {
+    let morning: Option<scope.Moment> = scope.known_one(sql"SELECT ($day::date::timestamp AT TIME ZONE $ZONE) AS now")?
+    let due = (morning ?? fail scope.Refusal.broken()).now
+    let member: Option<There> = scope.known_one(sql"SELECT m.id FROM setting s JOIN member m ON m.id::text = s.value #>> '{}' WHERE s.name = 'kleer.member' AND m.left_at IS NULL AND m.trashed_at IS NULL")?
+    let usual: Option<scope.Id> = if member is .Some(one) { .Some(one.id) } else { .None }
+    let (events, tasks): (Vec<str>, Vec<Vec<(str, std.json.Value)>>) = ([], [])
+    let abouts: Vec<Option<scope.Id>> = []
+    let (ended, newcomer): (str, str) = (said("kleer.ended", "")?.trim(), said("kleer.newcomer", "")?.trim())
+    for one in gone {
+        if ended.is_empty() { break }
+        let text = one_task(ended, [("consultant", one.who.clone()), ("customer", name_of(one.customer, books, pairs, companies)), ("month", month_text(month_of(one.standing.last) + 1)), ("run", "${one.standing.run}")])
+        events.push("kleer:may-have-ended:${one.key}:${one.standing.last}")
+        tasks.push([scope.to("title", text.0), scope.to("body", text.1), scope.to("owner", if companies[one.company].owner.is_some() { companies[one.company].owner } else { usual }), scope.to("due", due)])
+        abouts.push(.Some(companies[one.company].id))
+    }
+    for one in pairs.unpaired {
+        if newcomer.is_empty() || one.last < years_before(day, 1) { continue }
+        let text = one_task(newcomer, [("customer", one.name.clone()), ("number", "${one.number}")])
+        events.push("kleer:new-customer:${one.number}")
+        tasks.push([scope.to("title", text.0), scope.to("body", text.1), scope.to("owner", usual), scope.to("due", due)])
+        abouts.push(.None)
+    }
+    let ids: Vec<scope.Id> = [scope.Records.id_for(event)? for event in events]
+    let before = used(ids)?
+    let undone: Vec<There> = scope.known(sql"SELECT t.id FROM task t WHERE t.id = ANY (${scope.listed(["$id" for id in ids])}::uuid[]) AND $UNDONE")?
+    let steps: Vec<scope.Change> = []
+    for i in 0..ids.len() {
+        let link = scope.Records.id_for("${events[i]}:about")?
+        if undone.any({ one => one.id == ids[i] }) {
+            steps.push(moved("task", ids[i], false))
+            if abouts[i].is_some() { steps.push(moved("about", link, false)) }
+        } else if !before.contains("${ids[i]}") {
+            steps.push(scope.Change.make("task", ids[i], tasks[i]))
+            if abouts[i] is .Some(company) { steps.push(scope.Change.make("about", link, [scope.to("item", ids[i]), scope.to("target", company)])) }
+        }
+    }
+    steps
+}
+
+/// A task as the company words it: the first line is its title.
+priv fn one_task(words: str, said: Vec<(str, str)>) -> (str, str) {
+    let text = words.clone()
+    for (word, value) in said { text = text.replace("{$word}", value) }
+    let two = text.split_once("\n") catch { NotFound => return (text.trim(), "") }
+    (two.before.trim(), two.after.trim())
+}

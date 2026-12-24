@@ -1,0 +1,22 @@
+/// What the old program has done once and nobody may do again, such as asking about a new customer. The new Scope knows such an event by the id
+/// that it makes of its cause. Here it gets that id as if it were a job that is done, so it is not done here either.
+namespace moving
+
+/// The events that are not known here yet, by id. A cell in the server makes the ids in the same way, and a test holds the two together.
+priv fn events_due(r: Ready, live: Vec<str>) -> Vec<str> needs { Old, New, Crypto } fails { Trouble } {
+    let ids: Vec<str> = []
+    for one in r.plan.remembered {
+        if live.contains(one.area) { continue }
+        for why in read<Vec<str>>(Old.ask(.Records, "SELECT coalesce(json_agg(why), '[]') FROM (${one.says}) x", [])?)? { ids.push(id_here(why, r.words)) }
+    }
+    if ids.is_empty() { return ids }
+    read(New.ask("SELECT coalesce(json_agg(DISTINCT x), '[]') FROM unnest($1::uuid[]) x WHERE NOT EXISTS (SELECT FROM call WHERE id = x)", [as_list(ids)])?)?
+}
+
+priv fn events_known(ids: Vec<str>) needs { New } fails { Trouble } { let _ = New.ask("INSERT INTO call (id, via, answer) SELECT x, 'the old Scope', '{}' FROM unnest($1::uuid[]) x ON CONFLICT DO NOTHING", [as_list(ids)])? }
+
+/// The id that the new Scope makes of a cause, with the word that it seals with.
+priv fn id_here(why: str, words: Words) -> str needs { Crypto } {
+    let hex = std.enc.hex_str(authentic(authentic("scope: ids", words.new), why))
+    "${hex[..8]}-${hex[8..12]}-8${hex[12..15]}-8${hex[15..18]}-${hex[18..30]}"
+}

@@ -70,6 +70,7 @@ test "each role may what stands here and nothing else" {
                 recruiter submission: see, not body
                 recruiter task: see make change
                 recruiter view: see make change trash
+
                 confidential application.answers: do
                 confidential case.confirm: do
                 confidential sealed: see make

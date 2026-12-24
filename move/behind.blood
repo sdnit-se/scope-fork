@@ -17,7 +17,6 @@ priv fn behind(mut p: Plan) {
     p.awaits("core.applicationVariable core.keyValuePair", "production")
     p.awaits("core.connectedAccount core.connectionProvider core.applicationRegistrationVariable", "gmail")
     p.awaits("scope.sortera scope.sortera_label scope.sortera_activity", "sorting")
-    p.awaits("core.view core.viewField core.viewFilter core.viewFilterGroup core.viewGroup core.viewSort", "views")
     p.awaits("core.pageLayout core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup", "pages")
     p.awaits("core.navigationMenuItem _menuChoice", "menu")
     p.awaits("core.file attachment core.signingKey", "files")
@@ -42,7 +41,6 @@ priv fn behind(mut p: Plan) {
     p.awaits("mail.sends", "mailings", pages)
     // Whom the administrators have been told of. The new Scope tells nobody yet when somebody comes.
     p.awaits("crm.access_notice crm.access_notice_start crm.access_change", "colleagues", pages)
-    p.awaits("crm.list_choices", "views", pages)
     p.awaits("crm.page_layouts", "pages", pages)
     p.stays("migrations._sqlx_migrations", "How the old program worked", pages)
 }

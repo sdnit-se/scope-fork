@@ -49,5 +49,9 @@
   "Thank you. Whoever runs Scope sees it now, with the page that you are on.": "Tack. Den som sköter Scope ser det nu, och vilken sida du är på.",
   "What colleagues say is wrong": "Det här säger kollegor är fel",
   "Each call stands in the log of the server under its id.": "Varje anrop står i serverns logg under sitt id.",
-  "I have looked": "Jag har tittat"
+  "I have looked": "Jag har tittat",
+  "What is wrong": "Vad som är fel",
+  "Something wrong": "Något som är fel",
+  "Calls that came to nothing right before": "Anrop som inte blev något strax innan",
+  "Somebody has looked": "Någon har tittat"
 }

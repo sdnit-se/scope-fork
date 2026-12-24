@@ -125,8 +125,8 @@ const WEBSITE = "s".repeat(42)
 const website = (owner: ReturnType<typeof connect>) => owner.change([
   { kind: "setting", id: id(), make: true, set: { name: "form.key.site-1", secret: WEBSITE } }, { kind: "form", id: id(), make: true, set: { name: "Kontakt", source: "site:contact", sort: "contact", state: "active", makes_people: true } },
 ])
-async function visitor(base: string, visit: string, fields: unknown) {
-  const body = JSON.stringify({ submissionId: visit, sourceFormId: "site:contact", occurredAt: new Date().toISOString(), fields }), t = Math.floor(Date.now() / 1000)
+async function visitor(base: string, visit: string, fields: unknown, occurredAt = new Date().toISOString()) {
+  const body = JSON.stringify({ submissionId: visit, sourceFormId: "site:contact", occurredAt, fields }), t = Math.floor(Date.now() / 1000)
   const mark = new Bun.CryptoHasher("sha256", WEBSITE).update(`${t}.${body}`).digest("hex")
   return (await fetch(`${base}/marketing/intake/v1/submissions`, { method: "POST", headers: { "x-scope-key": "site-1", "x-scope-signature": `t=${t},v1=${mark}` }, body })).status
 }
@@ -274,6 +274,26 @@ await part("killing the whole program", 6, async () => {
   await more.stop()
   is("asked to stop, it finishes what is in hand and leaves with 0", code === 0, `it left with ${code}`)
   await more.check(sql, "and nothing that it answered is missing")
+})
+
+await part("forms that come while the program goes down", 12, async () => {
+  const { db, server, sql, owner } = await company()
+  await website(owner)
+  let now = server, left = 100
+  // The website sends the same once more until it has an answer.
+  const send = async (n: number) => {
+    const at = new Date().toISOString(), one = { email: `v${n}@example.test`, name: `Visitor ${n}` }
+    return until(async () => [200, 202].includes(await visitor(now.base, `visit-${n}`, one, at).catch(() => 0)), 30_000)
+  }
+  const answered = Promise.all(Array.from({ length: 6 }, async () => { let all = true; while (left > 0) all = await send(left--) && all; return all }))
+  for (const signal of ["SIGKILL", "SIGTERM", "SIGKILL"] as const) {
+    await wait(400)
+    await now.end(signal)
+    now = await serve(db)
+  }
+  const all = await answered, count = async () => (await sql`SELECT count(*)::int AS sent, count(*) FILTER (WHERE state = 'open')::int AS open, (SELECT count(*)::int FROM person) AS people FROM submission`)[0]
+  is("every one of a hundred is answered in the end, and is stored once", all && (await count()).sent === 100, JSON.stringify(await count()))
+  is("and each becomes one person, whatever was cut off", await until(async () => { const c = await count(); return c.open === 100 && c.people === 100 }, 60_000), JSON.stringify(await count()))
 })
 
 await part("a frozen database", 28, async () => {

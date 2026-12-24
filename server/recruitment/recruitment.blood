@@ -210,11 +210,15 @@ priv fn held_stays(lines: Vec<scope.Done>) needs { scope.Records } fails { scope
     }
 }
 
-/// Whoever is erased takes along their applications and what they sent from the website, since both say who they are.
+/// Whoever is erased takes along their applications and what they sent from the website, since both say who they are, and with a submission
+/// goes what was made of it: the note, the task and the mail that say the same.
 priv fn gone_along(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     for line in lines {
         if line.before("person").is_empty() || !line.value("person").is_empty() { continue }
         if scope.known<Here>(sql"SELECT r.id FROM record r WHERE r.id = ${line.record} AND NOT EXISTS (SELECT FROM record p WHERE p.id::text = ${line.before("person")})")?.is_empty() { continue }
+        let made: Vec<str> = ["${scope.Records.id_for("submission:${line.record}:note")?}", "${scope.Records.id_for("submission:${line.record}:letter")?}"]
+        let along: Vec<Here> = scope.known(sql"SELECT id FROM record WHERE id = ANY (${scope.listed(made)}::uuid[]) UNION SELECT task FROM submission WHERE id = ${line.record} AND task IS NOT NULL")?
+        for one in along { scope.Records.erase(one.id)? }
         scope.Records.erase(line.record)?
     }
 }

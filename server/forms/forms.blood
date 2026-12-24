@@ -106,7 +106,7 @@ priv struct Here { id: scope.Id }
 /// A submission, the form it came by, and whoever answers for that.
 @derive(std.Json)
 priv struct Unsorted {
-    fields: std.json.Value, page: Option<str>, old: bool, sorted: bool, task: Option<scope.Id>, received: str, due: Option<str>,
+    fields: std.json.Value, key: str, outside_id: str, source: str, page: Option<str>, old: bool, sorted: bool, task: Option<scope.Id>, received: str, due: Option<str>,
     form: Option<scope.Id>, name: str, sort: str, state: str, days: Option<f64>, makes_people: bool, deal_stage: Option<str>, stage: Option<str>, opening: Option<scope.Id>, yes_field: str, yes_words: str,
     owner: Option<scope.Id>, address: str, swedish: bool,
 }
@@ -115,8 +115,8 @@ priv struct Unsorted {
 /// or a field is needed that no visitor fills in, is held with the reason and comes to whoever can mend it.
 priv fn sort_form(ask: SortForm) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
     let found: Option<Unsorted> = scope.known_one(sql"""
-        SELECT filled_in(s.body) AS fields, s.body ->> 'pageUrl' AS page, jsonb_typeof(s.body -> 'historical') = 'object' IS TRUE AS old, s.form IS NOT NULL AND s.why IS NULL AS sorted, k.id AS task, s.received, s.received + f.days::float * interval '1 day' AS due,
-          f.id AS form, coalesce(f.name, '') AS name, coalesce(f.sort, '') AS sort, coalesce(f.state, '') AS state, f.days, coalesce(f.makes_people, false) AS makes_people, f.deal_stage, f.stage, f.opening, coalesce(f.yes_field, '') AS yes_field, coalesce(f.yes_words, '') AS yes_words,
+        SELECT filled_in(s.body) AS fields, s.key, s.outside_id, s.source, s.body ->> 'pageUrl' AS page, jsonb_typeof(s.body -> 'historical') = 'object' IS TRUE AS old, s.form IS NOT NULL AND s.why IS NULL AS sorted, k.id AS task, s.received, s.received + f.days::float * interval '1 day' AS due,
+          f.id AS form, coalesce(f.name, '') AS name, coalesce(f.sort, '') AS sort, coalesce(f.state, '') AS state, f.days, coalesce(f.makes_people, false) AS makes_people, f.deal_stage, f.stage, f.opening, coalesce(f.yes_field, '') AS yes_field, coalesce((SELECT CASE WHEN count(*) = 0 THEN f.yes_words ELSE (array_agg(c.was ->> 'yes_words' ORDER BY c.n))[1] END FROM change c WHERE c.record = f.id AND c.now ? 'yes_words' AND c.at > s.received), '') AS yes_words,
           m.id AS owner, coalesce(m.email, '') AS address, coalesce(m.language LIKE 'sv%', false) AS swedish
         FROM submission s LEFT JOIN form f ON btrim(f.source) = s.source AND f.trashed_at IS NULL LEFT JOIN member m ON m.id = f.owner AND m.left_at IS NULL AND m.trashed_at IS NULL LEFT JOIN task k ON k.id = s.task AND k.trashed_at IS NULL
         WHERE s.id = ${ask.submission} AND s.state = 'new' ORDER BY f.state = 'retired' LIMIT 1
@@ -136,6 +136,13 @@ priv fn sort_form(ask: SortForm) -> scope.Nothing needs { scope.Records } fails 
         // One that could not be asked is asked again.
         if went is .Err(e) && e.code is .Busy { fail e.clone() }
         if went is .Err(e) { held = e.sentence.clone() }
+        if went is .Ok(_) && one.agreed() {
+            // What counts is when it came here, not when the website says that it was.
+            scope.audience.told(scope.Records.id_for("submission:$id:yes")?, scope.audience.Word {
+                email: one.wrote("email"), yes: true, happened: one.received.clone(), told_by: "the website",
+                source: "Website form ${one.name} (${one.source}), submission ${one.outside_id} signed by ${one.key}, with ${one.yes_field} ticked beside the words: ${one.yes_words}${if one.page is .Some(page) { " Page: $page" } else { "" }}",
+            })?
+        }
     }
     if !held.is_empty() {
         let changes: Vec<scope.Change> = []
@@ -164,6 +171,10 @@ priv fn why_not(one: Unsorted) -> str {
     if one.sort == "application" && one.days.is_none() && !one.old { return "The form does not say in how many days an application is to be answered." }
     ""
 }
+
+/// Whether the visitor ticked the box that is a yes to the newsletter. The text "true" is no tick. Without words that stood beside it when
+/// it came nobody can show what was agreed to, and words that were written later do not apply backwards.
+pub fn Unsorted.agreed(one: Unsorted) -> bool { !one.old && !one.yes_words.is_empty() && one.fields.get_view(one.yes_field) is .Some(.Bool { value }) && value }
 
 /// What was filled in, as one text. A box that is ticked says yes by being there.
 pub fn Unsorted.wrote(one: Unsorted, field: str) -> str {
@@ -219,8 +230,7 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
         person = .Some(new)
         changes.push(scope.Change.make("person", new, [scope.to("given", given), scope.to("family", family), scope.to("email", email), scope.to("phone", one.wrote("phone"))]))
     }
-    let agreed = !one.old && !one.yes_words.is_empty() && one.fields.get_view(one.yes_field) is .Some(.Bool { value }) && value
-    let outcome: Vec<(str, std.json.Value)> = [scope.to("why", std.json.Value.Null), scope.to("form", one.form), scope.to("person", person), scope.to("agreed", agreed)]
+    let outcome: Vec<(str, std.json.Value)> = [scope.to("why", std.json.Value.Null), scope.to("form", one.form), scope.to("person", person), scope.to("agreed", one.agreed())]
 
     if one.sort == "application" {
         let application = scope.Records.id_for("submission:$id:application")?

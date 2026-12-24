@@ -13,8 +13,20 @@ const server = () => {
   const refuse = (code: Refusal['code']) =>
     new Refused({ code, sentence: code });
 
-  const act = async (_name: 'change', { changes }: { changes: Change[] }) => {
+  const calls = new Map<string, string>();
+
+  const act = async (
+    _name: 'change',
+    { changes }: { changes: Change[] },
+    { id: call = '' }: { id?: string } = {},
+  ) => {
     if (how.fails === 'before') throw refuse('busy');
+    const answer = { answer: { touched: changes.length } };
+    // The same call is done once.
+    if (calls.has(call)) {
+      if (calls.get(call) !== JSON.stringify(changes)) throw refuse('taken');
+      return answer;
+    }
     heard.push(changes);
     const all = changes.map((one) => ({ ...one, id: one.id ?? '' }));
     for (const { id, make } of all) {
@@ -22,22 +34,31 @@ const server = () => {
       if (make !== true && (!there.has(id) || there.get(id)?.trashed === true))
         throw refuse('unknown');
     }
+    for (const { id, from } of all)
+      for (const [field, value] of Object.entries(from ?? {}))
+        if ((there.get(id)?.[field] ?? null) !== value) throw refuse('moved');
     for (const { kind, id, set } of all)
       there.set(id, {
         ...there.get(id),
         kind,
         ...(set as Record<string, unknown>),
       });
+    if (call !== '') calls.set(call, JSON.stringify(changes));
     if (how.fails === 'after') throw refuse('busy');
 
-    return { answer: { touched: changes.length } };
+    return answer;
   };
-  const find = async (kind: string, ask: { where: { is: string } }) => ({
+  const find = async (
+    kind: string,
+    ask: { where: { is: string }; trashed?: boolean },
+  ) => ({
     rows: [...there.entries()]
       .filter(([id, row]) =>
         kind === 'about'
           ? row.item === ask.where.is
-          : row.kind === kind && id === ask.where.is && row.trashed === true,
+          : row.kind === kind &&
+            id === ask.where.is &&
+            (row.trashed ?? false) === ask.trashed,
       )
       .map(([id, row]) =>
         kind === 'about'
@@ -139,10 +160,45 @@ test('an answer that is lost makes no second note, and what was typed meanwhile 
   words.write({ ...typed('One two'), made: false });
   world.how.fails = undefined;
   await pass(60_000);
+  await pass(1_000);
   expect(world.notes()).toMatchObject([{ body: 'One two' }]);
   expect(
     [...world.there.values()].filter(({ kind }) => kind === 'about'),
   ).toHaveLength(1);
+});
+
+test('what somebody else wrote while the line was down stays, and the words are in a note beside it', async () => {
+  const words = await page();
+  words.write(typed('Before'));
+  await pass(1_000);
+  world.how.fails = 'before';
+  words.write({ ...typed('Before the trip'), made: true });
+  await pass(5_000);
+  Object.assign(world.there.get(NOTE) ?? {}, { body: 'At the office' });
+  world.how.fails = undefined;
+  await page();
+  await pass(60_000);
+  expect(world.notes()).toMatchObject([
+    { body: 'At the office' },
+    { body: 'Before the trip' },
+  ]);
+});
+
+test('one goes on in the same note however many answers are lost', async () => {
+  const words = await page();
+  words.write(typed('One'));
+  await pass(1_000);
+  world.how.fails = 'after';
+  words.write({ ...typed('One two'), made: true });
+  await pass(1_000);
+  words.write({ ...typed('One two three'), made: true });
+  await pass(5_000);
+  world.how.fails = undefined;
+  await pass(60_000);
+  expect(world.notes()).toMatchObject([{ body: 'One two three' }]);
+  words.write({ ...typed('One two three four'), made: true });
+  await pass(1_000);
+  expect(world.notes()).toMatchObject([{ body: 'One two three four' }]);
 });
 
 test('words go on being sent for as long as the line is down, the latest last', async () => {
@@ -158,6 +214,7 @@ test('words go on being sent for as long as the line is down, the latest last', 
   expect(words.inBox(COMPANY)).toBe(NOTE);
   world.how.fails = undefined;
   await pass(60_000);
+  await pass(1_000);
   expect(world.notes()).toMatchObject([{ body: 'abc' }]);
   expect(words.inBox(COMPANY)).toBeUndefined();
 });

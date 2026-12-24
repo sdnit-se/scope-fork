@@ -25,7 +25,7 @@
   "What the note is about": "Vad anteckningen handlar om",
   "What the task is about": "Vad uppgiften handlar om",
   "HubSpot history ({0})": "HubSpot-historik ({0})",
-  "Somebody threw this away while you were writing. What you wrote is in a new one.": "Någon slängde den här medan du skrev. Det du skrev finns i en ny.",
+  "Somebody threw this away or changed it while you were writing. What you wrote is in a new one.": "Någon slängde eller ändrade den här medan du skrev. Det du skrev finns i en ny.",
   "Finished at": "Klar sedan",
   "Status": "Status",
   "The first line of the text until somebody writes a title.": "Textens första rad tills någon skriver en titel.",

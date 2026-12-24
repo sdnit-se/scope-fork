@@ -5,8 +5,8 @@ import { v4 } from 'uuid';
 /**
  * Words that somebody types in a note or a task. They are kept in the browser from the first key until the server has them, so
  * nothing is lost when the line breaks, the tab closes or the machine stops: the next page that this person opens sends them.
- * They become the same note and never a second one. If somebody has thrown the note away meanwhile they go into a new one like
- * it.
+ * They become the same note and never a second one. If somebody has thrown the note away meanwhile, or has written something else
+ * in it, they go into a new one like it.
  */
 export type Words = {
   id: Id;
@@ -22,7 +22,20 @@ export type Words = {
   /** Whether the server has the note, and whether it has these very words. */
   made: boolean;
   sent: boolean;
+  /** What stood in the note when they were begun. The plain text is enough, since that is other whenever anything is. */
+  from?: Plain;
+  /** What is on its way. As long as nobody knows whether it came, the very same is sent again before anything newer. */
+  sending?: {
+    call: Id;
+    to: Id;
+    from?: Plain;
+    body: string | null;
+    blocks?: string | null;
+    sort?: Sort;
+  };
 };
+
+export type Plain = { body: string | null };
 
 export const SORTS = ['note', 'call', 'meeting', 'email'] as const;
 export type Sort = (typeof SORTS)[number];
@@ -102,17 +115,17 @@ const soon = (id: Id, after = AFTER) => {
 };
 
 /** Keeps the words as they are now, and sends them when nothing more has been typed for a second. */
-export const write = (words: Omit<Words, 'sent'>) => {
+export const write = (words: Omit<Words, 'sent' | 'sending'>) => {
   left.delete(words.id);
   if (words.about !== undefined) boxes.set(words.about, words.id);
-  put({ words: { ...words, sent: false } });
+  const { from, sending }: Partial<Words> =
+    all.get(words.id)?.words ?? words;
+  put({ words: { ...words, from, sending, sent: false } });
   soon(words.id);
 };
 
-const written = ({ body, blocks, sort }: Words) => ({
-  body,
-  ...(blocks !== undefined && { blocks }),
-  ...(sort !== undefined && { sort }),
+export const plainOf = (body: unknown): Plain => ({
+  body: String(body ?? '') || null,
 });
 
 const linked = (item: Id, target: Id, id: Id = v4()): Change => ({
@@ -122,25 +135,30 @@ const linked = (item: Id, target: Id, id: Id = v4()): Change => ({
   set: { item, target },
 });
 
-const change = (changes: Change[]) => scope.act('change', { changes });
+const change = (changes: Change[], id?: Id) =>
+  scope.act('change', { changes }, { id });
 
 const isRefused = (error: unknown, code: Refused['refusal']['code']) =>
   error instanceof Refused && error.refusal.code === code;
 
-/** What a new note or task gets from the one that was thrown away, with its links to everything that somebody linked it to. */
-const likeIt = async ({ kind, id, about }: Words, to: Id) => {
+/** What a new note or task gets from the one that it takes the place of, with its links to everything that somebody linked it to. */
+const likeIt = async (
+  { kind, id, about }: Words,
+  to: Id,
+  trashed: boolean,
+) => {
   const where = { field: 'id', is: id };
   const { rows } =
     kind === 'note'
       ? await scope.find('note', {
           fields: ['heading', 'sort', 'happened'],
           where,
-          trashed: true,
+          trashed,
         })
       : await scope.find('task', {
           fields: ['title', 'owner', 'due', 'state'],
           where,
-          trashed: true,
+          trashed,
         });
   const { rows: links } = await scope.find('about', {
     fields: ['target', 'made_via'],
@@ -167,20 +185,24 @@ const likeIt = async ({ kind, id, about }: Words, to: Id) => {
   };
 };
 
-/** Has the server take the words, and says which note they are in. */
-const taken = async (words: Words): Promise<Id> => {
+type Sending = NonNullable<Words['sending']>;
+
+/** Has the server take what is on its way, and says which note it is in. */
+const taken = async (
+  words: Words,
+  { call, to, from, ...set }: Sending,
+): Promise<Id> => {
   const { id, kind, about, link } = words;
-  const set = written(words);
 
   if (!words.made) {
     const links = about === undefined ? [] : [linked(id, about, link)];
     try {
-      await change([{ kind, id, make: true, set }, ...links]);
+      await change([{ kind, id, make: true, set }, ...links], call);
 
       return id;
     } catch (error) {
       if (!isRefused(error, 'taken')) throw error;
-      // It is there: an answer was lost, or the page before this one was closed too soon to hear it.
+      // It is there: the page before this one was closed too soon to hear it.
       for (const one of links)
         await change([one]).catch((other: unknown) => {
           if (!isRefused(other, 'taken')) throw other;
@@ -188,17 +210,20 @@ const taken = async (words: Words): Promise<Id> => {
     }
   }
   try {
-    await change([{ kind, id, set }]);
+    await change([{ kind, id, set, from }], words.made ? call : undefined);
 
     return id;
   } catch (error) {
-    if (!isRefused(error, 'unknown')) throw error;
-    const to = v4();
-    const { set: like, links } = await likeIt(words, to);
+    const isGone = isRefused(error, 'unknown');
+    if (!isGone && !isRefused(error, 'moved')) throw error;
+    const { set: like, links } = await likeIt(words, to, isGone);
     await change([
       { kind, id: to, make: true, set: { ...like, ...set } },
       ...links,
-    ]);
+    ]).catch((other: unknown) => {
+      // It came the last time, and only the answer was lost.
+      if (!isRefused(other, 'taken')) throw other;
+    });
 
     return to;
   }
@@ -212,8 +237,10 @@ const alone = <T>(id: Id, work: () => Promise<T>) =>
 
 const isNothing = ({ made, body }: Words) => !made && body.trim() === '';
 
-const same = (a: Words, b: Words) =>
-  a.body === b.body && a.blocks === b.blocks && a.sort === b.sort;
+const same = (words: Words, { body, blocks, sort }: Sending) =>
+  (words.body || null) === body &&
+  (words.blocks || null) === (blocks ?? null) &&
+  words.sort === sort;
 
 const turns = new Map<Id, Promise<void>>();
 
@@ -226,8 +253,18 @@ export const send = (first: Id): Promise<void> => {
       if (state === undefined || state.words.sent) return;
       const { words } = state;
       if (isNothing(words)) return;
+      const { body, blocks, sort, from } = words;
+      const sending = words.sending ?? {
+        body: body || null,
+        ...(blocks !== undefined && { blocks: blocks || null }),
+        ...(sort !== undefined && { sort }),
+        from,
+        call: v4(),
+        to: v4(),
+      };
+      put({ ...state, words: { ...words, sending } });
       try {
-        const id = await taken(words);
+        const id = await taken(words, sending);
         tries.delete(words.id);
         // Somebody may have gone on typing meanwhile.
         const latest = all.get(words.id)?.words ?? words;
@@ -238,15 +275,27 @@ export const send = (first: Id): Promise<void> => {
           if (words.about !== undefined) boxes.set(words.about, id);
           if (left.delete(words.id)) left.add(id);
         }
-        const sent = same(latest, words);
-        put({ words: { ...latest, id, made: true, sent } });
+        const sent = same(latest, sending);
+        put({
+          words: {
+            ...latest,
+            id,
+            made: true,
+            sent,
+            from: plainOf(sending.body),
+            sending: undefined,
+          },
+        });
         if (!sent) soon(id);
         else if (left.has(id)) forget(id);
       } catch (error) {
         const away =
           !(error instanceof Refused) || error.refusal.code === 'busy';
         const latest = all.get(words.id)?.words ?? words;
-        put({ words: latest, sorry: sentence(error) });
+        put({
+          words: { ...latest, sending: away ? sending : undefined },
+          sorry: sentence(error),
+        });
         if (away) {
           const count = (tries.get(words.id) ?? 0) + 1;
           tries.set(words.id, count);
@@ -337,7 +386,13 @@ if (typeof window !== 'undefined') {
     if (state === undefined) return;
     const words =
       newValue === null
-        ? { ...state.words, made: true, sent: true }
+        ? {
+            ...state.words,
+            made: true,
+            sent: true,
+            from: plainOf(state.words.body),
+            sending: undefined,
+          }
         : kept(() => JSON.parse(newValue) as Words);
     if (words === undefined) return;
     all.set(words.id, { words });

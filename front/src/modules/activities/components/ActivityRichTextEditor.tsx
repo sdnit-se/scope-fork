@@ -9,7 +9,13 @@ import { tipTapDocumentToMarkdown } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { useDebouncedCallback } from 'use-debounce';
 
-import { useWords, wordsOf, write } from '@/activities/words';
+import {
+  forget,
+  plainOf,
+  useWords,
+  wordsOf,
+  write,
+} from '@/activities/words';
 import { AdvancedTextEditor } from '@/advanced-text-editor/components/AdvancedTextEditor';
 import { AdvancedTextEditorBlockHandle } from '@/advanced-text-editor/components/AdvancedTextEditorBlockHandle';
 import { useAdvancedTextEditor } from '@/advanced-text-editor/hooks/useAdvancedTextEditor';
@@ -71,22 +77,29 @@ const Writing = ({ kind: name, row }: WritingProps) => {
   /** What stood here last, and all that this page has written since the server last agreed with it. */
   const last = useRef(shown.text);
   const written = useRef(new Set([shown.text, there]));
+  /** What the server had when what is typed next was begun. */
+  const from = useRef(plainOf(row.body));
 
   useEffect(() => {
-    if (there === last.current) written.current = new Set([there]);
+    if (there === last.current) {
+      written.current = new Set([there]);
+      from.current = plainOf(row.body);
+    }
     if (written.current.has(there) || isUnsent) return;
     // Somebody else has written, and nothing that is typed here is in the way.
     last.current = there;
     written.current = new Set([there]);
+    from.current = plainOf(row.body);
+    forget(id);
     setShown(({ n }) => ({ text: there, n: n + 1 }));
-  }, [there, isUnsent]);
+  }, [there, isUnsent, row, id]);
 
   const now = state?.words.id ?? id;
   useEffect(() => {
     if (now === id) return;
     enqueueToast({
       status: 'info',
-      children: t`Somebody threw this away while you were writing. What you wrote is in a new one.`,
+      children: t`Somebody threw this away or changed it while you were writing. What you wrote is in a new one.`,
     });
     openRecordInSidePanel({ recordId: now, objectNameSingular: name });
     // It is said once, when the words have moved.
@@ -108,9 +121,11 @@ const Writing = ({ kind: name, row }: WritingProps) => {
       keepWithText(last.current, blocks).catch(() => undefined);
       last.current = blocks;
       written.current.add(blocks);
+      const words = wordsOf(id)?.words;
       write({
-        ...wordsOf(id)?.words,
-        id: wordsOf(id)?.words.id ?? id,
+        from: from.current,
+        ...words,
+        id: words?.id ?? id,
         kind: name,
         body: tipTapDocumentToMarkdown(blocks),
         blocks,

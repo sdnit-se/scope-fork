@@ -25,7 +25,7 @@ priv fn cell() needs { std.sys.Host, std.Log, Limits, Crypto, Ssl } fails { Stop
     provide { Db.Session(config), OpenSsl, http.DnsLookup } {
         let key = naming_key(word, before) catch { e => fail Stopped { exit: UNAVAILABLE, why: e.sentence.clone() } }
         provide { Vault.Live(word), Vault.Naming(key), Outside.Live(reach) } {
-            errands(whole_book(home, reach) catch { e => fail Stopped { exit: 1, why: e.sentence.clone() } }, key, before)?
+            errands(working_book(home, reach) catch { e => fail Stopped { exit: 1, why: e.sentence.clone() } }, key, before)?
         }
     }
 }
@@ -53,7 +53,7 @@ priv const EARLY: u16 = 425
 
 /// Before anybody is let in. It says which doors there are.
 priv fn settled_reply(book: Book, key: str) -> Reply needs { Db, Vault, std.Log } {
-    settled_with(book, key) catch { e => return refused_with(e) }
+    try { settled_with(whole_book(book.address, book.reach)?, key)? } catch { e => return refused_with(e) }
     let out: Vec<u8> = []
     book.doors.pack(mut out.items)
     Reply { body: out, ..ok("") }
@@ -85,7 +85,7 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
                 who = named_caller(by)
                 ok(spoken(book, by, input, id)?)
             },
-            .Types { head } => Reply { kind: "text/typescript; charset=utf-8", ..ok(types(book, signed_in(book, head, "GET", mut early)?)?) },
+            .Types { head } => Reply { kind: "text/typescript; charset=utf-8", ..ok(types(whole_book(book.address, book.reach)?, signed_in(book, head, "GET", mut early)?)?) },
             // Until when, in milliseconds, or nothing when it does not end by itself. No page is open for a year.
             .Listen { head } => ok(Db.ask(sql"SELECT CASE WHEN ends_at IS NOT NULL THEN greatest(floor(extract(epoch FROM least(ends_at, now() + interval '1 year') - now()) * 1000), 0) END FROM pass WHERE hash = ${signed_in(book, head, "GET", mut early)?.pass}")?),
             .Visit { does, method, names, query, head, body } => {

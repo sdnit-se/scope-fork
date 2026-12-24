@@ -110,7 +110,7 @@ priv fn serve() needs { std.sys.Host, std.Log, std.tasks.Tasks, Limits } fails {
 /// Makes a key for a role and prints it, once. It is how somebody with the database gets in the first time.
 priv fn key(name: str, role: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let token = "scope_${std.enc.base64_str(Vault.random(32), .UrlNoPad)}"
-    let book = whole_book()?
+    let book = working_book()?
     let w = Work { rule: .Some("by hand"), acted: true, ..worked(book, Actor.scope(), .None)? }
     closed(try {
         opened(book, .Writes)?

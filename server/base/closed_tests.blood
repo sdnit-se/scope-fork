@@ -142,25 +142,24 @@ priv fn difference(one: str, other: str) -> str {
     "\n  before …${one[from..one.floor_char_boundary(std.num.min(at + 120, one.len()))]}\n  after  …${other[other.floor_char_boundary(from)..other.floor_char_boundary(std.num.min(at + 120, other.len()))]}"
 }
 
-test "what is closed to somebody can change without any answer to them changing" {
-    provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
-            let (ids, _) = marked()?
-            // Everybody may see that they work here, so they come before the first question.
-            let other = hired("Other", [])?.member ?? new_id()?
-            let book = whole_book()?
-            let wrong: Vec<str> = []
-            for role in ["seller", "recruiter", "newcomer"] {
-                let by = hired("Asks$role", [role.clone()])?
-                let all = questions(by, ids)?
-                let before = answers_to(book, by, all)?
-                let lines = count(sql"SELECT FROM change WHERE rule = 'trial'")?
-                closed_changed(by, ids, other)?
-                std.test.assert_msg(count(sql"SELECT FROM change WHERE rule = 'trial'")? != lines, "nothing was changed for $role")
-                let after = answers_to(book, by, all)?
-                for i in 0..all.len() { if before[i] != after[i] { wrong.push("$role: ${all[i].name} ${shortly(all[i].input)}${difference(before[i], after[i])}") } }
-            }
-            std.test.assert_msg(wrong.is_empty(), "${wrong.len()} answers changed:\n${std.text.join(wrong, "\n")}")
-        }
+/// Asks everything as one role, changes all that is closed to it, and asks again. Each role is a test of its own, so that they go side by side.
+priv fn nothing_shows_to(role: str) needs { std.sys.Host, std.Log, Crypto, Trials, std.test.Asserts } fails { Refusal, Stopped, stand.Wrong, std.json.Bad, std.sys.IoError, std.Malformed } {
+    provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        let (ids, _) = marked()?
+        // Everybody may see that they work here, so they come before the first question.
+        let other = hired("Other", [])?.member ?? new_id()?
+        let (book, by) = (working_book()?, hired("Asks", [role.clone()])?)
+        let all = questions(by, ids)?
+        let before = answers_to(book, by, all)?
+        let lines = count(sql"SELECT FROM change WHERE rule = 'trial'")?
+        closed_changed(by, ids, other)?
+        std.test.assert_msg(count(sql"SELECT FROM change WHERE rule = 'trial'")? != lines, "nothing was changed for $role")
+        let after = answers_to(book, by, all)?
+        let wrong = ["${all[i].name} ${shortly(all[i].input)}${difference(before[i], after[i])}" for i in 0..all.len() if before[i] != after[i]]
+        std.test.assert_msg(wrong.is_empty(), "${wrong.len()} answers changed:\n${std.text.join(wrong, "\n")}")
     }
 }
+
+test "what is closed to a seller can change without any answer to them changing" { provide { Trying } { nothing_shows_to("seller")? } }
+test "what is closed to a recruiter can change without any answer to them changing" { provide { Trying } { nothing_shows_to("recruiter")? } }
+test "what is closed to a newcomer can change without any answer to them changing" { provide { Trying } { nothing_shows_to("newcomer")? } }

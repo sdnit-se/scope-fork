@@ -22,7 +22,7 @@ priv fn mail_told(mail: str, to: str = "ch_0123456789ab@in.example.test", word: 
     let key = std.enc.base64_decode_vec(word.strip_prefix("whsec_") ?? "", .Standard) ?? []
     let mark = std.enc.base64_str(Vault.hmac(.Sha256, key, std.bytes.of_str("msg_$mail.$at.$body")), .Standard)
     let head = "Host: crm.example.test\r\nsvix-id: msg_$mail\r\nsvix-timestamp: $at\r\nsvix-signature: v1,AAAA v1,$mark\r\n"
-    run(whole_book()?, .Visit { does: "delivery.take", method: "POST", names: [], query: "", head, body: std.bytes.of_str(body) }).status.to_u64()
+    run(working_book()?, .Visit { does: "delivery.take", method: "POST", names: [], query: "", head, body: std.bytes.of_str(body) }).status.to_u64()
 }
 
 @derive(std.Json)
@@ -158,7 +158,7 @@ test "a mail with a file in many parts is kept whole, and a cell may die at any 
             while !lived {
                 let id = "mortal-$at_statement"
                 assert mail_told(at_resend(plain_mail("Kim <kim@kund.test>", "$id@kund.test", "", "Hello")?)?)? == 200
-                lived = provide { Db.Mortal(at_statement, at_statement % 2 == 0) } { (try due_one(whole_book()?, true)).is_ok() && Db.alive() }
+                lived = provide { Db.Mortal(at_statement, at_statement % 2 == 0) } { (try due_one(working_book()?, true)).is_ok() && Db.alive() }
                 Db.say("ROLLBACK")?
                 due_now()?
                 let _ = worked_off()?

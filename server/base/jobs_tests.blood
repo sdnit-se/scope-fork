@@ -3,7 +3,7 @@ namespace scope
 
 /// Leaves a job as an operation would, in a transaction of its own.
 priv fn leave<I: std.Json>(by: Actor, does: str, input: I, why: str, at: Option<str> = .None) needs { Db, Vault } fails { Refusal } {
-    let w = worked(whole_book()?, by, .None)?
+    let w = worked(working_book()?, by, .None)?
     closed(try {
         Db.say(WRITE)?
         provide { Working.Live(w), Records.Live } { later(does, input, why, at)? }

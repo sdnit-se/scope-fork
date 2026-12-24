@@ -9,7 +9,7 @@ priv fn signature(at: str, body: str, key: str) -> str needs { Vault } { "t=$at,
 priv fn visit_with(body: str, key: str = FORM_KEY, late: i64 = 0, headers: str = "x-scope") -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
     let at = Db.ask(sql"SELECT floor(extract(epoch FROM now()))::bigint + ${late}")?
     let head = "Host: crm.example.test\r\n$headers-key: site-1\r\n$headers-signature: ${signature(at, body, key)}\r\n"
-    let reply = run(whole_book()?, .Visit { does: "form.take", method: "POST", names: [], query: "", head, body: std.bytes.of_str(body) })
+    let reply = run(working_book()?, .Visit { does: "form.take", method: "POST", names: [], query: "", head, body: std.bytes.of_str(body) })
     "${reply.status} ${std.text.from_utf8_lossy(reply.body)}"
 }
 
@@ -111,7 +111,7 @@ test "a character that says nothing is left out, half of one is marked, and an e
 priv fn told_with(id: str, body: str, late: i64 = 0, key: str = "c2VjcmV0") -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
     let at = Db.ask(sql"SELECT floor(extract(epoch FROM now()))::bigint + ${late}")?
     let mark = std.enc.base64_str(Vault.hmac(.Sha256, std.enc.base64_decode_vec(key, .Standard) ?? [], std.bytes.of_str("$id.$at.$body")), .Standard)
-    let reply = run(whole_book()?, .Visit { does: "delivery.take", method: "POST", names: [], query: "", head: "svix-id: $id\r\nsvix-timestamp: $at\r\nsvix-signature: v1,AAAA v1,$mark\r\n", body: std.bytes.of_str(body) })
+    let reply = run(working_book()?, .Visit { does: "delivery.take", method: "POST", names: [], query: "", head: "svix-id: $id\r\nsvix-timestamp: $at\r\nsvix-signature: v1,AAAA v1,$mark\r\n", body: std.bytes.of_str(body) })
     "${reply.status} ${std.text.from_utf8_lossy(reply.body)}"
 }
 

@@ -166,7 +166,7 @@ priv fn step<I: std.Json>(does: str, input: I) -> Step { Step { name: does.clone
 
 priv fn calls(by: Actor, call: Call) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } {
     // A refusal that a test did not expect ends it without a word, so it is said here.
-    decoded(done(whole_book()?, call, by) catch { e => { let _ = dbg(said_no(e)); fail e.clone() } })?
+    decoded(done(working_book()?, call, by) catch { e => { let _ = dbg(said_no(e)); fail e.clone() } })?
 }
 
 /// Why an operation is refused, as `code: sentence`, or `done` when it is not.
@@ -186,7 +186,7 @@ priv fn these(changes: Vec<Change>) -> Changes { Changes { changes: changes.clon
 
 /// Has everything done that is due, and what is left by it, and says how many jobs that were.
 priv fn worked_off() -> u64 needs { Db, Vault, Outside, std.Log } fails { Refusal } {
-    let book = whole_book()?
+    let book = working_book()?
     let count: u64 = 0
     while count < 100 && (due_one(book, false)? || due_one(book, true)?) { count += 1 }
     count

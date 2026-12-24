@@ -182,7 +182,7 @@ test "a confidential note is read by those who hold the role and may open what i
 
 /// Has the night's work done.
 priv fn cases_night() needs { Db, Vault, Outside, std.Log } fails { Refusal } {
-    let _ = decoded<std.json.Value>(done(whole_book()?, Call { steps: [Step { name: "cases.over", input: "" }] }, Actor.scope(), true)?)?
+    let _ = decoded<std.json.Value>(done(working_book()?, Call { steps: [Step { name: "cases.over", input: "" }] }, Actor.scope(), true)?)?
 }
 
 test "when the time is over what is confidential goes, and somebody is told of the rest" {

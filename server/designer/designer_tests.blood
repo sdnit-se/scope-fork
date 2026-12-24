@@ -172,7 +172,7 @@ test "a picture comes in parts, is there once whatever it is called, and is show
 }
 
 priv fn shown_picture(sha: str) -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
-    let reply = run(whole_book()?, .Visit { does: "picture.show", method: "GET", names: [sha.clone()], query: "", head: "", body: [] })
+    let reply = run(working_book()?, .Visit { does: "picture.show", method: "GET", names: [sha.clone()], query: "", head: "", body: [] })
     if reply.status == 200 { "200 ${reply.kind} ${reply.body.len()}" } else { "${reply.status}" }
 }
 

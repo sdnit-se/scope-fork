@@ -100,7 +100,7 @@ test "a file has the rights of its record on every road, and is gone with it" {
             assert Db.ask(sql"SELECT count(*) FROM file WHERE id = $offer")? == "0" && Db.ask(sql"SELECT count(*) FROM part WHERE record = $offer")? == "0" && Db.ask(sql"SELECT count(*) FROM record WHERE id = $offer")? == "0"
             // What nobody finished goes after a day.
             Db.say("BEGIN; SELECT set_config('scope.who', '{\"rule\":\"trial\"}', true); ALTER TABLE file DISABLE TRIGGER keep; UPDATE file SET made_at = now() - interval '2 days'; ALTER TABLE file ENABLE TRIGGER keep; COMMIT")?
-            let _ = done(whole_book()?, Call { steps: [step("files.tidy", Nothing {})] }, Actor.scope(), true)?
+            let _ = done(working_book()?, Call { steps: [step("files.tidy", Nothing {})] }, Actor.scope(), true)?
             assert Db.ask(sql"SELECT string_agg(name, ' ') FROM file")? == "Om dem.txt"
         }
     }
@@ -174,12 +174,12 @@ test "companies' logos come from their own websites, once for each address" {
             Posted.answers("fjall.test/", 200, "<html><LINK rel=\"stylesheet\" href=\"/a.css\"><link rel='shortcut icon' href='/small.gif' sizes='16x16'>\n<link href=\"img/big.gif?a=1&amp;b=2\" rel=\"apple-touch-icon\">")
             Posted.answers("fjall.test/img/big.gif", 200, "GIF89a big")
             Posted.answers("inget.test/", 200, "<html>")
-            let _ = done(whole_book()?, Call { steps: [step("logos.fetch", Nothing {})], id: .Some(new_id()?) }, Actor.scope(), true)?
+            let _ = done(working_book()?, Call { steps: [step("logos.fetch", Nothing {})], id: .Some(new_id()?) }, Actor.scope(), true)?
             assert Db.ask(sql"SELECT string_agg(name || ' ' || (logo IS NOT NULL)::text || ' ' || logo_of, ', ' ORDER BY name) FROM company")? == "Fjäll true fjall.test, Här inne false 127.0.0.1, Inget false inget.test"
             let posted = Posted.posted()
             assert posted.any({ one => one.contains("https://fjall.test/img/big.gif?a=1&b=2") }) && !posted.any({ one => one.contains("127.0.0.1") })
             assert fetched(olga, uuid(Db.ask(sql"SELECT logo FROM company WHERE name = 'Fjäll'")?)?).bytes == b"GIF89a big"
-            let _ = done(whole_book()?, Call { steps: [step("logos.fetch", Nothing {})], id: .Some(new_id()?) }, Actor.scope(), true)?
+            let _ = done(working_book()?, Call { steps: [step("logos.fetch", Nothing {})], id: .Some(new_id()?) }, Actor.scope(), true)?
             assert Posted.posted().len() == posted.len()
         }
     }

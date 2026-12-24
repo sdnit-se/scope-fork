@@ -194,7 +194,7 @@ test "that somebody is a candidate is only said to whoever may see it, and peopl
 /// Follows a link in a letter, or presses the button there, and gives the status and the page.
 priv fn at_way_out(method: str, token: str, body: str = "", kind: str = "application/x-www-form-urlencoded") -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
     let does = if method == "POST" { "way_out.press" } else { "way_out.show" }
-    let reply = run(whole_book()?, .Visit { does, method: method.clone(), names: [token.clone()], query: "", head: "Host: crm.example.test\r\nContent-Type: $kind\r\n", body: std.bytes.of_str(body) })
+    let reply = run(working_book()?, .Visit { does, method: method.clone(), names: [token.clone()], query: "", head: "Host: crm.example.test\r\nContent-Type: $kind\r\n", body: std.bytes.of_str(body) })
     "${reply.status} ${std.text.from_utf8_lossy(reply.body)}"
 }
 
@@ -236,7 +236,7 @@ test "somebody who has agreed to be measured takes that back on the same page an
             ])?
             assert at_way_out("GET", "token")?.contains("Sluta mäta") && at_way_out("POST", "token", "action=stop")?.contains("Klart") && !at_way_out("GET", "token")?.contains("Sluta mäta")
             assert left_out(sven, list, "newsletter")? == "anna:gets it" && Db.ask(sql"SELECT count(*) FROM consent WHERE about = 'measuring' AND said = 'no'")? == "1"
-            let old = run(whole_book()?, .Visit { does: "way_out.unmeasured", method: "GET", names: ["a-choice", "a-signature"], query: "", head: "Host: crm.example.test\r\n", body: [] })
+            let old = run(working_book()?, .Visit { does: "way_out.unmeasured", method: "GET", names: ["a-choice", "a-signature"], query: "", head: "Host: crm.example.test\r\n", body: [] })
             assert old.status == 200 && std.text.from_utf8_lossy(old.body).contains("mäter inte längre")
         }
     }

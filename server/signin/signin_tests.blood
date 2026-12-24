@@ -165,7 +165,7 @@ test "a session ends when it is ended, replaced, too old or not used, and says w
 }
 
 /// Has something done that only Scope itself does.
-priv fn as_it_does(does: str, input: str = "{}") -> str needs { Db, Vault, Outside } fails { Refusal } { done(whole_book()?, Call { steps: [Step { name: does.clone(), input: input.clone() }] }, Actor.scope(), true)? }
+priv fn as_it_does(does: str, input: str = "{}") -> str needs { Db, Vault, Outside } fails { Refusal } { done(working_book()?, Call { steps: [Step { name: does.clone(), input: input.clone() }] }, Actor.scope(), true)? }
 
 test "a second factor is asked for, counts each code once and stops who guesses" {
     provide { Trying } {

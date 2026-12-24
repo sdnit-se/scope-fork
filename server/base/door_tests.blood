@@ -10,7 +10,7 @@ test "a visit gives what came with it" {
 
 /// What an agent gets for a message, or the error in it.
 priv fn agent_says(by: Actor, method: str, params: str) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } {
-    decoded(spoken(whole_book()?, by, std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$method\",\"params\":$params}"))?)?
+    decoded(spoken(working_book()?, by, std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$method\",\"params\":$params}"))?)?
 }
 
 test "an agent finds out what there is, reads the types of what it needs, and has it done as its person" {

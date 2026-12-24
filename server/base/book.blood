@@ -36,7 +36,7 @@ priv enum Walk { List, Run, Take, Send, Keep, Follow }
 
 /// An operation as it stands in the list.
 priv struct Does {
-    pub name: str, pub words: str, pub how: How, pub open: Open, pub every: str, pub harmless: bool, pub types: str,
+    pub name: str, pub words: str, pub how: How, pub open: Open, pub every: str, pub harmless: bool, pub trials: bool, pub types: str,
     /// What can be sent to it: only what it needs, and all it takes.
     pub example: str, pub full: str,
     pub untried: str,
@@ -163,7 +163,10 @@ priv fn fault_in(book: Book) -> Option<str> {
         for kind in rule.kinds { if !there.contains("kind $kind") { return .Some("the rule ${rule.name} waits for $kind, which is no kind") } }
         for field in rule.fields { if !rule.kinds.any({ kind => is_field(there, "$kind.$field") }) { return .Some("the rule ${rule.name} waits for $field, which is no field") } }
     }
-    for one in book.does { if !there.insert("operation ${one.name}") { return .Some("the operation ${one.name} is in it twice") } }
+    for one in book.does {
+        if !there.insert("operation ${one.name}") { return .Some("the operation ${one.name} is in it twice") }
+        if one.trials && !one.full.contains("\"trial\":") { return .Some("the operation ${one.name} can be tried, and takes no `trial`") }
+    }
     for door in book.doors { if !there.insert("door ${door.method} ${door.path}") { return .Some("the door ${door.method} ${door.path} is in it twice") } }
     for door in book.doors { if book.operation(door.does).is_none() { return .Some("the door ${door.path} leads to ${door.does}, which is not there") } }
     .None
@@ -337,6 +340,9 @@ pub struct AnOperation {
     /// For one that sends: to send twice does no harm, as when it only reads. If it is cut off it is simply done again, and nobody
     /// has to look.
     pub harmless: bool = false,
+    /// Whether it can be asked with `trial`, and then only writes down what it would do. A trial is done also while its area rests, since the
+    /// old program still does the work itself.
+    pub trials: bool = false,
     /// Why the test that looks for leaks gets no answer from it, such as "It takes the id of a job.": it fills in the ids of records and
     /// nothing else. What the operation gives away is then for a test of its own to say.
     pub untried: str = "",
@@ -416,7 +422,7 @@ priv fn Book.at<I: Ts, O: Ts>(mut b: Book, how: How, name: str, words: str, more
         Ts.declare<I>(mut b.known)
         Ts.declare<O>(mut b.known)
         let types = "{ with: ${Ts.ts<I>()}, gives: ${if how is .Sends { "null" } else { Ts.ts<O>() }}, writes: ${how is .Writes | .Sends} }"
-        b.does.push(Does { name: name.clone(), words: words.clone(), how, open: more.open, every: more.every.clone(), harmless: more.harmless, types, example: Ts.example<I>("", false), full: Ts.example<I>("", true), untried: more.untried.clone(), area: b.speaks.clone() })
+        b.does.push(Does { name: name.clone(), words: words.clone(), how, open: more.open, every: more.every.clone(), harmless: more.harmless, trials: more.trials, types, example: Ts.example<I>("", false), full: Ts.example<I>("", true), untried: more.untried.clone(), area: b.speaks.clone() })
     }
     b.page is .Run && b.want == name
 }

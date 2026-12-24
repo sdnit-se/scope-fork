@@ -8,6 +8,7 @@ priv fn started_with(word: str, before: str = "", reach: Reach = .World) -> str 
     try {
         let key = naming_key(word, before)?
         provide { Vault.Live(word), Vault.Before(before), Vault.Naming(key) } { settled_with(whole_book("", reach)?, key)? }
+        no_nights()?
         "up"
     } catch { e => said_no(e) }
 }

@@ -481,11 +481,12 @@ test "a letter that was thrown away or that the area it is from takes back stays
             let _ = tried(olga, "erase", Erase { id: picture })?
             assert worked_off()? == 1 && Posted.posted().len() == 1 && letter_now(erased.id, ["state"])? == "waiting" && Db.ask(sql"SELECT trouble FROM job WHERE id = ${id_of("letter:${erased.id}")}")? == "The picture a in it is gone."
             // One to a customer goes by an operation that asks whether it still may, so it is not sent by the one for colleagues.
-            let copy = scope.letters.Letter { goes_by: "copy.send", ..a_letter("Copy")? }
+            let copy = scope.letters.Letter { goes_by: "mailing.send", ..a_letter("Copy")? }
+            rest("mailings")?
             write_letters(sven, [copy.clone()])?
-            assert worked_off()? == 0 && Db.ask(sql"SELECT does FROM job WHERE id = ${id_of("letter:${copy.id}")}")? == "copy.send" && letter_now(copy.id, ["state"])? == "waiting"
+            assert worked_off()? == 0 && Db.ask(sql"SELECT does FROM job WHERE id = ${id_of("letter:${copy.id}")}")? == "mailing.send" && letter_now(copy.id, ["state"])? == "waiting"
             let _ = sent_by_area(copy.id, .Some("They have said no."))?
-            assert Posted.posted().len() == 1 && letter_now(copy.id, ["state", "held"])? == "held / They have said no." && !at(tried(olga, "jobs", Nothing {})?, "jobs.*.does").contains("copy.send")
+            assert Posted.posted().len() == 1 && letter_now(copy.id, ["state", "held"])? == "held / They have said no." && !at(tried(olga, "jobs", Nothing {})?, "jobs.*.does").contains("mailing.send")
             for arrived in [true, false] { assert settled(olga, copy.id, arrived) == if arrived { "invalid: That letter has not left, so it cannot have arrived." } else { "invalid: That letter has an end already." } }
         }
     }
@@ -525,7 +526,8 @@ test "every letter leaves a pause after the one before it, whoever wrote it, whi
                 // They have waited since yesterday.
                 let _ = Db.ask(sql"UPDATE call SET due = due - interval '1 day' WHERE timer IS NULL AND due IS NOT NULL")?
                 assert worked_off()? == 5 && Db.ask(paced)? == "5 0"
-                let copies = [scope.letters.Letter { goes_by: "copy.send", ..a_letter("$i")? } for i in 5..8]
+                rest("mailings")?
+                let copies = [scope.letters.Letter { goes_by: "mailing.send", ..a_letter("$i")? } for i in 5..8]
                 write_letters(sven, copies)?
                 write_letters(sven, [a_letter("8")?])?
                 for copy in copies { let _ = sent_by_area(copy.id)? }

@@ -37,6 +37,44 @@ test "a job is done once however often it is left, with the rights its person ha
     }
 }
 
+test "what nobody would ever do is refused when it is left" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            for does in ["letter.sent", "", "find", "letter.send letter.send"] {
+                let left = try leave(olga, does, Nothing {}, "never $does")
+                std.test.assert_msg(left is .Err(e) && e.sentence == "$does cannot be left to be done: there is no such operation, or it changes and sends nothing.", does)
+            }
+            assert count(sql"SELECT FROM job WHERE timer IS NULL")? == "0"
+        }
+    }
+}
+
+/// A database where somebody else holds up all writing from the third time on that somebody wants to write.
+pub layer Db.HeldUp(): Db needs { Db } {
+    let writes: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+
+    fn say(text: str) fails { Refusal } {
+        if text.starts_with(WRITE) && writes.fetch_add(1, .AcqRel) >= 2 { fail Refusal.new(.Busy, "That took too long. Try again.") }
+        Db.say(text)?
+    }
+    ..
+}
+
+test "what came of a job that nobody could write down is unknown when it did something outside, and otherwise it is done again" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, book) = (hired("Sven", ["seller"])?, whole_book()?)
+            let letter = write_letter(sven, "Went")?
+            provide { Db.HeldUp } { assert due_one(book, true)? }
+            assert Db.ask(sql"SELECT concat_ws(' ', state, trouble) FROM job WHERE id = ${id_of("letter:$letter")}")? == "unsure It was done, but that could not be written down."
+            let _ = Db.ask(sql"UPDATE call SET due = now() WHERE timer = 'logos.fetch'")?
+            provide { Db.HeldUp } { assert due_one(book, true)? }
+            assert Db.ask(sql"SELECT concat_ws(' ', state, trouble) FROM job WHERE timer = 'logos.fetch' AND tries > 0")? == "waiting That took too long. Try again."
+        }
+    }
+}
+
 test "a job that fails is tried eight times with longer and longer pauses, and then waits for a person" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

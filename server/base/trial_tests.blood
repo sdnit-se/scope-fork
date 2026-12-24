@@ -121,14 +121,18 @@ priv fn first_database(config: pg.Config, name: str) needs { std.sys.Host, std.L
         let w = Work { rule: .Some("trial"), acted: true, ..worked(book, Actor.scope(), .None)? }
         // They work in Sweden, where a number begins with a zero.
         let _ = written(w, [Change.to("setting", id_of("setting:country"), [to("value", "SE")]), Change.make("member", first, [to("given", "Olga"), to("email", "olga@example.test"), to("zone", "Europe/Stockholm")]), Change.make("holds", new_id()?, [to("member", first), to("role", "owner")])])?
-        // No night begins while a test runs.
-        Db.say("UPDATE call SET due = due + interval '10 years' WHERE timer IS NOT NULL; COMMIT")?
+        no_nights()?
+        Db.say("COMMIT")?
     } } catch {
         Stopped { why, .. } => fail Refusal.new(.Broken, why),
         e => fail e,
     }
     Db.say("ALTER DATABASE making RENAME TO $name")?
 }
+
+/// Whatever is repeated waits for ten years, or a round that comes just now would be counted among what a test has left to be done. When Scope
+/// starts anew they are as they were.
+priv fn no_nights() needs { Db } fails { Refusal } { let _ = Db.ask(sql"UPDATE call SET due = due + interval '10 years' WHERE timer IS NOT NULL")? }
 
 priv fn new_id() -> Id needs { Db } fails { Refusal } { uuid(Db.ask(sql"SELECT gen_random_uuid()")?)? }
 

@@ -49,6 +49,21 @@ test "a round that comes while its area rests is passed over, and is not made up
     }
 }
 
+test "a trial is done while its area rests, and the work itself is not" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            rest("kleer")?
+            for (trial, taken) in [(false, "0"), (true, "1")] {
+                leave(olga, "kleer.night", scope.kleer.Night { trial }, "a night $trial")?
+                assert count(sql"SELECT FROM job WHERE timer IS NULL AND ${takeable(whole_book()?, true)}")? == taken
+            }
+            rest("")?
+            assert count(sql"SELECT FROM job WHERE timer IS NULL AND ${takeable(whole_book()?, true)}")? == "2"
+        }
+    }
+}
+
 test "where nothing may leave, what was to go waits, and what stays within Scope goes on" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

@@ -143,6 +143,11 @@ test "a question over HTTPS is answered, a wrong certificate is refused before a
         let post = Ask.post("http://localhost:PORT/", "text/plain", std.bytes.of_str("pay"))
         assert against(cert, plain, ["<pay", "!"], post)?.0.starts_with("unsure") && against(cert, plain, ["<pay", ">HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhi", "!"], post)?.0.starts_with("unsure")
         assert against(cert, plain, ["<GET", "!"], Ask.get("http://localhost:PORT/"))?.0.starts_with("busy")
+        // It was heard and the line broke: sealed or not, nobody knows. A line that never was sealed has carried nothing.
+        let sure = Ask { url: "https://localhost:PORT/", ..post.clone() }
+        let (broke, had) = against(cert, sealed, ["<pay", "!"], sure)?
+        assert broke.starts_with("unsure") && had.ends_with("pay") && against(cert, sealed, ["<pay", ">HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhi", "!"], sure)?.0.starts_with("unsure")
+        assert against(cert, sealed, ["<pay"], Ask { url: "https://other.localhost:PORT/", ..post.clone() })?.0.starts_with("busy") && against(cert, plain, ["!"], sure)?.0.starts_with("busy")
         let slow = Ask { seconds: 1, ..post.clone() }
         assert against(cert, plain, ["<pay", "<never", "!"], slow)?.0.starts_with("unsure")
         // Nothing leaves this machine in the open.
@@ -159,20 +164,20 @@ test "a letter is handed over with TLS or not at all, and only a lost answer to 
         let cert = trusted_cert(folder.path())?
         let smtps = Ask.get("smtps://u%40example.test@localhost")
         let smtp = Ask.get("smtp://u%40example.test@localhost")
-        let (taken, refused, lost, early): (Vec<str>, Vec<str>, Vec<str>, Vec<str>) = ([], [], [], [])
-        for one in TAKES { taken.push(one.clone()); refused.push(one.clone()); lost.push(one.clone()) }
-        for one in ["<\r\n.\r\n", ">250 taken as 42", "<QUIT", ">221 bye"] { taken.push(one.clone()) }
-        for one in ["<\r\n.\r\n", ">554 spam"] { refused.push(one.clone()) }
-        for one in ["<\r\n.\r\n", "!"] { lost.push(one.clone()) }
-        for one in ["<EHLO", ">250 AUTH PLAIN", "<AUTH", "!"] { early.push(one.clone()) }
         let hello: Vec<str> = [">220 hello"]
-        let (came, heard) = against(cert, .Sealed, joined(hello, taken), smtps, true)?
-        assert came == "250 taken as 42" && heard.contains("Subject: Hi\r\n\r\n..dot\r\nlast\r\n.\r\n")
+        // It never answers when it is told goodbye, and nobody waits for that.
+        let start = std.sys.Clock.now()
+        let (came, heard) = against(cert, .Sealed, joined(joined(hello, TAKES), ["<\r\n.\r\n", ">250 taken as 42", "<QUIT", "<never"]), smtps, true)?
+        assert came == "250 taken as 42" && heard.contains("Subject: Hi\r\n\r\n..dot\r\nlast\r\n.\r\n") && std.sys.Clock.now() - start < 10 * SECOND
         // With STARTTLS the server is greeted again once the line is sealed.
-        assert against(cert, .Asked, taken, smtp, true)?.0 == "250 taken as 42"
-        assert against(cert, .Sealed, joined(hello, refused), smtps, true)?.0 == "invalid: The mail server said no: 554 spam"
-        assert against(cert, .Sealed, joined(hello, lost), smtps, true)?.0.starts_with("unsure")
-        assert against(cert, .Sealed, joined(hello, early), smtps, true)?.0.starts_with("invalid: The mail server does not accept")
+        assert against(cert, .Asked, joined(TAKES, ["<\r\n.\r\n", ">250 taken as 42", "<QUIT"]), smtp, true)?.0 == "250 taken as 42"
+        for (says, comes) in [("!", "unsure: The mail server never said"), (">554 spam", "invalid: The mail server said no: 554 spam"), (">451 later", "busy: The mail server said no: 451 later"), (">HTTP/1.1 400 Bad Request", "unsure: The mail server said something else"), (">5 no", "unsure"), (">354 more", "unsure")] {
+            std.test.assert_msg(against(cert, .Sealed, joined(joined(hello, TAKES), ["<\r\n.\r\n", says.clone()]), smtps, true)?.0.starts_with(comes), says)
+        }
+        // Before it has the letter nothing has happened, and only a 5 is a no for good.
+        for (says, comes) in [("!", "busy"), (">535 who", "invalid: The mail server does not accept"), (">454 not now", "busy"), (">what", "busy")] {
+            std.test.assert_msg(against(cert, .Sealed, joined(hello, ["<EHLO", ">250 AUTH PLAIN", "<AUTH", says.clone()]), smtps, true)?.0.starts_with(comes), says)
+        }
         // A server elsewhere that offers no TLS hears nothing of the letter.
         let (open, overheard) = against(cert, .Plain, [">220 hello", "<EHLO", ">250 AUTH PLAIN", "<EHLO scope\r\nEHLO", ">250 AUTH PLAIN", "<MAIL FROM", ">250 ok", "<RCPT", ">250 ok"], Ask.get("smtp://other.localhost"), true)?
         assert !open.starts_with("250") && !overheard.contains("MAIL FROM")

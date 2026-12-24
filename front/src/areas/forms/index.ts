@@ -16,6 +16,7 @@ export default {
     {
       address: AppPath.Forms,
       page,
+      sees: 'form',
       named: { label: 'Forms', icon: 'IconForms' },
     },
     { address: AppPath.FormSubmission, page },

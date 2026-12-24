@@ -26,6 +26,7 @@ export const Rows = styled.ul`
 const StyledRow = styled.li`
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
   min-height: 48px;
   padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[3]};
@@ -47,7 +48,7 @@ const StyledRow = styled.li`
 
 const StyledWords = styled.span`
   display: flex;
-  flex: 1;
+  flex: 1 1 140px;
   flex-direction: column;
   min-width: 0;
 

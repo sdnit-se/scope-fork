@@ -6,6 +6,7 @@ import { getSafeUrl } from 'twenty-shared/utils';
 import { type ThemeColor, themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { getAvatarInitial, stringToThemeColorP3String } from 'twenty-ui/utilities';
 
+import { plain } from '@/activities/plain';
 import { usePicture } from '@/file/pictures';
 import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
@@ -20,7 +21,7 @@ import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/compon
 import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUserTimezone';
 import { LINK_CHIP_CLICK_OUTSIDE_ID } from '@/ui/navigation/link/constants/LinkChipClickOutsideId';
 import { isNavigationModifierPressed } from '@/ui/navigation/utils/isNavigationModifierPressed';
-import { word } from '~/areas/word';
+import { through, word } from '~/areas/word';
 import { useWriteTo } from '~/areas/mail/useWriteTo';
 
 const textClass = css`
@@ -210,8 +211,8 @@ export const useCells = () => {
       if (value === undefined || value === null || value === '') {
         // Nobody did it by hand, so it says through what it came.
         const { more } = lookOf(field);
-        const through = more && row[more];
-        return through ? <span className={textClass}>{word(String(through))}</span> : null;
+        const via = more && row[more];
+        return via ? <span className={textClass}>{through(String(via))}</span> : null;
       }
 
       switch (field.type) {
@@ -257,7 +258,7 @@ export const useCells = () => {
         default:
           return (
             <span className={textClass} dir="auto">
-              {field.type === 'prose' ? String(value).split('\n').find((line) => line.trim() !== '') : String(value)}
+              {field.type === 'prose' ? plain(String(value).slice(0, 2000)).join(' ') : String(value)}
             </span>
           );
       }

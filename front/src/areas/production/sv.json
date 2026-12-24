@@ -54,5 +54,7 @@
   "What is wrong": "Vad som är fel",
   "Where": "Var",
   "Calls that came to nothing right before": "Anrop som misslyckades strax före",
-  "Somebody has looked": "Någon har tittat"
+  "Somebody has looked": "Någon har tittat",
+  "{one} is neither an address nor a domain.": "{one} är varken en adress eller en domän.",
+  "From one letter to the next it is 0 to 10 seconds.": "Mellan två mejl är det 0 till 10 sekunder."
 }

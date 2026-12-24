@@ -286,7 +286,8 @@ pub struct AField {
     pub says: str = "",
     /// How a screen writes it, beside what it holds: `as=phone`, `as=web`, `as=percent decimals=1`, or `as=name` for one that is written in the
     /// fields it reads. With `more=more_emails` the two are shown and edited as one, and one with `through=heading` is worked out until
-    /// somebody writes it, which they do in the other.
+    /// somebody writes it, which they do in the other. With `or=email` the other stands in for it in every answer while it is empty, for those
+    /// who may see the other. Where it is looked for or put in order it is empty still.
     pub shown: str = "",
 }
 

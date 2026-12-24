@@ -9,12 +9,15 @@ test "a form comes with all that it does, and goes back so" {
                 INSERT INTO "_websiteForm" (id, name, "sourceFormId", "definitionSource", kind, status, "followUpDueDays", "createOpportunity", "salesStage", "applicationStage", "allowPersonCreation", "newsletterConsentField", "consentStatement", "followUpOwnerId", "recruitingJobId", "replySender") VALUES
                   (n(161), 'Contact', ' site:contact ', 'SITE', 'CONTACT_REQUEST', 'ACTIVE', 2, true, 'MEETING_SCHEDULED', NULL, true, 'news', 'Send me news', n(32), NULL, 'x'), (n(162), 'Work', 'site:work', 'SITE', 'RECRUITMENT', 'ACTIVE', 7, false, 'PROPOSAL', 'SECOND_INTERVIEW', NULL, NULL, NULL, n(32), n(151), NULL),
                   (n(163), 'Old', NULL, 'WIX_DETECTED', NULL, 'RETIRED', NULL, NULL, NULL, NULL, false, NULL, NULL, NULL, NULL, NULL), (n(164), 'Odd', 'site:odd', 'SITE', 'DEMO_REQUEST', 'ACTIVE', NULL, true, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
-                INSERT INTO "timelineActivity" (id, "targetWebsiteFormId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(161), n(31), '2026-12-01+00', '{"action":"updated"}', '{"diff":{"status":{"before":"DRAFT","after":"ACTIVE"}}}');
+                INSERT INTO "timelineActivity" (id, "targetWebsiteFormId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(161), n(31), '2026-12-01+00', '{"action":"updated"}', '{"diff":{"status":{"before":"DRAFT","after":"ACTIVE"}}}'),
+                  (n(302), n(161), n(31), '2026-12-02+00', '{"action":"updated"}', '{"diff":{"replyTo":{"before":null,"after":"x"},"replyPurpose":{"before":null,"after":"x"}}}');
                 """)?
             let _ = laid_again()?
             assert here("SELECT name, source, made_in, sort, state, days, makes_people AS makes, deal_stage, stage, yes_field, yes_words, (SELECT given FROM member m WHERE m.id = owner) AS owner, opening = n(151) AS opening FROM form ORDER BY id")?
                 == "Contact|site:contact|site|contact|active|2|true|meeting|-|news|Send me news|Sven|-\nWork|site:work|site|application|active|7|false|-|second_interview|-|-|Sven|true\nOld|-|wix_detected|-|retired|-|false|-|-|-|-|-|-\nOdd|site:odd|site|demo|active|-|false|-|-|-|-|-|-"
             assert here("SELECT (SELECT given FROM member m WHERE m.id = c.by) AS by, was, now FROM change c WHERE kind = 'form' ORDER BY n")? == "Olga|{\"state\": \"draft\"}|{\"state\": \"active\"}"
+            let said = told_by_comparison()?
+            std.test.assert_msg(said.contains("  1 lines stay behind: They tell of how a form was to answer") && !said.contains("does not yet"), said)
             // Somebody has to know of the one that was held there for want of a stage.
             let hand = handing(["recruitment", "forms"])?
             assert hand.contains("at which stage a deal begins") && handing(["recruitment", "forms"], 1)? == "done"

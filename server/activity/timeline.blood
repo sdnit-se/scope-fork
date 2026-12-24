@@ -81,6 +81,8 @@ priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { sc
             if links.any({ one => one.item == line.id }) { continue }
             (line.kind.clone(), line.id, .Linked)
         } else { (line.kind.clone(), line.id, if made { .Made } else if gone is .Str { .. } { .Trashed } else if said(line.was, "trashed_at") is .Str { .. } { .Restored } else { .Changed }) }
+        // Nor is it any news about the record what Scope itself writes on a mail beside it, such as that it has been sent.
+        if did is .Changed && line.id != ask.record && line.rule.is_some() { continue }
         let fields: Vec<Field> = if did is .Changed { told_fields(line, figures) } else { [] }
         if did is .Changed && fields.is_empty() { continue }
         let at = entries.len()
@@ -190,12 +192,13 @@ priv fn named(mut entries: Vec<Entry>, mut rests: Vec<str>) needs { scope.Record
         if some.is_empty() { continue }
         rests.push(kind.name.clone())
         let which = scope.Where { field: .Some("id"), equals: .Some(std.json.decode(std.json.encode(some)) ?? .Null) }
-        let wanted: Vec<str> = if kind.name == "note" { [kind.label.clone(), "sort", "happened"] } else { [kind.label.clone()] }
+        let wanted: Vec<str> = if kind.name == "note" { [kind.label.clone(), "sort", "happened"] } else if kind.name == "reply" { [kind.label.clone(), "thread"] } else { [kind.label.clone()] }
         // What is in the trash has a name where something was done to it, and none as a link.
         for trashed in [false, true] {
             for row in scope.Records.find(scope.Find { kind: kind.name.clone(), fields: .Some(wanted.clone()), fits: .Some(which.clone()), trashed, limit: .Some(2_000) })?.each<std.json.Value>()? {
                 let .Str(id) = held(row, "id") else { continue }
-                let (name, sort, happened) = (held(row, kind.label), held(row, "sort"), held(row, "happened"))
+                // A reply is known by whom it went to. What it is about is what the conversation is called.
+                let (name, sort, happened) = (if kind.name == "reply" { held(held(row, "thread"), "name") } else { held(row, kind.label) }, held(row, "sort"), held(row, "happened"))
                 if !trashed { shown.insert(id.clone(), std.json.decode("{\"id\":\"$id\",\"kind\":\"${kind.name}\",\"name\":${std.json.encode(name)}}") ?? .Null) }
                 for one in mut entries {
                     if "${one.id}" != id { continue }

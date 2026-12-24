@@ -516,7 +516,7 @@ pub struct Hits { pub hits: Vec<Hit> }
 /// there is.
 priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } {
     let names = remembered_text("names ${std.json.encode(Seer.of(by))}", sql"""
-        SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, coalesce(l.formula, 't.' || quote_ident(l.name)), '', k.name,
+        SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, ${sql.frag(called_in_sql("l"))}, '', k.name,
           guard(k.name, ${listed(by.roles)}, ${by.member}, array(SELECT kind FROM ${sight(by)?} y))), ' ') || ' END' AS said
         FROM ${sight(by)?} s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees)
         """)?

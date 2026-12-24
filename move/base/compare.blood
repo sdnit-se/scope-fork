@@ -71,7 +71,7 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
     let ids: Vec<str> = if !filled { [] } else { read(Old.ask(s.more.place, "SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM (${rows_there(s)}) x", [])?)? }
     let fields = [line.field.clone() for line in s.lines if !line.figure && line.sealed.is_none()]
     let off: Vec<Off> = []
-    let figures: Map<str, Vec<str>> = Map.new()
+    let figures: Map<str, Vec<Figured>> = Map.new()
     // What was set aside whole is not here, and maybe nobody can read it there either.
     let whole: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM move.misfit WHERE source = $name AND field = ''", [])?)?
     let (held, from): (Vec<str>, u64) = (if whole.is_empty() { ids.clone() } else { ids.filter { id => !whole.contains(id) } }, 0)
@@ -90,7 +90,7 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
         off.append_move(move found)
         New.say("TRUNCATE came")?
         off.append_move(sealed_compared(r, s, some)?)
-        for one in figures_compared(r, at, some)? { for id in one.fields { figures.push_entry(one.id.clone(), id.clone()) } }
+        for one in figures_compared(r, at, some)? { figures.push_entry(one.name.clone(), one.clone()) }
     }
     // Nobody else makes records of a copied kind.
     let same_kind = [literal(one.name) for one in r.plan.sources if one.kind == s.kind]
@@ -120,11 +120,7 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
         let many = counted(Old.ask(s.more.place, "SELECT count(*) FROM ${from_there(s)} WHERE (${s.more.only}) AND (${one.0})", [])?)?
         if many > 0 { c.aside += many; c.said.push("  $many are laid, but look at them: ${one.1}") }
     }
-    for i in 0..figures.len() {
-        let one = figures.entries()[i]
-        c.figures += one.1.len()
-        c.said.push("  the figure ${one.0} is another on ${one.1.len()}: ${std.text.join(one.1.slice(0, std.num.min(one.1.len(), 5)), " ")}")
-    }
+    for (name, others) in figures.entries() { figure_said(s, name, others, mut c)? }
     rows_spoken_for(s, mut c)?
 }
 
@@ -160,8 +156,28 @@ priv fn sealed_compared(r: Ready, s: Source, ids: Vec<str>) -> Vec<Off> needs { 
 @derive(std.Json)
 priv struct Kept { id: str, value: Option<str> }
 
-/// Which of some records have another figure here than there, by the name of the figure.
-priv fn figures_compared(r: Ready, at: u64, ids: Vec<str>) -> Vec<Off> needs { Old, New } fails { Trouble } {
+/// A figure of one record that is another here than there, with what it is here.
+@derive(std.Json)
+priv struct Figured { name: str, id: str, value: Option<str> }
+
+/// Those that the plan says are to be another are told with its reason, and the rest are counted.
+priv fn figure_said(s: Source, name: str, others: Vec<Figured>, mut c: Compared) needs { Old } fails { Trouble } {
+    let rest = [one.id.clone() for one in others]
+    for line in s.lines {
+        if line.field != name { continue }
+        for (only, why) in line.meant {
+            let meant: Vec<str> = read(Old.ask(s.more.place, "SELECT coalesce(json_agg(here.id), '[]') FROM ${from_there(s)} JOIN json_to_recordset($$1::json) here (id uuid, value text) ON here.id = ${s.more.id} WHERE (${s.more.only}) AND ($only)", [std.json.encode(others)])?)?
+            let before = rest.len()
+            rest.retain { id => !meant.contains(id) }
+            if rest.len() < before { c.said.push("  the figure $name is another on ${before - rest.len()}, and is to be: $why") }
+        }
+    }
+    if rest.is_empty() { return }
+    c.figures += rest.len()
+    c.said.push("  the figure $name is another on ${rest.len()}: ${std.text.join(rest.slice(0, std.num.min(rest.len(), 5)), " ")}")
+}
+
+priv fn figures_compared(r: Ready, at: u64, ids: Vec<str>) -> Vec<Figured> needs { Old, New } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
     let pairs: Vec<str> = []
     for line in s.lines {
@@ -176,8 +192,8 @@ priv fn figures_compared(r: Ready, at: u64, ids: Vec<str>) -> Vec<Off> needs { O
     if pairs.is_empty() { return [] }
     let rows = Old.ask(s.more.place, "SELECT coalesce(json_agg(json_build_object('id', id, 'row', row)), '[]') FROM (${rows_there(s, true)}) x WHERE id = ANY ($$1::uuid[])", [as_list(ids)])?
     read(New.ask("""
-        SELECT coalesce(json_agg(x), '[]') FROM (SELECT f.name AS id, json_agg(t.id ORDER BY t.id) AS fields FROM (SELECT (x ->> 'id')::uuid AS id, x -> 'row' AS row FROM jsonb_array_elements($$1::jsonb) x) c JOIN ${quoted(s.kind)} t USING (id)
-          CROSS JOIN LATERAL (VALUES ${std.text.join(pairs, ", ")}) f (name, here, there) WHERE f.here IS DISTINCT FROM f.there GROUP BY 1) x
+        SELECT coalesce(json_agg(json_build_object('name', f.name, 'id', t.id, 'value', f.here #>> '{}') ORDER BY t.id), '[]') FROM (SELECT (x ->> 'id')::uuid AS id, x -> 'row' AS row FROM jsonb_array_elements($$1::jsonb) x) c JOIN ${quoted(s.kind)} t USING (id)
+          CROSS JOIN LATERAL (VALUES ${std.text.join(pairs, ", ")}) f (name, here, there) WHERE f.here IS DISTINCT FROM f.there
         """, [rows])?)?
 }
 

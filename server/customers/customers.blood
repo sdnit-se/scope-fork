@@ -39,7 +39,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.kind("person", "People", single: "Person", whose: "id")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
-    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name")
+    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name or=email")
     b.field("email", "E-mail", .Email, one: true, searched: true, shown: "more=more_emails")
     // Somebody else may have one of these too.
     b.field("more_emails", "More e-mail addresses", .Emails, searched: true)
@@ -144,14 +144,14 @@ pub const LATEST_KEPT: str = r#"
       END $$;
     DO $$ DECLARE f record; BEGIN
       FOR f IN SELECT * FROM (VALUES ('about', 'item, target', 'item target trashed_at'), ('note', 'id AS item, NULL::uuid AS target', 'happened went trashed_at'), ('task', 'id AS item, NULL::uuid AS target', 'state finished_at trashed_at'),
-        ('person', 'NULL::uuid AS item, id AS target', 'candidate came_from known_as'), ('deal', 'NULL::uuid AS item, id AS target', 'sort'), ('application', 'NULL::uuid AS item, person AS target', 'person')) x (kind, leads, fields) LOOP
+        ('person', 'NULL::uuid AS item, id AS target', 'candidate known_as'), ('deal', 'NULL::uuid AS item, id AS target', 'sort'), ('application', 'NULL::uuid AS item, person AS target', 'person')) x (kind, leads, fields) LOOP
         EXECUTE format('CREATE TRIGGER latest_new AFTER INSERT ON %1$I REFERENCING NEW TABLE AS now_ FOR EACH STATEMENT EXECUTE FUNCTION latest_follows(%2$L, %3$L);
           CREATE TRIGGER latest_changed AFTER UPDATE ON %1$I REFERENCING NEW TABLE AS now_ OLD TABLE AS was_ FOR EACH STATEMENT EXECUTE FUNCTION latest_follows(%2$L, %3$L);
           CREATE TRIGGER latest_gone AFTER DELETE ON %1$I REFERENCING OLD TABLE AS was_ FOR EACH STATEMENT EXECUTE FUNCTION latest_follows(%2$L, %3$L)', f.kind, f.leads, f.fields);
       END LOOP; END $$;
     SELECT keep_latest('{}', array(SELECT DISTINCT target FROM about))
     "#
-priv const LATEST_READS: str = "note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.came_from person.known_as company.parent deal.sort application.person"
+priv const LATEST_READS: str = "note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.known_as company.parent deal.sort application.person"
 
 /// The top of the companies above one, at most five up. A loop or a longer chain is a company of its own.
 priv const ACCOUNT: str = """

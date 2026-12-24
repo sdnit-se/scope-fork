@@ -15,5 +15,8 @@
   "Hash of its bytes": "Hash av innehållet",
   "Bytes": "Byte",
   "Waits": "Väntar",
-  "Newsletter": "Nyhetsbrev"
+  "Newsletter": "Nyhetsbrev",
+  "A later save from the same window has come already.": "Något nyare från samma fönster är redan sparat.",
+  "That is gone, or closed to you.": "Det är borta eller stängt för dig.",
+  "That mail is gone.": "Mejlet är borta."
 }

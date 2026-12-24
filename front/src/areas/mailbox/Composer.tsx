@@ -16,6 +16,7 @@ import { useAddFiles } from '~/areas/files/useAddFiles';
 import { type Other } from '~/areas/mailbox/Reader';
 import { written } from '~/areas/mailbox/mail';
 import { useDraft } from '~/areas/unsent';
+import { word } from '~/areas/word';
 
 type ComposerProps = {
   thread: Id;
@@ -48,7 +49,10 @@ export const Composer = ({
     also: string;
   }>(`reply of ${thread}`);
   const text = draft.text ?? '';
-  const also = (draft.also ?? '').split(' ').filter(Boolean);
+  // Whoever is not in the latest mail any more gets no answer to it.
+  const also = (draft.also ?? '')
+    .split(' ')
+    .filter((address) => others.some((one) => one.address === address));
   // What somebody has put on the conversation themselves waits there for their reply, and goes with it.
   const files = useFind('file', {
     fields: ['name'],
@@ -87,7 +91,7 @@ export const Composer = ({
     setWorking(true);
     setSorry(undefined);
     await what().catch((e) => {
-      setSorry(sentence(e));
+      setSorry(word(sentence(e)));
       // When nobody knows whether it went, the same call is sent again, and not a second reply.
       if (e instanceof Refused && !['busy', 'broken'].includes(e.refusal.code))
         setLook(undefined);

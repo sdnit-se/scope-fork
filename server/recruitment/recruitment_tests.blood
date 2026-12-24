@@ -13,7 +13,9 @@ test "a candidate is known by any sign of it, and an application counts in the t
                 Change.make("application", new_id()?, [to("person", applied), to("stage", "lost")]), Change.make("application", application, [to("person", regrets), to("stage", "application")]),
             ]))?
             let _ = tried(olga, "change", these([Change { kind: "application", id: .Some(application), trash: .Some(true) }]))?
-            assert Db.ask(sql"SELECT string_agg(given, ' ' ORDER BY given) FROM person WHERE is_candidate(id)")? == "Applied Kind Regrets Source Status"
+            assert Db.ask(sql"SELECT string_agg(given, ' ' ORDER BY given) FROM person WHERE is_candidate(id)")? == "Applied Kind Regrets Status"
+            // Who came in as a candidate needs a reason to be kept all the same.
+            assert at(tried(olga, "find", asking("person", r#"{"fields":["pool"],"where":{"field":"given","is":"Source"}}"#))?, "rows.0.pool") == "review"
             // One who is thrown away still is one, so what was written about them does not come out.
             let _ = tried(olga, "change", these([Change { kind: "person", id: .Some(applied), trash: .Some(true) }]))?
             assert Db.ask(sql"SELECT is_candidate($applied)")? == "t" && Db.ask(sql"SELECT is_candidate(gen_random_uuid())")? == "f"

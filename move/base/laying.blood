@@ -2,12 +2,13 @@
 /// author, and its old history as it was, without that counting as anybody's work. One pass is one transaction on each side.
 namespace moving
 
-/// What `move` keeps for itself, in a schema that goes with it: what it has laid and how that row was, `kept` when that is gone there, what
-/// did not fit, what has been handed over at which line of history, and which lines were written here before something went back. An area
+/// What `move` keeps for itself, in a schema that goes with it: what it has laid and how that row was, `kept` when that is gone there, and when
+/// it was last `seen` there when it was erased here too, what did not fit, what has been handed over at which line of history, and which lines were written here before something went back. An area
 /// that `resting` names is not live here yet, and its row says when it was last gone through.
 priv const OWN: str = r#"
     CREATE SCHEMA IF NOT EXISTS move;
     CREATE TABLE IF NOT EXISTS move.laid (source text, id uuid, mark text NOT NULL, kept boolean NOT NULL DEFAULT false, PRIMARY KEY (source, id));
+    ALTER TABLE move.laid ADD COLUMN IF NOT EXISTS seen timestamptz;
     CREATE TABLE IF NOT EXISTS move.misfit (source text, id uuid, field text, why text NOT NULL, value jsonb, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (source, id, field));
     CREATE TABLE IF NOT EXISTS move.handed (area text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), line bigint NOT NULL, back boolean NOT NULL DEFAULT false);
     CREATE TABLE IF NOT EXISTS move.written (since bigint, until bigint, kinds text[]);
@@ -329,7 +330,7 @@ priv fn laid(r: Ready, at: u64, ids: Vec<str>, from: Place, live: bool, only: st
         }
         New.say(sorted_out(r, at))?
         let count = counted(New.ask(if live { filling(r, at) } else { upserting(r, at) }, [])?)?
-        New.say("INSERT INTO move.laid SELECT ${literal(s.name)}, id, mark, ${from is .Trash} FROM came ON CONFLICT (source, id) DO UPDATE SET mark = excluded.mark, kept = excluded.kept; TRUNCATE came; RELEASE few")?
+        New.say("INSERT INTO move.laid SELECT ${literal(s.name)}, id, mark, ${from is .Trash} FROM came ON CONFLICT (source, id) DO UPDATE SET mark = excluded.mark, kept = excluded.kept, seen = NULL; TRUNCATE came; RELEASE few")?
         count
     }
     let .Err(e) = went else { return went? }
@@ -340,7 +341,7 @@ priv fn laid(r: Ready, at: u64, ids: Vec<str>, from: Place, live: bool, only: st
         return laid(r, at, ids.slice(0, half), from, live, only)? + laid(r, at, ids.slice(half, ids.len()), from, live, only)?
     }
     let _ = New.ask("INSERT INTO move.misfit SELECT $1, $2::uuid, '', $3, $4::jsonb -> 0 -> 'row' ON CONFLICT (source, id, field) DO UPDATE SET why = excluded.why, value = excluded.value", [s.name.clone(), ids[0].clone(), e.why.clone(), fetched(r, s, ids, from)?])?
-    let _ = New.ask("INSERT INTO move.laid SELECT $1, (x ->> 'id')::uuid, x ->> 'mark', $3::boolean FROM jsonb_array_elements($2::jsonb) x ON CONFLICT (source, id) DO UPDATE SET mark = excluded.mark, kept = excluded.kept", [s.name.clone(), fetched(r, s, ids, from)?, "${from is .Trash}"])?
+    let _ = New.ask("INSERT INTO move.laid SELECT $1, (x ->> 'id')::uuid, x ->> 'mark', $3::boolean FROM jsonb_array_elements($2::jsonb) x ON CONFLICT (source, id) DO UPDATE SET mark = excluded.mark, kept = excluded.kept, seen = NULL", [s.name.clone(), fetched(r, s, ids, from)?, "${from is .Trash}"])?
     0
 }
 
@@ -409,7 +410,7 @@ priv fn erased(r: Ready, live: Vec<str>, seen: bool) -> u64 needs { New } fails 
         names.push(s.name.clone())
         let table = quoted(s.kind)
         let of_it = "l.source = ${literal(s.name)} AND l.id = t.id AND t.id IN (SELECT id FROM gone)"
-        New.say("UPDATE move.laid l SET kept = true FROM $table t WHERE $of_it AND ${night_took(r, seen)}")?
+        New.say("UPDATE move.laid l SET kept = true FROM $table t WHERE $of_it AND ${night_took(r, s, seen)}")?
         if !s.more.gone.is_empty() {
             let field = quoted(s.more.gone)
             New.say("UPDATE $table t SET $field = coalesce(t.$field, now()) FROM move.laid l WHERE $of_it; UPDATE move.laid l SET kept = true FROM $table t WHERE $of_it")?
@@ -453,8 +454,9 @@ priv fn erased(r: Ready, live: Vec<str>, seen: bool) -> u64 needs { New } fails 
                 if one.is_ok() { count += 1 }
             }
         } else { count += counted(went?)? }
-        // What somebody has erased is remembered, so that no backup is asked for it.
-        New.say("DELETE FROM move.misfit WHERE source = $name AND id IN ($goes); UPDATE move.laid SET kept = true WHERE source = $name AND id IN ($goes) AND $seen AND NOT now()$AT_NIGHT; DELETE FROM move.laid WHERE source = $name AND id IN ($goes)")?
+        // When it was last there is remembered, so that no backup is asked for what stood there after the night that came next. What went
+        // before its eyes somebody has erased, whenever the night was.
+        New.say("DELETE FROM move.misfit WHERE source = $name AND id IN ($goes); UPDATE move.laid SET kept = true, seen = ${if seen { "'infinity'" } else { "coalesce((SELECT max(copied_at) FROM resting), '-infinity')" }} WHERE source = $name AND id IN ($goes)")?
     }
     count
 }
@@ -514,13 +516,13 @@ priv fn rescued(r: Ready) -> (Passed, Night, str) needs { Old, New, Crypto } fai
             if !(s.more.place is .Records) || s.live(live) { continue }
             let name = literal(s.name)
             let ids = "SELECT coalesce(json_agg(id), '[]') FROM (SELECT ${s.more.id} AS id FROM ${from_there(s)} WHERE (${s.more.only})) x"
-            let missing: Vec<Vec<str>> = read(New.ask("WITH changed AS (SELECT x::uuid AS id, nr FROM json_array_elements_text($$1::json) WITH ORDINALITY y (x, nr) WHERE x::uuid NOT IN (SELECT o::uuid FROM json_array_elements_text($$2::json) o) AND NOT EXISTS (SELECT FROM move.laid l WHERE l.source = $name AND l.id = x::uuid AND NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = l.source AND m.id = l.id))) SELECT $PARTED", [Old.ask(.Trash, ids, [])?, Old.ask(.Records, ids, [])?])?)?
+            let missing: Vec<Vec<str>> = read(New.ask("WITH changed AS (SELECT x::uuid AS id, nr FROM json_array_elements_text($$1::json) WITH ORDINALITY y (x, nr) WHERE x::uuid NOT IN (SELECT o::uuid FROM json_array_elements_text($$2::json) o) AND NOT EXISTS (SELECT FROM move.laid l WHERE l.source = $name AND l.id = x::uuid AND (l.seen IS NULL OR l.seen >= '${night.at}') AND NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = l.source AND m.id = l.id))) SELECT $PARTED", [Old.ask(.Trash, ids, [])?, Old.ask(.Records, ids, [])?])?)?
             if missing.is_empty() { continue }
             let only = comes_back(r, i, night)?
             let others: Vec<str> = []
             for some in missing {
                 passed.laid += laid(r, i, some, .Trash, false, only)?
-                let away: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM unnest($1::uuid[]) id WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.source = $2 AND l.id = id.id)", [as_list(some), s.name.clone()])?)?
+                let away: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM unnest($1::uuid[]) id WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.source = $2 AND l.id = id.id AND l.seen IS NULL)", [as_list(some), s.name.clone()])?)?
                 others.append_move(move away)
             }
             let _ = New.ask("INSERT INTO move.laid SELECT $1, id, '', true FROM unnest($2::uuid[]) id ON CONFLICT DO NOTHING", [left_by(night), as_list(others)])?

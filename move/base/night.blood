@@ -30,9 +30,11 @@ priv fn emptied_at(days: str, night: str) -> str { "date_trunc('day', $night) - 
 /// The people whom the old program says that a night took, each with when. It writes down that they went and not who did it.
 priv const TAKEN: str = "SELECT record_id, at FROM scope.history WHERE object = 'person' AND action = 'destroyed' AND at$AT_NIGHT"
 
-/// Whether the night took a record `t` that is gone there. `seen` says that this very program looked a moment ago.
-priv fn night_took(r: Ready, seen: bool) -> str {
-    "t.trashed_at < CASE WHEN $seen AND now()$AT_NIGHT THEN ${emptied_at(r.days, "now()")} ELSE (SELECT ${emptied_at(r.days, "n.value::timestamptz")} FROM jsonb_each_text(${literal(r.taken)}) n WHERE n.key = t.id::text) END"
+/// Whether the night took a record `t` that is gone there. `seen` says that this very program looked a moment ago. What is written down there goes
+/// before that, since a look can come late.
+priv fn night_took(r: Ready, s: Source, seen: bool) -> str {
+    let saw = seen && !(r.newer && s.table == "person")
+    "t.trashed_at < CASE WHEN $saw AND now()$AT_NIGHT THEN ${emptied_at(r.days, "now()")} ELSE (SELECT ${emptied_at(r.days, "n.value::timestamptz")} FROM jsonb_each_text(${literal(r.taken)}) n WHERE n.key = t.id::text) END"
 }
 
 /// The first night after a backup was made, which its newest row tells: whom it took, and before when all that it took was thrown away.

@@ -216,3 +216,39 @@ test "an application and a place on a list that somebody erased stay away, also 
         }
     }
 }
+
+test "what stood there after a night and was erased while nobody looked does not come back with the backup from before it" {
+    provide { Trying } {
+        let ((old, new), (backup, _)) = (trial()?, trial()?)
+        provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
+            for place in [Place.Records, Place.Trash] { Old.say(place, "SET search_path = workspace_trial, core, public; INSERT INTO company (id, name, \"deletedAt\") VALUES (n(101), 'taken back and erased', '2026-12-05+00'), (n(102), 'emptied', '2026-12-05+00'); INSERT INTO person (id, \"nameLastName\", \"deletedAt\") VALUES (n(111), 'emptied', '2026-12-05+00')")? }
+            made_on("2026-12-23 23:17+00")?
+            written_down(.Records)?
+            there("UPDATE company SET \"deletedAt\" = NULL WHERE id = n(101); SET trial.at = '2026-12-24 00:10:07+00'; DELETE FROM company WHERE id = n(102); DELETE FROM person")?
+            it_is("2026-12-24 08:00+00")?
+            lay(whole_plan()?, true)?
+            assert here("SELECT name, trashed_at IS NULL AS live FROM company ORDER BY id")? == "taken back and erased|true\nemptied|false"
+            there("SET trial.at = '2026-12-24 09:00+00'; DELETE FROM company")?
+            it_is("2026-12-24 10:00+00")?
+            for _ in 0..2 { lay(whole_plan()?, true)? }
+            assert here("SELECT name FROM company")? == "emptied" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "a look that comes late in the night believes what is written down of people" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            written_down(.Records)?
+            there("INSERT INTO person (id, \"nameLastName\", \"deletedAt\") VALUES (n(111), 'emptied', '2026-11-05+00'), (n(112), 'erased by hand', '2026-11-05+00')")?
+            let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
+            it_is("2026-11-20 00:06+00")?
+            let _ = pass(r, mut since, .All)?
+            there("SET trial.at = '2026-11-20 00:07+00'; DELETE FROM person WHERE id = n(112); SET trial.at = '2026-11-20 00:10:02+00'; DELETE FROM person")?
+            it_is("2026-11-20 00:10:04+00")?
+            let _ = pass(r, mut since, .Since)?
+            assert here("SELECT family FROM person")? == "emptied"
+        }
+    }
+}

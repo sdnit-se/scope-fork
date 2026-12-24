@@ -83,7 +83,7 @@ pub layer Db.Session(config: pg.Config): Db
 {
     let conn: std.sync.Mutex<pg.Conn> = connected(config)?
     defer hang_up(move conn)
-    let memory: std.sync.Mutex<Memory> = std.sync.Mutex.new(Memory { left: false, listens: false, news: [], withheld: false, until: std.u64.MAX, version: "", texts: Map.new() })
+    let memory: std.sync.Mutex<Memory> = std.sync.Mutex.new(Memory { left: false, listens: false, news: [], withheld: false, until: std.u64.MAX, version: "", texts: Map.new(), kept: Set.new(), size: 0 })
 
     fn ask(query: sql.Query) -> str fails { Refusal } {
         if std.sys.Clock.now() > memory.with({ k => k.until }) { fail Refusal.new(.Busy, "That is too much for one call, and others wait. Send it in parts.") }
@@ -135,11 +135,60 @@ priv fn taken_in(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>) 
 priv const MOST_TEXTS: u64 = 2_000
 priv const ROOM: u64 = 400
 
-priv struct Memory { left: bool, listens: bool, news: Vec<str>, withheld: bool, until: u64, version: str, texts: Map<str, str> }
+priv struct Memory { left: bool, listens: bool, news: Vec<str>, withheld: bool, until: u64, version: str, texts: Map<str, str>, kept: Set<u64>, size: u64 }
+
+/// How long the questions may be together that a connection keeps ready for the next time. PostgreSQL holds some seventy times as much of its
+/// own for them until the connection ends, so this is what keeps a connection small, whatever is asked on it. Blood counts them, up to 128,
+/// and does not weigh them.
+priv const MOST_KEPT: u64 = 200_000
+
+/// Notes a question that is kept from now on, and says whether there is room for it beside the others. If not they all go, and what is asked
+/// often is soon there again.
+priv fn Memory.has_room(mut k: Memory, text: str) -> bool {
+    let id = std.hash.fnv1a(text)
+    if text.len() > MOST_KEPT || k.kept.contains(id) { return true }
+    let room = k.size + text.len() <= MOST_KEPT
+    if !room {
+        k.kept = Set.new()
+        k.size = 0
+    }
+    let _ = k.kept.insert(id)
+    k.size += text.len()
+    room
+}
+
+/// The question with the ids that stand in it as values beside it. Rights are written with the id of whoever asks, so without this
+/// PostgreSQL would have the largest questions once for each colleague.
+priv fn for_anybody(text: str, mut params: Vec<pg.Param>) -> str {
+    let (out, from, at, ids): (str, u64, u64, Map<str, u64>) = ("", 0, 0, Map.new())
+    while (try text.find_from("'", at)).ok() is .Some(open) {
+        at = open + 1
+        let close = at + 36
+        // Two quotes together are one that stands inside a text.
+        if close >= text.len() || text.byte(close) != '\'' || open > 0 && text.byte(open - 1) == '\'' || close + 1 < text.len() && text.byte(close + 1) == '\'' { continue }
+        let id: view str = text[at..close]
+        if (try Id.parse(id)).is_err() { continue }
+        let nr = ids.lookup(id) ?? 0
+        if nr == 0 {
+            params.push(pg.Param.text(id))
+            nr = params.len()
+            ids.insert(id.to_owned(), nr)
+        }
+        out.push(text[from..open])
+        out.push("$$$nr")
+        from = close + 1
+        at = from
+    }
+    if from == 0 { return text.clone() }
+    out.push(text[from..])
+    out
+}
 
 priv fn asked(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>, query: sql.Query) -> str needs { std.sys.Net, std.sys.Poll, std.Log } fails { Refusal } {
     let (text, values) = query.build(.Postgres) catch { e => fail logged("a question cannot be written", std.text.show(e)) }
     let params: Vec<pg.Param> = [param(value) for value in values]
+    let text = for_anybody(text, mut params)
+    if !memory.with({ mut k => k.has_room(text) }) { conn.with({ mut c => c.clear_stmt_cache() }) }
     let result = queried(conn, text, params) catch { e => {
         if e is .Server(why) && why.code == ONLY_LOOKS { memory.with({ mut k => k.withheld = true }) }
         fail refused(e)
@@ -153,7 +202,7 @@ priv fn asked(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>, que
 priv const ONLY_LOOKS: str = "25006"
 
 priv fn queried(conn: std.sync.Mutex<pg.Conn>, text: str, params: [pg.Param]) -> pg.QueryResult needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
-    conn.with({ mut c => c.query(text, params, std.hash.fnv1a(text), .Auto)? })
+    conn.with({ mut c => c.query(text, params, std.hash.fnv1a(text), if text.len() > MOST_KEPT { .None } else { .Auto })? })
 }
 
 priv fn said(conn: std.sync.Mutex<pg.Conn>, text: str) needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {

@@ -75,7 +75,7 @@ const One = ({ kind, row, text, said, onSay }: OneProps) => (
       )}
     </summary>
     <dl>
-      {[...saidIn(kind, row), ...(text ? [{ words: t`Text`, text }] : [])].map(({ words, text }) => (
+      {[...saidIn(kind, row), ...(text ? [{ words: t`Confidential`, text }] : [])].map(({ words, text }) => (
         <div key={words} style={{ display: 'contents' }}>
           <dt>{words}</dt>
           <dd>{text}</dd>
@@ -103,18 +103,28 @@ export default function AllAbout() {
   const parts = (all?.parts ?? []) as unknown as Part[];
   const person = parts[0]?.rows.find((row) => row.id === id);
   const name = person ? calledOf(kindOf(kinds, 'person'), person) : '';
-  // What is confidential is only opened where it is asked for by itself.
-  const about = parts.some(({ kind }) => kind === 'sealed')
-    ? parts
-        .filter(({ kind, ends }) => ends === 'goes' && ['person', 'application'].includes(kind))
-        .flatMap(({ rows }) => rows.map((row) => row.id))
-    : [];
+  // What is confidential is only opened for those who hold that role, and only where it is asked for by itself.
+  const idsOf = (name: string) =>
+    kindOf(kinds, 'sealed') ? parts.filter(({ kind, ends }) => ends === 'goes' && kind === name).flatMap(({ rows }) => rows.map((row) => row.id)) : [];
+  const [people, applications] = [idsOf('person'), idsOf('application')];
   const { answer: sealed } = useAnswer(async () => {
-    const { answers } = about.length > 0 ? await scope.call(about.map((one) => ({ do: 'sealed.read', with: { about: one } }))) : { answers: [] };
+    const steps = [
+      ...[...people, ...applications].map((about) => ({ do: 'sealed.read', with: { about } })),
+      ...applications.map((application) => ({ do: 'application.answers', with: { application } })),
+    ];
+    const { answers } = steps.length > 0 ? await scope.call(steps) : { answers: [] };
+    const notes = answers.slice(0, steps.length - applications.length).flatMap(({ notes }) => notes as { id: string; text: string }[]);
+    const wrote = applications.map((id, at) => ({ id, text: answers.at(at - applications.length)?.answers?.said }));
 
-    return { notes: answers.flatMap(({ notes }) => notes as { id: string; text: string }[]), rests: ['sealed'] };
-  }, `sealed ${about}`);
-  const textOf = (row: Row) => sealed?.notes.find((note) => note.id === row.id)?.text;
+    return {
+      texts: Object.fromEntries([
+        ...notes.map(({ id, text }) => [id, text] as const),
+        ...wrote.filter(({ text }) => text).map(({ id, text }) => [id, JSON.stringify(text, null, 2)] as const),
+      ]),
+      rests: ['sealed', 'submission'],
+    };
+  }, `sealed ${[...people, ...applications]}`);
+  const textOf = (row: Row) => sealed?.texts[row.id] as string | undefined;
 
   const asked = parts.filter((part) => part.ends === 'shared' || part.ends === 'named').flatMap(({ rows }) => rows.map((row) => row.id));
   const left = asked.filter((one) => said[one] === undefined).length;

@@ -7,7 +7,7 @@ import { type Kind, scope, useAnswer } from 'scope';
 import { kindsState } from '@/records/kinds';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
-import { many } from '@/start/kinds';
+import { INNER, many } from '@/start/kinds';
 import { word } from '~/areas/word';
 
 import { list } from './styles';
@@ -24,7 +24,7 @@ const byAge = (a: Lying, b: Lying) =>
 export default function Trash() {
   const { t } = useLingui();
   const kinds = useAtomValue(kindsState).filter(
-    ({ may, label }) => may.includes('trash') && label !== 'id',
+    ({ name, may }) => may.includes('trash') && !INNER.has(name),
   );
   const names = kinds.map(({ name }) => name);
   const { answer, sorry } = useAnswer(async () => {

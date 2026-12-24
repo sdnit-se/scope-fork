@@ -1,4 +1,5 @@
 {
+  "Letters, forms and notes about them stay. To erase those too, open the person and choose Everything about this person.": "Brev, formulär och anteckningar om dem blir kvar. För att radera dem också, öppna personen och välj Allt om personen.",
   "Trash": "Papperskorgen",
   "Find doubles": "Hitta dubbletter",
   "Everything about this person": "Allt om personen",
@@ -25,7 +26,7 @@
   "Stays": "Blir kvar",
   "All go": "Alla ska bort",
   "All stay": "Alla blir kvar",
-  "Text": "Text",
+  "Confidential": "Konfidentiellt",
   "The file {0} could not be read.": "Filen {0} gick inte att läsa.",
   "{name} is erased for good.": "{name} är raderad för alltid.",
   "Everything about {name}": "Allt om {name}",

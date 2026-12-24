@@ -30,7 +30,7 @@ test "a merge moves everything that was linked, fills what was missing, can be s
 
 /// A value that a field may hold, with `n` in it.
 priv fn such(holds: Holds, n: str) -> std.json.Value fails { Refusal } {
-    decoded(match holds { .Money => "{\"amount\":$n,\"currency\":\"SEK\"}", .Number => n.clone(), .Date => "\"2026-01-0$n\"", .Time => "\"2026-01-0${n}T00:00:00Z\"", .Choices => "[\"$n\"]", _ => "\"$n\"" })?
+    decoded(match holds { .Email => "\"n$n@example.test\"", .Phone => "\"+4670123456$n\"", .Phones => "[\"+4670765432$n\"]", .Web => "\"n$n.example.test\"", .Emails => "[\"m$n@example.test\"]", .Flag => if n == "1" { "true" } else { "false" }, .Data => "{\"n\":$n}", .Money => "{\"amount\":$n,\"currency\":\"SEK\"}", .Number => n.clone(), .Date => "\"2026-01-0$n\"", .Time => "\"2026-01-0${n}T00:00:00Z\"", .Choices => "[\"$n\"]", _ => "\"$n\"" })?
 }
 
 test "a seller merges companies whatever is closed to them, and what the one that stays has otherwise lies in the trash with the others" {
@@ -182,6 +182,45 @@ test "a choice that was retired is still found and still merged, and nobody pick
             let saw = Change { from: .Some(objected([to("stage", "won")])), ..Change.to("deal", deal, [to("stage", "lost")]) }
             assert refusal(sven, "change", these([saw])) == "done" && refusal(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])])) == "invalid: Stage cannot hold \"won\"."
             assert refusal(olga, "merge", scope.many.Merge { kind: "company", into: one, from: [other] }) == "done" && Db.ask(sql"SELECT customer FROM company WHERE id = $one")? == "former"
+        }
+    }
+}
+
+/// Everything that records of a kind hold, but for who changed them last and when.
+priv fn whole(kind: str) -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT jsonb_agg(to_jsonb(t) - '{changed_at,changed_by,changed_via}'::text[] ORDER BY id) FROM ${sql.ident(kind)} t")? }
+
+test "a merge of any kind takes every sort of field along, either way round, and undoing it leaves nothing behind" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            for kind in shapes(Actor.scope())? {
+                if !kind.fields.any({ field => field.name == "merged_into" }) { continue }
+                let (one, other, bare): (Vec<(str, std.json.Value)>, Vec<(str, std.json.Value)>, Vec<(str, std.json.Value)>) = ([], [], [])
+                for field in kind.fields {
+                    // Where a link leads is tried elsewhere, and a sealed value is bound to its record.
+                    if field.common || field.formula.is_some() || field.holds is .Link | .Any | .Secret { continue }
+                    if field.choices is .Some(all) {
+                        for (n, at) in [("1", 0u64), ("2", all.len() - 1)] {
+                            let value = if field.holds is .Choices { to(field.name, worded_list(all[at].value)) } else { to(field.name, all[at].value) }
+                            if n == "1" { one.push(value) } else { other.push(value) }
+                        }
+                        continue
+                    }
+                    if field.needed { bare.push((field.name.clone(), such(field.holds, "3")?)) }
+                    one.push((field.name.clone(), such(field.holds, "1")?))
+                    other.push((field.name.clone(), such(field.holds, "2")?))
+                }
+                let ids: Vec<Id> = [new_id()?, new_id()?, new_id()?]
+                let _ = as_scope([Change.make(kind.name, ids[0], one), Change.make(kind.name, ids[1], other), Change.make(kind.name, ids[2], bare)])?
+                let _ = worked_off()?
+                let before = whole(kind.name)?
+                for (into, from) in [(0u64, 1u64), (1, 0), (2, 0), (2, 1)] {
+                    let call = at(called(olga, "merge", scope.many.Merge { kind: kind.name.clone(), into: ids[into], from: [ids[from]] })?, "id")
+                    std.test.assert_msg(whole(kind.name)? != before, kind.name)
+                    let _ = tried(olga, "undo", Undo { call: uuid(call)? })?
+                    std.test.assert_msg(whole(kind.name)? == before, "${kind.name} ${into} ${from}: ${whole(kind.name)?} was $before")
+                }
+            }
         }
     }
 }

@@ -147,3 +147,18 @@ test "an open page hears of what was laid without a line of history, and of a jo
         }
     }
 }
+
+test "a cell that has got ready knows what everybody may see who can come in, and nobody else" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove, book) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?, working_book()?)
+            let _ = as_scope([Change.make("pass", new_id()?, [to("hash", "a hash"), to("member", sven.member)])])?
+            assert run(book, .Ready).status == 200
+            for (who, known) in [(sven.clone(), true), (tove, false)] { assert Db.recall("kinds ${std.json.encode(Seer.of(who))}").is_some() == known }
+            // One kind out of them is the same as when it is asked for alone.
+            let one = shape(sven, "deal")?
+            Db.shaped("")
+            assert std.json.encode(shape(sven, "deal")?) == std.json.encode(one) && shapes(sven, "sealed")?.is_empty()
+        }
+    }
+}

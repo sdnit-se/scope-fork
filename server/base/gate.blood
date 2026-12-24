@@ -519,6 +519,20 @@ priv fn settled_down() -> Vec<Door> needs { Cells, std.Log, std.sys.Clock } fail
     fail Stopped { exit: UNAVAILABLE, why: "the database cannot be used" }
 }
 
+/// Has as many cells ready as one caller may have at once, since a page asks several things when it opens. It is no harm when it does not
+/// succeed.
+priv fn making_ready() needs { Cells, std.sys.Clock, std.tasks.Tasks } {
+    scope {
+        let (one, two, three) = (fork { one_ready() }, fork { one_ready() }, fork { one_ready() })
+        one_ready()
+        one.join_ok()
+        two.join_ok()
+        three.join_ok()
+    }
+}
+
+priv fn one_ready() needs { Cells, std.sys.Clock } { let _ = try Cells.send(.Ready, std.sys.Clock.now() + BUDGET) }
+
 priv fn doors_of(reply: Reply) -> Vec<Door> fails { std.Malformed, bind.TooLarge } {
     let reader = bind.reader(reply.body)?
     bind.Pack.unpack(reply.body, mut reader)?
@@ -553,6 +567,8 @@ priv fn gate(address: u32, port: u16, program: str, revision: str, front: str) n
                 let working = fork { workers.run() }
                 defer working.join_ok()
                 defer workers.close()
+                let ready = fork { making_ready() }
+                defer ready.join_ok()
                 let hearing = fork { attending(handle, program) }
                 defer hearing.join_ok()
                 let (one, two) = (fork { carrying(handle) }, fork { carrying(handle) })

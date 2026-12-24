@@ -22,6 +22,8 @@ priv service Db {
     /// What was worked out before from kinds and rights, which change seldom and are needed by every call.
     fn recall(key: str) -> Option<str>;
     fn remember(key: str, text: str);
+    /// Whether it would remember as much as there is about one caller.
+    fn remembers() -> bool;
     /// Says how far the history of kinds and rights has come, and forgets all of that when it is not where it was. While it is
     /// empty nothing is remembered, since this very call has changed them and may still be taken back.
     fn shaped(version: str);
@@ -105,7 +107,8 @@ pub layer Db.Session(config: pg.Config): Db
         memory.with({ mut k => if k.news.is_empty() { .None } else { .Some(k.news.remove(0) ?? "") } })
     }
     fn recall(key: str) -> Option<str> { memory.with({ k => k.texts.lookup(key) }) }
-    fn remember(key: str, text: str) { memory.with({ mut k => if !k.version.is_empty() && k.texts.len() < 1_000 { k.texts.insert(key.clone(), text.clone()) } }) }
+    fn remember(key: str, text: str) { memory.with({ mut k => if !k.version.is_empty() && k.texts.len() < MOST_TEXTS { k.texts.insert(key.clone(), text.clone()) } }) }
+    fn remembers() -> bool { memory.with({ k => !k.version.is_empty() && k.texts.len() + 100 < MOST_TEXTS }) }
     fn shaped(version: str) {
         memory.with({ mut k => if k.version != version || version.is_empty() {
             k.version = version.clone()
@@ -122,6 +125,9 @@ priv fn taken_in(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>) 
         .Err(e) => .Err(e),
     }
 }
+
+/// Of a colleague there is one text for each kind, 57 of them in December 2026.
+priv const MOST_TEXTS: u64 = 2_000
 
 priv struct Memory { left: bool, listens: bool, news: Vec<str>, withheld: bool, until: u64, version: str, texts: Map<str, str> }
 

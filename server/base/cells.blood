@@ -21,6 +21,8 @@ priv enum Errand {
     More { head: str, rest: Rest },
     /// Wait for news after a line of history, or of jobs in trouble that stand otherwise than this.
     Hear { after: u64, trouble: str },
+    /// Get ready for those who work here.
+    Ready,
     /// Do the next job that is due, of those that reach outside or of the others.
     Job { outside: bool },
 }

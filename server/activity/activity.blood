@@ -69,7 +69,8 @@ priv const IN_ORDER: str = r#"
     CREATE INDEX note_text ON note USING gin (lower(body) gin_trgm_ops);
     CREATE INDEX note_happened ON note (happened DESC NULLS LAST, id);
     CREATE INDEX note_made ON note (made_at DESC NULLS LAST, id);
-    CREATE INDEX note_title ON note (lower(btrim((coalesce(nullif(btrim(regexp_replace(regexp_replace(heading, '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')), ''), first_line(body))))) COLLATE "sv-x-icu", id)
+    CREATE INDEX note_title ON note (lower(btrim((coalesce(nullif(btrim(regexp_replace(regexp_replace(heading, '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')), ''), first_line(body))))) COLLATE "sv-x-icu", id);
+    CREATE INDEX note_title_down ON note (lower(btrim((coalesce(nullif(btrim(regexp_replace(regexp_replace(heading, '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')), ''), first_line(body))))) COLLATE "sv-x-icu" DESC NULLS LAST, id)
     "#
 /// When what a link leads to happened, or nothing: a note when it was, or else when it was written, and a task when it was done. A mail that
 /// never left did not happen.

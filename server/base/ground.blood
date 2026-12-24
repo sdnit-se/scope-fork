@@ -114,6 +114,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.once("hold.stops", "ALTER TABLE hold DROP CONSTRAINT hold_held_fkey, ADD CONSTRAINT \"hold.stops\" FOREIGN KEY (held) REFERENCES record ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"hold.stops\" ON hold IS 'This is on legal hold and cannot be erased by anybody.'")
 
     b.reads("find", "Rows of one kind that fit a test, in an order.", find)?
+    b.reads("beside", "Where a record stands in a list: how many there are, and which ones come before and after it.", beside)?
     b.reads("total", "Counts and sums over the records that fit a test, whole or by the values of a field.", total)?
     b.reads("search", "Finds records of every kind by words, or the beginnings of words.", search)?
     b.reads("changes", "What has changed since a line of history, or the history of one record.", changes)?
@@ -177,6 +178,7 @@ pub struct Me { pub member: Option<Id>, pub via: Option<str>, pub roles: Vec<str
 pub struct Shapes { pub kinds: Vec<Kind> }
 
 priv fn find(ask: Find) -> Found needs { Records } fails { Refusal } { Records.find(ask)? }
+priv fn beside(ask: Beside) -> Neighbours needs { Records } fails { Refusal } { Records.beside(ask)? }
 priv fn total(ask: Total) -> Totals needs { Records } fails { Refusal } { Records.total(ask)? }
 priv fn search(ask: Search) -> Hits needs { Records } fails { Refusal } { Records.search(ask)? }
 priv fn changes(ask: Since) -> Lines needs { Records } fails { Refusal } { Lines { changes: Records.told(ask)? } }

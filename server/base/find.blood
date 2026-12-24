@@ -98,11 +98,9 @@ priv fn rows_found(hand: Actor, by: Actor, ask: Find) -> Found needs { Db } fail
             """)
     }
     let keys = ordered(kind, ask.order ?? [], mut rests)?
-    let tests: Vec<sql.Query> = [kind.guard(), if ask.trashed { sql"t.trashed_at IS NOT NULL" } else { sql"t.trashed_at IS NULL" }]
-    if ask.fits is .Some(fits) { tests.push(tested(hand, by, kind, fits, mut rests)?) }
+    let tests = in_list(hand, by, kind, ask, mut rests)?
     if ask.after is .Some(last) { tests.push(beyond(kind, keys, last)) }
-    let ways = [sql"$key ${sql.frag(if down { "DESC" } else { "ASC" })} NULLS LAST" for (key, down) in keys]
-    let order = sql.join_queries(ways, ", ")
+    let order = in_order(keys)
     // The rows are picked first, so that figures are worked out only for those that are shown.
     let rows = Db.ask(sql"""
         SELECT coalesce(json_agg(x), '[]') FROM (SELECT ${sql.join_queries(shown, ", ")} FROM (
@@ -110,6 +108,36 @@ priv fn rows_found(hand: Actor, by: Actor, ask: Find) -> Found needs { Db } fail
         ) t ORDER BY $order) x
         """)?
     Found { rows, rests: once_each(rests) }
+}
+
+/// The tests that a row passes to stand in the list.
+priv fn in_list(hand: Actor, by: Actor, kind: Kind, ask: Find, mut rests: Vec<str>) -> Vec<sql.Query> needs { Db } fails { Refusal } {
+    let tests: Vec<sql.Query> = [kind.guard(), if ask.trashed { sql"t.trashed_at IS NOT NULL" } else { sql"t.trashed_at IS NULL" }]
+    if ask.fits is .Some(fits) { tests.push(tested(hand, by, kind, fits, mut rests)?) }
+    tests
+}
+
+priv fn in_order(keys: Vec<(sql.Query, bool)>) -> sql.Query { sql.join_queries([sql"$key ${sql.frag(if down { "DESC" } else { "ASC" })} NULLS LAST" for (key, down) in keys], ", ") }
+
+/// A record in a list, whatever part of the list is shown.
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Beside { pub id: Id, pub list: Find }
+
+/// Where it stands there, counted from one, or nothing when it does not. After the last one comes the first.
+@derive(std.Json, Ts)
+pub struct Neighbours { pub at: Option<u64>, pub count: u64, pub before: Option<Id>, pub after: Option<Id>, pub rests: Vec<str> = [] }
+
+priv fn neighbours(hand: Actor, by: Actor, ask: Beside) -> Neighbours needs { Db } fails { Refusal } {
+    let kind = shape(hand, ask.list.kind)?
+    let rests: Vec<str> = [kind.name.clone()]
+    let order = in_order(ordered(kind, ask.list.order ?? [], mut rests)?)
+    let tests = in_list(hand, by, kind, ask.list, mut rests)?
+    let found: Option<Neighbours> = first(sql"""
+        WITH l AS MATERIALIZED (SELECT t.id, row_number() OVER (ORDER BY $order) AS n FROM ${sql.ident(kind.name)} t WHERE ${sql.and_all(tests)}), c AS (SELECT count(*) AS count FROM l)
+        SELECT m.n AS at, c.count, (SELECT id FROM l WHERE n = CASE m.n WHEN 1 THEN c.count ELSE m.n - 1 END) AS before, (SELECT id FROM l WHERE n = m.n % c.count + 1) AS after FROM c LEFT JOIN l m ON m.id = ${ask.id}
+        """)?
+    Neighbours { rests: once_each(rests), ..(found ?? fail Refusal.broken()).clone() }
 }
 
 /// What to sort by, ending with the id so that no two rows are alike.
@@ -297,8 +325,12 @@ priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<
             _ => continue,
         }
         let shows = stands_in(sought, stands)
-        // Long text has an index of all that stands in it, from three letters on, which it takes a question of its own to use.
-        let fits = if field.holds is .Prose && field.formula.is_none() && sought.len() > 2 { sql"t.id IN (SELECT t.id FROM ${sql.ident(kind.name)} t WHERE $shows)" } else { shows.clone() }
+        // Long text has an index of all that stands in it, from three letters on, which it takes a question of its own to use. What stands in
+        // very many is not looked up there: a list has its first hundred as soon as it begins to look.
+        let fits = if field.holds is .Prose && field.formula.is_none() && sought.len() > 2 {
+            let there = sql"SELECT t.id FROM ${sql.ident(kind.name)} t WHERE $shows"
+            sql"CASE WHEN (SELECT count(*) FROM ($there LIMIT 5000) x) = 5000 THEN $shows ELSE t.id IN ($there) END"
+        } else { shows.clone() }
         out.push(Place { field: field.name.clone(), fits, shows, words: stands, sought })
     }
     out

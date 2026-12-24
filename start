@@ -104,7 +104,7 @@ if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then
   days=$((($(date +%s) - $(head -c 200 "$from/day/day.json" | grep -o '"began": *[0-9]*' | grep -o '[0-9]*$') / 1000 + 43200) / 86400)); time=+0; if [ $days != 0 ]; then time=-${days}d; fi
 fi
 if [ "$time" != +0 ]; then echo "$time" > "$place/clock"; sleep 1.5; fi
-sed "s/localhost:8791/localhost:$screens/" stand/world.json > "$at/world.json"
+sed "s/localhost:8791/localhost:$screens/; s|\"tells\": \"\"|\"tells\": \"$server/webhooks/messaging/resend\"|" stand/world.json > "$at/world.json"
 rm -f "$at/stand"
 STAND_CERT="$place/cert.pem" moved "$place/stand" "$at/world.json" > "$at/stand" &
 until [ -s "$at/stand" ]; do kill -0 $!; sleep 0.05; done
@@ -127,6 +127,7 @@ if [ ! -e "$at/made" ]; then
     # Everybody's way in is a session with the beginning of their own address.
     sql scope -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"start\"}', true); INSERT INTO pass (id, hash, member) SELECT gen_random_uuid(), encode(sha256(convert_to('start-' || lower(split_part(email, '@', 1)), 'UTF8')), 'hex'), id FROM member WHERE left_at IS NULL AND trashed_at IS NULL; COMMIT" >/dev/null
   fi
+  asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"mailbox","id":"5c0be000-0000-4000-8000-000000000002","make":true,"set":{"name":"Info","address":"info@scope.example.test","forwards_to":"ch_0123456789ab@in.example.test"}}]}}]}'
   # What the website signs with here: the key is called `website`, and its secret is `start-website`.
   asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"setting","id":"5c0be000-0000-4000-8000-000000000001","make":true,"set":{"name":"form.key.website","secret":"start-website"}}]}}]}'
   touch "$at/made"
@@ -138,7 +139,7 @@ said=$(curl --silent --fail-with-body "$server/do" -H "authorization: Bearer $ow
   $(is google.client scope.apps.googleusercontent.com google-secret),$(is gmail.client scope.apps.googleusercontent.com google-secret),$(is sorting acc clef-token),
   $(is mail "$(grep -o 'smtps://[^"]*' "$at/stand" | sed 's/smtps:../&AKIAEXAMPLESMTP@/')" smtp-secret),$(is mail.from crm@scope.example.test),$(is mail.senders '["scope.example.test"]'),$(is mail.set letters),
   $(is reports.queue '["https://sqs.eu-north-1.amazonaws.com/111122223333/letters-events","https://sqs.eu-north-1.amazonaws.com/111122223333/mailings-events"]'),$(is reports.key AKIAEXAMPLEQUEUE queue-secret),
-  $(is mailings.domains '["scope.example.test"]'),$(is kleer 4711 kleer-key)]}}]}") || { echo "$said"; exit 1; }
+  $(is mailings.domains '["scope.example.test"]'),$(is resend stand re_example),$(is resend.domain in.example.test),$(is delivery.key stand whsec_c2VjcmV0),$(is kleer 4711 kleer-key)]}}]}") || { echo "$said"; exit 1; }
 until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 "${front:-$scope}" || { cat "$at/screens"; exit 1; }; sleep 0.1; done
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
 # What is done while it runs finds the stand by these: its doors, and the one where it is told what to do.

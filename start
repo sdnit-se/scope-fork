@@ -24,8 +24,6 @@ port=${START_PORT:-$((10000 + 16#${mark::6} % 4000 * 2))}
 if [ "${2:-}" = anew ]; then rm -rf "$at"; fi
 mkdir -p "$at/data"; [ -e "$place/clock" ] || echo +0 > "$place/clock"
 exec 7> "$at/lock"; flock --nonblock 7 || { echo "It has been started already."; exit 1; }
-# The day is held against the one that was recorded in the old program, so all of it begins when that was.
-if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then echo "-$(($(date +%s) - $(head -c 200 "$from/day/day.json" | grep -o '"began": *[0-9]*' | grep -o '[0-9]*$') / 1000))" > "$place/clock"; fi
 programs=(stand scope); if [ "$what" = company ] && [ -d "$from" ]; then programs+=(move); fi
 if [ -n "${BUILT:-}" ]; then
   export SCOPE_FRONT=$BUILT/front; for one in "${programs[@]}"; do cp --remove-destination "$BUILT/$one" "$place/$one"; done
@@ -89,6 +87,10 @@ fi
 
 [ -n "${BUILT:-}" ] || ./try types "$place/scope"
 
+# The day is held against the one that was recorded in the old program, so Scope begins when that was. Before this the
+# database is made ready, and it would take that for having waited for hours.
+if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then echo "-$(($(date +%s) - $(head -c 200 "$from/day/day.json" | grep -o '"began": *[0-9]*' | grep -o '[0-9]*$') / 1000))" > "$place/clock"; fi
+sleep 1.5
 sed "s/localhost:8791/localhost:$screens/" stand/world.json > "$at/world.json"
 rm -f "$at/stand"
 STAND_CERT="$place/cert.pem" moved "$place/stand" "$at/world.json" > "$at/stand" &

@@ -11,5 +11,16 @@
   "Your Gmail is not connected for reading.": "Din Gmail är inte ansluten för att läsa.",
   "Your Gmail is not connected for sending.": "Din Gmail är inte ansluten för att skicka.",
   "Your Gmail is not connected for sorting.": "Din Gmail är inte ansluten för att sortera.",
-  "Disconnect": "Koppla bort"
+  "Disconnect": "Koppla bort",
+  "Google gave no key to Gmail. Try again in a moment.": "Google släppte inte in Scope i Gmail. Försök igen om en stund.",
+  "Google does not answer right now. Try again in a moment.": "Google svarar inte just nu. Försök igen om en stund.",
+  "Gmail does not answer right now. Try again in a moment.": "Gmail svarar inte just nu. Försök igen om en stund.",
+  "Google gave an answer that cannot be read.": "Google gav ett svar som inte går att läsa.",
+  "Gmail gave an answer that cannot be read.": "Gmail gav ett svar som inte går att läsa.",
+  "Google does not know the client that is set up for this.": "Google känner inte igen klienten som är inställd för det här.",
+  "Gmail answered with an error ({status}), so nobody knows whether it did it.": "Gmail svarade med ett fel ({status}), så ingen vet om det blev gjort.",
+  "Gmail did it, and gave an answer that cannot be read.": "Gmail gjorde det, men gav ett svar som inte går att läsa.",
+  "Only a colleague connects a Gmail of their own.": "Bara en kollega kan ansluta sin egen Gmail.",
+  "You have no such connection.": "Du har ingen sådan anslutning.",
+  "That record is gone, or closed to you.": "Posten finns inte längre, eller så saknar du behörighet till den."
 }

@@ -25,5 +25,10 @@
   "Label in Gmail": "Etikett i Gmail",
   "Sorted mail": "Sorterade mejl",
   "Gmail connections": "Gmail-anslutningar",
-  "Gmail connection": "Gmail-anslutning"
+  "Gmail connection": "Gmail-anslutning",
+  "Only a colleague has a mailbox.": "Bara en kollega har en mejlkorg.",
+  "A rule is about the sender, the recipient or the subject, and says what stands there.": "En regel gäller avsändaren, mottagaren eller ämnet, och anger vad som ska stå där.",
+  "Save your labels first.": "Spara dina etiketter först.",
+  "Turn on sorting first.": "Slå på sorteringen först.",
+  "{label} is no label of yours that is in use.": "{label} är ingen etikett som du använder."
 }

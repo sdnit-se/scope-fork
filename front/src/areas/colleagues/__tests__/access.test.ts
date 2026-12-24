@@ -42,7 +42,8 @@ it('reads what a role comes to from what the server goes by', () => {
     name: 'seller',
     words: 'Seller',
     all: false,
-    does: ['merge'],
+    // To test a mail to many is not to send it to customers.
+    does: ['mailing.test', 'mailing.write'],
     kinds: ['company', 'person', 'deal'].map((kind) => ({
       kind,
       may: ['see', 'change'],

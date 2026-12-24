@@ -254,7 +254,7 @@ test "somebody changes what is theirs, and an address or a domain once it has sh
             assert refusal(nils, "domain.ask", scope.signin.AskDomain { name: "firm.test", email: "a@firm.test" }).starts_with("forbidden") && refusal(olga, "domain.ask", scope.signin.AskDomain { name: "gmail.com", email: "a@gmail.com" }).starts_with("invalid") && refusal(olga, "domain.ask", scope.signin.AskDomain { name: "firm.test", email: "a@else.test" }).starts_with("invalid")
             let _ = tried(olga, "domain.ask", scope.signin.AskDomain { name: "Firm.test", email: "a@firm.test" })?
             let letter = text_of(uuid(Db.ask(sql"SELECT id FROM letter WHERE recipient = 'a@firm.test'")?)?)?
-            assert count(sql"SELECT FROM domain WHERE proven_at IS NOT NULL")? == "0" && goes_to(browsed("GET", "/auth/domain", "proof=${letter.split("proof=")[1].split("\n")[0]}", "")?) == "/settings/members" && count(sql"SELECT FROM domain WHERE proven_at IS NOT NULL")? == "1"
+            assert count(sql"SELECT FROM domain WHERE proven_at IS NOT NULL")? == "0" && goes_to(browsed("GET", "/auth/domain", "proof=${letter.split("proof=")[1].split("\n")[0]}", "")?) == "/settings/members#invite" && count(sql"SELECT FROM domain WHERE proven_at IS NOT NULL")? == "1"
         }
     }
 }

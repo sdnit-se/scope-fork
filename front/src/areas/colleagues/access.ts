@@ -9,6 +9,9 @@ export const BY_NAME = 'confidential';
 /** Whoever has only come in, until somebody chooses. */
 export const NEWCOMER = 'newcomer';
 
+/** A right by name that is no operation: whoever writes a mail to many without it can only test it. */
+export const TO_CUSTOMERS = 'mailing.customers';
+
 const may = (role: ColleaguesRoleSums, kind: string, what: string) =>
   role.kinds.some((one) => one.kind === kind && one.may.includes(what));
 
@@ -25,8 +28,7 @@ export const comesTo = (role: ColleaguesRoleSums) => ({
     ({ kind, hidden }) =>
       kind === 'company' && !hidden.includes('invoiced_this_year'),
   ),
-  'Send mail to many customers':
-    role.all || role.does.some((one) => one.startsWith('mailing.')),
+  'Send mail to many customers': role.all || role.does.includes(TO_CUSTOMERS),
   'Give others access and change settings': may(role, 'holds', 'make'),
 });
 

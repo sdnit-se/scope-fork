@@ -51,5 +51,14 @@
   "Everybody needs a second factor here.": "Alla behöver tvåstegsverifiering här.",
   "Change address": "Byt adress",
   "Connect an app": "Koppla en app",
-  "Sign in to Scope in this browser first, and then open the link in the letter once more.": "Logga först in i Scope i den här webbläsaren och öppna sedan länken i mejlet en gång till."
+  "Sign in to Scope in this browser first, and then open the link in the letter once more.": "Logga först in i Scope i den här webbläsaren och öppna sedan länken i mejlet en gång till.",
+  "Second factors": "Tvåstegsverifieringar",
+  "Second factor": "Tvåstegsverifiering",
+  "Invitation": "Inbjudan",
+  "Domains of the company": "Företagets domäner",
+  "Ways in": "Inloggningar",
+  "Way in": "Inloggning",
+  "Google's number for them": "Googles nummer för dem",
+  "Hash of a code for whoever has lost their phone": "Avtryck av en kod för den som har tappat bort telefonen",
+  "Lost your phone? Use a recovery code": "Tappat bort telefonen? Ta en återställningskod"
 }

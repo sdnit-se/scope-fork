@@ -17,6 +17,10 @@ export const Rows = styled.ul`
   margin: 0;
   overflow: hidden;
   padding: 0;
+
+  * + & {
+    margin-top: ${themeCssVariables.spacing[2]};
+  }
 `;
 
 const StyledRow = styled.li`
@@ -31,6 +35,7 @@ const StyledRow = styled.li`
   }
 
   a {
+    color: inherit;
     display: contents;
   }
 

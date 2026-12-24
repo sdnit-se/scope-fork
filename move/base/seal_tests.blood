@@ -1,11 +1,21 @@
 namespace moving
 
-test "what the server sealed opens here, and what the old program sealed opens with its key and the company's id" {
+test "what the server seals opens here, bound to its place" {
+    provide { Trying } {
+        // `check.sh` has had it write a secret in a database of its own.
+        provide { New.Session(pg.Config { database: "move_sealed", ..addressed("MOVE_TRIAL_URL")? }) } {
+            let words = Words { old: [], company: "", new: "a word that is long enough for this one" }
+            let sealed = New.ask("SELECT secret FROM setting WHERE name = 'sealed'", [])?
+            assert opened_here(sealed, "setting.secret:${n(401)}", words)? == "Hej på dig"
+            assert (try opened_here(sealed, "setting.secret:${n(402)}", words)) is .Err(e) && e.why.contains("${n(402)} was sealed with another word")
+        }
+    }
+}
+
+test "what the old program sealed opens with its key and the company's id" {
     provide { Crypto } {
-        // Both were made by the programs themselves: the server's vault, and the old program for an invented company.
-        let words = Words { old: ["another word", "b3JhY2xlLW9yYWNsZS1vcmFjbGUtb3JhY2xlLW9yYWM="], company: "977069db-d04b-47ff-a23b-880f1f750192", new: "a word that is long enough for all of this" }
-        assert opened_here("PuVpwJ306V5q+vxG7wlJ4bjCCQEk40t1TPF+AkEXbKfv", "a.b:c", words)? == "hello"
-        assert (try opened_here("PuVpwJ306V5q+vxG7wlJ4bjCCQEk40t1TPF+AkEXbKfv", "a.b:d", words)) is .Err(e) && e.why.contains("a.b:d was sealed with another word")
+        // It was made by that program, for an invented company.
+        let words = Words { old: ["another word", "b3JhY2xlLW9yYWNsZS1vcmFjbGUtb3JhY2xlLW9yYWM="], company: "977069db-d04b-47ff-a23b-880f1f750192", new: "" }
         assert opened("enc:v2:2bb5df64:6IKmoPsdhFTADjSHopiBAnYZEIrOQvRrYWfH8TYS9hDrWMss8HgzWrM6HK8=", .Company, words)? == "Europe/Stockholm"
         assert (try opened("enc:v2:2bb5df64:6IKmoPsdhFTADjSHopiBAnYZEIrOQvRrYWfH8TYS9hDrWMss8HgzWrM6HK8=", .Program, words)) is .Err(_) && (try opened("enc:v2:00000000:AAAA", .Company, words)) is .Err(e) && e.why.contains("the key 00000000, which was not given")
     }
@@ -22,12 +32,11 @@ test "what goes back is sealed as the old program does it" {
 test "what a row keeps sealed is laid, compared and sent back, and what cannot be opened is no copy" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             let words = Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() }
             there("CREATE TABLE \"token\" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, sealed text, \"createdAt\" timestamptz DEFAULT now(), \"updatedAt\" timestamptz DEFAULT now(), \"deletedAt\" timestamptz); INSERT INTO \"token\" (id, name, sealed) VALUES (n(401), 'robot', ${literal(sealed_there("Hej på dig", .Program, words)?)}), (n(402), 'nothing', NULL)")?
             let _ = whole_plan()?
-            let plan = Plan.new()
-            plan.says("trial")
+            let plan = small_plan()
             // The server has settings of its own beside these.
             plan.lays("setting", "token", beside: true)
             plan.same("name", "name")

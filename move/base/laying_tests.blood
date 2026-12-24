@@ -3,7 +3,7 @@ namespace moving
 test "a value that does not fit is set aside with the reason and its record comes along, until it is mended" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO company (id, name, technologies, "annualRevenueAmountMicros", "domainNamePrimaryLinkUrl") VALUES (n(101), 'Odd', '{SAILS,ANCHORS}', 7000000, 'https://odd.example'), (n(102), 'Odd again', NULL, NULL, 'http://www.odd.example/x');
                 INSERT INTO "_jobApplication" (id, name, "followUpTaskId") VALUES (n(131), 'J', n(999)); INSERT INTO "messageList" (id, name) VALUES (n(141), 'L'); UPDATE core."roleTarget" SET "roleId" = n(44) WHERE id = n(52);
@@ -33,7 +33,7 @@ test "a value that does not fit is set aside with the reason and its record come
 test "what no two records share can go from one to another in one moment" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("INSERT INTO person (id, \"nameLastName\", \"emailsPrimaryEmail\") VALUES (n(1), 'a', 'a@x.example'), (n(2), 'b', 'b@x.example'), (n(3), 'c', NULL)")?
             let _ = laid_again()?
             there("BEGIN; UPDATE person SET \"emailsPrimaryEmail\" = 't' WHERE id = n(1); UPDATE person SET \"emailsPrimaryEmail\" = 'a@x.example' WHERE id = n(2); UPDATE person SET \"emailsPrimaryEmail\" = 'b@x.example' WHERE id = n(1); COMMIT")?
@@ -46,14 +46,14 @@ test "what no two records share can go from one to another in one moment" {
 test "between whole passes only what was written since is looked at, and nothing at all when nothing was" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("INSERT INTO company (id, name) VALUES (n(101), 'A'), (n(102), 'B'), (n(103), 'C'); INSERT INTO person (id, \"nameLastName\", \"companyId\") VALUES (n(111), 'P', n(101))")?
             let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
             assert in_words(pass(r, mut since, .All)?) != "0 0 0 0" && in_words(pass(r, mut since, .Since)?) == "0 0 0 0"
             there("UPDATE company SET name = 'A again' WHERE id = n(101); INSERT INTO company (id, name) VALUES (n(104), 'D'); DELETE FROM company WHERE id = n(102)")?
             assert in_words(pass(r, mut since, .Since)?) == "2 1 0 0" && here("SELECT name FROM company ORDER BY id")? == "A again\nC\nD"
             // Somebody who is let in, and whose session is ended, is so within the next look.
-            there("INSERT INTO core.\"userSession\" (id, \"tokenHash\", \"userId\", \"authProvider\", \"expiresAt\", \"lastActiveAt\") VALUES (n(71), 'h1', n(12), 'google', now() + interval '90 days', now())")?
+            signed_in(71, "h1")?
             assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT hash, ends_at > now() + interval '29 days' AND ends_at < now() + interval '31 days' AS in_time FROM pass")? == "h1|true"
             there("UPDATE core.\"userSession\" SET \"revokedAt\" = now()")?
             assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT ends_at <= now() AS ended FROM pass")? == "true" && in_words(pass(r, mut since, .Since)?) == "0 0 0 0"
@@ -64,20 +64,20 @@ test "between whole passes only what was written since is looked at, and nothing
 test "what a row rests on elsewhere is noticed when its source has its turn, and an area says when all of it was gone through" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
-            there("UPDATE core.\"roleTarget\" SET \"roleId\" = n(44) WHERE id = n(52)")?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO task (id, title, status, \"updatedAt\") VALUES (n(2), 'T', 'DONE', '2026-12-20+00')")?
             let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
             let _ = pass(r, mut since, .All)?
-            there("UPDATE core.role SET label = 'Member' WHERE id = n(44)")?
+            there("INSERT INTO \"timelineActivity\" (id, \"targetTaskId\", \"happensAt\", \"timelineActivityTypeSnapshot\", properties) VALUES (n(301), n(2), '2026-12-05+00', '{\"action\":\"updated\"}', '{\"diff\":{\"status\":{\"before\":\"TODO\",\"after\":\"DONE\"}}}')")?
             New.say("UPDATE resting SET copied_at = NULL")?
             // As if all of that had been written long ago.
             since = [Since { place: .Records, from: asked_there("SELECT pg_snapshot_xmax(pg_current_snapshot())::text AS at")?, to: "" }]
-            assert in_words(pass(r, mut since, .Since)?) == "0 0 0 0" && here("SELECT count(*) AS n FROM holds")? == "1"
+            assert in_words(pass(r, mut since, .Since)?) == "0 0 0 0" && here("SELECT finished_at::date AS at FROM task")? == "2026-12-20"
             for turn in 0..r.plan.sources.len() + 1 {
                 assert here("SELECT count(copied_at) AS n FROM resting")? == "0"
                 let _ = pass(r, mut since, .Turn(turn))?
             }
-            assert here("SELECT role FROM holds WHERE id = n(52)")? == "seller" && here("SELECT count(*) AS n FROM resting WHERE copied_at IS NULL")? == "0" && here("SELECT count(*) AS n FROM move.misfit")? == "0"
+            assert here("SELECT finished_at::date AS at FROM task")? == "2026-12-05" && here("SELECT count(*) AS n FROM change WHERE call = n(301)")? == "1" && here("SELECT count(*) AS n FROM resting WHERE copied_at IS NULL")? == "0"
         }
     }
 }
@@ -85,7 +85,7 @@ test "what a row rests on elsewhere is noticed when its source has its turn, and
 test "whoever is erased there is erased here, and what the old program empties from its trash by itself stays with its links" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO person (id, "nameLastName", "deletedAt") VALUES (n(111), 'long gone', now() - interval '20 days'), (n(112), 'just thrown away', now() - interval '1 day'), (n(113), 'here', NULL); INSERT INTO note (id, title) VALUES (n(1), 'N'); INSERT INTO "messageList" (id, name) VALUES (n(141), 'L');
                 INSERT INTO "noteTarget" (id, "noteId", "targetPersonId") VALUES (n(201), n(1), n(111)), (n(202), n(1), n(112)); INSERT INTO "messageListMember" (id, "listId", "personId") VALUES (n(211), n(141), n(111)), (n(212), n(141), n(113));
@@ -105,7 +105,7 @@ test "whoever is erased there is erased here, and what the old program empties f
 test "what somebody erased is gone although it led to somebody who left or to something that stays in the trash" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("INSERT INTO company (id, name, \"accountOwnerId\", \"deletedAt\") VALUES (n(101), 'A', n(33), NULL), (n(102), 'emptied', NULL, now() - interval '20 days'); INSERT INTO opportunity (id, name, \"companyId\") VALUES (n(121), 'D', n(102)); INSERT INTO \"_recruitingJob\" (id, name, \"companyId\") VALUES (n(151), 'J', n(102))")?
             let _ = laid_again()?
             there("DELETE FROM \"workspaceMember\" WHERE id = n(33); DELETE FROM opportunity; DELETE FROM company")?
@@ -119,7 +119,7 @@ test "what somebody erased is gone although it led to somebody who left or to so
 test "a backup gives back what the old program has emptied from its trash, with links and history, and nothing that somebody erased" {
     provide { Trying } {
         let ((old, new), (backup, _)) = (trial()?, trial()?)
-        provide { Old.Session([Place.Records, Place.Trash], [old, backup]), New.Session(new) } {
+        provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
             for place in [Place.Records, Place.Trash] {
                 Old.say(place, """
                     SET search_path = workspace_trial, core, public; INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName", "companyId", "emailsPrimaryEmail", "deletedAt") VALUES (n(111), 'emptied', n(101), 'e@x.example', '2026-12-10 16:00+00'), (n(112), 'erased by hand', n(101), NULL, NULL), (n(113), 'here', n(101), NULL, NULL);
@@ -129,11 +129,10 @@ test "a backup gives back what the old program has emptied from its trash, with 
             }
             there("DELETE FROM person WHERE id IN (n(111), n(112)); DELETE FROM \"messageList\"; UPDATE company SET name = 'A today'")?
             let r = whole_plan()?
-            let _ = pass(r, mut Vec.new<Since>(), .All)?
-            let _ = rescued(r)?
+            lay(r, true)?
             assert here("SELECT family, email FROM person ORDER BY family")? == "emptied|e@x.example\nhere|-" && here("SELECT name FROM company")? == "A today" && here("SELECT name FROM list")? == "L"
             assert here("SELECT person = n(113) AS here FROM listed")? == "true" && here("SELECT record FROM change WHERE kind = 'person' ORDER BY 1")? == "${n(111)}\n${n(113)}"
-            assert in_words(rescued(r)?) == "0 0 0 0" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+            assert rescued(r)?.1 == "1 of person, 1 of listed" && in_words(rescued(r)?.0) == "0 0 0 0" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
         }
     }
 }
@@ -141,8 +140,9 @@ test "a backup gives back what the old program has emptied from its trash, with 
 test "nobody else writes in a copy, and a release still brings what it has" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
-            there("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO core.\"userSession\" (id, \"tokenHash\", \"userId\", \"authProvider\", \"expiresAt\", \"lastActiveAt\") VALUES (n(71), 'h1', n(12), 'google', now() + interval '90 days', now())")?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'A')")?
+            signed_in(71, "h1")?
             let _ = laid_again()?
             let no = "This is still kept in the old Scope. Change it there, and it is here in a moment."
             for text in ["UPDATE company SET name = 'B'", "INSERT INTO company (id, name) VALUES (n(102), 'C')", "DELETE FROM record WHERE id = n(101)", "UPDATE rights SET may = '{}' WHERE role = 'seller'", "UPDATE pass SET ends_at = NULL WHERE id = n(71)", "UPDATE holds SET role = 'owner'"] { assert refused_here(text).starts_with(no) }
@@ -157,7 +157,7 @@ test "nobody else writes in a copy, and a release still brings what it has" {
 test "evidence goes on coming after it is handed over, and fills what is empty and changes nothing" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("INSERT INTO company (id, name, \"addressAddressCity\") VALUES (n(101), 'A', 'Lund'), (n(102), 'B', NULL)")?
             let plan = Plan.new()
             plan.says("trial")
@@ -185,9 +185,8 @@ test "another old program with a database of its own is copied, handed over and 
         provide { Old.Session([Place.Records, Place.Marketing], [old, other]), New.Session(new) } {
             Old.say(.Marketing, "CREATE TABLE public.campaign (id uuid PRIMARY KEY, title text, \"createdAt\" timestamptz DEFAULT now(), \"updatedAt\" timestamptz DEFAULT now(), \"deletedAt\" timestamptz); INSERT INTO public.campaign (id, title) VALUES ('${n(501)}', 'Spring'), ('${n(502)}', 'Summer')")?
             let _ = whole_plan()?
-            let plan = Plan.new()
-            plan.says("trial")
-            plan.lays("list", "public.campaign", place: .Marketing)
+            let plan = small_plan()
+            plan.lays("list", "campaign", place: .Marketing)
             plan.same("name", "title")
             let r = ready(plan, [], NEW_WORD) catch { e => fail loud(e) }
             let since: Vec<Since> = []
@@ -203,6 +202,75 @@ test "another old program with a database of its own is copied, handed over and 
             assert Old.ask(.Marketing, "SELECT title FROM public.campaign", [])? == "Winter"
             Old.say(.Marketing, "UPDATE public.campaign SET title = 'Spring again'")?
             assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT name FROM list")? == "Spring again"
+        }
+    }
+}
+
+test "what a backup gives back finds those it belongs to, and gives way to those who are still there, also when no more is emptied now" {
+    provide { Trying } {
+        let ((old, new), (backup, _)) = (trial()?, trial()?)
+        provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
+            for place in [Place.Records, Place.Trash] {
+                Old.say(place, """
+                    SET search_path = workspace_trial, core, public; INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName", "companyId", "responsibleId", "emailsPrimaryEmail", "deletedAt") VALUES (n(111), 'emptied', n(101), n(33), 'e@x.example', '2026-12-10 16:00+00'), (n(112), 'erased by hand', n(101), NULL, 'h@x.example', '2026-12-09+00'), (n(113), 'comes back', NULL, NULL, NULL, NULL);
+                    INSERT INTO opportunity (id, name, "companyId", "pointOfContactId", "ownerId", "deletedAt") VALUES (n(121), 'D', n(101), n(111), n(32), '2026-12-10 16:00+00'); INSERT INTO "timelineActivity" (id, "targetOpportunityId", "workspaceMemberId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(121), n(32), '{"action":"created"}', '{}')
+                    """)?
+            }
+            // It empties what has lain longest first, so with something older still there the rest was erased by somebody.
+            there("DELETE FROM person WHERE id IN (n(111), n(112)); DELETE FROM opportunity; UPDATE person SET \"emailsPrimaryEmail\" = 'e@x.example' WHERE id = n(113); UPDATE core.workspace SET \"trashRetentionDays\" = 365")?
+            lay(whole_plan()?, true)?
+            assert here("SELECT family, company = n(101) AS company, (SELECT given FROM member m WHERE m.id = picked) AS picked, email FROM person ORDER BY id")? == "emptied|true|Tove|-\nerased by hand|true|-|h@x.example\ncomes back|-|-|e@x.example"
+            assert here("SELECT company = n(101) AS company, contact = n(111) AS contact, (SELECT given FROM member m WHERE m.id = owner) AS owner FROM deal")? == "true|true|Sven" && here("SELECT record = n(121) AS it FROM change WHERE call = n(301)")? == "true"
+            assert here("SELECT id, field, why FROM move.misfit")? == "${n(111)}|email|Another record has the same." && laid_again()? == "0 0 0 0"
+            // Once nobody else has it, the next rescue gives it back.
+            there("UPDATE person SET \"emailsPrimaryEmail\" = NULL")?
+            lay(whole_plan()?, true)?
+            assert here("SELECT email FROM person WHERE id = n(111)")? == "e@x.example" && here("SELECT count(*) AS n FROM move.misfit")? == "0" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "what somebody erased from the trash there is not brought back by a backup, and is counted" {
+    provide { Trying } {
+        let ((old, new), (backup, _)) = (trial()?, trial()?)
+        provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
+            for place in [Place.Records, Place.Trash] { Old.say(place, "SET search_path = workspace_trial, core, public; INSERT INTO person (id, \"nameLastName\", \"deletedAt\") VALUES (n(111), 'older, and still there', '2026-12-08+00'), (n(112), 'younger, and erased by hand', '2026-12-09+00')")? }
+            there("DELETE FROM person WHERE id = n(112)")?
+            let r = whole_plan()?
+            let _ = pass(r, mut Vec.new<Since>(), .All)?
+            assert rescued(r)?.1 == "1 of person" && here("SELECT family FROM person")? == "older, and still there"
+        }
+    }
+}
+
+test "what is kept here of the trash that was emptied there keeps its history, and gives its address up to somebody who is still there" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO opportunity (id, name, "deletedAt") VALUES (n(121), 'D', now() - interval '20 days'); INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail", "deletedAt") VALUES (n(111), 'emptied', 'e@x.example', now() - interval '20 days'), (n(112), 'here', NULL, NULL);
+                INSERT INTO "timelineActivity" (id, "targetOpportunityId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(121), '{"action":"created"}', '{}'), (n(302), n(121), '{"action":"updated"}', '{"diff":{"name":{"before":"C","after":"D"}}}')
+                """)?
+            let _ = laid_again()?
+            there("DELETE FROM opportunity; DELETE FROM person WHERE id = n(111)")?
+            let _ = laid_again()?
+            assert here("SELECT name FROM deal")? == "D" && here("SELECT record = n(121) AS it, now FROM change WHERE call IN (n(301), n(302)) ORDER BY call")? == "true|{}\ntrue|{\"name\": \"D\"}" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+            there("UPDATE person SET \"emailsPrimaryEmail\" = 'E@x.example' WHERE id = n(112)")?
+            assert laid_again()? == "1 0 0 0" && here("SELECT email FROM person ORDER BY id")? == "-\ne@x.example" && here("SELECT id, why FROM move.misfit")? == "${n(111)}|Another record has the same."
+        }
+    }
+}
+
+test "a deal that gets another contact says nothing of who became one with whom" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO person (id, \"nameLastName\") VALUES (n(111), 'on the list'), (n(112), 'another'); INSERT INTO opportunity (id, name, \"pointOfContactId\") VALUES (n(121), 'D', n(111)); INSERT INTO \"messageList\" (id, name) VALUES (n(141), 'L'); INSERT INTO \"messageListMember\" (id, \"listId\", \"personId\") VALUES (n(211), n(141), n(111))")?
+            assert handing(["audience"])? == "done"
+            there("UPDATE opportunity SET \"pointOfContactId\" = n(112)")?
+            there("DELETE FROM person WHERE id = n(111)")?
+            let _ = laid_again()?
+            assert here("SELECT count(*) AS n FROM listed")? == "0" && here("SELECT contact = n(112) AS other FROM deal")? == "true"
         }
     }
 }

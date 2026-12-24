@@ -16,6 +16,8 @@ pub struct Column {
     usual: Option<str>,
     /// Worked out by PostgreSQL.
     made: bool,
+    /// No two rows share it, those in the trash counted.
+    one: bool,
     /// The table that it leads to, and its own, both with their schema.
     leads: Option<str>,
     whole: str,
@@ -42,7 +44,7 @@ priv fn columns_there(plan: Plan) -> Vec<Column> needs { Old } fails { Trouble }
         let found: Vec<Column> = read(Old.ask(place, """
             SELECT coalesce(json_agg(json_build_object('table', x.said, 'name', a.attname, 'whole', (SELECT format('%I.%I', s.nspname, l.relname) FROM pg_class l JOIN pg_namespace s ON s.oid = l.relnamespace WHERE l.oid = a.attrelid), 'type', format_type(a.atttypid, a.atttypmod), 'chosen', coalesce(e.typtype, y.typtype) = 'e', 'many', e.oid IS NOT NULL,
               'loose', CASE WHEN coalesce(e.typtype, y.typtype) <> 'e' AND y.typname <> 'citext' THEN format_type(a.atttypid, a.atttypmod) WHEN e.oid IS NULL THEN 'text' ELSE 'text[]' END,
-              'needed', a.attnotnull, 'usual', pg_get_expr(d.adbin, d.adrelid), 'made', a.attgenerated <> '',
+              'needed', a.attnotnull, 'usual', pg_get_expr(d.adbin, d.adrelid), 'made', a.attgenerated <> '', 'one', a.attname <> 'id' AND EXISTS (SELECT FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisunique AND i.indpred IS NULL AND i.indnatts = 1 AND i.indkey[0] = a.attnum),
               'takes', EXISTS (SELECT FROM pg_constraint c WHERE c.contype = 'f' AND c.conrelid = a.attrelid AND c.conkey = ARRAY[a.attnum] AND c.confdeltype = 'c'),
               'leads', (SELECT min(format('%I.%I', s.nspname, l.relname)) FROM pg_constraint c JOIN pg_class l ON l.oid = c.confrelid JOIN pg_namespace s ON s.oid = l.relnamespace WHERE c.contype = 'f' AND c.conrelid = a.attrelid AND c.conkey = ARRAY[a.attnum]))), '[]')
             FROM unnest(${listed(tables)}, ${listed([table_named(one) for one in tables])}) x (said, named) JOIN pg_attribute a ON a.attrelid = to_regclass(x.named) AND a.attnum > 0 AND NOT a.attisdropped
@@ -55,8 +57,9 @@ priv fn columns_there(plan: Plan) -> Vec<Column> needs { Old } fails { Trouble }
 }
 
 /// Who and when, which nearly every old table keeps in the same columns. A colleague is a link, and anybody else is kept as text: a key, an
-/// import, or somebody who has left.
+/// import, or somebody who has left. What is only a part of a row has none of this from it.
 priv fn stamped(s: Source, columns: Vec<Column>) -> Vec<Line> {
+    if s.more.id != "t.id" { return [] }
     let has = [one.name.clone() for one in columns if one.table == s.table]
     let lines: Vec<Line> = []
     let said = [line.field.clone() for line in s.lines]
@@ -184,7 +187,7 @@ priv fn marked(one: Tells) -> str { "md5(concat_ws('|', ${one.record}, ${one.mar
 
 /// The lines of history that the old program has, with what changes when one does, in the order in which things happened.
 priv fn lines_marked(r: Ready, written: str) -> str {
-    std.text.join(["SELECT ${one.id} AS id, ${one.at} AS at, ${marked(one)} AS mark FROM ${one.from} WHERE (${one.only})${if written.is_empty() { "" } else { " AND age(${one.row}.xmin) <= $written" }}" for one in r.tells()], " UNION ALL ")
+    std.text.join(["SELECT ${one.id} AS id, ${one.at} AS at, ${marked(one)} AS mark, ${one.record} AS record FROM ${one.from} WHERE (${one.only})${if written.is_empty() { "" } else { " AND age(${one.row}.xmin) <= $written" }}" for one in r.tells()], " UNION ALL ")
 }
 
 /// Some of them whole.

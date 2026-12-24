@@ -2,8 +2,9 @@
 namespace moving.colleagues
 
 pub fn area(mut p: moving.Plan) {
-    // Somebody who has left keeps their record, so that everything they did goes on saying who did it.
-    p.lays("member", "workspaceMember", gone: "left_at")
+    // Somebody who has left keeps their record, so that everything they did goes on saying who did it. Everything in this area is gone
+    // through at every look: who may come in rests on several tables, and is known here within a second.
+    p.lays("member", "workspaceMember", gone: "left_at", always: true)
     p.same("given", "nameFirstName")
     p.same("family", "nameLastName")
     p.made("email", "userEmail userId", "lower(btrim(coalesce(nullif(t.\"userEmail\", ''), (SELECT u.email::text FROM core.\"user\" u WHERE u.id = t.\"userId\"))))", [("userEmail", "n.email")])
@@ -14,7 +15,7 @@ pub fn area(mut p: moving.Plan) {
     p.waits("avatarUrl", "files")
 
     // A colleague's role is held by their membership, which is neither the account nor the colleague.
-    p.lays("holds", "core.roleTarget", only: "t.\"userWorkspaceId\" IS NOT NULL AND ($MEMBER) IS NOT NULL", back: "n.role <> 'confidential'")
+    p.lays("holds", "core.roleTarget", always: true, only: "t.\"userWorkspaceId\" IS NOT NULL AND ($MEMBER) IS NOT NULL", back: "n.role <> 'confidential'")
     p.made("member", "userWorkspaceId", MEMBER, [("userWorkspaceId", "(SELECT w.id FROM core.\"userWorkspace\" w JOIN \"workspaceMember\" m ON m.\"userId\" = w.\"userId\" WHERE m.id = n.member)")])
     p.made("role", "roleId", "(SELECT $ROLE FROM core.role r WHERE r.id = t.\"roleId\")", [("roleId", "(SELECT r.id FROM core.role r WHERE $ROLE = n.role ORDER BY r.\"createdAt\", r.id LIMIT 1)")])
     p.passes("t.\"userWorkspaceId\" IS NULL", "A key or a program holds it, and those have no place here")
@@ -28,23 +29,27 @@ pub fn area(mut p: moving.Plan) {
     p.opens("confidential", "SELECT value FROM core.\"applicationVariable\" WHERE key = 'RECRUITMENT_MEMBER_IDS'", .Company,
         here: "SELECT to_json(coalesce((SELECT string_agg(member::text, ' ' ORDER BY member) FROM holds WHERE role = 'confidential' AND trashed_at IS NULL), '')) WHERE EXISTS (SELECT FROM change c LEFT JOIN holds h ON h.id = c.record WHERE c.n > {line} AND c.kind = 'holds' AND (h.role = 'confidential' OR h.id IS NULL))",
         there: "UPDATE core.\"applicationVariable\" SET value = $1 WHERE key = 'RECRUITMENT_MEMBER_IDS' RETURNING 1")
-    p.lays("holds", "workspaceMember", id: "md5('confidential ' || t.id::text)::uuid", back: "false",
+    p.lays("holds", "workspaceMember", id: "md5('confidential ' || t.id::text)::uuid", back: "false", always: true,
         only: "t.id::text = ANY ($LISTED) AND NOT EXISTS (SELECT FROM unnest($LISTED) one WHERE one <> '' AND one !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')")
     p.made("member", "id", "t.id")
     p.made("role", "id", "'confidential'::text")
+    // Nobody knows more of it than when the list was last written.
+    p.made("made_at", "id", "(SELECT v.\"updatedAt\" FROM core.\"applicationVariable\" v WHERE v.key = 'RECRUITMENT_MEMBER_IDS')")
     p.made("trashed_at", "id", "NULL::timestamptz")
     p.passes("true", "They are not on the list of those who may read what is confidential")
 
-    // The hash of a session is the same here, so nobody signs in again. One in which an administrator is somebody else is not laid. The old
-    // program writes there when somebody only reads, so the table stays open.
-    p.lays("pass", "core.userSession", only: "NOT t.\"isImpersonating\" AND ($SESSION) IS NOT NULL", beside: true, open: true, back: "n.member IS NOT NULL AND n.role IS NULL AND n.name IS NULL")
+    // The hash of a session is the same here, so nobody signs in again. One without a company belongs to somebody who has given a password
+    // and nothing more, such as the code that is asked for next, and it opens nothing there either. One in which an administrator is
+    // somebody else is not laid. The old program writes there when somebody only reads, so the table stays open.
+    p.lays("pass", "core.userSession", always: true, only: "NOT t.\"isImpersonating\" AND t.\"workspaceId\" = ($COMPANY) AND ($MEMBER) IS NOT NULL", beside: true, open: true, back: "n.member IS NOT NULL AND n.role IS NULL AND n.name IS NULL")
     p.same("hash", "tokenHash")
-    p.made("member", "userId", SESSION)
+    p.made("member", "userWorkspaceId workspaceId", MEMBER)
     p.made("ends_at", "expiresAt lastActiveAt revokedAt", "least(t.\"expiresAt\", t.\"lastActiveAt\" + interval '30 days', t.\"revokedAt\")", [("expiresAt", "n.ends_at"), ("revokedAt", "CASE WHEN n.ends_at <= now() THEN n.ends_at END")])
     p.passes("t.\"isImpersonating\"", "An administrator acts as a colleague in it")
-    p.passes("NOT t.\"isImpersonating\" AND ($SESSION) IS NULL", "It is nobody's who works here")
+    p.passes("NOT t.\"isImpersonating\" AND t.\"userWorkspaceId\" IS NULL", "Nobody has come further in it than to a password")
+    p.passes("NOT t.\"isImpersonating\" AND t.\"userWorkspaceId\" IS NOT NULL AND (t.\"workspaceId\" = ($COMPANY) AND ($MEMBER) IS NOT NULL) IS NOT TRUE", "It is nobody's who works here")
     p.leaves("isImpersonating", "Only those where it is not so are laid")
-    p.leaves("workspaceId userWorkspaceId authProvider impersonatorUserWorkspaceId impersonatedUserWorkspaceId", "Whose it is says enough")
+    p.leaves("userId authProvider impersonatorUserWorkspaceId impersonatedUserWorkspaceId", "Whose it is says enough")
     p.gives("userId", "SELECT m.\"userId\" FROM \"workspaceMember\" m WHERE m.id = n.member")
     p.gives("userWorkspaceId", "SELECT w.id FROM core.\"userWorkspace\" w JOIN \"workspaceMember\" m ON m.\"userId\" = w.\"userId\" WHERE m.id = n.member")
     p.gives("workspaceId", COMPANY)
@@ -53,6 +58,8 @@ pub fn area(mut p: moving.Plan) {
     p.waits("userAgent ipAddress country region city revokedReason", "signin")
 
     p.betters("rights", "may opens", RIGHTS)
+    p.unsettled("The old role may not see it or not change it, and the new one may. Whoever sees a field here may change it, so hide it from that role there, or let it be so.", DENIED,
+        "SELECT coalesce(json_agg(DISTINCT x ->> 'role' || ' ' || (x ->> 'kind') || '.' || (x ->> 'field')), '[]') FROM jsonb_array_elements($1::jsonb) x JOIN LATERAL sight(ARRAY[x ->> 'role'], NULL) s ON s.kind = x ->> 'kind' WHERE (x ->> 'unseen')::boolean AND x ->> 'field' = ANY (s.sees) OR (x ->> 'unchanged')::boolean AND x ->> 'field' = ANY (s.sets)")
 }
 
 priv const COMPANY: str = r#"SELECT w.id FROM core.workspace w WHERE w."deletedAt" IS NULL AND w."databaseSchema" = current_schema()"#
@@ -61,22 +68,30 @@ priv const COMPANY: str = r#"SELECT w.id FROM core.workspace w WHERE w."deletedA
 priv const LEFT: str = r#"coalesce(t."deletedAt", (SELECT coalesce(max(w."deletedAt"), max(u."deletedAt"), CASE WHEN bool_or(u.disabled) THEN max(u."updatedAt") END)
     FROM core."user" u LEFT JOIN core."userWorkspace" w ON w."userId" = u.id WHERE u.id = t."userId"))"#
 priv const MEMBER: str = r#"SELECT m.id FROM core."userWorkspace" w JOIN "workspaceMember" m ON m."userId" = w."userId" WHERE w.id = t."userWorkspaceId""#
-priv const SESSION: str = r#"SELECT m.id FROM "workspaceMember" m WHERE m."userId" = t."userId""#
 priv const LISTED: str = "regexp_split_to_array(lower({confidential}), '[\\s,]+')"
 /// The old program knows its roles by what they are called. One that is not among these fits nobody here.
-priv const ROLE: str = "CASE r.label WHEN 'Admin' THEN 'admin' WHEN 'Owner' THEN 'owner' WHEN 'Ägare' THEN 'owner' WHEN 'Member' THEN 'seller' WHEN 'Recruitment operator' THEN 'recruiter' WHEN 'Login only' THEN 'newcomer' END"
+pub const ROLE: str = "CASE r.label WHEN 'Admin' THEN 'admin' WHEN 'Owner' THEN 'owner' WHEN 'Ägare' THEN 'owner' WHEN 'Member' THEN 'seller' WHEN 'Recruitment operator' THEN 'recruiter' WHEN 'Login only' THEN 'newcomer' END"
+
+/// What the old roles may not do with single fields, by their names here. Which old field a new one comes from shows in the columns that it is
+/// worked out from: `annualRevenue` is `annualRevenueAmountMicros` and the currency beside it.
+pub const FIELDS_DENIED: str = """
+    SELECT $ROLE AS role, x ->> 'kind' AS kind, x ->> 'field' AS field, coalesce(bool_or(NOT p."canReadFieldValue"), false) AS unseen, coalesce(bool_or(NOT p."canUpdateFieldValue"), false) AS unchanged
+      FROM jsonb_array_elements({fields}::jsonb) x JOIN core."objectMetadata" o ON o."nameSingular" = ltrim(x ->> 'table', '_') JOIN core."fieldMetadata" m ON m."objectMetadataId" = o.id JOIN core."fieldPermission" p ON p."fieldMetadataId" = m.id JOIN core.role r ON r.id = p."roleId"
+      WHERE $ROLE IS NOT NULL AND EXISTS (SELECT FROM jsonb_array_elements_text(x -> 'reads') one WHERE one ~ ('^' || m.name || '([A-Z].*)?$$')) GROUP BY 1, 2, 3
+    """
+priv const DENIED: str = "SELECT coalesce(json_agg(d), '[]') FROM ($FIELDS_DENIED) d"
 
 /// What a role may do with a kind is what the release says, less what the old role may not. What it opens are the closed fields that the old
-/// role could read. A kind that the old program left open to everybody stays as the release has it, and so do the roles with a star. Of two old roles
-/// with one name here the first counts.
+/// role could read, and one that was hidden from a single role there is closed here and opened to the others. A kind that the old program left
+/// open to everybody stays as the release has it, and so do the roles with a star. Of two old roles with one name here the first counts.
 priv const RIGHTS: str = """
     WITH here AS (SELECT x ->> 'role' AS role, x ->> 'kind' AS kind, array(SELECT jsonb_array_elements_text(x -> 'may')) AS may FROM jsonb_array_elements({rights}::jsonb) x),
-      closed AS (SELECT x ->> 'kind' AS kind, x ->> 'field' AS field FROM jsonb_array_elements({closed}::jsonb) x),
-      came AS (SELECT DISTINCT x ->> 'kind' AS kind, x ->> 'field' AS field, x ->> 'table' AS said, array(SELECT jsonb_array_elements_text(x -> 'reads')) AS reads FROM jsonb_array_elements({fields}::jsonb) x)
+      denied AS ($FIELDS_DENIED),
+      closed AS (SELECT x ->> 'kind' AS kind, x ->> 'field' AS field FROM jsonb_array_elements({closed}::jsonb) x UNION SELECT kind, field FROM denied WHERE unseen),
+      came AS (SELECT DISTINCT x ->> 'kind' AS kind, x ->> 'field' AS field, x ->> 'table' AS said FROM jsonb_array_elements({fields}::jsonb) x)
     SELECT h.role || '.' || h.kind AS key, jsonb_build_object('may', coalesce((SELECT jsonb_agg(m ORDER BY nr) FROM unnest(h.may) WITH ORDINALITY y (m, nr) WHERE m = ANY (v.may)), '[]'), 'opens', coalesce((
         SELECT jsonb_agg(c.field ORDER BY c.field) FROM closed c JOIN came f ON f.kind = c.kind AND f.field = c.field AND ltrim(f.said, '_') = o."nameSingular" WHERE c.kind = h.kind AND NOT EXISTS (
-          SELECT FROM core."fieldMetadata" m JOIN core."fieldPermission" p ON p."fieldMetadataId" = m.id WHERE m."objectMetadataId" = o.id AND p."roleId" = r.id AND p."canReadFieldValue" IS FALSE
-            AND EXISTS (SELECT FROM unnest(f.reads) one WHERE one ~ ('^' || m.name || '([A-Z].*)?$$')))), '[]')) AS set
+          SELECT FROM denied d WHERE d.role = h.role AND d.kind = c.kind AND d.field = c.field AND d.unseen)), '[]')) AS set
     FROM here h JOIN LATERAL (SELECT r.* FROM core.role r WHERE $ROLE = h.role ORDER BY r."createdAt", r.id LIMIT 1) r ON true JOIN (SELECT DISTINCT kind, ltrim(said, '_') AS name FROM came) k ON k.kind = h.kind JOIN core."objectMetadata" o ON o."nameSingular" = k.name AND NOT o."isSystem"
       LEFT JOIN core."objectPermission" p ON p."roleId" = r.id AND p."objectMetadataId" = o.id
       CROSS JOIN LATERAL (SELECT array_remove(ARRAY[CASE WHEN coalesce(p."canReadObjectRecords", r."canReadAllObjectRecords") THEN 'see' END, CASE WHEN coalesce(p."canUpdateObjectRecords", r."canUpdateAllObjectRecords") THEN 'make' END,

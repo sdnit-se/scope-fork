@@ -3,17 +3,19 @@ namespace moving
 test "an application comes with its stage, its review, its hold and the word that its stages are right" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO person (id, "nameLastName", "candidateStatus", "candidateSource", "talentPoolConsentAt", "talentPoolStatus") VALUES (n(111), 'P', 'HOT_LEAD', 'FRIEND', '2026-05-05 12:00+00', 'IN_POOL'); INSERT INTO "_recruitingJob" (id, name, status, position) VALUES (n(151), 'Mate', 'OPEN', 3);
-                INSERT INTO task (id, title, "dueAt") VALUES (n(2), 'Review', '2027-01-10 08:00+00');
-                INSERT INTO "_jobApplication" (id, name, stage, "personId", "recruitingJobId", "followUpTaskId", "nextReviewAt", "lostReason", "reviewedClosedAt", "retentionHold", "retentionHoldReason", "retentionVerified", "updatedBySource", "updatedAt") VALUES
-                  (n(131), 'a', 'SECOND_INTERVIEW', n(111), n(151), n(2), '2027-01-10 08:00+00', NULL, NULL, true, 'A dispute', false, 'MANUAL', now()), (n(132), 'b', 'LOST', n(111), NULL, NULL, NULL, 'NOT_NOW', '2026-03-03 12:00+00', false, NULL, true, 'APPLICATION', '2026-04-04+00'), (n(133), 'c', 'LOST', NULL, NULL, NULL, NULL, NULL, NULL, true, ' ', true, 'MANUAL', now());
+                INSERT INTO task (id, title, "dueAt") VALUES (n(2), 'Review', '2027-01-10 08:00+00'); INSERT INTO core."applicationVariable" (key, "applicationId") VALUES ('RECRUITMENT_MEMBER_IDS', n(2));
+                INSERT INTO "_jobApplication" (id, name, stage, "personId", "recruitingJobId", "followUpTaskId", "nextReviewAt", "lostReason", "reviewedClosedAt", "retentionHold", "retentionHoldReason", "retentionVerified", "updatedBySource", "updatedByName", "updatedAt") VALUES
+                  (n(131), 'a', 'SECOND_INTERVIEW', n(111), n(151), n(2), '2027-01-10 08:00+00', NULL, NULL, true, 'A dispute', false, 'MANUAL', 'x', now()), (n(132), 'b', 'LOST', n(111), NULL, NULL, NULL, 'NOT_NOW', '2026-03-03 12:00+00', false, NULL, true, 'APPLICATION', 'Shipshape', '2026-04-04+00'), (n(133), 'c', 'LOST', NULL, NULL, NULL, NULL, NULL, NULL, true, ' ', true, 'MANUAL', 'Shipshape', now()),
+                  -- Another program was the last to write in this one.
+                  (n(134), 'd', 'LOST', NULL, NULL, NULL, NULL, NULL, NULL, false, NULL, true, 'APPLICATION', 'Another program', '2026-04-04+00');
                 """)?
             let _ = laid_again()?
-            assert here("SELECT name, stage, opening = n(151) AS opening, review_task = n(2) AS task, why_not, closed_on, confirmed_at::date AS confirmed_at FROM application ORDER BY 1")? == "a|second_interview|true|true|-|-|-\nb|lost|-|-|not_now|2026-03-03|2026-04-04\nc|lost|-|-|-|-|-"
+            assert here("SELECT name, stage, opening = n(151) AS opening, review_task = n(2) AS task, why_not, closed_on, confirmed_at::date AS confirmed_at FROM application ORDER BY 1")? == "a|second_interview|true|true|-|-|-\nb|lost|-|-|not_now|2026-03-03|2026-04-04\nc|lost|-|-|-|-|-\nd|lost|-|-|-|-|-"
             assert here("SELECT held, why FROM hold ORDER BY 1")? == "${n(131)}|A dispute\n${n(133)}|Held in the old Scope, without a reason" && here("SELECT candidate, came_from, pool_consent, is_candidate(id) AS is FROM person")? == "hot_lead|friend|2026-05-05|true" && here("SELECT state, place FROM opening")? == "open|3"
-            assert told_by_comparison()?.contains("application: 3 there, 0 differ\n") && compared_now([])? == "the same"
+            assert told_by_comparison()?.contains("application: 4 there, 0 differ\n") && compared_now(["recruitment"])? == "the same"
         }
     }
 }
@@ -21,12 +23,39 @@ test "an application comes with its stage, its review, its hold and the word tha
 test "somebody who is on legal hold here stays, whatever is erased there" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("INSERT INTO person (id, \"nameLastName\") VALUES (n(111), 'held'), (n(112), 'free')")?
             assert handing(["recruitment"])? == "done"
             done_here("INSERT INTO hold (id, held, why) VALUES (n(56), n(111), 'A dispute')")?
             there("DELETE FROM person")?
             assert laid_again()? == "0 1 0 0" && here("SELECT family FROM person")? == "held" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "a legal hold says who placed it, when and why, also when it is over" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO "_jobApplication" (id, name, "createdAt", "createdByWorkspaceMemberId", "createdByName", "retentionHold", "retentionHoldReason") VALUES (n(131), 'a', '2026-10-01+00', n(32), 'Sven Seller', true, 'A dispute'), (n(132), 'b', '2026-10-02+00', n(32), 'Sven Seller', false, NULL),
+                  (n(133), 'c', '2026-10-03+00', NULL, 'The import', true, 'From before'), (n(134), 'never', '2026-10-04+00', NULL, 'x', false, NULL);
+                INSERT INTO "timelineActivity" (id, "targetJobApplicationId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES
+                  (n(301), n(131), n(31), '2026-12-01 09:00+00', '{"action":"updated"}', '{"diff":{"retentionHold":{"before":false,"after":true},"retentionHoldReason":{"before":"","after":"A dispute"}}}'),
+                  (n(302), n(132), n(31), '2026-12-02+00', '{"action":"updated"}', '{"diff":{"retentionHold":{"before":false,"after":true},"retentionHoldReason":{"before":"","after":"Asked for"}}}'), (n(303), n(132), n(33), '2026-12-03+00', '{"action":"updated"}', '{"diff":{"retentionHold":{"before":true,"after":false},"retentionHoldReason":{"before":"Asked for","after":""}}}')
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT held, why, made_at::date AS made, (SELECT given FROM member m WHERE m.id = h.made_by) AS by, made_via, trashed_at::date AS over FROM hold h ORDER BY held")? == "${n(131)}|A dispute|2026-12-01|Olga|-|-\n${n(132)}|Asked for|2026-12-02|Olga|-|2026-12-03\n${n(133)}|From before|2026-10-03|-|The import|-"
+            assert here("SELECT (SELECT given FROM member m WHERE m.id = c.by) AS by, h.held = n(132) AS second, was, now FROM change c JOIN hold h ON h.id = c.record ORDER BY n")?
+                == "Olga|false|-|{\"why\": \"A dispute\", \"held\": \"${n(131)}\"}\nOlga|true|-|{\"why\": \"Asked for\", \"held\": \"${n(132)}\"}\nTove|true|{\"trashed_at\": null}|{\"trashed_at\": \"2026-12-03T00:00:00+00:00\"}"
+            assert compared_now([])? == "the same"
+            // It ends there before the timeline says so, and is over here at once. The application can go, and takes the hold along.
+            there("UPDATE \"_jobApplication\" SET \"retentionHold\" = false, \"retentionHoldReason\" = NULL WHERE id = n(131)")?
+            let _ = laid_again()?
+            assert here("SELECT trashed_at IS NOT NULL AS over, why FROM hold WHERE held = n(131)")? == "true|A dispute"
+            there("DELETE FROM \"_jobApplication\" WHERE id = n(131)")?
+            let _ = laid_again()?
+            assert here("SELECT count(*) AS n FROM application WHERE id = n(131)")? == "0" && here("SELECT count(*) AS n FROM hold")? == "2" && compared_now([])? == "the same"
         }
     }
 }

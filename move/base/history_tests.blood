@@ -3,7 +3,7 @@ namespace moving
 test "old history is there in the order of things, in the words of the new fields, by whoever did it" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO company (id, name, "createdByName") VALUES (n(101), 'Kvastbinderiet', 'Kim Who Left'), (n(102), 'Other', 'x'); INSERT INTO note (id, title) VALUES (n(1), 'N'); INSERT INTO opportunity (id, name) VALUES (n(121), 'D');
                 INSERT INTO "noteTarget" (id, "noteId", "targetCompanyId") VALUES (n(201), n(1), n(101));
@@ -40,7 +40,7 @@ test "old history is there in the order of things, in the words of the new field
 test "the newer history of the old program is told where the timeline says nothing, and after it has had time to" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO person (id, "nameLastName") VALUES (n(111), 'P');
                 INSERT INTO scope.history (at, object, record_id, action, via, actor_member, actor_name, before, after) VALUES
@@ -59,7 +59,7 @@ test "the newer history of the old program is told where the timeline says nothi
 test "what the old program still tells of a note that was erased there is told here as it would be to somebody who comes new" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO note (id, title) VALUES (n(1), 'N'); INSERT INTO "noteTarget" (id, "noteId", "targetCompanyId") VALUES (n(201), n(1), n(101));
                 INSERT INTO "timelineActivity" (id, "targetNoteId", "targetCompanyId", "linkedRecordId", "workspaceMemberId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(1), NULL, NULL, n(32), '{"name":"recordCreated","action":"created"}', '{}'), (n(302), NULL, n(101), n(1), n(32), '{"name":"noteLinked","action":"linked"}', '{}');
@@ -76,7 +76,7 @@ test "what the old program still tells of a note that was erased there is told h
 test "a line that cannot be read is set aside and the rest are told, and it is told when it is mended" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO opportunity (id, name) VALUES (n(121), 'D');
                 INSERT INTO "timelineActivity" (id, "targetOpportunityId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(121), '2026-01-01+00', '{"action":"created"}', '{}'),

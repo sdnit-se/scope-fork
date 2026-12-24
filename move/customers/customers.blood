@@ -30,11 +30,14 @@ pub fn area(mut p: moving.Plan) {
     p.same("family", "nameLastName")
     p.made("email", "emailsPrimaryEmail", "lower(btrim(t.\"emailsPrimaryEmail\"))", [("emailsPrimaryEmail", "n.email")])
     p.made("more_emails", "emailsAdditionalEmails", "CASE WHEN jsonb_typeof(t.\"emailsAdditionalEmails\") = 'array' THEN (SELECT jsonb_agg(lower(btrim(x))) FROM jsonb_array_elements_text(t.\"emailsAdditionalEmails\") x) END", [("emailsAdditionalEmails", "to_jsonb(n.more_emails)")])
-    p.made("phone", "phonesPrimaryPhoneNumber phonesPrimaryPhoneCallingCode", NUMBER.replace("{number}", "t.\"phonesPrimaryPhoneNumber\"").replace("{code}", "t.\"phonesPrimaryPhoneCallingCode\""),
+    let (phone, one_more) = (number_of("t.\"phonesPrimaryPhoneNumber\"", "t.\"phonesPrimaryPhoneCallingCode\""), number_of("(x ->> 'number')", "(x ->> 'callingCode')"))
+    p.made("phone", "phonesPrimaryPhoneNumber phonesPrimaryPhoneCallingCode", phone,
         // The code of the country stays in front, where the old program reads it too.
         [("phonesPrimaryPhoneNumber", "n.phone"), ("phonesPrimaryPhoneCallingCode", "''::text")])
-    p.made("more_phones", "phonesAdditionalPhones", "CASE WHEN jsonb_typeof(t.\"phonesAdditionalPhones\") = 'array' THEN (SELECT jsonb_agg(${NUMBER.replace("{number}", "(x ->> 'number')").replace("{code}", "(x ->> 'callingCode')")}) FROM jsonb_array_elements(t.\"phonesAdditionalPhones\") x) END",
+    p.made("more_phones", "phonesAdditionalPhones", "CASE WHEN jsonb_typeof(t.\"phonesAdditionalPhones\") = 'array' THEN (SELECT jsonb_agg($one_more) FROM jsonb_array_elements(t.\"phonesAdditionalPhones\") x) END",
         [("phonesAdditionalPhones", "(SELECT jsonb_agg(jsonb_build_object('number', x, 'callingCode', '', 'countryCode', '')) FROM unnest(n.more_phones) x)")])
+    p.odd("($phone) !~ '^[+]' AND t.\"phonesPrimaryPhoneNumber\" ~ '[0-9]' AND t.\"phonesPrimaryPhoneCallingCode\" <> '' OR EXISTS (SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.\"phonesAdditionalPhones\") = 'array' THEN t.\"phonesAdditionalPhones\" END) x WHERE ($one_more) !~ '^[+]' AND x ->> 'number' ~ '[0-9]' AND x ->> 'callingCode' <> '')",
+        "A phone number does not fit the country beside it, and is kept as it was written, without the country")
     p.same("title", "jobTitle")
     p.same("linkedin", "linkedinLinkPrimaryLinkUrl")
     p.same("company", "companyId")
@@ -77,8 +80,14 @@ pub fn area(mut p: moving.Plan) {
 /// `https://www.Kvastbinderiet.example/about` is `kvastbinderiet.example`.
 priv const HOST: str = r#"substring(lower(btrim(t."domainNamePrimaryLinkUrl")) FROM '^(?:[a-z][a-z0-9+.-]*://)?(?:www\.)?([^/?#]*)')"#
 
-/// A number with the code of its country, as `+46701234567`. One that nobody could dial is kept as it was written.
-priv const NUMBER: str = r#"CASE WHEN {number} !~ '[0-9]' OR left(btrim({number}), 1) = '+' OR coalesce({code}, '') = '' THEN btrim({number}) ELSE {code} || regexp_replace(regexp_replace({number}, '[^0-9]', '', 'g'), '^0', '') END"#
+/// A number with the code of its country, as `+46701234567`. The first zero belongs to the number in some countries, and in the others it is
+/// only dialled within them. One that has more in it than a number, or that seems to have the code of the country already, is kept as it was
+/// written, since nobody can tell from here who would answer.
+priv fn number_of(number: str, code: str) -> str { NUMBER.replace("{number}", number).replace("{code}", code) }
+priv const NUMBER: str = r#"(SELECT CASE WHEN code = '' OR digits = '' OR left(said, 1) = '+' OR said !~ '^[0-9\s()./-]+$' THEN said WHEN starts_with(digits, '00' || code) THEN '+' || substr(digits, 3)
+    WHEN starts_with(digits, '00') OR starts_with(digits, code) AND length(digits) >= length(code) + 8 OR length(code || digits) > 15 THEN said
+    ELSE '+' || code || CASE WHEN code IN ('39', '378', '379', '225', '229', '241', '242') THEN digits ELSE regexp_replace(digits, '^0', '') END END
+    FROM (SELECT btrim({number}) AS said, regexp_replace({number}, '[^0-9]', '', 'g') AS digits, regexp_replace(coalesce({code}, ''), '[^0-9]', '', 'g') AS code) y)"#
 
 /// The old program's mark, beside the seller, for one whom somebody chose by hand.
 priv const BY_HAND: str = "928e0425-338d-53a5-9e67-e41bd2736b2c"

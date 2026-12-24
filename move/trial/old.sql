@@ -30,7 +30,8 @@ CREATE TABLE core."objectMetadata" (id uuid PRIMARY KEY, "nameSingular" varchar 
 CREATE TABLE core."fieldMetadata" (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), "objectMetadataId" uuid NOT NULL REFERENCES core."objectMetadata", type varchar NOT NULL, name varchar NOT NULL, label varchar NOT NULL, description text, icon varchar, "defaultValue" jsonb, options jsonb, settings jsonb, "isActive" boolean NOT NULL DEFAULT true, overrides jsonb, "updatedAt" timestamptz NOT NULL DEFAULT now());
 CREATE TABLE core."objectPermission" (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), "roleId" uuid NOT NULL, "objectMetadataId" uuid NOT NULL, "canReadObjectRecords" boolean, "canUpdateObjectRecords" boolean, "canSoftDeleteObjectRecords" boolean, "canDestroyObjectRecords" boolean);
 CREATE TABLE core."fieldPermission" (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), "roleId" uuid NOT NULL, "objectMetadataId" uuid NOT NULL, "fieldMetadataId" uuid NOT NULL, "canReadFieldValue" boolean, "canUpdateFieldValue" boolean);
-CREATE TABLE core."applicationVariable" (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), key text NOT NULL, value text);
+CREATE TABLE core.application (id uuid PRIMARY KEY, name text NOT NULL);
+CREATE TABLE core."applicationVariable" (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), key text NOT NULL, value text, "applicationId" uuid, "updatedAt" timestamptz NOT NULL DEFAULT now());
 
 SELECT pg_temp.records('workspaceMember', $$"nameFirstName" text, "nameLastName" text, "colorScheme" text NOT NULL DEFAULT 'System', "uiScale" text NOT NULL DEFAULT 'Default', "openRecordIn" text NOT NULL DEFAULT 'SIDE_PANEL', locale text NOT NULL DEFAULT 'en', "avatarUrl" text, "userEmail" text UNIQUE, "jobTitle" text,
   "calendarStartDay" double precision NOT NULL DEFAULT 7, "userId" uuid NOT NULL, "timeZone" text NOT NULL DEFAULT 'system', "dateFormat" text NOT NULL DEFAULT 'SYSTEM', "timeFormat" text NOT NULL DEFAULT 'SYSTEM', "numberFormat" text NOT NULL DEFAULT 'SYSTEM'$$);
@@ -89,6 +90,7 @@ CREATE TABLE scope.event (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tx
 -- The company. A record has a number, and its id is that number: `n(3)` is 00000000-0000-4000-8000-000000000003.
 CREATE FUNCTION public.n(nr int) RETURNS uuid LANGUAGE sql AS $$ SELECT ('00000000-0000-4000-8000-' || lpad(nr::text, 12, '0'))::uuid $$;
 INSERT INTO core.workspace (id, "databaseSchema") VALUES (n(1), 'workspace_trial');
+INSERT INTO core.application VALUES (n(2), 'Shipshape');
 INSERT INTO core."user" (id, email) SELECT n(10 + x), name || '@skeppet.example.test' FROM (VALUES (1, 'olga'), (2, 'sven'), (3, 'tove')) y (x, name);
 INSERT INTO core."userWorkspace" (id, "userId", "workspaceId") SELECT n(20 + x), n(10 + x), n(1) FROM generate_series(1, 3) x;
 INSERT INTO "workspaceMember" (id, "nameFirstName", "nameLastName", "userEmail", "userId", "timeZone", "colorScheme") VALUES

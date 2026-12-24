@@ -27,10 +27,10 @@ const part = async (name: string, work: () => Promise<void>) => {
   children.clear()
 }
 
-/** Enough of everything that a pass takes long enough to be cut off in the middle. */
+/** Enough of everything that a pass takes long enough to be cut off in the middle, with the figures that the old program works out. */
 const MANY = `
-  INSERT INTO company (id, name, "accountOwnerId") SELECT n(10000 + x), 'Company ' || x, n(32) FROM generate_series(1, 400) x;
-  INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail", "companyId") SELECT n(20000 + x), 'Person ' || x, x || '@x.example', n(10000 + x % 400 + 1) FROM generate_series(1, 3000) x;
+  INSERT INTO company (id, name, "accountOwnerId", "accountDealCount") SELECT n(10000 + x), 'Company ' || x, n(32), 0 FROM generate_series(1, 400) x;
+  INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail", "companyId", "accountId", "responsibleId", "responsibleFromAccountId", "lastActivityAt") SELECT n(20000 + x), 'Person ' || x, x || '@x.example', n(10000 + x % 400 + 1), n(10000 + x % 400 + 1), n(32), n(32), now() FROM generate_series(1, 3000) x;
   INSERT INTO note (id, title, "bodyV2Markdown") SELECT n(30000 + x), 'Note ' || x, repeat(md5(x::text) || ' ', 40) FROM generate_series(1, 3000) x;
   INSERT INTO "noteTarget" (id, "noteId", "targetPersonId") SELECT n(40000 + x), n(30000 + x), n(20000 + x) FROM generate_series(1, 3000) x;
   INSERT INTO "messageList" (id, name) SELECT n(50000 + x), 'List ' || x FROM generate_series(1, 5) x;
@@ -45,7 +45,7 @@ async function pair(many = false, from = "move_old") {
   const old = new SQL(url(`${name}_old`), { max: 8 }), now = new SQL(url(`${name}_new`), { max: 4 })
   await root.unsafe(`ALTER DATABASE ${name}_old SET search_path = workspace_trial, core, public`)
   if (many) await old.unsafe(MANY)
-  const env = { ...process.env, OLD_DATABASE_URL: url(`${name}_old`), SCOPE_DATABASE_URL: url(`${name}_new`), SCOPE_SECRET: "a word that is long enough for this one", OLD_SECRET: process.env.OLD_COMPANY_SECRET ?? "x", SCOPE_ADDRESS: "https://crm.example.test" }
+  const env: Record<string, string | undefined> = { ...process.env, OLD_DATABASE_URL: url(`${name}_old`), OLD_MARKETING_URL: url("postgres"), OLD_PAGES_URL: url("postgres"), SCOPE_DATABASE_URL: url(`${name}_new`), SCOPE_SECRET: "a word that is long enough for this one", OLD_SECRET: process.env.OLD_COMPANY_SECRET ?? "x", SCOPE_ADDRESS: "https://crm.example.test" }
   const start = (...args: string[]) => {
     const child = Bun.spawn([`${dir}/move`, ...args], { env, stdout: "pipe", stderr: "pipe" })
     children.add(child)
@@ -89,7 +89,7 @@ await part("a second", async () => {
   const noise = setInterval(() => p.now.unsafe("UPDATE resting SET copied_at = copied_at WHERE area = 'shape'").catch(() => 0), 20)
   for (let i = 0; i < 20; i++) {
     const token = `sess_${i}`
-    await p.old.unsafe(`INSERT INTO core."userSession" ("tokenHash", "userId", "authProvider", "expiresAt", "lastActiveAt") VALUES ('${hash(token)}', n(12), 'google', now() + interval '90 days', now())`)
+    await p.old.unsafe(`INSERT INTO core."userSession" ("tokenHash", "userId", "workspaceId", "userWorkspaceId", "authProvider", "expiresAt", "lastActiveAt") VALUES ('${hash(token)}', n(12), n(1), n(22), 'google', now() + interval '90 days', now())`)
     slow.push(await until(async () => (await p.one(p.now, `SELECT count(*)::int FROM pass WHERE hash = '${hash(token)}'`)) === 1))
     await wait(Math.random() * 300)
   }
@@ -97,6 +97,9 @@ await part("a second", async () => {
   await p.old.unsafe(`UPDATE person SET "automatedEmailBlock" = 'BLOCKED' WHERE id = n(20001); DELETE FROM person WHERE id = n(20002)`)
   const then = await until(async () => (await p.one(p.now, `SELECT (SELECT blocked_at IS NOT NULL FROM person WHERE id = '${n(20001)}') AND NOT EXISTS (SELECT FROM person WHERE id = '${n(20002)}')`)) === true)
   is("so is whoever is blocked or erased", then < 1_000, { ms: Math.round(then) })
+  await p.old.unsafe(`UPDATE core."user" SET disabled = true WHERE id = n(13)`)
+  const out = await until(async () => (await p.one(p.now, `SELECT left_at IS NOT NULL FROM member WHERE id = '${n(33)}'`)) === true)
+  is("and whoever is shut out", out < 1_000, { ms: Math.round(out) })
   clearInterval(noise)
   lay.kill()
   const ask = await served(p.env)
@@ -122,6 +125,15 @@ await part("kill it while it lays", async () => {
   is("cut off at ten moments, nothing is half done", half === 0 && cuts === 10, { cuts, half, "one pass takes ms": Math.round(takes) })
   const [last, again, same] = [await p.run("lay", "once"), await p.run("lay", "once"), await p.run("compare")]
   is("the next pass brings all of it, the one after writes nothing, and both hold the same", last.code === 0 && again.err.includes('"laid":0,"erased":0,"lines":0,"bettered":0') && same.out.includes("Both hold the same."), same.out.split("\n").slice(-2)[0])
+})
+
+await part("a backup", async () => {
+  const p = await pair(), backup = await pair()
+  for (const one of [p.old, backup.old]) await one.unsafe(`INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName", "companyId", "deletedAt") VALUES (n(111), 'emptied', n(101), now() - interval '14 days')`)
+  await p.old.unsafe(`DELETE FROM person; UPDATE core.workspace SET "trashRetentionDays" = 365`)
+  p.env.OLD_TRASH_URL = url(`${backup.name}_old`)
+  const lay = await p.run("lay", "once")
+  is("the very first pass brings what the old program has emptied from its trash, with what it belonged to", (await p.one(p.now, `SELECT company::text FROM person WHERE id = '${n(111)}'`)) === n(101), lay.err.trim())
 })
 
 /** Whether anybody can write a list on either side. */
@@ -155,7 +167,7 @@ await part("people work while it changes hands", async () => {
   const lay = p.start("lay")
   const kept = { there: new Set<string>(), here: new Set<string>() }
   let going = true
-  await p.old.unsafe(`INSERT INTO core."userSession" ("tokenHash", "userId", "authProvider", "expiresAt", "lastActiveAt") VALUES ('${hash("sess_x")}', n(12), 'google', now() + interval '90 days', now())`)
+  await p.old.unsafe(`INSERT INTO core."userSession" ("tokenHash", "userId", "workspaceId", "userWorkspaceId", "authProvider", "expiresAt", "lastActiveAt") VALUES ('${hash("sess_x")}', n(12), n(1), n(22), 'google', now() + interval '90 days', now())`)
   await wait(1_500)
   const ask = await served(p.env)
   const there = Array.from({ length: 4 }, async () => {
@@ -191,8 +203,8 @@ if (process.env.OLD_COMPANY) await part("an old company", async () => {
   await root.unsafe(`ALTER DATABASE ${p.name}_old RESET search_path`)
   const [first, second] = [await p.run("lay", "once"), await p.run("lay", "once")]
   is("all of it is laid, and the second pass writes nothing", first.code === 0 && second.err.includes('"laid":0,"erased":0,"lines":0,"bettered":0'), first.err.trim())
-  const same = await p.run("compare"), waits = same.out.match(/(\d+) differences, (\d+) that wait for a piece, (\d+) set aside/)
-  is("nothing differs", waits?.[1] === "0" && waits[3] === "0" || same.out.includes("Both hold the same."), same.out.split("\n").filter((l) => !l.includes(" 0 differ")).join("\n"))
+  const same = await p.run("compare"), waits = same.out.match(/(\d+) differences, (\d+) other figures, (\d+) that wait for a piece, (\d+) set aside/)
+  is("nothing differs", waits?.[1] === "0" && waits[4] === "0" || same.out.includes("Both hold the same."), same.out.split("\n").filter((l) => !l.includes(" 0 differ")).join("\n"))
   const refused = await p.run("hand", ...ALL), known = refused.out.match(/--aside=(\d+) --waits=(\d+)/)
   const hand = refused.code === 0 ? refused : await p.run("hand", ...ALL, `--aside=${known?.[1]}`, `--waits=${known?.[2]}`)
   is("all of it changes hands", hand.code === 0, hand.err)

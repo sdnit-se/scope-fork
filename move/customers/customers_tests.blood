@@ -3,7 +3,7 @@ namespace moving
 test "a company, a person and a deal keep their ids, their times to the microsecond, whoever made them and everything they hold" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"Europe/Stockholm\"' WHERE name = 'zone'; COMMIT")?
             there("""
                 INSERT INTO company (id, name, "domainNamePrimaryLinkUrl", "addressAddressCity", "addressAddressStreet1", "accountOwnerId", "customerRelationship", "companyType", "annualRevenueAmountMicros", "annualRevenueCurrencyCode", technologies, "createdAt", "updatedAt", "createdBySource", "createdByWorkspaceMemberId", "createdByName", "updatedBySource", "updatedByName", "kleerClientIds", "invoicedThisYearAmountMicros", "invoicedThisYearCurrencyCode", "lastInvoiceAt", buys)
@@ -32,7 +32,7 @@ test "a company, a person and a deal keep their ids, their times to the microsec
 test "a seller is picked only where the old program would say that somebody chose them" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO person (id, "nameLastName", "responsibleId", "responsibleFromAccountId") VALUES
                   (n(1), 'a nobody', NULL, NULL), (n(2), 'b nobody, and it was the account', NULL, n(32)), (n(3), 'c the same in both', n(32), n(32)),
@@ -47,10 +47,26 @@ test "a seller is picked only where the old program would say that somebody chos
 test "a subcontractor is one by the tick box or by the older choice" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("INSERT INTO person (\"nameLastName\", \"isSubcontractor\", subcontractor) VALUES ('a', true, NULL), ('b', true, 'NO'), ('c', false, 'YES'), ('d', false, 'NO'), ('e', false, NULL)")?
             let _ = laid_again()?
             assert here("SELECT family, subcontractor FROM person ORDER BY 1")? == "a|true\nb|true\nc|true\nd|false\ne|false"
+        }
+    }
+}
+
+test "a phone number gets the code of its country only where nobody can mistake it, and the rest are kept as they were written and counted" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO person ("nameLastName", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode") VALUES ('a', '0612345678', '+39'), ('b', '0046701234567', '+46'), ('c', '46701234567', '+46'), ('d', '08-123 45 67 ankn 12', '+46'), ('e', '070-123 45 67', '+46'), ('f', '46 12 34 56', '+46'), ('g', '+47 22 33', '+46'), ('h', '0701234567', ''), ('i', '0047221234', '+46'), ('j', '-', '+46'), ('k', '', '+46');
+                INSERT INTO person ("nameLastName", "phonesAdditionalPhones") VALUES ('l', '[{"number": "0101020304", "callingCode": "+225"}, {"number": "46701234567", "callingCode": "+46"}]')
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT family, phone, more_phones FROM person ORDER BY 1")? == "a|+390612345678|-\nb|+46701234567|-\nc|46701234567|-\nd|08-123 45 67 ankn 12|-\ne|+46701234567|-\nf|+4646123456|-\ng|+47 22 33|-\nh|0701234567|-\ni|0047221234|-\nj|-|-\nk|-|-\nl|-|[\"+2250101020304\",\"46701234567\"]"
+            let c = looked_over(whole_plan()?, ["customers"])?.1
+            assert c.aside == 4 && std.text.join(c.said, "\n").contains("4 are laid, but look at them: A phone number does not fit the country")
         }
     }
 }

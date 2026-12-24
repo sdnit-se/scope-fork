@@ -50,10 +50,11 @@ priv fn sorted_out(r: Ready, at: u64) -> str {
     """
 }
 
-/// Remembers every link in `came` that leads elsewhere than it does here.
+/// Remembers every link in `came` that leads elsewhere than it does here. Only what is nothing but a link is asked, such as somebody's place on
+/// a list: that moves when two become one. A deal gets another contact on any day.
 priv fn led_by(r: Ready, at: u64) -> str {
     let links = links_of(r, at)
-    if links.is_empty() { return "" }
+    if links.is_empty() || links.len() != ties_of(r, at).len() { return "" }
     let pairs = std.text.join(["(t.${quoted(link)}, c.row ->> ${literal(link)})" for link in links], ", ")
     "INSERT INTO led SELECT x.was, x.now::uuid FROM came c JOIN ${quoted(r.plan.sources[at].kind)} t USING (id) CROSS JOIN LATERAL (VALUES $pairs) x (was, now) WHERE x.was::text <> x.now ON CONFLICT DO NOTHING;"
 }
@@ -95,10 +96,17 @@ priv fn waited_for(one: Waited, held: Held, fills: bool) -> str {
     """
 }
 
-/// Lets go of values that no two records share, where another comes instead, so that one can go from record to record in one pass.
+/// Lets go of values that no two records share, where another comes instead, so that one can go from record to record in one pass. One that
+/// is kept here although it is gone there gives its value up to one that is still there.
 priv fn let_go(one: Waited) -> str {
-    let (table, field) = (quoted(one.kind), quoted(one.field))
-    "UPDATE $table t SET $field = NULL FROM late l WHERE l.kind = ${literal(one.kind)} AND l.field = ${literal(one.field)} AND l.id = t.id AND t.$field IS NOT NULL AND lower(t.$field::text) IS DISTINCT FROM lower(l.value #>> '{}')"
+    let (table, field, source) = (quoted(one.kind), quoted(one.field), literal(one.source))
+    let which = "l.kind = ${literal(one.kind)} AND l.field = ${literal(one.field)}"
+    """
+    UPDATE $table t SET $field = NULL FROM late l WHERE $which AND l.id = t.id AND t.$field IS NOT NULL AND lower(t.$field::text) IS DISTINCT FROM lower(l.value #>> '{}');
+    WITH gives AS (UPDATE $table t SET $field = NULL FROM $table was JOIN move.laid k ON k.source = $source AND k.id = was.id AND k.kept WHERE t.id = was.id
+        AND EXISTS (SELECT FROM late l LEFT JOIN move.laid o ON o.source = $source AND o.id = l.id WHERE $which AND l.id <> was.id AND o.kept IS NOT TRUE AND lower(l.value #>> '{}') = lower(was.$field::text)) RETURNING t.id, was.$field AS value)
+      INSERT INTO move.misfit SELECT $source, id, ${literal(one.field)}, 'Another record has the same.', to_jsonb(value) FROM gives ON CONFLICT (source, id, field) DO UPDATE SET why = excluded.why, value = excluded.value
+    """
 }
 
 /// The words that the records in `seen` are found by, as the trigger of the new Scope would have written them.

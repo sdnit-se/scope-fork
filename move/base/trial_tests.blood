@@ -4,7 +4,7 @@
 ///     test "what must hold" {
 ///         provide { Trying } {
 ///             let (old, new) = trial()?
-///             provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+///             provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
 ///                 there("INSERT INTO company (id, name) VALUES (n(101), 'Kvastbinderiet')")?
 ///                 laid_again()?
 ///                 assert here("SELECT name FROM company")? == "Kvastbinderiet"
@@ -28,6 +28,17 @@ priv fn trial() -> (pg.Config, pg.Config) needs { std.sys.Host } fails { Trouble
         name
     }
     (pg.Config { database: "${name}_old", ..config.clone() }, pg.Config { database: "${name}_new", ..config.clone() })
+}
+
+/// The other two old databases are there too and hold nothing.
+priv const PLACES: Vec<Place> = [Place.Records, Place.Marketing, Place.Pages]
+priv fn alone(old: pg.Config) -> Vec<pg.Config> { [old.clone(), pg.Config { database: "postgres", ..old.clone() }, pg.Config { database: "postgres", ..old.clone() }] }
+
+priv const WITH_BACKUP: Vec<Place> = [Place.Records, Place.Marketing, Place.Pages, Place.Trash]
+priv fn beside(old: pg.Config, backup: pg.Config) -> Vec<pg.Config> {
+    let all = alone(old)
+    all.push(backup.clone())
+    all
 }
 
 /// Does something in the old program's database, as the old program would.
@@ -58,6 +69,14 @@ priv fn whole_plan() -> Ready needs { Old, New, Crypto } fails { Trouble } {
     ready(everything()?, [OLD_WORD.clone()], NEW_WORD) catch { e => fail loud(e) }
 }
 
+/// A plan of a test's own, which says nothing of what else the old database holds.
+priv fn small_plan() -> Plan {
+    let plan = Plan.new()
+    plan.says("trial")
+    for place in [Place.Records, Place.Marketing] { plan.stays("core.application core.fieldMetadata core.objectMetadata core.role core.roleTarget core.user core.userWorkspace core.workspace workspaceMember workspace_trial.workspaceMember", "It is not what is tried", place) }
+    plan
+}
+
 /// One whole pass, and what it did as `laid erased lines bettered`.
 priv fn laid_again() -> str needs { Old, New, Crypto } fails { Trouble } { in_words(pass(whole_plan()?, mut Vec.new<Since>(), .All) catch { e => fail loud(e) }) }
 
@@ -65,7 +84,7 @@ priv fn in_words(p: Passed) -> str { "${p.laid} ${p.erased} ${p.lines} ${p.bette
 
 /// `the same` when nothing differs but figures, and else what a comparison said.
 priv fn compared_now(areas: Vec<str>) -> str needs { Old, New, Crypto } fails { Trouble } {
-    let c = looked_over(whole_plan()?, areas) catch { e => fail loud(e) }
+    let (_, c) = looked_over(whole_plan()?, areas) catch { e => fail loud(e) }
     if c.differs + c.waits + c.aside == 0 { return "the same" }
     let said = std.text.join(c.said, "\n")
     let _ = dbg(said.clone())
@@ -73,15 +92,27 @@ priv fn compared_now(areas: Vec<str>) -> str needs { Old, New, Crypto } fails { 
 }
 
 /// All that a comparison said, also of what is as it should be.
-priv fn told_by_comparison() -> str needs { Old, New, Crypto } fails { Trouble } { std.text.join((looked_over(whole_plan()?, []) catch { e => fail loud(e) }).said, "\n") }
+priv fn told_by_comparison() -> str needs { Old, New, Crypto } fails { Trouble } { std.text.join((looked_over(whole_plan()?, []) catch { e => fail loud(e) }).1.said, "\n") }
 
 /// Hands areas over and says the last line of what came of it, or why not.
-priv fn handing(areas: Vec<str>, aside: u64 = 0) -> str needs { Old, New, Crypto } fails { Trouble } {
-    let (done, said) = handed_over(whole_plan()?, areas, aside, 0) catch { e => fail loud(e) }
+priv fn handing(areas: Vec<str>, aside: u64 = 0, waits: u64 = 0) -> str needs { Old, New, Crypto } fails { Trouble } {
+    let (done, said) = handed_over(whole_plan()?, areas, aside, waits) catch { e => fail loud(e) }
     if done { return "done" }
     let all = std.text.join(said, "\n")
     let _ = dbg(all.clone())
     all
+}
+
+/// Gives areas back and says how many rows were written, and what did not go.
+priv fn giving(areas: Vec<str>) -> str needs { Old, New, Crypto } fails { Trouble } {
+    let (whole, said) = given_back(whole_plan()?, areas) catch { e => fail loud(e) }
+    assert whole == (said.len() == 1)
+    std.text.join(said, "\n")
+}
+
+/// Somebody is signed in there, and has been since a moment ago. `n(12)` is Sven's account and `n(22)` his place in the company.
+priv fn signed_in(nr: u64, hash: str) needs { Old } fails { Trouble } {
+    there("INSERT INTO core.\"userSession\" (id, \"tokenHash\", \"userId\", \"workspaceId\", \"userWorkspaceId\", \"authProvider\", \"expiresAt\", \"lastActiveAt\") VALUES (n($nr), '$hash', n(12), n(1), n(22), 'google', now() + interval '90 days', now())")?
 }
 
 /// Says why a test has stopped where nothing should have gone wrong.

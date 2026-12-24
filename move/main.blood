@@ -3,7 +3,8 @@
 namespace moving
 
 /// Everything that is moved. An area is a function in a folder of its own with its name, and a line here. A kind comes after those that it
-/// leads to. What an area can say is in `base/plan.blood`, and `customers/customers.blood` is one.
+/// leads to. What the area lays goes from the list in `behind.blood`. What an area can say is in `base/plan.blood`, and
+/// `customers/customers.blood` is one.
 priv fn areas(mut p: Plan) fails { Trouble } {
     p.says("shape")
     moving.shape.area(mut p)
@@ -38,15 +39,17 @@ priv fn addressed(name: str) -> pg.Config needs { std.sys.Env } fails { Trouble 
 priv fn everything() -> Plan fails { Trouble } {
     let plan = Plan.new()
     areas(mut plan)?
-    for area in words_in(QUIET) { plan.says(area) }
+    for area in words_in(EVERY) { plan.says(area) }
     behind(mut plan)
     plan
 }
 
-/// The areas that have nothing to lay yet. They rest until somebody hands them over too, or their work would be done by both programs.
-priv const QUIET: str = "agents designer export files forms gmail inbox intake letters mailbox mailings many menu news old pages production sorting views"
+/// Every area that the new Scope has. Those with no line above have nothing to lay yet, and they rest until somebody hands them over too, or
+/// their work would be done by both programs.
+priv const EVERY: str = "shape colleagues signin customers kleer recruitment audience activity mail agents designer export files forms gmail inbox intake letters mailbox mailings many menu news old pages production sorting views"
 
-/// Everything a verb needs: both sides, and the plan with all that they say.
+/// Everything a verb needs: both sides, and the plan with all that they say. What it answers is 0 when it did all of it, 1 when it did not,
+/// and 3 when areas went back and something of them did not.
 priv fn work(verb: str, args: Vec<str>) -> u8 needs { std.sys.Host, std.Log, Crypto } fails { Trouble } {
     let (places, configs): (Vec<Place>, Vec<pg.Config>) = ([], [])
     for place in [Place.Records, Place.Marketing, Place.Pages, Place.Trash] {
@@ -63,10 +66,12 @@ priv fn work(verb: str, args: Vec<str>) -> u8 needs { std.sys.Host, std.Log, Cry
         match verb {
             "lay" => { lay(r, args.contains("once"))?; 0 },
             "compare" => {
-                let c = looked_over(r, args)?
+                let (new, c) = looked_over(r, args)?
+                // Were `lay` at work, this would be what was written there in the last moment.
+                if new > 0 { print(["$new rows and lines were not here yet, or not as they are there. They were laid first."]) }
                 print(c.said)
-                let good = c.differs == 0 && c.waits == 0
-                print([if good && c.aside == 0 { "Both hold the same." } else { "${c.differs} differences, ${c.waits} that wait for a piece, ${c.aside} set aside." }])
+                let good = c.differs + c.waits + c.figures == 0
+                print([if good && c.aside == 0 { "Both hold the same." } else { "${c.differs} differences, ${c.figures} other figures, ${c.waits} that wait for a piece, ${c.aside} set aside." }])
                 if good { 0 } else { 1 }
             },
             "hand" => {
@@ -76,9 +81,10 @@ priv fn work(verb: str, args: Vec<str>) -> u8 needs { std.sys.Host, std.Log, Cry
                 if done { print(["The new Scope has ${std.text.join(areas, ", ")} now."]); 0 } else { 1 }
             },
             _ => {
-                print(given_back(r, args)?)
-                print(["The old Scope has ${std.text.join(args, ", ")} again."])
-                0
+                let (whole, said) = given_back(r, args)?
+                print(said)
+                print(["The old Scope has ${std.text.join(args, ", ")} again${if whole { "" } else { ", but for what is named above" }}."])
+                if whole { 0 } else { 3 }
             },
         }
     }
@@ -95,7 +101,6 @@ priv const MINUTE: u64 = 60_000_000_000
 /// turn to be gone through whole once a minute, one at a time, so that nobody who has just come in waits for it. Whoever starts this starts
 /// it again when it ends.
 priv fn lay(r: Ready, once: bool) needs { Old, New, Crypto, std.sys.Clock, std.Log } fails { Trouble } {
-    if Old.has(.Trash) { told_of("rescued", rescued(r)?, 0) }
     let (since, turns): (Vec<Since>, u64) = ([], r.plan.sources.len() + 1)
     let (look, turn, next, rest): (Look, u64, u64, u64) = (.All, 0, 0, 0)
     loop {
@@ -106,9 +111,15 @@ priv fn lay(r: Ready, once: bool) needs { Old, New, Crypto, std.sys.Clock, std.L
             let done = passed.laid + passed.erased + passed.lines + passed.bettered
             let what = if look is .All { "all" } else if done > 0 { "since" } else if look is .Turn(at) && at + 1 == turns { "round" } else { "" }
             if !what.is_empty() { told_of(what, passed, (std.sys.Clock.now() - start) / 1_000_000) }
+            // What a backup gives back leads to what is still there, so it comes when that is here.
+            if look is .All && Old.has(.Trash) {
+                let (more, left) = rescued(r)?
+                told_of("rescued", more, (std.sys.Clock.now() - start) / 1_000_000)
+                if !left.is_empty() { std.Log.info("left", [.Str("why", "The backup has these and the old program does not, and it did not empty them from its trash"), .Str("rows", left)]) }
+            }
             if once { return }
             // Other databases of the same PostgreSQL are written in all the time, and each time this has to look for nothing.
-            if passed.looked && done == 0 { rest = start + MINUTE / 80 }
+            if passed.looked && done == 0 { rest = start + MINUTE / 100 }
             if !(look is .Since) {
                 turn = if look is .All { 0 } else { (turn + 1) % turns }
                 next = start + MINUTE / turns
@@ -123,15 +134,16 @@ priv fn told_of(what: str, passed: Passed, ms: u64) needs { std.Log } {
     std.Log.info("pass", [.Str("what", what), .Uint("laid", passed.laid), .Uint("erased", passed.erased), .Uint("lines", passed.lines), .Uint("bettered", passed.bettered), .Uint("aside", passed.aside), .Uint("ms", ms)])
 }
 
-/// Lays what is new and compares, in the same moment of the old program.
-priv fn looked_over(r: Ready, areas: Vec<str>) -> Compared needs { Old, New, Crypto } fails { Trouble } {
-    let places = r.places()
+/// Lays what is new and compares, in the same moment of the old program. It also says how much was new.
+priv fn looked_over(plan: Ready, areas: Vec<str>) -> (u64, Compared) needs { Old, New, Crypto } fails { Trouble } {
+    let places = old_places()
     for place in places { Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")? }
     New.say("BEGIN; $OURS")?
     let went = try {
+        let r = plan.again()?
         let live = areas_handed()?
-        let _ = gone_through(r, live, [], EVERYTHING)?
-        compared(r, live, areas)?
+        let new = gone_through(r, live, [], EVERYTHING)?
+        (new.laid + new.erased + new.lines + new.bettered, compared(r, live, areas)?)
     }
     New.say(if went.is_ok() { "COMMIT" } else { "ROLLBACK" })?
     for place in places { Old.say(place, "ROLLBACK")? }

@@ -1,22 +1,24 @@
-/// What nobody has a folder for: the old tables that stay behind for good, and those that wait for the piece that lays them, which takes them
-/// from here when it comes. `compare` stops at a table that holds something and is spoken of nowhere.
+/// What nobody has a folder for: the old tables that stay behind for good, and those that wait for the area that lays them, which takes them
+/// from here when it comes. `compare` stops at a table that holds something and is spoken of nowhere, in any of the old databases.
 namespace moving
 
 priv fn behind(mut p: Plan) {
     p.stays("core.application core.applicationRegistration core.applicationRegistrationVersion core.logicFunction core.frontComponent core.skill core.agent core.agentChatChannel core.workflow core.workflowVersion core.commandMenuItem", "Programs inside the old program")
-    p.stays("core.workspace core.user core.userWorkspace core.role core.objectPermission core.fieldPermission core.permissionFlag core.rolePermissionFlag core.objectMetadata core.fieldMetadata core.searchFieldMetadata core.timelineActivityType", "Read for what is laid, and nothing by themselves")
+    p.stays("core.workspace core.user core.userWorkspace core.role core.objectPermission core.fieldPermission core.objectMetadata core.fieldMetadata core.searchFieldMetadata core.timelineActivityType", "Read for what is laid, and nothing by themselves")
     p.stays("core.indexMetadata core.indexFieldMetadata core.featureFlag core.appToken core.upgradeMigration core._typeorm_migrations scope.event", "How the old program worked")
+    p.stays("core.permissionFlag", "The names of the old program's own tools. What can be done here has names of its own")
     p.stays("recordShare", "Nobody ever shared a single record with a single person")
     p.stays("_backgroundLease", "It held separate programs together")
 
+    // Which of those tools a role may use. A role is given an operation here by name, so this waits until there are such operations.
+    p.awaits("core.rolePermissionFlag", "colleagues")
     p.awaits("core.twoFactorAuthenticationMethod core.approvedAccessDomain", "signin")
     p.awaits("core.apiKey", "agents")
     p.awaits("core.applicationVariable core.keyValuePair", "production")
     p.awaits("core.connectedAccount core.connectionProvider core.applicationRegistrationVariable", "gmail")
     p.awaits("scope.sortera scope.sortera_label scope.sortera_activity", "sorting")
-    p.awaits("core.view core.viewField core.viewFilter core.viewFilterGroup core.viewGroup core.viewSort", "lists")
-    p.awaits("core.pageLayout core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup", "record-page")
-    p.awaits("dashboard", "dashboards")
+    p.awaits("core.view core.viewField core.viewFilter core.viewFilterGroup core.viewGroup core.viewSort", "views")
+    p.awaits("core.pageLayout core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup dashboard", "pages")
     p.awaits("core.navigationMenuItem _menuChoice", "menu")
     p.awaits("core.file attachment core.signingKey", "files")
     p.awaits("_kleerMonth _kleerAssignment", "kleer")
@@ -25,4 +27,23 @@ priv fn behind(mut p: Plan) {
     p.awaits("messageCampaign", "mailings")
     p.awaits("core.messageChannel core.emailingDomain message messageThread messageThreadTarget messageParticipant messageChannelMessageAssociation", "mailbox")
     p.awaits("scope.inbox_state", "inbox")
+
+    let old = Place.Marketing
+    p.awaits("marketing_delivery.contact marketing_delivery.person_contact marketing_delivery.consent_evidence marketing_delivery.preferences_token marketing_delivery.imported_delivery_warning marketing_delivery.tracking_consent", "audience", old)
+    p.awaits("marketing_delivery.campaign_run marketing_delivery.campaign_content marketing_delivery.campaign_preview marketing_delivery.intent marketing_delivery.ses_message marketing_delivery.ses_feedback marketing_delivery.ses_feedback_pending marketing_delivery.replacement_switch marketing_delivery.replacement_switch_change", "mailings", old)
+    p.awaits("marketing_delivery.intake_submission marketing_delivery.intake_processing", "intake", old)
+    p.awaits("marketing_draft marketing_asset", "designer", old)
+    p.stays("marketing_delivery.consent_request marketing_delivery.tracking_confirmation marketing_delivery.campaign_tracking marketing_delivery.campaign_copy_tracking marketing_delivery.engagement_interaction marketing_delivery.engagement_projection", "Nobody is followed any more when they open or click", old)
+    p.stays("marketing_delivery.staff_block marketing_delivery.staff_block_full_read", "A copy of what stands on the people", old)
+    p.stays("marketing_delivery.campaign_reply_cursor marketing_delivery.ses_feedback_control marketing_delivery.intake_rate", "How far the old program had come, and how it held back whoever asked too often", old)
+    p.stays("marketing_delivery_queue.job marketing_delivery_queue.job_dependency marketing_delivery_queue.queue marketing_delivery_queue.queue_stats marketing_delivery_queue.schedule marketing_delivery_queue.subscription marketing_delivery_queue.version marketing_delivery_queue.warning marketing_delivery_queue.bam", "How the old program worked", old)
+
+    let pages = Place.Pages
+    p.awaits("mail.designs mail.design_history mail.emails mail.brand_kit mail.assets mail.saved_sections", "designer", pages)
+    p.awaits("mail.sends", "mailings", pages)
+    // Whom the administrators have been told of. The new Scope tells nobody yet when somebody comes.
+    p.awaits("crm.access_notice crm.access_notice_start crm.access_change", "colleagues", pages)
+    p.awaits("crm.list_choices", "views", pages)
+    p.awaits("crm.page_layouts", "pages", pages)
+    p.stays("migrations._sqlx_migrations", "How the old program worked", pages)
 }

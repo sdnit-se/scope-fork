@@ -3,7 +3,7 @@ namespace moving
 test "the choices are the company's own, with their words, colours, order and which is usual, and the server's others last" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("UPDATE core.\"fieldMetadata\" SET \"defaultValue\" = '\"''MEETING_SCHEDULED''\"' WHERE name = 'salesStage'")?
             let _ = laid_again()?
             assert here("SELECT x ->> 'is' AS name, x ->> 'words' AS words, x ->> 'color' AS color, x -> 'usual' AS usual FROM field, jsonb_array_elements(choices) WITH ORDINALITY y (x, nr) WHERE kind = 'deal' AND name = 'stage' ORDER BY nr")?
@@ -18,7 +18,7 @@ test "the choices are the company's own, with their words, colours, order and wh
 test "only words that somebody has changed are laid, icons and formats always, and what is switched off lies in the trash" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, icon, settings) VALUES (n(63), 'NUMBER', 'winProbability', 'Win', 'IconDice', '{"type": "percentage", "decimals": 1, "dataType": "float"}'), (n(63), 'NUMBER', 'monthsSinceWon', 'Months', NULL, '{}');
                 INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, overrides, "isActive", "updatedAt") VALUES (n(62), 'FULL_NAME', 'name', 'Name', '{"x": {"label": "Called", "icon": "IconX"}}', true, now()), (n(62), 'TEXT', 'jobTitle', 'Job Title', '{"x": {"label": "Does", "icon": "IconHammer"}}', true, now()), (n(62), 'TEXT', 'sourceOwner', 'Before', NULL, false, '2026-10-10+00');
@@ -36,7 +36,7 @@ test "only words that somebody has changed are laid, icons and formats always, a
 test "a role may no more than its old one, and opens the closed fields that the old one could read" {
     provide { Trying } {
         let (old, new) = trial()?
-        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO core."fieldPermission" ("roleId", "objectMetadataId", "fieldMetadataId", "canReadFieldValue") SELECT n(42), n(61), id, false FROM core."fieldMetadata" WHERE name IN ('annualRevenue');
                 INSERT INTO core."objectPermission" ("roleId", "objectMetadataId", "canReadObjectRecords", "canUpdateObjectRecords", "canSoftDeleteObjectRecords") VALUES (n(42), n(63), true, false, false), (n(43), n(62), true, true, false)
@@ -48,6 +48,71 @@ test "a role may no more than its old one, and opens the closed fields that the 
             there("DELETE FROM core.\"objectPermission\" WHERE \"objectMetadataId\" = n(63)")?
             let _ = laid_again()?
             assert here("SELECT may FROM rights WHERE role = 'seller' AND kind = 'deal'")? == "[\"see\",\"make\",\"change\",\"trash\"]" && here("SELECT may FROM rights WHERE role = 'owner'")?.contains("erase")
+        }
+    }
+}
+
+test "what people take back there is taken back here, and what the release brought is back" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, overrides, "isActive") VALUES (n(62), 'TEXT', 'jobTitle', 'Job Title', '{"x": {"label": "Does"}}', false);
+                UPDATE core."objectMetadata" SET overrides = '{"x": {"labelPlural": "Boats"}}' WHERE "nameSingular" = 'opportunity'
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT words, trashed_at IS NOT NULL AS off FROM field WHERE kind = 'person' AND name = 'title'")? == "Does|true" && here("SELECT words FROM kind WHERE name = 'deal'")? == "Boats"
+            there("""
+                UPDATE core."fieldMetadata" SET overrides = NULL, "isActive" = true WHERE name = 'jobTitle'; UPDATE core."objectMetadata" SET overrides = NULL WHERE "nameSingular" = 'opportunity';
+                UPDATE core."fieldMetadata" SET options = '[{"value": "SAILS", "label": "Sails", "color": "blue", "position": 0}]' WHERE name = 'technologies'
+                """)?
+            let r = whole_plan()?
+            Old.say(.Records, "BEGIN")?
+            let c = compared(r, [], ["shape"])?
+            Old.say(.Records, "COMMIT")?
+            assert std.text.join(c.said, "\n").contains("1 of the kind kind are not as people have made them") && std.text.join(c.said, "\n").contains("2 of the kind field are not")
+            assert laid_again()? == "0 0 0 3" && here("SELECT words, trashed_at FROM field WHERE kind = 'person' AND name = 'title'")? == "Job title|-" && here("SELECT words FROM kind WHERE name = 'deal'")? == "Deals"
+            assert here("SELECT choices FROM field WHERE kind = 'company' AND name = 'technologies'")? == "[{\"is\": \"sails\", \"color\": \"blue\", \"words\": \"Sails\"}]" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+            // A choice that somebody has made here is nobody else's to take away.
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); ALTER TABLE field DISABLE TRIGGER copied; UPDATE field SET choices = choices || '[{\"is\":\"ropes\",\"words\":\"Ropes\"}]' WHERE kind = 'company' AND name = 'technologies'; ALTER TABLE field ENABLE TRIGGER copied; COMMIT")?
+            there("UPDATE core.\"fieldMetadata\" SET options = '[{\"value\": \"OARS\", \"label\": \"Oars\", \"color\": \"red\", \"position\": 0}]' WHERE name = 'technologies'")?
+            let _ = laid_again()?
+            assert here("SELECT string_agg(x ->> 'is', ' ' ORDER BY nr) AS all FROM field, jsonb_array_elements(choices) WITH ORDINALITY y (x, nr) WHERE kind = 'company' AND name = 'technologies'")? == "oars ropes"
+        }
+    }
+}
+
+test "a new record has the choice that was usual there" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("UPDATE core.\"fieldMetadata\" SET \"defaultValue\" = '\"''MEETING_SCHEDULED''\"' WHERE name = 'salesStage'")?
+            assert handing(["shape", "customers", "kleer"])? == "done"
+            done_here("INSERT INTO deal (id, name) VALUES (n(121), 'D')")?
+            assert here("SELECT stage FROM deal")? == "meeting"
+        }
+    }
+}
+
+test "a field that is hidden from one role there is hidden from it here, and one that it may only not change is somebody's to decide" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label) VALUES (n(62), 'TEXT', 'jobTitle', 'Job Title'), (n(63), 'CURRENCY', 'amount', 'Amount'), (n(61), 'ADDRESS', 'address', 'Address');
+                INSERT INTO core."objectPermission" ("roleId", "objectMetadataId", "canReadObjectRecords", "canUpdateObjectRecords") VALUES (n(43), n(62), true, true);
+                INSERT INTO core."fieldPermission" ("roleId", "objectMetadataId", "fieldMetadataId", "canReadFieldValue", "canUpdateFieldValue") SELECT n(42), m."objectMetadataId", m.id, m.name = 'address' OR NULL, false FROM core."fieldMetadata" m WHERE m.name IN ('jobTitle', 'amount', 'address');
+                UPDATE core."fieldPermission" SET "canReadFieldValue" = false WHERE "canReadFieldValue" IS NULL
+                """)?
+            let _ = laid_again()?
+            let sees = "SELECT array(SELECT f FROM unnest('{title,amount,city,name}'::text[]) f WHERE f = ANY (s.sees)) AS sees FROM sight('{seller}', NULL) s WHERE kind IN ('company', 'person', 'deal') ORDER BY kind"
+            assert here(sees)? == "[\"city\",\"name\"]\n[\"name\"]\n[\"name\"]" && here("SELECT 'title' = ANY (sees) AS sees, 'title' = ANY (sets) AS sets FROM sight('{recruiter}', NULL) WHERE kind = 'person'")? == "true|true"
+            let said = compared_now([])?
+            assert said.contains("seller company.city: The old role may not see it or not change it") && !said.contains("seller person.title") && said.contains("company.street2") && handing(["colleagues", "signin"])?.contains("--aside=6")
+            // Once nobody is refused it any more, it is open again.
+            there("DELETE FROM core.\"fieldPermission\"")?
+            let _ = laid_again()?
+            assert here(sees)? == "[\"city\",\"name\"]\n[\"amount\",\"name\"]\n[\"title\",\"name\"]" && here("SELECT count(*) AS n FROM field WHERE closed AND name IN ('title', 'amount')")? == "0" && compared_now([])? == "the same"
         }
     }
 }

@@ -96,6 +96,8 @@ priv fn work(verb: str, args: Vec<str>) -> u8 needs { std.sys.Host, std.Log, Cry
                 // Were `lay` at work, this would be what was written there in the last moment.
                 if new > 0 { print(["$new rows and lines were not here yet, or not as they are there. They were laid first."]) }
                 print(c.said)
+                // For whoever follows it from night to night. No id is in it.
+                std.Log.info("compared", [.Uint("differences", c.differs), .Uint("figures", c.figures), .Uint("waits", c.waits), .Uint("aside", c.aside)])
                 let good = c.differs + c.waits + c.figures == 0
                 print([if good && c.aside == 0 { "Both hold the same." } else { "${c.differs} differences, ${c.figures} other figures, ${c.waits} that wait for a piece, ${c.aside} set aside." }])
                 if good { 0 } else { 1 }

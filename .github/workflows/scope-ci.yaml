@@ -34,6 +34,8 @@ jobs:
       attestations: read
       contents: read
     outputs:
+      # The newest main that held.
+      held: ${{ steps.since.outputs.held }}
       since: ${{ steps.since.outputs.since }}
       shared: ${{ steps.affected.outputs.shared }}
       front: ${{ steps.affected.outputs.front }}
@@ -53,11 +55,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          since=origin/main
-          if [ "$GITHUB_REF" = refs/heads/main ]; then
-            since=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scope-ci.yaml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')
-          fi
-          echo "since=$since" | tee -a "$GITHUB_OUTPUT"
+          held=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scope-ci.yaml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')
+          since=origin/main; if [ "$GITHUB_REF" = refs/heads/main ]; then since=$held; fi
+          printf 'held=%s\nsince=%s\n' "$held" "$since" | tee -a "$GITHUB_OUTPUT"
       - id: affected
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -83,17 +83,17 @@ jobs:
 
           # What has a check.sh of its own in its folder, and the paths that each is made from.
           BLOOD = ("try", "start", "workspace.blood", "package.lock", "blood-lint.json")
-          PROGRAMS = {"front": ("front/", "server/client/"), "move": ("move/", "server/", *BLOOD), "server": ("server/", *BLOOD), "stand": ("stand/", *BLOOD), "types": ("server/",)}
-
-          # A check that takes long is shared by several machines, and each is told which part is its own. When only the server has changed, the
-          # screens are not tried again, but it is seen whether they still fit it.
-          PARTS = {"front": [{"part": "1/3"}, {"part": "2/3"}, {"part": "3/3"}], "types": [{"program": "front", "part": "types"}]}
+          PROGRAMS = {"front": ("front/", "server/client/"), "move": ("move/", *BLOOD), "server": ("server/", *BLOOD), "stand": ("stand/", *BLOOD)}
+          # Which part of their checks shows whether they still fit the server, when nothing but that has changed.
+          FITS = {"front": "types", "move": "tests"}
+          # A check that takes long is shared by several machines, and each is told which part is its own.
+          PARTS = {"front": ["1/2", "2/2"]}
 
           def emit(shared=True, front=True, server=True, rust=True, look=True, programs=PROGRAMS, images=IMAGES):
               for k, v in [("shared", shared), ("front", front), ("server", server), ("rust", rust), ("look", look)]:
                   print(f"{k}={'true' if v else 'false'}")
-              programs = set(programs) - ({"types"} if "front" in programs else set())
-              print(f"programs={json.dumps([{'program': name, **part} for name in sorted(programs) for part in PARTS.get(name, [{}])])}")
+              parts = {name: PARTS.get(name, [""]) if name in programs else [FITS[name]] for name in PROGRAMS if name in programs or name in FITS and "server" in programs}
+              print(f"programs={json.dumps([{'program': name, **({'part': part} if part else {})} for name in parts for part in parts[name]])}")
               print(f"images={json.dumps(images)}")
 
           if os.environ["EVENT_NAME"] == "workflow_dispatch" or not os.environ["GIT_REF"].startswith("refs/heads/"):
@@ -113,6 +113,8 @@ jobs:
               if os.environ["GIT_REF"] == "refs/heads/main":
                   # What lands on main can go live, so every image that it changes is built and signed.
                   apps.update(image["app"] for image in IMAGES if any(f"{path}/".startswith(f"{one}/") for one in image["paths"].split()))
+                  # And all of `move` is tried with it, as on the evening when it is used.
+                  programs.update(["move"] if path.startswith("server/") else [])
               # And one that is packed or tried otherwise is tried before it lands.
               apps.update(image["app"] for image in IMAGES if path.startswith((f"{image['folder']}/Dockerfile", f"{image['folder']}/verify-image.sh")))
               touched = [name for name, made_from in PROGRAMS.items() if path.startswith(made_from)]
@@ -294,11 +296,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
           # The old program is large, and none of these is made from it.
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /*
             !/packages/
+      # A branch is tried together with main, or two that hold by themselves could break it when they meet. It is the last main that held, so
+      # that a fault there is not everybody's.
+      - if: github.ref != 'refs/heads/main'
+        env:
+          HELD: ${{ needs.changes.outputs.held }}
+        run: |
+          git -c user.name=ci -c user.email=ci@localhost merge --quiet --no-edit "$HELD" ||
+            { git merge --abort; echo "::notice::This conflicts with $HELD on main, so it is tried as it stands."; }
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.14
@@ -316,6 +328,12 @@ jobs:
         with:
           path: ~/.cache/scope-try/types
           key: types-${{ env.BLOOD_SHA256 }}-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'server/**/*.blood', '!server/**/*_tests.blood') }}
+      # And whether the tests of the front end's packages held with these files, which seldom change.
+      - if: matrix.program == 'front' && matrix.part != 'types'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/scope-try/*-*
+          key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}-${{ matrix.part }}
       # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept, and
       # it keeps a new one every fourth hour, since GitHub throws the oldest away at 10 GB. The front end makes those types with the server's.
       - run: echo "FOURTH_HOUR=$(date -u +%F)-$(( 10#$(date -u +%H) / 4 ))" >> "$GITHUB_ENV"

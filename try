@@ -66,12 +66,12 @@ if [ "${1:-}" = types ]; then
   if [ -e "$types" ]; then cp "$types" server/client/scope.ts; exit; fi
 fi
 if [ -z "${IN_TRY:-}" ]; then mkdir -p .blood; exec 9>.blood/try.lock; flock -n 9 || { echo "waiting for the other try in this worktree"; flock 9; }; export IN_TRY=1; fi
+if [ "${1:-}" = once ]; then "$@"; exit; fi # What it does may have nothing to do with Blood, and comes here again when it has.
 follows_exchanges || { export BLOOD_OBJ_CACHE=0 BLOOD_NO_VERDICT_CACHE=1; rm -rf .blood/store-main/k2-objects; }
 # Blood goes on from the last whole that it has checked. Another check of the whole would make the next tests start over.
 if ! cat package.lock - <<< "$version" | cmp --quiet - .blood/checked; then blood pkg fetch; blood check; cat package.lock - <<< "$version" > .blood/checked; fi
 case "${1:-}" in
   "") for one in */package.blood; do once "${one%/*}" -- program "${one%/*}"; done ;;
-  once) "$@" ;;
   types) # Of a program that has been built already, when one is named.
     program=${2:-.blood/types}; [ $# = 2 ] || blood build --dev scope.main -o "$program"
     "$program" types > "$types.$$"; mv "$types.$$" "$types"; cp "$types" server/client/scope.ts

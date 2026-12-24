@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks, tests and builds the front end. `check.sh 2/3` does the second of three parts, so that three machines can share it, and
+# Checks, tests and builds the front end. `check.sh 2/3` does the second of three parts, so that several machines can share it, and
 # `check.sh types` only sees whether the screens still fit the server, which is all that a change to the server can break.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -13,5 +13,5 @@ wait $!
 if [ "$part" = types ]; then bun run typecheck; exit; fi
 if here 1; then bun run lint; bun run typecheck; fi
 if here 2; then bun run build; fi
-bun run test:packages --shard="$part"
+../try once front/packages front/bun.lock front/tsconfig.base.json -- bash -c "cd front && bun run test:packages --shard=$part"
 bun run test --shard="$part"

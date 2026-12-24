@@ -4,7 +4,7 @@
 import { $, SQL } from "bun"
 import { connect, Refused, type Id } from "../client/scope.ts"
 
-const container = "scope-trials-19", dir = process.env.WORK!, only = process.argv[2], alone = process.env.PART
+const container = "scope-trials-19", dir = process.env.WORK!, only = process.argv[2], alone = process.env.PART, ports = Number(process.env.PORTS)
 let admin = "postgres://postgres@127.0.0.1:29019/postgres?sslmode=disable"
 const [scope, next, breaking] = ["scope", "next", "breaking"].map((name) => `${dir}/${name}`)
 const url = (db: string) => admin.replace(/\/postgres\?/, `/${db}?`)
@@ -33,10 +33,11 @@ const part = async (name: string, seconds: number, work: () => Promise<void>) =>
   console.log(`— ${name}: ${((Date.now() - start) / 1000).toFixed(0)} s`)
 }
 
-/** A port that nobody else on this machine is using, below those that the system hands out by itself. */
+/** A port that nobody else on this machine is using, below those that the system hands out by itself. Trials that run side by side take theirs
+ * from a stretch each, or one could take it between another's look and its server's start, and be asked in the place of that server. */
 function free() {
   for (;;) {
-    const port = 10_000 + Math.floor(Math.random() * 20_000)
+    const port = ports + Math.floor(Math.random() * 5_000)
     try { Bun.listen({ hostname: "127.0.0.1", port, socket: { data() {} } }).stop(true); return port } catch {}
   }
 }
@@ -732,13 +733,13 @@ await part("a backup", 2, async () => {
 
 if (alone !== undefined) process.exit(failed || !passed ? 1 : 0)
 parts.sort((a, b) => b.seconds - a.seconds)
-const lost = parts.length ? [] : ["there is no such part"], lane = async () => {
+const lost = parts.length ? [] : ["there is no such part"], lane = async (ports: number) => {
   for (let one = parts.shift(); one; one = parts.shift()) {
-    const child = Bun.spawn(["bun", import.meta.path], { env: { ...process.env, PART: one.name }, stdout: "pipe", stderr: "inherit" })
+    const child = Bun.spawn(["bun", import.meta.path], { env: { ...process.env, PART: one.name, PORTS: `${ports}` }, stdout: "pipe", stderr: "inherit" })
     console.log((await new Response(child.stdout).text()).trimEnd())
     if (await child.exited) lost.push(one.name)
   }
 }
-await Promise.all([lane(), lane(), lane(), lane()])
+await Promise.all([10_000, 15_000, 20_000, 25_000].map(lane))
 console.log(lost.length ? `failed: ${lost.join(", ")}` : "ok: the whole program holds")
 process.exit(lost.length ? 1 : 0)

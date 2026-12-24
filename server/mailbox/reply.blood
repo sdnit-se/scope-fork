@@ -1,0 +1,250 @@
+/// Answering from the shared inbox. One look gives at most one letter, two colleagues never both answer, and what nobody knows the end of is
+/// settled by a person, by the mail server's report, or by the copy that the shared address gets.
+namespace scope.mailbox
+
+priv fn replies(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
+    b.kind("reply", "Replies", single: "Reply", label: "recipient", on: "thread")
+    b.field("thread", "Conversation", .Link, to: "thread", needed: true, fixed: true, program: true)
+    b.field("answers", "The message it answers", .Link, to: "message", fixed: true, program: true)
+    b.field("body", "Text", .Prose, needed: true, searched: true, fixed: true, program: true)
+    b.field("recipient", "To", .Email, needed: true, fixed: true, program: true)
+    b.field("copies", "Copies to", .Emails, fixed: true, program: true)
+    b.field("sender", "From", .Email, needed: true, fixed: true, program: true)
+    b.field("sender_name", "Name of the sender", .Text, fixed: true, program: true)
+    b.field("letter", "Letter", .Link, to: "letter", fixed: true, program: true)
+    // One that did not go from here has no letter, and says itself how it ended and what others know it by.
+    b.field("ended", "How it ended, before it came here", .Choice, choices: "sent=Sent, unsure=Nobody knows, held=Held back", program: true)
+    b.field("known_as", "Id it is known by", .Text, program: true)
+    b.field("state", "State", .Choice, choices: "waiting=Waiting, sending=On its way, sent=Sent, unsure=Nobody knows, held=Held back, stopped=Given up", formula: "(SELECT $REPLY_STATE FROM (SELECT t.letter, t.ended) r)", reads: "letter ended")
+    b.once("reply.found", "CREATE INDEX reply_thread ON reply (thread, made_at); CREATE INDEX reply_letter ON reply (letter)")
+
+    for role_does in ["reply.write", "reply.settle"] { b.right("seller", role_does, "do") }
+    b.right("seller", "reply", "see")
+    b.reads("reply.senders", "Whom you may answer as in the shared inbox. The first is the usual one.", my_senders)?
+    b.writes("reply.write", "Answers the latest message in a conversation. Look first with `preview`: what you see is what goes.", write_reply, open: .Granted, untried: "It takes a conversation that somebody has written in.")?
+    b.sends("reply.send", "Sends a reply, if it still may go.", take_reply, scope.letters.hand_over, scope.letters.went, open: .Inside)?
+    b.writes("reply.settle", "Says how a reply ended that nobody knew the end of, once somebody has looked for the copy that the shared address gets.", settle_reply, open: .Granted, untried: "It takes a reply that nobody knows the end of.")?
+}
+
+/// How it stands with a reply `r`, which is how it stands with its letter.
+priv const REPLY_STATE: str = "CASE WHEN r.letter IS NULL THEN r.ended ELSE (SELECT l.state FROM (SELECT t.id, ${scope.letters.STATE} AS state FROM letter t) l WHERE l.id = r.letter) END"
+/// The reply that a message `m` is a copy of, by the id that mail servers know it by.
+pub const COPY_OF: str = "(SELECT r.id FROM reply r LEFT JOIN letter l ON l.id = r.letter WHERE r.thread = m.thread AND coalesce(l.known_as, l.id::text, r.known_as) = split_part(m.message_id, '@', 1) LIMIT 1)"
+/// The header that a reply is known by when the copy of it comes back. Mail servers put ids of their own in place of ours.
+priv const REPLY_MARK: str = "x-scope-reply"
+
+// ── From whom ──
+
+@derive(std.Json, scope.Ts)
+pub struct Senders { pub senders: Vec<As> }
+
+@derive(std.Json, scope.Ts)
+pub struct As {
+    pub address: str,
+    pub name: str,
+    /// Whether it is your own, and signed with your name.
+    pub own: bool,
+}
+
+@derive(std.Json)
+priv struct Colleague { name: Option<str>, email: str }
+
+/// The caller's own address in each of the company's domains that letters may come from, and then the shared ones.
+priv fn my_senders(_ask: scope.Nothing) -> Senders needs { scope.Records } fails { scope.Refusal } {
+    let all = scope.letters.senders()?
+    let me: Option<Colleague> = scope.known_one(sql"SELECT ${sql.frag(scope.FULL_NAME)} AS name, email FROM member t WHERE id = ${scope.Records.by().member}")?
+    let out: Vec<As> = []
+    if me is .Some(who) && who.name is .Some(name) {
+        for one in all {
+            let own = "${who.email.split("@")[0].lower()}@${one.address}"
+            if !one.address.contains("@") && !all.any({ other => other.address == own }) { out.push(As { address: own, name: name.clone(), own: true }) }
+        }
+    }
+    for one in all { if one.address.contains("@") { out.push(As { address: one.address.clone(), name: one.name.clone(), own: false }) } }
+    Senders { senders: out }
+}
+
+// ── Writing ──
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct WriteReply {
+    pub thread: scope.Id,
+    /// One of the addresses in `reply.senders`.
+    pub from: str,
+    pub text: str,
+    /// Others in the message who get it too. Nobody else can be written to from here.
+    pub also: Vec<str> = [],
+}
+
+/// The reply as it goes.
+@derive(std.Json, scope.Ts)
+pub struct WrittenReply {
+    pub reply: scope.Id,
+    pub from: scope.mail.Person,
+    pub to: scope.mail.Person,
+    pub also: Vec<scope.mail.Person>,
+    pub answers_go_to: str,
+    pub subject: str,
+    pub html: str,
+    pub text: str,
+}
+
+@derive(std.Json)
+priv struct Answers { id: scope.Id, message_id: str, refers: Option<Vec<str>>, at: str, day: str, answer_to: Option<str>, answer_name: Option<str>, others: Option<Vec<scope.mail.Person>>, body: Option<str>, subject: Option<str>, about: Option<str>, address: str }
+
+@derive(std.Json)
+priv struct Open { state: str }
+
+priv const LONGEST_REPLY: u64 = 10_000
+
+priv fn write_reply(ask: WriteReply) -> WrittenReply needs { scope.Records } fails { scope.Refusal } {
+    let seen: Vec<Ref> = scope.Records.find(scope.question("{\"kind\":\"thread\",\"fields\":[],\"where\":{\"field\":\"id\",\"is\":\"${ask.thread}\"}}")?)?.each()?
+    if seen.is_empty() { fail scope.Refusal.new(.Unknown, "That conversation is gone, or closed to you.") }
+    let body = ask.text.replace("\r\n", "\n").trim().clone()
+    if body.is_empty() { fail scope.Refusal.on("text", "Write a reply.") }
+    if body.char_count() > LONGEST_REPLY { fail scope.Refusal.on("text", "A reply has 10,000 characters at most.") }
+    let from = my_senders(scope.Nothing {})?.senders.filter({ one => one.address == ask.from }).get_cloned(0) ?? fail scope.Refusal.on("from", "You cannot answer as ${ask.from}.")
+    let open: Vec<Open> = scope.known(sql"SELECT state FROM (SELECT ${sql.frag(REPLY_STATE)} AS state FROM reply r WHERE r.thread = ${ask.thread}) x WHERE state IN ('unsure', 'waiting', 'sending') ORDER BY state <> 'unsure' LIMIT 1")?
+    if !open.is_empty() { fail scope.Refusal.new(.Taken, if open[0].state == "unsure" { "Nobody knows whether an earlier reply in this conversation has gone. Look, and say so, before it is answered again." } else { "Another reply in this conversation is on its way." }) }
+    let found: Option<Answers> = scope.known_one(sql"""
+        SELECT m.id, m.message_id, m.refers, m.at, to_char(m.at AT TIME ZONE ${scope.Records.by().zone}, 'FMDD ') || ('{januari,februari,mars,april,maj,juni,juli,augusti,september,oktober,november,december}'::text[])[extract(month FROM m.at AT TIME ZONE ${scope.Records.by().zone})] || to_char(m.at AT TIME ZONE ${scope.Records.by().zone}, ' YYYY "kl." HH24:MI') AS day, m.answer_to, m.answer_name, m.others, m.body, m.subject, t.subject AS about, b.address
+        FROM message m JOIN thread t ON t.id = m.thread JOIN mailbox b ON b.id = t.mailbox WHERE m.thread = ${ask.thread} AND m.direction = 'received' AND m.trashed_at IS NULL AND ${sql.frag(COPY_OF)} IS NULL ORDER BY m.answer_to IS NULL, m.made_at DESC, m.id LIMIT 1
+        """)?
+    let .Some(last) = found else { fail scope.Refusal.new(.Invalid, "Nobody has written in this conversation, so there is nothing to answer.") }
+    let to = last.answer_to.clone() ?? fail scope.Refusal.new(.Invalid, "The message has no address outside the company to answer.")
+    let also: Vec<scope.mail.Person> = []
+    for address in scope.once_each(ask.also) {
+        let one = (last.others ?? []).filter({ person => person.address == address }).get_cloned(0) ?? fail scope.Refusal.on("also", "$address did not get the message, so a reply does not go there.")
+        also.push(one)
+    }
+    let copies = [person.address.clone() for person in also]
+    if unreachable(both([to.clone()], copies))? is .Some(why) { fail scope.Refusal.new(.Invalid, why) }
+    let subject = answered(if (last.subject ?? "").is_empty() { last.about ?? "" } else { last.subject ?? "" })
+    let recipient = scope.mail.Person { address: to.clone(), name: (last.answer_name ?? "").clone() }
+    let quote = quoted(last, recipient)
+    let brand = scope.designer.brand_name()?
+    let (html, text) = drawn(body, from, brand, quote)
+    // An answer to somebody's own address would come to them alone, and the others would never hear of it.
+    let back = if from.address == last.address { "" } else { last.address.clone() }
+    let headers: Vec<scope.Header> = [scope.Header { name: "X-Scope-Reply", value: "" }]
+    if scope.mail.is_real(last.message_id) {
+        let line: Vec<str> = ["<$id>" for id in last.refers ?? []]
+        line.push("<${last.message_id}>")
+        headers.append_move([scope.Header { name: "In-Reply-To", value: "<${last.message_id}>" }, scope.Header { name: "References", value: std.text.join(line, " ") }])
+    }
+    let (reply, letter) = (scope.Records.fresh()?, scope.Records.fresh()?)
+    headers[0].value = "$reply"
+    scope.letters.write([scope.letters.Letter { id: letter, goes_by: "reply.send", to: to.clone(), copies: copies.clone(), hidden_copy: last.address.clone(), subject: subject.clone(), text: text.clone(), html: html.clone(), from: from.address.clone(), from_name: from.name.clone(), reply_to: back.clone(), headers }])?
+    let _ = scope.Records.put([scope.Change.make("reply", reply, [
+        scope.to("thread", ask.thread), scope.to("answers", last.id), scope.to("body", body), scope.to("recipient", to), scope.to("copies", copies), scope.to("sender", from.address), scope.to("sender_name", from.name), scope.to("letter", letter),
+    ])])?
+    WrittenReply { reply, from: scope.mail.Person { address: from.address.clone(), name: from.name.clone() }, to: recipient, also, answers_go_to: if back.is_empty() { from.address.clone() } else { back }, subject, html, text }
+}
+
+priv fn both(some: Vec<str>, more: Vec<str>) -> Vec<str> {
+    let all = some.clone()
+    all.append_cloned(more)
+    all
+}
+
+priv fn answered(subject: str) -> str {
+    let first = subject.trim().split(":")[0].lower()
+    if first is "re" | "sv" { subject.trim().clone() } else { "Re: ${subject.trim()}" }
+}
+
+@derive(std.Json)
+priv struct Shut { email: str }
+
+/// Why nothing is sent to one of these any more. A no to mailings does not count, since they have written themselves.
+priv fn unreachable(addresses: Vec<str>) -> Option<str> needs { scope.Records } fails { scope.Refusal } {
+    let shut: Option<Shut> = scope.known_one(sql"SELECT e.email FROM unnest(${scope.listed(addresses)}) e (email) JOIN address a ON a.key = address_key(e.email) WHERE a.stopped_at IS NOT NULL LIMIT 1")?
+    if shut is .Some(one) { .Some("${one.email} cannot be reached: a mail came back from there, or somebody complained of one.") } else { .None }
+}
+
+// ── How it looks ──
+
+/// What it answers, and who wrote that when.
+priv struct Quote { head: str, text: str }
+
+priv fn quoted(last: Answers, who: scope.mail.Person) -> Option<Quote> {
+    let all = without_footer(last.body ?? "", last.address)
+    let text = all[..all.floor_char_boundary(std.num.min(4_000, all.len()))].trim().clone()
+    if text.is_empty() { return .None }
+    .Some(Quote { head: "Den ${last.day} skrev ${if who.name.is_empty() || who.name.contains("@") { who.address.clone() } else { "${who.name} <${who.address}>" }}:", text })
+}
+
+priv const FONT: str = "font-family:Arial,Helvetica,sans-serif"
+
+/// The reply as a page and in plain words. One from a colleague's own address is signed with their name and the company's.
+priv fn drawn(body: str, from: As, brand: str, quote: Option<Quote>) -> (str, str) {
+    let site = from.address.split("@")[1].clone()
+    let (html, text) = ("<!DOCTYPE html><html lang=\"sv\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body style=\"margin:0;$FONT\"><div style=\"max-width:640px\">${paragraph(body)}", body.clone())
+    if from.own {
+        html.push("<div style=\"margin:26px 0 0\"><p style=\"margin:0 0 16px;font-size:16px\">—</p><div style=\"font-size:24px;font-weight:700;line-height:1.2\">${in_page(from.name.upper())}</div><div style=\"font-size:14px;line-height:1.6\">${in_page(brand.upper())}</div>")
+        html.push("<p style=\"margin:14px 0 0;font-size:16px;line-height:1.5\"><a href=\"mailto:${in_page(from.address)}\">${in_page(from.address)}</a><br><a href=\"https://${in_page(site)}/\">${in_page(site)}</a></p></div>")
+        text.push("\n\n—\n${from.name}\n$brand\n${from.address}\n$site")
+    }
+    if quote is .Some(old) {
+        html.push("<div style=\"margin:20px 0 0\">${paragraph(old.head)}<blockquote style=\"margin:0 0 0 0.8ex;padding:0 0 0 1ex;border-left:1px solid #cccccc\">${paragraph(old.text)}</blockquote></div>")
+        text.push("\n\n${old.head}\n${std.text.join(["> $line" for line in old.text.split("\n")], "\n")}")
+    }
+    html.push("</div></body></html>")
+    (html, text)
+}
+
+priv fn in_page(text: str) -> str { scope.designer.html(text) }
+priv fn paragraph(text: str) -> str { "<p style=\"margin:0 0 12px;font-size:14px;line-height:1.5\">${in_page(text).replace("\n", "<br>")}</p>" }
+
+// ── On its way ──
+
+/// It is asked once more as it leaves, since a day may have gone.
+priv fn take_reply(ask: scope.letters.SendLetter) -> scope.letters.Envelope needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let found: Option<Leaving> = scope.known_one(sql"""
+        SELECT r.recipient, r.copies, t.trashed_at IS NOT NULL AS thrown, EXISTS (SELECT FROM reply later WHERE later.thread = r.thread AND later.made_at > r.made_at) AS late FROM reply r JOIN thread t ON t.id = r.thread WHERE r.letter = ${ask.letter}
+        """)?
+    let one = found ?? fail scope.Refusal.new(.Unknown, "That reply is gone.")
+    let why = if one.thrown { Option<str>.Some("The conversation was thrown away before it left.") } else if one.late { Option<str>.Some("Somebody has answered in its place.") } else { unreachable(both([one.recipient.clone()], one.copies ?? []))? }
+    scope.letters.taken(ask, why)?
+}
+
+@derive(std.Json)
+priv struct Leaving { recipient: str, copies: Option<Vec<str>>, thrown: bool, late: bool }
+
+// ── An end that nobody knew ──
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct SettleReply {
+    pub reply: scope.Id,
+    /// Whether it went. If not, it is sent again.
+    pub arrived: bool,
+}
+
+@derive(std.Json)
+priv struct Sent { letter: Option<scope.Id>, state: str }
+
+priv fn sent_as(reply: scope.Id) -> Option<Sent> needs { scope.Records } fails { scope.Refusal } { scope.known_one(sql"SELECT r.letter, ${sql.frag(REPLY_STATE)} AS state FROM reply r WHERE r.id = $reply")? }
+
+priv fn settle_reply(ask: SettleReply) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    let seen: Vec<Ref> = scope.Records.find(scope.question("{\"kind\":\"reply\",\"fields\":[],\"where\":{\"field\":\"id\",\"is\":\"${ask.reply}\"}}")?)?.each()?
+    let one = if seen.is_empty() { Option<Sent>.None } else { sent_as(ask.reply)? }
+    let .Some(reply) = one else { fail scope.Refusal.new(.Unknown, "That reply is gone, or closed to you.") }
+    if reply.state != "unsure" { fail scope.Refusal.new(.Invalid, "Everybody knows how that reply ended.") }
+    scope.Records.acting("reply-settled")?
+    if reply.letter is .Some(letter) { return scope.letters.settle(letter, ask.arrived)? }
+    let _ = scope.Records.put([scope.Change.to("reply", ask.reply, [scope.to("ended", if ask.arrived { "sent" } else { "held" })])])?
+    scope.Nothing {}
+}
+
+/// Our own reply that a mail is a copy of. The mark in it says so also when nobody heard what the mail server called it.
+priv fn own_reply(message_id: str, marked: str) -> Option<scope.Id> needs { scope.Records } fails { scope.Refusal } {
+    let by_mark: Option<scope.Id> = try scope.Id.parse(marked.trim())
+    let found: Option<Ref> = scope.known_one(sql"SELECT r.id FROM reply r LEFT JOIN letter l ON l.id = r.letter WHERE r.id = $by_mark OR coalesce(l.known_as, l.id::text, r.known_as) = ${message_id.split("@")[0]} LIMIT 1")?
+    if found is .Some(one) { .Some(one.id) } else { .None }
+}
+
+/// The copy is here, so the reply has gone, and this is what the others know it by.
+priv fn came_back(reply: scope.Id, message_id: str) needs { scope.Records } fails { scope.Refusal } {
+    if sent_as(reply)? is .Some(one) && one.letter is .Some(letter) && one.state is "unsure" | "sent" { let _ = scope.letters.settle(letter, true, "The copy of it came back.", message_id.split("@")[0])? }
+}

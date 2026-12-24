@@ -26,6 +26,7 @@ pub fn area(mut p: moving.Plan) {
 
     about(mut p, "note")
     about(mut p, "task")
+    about_mail(mut p)
 
     // A line whose record is gone has lost its name too. It is kept under what is left: what it was linked to, or nothing but itself.
     let action = "h.\"timelineActivityTypeSnapshot\" ->> 'action'"
@@ -40,7 +41,6 @@ pub fn area(mut p: moving.Plan) {
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('noteUpdated', 'taskUpdated')", "The note or task says the same itself")
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' = 'calendarEventLinked'", "Nobody has a calendar here")
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('attachmentLinked', 'attachmentUnlinked')", "The file says itself what it is on, since when and by whom")
-    p.silent_yet("h.\"timelineActivityTypeSnapshot\" ->> 'name' = 'messageLinked'", "mailbox")
     p.silent_yet("h.\"targetDashboardId\" IS NOT NULL", "pages")
     p.silent_yet("h.\"targetWebsiteFormId\" IS NOT NULL", "forms")
     p.silent_yet("h.\"targetKleerMonthId\" IS NOT NULL OR h.\"targetKleerAssignmentId\" IS NOT NULL", "kleer")
@@ -106,6 +106,18 @@ priv fn about(mut p: moving.Plan, item: str) {
         was: "CASE WHEN $action = 'unlinked' THEN '{\"trashed_at\": null}'::jsonb END",
         now: "CASE WHEN $action = 'unlinked' THEN jsonb_build_object('trashed_at', h.\"happensAt\") ELSE jsonb_build_object('item', h.\"linkedRecordId\", 'target', $there) END",
     })
+}
+
+/// Whom a conversation in the shared inbox is about. `mailbox` lays the conversation.
+priv fn about_mail(mut p: moving.Plan) {
+    let laid = "EXISTS (SELECT FROM message m JOIN \"messageChannelMessageAssociation\" a ON a.\"messageId\" = m.id JOIN core.\"messageChannel\" c ON c.id = a.\"messageChannelId\" WHERE c.type::text = 'EMAIL_GROUP' AND m.\"messageThreadId\" = t.\"messageThreadId\")"
+    let targets = "coalesce(t.\"targetPersonId\", t.\"targetCompanyId\", t.\"targetOpportunityId\")"
+    p.lays("about", "messageThreadTarget", only: "$targets IS NOT NULL AND $laid", always: true,
+        back: "EXISTS (SELECT FROM \"messageThread\" x WHERE x.id = n.item)", ruled: "t.\"isAutomaticallyAssigned\" AND NOT t.\"isManuallyAssigned\"", rule: "mail-arrived")
+    p.same("item", "messageThreadId")
+    p.made("target", "targetPersonId targetCompanyId targetOpportunityId", targets, [("targetPersonId", "(SELECT x.id FROM person x WHERE x.id = n.target)"), ("targetCompanyId", "(SELECT x.id FROM company x WHERE x.id = n.target)"), ("targetOpportunityId", "(SELECT x.id FROM opportunity x WHERE x.id = n.target)")])
+    p.leaves("position isAutomaticallyAssigned isManuallyAssigned", "Who made a link says whether it was somebody")
+    p.passes("$targets IS NULL OR NOT $laid", "It joins nothing to anything any more")
 }
 
 priv const TABLES: Vec<str> = ["company", "person", "opportunity", "_jobApplication", "_recruitingJob", "_websiteForm", "_applicationStageChange", "_kleerAssignment", "_kleerMonth", "_candidateNote", "_menuChoice", "_backgroundLease"]

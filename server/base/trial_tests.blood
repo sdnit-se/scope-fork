@@ -240,7 +240,9 @@ pub layer Outside.Pretend: Outside, Posted needs { std.sys.Clock, std.sys.Fs, st
     let luck: std.sync.Mutex<Luck> = std.sync.Mutex.new(Luck.Taken)
 
     fn web(ask: Ask) -> Got fails { Refusal } {
-        let (now, asked) = (stand_time(), stand.Asked.new(http.method_name(ask.method), "/${ask.url.strip_prefix("https://") ?? ask.url}", [stand.Line.new(one.name, one.value) for one in ask.head], ask.body))
+        // A link that the world gave leads to the world, which has no name here: `https:///host/path`.
+        let to = ask.url.strip_prefix("https://") ?? ask.url
+        let (now, asked) = (stand_time(), stand.Asked.new(http.method_name(ask.method), "/${to.strip_prefix("/") ?? to}", [stand.Line.new(one.name, one.value) for one in ask.head], ask.body, true))
         told_of_next(world, luck, asked.what())?
         bag.with({ mut all => all.push("${http.method_name(ask.method)} ${ask.url} ${std.text.from_utf8_lossy(ask.body)}") })
         let turn = world.with({ mut w => w.web(asked, now) })

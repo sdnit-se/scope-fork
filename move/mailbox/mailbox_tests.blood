@@ -1,0 +1,69 @@
+namespace moving
+
+/// A shared mailbox where Kim has asked, somebody has answered from the old program, and the group's copy of that has come back.
+priv const TALKED: str = """
+    INSERT INTO core."connectedAccount" (id, handle, provider, "userWorkspaceId") VALUES (n(501), 'Info@boats.test', 'email_group', n(21)), (n(502), 'sven@boats.test', 'google', n(22));
+    INSERT INTO core."messageChannel" (id, "workspaceId", handle, type, "connectedAccountId", "displayName") VALUES (n(511), n(1), 'ch_0123456789ab@in.example.test', 'EMAIL_GROUP', n(501), 'Info'), (n(512), n(1), 'sven@boats.test', 'EMAIL', n(502), NULL);
+    INSERT INTO company (id, name) VALUES (n(101), 'Kund'); INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail", "companyId") VALUES (n(111), 'Lund', 'kim@kund.test', n(101));
+    INSERT INTO "messageThread" (id, "handledAt") VALUES (n(521), NULL), (n(522), '2026-12-22 10:00+00'), (n(523), NULL);
+    INSERT INTO message (id, "headerMessageId", subject, text, "receivedAt", "messageThreadId", "createdAt", "createdByName") VALUES (n(531), '<a1@kund.test>', 'The boat', 'Is it ready?', '2026-12-20 10:00+00', n(521), '2026-12-20 10:01+00', 'System'),
+      (n(532), '<0102-x@eu-north-1.amazonses.test>', 'Re: The boat', 'On Friday.', '2026-12-20 11:00+00', n(521), '2026-12-20 11:01+00', 'System'), (n(533), 'inbound-m9', 'Oars', 'How many?', '2026-12-21 10:00+00', n(522), '2026-12-21 10:01+00', 'System'), (n(534), '<p@x.test>', 'Private', 'x', '2026-12-21 10:00+00', n(523), '2026-12-21 10:01+00', 'System');
+    INSERT INTO "messageChannelMessageAssociation" ("messageId", "messageChannelId", "messageThreadExternalId") VALUES (n(531), n(511), '<a1@kund.test>'), (n(532), n(511), '<a1@kund.test>'), (n(533), n(511), 'thread-1'), (n(534), n(512), '<p@x.test>');
+    INSERT INTO "messageParticipant" ("messageId", role, handle, "displayName") VALUES (n(531), 'FROM', 'info@boats.test', '''Kim Lund'' via Info'), (n(531), 'REPLY_TO', 'Kim@kund.test', 'Kim Lund'), (n(531), 'TO', 'info@boats.test', ''), (n(531), 'CC', 'bo@kund.test', 'Bo'), (n(531), 'CC', 'sven@skeppet.example.test', 'Sven'),
+      (n(532), 'FROM', 'hello@boats.test', 'Boats'), (n(532), 'TO', 'kim@kund.test', ''), (n(533), 'FROM', 'asa@fjall.test', 'Åsa');
+    INSERT INTO "messageThreadTarget" ("messageThreadId", "targetPersonId", "isAutomaticallyAssigned", "isManuallyAssigned", "createdByName") VALUES (n(521), n(111), true, false, 'System'); INSERT INTO "messageThreadTarget" ("messageThreadId", "targetCompanyId", "createdByWorkspaceMemberId", "createdByName") VALUES (n(521), n(101), n(32), 'Sven Seller');
+    INSERT INTO "timelineActivity" ("targetPersonId", "linkedRecordId", "timelineActivityTypeSnapshot") VALUES (n(111), n(531), '{"name":"messageLinked","action":"linked"}');
+    """
+priv const ANSWERED: str = """
+    INSERT INTO contact (id, email) VALUES ('00000000-0000-4000-8000-000000000999', 'kim@kund.test');
+    INSERT INTO intent (id, contact_id, queue_name, payload, state, attempt_id, client_message_id, smtp_response, created_at) SELECT id, '00000000-0000-4000-8000-000000000999', queue, jsonb_build_object('id', id, 'contactId', '00000000-0000-4000-8000-000000000999', 'queue', queue, 'threadId', '00000000-0000-4000-8000-000000000' || thread, 'text', words,
+        'recipient', 'kim@kund.test', 'sender', 'hello@boats.test', 'senderName', 'Boats', 'requestedBy', '00000000-0000-4000-8000-000000000032'), state, id, mark, said, at::timestamptz
+      FROM (VALUES (541, 'conversation-reply', 521, 'On Friday.', 'accepted', '<541@boats.test>', '250 Ok 0102-x', '2026-12-20 10:59+00'), (542, 'conversation-reply', 522, 'Two.', 'uncertain', NULL, NULL, '2026-12-21 11:00+00')) y (nr, queue, thread, words, state, mark, said, at)
+        CROSS JOIN LATERAL (SELECT ('00000000-0000-4000-8000-000000000' || nr)::uuid AS id) i
+    """
+
+test "the shared inbox comes with who wrote, what was answered and by whom, and our own copy is not taken for a customer's" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
+            there(TALKED)?
+            there_too(ANSWERED)?
+            let _ = laid_again()?
+            assert here("SELECT name, address, forwards_to FROM mailbox")? == "Info|info@boats.test|ch_0123456789ab@in.example.test"
+            let state = New.ask("SELECT formula FROM field WHERE kind = 'thread' AND name = 'state'", [])?
+            assert here("SELECT subject, ($state) AS state, done_at IS NOT NULL AS done FROM thread t ORDER BY id")? == "The boat|replied|false\nOars|unsure|true"
+            assert here("SELECT message_id, direction, sender_name, answer_to, answer_name, others #>> '{0,address}' AS other, jsonb_array_length(others) AS many, array_to_string(refers, ' ') AS refers, array_to_string(outsiders, ' ') AS outsiders FROM message ORDER BY id")? == """
+                a1@kund.test|received|Kim Lund|kim@kund.test|Kim Lund|bo@kund.test|1|-|bo@kund.test kim@kund.test
+                0102-x@eu-north-1.amazonses.test|received|Boats|-|-|kim@kund.test|1|a1@kund.test|kim@kund.test
+                inbound-m9|received|Åsa|asa@fjall.test|Åsa|-|-|-|asa@fjall.test
+                """
+            assert here("SELECT body, recipient, sender_name, ended, known_as, made_by = n(32) AS sven, made_at FROM reply ORDER BY id")? == "On Friday.|kim@kund.test|Boats|sent|0102-x|true|2026-12-20T10:59:00+00:00\nTwo.|kim@kund.test|Boats|unsure|-|true|2026-12-21T11:00:00+00:00"
+            assert here("SELECT (SELECT kind FROM record WHERE id = target) AS target, made_via, made_by = n(32) AS sven FROM about ORDER BY 1")? == "company|-|true\nperson|mail-arrived|-"
+            assert compared_now(["mailbox", "activity"])? == "the same"
+        }
+    }
+}
+
+test "what has come and been answered here goes back, and is known there as answered" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
+            there(TALKED)?
+            let _ = laid_again()?
+            let r = whole_plan()?
+            let (done, said) = handed_over(r, ["mailbox"], 0, 0)?
+            std.test.assert_msg(done, std.text.join(said, "\n"))
+            done_here("""
+                UPDATE thread SET done_at = '2026-12-24 09:00+00' WHERE id = n(521);
+                INSERT INTO thread (id, mailbox, subject) VALUES (n(601), n(511), 'New here');
+                INSERT INTO message (id, thread, subject, message_id, direction, at, sender, sender_name, answer_to, answer_name, others, body) VALUES (n(602), n(601), 'New here', 'z1@fjall.test', 'received', '2026-12-24 08:00+00', 'info@boats.test', 'Åsa', 'asa@fjall.test', 'Åsa', '[{"address":"bo@kund.test","name":"Bo"}]', 'Hello'),
+                  (n(603), n(601), 'Re: New here', 'k1@amazonses.test', 'sent', '2026-12-24 08:30+00', 'hello@boats.test', 'Boats', NULL, NULL, '[{"address":"asa@fjall.test","name":""}]', 'Hello you')
+                """)?
+            let (_, told) = given_back(whole_plan()?, ["mailbox"])?
+            assert asked_there("SELECT t.subject, t.\"handledAt\", m.\"headerMessageId\", m.text, a.direction, a.\"messageChannelId\" = n(511) AS channel, (SELECT string_agg(p.role || ' ' || p.handle, ', ' ORDER BY p.role) FROM \"messageParticipant\" p WHERE p.\"messageId\" = m.id) AS who FROM message m JOIN \"messageThread\" t ON t.id = m.\"messageThreadId\" LEFT JOIN \"messageChannelMessageAssociation\" a ON a.\"messageId\" = m.id WHERE m.id IN (n(602), n(603)) ORDER BY m.id")?
+                == "New here|-|<z1@fjall.test>|Hello|INCOMING|true|FROM info@boats.test, TO bo@kund.test, REPLY_TO asa@fjall.test\nNew here|-|<k1@amazonses.test>|Hello you|OUTGOING|true|FROM hello@boats.test, TO asa@fjall.test"
+            assert asked_there("SELECT \"handledAt\" FROM \"messageThread\" WHERE id = n(521)")? == "2026-12-24T09:00:00+00:00"
+            std.test.assert_msg(told.len() == 1, std.text.join(told, "\n"))
+        }
+    }
+}

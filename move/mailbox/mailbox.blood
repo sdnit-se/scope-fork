@@ -1,6 +1,81 @@
-/// The shared mailbox and what has been written there. Nothing of it is laid yet.
+/// The shared inbox: its conversations and messages, and the replies that went from the old program. Whom a conversation is about is laid with
+/// all other links, in `activity`.
 namespace moving.mailbox
 
 pub fn area(mut p: moving.Plan) {
-    p.awaits("core.messageChannel core.emailingDomain message messageThread messageThreadTarget messageParticipant messageChannelMessageAssociation")
+    p.lays("mailbox", "core.messageChannel", only: SHARED, always: true, back: "EXISTS (SELECT FROM core.\"messageChannel\" o WHERE o.id = n.id)")
+    p.passes("NOT ($SHARED)", "It was for fetching a colleague's own mail, which is not done here")
+    p.same("name", "displayName")
+    p.made("address", "connectedAccountId", "(SELECT lower(a.handle) FROM core.\"connectedAccount\" a WHERE a.id = t.\"connectedAccountId\")")
+    p.made("forwards_to", "handle", "lower(t.handle)")
+    p.leaves("workspaceId visibility type contactAutoCreationPolicy messageFolderImportPolicy isContactAutoCreationEnabled excludeNonProfessionalEmails excludeGroupEmails pendingGroupEmailsAction isSyncEnabled syncStatus syncStage syncCursor syncedAt syncStageStartedAt throttleFailureCount throttleRetryAfter webhookSubscriptionExternalId webhookSubscriptionClientState webhookSubscriptionStatus webhookSubscriptionExpiresAt participantHandleFieldUniversalIdentifier messagingProviderUniversalIdentifier", "How the old program fetched mail")
+
+    p.lays("thread", "messageThread", only: "EXISTS (SELECT $CHANNEL)", always: true)
+    p.passes("NOT EXISTS (SELECT $CHANNEL)", "No message in it came to a shared mailbox")
+    p.made("mailbox", "id", "(SELECT c.id $CHANNEL ORDER BY c.id LIMIT 1)")
+    p.made("subject", "subject", "coalesce(nullif(btrim(t.subject), ''), (SELECT m.subject FROM message m WHERE m.\"messageThreadId\" = t.id AND m.subject <> '' ORDER BY m.\"receivedAt\" LIMIT 1))", [("subject", "n.subject")])
+    p.same("done_at", "handledAt")
+    p.leaves("position", "Lists have an order of their own")
+
+    p.lays("message", "message", only: "NOT t.\"isDraft\" AND EXISTS (SELECT $CAME_BY)", always: true, personal: true)
+    p.passes("t.\"isDraft\" OR NOT EXISTS (SELECT $CAME_BY)", "It is a draft, or did not come to a shared mailbox")
+    p.same("thread", "messageThreadId")
+    p.same("subject", "subject")
+    p.made("message_id", "headerMessageId", "coalesce(nullif(btrim(t.\"headerMessageId\", '<> '), ''), 'old:' || t.id)", [("headerMessageId", "CASE WHEN n.message_id LIKE '%@%' THEN '<' || n.message_id || '>' ELSE n.message_id END")])
+    p.made("refers", "id", "(SELECT ARRAY[btrim(a.\"messageThreadExternalId\", '<> ')] $CAME_BY AND a.\"messageThreadExternalId\" LIKE '<%' AND a.\"messageThreadExternalId\" IS DISTINCT FROM t.\"headerMessageId\" LIMIT 1)")
+    p.made("direction", "id", "CASE WHEN EXISTS (SELECT $CAME_BY AND a.direction::text = 'OUTGOING') THEN 'sent' ELSE 'received' END")
+    p.made("at", "receivedAt", "coalesce(t.\"receivedAt\", t.\"createdAt\")", [("receivedAt", "n.at")])
+    p.made("sender", "id", "(SELECT lower(x.handle) $WHO AND x.role::text = 'FROM' LIMIT 1)")
+    p.made("sender_name", "id", "(SELECT ${named("x")} $WHO AND x.role::text = 'FROM' LIMIT 1)")
+    // The person behind a group or a form is the one that an answer goes to.
+    p.made("answer_to", "id", "(SELECT lower(x.handle) $WHO AND x.role::text IN ('REPLY_TO', 'FROM') AND NOT $OURS ORDER BY x.role::text DESC, x.id LIMIT 1)")
+    p.made("answer_name", "id", "(SELECT ${named("x")} $WHO AND x.role::text IN ('REPLY_TO', 'FROM') AND NOT $OURS ORDER BY x.role::text DESC, x.id LIMIT 1)")
+    p.made("others", "id", "(SELECT jsonb_agg(jsonb_build_object('address', o.address, 'name', o.name) ORDER BY o.address) FROM (SELECT lower(x.handle) AS address, max(coalesce(${named("x")}, '')) AS name $WHO AND x.role::text IN ('TO', 'CC') AND NOT $OURS GROUP BY 1) o)")
+    p.made("outsiders", "id", "(SELECT array_agg(DISTINCT lower(x.handle)) $WHO AND NOT $OURS)")
+    p.same("body", "text")
+    p.leaves("position messageCampaignId isDraft", "Nothing used it")
+    // Those who wrote and those who got it stand in a table of their own there, and so does which mailbox it came to. A copy of a reply is one that
+    // went out, or the old program would take it for a customer's.
+    p.tells_back("""
+        INSERT INTO "messageParticipant" ("messageId", role, handle, "displayName", "personId")
+          SELECT n.id, x.role::"messageParticipant_role_enum", x.handle, coalesce(x.name, ''), (SELECT p.id FROM person p WHERE lower(p."emailsPrimaryEmail") = x.handle AND p."deletedAt" IS NULL LIMIT 1) FROM one n
+            CROSS JOIN LATERAL (SELECT 'FROM' AS role, n.sender AS handle, n.sender_name AS name UNION ALL SELECT 'REPLY_TO', n.answer_to, n.answer_name WHERE n.answer_to <> n.sender AND n.direction = 'received' UNION ALL SELECT 'TO', o ->> 'address', o ->> 'name' FROM jsonb_array_elements(n.others) o) x
+            WHERE x.handle <> '' AND NOT EXISTS (SELECT FROM "messageParticipant" o WHERE o."messageId" = n.id)
+        ), came_by AS (
+        INSERT INTO "messageChannelMessageAssociation" ("messageId", "messageThreadId", "messageChannelId", "messageExternalId", "messageThreadExternalId", direction)
+          SELECT n.id, n.thread, c.id, 'scope:' || n.id, '<' || coalesce(n.refers[1], n.message_id) || '>', (CASE WHEN n.direction = 'sent' OR n.reply IS NOT NULL THEN 'OUTGOING' ELSE 'INCOMING' END)::"messageChannelMessageAssociation_direction_enum"
+            FROM one n CROSS JOIN LATERAL (SELECT t.id FROM core."messageChannel" t WHERE $SHARED ORDER BY t."createdAt" LIMIT 1) c WHERE NOT EXISTS (SELECT FROM "messageChannelMessageAssociation" o WHERE o."messageId" = n.id)
+        """)
+
+    // On the way back the copy that the shared address got of each reply says there that it was answered.
+    p.lays("reply", "marketing_delivery.intent", place: .Marketing, only: "t.queue_name = 'conversation-reply'", always: true, personal: true, back: "false")
+    p.passes("t.queue_name <> 'conversation-reply'", "It is no reply from the shared inbox. What went to many, and by itself, is for `mailings` to bring")
+    p.leaves("contact_id queue_name scheduled_for attempt_id reason updated_at content_run_id", "How the old program sent it")
+    p.made("thread", "payload", "(t.payload ->> 'threadId')::uuid")
+    p.made("body", "payload", "t.payload ->> 'text'")
+    p.made("recipient", "payload", "lower(t.payload ->> 'recipient')")
+    p.made("sender", "payload", "lower(t.payload ->> 'sender')")
+    p.made("sender_name", "payload", "t.payload ->> 'senderName'")
+    p.made("ended", "state", "CASE t.state WHEN 'accepted' THEN 'sent' WHEN 'suppressed' THEN 'held' WHEN 'cancelled' THEN 'held' WHEN 'held' THEN 'held' ELSE 'unsure' END")
+    // Amazon answers with the id that it puts in place of ours.
+    p.made("known_as", "smtp_response client_message_id", "coalesce(substring(t.smtp_response from '^250 Ok (\\S+)$$'), nullif(btrim(split_part(t.client_message_id, '@', 1), '<'), ''))")
+    p.made("made_at", "created_at", "t.created_at")
+    p.made("made_by", "payload", "(t.payload ->> 'requestedBy')::uuid")
+
+    p.stays("messageParticipant messageChannelMessageAssociation", "Read for each message, and nothing by themselves")
+    p.stays("core.emailingDomain", "The old program's own campaigns never sent anything")
+    p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' = 'messageLinked'", "The conversation stands on whoever it is about")
 }
+
+priv const SHARED: str = "t.type::text = 'EMAIL_GROUP'"
+/// The shared mailbox that a conversation `t` came to.
+priv const CHANNEL: str = "FROM message m JOIN \"messageChannelMessageAssociation\" a ON a.\"messageId\" = m.id JOIN core.\"messageChannel\" c ON c.id = a.\"messageChannelId\" WHERE m.\"messageThreadId\" = t.id AND c.type::text = 'EMAIL_GROUP'"
+/// How a message `t` came to one.
+priv const CAME_BY: str = "FROM \"messageChannelMessageAssociation\" a JOIN core.\"messageChannel\" c ON c.id = a.\"messageChannelId\" WHERE a.\"messageId\" = t.id AND c.type::text = 'EMAIL_GROUP'"
+/// Everybody in a message `t`.
+priv const WHO: str = "FROM \"messageParticipant\" x WHERE x.\"messageId\" = t.id AND x.\"deletedAt\" IS NULL AND x.handle <> ''"
+/// Whether somebody in it is one of the company's own.
+priv const OURS: str = "(EXISTS (SELECT FROM core.\"messageChannel\" c JOIN core.\"connectedAccount\" b ON b.id = c.\"connectedAccountId\" WHERE c.type::text = 'EMAIL_GROUP' AND (lower(x.handle) IN (lower(c.handle), lower(b.handle)) OR lower(x.handle) LIKE '%@' || lower(split_part(b.handle, '@', 2)))) OR EXISTS (SELECT FROM \"workspaceMember\" w WHERE lower(w.\"userEmail\") = lower(x.handle)))"
+
+/// `'Kim Lund' via Info` is Kim Lund.
+priv fn named(row: str) -> str { "nullif(btrim(regexp_replace($row.\"displayName\", '^''(.+)'' via .*$$', '\\1')), '')" }

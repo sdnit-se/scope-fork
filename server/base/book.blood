@@ -161,6 +161,7 @@ priv fn fault_in(book: Book) -> Option<str> {
         for field in rule.fields { if !rule.kinds.any({ kind => is_field(there, "$kind.$field") }) { return .Some("the rule ${rule.name} waits for $field, which is no field") } }
     }
     for one in book.does { if !there.insert("operation ${one.name}") { return .Some("the operation ${one.name} is in it twice") } }
+    for door in book.doors { if !there.insert("door ${door.method} ${door.path}") { return .Some("the door ${door.method} ${door.path} is in it twice") } }
     for door in book.doors { if book.operation(door.does).is_none() { return .Some("the door ${door.path} leads to ${door.does}, which is not there") } }
     .None
 }

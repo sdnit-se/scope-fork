@@ -34,6 +34,7 @@ import {
   Sheet,
   useWidth,
 } from '@/settings/mail-sorting/MailSortingParts';
+import { SubmissionById } from '@/website-forms/SubmissionDetailPanel';
 import { ReceivedTime } from '@/website-forms/SubmissionParts';
 import {
   actions,
@@ -358,7 +359,11 @@ const InboxPage = () => {
     <>
       {mobile && saveError}
       <InboxControls item={item} change={change} />
-      <RecordDetail item={item} change={change} />
+      {item.kind === 'submission' ? (
+        <SubmissionById key={item.id} id={item.id} />
+      ) : (
+        <RecordDetail item={item} change={change} />
+      )}
     </>
   );
   return (

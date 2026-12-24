@@ -114,7 +114,11 @@ async function saving(base: string, token: string, ms: number) {
 }
 
 const setting = async (owner: ReturnType<typeof connect>, name: string, set: any) => owner.set("setting", (await owner.find("setting", { fields: ["name"], where: { field: "name", is: name } })).rows[0].id, set)
-const mailed = async (owner: ReturnType<typeof connect>, port: number) => { await setting(owner, "mail", { value: `smtps://u@localhost:${port}`, secret: "hush" }); await setting(owner, "mail.from", { value: "crm@example.test" }) }
+const mailed = async (owner: ReturnType<typeof connect>, port: number) => { await setting(owner, "mail", { value: `smtps://u@localhost:${port}`, secret: "hush" }); await setting(owner, "mail.from", { value: "crm@example.test" }); await setting(owner, "mail.pause", { value: 0 }) }
+
+/** Writes letters as Scope does, since no role may. */
+const write = async (server: { db: string; base: string }, subjects: string[], ids = subjects.map(id)) => connect(server.base, await key(server.db, "inside", "scope")).change(subjects.map((subject, i) => (
+  { kind: "letter", id: ids[i], make: true, set: { subject, recipient: "kund@example.test", content: JSON.stringify({ text: "Hej" }), goes_by: "letter.send" } as any })))
 
 /** The website, and what a visitor sends through it. */
 const WEBSITE = "s".repeat(42)
@@ -334,7 +338,7 @@ function post(slow = 5, silent = false) {
         s.data.rest += bytes.toString()
         if (s.data.body) {
           if (!s.data.rest.endsWith("\r\n.\r\n")) return
-          const subject = Buffer.from(/=\?utf-8\?B\?(.*)\?=/.exec(s.data.rest)![1], "base64").toString()
+          const subject = /^Subject: (.*)\r$/m.exec(s.data.rest)![1]
           got.set(subject, (got.get(subject) ?? 0) + 1)
           s.data = { rest: "", body: false }
           await wait(slow)
@@ -358,7 +362,7 @@ await part("two copies and their jobs", 11, async () => {
   const { db, server, sql, owner, token } = await company(), mail = post()
   await mailed(owner, mail.port)
   const second = await serve(db)
-  await owner.change(Array.from({ length: 300 }, (_, i) => ({ kind: "letter", id: id(), make: true, set: { subject: `Letter ${i}`, recipient: "kund@example.test", body: "Hej" } })))
+  await write(server, Array.from({ length: 300 }, (_, i) => `Letter ${i}`))
   let kills = 0
   for (let i = 0; i < 12; i++) {
     await wait(150)
@@ -386,7 +390,7 @@ await part("two copies and their jobs", 11, async () => {
 await part("a lock that somebody holds", 9, async () => {
   const { server, sql, owner, token } = await company(), mail = post(), many = crowd([server.base], token, 3)
   await mailed(owner, mail.port)
-  await owner.change(Array.from({ length: 60 }, (_, i) => ({ kind: "letter", id: id(), make: true, set: { subject: `Letter ${i}`, recipient: "kund@example.test" } })))
+  await write(server, Array.from({ length: 60 }, (_, i) => `Letter ${i}`))
   const lists: number[] = []
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(7305)`
@@ -403,7 +407,7 @@ await part("a lock that somebody holds", 9, async () => {
 })
 
 await part("a slow world", 32, async () => {
-  const { server, sql, owner, seller, token } = await company(next), any = owner as any, heard: string[] = []
+  const { server, sql, owner, token } = await company(next), any = owner as any, heard: string[] = []
   const harbour = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 60, async fetch(r) {
     const path = new URL(r.url).pathname
     heard.push(path)
@@ -429,7 +433,7 @@ await part("a slow world", 32, async () => {
   await website(owner)
   const silent = post(0, true)
   await mailed(owner, silent.port)
-  await seller.change(Array.from({ length: 6 }, (_, i) => ({ kind: "letter", id: id(), make: true, set: { subject: `L${i}`, recipient: "kund@example.test" } })))
+  await write(server, Array.from({ length: 6 }, (_, i) => `L${i}`))
   await wait(500)
   const came = Date.now()
   const said = await visitor(server.base, "visit-0001", { email: "asa@example.test", name: "Åsa", message: "a\u0000b" })
@@ -442,9 +446,9 @@ await part("a slow world", 32, async () => {
   silent.stop()
   const slow = post(4_000), letter = id()
   await mailed(owner, slow.port)
-  await seller.make("letter", { subject: "Offer", recipient: "kund@example.test" }, letter)
+  await write(server, ["Offer"], [letter])
   await until(async () => { await sql`UPDATE call SET due = now() - interval '1 day' WHERE steps::text LIKE ${`%${letter}%`} AND due IS NOT NULL AND tries = 0`; return slow.got.has("Offer") }, 60_000)
-  const settle = await seller.act("letter.settle", { letter, arrived: false }).then(() => "settled", (e) => e.refusal.code)
+  const settle = await owner.act("letter.settle", { letter, arrived: false }).then(() => "settled", (e) => e.refusal.code)
   await until(async () => (await sql`SELECT 1 FROM letter WHERE id = ${letter} AND sent_at IS NOT NULL`).length === 1)
   is("a letter that is on its way cannot be settled and goes once", settle === "busy" && slow.got.get("Offer") === 1, settle)
   slow.stop()

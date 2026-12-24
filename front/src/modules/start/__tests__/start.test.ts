@@ -64,6 +64,21 @@ it('gives a kind without a view a list, and leaves out columns that are gone', a
   expect(mine).toMatchObject({ id: 'v', kind: 'person', columns: ['stage'] });
 });
 
+it('leaves out a view that sorts out by what somebody may not see', async () => {
+  const where = { all: [{ field: 'stage', is: 'new' }, { field: 'owed', from: 1 }] };
+  await fill({
+    ...KNOWN,
+    views: [
+      { ...VIEW, id: 'open', ask: { kind: 'person', where: where.all[0] } },
+      { ...VIEW, id: 'closed', ask: { kind: 'person', where } },
+    ],
+  });
+  expect(jotaiStore.get(viewsState.atom).map(({ id }) => id)).toEqual([
+    'all.company',
+    'open',
+  ]);
+});
+
 it('shows the kinds in the menu until somebody has arranged one', async () => {
   const types = () =>
     jotaiStore

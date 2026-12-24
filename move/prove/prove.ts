@@ -149,7 +149,7 @@ await part("kill it while it lays", async () => {
 
 await part("a backup", async () => {
   const p = await pair(), backup = await pair()
-  for (const one of [p.old, backup.old]) await one.unsafe(`INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName", "companyId", "deletedAt") VALUES (n(111), 'emptied', n(101), '2026-12-10 16:00+00'), (n(112), 'erased by hand', NULL, '2026-12-11+00'), (n(113), 'still there', NULL, '2026-12-12+00'); INSERT INTO "_jobApplication" (id, name, "personId") VALUES (n(131), 'erased by hand, sailor', n(112))`)
+  for (const one of [p.old, backup.old]) await one.unsafe(`SET trial.by = 'System'; INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName", "companyId", "deletedAt") VALUES (n(111), 'emptied', n(101), '2026-12-10 16:00+00'), (n(112), 'erased by hand', NULL, '2026-12-11+00'), (n(113), 'still there', NULL, '2026-12-12+00'); INSERT INTO "_jobApplication" (id, name, "personId") VALUES (n(131), 'erased by hand, sailor', n(112))`)
   // Its newest row says when it was made.
   for (const { t } of await backup.old.unsafe(`SELECT attrelid::regclass::text AS t FROM pg_attribute JOIN pg_class c ON c.oid = attrelid WHERE attname = 'updatedAt' AND relkind = 'r'`)) await backup.old.unsafe(`UPDATE ${t} SET "updatedAt" = '2026-12-23 23:17+00'`)
   // The night takes one person and writes that down. Nothing says who took the application that hung on another.

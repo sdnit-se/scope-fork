@@ -117,7 +117,7 @@ priv struct Mark { id: str, mark: str }
 /// Holds the bytes of every file here against those in the uploads, and names those that are not the same.
 pub fn bytes_differ() -> Vec<str> needs { moving.Old, moving.New } fails { moving.Trouble } {
     let out: Vec<str> = []
-    let ids: Vec<str> = moving.read(moving.New.ask("SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM file WHERE id IN (SELECT id FROM move.laid WHERE source LIKE 'file%')", [])?)?
+    let ids: Vec<str> = moving.read(moving.New.ask("SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM file WHERE id IN (SELECT id FROM move.laid WHERE source LIKE 'file%' AND NOT kept)", [])?)?
     let at: u64 = 0
     while at < ids.len() {
         let some = ids.slice(at, std.num.min(at + 200, ids.len()))

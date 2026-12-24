@@ -21,12 +21,12 @@ test "each role may what stands here and nothing else" {
             }
             let said = std.text.join([all_it_may(role)? for role in ["seller", "recruiter", "newcomer", "confidential"]], "\n").trim().clone()
             std.test.assert_msg(said == """
-                seller about: see make change trash
-                seller application: see make change trash
-                seller company: see make change trash, not revenue kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                seller about: see make change trash erase
+                seller application: see make change trash erase
+                seller company: see make change trash erase, not revenue kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
                 seller connection: see
                 seller dashboard: see make change trash
-                seller deal: see make change trash, not invoiced_since_won months_since_won
+                seller deal: see make change trash erase, not invoiced_since_won months_since_won
                 seller entry: see
                 seller form: see
                 seller form.assign: do
@@ -37,22 +37,22 @@ test "each role may what stands here and nothing else" {
                 seller hold: see make change trash
                 seller letter: see make
                 seller letter.settle: do
-                seller list: see make change trash
-                seller listed: see make change trash
+                seller list: see make change trash erase
+                seller listed: see make change trash erase
                 seller mark: see make change
                 seller member: see
                 seller merge: do
                 seller news: see
-                seller note: see make change trash
-                seller opening: see make change trash
+                seller note: see make change trash erase
+                seller opening: see make change trash erase
                 seller page: see
-                seller person: see make change trash
+                seller person: see make change trash erase
                 seller submission: see change, not body
-                seller task: see make change trash
-                seller view: see make change trash
+                seller task: see make change trash erase
+                seller view: see make change trash do
                 recruiter about: see make change
                 recruiter application: see make change
-                recruiter company: see, not revenue deals latest kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                recruiter company: see, not revenue deals latest deal_list kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
                 recruiter connection: see
                 recruiter dashboard: see
                 recruiter entry: see
@@ -66,10 +66,10 @@ test "each role may what stands here and nothing else" {
                 recruiter news: see
                 recruiter opening: see make change
                 recruiter page: see
-                recruiter person: see make change, not latest
+                recruiter person: see make change, not latest deal_list lists
                 recruiter submission: see, not body
                 recruiter task: see make change
-                recruiter view: see
+                recruiter view: see make change trash
 
                 confidential application.answers: do
                 confidential case.confirm: do

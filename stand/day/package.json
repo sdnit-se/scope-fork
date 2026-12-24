@@ -2,5 +2,5 @@
   "name": "day",
   "private": true,
   "type": "module",
-  "dependencies": { "playwright-core": "1.63.0" }
+  "dependencies": { "playwright-core": "1.66.1" }
 }

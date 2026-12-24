@@ -9,9 +9,11 @@
 // keep the rest from being done. The record of the old program's day lies beside the company, in COMPANY/day/day.json. It is made once, so the
 // clock of Scope and of the browser goes back to when that was. Another place to work in, such as the old program itself, is a file with a
 // `Side`: day.ts SIDE.json [--against=OTHER/day.json] [--out=FOLDER].
+//
+// `open.md` beside this is what did not hold when it was last written, by the part of Scope that it belongs to. `--list` writes it anew.
 import { createHmac } from "node:crypto"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { chromium, type Page } from "playwright-core"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import type { Page } from "playwright-core"
 import { changes, screens, stored, timeless, type Change, type Rows } from "./compare.ts"
 import { again, rest, took, wait, WATCHED } from "./hands.ts"
 import { steps, type Who } from "./steps.ts"
@@ -39,15 +41,22 @@ const side: Side = file ? read(file) : {
   people: ["seller", "colleague", "recruiter", "marketer", "admin"].map((who) => ({ who, session: `start-${who}` })),
 }
 
-if (other && !process.env.FAKETIME) {
-  // Scope reads its clock from a file, and Chromium's processes may read none.
-  const back = `-${Math.floor((Date.now() - other.began) / 1000)}`, clock = process.env.FAKETIME_TIMESTAMP_FILE!
-  writeFileSync(clock, back)
-  await wait(1_500)
-  const { FAKETIME_TIMESTAMP_FILE: _, ...env } = process.env
-  const child = Bun.spawn([process.execPath, ...process.argv.slice(1)], { env: { ...env, LD_PRELOAD: `${root}/.blood/start/faketime.so`, FAKETIME: back }, stdio: ["ignore", "inherit", "inherit"] })
+if (!process.env.IN_DAY) {
+  await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
+  const clock = process.env.FAKETIME_TIMESTAMP_FILE, env = ["IN_DAY=1", "FAKETIME_TIMESTAMP_FILE="]
+  if (other && clock) {
+    // Scope reads its clock from a file, and Chromium's processes may read none.
+    const back = `-${Math.floor((Date.now() - other.began) / 1000)}`
+    writeFileSync(clock, back)
+    await wait(1_500)
+    env.push(`LD_PRELOAD=${root}/.blood/start/faketime.so`, `FAKETIME=${back}`)
+  }
+  // Chromium drops what it is loading whenever a network comes or goes, as with each container that somebody starts. So where there is
+  // `pasta` it gets a network of its own, with only these ports in it.
+  const ports = [...new Set([...`${JSON.stringify(side)} ${process.env.SCOPE_ADDRESS}`.matchAll(/(?:localhost|127\.0\.0\.1):(\d+)/g)].map((one) => one[1]))]
+  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--"] : []), "env", ...env, process.execPath, ...process.argv.slice(1)], { stdio: ["ignore", "inherit", "inherit"] })
   await child.exited
-  writeFileSync(clock, "+0")
+  if (clock) writeFileSync(clock, "+0")
   process.exit(child.exitCode ?? 1)
 }
 mkdirSync(out, { recursive: true })
@@ -66,12 +75,15 @@ async function rows(): Promise<Rows> {
   return all
 }
 
-const browser = await chromium.launch()
-const pages = new Map<Who, Page>(), sorry = new Map<Who, Error>(), names = new Map<string, string>()
+if (existsSync(`${process.env.HOME}/work/browsers`)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= `${process.env.HOME}/work/browsers`
+const { chromium } = await import("playwright-core"), browser = await chromium.launch()
+/** Everybody's own browser, and that on their phone. */
+type At = Who | `${Who} on a phone`
+const pages = new Map<At, Page>(), sorry = new Map<At, Error>(), names = new Map<string, string>()
 
-async function signIn(who: Who): Promise<Page> {
-  const person = side.people.find((one) => one.who === who)!
-  const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", viewport: { width: 1440, height: 900 } })
+async function signIn(who: At): Promise<Page> {
+  const person = side.people.find((one) => who.startsWith(one.who))!, phone = who.endsWith("phone")
+  const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) })
   context.setDefaultTimeout(30_000)
   await context.addInitScript(WATCHED)
   // The old front end asks other companies for logos. Nothing in this world is theirs to know.
@@ -86,13 +98,14 @@ async function signIn(who: Who): Promise<Page> {
     await page.locator("input[type=password]").fill(person.password)
     await page.keyboard.press("Enter")
   }
-  await page.getByRole("link", { name: "Nyheter" }).waitFor()
+  if (phone) await page.waitForURL((url) => url.pathname.length > 1 && !url.pathname.startsWith("/welcome"))
+  else await page.getByRole("link", { name: "Nyheter" }).waitFor()
   await rest(page, since)
   return page
 }
 
 /** Whoever cannot get in has said so once, and is stuck in every step after that. */
-const as = async (who: Who) => {
+const as = async (who: At) => {
   if (sorry.has(who)) throw sorry.get(who)
   if (!pages.has(who)) await signIn(who).catch((e) => { sorry.set(who, new Error(`The ${who} is not signed in.`)); throw e })
   return pages.get(who)!
@@ -110,11 +123,10 @@ const look = async (page: Page) => {
 
 let before = await rows()
 
-async function does(step: string, part: string, who: Who, how: () => Promise<unknown>) {
+async function does(step: string, part: string, who: Who, how: () => Promise<Page | void>) {
   const it: Done = { step, part, screen: "", stored: [], ms: 0 }, then = other?.steps.find((one) => one.step === step), since = performance.now()
-  if (pages.has(who)) took.set(pages.get(who)!, 0)
-  await how().catch((e) => { it.stuck = String(e.message).split("\n").slice(0, 3).join(" ").trim() })
-  const page = pages.get(who)
+  for (const page of pages.values()) took.set(page, 0)
+  const page = (await how().catch((e) => { it.stuck = String(e.message).split("\n").slice(0, 3).join(" ").trim() })) ?? pages.get(who)
   if (it.stuck) await page?.screenshot({ path: `${out}/${day.steps.length + 1}.png` }).catch(() => {})
   if (page && !it.stuck) {
     it.ms = Math.round(took.get(page) ?? performance.now() - since)
@@ -143,11 +155,25 @@ async function does(step: string, part: string, who: Who, how: () => Promise<unk
   writeFileSync(`${out}/day.json`, JSON.stringify(day, null, 1))
 }
 
+const holds = (one: Done) => !one.stuck && !one.differs?.screen.length && !one.differs?.live.length && !one.differs?.stored.length
+
+/** What does not hold, by the part that it belongs to. */
+function open(): string {
+  const parts = new Map<string, Done[]>(), at = Bun.spawnSync(["git", "log", "-1", "--format=%h, %s", "origin/main"], { cwd: root }).stdout.toString().trim()
+  for (const one of day.steps.filter((one) => !holds(one))) parts.set(one.part, [...(parts.get(one.part) ?? []), one])
+  const lines = (all: string[]) => all.slice(0, 8).map((line) => `  - \`${line.replaceAll("`", "'").replace(/shebang\S*/gi, "…").slice(0, 220)}\``).concat(all.length > 8 ? [`  - and ${all.length - 8} more`] : [])
+  return [`# What does not hold yet\n\nWritten by \`day.ts\` on the main of ${at}: ${day.steps.filter(holds).length} of ${day.steps.length} steps hold. \`-\` is what the old program has, and \`+\` what is here instead.\n`,
+    ...[...parts].sort(([a], [b]) => a.localeCompare(b)).map(([part, all]) => `## ${part}\n\n${all.map((one) => [`- [ ] The ${one.step}`,
+      ...(one.stuck ? lines([`stuck: ${one.stuck}`]) : []), ...lines(one.differs?.screen ?? []), ...(!one.differs?.screen.length && one.differs?.live.length ? ["  - It is right only when the page has been loaded again.", ...lines(one.differs.live)] : []),
+      ...lines((one.differs?.stored ?? []).map((line) => `stored: ${line}`))].join("\n")).join("\n")}\n`)].join("\n")
+}
+
 const met = new Set<Who>()
 for (const [who, what, part, how] of steps) {
   if (only && !new RegExp(only).test(`${who} ${what}`)) continue
   if (!met.has(who)) { met.add(who); await does(`${who} signs in`, "front-start", who, () => as(who)) }
-  await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, origin: side.origin, old: !!side.old, visits }))
+  await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), old: !!side.old, visits }))
 }
 await browser.close()
-console.log(`${day.steps.filter((one) => !one.stuck && !one.differs?.screen.length && !one.differs?.live.length && !one.differs?.stored.length).length} of ${day.steps.length} steps hold.`)
+if (args.includes("--list")) writeFileSync(`${import.meta.dir}/open.md`, open())
+console.log(`${day.steps.filter(holds).length} of ${day.steps.length} steps hold.`)

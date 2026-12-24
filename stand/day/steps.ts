@@ -1,11 +1,13 @@
 // The day: what a seller, a colleague, a recruiter, a marketer and an administrator do, one after another, in the invented company. A step is
 // who does it, what it is, the part of Scope that it leans on, and how. It runs in the old program and in the new one with the same words.
 import type { Page } from "playwright-core"
-import { again, APPLICATION, click, COMPANY, DEAL, folder, go, key, LIST, menu, open, PERSON, pick, press, rest, says, tab, TASK, then, type, write } from "./hands.ts"
+import { again, APPLICATION, click, COMPANY, DEAL, field, folder, go, key, LIST, menu, open, PERSON, pick, press, rest, says, tab, TASK, then, type, write } from "./hands.ts"
 
 export type Who = "seller" | "colleague" | "recruiter" | "marketer" | "admin"
-export interface Here { page: Page; as: (who: Who) => Promise<Page>; origin: string; old: boolean; visits: (body: object) => Promise<number> }
-export type Step = [who: Who, what: string, part: string, how: (here: Here) => Promise<unknown>]
+/** `phone` is the same colleague on a telephone, 390 pixels wide, and `visits` is a visitor who fills in the form on the website. */
+export interface Here { page: Page; as: (who: Who) => Promise<Page>; phone: () => Promise<Page>; old: boolean; visits: (body: object) => Promise<number> }
+/** What is looked at when it is done is the page of whoever did it, or the one that `how` gives back. */
+export type Step = [who: Who, what: string, part: string, how: (here: Here) => Promise<Page | void>]
 
 export const steps: Step[] = [
   ["seller", "reads the inbox and puts something off", "inbox", async ({ page }) => {
@@ -147,6 +149,64 @@ export const steps: Step[] = [
     const download = page.waitForEvent("download")
     await click(page, page.getByText("Exportera vy"))
     await (await download).cancel()
+  }],
+  ["seller", "brings people in from a file", "import-export", async ({ page }) => {
+    await go(page, "/objects/people")
+    await press(page, "Kommandomeny")
+    await click(page, page.getByRole("button", { name: "Importera Personer" }).last())
+    const chooser = page.waitForEvent("filechooser")
+    await press(page, "Välj fil")
+    const text = "Förnamn,Efternamn,E-post,Befattning\nDisa,Inläst,disa@inlast.example.test,Inköpare\nEgil,Inläst,egil@inlast.example.test,VD\n"
+    await then(page, async () => (await chooser).setFiles({ name: "kontakter.csv", mimeType: "text/csv", buffer: Buffer.from(text) }))
+    await click(page, page.getByRole("button", { name: "Välj kolumn..." }))
+    await type(page, "E-post")
+    await click(page, page.getByRole("button", { name: /^E-post . Primär E-post/ }))
+    await press(page, "Nästa steg")
+    await press(page, "Bekräfta")
+    await click(page, page.getByRole("button", { name: "Sök", exact: true }).first())
+    await type(page, "Disa Inläst")
+    await click(page, page.getByText("Disa Inläst").last())
+  }],
+  ["seller", "makes one of two people who are the same", "many", async ({ page }) => {
+    await go(page, "/objects/people")
+    await press(page, "Välj")
+    for (const name of ["Lars Backlund", "Sixten Björk"]) await click(page, page.locator(`xpath=(//a[contains(., "${name}")]/ancestor::*[.//*[@role="checkbox" or @type="checkbox"]])[last()]//*[@role="checkbox" or @type="checkbox"]`).first())
+    await press(page, "Kommandomeny")
+    await click(page, page.getByRole("button", { name: "Slå ihop Personer" }).last())
+    await says(page, "Sammanfoga poster")
+    await press(page, "Sammanfoga")
+    await go(page, "/objects/people")
+    await says(page, "Lars Backlund")
+  }],
+  ["seller", "and a colleague change the same deal at the same time", "front-records", async ({ page, as }) => {
+    const colleague = await as("colleague")
+    await Promise.all([page, colleague].map((one) => open(one, "opportunity", DEAL, 8)))
+    // Each has the field of their own open before the other has saved anything.
+    await field(page, "Belopp")
+    await field(colleague, "Win probability")
+    await page.keyboard.press("Control+A")
+    await type(page, "310000")
+    await type(colleague, "0.5")
+    await key(page, "Enter")
+    await key(colleague, "Enter")
+    await says(colleague, "SEK 310k")
+    await says(page, "SEK 310k")
+  }],
+  ["seller", "reads the customer list on a phone", "lists", async ({ phone }) => {
+    const page = await phone()
+    await go(page, "/objects/companies")
+    await says(page, "Björkudden Bygg AB")
+    return page
+  }],
+  ["seller", "opens a customer on a phone and writes a note", "record-page", async ({ phone }) => {
+    const page = await phone()
+    await open(page, "company", COMPANY, 7)
+    await tab(page, "Anteckningar")
+    await click(page, page.getByText("Skriv en anteckning").or(page.getByPlaceholder("Skriv en anteckning")).first())
+    await type(page, "Skrivet på väg till bilen.")
+    await press(page, "Spara")
+    await says(page, "Skrivet på väg till bilen.")
+    return page
   }],
   ["seller", "reads the overview", "dashboards", async ({ page }) => {
     await menu(page, /^Översikt ·/)

@@ -18,6 +18,10 @@ export function timeless(screen: string, began: number) {
   return text
 }
 
+/** Differences that are meant, with the reason. Each fits a line as `screens` and `stored` write it. */
+export const MEANT: [line: RegExp, why: string][] = []
+const counts = (line: string) => !MEANT.some(([meant]) => meant.test(line))
+
 /** The lines that only one of two screens has, as `- ` for the first and `+ ` for the second. Another order alone is one line. */
 export function screens(a: string, b: string): string[] {
   const line = (text: string) => text.trim().replace(ID, "id"), [x, y] = [a, b].map((one) => one.split("\n").map(line).filter(Boolean))
@@ -31,8 +35,8 @@ export function screens(a: string, b: string): string[] {
     if (at < last) moved = true
     last = at
   }
-  const more = [...left.values()].flat().sort((m, n) => m - n).map((i) => `+ ${y[i]}`)
-  return out.length + more.length ? [...out, ...more] : moved ? ["the same lines in another order"] : []
+  const all = [...out, ...[...left.values()].flat().sort((m, n) => m - n).map((i) => `+ ${y[i]}`)]
+  return all.length ? all.filter(counts) : moved ? ["the same lines in another order"] : []
 }
 
 /** Every record of a database: kind, id, and its fields. */
@@ -84,5 +88,5 @@ export function stored(a: Change[], b: Change[], names: Map<string, string>, beg
     for (const name of new Set([...Object.keys(was), ...Object.keys(is)])) if (was[name] !== is[name]) out.push(`${called(n)} ${name}: - ${short(was[name])} + ${short(is[name])}`)
   }
   for (const one of left) if (Object.keys(one.now).length) out.push(`+ ${called(one)} ${one.how}: ${short(JSON.stringify(one.now))}`)
-  return out
+  return out.filter(counts)
 }

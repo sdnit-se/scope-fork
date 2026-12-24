@@ -161,6 +161,9 @@ const ICONS: Record<string, IconComponent> = {
   call: IconPhone,
   meeting: IconCalendarEvent,
   email: IconMail,
+  message: IconMail,
+  reply: IconMail,
+  thread: IconMail,
   task: IconCheckbox,
   file: IconPaperclip,
 };
@@ -290,7 +293,11 @@ export const Entry = ({
     made: () => passive(t`was created by`),
     trashed: () => passive(t`was deleted by`),
     restored: () => passive(t`was restored by`),
-    linked: () => active(t`linked a ${label}`, what),
+    // A mail stands there from when it came, by whoever wrote it.
+    linked: () =>
+      kind === 'message' || kind === 'reply'
+        ? active(t`wrote`, what)
+        : active(t`linked a ${label}`, what),
     unlinked: () => active(t`took off a ${label}`, what),
     changed: () =>
       active(

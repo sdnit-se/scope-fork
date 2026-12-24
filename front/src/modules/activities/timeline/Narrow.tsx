@@ -10,7 +10,7 @@ import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { word } from '~/areas/word';
 
-/** Narrows the timeline to changes, notes, tasks or files. */
+/** Narrows the timeline to changes, notes, tasks, mail or files. */
 export const Narrow = ({ record: id }: { record: string }) => {
   const { t } = useLingui();
   const kinds = useAtomValue(kindsState);

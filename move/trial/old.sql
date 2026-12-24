@@ -87,7 +87,7 @@ SELECT pg_temp.choices('form_source_enum', 'HUBSPOT_PUBLISHED WIX_DETECTED SITE'
 SELECT pg_temp.records('_websiteForm', $$name text NOT NULL DEFAULT '', "sourceFormId" text, "definitionSource" form_source_enum, kind form_kind_enum, status form_status_enum, "followUpDueDays" double precision, "createOpportunity" boolean, "salesStage" "opportunity_salesStage_enum", "applicationStage" job_stage_enum, "allowPersonCreation" boolean,
   "replySender" text, "replySenderName" text, "replyTo" text, "replyRepeat" form_repeat_enum, "replyPurpose" form_purpose_enum, "replyExclusionListIds" text, "eventStartsAt" timestamptz, "eventReminderAt" timestamptz, "repeatRegistration" boolean, "newsletterConsentField" text, "consentStatement" text,
   "followUpOwnerId" uuid REFERENCES "workspaceMember" ON DELETE SET NULL, "recruitingJobId" uuid REFERENCES "_recruitingJob" ON DELETE SET NULL, "replyCampaignId" uuid, "reminderCampaignId" uuid, "cancellationCampaignId" uuid$$);
-SELECT pg_temp.records(name, '"of" text') FROM unnest(ARRAY['_kleerAssignment', '_kleerMonth', '_candidateNote', '_menuChoice', '_backgroundLease']) name;
+SELECT pg_temp.records(name, '"of" text') FROM unnest(ARRAY['_candidateNote', '_menuChoice', '_backgroundLease']) name;
 
 CREATE TYPE campaign_status_enum AS ENUM ('DRAFT', 'SCHEDULED', 'SENDING', 'SENT', 'SENT_WITH_ERRORS', 'CANCELED');
 SELECT pg_temp.records('messageCampaign', $$name text NOT NULL DEFAULT '', subject text, "bodyTemplate" text, "fromAddressPrimaryEmail" text, "fromAddressAdditionalEmails" jsonb, status campaign_status_enum NOT NULL DEFAULT 'DRAFT', "scheduledAt" timestamptz, "sentAt" timestamptz, "sentCount" double precision NOT NULL DEFAULT 0, "deliveredCount" double precision NOT NULL DEFAULT 0,

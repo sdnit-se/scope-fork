@@ -1,0 +1,54 @@
+namespace moving
+
+/// What the old program's own task about something in the bookkeeping looks like.
+priv fn asked_about(what: str, body: str) -> str {
+    "INSERT INTO task (id, title, \"bodyV2Markdown\", \"createdBySource\", \"createdByName\", \"createdAt\") VALUES (uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', '$what'), 'Asked', '$body', 'API', 'Fakturering', '2026-12-02+00');"
+}
+
+test "what was invoiced and who works where come along, and what has been asked about is known here by the id that the server makes of it" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name, "kleerClientIds", "kleerCustomerState") VALUES (n(101), 'Kvastbinderiet', '0, 017', 'CURRENT 2026-11-30');
+                INSERT INTO "_kleerMonth" (id, name, month, area, "amountAmountMicros", "amountCurrencyCode", recent, "companyId", "createdBySource", "createdByName") VALUES (n(401), to_char(now(), 'YYYY-MM'), date_trunc('month', now()), 'BOATS', 1250500000, 'SEK', true, n(101), 'API', 'Fakturering'), (n(402), '2025-01', '2025-01-01', NULL, 0, 'SEK', false, n(101), 'API', 'Fakturering');
+                INSERT INTO "_kleerAssignment" (id, name, "assignmentRole", area, via, since, "lastInvoicedMonth", state, "kleerKey", "companyId", "deletedAt") VALUES
+                  (n(411), 'İpek Şen', 'Skipper', 'REPAIRS', 'Mäklaren', '2026-01-01', '2026-10-01', 'MAY_HAVE_ENDED', '17:5:' || lower('i') || U&'\\0307' || 'pek şen', n(101), NULL), (n(412), 'Bo Ek', NULL, NULL, NULL, '2026-01-01', '2026-02-01', 'ENDED', '17:0:bo ek', n(101), '2026-12-23');
+                INSERT INTO "timelineActivity" (id, "targetKleerAssignmentId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(411), '2026-12-02+00', '{"action":"updated"}', '{"diff":{"state":{"before":"ONGOING","after":"MAY_HAVE_ENDED"},"updatedBy":{"after":{"name":"Kleer"}}}}')
+                """)?
+            there(asked_about("new-customer 42", "Kleer har fakturerat Bageriet 1912. - Skriv 42 i dess Kleer-kund-id."))?
+            there("INSERT INTO task (id, title, \"createdBySource\", \"createdByName\", \"createdAt\") SELECT uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'may-have-ended ' || \"kleerKey\" || ' 2026-10'), 'Asked', 'API', 'Fakturering', '2026-12-02+00' FROM \"_kleerAssignment\" WHERE id = n(411)")?
+            let _ = laid_again()?
+            assert here("SELECT name, month::text, area, amount, recent, made_via FROM (SELECT *, to_char(month, 'YYYY-MM') AS name, month > date_trunc('month', now()) - interval '12 months' AS recent FROM month) m WHERE id = n(402)")? == "2025-01|2025-01-01|-|{\"amount\":0,\"currency\":\"SEK\"}|false|Fakturering"
+            // The job reads numbers there, and here they are text.
+            assert here("SELECT kleer_numbers FROM company WHERE id = n(101)")? == "[\"17\"]"
+            assert here("SELECT area, amount FROM month WHERE id = n(401)")? == "boats|{\"amount\":1250.5,\"currency\":\"SEK\"}"
+            assert here("SELECT name, role, area, via, since, last, state, key, company = n(101) AS there, trashed_at IS NOT NULL AS trashed FROM assignment ORDER BY id")? == "İpek Şen|Skipper|repairs|Mäklaren|2026-01-01|2026-10-01|may_have_ended|17:5:ipek şen|true|false\nBo Ek|-|-|-|2026-01-01|2026-02-01|ended|17:0:bo ek|true|true"
+            assert here("SELECT via, was, now FROM change WHERE record = n(411)")? == "Kleer|{\"state\": \"ongoing\"}|{\"state\": \"may_have_ended\"}"
+            let words = Words { old: [], company: "", new: NEW_WORD.clone() }
+            let known = [id_here(why, words) for why in ["kleer:new-customer:42", "kleer:may-have-ended:17:5:ipek şen:2026-10", "kleer:assignment:17:5:ipek şen", "kleer:assignment:17:0:bo ek"]]
+            assert here("SELECT count(*) AS n FROM call WHERE id = ANY ('${as_list(known)}') AND answer::text = '{}' AND due IS NULL")? == "4" && here("SELECT count(*) AS n FROM call WHERE via = 'the old Scope'")? == "4"
+            // The server that made this database has made the ids of its settings in the same way, with its own word.
+            assert here("SELECT id FROM setting WHERE name = 'zone'")? == id_here("setting:zone", Words { new: "a word that is long enough for this one", ..words })
+            assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+            // One that nobody can tell what it was about is named.
+            there(asked_about("new-customer 43", "Somebody has written something else here."))?
+            assert told_by_comparison()?.contains("nobody can tell what, so it may be asked again")
+        }
+    }
+}
+
+test "what the bookkeeping has done here goes back, and the old program does not ask about it again" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO \"_kleerMonth\" (id, name, month, \"amountAmountMicros\", \"amountCurrencyCode\", \"companyId\") VALUES (n(401), '2024-12', '2024-12-01', 1000000, 'SEK', n(101)); INSERT INTO \"_kleerAssignment\" (id, name, since, \"lastInvoicedMonth\", state, \"kleerKey\", \"companyId\") VALUES (n(411), 'Ada Lind', '2026-01-01', '2026-10-01', 'ONGOING', '17:0:ada lind', n(101))")?
+            assert handing(["shape", "customers", "kleer"])? == "done"
+            done_here("UPDATE month SET trashed_at = now(); INSERT INTO month (id, company, month, area, amount) VALUES (n(402), n(101), '2026-11-01', 'repairs', '(12.5,SEK)'); UPDATE assignment SET state = 'may_have_ended'; UPDATE company SET unpaid = '(100,SEK)', kleer_said = 'CURRENT 2026-11-30'")?
+            let _ = giving(["shape", "customers", "kleer"])?
+            assert asked_there("SELECT name, area, \"amountAmountMicros\", \"deletedAt\" IS NOT NULL AS gone FROM \"_kleerMonth\" ORDER BY id")? == "2024-12|-|1000000|true\n2026-11|REPAIRS|12500000.0|false"
+            assert asked_there("SELECT state FROM \"_kleerAssignment\"")? == "MAY_HAVE_ENDED" && asked_there("SELECT \"kleerCustomerState\" FROM company")? == "CURRENT 2026-11-30"
+            assert asked_there("SELECT count(*) AS n FROM task WHERE id = uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'may-have-ended 17:0:ada lind 2026-10') AND \"deletedAt\" IS NOT NULL")? == "1"
+        }
+    }
+}

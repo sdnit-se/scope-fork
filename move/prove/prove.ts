@@ -149,6 +149,42 @@ await part("a backup", async () => {
   is("and nobody whom somebody has erased comes back with it, however often it is read", (await p.one(p.now, "SELECT string_agg(family, ', ' ORDER BY id) FROM person")) === "emptied, still there" && (await p.one(p.now, "SELECT count(*)::int FROM application")) === 0)
 })
 
+await part("a night with Kleer, kept and played again", async () => {
+  const [before, after] = [await pair(), await pair()], today = new Date().toLocaleDateString("sv", { timeZone: "Europe/Stockholm" }), month = `${today.slice(0, 7)}-01`
+  const bill = (client: number, certified = true) => ({ "invoice-date": today, "due-date": "2099-12-31", amount: 100000, remaining: 125000, status: "UNPAID", certified, "client-ref": { id: client }, "your-reference": "Åsa Öberg",
+    rows: { rows: [{ quantity: 10, price: 10000, product: { id: client }, description: "Hours - Ada Lind", period: { "end-date": today }, dimensions: { "dimension-entries": [{ id: 31 }] } }] } })
+  const lists: Record<string, [string, any[]]> = { client: ["clients", [{ id: 7, name: "Kvast AB" }, { id: 8, name: "Nytt Skepp" }]], product: ["products", [{ id: 7, name: "Hours" }, { id: 8, name: "Gifts" }]], user: ["users", [{ id: 1, name: "Ada Lind" }]], dimension: ["dimensions", [{ id: 3, name: "Trade" }]], "dimension/3/entry": ["dimension-entries", [{ id: 31, name: "Boats" }]] }
+  let short = 0
+  const kleer = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (req) => {
+    const url = new URL(req.url), bills = url.searchParams.get("filter") === "certified" ? [bill(7), bill(8)] : [bill(7), bill(8), bill(7, false)]
+    const [list, items] = lists[url.pathname.replace("/v1/company/4711/", "")] ?? ["client-invoices", bills]
+    return req.headers.get("x-token") === "kleer-key" ? Response.json({ [list]: items, size: items.length + short }) : new Response("{}", { status: 401 })
+  } })
+  await Bun.write(`${dir}/kleer.key`, "kleer-key\n")
+  await Bun.write(`${dir}/settings.json`, JSON.stringify({ "kleer.names": { products: { Hours: "consulting" }, areas: { Boats: "boats" }, dimensions: ["Trade"], endings: ["ab"] }, "kleer.sets_customer": true, "kleer.makes_tasks": true }))
+  const night = async (more: Record<string, string>, ...args: string[]) => {
+    const child = Bun.spawn(["bun", new URL("../kleer/nights.ts", import.meta.url).pathname, ...args], { env: { ...process.env, KLEER: `http://127.0.0.1:${kleer.port}/v1/company/4711`, KLEER_KEY_FILE: `${dir}/kleer.key`, OLD_AFTER_URL: there.url(after.name), OLD_SECRET: "x", SETTINGS: `${dir}/settings.json`, SCOPE_TRIAL_URL: here.url("postgres"), WORK: dir, ...more }, stdout: "pipe", stderr: "pipe" })
+    const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+    return { code: await child.exited, out, err }
+  }
+  // What was there, and what the old job made of it.
+  for (const one of [before.old, after.old]) await one.unsafe(`INSERT INTO company (id, name) VALUES (n(101), 'KVAST'); INSERT INTO person (id, "nameFirstName", "nameLastName", "companyId") VALUES (n(111), 'Åsa', 'Öberg', n(101)); INSERT INTO opportunity (id, name, "companyId", "salesStage", "closeDate") VALUES (n(121), 'Boats', n(101), 'CLOSED_WON', '${today} 12:00+00')`)
+  await after.old.unsafe(`UPDATE company SET "kleerClientIds" = '7', "kleerCustomerState" = 'CURRENT ${today}', "customerRelationship" = 'CURRENT', "lastInvoiceAt" = '${today}', buys = '{BOATS}', unpaid = '1 250 kr · 1 faktura', "invoicedThisYearAmountMicros" = 1000000000, "invoicedThisYearCurrencyCode" = 'SEK', "invoicedLastYearAmountMicros" = 0, "invoicedLastYearCurrencyCode" = 'SEK', "invoicedLastThreeMonthsAmountMicros" = 0, "invoicedLastThreeMonthsCurrencyCode" = 'SEK';
+    UPDATE person SET "lastOrderedAt" = '${today}'; UPDATE opportunity SET "monthsSinceWon" = 0, "invoicedSinceWonAmountMicros" = 1000000000, "invoicedSinceWonCurrencyCode" = 'SEK';
+    INSERT INTO "_kleerMonth" (id, name, month, area, "amountAmountMicros", "amountCurrencyCode", recent, "companyId", "createdBySource", "createdByName") VALUES (n(401), '${month.slice(0, 7)}', '${month}', 'BOATS', 1000000000, 'SEK', true, n(101), 'API', 'Night');
+    INSERT INTO "_kleerAssignment" (id, name, area, since, "lastInvoicedMonth", state, "kleerKey", "companyId", "createdBySource", "createdByName") VALUES (n(411), 'Ada Lind', 'BOATS', '${month}', '${month}', 'ONGOING', '7:0:ada lind', n(101), 'API', 'Night');
+    INSERT INTO task (id, title, "bodyV2Markdown", "createdBySource", "createdByName") VALUES (public.uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'new-customer 8'), 'New customer in Kleer: Nytt Skepp', 'Write 8 there', 'API', 'Night')`)
+  const kept = await night({}, "keep", `${dir}/night.json`), same = await night({ OLD_BEFORE_URL: there.url(before.name) }, "play", `${dir}/night.json`)
+  is("the new Scope makes the same of it as the old job, and asks Kleer the very same questions", kept.code === 0 && same.code === 0 && same.out.endsWith("Both made the same of it.\n"), kept.err + same.out + same.err)
+  await after.old.unsafe(`UPDATE company SET "invoicedThisYearAmountMicros" = 999000000`)
+  const other = await night({}, "play", `${dir}/night.json`, "--show")
+  is("and one amount that is another is found, and nothing else", other.code === 1 && other.out.includes(`company ${n(101)} invoiced_this_year: {"amount":999,"currency":"SEK"} became {"amount":1000,"currency":"SEK"}`) && other.out.endsWith("\n1 differences.\n"), other.out + other.err)
+  short = 1
+  const cut = await night({}, "keep", `${dir}/cut.json`)
+  is("what Kleer cuts short is kept, and said", cut.code === 1 && cut.out.includes("client/invoice: 2 of 3") && await Bun.file(`${dir}/cut.json`).exists(), cut.out + cut.err)
+  kleer.stop(true)
+})
+
 /** Whether anybody can write a list on either side. */
 const writers = async (p: Awaited<ReturnType<typeof pair>>) => {
   const there = await p.old.unsafe(`UPDATE "messageList" SET position = position + 1 WHERE id = n(50001)`).then(() => true, () => false)

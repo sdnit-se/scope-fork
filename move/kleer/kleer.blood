@@ -1,9 +1,10 @@
-/// What the bookkeeping has said of a customer. It is laid with the rest of the company, person or deal.
+/// What the bookkeeping has said of a customer, which is laid with the rest of the company, person or deal, what each has been invoiced by
+/// month, who works where, and what has been asked about already.
 namespace moving.kleer
 
 pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.more("company")?
-    p.made("kleer_numbers", "kleerClientIds", "(SELECT jsonb_agg(x ORDER BY nr) FROM regexp_split_to_table(t.\"kleerClientIds\", '[^0-9]+') WITH ORDINALITY y (x, nr) WHERE x <> '')", [("kleerClientIds", "array_to_string(n.kleer_numbers, ', ')")])
+    p.made("kleer_numbers", "kleerClientIds", "(SELECT jsonb_agg(ltrim(x, '0') ORDER BY nr) FROM regexp_split_to_table(t.\"kleerClientIds\", '[^0-9]+') WITH ORDINALITY y (x, nr) WHERE ltrim(x, '0') <> '')", [("kleerClientIds", "array_to_string(n.kleer_numbers, ', ')")])
     p.same("kleer_said", "kleerCustomerState")
     p.money("invoiced_this_year", "invoicedThisYear")
     p.money("invoiced_last_year", "invoicedLastYear")
@@ -24,5 +25,48 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.more("deal")?
     p.money("invoiced_since_won", "invoicedSinceWon")
     p.same("months_since_won", "monthsSinceWon")
-    p.awaits("_kleerMonth _kleerAssignment")
+
+    p.lays("month", "_kleerMonth", told: "kleerMonth")
+    p.same("company", "companyId")
+    p.same("month", "month")
+    p.choice("area", "area")
+    p.money("amount", "amount")
+    p.figure("name", "name", "t.name", [("name", "n.name")])
+    p.figure("recent", "recent", "t.recent", [("recent", "n.recent")])
+    p.leaves("position", "Nobody orders them")
+
+    p.lays("assignment", "_kleerAssignment", told: "kleerAssignment")
+    p.same("name", "name")
+    p.same("role", "assignmentRole")
+    p.choice("area", "area")
+    p.same("company", "companyId")
+    p.same("via", "via")
+    p.same("since", "since")
+    p.same("last", "lastInvoicedMonth")
+    p.choice("state", "state")
+    p.made("key", "kleerKey", LETTERS.replace("{key}", "t.\"kleerKey\""), [("kleerKey", "n.key")])
+    p.leaves("position", "Lists have an order of their own")
+    // The old program looks for the task itself, so one that has been made here has to be there too, where nobody sees it.
+    p.tells_back("INSERT INTO task (id, title, \"deletedAt\") SELECT public.uuid_generate_v5('$EVENTS', 'may-have-ended ' || n.key || ' ' || to_char(n.last, 'YYYY-MM')), n.name, now() FROM one n WHERE n.state = 'may_have_ended' ON CONFLICT DO NOTHING")
+
+    p.remembers(ASKED)
+    p.unsettled("the bookkeeping has asked about something with this task, and nobody can tell what, so it may be asked again", "SELECT coalesce(json_agg(t.id), '[]') FROM task t WHERE $FROM_EVENT AND t.\"createdByName\" IN (SELECT \"createdByName\" FROM \"_kleerMonth\" UNION SELECT \"createdByName\" FROM \"_kleerAssignment\") AND NOT EXISTS (SELECT FROM ($EVENTS_FOUND) e WHERE e.id = t.id)", "SELECT coalesce(json_agg('task ' || x), '[]') FROM json_array_elements_text($$1::json) x")
 }
+
+/// The new Scope writes small letters one by one, where the old program knew of a dot above and of an end of a word.
+priv const LETTERS: str = "translate({key}, 'ς' || U&'\\0307', 'σ')"
+
+/// The old program made the id of a task of what it asked about. So did others, but no two make the same. Whoever wrote the months and the
+/// assignments is the one who asked.
+priv const EVENTS: str = "79d2c710-4ca1-4941-b39c-2274c3874834"
+priv const FROM_EVENT: str = "substr(t.id::text, 15, 1) = '5' AND t.\"createdBySource\" = 'API'"
+
+/// What each of its tasks was about: a customer whose number stands in the text, or an assignment and the last month before it fell silent.
+priv const EVENTS_FOUND: str = """
+    SELECT t.id, 'kleer:new-customer:' || m[1] AS why FROM task t, regexp_matches(coalesce(t."bodyV2Markdown", ''), '[0-9]+', 'g') m WHERE $FROM_EVENT AND t.id = public.uuid_generate_v5('$EVENTS', 'new-customer ' || m[1])
+    UNION SELECT t.id, 'kleer:may-have-ended:' || ${LETTERS.replace("{key}", "a.\"kleerKey\"")} || ':' || to_char(m, 'YYYY-MM') FROM task t, "_kleerAssignment" a, generate_series(date_trunc('month', t."createdAt") - interval '12 months', t."createdAt", interval '1 month') m
+      WHERE $FROM_EVENT AND t.id = public.uuid_generate_v5('$EVENTS', 'may-have-ended ' || a."kleerKey" || ' ' || to_char(m, 'YYYY-MM'))
+    """
+
+/// Those, and every assignment that has been there: one that somebody erases stays away.
+priv const ASKED: str = "SELECT why FROM ($EVENTS_FOUND) e UNION SELECT 'kleer:assignment:' || ${LETTERS.replace("{key}", "a.\"kleerKey\"")} FROM \"_kleerAssignment\" a WHERE a.\"kleerKey\" <> ''"

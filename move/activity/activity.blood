@@ -43,7 +43,6 @@ pub fn area(mut p: moving.Plan) {
     p.silent_yet("h.\"targetDashboardId\" IS NOT NULL", "pages")
     p.silent_yet("h.\"targetMessageCampaignId\" IS NOT NULL", "mailings")
     p.silent_yet("h.\"targetWebsiteFormId\" IS NOT NULL", "forms")
-    p.silent_yet("h.\"targetKleerMonthId\" IS NOT NULL OR h.\"targetKleerAssignmentId\" IS NOT NULL", "kleer")
     p.silent("h.\"targetMenuChoiceId\" IS NOT NULL OR h.\"targetBackgroundLeaseId\" IS NOT NULL", "The old program kept its own things as records")
     p.silent("h.\"targetApplicationStageChangeId\" IS NOT NULL OR h.\"targetCandidateNoteId\" IS NOT NULL", "The change of stage is told for itself, and there was never a confidential note")
     p.silent("$action = 'updated'", "They say only that something was worked out again")

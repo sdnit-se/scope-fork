@@ -110,6 +110,14 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
                 heard(book, after, trouble)?.pack(mut out.items)
                 Reply { body: out, ..ok("") }
             },
+            // What each of them may see takes long to work out, and nobody has to wait for that at their first press.
+            .Ready => {
+                closed(try {
+                    opened(book, .Reads)?
+                    for one in worded_list(Db.ask(sql"SELECT string_agg(id::text, ' ') FROM (SELECT m.id FROM member m WHERE left_at IS NULL AND trashed_at IS NULL AND EXISTS (SELECT FROM pass p WHERE p.member = m.id AND coalesce(p.ends_at > now(), true)) LIMIT 30) x")?) { let _ = shapes(colleague(uuid(one)?, "")?)? }
+                }, false)?
+                ok("")
+            },
             .Job { outside } => ok(if due_one(book, outside)? { "more" } else { "" }),
         }
     } catch {

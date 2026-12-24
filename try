@@ -107,7 +107,7 @@ tried() {
 program() {
   local bad=0
   if [ "$1" = move ]; then for_move; fi
-  store "$1"
+  store "$1" # `lint` moves its point on.
   blood lint "$1" & # That also checks what no test reaches, such as `main`.
   blood test --slowest 6 "$1" || bad=1
   wait $! || bad=1
@@ -115,24 +115,32 @@ program() {
 }
 
 # Blood goes on only from what it did last in a store, so each thing that is asked has a store of its own, and those that ask different things go
-# side by side. Tests do not move that point on. So a store begins as a copy of the one in which everything is checked, and does so again when
-# much has been written since, as after taking in main, or every run would work through all of that. A new worktree has that one from another.
+# side by side.
 store() {
-  local all=.blood/stores whole=.blood/stores/whole left one; left=$built/whole-$(tr -dc a-z0-9 <<< "$version").tar; export BLOOD_DB=$PWD/$all/$1
-  far() { [ ! -e "$1/since" ] || [ "$(find server move stand -name '*.blood' ! -name '*_tests.blood' -cnewer "$1/since" | wc -l)" -gt 5 ]; }
-  mkdir -p $all; exec 9>"$BLOOD_DB.lock"; flock -n 9 || { echo "The same is under way in this worktree already ($1), and this waits for it." >&2; flock 9; }
+  export BLOOD_DB=$PWD/.blood/stores/$1; mkdir -p .blood/stores
+  exec 9>"$BLOOD_DB.lock"; flock -n 9 || { echo "The same is under way in this worktree already ($1), and this waits for it." >&2; flock 9; }
   blood pkg fetch > /dev/null
+}
+
+# Tests go on from the last check of everything in their store and do not move it on. So their store is a copy of one where everything is checked,
+# and becomes one again when much has been written since, as after taking in main: every run would work through all of that. A new worktree has
+# that one from another.
+checked_store() {
+  store "$1"; local all=.blood/stores from; from=$built/whole-$(tr -dc a-z0-9 <<< "$version").tar
+  far() { [ ! -e "$1.began" ] || [ "$(find server move stand -name '*.blood' ! -name '*_tests.blood' -cnewer "$1.began" | wc -l)" -gt 20 ]; }
   far "$BLOOD_DB" || return 0
-  exec 8>$whole.lock; flock 8
-  if far $whole; then
-    [ -e $whole ] || [ ! -e "$left" ] || tar -xf "$left" -C $all
-    mkdir -p $whole; touch $whole/now
+  exec 8>$all/whole.lock; flock 8
+  if far $all/whole; then
+    [ -e $all/whole ] || [ ! -e "$from" ] || tar -xf "$from" -C $all
+    touch $all/began
     # What does not hold is said by whatever was asked, if that is any of it.
-    if blood --db $whole check &> $whole/said && [ -z "$(find "$left" -mmin -60 2>/dev/null)" ]; then tar -cf "$left.$$" -C $all whole; mv "$left.$$" "$left"; fi
-    mv $whole/now $whole/since
-    for one in .blood/store-main $all/*/; do [ -n "$(find "$one" -mmin -720 -print -quit 2>/dev/null)" ] || rm -rf "$one"; done
+    if blood --db $all/whole check &> $all/said && [ -z "$(find "$from" -mmin -60 2>/dev/null)" ]; then tar -cf "$from.$$" -C $all whole; mv "$from.$$" "$from"; fi
+    mv $all/began $all/whole.began
   fi
-  rm -rf "$BLOOD_DB"; cp -a $whole "$BLOOD_DB"; exec 8>&-
+  rm -rf "$BLOOD_DB"; cp -r $all/whole "$BLOOD_DB"; cp -p $all/whole.began "$BLOOD_DB.began"; exec 8>&-
+  # Each is some hundred megabytes, so only those stay that were asked for last.
+  ls -t $all/*.lock | tail -n +9 | while read -r one; do rm -rf "${one%.lock}"*; done
+  [ -n "$(find .blood/store-main -mmin -720 -print -quit 2>/dev/null)" ] || rm -rf .blood/store-main
 }
 
 if [ "${1:-}" = postgres ]; then postgres "${2:-19}"; exit; fi
@@ -168,7 +176,7 @@ case "${1:-}" in
   *)
     if [[ $1 = move/* ]]; then for_move; fi
     if [ $# = 1 ] && [ -e "$1/package.blood" ]; then tried "$1"; exit; fi
-    folder=$1; if [ -f "$1" ]; then folder=${1%/*}; fi; store "${folder//\//-}"
+    folder=$1; if [ -f "$1" ]; then folder=${1%/*}; fi; if [ $# != 1 ] || [ -f "$1" ]; then folder+=-some; fi; checked_store "${folder//\//-}"
     if [ $# = 1 ] && [ -d "$1" ]; then
       rights=(); if [[ $1 = server/* && $1 != server/base* ]]; then rights=(server/base/rights_tests.blood); fi # Each area says there what the roles may do.
       blood test "$1" "${rights[@]}"; echo "These were the tests in $1. ./try ${1%%/*} runs all that may have changed, and so does the pipeline."

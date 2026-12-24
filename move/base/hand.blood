@@ -80,7 +80,7 @@ priv fn handed_over(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bo
     for place in places {
         let tables = [table_named(one) for one in tables_closed(plan, areas, place)]
         // The lock comes before the first look, so that nothing written while it waited is missed.
-        Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ${if tables.is_empty() { "" } else { "; LOCK TABLE ${std.text.join(tables, ", ")} IN SHARE ROW EXCLUSIVE MODE" }}")?
+        look_at(place, if tables.is_empty() { "" } else { "; LOCK TABLE ${std.text.join(tables, ", ")} IN SHARE ROW EXCLUSIVE MODE" })?
     }
     New.say("BEGIN; $OURS; SELECT pg_advisory_xact_lock(7305)")?
     let went = try {

@@ -367,3 +367,18 @@ test "a row that the old database cannot read in the way that its area says is s
         }
     }
 }
+
+test "a table that the old program writes anew while somebody looks does not look empty" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO company (id, name) SELECT n(100 + x), 'A' || x FROM generate_series(1, 9) x")?
+            let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
+            let _ = pass(r, mut since, .All)?
+            // As it does when somebody gives a list another choice. It is done half a second after this has begun to look.
+            there("CREATE EXTENSION dblink; SELECT dblink_connect('other', format('dbname=%s options=-csearch_path=%s', current_database(), (SELECT relnamespace::regnamespace FROM pg_class WHERE oid = 'company'::regclass)))")?
+            there("SELECT dblink_exec('other', 'BEGIN; ALTER TABLE company ALTER COLUMN name TYPE text USING name || $$$$$$$$'); SELECT dblink_send_query('other', 'SELECT pg_sleep(0.5); COMMIT')")?
+            assert in_words(pass(r, mut since, .Since)?) == "0 0 0 0" && here("SELECT count(*) AS n FROM company")? == "9"
+        }
+    }
+}

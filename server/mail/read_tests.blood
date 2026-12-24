@@ -95,3 +95,44 @@ test "nothing that does harm is passed on in a signature" {
     assert cleaned(good) == good.replace(" src=\"cid:one\"", "")
     for no in ["https://mail.google.com/mail/u/0?view=att&permmsgid=msg-f:255&attid=0.1", "https://elsewhere.test/?view=fimg&permmsgid=msg-f:255&attid=0.1", "https://mail.google.com/mail/u/0?view=fimg&permmsgid=msg-a:255&attid=0.1"] { assert place_in_gmail(no).is_none() }
 }
+
+test "a character that no text can hold is left out" {
+    let one = read("From: Kim\0 <kim@example.test>\nSubject: =?utf-8?B?YQBi?=\nMessage-ID: <a\0b@example.test>\n\nHej\0")?
+    assert one.from == .Some(Person { address: "kim@example.test", name: "Kim" }) && one.subject == "ab" && one.id == "ab@example.test" && one.text == "Hej"
+}
+
+test "letters that take other room when they are small stand before a style, and what comes after it is read" {
+    for odd in ["\u{212A}\u{212A}\u{212A}", "\u{0130}\u{0130}\u{0130}"] { assert said_on("<p>$odd</p><STYLE>p { color: red }</Style><p>åäöåäö</p>") == "$odd\n\nåäöåäö" }
+}
+
+test "a mail that was made to take long to read is read at once" {
+    for odd in ["&", "<", "<style></style>", "=?", "=?utf-8?q?a?= ", "a@", "("] {
+        let long = odd.repeat(1_000_000 / odd.len())
+        assert message_of(part_of(std.bytes.of_str("From: a@example.test\r\nTo: $long\r\nSubject: $long\r\nContent-Type: text/html\r\n\r\n$long"))).is_some()
+    }
+    assert people_in(std.text.join(["a$i@example.test" for i in 0..50_000], ",")).len() == 50_000
+}
+
+/// What a mail is made of, and much that does not belong there.
+priv const PIECES: Vec<str> = [
+    "<", ">", "</", "<!--", "-->", "<!", "<p>", "</p>", "<style>", "</style>", "<script", "<a href=\"", "<a href='", "\"", "'", "=", "&", ";", "&#", "&#xffffffffffffffffffffff;", "&#99999999999999999999999;", "&#0;", "&amp;", "&å;", "å", "\u{212A}", "\u{0130}", "\u{1F600}", "\u{a0}", " ", "\n", "\r\n",
+    "=?", "?=", "?", "=?utf-8?B?", "=?utf-8?Q?", "=?å?q?", "=C3", "=\r\n", "a", "9", "-", "--b", "--b--", "Content-Type: multipart/mixed; boundary=b", "Content-Type: text/html", "Content-Transfer-Encoding: base64", "Content-Transfer-Encoding: quoted-printable", "From: ", "Date: ", "Subject: ", "Message-ID: <", "References: ",
+    ":", ",", "(", ")", "\\", "<x@y.test>", "@", "Mon, 21 Dec 2026 09:00:00 +0100", "Dec", "99999999999999999999", "25:61:61", "+åå", "<img src=\"https://mail.google.com/mail?view=fimg&permmsgid=msg-f:1&attid=0.1\">", "style=\"", "url(", "\0", "%é", "https://crm.example.test/marketing/", "%252F",
+]
+
+test "whatever stands in a mail, reading it ends well" {
+    let at: u64 = 88_172_645_463_325_252
+    for _ in 0..20_000 {
+        let text = ""
+        for _ in 0..24 {
+            at = at ^ (at << 13)
+            at = at ^ (at >> 7)
+            at = at ^ (at << 17)
+            text.push(PIECES[at % PIECES.len()])
+        }
+        let _ = message_of(part_of(std.bytes.of_str(text)))
+        assert message_of(part_of(std.bytes.of_str("From: a@example.test\r\nDate: $text\r\nTo: $text\r\nSubject: $text\r\nContent-Type: text/html\r\n\r\n$text"))).is_some()
+        for one in private_pictures(cleaned(text)) { let _ = place_in_gmail(one) }
+        let _ = is_own_link(text, "crm.example.test")
+    }
+}

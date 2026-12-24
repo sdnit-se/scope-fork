@@ -264,3 +264,18 @@ test "somebody changes what is theirs, and an address or a domain once it has sh
         }
     }
 }
+
+test "whoever has not come in yet can read how the company treats what it knows about them, and is led nowhere else" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            assert browsed("GET", "/privacy", "", "")?.status == 404
+            let setting = id_of("setting:privacy")
+            for (said, leads) in [("https://boats.example/privacy", "https://boats.example/privacy"), ("javascript:alert(1)", ""), ("http://boats.example", ""), ("https://boats.example/a\r\nset-cookie: x=1", "")] {
+                let _ = tried(olga, "change", these([Change.to("setting", setting, [to("value", said)])]))?
+                let page = browsed("GET", "/privacy", "", "")?
+                std.test.assert_msg(goes_to(page) == leads && page.status == (if leads.is_empty() { 404 } else { 302 }), said)
+            }
+        }
+    }
+}

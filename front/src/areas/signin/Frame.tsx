@@ -2,6 +2,8 @@ import { styled } from '@linaria/react';
 import { type PropsWithChildren } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { Foot } from '~/areas/signin/Foot';
+
 const StyledPage = styled.main`
   align-items: center;
   background: ${themeCssVariables.background.secondary};
@@ -42,12 +44,16 @@ const StyledTitle = styled.h1`
 `;
 
 /** The page around everything that comes before one is in. */
-export const Frame = ({ title, children }: PropsWithChildren<{ title: string }>) => (
+export const Frame = ({
+  title,
+  children,
+}: PropsWithChildren<{ title: string }>) => (
   <StyledPage>
     <StyledMiddle>
       <StyledWordmark src="/images/scope/scope.svg" alt="Scope" />
       <StyledTitle>{title}</StyledTitle>
       {children}
     </StyledMiddle>
+    <Foot />
   </StyledPage>
 );

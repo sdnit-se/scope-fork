@@ -45,14 +45,15 @@ export const Company = () => {
   const { busy, does } = useDo();
   const settings = useFind('setting', {
     fields: ['name', 'value'],
-    where: { field: 'name', is: ['company', 'logo', 'zone', 'signin.second'] },
+    where: { field: 'name', is: ['company', 'logo', 'zone', 'signin.second', 'privacy'] },
   });
   const of = (name: string) => settings?.find((one) => one.name === name);
-  const [company, logo, zone, second] = [
+  const [company, logo, zone, second, privacy] = [
     'company',
     'logo',
     'zone',
     'signin.second',
+    'privacy',
   ].map(of);
 
   return (
@@ -83,6 +84,13 @@ export const Company = () => {
                 label={t`Time zone, which decides when a night begins`}
                 one={zone}
               />
+              {privacy && (
+                <Text
+                  key={`privacy ${privacy.value}`}
+                  label={t`Privacy policy, which the page where one signs in leads to`}
+                  one={privacy}
+                />
+              )}
             </Line>
           </Section.Root>
         )}

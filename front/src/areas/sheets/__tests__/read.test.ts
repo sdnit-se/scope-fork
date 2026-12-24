@@ -1,0 +1,111 @@
+import { type Field } from 'scope';
+
+import { dayIn, numberIn, read, severalIn } from '~/areas/sheets/read';
+
+const field = (type: Field['type'], more: Partial<Field> = {}): Field => ({
+  name: 'it',
+  words: 'It',
+  type,
+  one: false,
+  needed: false,
+  fixed: false,
+  common: false,
+  sets: true,
+  ...more,
+});
+const meant = {
+  word: (text: string) => ({ Won: 'Vunnen' })[text] ?? text,
+  country: 'SE' as const,
+};
+const says = (cell: string, type: Field['type'], more: Partial<Field> = {}) =>
+  read(cell, { field: field(type, more) }, meant);
+
+describe('read', () => {
+  it('reads amounts as people in different countries write them', () => {
+    expect(
+      [
+        '1 234,50',
+        '1,234.50',
+        '1.234,50',
+        '150 000,50',
+        '1234',
+        '-3,5',
+        '12 %',
+        '1,234',
+      ].map(numberIn),
+    ).toEqual([1234.5, 1234.5, 1234.5, 150000.5, 1234, -3.5, 12, 1234]);
+    expect(['1.234.567', '0.125', '3.5 kr', 'tolv', ''].map(numberIn)).toEqual([
+      1234567,
+      0.125,
+      3.5,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('reads days, and refuses one that is not there', () => {
+    expect(
+      [
+        '2027-01-31',
+        '20270131',
+        '31/1/2027',
+        '31.1.2027',
+        '2027-02-30',
+        '1/2',
+      ].map(dayIn),
+    ).toEqual([
+      '2027-01-31',
+      '2027-01-31',
+      '2027-01-31',
+      '2027-01-31',
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('reads a phone number the way the own country writes it', () => {
+    expect(says('070-123 45 67', 'text', { shown: { as: 'phone' } })).toEqual({
+      value: '+46701234567',
+    });
+    expect(says('‍+4670123 45 67', 'text', { shown: { as: 'phone' } })).toEqual(
+      { value: '+46701234567' },
+    );
+    expect(says('12', 'text', { shown: { as: 'phone' } })).toEqual({
+      wrong: true,
+    });
+  });
+
+  it('knows a choice by its value, its words and the words that the reader sees', () => {
+    const choices = [
+      { is: 'won', words: 'Won' },
+      { is: 'lost', words: 'Lost' },
+    ];
+    expect(
+      ['won', 'WON', 'vunnen'].map((cell) => says(cell, 'choice', { choices })),
+    ).toEqual(Array(3).fill({ value: 'won' }));
+    expect(says('maybe', 'choice', { choices })).toEqual({ wrong: true });
+    expect(
+      read(
+        'maybe',
+        { field: field('choice', { choices }) },
+        { ...meant, choices: { maybe: 'lost' } },
+      ),
+    ).toEqual({ value: 'lost' });
+    expect(
+      read(
+        'maybe',
+        { field: field('choice', { choices }) },
+        { ...meant, choices: { maybe: null } },
+      ),
+    ).toEqual({});
+    expect(says('Won; lost', 'choices', { choices })).toEqual({
+      value: ['won', 'lost'],
+    });
+  });
+
+  it('leaves out what is empty and what stands there to be harmless', () => {
+    expect(says('  ', 'text')).toEqual({});
+    expect(says('‍=1+1', 'text')).toEqual({ value: '=1+1' });
+    expect(severalIn('["a,b","c"]')).toEqual(['a,b', 'c']);
+  });
+});

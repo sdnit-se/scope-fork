@@ -1,0 +1,311 @@
+import { type Change, type Kind, type Refusal, Refused, scope } from 'scope';
+
+import { type Look } from '@/records/values';
+import {
+  idOf,
+  type Meant,
+  namesIt,
+  type Place,
+  read,
+} from '~/areas/sheets/read';
+
+/** What stands in a file: its headings, and every row under them. */
+export type Sheet = { headings: string[]; rows: string[][] };
+
+/** One row on its way in. `wrong` has the columns that cannot be read, or why the whole row cannot be brought. */
+export type Line = {
+  nr: number;
+  id: string;
+  /** What the row says, by the place it goes to. */
+  says: Map<string, unknown>;
+  wrong: Set<number>;
+  why?: string;
+  /** The record that it is already, and whether that is in the trash. */
+  is?: { id: string; trashed: boolean; row: Record<string, unknown> };
+};
+
+export type Sentences = {
+  twice: string;
+  needed: (field: string) => string;
+  several: string;
+  nobody: (field: string, value: string) => string;
+};
+
+/** Reads every row by where its columns go. */
+export const readRows = (
+  { rows }: Sheet,
+  places: (Place | undefined)[],
+  choices: Record<number, Record<string, string | null>>,
+  meant: Omit<Meant, 'choices'>,
+): Line[] =>
+  rows.map((cells, nr) => {
+    const says = new Map<string, unknown>();
+    const wrong = new Set<number>();
+    places.forEach((place, column) => {
+      if (!place) return;
+      const { value, wrong: cannot } = read(cells[column] ?? '', place, {
+        ...meant,
+        choices: choices[column],
+      });
+      if (cannot) wrong.add(column);
+      else if (value !== undefined) says.set(idOf(place), value);
+    });
+
+    return { nr, id: crypto.randomUUID(), says, wrong };
+  });
+
+const parts = <T>(all: T[], size: number) =>
+  Array.from({ length: Math.ceil(all.length / size) }, (_, at) =>
+    all.slice(at * size, (at + 1) * size),
+  );
+
+const low = (value: unknown) => String(value).toLowerCase();
+
+type Found = {
+  row: Record<string, unknown> & { id: string };
+  trashed: boolean;
+};
+
+/** What has been looked up already, so that a corrected cell does not have the whole file looked up again. */
+export type Known = Map<string, Map<string, Found | undefined>>;
+
+/** The records of a kind that have one of these values in a field, those in the trash too, by the value in small letters. */
+const thoseWith = async (
+  known: Known,
+  kind: string,
+  field: string,
+  values: unknown[],
+  fields: string[],
+) => {
+  const place = [kind, field, ...fields].join(' ');
+  const found = known.get(place) ?? new Map<string, Found | undefined>();
+  known.set(place, found);
+  const missing = [...new Set(values)].filter((one) => !found.has(low(one)));
+  for (const one of missing) found.set(low(one), undefined);
+  for (const some of parts(missing, 500))
+    for (const trashed of [true, false]) {
+      const { answer } = await scope.act('find', {
+        kind,
+        fields: [...new Set([field, ...fields])],
+        where: { field, is: some },
+        trashed,
+        limit: 2000,
+      });
+      for (const row of answer.rows as Found['row'][])
+        found.set(low(row[field] ?? row.id), { row, trashed });
+    }
+
+  return found;
+};
+
+/**
+ * Finds out which record each row is already and which records it links to. A row that fits two records, or that is in the file
+ * twice, says so.
+ */
+export const matched = async (
+  kind: Kind,
+  places: (Place | undefined)[],
+  lines: Line[],
+  say: Sentences,
+  word: (english: string) => string,
+  known: Known,
+): Promise<Line[]> => {
+  const used = places.filter((place) => place !== undefined);
+  const names = namesIt(kind)
+    .map(({ name }) => name)
+    .filter((name) => used.some((place) => idOf(place) === name));
+  // What a row adds to has to be known, and the currency that an amount is in.
+  const beside = used
+    .filter(({ field, by }) => !by && field.type !== 'id')
+    .map(({ field }) => field.name);
+
+  const there = new Map(
+    await Promise.all(
+      names.map(
+        async (name) =>
+          [
+            name,
+            await thoseWith(
+              known,
+              kind.name,
+              name,
+              lines.flatMap(({ says }) => says.get(name) ?? []),
+              beside,
+            ),
+          ] as const,
+      ),
+    ),
+  );
+  const linked = new Map(
+    await Promise.all(
+      used
+        .filter(({ by }) => by)
+        .map(async (place) => {
+          const { field, by } = place;
+
+          return [
+            idOf(place),
+            await thoseWith(
+              known,
+              field.links ?? '',
+              by?.name ?? 'id',
+              lines.flatMap(({ says }) => says.get(idOf(place)) ?? []),
+              [],
+            ),
+          ] as const;
+        }),
+    ),
+  );
+
+  const seen = new Map<string, Line>();
+  const needed = kind.fields.filter(
+    (field) =>
+      field.needed &&
+      field.sets &&
+      !field.choices?.some(({ usual, retired }) => usual && !retired),
+  );
+
+  return lines.map((line) => {
+    const next: Line = { ...line, is: undefined, why: undefined };
+    for (const name of names) {
+      const value = line.says.get(name);
+      if (value === undefined) continue;
+      const mark = `${name} ${low(value)}`;
+      const other = seen.get(mark);
+      if (other) next.why = say.twice;
+      else seen.set(mark, line);
+      const one = there.get(name)?.get(low(value));
+      if (!one) continue;
+      if (next.is && next.is.id !== one.row.id) next.why = say.several;
+      next.is = { id: one.row.id, trashed: one.trashed, row: one.row };
+    }
+    for (const place of used) {
+      const value = line.says.get(idOf(place));
+      if (
+        place.by &&
+        value !== undefined &&
+        !linked.get(idOf(place))?.get(low(value))
+      )
+        next.why = say.nobody(word(place.field.words), String(value));
+    }
+    if (!next.is)
+      for (const field of needed)
+        if (!line.says.has(field.name))
+          next.why = say.needed(word(field.words));
+    // A link is kept as the record that it leads to.
+    next.says = new Map(
+      [...line.says].map(([place, value]) => [
+        place,
+        linked.get(place)?.get(low(value))?.row.id ?? value,
+      ]),
+    );
+
+    return next;
+  });
+};
+
+/** The change that a row is, or nothing when it says nothing new. */
+export const changeOf = (
+  kind: Kind,
+  places: (Place | undefined)[],
+  { id, says, is }: Line,
+  back: boolean,
+): Change | undefined => {
+  const set: Record<string, unknown> = {};
+  for (const place of places) {
+    if (!place) continue;
+    const { field, part } = place;
+    const value = says.get(idOf(place));
+    if (value === undefined || field.type === 'id') continue;
+    const before = is?.row[field.name];
+    if (field.type === 'money') {
+      const was = before as { amount: number; currency: string } | null;
+      const amount = says.get(`${field.name}.amount`) ?? was?.amount;
+      if (amount === undefined) continue;
+      set[field.name] = {
+        amount,
+        currency:
+          says.get(`${field.name}.currency`) ??
+          was?.currency ??
+          (field.shown as Look | null)?.currency ??
+          'SEK',
+      };
+    } else if (
+      // Further addresses are added to those that are there. Choices from a list are what the file says.
+      Array.isArray(value) &&
+      Array.isArray(before) &&
+      !field.choices
+    ) {
+      set[field.name] = [...new Set([...(before as string[]), ...value])];
+    } else if (part === undefined) set[field.name] = value;
+  }
+  if (!is) return { kind: kind.name, id, make: true, set };
+
+  return Object.keys(set).length === 0 && !(is.trashed && back)
+    ? undefined
+    : {
+        kind: kind.name,
+        id: is.id,
+        set: Object.keys(set).length === 0 ? undefined : set,
+        ...(is.trashed && back && { trash: false }),
+      };
+};
+
+export type Kept = { saved: number; refused: { nr: number; why: string }[] };
+
+/** As many rows as go in one call. */
+const TOGETHER = 500;
+
+/**
+ * Saves the rows, some hundreds at a time, all as parts of one thing that `undo` can take back. A row that the server refuses is
+ * left out and told of, and the others go on.
+ */
+export const save = async (
+  changes: { nr: number; change: Change }[],
+  whole: string,
+  /** Called after every part. When it says `false` nothing more is sent. */
+  onKept: (kept: Kept) => boolean,
+  sentence: (refusal: Refusal) => string,
+): Promise<Kept> => {
+  const kept: Kept = { saved: 0, refused: [] };
+  for (const some of parts(changes, TOGETHER)) {
+    let left = some;
+    let waited = 0;
+    while (left.length > 0) {
+      try {
+        await scope.change(
+          left.map(({ change }) => change),
+          { part_of: whole, through: 'import' },
+        );
+        kept.saved += left.length;
+        left = [];
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        const { code, record } = error.refusal;
+        if (code === 'busy' && waited < 5) {
+          waited += 1;
+          await new Promise((next) => setTimeout(next, 1000 * waited));
+          continue;
+        }
+        const at = left.findIndex(({ change }) => change.id === record);
+        // Which one it was is not known when somebody else's record is named, so then they go one by one.
+        if (at < 0 && left.length > 1) {
+          const half = Math.ceil(left.length / 2);
+          const under: Kept[] = [];
+          for (const one of [left.slice(0, half), left.slice(half)])
+            under.push(await save(one, whole, () => true, sentence));
+          kept.saved += under[0].saved + under[1].saved;
+          kept.refused.push(...under[0].refused, ...under[1].refused);
+          left = [];
+          continue;
+        }
+        const { nr } = left[Math.max(at, 0)];
+        kept.refused.push({ nr, why: sentence(error.refusal) });
+        left = left.filter((one) => one.nr !== nr);
+      }
+    }
+    if (!onKept({ ...kept })) break;
+  }
+
+  return kept;
+};

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { type Operations, scope, useFind } from 'scope';
 
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
+import { useUnsent } from '~/areas/unsent';
 import { word } from '~/areas/word';
 import { MailPanel, useOneAtATime } from './MailPanel';
 import { SaveOn } from './SaveOn';
@@ -33,8 +34,10 @@ export default function WriteMail() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [cc, setCc] = useState('');
-  const [subject, setSubject] = useState('');
-  const [text, setText] = useState('');
+  const [keptSubject, keepSubject] = useUnsent(`mail ${id} subject`);
+  const [keptText, keepText] = useUnsent(`mail ${id}`);
+  const [subject, setSubject] = useState(keptSubject);
+  const [text, setText] = useState(keptText);
   const [answers, setAnswers] = useState('');
   const [phrase, setPhrase] = useState('');
   const [review, setReview] = useState<Review>();
@@ -63,6 +66,13 @@ export default function WriteMail() {
 
   // oxlint-disable-next-line react/exhaustive-deps
   useEffect(() => void begin(), [id]);
+
+  // What has been handed over is on the note. Here it is needed only by whoever is told that it did not go.
+  useEffect(() => {
+    keepSubject(note ? '' : subject);
+    keepText(note ? '' : text);
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [note, subject, text]);
 
   const look = () =>
     run(async () => {

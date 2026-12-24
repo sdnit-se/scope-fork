@@ -1,10 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { getDefaultStore } from 'jotai';
+import { createStore, Provider } from 'jotai';
 import { type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-import { textsState } from '~/areas/mailbox/Composer';
 import MailboxPage from '~/areas/mailbox/MailboxPage';
 
 jest.mock('@/ui/utilities/page-title/components/PageTitle', () => ({
@@ -20,6 +19,7 @@ jest.mock('@/ui/layout/page/components/PageCardLayout', () => ({
 type Step = { do: string; with: Record<string, any> };
 type Call = { id: string; preview?: boolean; expect?: string; steps: Step[] };
 let calls: Call[];
+let store: ReturnType<typeof createStore>;
 let state: string;
 let refuses: { code: string; sentence: string } | undefined;
 
@@ -90,7 +90,7 @@ const answerTo = ({ do: name, with: given }: Step) => {
 
 beforeEach(() => {
   sessionStorage.clear();
-  getDefaultStore().set(textsState.atom, {});
+  store = createStore();
   calls = [];
   state = 'needs_reply';
   refuses = undefined;
@@ -117,6 +117,9 @@ const opened = (path = '/mailbox/t1') => {
         ))}
       </Routes>
     </MemoryRouter>,
+    {
+      wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+    },
   );
   return { user: userEvent.setup(), unmount };
 };

@@ -6,13 +6,14 @@ import { Button } from 'twenty-ui/primitives';
 
 import { ReceivedTime } from '@/website-forms/SubmissionParts';
 import { Panel, useDoing } from '~/areas/Panel';
+import { useUnsent } from '~/areas/unsent';
 import { word } from '~/areas/word';
 
 const LONGEST = 20_000;
 
 const NotesAbout = ({ about }: { about: Id }) => {
   const { t } = useLingui();
-  const [text, setText] = useState('');
+  const [text, setText] = useUnsent(`sealed ${about}`, true);
   const [written, setWritten] = useState('');
   const [erasing, setErasing] = useState<Id>();
   // A second try is the same note.

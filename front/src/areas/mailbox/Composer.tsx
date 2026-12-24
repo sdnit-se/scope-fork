@@ -10,17 +10,9 @@ import {
 } from 'scope';
 import { Button } from 'twenty-ui/primitives';
 
-import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
-import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomState';
 import { type Other } from '~/areas/mailbox/Reader';
 import { written } from '~/areas/mailbox/mail';
-
-/** What is written in each conversation and not sent. It is still there after a look at another one, and when the page is loaded again. */
-export const textsState = createAtomState<Record<Id, string>>({
-  key: 'mailbox.texts',
-  defaultValue: {},
-  useSessionStorage: true,
-});
+import { useUnsent } from '~/areas/unsent';
 
 type ComposerProps = {
   thread: Id;
@@ -47,12 +39,7 @@ export const Composer = ({
     'senders',
   );
   const senders = answer?.senders ?? [];
-  const [texts, setTexts] = useAtomState(textsState);
-  const text = texts[thread] ?? '';
-  const setText = (next: string) =>
-    setTexts(({ [thread]: _, ...others }) =>
-      next ? { ...others, [thread]: next } : others,
-    );
+  const [text, setText] = useUnsent(`reply ${thread}`);
   const [open, setOpen] = useState(text !== '');
   const [as, setAs] = useState<string>();
   const [also, setAlso] = useState<string[]>([]);

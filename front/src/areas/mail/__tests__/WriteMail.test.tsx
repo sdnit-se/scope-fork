@@ -66,6 +66,12 @@ const panel = () => (
   </I18nProvider>
 );
 
+beforeEach(() => {
+  sessionStorage.clear();
+  server.asked = [];
+  server.went = undefined;
+});
+
 it('sends what was looked over once, also when the line breaks on the way, and says how it went', async () => {
   const user = userEvent.setup();
   const { rerender } = render(panel());
@@ -105,4 +111,21 @@ it('sends what was looked over once, also when the line breaks on the way, and s
     name: 'mail.settle',
     input: { note: 'n1', sent: false },
   });
+});
+
+it('still has what is written when the panel was closed on the way, until it is sent', async () => {
+  const user = userEvent.setup();
+  const first = render(panel());
+  await user.type(await screen.findByLabelText('Subject'), 'The boat');
+  await user.type(screen.getByLabelText('Text'), 'It is ready.');
+  first.unmount();
+  const second = render(panel());
+  expect(await screen.findByLabelText('Subject')).toHaveValue('The boat');
+  expect(screen.getByLabelText('Text')).toHaveValue('It is ready.');
+  await user.click(screen.getByRole('button', { name: 'Look it over' }));
+  await user.click(await screen.findByRole('button', { name: 'Send now' }));
+  await screen.findByText('Sending…');
+  second.unmount();
+  render(panel());
+  expect(await screen.findByLabelText('Text')).toHaveValue('');
 });

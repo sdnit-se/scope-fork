@@ -8,7 +8,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.same("language", "locale")
     chosen(mut p, "look", "colorScheme", ["System", "Light=light", "Dark=dark"])
     chosen(mut p, "size", "uiScale", ["Default", "Smaller=smaller", "Large=large", "Larger=larger"])
-    chosen(mut p, "opens", "openRecordIn", ["SIDE_PANEL", "SIDE_PANEL=beside", "RECORD_PAGE=page"])
+    chosen(mut p, "opens", "openRecordIn", ["SIDE_PANEL", "RECORD_PAGE=page"])
     chosen(mut p, "dates", "dateFormat", ["SYSTEM", "MONTH_FIRST=month_first", "DAY_FIRST=day_first", "YEAR_FIRST=year_first"])
     chosen(mut p, "times", "timeFormat", ["SYSTEM", "HOUR_24=24", "HOUR_12=12"])
     chosen(mut p, "numbers", "numberFormat", ["SYSTEM", "COMMAS_AND_DOT=comma_dot", "SPACES_AND_COMMA=space_comma", "DOTS_AND_COMMA=dot_comma", "APOSTROPHE_AND_DOT=apostrophe_dot"])

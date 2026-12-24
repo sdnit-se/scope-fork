@@ -7,6 +7,7 @@ import { type CurrentWorkspaceMember } from '@/auth/states/currentWorkspaceMembe
 import { type CurrentWorkspace } from '@/auth/states/currentWorkspaceState';
 import { type Myself } from '~/areas/signin/standing';
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
+import { DEFAULT_OPEN_RECORD_IN_PREFERENCE } from '@/object-record/record-index/constants/DefaultOpenRecordInPreference';
 import { permissions } from '@/start/kinds';
 import {
   PermissionFlagType,
@@ -95,7 +96,7 @@ export const member = (me: Myself): CurrentWorkspaceMember => ({
   openRecordIn: of(
     me.opens,
     { beside: OpenRecordIn.SIDE_PANEL, page: OpenRecordIn.RECORD_PAGE },
-    OpenRecordIn.SIDE_PANEL,
+    DEFAULT_OPEN_RECORD_IN_PREFERENCE,
   ),
   calendarStartDay: of(
     me.week,

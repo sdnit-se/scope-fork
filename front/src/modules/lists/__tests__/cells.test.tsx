@@ -45,7 +45,7 @@ it.each([
 });
 
 it('says through what a record came when nobody made it', () => {
-  expect(show(field('made_by', { type: 'link', links: 'member', common: true }), null, { made_via: 'import' })).toBe('import');
+  expect(show(field('made_by', { type: 'link', links: 'member', common: true }), null, { made_via: 'import' })).toBe('Importen');
 });
 
 it('opens a name with a press, and leaves a new tab to the browser', () => {

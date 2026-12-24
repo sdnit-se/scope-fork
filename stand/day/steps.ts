@@ -278,7 +278,8 @@ export const steps: Step[] = [
     await type(page, "Ett nytt år med nya nät")
     await mail.getByRole("status").filter({ hasText: "Sparat" }).waitFor()
     await click(page, mail.getByRole("button", { name: "Mottagare" }).first())
-    await click(page, mail.getByText("Fler listor"))
+    // Lists beyond the first few stand behind this.
+    if (await mail.getByText("Fler listor").isVisible()) await click(page, mail.getByText("Fler listor"))
     await click(page, mail.getByText("Nyhetsbrev", { exact: true }).first())
     await mail.getByText("Vilka som är med (45)").waitFor()
     await click(page, mail.getByText("Utskick till företagskontakter"))

@@ -24,6 +24,8 @@ port=${START_PORT:-$((10000 + 16#${mark::6} % 4000 * 2))}
 if [ "${2:-}" = anew ]; then rm -rf "$at"; fi
 mkdir -p "$at/data"; [ -e "$place/clock" ] || echo +0 > "$place/clock"
 exec 7> "$at/lock"; flock --nonblock 7 || { echo "It has been started already."; exit 1; }
+# The day is held against the one that was recorded in the old program, so all of it begins when that was.
+if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then echo "-$(($(date +%s) - $(head -c 200 "$from/day/day.json" | grep -o '"began": *[0-9]*' | grep -o '[0-9]*$') / 1000))" > "$place/clock"; fi
 programs=(stand scope); if [ "$what" = company ] && [ -d "$from" ]; then programs+=(move); fi
 if [ -n "${BUILT:-}" ]; then
   export SCOPE_FRONT=$BUILT/front; for one in "${programs[@]}"; do cp --remove-destination "$BUILT/$one" "$place/$one"; done
@@ -55,7 +57,8 @@ taken() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (exec 3<>"/dev/tcp/::
 free() { local port=$1; while taken "$port"; do port=$((port + 1)); done; echo "$port"; }
 port=$(free "$port") server=http://localhost:$port
 # Two that start at once each look in a place of their own, or both would find the same.
-screens=$(free $((30000 + 16#${mark::3} * 4)))
+# Those that a machine gives away by itself begin at 32768.
+screens=$(free $((18500 + 16#${mark::3} % 1400)))
 # A front end that is built comes from the server itself.
 if [ -n "${BUILT:-}" ]; then screens=$port; fi
 # People, letters and whoever sends somebody back all come to the screens, which pass on what is the server's.
@@ -120,7 +123,7 @@ said=$(curl --silent --fail-with-body "$server/do" -H "authorization: Bearer $ow
   $(is google.client scope.apps.googleusercontent.com google-secret),$(is gmail.client scope.apps.googleusercontent.com google-secret),$(is sorting acc clef-token),
   $(is mail "$(grep -o 'smtps://[^"]*' "$at/stand" | sed 's/smtps:../&AKIAEXAMPLESMTP@/')" smtp-secret),$(is mail.from crm@scope.example.test),$(is mail.senders '["scope.example.test"]'),$(is mail.set letters),
   $(is reports.queue '["https://sqs.eu-north-1.amazonaws.com/111122223333/letters-events","https://sqs.eu-north-1.amazonaws.com/111122223333/mailings-events"]'),$(is reports.key AKIAEXAMPLEQUEUE queue-secret),
-  $(is mailings.domains '["scope.example.test"]')]}}]}") || { echo "$said"; exit 1; }
+  $(is mailings.domains '["scope.example.test"]'),$(is kleer 4711 kleer-key)]}}]}") || { echo "$said"; exit 1; }
 until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 "${front:-$scope}" || { cat "$at/screens"; exit 1; }; sleep 0.1; done
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
 if [ ${#command[@]} != 0 ]; then

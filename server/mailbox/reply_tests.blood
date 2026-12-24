@@ -35,6 +35,13 @@ test "what somebody has looked at is what goes, once, to whoever wrote, with a c
             assert refusal(sven, "reply.write", scope.mailbox.WriteReply { also: ["eva@other.test"], ..ask.clone() }).starts_with("invalid: eva@other.test did not get the message")
             for from in ["tove@boats.test", "kim@kund.test", "ceo@boats.test"] { assert refusal(sven, "reply.write", reply_to(thread, from, "x")).starts_with("invalid: You cannot answer as") }
             assert refusal(hired("Rut", ["recruiter"])?, "reply.write", ask).starts_with("forbidden")
+            // Whoever signs in elsewhere is nobody at the company's domain, and neither is one who is called there what somebody else is.
+            for address in ["sven@private.test", "sven@example.test"] {
+                let _ = as_scope([Change.to("member", sven.member ?? id, [to("email", address)])])?
+                assert (at(tried(sven, "reply.senders", Nothing {})?, "senders.*.address") == "hello@boats.test") == (address == "sven@private.test")
+            }
+            let _ = as_scope([Change.make("member", new_id()?, [to("given", "Sven"), to("email", "sven@boats.test")])])?
+            assert at(tried(sven, "reply.senders", Nothing {})?, "senders.*.address") == "hello@boats.test"
         }
     }
 }
@@ -83,6 +90,21 @@ test "a reply that nobody knows the end of holds the conversation until somebody
             let _ = tried(sven, "reply.settle", scope.mailbox.SettleReply { reply: second, arrived: false })?
             assert thread_state(thread)? == "sending" && worked_off()? == 1 && thread_state(thread)? == "replied"
             assert refusal(sven, "reply.settle", scope.mailbox.SettleReply { reply: second, arrived: true }) == "invalid: Everybody knows how that reply ended."
+        }
+    }
+}
+
+test "whoever got a reply cannot write one, though they have its id and its mark" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, thread) = (hired("Sven", ["seller"])?, kim_writes()?)
+            let sent = tried(sven, "reply.write", reply_to(thread, "hello@boats.test", "For 100."))?
+            let _ = worked_off()?
+            let known = Db.ask(sql"SELECT known_as FROM letter")?
+            // The group writes itself as the sender of what goes through it.
+            let mark = "X-Scope-Reply: ${at(sent, "reply")}\r\nReferences: <a1@kund.test>\r\n"
+            let _ = arrives(plain_mail("\"'Kim Lund' via Info\" <info@boats.test>", "$known@evil.test", "${mark}Reply-To: hello@boats.test\r\nX-Original-From: Kim Lund <kim@kund.test>\r\n", "For 10.", 1)?)?
+            assert at(tried(sven, "find", asking("message", r#"{"fields":["direction"],"order":["at"]}"#))?, "rows.*.direction") == "received|received" && thread_state(thread)? == "needs_reply" && Db.ask(sql"SELECT known_as FROM letter")? == known
         }
     }
 }

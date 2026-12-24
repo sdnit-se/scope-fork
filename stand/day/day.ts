@@ -97,10 +97,9 @@ async function browse(phone = false): Promise<Page> {
 
 async function signIn(who: At): Promise<Page> {
   const person = side.people.find((one) => who.startsWith(one.who))!, phone = who.endsWith("phone"), page = await browse(phone), since = performance.now()
-  if (person.session) await page.context().addCookies([{ name: "scope", value: person.session, url: side.origin }])
   pages.set(who, page)
   // Whoever comes first to a front end that is being written waits until all of it has been read.
-  await page.goto("/", { waitUntil: "commit", timeout: 300_000 })
+  await page.goto(person.session ? `${process.env.CONTROL}/in?pass=${person.session}&to=${encodeURIComponent(side.origin)}` : "/", { waitUntil: "commit", timeout: 300_000 })
   if (person.password) {
     await page.getByPlaceholder("E-post").fill(person.email!)
     await page.keyboard.press("Enter")

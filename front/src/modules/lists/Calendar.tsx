@@ -3,98 +3,115 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { useState } from 'react';
+import { scope } from 'scope';
 import { Temporal } from 'temporal-polyfill';
+import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconChevronLeft, IconChevronRight, IconPlus } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { RecordChip } from '@/object-record/components/RecordChip';
 import { fieldOf } from '@/records/kinds';
 import { seen, useRows } from '@/records/seen';
-import { useSave } from '@/records/useSave';
-import { type Row } from '@/records/values';
+import { useSorry } from '@/records/useSave';
+import { askedFor, type Row } from '@/records/values';
+import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
+import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
 import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUserTimezone';
-import { useList } from '@/lists/useList';
+import { Select } from '@/ui/input/components/Select';
+import { SelectControl } from '@/ui/input/components/SelectControl';
+import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
+import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
+import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
+import { Card, useCards } from '@/lists/Card';
+import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
-import { both, columnsOf } from '@/lists/view';
+import { both } from '@/lists/view';
+
+/** Cards that show on a day until somebody asks for the others. */
+const FEW = 5;
 
 const Whole = styled.div`
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  gap: ${themeCssVariables.spacing[2]};
   height: 100%;
-  margin-left: ${themeCssVariables.spacing[2]};
+  overflow: auto;
+  padding: ${themeCssVariables.spacing[2]};
+  padding-left: ${themeCssVariables.spacing[3]};
 
   & > header {
     align-items: center;
     display: flex;
     gap: ${themeCssVariables.spacing[1]};
-    height: 40px;
-  }
-
-  & > header > b {
-    font-weight: ${themeCssVariables.font.weight.medium};
-    margin-right: auto;
-    text-transform: capitalize;
+    height: 24px;
+    left: 0;
+    position: sticky;
   }
 `;
 
 const Days = styled.div`
-  border-left: 1px solid ${themeCssVariables.border.color.light};
-  border-top: 1px solid ${themeCssVariables.border.color.light};
   display: grid;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+  flex: 1 0 auto;
+
+  & > span {
+    color: ${themeCssVariables.font.color.light};
+    font-size: ${themeCssVariables.font.size.sm};
+    height: 24px;
+    padding: 0 ${themeCssVariables.spacing[1]};
+    text-align: right;
+  }
 
   & > div {
-    border-bottom: 1px solid ${themeCssVariables.border.color.light};
-    border-right: 1px solid ${themeCssVariables.border.color.light};
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-height: 100px;
+    border: 0 solid ${themeCssVariables.border.color.light};
+    border-bottom-width: 1px;
+    border-right-width: 1px;
+    box-sizing: border-box;
+    min-height: 122px;
     min-width: 0;
-    overflow: hidden auto;
     padding: ${themeCssVariables.spacing[1]};
   }
 
+  & > div[data-off] {
+    background: ${themeCssVariables.background.secondary};
+  }
+
   & > div[data-over] {
-    background: ${themeCssVariables.accent.quaternary};
+    background: ${themeCssVariables.background.transparent.light};
   }
 
   & > div > header {
     align-items: center;
-    color: ${themeCssVariables.font.color.tertiary};
     display: flex;
     font-size: ${themeCssVariables.font.size.sm};
-    height: 20px;
-    justify-content: space-between;
+    height: 24px;
   }
 
   & > div > header > button {
-    background: none;
-    border: none;
-    color: inherit;
-    cursor: pointer;
-    display: flex;
     opacity: 0;
-    padding: 0;
   }
 
-  & > div:hover > header > button {
+  & > div:hover > header > button,
+  & > div > header > button:focus-visible {
     opacity: 1;
   }
 
-  & > div[data-today] > header > span {
-    background: ${themeCssVariables.color.blue};
-    border-radius: 10px;
-    color: white;
-    min-width: 20px;
+  & > div > header > b {
+    border-radius: 4px;
+    font-weight: normal;
+    margin-left: auto;
     text-align: center;
+    width: 20px;
   }
 
-  & > div[data-other] > header {
-    opacity: 0.5;
+  & > div[data-other] > header > b {
+    color: ${themeCssVariables.font.color.light};
+  }
+
+  & > div[data-today] > header > b {
+    background: ${themeCssVariables.color.blue};
+    color: ${themeCssVariables.font.color.inverted};
+    font-weight: ${themeCssVariables.font.weight.medium};
   }
 `;
 
@@ -102,86 +119,176 @@ const Days = styled.div`
 export const Calendar = () => {
   const { i18n } = useLingui();
   const store = useStore();
-  const save = useSave();
+  const sorry = useSorry();
   const makeNew = useNew();
-  const { kind, view, where, trashed } = useList();
-  const { userTimezone } = useUserTimezone();
-  const today = Temporal.Now.plainDateISO(userTimezone);
+  const { place, kind, view, where, trashed, set } = useList();
+  const picks = usePicks(place);
+  const { card, ears, editor } = useCards();
+  const { closeDropdown } = useCloseDropdown();
+  const { userTimezone: zone } = useUserTimezone();
+  const today = Temporal.Now.plainDateISO(zone);
   const [at, setAt] = useState(today);
-  const [dragged, setDragged] = useState<string>();
+  const [dragged, setDragged] = useState<string[]>();
   const [over, setOver] = useState<string>();
+  const [whole, setWhole] = useState<string>();
+  /** Cards that have been dropped on a day, until the next answer has them there. */
+  const [moved, setMoved] = useState<{ ids: string[]; to: string; since: unknown }>();
 
-  const per = view.groups?.per ?? 'month';
-  const by = view.groups ? fieldOf(kind, view.groups.by) : undefined;
-  const start = per === 'day' ? at : per === 'week' ? at.subtract({ days: at.dayOfWeek - 1 }) : at.with({ day: 1 }).subtract({ days: at.with({ day: 1 }).dayOfWeek - 1 });
-  const lastOfMonth = at.with({ day: at.daysInMonth });
-  const end = per === 'day' ? at.add({ days: 1 }) : per === 'week' ? start.add({ days: 7 }) : lastOfMonth.add({ days: 8 - lastOfMonth.dayOfWeek });
+  const { groups } = view;
+  const per = groups?.per === 'day' || groups?.per === 'week' ? groups.per : 'month';
+  const by = groups ? fieldOf(kind, groups.by) : undefined;
+  const isTime = by?.type === 'time';
+  const [first, last] = per === 'month' ? [at.with({ day: 1 }), at.with({ day: at.daysInMonth })] : [at, at];
+  const start = per === 'day' ? at : first.subtract({ days: first.dayOfWeek - 1 });
+  const end = per === 'day' ? at.add({ days: 1 }) : last.add({ days: 8 - last.dayOfWeek });
   const days = Array.from({ length: start.until(end).days }, (_, n) => start.add({ days: n }));
   const name = by?.name ?? '';
 
+  /** When a day begins where the reader is. */
+  const beginning = (day: Temporal.PlainDate) => (isTime ? day.toZonedDateTime(zone).toInstant() : day).toString();
   const { rows } = useRows(
     kind.name,
-    by && { fields: [name, ...columnsOf(kind, view).map(({ field }) => field.name)], where: both(where, { field: name, from: start.toString(), before: end.toString() }), order: [name], trashed, limit: 2000 },
+    by && {
+      fields: askedFor(kind, [name, 'trashed_at', ...card.columns.map(({ field }) => field.name)]),
+      where: both(where, { field: name, from: beginning(start), before: beginning(end) }),
+      order: [name],
+      trashed,
+      limit: 2000,
+    },
   );
-  const dayOf = (row: Row) => {
-    const value = String(row[name] ?? '');
-    return by?.type === 'date' ? value : value && Temporal.Instant.from(value).toZonedDateTimeISO(userTimezone).toPlainDate().toString();
-  };
-  const onDay = (day: string) => (rows ?? []).filter((row) => dayOf(row) === day);
-  const move = (day: Temporal.PlainDate) => {
-    const row = dragged && seen(store, dragged);
+  const onDay = new Map<string, Row[]>();
+  for (const row of rows ?? []) {
+    const value = String(row[name]);
+    const day =
+      moved?.since === rows && moved?.ids.includes(row.id) ? moved.to : isTime ? Temporal.Instant.from(value).toZonedDateTimeISO(zone).toPlainDate().toString() : value;
+    onDay.set(day, [...(onDay.get(day) ?? []), row]);
+  }
+
+  const move = async (day: Temporal.PlainDate) => {
+    const ids = dragged ?? [];
     setDragged(undefined);
     setOver(undefined);
-    if (!row || !by?.sets) return;
-    const time = by.type === 'time' ? Temporal.Instant.from(String(row[name])).toZonedDateTimeISO(userTimezone).with({ day: day.day, month: day.month, year: day.year }).toInstant().toString() : day.toString();
-    void save(kind.name, row.id, { [name]: time });
+    const changes = ids.flatMap((id) => {
+      const was = seen(store, id)?.[name];
+      const now = isTime && was ? day.toZonedDateTime({ timeZone: zone, plainTime: Temporal.Instant.from(String(was)).toZonedDateTimeISO(zone).toPlainTime() }).toInstant().toString() : beginning(day);
+      return was === now ? [] : [{ kind: kind.name, id, set: { [name]: now }, from: { [name]: was ?? null } }];
+    });
+    if (changes.length === 0) return;
+    setMoved({ ids, to: day.toString(), since: rows });
+    try {
+      await scope.change(changes);
+    } catch (error) {
+      setMoved(undefined);
+      sorry(error, kind.name);
+    }
   };
-  const said = (options: Intl.DateTimeFormatOptions, day: Temporal.PlainDate) => new Intl.DateTimeFormat(i18n.locale, { ...options, timeZone: 'UTC' }).format(new Date(`${day.toString()}T00:00:00Z`));
-  const turn = (way: 1 | -1) => setAt(at.add({ [per === 'day' ? 'days' : per === 'week' ? 'weeks' : 'months']: way }));
 
-  if (!by) return null;
+  const said = (options: Intl.DateTimeFormatOptions, day: Temporal.PlainDate) => new Intl.DateTimeFormat(i18n.locale, { ...options, timeZone: 'UTC' }).format(new Date(`${day.toString()}T00:00:00Z`));
+  const words =
+    per === 'day'
+      ? said({ dateStyle: 'full' }, at)
+      : per === 'month'
+        ? said({ month: 'long', year: 'numeric' }, at)
+        : `${said({ day: 'numeric', month: 'short', ...(start.year !== end.year && { year: 'numeric' }) }, start)} – ${said({ day: 'numeric', month: 'short', year: 'numeric' }, end.subtract({ days: 1 }))}`;
+  const turn = (way: 1 | -1) => setAt(at.add({ [`${per}s`]: way }));
+  const picker = `${place}-day`;
+
+  if (!groups || !by) return null;
+  const mayMove = by.sets && kind.may.includes('change') && !trashed;
   return (
-    <Whole>
+    <Whole {...ears}>
       <header>
-        <b>{per === 'day' ? said({ day: 'numeric', month: 'long', year: 'numeric' }, at) : said({ month: 'long', year: 'numeric' }, at)}</b>
-        <Button size="sm" variant="ghost" aria-label={t`Previous`} onClick={() => turn(-1)}><IconChevronLeft size={16} /></Button>
+        <Select
+          dropdownId={`${place}-per`}
+          value={per}
+          options={[
+            { label: t`Day`, value: 'day' as const },
+            { label: t`Week`, value: 'week' as const },
+            { label: t`Month`, value: 'month' as const },
+          ]}
+          selectSizeVariant="small"
+          dropdownWidth={120}
+          onChange={(per) => set({ groups: { ...groups, per } })}
+        />
+        <DropdownRoot dropdownId={picker} type="panel">
+          <Dropdown.Trigger render={<div />} nativeButton={false}>
+            <SelectControl selectedOption={{ label: words, value: words }} selectSizeVariant="small" />
+          </Dropdown.Trigger>
+          <DropdownContent initialFocus={false} width="fit-content" align="start" aria-label={t`Select date`}>
+            <DatePicker
+              instanceId={picker}
+              plainDateString={at.toString()}
+              clearable={false}
+              onChange={(day) => {
+                if (day) setAt(Temporal.PlainDate.from(day));
+                closeDropdown(picker);
+              }}
+            />
+          </DropdownContent>
+        </DropdownRoot>
+        {isTime && <TimeZoneAbbreviation instant={Temporal.Now.instant()} />}
+        <span style={{ marginLeft: 'auto' }} />
+        <Button size="sm" variant="ghost" aria-label={t`Previous period`} startIcon={<IconChevronLeft />} onClick={() => turn(-1)} />
         <Button size="sm" variant="ghost" onClick={() => setAt(today)}>{t`Today`}</Button>
-        <Button size="sm" variant="ghost" aria-label={t`Next`} onClick={() => turn(1)}><IconChevronRight size={16} /></Button>
+        <Button size="sm" variant="ghost" aria-label={t`Next period`} startIcon={<IconChevronRight />} onClick={() => turn(1)} />
       </header>
-      <Days style={{ gridAutoRows: per === 'month' ? 'minmax(100px, 1fr)' : '1fr', gridTemplateColumns: `repeat(${per === 'day' ? 1 : 7}, minmax(0, 1fr))` }}>
+      <Days style={per === 'day' ? { gridTemplateRows: '24px 1fr' } : { gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gridTemplateRows: `24px repeat(${days.length / 7}, auto)`, minWidth: 1000 }}>
+        {days.slice(0, 7).map((day) => (
+          <span key={day.toString()}>{said({ weekday: 'short' }, day)}</span>
+        ))}
         {days.map((day, n) => {
           const key = day.toString();
+          const all = onDay.get(key) ?? [];
+          const shown = whole === key || per === 'day' ? all : all.slice(0, FEW);
+          const isOther = per === 'month' && day.month !== at.month;
           return (
             <div
               key={key}
               data-day={key}
               data-today={day.equals(today) || undefined}
-              data-other={(per === 'month' && day.month !== at.month) || undefined}
+              data-other={isOther || undefined}
+              data-off={isOther || day.dayOfWeek > 5 || undefined}
               data-over={over === key || undefined}
+              style={{ borderLeftWidth: n % 7 === 0 ? 1 : 0, borderTopWidth: n < 7 ? 1 : 0 }}
               onDragOver={(event) => {
                 if (!dragged) return;
                 event.preventDefault();
                 setOver(key);
               }}
-              onDrop={() => move(day)}
+              onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node) && setOver(undefined)}
+              onDrop={() => void move(day)}
             >
               <header>
-                <span>{n < 7 && per !== 'day' ? said({ weekday: 'short', day: 'numeric' }, day) : day.day}</span>
-                {kind.may.includes('make') && by.sets && (
-                  <button type="button" aria-label={t`New`} onClick={() => void makeNew(kind, view.ask.where, { [name]: by.type === 'time' ? day.toZonedDateTime({ timeZone: userTimezone, plainTime: '09:00' }).toInstant().toString() : key })}>
-                    <IconPlus size={14} />
-                  </button>
-                )}
+                {kind.may.includes('make') && by.sets && !trashed && <Button size="sm" variant="ghost" aria-label={t`Create record`} startIcon={<IconPlus />} onClick={() => void makeNew(kind, view.ask.where, { [name]: beginning(day) })} />}
+                <b>{day.day}</b>
               </header>
-              {onDay(key).map((row) => (
-                <div key={row.id} draggable={by.sets && kind.may.includes('change') && !trashed} onDragStart={() => setDragged(row.id)} onDragEnd={() => { setDragged(undefined); setOver(undefined); }}>
-                  <RecordChip objectNameSingular={kind.name} record={{ ...row, __typename: kind.name }} size="sm" triggerEvent="CLICK" />
+              {shown.map(({ id }) => (
+                <div
+                  key={id}
+                  data-card={id}
+                  data-row={id}
+                  draggable={mayMove}
+                  style={{ opacity: dragged?.includes(id) ? 0.4 : 1, paddingBottom: 8 }}
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', id);
+                    // A picked card takes the others that are picked along.
+                    setDragged(picks.has(id) && !picks.all ? picks.ids : [id]);
+                  }}
+                  onDragEnd={() => {
+                    setDragged(undefined);
+                    setOver(undefined);
+                  }}
+                >
+                  <Card {...card} id={id} isPicked={picks.has(id)} />
                 </div>
               ))}
+              {all.length > shown.length && <Button size="sm" variant="ghost" onClick={() => setWhole(key)}>{t`${all.length - shown.length} more`}</Button>}
             </div>
           );
         })}
       </Days>
+      {editor}
     </Whole>
   );
 };

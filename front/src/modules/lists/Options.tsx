@@ -111,9 +111,6 @@ const GroupsPage = ({ go }: { go: Go }) => {
         {by && (
           <Dropdown.OptionItem selected={groups?.hide_empty ?? false} indicator="checkbox" closeOnSelect={false} onSelect={() => change({ hide_empty: !groups?.hide_empty })}>{t`Hide empty groups`}</Dropdown.OptionItem>
         )}
-        {by && view.looks === 'board' && (
-          <Dropdown.OptionItem selected={groups?.compact ?? false} indicator="checkbox" closeOnSelect={false} onSelect={() => change({ compact: !groups?.compact })}>{t`Compact view`}</Dropdown.OptionItem>
-        )}
         {groups && view.looks !== 'board' && <Dropdown.ActionItem closeOnClick={false} startIcon={<IconTrash />} onClick={() => { set({ groups: null }); go(undefined); }}>{t`Remove grouping`}</Dropdown.ActionItem>}
       </Dropdown.Section>
       {isListed && (
@@ -198,6 +195,11 @@ export const Options = () => {
               ))}
             </Dropdown.Section>
           </>
+        )}
+        {(view.looks === 'calendar' || view.looks === 'board') && view.groups && (
+          <Dropdown.Section>
+            <Dropdown.OptionItem selected={view.groups.compact ?? false} indicator="checkbox" closeOnSelect={false} onSelect={() => view.groups && set({ groups: { ...view.groups, compact: !view.groups.compact } })}>{t`Compact view`}</Dropdown.OptionItem>
+          </Dropdown.Section>
         )}
       </>
     ),

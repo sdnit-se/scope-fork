@@ -24,15 +24,18 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
 }
 
 @derive(Copy, std.Json)
-priv struct Held { member: scope.Id }
+priv struct Held { member: scope.Id, program: bool = false }
 
 /// A role is given by somebody else, so that nobody locks themselves out or lets themselves in.
 priv fn not_ones_own(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     let by = scope.Records.by()
     for line in lines {
-        if line.rule.is_some() || by.member.is_none() { continue }
-        let held: Option<Held> = scope.known_one(sql"SELECT member FROM holds WHERE id = ${line.record}")?
-        if held is .Some(one) && by.member == .Some(one.member) { fail scope.Refusal.new(.Forbidden, "Somebody else changes your roles, so that you cannot lock yourself out.") }
+        if line.rule.is_some() { continue }
+        let held: Option<Held> = scope.known_one(sql"SELECT h.member, coalesce(r.program, false) AS program FROM holds h JOIN role r ON r.name = h.role WHERE h.id = ${line.record}")?
+        let .Some(one) = held else { continue }
+        // Whoever had one would be Scope itself, and pass by all that is checked.
+        if one.program { fail scope.Refusal.on("role", "Only Scope itself has that role.") }
+        if by.member == .Some(one.member) { fail scope.Refusal.new(.Forbidden, "Somebody else changes your roles, so that you cannot lock yourself out.") }
     }
 }
 

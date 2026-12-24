@@ -7,6 +7,8 @@ test "a role is given by somebody else, and whoever has waited for one that a co
             assert refusal(ada, "change", these([Change.make("holds", new_id()?, [to("member", ada.member), to("role", "confidential")])])).starts_with("forbidden: Somebody else")
             let own = uuid(Db.ask(sql"SELECT id FROM holds WHERE member = ${ada.member}")?)?
             assert refusal(ada, "change", these([Change { kind: "holds", id: .Some(own), trash: .Some(true) }])).starts_with("forbidden: Somebody else")
+            // Nobody is made Scope itself, or lets an agent in with more than a person can have.
+            for role in ["scope", "looks"] { for by in [ada.clone(), olga.clone()] { assert refusal(by, "change", these([Change.make("holds", new_id()?, [to("member", nils.member), to("role", role)])])) == "invalid: Only Scope itself has that role." } }
             // One role in the place of another, by two at once.
             let old = uuid(Db.ask(sql"SELECT id FROM holds WHERE member = ${nils.member}")?)?
             let first: Vec<Change> = [Change { kind: "holds", id: .Some(old), trash: .Some(true), from: .Some(decoded("{\"trashed_at\":null}")?) }, Change.make("holds", new_id()?, [to("member", nils.member), to("role", "seller")])]

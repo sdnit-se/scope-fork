@@ -1,38 +1,10 @@
 # What does not hold yet
 
-Written by `day.ts` on the main of f5748801ce, chore(stand): what does not hold yet, on 50930ca556 (#339): 8 of 58 steps hold, and 11 of 250 pages. `-` is what the old program has, and `+` what is here instead. What is meant to be otherwise stands with its reason in `MEANT` in compare.ts, and no longer here.
-
-## activity
-
-- [ ] The seller writes a note after a call
-  - `- - text: Företag / Stenvik Energi AB (4/140)`
-  - `- - button "Skicka e-post"`
-  - `- - link "Konsulter"`
-  - `- - /url: /object/company/id#id`
-  - `- - text: Fält`
-  - `- - text: Företag`
-  - `- - text: Skapelsedatum nu`
-  - `- - text: Skapad av oracle`
-  - and 123 more
-- [ ] The seller plans a task
-  - `- - in the inbox: 56`
-  - `- - 'button "Status: Inte Done"'`
-  - `- - text: "Status: Inte Done"`
-  - `- - text: Relationer`
-  - `- - text: 2026 dec. 13 09:00 To do`
-  - `- - text: 2026 dec. 13 09:00 In progress`
-  - `- - text: 2026 dec. 13 12:00 In progress`
-  - `- - text: 2026 dec. 13 12:00 To do`
-  - and 73 more
-- [ ] The seller finishes a task
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Done', { exact: true }).last()`
+Written by `day.ts` on the main of 4dc905be97, ci: start and look.ts are tried before they land (#449): 54 of 59 steps hold, and 223 of 250 pages. `-` is what the old program has, and `+` what is here instead. What is meant to be otherwise stands with its reason in `MEANT` in compare.ts, and no longer here.
 
 ## agents
 
-- [ ] The admin makes a key for a program
-  - `stuck: fill: Timeout 15000ms exceeded. Call log:   - waiting for getByPlaceholder('T.ex. bakre kontor integration')`
 - [ ] 2 of 2 pages say something else, such as for the marketer at /settings/developers
-  - `2 × - - link "Arbetsyta"`
   - `2 × - - /url: /settings/general`
   - `2 × - - listitem: Utvecklare`
   - `2 × - - text: Utvecklare`
@@ -40,74 +12,34 @@ Written by `day.ts` on the main of f5748801ce, chore(stand): what does not hold 
   - `2 × - - /url: /settings/developers#webhooks`
   - `2 × - - link "Appar"`
   - `2 × - - /url: /settings/developers#apps`
-  - `2 × - - link "CLI"`
   - `2 × - - /url: /settings/developers#cli`
   - `2 × - - link "MCP"`
   - `2 × - - /url: /settings/developers#mcp`
   - `2 × - - button "Titta på API-demo"`
-  - `2 × - - heading "Dokumentation" [level=2]`
   - `2 × - - text: Testa våra REST- eller GraphQL-API-playgroundar Schema`
   - `2 × - - button "Kärna"`
   - `2 × - - text: Kärna`
-  - `2 × - - text: API`
   - `2 × - - button "REST"`
   - `2 × - - text: REST`
   - `2 × - - button "Starta"`
-  - `2 × - - heading "API-nycklar" [level=2]`
   - `2 × - - text: Aktiva API-nycklar skapade av dig eller ditt team. Namn Roll Utgång`
   - `2 × - - link "oracle Admin Inom 9 år"`
   - `2 × - - /url: /settings/developers/apis/id`
   - `2 × - - text: oracle Admin Inom 9 år`
   - `2 × - - link "Skapa API-nyckel"`
   - `2 × - - /url: /settings/developers/apis/new`
-  - `2 × + - listitem: Arbetsyta`
   - `2 × + - listitem: Agenter och program`
-  - and 51 more
-
-## audience
-
-- [ ] The seller stops automatic mail to a person
-  - `- - in the inbox: 56`
-  - `- - text: Personer / Ida Boström (313/2 313)`
-  - `- - button "Navigera till nästa Person"`
-  - `- - button "Navigera till föregående Person"`
-  - `- - button "Lägg till i favoriter"`
-  - `- - button "Skicka mejl"`
-  - `- - button "Mejl och webb"`
-  - `- - button "Logga mejl"`
-  - and 105 more
-- [ ] The marketer reads a list
-  - `- - text: Listor / Nyhetsbrev (1/4)`
-  - `- - button "Navigera till nästa Lista"`
-  - `- - button "Navigera till föregående Lista"`
-  - `- - button "List members and sender": Medlemmar`
-  - `- - button "Audience source"`
-  - `- - button "Duplicera lista": Duplicera`
-  - `- - text: Fält`
-  - `- - text: Skapelsedatum nu`
-  - and 255 more
-- [ ] The marketer starts a list
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Vårens frukostmöte').visible().first() to be visible`
-
-## boards
-
-- [ ] The seller moves a deal on the board
-  - `- - button "Kvalificering 1.7m Fler alternativ Lägg till ny"`
-  - `- - button "1.7m"`
-  - `- - button "Möte bokat 3.1m Fler alternativ Lägg till ny"`
-  - `- - button "Offert 5.9m Fler alternativ Lägg till ny"`
-  - `- - button "Förhandling 7.3m Fler alternativ Lägg till ny"`
-  - `- - button "Vunnen 9.4m Fler alternativ Lägg till ny"`
-  - `- - button "Förlorad 0 Fler alternativ Lägg till ny"`
-  - `- - button "Inget värde 0 Fler alternativ Lägg till ny"`
-  - and 487 more
+  - `2 × + - text: Agenter och program`
+  - `2 × + - link "Agent"`
+  - `2 × + - /url: /settings/developers#agents`
+  - `2 × + - /url: /settings/developers#keys`
+  - `2 × + - heading "Snabbinstallation" [level=2]`
+  - `2 × + - text: Anslut en klient till din arbetsyta i Scope. ChatGPT Manuell`
+  - and 40 more
 
 ## colleagues
 
-- [ ] The recruiter is refused the deals
-  - `There is no such page here.`
 - [ ] The admin reads who works here
-  - `- - link "Arbetsyta"`
   - `- - /url: /settings/general`
   - `- - button "Titta på medlemsdemo"`
   - `- - heading "Alla roller" [level=2]`
@@ -115,208 +47,105 @@ Written by `day.ts` on the main of f5748801ce, chore(stand): what does not hold 
   - `- - textbox "Sök en roll..."`
   - `- - button "Filtrera"`
   - `- - text: Namn App Tilldelad till`
-  - and 49 more
+  - `- - link "Admin Standard Alma Admin"`
+  - and 41 more
 - [ ] The admin reads who may do what
-  - `+ - text: Åtkomst`
-  - `+ - button "Alma Admin admin@scope.example.test Admin 2026-12-23"`
-  - `+ - button "Kerstin Kollega colleague@scope.example.test Säljare 2026-12-23" [pressed]`
-  - `+ - button "Malte Marknad marketer@scope.example.test Ägare 2026-12-23"`
-  - `+ - button "Rut Rekryterare recruiter@scope.example.test Rekryterare 2026-12-23"`
-  - `+ - button "Sigge Säljare seller@scope.example.test Säljare 2026-12-23"`
-  - `+ - complementary "Kerstin Kollega"`
-  - `+ - heading "Kerstin Kollega" [level=2]`
-  - and 22 more
-- [ ] 8 of 8 pages say something else, such as for the recruiter at /shebang/access
-  - `4 × - - link "Hoppa till innehållet"`
-  - `4 × - - /url: "#innehall"`
-  - `4 × - - main`
-  - `4 × - - heading "Åtkomst" [level=1]`
-  - `4 × + - text: Ägare`
-  - `4 × + - text: Admin`
-  - `4 × + - text: Säljare`
-  - `4 × + - text: Rekryterare`
-  - `2 × - - heading "Din roll i CRM får inte ge andra åtkomst." [level=2]`
-  - `2 × + - navigation "Brödsmula"`
-  - `2 × + - listitem: Användare`
-  - `2 × + - listitem: Profil`
-  - `2 × + - text: Profil`
-  - `2 × + - heading "Bild" [level=2]`
-  - `2 × + - button "Ladda upp"`
-  - `2 × + - button "Ta bort" [disabled]`
-  - `2 × + - text: Vi stödjer dina kvadratiska PNG, JPEG och GIF som är under 10MB`
-  - `2 × + - heading "Namn" [level=2]`
-  - `2 × + - text: Ditt namn som det kommer att visas Förnamn`
-  - `2 × + - text: Efternamn`
-  - `2 × + - text: Befattning`
-  - `2 × + - textbox "Befattning"`
-  - `2 × + - heading "E-post" [level=2]`
-  - `2 × + - text: Du loggar in med Google-kontot för den här adressen, och mejl från Scope går hit`
-  - `2 × + - button "Byt adress" [disabled]`
-  - `2 × + - heading "Tvåfaktorsautentisering" [level=2]`
-  - `2 × + - text: Frågar efter en kod från telefonen efter Google`
-  - `2 × + - text: Autentiseringsapp Inaktiverad`
-  - `2 × + - button "Koppla en app"`
-  - `2 × + - heading "Enheter" [level=2]`
-  - and 133 more
-
-## customers
-
-- [ ] The seller adds a contact to a customer
-  - `- - text: Företag / Stenvik Energi AB (4/140)`
-  - `- - button "Skicka e-post"`
-  - `- - link "Anteckningar"`
-  - `- - link "Konsulter"`
-  - `- - button "+3 Mer"`
-  - `- - text: Fält`
-  - `- - text: Skapelsedatum nu`
-  - `- - text: Skapad av oracle`
-  - and 358 more
-- [ ] The seller makes a deal of it
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('$240k').visible().first() to be visible`
-- [ ] The seller wins a deal
-  - `- - text: Affärer / Konsult på plats Solgården (9/96 i Efter stadium → New)`
-  - `- - button "Skicka e-post"`
-  - `- - text: Fält`
-  - `- - text: Stadium New`
-  - `- - text: Stängningsdatum 2026 nov. 26 10:00`
-  - `- - text: Ägare Sigge Säljare`
-  - `- - text: Skapelsedatum nu`
-  - `- - text: Skapad av oracle`
-  - and 91 more
-
-## dashboards
-
-- [ ] The seller reads the overview
-  - `- - in the inbox: 56`
-  - `- - text: Instrumentpaneler / Översikt (1/2)`
-  - `- - button "Navigera till nästa Instrumentpanel"`
-  - `- - button "Navigera till föregående Instrumentpanel"`
-  - `- - button "Lägg till i favoriter"`
-  - `- - button "Redigera instrumentpanel": Redigera`
-  - `- - button "Kommandomeny"`
-  - `- - text: Senaste dialoger · Latest conversations`
-  - and 48 more
-- [ ] 3 of 3 pages say something else, such as for the marketer at /objects/dashboards?viewId=42ca0b0c-a79d-493e-96c3-058aa87fc291
-  - `3 × + - button`
+  - `- - row "Person Roll CRM sedan"`
+  - `- - columnheader "Person"`
+  - `- - columnheader "CRM sedan"`
+  - `- - row "Alma Adminadmin@scope.example.test Admin 2026 dec. 23"`
+  - `- - cell "Alma Adminadmin@scope.example.test"`
+  - `- - button "Alma Adminadmin@scope.example.test"`
+  - `- - cell "2026 dec. 23"`
+  - `- - row "Kerstin Kollegacolleague@scope.example.test Medarbetare 2026 dec. 23"`
+  - and 42 more
+- [ ] 5 of 8 pages say something else, such as for the admin at /shebang/access
+  - `2 × - - /url: /settings/general#general`
+  - `2 × - - /url: /settings/general#security`
+  - `2 × - - text: Namn på ditt arbetsområde Namn`
+  - `2 × - - /placeholder: Apple`
+  - `2 × - - text: Ta bort hela din arbetsyta`
+  - `2 × + - text: Alla ser den, även på sidan där man loggar in`
+  - `2 × + - heading "Företaget" [level=2]`
+  - `2 × + - text: Tidszon, som avgör när en natt börjar`
+  - `2 × + - textbox "Tidszon, som avgör när en natt börjar": Europe/Stockholm`
+  - `2 × + - text: Integritetspolicy, som inloggningssidan länkar till`
+  - `2 × + - textbox "Integritetspolicy, som inloggningssidan länkar till"`
+  - `2 × + - text: Alla behöver tvåstegsverifiering Den som inte har det ställer in det nästa gång de loggar in`
+  - `2 × + - switch "Alla behöver tvåstegsverifiering"`
+  - `2 × - - /url: /settings/general`
+  - `2 × - - button "Titta på medlemsdemo"`
+  - `2 × - - heading "Hantera medlemmar" [level=2]`
+  - `2 × - - text: Hantera medlemmarna i din arbetsyta här`
+  - `2 × - - button "Öppna"`
+  - `2 × - - text: Namn E-post Kerstin Kollega colleague@scope.example.test`
+  - `2 × + - /url: /settings/members/id`
+  - `1 × - - alert: Medarbetare kan se Förmedlat i fjol, Förmedlat i år, Trend, Fakturerat på tre månader, Fakturerat i fjol, Fakturerat i år, Förfallet, med moms, Betalar efter dagar, Obetalt, med moms, Fakturerat sedan den `
+  - `1 × - - alert: Rekryterare kan se Förmedlat i fjol, Förmedlat i år, Trend, Fakturerat på tre månader, Fakturerat i fjol, Fakturerat i år, Förfallet, med moms, Betalar efter dagar och Obetalt, med moms trots att behörighe`
+  - `1 × - - row "Person Roll CRM sedan"`
+  - `1 × - - columnheader "Person"`
+  - `1 × - - columnheader "CRM sedan"`
+  - `1 × - - row "Alma Adminadmin@scope.example.test Admin 2026 dec. 23"`
+  - `1 × - - cell "Alma Adminadmin@scope.example.test"`
+  - `1 × - - button "Alma Adminadmin@scope.example.test"`
+  - `1 × - - cell "2026 dec. 23"`
+  - `1 × - - row "Kerstin Kollegacolleague@scope.example.test Medarbetare 2026 dec. 23"`
+  - and 41 more
 
 ## designer
 
 - [ ] The marketer writes a newsletter
-  - `84 lines differ, in words that are the company's own`
+  - `15 lines differ, in words that are the company's own`
 - [ ] The marketer puts a mail in the archive
-  - `21 lines differ, in words that are the company's own`
+  - `16 lines differ, in words that are the company's own`
 - [ ] 4 of 4 pages say something else, such as for the recruiter at /shebang/mail
-  - `62 lines differ, in words that are the company's own`
-
-## files
-
-- [ ] The seller files a contract
-  - `- - in the inbox: 56`
-  - `- - text: Företag / Havsbris Energi AB (7/140)`
-  - `- - button "Skicka e-post"`
-  - `- - link "Konsulter"`
-  - `- - /url: /object/company/id#id`
-  - `- - text: Fält`
-  - `- - text: Företag`
-  - `- - text: Skapelsedatum nu`
-  - and 113 more
+  - `57 lines differ, in words that are the company's own`
 
 ## forms
 
-- [ ] The seller handles what came in from the website
-  - `- - in the inbox: 59`
-  - `+ - in the inbox: 56`
-  - `+ - button "Jobbar på Älvsjö Teknik AB"`
-  - `stored: deal "Solgården Finans – Frukostmöte om nätverk" place: - 0 + as it was`
-  - `stored: deal "Solgården Finans – Frukostmöte om nätverk" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
-- [ ] 4 of 4 pages say something else, such as for the recruiter at /forms
-  - `3 × + - button "Jobbar på Solgården Finans AB"`
-  - `1 × + - text: Formulär`
-  - `1 × + - tablist "Formulär"`
-  - `1 × + - tab "Inkommande" [selected]`
-  - `1 × + - tab "Aktiva formulär"`
-  - `1 × + - tabpanel "Inkommande"`
-  - `1 × + - alert`
-  - `1 × + - text: Det gick inte att hämta formulärsvaren. Kontrollera din behörighet och försök igen.`
-  - `1 × + - button "Att hantera" [pressed]`
-  - `1 × + - button "Alla"`
-  - `1 × + - button "Klart"`
-  - `1 × + - button "Spam"`
-  - `1 × + - searchbox "Sök bland formulärsvar"`
-  - `1 × + - button "Alla formulär" [pressed]`
-  - `1 × + - contentinfo: Av sekretesskäl visas jobbansökningar bara under Rekrytering → Ansökningar.`
-
-## front-records
-
-- [ ] The seller sees a colleague change a deal as it happens
-  - `- - text: Affärer / Konsult på plats Lövberga (13/96 i Efter stadium → New)`
-  - `- - button "Skicka e-post"`
-  - `- - text: Fält`
-  - `- - text: Stadium New`
-  - `- - text: Stängningsdatum 2026 nov. 30 10:00`
-  - `- - text: Ägare Kerstin Kollega`
-  - `- - text: Skapelsedatum nu`
-  - `- - text: Skapad av oracle`
-  - and 86 more
-- [ ] The seller and a colleague change the same deal at the same time
-  - `- - in the inbox: 56`
-  - `- - text: Affärer / Nätverksdrift Tallmo (14/96 i Efter stadium → New)`
-  - `- - button "Skicka e-post"`
-  - `- - text: Fält`
-  - `- - text: Belopp SEK 310k SEK 310k`
-  - `- - text: Stadium New`
-  - `- - text: Stängningsdatum 2026 dec. 1 10:00`
-  - `- - text: Ägare Ägare`
-  - and 93 more
+- [ ] 1 of 4 pages say something else, such as for the recruiter at /forms
+  - `1 × - - button "Att hantera8" [pressed]`
+  - `1 × - - button "…`
+  - `1 × - - button "…`
+  - `1 × - - button "…`
+  - `1 × - - button "Hanna Kvist nu Solgården Finans Hej! Vi vill veta mer. … Att hantera" [pressed]`
+  - `1 × - - strong: Hanna Kvist`
+  - `1 × - - time: nu`
+  - `1 × - - text: Solgården Finans Hej! Vi vill veta mer. … Att hantera`
+  - `1 × - - button "Alva Kvist nu Björkudden Media Hej! Vi vill veta mer. … Att hantera"`
+  - `1 × - - strong: Alva Kvist`
+  - `1 × - - text: Björkudden Media Hej! Vi vill veta mer. … Att hantera`
+  - `1 × - - button "Sixten Klint nu Älvsjö Teknik Hej! Vi vill veta mer. … Att hantera"`
+  - `1 × - - strong: Sixten Klint`
+  - `1 × - - text: Älvsjö Teknik Hej! Vi vill veta mer. … Att hantera`
+  - `1 × - - button "Ivar Klint nu Tallmo Handel Hej! Vi vill veta mer. … Att hantera"`
+  - `1 × - - strong: Ivar Klint`
+  - `1 × - - text: Tallmo Handel Hej! Vi vill veta mer. … Att hantera`
+  - `1 × - - button "Greta Klint nu Örnnäs Data Hej! Vi vill veta mer. … Att hantera"`
+  - `1 × - - strong: Greta Klint`
+  - `1 × - - text: Örnnäs Data Hej! Vi vill veta mer. … Att hantera`
+  - `1 × - - button "Agnes Klint nu Granlunda Logistik Hej! Vi vill veta mer. … Att hantera"`
+  - `1 × - - strong: Agnes Klint`
+  - `1 × - - text: Granlunda Logistik Hej! Vi vill veta mer. … Att hantera`
+  - `1 × - - button "Saga Kihl nu Rimfrost Bygg Hej! Vi vill veta mer. … Att hantera"`
+  - `1 × - - strong: Saga Kihl`
+  - `1 × - - text: Rimfrost Bygg Hej! Vi vill veta mer. … Att hantera`
+  - `1 × - - button "Ida Kihl nu Norrsken Energi Hej! Vi vill veta mer. … Att hantera"`
+  - `1 × - - strong: Ida Kihl`
+  - `1 × - - text: Norrsken Energi Hej! Vi vill veta mer. … Att hantera`
+  - `1 × - - text: … Att hantera`
+  - and 28 more
 
 ## front-start
 
-- [ ] The seller signs in
-  - `- - button "Exempelbolaget"`
-  - `- - text: Exempelbolaget`
-  - `- - button "Kampanjer"`
-  - `- - link "Kvarnholmen Logistik AB"`
-  - `- - /url: /object/company/id`
-  - `- - link "kvarnholmen-logistik.example.test"`
-  - `- - /url: https://kvarnholmen-logistik.example.test`
-  - `- - text: Sigge Säljare 2026 nov. 23`
-  - and 36 more
-- [ ] The recruiter signs in
-  - `- - button "Exempelbolaget"`
-  - `- - text: Exempelbolaget`
-  - `- - button "Kampanjer"`
-  - `+ - button "Scope"`
-  - `+ - text: Scope`
-  - `+ - button "Anpassa menyn"`
-  - `+ - button "Campaigns"`
-  - `+ - region "Aviseringar"`
-- [ ] The marketer signs in
-  - `- - button "Exempelbolaget"`
-  - `- - text: Exempelbolaget`
-  - `- - button "Kampanjer"`
-  - `- - link "Kvarnholmen Logistik AB"`
-  - `- - /url: /object/company/id`
-  - `- - link "kvarnholmen-logistik.example.test"`
-  - `- - /url: https://kvarnholmen-logistik.example.test`
-  - `- - text: Sigge Säljare 2026 nov. 23`
-  - and 36 more
-- [ ] The admin signs in
-  - `- - button "Exempelbolaget"`
-  - `- - text: Exempelbolaget`
-  - `- - button "Kampanjer"`
-  - `- - link "Kvarnholmen Logistik AB"`
-  - `- - /url: /object/company/id`
-  - `- - link "kvarnholmen-logistik.example.test"`
-  - `- - /url: https://kvarnholmen-logistik.example.test`
-  - `- - text: Sigge Säljare 2026 nov. 23`
-  - and 36 more
-- [ ] 9 of 9 pages say something else, such as for the marketer at /settings/layout
-  - `5 × There is no such page here.`
+- [ ] 4 of 9 pages say something else, such as for the marketer at /settings/layout
+  - `2 × - - button "Titta på anpassningsdemo"`
+  - `2 × - - text: Alla layoutobjekt som är definierade på din arbetsyta`
   - `2 × - - text: Kommandon 99`
   - `2 × - - text: Visningar 111`
   - `2 × - - text: Sidor 69`
   - `2 × - - text: Widgets 17`
-  - `2 × + - text: Visningar 78`
+  - `2 × + - text: Vyer 81`
   - `2 × + - text: Sidor 18`
   - `2 × - - link "E-postmeddelanden"`
   - `2 × - - /url: /settings/communications#emails`
@@ -326,7 +155,6 @@ Written by `day.ts` on the main of f5748801ce, chore(stand): what does not hold 
   - `2 × - - /url: /settings/communications#calls`
   - `2 × - - heading "Kanaler" [level=2]`
   - `2 × - - text: Addresses your workspace uses to receive email in shared inboxes`
-  - `2 × - - button "Lägg till e-postkanal"`
   - `2 × - - heading "Synkronisera" [level=2]`
   - `2 × - - text: Styr vad arbetsytan importerar från anslutna e-postlådor och kalendrar`
   - `2 × - - text: Synkronisera interna e-postmeddelanden Inkludera e-postmeddelanden där alla deltagare delar samma domän.`
@@ -335,473 +163,69 @@ Written by `day.ts` on the main of f5748801ce, chore(stand): what does not hold 
   - `2 × - - text: Uteslut följande personer och domäner från e-post- och kalendersynkroniseringen för varje arbetsytemedlem`
   - `2 × - - button "Hantera blockeringslista"`
   - `2 × - - text: Hantera blockeringslista`
-  - `2 × + - heading "Ny delad inkorg" [level=2]`
-  - `2 × + - text: En adress som kunder skriver till, till exempel info@example.com. Det som kommer dit läser och besvarar alla.`
-  - `2 × + - paragraph: Ingen har sagt var mejl kommer in ännu. Det gör inställningarna resend, delivery.key och resend.domain.`
-
-## gmail
-
-- [ ] 9 of 13 pages say something else, such as for the marketer at /settings/accounts
-  - `6 × There is no such page here.`
-  - `3 × - - listitem: Konto`
-  - `3 × - - text: Konto`
-  - `3 × - - heading "Anslutna konton" [level=2]`
-  - `3 × - - text: Hantera dina internetkonton.`
-  - `3 × - - link "Anslut via IMAP/SMTP"`
-  - `3 × - - /url: /settings/accounts/new-imap-smtp-caldav-connection`
-  - `3 × - - text: Anslut via IMAP/SMTP`
-  - `3 × - - heading "Blocklista" [level=2]`
-  - `3 × - - text: Uteslut följande personer och domäner från min e-postsynk. Interna konversationer kommer inte att importeras`
-  - `3 × - - textbox "eddy@gmail.com, @apple.com"`
-  - `3 × - - button "Lägg till i blocklistan"`
-  - `3 × - - heading "Inställningar" [level=2]`
-  - `3 × - - text: Konfigurera dina e-post- och kalenderinställningar.`
-  - `3 × - - link "E-postmeddelanden Ställ in e-postns synlighet, hantera din blocklista och mer."`
-  - `3 × - - /url: /settings/accounts/emails`
-  - `3 × - - text: E-postmeddelanden`
-  - `3 × - - text: Ställ in e-postns synlighet, hantera din blocklista och mer.`
-  - `3 × - - link "Kalender Konfigurera och anpassa dina kalenderinställningar."`
-  - `3 × - - /url: /settings/accounts/calendars`
-  - `3 × - - text: Kalender`
-  - `3 × - - text: Konfigurera och anpassa dina kalenderinställningar.`
-  - `3 × + - listitem: Appinställningar`
-  - `3 × + - text: Appinställningar`
-  - `3 × + - region "Gmail (läsa, bara de mejl du väljer)"`
-  - `3 × + - heading "Gmail (läsa, bara de mejl du väljer)" [level=2]`
-  - `3 × + - text: För att hitta mejl att logga, och för din signatur och dina avsändare när du skriver härifrån. Inget sparas utom det du väljer.`
-  - `3 × + - strong: Inte ansluten`
-  - `3 × + - button "Lägg till anslutning"`
-  - `3 × + - region "Gmail (skicka mejl du skriver i CRM)"`
-  - and 2 more
-
-## import-export
-
-- [ ] The seller takes a list home as a file
-  - `- - in the inbox: 56`
-  - `- - button "Mina uppgifter · 49"`
-  - `- - text: Mina uppgifter · 49`
-  - `- - 'button "Status: Inte Done"'`
-  - `- - text: "Status: Inte Done"`
-  - `- - text: Relationer`
-  - `- - text: 2026 dec. 13 09:00 To do`
-  - `- - text: 2026 dec. 13 09:00 In progress`
-  - and 83 more
-- [ ] The seller brings people in from a file
-  - `- - in the inbox: 56`
-  - `- - text: Telefoner`
-  - `- - text: Automatiska utskick`
-  - `+ - in the inbox: 57`
-  - `+ - button "Kommandomeny"`
-  - `+ - text: Telefon`
-  - `+ - text: Inga utskick sedan`
-  - `+ - region "Aviseringar"`
+  - `2 × + - heading "Info" [level=2]`
+  - `2 × + - text: Ställ in vidarebefordran från info@scope.example.test till vidarebefordringsadressen. Namn`
+  - `2 × + - textbox "Namn": Info`
+  - `2 × + - text: Vidarebefordringsadress`
+  - `2 × + - textbox "Vidarebefordringsadress" [disabled]: ch_0123456789ab@in.example.test`
+  - `2 × + - button "Kopiera"`
   - and 3 more
-
-## inbox
-
-- [ ] The seller reads the inbox and puts something off
-  - `stored: mark "01fddf58-2754-886f-8af4-4837fc2dede3" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
-  - `stored: mark "b8f84087-80b9-8c1b-8e7c-b8ba111f504a" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
-  - `stored: mark "b8f84087-80b9-8c1b-8e7c-b8ba111f504a" dismissed_as: - as it was + "negotiation 2026-11-26"`
-- [ ] 3 of 4 pages say something else, such as for the admin at /inbox
-  - `2 × - - alert`
-  - `2 × - - text: Webbformulären är tillfälligt otillgängliga.`
-  - `1 × + - alert`
-  - `1 × + - text: Din roll låter dig inte se allt som kan vänta på dig.`
-  - `1 × - - 'button "Uppgifter Oläst nu Follow up Kontakta oss: Ida Kihl Ida Kihl"'`
-  - `1 × - - strong: "Follow up Kontakta oss: Ida Kihl"`
-  - `1 × - - text: Ida Kihl`
-  - `1 × - - 'button "Uppgifter Oläst nu Follow up Frukostmöte om nätverk: Saga Kihl Saga Kihl"'`
-  - `1 × - - strong: "Follow up Frukostmöte om nätverk: Saga Kihl"`
-  - `1 × - - text: Saga Kihl`
-  - `1 × - - 'button "Uppgifter Oläst nu Follow up Kontakta oss: Agnes Klint Agnes Klint"'`
-  - `1 × - - strong: "Follow up Kontakta oss: Agnes Klint"`
-  - `1 × - - text: Agnes Klint`
-  - `1 × - - 'button "Uppgifter Oläst nu Follow up Frukostmöte om nätverk: Greta Klint Greta Klint"'`
-  - `1 × - - strong: "Follow up Frukostmöte om nätverk: Greta Klint"`
-  - `1 × - - text: Greta Klint`
-  - `1 × - - 'button "Uppgifter Oläst nu Follow up Kontakta oss: Ivar Klint Ivar Klint"'`
-  - `1 × - - strong: "Follow up Kontakta oss: Ivar Klint"`
-  - `1 × - - text: Ivar Klint`
-  - `1 × - - 'button "Uppgifter Oläst nu Follow up Frukostmöte om nätverk: Sixten Klint Sixten Klint"'`
-  - `1 × - - strong: "Follow up Frukostmöte om nätverk: Sixten Klint"`
-  - `1 × - - text: Sixten Klint`
-  - `1 × - - 'button "Uppgifter Oläst nu Follow up Kontakta oss: Alva Kvist Alva Kvist"'`
-  - `1 × - - strong: "Follow up Kontakta oss: Alva Kvist"`
-  - `1 × - - text: Alva Kvist`
-  - `1 × - - 'button "Uppgifter Oläst nu Follow up Frukostmöte om nätverk: Hanna Kvist Hanna Kvist"'`
-  - `1 × - - strong: "Follow up Frukostmöte om nätverk: Hanna Kvist"`
-  - `1 × - - text: Hanna Kvist`
-  - `1 × - - text: Uppgifter`
-  - `1 × + - button "Formulär"`
-  - and 19 more
-
-## intake
-
-- [ ] The seller sees what a visitor has just written on the website
-  - `- - in the inbox: 56`
-  - `- - time: denna minut · 24 dec. 2026 17:49`
-  - `+ - in the inbox: 58`
-  - `+ - time: denna minut · 24 dec. 2026 17:43`
-  - `stored: - about "e7c2290a-2243-58a3-b4f9-87d44b731665" made: {"item":"\"80511145-8dcd-5936-829d-b4b20edc5aa1\"","target":"\"3833310b-d9ec-5fb1-b41a-870ad203be90\"","made_at":"\"nu\""}`
-  - `stored: deal "Kontakta oss: Vera Visit" place: - -5 + as it was`
-  - `stored: note "6fc728d2-f7af-82eb-8aad-7b089d644c24" body: - "Submitted on **Kontakta oss** (… received 2026-12-24T16:49:19.289Z via signed site key 'website'.\nPage: https://www.scope.example.test/co… + "- **email**: ver`
-  - `stored: note "6fc728d2-f7af-82eb-8aad-7b089d644c24" blocks: - "{\"type\":\"doc\",\"attrs\":{\"schemaVersion\":1},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Submitted on \"},{\"type\":`
-  - and 8 more
-
-## lists
-
-- [ ] The seller reads the customer list
-  - `- - in the inbox: 59`
-  - `- - button "Kunder · 10"`
-  - `- - text: Kunder · 10`
-  - `- - textbox "Sök": stenvik`
-  - `- - 'button "Vilket fält som helst: stenvik"'`
-  - `- - text: "Vilket fält som helst: stenvik"`
-  - `- - button "Återställ"`
-  - `- - button "Uppdatera vy"`
-  - and 74 more
-- [ ] The seller reads the customer list on a phone
-  - `- - button "Skapa Företag"`
-  - `+ - button "Skapa ny post"`
-  - `+ - button "Hem"`
-  - `+ - button "Sök"`
-  - `+ - region "Aviseringar"`
-- [ ] 91 of 93 pages say something else, such as for the marketer at /objects/companies?viewId=ae206d0b-5bc3-4092-be6e-64939e660f27
-  - `32 × + - region "Aviseringar"`
-  - `21 × - - text: Relationer`
-  - `21 × + - text: Handlar om`
-  - `17 × + - text: Namn`
-  - `15 × + - 'button "Typ av affär: Konsult"'`
-  - `15 × + - text: "Typ av affär: Konsult"`
-  - `14 × + - button "Välj"`
-  - `14 × - - 'button "Typ av affär: Consulting"'`
-  - `14 × - - text: "Typ av affär: Consulting"`
-  - `13 × - - text: Ägare`
-  - `12 × - - button "Namn · Förnamn"`
-  - `12 × - - text: Namn · Förnamn`
-  - `12 × + - button`
-  - `12 × + - text: Säljare`
-  - `9 × - - status`
-  - `8 × - - text: Automatiska utskick`
-  - `8 × + - text: Inga utskick sedan`
-  - `8 × - - text: Kandidatstatus`
-  - `8 × + - text: Kandidat`
-  - `8 × - - 'button "Status: Inte Done"'`
-  - `8 × - - text: "Status: Inte Done"`
-  - `8 × + - 'button "Status: Inte Klar"'`
-  - `8 × + - text: "Status: Inte Klar"`
-  - `8 × - - button "Ny"`
-  - `8 × + - text: I talangpoolen till`
-  - `8 × + - text: Samtyckte till talangpoolen`
-  - `8 × + - text: Var det står`
-  - `7 × + - link "Örnnäs Handel AB"`
-  - `7 × - - text: Innehåll`
-  - `7 × + - text: Text`
-  - and 1134 more
-
-## mailings
-
-- [ ] The marketer sends a mail to many, and each gets one
-  - `stuck: Only 1 letters came to the mail server.`
-
-## many
-
-- [ ] The seller deletes a task by mistake and takes it back
-  - `- - in the inbox: 56`
-  - `- - text: Uppgifter / Skicka offert till Solgården Energi (23/173)`
-  - `- - text: Fält`
-  - `- - text: Status To do`
-  - `- - text: Tilldelad Sigge Säljare`
-  - `- - text: Relationer`
-  - `+ - in the inbox: 57`
-  - `+ - button "Uppgifter /"`
-  - and 8 more
-- [ ] The seller makes one of two people who are the same
-  - `- - in the inbox: 56`
-  - `- - text: Telefoner`
-  - `- - text: Automatiska utskick`
-  - `+ - in the inbox: 57`
-  - `+ - text: Telefon`
-  - `+ - text: Inga utskick sedan`
-  - `+ - region "Aviseringar"`
-  - `+ - status`
-  - and 11 more
-
-## menu
-
-- [ ] The seller opens every folder of the menu
-  - `- - button "Exempelbolaget"`
-  - `- - text: Exempelbolaget`
-  - `- - link "Mina kunder · Företag"`
-  - `- - /url: /objects/companies`
-  - `- - text: Mina kunder · Företag`
-  - `- - link "Consulting pipeline · Affärer"`
-  - `- - /url: /objects/deals`
-  - `- - text: Consulting pipeline · Affärer`
-  - and 190 more
-- [ ] The seller finds a person by name
-  - `- - in the inbox: 56`
-  - `- - text: Personer / Ida Boström (313/2 313)`
-  - `- - button "Mejl och webb"`
-  - `- - button "Skicka e-post"`
-  - `- - button "Ida Boström"`
-  - `- - heading "Ida Boström" [level=3]`
-  - `- - text: Fält`
-  - `- - link "ida.bostrom@havsbris-bygg.example.test"`
-  - and 113 more
-- [ ] The seller keeps a customer as a favourite
-  - `- - in the inbox: 56`
-  - `- - text: Företag / Havsbris Energi AB (7/140)`
-  - `- - button "Skicka e-post"`
-  - `- - link "Konsulter"`
-  - `- - /url: /object/company/id#id`
-  - `- - text: Fält`
-  - `- - text: Företag`
-  - `- - text: Skapelsedatum nu`
-  - and 263 more
-- [ ] The recruiter opens every folder of the menu
-  - `- - button "Exempelbolaget"`
-  - `- - text: Exempelbolaget`
-  - `- - link "Mina kunder · Företag"`
-  - `- - /url: /objects/companies`
-  - `- - text: Mina kunder · Företag`
-  - `- - link "My overdue follow-ups · Uppgifter"`
-  - `- - /url: /objects/tasks`
-  - `- - text: My overdue follow-ups · Uppgifter`
-  - and 284 more
-- [ ] The marketer opens every folder of the menu
-  - `- - button "Exempelbolaget"`
-  - `- - text: Exempelbolaget`
-  - `- - link "Mina kunder · Företag"`
-  - `- - /url: /objects/companies`
-  - `- - text: Mina kunder · Företag`
-  - `- - link "Consulting pipeline · Affärer"`
-  - `- - /url: /objects/deals`
-  - `- - text: Consulting pipeline · Affärer`
-  - and 190 more
-- [ ] The admin opens every folder of the menu
-  - `- - button "Exempelbolaget"`
-  - `- - text: Exempelbolaget`
-  - `- - link "Mina kunder · Företag"`
-  - `- - /url: /objects/companies`
-  - `- - text: Mina kunder · Företag`
-  - `- - link "Consulting pipeline · Affärer"`
-  - `- - /url: /objects/deals`
-  - `- - text: Consulting pipeline · Affärer`
-  - and 190 more
-- [ ] 8 of 8 pages say something else, such as for the recruiter at /page/8bd81c83-e247-45d1-95f7-267fced12507
-  - `8 × There is no such page here.`
-
-## news
-
-- [ ] The marketer reads the news
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('heading').first() to be visible`
-- [ ] 4 of 4 pages say something else, such as for the recruiter at /shebang/news
-  - `106 lines differ, in words that are the company's own`
 
 ## record-page
 
-- [ ] The seller opens a customer and reads every tab
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Konsulter', exact: true }).last()`
-- [ ] The seller corrects what a person does
-  - `- - in the inbox: 56`
-  - `- - text: Personer / Adam Björk (213/2 313)`
-  - `- - button "Mejl och webb"`
-  - `- - button "Skicka e-post"`
-  - `- - text: Fält`
-  - `- - text: Telefoner`
-  - `- - text: Befattning Driftchef Driftchef`
-  - `- - text: Skapelsedatum nu`
-  - and 88 more
-- [ ] The seller opens a customer on a phone and writes a note
-  - `- - button "Navigera till nästa Företag"`
-  - `- - button "Navigera till föregående Företag"`
-  - `- - link "Konsulter"`
-  - `- - /url: /object/company/id#id`
-  - `- - text: Anteckningar 3`
-  - `- - button "Skapa anteckning"`
-  - `- - text: Sparat ✓`
-  - `- - text: Relationer`
-  - and 10 more
-- [ ] 44 of 44 pages say something else, such as for the recruiter at /object/company/0a0b0c0d-0000-4000-800c-000000000003
-  - `40 × - - text: Fält`
-  - `40 × + - heading "Fält" [level=2]`
-  - `34 × + - button "Ta bort"`
-  - `33 × - - text: Skapad av oracle`
-  - `30 × - - text: Skapelsedatum nu`
-  - `26 × - - button "Expandera relation"`
-  - `26 × + - button "System" [expanded]`
-  - `21 × - - button "Skicka e-post"`
-  - `20 × - - text: Affärer`
-  - `20 × - - link "Visa alla affärsmöjligheter som är länkade till den här posten"`
-  - `20 × - - text: Telefoner`
-  - `20 × + - button "Allmänt" [expanded]`
-  - `19 × + - button "Fler (1)"`
-  - `19 × + - text: Fler (1)`
-  - `18 × - - text: Tidslinje`
-  - `18 × + - text: Telefon`
-  - `18 × + - heading "Företag" [level=2]`
-  - `16 × - - button "Fler alternativ"`
-  - `15 × + - button "Koppla från"`
-  - `15 × - - text: Ägare före importen Ägare före importen`
-  - `15 × + - heading "Affärer" [level=2]`
-  - `15 × + - link "Visa alla affärer som är länkade till den här posten"`
-  - `14 × + - text: Skapelsedatum nu Skapad av oracle`
-  - `12 × - - text: Företag`
-  - `12 × - - text: Namn`
-  - `12 × - - text: E-post`
-  - `12 × + - table`
-  - `12 × + - rowgroup`
-  - `12 × + - columnheader "Namn"`
-  - `12 × + - columnheader "E-post"`
-  - and 726 more
-
-## recruitment
-
-- [ ] The recruiter reads jobs and applications
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Jobs', exact: true }).first()`
-- [ ] The recruiter takes an applicant to the next interview
-  - `- - text: Applications / Ingrid Alm (2/72 i By stage → Intervju 1)`
-  - `- - button "Navigera till nästa Application"`
-  - `- - button "Navigera till föregående Application"`
-  - `- - button "Confidential notes"`
-  - `- - button "Website application"`
-  - `- - text: Fält`
-  - `- - text: Stadium Intervju 2`
-  - `- - text: Person`
-  - and 47 more
-- [ ] The recruiter says no to an applicant
-  - `- - text: Applications / Ivar Alm (3/72 i By stage → Intervju 2)`
-  - `- - button "Navigera till nästa Application"`
-  - `- - button "Navigera till föregående Application"`
-  - `- - button "Confidential notes"`
-  - `- - button "Website application"`
-  - `- - text: Fält`
-  - `- - text: Stadium Förlorad`
-  - `- - text: Person`
-  - and 46 more
-- [ ] The recruiter is refused an ordinary note about an applicant
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Ny anteckning', exact: true }).or(getByText('Ny anteckning', { exact: true })).visible().last()`
-- [ ] 32 of 32 pages say something else, such as for the recruiter at /objects/recruitingJobs?viewId=dfe18310-5c08-4842-ba1a-3f4245d1141a
-  - `19 × - - text: Applications`
-  - `16 × + - text: Jobbansökningar`
-  - `12 × - - text: Fält`
-  - `12 × - - text: Skapelsedatum 2026 dec. 23 23:08`
-  - `12 × - - text: Skapad av oracle`
-  - `12 × - - text: Senaste uppdatering 2026 dec. 23 23:08`
-  - `12 × - - text: Uppdaterad av oracle Tidslinje`
-  - `12 × - - button "Filtrera tidslinje"`
-  - `12 × + - heading "Fält" [level=2]`
-  - `11 × - - text: Retention explanation`
-  - `11 × - - text: Inga Application hittades Inga poster som matchar filterkriterierna hittades.`
-  - `11 × - - button "Lägg till Application"`
-  - `9 × + - button "Välj"`
-  - `9 × + - button "Ta bort"`
-  - `8 × - - button "Inget värde - Fler alternativ Lägg till ny"`
-  - `8 × - - button "Ny"`
-  - `8 × - - status`
-  - `8 × - - text: Next review`
-  - `8 × + - /url: /object/application/id`
-  - `8 × + - /url: /object/person/id`
-  - `8 × - - button "Navigera till nästa Application"`
-  - `8 × - - button "Navigera till föregående Application"`
-  - `8 × - - button "Confidential notes"`
-  - `8 × - - button "Website application"`
-  - `8 × - - text: Person`
-  - `8 × - - text: Job`
-  - `8 × - - text: Ägare före importen Ägare före importen`
-  - `8 × - - text: Next review Next review`
-  - `8 × - - text: Varför nej? Varför nej?`
-  - `8 × - - text: Follow-up task ID Follow-up task ID`
-  - and 251 more
+- [ ] 1 of 44 pages say something else, such as for the admin at /object/company/0a0b0c0d-0000-4000-800c-000000000003
+  - `1 × - - text: Konto opportunities`
+  - `1 × - - text: Konto people`
 
 ## shape
 
 - [ ] The admin adds a field to customers
   - `- - link "Layout"`
   - `- - /url: /settings/objects/companies#layout`
-  - `- - text: Relation mellan det här objektet och andra objekt`
-  - `- - button "Filtrera"`
-  - `- - text: Namn`
   - `- - text: App Typ`
-  - `- - link "Företag"`
   - `- - /url: /settings/objects/companies`
-  - and 452 more
-- [ ] 10 of 10 pages say something else, such as for the recruiter at /settings/objects/companies
-  - `6 × - - text: Namn`
-  - `4 × - - link "Användare"`
-  - `4 × - - /url: /settings/profile`
-  - `4 × - - /placeholder: Tim`
-  - `4 × - - /placeholder: Cook`
-  - `4 × - - text: E-posten associerad med ditt konto`
-  - `4 × - - text: Förbättrar säkerheten genom att kräva en kod tillsammans med ditt lösenord`
-  - `4 × - - link "Autentiseringsapp Inaktiverad"`
-  - `4 × - - /url: /settings/profile/two-factor-authentication/TOTP`
-  - `4 × - - heading "Byt Lösenord" [level=2]`
-  - `4 × - - text: Ta emot ett e-postmeddelande med länk för att uppdatera lösenordet`
-  - `4 × - - button "Byt Lösenord"`
-  - `4 × - - text: Enheter med en aktiv session på ditt konto`
-  - `4 × - - text: Chrome på Linux Senast aktiv nu · ::ffff:10.0.2.2 Den här enheten`
-  - `4 × - - text: Okänd enhet Senast aktiv nu · ::ffff:10.10.20.140`
-  - `4 × - - button "Fler alternativ"`
-  - `4 × - - button "Logga ut alla andra enheter"`
-  - `4 × - - heading "Faraområde" [level=2]`
-  - `4 × - - text: Radera konto och all associerad data`
-  - `4 × - - button "Radera konto"`
-  - `4 × + - listitem: Användare`
-  - `4 × + - text: Befattning`
-  - `4 × + - textbox "Befattning"`
-  - `4 × + - text: Du loggar in med Google-kontot för den här adressen, och mejl från Scope går hit`
-  - `4 × + - button "Byt adress" [disabled]`
-  - `4 × + - text: Frågar efter en kod från telefonen efter Google`
-  - `4 × + - button "Koppla en app"`
-  - `4 × + - button "Logga ut alla andra"`
-  - `4 × + - text: Där du är inloggad`
-  - `4 × + - text: Okänd enhet 10.10.20.140 · 23 dec. 2026 23:06`
-  - and 627 more
+  - `- - text: ·Dotterbolag …`
+  - `- - text: Har många`
+  - `- - /url: /settings/objects/companies/accountEntities`
+  - `- - /url: /settings/objects/deals`
+  - and 200 more
+- [ ] 6 of 10 pages say something else, such as for the marketer at /settings/objects
+  - `4 × - - /url: /settings/objects/candidateNotes`
+  - `4 × - - link "Layout"`
+  - `4 × - - text: App Typ`
+  - `4 × - - /url: /settings/objects/companies`
+  - `4 × - - text: Har många`
+  - `4 × - - /url: /settings/objects/deals`
+  - `4 × - - text: Tillhör en`
+  - `4 × - - text: App Datatyp`
+  - `4 × - - text: …`
+  - `4 × - - text: Länkar`
+  - `4 × - - text: Flerval`
+  - `4 × - - link "Raderad den"`
+  - `4 × - - text: Raderad den`
+  - `4 × - - link "Senaste uppdatering"`
+  - `4 × - - text: Senaste uppdatering`
+  - `4 × - - link "Skapad av"`
+  - `4 × - - text: Skapad av`
+  - `4 × - - text: Aktör`
+  - `4 × - - link "Skapelsedatum"`
+  - `4 × - - text: Skapelsedatum`
+  - `4 × - - text: Välj`
+  - `4 × - - link "Uppdaterad av"`
+  - `4 × - - text: Uppdaterad av`
+  - `4 × + - text: Kollegor`
+  - `4 × + - link "Affärer Fylls i av Scope Affärer"`
+  - `4 × + - text: Affärer Fylls i av Scope`
+  - `4 × + - text: Sammanslagen med ·Mestadels tom Fylls i av Scope`
+  - `4 × + - text: Fälten som varje post har. De går att visa, filtrera och söka på.`
+  - `4 × + - link "LinkedIn ·Mestadels tom Standard Webbadress"`
+  - `4 × + - text: Webbadress`
+  - and 407 more
 
 ## signin
 
-- [ ] The admin signs out
-  - `- - link "Scope"`
-  - `- - /url: /welcome`
-  - `- - text: Välkommen, Exempelbolaget.`
-  - `- - textbox "E-post"`
-  - `- - button "Fortsätt"`
-  - `- - link "Integritetspolicy"`
-  - `- - /url: https://…`
-  - `- - link "Källkod"`
-  - and 4 more
-- [ ] 8 of 12 pages say something else, such as for the recruiter at /settings/profile
-  - `4 × - - button "Exempelbolaget"`
-  - `4 × - - text: Exempelbolaget`
-  - `4 × - - button "Dokumentation"`
-  - `4 × - - text: Dokumentation`
-  - `4 × - - link "Användare"`
-  - `4 × - - /url: /settings/profile`
-  - `4 × - - /placeholder: Tim`
-  - `4 × - - /placeholder: Cook`
-  - `4 × - - text: E-posten associerad med ditt konto`
-  - `4 × - - text: Förbättrar säkerheten genom att kräva en kod tillsammans med ditt lösenord`
-  - `4 × - - link "Autentiseringsapp Inaktiverad"`
-  - `4 × - - /url: /settings/profile/two-factor-authentication/TOTP`
-  - `4 × - - heading "Byt Lösenord" [level=2]`
-  - `4 × - - text: Ta emot ett e-postmeddelande med länk för att uppdatera lösenordet`
-  - `4 × - - button "Byt Lösenord"`
-  - `4 × - - text: Enheter med en aktiv session på ditt konto`
-  - `4 × - - text: Chrome på Linux Senast aktiv nu · ::ffff:10.0.2.2 Den här enheten`
-  - `4 × - - text: Okänd enhet Senast aktiv nu · ::ffff:10.10.20.140`
-  - `4 × - - button "Fler alternativ"`
-  - `4 × - - button "Logga ut alla andra enheter"`
-  - `4 × - - heading "Faraområde" [level=2]`
-  - `4 × - - text: Radera konto och all associerad data`
-  - `4 × - - button "Radera konto"`
-  - `4 × + - button "Scope"`
-  - `4 × + - text: Scope`
-  - `4 × + - link "Appinställningar"`
-  - `4 × + - /url: /settings/app-preferences`
-  - `4 × + - text: Appinställningar`
-  - `4 × + - link "Utskick"`
-  - `4 × + - /url: /settings/mailings`
-  - and 83 more
+- [ ] 4 of 12 pages say something else, such as for the recruiter at /settings/experience
+  - `4 × - - button "Systeminställningar · 2024 mars 12"`
+  - `4 × - - text: Systeminställningar · 2024 mars 12`
+  - `4 × + - button "Systeminställningar · 2024 Mar 12"`
+  - `4 × + - text: Systeminställningar · 2024 Mar 12`

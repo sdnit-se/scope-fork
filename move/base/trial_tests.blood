@@ -55,7 +55,7 @@ priv fn copied(name: str, more: str = "") -> pg.Config needs { std.sys.Host, Tri
 priv const PLACES: Vec<Place> = [Place.Records, Place.Marketing, Place.Pages]
 priv fn alone(old: pg.Config) -> Vec<pg.Config> needs { std.sys.Env } {
     let silent = if (try addressed("MOVE_TRIAL_OLD")) is .Ok(one) { "${one.database}_silent" } else { "" }
-    [old.clone(), pg.Config { database: silent, ..old.clone() }, pg.Config { database: "${silent}_pages", ..old.clone() }]
+    [old.clone(), pg.Config { database: silent.clone(), ..old.clone() }, pg.Config { database: "${silent}_pages", ..old.clone() }]
 }
 
 /// The same with the marketing service's own database, as `trial/marketing.sql` made it.

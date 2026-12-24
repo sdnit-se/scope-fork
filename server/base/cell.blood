@@ -68,6 +68,7 @@ priv fn refused_with(e: Refusal) -> Reply { Reply { status: e.status(), ..ok(std
 priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std.Log, std.sys.Clock } {
     let started = std.sys.Clock.now()
     let (what, who, outcome, early): (str, str, str, bool) = ("", "", "ok", false)
+    let known = ""
     let reply = try {
         match errand {
             .Settle => fail Refusal.broken(),
@@ -77,7 +78,9 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
                 who = named_caller(by)
                 let call: Call = std.json.decode_bytes(input) catch { e => fail Refusal.new(.Invalid, "The call cannot be read: ${e.format()}.") }
                 what = shortly(std.text.join([step.name.clone() for step in call.steps], " "))
-                ok(done(book, by_this_id(call, id), by)?)
+                let call = by_this_id(call, id)
+                known = if call.id is .Some(id) { "$id" } else { "" }
+                ok(done(book, call, by)?)
             },
             .Agent { head, input, id } => {
                 what = "agent"
@@ -129,7 +132,7 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
         },
     }
     if early { reply.status = EARLY }
-    if !what.is_empty() { std.Log.info("done", [.Str("what", what), .Str("who", who), .Str("outcome", outcome), .Uint("us", (std.sys.Clock.now() - started) / 1_000)]) }
+    if !what.is_empty() { std.Log.info("done", [.Str("what", what), .Str("who", who), .Str("outcome", outcome), .Str("id", known), .Uint("us", (std.sys.Clock.now() - started) / 1_000)]) }
     reply
 }
 

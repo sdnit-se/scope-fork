@@ -13,6 +13,14 @@ import {
 } from 'react-hotkeys-hook/dist/types';
 import { logDebug } from '~/utils/logDebug';
 
+/** Whether somebody writes there, so that a letter is a letter. */
+const isWrittenIn = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target.matches(
+      'textarea, select, input:not([type="checkbox"], [type="radio"], [type="button"])',
+    ));
+
 export const useGlobalHotkeysCallback = (
   dependencies?: OptionsOrDependencyArray,
 ) => {
@@ -39,6 +47,14 @@ export const useGlobalHotkeysCallback = (
       const currentGlobalHotkeysConfig = store.get(
         currentGlobalHotkeysConfigSelector.atom,
       );
+
+      if (
+        !containsModifier &&
+        keyboardEvent.key !== Key.Escape &&
+        isWrittenIn(keyboardEvent.target)
+      ) {
+        return;
+      }
 
       const isEnabledOnSettingsPage =
         enableOnSettingsPage === true &&

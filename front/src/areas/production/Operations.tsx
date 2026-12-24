@@ -12,6 +12,7 @@ import { themeCssVariables as theme } from 'twenty-ui/theme';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { PlannedPause } from '~/areas/production/PlannedPause';
+import { Told } from '~/areas/production/Told';
 import { word } from '~/areas/word';
 
 /** A day and a time as the reader writes them. */
@@ -80,6 +81,7 @@ const Operations = () => {
       links={[{ children: t`Workspace` }, { children: t`Running Scope` }]}
     >
       <SettingsPageContainer>
+        <Told className={list} />
         <Section.Root>
           <Section.Header
             title={t`How Scope stands`}

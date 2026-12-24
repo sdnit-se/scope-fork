@@ -42,6 +42,8 @@ test "a row sells a business area, hours, software or nothing, and only hours of
     let all: Vec<(str, bool, str)> = [
         ("'product':{'id':1},$by,$tagged", true, "nets 500 | Bo Ek 0  nets 2026-09"), ("'product':{'id':1},$by,$tagged", false, "nets 500"), ("'product':{'id':1},$by", true, "consulting 500 | Bo Ek 0   2026-09"),
         ("'product':{'id':2},$by,$tagged", true, "software 500"), ("'product':{'id':3},$by,$tagged", true, " 500"), ("'product':{'id':4},$by,$tagged", true, " 500 ? Gifts"), ("$by", true, " 500"),
+        // Kleer leaves out the list of tags when there are none.
+        ("'product':{'id':1},$by,'dimensions':{}", true, "consulting 500 | Bo Ek 0   2026-09"),
         // What was bought to be sold again is software, whatever the product says, and hours are still somebody's.
         ("'product':{'id':1},$by,'dimensions':{'dimension-entries':[{'id':33},{'id':22},{'id':31}]}", true, "software 500 | Bo Ek 22  boats 2026-09"),
     ]

@@ -66,7 +66,7 @@ END
     asked 19 -c "CREATE DATABASE $making"
     mkdir "$OLD_FILES/settings"; echo Europe/Stockholm > "$OLD_FILES/settings/zone"; echo "Hej på dig" > "$OLD_FILES/settings/sealed.secret"
     for what in settle "fill $OLD_FILES/settings"; do SCOPE_DATABASE_URL="postgres://postgres@127.0.0.1:29019/$making?sslmode=disable" "$OLD_FILES/scope" $what > "$OLD_FILES/said" 2>&1 || { cat "$OLD_FILES/said"; return 1; }; done
-    named 19 "$making" "$new"; rm -r "$OLD_FILES"/*
+    named 19 "$making" "$new"; rm -r "${OLD_FILES:?}"/*
   }
   { there 16 "$old" || made_old; } & sixteen=$!
   there 19 "$new" || made_new; wait $sixteen
@@ -175,6 +175,7 @@ case "${1:-}" in
   blood) store "$(grep -oE '[a-z]+\.main' <<< "$*" | head -1 | cut -d. -f1 | grep . || echo any)"; exec "$@" ;;
   beside) for_move; "${@:2}" ;;
   *)
+    if [[ $1 = */* ]] && [ ! -e "$1" ]; then echo "There is no $1." >&2; exit 1; fi
     if [[ $1 = move/* ]]; then for_move; fi
     if [ $# = 1 ] && [ -e "$1/package.blood" ]; then tried "$1"; exit; fi
     folder=$1; if [ -f "$1" ]; then folder=${1%/*}; fi; if [ $# != 1 ] || [ -f "$1" ]; then folder+=-some; fi; checked_store "${folder//\//-}"

@@ -22,6 +22,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 command=(); for ((i = 1; i <= $#; i++)); do if [ "${!i}" = -- ]; then command=("${@:i+1}"); set -- "${@:1:i-1}"; fi; done
+[[ ${1:-nobody} = @(nobody|company) && ${2:-anew} = @(anew|watch) ]] || { echo "It is: ./start [nobody | company] [anew | watch] [-- COMMAND]" >&2; exit 1; }
 what=${1:-nobody} place=$PWD/.blood/start; at=$place/$what
 from=${COMPANY:-$HOME/work/company} mark=$(sha1sum <<< "$at" | cut -c1-12); name=scope-start-$(basename "$PWD")-$what
 # Ports of its own for each worktree, or two that start at once would take the same.

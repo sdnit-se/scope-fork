@@ -170,7 +170,7 @@ test "a mail with a file in many parts is kept whole, and a cell may die at any 
     }
 }
 
-test "a mail comes in however much somebody has written in its head, and a file in it is what its bytes are" {
+test "a mail comes in however much somebody has written in it, and a file in it is what its bytes are" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let (sven, _) = (hired("Sven", ["seller"])?, shared_mailbox()?)
@@ -182,6 +182,9 @@ test "a mail comes in however much somebody has written in its head, and a file 
             let list = threads(sven, r#"["words"]"#)?
             assert at(list, "rows.*.words") == "Hej igen" && Db.ask(sql"SELECT length(subject) || ' ' || length(answer_name) || ' ' || cardinality(refers) FROM message WHERE message_id = 'a2@kund.test'")? == "1000 1000 20"
             assert Db.ask(sql"SELECT type || ' ' || length(name) || ' ' || right(name, 6) FROM file WHERE name LIKE 'nn%'")? == "text/html 241 n.html"
+            // The list reads the texts of all in it, and would be slow for everybody.
+            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a3@kund.test", "", "Hej åter\r\n${"åä ".repeat(200_000)}")?)?
+            assert Db.ask(sql"SELECT left(body, 8) || ' ' || octet_length(body) / 1000 || ' ' || right(body, 15) FROM message WHERE message_id = 'a3@kund.test'")? == "Hej åter 60  the original.]"
         }
     }
 }

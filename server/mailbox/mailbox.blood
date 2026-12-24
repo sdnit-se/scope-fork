@@ -232,7 +232,9 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
         """)?
     // The time that the mail gives, unless its clock was wrong.
     let clock: Vec<Clock> = scope.known(sql"SELECT CASE WHEN x.said BETWEEN x.came - interval '7 days' AND x.came + interval '10 minutes' THEN x.said ELSE x.came END AS at FROM (SELECT ${mail.at}::timestamptz AS said, coalesce(${came.came}::timestamptz, now()) AS came) x")?
-    let (body, quoted) = cut(mail.text)
+    // A page that shows a list reads the texts of all in it, so none may be as long as somebody likes.
+    let (body, quoted) = cut(mail.text[..mail.text.floor_char_boundary(std.num.min(scope.mail.LONGEST_KEPT, mail.text.len()))].clone())
+    if mail.text.len() > scope.mail.LONGEST_KEPT { body.push("\n\n[Cut after ${scope.mail.LONGEST_KEPT} characters. All of it is in the original.]") }
     let message = scope.Records.id_for("mail:${ask.mail}:message")?
     let thread = if home is .Some(there) { there.thread } else { scope.Records.id_for("mail:${ask.mail}:thread")? }
     let changes: Vec<scope.Change> = []

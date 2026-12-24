@@ -1,11 +1,6 @@
-import { HeadlessFrontComponentRendererEngineCommand } from '@/command-menu-item/engine-command/components/HeadlessFrontComponentRendererEngineCommand';
 import { HeadlessNavigateEngineCommand } from '@/command-menu-item/engine-command/components/HeadlessNavigateEngineCommand';
 import { HeadlessOpenSidePanelPageEngineCommand } from '@/command-menu-item/engine-command/components/HeadlessOpenSidePanelPageEngineCommand';
 import { NavigationEngineCommand } from '@/command-menu-item/engine-command/components/NavigationEngineCommand';
-import { ComposeCampaignCommand } from '@/command-menu-item/engine-command/global/components/ComposeCampaignCommand';
-import { DuplicateMessageCampaignSingleRecordCommand } from '@/command-menu-item/engine-command/record/single-record/message-campaign/components/DuplicateMessageCampaignSingleRecordCommand';
-import { OpenEmailBlockSettingsSingleRecordCommand } from '@/command-menu-item/engine-command/record/components/OpenEmailBlockSettingsSingleRecordCommand';
-import { OpenEmailPageStyleSingleRecordCommand } from '@/command-menu-item/engine-command/record/components/OpenEmailPageStyleSingleRecordCommand';
 import { ComposeEmailCommand } from '@/command-menu-item/engine-command/global/components/ComposeEmailCommand';
 import { EditLayoutCommand } from '@/command-menu-item/engine-command/global/components/EditLayoutCommand';
 import { DeleteRecordsCommand } from '@/command-menu-item/engine-command/record/components/DeleteRecordsCommand';
@@ -143,25 +138,17 @@ export const ENGINE_COMPONENT_KEY_COMPONENT_MAP: Record<
       pageIcon={IconSearch}
     />
   ),
-  [EngineComponentKey.FRONT_COMPONENT_RENDERER]: (
-    <HeadlessFrontComponentRendererEngineCommand />
-  ),
+  [EngineComponentKey.FRONT_COMPONENT_RENDERER]: null,
   [EngineComponentKey.REPLY_TO_EMAIL_THREAD]: <ReplyToEmailThreadCommand />,
   [EngineComponentKey.SHARE_RECORD]: null,
   [EngineComponentKey.COMPOSE_EMAIL]: <ComposeEmailCommand />,
-  [EngineComponentKey.COMPOSE_CAMPAIGN]: <ComposeCampaignCommand />,
+  [EngineComponentKey.COMPOSE_CAMPAIGN]: null,
   [EngineComponentKey.SEND_MESSAGE_CAMPAIGN]: null,
   [EngineComponentKey.SEND_MESSAGE_CAMPAIGN_TEST]: null,
   [EngineComponentKey.CANCEL_MESSAGE_CAMPAIGN]: null,
-  [EngineComponentKey.DUPLICATE_MESSAGE_CAMPAIGN]: (
-    <DuplicateMessageCampaignSingleRecordCommand />
-  ),
-  [EngineComponentKey.EMAIL_BLOCK_SETTINGS]: (
-    <OpenEmailBlockSettingsSingleRecordCommand />
-  ),
-  [EngineComponentKey.EMAIL_PAGE_STYLE]: (
-    <OpenEmailPageStyleSingleRecordCommand />
-  ),
+  [EngineComponentKey.DUPLICATE_MESSAGE_CAMPAIGN]: null,
+  [EngineComponentKey.EMAIL_BLOCK_SETTINGS]: null,
+  [EngineComponentKey.EMAIL_PAGE_STYLE]: null,
 
   // Deprecated keys kept for backward compatibility until migration runs
   [EngineComponentKey.DELETE_SINGLE_RECORD]: <DeleteRecordsCommand />,

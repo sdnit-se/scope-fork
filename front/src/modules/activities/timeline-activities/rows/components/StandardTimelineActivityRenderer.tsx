@@ -9,12 +9,6 @@ import { isDefined } from 'twenty-shared/utils';
 import { type StandardTimelineActivityRendererProps } from '@/activities/timeline-activities/rows/components/TimelineActivityRenderer';
 import { isTimelineActivityWithLinkedRecord } from '@/activities/timeline-activities/types/TimelineActivity';
 
-const EventCardCalendarEvent = lazy(() =>
-  import('@/activities/timeline-activities/rows/calendar/components/EventCardCalendarEvent').then(
-    (module) => ({ default: module.EventCardCalendarEvent }),
-  ),
-);
-
 const EventCardMessage = lazy(() =>
   import('@/activities/timeline-activities/rows/message/components/EventCardMessage').then(
     (module) => ({ default: module.EventCardMessage }),
@@ -35,16 +29,6 @@ const MessageTimelineActivityRenderer = ({
     />
   ) : null;
 
-type CalendarEventTimelineActivityRendererProps =
-  StandardTimelineActivityRendererProps;
-
-const CalendarEventTimelineActivityRenderer = ({
-  event,
-}: CalendarEventTimelineActivityRendererProps) =>
-  isTimelineActivityWithLinkedRecord(event) ? (
-    <EventCardCalendarEvent calendarEventId={event.linkedRecordId} />
-  ) : null;
-
 const STANDARD_TIMELINE_ACTIVITY_RENDERERS: Record<
   StandardTimelineActivityRendererUniversalIdentifier,
   ComponentType<StandardTimelineActivityRendererProps>
@@ -52,7 +36,7 @@ const STANDARD_TIMELINE_ACTIVITY_RENDERERS: Record<
   [STANDARD_TIMELINE_ACTIVITY_RENDERER_UNIVERSAL_IDENTIFIERS.message]:
     MessageTimelineActivityRenderer,
   [STANDARD_TIMELINE_ACTIVITY_RENDERER_UNIVERSAL_IDENTIFIERS.calendarEvent]:
-    CalendarEventTimelineActivityRenderer,
+    () => null,
 };
 
 export const getStandardTimelineActivityRenderer = (

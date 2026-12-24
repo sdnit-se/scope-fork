@@ -27,39 +27,39 @@ import { UserContextProvider } from '@/users/components/UserContextProvider';
 export const WorkspaceAppProviders = () => {
   return (
     <SharedAppProviders>
-        <UserContextProvider>
-          <AuthProvider>
-                  <UserThemeProviderEffect />
-                  <UserUiScaleProviderEffect />
-                  <ContextStoreComponentInstanceContext.Provider
-                    value={{ instanceId: MAIN_CONTEXT_STORE_INSTANCE_ID }}
-                  >
-                    <AppToaster />
-                    <ErrorMessageEffect />
-                    <DialogComponentInstanceContext.Provider
-                      value={{ instanceId: 'dialog-manager' }}
-                    >
-                      <DialogManager>
-                        <StrictMode>
-                          <PromiseRejectionEffect />
-                          <GotoHotkeysEffectsProvider />
-                          <WorkspaceAppPageTitle />
-                          <PageFavicon />
-                          <RecordCreationFormProvider>
-                            <Outlet />
-                            <GlobalFilePreviewModal />
-                            <CommandMenuConfirmationModalManager />
-                            <CommandRunner />
-                          </RecordCreationFormProvider>
-                        </StrictMode>
-                      </DialogManager>
-                    </DialogComponentInstanceContext.Provider>
-                  </ContextStoreComponentInstanceContext.Provider>
-                  <InitializeQueryParamStateEffect />
-                  <PageChangeEffect />
-                  <SignOutOnOtherTabSignOutEffect />
-          </AuthProvider>
-        </UserContextProvider>
+      <UserContextProvider>
+        <AuthProvider>
+          <UserThemeProviderEffect />
+          <UserUiScaleProviderEffect />
+          <ContextStoreComponentInstanceContext.Provider
+            value={{ instanceId: MAIN_CONTEXT_STORE_INSTANCE_ID }}
+          >
+            <AppToaster />
+            <ErrorMessageEffect />
+            <DialogComponentInstanceContext.Provider
+              value={{ instanceId: 'dialog-manager' }}
+            >
+              <DialogManager>
+                <StrictMode>
+                  <PromiseRejectionEffect />
+                  <GotoHotkeysEffectsProvider />
+                  <WorkspaceAppPageTitle />
+                  <PageFavicon />
+                  <RecordCreationFormProvider>
+                    <Outlet />
+                    <GlobalFilePreviewModal />
+                    <CommandMenuConfirmationModalManager />
+                    <CommandRunner />
+                  </RecordCreationFormProvider>
+                </StrictMode>
+              </DialogManager>
+            </DialogComponentInstanceContext.Provider>
+          </ContextStoreComponentInstanceContext.Provider>
+          <InitializeQueryParamStateEffect />
+          <PageChangeEffect />
+          <SignOutOnOtherTabSignOutEffect />
+        </AuthProvider>
+      </UserContextProvider>
     </SharedAppProviders>
   );
 };

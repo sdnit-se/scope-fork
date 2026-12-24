@@ -12,7 +12,6 @@ import {
   type SettingsDataModelObjectAboutFormValues,
   settingsDataModelObjectAboutFormSchema,
 } from '@/settings/data-model/validation-schemas/settingsDataModelObjectAboutFormSchema';
-import { SettingsTranslationsCard } from '@/settings/translations/components/SettingsTranslationsCard';
 import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
@@ -24,7 +23,7 @@ import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath, isEmptyObject } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
-import { IconArchive, IconBolt, IconSearch, IconTrash } from 'twenty-ui/icon';
+import { IconArchive, IconSearch, IconTrash } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
@@ -152,23 +151,12 @@ export const ObjectSettings = ({
           description={t`Settings most workspaces never need to change`}
         />
         <StyledLinkCardsContainer>
-          <SettingsTranslationsCard
-            objectNamePlural={objectMetadataItem.namePlural}
-            disabled={hasUnsavedAboutEdits}
-          />
           <SettingsCard
             to={getSettingsPath(SettingsPath.ObjectSearch, {
               objectNamePlural: objectMetadataItem.namePlural,
             })}
             Icon={<IconSearch size={theme.icon.size.md} />}
             title={t`Configure search`}
-          />
-          <SettingsCard
-            to={getSettingsPath(SettingsPath.ObjectIndexes, {
-              objectNamePlural: objectMetadataItem.namePlural,
-            })}
-            Icon={<IconBolt size={theme.icon.size.md} />}
-            title={t`Manage indexes`}
           />
         </StyledLinkCardsContainer>
       </Section.Root>

@@ -39,8 +39,7 @@ export const FieldWidgetFieldDropdownContent = () => {
   const { widgetInEditMode } = useWidgetInEditMode(pageLayoutId);
 
   const fieldConfiguration = widgetInEditMode?.configuration as
-    | FieldConfiguration
-    | undefined;
+    FieldConfiguration | undefined;
 
   const currentFieldMetadataId = fieldConfiguration?.fieldMetadataId;
   const currentNestedRelationFieldMetadataId =

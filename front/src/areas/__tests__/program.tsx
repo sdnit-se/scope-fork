@@ -2,17 +2,16 @@ import { HelmetProvider } from '@dr.pogodin/react-helmet';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { act, render, screen } from '@testing-library/react/pure';
+import { Provider as JotaiProvider } from 'jotai';
 import { MemoryRouter } from 'react-router-dom';
+import { ToastProvider } from 'twenty-ui/components/feedback';
 
+import { SharedAppProviders } from '@/app/components/SharedAppProviders';
 import { usePageChangeEffectNavigateLocation } from '@/app/hooks/usePageChangeEffectNavigateLocation';
 import { WorkspaceRouteObjectsContext } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
 import { WorkspaceRoutes } from '@/app/routing/components/WorkspaceRoutes';
 import { createWorkspaceRouteObjects } from '@/app/routing/utils/createWorkspaceRouteObjects';
 import { isWorkspaceLocationAvailableOnSurface } from '@/app/routing/utils/isWorkspaceLocationAvailableOnSurface';
-import { currentUserState } from '@/auth/states/currentUserState';
-import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
-import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
-import { isCookieAuthActiveState } from '@/auth/states/isCookieAuthActiveState';
 import { StandalonePageCommandMenu } from '@/command-menu-item/components/StandalonePageCommandMenu';
 import { EMPTY_COMMAND_MENU_CONTEXT_API } from '@/command-menu-item/constants/EmptyCommandMenuContextApi';
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
@@ -20,22 +19,26 @@ import { CommandMenuContextProviderContent } from '@/command-menu-item/contexts/
 import { CommandMenuItemRenderer } from '@/command-menu-item/display/components/CommandMenuItemRenderer';
 import { CommandRunner } from '@/command-menu-item/engine-command/components/CommandRunner';
 import { CommandMenuItemContainerType } from '@/command-menu-item/types/CommandMenuItemContainerType';
-import { isMinimalMetadataReadyState } from '@/metadata-store/states/isMinimalMetadataReadyState';
+import { CommandMenuComponentInstanceContext } from '@/command-menu/states/contexts/CommandMenuComponentInstanceContext';
+import { ContextStoreComponentInstanceContext } from '@/context-store/states/contexts/ContextStoreComponentInstanceContext';
+import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context-store/states/contextStoreCurrentObjectMetadataItemIdComponentState';
+import { contextStoreTargetedRecordsRuleComponentState } from '@/context-store/states/contextStoreTargetedRecordsRuleComponentState';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
 import { WidgetContentRenderer } from '@/page-layout/widgets/components/WidgetContentRenderer';
 import { SettingsNavigationDrawerItems } from '@/settings/components/SettingsNavigationDrawerItems';
-import { type PermissionFlagType } from '~/generated-metadata/graphql';
-import { getJestMetadataAndApolloMocksAndCommandMenuWrapper } from '~/testing/jest/getJestMetadataAndApolloMocksAndCommandMenuWrapper';
+import { fill } from '@/start/start';
 import {
-  mockCurrentWorkspace,
-  mockedUserData,
-} from '~/testing/mock-data/users';
+  jotaiStore,
+  resetJotaiStore,
+} from '@/ui/utilities/state/jotai/jotaiStore';
+import { KNOWN, mayChange } from '~/testing/known';
 import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
 
 type Situation = {
   address: string;
-  rights?: PermissionFlagType[];
+  /** Whether they may change settings. */
+  admin?: boolean;
   /** The kind of record on the screen, and those that are selected. */
   kind?: 'company' | 'person';
   selected?: string[];
@@ -49,7 +52,7 @@ const Guard = () => (
 /** Whether an address can be opened in the panel beside a list. */
 export const opensBeside = (address: string) =>
   isWorkspaceLocationAvailableOnSurface(
-    createWorkspaceRouteObjects({}),
+    createWorkspaceRouteObjects(),
     'side-panel',
     address,
   );
@@ -58,7 +61,7 @@ export const opensBeside = (address: string) =>
  * a list and those above a page that stands by itself. */
 export const show = async ({
   address,
-  rights = [],
+  admin = false,
   kind = 'company',
   selected = [],
 }: Situation) => {
@@ -68,87 +71,89 @@ export const show = async ({
     id,
     __typename: kind,
   }));
-  const Metadata = getJestMetadataAndApolloMocksAndCommandMenuWrapper({
-    apolloMocks: [],
-    componentInstanceId: 'here',
-    contextStoreCurrentObjectMetadataNameSingular: kind,
-    contextStoreTargetedRecordsRule: {
-      mode: 'selection',
-      selectedRecordIds: selected,
-    },
-    onInitializeJotaiStore: (store) => {
-      store.set(isCookieAuthActiveState.atom, true);
-      store.set(isMinimalMetadataReadyState.atom, true);
-      store.set(currentUserState.atom, mockedUserData);
-      store.set(currentWorkspaceState.atom, mockCurrentWorkspace);
-      store.set(currentUserWorkspaceState.atom, {
-        permissionFlags: rights,
-        twoFactorAuthenticationMethodSummary: [],
-        objectsPermissions: [],
-        isImpersonating: false,
-      });
-      for (const record of records) {
-        store.set(recordStoreFamilyState.atomFamily(record.id), record);
-      }
-    },
-  });
+  resetJotaiStore();
+  await fill(admin ? mayChange('setting') : KNOWN);
+  const here = { instanceId: 'here' };
+  jotaiStore.set(
+    contextStoreCurrentObjectMetadataItemIdComponentState.atomFamily(here),
+    kind,
+  );
+  jotaiStore.set(
+    contextStoreTargetedRecordsRuleComponentState.atomFamily(here),
+    { mode: 'selection', selectedRecordIds: selected },
+  );
+  for (const record of records) {
+    jotaiStore.set(recordStoreFamilyState.atomFamily(record.id), record);
+  }
 
   document.body.replaceChildren();
   await act(async () => {
     render(
       <HelmetProvider>
-        <I18nProvider i18n={i18n}>
-          <MemoryRouter initialEntries={[address]}>
-            <Metadata>
-              <Guard />
-              <SettingsNavigationDrawerItems />
-              <header>
-                <StandalonePageCommandMenu />
-              </header>
-              <WidgetContentRenderer
-                widget={
-                  {
-                    type: 'pond.depth',
-                    title: 'Djup',
-                  } as unknown as PageLayoutWidget
-                }
-              />
-              <CommandMenuContextProviderContent
-                displayType="button"
-                containerType={CommandMenuItemContainerType.IndexPageHeader}
-                commandMenuContextApi={{
-                  ...EMPTY_COMMAND_MENU_CONTEXT_API,
-                  objectMetadataItem: { nameSingular: kind },
-                  numberOfSelectedRecords: records.length,
-                  selectedRecords: records,
-                }}
-                isInPreviewMode={false}
-              >
-                <CommandMenuContext.Consumer>
-                  {({ commandMenuItems }) =>
-                    commandMenuItems.map((item) => (
-                      <div
-                        key={item.id}
-                        role="group"
-                        aria-label={
-                          item.isPinned ? 'above the list' : 'in the menu'
+        <JotaiProvider store={jotaiStore}>
+          <I18nProvider i18n={i18n}>
+            <MemoryRouter initialEntries={[address]}>
+              <ToastProvider>
+                <SharedAppProviders>
+                  <ContextStoreComponentInstanceContext.Provider value={here}>
+                    <CommandMenuComponentInstanceContext.Provider value={here}>
+                      <Guard />
+                      <SettingsNavigationDrawerItems />
+                      <header>
+                        <StandalonePageCommandMenu />
+                      </header>
+                      <WidgetContentRenderer
+                        widget={
+                          {
+                            type: 'pond.depth',
+                            title: 'Djup',
+                          } as unknown as PageLayoutWidget
                         }
+                      />
+                      <CommandMenuContextProviderContent
+                        displayType="button"
+                        containerType={
+                          CommandMenuItemContainerType.IndexPageHeader
+                        }
+                        commandMenuContextApi={{
+                          ...EMPTY_COMMAND_MENU_CONTEXT_API,
+                          objectMetadataItem: { nameSingular: kind },
+                          numberOfSelectedRecords: records.length,
+                          selectedRecords: records,
+                        }}
+                        isInPreviewMode={false}
                       >
-                        <CommandMenuItemRenderer item={item} />
-                      </div>
-                    ))
-                  }
-                </CommandMenuContext.Consumer>
-              </CommandMenuContextProviderContent>
-              <CommandRunner />
-              <WorkspaceRouteObjectsContext.Provider
-                value={createWorkspaceRouteObjects({})}
-              >
-                <WorkspaceRoutes />
-              </WorkspaceRouteObjectsContext.Provider>
-            </Metadata>
-          </MemoryRouter>
-        </I18nProvider>
+                        <CommandMenuContext.Consumer>
+                          {({ commandMenuItems }) =>
+                            commandMenuItems.map((item) => (
+                              <div
+                                key={item.id}
+                                role="group"
+                                aria-label={
+                                  item.isPinned
+                                    ? 'above the list'
+                                    : 'in the menu'
+                                }
+                              >
+                                <CommandMenuItemRenderer item={item} />
+                              </div>
+                            ))
+                          }
+                        </CommandMenuContext.Consumer>
+                      </CommandMenuContextProviderContent>
+                      <CommandRunner />
+                      <WorkspaceRouteObjectsContext.Provider
+                        value={createWorkspaceRouteObjects()}
+                      >
+                        <WorkspaceRoutes />
+                      </WorkspaceRouteObjectsContext.Provider>
+                    </CommandMenuComponentInstanceContext.Provider>
+                  </ContextStoreComponentInstanceContext.Provider>
+                </SharedAppProviders>
+              </ToastProvider>
+            </MemoryRouter>
+          </I18nProvider>
+        </JotaiProvider>
       </HelmetProvider>,
     );
   });

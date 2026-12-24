@@ -8,6 +8,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Refused } from 'scope';
 import { Provider as JotaiProvider } from 'jotai';
 import { type createElement, type Fragment, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -460,7 +461,7 @@ describe('SidePanelRecordCreationFormPage', () => {
 
   it('lets Create run again after the server refuses the record', async () => {
     settleRecordCreationDraft.mockResolvedValueOnce({
-      error: new Error('Network error'),
+      error: new Refused({ code: 'forbidden', sentence: 'You may not.' }),
     });
     const user = userEvent.setup();
 
@@ -492,7 +493,7 @@ describe('SidePanelRecordCreationFormPage', () => {
     const user = userEvent.setup();
 
     settleRecordCreationDraft.mockResolvedValue({
-      error: new Error('Network error'),
+      error: new Refused({ code: 'forbidden', sentence: 'You may not.' }),
     });
 
     renderPage();
@@ -501,7 +502,7 @@ describe('SidePanelRecordCreationFormPage', () => {
 
     expect(mockEnqueueToast).toHaveBeenCalledTimes(1);
     expect(mockEnqueueToast).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'error', children: 'Network error' }),
+      expect.objectContaining({ status: 'error', children: 'You may not.' }),
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

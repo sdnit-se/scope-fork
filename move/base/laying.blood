@@ -132,6 +132,7 @@ priv fn fill(mut plan: Plan, known: Vec<(str, str)>) {
     for one in mut plan.betters { one.says = filled(one.says, known) }
     for one in mut plan.unsettled { one.there = filled(one.there, known) }
     for one in mut plan.tells {
+        one.from = filled(one.from, known)
         one.only = filled(one.only, known)
         one.kind = filled(one.kind, known)
         one.was = filled(one.was, known)
@@ -233,13 +234,15 @@ priv fn gone_through(r: Ready, live: Vec<str>, since: Vec<Since>, turn: u64) -> 
     let found = dues.any({ one => !one.changed.is_empty() || !one.gone.is_empty() })
     let passed = Passed {}
     let bytes = !r.plan.sources.any({ s => s.area == "files" && s.live(live) }) && (found || since.is_empty() || turn == r.plan.sources.len())
-    if !found && lines.is_empty() && better.is_empty() && !(bytes && moving.files.lacks()?) { return passed }
+    let pictures = !r.plan.sources.any({ s => s.area == "designer" && s.live(live) }) && (found || since.is_empty())
+    if !found && lines.is_empty() && better.is_empty() && !(bytes && moving.files.lacks()?) && !(pictures && moving.designer.lacks()?) { return passed }
     New.say(WRITES)?
     // First words and choices, since a record whose choice is not there does not fit.
     for one in better { passed.bettered += counted(New.ask(bettered(one.one, false), [one.rows.clone()])?)? }
     if better.any({ one => one.one.sets.contains("choices") }) { usual_kept()? }
     if found { laid_and_erased(r, live, dues, !since.is_empty(), mut passed)? }
     if bytes { moving.files.bytes_come()? }
+    if pictures { moving.designer.bytes_come()? }
     for ids in lines { passed.lines += told(r, .Records, ids)? }
     // Laying leaves no line in the history, so whoever keeps open pages true hears the names of the kinds from here.
     New.say("SELECT pg_notify('scope', coalesce((SELECT string_agg(DISTINCT kind, ' ') FROM seen), ''))")?
@@ -600,7 +603,7 @@ priv const TOLD: str = """
     """
 
 /// How each kind of record that a release brings is found by its permanent name.
-priv fn key_of(kind: str) -> str { match kind { "field" => "t.kind || '.' || t.name", "rights" => "t.role || '.' || t.kind", _ => "t.name" } }
+priv fn key_of(kind: str) -> str { match kind { "field" => "t.kind || '.' || t.name", "rights" => "t.role || '.' || t.kind", "brand" => "'brand'", _ => "t.name" } }
 
 /// What people have changed on something that came with a release, and that differs here. It is laid as a change like any other, so that
 /// history knows of it and no release takes it away. History also tells what was laid like that before: where the old program says nothing

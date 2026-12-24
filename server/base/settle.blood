@@ -115,5 +115,7 @@ priv fn bring(w: Work, brings: Vec<Brought>) -> Vec<str> needs { Db, Vault, std.
     std.Log.info("bringing", [.Str("kind", kind), .Uint("records", better.len())])
     let seen: u64 = decoded(Db.ask(sql"SELECT coalesce(max(n), 0) FROM change")?)?
     let _ = written(w, [Change { kind: kind.clone(), id: .Some(one.id), make: one.make, set: .Some(one.set.clone()) } for one in better])?
+    // What stands in a field that holds something else from now on was written for what it held before.
+    if kind == "field" && better.any({ one => !one.make && one.set.get_view("type").is_some() }) { left(w, "values.tidy", "{}", "types since line $seen", .None)? }
     shaped(rows(sql"SELECT n, kind, record, was, now, rule FROM change WHERE n > $seen ORDER BY n")?)?
 }

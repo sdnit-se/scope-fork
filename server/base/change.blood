@@ -196,6 +196,25 @@ pub fn mail_address(text: str) -> Option<str> {
     if odd || pair.before.is_empty() || pair.before.len() > 64 || low.len() > 255 || pair.after.contains("@") || !pair.after.contains(".") { .None } else { .Some(low.clone()) }
 }
 
+/// The name on the web that an address leads to, in small letters and without `www.`, or nothing when it has none.
+pub fn web_address(text: str) -> Option<str> {
+    let low = text.trim().lower()
+    if (try low.split_once("://")).ok() is .Some(two) { low = two.after.clone() }
+    for end in ["/", "?", "#"] { low = low.split(end)[0].clone() }
+    if (try low.split_once("@")).ok() is .Some(two) { low = two.after.clone() }
+    low = low.split(":")[0].clone()
+    low = low.strip_suffix(".") ?? low
+    if (try low.strip_prefix("www.")).ok() is .Some(rest) && rest.contains(".") { low = rest.clone() }
+    let parts = low.split(".")
+    let odd = std.bytes.of_str(low).any({ c => c <= ' ' || c < 128 && !(std.text.is_ascii_lower(c) || std.text.is_ascii_digit(c) || c == '-' || c == '.') || c == 127 })
+    let last = parts[parts.len() - 1].clone()
+    if odd || low.len() > 253 || parts.len() < 2 || parts.any({ one => one.is_empty() || one.len() > 63 }) || std.bytes.of_str(last).all({ c => std.text.is_ascii_digit(c) }) { .None } else { .Some(low) }
+}
+
+priv fn no_number(field: Field, said: str) -> Refusal {
+    Refusal.on(field.name, "${shortly(said)} cannot be read as a phone number${if (field.country ?? "").is_empty() { "" } else { ", neither here nor abroad" }}. With the code of its country one is written as +46 70 123 45 67.")
+}
+
 /// The longest text in a field of one line. Prose may be as long as a call can carry.
 priv const LONGEST: u64 = 10_000
 
@@ -210,6 +229,8 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value, retired: bool = fa
             .Prose | .Secret => text.clone(),
             .Text => if text.len() <= LONGEST { text.clone() } else { fail Refusal.on(field.name, "${field.words} is too long.") },
             .Email => mail_address(text) ?? fail Refusal.on(field.name, "$text is not an e-mail address."),
+            .Phone => phone_number(text, field.country ?? "") ?? fail no_number(field, text),
+            .Web => web_address(text) ?? fail Refusal.on(field.name, "${shortly(text)} is not a web address."),
             .Choice => if chooses(field, text, retired) { text.clone() } else { fail Refusal.on(field.name, not) },
             .Link if text == "me" => by.member.map({ move id => "$id" }) ?? fail Refusal.on(field.name, "`me` is a colleague, and you are not one here."),
             .Link | .Any | .Id => "${Id.parse(text) catch { _ => fail Refusal.on(field.name, not) }}",
@@ -226,11 +247,11 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value, retired: bool = fa
         },
         .Number { .. } if field.holds is .Number && plain_number(std.json.encode(value)) => return .Some(std.json.encode(value)),
         .Bool { .. } if field.holds is .Flag => return .Some(std.json.encode(value)),
-        .List { items } if field.holds is .Emails => {
+        .List { items } if field.holds is .Emails | .Phones => {
             let all: Vec<str> = []
             for i in 0..items.len() {
                 let said = if items.get(i) is .Str { value: text } { text.clone() } else { std.json.encode(items.get(i)) }
-                all.push(mail_address(said) ?? fail Refusal.on(field.name, "$said is not an e-mail address."))
+                all.push(if field.holds is .Phones { phone_number(said, field.country ?? "") ?? fail no_number(field, said) } else { mail_address(said) ?? fail Refusal.on(field.name, "$said is not an e-mail address.") })
             }
             return .Some(std.json.encode(once_each(all)))
         },

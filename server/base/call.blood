@@ -54,7 +54,7 @@ priv fn opened(book: Book, how: How, asker: Option<Actor> = .None) needs { Db } 
     } else { Db.say(WRITE)? }
     let now = Db.ask(sql"""
         SELECT CASE WHEN EXISTS (SELECT FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])})) THEN 'newer'
-          ELSE (SELECT max(n) FROM change WHERE kind IN ('kind', 'field', 'role', 'rights'))::text END
+          ELSE concat_ws(' ', (SELECT max(n) FROM change WHERE kind IN ('kind', 'field', 'role', 'rights')), own_country()) END
         """)?
     if now == "newer" { fail Refusal.new(.Busy, "A newer Scope is taking over. Try again in a moment.") }
     Db.shaped(now)

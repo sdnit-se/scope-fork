@@ -66,6 +66,11 @@ priv const FUNCTIONS: str = r#"
     -- Text over about a megabyte of words cannot be indexed, so the end of a very long note is not found by search.
     CREATE OR REPLACE FUNCTION words(t text) RETURNS tsvector LANGUAGE sql IMMUTABLE AS $$ SELECT to_tsvector('simple', coalesce(plain(left(t, 200000)), '')) $$;
 
+    -- Where the company is, as two letters. Asked before there are settings, nobody has said.
+    CREATE OR REPLACE FUNCTION own_country() RETURNS text LANGUAGE plpgsql STABLE AS $$ BEGIN
+      IF to_regclass('setting') IS NULL THEN RETURN NULL; END IF;
+      RETURN (SELECT nullif(value #>> '{}', '') FROM setting WHERE name = 'country' AND trashed_at IS NULL); END $$;
+
     CREATE OR REPLACE FUNCTION keep() RETURNS trigger LANGUAGE plpgsql AS $$
     DECLARE
       who jsonb := nullif(current_setting('scope.who', true), '')::jsonb;

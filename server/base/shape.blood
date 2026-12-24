@@ -10,6 +10,11 @@ pub enum Holds {
     @std.Json(rename: "prose") Prose,
     @std.Json(rename: "email") Email,
     @std.Json(rename: "emails") Emails,
+    /// Kept as `+46701234567`, however it is written.
+    @std.Json(rename: "phone") Phone,
+    @std.Json(rename: "phones") Phones,
+    /// The name that a company has on the web, such as `nordkraft.se`, without what stands before and after it.
+    @std.Json(rename: "web") Web,
     @std.Json(rename: "money") Money,
     @std.Json(rename: "number") Number,
     @std.Json(rename: "flag") Flag,
@@ -30,13 +35,13 @@ pub enum Holds {
 /// How PostgreSQL keeps it, and how a screen or an agent gets it.
 pub fn Holds.forms(h: Holds) -> (str, str) {
     match h {
-        .Text | .Prose | .Email | .Choice => ("text", "string"),
+        .Text | .Prose | .Email | .Phone | .Web | .Choice => ("text", "string"),
         .Money => ("price", "Money"),
         .Number => ("numeric", "number"),
         .Flag => ("boolean", "boolean"),
         .Date => ("date", "string"),
         .Time => ("timestamptz", "string"),
-        .Choices | .Emails => ("text[]", "string[]"),
+        .Choices | .Emails | .Phones => ("text[]", "string[]"),
         .Link | .Any => ("uuid", "Linked"),
         .Data => ("jsonb", "unknown"),
         .Secret => ("text", "Secret"),
@@ -79,6 +84,8 @@ pub struct Field {
     @std.Json(omit_empty) pub formula: Option<str>,
     /// The fields a worked out value comes from.
     @std.Json(omit_empty) pub reads: Option<Vec<str>>,
+    /// For a phone number: the country in which it needs no code, as two letters.
+    @std.Json(omit_empty) pub country: Option<str> = .None,
     /// How the linked record is named in SQL, when the caller may see it.
     @std.Json(omit_empty) pub named: Option<str>,
     /// Whether two records may not share it.
@@ -122,7 +129,7 @@ priv fn shapes(by: Actor, name: str = "") -> Vec<Kind> needs { Db } fails { Refu
             FROM s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
         SELECT k.name, k.words, k.single, k.icon, k.description, k.opens, k.label, s.may, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guarded, (
           SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'icon', f.icon, 'description', f.description, 'type', f.type, 'links', f.links, 'choices', f.choices, 'shown', f.shown, 'formula', f.formula, 'reads', f.reads,
-              'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE f.type
+              'country', CASE WHEN f.type IN ('phone', 'phones') THEN own_country() END, 'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE f.type
               WHEN 'link' THEN (SELECT format('SELECT t.id, (%s)::text AS name FROM %I t WHERE t.trashed_at IS NULL AND %s', label, name, guard) FROM named WHERE name = f.links)
               WHEN 'any' THEN (SELECT 'CASE r.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = r.id AND t.trashed_at IS NULL AND %s)', name, label, '', name, guard), ' ') || ' END' FROM named) END)
             ORDER BY f.common, f.made_at, f.nr), '[]') FROM every_field f WHERE f.kind = k.name AND f.name = ANY (s.sees)) AS fields

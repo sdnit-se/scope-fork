@@ -159,6 +159,8 @@ export interface Field {
   formula?: string | null
   /** The fields a worked out value comes from. */
   reads?: Array<string> | null
+  /** For a phone number: the country in which it needs no code, as two letters. */
+  country?: string | null
   /** How the linked record is named in SQL, when the caller may see it. */
   named?: string | null
   /** Whether two records may not share it. */
@@ -172,7 +174,7 @@ export interface Field {
 }
 
 /** What a field holds. */
-export type Holds = | "text" | "prose" | "email" | "emails" | "money" | "number" | "flag" | "date" | "time" | "choice" | "choices" | "link" | "any" | "data" | "secret" | "id"
+export type Holds = | "text" | "prose" | "email" | "emails" | "phone" | "phones" | "web" | "money" | "number" | "flag" | "date" | "time" | "choice" | "choices" | "link" | "any" | "data" | "secret" | "id"
 
 /** One value a choice may have. `is` never changes, and the rest may at any time. */
 export interface Choice {

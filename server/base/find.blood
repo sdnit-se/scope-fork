@@ -88,7 +88,7 @@ priv fn rows_found(hand: Actor, by: Actor, ask: Find) -> Found needs { Db } fail
     for name in ask.fields ?? [] { let _ = kind.field(name)? }
     if ask.fits is .Some(fits) && looked_for(fits) is .Some(text) {
         shown.push(sql"""
-            (SELECT coalesce(json_agg(json_build_object('field', field, 'quote', btrim(substr(value, greatest(strpos(lower(value), lower($text)) - 40, 1), length($text) + 80)))), '[]') FROM ${texts_of(kind)} v WHERE strpos(lower(value), lower($text)) > 0) AS matched
+            (SELECT coalesce(json_agg(json_build_object('field', field, 'quote', btrim(substr(value, greatest(strpos(lower(value), lower(sought)) - 40, 1), length(sought) + 80)))), '[]') FROM ${texts_of(kind, text)} v WHERE strpos(lower(value), lower(sought)) > 0) AS matched
             """)
     }
     let keys = ordered(kind, ask.order ?? [], mut rests)?
@@ -115,10 +115,10 @@ priv fn ordered(kind: Kind, names: Vec<str>, mut rests: Vec<str>) -> Vec<(sql.Qu
         rested(mut rests, field)
         keys.push((match field.holds {
             .Choice if field.choices.is_some() => sql"array_position(${listed([one.value.clone() for one in field.choices ?? []])}, ${field.at()})",
-            .Text | .Prose | .Email | .Choice => sql"lower(btrim(${field.at()})) COLLATE \"sv-x-icu\"",
+            .Text | .Prose | .Email | .Phone | .Web | .Choice => sql"lower(btrim(${field.at()})) COLLATE \"sv-x-icu\"",
             .Link => sql"${field.name_of()} COLLATE \"sv-x-icu\"",
             .Money => sql"(${field.at()}).amount",
-            .Data | .Secret | .Choices | .Emails | .Any => fail Refusal.on(field.name, "Nothing can be sorted by ${field.words}."),
+            .Data | .Secret | .Choices | .Emails | .Phones | .Any => fail Refusal.on(field.name, "Nothing can be sorted by ${field.words}."),
             _ => field.at(),
         }, down))
     }
@@ -160,7 +160,7 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
         for one in [(fits.has.clone(), true), (fits.lacks.clone(), false)] {
             let .Some(text) = one.0 else { continue }
             for field in kind.fields { if !field.common { rested(mut rests, field) } }
-            let there = sql"EXISTS (SELECT FROM ${texts_of(kind)} v WHERE strpos(lower(value), lower($text)) > 0)"
+            let there = sql"EXISTS (SELECT FROM ${texts_of(kind, text)} v WHERE strpos(lower(value), lower(sought)) > 0)"
             parts.push(if one.1 { there } else { sql"NOT $there" })
         }
         return if parts.is_empty() { sql"true" } else { sql.and_all(parts) }
@@ -193,7 +193,8 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
 /// Whether a field holds a text, or a choice.
 priv fn held(field: Field, text: str) -> sql.Query fails { Refusal } {
     match field.holds {
-        .Text | .Prose | .Email => sql"strpos(lower(${field.at()}), lower($text)) > 0",
+        .Text | .Prose | .Email | .Web => sql"strpos(lower(${field.at()}), lower($text)) > 0",
+        .Phone | .Phones => if part_of_number(text, field.country ?? "") is .Some(part) { sql"strpos(array_to_string(ARRAY[${field.at()}], ' '), $part) > 0" } else { sql"false" },
         .Money => sql"(${field.at()}).currency = $text",
         .Choices => sql"$text = ANY (${field.at()})",
         .Emails => sql"strpos(array_to_string(${field.at()}, ' '), lower($text)) > 0",
@@ -203,8 +204,8 @@ priv fn held(field: Field, text: str) -> sql.Query fails { Refusal } {
 
 priv fn emptied(field: Field) -> sql.Query {
     match field.holds {
-        .Text | .Prose | .Email => sql"coalesce(${field.at()}, '') = ''",
-        .Choices | .Emails => sql"coalesce(${field.at()}, '{}') = '{}'",
+        .Text | .Prose | .Email | .Phone | .Web => sql"coalesce(${field.at()}, '') = ''",
+        .Choices | .Emails | .Phones => sql"coalesce(${field.at()}, '{}') = '{}'",
         _ => sql"${field.at()} IS NULL",
     }
 }
@@ -217,28 +218,30 @@ priv fn looked_for(fits: Where) -> Option<str> {
 }
 
 /// Every text in a row `t` that the caller may see, as rows of `field` and `value`: a link is the name of what it leads to, and a choice its
-/// words.
-priv fn texts_of(kind: Kind) -> sql.Query {
+/// words. What is `sought` there is the text itself, or in a phone number the number that somebody may mean by it.
+priv fn texts_of(kind: Kind, text: str) -> sql.Query {
     let all: Vec<sql.Query> = []
     for field in kind.fields {
         if field.common { continue }
         let choices = std.json.encode(field.choices ?? [])
         let words = sql"SELECT string_agg(coalesce(c ->> 'words', c ->> 'is'), ', ') FROM jsonb_array_elements($choices::jsonb) c"
+        let sought = text.clone()
+        if field.holds is .Phone | .Phones { sought = part_of_number(text, field.country ?? "") ?? continue }
         let value = match field.holds {
-            .Text | .Prose | .Email => field.at(),
+            .Text | .Prose | .Email | .Phone | .Web => field.at(),
             .Choice => if field.choices.is_none() { field.at() } else { sql"($words WHERE c ->> 'is' = ${field.at()})" },
             .Choices => if field.choices.is_none() { sql"array_to_string(${field.at()}, ', ')" } else { sql"($words WHERE c ->> 'is' = ANY (${field.at()}))" },
-            .Emails => sql"array_to_string(${field.at()}, ', ')",
+            .Emails | .Phones => sql"array_to_string(${field.at()}, ', ')",
             .Link | .Any => field.name_of(),
             _ => continue,
         }
-        all.push(sql"SELECT ${field.name} AS field, $value AS value")
+        all.push(sql"SELECT ${field.name} AS field, $value AS value, $sought AS sought")
     }
-    if all.is_empty() { sql"(SELECT '' AS field, '' AS value WHERE false)" } else { sql"(${sql.join_queries(all, " UNION ALL ")})" }
+    if all.is_empty() { sql"(SELECT '' AS field, '' AS value, '' AS sought WHERE false)" } else { sql"(${sql.join_queries(all, " UNION ALL ")})" }
 }
 
 priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails { Refusal } {
-    if field.holds is .Choices | .Emails {
+    if field.holds is .Choices | .Emails | .Phones {
         // What holds several is held against several, and one in common is enough.
         let several: std.json.Value = if value is .List { .. } | .Null { value.clone() } else { std.json.decode<std.json.Value>("[${std.json.encode(value)}]") ?? .Null }
         return sql"${field.at()} && array(SELECT jsonb_array_elements_text(${clean(by, field, several, true)? ?? "[]"}::jsonb))"
@@ -404,17 +407,32 @@ pub struct Hit { pub id: Id, pub kind: str, pub name: str }
 @derive(std.Json, Ts)
 pub struct Hits { pub hits: Vec<Hit> }
 
-/// Every word must begin a word in a field that the caller may see, so nobody finds a person by an address hidden from them.
+/// Every word must begin a word in a field that the caller may see, so nobody finds a person by an address hidden from them. A number is
+/// looked for as it stands and as somebody in the company's own country may have meant it.
 priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } {
     let names = Db.ask(sql"""
         SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, coalesce(l.formula, 't.' || quote_ident(l.name)), '', k.name,
           guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member})), ' ') || ' END'
         FROM ${sight(by)?} s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees)
         """)?
-    if names.is_empty() { return Hits { hits: [] } }
+    let words = worded_list(Db.ask(sql"SELECT btrim(plain(left(${ask.words}, 200)))")?)
+    if names.is_empty() || words.is_empty() { return Hits { hits: [] } }
+    let country = if std.bytes.of_str(ask.words).any({ c => std.text.is_ascii_digit(c) }) { Db.ask(sql"SELECT own_country()")? } else { "" }
+    // A number in groups, such as 070-123 45, is one word.
+    if part_of_number(ask.words, country) is .Some(_) { words = [std.text.join(words, "")] }
+    let sought: Vec<str> = []
+    for word in once_each(words) {
+        let ways: Vec<str> = ["$word:*"]
+        if part_of_number(word, country) is .Some(part) {
+            let own = country_of(country)
+            ways.push("${part.replace("+", "")}:*")
+            if own is .Some(here) && !part.starts_with("+") { ways.push("${here.code}$part:*") }
+        }
+        sought.push(std.text.join(once_each(ways), " | "))
+    }
     Hits { hits: rows(sql"""
-        WITH s AS MATERIALIZED (SELECT kind, sees FROM ${sight(by)?}), asked AS (SELECT DISTINCT word FROM unnest(string_to_array(btrim(plain(left(${ask.words}, 200))), ' ')) word WHERE word <> ''),
-          h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, to_tsquery('simple', a.word || ':*'))) AS rank FROM asked a JOIN word w ON w.words @@ to_tsquery('simple', a.word || ':*')
+        WITH s AS MATERIALIZED (SELECT kind, sees FROM ${sight(by)?}), asked AS (SELECT word::tsquery AS word FROM unnest(${listed(sought)}) word),
+          h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, a.word)) AS rank FROM asked a JOIN word w ON w.words @@ a.word
             JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) GROUP BY 1, 2 HAVING count(DISTINCT a.word) = (SELECT count(*) FROM asked))
         SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank FROM h) x WHERE name IS NOT NULL ORDER BY rank DESC, name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
         """)? }

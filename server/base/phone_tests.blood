@@ -1,0 +1,91 @@
+/// Telephone numbers and web addresses, as people write them and as they are kept.
+namespace scope
+
+test "a number is read as the company's own country dials it, kept in one way, and refused when nobody can have it" {
+    for (country, said, kept) in [
+        ("SE", "070-123 45 67", "+46701234567"), ("SE", "070–123 45 67", "+46701234567"), ("SE", " (0)8/123 456 78 ", "+46812345678"), ("SE", "+46 (0)70 123 45 67", "+46701234567"), ("SE", "0046701234567", "+46701234567"), ("SE", "tel:+46701234567", "+46701234567"),
+        ("SE", "701234567", "+46701234567"), ("SE", "+47 22 12 34 56", "+4722123456"), ("se", "08 123 456", "+468123456"),
+        // Norway has no zero in front, Hungary has 06, Italy keeps its zero, and the United States dial 011 for abroad.
+        ("NO", "22 12 34 56", "+4722123456"), ("HU", "06 1 234 5678", "+3612345678"), ("IT", "06 1234 5678", "+390612345678"), ("US", "(212) 555-0123", "+12125550123"), ("US", "1 212 555 0123", "+12125550123"), ("US", "011 46 70 123 45 67", "+46701234567"),
+        ("", "+46 70 123 45 67", "+46701234567"),
+        ("SE", "070-1", ""), ("SE", "070-123 45 67 89 01", ""), ("SE", "46701234567", ""), ("SE", "070-123 45 67 vx", ""), ("SE", "+999 123 456 789", ""), ("SE", "+46 1", ""), ("SE", "", ""), ("SE", "+", ""), ("SE", "0", ""), ("SE", "00", ""), ("SE", "12+34567890", ""), ("", "070-123 45 67", ""), ("XX", "070-123 45 67", ""), ("SE", "０７０１２３４５６７", ""),
+    ] { std.test.assert_msg((phone_number(said, country) ?? "") == kept, "$country $said is ${phone_number(said, country) ?? "none"}") }
+    for (said, part) in [("0701", "+46701"), ("701", "701"), ("+4670", "+4670"), ("0046 70", "+4670"), ("070-12", "+467012"), ("Åsa", "")] { std.test.assert_msg((part_of_number(said, "SE") ?? "") == part, said) }
+    // Every line can be read, and says what a number may be.
+    let all: u64 = 0
+    for one in COUNTRIES.replace("\n", "").split(";") {
+        if one.trim().is_empty() { continue }
+        let at = COUNTRIES.find(one.trim())? + (one.trim().find("+")?)
+        let here = country_at(at)
+        assert !here.code.is_empty() && allows(here, std.num.parse_u64(here.lengths.split("-")[0].split(",")[0])?)
+        all += 1
+    }
+    assert all > 240
+}
+
+test "a web address is the name alone, whatever stands around it" {
+    for (said, kept) in [
+        ("https://www.Nordkraft.se/om", "nordkraft.se"), ("nordkraft.se", "nordkraft.se"), ("HTTP://nordkraft.se:8080?a=b#c", "nordkraft.se"), ("www.nordkraft.co.uk.", "nordkraft.co.uk"), ("info@nordkraft.se", "nordkraft.se"), ("www.se", "www.se"), ("shop.nordkraft.se/www.x.se", "shop.nordkraft.se"), ("Åkeriet.se", "åkeriet.se"),
+        ("nordkraft", ""), ("nordkraft..se", ""), ("nord kraft.se", ""), ("10.0.0.1", ""), ("https://", ""), ("", ""), ("a_b.se", ""), ("<b>.se", ""),
+    ] { std.test.assert_msg((web_address(said) ?? "") == kept, "$said is ${web_address(said) ?? "none"}") }
+}
+
+/// What a search in everything finds.
+priv fn hits(by: Actor, words: str) -> str needs { Db, Vault, Outside } fails { Refusal } { at(tried(by, "search", Search { words: words.clone() })?, "hits.*.name") }
+
+test "a person is found by their number however it is written, and two companies cannot share an address by writing it differently" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            // Until somebody says where the company is, a number needs its country.
+            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "Åsa"), to("phone", "070-123 45 67")])])) == "invalid: 070-123 45 67 cannot be read as a phone number. With the code of its country one is written as +46 70 123 45 67."
+            assert refusal(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", "XX")])])) == "invalid: There is no country XX. Sweden is SE."
+            let _ = tried(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", "SE")])]))?
+            let (asa, bo) = (new_id()?, new_id()?)
+            let more: Vec<str> = ["08-123 456 78", "+47 22 12 34 56"]
+            let _ = tried(sven, "change", these([Change.make("person", asa, [to("given", "Åsa"), to("phone", "070-123 45 67"), to("more_phones", more)]), Change.make("person", bo, [to("given", "Bo"), to("phone", "073-999 88 77")])]))?
+            assert Db.ask(sql"SELECT concat_ws(' ', phone, more_phones) FROM person WHERE id = $asa")? == "+46701234567 {+46812345678,+4722123456}"
+            assert refusal(sven, "change", these([Change.to("person", bo, [to("more_phones", worded_list("070-1"))])])) == "invalid: 070-1 cannot be read as a phone number, neither here nor abroad. With the code of its country one is written as +46 70 123 45 67."
+            for words in ["0701234567", "070-123 45 67", "+46 70 123", "701", "+4670", "0046701", "åsa 0701", "08 123", "+4722"] { std.test.assert_msg(hits(sven, words)? == "Åsa", "$words finds ${hits(sven, words)?}") }
+            for words in ["1234", "0702", "bo 0701", "+4770"] { std.test.assert_msg(hits(sven, words)? == "", "$words finds ${hits(sven, words)?}") }
+            // So it is in a list, in one field and in all of them.
+            for ask in [r#"{"field":"phone","has":"0701 23"}"#, r#"{"field":"phone","is":"070 123 45 67"}"#, r#"{"field":"more_phones","is":["08-12345678"]}"#, r#"{"field":"more_phones","has":"+47"}"#, r#"{"has":"0701"}"#] {
+                std.test.assert_msg(at(tried(sven, "find", asking("person", "{\"fields\":[\"given\"],\"where\":$ask}"))?, "rows.*.given") == "Åsa", ask)
+            }
+            assert at(tried(sven, "find", asking("person", r#"{"fields":[],"where":{"has":"0701"}}"#))?, "rows.0.matched") == r#"[{"field":"phone","quote":"+46701234567"}]"# && at(tried(sven, "find", asking("person", r#"{"fields":["given"],"where":{"field":"phone","lacks":"0701"}}"#))?, "rows.*.given") == "Bo"
+            let _ = tried(sven, "change", these([Change.make("company", new_id()?, [to("name", "Nordkraft"), to("domain", "https://www.Nordkraft.se/om")])]))?
+            assert refusal(sven, "change", these([Change.make("company", new_id()?, [to("name", "Other"), to("domain", "nordkraft.se")])])) == "taken: Another record already has that web address." && at(tried(sven, "find", asking("company", r#"{"fields":["domain"],"where":{"field":"domain","is":"http://nordkraft.se/"}}"#))?, "rows.0.domain") == "nordkraft.se"
+            assert refusal(sven, "change", these([Change.make("company", new_id()?, [to("domain", "nowhere")])])) == "invalid: nowhere is not a web address."
+        }
+    }
+}
+
+test "the release that gives a field its type puts right what stands there, and leaves what it cannot read" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let old = whole_book()?
+            old.brings = [match one.path {
+                "company.domain" | "person.phone" => Brought { set: Values.of([to("type", Holds.Text)]), ..one.clone() },
+                "person.more_phones" => Brought { set: Values.of([to("type", Holds.Choices)]), ..one.clone() },
+                _ => one.clone(),
+            } for one in old.brings]
+            settle(old)?
+            let _ = as_scope([
+                Change.to("setting", id_of("setting:country"), [to("value", "SE")]), Change.make("company", new_id()?, [to("name", "A"), to("domain", "https://www.a.se/")]), Change.make("company", new_id()?, [to("name", "B"), to("domain", "http://b.se")]), Change.make("company", new_id()?, [to("name", "C"), to("domain", "www.b.se")]),
+                Change.make("person", new_id()?, [to("given", "D"), to("phone", "070-123 45 67"), to("more_phones", worded_list("08-12345678 +4722123456"))]), Change.make("person", new_id()?, [to("given", "E"), to("phone", "växeln")]),
+            ])?
+            let _ = worked_off()?
+            settle(whole_book()?)?
+            assert worked_off()? == 1
+            // One of the two that turn out to be the same gets it, and the other is left for a person.
+            assert Db.ask(sql"SELECT string_agg(name || ' ' || domain, ', ' ORDER BY name) FROM company")? is "A a.se, B b.se, C www.b.se" | "A a.se, B http://b.se, C b.se"
+            assert Db.ask(sql"SELECT string_agg(concat_ws(' ', given, phone, more_phones), ', ' ORDER BY given) FROM person")? == "D +46701234567 {+46812345678,+4722123456}, E växeln"
+            assert Db.ask(sql"SELECT string_agg(DISTINCT concat(via, ' ', rule), ',') FROM change WHERE now ? 'phone' AND was IS NOT NULL")? == "Scope tidied"
+            // Doing it again finds nothing to write, and neither does the next start.
+            let n = Db.ask(sql"SELECT max(n) FROM change")?
+            settle(whole_book()?)?
+            let _ = Db.ask(sql"UPDATE call SET due = now(), id = gen_random_uuid() WHERE timer = 'values.tidy'")?
+            assert worked_off()? == 1 && Db.ask(sql"SELECT max(n) FROM change")? == n
+        }
+    }
+}

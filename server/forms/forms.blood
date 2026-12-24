@@ -77,7 +77,8 @@ priv fn answered_for(submission: scope.Id, one: Unsorted) -> Vec<scope.Change> n
     let changes: Vec<scope.Change> = []
     let person = if one.person.is_some() || !(one.makes_people ?? false) { one.person } else { Option<scope.Id>.Some(scope.Records.id_for("submission:$submission:person")?) }
     if person is .Some(id) {
-        if one.person.is_none() { changes.push(scope.Change.make("person", id, [scope.to("given", given), scope.to("family", family), scope.to("email", email), scope.to("phone", said_in(one.sent, "phone"))])) }
+        // What cannot be read as a number stands in the note all the same.
+        if one.person.is_none() { changes.push(scope.Change.make("person", id, [scope.to("given", given), scope.to("family", family), scope.to("email", email), scope.to("phone", scope.phone_here(said_in(one.sent, "phone"))?)])) }
         if one.trashed { changes.push(scope.Change { kind: "person", id: .Some(id), trash: .Some(false) }) }
     }
     let note = scope.Records.id_for("submission:$submission:note")?

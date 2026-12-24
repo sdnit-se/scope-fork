@@ -52,5 +52,8 @@
   "{0} rows cannot be saved as they are. Correct them here, or they are left out.": "{0} rader kan inte sparas som de är. Rätta dem här, annars kommer de inte med.",
   "{field} is needed.": "{field} behövs.",
   "{field}: {value} is not here.": "{field}: {value} finns inte här.",
-  "{fresh} new, and {0} about records that are here already.": "{fresh} nya, och {0} om poster som redan finns."
+  "{fresh} new, and {0} about records that are here already.": "{fresh} nya, och {0} om poster som redan finns.",
+  "Stop": "Stopp",
+  "Import": "Importera",
+  "Export": "Exportera"
 }

@@ -127,5 +127,17 @@
   "They have agreed that you see when they open your mail and what they click on. A click comes to your inbox.": "Personen har sagt ja till att du ser när dina mejl öppnas och vad som klickas på. Ett klick kommer till din inkorg.",
   "Ask whether you may see when they open your mail and what they click on": "Fråga om du får se när mejlen öppnas och vad personen klickar på",
   "They answer yes or no on a page of their own. Nothing is counted before that.": "Personen svarar ja eller nej på en egen sida. Inget räknas innan dess.",
-  "You asked on {0}, and they have not answered.": "Du frågade {0} och har inte fått svar."
+  "You asked on {0}, and they have not answered.": "Du frågade {0} och har inte fått svar.",
+  "Copy that the others do not see": "Kopia som de andra inte ser",
+  "Answers go to": "Svar går till",
+  "Sent by": "Skickas av",
+  "Handed over": "Överlämnat",
+  "What the mail server said": "Vad mejlservern sa",
+  "Id in the mail server's reports and in answers": "Id i mejlserverns rapporter och i svar",
+  "Why it did not leave": "Varför det inte gick iväg",
+  "Message id of the first in the conversation": "Meddelande-id för det första i konversationen",
+  "Mailed": "Mejlat",
+  "How the sending went": "Hur det gick att skicka",
+  "Why it was not sent": "Varför det inte skickades",
+  "Between colleagues": "Mellan kollegor"
 }

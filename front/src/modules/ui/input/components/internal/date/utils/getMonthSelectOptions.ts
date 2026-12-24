@@ -1,13 +1,10 @@
-import { isNonEmptyString } from '@sniptt/guards';
-import { SOURCE_LOCALE } from 'twenty-shared/translations';
-
 const MONTH_COUNT = 12;
 
 export const getMonthSelectOptions = (
-  locale?: string,
+  locale: string,
 ): { label: string; value: number }[] => {
   const formatter = new Intl.DateTimeFormat(
-    isNonEmptyString(locale) ? locale : SOURCE_LOCALE,
+    locale,
     { month: 'long' },
   );
 

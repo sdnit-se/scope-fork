@@ -1,4 +1,3 @@
-import { useDirection } from '@base-ui/react/direction-provider';
 import { useRender } from '@base-ui/react/use-render';
 import { clsx } from 'clsx';
 import { Suspense, useRef, type MouseEvent as ReactMouseEvent } from 'react';
@@ -45,7 +44,6 @@ export const DatePicker = ({
   isKeyboardNavigationDisabled = false,
   renderHeader,
   loadingFallback,
-  dir,
   render,
   ref,
   className,
@@ -54,8 +52,6 @@ export const DatePicker = ({
   const calendarRef = useRef<ReactDatePicker>(null);
   const internalMouseDownRef = useRef<MouseEvent | null>(null);
   const engineViewedMonthRef = useRef(value?.slice(0, 7) ?? viewedMonth);
-  const providedDirection = useDirection();
-  const direction = dir === 'rtl' || dir === 'ltr' ? dir : providedDirection;
 
   if (isDefined(highlightedRange)) {
     validateDatePickerHighlightedRangeOrThrow(highlightedRange);
@@ -199,7 +195,6 @@ export const DatePicker = ({
     props: {
       role: 'group',
       ...props,
-      dir: direction,
       onMouseDownCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
         props.onMouseDownCapture?.(event);
         internalMouseDownRef.current = event.nativeEvent;

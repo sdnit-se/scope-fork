@@ -254,6 +254,54 @@ export interface FormsSortForm {
   submission: Id
 }
 
+export interface GmailConnect {
+  /** `read`, `send` or `sort`. */
+  purpose: string
+  /** For sorting: ask to change labels too, and not only to read. */
+  changes?: boolean
+}
+
+export interface GmailThere {
+  url: string
+}
+
+/** What came to a door. */
+export interface Visit {
+  method: string
+  /** What stood where the door's address has names, without `%`. */
+  names: Array<string>
+  query: string
+  /** The header fields as they came, a line each. */
+  head: string
+  /** In base64, since it may be anything. */
+  content: string
+}
+
+/** What the visitor gets. `content` is in base64 when `packed` is set. */
+export interface Page {
+  status: number
+  kind?: string
+  content?: string
+  packed?: boolean
+  /** Other header fields, such as `location` and `set-cookie`. */
+  head?: Array<Header>
+}
+
+export interface Header {
+  name: string
+  value: string
+}
+
+export interface GmailDisconnect {
+  connection: Id
+}
+
+/** An account at one Google client. Whether ending one connection ends all that the same account gave the same client is not known, so Google is told of any only when none of them is used any more. Then all of them are ended, whichever way it is. */
+export interface GmailGiven {
+  account: string
+  client: string
+}
+
 export interface InboxInbox {
   /** Also those that are set aside or dismissed, which say so. */
   items: Array<InboxItem>
@@ -298,33 +346,6 @@ export interface InboxMark {
   dismissed_as?: string | null
   /** Into the inbox again, from wherever it was put away. */
   back?: boolean
-}
-
-/** What came to a door. */
-export interface Visit {
-  method: string
-  /** What stood where the door's address has names, without `%`. */
-  names: Array<string>
-  query: string
-  /** The header fields as they came, a line each. */
-  head: string
-  /** In base64, since it may be anything. */
-  content: string
-}
-
-/** What the visitor gets. `content` is in base64 when `packed` is set. */
-export interface Page {
-  status: number
-  kind?: string
-  content?: string
-  packed?: boolean
-  /** Other header fields, such as `location` and `set-cookie`. */
-  head?: Array<Header>
-}
-
-export interface Header {
-  name: string
-  value: string
 }
 
 export interface LettersSendLetter {
@@ -453,6 +474,12 @@ export interface Operations {
   "job.again": { with: ThisJob, gives: Nothing, writes: true }
   /** Leaves a job as it is, for good. */
   "job.drop": { with: ThisJob, gives: Nothing, writes: true }
+  /** Gives the address at Google where you connect your Gmail for a purpose. Only a browser where you are signed in to Scope can come back from there. */
+  "gmail.connect": { with: GmailConnect, gives: GmailThere, writes: false }
+  /** Asks Google whether your connections still work, and marks those that have run out. */
+  "gmail.check": { with: Nothing, gives: null, writes: true }
+  /** Ends a connection of yours. Nothing here can use it from then on, and Google is told too. */
+  "gmail.disconnect": { with: GmailDisconnect, gives: Nothing, writes: true }
   /** What waits for you: website forms, tasks, deals that should have closed, applications to look at, and what you left to be done and could not be. What is late comes first, then what is due soonest. */
   "inbox": { with: Nothing, gives: InboxInbox, writes: false }
   /** Marks something in your inbox as read, sets it aside until a time, dismisses it as it stands now, or takes it back. */
@@ -1209,6 +1236,41 @@ export interface Kinds {
     days: number | null
     /** Makes new people */
     makes_people: boolean | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Gmail connections */
+  connection: {
+    /** Whose */
+    readonly member: Linked | null
+    /** For */
+    readonly purpose: "read" | "send" | "sort" | null
+    /** Google account */
+    readonly account: string | null
+    /** May change labels */
+    readonly changes: boolean | null
+    /** Google client */
+    readonly client: string | null
+    /** Key */
+    readonly key: Secret
+    /** Ran out */
+    readonly ended_at: string | null
+    /** Disconnected */
+    readonly over_at: string | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */

@@ -22,3 +22,26 @@ test "the Gmail that a colleague has connected goes on here, for each purpose th
         }
     }
 }
+
+test "the Google client that reads and sends mail comes along when it was typed in there, and stays as somebody fills it in here" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            let words = Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() }
+            let (typed, empty, other, hush) = (literal(sealed_there("a client", .Program, words)?), literal(sealed_there("", .Program, words)?), literal(sealed_there("of another", .Program, words)?), literal(sealed_there("hush", .Program, words)?))
+            let client = "SELECT value #>> '{}' AS id, secret IS NOT NULL AS secret FROM setting WHERE name = 'gmail.client'"
+            there("""
+                INSERT INTO core."connectionProvider" VALUES (n(601), 'gmail', n(2)); UPDATE core.application SET "applicationRegistrationId" = n(3) WHERE id = n(2);
+                INSERT INTO core."applicationRegistrationVariable" (key, "encryptedValue", "applicationRegistrationId") VALUES ('GOOGLE_OAUTH_CLIENT_ID', $typed, n(3)), ('GOOGLE_OAUTH_CLIENT_SECRET', $empty, n(3)), ('GOOGLE_OAUTH_CLIENT_SECRET', $other, n(4));
+                """)?
+            let _ = laid_again()?
+            assert here(client)? == "-|false"
+            there("UPDATE core.\"applicationRegistrationVariable\" SET \"encryptedValue\" = $hush WHERE key = 'GOOGLE_OAUTH_CLIENT_SECRET' AND \"applicationRegistrationId\" = n(3)")?
+            assert laid_again()? == "0 0 0 1" && laid_again()? == "0 0 0 0" && here(client)? == "a client|true"
+            let id = here("SELECT id FROM setting WHERE name = 'gmail.client'")?
+            assert opened_here(here("SELECT secret FROM setting WHERE name = 'gmail.client'")?, "setting.secret:$id", words)? == "hush"
+            done_here("UPDATE setting SET value = '\"ours\"' WHERE name = 'gmail.client'")?
+            assert laid_again()? == "0 0 0 0" && here(client)? == "ours|true"
+        }
+    }
+}

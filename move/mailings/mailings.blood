@@ -136,13 +136,16 @@ pub fn area(mut p: moving.Plan) {
     p.unsettled("A copy of a mailing waits there and would never go. Stop that mailing first.", "SELECT coalesce(json_agg('intent ' || t.id), '[]') FROM marketing_delivery.intent t WHERE t.state IN ('pending', 'attempting') AND $OF_MANY", "SELECT $1::json", .Marketing)
     p.unsettled("A report from Amazon waits there that the old program has not understood, and no mail leaves until it has.", "SELECT coalesce(json_agg('report ' || left(body_hash, 8)), '[]') FROM marketing_delivery.ses_feedback_pending", "SELECT $1::json", .Marketing)
     // Whoever turned it on there has to find it so here, and nobody a switch that was off there turned on.
+    p.sets("mailings", SWITCH, "", .Marketing)
     p.unsettled("So the old program's switch for mail to many stands, and here it stands otherwise. Turn it with mailings.turn, or in Settings.",
-        "SELECT to_json(CASE WHEN count(*) FILTER (WHERE mode = 'on') = 2 THEN 'on' WHEN count(*) FILTER (WHERE mode IN ('on', 'test')) = 2 THEN 'test' ELSE 'off' END) FROM marketing_delivery.replacement_switch WHERE flow IN ('all', 'scope-email')",
+        SWITCH,
         "SELECT CASE WHEN $1::json #>> '{}' IS DISTINCT FROM coalesce((SELECT value #>> '{}' FROM setting WHERE name = 'mailings' AND trashed_at IS NULL), 'off') THEN json_build_array($1::json #>> '{}') ELSE '[]' END", .Marketing)
     p.stays("marketing_delivery.campaign_content marketing_delivery.ses_feedback_pending marketing_delivery.replacement_switch", "Read for what is laid, and nothing by themselves", .Marketing)
     p.stays("marketing_delivery.campaign_preview", "What somebody looked at before they sent it. What went is laid", .Marketing)
     p.stays("marketing_delivery.replacement_switch_change", "Who turned mail to many on and off there. How it stands is held against how it stands here", .Marketing)
 }
+
+priv const SWITCH: str = "SELECT to_json(CASE WHEN count(*) FILTER (WHERE mode = 'on') = 2 THEN 'on' WHEN count(*) FILTER (WHERE mode IN ('on', 'test')) = 2 THEN 'test' ELSE 'off' END) FROM marketing_delivery.replacement_switch WHERE flow IN ('all', 'scope-email')"
 
 /// Whether what stands on a card `t` ever went out.
 priv const WENT: str = "(t.status::text LIKE 'SENT%' OR t.\"sentAt\" IS NOT NULL OR t.\"sentCount\" > 0)"

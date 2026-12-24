@@ -21,9 +21,13 @@ pub fn area(mut p: moving.Plan) {
     p.passes("$OURS AND ($MEMBER) IS NOT NULL AND NOT $LATEST", "The same colleague has connected for the same purpose once more since")
 
     p.stays("core.connectionProvider", "What the two connections were for is a part of each connection here")
-    p.stays("core.applicationRegistrationVariable", "Settings of the marketplace. The Google client that reads and sends mail is the setting gmail.client here, which is filled in by hand")
+    // It was typed in on a page of the marketplace there, both halves sealed.
+    p.opens("gmail_client", GOOGLE.replace("{}", "GOOGLE_OAUTH_CLIENT_ID"), .Program)
+    p.sets("gmail.client", "SELECT to_json({gmail_client}::text)", GOOGLE.replace("{}", "GOOGLE_OAUTH_CLIENT_SECRET"))
+    p.stays("core.applicationRegistrationVariable", "Settings of the marketplace. The Google client that reads and sends mail is the setting gmail.client here")
 }
 
+priv const GOOGLE: str = r#"SELECT v."encryptedValue" FROM core."applicationRegistrationVariable" v WHERE v.key = '{}' AND v."applicationRegistrationId" = (SELECT a."applicationRegistrationId" FROM core."connectionProvider" p JOIN core.application a ON a.id = p."applicationId" WHERE p.name = 'gmail' LIMIT 1)"#
 priv const MEMBER: str = r#"SELECT m.id FROM core."userWorkspace" w JOIN "workspaceMember" m ON m."userId" = w."userId" WHERE w.id = t."userWorkspaceId""#
 priv const PROVIDER: str = r#"SELECT CASE p.name WHEN 'gmail' THEN 'read' WHEN 'gmail-send' THEN 'send' END FROM core."connectionProvider" p WHERE p.id = t."connectionProviderId""#
 priv const OURS: str = r#"(t."refreshToken" IS NOT NULL AND t."archivedAt" IS NULL AND EXISTS (SELECT FROM core."connectionProvider" p WHERE p.id = t."connectionProviderId" AND p.name IN ('gmail', 'gmail-send')))"#

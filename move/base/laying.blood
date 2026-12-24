@@ -133,6 +133,7 @@ priv fn fill(mut plan: Plan, known: Vec<(str, str)>) {
         for pair in mut source.odd { pair.0 = filled(pair.0, known) }
     }
     for one in mut plan.betters { one.says = filled(one.says, known) }
+    for one in mut plan.settings { one.value = filled(one.value, known) }
     for one in mut plan.remembered { one.says = filled(one.says, known) }
     for one in mut plan.unsettled { one.there = filled(one.there, known) }
     for one in mut plan.tells {
@@ -238,16 +239,20 @@ priv fn gone_through(r: Ready, live: Vec<str>, since: Vec<Since>, turn: u64) -> 
     let lines = lines_due(r, .Records, since, turn == r.plan.sources.len())?
     let better = bettering(r, live)?
     // To know of them within a minute is soon enough, so they have their turn with the history.
-    let events = if since.is_empty() || turn == r.plan.sources.len() { events_due(r, live)? } else { [] }
+    let late = since.is_empty() || turn == r.plan.sources.len()
+    let events = if late { events_due(r, live)? } else { [] }
+    let settings = if late { settings_due(r, live)? } else { [] }
     let found = dues.any({ one => !one.changed.is_empty() || !one.gone.is_empty() })
     let passed = Passed {}
     let bytes = !r.plan.sources.any({ s => s.area == "files" && s.live(live) }) && (found || since.is_empty() || turn == r.plan.sources.len())
     let pictures = !r.plan.sources.any({ s => s.area == "designer" && s.live(live) }) && (found || since.is_empty())
-    if !found && lines.is_empty() && better.is_empty() && events.is_empty() && !(bytes && moving.files.lacks()?) && !(pictures && moving.designer.lacks()?) { return passed }
+    if !found && lines.is_empty() && better.is_empty() && events.is_empty() && settings.is_empty() && !(bytes && moving.files.lacks()?) && !(pictures && moving.designer.lacks()?) { return passed }
     New.say(WRITES)?
     // First words and choices, since a record whose choice is not there does not fit.
     for one in better { passed.bettered += counted(New.ask(bettered(one.one, false), [one.rows.clone()])?)? }
     if better.any({ one => one.one.sets.contains("choices") }) { usual_kept()? }
+    for one in settings { New.say("UPDATE setting SET value = ${literal(one.value)}::jsonb, secret = coalesce(nullif(${literal(one.secret)}, ''), secret) WHERE id = ${literal(one.id)}")? }
+    passed.bettered += settings.len()
     if found { laid_and_erased(r, live, dues, !since.is_empty(), mut passed)? }
     if bytes { moving.files.bytes_come()? }
     if pictures { moving.designer.bytes_come()? }
@@ -651,6 +656,34 @@ priv fn bettering(r: Ready, live: Vec<str>) -> Vec<Better> needs { Old, New } fa
         if live.contains(one.area) { continue }
         let found = better(one)?
         if New.ask(bettered(one, true), [found.rows.clone()])? != "0" { due.push(found) }
+    }
+    due
+}
+
+/// A setting that is not here as it stands there. Its secret is sealed anew.
+priv struct Setting { id: str, value: str, secret: str }
+
+@derive(std.Json)
+priv struct Unset { id: str, same: bool, secret: Option<str> }
+
+priv fn settings_due(r: Ready, live: Vec<str>) -> Vec<Setting> needs { Old, New, Crypto } fails { Trouble } {
+    let due: Vec<Setting> = []
+    for one in r.plan.settings {
+        if live.contains(one.area) || !Old.has(one.place) { continue }
+        let value = Old.ask(one.place, one.value, [])?
+        let sealed = if one.secret.is_empty() { "" } else { Old.ask(one.place, one.secret, [])? }
+        let secret = if sealed.is_empty() { "" } else { opened(sealed, .Program, r.words)? }
+        // Half of it opens nothing.
+        if value.is_empty() || value == "\"\"" || !one.secret.is_empty() && secret.is_empty() { continue }
+        let found: Vec<Unset> = read(New.ask("""
+            SELECT coalesce(json_agg(json_build_object('id', id, 'same', value IS NOT DISTINCT FROM $$2::jsonb, 'secret', secret)), '[]') FROM setting t WHERE name = $$1 AND trashed_at IS NULL
+              AND NOT EXISTS (SELECT FROM change c WHERE c.record = t.id AND c.now ?| '{value,secret}' AND c.rule IS DISTINCT FROM 'release' AND c.rule IS DISTINCT FROM 'move')
+            """, [one.name.clone(), value.clone()])?)?
+        for here in found {
+            let at = "setting.secret:${here.id}"
+            let same = secret.is_empty() || here.secret is .Some(kept) && opened_here(kept, at, r.words)? == secret
+            if !here.same || !same { due.push(Setting { id: here.id.clone(), value: value.clone(), secret: if secret.is_empty() { "" } else { sealed_here(secret, at, r.words) } }) }
+        }
     }
     due
 }

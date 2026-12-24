@@ -125,6 +125,8 @@ test "when a case was closed is known from the changes of its stage, whichever o
             assert here("SELECT a.name, case_closed(a.id, a.stage, a.closed_on)::date AS closed, (case_state(a.id, a.stage, a.closed_on, a.confirmed_at)).state AS keeping, (SELECT count(*) FROM change WHERE record = a.id AND now ? 'stage') AS lines FROM application a ORDER BY id")?
                 == "table|2026-11-01|check|2\nboth|2026-11-05|check|1\nimport|-|check|1\ngap|-|check|2"
             assert here("SELECT (SELECT given FROM member m WHERE m.id = c.by) AS by, was, now FROM change c WHERE record = n(131) ORDER BY n")? == "Sven|{\"stage\": null}|{\"stage\": \"application\"}\nTove|{\"stage\": \"application\"}|{\"stage\": \"lost\"}"
+            assert here("SELECT value FROM setting WHERE name = 'recruitment.months'")? == "6"
+            done_here("UPDATE setting SET value = '7' WHERE name = 'recruitment.months'")?
             assert handing(["recruitment"])?.contains("6: So many months the old program keeps a closed case")
             done_here("UPDATE setting SET value = '6' WHERE name = 'recruitment.months'")?
             assert handing(["recruitment"])? == "done"

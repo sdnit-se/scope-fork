@@ -7,6 +7,8 @@ test "a new word seals everything again, in fields and in what is still to be do
     provide { Trying } {
         provide { Db.Session(trial()?) } {
             let key = naming_key(WORD, "")?
+            // Nothing has kept it yet, as in a database from before it was kept. Its ids came from the word it had then.
+            assert naming_key(NEXT_WORD, WORD)? == key
             let (one, two) = (new_id()?, new_id()?)
             let first: str = provide { Vault.Live(WORD), Outside.Pretend } {
                 let olga = olga()?

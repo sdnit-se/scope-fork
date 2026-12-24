@@ -240,6 +240,8 @@ type EntryProps = {
   /** The name of whoever reads. */
   me: string;
   isLast: boolean;
+  /** Whether what it holds is seen from the start. */
+  isUnfolded?: boolean;
 };
 
 export const Entry = ({
@@ -248,6 +250,7 @@ export const Entry = ({
   recordName,
   me,
   isLast,
+  isUnfolded = false,
 }: EntryProps) => {
   const { did, kind, id, name, calls, fields } = entry;
   const theme = useTheme();
@@ -255,7 +258,7 @@ export const Entry = ({
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const known = useKind(kind);
   const isOwn = id === record;
-  const [isOpen, setIsOpen] = useState(isOwn);
+  const [isOpen, setIsOpen] = useState(isOwn || isUnfolded);
   const label = word(known?.single ?? kind).toLowerCase();
   const seen = fields.filter(
     (change) => fieldOf(known, change.name) !== undefined,

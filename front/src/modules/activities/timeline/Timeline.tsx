@@ -93,9 +93,19 @@ const byMonth = (entries: Happened[]) => {
   return [...months.values()];
 };
 
-type HappeningProps = { id: Id; kind: string; name: string };
+/** Mail to and from the shared inbox, and what somebody has sent or kept from their own Gmail, which is a note. */
+const isMail = ({ kind, sort }: Happened) =>
+  kind === 'message' || kind === 'reply' || sort === 'email';
 
-const Happening = ({ id, kind, name }: HappeningProps) => {
+type HappeningProps = {
+  id: Id;
+  kind: string;
+  name: string;
+  /** Only the mail of all that has happened. */
+  mail: boolean;
+};
+
+const Happening = ({ id, kind, name, mail }: HappeningProps) => {
   const me = useAtomStateValue(currentWorkspaceMemberState)?.name;
   const [picked] = usePicked(id);
   const [older, setOlder] = useState<Happenings[]>([]);
@@ -109,30 +119,39 @@ const Happening = ({ id, kind, name }: HappeningProps) => {
     return <SkeletonLoader withSubSections />;
   }
 
-  const entries = [answer, ...older].flatMap((one) => one?.entries ?? []);
+  const entries = [answer, ...older]
+    .flatMap((one) => one?.entries ?? [])
+    .filter((entry) => !mail || (entry.did === 'linked' && isMail(entry)));
   const shown = entries.filter(
-    (entry) => picked.length === 0 || picked.includes(groupOf(entry, id)),
+    (entry) =>
+      mail || picked.length === 0 || picked.includes(groupOf(entry, id)),
   );
   const months = byMonth(shown);
 
   return (
     <StyledTimeline>
-      <StyledActions>
-        {entries.length > 0 && <Narrow record={id} />}
-        <Begin record={id} kind={kind} />
-      </StyledActions>
+      {!mail && (
+        <StyledActions>
+          {entries.length > 0 && <Narrow record={id} />}
+          <Begin record={id} kind={kind} />
+        </StyledActions>
+      )}
       {shown.length === 0 && (
         <EmptyState.Root>
           {entries.length === 0 && <AnimatedPlaceholder type="emptyTimeline" />}
           <EmptyState.Content>
             <EmptyState.Title>
-              {entries.length === 0
-                ? t`No activity yet`
-                : t`No matching activity`}
+              {mail
+                ? t`No mail yet`
+                : entries.length === 0
+                  ? t`No activity yet`
+                  : t`No matching activity`}
             </EmptyState.Title>
             <EmptyState.Description>
               {sorry ??
-                (entries.length === 0
+                (mail
+                  ? t`What is written to the shared inbox and what is sent from here stands here.`
+                  : entries.length === 0
                   ? t`There is no activity associated with this record.`
                   : t`No activity matches the selected types.`)}
             </EmptyState.Description>
@@ -160,6 +179,8 @@ const Happening = ({ id, kind, name }: HappeningProps) => {
                   recordName={name}
                   me={`${me?.firstName ?? ''} ${me?.lastName ?? ''}`.trim()}
                   isLast={line === month.length - 1}
+                  // The latest is what somebody comes for.
+                  isUnfolded={mail && nr === 0 && line === 0}
                 />
               ))}
             </StyledEntries>
@@ -185,12 +206,13 @@ const Happening = ({ id, kind, name }: HappeningProps) => {
 };
 
 /** What has happened with a record: who, when, from what to what, and what was linked to it and taken off. */
-const Timeline = ({ kind, row }: BlockProps) => (
+const Timeline = ({ kind, row, block }: BlockProps) => (
   <Happening
     key={row.id}
     id={row.id}
     kind={kind.name}
     name={nameOf(kind, row)}
+    mail={block.type === 'mail'}
   />
 );
 

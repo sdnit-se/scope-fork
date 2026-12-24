@@ -20,7 +20,7 @@ const is = (what: string, holds: boolean, more: unknown = "") => {
 }
 const children = new Set<ReturnType<typeof Bun.spawn>>()
 const part = async (name: string, work: () => Promise<void>) => {
-  if (only && !name.includes(only)) return
+  if (only && !new RegExp(only).test(name)) return
   console.log(`— ${name}`)
   await work().catch((e) => is(name, false, String(e?.stack ?? e)))
   for (const child of children) { child.kill("SIGKILL"); await child.exited }

@@ -295,3 +295,25 @@ test "a mailing from before keeps its figures, says so when it never went, and i
         }
     }
 }
+
+test "a mailing to very many is written down in parts, and goes once to each who is still there" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let olga = olga()?
+            let (list, people) = listed_people(olga, ["p$i@acme.example" for i in 0..203])?
+            let mail = mail_to(olga, list, "business")?
+            let mailing = pressed(olga, mail)
+            let written = sql"SELECT count(*) FROM mailed WHERE mailing = $mailing::uuid"
+            assert Db.ask(written)? == "200" && at(tried(olga, "find", asking("mailing", r#"{"fields":["people","state"]}"#))?, "rows.0.state") == "going"
+            // Somebody has gone meanwhile.
+            let last: Vec<str> = Db.ask(sql"SELECT string_agg(id::text, ' ' ORDER BY id) FROM person p WHERE EXISTS (SELECT FROM listed l WHERE l.person = p.id) AND NOT EXISTS (SELECT FROM mailed c WHERE c.person = p.id)")?.split(" ")
+            assert last.len() == 3
+            let _ = tried(olga, "change", these([Change { trash: .Some(true), ..Change.to("person", uuid(last[0])?, []) }]))?
+            while all_done()? > 0 {}
+            assert Db.ask(written)? == "202" && mails_sent() == 202
+            assert at(tried(olga, "find", asking("mailing", r#"{"fields":["people","gone","state"]}"#))?, "rows.0.gone") == "202"
+            assert Db.ask(sql"SELECT count(DISTINCT recipient) FROM letter")? == "202" && people.len() == 203
+        }
+    }
+}

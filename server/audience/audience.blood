@@ -38,7 +38,7 @@ pub fn why_not(ground: str, email: str, person: str) -> str {
         "business" => "WHEN EXISTS (SELECT FROM consent c WHERE c.address = a.id AND c.about = 'newsletters' AND c.said = 'no') THEN 'said_no' WHEN is_private_mail($email) THEN 'private' WHEN is_candidate($person) THEN 'candidate'",
         _ => "",
     }
-    "(SELECT CASE WHEN a.stopped_at IS NOT NULL THEN 'stopped' WHEN a.blocked OR EXISTS (SELECT FROM person p WHERE p.blocked_at IS NOT NULL AND (p.id = $person OR address_key($email) = ANY (array(SELECT address_key(e) FROM unnest(array_append(p.more_emails, p.email)) e)))) THEN 'blocked' $own END FROM (SELECT) one LEFT JOIN address a ON a.key = address_key($email))"
+    "(SELECT CASE WHEN a.stopped_at IS NOT NULL THEN 'stopped' WHEN a.blocked OR $person IN (SELECT p.id FROM person p WHERE p.blocked_at IS NOT NULL) OR address_key($email) IN (SELECT address_key(e) FROM person p, unnest(array_append(p.more_emails, p.email)) e WHERE p.blocked_at IS NOT NULL AND e IS NOT NULL) THEN 'blocked' $own END FROM (SELECT) one LEFT JOIN address a ON a.key = address_key($email))"
 }
 
 @derive(std.Json)
@@ -141,6 +141,9 @@ priv fn in_view(view: scope.Id) -> Vec<Somebody> needs { scope.Records } fails {
     if !many.is_empty() && many[0].count > MOST { fail too_many() }
     people_in(fits, ask.order ?? [])?
 }
+
+/// Those of these people who are still there, as whoever asks may see them.
+pub fn people_of(ids: Vec<scope.Id>) -> Vec<Somebody> needs { scope.Records } fails { scope.Refusal } { people_in(by_id(["$id" for id in ids]), [])? }
 
 priv fn too_many() -> scope.Refusal { scope.Refusal.on("people", "There are more than $MOST people on that list, and a mailing goes to $MOST at most. Choose a smaller list, or split this one.") }
 

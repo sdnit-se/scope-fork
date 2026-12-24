@@ -66,6 +66,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     for op in ["mailing.write", "mailing.test", "mailing.move", "mailing.stop", "mailings.turn"] { b.right("seller", op, "do") }
     for op in ["mailing.test", "mailing.stop", "mailings.turn"] { b.right("recruiter", op, "do") }
 
+    b.writes("mailing.fill", "Writes down the next of those that a mailing goes to.", fill_copies, open: .Inside)?
     b.writes("mailing.draw", "Draws the next copies of a mailing whose time has come.", draw_copies, open: .Inside)?
     b.sends("mailing.send", "Sends a copy of a mailing, if it still may go.", take_copy, scope.letters.hand_over, scope.letters.went, open: .Inside)?
     reports(mut b)?
@@ -76,7 +77,8 @@ priv const STATES: str = "scheduled=Waits for its time, going=On its way, sent=S
 /// How it stands with a mailing `t`.
 priv const STATE: str = """
     CASE WHEN t.figures IS NOT NULL THEN coalesce(t.figures ->> 'state', 'sent') WHEN t.stopped_at IS NOT NULL THEN 'stopped' WHEN t.goes_at > now() THEN 'scheduled' WHEN EXISTS (SELECT FROM mailed c LEFT JOIN letter x ON x.id = c.letter WHERE c.mailing = t.id AND c.held IS NULL
-      AND (x.id IS NULL OR x.sent_at IS NULL AND x.held IS NULL AND EXISTS (SELECT FROM job j WHERE j.steps -> 0 -> 'with' ->> 'letter' = x.id::text AND j.state <> 'unsure'))) THEN 'going' ELSE 'sent' END
+      AND (x.id IS NULL OR x.sent_at IS NULL AND x.held IS NULL AND EXISTS (SELECT FROM job j WHERE j.steps -> 0 -> 'with' ->> 'letter' = x.id::text AND j.state <> 'unsure')))
+      OR EXISTS (SELECT FROM job j WHERE j.does = 'mailing.fill' AND j.steps -> 0 -> 'with' ->> 'mailing' = t.id::text) THEN 'going' ELSE 'sent' END
     """
 
 /// Whether a letter `l` has gone, or nobody knows that it has not.
@@ -286,7 +288,7 @@ priv fn found_for(draft: scope.Id) -> Found needs { scope.Records, scope.Vault }
                 let why = if mail.ground == .Some("business") { look.people[i].business.clone() } else { look.people[i].newsletter.clone() }
                 if why.is_some() || only && !is_test[i] || mail.ground.is_none() { continue }
                 let one: view scope.audience.Somebody = listed.people[i]
-                to.push((one.to_owned(), scope.designer.Values { first_name: one.given.clone(), company: one.company_name(), title: one.title.clone(), owner_name: one.seller(), month: .Some(now.month.clone()) }))
+                to.push((one.to_owned(), values_of(one, now.month)))
             }
             look.gets = to.len()
             if only { look.only_tests = .Some(is_test.filter({ one => one }).len()) }
@@ -305,6 +307,10 @@ priv fn found_for(draft: scope.Id) -> Found needs { scope.Records, scope.Vault }
     ids.sort()
     look.seen = std.enc.hex_str(scope.Vault.sign("seen: ${std.text.join(ids, " ")} ${mail.ground ?? ""} ${copy.html}"))
     Found { look, mail, ours, to }
+}
+
+priv fn values_of(one: view scope.audience.Somebody, month: str) -> scope.designer.Values {
+    scope.designer.Values { first_name: one.given.clone(), company: one.company_name(), title: one.title.clone(), owner_name: one.seller(), month: .Some(month.clone()) }
 }
 
 priv fn drawn_for(mail: scope.designer.Whole, brand: scope.designer.Brand, values: scope.designer.Values) -> scope.designer.Drawn {
@@ -402,7 +408,10 @@ priv fn chosen_sender(all: Vec<scope.letters.Sender>, address: str) -> scope.let
     fail scope.Refusal.on("from", "You may not send as $address.")
 }
 
-/// Writes a mailing down with everybody that it goes to, and leaves the drawing of their copies until its time.
+/// How many of those a mailing goes to are written down in one go, since others wait to write meanwhile.
+priv const PART: u64 = 200
+
+/// Writes a mailing down with the first of those that it goes to, and leaves the rest of them to jobs that follow at once.
 priv fn begun(found: Found, draft: scope.Id, only_test: bool, from: scope.letters.Sender, at: Option<str>) -> scope.Id needs { scope.Records } fails { scope.Refusal } {
     let id = scope.Records.fresh()?
     let when: str = if at is .Some(time) { time.clone() } else { scope.moment()? }
@@ -413,20 +422,51 @@ priv fn begun(found: Found, draft: scope.Id, only_test: bool, from: scope.letter
         scope.to("name", mail.name), scope.to("draft", draft), scope.to("subject", found.look.subject), scope.to("ground", mail.ground), scope.to("test", only_test), scope.to("ours", found.ours), scope.to("sender", from.address), scope.to("sender_name", from.name),
         scope.to("list", found.look.list), scope.to("list_name", found.look.name), scope.to("people", found.to.len()), scope.to("goes_at", when), scope.to("content", Content { mail: mail.to_owned(), brand: scope.designer.brand()? }),
     ])])?
-    let addresses = scope.audience.address_of([(one.0.email ?? "").clone() for one in found.to])?
-    // A test may go to an address that no person has.
-    let people = ["${one.id}" for one in scope.known<One>(sql"SELECT id FROM person WHERE id = ANY (${scope.listed(["${one.0.id}" for one in found.to])}::uuid[])")?]
-    let there: Set<str> = Set.new()
-    for one in people { let _ = there.insert(one.clone()) }
-    let copies: Vec<scope.Change> = []
-    for i in 0..found.to.len() {
-        let (who, values) = found.to[i].clone()
-        let person: Option<scope.Id> = if there.contains("${who.id}") { .Some(who.id) } else { .None }
-        copies.push(scope.Change.make("mailed", scope.Records.id_for("mailed:$id:${addresses[i]}")?, [scope.to("mailing", id), scope.to("person", person), scope.to("address", addresses[i]), scope.to("email", who.email), scope.to("values", values)]))
+    let from: u64 = 0
+    while from < found.to.len() {
+        let some = found.to.slice(from, std.num.min(from + PART, found.to.len()))
+        if from == 0 { copied(id, when, [one.clone() for one in some])? } else { scope.later("mailing.fill", FillMailing { mailing: id, people: [one.0.id for one in some] }, "mailing:$id from $from")? }
+        from += PART
     }
-    let _ = scope.Records.put(copies)?
-    scope.later("mailing.draw", DrawMailing { mailing: id, at: when.clone() }, "mailing:$id:$when", .Some(when))?
     id
+}
+
+/// Writes down some of those that a mailing goes to, and has their copies drawn when its time comes.
+priv fn copied(mailing: scope.Id, at: str, to: Vec<(scope.audience.Somebody, scope.designer.Values)>) needs { scope.Records } fails { scope.Refusal } {
+    let addresses = scope.audience.address_of([(one.0.email ?? "").clone() for one in to])?
+    // Somebody may have been given an address meanwhile that another had, and it gets one copy all the same.
+    let had: Set<str> = Set.new()
+    for one in scope.known<One>(sql"SELECT address AS id FROM mailed WHERE mailing = $mailing AND address = ANY (${scope.listed(["$one" for one in addresses])}::uuid[])")? { let _ = had.insert("${one.id}") }
+    // A test may go to an address that no person has.
+    let there: Set<str> = Set.new()
+    for one in scope.known<One>(sql"SELECT id FROM person WHERE id = ANY (${scope.listed(["${one.0.id}" for one in to])}::uuid[])")? { let _ = there.insert("${one.id}") }
+    let copies: Vec<scope.Change> = []
+    for i in 0..to.len() {
+        let (who, values) = to[i].clone()
+        if who.email.is_none() || !had.insert("${addresses[i]}") { continue }
+        let person: Option<scope.Id> = if there.contains("${who.id}") { .Some(who.id) } else { .None }
+        copies.push(scope.Change.make("mailed", scope.Records.id_for("mailed:$mailing:${addresses[i]}")?, [scope.to("mailing", mailing), scope.to("person", person), scope.to("address", addresses[i]), scope.to("email", who.email), scope.to("values", values)]))
+    }
+    if copies.is_empty() { return }
+    let first = copies[0].id
+    let _ = scope.Records.put(copies)?
+    scope.later("mailing.draw", DrawMailing { mailing, at: at.clone() }, "mailing:$mailing:$at $first", .Some(at.clone()))?
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct FillMailing { pub mailing: scope.Id, pub people: Vec<scope.Id> }
+
+@derive(std.Json)
+priv struct Filling { goes_at: str, month: str }
+
+/// Whoever is gone since somebody pressed is left out. Whether each still may get it is asked as their copy leaves.
+priv fn fill_copies(ask: FillMailing) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<Filling> = scope.known_one(sql"SELECT to_json(goes_at) #>> '{}' AS goes_at, ${sql.frag(MONTH)} AS month FROM mailing WHERE id = ${ask.mailing} AND stopped_at IS NULL")?
+    let .Some(now) = found else { return scope.Nothing {} }
+    scope.Records.acting("mailing")?
+    copied(ask.mailing, now.goes_at, [(one.clone(), values_of(one, now.month)) for one in scope.audience.people_of(ask.people)?])?
+    scope.Nothing {}
 }
 
 @derive(std.Json, scope.Ts)

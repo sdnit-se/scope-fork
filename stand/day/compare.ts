@@ -44,7 +44,7 @@ const RENAMED: [old: string, now: string][] = [
 /** A line as it counts. The letter in a round picture says nothing that the name beside it does not, and a record's address may say which list it
  * was opened from. */
 const plain = (line: string) => line.trim().replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "").replace(/ : /g, ": ")
-const renamed = (screen: string) => RENAMED.reduce((all, [old, now]) => all.replaceAll(old, now), screen)
+export const renamed = (screen: string) => RENAMED.reduce((all, [old, now]) => all.replaceAll(old, now), screen)
 
 /** The rows of a list that are drawn beyond those in sight are as many as each program likes, so both end at the same row. */
 function as_long(all: string[][]) {

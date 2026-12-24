@@ -10,7 +10,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
-import { TO_CUSTOMERS } from '~/areas/colleagues/access';
+import { WORKS } from '~/areas/colleagues/access';
 import { useDo } from '~/areas/rows';
 import { word } from '~/areas/word';
 
@@ -22,7 +22,12 @@ const StyledTable = styled.table`
   border-collapse: collapse;
   color: ${themeCssVariables.font.color.primary};
   font-size: ${themeCssVariables.font.size.md};
+  table-layout: fixed;
   width: 100%;
+
+  thead :first-child {
+    width: 35%;
+  }
 
   th,
   td {
@@ -47,6 +52,19 @@ const StyledTable = styled.table`
     display: inline-flex;
     gap: ${themeCssVariables.spacing[1]};
     margin: 0 ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[2]} 0;
+  }
+`;
+
+const StyledWorks = styled.div`
+  color: ${themeCssVariables.font.color.primary};
+  font-size: ${themeCssVariables.font.size.md};
+
+  label {
+    align-items: center;
+    border-bottom: 1px solid ${themeCssVariables.border.color.light};
+    display: flex;
+    gap: ${themeCssVariables.spacing[2]};
+    min-height: 32px;
   }
 `;
 
@@ -77,32 +95,45 @@ export const Role = () => {
   });
   const mine = rights?.filter((right) => right.role === role) ?? [];
   const all = mine.some(({ kind }) => kind === '*');
-  const operations = [
-    ...new Set([
-      TO_CUSTOMERS,
-      ...(rights ?? []).flatMap(({ kind, may }) =>
-        kind !== '*' && (may as May[] | null)?.includes('do') ? [kind ?? ''] : [],
-      ),
-    ]),
-  ].sort();
+  const mayNow = (kind: string) =>
+    (mine.find((right) => right.kind === kind)?.may ?? []) as May[];
+  const named = Object.values(WORKS).flat();
+  // What a company has given by name itself goes by that name.
+  const others = (rights ?? []).flatMap(({ kind, may }) =>
+    kind && kind !== '*' && (may as May[] | null)?.includes('do') && !named.includes(kind) ? [kind] : [],
+  );
+  const works = [
+    ...Object.entries(WORKS),
+    ...[...new Set(others)].sort().map((name) => [name, [name]] as const),
+  ];
 
-  const put = (kind: string, set: { may?: May[]; opens?: string[] }) => {
+  const written = (kind: string, set: { may?: May[]; opens?: string[] }) => {
     const line = mine.find((right) => right.kind === kind);
 
-    void does(() =>
-      line
-        ? scope.set('rights', line.id, set, {
+    return line
+      ? {
+          kind: 'rights',
+          id: line.id,
+          set,
+          from: {
             ...(set.may && { may: line.may }),
             ...(set.opens && { opens: line.opens }),
-          })
-        : scope.make('rights', { role, kind, may: ['see'], ...set }),
-    );
+          },
+        }
+      : {
+          kind: 'rights',
+          id: crypto.randomUUID(),
+          make: true,
+          set: { role, kind, may: ['see'], ...set },
+        };
   };
+  const put = (kind: string, set: { may?: May[]; opens?: string[] }) =>
+    void does(() => scope.change([written(kind, set)]));
 
   // Nobody changes what they cannot see, so seeing comes and goes with the rest.
   const toggled = (may: May[], what: May) => {
     if (!may.includes(what))
-      return what === 'see' || what === 'do' || may.includes('see')
+      return what === 'see' || may.includes('see')
         ? [...may, what]
         : [...may, 'see' as const, what];
     return what === 'see' ? [] : may.filter((one) => one !== what);
@@ -132,11 +163,11 @@ export const Role = () => {
             <Section.Header title={t`Name`} />
             <SettingsTextInput
               instanceId="role-words"
-              value={typed ?? one.words ?? ''}
+              value={typed ?? word(one.words ?? '')}
               onChange={type}
               onBlur={() =>
                 typed &&
-                typed !== one.words &&
+                typed !== word(one.words ?? '') &&
                 void does(() => scope.set('role', one.id, { words: typed })).then(
                   () => type(undefined),
                 )
@@ -216,29 +247,49 @@ export const Role = () => {
                     ),
                   ];
                 })}
-                {operations.map((name) => (
-                  <tr key={name}>
-                    <th scope="row">{word(name)}</th>
-                    <td colSpan={MAY.length}>
-                      <input
-                        type="checkbox"
-                        aria-label={word(name)}
-                        checked={mine.some(
-                          ({ kind, may }) =>
-                            kind === name && (may as May[] | null)?.includes('do'),
-                        )}
-                        disabled={busy}
-                        onChange={({ target }) =>
-                          put(name, { may: target.checked ? ['do'] : [] })
-                        }
-                      />
-                    </td>
-                  </tr>
-                ))}
               </tbody>
             </StyledTable>
           )}
         </Section.Root>
+        {rights && !all && (
+          <Section.Root>
+            <Section.Header title={t`What else it may have done`} />
+            <StyledWorks>
+              {works.map(([words, names]) => {
+                const has = names.filter((name) => mayNow(name).includes('do'));
+
+                return (
+                  <label key={words}>
+                    <input
+                      type="checkbox"
+                      ref={(box) => {
+                        if (box)
+                          box.indeterminate =
+                            has.length > 0 && has.length < names.length;
+                      }}
+                      checked={has.length === names.length}
+                      disabled={busy}
+                      onChange={({ target }) =>
+                        void does(() =>
+                          scope.change(
+                            names.map((name) => {
+                              const rest = mayNow(name).filter((one) => one !== 'do');
+
+                              return written(name, {
+                                may: target.checked ? [...rest, 'do'] : rest,
+                              });
+                            }),
+                          ),
+                        )
+                      }
+                    />
+                    {word(words)}
+                  </label>
+                );
+              })}
+            </StyledWorks>
+          </Section.Root>
+        )}
         {one && !all && (
           <Section.Root>
             <Section.Header

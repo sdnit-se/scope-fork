@@ -52,6 +52,9 @@ test "whoever leaves is out for good, somebody else has what was theirs to do, a
             let _ = tried(sven, "change", these(all))?
             let lines = count(sql"SELECT FROM change WHERE by = ${sven.member}")?
             assert refusal(tove, "member.leave", scope.colleagues.Leave { member: sven.member ?? new_id()?, to: tove.member ?? new_id()? }).starts_with("forbidden") && refusal(olga, "member.leave", scope.colleagues.Leave { member: olga.member ?? new_id()?, to: tove.member ?? new_id()? }).starts_with("forbidden")
+            // Whoever chose the wrong one takes it back.
+            let wrong = called(olga, "member.leave", scope.colleagues.Leave { member: sven.member ?? new_id()?, to: olga.member ?? new_id()? })?
+            assert who_is(session)? == "nobody" && refusal(olga, "undo", Undo { call: uuid(at(wrong, "id"))? }) == "done" && who_is(session)? == whose(sven) && Db.ask(sql"SELECT owner FROM company")? == whose(sven)
             let _ = tried(olga, "member.leave", scope.colleagues.Leave { member: sven.member ?? new_id()?, to: tove.member ?? new_id()? })?
             for (kind, field) in [("company", "owner"), ("deal", "owner"), ("task", "owner"), ("person", "picked"), ("opening", "owner"), ("application", "owner")] { std.test.assert_msg(Db.ask(sql"SELECT string_agg(${sql.ident(field)}::text, ' ') FROM ${sql.ident(kind)}")? == whose(tove), "$kind.$field was not handed over") }
             assert count(sql"SELECT FROM change WHERE by = ${sven.member}")? == lines && Db.ask(sql"SELECT made_by FROM company")? == whose(sven)

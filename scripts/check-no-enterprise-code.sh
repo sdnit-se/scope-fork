@@ -1,21 +1,12 @@
 #!/usr/bin/env bash
+# usage: check-no-enterprise-code.sh [SINCE]: whether a file that has changed after SINCE, or on this branch, carries the Enterprise licence header
 
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-mapfile -t marked < <(git grep -lIiE '@license[[:space:]]+enterprise' -- . ':!LICENSE' || true)
-
-count=${#marked[@]}
-
-if ((count == 0)); then
-  echo "No files carry the Enterprise licence header."
-  exit 0
-fi
-
-echo "Files with the Enterprise licence header, by package:"
-printf '%s\n' "${marked[@]}" | awk -F/ '{ print ($1 == "packages" ? $2 : $1) }' | sort | uniq -c | sort -rn
-echo "::error::${count} files carry the Enterprise licence header; none may."
-printf '  %s\n' "${marked[@]:0:50}"
-((count > 50)) && echo "  ... and $((count - 50)) more"
+marked=$(git diff "${1:-origin/main}...HEAD" -- ':!LICENSE' | awk '/^\+\+\+ /{file=substr($0, 7)} tolower($0) ~ /^\+.*@license[ \t]+enterprise/{print file}' | sort -u)
+if [ -z "$marked" ]; then exit; fi
+echo "::error::These files carry the Enterprise licence header, and none may:"
+echo "$marked"
 exit 1

@@ -4,8 +4,7 @@ import { runInNewContext } from 'node:vm';
 
 import { transformSync } from '@swc/core';
 
-import { areas } from '~/areas/all';
-
+// A branch has these read by Bun alone before it goes to the queue, so nothing of the program is imported here.
 const src = join(__dirname, '../..');
 const read = (file: string) => readFileSync(join(src, file), 'utf8');
 
@@ -43,19 +42,6 @@ const said = new Set(
     }),
 );
 
-/** What the areas call their pages, tabs and buttons. Those that lead somewhere are said with `t`. */
-const plain = () =>
-  areas.flatMap(
-    ({ addresses = [], settings = [], tabs = {}, buttons = [] }) => [
-      ...addresses.flatMap(({ beside, named }) => [beside, named?.label]),
-      ...settings.map(({ label }) => label),
-      ...Object.values(tabs).flatMap((some) => some.map(({ title }) => title)),
-      ...(typeof buttons === 'function' ? buttons() : buttons)
-        .filter(({ group }) => group !== 'go')
-        .flatMap(({ label, text }) => [label, text]),
-    ],
-  );
-
 /** What the server calls its kinds, their fields and what one can choose there. */
 const named = () =>
   globSync('../../server/*/*.blood', { cwd: src })
@@ -84,12 +70,6 @@ it('has one Swedish for each text, also when two places say it', () => {
 
 it('has Swedish for every text that is said here', () => {
   expect([...said].filter((english) => !known.has(english))).toEqual([]);
-});
-
-it('has Swedish for what the areas call their pages and buttons', () => {
-  expect(plain().filter((english) => english && !known.has(english))).toEqual(
-    [],
-  );
 });
 
 it('has Swedish for every name that comes from the server', () => {

@@ -283,9 +283,8 @@ priv fn with_something(r: Ready) -> Vec<str> needs { Old, New } fails { Trouble 
 /// The rows of a source that are not as they were when they were laid, and those that are gone. Of all of them and of what did not fit
 /// before, or of those that were written since a pass before.
 priv fn due(s: Source, since: Vec<Since>, all: bool) -> Due needs { Old, New } fails { Trouble } {
-    let rows = rows_there(s)
     let written = if !all && !s.more.always && since.find_index({ one => one.place == s.more.place }) is .Some(at) { " AND age(t.xmin) <= age('${since[at].from}'::xid8::xid)" } else { "" }
-    let marks = Old.ask(s.more.place, "SELECT coalesce(json_agg(json_build_array(id, md5(row::text)) ORDER BY id), '[]') FROM ($rows$written) x", []) catch { e => fail Trouble { why: "${s.name}: ${e.why}", ..e.clone() } }
+    let marks = marks_there(s, written)?
     let there = if written.is_empty() { marks.clone() } else {
         // Whether any is gone shows in a sum over all ids. Only then are they all asked for.
         let sum = "count(*) || ' ' || coalesce(sum(hashtextextended(id::text, 0)::numeric), 0)"
@@ -300,6 +299,41 @@ priv fn due(s: Source, since: Vec<Since>, all: bool) -> Due needs { Old, New } f
         SELECT json_build_object('changed', $PARTED, 'gone', ${if there.is_empty() { "'[]'::json" } else { "(SELECT coalesce(json_agg(l.id), '[]') FROM move.laid l WHERE l.source = $$2 AND NOT l.kept AND NOT EXISTS (SELECT FROM json_array_elements($$3::json) x WHERE (x ->> 0)::uuid = l.id))" }})
         """, if there.is_empty() { [marks, s.name.clone()] } else { [marks, s.name.clone(), there] })?)?
 }
+
+/// The rows of a source, each with the mark of what it says now. One that the old database cannot read in the way that its area says is found by
+/// halving, and its mark says why.
+priv fn marks_there(s: Source, written: str) -> str needs { Old } fails { Trouble } {
+    let whole = try marked_apart(s, "${rows_there(s)}$written")
+    let .Err(e) = whole else { return whole? }
+    if !e.of_a_row() { fail Trouble { why: "${s.name}: ${e.why}", ..e.clone() } }
+    let ids: Vec<str> = read(Old.ask(s.more.place, "SELECT coalesce(json_agg(id), '[]') FROM (SELECT ${s.more.id} AS id FROM ${from_there(s)} WHERE (${s.more.only})$written) x", [])?)?
+    let (marks, parts): (Vec<str>, Vec<Vec<str>>) = ([], [ids])
+    while (try parts.pop()).ok() is .Some(some) {
+        match try marked_apart(s, "SELECT * FROM (${rows_there(s)}) x WHERE id = ANY ('${as_list(some)}')") {
+            .Ok(found) => if found != "[]" { marks.push(found[1..found.len() - 1].clone()) },
+            .Err(e) if !e.of_a_row() => fail e,
+            .Err(e) if some.len() == 1 => {
+                let one: Vec<str> = [some[0].clone(), unread(e)]
+                marks.push(std.json.encode(one))
+            },
+            .Err(_) => {
+                parts.push(some.slice(0, some.len() / 2))
+                parts.push(some.slice(some.len() / 2, some.len()))
+            },
+        }
+    }
+    "[${std.text.join(marks, ",")}]"
+}
+
+/// Asks so that the rest can still be asked when this is refused.
+priv fn marked_apart(s: Source, rows: str) -> str needs { Old } fails { Trouble } {
+    Old.say(s.more.place, "SAVEPOINT few")?
+    let went = try Old.ask(s.more.place, "SELECT coalesce(json_agg(json_build_array(id, md5(row::text)) ORDER BY id), '[]') FROM ($rows) x", [])
+    Old.say(s.more.place, if went.is_ok() { "RELEASE few" } else { "ROLLBACK TO few; RELEASE few" })?
+    went?
+}
+
+priv fn unread(e: Trouble) -> str { "cannot be read: ${e.why}" }
 
 /// Ids in parts of a size that one question can carry, in their order.
 priv const PARTED: str = "(SELECT coalesce(json_agg(ids ORDER BY nr), '[]') FROM (SELECT json_agg(id ORDER BY nr) AS ids, min(nr) AS nr FROM (SELECT id, nr, (row_number() OVER (ORDER BY nr) - 1) / 500 AS part FROM changed) x GROUP BY part) y)"
@@ -331,7 +365,14 @@ priv fn laid_and_erased(r: Ready, live: Vec<str>, dues: Vec<Due>, seen: bool, mu
             New.ask("INSERT INTO gone SELECT $1, $2, id FROM unnest($3::uuid[]) id ON CONFLICT DO NOTHING", [r.plan.sources[i].name.clone(), r.plan.sources[i].kind.clone(), as_list(dues[i].gone)])?
         }
     }
-    if erases { passed.erased = erased(r, live, seen)? }
+    if erases {
+        passed.erased = erased(r, live, seen)?
+        for i in 0..dues.len() {
+            if r.plan.sources[i].live(live) { continue }
+            let some: Vec<Vec<str>> = read(New.ask("WITH changed AS (SELECT id, row_number() OVER (ORDER BY id) AS nr FROM move.laid WHERE source = $1 AND mark = '' AND NOT kept) SELECT $PARTED", [r.plan.sources[i].name.clone()])?)?
+            for ids in some { passed.laid += laid(r, i, ids, r.plan.sources[i].more.place, false)? }
+        }
+    }
     passed.laid += settled(r, live)?
     if !kinds.is_empty() { guards(r, kinds, live, "ENABLE")? }
 }
@@ -343,10 +384,12 @@ pub fn as_list(ids: Vec<str>) -> str { "{${std.text.join(ids, ",")}}" }
 /// aside with the reason, so that it holds nobody else up. Of a backup it lays only what passes the test in `only`.
 priv fn laid(r: Ready, at: u64, ids: Vec<str>, from: Place, live: bool, only: str = "true") -> u64 needs { Old, New, Crypto } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
+    let text = "[]"
+    Old.say(from, "SAVEPOINT few")?
+    New.say("SAVEPOINT few")?
     let went = try {
-        let rows = fetched(r, s, ids, from)?
-        New.say("SAVEPOINT few")?
-        come(move rows)?
+        text = fetched(r, s, ids, from)?
+        come(text.clone())?
         if from is .Trash {
             // It is not true here any more that they are gone.
             New.say("DELETE FROM came c WHERE ($only) IS NOT TRUE; DELETE FROM change h USING came c WHERE h.record = c.id AND h.now ? 'erased'")?
@@ -356,6 +399,8 @@ priv fn laid(r: Ready, at: u64, ids: Vec<str>, from: Place, live: bool, only: st
         New.say("INSERT INTO move.laid SELECT ${literal(s.name)}, id, mark, ${from is .Trash} FROM came ON CONFLICT (source, id) DO UPDATE SET mark = excluded.mark, kept = excluded.kept, seen = NULL; TRUNCATE came; RELEASE few")?
         count
     }
+    // Whichever side it was that did not take it.
+    Old.say(from, if went.is_ok() { "RELEASE few" } else { "ROLLBACK TO few; RELEASE few" })?
     let .Err(e) = went else { return went? }
     if !e.of_a_row() { fail Trouble { why: "${s.name}: ${e.why}", ..e.clone() } }
     New.say("ROLLBACK TO few; RELEASE few")?
@@ -363,8 +408,8 @@ priv fn laid(r: Ready, at: u64, ids: Vec<str>, from: Place, live: bool, only: st
         let half = ids.len() / 2
         return laid(r, at, ids.slice(0, half), from, live, only)? + laid(r, at, ids.slice(half, ids.len()), from, live, only)?
     }
-    let _ = New.ask("INSERT INTO move.misfit SELECT $1, $2::uuid, '', $3, $4::jsonb -> 0 -> 'row' ON CONFLICT (source, id, field) DO UPDATE SET why = excluded.why, value = excluded.value", [s.name.clone(), ids[0].clone(), e.why.clone(), fetched(r, s, ids, from)?])?
-    let _ = New.ask("INSERT INTO move.laid SELECT $1, (x ->> 'id')::uuid, x ->> 'mark', $3::boolean FROM jsonb_array_elements($2::jsonb) x ON CONFLICT (source, id) DO UPDATE SET mark = excluded.mark, kept = excluded.kept, seen = NULL", [s.name.clone(), fetched(r, s, ids, from)?, "${from is .Trash}"])?
+    let _ = New.ask("INSERT INTO move.misfit SELECT $1, $2::uuid, '', $3, $4::jsonb -> 0 -> 'row' ON CONFLICT (source, id, field) DO UPDATE SET why = excluded.why, value = excluded.value", [s.name.clone(), ids[0].clone(), e.why.clone(), text.clone()])?
+    let _ = New.ask("INSERT INTO move.laid SELECT $1, $2::uuid, coalesce($3::jsonb -> 0 ->> 'mark', $4), $5::boolean ON CONFLICT (source, id) DO UPDATE SET mark = excluded.mark, kept = excluded.kept, seen = NULL", [s.name.clone(), ids[0].clone(), text, unread(e), "${from is .Trash}"])?
     0
 }
 
@@ -456,6 +501,14 @@ priv fn erased(r: Ready, live: Vec<str>, seen: bool) -> u64 needs { New } fails 
                 if went is .Err(e) && !e.of_a_row() { fail e.clone() }
                 New.say(if went.is_ok() { "RELEASE leads" } else { "ROLLBACK TO leads; RELEASE leads" })?
             }
+        }
+    }
+    // Another old database lets go of nothing when a row is gone in this one, so what led to it is laid anew once it has been erased here.
+    for i in 0..r.plan.sources.len() {
+        let s: view Source = r.plan.sources[i]
+        if s.live(live) { continue }
+        for link in links_of(r, i) {
+            New.say("UPDATE move.laid l SET mark = '' FROM ${quoted(s.kind)} t WHERE l.source = ${literal(s.name)} AND l.id = t.id AND NOT l.kept AND t.${quoted(link)} IN (SELECT g.id FROM gone g JOIN move.laid k ON k.source = g.source AND k.id = g.id WHERE NOT k.kept) AND t.id NOT IN (SELECT id FROM gone)")?
         }
     }
     // Links first, so that each has a line of its own that says it is gone.

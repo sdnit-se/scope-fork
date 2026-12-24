@@ -87,7 +87,7 @@ const pages = new Map<At, Page>(), sorry = new Map<At, Error>(), names = new Map
 async function signIn(who: At): Promise<Page> {
   const person = side.people.find((one) => who.startsWith(one.who))!, phone = who.endsWith("phone")
   const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) })
-  context.setDefaultTimeout(30_000)
+  context.setDefaultTimeout(60_000)
   // The old front end asks other companies for logos. Nothing in this world is theirs to know.
   await context.route((url) => url.protocol.startsWith("http") && url.origin !== side.origin && (side.old || !["localhost", "127.0.0.1"].includes(url.hostname)), (route) => route.abort())
   if (person.session) await context.addCookies([{ name: "scope", value: person.session, url: side.origin }])

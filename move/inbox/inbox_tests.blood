@@ -1,0 +1,16 @@
+namespace moving
+
+test "what somebody has read and set aside in their inbox stays so, under the names that things have here" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO scope.inbox_state (workspace_id, member_id, item_key, read_at, snoozed_until, dismissed_at, dismissed_fingerprint) VALUES (n(1), n(22), 'task:' || n(5), '2026-12-22 10:00+00', NULL, NULL, NULL), (n(1), n(22), 'form:' || n(6), NULL, '2027-01-02 08:00+00', NULL, NULL),
+                  (n(1), n(22), 'mail-sorting:' || n(22), now(), NULL, NULL, NULL), (n(1), n(99), 'task:' || n(5), now(), NULL, NULL, NULL), (n(1), n(21), 'deal:' || n(7), '2026-12-22 10:00+00', NULL, now(), 'PROPOSAL|x')
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT (SELECT given FROM member m WHERE m.id = member) AS who, what, read_at IS NOT NULL AS read, until, dismissed_as FROM mark ORDER BY what")? == "Olga|deal:00000000-0000-4000-8000-000000000007|true|-|-\nSven|submission:00000000-0000-4000-8000-000000000006|false|2027-01-02T08:00:00+00:00|-\nSven|task:00000000-0000-4000-8000-000000000005|true|-|-"
+            assert compared_now(["inbox"])? == "the same"
+        }
+    }
+}

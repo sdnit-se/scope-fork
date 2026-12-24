@@ -104,6 +104,7 @@ SELECT pg_temp.records('timelineActivity', $$"happensAt" timestamptz NOT NULL DE
 CREATE TABLE scope.history (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), txid xid8 NOT NULL DEFAULT pg_current_xact_id(), object text NOT NULL, record_id uuid NOT NULL, action text NOT NULL, via text NOT NULL, actor_source text, actor_member uuid, actor_name text, actor_context jsonb, request uuid, before jsonb, after jsonb);
 CREATE TABLE scope.event (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, txid xid8 NOT NULL DEFAULT pg_current_xact_id(), history_id bigint, object text, record_id uuid, action text, old_row jsonb, new_row jsonb, bridged_at timestamptz);
 
+CREATE TABLE scope.inbox_state (workspace_id uuid NOT NULL, member_id uuid NOT NULL, item_key text NOT NULL, read_at timestamptz, snoozed_until timestamptz, dismissed_at timestamptz, dismissed_fingerprint text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (workspace_id, member_id, item_key));
 -- The company. A record has a number, and its id is that number: `n(3)` is 00000000-0000-4000-8000-000000000003.
 CREATE FUNCTION public.n(nr int) RETURNS uuid LANGUAGE sql AS $$ SELECT ('00000000-0000-4000-8000-' || lpad(nr::text, 12, '0'))::uuid $$;
 INSERT INTO core.workspace (id, "databaseSchema") VALUES (n(1), 'workspace_trial');

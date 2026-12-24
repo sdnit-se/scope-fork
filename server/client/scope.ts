@@ -103,9 +103,10 @@ export interface Hit {
   name: string
 }
 
-/** What has changed since `after`, or on one record from the beginning. With `around`, what was linked to it and taken off too. */
+/** What has changed since `after`, or on one record from the beginning. With `around`, what was linked to it and taken off too, and the files on it. With `before`, the thousand lines before that one, the newest first. */
 export interface Since {
   after?: number | null
+  before?: number | null
   record?: Id | null
   around?: boolean
 }
@@ -229,6 +230,8 @@ export interface Touched {
 
 export interface Undo {
   call: Id
+  /** Others that are taken back with it, such as two changes of the same field, the one after the other. */
+  also?: Array<Id>
 }
 
 export interface Erase {
@@ -253,6 +256,45 @@ export interface Job {
 
 export interface ThisJob {
   job: Id
+}
+
+export interface ActivityTimeline {
+  record: Id
+  /** For what is older: the `more` of the answer before. */
+  before?: number | null
+}
+
+export interface ActivityHappenings {
+  entries: Array<ActivityEntry>
+  more?: number | null
+  rests: Array<string>
+}
+
+export interface ActivityEntry {
+  /** When it was, and for a note when that was that it tells of. */
+  at: string
+  did: ActivityDid
+  /** What it was done to: the record itself, or the note, the task or the file that is linked to it. */
+  kind: string
+  id: Id
+  name?: string | null
+  /** The kind of note. */
+  sort?: string | null
+  who?: string | null
+  via?: string | null
+  rule?: string | null
+  /** What `undo` takes back, the last first. Nothing that came from the old program can be. */
+  calls: Array<Id>
+  fields: Array<ActivityField>
+}
+
+export type ActivityDid = | "made" | "changed" | "trashed" | "restored" | "linked" | "unlinked"
+
+/** A link is told with its name, and with nothing when that is closed to you or gone. */
+export interface ActivityField {
+  name: string
+  was: unknown
+  now: unknown
 }
 
 export interface FormsSortForm {
@@ -327,7 +369,7 @@ export interface GmailGiven {
   client: string
 }
 
-export interface InboxInbox {
+export interface InboxContents {
   /** Also those that are set aside or dismissed, which say so. */
   items: Array<InboxItem>
   /** How many wait and are not read. */
@@ -381,6 +423,233 @@ export interface LettersSettleLetter {
   letter: Id
   /** Whether it arrived. If not, it is sent again. */
   arrived: boolean
+}
+
+/** A record that a mail is about: a `person`, a `company` or a `deal`. */
+export interface MailAbout {
+  id: Id
+}
+
+export interface MailBegun {
+  /** The address that you send from, or else why you cannot. */
+  sends?: string | null
+  no_sending?: string | null
+  /** The mailbox that can be searched, or else why it cannot. */
+  reads?: string | null
+  no_reading?: string | null
+  senders: Array<MailSender>
+  to: Array<string>
+  /** Those at the company who can be chosen, when there are several. */
+  people: Array<MailPerson>
+  /** The latest mail that can be answered. */
+  threads: Array<MailEarlier>
+  /** Yours that nobody knows the end of. */
+  unsure: Array<MailEarlier>
+}
+
+/** An address that Gmail lets somebody send from. */
+export interface MailSender {
+  address: string
+  name: string
+  reply_to: string
+  usual: boolean
+}
+
+/** Somebody a mail is from or to. */
+export interface MailPerson {
+  address: string
+  name: string
+}
+
+export interface MailEarlier {
+  note: Id
+  subject: string
+  at?: string | null
+}
+
+/** A mail as it is being written. */
+export interface MailDraft {
+  /** The record that was open. */
+  about: Id
+  /** One of the addresses that Gmail lets you send from. Without one it is the usual one there. */
+  from?: string | null
+  to: Array<string>
+  cc?: Array<string>
+  subject: string
+  text: string
+  /** The note with the mail that this one answers. */
+  answers?: Id | null
+}
+
+export interface MailReview {
+  mail: MailReviewed
+  /** Says that this was reviewed. */
+  seal: string
+  /** How the recipient sees it, when it has a signature. */
+  page?: string | null
+  /** `added`, `in_text` when it stood there already, `none`, `unread` when Gmail is not connected for reading, or `unreadable`, or `no_picture` when one of its pictures cannot come along. Then the mail goes without it. */
+  signed: string
+  /** The mail that it answers, and whether that is known to the recipient's mail program. If not it looks like a new conversation. */
+  answers?: MailAnswered | null
+  links: Array<MailProposed>
+  /** When you sent one with the same subject within the last hour. */
+  just_sent: Array<string>
+  /** Those who are not to get mailings. A personal mail may still go to them. */
+  no_mailings: Array<string>
+}
+
+/** What was reviewed, and what goes. Send it back as it is. */
+export interface MailReviewed {
+  /** The note that it becomes. One review becomes at most one mail. */
+  note: Id
+  draft: MailDraft
+  from: string
+  from_name: string
+  reply_to: string
+  /** All of it in plain words, the signature too. */
+  said: string
+  /** Stands for the signature with its pictures. */
+  signature: string
+}
+
+export interface MailAnswered {
+  subject: string
+  known: boolean
+}
+
+/** A record that the mail can be kept on. */
+export interface MailProposed {
+  id: Id
+  kind: string
+  name: string
+  /** Why it is here: `open`, `its_company`, `its_contact`, `in_mail`, `company_of_somebody`, or `same_thread`. */
+  why: string
+  /** Whether it is ticked from the beginning. */
+  usual: boolean
+  /** A mail with somebody who has applied for a job here is not put on a company unless somebody wants that. */
+  recruiting: boolean
+}
+
+export interface MailWrite {
+  /** The `mail` and the `seal` of a review, as they came. */
+  mail: MailReviewed
+  seal: string
+  /** The records that it is kept on: people, companies and deals. */
+  links: Array<Id>
+}
+
+export interface MailSettle {
+  note: Id
+  /** Whether it stands among what you have sent in Gmail. */
+  sent: boolean
+}
+
+export interface MailFind {
+  note: Id
+  gmail: string
+}
+
+export interface MailSearchMail {
+  /** Words, or Gmail's own language: `from:kim@example.com newer_than:30d`. */
+  text: string
+  /** The `next` of the last answer. */
+  after?: string | null
+}
+
+export interface MailHits {
+  hits: Array<MailHit>
+  next?: string | null
+}
+
+export interface MailHit {
+  id: string
+  thread: string
+  from: string
+  to: string
+  subject: string
+  at?: string | null
+  begins: string
+}
+
+export interface MailOpen {
+  /** The record that was open. */
+  about: Id
+  /** One of these: a message in Gmail, a whole conversation there, or the source of a mail from anywhere. */
+  message?: string | null
+  thread?: string | null
+  source?: string | null
+}
+
+export interface MailOpened {
+  mails: Array<MailKept>
+  /** Where the mail was found, which is kept with it. */
+  found_in: string
+  links: Array<MailProposed>
+  /** Those in it who are nobody here yet. */
+  strangers: Array<MailStranger>
+}
+
+export interface MailKept {
+  /** Send it back as it is to have it kept. */
+  mail: MailMessage
+  /** `received`, `sent`, or `internal` between colleagues. */
+  direction: string
+  /** The note, when it is kept already. */
+  note?: Id | null
+}
+
+/** A mail as far as it is kept. */
+export interface MailMessage {
+  /** The id that the mail has, or one made from its contents when it has none. */
+  id: string
+  /** The id of the first in the conversation. */
+  thread: string
+  subject: string
+  at?: string | null
+  from?: MailPerson | null
+  to: Array<MailPerson>
+  cc: Array<MailPerson>
+  text: string
+  files: Array<MailEnclosed>
+}
+
+/** A file that came with a mail. Only that it was there is kept. */
+export interface MailEnclosed {
+  name: string
+  bytes: number
+}
+
+export interface MailStranger {
+  address: string
+  name: string
+  company?: Id | null
+}
+
+export interface MailLog {
+  /** Mails as `mail.open` gave them. */
+  mails: Array<MailKept>
+  found_in: string
+  /** People, companies and deals to keep them on. */
+  links?: Array<Id>
+  /** Those in the mail who are to be made people here. */
+  people?: Array<MailNewPerson>
+}
+
+export interface MailNewPerson {
+  address: string
+  given: string
+  family: string
+  company?: Id | null
+}
+
+export interface MailLogged {
+  /** How many are new here. */
+  kept: number
+  /** How many were here already, and how many links they got. */
+  again: number
+  linked: number
+  /** How many people were made. */
+  people: number
 }
 
 export interface ManyMerge {
@@ -558,6 +827,8 @@ export interface Operations {
   "job.again": { with: ThisJob, gives: Nothing, writes: true }
   /** Leaves a job as it is, for good. */
   "job.drop": { with: ThisJob, gives: Nothing, writes: true }
+  /** What has happened with a record: who, when, from what to what, and what was linked to it and taken off. */
+  "timeline": { with: ActivityTimeline, gives: ActivityHappenings, writes: false }
   /** Gives what a visitor sent to a colleague to answer, with a task. */
   "form.assign": { with: FormsAssignForm, gives: Touched, writes: true }
   /** Starts a deal with whoever sent it, once, and marks it done. */
@@ -569,11 +840,25 @@ export interface Operations {
   /** Ends a connection of yours. Nothing here can use it from then on, and Google is told too. */
   "gmail.disconnect": { with: GmailDisconnect, gives: Nothing, writes: true }
   /** What waits for you: website forms, tasks, deals that should have closed, applications to look at, and what you left to be done and could not be. What is late comes first, then what is due soonest. */
-  "inbox": { with: Nothing, gives: InboxInbox, writes: false }
+  "inbox": { with: Nothing, gives: InboxContents, writes: false }
   /** Marks something in your inbox as read, sets it aside until a time, dismisses it as it stands now, or takes it back. */
   "inbox.mark": { with: InboxMark, gives: Nothing, writes: true }
   /** Says how a letter ended that nobody knew the end of, once somebody has looked. */
   "letter.settle": { with: LettersSettleLetter, gives: Nothing, writes: true }
+  /** What it takes to write a mail about a record, or to look for one: the addresses you send from, whom it goes to, what can be answered, and yours that nobody knows the end of. */
+  "mail.begin": { with: MailAbout, gives: MailBegun, writes: false }
+  /** Shows exactly what would be sent, from your own Gmail with your signature there, and what to think of first. Nothing is sent. */
+  "mail.review": { with: MailDraft, gives: MailReview, writes: false }
+  /** Sends a mail that was reviewed, once, and keeps it as a note on the records you choose. The note says how it went. */
+  "mail.write": { with: MailWrite, gives: MailAbout, writes: true }
+  /** Says whether a mail of yours was sent, once you have looked in Gmail for one that nobody knows the end of. */
+  "mail.settle": { with: MailSettle, gives: Nothing, writes: true }
+  /** Looks in your own Gmail. */
+  "mail.search": { with: MailSearchMail, gives: MailHits, writes: false }
+  /** Reads a message, a conversation or the source of a mail, and says what it can be kept on. Nothing is kept. */
+  "mail.open": { with: MailOpen, gives: MailOpened, writes: false }
+  /** Keeps mails as notes on the records you choose, each once in the whole company. */
+  "mail.log": { with: MailLog, gives: MailLogged, writes: true }
   /** Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order, and what can hold several holds all of them. A yes of any is a yes. */
   "merge": { with: ManyMerge, gives: Touched, writes: true }
   /** Records of a kind that may be the same: people by name, address, phone or LinkedIn, companies by name or LinkedIn. Companies that belong to each other are different ones. */
@@ -977,6 +1262,8 @@ export interface Kinds {
     readonly mailed_at: string | null
     /** How the sending went */
     readonly went: "sending" | "sent" | "unsure" | "not_sent" | null
+    /** Why it was not sent */
+    readonly went_why: string | null
     /** Merged into */
     readonly merged_into: Linked | null
     /** Changed */
@@ -1540,6 +1827,31 @@ export interface Kinds {
     /** In the trash since */
     readonly trashed_at: string | null
   }
+  /** Saved texts */
+  phrase: {
+    /** Name */
+    name: string | null
+    /** Subject */
+    subject: string | null
+    /** Text */
+    text: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
   /** Menu */
   entry: {
     /** Name */
@@ -1829,17 +2141,22 @@ export function connect(base = "", key?: string) {
     hearing = true
     while (open.size) {
       const stop = new AbortController()
+      // The server says something every 20 seconds. A line that has gone without a word, as when a computer slept, is left for a new one.
+      let silence = setTimeout(() => stop.abort(), 45_000)
       try {
-        const live = await fetch(base + "/live", { headers, signal: stop.signal })
-        tell(["*"]) // whatever happened while nobody listened, or that nobody may listen any more
-        if (!live.ok) { await new Promise((next) => setTimeout(next, 5_000)); continue }
-        const reader = live.body!.pipeThrough(new TextDecoderStream()).getReader()
+        const answer = await fetch(base + "/live", { headers, signal: stop.signal })
+        tell(["*"]) // whatever happened while nobody listened, and whoever has been signed out is told so
+        if (!answer.ok) { await new Promise((next) => setTimeout(next, 5_000)); throw answer.status }
+        const reader = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
         for (let rest = "", part = await reader.read(); !part.done && open.size; part = await reader.read()) {
+          clearTimeout(silence)
+          silence = setTimeout(() => stop.abort(), 45_000)
           const lines = (rest + part.value).split("\n")
           rest = lines.pop()!
           for (const line of lines) if (line.startsWith("data: ")) tell(line.slice(6).split(" "))
         }
       } catch {}
+      clearTimeout(silence)
       stop.abort()
       if (open.size) await new Promise((next) => setTimeout(next, 500))
     }

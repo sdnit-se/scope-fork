@@ -18,7 +18,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
 }
 
 @derive(std.Json, scope.Ts)
-pub struct Inbox {
+pub struct Contents {
     /// Also those that are set aside or dismissed, which say so.
     pub items: Vec<Item>,
     /// How many wait and are not read.
@@ -175,7 +175,7 @@ priv struct MarkRow { what: str, read_at: Option<str>, until: Option<str>, dismi
 @derive(std.Json)
 priv struct Now { now: str, day: str, some_minutes_ago: str }
 
-priv fn waiting(_ask: scope.Nothing) -> Inbox needs { scope.Records } fails { scope.Refusal } {
+priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails { scope.Refusal } {
     let by = scope.Records.by()
     let clock: Option<Now> = scope.known_one(sql"SELECT now() AS now, (now() AT TIME ZONE ${by.zone})::date AS day, now() - interval '5 minutes' AS some_minutes_ago")?
     let now = clock ?? fail scope.Refusal.broken()
@@ -190,8 +190,10 @@ priv fn waiting(_ask: scope.Nothing) -> Inbox needs { scope.Records } fails { sc
     for one in a.rows<ApplicationRow>(APPLICATIONS)? {
         items.push(Item { about: named(one.opening), state: a.worded("application", "stage", one.stage), at: one.made_at.clone(), due: one.review.clone(), late: one.review is .Some(due) && due < now.now, facts: "${one.stage ?? ""} ${one.review ?? ""}", ..item("application", one.id, one.name) })
     }
-    // Nobody else hears that something I left to be done never was, or has not been yet though it was tried for some minutes.
-    for one in scope.known<JobRow>(sql"SELECT id, does, state, trouble, at FROM job WHERE by = ${by.member} AND (state IN ('stopped', 'unsure') OR state = 'waiting' AND tries > 4) ORDER BY at DESC LIMIT 500")? {
+    // Nobody else hears that something I left to be done never was, or has not been yet though it was tried for some minutes. What nobody left,
+    // such as a mail that came and cannot be fetched, waits for those who can change how Scope is set up.
+    let runs = a.open.any({ kind => kind.name == "setting" && kind.may.contains("change") })
+    for one in scope.known<JobRow>(sql"SELECT id, does, state, trouble, at FROM job WHERE (by = ${by.member} OR by IS NULL AND $runs) AND (state IN ('stopped', 'unsure') OR state = 'waiting' AND tries > 4) ORDER BY at DESC LIMIT 500")? {
         items.push(Item { about: said(one.trouble), state: one.state.clone(), at: .Some(one.at.clone()), late: one.state != "waiting", facts: one.state.clone(), ..item("job", one.id, .Some(one.does.clone())) })
     }
     for one in mut items {
@@ -203,7 +205,7 @@ priv fn waiting(_ask: scope.Nothing) -> Inbox needs { scope.Records } fails { sc
     }
     items.sort_by { a, b => if a.late != b.late { b.late.cmp(a.late) } else if a.due != b.due { (a.due ?? "~").cmp(b.due ?? "~") } else { (b.at ?? "").cmp(a.at ?? "") } }
     let unread = items.filter({ one => !one.read && !one.dismissed && one.until.is_none() }).len()
-    Inbox { items, unread, missing: scope.once_each(a.missing), rests: scope.once_each(a.rests) }
+    Contents { items, unread, missing: scope.once_each(a.missing), rests: scope.once_each(a.rests) }
 }
 
 /// `came` gets the tasks that came with them.

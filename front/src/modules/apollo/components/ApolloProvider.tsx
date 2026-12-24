@@ -1,26 +1,21 @@
+import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client';
 import { ApolloProvider as ApolloProviderBase } from '@apollo/client/react';
+import { type PropsWithChildren } from 'react';
+import { of } from 'rxjs';
 
-import { useApolloFactory } from '@/apollo/hooks/useApolloFactory';
-import { createCaptchaRefreshLink } from '@/apollo/utils/captchaRefreshLink';
-import { useRequestFreshCaptchaToken } from '@/captcha/hooks/useRequestFreshCaptchaToken';
-import { REACT_APP_SERVER_BASE_URL } from '~/config';
+/**
+ * For the screens that still ask the old program. Nobody answers there any more, so they get nothing, and the console names what they asked.
+ * Move a screen by asking with `useFind`, `useTotal` and `useEdit` from `scope`. This goes when no screen needs it.
+ */
+const client = new ApolloClient({
+  cache: new InMemoryCache(),
+  link: new ApolloLink(({ operationName }) => {
+    console.warn(`Not moved to the new server yet: ${operationName}`);
 
-export const ApolloProvider = ({ children }: React.PropsWithChildren) => {
-  const { requestFreshCaptchaToken } = useRequestFreshCaptchaToken();
+    return of({ data: null });
+  }),
+});
 
-  const captchaRefreshLink = createCaptchaRefreshLink(requestFreshCaptchaToken);
-
-  const apolloClient = useApolloFactory({
-    uri: `${REACT_APP_SERVER_BASE_URL}/metadata`,
-    devtools: { enabled: process.env.IS_DEBUG_MODE === 'true' },
-    extraLinks: [captchaRefreshLink],
-  });
-
-  if (process.env.NODE_ENV === 'development') {
-    window.__APOLLO_CLIENT__ = apolloClient;
-  }
-
-  return (
-    <ApolloProviderBase client={apolloClient}>{children}</ApolloProviderBase>
-  );
-};
+export const ApolloProvider = ({ children }: PropsWithChildren) => (
+  <ApolloProviderBase client={client}>{children}</ApolloProviderBase>
+);

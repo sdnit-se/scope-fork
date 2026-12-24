@@ -1,0 +1,161 @@
+/// What has happened with a record, the way somebody reads it: the newest first, what belongs together as one thing, and whatever is linked
+/// by its name.
+namespace scope.activity
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Timeline {
+    pub record: scope.Id,
+    /// For what is older: the `more` of the answer before.
+    @std.Json(omit_empty) pub before: Option<u64> = .None,
+}
+
+@derive(std.Json, scope.Ts)
+pub struct Happenings { pub entries: Vec<Entry>, pub more: Option<u64>, pub rests: Vec<str> }
+
+@derive(Copy, Eq, std.Json, scope.Ts)
+pub enum Did {
+    @std.Json(rename: "made") Made,
+    @std.Json(rename: "changed") Changed,
+    @std.Json(rename: "trashed") Trashed,
+    @std.Json(rename: "restored") Restored,
+    @std.Json(rename: "linked") Linked,
+    @std.Json(rename: "unlinked") Unlinked,
+}
+
+@derive(std.Json, scope.Ts)
+pub struct Entry {
+    /// When it was, and for a note when that was that it tells of.
+    pub at: str,
+    pub did: Did,
+    /// What it was done to: the record itself, or the note, the task or the file that is linked to it.
+    pub kind: str,
+    pub id: scope.Id,
+    pub name: Option<str>,
+    /// The kind of note.
+    pub sort: Option<str>,
+    pub who: Option<str>,
+    pub via: Option<str>,
+    pub rule: Option<str>,
+    /// What `undo` takes back, the last first. Nothing that came from the old program can be.
+    pub calls: Vec<scope.Id>,
+    pub fields: Vec<Field>,
+}
+
+/// A link is told with its name, and with nothing when that is closed to you or gone.
+@derive(std.Json, scope.Ts)
+pub struct Field { pub name: str, pub was: std.json.Value, pub now: std.json.Value }
+
+@derive(std.Json)
+priv struct Linked { id: scope.Id, item: scope.Id, kind: str }
+
+/// Changes that one person makes to one record within ten minutes are one.
+priv const TOGETHER: i64 = 600_000_000_000
+
+priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { scope.Refusal } {
+    let told = scope.Records.told(scope.Since { record: .Some(ask.record), around: true, before: .Some(ask.before ?? 9_007_199_254_740_991) })?
+    let links: Vec<Linked> = scope.known(sql"SELECT a.id, a.item, r.kind FROM about a JOIN record r ON r.id = a.item WHERE a.target = ${ask.record}")?
+    let entries: Vec<Entry> = []
+    for i in 0..told.len() {
+        let line: view scope.Told = told[told.len() - 1 - i]
+        let (made, gone) = (line.was.is_none(), said(line.now, "trashed_at"))
+        let (kind, id, did): (str, scope.Id, Did) = if line.kind == "about" && line.id != ask.record {
+            let .Some(at) = links.find_index({ one => one.id == line.id }) else { continue }
+            (links[at].kind.clone(), links[at].item, if gone is .Str { .. } { .Unlinked } else { .Linked })
+        } else if made && line.id != ask.record {
+            // A note or a task has come when it is linked.
+            if links.any({ one => one.item == line.id }) { continue }
+            (line.kind.clone(), line.id, .Linked)
+        } else { (line.kind.clone(), line.id, if made { .Made } else if gone is .Str { .. } { .Trashed } else if said(line.was, "trashed_at") is .Str { .. } { .Restored } else { .Changed }) }
+        let fields: Vec<Field> = if did is .Changed { told_fields(line) } else { [] }
+        if did is .Changed && fields.is_empty() { continue }
+        let at = entries.len()
+        while at > 0 && entries[at - 1].id != id { at -= 1 }
+        if at > 0 && joins(entries[at - 1], did, line) {
+            if did is .Changed { for field in fields { add(mut entries[at - 1].fields, field) } }
+            if line.call is .Some(call) && !entries[at - 1].calls.contains(call) {
+                let calls: Vec<scope.Id> = [call]
+                calls.append_cloned(entries[at - 1].calls)
+                entries[at - 1].calls = calls
+            }
+            continue
+        }
+        entries.push(Entry { at: line.at.clone(), did, kind, id, name: .None, sort: .None, who: line.who.clone(), via: line.via.clone(), rule: line.rule.clone(), calls: if line.call is .Some(call) { [call] } else { [] }, fields })
+    }
+    entries.retain { one => !(one.did is .Changed) || !one.fields.is_empty() }
+    let rests: Vec<str> = ["about", "member"]
+    named(mut entries, mut rests)?
+    entries.sort_by_key { one => 0 - moment_of(one.at) }
+    Happenings { entries, more: if told.len() == 1_000 { .Some(told[told.len() - 1].n) } else { .None }, rests: scope.once_each(rests) }
+}
+
+priv fn moment_of(at: str) -> i64 { (std.time.parse_rfc3339(at) ?? std.time.Timestamp { ns: 0 }).ns }
+
+priv fn said(values: Option<std.json.Value>, field: str) -> std.json.Value { if values is .Some(all) { held(all, field) } else { .Null } }
+
+priv fn held(values: std.json.Value, field: str) -> std.json.Value { if values.get_view(field) is .Some(value) { value.to_owned() } else { .Null } }
+
+/// What a line changed, but for what the editor keeps beside the text.
+priv fn told_fields(line: scope.Told) -> Vec<Field> {
+    let .Some(.Object { keys, .. }) = line.now else { return [] }
+    [Field { name: keys.get(i).clone(), was: said(line.was, keys.get(i)), now: said(line.now, keys.get(i)) } for i in 0..keys.len() if !(keys.get(i) is "blocks" | "trashed_at")]
+}
+
+/// Whether a line goes with the last that was told of its record: it is part of the same call, or soon after by the same hand.
+priv fn joins(last: Entry, did: Did, line: scope.Told) -> bool {
+    if line.call is .Some(call) && last.calls.contains(call) { return did is .Changed || did == last.did }
+    did is .Changed && last.did is .Changed && last.who == line.who && last.via == line.via && last.rule == line.rule && moment_of(line.at) - moment_of(last.at) < TOGETHER
+}
+
+/// A field that was changed more than once went from the first to the last, and one that was put back was not changed.
+priv fn add(mut fields: Vec<Field>, field: Field) {
+    let .Some(at) = fields.find_index({ one => one.name == field.name }) else { return fields.push(field.clone()) }
+    fields[at].now = field.now.clone()
+    fields.retain { one => one.now != one.was }
+}
+
+@derive(std.Json)
+priv struct Known { id: scope.Id, kind: str }
+
+/// The names of everything that is told of, as far as the caller may see it. What was done to a note stands with the kind it is of, and a
+/// note stands where what it tells of was.
+priv fn named(mut entries: Vec<Entry>, mut rests: Vec<str>) needs { scope.Records } fails { scope.Refusal } {
+    let kinds = scope.Records.kinds()?
+    let links: Set<str> = Set.new()
+    let ids: Set<str> = Set.new()
+    for one in entries {
+        let _ = ids.insert("${one.id}")
+        for kind in kinds { if kind.name == one.kind { for field in kind.fields { if field.holds is .Link | .Any { let _ = links.insert("${kind.name}.${field.name}") } } } }
+        for field in one.fields { if links.contains("${one.kind}.${field.name}") { for value in [field.was.clone(), field.now.clone()] { if value is .Str(id) { let _ = ids.insert(id.clone()) } } } }
+    }
+    let shown: Map<str, std.json.Value> = Map.new()
+    let all: Vec<Known> = scope.known(sql"SELECT id, kind FROM record WHERE id = ANY (${scope.listed(ids.items())}::uuid[])")?
+    for kind in kinds {
+        let some = [one.id for one in all if one.kind == kind.name]
+        if some.is_empty() { continue }
+        rests.push(kind.name.clone())
+        let which = scope.Where { field: .Some("id"), equals: .Some(std.json.decode(std.json.encode(some)) ?? .Null) }
+        let wanted: Vec<str> = if kind.name == "note" { [kind.label.clone(), "sort", "happened"] } else { [kind.label.clone()] }
+        // What is in the trash has a name where something was done to it, and none as a link.
+        for trashed in [false, true] {
+            for row in scope.Records.find(scope.Find { kind: kind.name.clone(), fields: .Some(wanted.clone()), fits: .Some(which.clone()), trashed, limit: .Some(2_000) })?.each<std.json.Value>()? {
+                let .Str(id) = held(row, "id") else { continue }
+                let (name, sort, happened) = (held(row, kind.label), held(row, "sort"), held(row, "happened"))
+                if !trashed { shown.insert(id.clone(), std.json.decode("{\"id\":\"$id\",\"kind\":\"${kind.name}\",\"name\":${std.json.encode(name)}}") ?? .Null) }
+                for one in mut entries {
+                    if "${one.id}" != id { continue }
+                    if name is .Str(text) { one.name = .Some(text.clone()) }
+                    if sort is .Str(text) { one.sort = .Some(text.clone()) }
+                    if one.did is .Linked && happened is .Str(when) { one.at = when.clone() }
+                }
+            }
+        }
+    }
+    for one in mut entries {
+        for field in mut one.fields {
+            if !links.contains("${one.kind}.${field.name}") { continue }
+            if field.was is .Str(id) { field.was = shown.get(id) ?? .Null }
+            if field.now is .Str(id) { field.now = shown.get(id) ?? .Null }
+        }
+    }
+}

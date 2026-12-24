@@ -16,8 +16,8 @@ pub service Records {
     fn put(changes: Vec<Change>) -> u64 fails { Refusal };
     /// Deletes a record and all that was known about it.
     fn erase(id: Id) fails { Refusal };
-    /// Puts back everything a call changed, and what followed from it.
-    fn undo(call: Id) -> u64 fails { Refusal };
+    /// Puts back everything these calls changed, and what followed from it.
+    fn undo(calls: Vec<Id>) -> u64 fails { Refusal };
     /// The bytes of a file, in parts of about a megabyte. They have the rights of their record and go when it is erased.
     fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal };
     fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal };
@@ -115,7 +115,7 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
     fn kinds() -> Vec<Kind> fails { Refusal } { shapes(Working.now().by)? }
     fn put(changes: Vec<Change>) -> u64 fails { Refusal } { apart({ => try written(Working.now(), changes) })? }
     fn erase(id: Id) fails { Refusal } { erased(Working.now(), id)? }
-    fn undo(call: Id) -> u64 fails { Refusal } { taken_back(Working.now(), call)? }
+    fn undo(calls: Vec<Id>) -> u64 fails { Refusal } { taken_back(Working.now(), calls)? }
     fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal } { part_kept(Working.now(), id, part, bytes)? }
     fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal } { part_read(hand(Working.now()), id, part)? }
     fn know(query: sql.Query) -> str fails { Refusal } { looked_up(query)? }
@@ -142,7 +142,7 @@ pub layer Records.Shut: Records {
     fn kinds() -> Vec<Kind> fails { Refusal } { fail shut() }
     fn put(_changes: Vec<Change>) -> u64 fails { Refusal } { fail shut() }
     fn erase(_id: Id) fails { Refusal } { fail shut() }
-    fn undo(_call: Id) -> u64 fails { Refusal } { fail shut() }
+    fn undo(_calls: Vec<Id>) -> u64 fails { Refusal } { fail shut() }
     fn store(_id: Id, _part: u64, _bytes: Vec<u8>) fails { Refusal } { fail shut() }
     fn stored(_id: Id, _part: u64) -> Vec<u8> fails { Refusal } { fail shut() }
     fn know(_query: sql.Query) -> str fails { Refusal } { fail shut() }

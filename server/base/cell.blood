@@ -71,19 +71,19 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
     let reply = try {
         match errand {
             .Settle => fail Refusal.broken(),
-            .Do { head, input } => {
+            .Do { head, input, id } => {
                 what = "do"
                 let by = signed_in(book, head, "POST", mut early)?
                 who = named_caller(by)
                 let call: Call = std.json.decode_bytes(input) catch { e => fail Refusal.new(.Invalid, "The call cannot be read: ${e.format()}.") }
                 what = shortly(std.text.join([step.name.clone() for step in call.steps], " "))
-                ok(done(book, call, by)?)
+                ok(done(book, by_this_id(call, id), by)?)
             },
-            .Agent { head, input } => {
+            .Agent { head, input, id } => {
                 what = "agent"
                 let by = signed_in(book, head, "POST", mut early)?
                 who = named_caller(by)
-                ok(spoken(book, by, input)?)
+                ok(spoken(book, by, input, id)?)
             },
             .Types { head } => Reply { kind: "text/typescript; charset=utf-8", ..ok(types(book, signed_in(book, head, "GET", mut early)?)?) },
             // Until when, in milliseconds, or nothing when it does not end by itself. No page is open for a year.

@@ -23,6 +23,9 @@ pub struct Call {
     @std.Json(omit_empty) pub expect: Option<str> = .None,
 }
 
+/// The same by this id, when it has none of its own.
+priv fn by_this_id(call: Call, id: str) -> Call { Call { id: if call.id.is_some() { call.id } else { (try Id.parse(id)).ok() }, ..call.clone() } }
+
 @derive(std.Json, Ts)
 pub struct Answer {
     /// The call, which `undo` can take back.

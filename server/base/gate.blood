@@ -337,7 +337,7 @@ priv layer Front(revision: str, doors: Vec<Door>): http.Exchange needs { Gone, P
 }
 
 /// `front` is the folder with the built front end, if this program serves it.
-priv layer Pass(front: str, doors: Vec<Door>): http.WorkerHandler needs { Cells, Gone, Turns, Parcels, Ears, std.sys.Fs, std.sys.Clock } {
+priv layer Pass(front: str, doors: Vec<Door>): http.WorkerHandler needs { Cells, Gone, Turns, Parcels, Ears, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         if meta.route_id is PAGE | FILE { return on_its_way(meta, page(front, req), .None, "") }
         let bytes = req.rx.view_of()
@@ -352,8 +352,8 @@ priv layer Pass(front: str, doors: Vec<Door>): http.WorkerHandler needs { Cells,
         let errand: Errand = match meta.route_id {
             TYPES => .Types { head: head.clone() },
             LIVE => .Listen { head: head.clone() },
-            AGENT => .Agent { head: head.clone(), input: std.slice.to_vec(req.body_bytes()) },
-            DO => .Do { head: head.clone(), input: std.slice.to_vec(req.body_bytes()) },
+            AGENT => .Agent { head: head.clone(), input: std.slice.to_vec(req.body_bytes()), id: new_call() },
+            DO => .Do { head: head.clone(), input: std.slice.to_vec(req.body_bytes()), id: new_call() },
             door => .Visit {
                 does: doors[(door - DOOR).to_u64()].does.clone(), method: http.method_name(req.method()).clone(), names: [req.param(i) ?? "" for i in 0..req.param_count.to_u64()],
                 query: std.text.from_utf8_lossy(req.query()), head: head.clone(), body: std.slice.to_vec(req.body_bytes()),
@@ -385,6 +385,8 @@ priv layer Pass(front: str, doors: Vec<Door>): http.WorkerHandler needs { Cells,
         on_its_way(meta, move response, reply.rest, head)
     }
 }
+
+priv fn new_call() -> str needs { std.sys.Random } { (std.Uuid.v4() catch { std.os.Errno { .. } => return "" }).text() }
 
 priv fn late() -> Refusal { Refusal.new(.Busy, "The server could not answer in time. Try again.") }
 

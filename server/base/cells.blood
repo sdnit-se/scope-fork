@@ -6,10 +6,11 @@ namespace scope
 priv enum Errand {
     /// Bring the database to this release, and say which doors there are.
     Settle,
-    /// Have a call done. `head` is the header as it came.
-    Do { head: str, input: Vec<u8> },
+    /// Have a call done. `head` is the header as it came, and `id` what the call goes by when it has no id of its own, so that it
+    /// can be sent again.
+    Do { head: str, input: Vec<u8>, id: str },
     /// Answer an agent that speaks MCP.
-    Agent { head: str, input: Vec<u8> },
+    Agent { head: str, input: Vec<u8>, id: str },
     /// Everything there is to do and every kind, as TypeScript.
     Types { head: str },
     /// Whether the caller may hear that things change.
@@ -23,6 +24,10 @@ priv enum Errand {
     /// Do the next job that is due, of those that reach outside or of the others.
     Job { outside: bool },
 }
+
+/// Whether another cell may take it up when nobody knows how far the first one came. What only looks may be done twice, and a call is done
+/// once by its id. A door has none.
+priv fn Errand.goes_again(e: Errand) -> bool { e is .Do | .Agent | .Types | .Listen | .More }
 
 @derive(bind.Pack)
 priv struct Reply { pub status: u16, pub kind: str, pub head: Vec<(str, str)>, pub body: Vec<u8>, pub rest: Option<Rest> }
@@ -50,7 +55,7 @@ pub layer Cells.Live(program: str): Cells needs { std.sys.Process, std.sys.Clock
     let shunned: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
 
     fn send(errand: Errand, deadline: u64) -> Reply fails { Lost } {
-        let frame = framed(errand)
+        let (frame, again) = (framed(errand), errand.goes_again())
         loop {
             if std.sys.Clock.now() >= deadline { fail .Late }
             let (cell, fresh) = match move idle.with({ mut cells => (try cells.pop_linear()).ok() }) {
@@ -69,6 +74,8 @@ pub layer Cells.Live(program: str): Cells needs { std.sys.Process, std.sys.Clock
                     let (lost, started) = bury(move cell, e.kind)
                     // One that has waited here may have lost its line while the database is well.
                     if fresh && lost is .Unavailable { shunned.store(std.sys.Clock.now() + PAUSE, .Release) }
+                    // Whatever ended the cell may have nothing to do with this caller. If it has, two are enough.
+                    if lost is .Crashed && std.mem.replace(mut again, false) { continue }
                     if fresh || started { fail lost }
                 },
             }

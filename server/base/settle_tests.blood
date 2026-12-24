@@ -136,7 +136,7 @@ test "a release improves what nobody has touched, leaves what somebody has, and 
             settle(next_book(true)?)?
             assert refusal(sven, "find", asking("company", "{}")) == "busy: A newer Scope is taking over. Try again in a moment."
             assert (try settle(whole_book()?)) is .Err(e) && e.sentence.contains("taken over by a newer Scope")
-            assert (try due_one(whole_book()?, false)).is_err()
+            assert (try due_one(working_book()?, false)).is_err()
         }
     }
 }

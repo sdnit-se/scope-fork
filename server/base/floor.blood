@@ -115,13 +115,14 @@ priv const FUNCTIONS: str = r#"
       RETURN NULL;
     END $$;
 
-    -- The fields of every kind, with the ones that all kinds have.
-    CREATE OR REPLACE VIEW every_field AS
-      SELECT kind, name, words, type, links, choices, formula, reads, one, closed, needed AND trashed_at IS NULL AS needed, fixed, program, false AS common, trashed_at IS NOT NULL AS trashed, made_at, id::text AS nr, icon, description, shown FROM field
-      UNION ALL SELECT k.name, c.name, c.words, c.type, c.links, NULL, NULL, NULL, false, false, false, false, true, true, false, NULL, c.name, NULL, NULL, NULL FROM kind k CROSS JOIN (VALUES
+    -- The fields that all kinds have, and the fields of every kind with those.
+    CREATE OR REPLACE VIEW common_field AS SELECT * FROM (VALUES
         ('id', 'Id', 'id', NULL), ('made_at', 'Made', 'time', NULL), ('made_by', 'Made by', 'link', 'member'), ('made_via', 'Made through', 'text', NULL),
         ('changed_at', 'Changed', 'time', NULL), ('changed_by', 'Changed by', 'link', 'member'), ('changed_via', 'Changed through', 'text', NULL),
         ('trashed_at', 'In the trash since', 'time', NULL)) c (name, words, type, links);
+    CREATE OR REPLACE VIEW every_field AS
+      SELECT kind, name, words, type, links, choices, formula, reads, one, closed, needed AND trashed_at IS NULL AS needed, fixed, program, false AS common, trashed_at IS NOT NULL AS trashed, made_at, id::text AS nr, icon, description, shown FROM field
+      UNION ALL SELECT k.name, c.name, c.words, c.type, c.links, NULL, NULL, NULL, false, false, false, false, true, true, false, NULL, c.name, NULL, NULL, NULL FROM kind k CROSS JOIN common_field c;
 
     -- What somebody may see and do, kind by kind. Several roles add up. A narrower one, for an agent let in with less than its
     -- person has, takes away. A role's line for a kind goes before its line for every kind. What nobody has opened is closed,
@@ -133,9 +134,10 @@ priv const FUNCTIONS: str = r#"
         SELECT DISTINCT ON (r.role, k.name) r.role, k.name AS kind, r.may, r.opens FROM rights r JOIN kind k ON r.kind IN (k.name, '*') CROSS JOIN own
         WHERE r.role = ANY (roles || narrow) AND r.trashed_at IS NULL AND NOT EXISTS (SELECT FROM role x WHERE x.name = r.role AND x.trashed_at IS NOT NULL) AND (k.trashed_at IS NULL OR own.scope) ORDER BY r.role, k.name, r.kind = '*'),
       seen AS MATERIALIZED (
-        SELECT f.kind, f.name, bool_or(f.formula IS NULL) AS stored, bool_or(f.program) AS program, min(f.reads) AS reads FROM line l JOIN every_field f ON f.kind = l.kind CROSS JOIN own
-        WHERE 'see' = ANY (l.may) AND (NOT f.closed OR l.opens && ARRAY['*', f.name]) AND (NOT f.trashed OR own.scope)
-        GROUP BY 1, 2 HAVING bool_or(l.role = ANY (roles)) AND (narrow IS NULL OR bool_or(l.role = narrow))),
+        SELECT l.kind, f.name, bool_or(f.stored) AS stored, bool_or(f.program) AS program, min(f.reads) AS reads FROM line l CROSS JOIN own CROSS JOIN LATERAL (
+          SELECT name, formula IS NULL AS stored, program, reads FROM field WHERE kind = l.kind AND (NOT closed OR l.opens && ARRAY['*', name]) AND (trashed_at IS NULL OR own.scope)
+          UNION ALL SELECT name, true, true, NULL FROM common_field) f
+        WHERE 'see' = ANY (l.may) GROUP BY 1, 2 HAVING bool_or(l.role = ANY (roles)) AND (narrow IS NULL OR bool_or(l.role = narrow))),
       paths AS MATERIALIZED (SELECT array_agg(kind || '.' || name) AS seen FROM seen),
       fit AS (
         SELECT s.kind, array_agg(s.name) AS sees, coalesce(array_agg(s.name) FILTER (WHERE s.stored AND (NOT s.program OR own.scope)), '{}') AS sets

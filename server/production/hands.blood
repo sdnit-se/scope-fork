@@ -39,7 +39,7 @@ priv struct Set_up { id: Id, name: str, type: Option<Holds>, value: Option<std.j
 
 /// Has something done as Scope itself, with its rules and its history, for whoever sits at the terminal.
 priv fn by_hand(does: str, input: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
-    done(whole_book()?, Call { steps: [Step { name: does.clone(), input: input.clone() }] }, Actor { via: .Some("by hand"), ..Actor.scope() }, true)?
+    done(working_book()?, Call { steps: [Step { name: does.clone(), input: input.clone() }] }, Actor { via: .Some("by hand"), ..Actor.scope() }, true)?
 }
 
 /// After a backup has been put back, and before anybody is let in. Whoever was erased since is erased again, by the ids that are given. What
@@ -57,7 +57,7 @@ priv fn restored(ids: str) -> str needs { Db, Vault, Outside } fails { Refusal }
         }
         if went is .Err(e) { kept.push("$id is still there: ${e.sentence}") } else { erased += 1 }
     }
-    let leaves = [one.name.clone() for one in whole_book()?.does if one.how is .Sends && !one.harmless]
+    let leaves = [one.name.clone() for one in working_book()?.does if one.how is .Sends && !one.harmless]
     let held = Db.ask(sql"""
         WITH held AS (UPDATE call SET due = NULL, trouble = 'A backup was put back, and this may have gone since it was made. Look before it goes again.' WHERE id IN (SELECT id FROM job WHERE does = ANY (${listed(leaves)}) AND state = 'waiting') RETURNING 1)
         SELECT count(*) FROM held

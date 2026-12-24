@@ -22,11 +22,18 @@ pub struct Told {
 
 /// History, without the fields `by` may not see, the lines that then say nothing, and the records that are closed to them.
 /// Previews, answers and the history of a record all read it here.
+/// Only the kinds that are in it are looked at any closer, since a question about all of them takes PostgreSQL long to plan.
 priv fn lines(by: Actor, which: sql.Query, limit: u64 = 1_000, newest: bool = false) -> Vec<Told> needs { Db } fails { Refusal } {
-    let guards: Vec<sql.Query> = [sql"WHEN ${kind.name} THEN EXISTS (SELECT FROM ${sql.ident(kind.name)} t WHERE t.id = c.record AND ${kind.guard()})" for kind in shapes(by)? if kind.guarded != "true"]
+    let names = worded_list(Db.ask(sql"SELECT string_agg(DISTINCT c.kind, ' ' ORDER BY c.kind) FROM change c WHERE $which")?)
+    let kinds: Vec<Kind> = []
+    if names.len() > 5 { kinds = shapes(by)?.filter { kind => names.contains(kind.name) } } else { for name in names { kinds.append_move(shapes(by, name)?) } }
+    if kinds.is_empty() { return [] }
+    let guards: Vec<sql.Query> = [sql"WHEN ${kind.name} THEN EXISTS (SELECT FROM ${sql.ident(kind.name)} t WHERE t.id = c.record AND ${kind.guard()})" for kind in kinds if kind.guarded != "true"]
+    let seen = [Seen { kind: kind.name.clone(), sees: [field.name.clone() for field in kind.fields] } for kind in kinds]
+    for one in mut seen { one.sees.push("erased") }
     let open = if guards.is_empty() { sql"true" } else { sql"CASE c.kind ${sql.join_queries(guards, " ")} ELSE true END" }
     rows(sql"""
-        WITH s AS MATERIALIZED (SELECT kind, sees || '{erased}' AS sees FROM ${sight(by)?})
+        WITH s AS MATERIALIZED (SELECT * FROM json_to_recordset(${std.json.encode(seen)}::json) AS x (kind text, sees text[]))
         SELECT c.n, c.at, c.kind, c.record AS id, c.call, ${sql.frag(FULL_NAME)} AS who, c.via, c.rule, c.was, c.now FROM (
           SELECT c.n, c.at, c.kind, c.record, c.call, c.by, c.via, c.rule, c.was IS NULL AS made,
             (SELECT jsonb_object_agg(key, value) FROM jsonb_each(c.was) WHERE key = ANY (s.sees)) AS was,
@@ -35,6 +42,9 @@ priv fn lines(by: Actor, which: sql.Query, limit: u64 = 1_000, newest: bool = fa
         ) c LEFT JOIN member t ON t.id = c.by WHERE made OR was IS NOT NULL ORDER BY n ${sql.frag(if newest { "DESC" } else { "ASC" })} LIMIT $limit
         """)?
 }
+
+@derive(std.Json)
+priv struct Seen { kind: str, sees: Vec<str> }
 
 /// What has changed since `after`, or on one record from the beginning. With `around`, what was linked to it and taken off too, and the files
 /// on it. With `before`, the thousand lines before that one, the newest first.
@@ -50,13 +60,19 @@ priv fn recalled(by: Actor, ask: Since) -> Vec<Told> needs { Db } fails { Refusa
         let about = shapes(by, "about")?
         let through = if about.is_empty() { sql"false" } else { about[0].guard() }
         // What concerns recruitment and was therefore taken off a customer is not told there either.
-        which.push(if ask.around { sql"c.record = ANY (array(SELECT $id::uuid UNION ALL SELECT unnest(ARRAY[t.id, t.item]) FROM about t WHERE t.target = $id AND $through AND (t.trashed_at IS NULL OR NOT EXISTS (SELECT FROM apart x WHERE x.item = t.item)) ${sql.frag(Db.ask(ON_IT)?.replace("{id}", "'$id'"))}))" } else { sql"c.record = $id" })
+        let all: Vec<str> = if !ask.around { ["$id"] } else {
+            worded_list(Db.ask(sql"""
+                SELECT string_agg(o.id::text, ' ') FROM (SELECT $id::uuid AS id) it CROSS JOIN LATERAL (SELECT it.id UNION SELECT unnest(ARRAY[t.id, t.item]) FROM about t
+                  WHERE t.target = it.id AND $through AND (t.trashed_at IS NULL OR NOT EXISTS (SELECT FROM apart x WHERE x.item = t.item)) ${sql.frag(Db.ask(ON_IT)?)}) o
+                """)?)
+        }
+        which.push(sql"c.record = ANY (${listed(all)}::uuid[])")
     }
     lines(by, sql.and_all(which), 1_000, ask.before.is_some())?
 }
 
 /// The records of each kind that are on one, such as its files.
-priv const ON_IT: sql.Query = sql"SELECT coalesce(string_agg(format('UNION ALL SELECT id FROM %I WHERE %I = {id}', k.name, k.\"on\"), ' '), '') FROM kind k WHERE k.\"on\" IS NOT NULL AND k.name <> 'about'"
+priv const ON_IT: sql.Query = sql"SELECT coalesce(string_agg(format('UNION SELECT y.id FROM %I y WHERE y.%I = it.id', k.name, k.\"on\"), ' '), '') FROM kind k WHERE k.\"on\" IS NOT NULL AND k.name <> 'about'"
 
 @derive(std.Json)
 priv struct Back { n: u64, kind: str, record: Id, made: bool, was: std.json.Value, field: Option<str>, secret: Option<str>, erased: bool, rule: Option<str>, acted: bool, rooted: bool, own: bool }

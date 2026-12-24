@@ -30,9 +30,9 @@ pub enum Open {
     Inside,
 }
 
-/// What a walk is for.
+/// What a walk is for: to list everything, or only what is done and at which doors, or to do one part of it.
 @derive(Copy, Eq)
-priv enum Walk { List, Run, Take, Send, Keep, Follow }
+priv enum Walk { List, Names, Run, Take, Send, Keep, Follow }
 
 /// An operation as it stands in the list.
 priv struct Does {
@@ -97,13 +97,21 @@ pub fn Book.open(page: Walk, of: str = "", want: str = "", input: str = "", take
     Book { page, want: want.clone(), of: of.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), kind: "", adds: false, speaks: "", address: "", reach: .World, word: "", answer: "", does: [], brings: [], onces: [], doors: [], rules: [], goes_by: [], known: Known.new() }
 }
 
-/// The whole book, read once when a cell starts.
-priv fn whole_book(address: str = "", reach: Reach = .World) -> Book needs { Vault } fails { Refusal } {
-    let book = Book.open(.List)
+/// What there is to do, without what is kept and in which types: all that a call needs. A cell reads it once, when it starts.
+priv fn working_book(address: str = "", reach: Reach = .World) -> Book needs { Vault } fails { Refusal } { read_through(.Names, address, reach)? }
+
+priv fn read_through(page: Walk, address: str, reach: Reach) -> Book needs { Vault } fails { Refusal } {
+    let book = Book.open(page)
     book.address = address.clone()
     book.reach = reach.clone()
     book.word = Vault.words()[0].clone()
     provide { Records.Shut, Outside.Shut } { areas(mut book)? }
+    book
+}
+
+/// The whole book, which takes some twenty times as long: for a database that is brought to this release, and for whoever wants to know the types.
+priv fn whole_book(address: str = "", reach: Reach = .World) -> Book needs { Vault } fails { Refusal } {
+    let book = read_through(.List, address, reach)?
     book.tell_choices()
     if fault_in(book) is .Some(fault) { fail Refusal.new(.Broken, "The book does not hold together: $fault.") }
     book
@@ -209,7 +217,7 @@ priv fn is_field(there: Set<str>, path: str) -> bool {
 
 /// One area says its part, when all do or when what is to be run stands in it.
 pub fn Book.area(mut b: Book, name: str, says: (mut Book) -> () from {} fails E) fails { E } {
-    if !(b.page is .List) && b.of != name { return }
+    if !(b.page is .List | .Names) && b.of != name { return }
     b.speaks = name.clone()
     says(mut b)?
     b.speaks = ""
@@ -333,7 +341,7 @@ pub fn Book.bring(mut b: Book, kind: str, path: str, set: Vec<(str, std.json.Val
 /// What a line cannot say, in SQL, done once in each database in the order of the book. It is never edited afterwards and
 /// never removed.
 pub fn Book.once(mut b: Book, name: str, text: str, more: AOnce = AOnce {}) {
-    if b.page is .List { b.onces.push(Once { name: name.clone(), text: text.clone(), breaks: more.breaks }) }
+    if b.page is .List | .Names { b.onces.push(Once { name: name.clone(), text: text.clone(), breaks: more.breaks }) }
 }
 
 @derive(Copy)
@@ -407,7 +415,7 @@ priv fn Book.in_parts<I: std.Json, M: std.Json, R: std.Json, O: std.Json>(mut b:
 /// a job. It is given every line of history about one of `kinds` that touches one of `fields`, or any field when none is
 /// named, once a step is done. So the order in which somebody wrote things does not matter. It writes as Scope, and it may refuse.
 pub fn Book.rule(mut b: Book, name: str, kinds: Vec<str>, fields: Vec<str>, work: Vec<Done> -> () from {} fails E, more: ARule = ARule {}) fails { E } {
-    if b.page is .List { b.rules.push(Follows { name: name.clone(), kinds: kinds.clone(), fields: fields.clone(), area: b.speaks.clone(), checks: more.checks }) }
+    if b.page is .List | .Names { b.rules.push(Follows { name: name.clone(), kinds: kinds.clone(), fields: fields.clone(), area: b.speaks.clone(), checks: more.checks }) }
     if b.page is .Follow && b.want == name { work(b.news)? }
 }
 
@@ -421,16 +429,21 @@ pub struct ARule {
 /// in. `path` may have `{names}`, and `*rest` last. The operation it leads to takes a `Visit` and gives a `Page`. A door for GET
 /// takes HEAD too, and `visit.method` tells them apart.
 pub fn Book.door(mut b: Book, method: str, path: str, does: str) {
-    if b.page is .List { b.doors.push(Door { method: method.clone(), path: path.clone(), does: does.clone() }) }
+    if b.page is .List | .Names { b.doors.push(Door { method: method.clone(), path: path.clone(), does: does.clone() }) }
 }
 
 /// Writes the operation down, or says whether it is the one to run now.
 priv fn Book.at<I: Ts, O: Ts>(mut b: Book, how: How, name: str, words: str, more: AnOperation) -> bool {
-    if b.page is .List {
-        Ts.declare<I>(mut b.known)
-        Ts.declare<O>(mut b.known)
-        let types = "{ with: ${Ts.ts<I>()}, gives: ${if how is .Sends { "null" } else { Ts.ts<O>() }}, writes: ${how is .Writes | .Sends} }"
-        b.does.push(Does { name: name.clone(), words: words.clone(), how, open: more.open, every: more.every.clone(), harmless: more.harmless, trials: more.trials, types, example: Ts.example<I>("", false), full: Ts.example<I>("", true), untried: more.untried.clone(), area: b.speaks.clone() })
+    if b.page is .List | .Names {
+        let does = Does { name: name.clone(), words: words.clone(), how, open: more.open, every: more.every.clone(), harmless: more.harmless, trials: more.trials, types: "", example: "", full: "", untried: more.untried.clone(), area: b.speaks.clone() }
+        if b.page is .List {
+            Ts.declare<I>(mut b.known)
+            Ts.declare<O>(mut b.known)
+            does.types = "{ with: ${Ts.ts<I>()}, gives: ${if how is .Sends { "null" } else { Ts.ts<O>() }}, writes: ${how is .Writes | .Sends} }"
+            does.example = Ts.example<I>("", false)
+            does.full = Ts.example<I>("", true)
+        }
+        b.does.push(does)
     }
     b.page is .Run && b.want == name
 }

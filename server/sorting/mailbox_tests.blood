@@ -44,7 +44,7 @@ priv fn next_look() needs { Db, Vault, Outside, std.Log } fails { Refusal } {
     let _ = worked_off()?
 }
 
-priv fn tried_inside(does: str) -> str needs { Db, Vault, Outside } fails { Refusal } { done(whole_book()?, Call { steps: [step(does, Nothing {})] }, Actor.scope(), true)? }
+priv fn tried_inside(does: str) -> str needs { Db, Vault, Outside } fails { Refusal } { done(working_book()?, Call { steps: [step(does, Nothing {})] }, Actor.scope(), true)? }
 
 priv fn stands() -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT coalesce(string_agg(concat_ws(' ', message, state, array_to_string(added, '+'), CASE WHEN \"left\" THEN 'left' END), ', ' ORDER BY message), '') FROM sorted")? }
 

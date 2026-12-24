@@ -73,8 +73,8 @@ priv fn used(book: Book, by: Actor, params: str, id: str) -> str needs { Db, Vau
     match ask.name {
         "scope_types" => {
             let wanted: Wanted = std.json.decode(if ask.arguments.is_empty() { "{}" } else { ask.arguments }) catch { std.json.Bad { .. } => Wanted {} }
-            let names = wanted.names ?? []
-            if names.is_empty() { index(book, by)? } else if names.contains("*") { types(book, by)? } else { types_of(book, by, names)? }
+            let (names, whole) = (wanted.names ?? [], whole_book(book.address, book.reach)?)
+            if names.is_empty() { index(whole, by)? } else if names.contains("*") { types(whole, by)? } else { types_of(whole, by, names)? }
         },
         "scope_do" => {
             let call: Call = std.json.decode(ask.arguments) catch { e => fail Refusal.new(.Invalid, "The call cannot be read: ${e.format()}.") }

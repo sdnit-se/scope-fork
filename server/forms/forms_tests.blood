@@ -333,7 +333,7 @@ test "what was never sorted is sorted all the same" {
             // The one has been given up, and the other is still to be tried.
             Db.say("UPDATE call SET due = NULL, tries = 8 WHERE steps -> 0 -> 'with' ->> 'submission' = (SELECT id::text FROM submission WHERE outside_id = 'visit-0001'); UPDATE call SET due = now() + interval '1 hour' WHERE steps -> 0 ->> 'do' = 'form.sort' AND due IS NOT NULL")?
             Db.say("BEGIN; ALTER TABLE submission DISABLE TRIGGER keep; UPDATE submission SET received = now() - interval '11 minutes'; ALTER TABLE submission ENABLE TRIGGER keep; COMMIT")?
-            let _ = decoded<std.json.Value>(done(whole_book()?, Call { steps: [Step { name: "forms.left", input: "" }] }, Actor.scope(), true)?)?
+            let _ = decoded<std.json.Value>(done(working_book()?, Call { steps: [Step { name: "forms.left", input: "" }] }, Actor.scope(), true)?)?
             let _ = worked_off()?
             assert Db.ask(sql"SELECT string_agg(state, ' ' ORDER BY outside_id) FROM submission")? == "open new"
         }

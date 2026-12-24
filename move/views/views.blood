@@ -8,7 +8,8 @@ pub fn area(mut p: moving.Plan) {
     p.lays("view", "core.view", back: "false", only: "${told("type")} NOT IN ('FIELDS_WIDGET', 'TABLE_WIDGET') AND $KIND IS NOT NULL")
     p.made("name", "name", "(SELECT CASE WHEN v ~ '[{]object' THEN NULL ELSE v END FROM (SELECT ${told("name")} AS v OFFSET 0) x)")
     p.made("icon", "icon", told("icon"))
-    p.made("looks", "type", "CASE ${told("type")} WHEN 'KANBAN' THEN 'board' WHEN 'CALENDAR' THEN 'calendar' WHEN 'LIST' THEN 'list' ELSE 'table' END")
+    // A board by a field that is gone is a table.
+    p.made("looks", "type mainGroupByFieldMetadataId", "CASE ${told("type")} WHEN 'KANBAN' THEN CASE WHEN $FIELDS -> t.\"mainGroupByFieldMetadataId\"::text ->> 'field' IS NOT NULL THEN 'board' ELSE 'table' END WHEN 'CALENDAR' THEN 'calendar' WHEN 'LIST' THEN 'list' ELSE 'table' END")
     p.made("ask", "objectMetadataId anyFieldFilterValue", "jsonb_strip_nulls(jsonb_build_object('kind', $KIND, 'where', ${asked()}, 'order', $ORDER))")
     p.made("columns", "id", COLUMNS)
     p.made("groups", "mainGroupByFieldMetadataId calendarFieldMetadataId calendarLayout kanbanAggregateOperation kanbanAggregateOperationFieldMetadataId shouldHideEmptyGroups isCompact kanbanColumnWidth", GROUPS)
@@ -37,18 +38,26 @@ priv fn told(column: str) -> str { of("t", column) }
 /// Each old field with the one that it has become here and how its choices are called now, worked out once for all views. An address is
 /// several fields now, and the city stood for it in a list.
 priv const FIELDS: str = """
-    (SELECT jsonb_object_agg(id, jsonb_strip_nulls(jsonb_build_object('was', name, 'type', type, 'parts', parts, 'renamed', renamed, 'field', coalesce(
+    (SELECT jsonb_object_agg(id, jsonb_strip_nulls(jsonb_build_object('was', name, 'type', type, 'parts', parts, 'renamed', CASE name
+        -- One of them has become two.
+        WHEN 'talentPoolStatus' THEN '{"IN_POOL": "in", "CONSENT_EXPIRED": "expired", "PURPOSE_REVIEW": "review"}'
+        WHEN 'retentionStatus' THEN '{"LEGAL_HOLD": "held", "ACTIVE_CASE": "open", "NEEDS_REVIEW": "confirm date", "CLOSED_PERIOD_NOT_SET": "unset", "CLOSED_RETAINED": "kept", "DELETION_DUE": "over"}' ELSE renamed END, 'field', coalesce(
         CASE name WHEN 'createdAt' THEN 'made_at' WHEN 'updatedAt' THEN 'changed_at' WHEN 'deletedAt' THEN 'trashed_at' WHEN 'createdBy' THEN 'made_by' WHEN 'updatedBy' THEN 'changed_by' WHEN 'id' THEN 'id'
           WHEN 'noteTargets' THEN 'about' WHEN 'taskTargets' THEN 'about' WHEN 'people' THEN 'people' WHEN 'members' THEN 'people' WHEN 'opportunities' THEN 'deal_list' WHEN 'pointOfContactForOpportunities' THEN 'deal_list'
-          WHEN 'jobApplications' THEN 'applications' WHEN 'applications' THEN 'applications' ELSE CASE type WHEN 'FULL_NAME' THEN 'name' WHEN 'ADDRESS' THEN 'city' END END, one)))) FROM (
-      SELECT f.id, f.name, f.type, (array_agg(m.x ->> 'field' ORDER BY jsonb_array_length(m.x -> 'reads'), m.nr) FILTER (WHERE m.x IS NOT NULL))[1] AS one,
+          WHEN 'jobApplications' THEN 'applications' WHEN 'applications' THEN 'applications'
+          -- What the old program had worked out and kept is worked out anew each time here, so nothing lays it.
+          WHEN 'talentPoolStatus' THEN 'pool' WHEN 'talentPoolExpiresAt' THEN 'pool_until' WHEN 'retentionStatus' THEN 'keeping' WHEN 'retentionDeleteAfter' THEN 'kept_until' WHEN 'closedAt' THEN 'closed_at' ELSE CASE type WHEN 'FULL_NAME' THEN 'name' WHEN 'ADDRESS' THEN 'city' END END, one)))) FROM (
+      SELECT f.id, f.name, f.type, (array_agg(m.x ->> 'field' ORDER BY m.r <> f.name, m.r <> f.name || 'Id', m.r !~ 'Primary', jsonb_array_length(m.x -> 'reads'), m.nr) FILTER (WHERE m.x IS NOT NULL))[1] AS one,
         jsonb_object_agg(lower(substr(m.r, length(f.name) + 1, 1)) || substr(m.r, length(f.name) + 2), m.x ->> 'field') FILTER (WHERE m.x IS NOT NULL) AS parts,
         jsonb_object_agg('', m.x -> 'renamed') FILTER (WHERE (m.x ->> 'chosen')::boolean) -> '' AS renamed
       FROM core."fieldMetadata" f JOIN core."objectMetadata" o ON o.id = f."objectMetadataId" LEFT JOIN (
-        SELECT x, nr, r, ltrim(x ->> 'table', '_') AS object FROM jsonb_array_elements({fields}::jsonb) WITH ORDINALITY y (x, nr) CROSS JOIN jsonb_array_elements_text(x -> 'reads') r) m
+        SELECT x, nr, r, object FROM $HERE h CROSS JOIN jsonb_array_elements_text(x -> 'reads') r) m
         ON m.object = o."nameSingular" AND m.r ~ ('^' || f.name || '([A-Z].*)?$$') GROUP BY f.id OFFSET 0) z)
     """
-priv const KINDS: str = "(SELECT jsonb_object_agg(o.id, x ->> 'kind') FROM jsonb_array_elements({fields}::jsonb) x JOIN core.\"objectMetadata\" o ON o.\"nameSingular\" = ltrim(x ->> 'table', '_'))"
+priv const KINDS: str = "(SELECT jsonb_object_agg(o.id, h.x ->> 'kind') FROM $HERE h JOIN core.\"objectMetadata\" o ON o.\"nameSingular\" = h.object)"
+/// What each old column has become, for the kind that a table's rows are. Something beside it, such as the legal holds that were a part of an
+/// application, comes after it in the plan.
+priv const HERE: str = "(SELECT x, nr, object FROM (SELECT x, nr, ltrim(x ->> 'table', '_') AS object, first_value(x ->> 'kind') OVER (PARTITION BY x ->> 'table' ORDER BY nr) AS main FROM jsonb_array_elements({fields}::jsonb) WITH ORDINALITY y (x, nr)) z WHERE x ->> 'kind' = main)"
 priv const KIND: str = "($KINDS ->> t.\"objectMetadataId\"::text)"
 
 /// What the field that a row names is called here.
@@ -72,7 +81,7 @@ priv const ORDER: str = """
 /// The groups that show, in their order. The one of what has no value was written as empty text.
 priv const GROUPS: str = """
     CASE WHEN t."calendarFieldMetadataId" IS NOT NULL AND ${told("type")} = 'CALENDAR' THEN jsonb_build_object('by', $FIELDS -> t."calendarFieldMetadataId"::text ->> 'field', 'per', lower(t."calendarLayout"::text))
-      WHEN t."mainGroupByFieldMetadataId" IS NOT NULL THEN (SELECT jsonb_strip_nulls(jsonb_build_object('by', g ->> 'field',
+      WHEN $FIELDS -> t."mainGroupByFieldMetadataId"::text ->> 'field' IS NOT NULL THEN (SELECT jsonb_strip_nulls(jsonb_build_object('by', g ->> 'field',
         'total', CASE WHEN $TOTALS ? ${told("kanbanAggregateOperation")} THEN jsonb_build_object('total', $TOTALS ->> ${told("kanbanAggregateOperation")}, 'field', $FIELDS -> ${told("kanbanAggregateOperationFieldMetadataId")} ->> 'field') END,
         'hide_empty', CASE WHEN ${told("shouldHideEmptyGroups")} = 'true' THEN true END, 'compact', CASE WHEN ${told("isCompact")} = 'true' THEN true END, 'width', (${told("kanbanColumnWidth")})::numeric))
         || coalesce((SELECT jsonb_build_object('shown', jsonb_agg(CASE WHEN x."fieldValue" <> '' THEN CASE WHEN g ? 'renamed' THEN ${renamed("x.\"fieldValue\"", "(g -> 'renamed')")} ELSE x."fieldValue" END END ORDER BY x.position, x.id))
@@ -83,6 +92,8 @@ priv const GROUPS: str = """
 /// by that name: without the test it would show more than anybody asked for.
 priv const TEST: str = """
     CASE WHEN operand = 'IS_EMPTY' THEN jsonb_build_object('field', field, 'empty', true) WHEN operand IN ('IS_NOT_EMPTY', 'IS_NOT_NULL') THEN jsonb_build_object('field', field, 'empty', false)
+      -- It was a mark, and is the time that it was made.
+      WHEN field = 'blocked_at' THEN jsonb_build_object('field', field, 'empty', operand IN ('IS_NOT', 'DOES_NOT_CONTAIN'))
       WHEN field = 'made_via' AND picked @> '["manual"]' THEN jsonb_build_object('field', field, 'empty', operand NOT IN ('IS_NOT', 'DOES_NOT_CONTAIN'))
       WHEN operand = 'IS_IN_PAST' THEN jsonb_build_object('field', field, 'before', CASE type WHEN 'DATE' THEN 'today' ELSE 'now' END)
       WHEN operand = 'IS_IN_FUTURE' THEN jsonb_build_object('field', field, 'from', CASE type WHEN 'DATE' THEN 'today+1d' ELSE 'now' END)
@@ -112,7 +123,8 @@ priv fn tests(which: str) -> str {
         FROM core."viewFilter" v WHERE v."viewId" = t.id AND v."deletedAt" IS NULL AND $which OFFSET 0) x OFFSET 0) y
       CROSS JOIN LATERAL (SELECT CASE WHEN type = 'ACTOR' AND part = 'source' THEN 'made_via' WHEN part <> '' AND far IS NULL THEN coalesce(f -> 'parts' ->> part, whole) ELSE whole END AS field,
         CASE WHEN said ~ '^ *[{]' THEN coalesce(said::jsonb -> 'selectedRecordIds', '[]') || CASE WHEN said::jsonb ->> 'isCurrentWorkspaceMemberSelected' = 'true' THEN '["me"]' ELSE '[]' END::jsonb
-          WHEN said = '' THEN '[]' ELSE (SELECT coalesce(jsonb_agg(CASE WHEN renamed IS NOT NULL THEN ${renamed("c", "renamed")} WHEN type = 'ACTOR' THEN lower(c) ELSE c END), '[]') FROM jsonb_array_elements_text(CASE WHEN said ~ '^ *[[]' THEN said::jsonb ELSE jsonb_build_array(said) END) c) END AS picked OFFSET 0) z OFFSET 0) w), '[]')
+          WHEN said = '' THEN '[]' ELSE (SELECT coalesce(jsonb_agg(v ORDER BY nr), '[]') FROM jsonb_array_elements_text(CASE WHEN said ~ '^ *[[]' THEN said::jsonb ELSE jsonb_build_array(said) END) WITH ORDINALITY e (c, nr)
+            CROSS JOIN LATERAL unnest(CASE WHEN renamed IS NOT NULL THEN string_to_array(${renamed("c", "renamed")}, ' ') WHEN type = 'ACTOR' THEN ARRAY[lower(c)] ELSE ARRAY[c] END) v) END AS picked OFFSET 0) z OFFSET 0) w), '[]')
     """
 }
 

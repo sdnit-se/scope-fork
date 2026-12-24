@@ -8,7 +8,11 @@ test "a view comes along as one record with its question, whatever kind of test 
                 INSERT INTO core."fieldMetadata" (id, "objectMetadataId", type, name, label, options) VALUES
                   (n(701), n(63), 'TEXT', 'name', 'Name', NULL), (n(702), n(63), 'RELATION', 'owner', 'Owner', NULL), (n(703), n(63), 'DATE_TIME', 'closeDate', 'Closes', NULL), (n(704), n(63), 'CURRENCY', 'amount', 'Amount', NULL), (n(705), n(63), 'RELATION', 'company', 'Company', NULL),
                   (n(706), n(61), 'ADDRESS', 'address', 'Address', NULL), (n(707), n(63), 'DATE_TIME', 'createdAt', 'Made', NULL), (n(708), n(63), 'ACTOR', 'createdBy', 'Made by', NULL), (n(709), n(63), 'TEXT', 'shoeSize', 'Shoe size', NULL), (n(711), n(62), 'FULL_NAME', 'name', 'Name', NULL),
-                  (n(712), n(62), 'EMAILS', 'emails', 'E-mail', NULL), (n(713), n(62), 'ADDRESS', 'address', 'Address', NULL), (n(714), n(61), 'MULTI_SELECT', 'interestAreas', 'Interests', NULL);
+                  (n(712), n(62), 'EMAILS', 'emails', 'E-mail', NULL), (n(713), n(62), 'ADDRESS', 'address', 'Address', NULL), (n(714), n(61), 'MULTI_SELECT', 'interestAreas', 'Interests', NULL),
+                  (n(715), n(62), 'PHONES', 'phones', 'Phones', NULL), (n(716), n(66), 'SELECT', 'retentionStatus', 'Kept', NULL), (n(717), n(66), 'TEXT', 'name', 'Name', NULL), (n(718), n(62), 'SELECT', 'automatedEmailBlock', 'Blocked', NULL);
+                INSERT INTO core.view (id, name, "objectMetadataId", position) VALUES (n(726), 'To look at', n(66), 5), (n(727), 'Blocked', n(62), 6);
+                INSERT INTO core."viewField" ("viewId", "fieldMetadataId", position) VALUES (n(726), n(717), 0), (n(727), n(715), 0);
+                INSERT INTO core."viewFilter" ("viewId", "fieldMetadataId", operand, value) VALUES (n(726), n(716), 'IS', '["NEEDS_REVIEW", "DELETION_DUE"]'), (n(727), n(718), 'IS', '["BLOCKED"]');
                 INSERT INTO core.view (id, name, "objectMetadataId", type, icon, position, "mainGroupByFieldMetadataId", "kanbanAggregateOperation", "kanbanAggregateOperationFieldMetadataId", "shouldHideEmptyGroups", overrides) SELECT n(721), 'Pipeline', n(63), 'KANBAN', 'IconSail', 3, f.id, 'SUM', n(704), true, '{"name": "Our pipeline"}' FROM core."fieldMetadata" f WHERE f.name = 'salesStage';
                 INSERT INTO core.view (id, name, "objectMetadataId", type, "calendarFieldMetadataId", "calendarLayout", visibility, "createdByUserWorkspaceId", "deletedAt") VALUES (n(722), 'All {objectLabelPlural}', n(62), 'TABLE', NULL, NULL, 'WORKSPACE', NULL, NULL), (n(723), 'Closing', n(63), 'CALENDAR', n(703), 'MONTH', 'UNLISTED', n(22), NULL),
                   (n(724), 'Part of a page', n(63), 'TABLE_WIDGET', NULL, NULL, 'WORKSPACE', NULL, NULL), (n(725), 'Old one', n(61), 'TABLE', NULL, NULL, 'WORKSPACE', NULL, '2026-11-01+00');
@@ -28,6 +32,8 @@ test "a view comes along as one record with its question, whatever kind of test 
                 {"kind": "person", "where": {"all": [{"has": "Åsa", "field": "name"}, {"any": [{"any": [{"has": "@example", "field": "email"}, {"has": "@example", "field": "more_emails"}]}, {"empty": true, "field": "name"}]}]}}|true|[{"field": "name", "total": "count", "width": 180}]
                 """.trim()
             assert here("SELECT groups, owner = '00000000-0000-4000-8000-000000000032' AS svens FROM view WHERE looks = 'calendar'")? == r#"{"by": "closes", "per": "month"}|true"# && here("SELECT string_agg(name, ' ' ORDER BY name) AS n FROM view WHERE trashed_at IS NOT NULL")? == "Old one"
+            assert here("SELECT ask, columns FROM view WHERE id = '00000000-0000-4000-8000-000000000726'")? == r#"{"kind": "application", "where": {"is": ["confirm", "date", "over"], "field": "keeping"}}|[{"field": "name", "width": 150}]"#
+            assert here("SELECT ask, columns FROM view WHERE id = '00000000-0000-4000-8000-000000000727'")? == r#"{"kind": "person", "where": {"empty": false, "field": "blocked_at"}}|[{"field": "phone", "width": 150}]"#
             // One test of each sort, in a view of its own.
             let sven = "{\"isCurrentWorkspaceMemberSelected\":true,\"selectedRecordIds\":[\"00000000-0000-4000-8000-000000000033\"]}"
             let said: Vec<(str, str, str, str, str)> = [

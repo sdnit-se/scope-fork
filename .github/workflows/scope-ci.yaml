@@ -175,7 +175,7 @@ jobs:
                       apps.add("crm")
                   elif path.startswith("blood/"):
                       apps.update(image["app"] for image in IMAGES if path.startswith(tuple(image["paths"].split())))
-                  elif path.endswith(".md") or path.startswith("docs/"):
+                  elif path.endswith(".md") or path.startswith(("docs/", ".github/workflows/blood.yaml")):
                       pass
                   else:
                       shared = front = server = rust = True

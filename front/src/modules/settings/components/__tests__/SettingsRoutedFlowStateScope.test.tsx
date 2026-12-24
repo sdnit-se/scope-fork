@@ -23,7 +23,6 @@ import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAto
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useSetAtomFamilyState } from '@/ui/utilities/state/jotai/hooks/useSetAtomFamilyState';
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
-import { updatedObjectNamePluralState } from '@/settings/data-model/object-details/states/updatedObjectNamePluralState';
 import { mockedRoles } from '~/testing/mock-data/generated/metadata/roles/mock-roles-data';
 
 const ROLE_ID = 'role-1';
@@ -78,12 +77,6 @@ const ScopedStateProbe = ({
     sortedFieldByTableFamilyState,
     { tableId },
   );
-  const updatedObjectNamePlural = useAtomStateValue(
-    updatedObjectNamePluralState,
-  );
-  const setUpdatedObjectNamePlural = useSetAtomState(
-    updatedObjectNamePluralState,
-  );
 
   return (
     <section>
@@ -95,9 +88,6 @@ const ScopedStateProbe = ({
       <span data-testid={`${name}-dropdown`}>{String(isDropdownOpen)}</span>
       <span data-testid={`${name}-sort`}>
         {sortedFieldByTable?.fieldName ?? 'unset'}
-      </span>
-      <span data-testid={`${name}-object-name`}>
-        {updatedObjectNamePlural || 'unset'}
       </span>
       <button
         onClick={() =>
@@ -127,9 +117,6 @@ const ScopedStateProbe = ({
         }
       >
         {name} sort
-      </button>
-      <button onClick={() => setUpdatedObjectNamePlural(`${name}-object-name`)}>
-        {name} object name
       </button>
       <button
         onClick={() =>
@@ -201,7 +188,6 @@ describe('settings routed-flow state scope', () => {
     fireEvent.click(screen.getByRole('button', { name: 'panel modal' }));
     fireEvent.click(screen.getByRole('button', { name: 'panel dropdown' }));
     fireEvent.click(screen.getByRole('button', { name: 'panel sort' }));
-    fireEvent.click(screen.getByRole('button', { name: 'panel object name' }));
 
     expect(screen.getByTestId('main-draft')).toHaveTextContent('main-draft');
     expect(screen.getByTestId('panel-draft')).toHaveTextContent('panel-draft');
@@ -219,13 +205,6 @@ describe('settings routed-flow state scope', () => {
     expect(screen.getByTestId('panel-sort')).toHaveTextContent('panel-field');
     expect(screen.getByTestId('main-sort')).toHaveTextContent('unset');
     expect(screen.getByTestId('panel-second-sort')).toHaveTextContent('unset');
-    expect(screen.getByTestId('panel-object-name')).toHaveTextContent(
-      'panel-object-name',
-    );
-    expect(screen.getByTestId('panel-second-object-name')).toHaveTextContent(
-      'panel-object-name',
-    );
-    expect(screen.getByTestId('main-object-name')).toHaveTextContent('unset');
 
     fireEvent.click(screen.getByRole('button', { name: 'panel toggle modal' }));
     expect(screen.getByTestId('panel-modal')).toHaveTextContent('false');

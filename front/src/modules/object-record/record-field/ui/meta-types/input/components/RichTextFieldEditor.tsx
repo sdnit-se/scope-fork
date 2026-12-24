@@ -1,22 +1,17 @@
 import { useCallback } from 'react';
 import { useAtom, useStore } from 'jotai';
 
-import { type Attachment } from '@/activities/files/types/Attachment';
-import { useAttachmentSync } from '@/activities/files/hooks/useAttachmentSync';
-import { useUploadAttachmentFile } from '@/activities/files/hooks/useUploadAttachmentFile';
-import { getActivityTargetObjectFieldIdName } from '@/activities/utils/getActivityTargetObjectFieldIdName';
 import { AdvancedTextEditor } from '@/advanced-text-editor/components/AdvancedTextEditor';
 import { AdvancedTextEditorBlockHandle } from '@/advanced-text-editor/components/AdvancedTextEditorBlockHandle';
 import { useAdvancedTextEditor } from '@/advanced-text-editor/hooks/useAdvancedTextEditor';
 import { type UploadErrorHandler } from '@/advanced-text-editor/types/UploadErrorHandler';
 import { getStorableEditorDocument } from '@/advanced-text-editor/utils/getStorableEditorDocument';
 import { serializeJsonContentAsAdvancedTextEditorDocument } from '@/advanced-text-editor/utils/serializeJsonContentAsAdvancedTextEditorDocument';
+import { fileAddress, keepWithText, sendFile } from '@/file/files';
 import { useMentionSearch } from '@/mention/hooks/useMentionSearch';
 import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadataItem';
 import { useApolloCoreClient } from '@/object-metadata/hooks/useApolloCoreClient';
-import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { modifyRecordFromCache } from '@/object-record/cache/utils/modifyRecordFromCache';
-import { useFindManyRecords } from '@/object-record/hooks/useFindManyRecords';
 import { useUpdateOneRecord } from '@/object-record/hooks/useUpdateOneRecord';
 import { RICH_TEXT_FIELD_EDITOR_GLOBAL_HOTKEYS_CONFIG } from '@/object-record/record-field/ui/meta-types/input/constants/RichTextFieldEditorGlobalHotkeysConfig';
 import { RICH_TEXT_FIELD_EDITOR_PROFILE } from '@/object-record/record-field/ui/meta-types/input/constants/RichTextFieldEditorProfile';
@@ -92,35 +87,13 @@ export const RichTextFieldEditor = ({
 
   const focusId = `${recordId}-${fieldName}`;
 
-  const attachmentTargetFieldIdName = getActivityTargetObjectFieldIdName({
-    nameSingular: objectNameSingular,
-  });
-
-  const { records: attachments } = useFindManyRecords<Attachment>({
-    objectNameSingular: CoreObjectNameSingular.Attachment,
-    filter: {
-      [attachmentTargetFieldIdName]: {
-        eq: recordId,
-      },
-    },
-  });
-
-  const { syncAttachments } = useAttachmentSync(attachments);
-
-  const { uploadAttachmentFile } = useUploadAttachmentFile();
-
   const { searchMentionRecords } = useMentionSearch();
 
   const { enqueueToast } = useToast();
 
-  const handleUploadFile = async (file: File) => {
-    const { attachmentAbsoluteURL } = await uploadAttachmentFile(file, {
-      id: recordId,
-      targetObjectNameSingular: objectNameSingular,
-    });
-
-    return { url: attachmentAbsoluteURL };
-  };
+  const handleUploadFile = async (file: File) => ({
+    url: fileAddress(await sendFile(file, recordId)),
+  });
 
   const handleUploadFileError: UploadErrorHandler = ({ file }) => {
     enqueueToast({
@@ -194,9 +167,9 @@ export const RichTextFieldEditor = ({
     // Only after capturing the pre-edit body: persisting rewrites the record, so the diff would miss removed attachments.
     updateDraft({ tiptap: stripRichTextFileUrlTokens(newSerializedDocument) });
 
-    await syncAttachments(
+    await keepWithText(
+      getRichTextFieldSerializedContent(oldFieldValue) ?? '',
       newSerializedDocument,
-      getRichTextFieldSerializedContent(oldFieldValue),
     );
   };
 

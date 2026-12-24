@@ -1,12 +1,10 @@
-import { type AttachmentFileCategory } from '@/activities/files/types/AttachmentFileCategory';
-import { useFileIconColors } from '@/file/hooks/useFileIconColors';
-import { IconMapping } from '@/file/utils/fileIconMappings';
+import { fileCategory } from '@/file/utils/fileCategory';
+import { FILE_LOOKS } from '@/file/utils/fileLooks';
 import { AvatarOrIcon } from '@/ui/field/display/components/internal/AvatarOrIcon/AvatarOrIcon';
 import { styled } from '@linaria/react';
 import { isNonEmptyString } from '@sniptt/guards';
 import { useState } from 'react';
-import { FILE_CATEGORIES, type FileCategory } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { FILE_CATEGORIES } from 'twenty-shared/types';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
 
 type FileIconSize = 'small' | 'medium';
@@ -38,23 +36,23 @@ const StyledThumbnail = styled.img<{ sizePx: number }>`
 `;
 
 type FileIconProps = {
-  fileCategory: AttachmentFileCategory | FileCategory;
+  name: string;
   size?: FileIconSize;
   thumbnailUrl?: string;
 };
 
 export const FileIcon = ({
-  fileCategory,
+  name,
   size = 'medium',
   thumbnailUrl,
 }: FileIconProps) => {
   const theme = useTheme();
-  const iconColors = useFileIconColors();
-  const Icon = IconMapping[fileCategory];
+  const category = fileCategory(name);
+  const { Icon, color } = FILE_LOOKS[category];
   const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string>();
 
   const shouldRenderThumbnail =
-    fileCategory === FILE_CATEGORIES.IMAGE &&
+    category === FILE_CATEGORIES.IMAGE &&
     isNonEmptyString(thumbnailUrl) &&
     failedThumbnailUrl !== thumbnailUrl;
 
@@ -72,20 +70,13 @@ export const FileIcon = ({
 
   if (size === 'small') {
     return (
-      <AvatarOrIcon
-        Icon={Icon}
-        IconBackgroundColor={iconColors[fileCategory] ?? theme.color.gray}
-      />
+      <AvatarOrIcon Icon={Icon} IconBackgroundColor={theme.color[color]} />
     );
   }
 
   return (
-    <StyledIconContainer
-      background={iconColors[fileCategory] ?? theme.color.gray}
-    >
-      {isDefined(Icon) && (
-        <Icon size={theme.icon.size.sm} stroke={theme.icon.stroke.sm} />
-      )}
+    <StyledIconContainer background={theme.color[color]}>
+      <Icon size={theme.icon.size.sm} stroke={theme.icon.stroke.sm} />
     </StyledIconContainer>
   );
 };

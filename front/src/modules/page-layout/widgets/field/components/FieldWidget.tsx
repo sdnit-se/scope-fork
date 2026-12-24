@@ -3,9 +3,6 @@ import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadata
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
 import { formatFieldMetadataItemAsColumnDefinition } from '@/object-metadata/utils/formatFieldMetadataItemAsColumnDefinition';
 import { isAttachmentPreviewEnabledState } from '@/client-config/states/isAttachmentPreviewEnabledState';
-import { isFieldFiles } from '@/object-record/record-field/ui/types/guards/isFieldFiles';
-import { type FieldFilesValue } from '@/object-record/record-field/ui/types/FieldMetadata';
-import { isFieldFilesValue } from '@/object-record/record-field/ui/types/guards/isFieldFilesValue';
 import { isFieldMorphRelation } from '@/object-record/record-field/ui/types/guards/isFieldMorphRelation';
 import { isFieldRelation } from '@/object-record/record-field/ui/types/guards/isFieldRelation';
 import { isFieldRichText } from '@/object-record/record-field/ui/types/guards/isFieldRichText';
@@ -15,7 +12,6 @@ import { resolveJunctionConfig } from '@/object-record/record-field/ui/utils/jun
 import { recordStoreFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreFamilySelector';
 import { useResolveFieldMetadataIdFromNameOrId } from '@/page-layout/hooks/useResolveFieldMetadataIdFromNameOrId';
 import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
-import { FieldWidgetFilesPreview } from '@/page-layout/widgets/field/components/FieldWidgetFilesPreview';
 import { FieldWidgetDisplay } from '@/page-layout/widgets/field/components/FieldWidgetDisplay';
 import { FieldWidgetJunctionRelationCard } from '@/page-layout/widgets/field/components/FieldWidgetJunctionRelationCard';
 import { FieldWidgetJunctionRelationField } from '@/page-layout/widgets/field/components/FieldWidgetJunctionRelationField';
@@ -202,23 +198,6 @@ export const FieldWidget = ({ widget }: FieldWidgetProps) => {
         isInSidePanel={isInSidePanel}
       />
     );
-  }
-
-  if (
-    isFieldFiles(fieldDefinition) &&
-    fieldDisplayMode === FieldDisplayMode.CARD &&
-    isAttachmentPreviewEnabled
-  ) {
-    const previewableFile = isFieldFilesValue(record)
-      ? record.find(
-          (file): file is FieldFilesValue & { url: string } =>
-            !file.isDeleted && isNonEmptyString(file.url),
-        )
-      : undefined;
-
-    if (isDefined(previewableFile)) {
-      return <FieldWidgetFilesPreview file={previewableFile} />;
-    }
   }
 
   if (

@@ -14,8 +14,6 @@ import { isFieldCurrency } from '@/object-record/record-field/ui/types/guards/is
 import { isFieldCurrencyValue } from '@/object-record/record-field/ui/types/guards/isFieldCurrencyValue';
 import { isFieldEmails } from '@/object-record/record-field/ui/types/guards/isFieldEmails';
 import { isFieldEmailsValue } from '@/object-record/record-field/ui/types/guards/isFieldEmailsValue';
-import { isFieldFiles } from '@/object-record/record-field/ui/types/guards/isFieldFiles';
-import { isFieldFilesValue } from '@/object-record/record-field/ui/types/guards/isFieldFilesValue';
 import { isFieldFullName } from '@/object-record/record-field/ui/types/guards/isFieldFullName';
 import { isFieldFullNameValue } from '@/object-record/record-field/ui/types/guards/isFieldFullNameValue';
 import { isFieldText } from '@/object-record/record-field/ui/types/guards/isFieldText';
@@ -32,7 +30,6 @@ import { RecordFormBooleanFieldInput } from '@/object-record/record-form/compone
 import { RecordFormCurrencyFieldInput } from '@/object-record/record-form/components/RecordFormCurrencyFieldInput';
 import { RecordFormEmailsFieldInput } from '@/object-record/record-form/components/RecordFormEmailsFieldInput';
 import { RecordFormPercentageFieldInput } from '@/object-record/record-form/components/RecordFormPercentageFieldInput';
-import { RecordFormFilesFieldInput } from '@/object-record/record-form/components/RecordFormFilesFieldInput';
 import { RecordFormFullNameFieldInput } from '@/object-record/record-form/components/RecordFormFullNameFieldInput';
 import { RecordFormLinksFieldInput } from '@/object-record/record-form/components/RecordFormLinksFieldInput';
 import { RecordFormPhonesFieldInput } from '@/object-record/record-form/components/RecordFormPhonesFieldInput';
@@ -110,20 +107,6 @@ export const RecordFormFieldInput = ({
         }
         maxNumberOfValues={field.metadata.settings?.maxNumberOfValues}
         placeholder={subFieldPlaceholders?.primaryPhoneNumber}
-        onChange={onChange}
-      />
-    );
-  }
-
-  if (isFieldFiles(field) && !readonly) {
-    return (
-      <RecordFormFilesFieldInput
-        label={field.label}
-        defaultValue={
-          isFieldFilesValue(defaultValue) ? defaultValue : undefined
-        }
-        fieldMetadataId={field.fieldMetadataId}
-        maxNumberOfValues={field.metadata.settings?.maxNumberOfValues}
         onChange={onChange}
       />
     );

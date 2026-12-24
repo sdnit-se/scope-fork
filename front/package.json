@@ -39,7 +39,6 @@
   },
   "dependencies": {
     "@apollo/client": "^4.0.0",
-    "@cyntler/react-doc-viewer": "^1.17.0",
     "@dnd-kit/react": "^0.3.2",
     "@dr.pogodin/react-helmet": "^3.2.2",
     "@floating-ui/react": "^0.24.3",
@@ -56,6 +55,9 @@
     "@nivo/core": "^0.99.0",
     "@nivo/line": "^0.99.0",
     "@nivo/pie": "^0.99.0",
+    "@silurus/ooxml": "0.91.2",
+    "@silurus/ooxml-legacy-office": "0.91.2",
+    "@silurus/ooxml-opendocument": "0.91.2",
     "@sniptt/guards": "^0.2.0",
     "@tiptap/core": "3.30.5",
     "@tiptap/extension-bold": "3.30.5",
@@ -111,6 +113,7 @@
     "lodash.uniqby": "^4.7.0",
     "marked": "^17.0.1",
     "papaparse": "^5.4.1",
+    "pdfjs-dist": "^6.5.438",
     "pluralize": "^8.0.0",
     "qs": "^6.15.2",
     "react": "^19.2.0",
@@ -161,6 +164,7 @@
     "@types/lodash.isempty": "^4.4.9",
     "@types/lodash.omit": "^4.5.9",
     "@types/lodash.uniqby": "^4.7.9",
+    "@types/papaparse": "^5.3.16",
     "@types/pluralize": "^0.0.33",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
@@ -186,8 +190,7 @@
   },
   "//devDependencies": "@floating-ui/dom and @tiptap/core are listed so that Bun puts the versions this program runs where the packages that need them look. Without them the browser loads two copies of @tiptap/core. Keep them equal to this program's versions in bun.lock.",
   "resolutions": {
-    "tmp": "^0.2.7",
-    "@cyntler/react-doc-viewer/ajv": "8.20.0"
+    "tmp": "^0.2.7"
   },
   "patchedDependencies": {
     "@tiptap/extension-drag-handle@3.30.5": "patches/@tiptap%2Fextension-drag-handle@3.30.5.patch",

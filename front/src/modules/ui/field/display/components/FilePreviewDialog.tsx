@@ -1,12 +1,13 @@
 import { DialogInstance } from '@/ui/layout/dialog/components/DialogInstance';
 import { ScrollWrapper } from '@/ui/utilities/scroll/components/ScrollWrapper';
 import { styled } from '@linaria/react';
-import { t } from '@lingui/core/macro';
-import { lazy, Suspense, type ReactNode } from 'react';
-import { isDefined } from 'twenty-shared/utils';
+import { useLingui } from '@lingui/react/macro';
+import { lazy, Suspense } from 'react';
 import { IconButton } from 'twenty-ui/components/input';
 import { IconDownload, IconX } from 'twenty-ui/icon';
 import { Dialog } from 'twenty-ui/primitives/surfaces';
+
+import { fileAddress, type KeptFile } from '@/file/files';
 
 const DocumentViewer = lazy(() =>
   import('@/activities/files/components/DocumentViewer').then((module) => ({
@@ -51,31 +52,28 @@ const StyledPreviewContent = styled.div`
   flex-direction: column;
 `;
 
+const StyledLoading = styled.div`
+  align-items: center;
+  color: var(--t-font-color-tertiary);
+  display: flex;
+  height: calc(80vh / var(--t-zoom, 1));
+  justify-content: center;
+`;
+
 type FilePreviewDialogProps = {
   dialogId: string;
-  scrollWrapperId: string;
-  title: string;
-  documentName: string;
-  documentUrl: string;
-  documentExtension?: string;
+  file: KeptFile;
   onClose: () => void;
-  onDownload?: () => void;
-  downloadLabel: string;
-  loadingFallback: ReactNode;
 };
 
 export const FilePreviewDialog = ({
   dialogId,
-  scrollWrapperId,
-  title,
-  documentName,
-  documentUrl,
-  documentExtension,
+  file,
   onClose,
-  onDownload,
-  downloadLabel,
-  loadingFallback,
-}: FilePreviewDialogProps) => (
+}: FilePreviewDialogProps) => {
+  const { t } = useLingui();
+
+  return (
   <DialogInstance
     dialogId={dialogId}
     dismissible
@@ -87,18 +85,16 @@ export const FilePreviewDialog = ({
         <StyledPreviewLayout>
           <StyledHeader>
             <Dialog.Title size="md" render={<StyledTitle />}>
-              {title}
+              {file.name}
             </Dialog.Title>
             <StyledActions>
-              {isDefined(onDownload) && (
-                <IconButton
-                  aria-label={downloadLabel}
-                  onClick={onDownload}
-                  size="sm"
-                >
-                  <IconDownload />
-                </IconButton>
-              )}
+              <IconButton
+                aria-label={t`Download file`}
+                onClick={() => window.location.assign(fileAddress(file.id, true))}
+                size="sm"
+              >
+                <IconDownload />
+              </IconButton>
               <IconButton
                 aria-label={t`Close preview`}
                 onClick={onClose}
@@ -108,14 +104,14 @@ export const FilePreviewDialog = ({
               </IconButton>
             </StyledActions>
           </StyledHeader>
-          <ScrollWrapper componentInstanceId={scrollWrapperId}>
+          <ScrollWrapper componentInstanceId={`preview-modal-${file.id}`}>
             <StyledPreviewContent>
-              <Suspense fallback={loadingFallback}>
-                <DocumentViewer
-                  documentName={documentName}
-                  documentUrl={documentUrl}
-                  documentExtension={documentExtension}
-                />
+              <Suspense
+                fallback={
+                  <StyledLoading>{t`Loading document viewer...`}</StyledLoading>
+                }
+              >
+                <DocumentViewer file={file} />
               </Suspense>
             </StyledPreviewContent>
           </ScrollWrapper>
@@ -124,3 +120,4 @@ export const FilePreviewDialog = ({
     )}
   </DialogInstance>
 );
+};

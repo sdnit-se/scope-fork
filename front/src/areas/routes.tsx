@@ -19,7 +19,7 @@ export const areaRoutes = (amongSettings: boolean): WorkspaceRouteObject[] =>
   areas
     .flatMap(({ addresses = [] }) => addresses)
     .filter(({ address }) => address.startsWith(SETTINGS) === amongSettings)
-    .map(({ address, page: Page, may, beside }) => {
+    .map(({ address, page: Page, may, beside, widens }) => {
       const page = (
         <LazyRoute>
           <Page />
@@ -37,7 +37,10 @@ export const areaRoutes = (amongSettings: boolean): WorkspaceRouteObject[] =>
             </SettingsProtectedRouteWrapper>
           ),
         ...(beside === true && {
-          handle: { workspaceSurfaces: ['main', 'side-panel'] },
+          handle: {
+            workspaceSurfaces: ['main', 'side-panel'],
+            isLocationExpandableFromSidePanel: widens === true,
+          },
         }),
       };
     });

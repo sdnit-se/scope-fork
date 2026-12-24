@@ -185,7 +185,8 @@ priv fn from_quoted(text: [u8], header: bool) -> Vec<u8> {
 /// character that says nothing is left out, since PostgreSQL takes no text with it.
 priv fn words_from(bytes: [u8], letters: str) -> str {
     let text = if std.bytes.is_valid_utf8(bytes) || letters.lower() is "utf-8" | "utf8" { std.text.from_utf8_lossy(bytes) } else { std.text.from_windows_1252(bytes) }
-    text.replace("\0", "")
+    // Two others turn what follows round: a file `x[202E]fdp.exe` would be shown as `xexe.pdf`, and an address after a name as another.
+    text.replace("\0", "").replace("\u{202d}", "").replace("\u{202e}", "")
 }
 
 /// A header with what is written in other letters made readable: `=?utf-8?B?...?=`. Two of those have nothing between them.

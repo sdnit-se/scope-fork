@@ -1,0 +1,97 @@
+namespace scope.mail
+
+priv fn read(source: str) -> Message fails { NotFound } { message_of(part_of(std.bytes.of_str(source.replace("\n", "\r\n")))) ?? fail NotFound {} }
+
+test "a mail is read with its letters, its people and its time, in every way they are written" {
+    let one = read("""
+        From: =?iso-8859-1?Q?=C5sa_Lund?= <Asa@Example.TEST>
+        To: "Sven, seller" <sven@example.test>, ola@example.test (Ola)
+        Cc: Team: a@example.test, =?utf-8?B?w4VrZQ==?= <ake@example.test>;
+        Subject: =?utf-8?B?SMOkbHNu?=
+         =?utf-8?Q?ingar_fr=C3=A5n?= Malm=?utf-8?Q?=C3=B6?=
+        Date: Mon, 21 Dec 2026 09:00:00 +0100
+        Message-ID: <one@example.test>
+        In-Reply-To: <zero@example.test>
+        References: <first@example.test>
+          <zero@example.test>
+        Content-Type: text/plain; charset="utf-8"
+        Content-Transfer-Encoding: quoted-printable
+
+        H=C3=A4r =
+        =C3=A4r det.
+        """)?
+    assert one.from == .Some(Person { address: "asa@example.test", name: "Åsa Lund" })
+    assert one.to == [Person { address: "sven@example.test", name: "Sven, seller" }, Person { address: "ola@example.test", name: "" }]
+    assert one.cc == [Person { address: "a@example.test", name: "" }, Person { address: "ake@example.test", name: "Åke" }]
+    assert one.subject == "Hälsningar från Malmö" && one.text == "Här är det." && one.at == .Some("2026-12-21T08:00:00Z")
+    assert one.id == "one@example.test" && one.thread == "first@example.test"
+}
+
+test "the plain text of a mail with several forms is read, its files are named, and its pictures are not" {
+    let source = """
+        From: kim@example.test
+        Message-ID: <a@example.test>
+        Content-Type: multipart/mixed; boundary="out"
+
+        This is for old programs.
+        --out
+        Content-Type: multipart/alternative; boundary=in
+
+        --in
+        Content-Type: text/plain; charset=windows-1252
+        Content-Transfer-Encoding: base64
+
+        UOUgbeVuZGFn
+        --in
+        Content-Type: text/html
+
+        <p>As a page</p>
+        --in--
+        --out
+        Content-Type: application/pdf; name="Offer.pdf"
+        Content-Disposition: attachment
+        Content-Transfer-Encoding: base64
+
+        AAAA
+        --out
+        Content-Type: image/png
+        Content-Disposition: inline; filename="logo.png"
+        Content-Transfer-Encoding: base64
+
+        AAAA
+        --out--
+        After the end.
+        """
+    let one = read(source)?
+    assert one.text == "På måndag" && [file.name.clone() for file in one.files] == ["Offer.pdf"] && one.files[0].bytes == 3
+    assert read(source.replace("UOUgbeVuZGFn", ""))?.text == "As a page"
+    // Cut off anywhere it is still read.
+    for i in 0..source.len() / 7 { let _ = message_of(part_of(std.bytes.of_str(source)[..i * 7])) }
+}
+
+test "a mail without an id is known by what is in it, and what is no mail is none" {
+    let (one, again, other) = (read("From: a@example.test\nSubject: Hi\n\nThe same")?, read("From: a@example.test\nSubject: Hi\nX-Way: another\n\nThe same")?, read("From: a@example.test\nSubject: Hi\n\nOther")?)
+    assert one.id.starts_with("sha256:") && one.id == again.id && one.id != other.id && one.thread == one.id && !is_real(one.id) && one.at.is_none()
+    for none in ["", "Hello, this is only text.", "\n\n", "Subject: Hi\n\nNobody", ":\n:\n"] { assert (try read(none)).is_err() }
+}
+
+test "times are read in every form that is in use" {
+    for (said, meant) in [("21 Dec 2026 9:05:00 GMT", "2026-12-21T09:05:00Z"), ("Mon, 1 Feb 99 00:00 -0500 (EST)", "1999-02-01T05:00:00Z"), ("Tue, 29 Feb 2028 23:59:59 +0000", "2028-02-29T23:59:59Z")] { assert (moment_in(said) ?? "") == meant }
+    for wrong in ["", "yesterday", "32 Dec 2026 10:00:00 +0100", "1 Foo 2026 10:00:00 +0000", "1 Anf 2026 10:00:00 +0000", "1 Dec 2026", "å å å å å"] { assert moment_in(wrong).is_none() }
+}
+
+test "a page is read as a person reads it" {
+    let page = "<html><head><title>No</title><style>p { color: red }</style></head><body><p>Hej &amp; hå &#229;&nbsp;<b>du</b>,</p>\n<p>Se <a href=\"https://example.test/a?b=1&amp;c\">här</a> eller <a href='https://example.test'>https://example.test</a><br>nu</p><ul><li>ett<li>två</ul><script>alert('<p>x</p>')</script><img src=x>3 < 4</body>"
+    std.test.assert_msg(said_on(page) == "Hej & hå å du,\n\nSe här [https://example.test/a?b=1&c] eller https://example.test\nnu\n\n- ett\n- två\n\n3 < 4", said_on(page))
+    for i in 0..page.len() { let _ = said_on(page[..page.floor_char_boundary(i)]) }
+}
+
+test "nothing that does harm is passed on in a signature" {
+    let page = "<div dir=\"ltr\" onclick=\"x()\" style=\"color:red;background:url(https://bad.test/a);font-family:Arial\">Sven<script>bad()</script><form><input>no</form><a href=\"javascript:bad()\">a</a><a href=\"https://example.test\" target=\"_blank\">b</a><img src=\"https://mail.google.com/mail/u/0?view=fimg&amp;permmsgid=msg-f:255&amp;attid=0.1.2\" width=\"96\"><img src=\"http://plain.test/x.png\"><custom>in</custom></div></b>"
+    let picture = "https://mail.google.com/mail/u/0?view=fimg&permmsgid=msg-f:255&attid=0.1.2"
+    assert private_pictures(page) == [picture.clone()] && place_in_gmail(picture) == .Some(("ff", "1.2")) && has_picture(page)
+    let good = cleaned(page, [(picture, "cid:one")])
+    std.test.assert_msg(good == "<div dir=\"ltr\" style=\"color:red;font-family:Arial\">Sven<a>a</a><a href=\"https://example.test\">b</a><img src=\"cid:one\" width=\"96\"><img>in</div>", good)
+    assert cleaned(good) == good.replace(" src=\"cid:one\"", "")
+    for no in ["https://mail.google.com/mail/u/0?view=att&permmsgid=msg-f:255&attid=0.1", "https://elsewhere.test/?view=fimg&permmsgid=msg-f:255&attid=0.1", "https://mail.google.com/mail/u/0?view=fimg&permmsgid=msg-a:255&attid=0.1"] { assert place_in_gmail(no).is_none() }
+}

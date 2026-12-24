@@ -1,7 +1,9 @@
-/// Mail with a customer. A message that was sent or logged is a note, and these are the fields that make it one.
+/// Mail with a customer, from and to a colleague's own Gmail. One that was sent or kept is a note, so it stands on the records it is about
+/// like everything else that has happened. `write.blood` sends, `log.blood` keeps what was sent or received elsewhere, and `read.blood`
+/// and `page.blood` read what mail is made of.
 namespace scope.mail
 
-pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
     b.more("note")
     b.field("sender", "From", .Text, program: true)
     b.field("direction", "Direction", .Choice, choices: "received=Received, sent=Sent, internal=Between colleagues", program: true)
@@ -11,4 +13,22 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("mailed_at", "Mailed", .Time, program: true)
     // Only for what was sent from here. Nobody but a person can say how one that is `unsure` ended.
     b.field("went", "How the sending went", .Choice, choices: "sending=Sending, sent=Sent, unsure=Nobody knows, not_sent=Not sent", program: true)
+    b.field("went_why", "Why it was not sent", .Text, program: true)
+
+    b.kind("phrase", "Saved texts", single: "Saved text")
+    b.field("name", "Name", .Text, needed: true, searched: true)
+    b.field("subject", "Subject", .Text)
+    b.field("text", "Text", .Prose)
+    b.right("seller", "phrase", "see make change trash")
+
+    b.asks("mail.begin", "What it takes to write a mail about a record, or to look for one: the addresses you send from, whom it goes to, what can be answered, and yours that nobody knows the end of.", begin, see_senders, begun)?
+    b.asks("mail.review", "Shows exactly what would be sent, from your own Gmail with your signature there, and what to think of first. Nothing is sent.", plan, made_ready, reviewed, untried: "It needs a Gmail that is connected.")?
+    b.writes("mail.write", "Sends a mail that was reviewed, once, and keeps it as a note on the records you choose. The note says how it went.", write, open: .Granted, untried: "It takes a review.")?
+    b.sends("mail.send", "Hands a mail to Gmail.", take, send, keep, open: .Inside)?
+    b.writes("mail.settle", "Says whether a mail of yours was sent, once you have looked in Gmail for one that nobody knows the end of.", settle, open: .Granted, untried: "It takes a mail that was sent.")?
+    b.sends("mail.find", "Finds the id that Gmail gave a mail, so that an answer to it is known.", seek, look, sought, open: .Inside, harmless: true)?
+    b.asks("mail.search", "Looks in your own Gmail.", ask_for, search, as_found, untried: "It needs a Gmail that is connected.")?
+    b.asks("mail.open", "Reads a message, a conversation or the source of a mail, and says what it can be kept on. Nothing is kept.", pick, read_picked, show, untried: "It needs a mail.")?
+    b.writes("mail.log", "Keeps mails as notes on the records you choose, each once in the whole company.", log, open: .Granted, untried: "It takes mails that were opened.")?
+    for does in ["mail.write", "mail.settle", "mail.log"] { b.right("seller", does, "do") }
 }

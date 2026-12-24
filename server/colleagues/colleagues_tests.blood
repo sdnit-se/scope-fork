@@ -39,6 +39,9 @@ test "each role may what stands here and nothing else" {
                 seller letter.settle: do
                 seller list: see make change trash erase
                 seller listed: see make change trash erase
+                seller mail.log: do
+                seller mail.settle: do
+                seller mail.write: do
                 seller mark: see make change
                 seller member: see
                 seller merge: do
@@ -47,6 +50,7 @@ test "each role may what stands here and nothing else" {
                 seller opening: see make change trash erase
                 seller page: see
                 seller person: see make change trash erase
+                seller phrase: see make change trash
                 seller submission: see change, not body
                 seller task: see make change trash erase
                 seller view: see make change trash do

@@ -29,6 +29,31 @@ export const rowClass = css`
   }
 `;
 
+/** A row of a list without columns. */
+export const plainClass = css`
+  align-items: center;
+  border-radius: ${themeCssVariables.border.radius.sm};
+  box-sizing: border-box;
+  gap: ${themeCssVariables.spacing[3]};
+  padding: 0 ${themeCssVariables.spacing[2]};
+
+  & > div {
+    align-items: center;
+    display: flex;
+    gap: ${themeCssVariables.spacing[3]};
+    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  & > div > span {
+    display: flex;
+    flex-shrink: 0;
+    max-width: 200px;
+    overflow: hidden;
+  }
+`;
+
 export const cellClass = css`
   align-items: center;
   background: ${themeCssVariables.background.primary};

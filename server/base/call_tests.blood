@@ -54,13 +54,14 @@ test "all steps happen or none, and a rule that says no takes everything with it
             assert (try calls(sven, Call { steps: [step("change", these([task])), step("change", these([Change.to("task", new_id()?, [to("title", "x")])]))] })) is .Err(e) && e.code is .Unknown
             assert count(sql"SELECT FROM task")? == "0"
             let last = uuid(Db.ask(sql"SELECT id FROM holds WHERE role = 'owner'")?)?
-            assert refusal(olga, "change", these([Change { trash: .Some(true), ..Change.to("holds", last, []) }])) == "forbidden: After this nobody could change the rights any more."
+            let ada = Actor { roles: ["owner"], ..sven.clone() }
+            assert refusal(ada, "change", these([Change { trash: .Some(true), ..Change.to("holds", last, []) }])) == "forbidden: After this nobody could change the rights any more."
             assert refusal(olga, "change", these([Change.to("member", olga.member ?? last, [to("left_at", "2026-01-01T00:00:00Z")])])).starts_with("forbidden: After this")
             // Not even by taking something back.
             let second = new_id()?
             let grant = called(olga, "change", these([Change.make("holds", second, [to("member", sven.member), to("role", "owner")])]))?
-            let _ = tried(olga, "change", these([Change { trash: .Some(true), ..Change.to("holds", last, []) }]))?
-            assert refusal(Actor { roles: ["owner"], ..sven.clone() }, "undo", Undo { call: uuid(at(grant, "id"))? }).starts_with("forbidden: After this")
+            let _ = tried(ada, "change", these([Change { trash: .Some(true), ..Change.to("holds", last, []) }]))?
+            assert refusal(ada, "undo", Undo { call: uuid(at(grant, "id"))? }).starts_with("forbidden: After this")
         }
     }
 }
@@ -139,12 +140,11 @@ test "somebody who has the database but not the way in gets nothing" {
             for token in ["", "a sessio", Db.ask(sql"SELECT hash FROM pass")?] { assert (try admitted(token)) is .Err(e) && e.code is .SignedOut }
             assert Db.ask(sql"SELECT 1 FROM change WHERE strpos(now::text, 'a session') > 0")?.is_empty()
             let book = whole_book("https://crm.example.test")?
-            assert caller(book, "Cookie: x=y; __Host-scope=a session\r\nOrigin: https://crm.example.test", "POST")?.member == sven.member
-            assert (try caller(book, "Cookie: __Host-scope=a session\r\nOrigin: https://evil.test", "POST")) is .Err(e) && e.code is .Forbidden
-            assert (try caller(book, "Cookie: __Host-scope=a session", "POST")).is_err() && caller(book, "cookie: __Host-scope=a session", "GET")?.member == sven.member
-            // The old program's cookie is as good. What is no session any more stands in nobody's way, and a session is no key.
-            assert caller(book, "Cookie: __Host-twenty-session=a session", "GET")?.member == sven.member && caller(book, "Cookie: __Host-scope=ended; __Host-twenty-session=a session", "GET")?.member == sven.member
-            assert (try caller(book, "Cookie: twenty-session=a session; scope=a session", "GET")) is .Err(e) && e.code is .SignedOut
+            assert caller(book, "Cookie: x=y; __Host-twenty-session=a session\r\nOrigin: https://crm.example.test", "POST")?.member == sven.member
+            assert (try caller(book, "Cookie: __Host-twenty-session=a session\r\nOrigin: https://evil.test", "POST")) is .Err(e) && e.code is .Forbidden
+            assert (try caller(book, "Cookie: __Host-twenty-session=a session", "POST")).is_err() && caller(book, "cookie: __Host-twenty-session=a session", "GET")?.member == sven.member
+            // Without the prefix any site could have set it, and a session is no key.
+            assert (try caller(book, "Cookie: twenty-session=a session", "GET")) is .Err(e) && e.code is .SignedOut
             assert (try caller(book, "Authorization: Bearer a session", "GET")) is .Err(e) && e.code is .SignedOut
             let _ = as_scope([Change.to("member", sven.member ?? new_id()?, [to("left_at", "2026-01-01T00:00:00Z")])])?
             assert (try admitted("a session")).is_err()

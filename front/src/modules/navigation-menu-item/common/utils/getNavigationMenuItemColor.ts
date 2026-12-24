@@ -24,6 +24,13 @@ export const getNavigationMenuItemColor = (
       : DEFAULT_NAVIGATION_MENU_ITEM_COLOR_FOLDER;
   }
 
+  if (
+    navigationMenuItem.type === NavigationMenuItemType.OBJECT &&
+    isNonEmptyString(navigationMenuItem.color)
+  ) {
+    return navigationMenuItem.color as ThemeColor;
+  }
+
   if (navigationMenuItem.type === NavigationMenuItemType.LINK) {
     return DEFAULT_NAVIGATION_MENU_ITEM_COLOR_LINK;
   }

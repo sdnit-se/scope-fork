@@ -108,5 +108,20 @@
   "Only the one who sent a mail can say what became of it.": "Bara den som skickade mejlet kan ange vad som hände med det.",
   "It is known already whether that mail was sent.": "Det är redan klart om mejlet skickades eller inte.",
   "The mail that you answer is not here any more.": "Mejlet du svarar på finns inte längre i CRM.",
-  "Saved texts": "Sparade texter"
+  "Saved texts": "Sparade texter",
+  "Contact": "Kontakt",
+  "Write what to look for in Gmail.": "Skriv vad du vill söka efter i Gmail.",
+  "There is nothing in that conversation that can be kept.": "Det finns inget i tråden som går att spara.",
+  "That note is no mail that can be answered.": "Den anteckningen är inget mejl som går att svara på.",
+  "A mail is kept on {most} records at most.": "Ett mejl sparas på högst {most} poster.",
+  "Only somebody outside the company who is in the mail is made a contact.": "Bara någon utanför företaget som är med i mejlet kan bli kontakt.",
+  "A mail from here goes to {most} people at most.": "Ett mejl härifrån går till högst {most} personer.",
+  "Write a subject.": "Skriv ett ämne.",
+  "The subject is too long.": "Ämnet är för långt.",
+  "Write something.": "Skriv något.",
+  "The text is too long for a mail from here.": "Texten är för lång för ett mejl härifrån.",
+  "Whether Gmail may send from {from} cannot be seen right now. Connect your Gmail for reading too, or send from {account}.": "Det går inte att se just nu om Gmail får skicka från {from}. Anslut din Gmail för läsning också, eller skicka från {account}.",
+  "There is no such mail.": "Det finns inget sådant mejl.",
+  "That picture is not in this Gmail.": "Bilden finns inte i den här Gmailen.",
+  "{from} is no address that your Gmail may send from. Choose another one.": "Din Gmail får inte skicka från {from}. Välj en annan adress."
 }

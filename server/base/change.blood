@@ -87,7 +87,16 @@ priv fn made(w: Work, kind: Kind, changes: [Change]) -> u64 needs { Db, Vault } 
     let columns = sql.join_queries(both([sql"id"], [sql.ident(name) for name in names]), ", ")
     let astray = Db.ask(sql"WITH done AS (INSERT INTO $table ($columns) SELECT $columns FROM jsonb_populate_recordset(NULL::$table, ${"[${std.text.join(made, ",")}]"}::jsonb) RETURNING *) SELECT count(*) FROM done t WHERE (${kind.guard()}) IS NOT TRUE")?
     if astray != "0" { fail not_yours(kind) }
+    for i in 0..names.len() { linked(w, kind.field(names[i])?, ones[i])? }
     changes.len()
+}
+
+/// Refuses a link that would show nothing: to what lies in the trash, as a company does that was merged into another while its page was open,
+/// or to what is closed to whoever makes it.
+priv fn linked(w: Work, field: Field, values: Vec<str>) needs { Db } fails { Refusal } {
+    if !(field.holds is .Link | .Any) || w.rule.is_some() { return }
+    let lost = Db.ask(sql"SELECT v.id FROM (SELECT DISTINCT (x #>> '{}')::uuid AS id FROM unnest(${listed(values)}::jsonb[]) x) v WHERE v.id IS NOT NULL AND ${Field { formula: .Some("v.id"), ..field.clone() }.told()} IS NULL LIMIT 1")?
+    if !lost.is_empty() { fail Refusal { code: .Unknown, record: .Some(uuid(lost)?), ..Refusal.on(field.name, "What you chose for ${field.words} is gone, in the trash, or closed to you.") } }
 }
 
 /// Nobody writes what they could not then see: into a colleague's private rows, or on a record that is closed to them.
@@ -103,9 +112,10 @@ priv fn changed(w: Work, kind: Kind, ask: Change) -> u64 needs { Db, Vault } fai
     if ask.trash.is_none() && w.rule.is_none() { which.push(sql"t.trashed_at IS NULL") }
     let table = sql.ident(kind.name)
     let sets: Vec<sql.Query> = []
+    let set: Vec<(str, str)> = []
     if ask.set.is_some() {
         kind.needs("change")?
-        let set = cleaned(w, kind, ask)?
+        set = cleaned(w, kind, ask)?
         for one in set {
             let field = kind.field(one.0)?
             if field.one && ask.id is .Some(id) { alone(kind, field, [id], [one.1.clone()])? }
@@ -129,6 +139,7 @@ priv fn changed(w: Work, kind: Kind, ask: Change) -> u64 needs { Db, Vault } fai
         """)?)?
     if count.astray > 0 { fail not_yours(kind) }
     if count.found == 0 && ask.id.is_some() { fail Refusal.new(.Unknown, "That record is gone, in the trash, or closed to you.") }
+    for one in set { linked(w, kind.field(one.0)?, [one.1.clone()])? }
     count.done
 }
 
@@ -165,20 +176,20 @@ priv fn alone(kind: Kind, field: Field, ids: Vec<Id>, values: Vec<str>) needs { 
     fail Refusal { code: .Taken, sentence: if holder.trashed { "A record in the trash already has that $what. Take it back instead." } else { "Another record already has that $what." }, field: .Some(field.name.clone()), record: .Some(holder.id) }
 }
 
-/// Refuses to write over a value the caller has not seen.
+/// Refuses to write over a value the caller has not seen. What was seen may be a choice that is no more or something that nobody could write
+/// today, so it is compared as it is, and also the way that it would be kept, since a screen shows for a moment what was typed.
 priv fn unmoved(w: Work, kind: Kind, from: std.json.Value, which: Vec<sql.Query>) needs { Db } fails { Refusal } {
     let .Object { keys, values } = from else { fail Refusal.on("from", "`from` is an object of fields and values.") }
     let table = sql.ident(kind.name)
     for i in 0..keys.len() {
         let field = kind.field(keys.get(i))?
         if field.holds is .Secret { fail Refusal.on(field.name, "${field.words} is secret, so nobody has seen it.") }
-        // What they saw is what stands there, or what that comes to when it is written the way it is kept.
-        let seen = "{${std.json.encode(field.name)}:${clean(w.by, field, values.get(i), true)? ?? "null"}}"
+        let raw = std.json.encode(values.get(i))
+        let kept = try clean(w.by, field, values.get(i), true)
+        let seen = once_each([if raw is "\"\"" | "[]" { "null" } else { raw.clone() }, if kept is .Ok(value) { (value ?? "null").clone() } else { raw.clone() }])
         let column = sql.ident(field.name)
-        let moved = Db.ask(sql"""
-            SELECT 1 FROM $table t WHERE ${sql.and_all(which)} AND to_jsonb(${field.at()}) IS DISTINCT FROM ${std.json.encode(values.get(i))}::jsonb
-              AND ${field.at()} IS DISTINCT FROM (SELECT $column FROM jsonb_populate_record(NULL::$table, $seen::jsonb)) LIMIT 1
-            """)?
+        let others = [sql"CASE WHEN NOT ${hollow(field)} THEN ${field.at()} END IS DISTINCT FROM (SELECT $column FROM jsonb_populate_record(NULL::$table, ${"{${std.json.encode(field.name)}:$one}"}::jsonb))" for one in seen]
+        let moved = Db.ask(sql"SELECT 1 FROM $table t WHERE ${sql.and_all(both(which, others))} LIMIT 1")?
         if !moved.is_empty() { fail Refusal { code: .Moved, ..Refusal.on(field.name, "Somebody has changed ${field.words} since you opened it.") } }
     }
 }
@@ -281,10 +292,10 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value, stands: bool = fal
 pub fn shortly(text: str) -> str { if text.len() <= 80 { text.clone() } else { "${text[..text.floor_char_boundary(80)]}…" } }
 
 /// Whether it is a number somebody could mean: up to a thousand billions, and decimals enough. PostgreSQL would keep one of
-/// a hundred thousand digits.
+/// a hundred thousand digits. A browser writes a small one as `9.5e-7`, such as the place of a card that was put between two others often.
 priv fn plain_number(text: str) -> bool {
     let value: Option<f64> = try std.num.parse_f64(text)
-    value is .Some(n) && n > -1.0e15 && n < 1.0e15 && text.len() <= 32 && !text.contains("e") && !text.contains("E")
+    value is .Some(n) && n > -1.0e15 && n < 1.0e15 && (n == 0.0 || n > 1.0e-15 || n < -1.0e-15) && text.len() <= 32
 }
 
 /// A retired choice stays on the records that have it, but nobody picks it any more. A field without a list takes any.

@@ -7,7 +7,7 @@ namespace scope.activity
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for kind in ["task", "note", "about"] { b.right("seller", kind, "see make change trash erase") }
     b.right("recruiter", "task", "see make change")
-    b.right("recruiter", "about", "see make change")
+    b.right("recruiter", "about", "see make change trash erase")
 
     b.kind("task", "Tasks", single: "Task", label: "title", whose: "about")
     b.field("title", "Title", .Text, searched: true)

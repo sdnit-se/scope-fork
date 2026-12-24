@@ -148,6 +148,17 @@ export const StatusBar = ({ controls }: { controls: Controls }) => {
               <span data-wide="">{t`Pause`}</span>
             </Button>
           </>
+        ) : stopped === 'access' ? (
+          <Button
+            size="sm"
+            variant="solid"
+            color="accent"
+            startIcon={<IconRefresh />}
+            disabled={busy}
+            onClick={() => setDialog('reconnect')}
+          >
+            {t`Reconnect Gmail`}
+          </Button>
         ) : (
           !carded && (
             <Button

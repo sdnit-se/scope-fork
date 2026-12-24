@@ -42,6 +42,7 @@ export const ENTRY = [
   'place',
   'member',
   'hides',
+  'sort',
 ] as const;
 
 export type View = Row<'view', (typeof VIEW)[number]>;
@@ -114,7 +115,7 @@ export const views = (kinds: Kind[], all: View[]) => {
       id: view.id,
       name: view.name ?? '',
       icon: view.icon ?? '',
-      key: view.id.startsWith('all.') ? ViewKey.INDEX : null,
+      key: isStandIn(view.id) ? ViewKey.INDEX : null,
       type: view.looks === 'board' ? ViewType.KANBAN : ViewType.TABLE,
       objectMetadataId: ask.kind,
       position: view.place ?? 0,
@@ -244,6 +245,8 @@ const leadsTo = ({ kind, target, address }: Entry) => {
   if (address) return { type: NavigationMenuItemType.LINK, link: address };
   const to = target as Linked | null;
   if (!to) return { type: NavigationMenuItemType.FOLDER };
+  if (to.kind === 'page')
+    return { type: NavigationMenuItemType.PAGE_LAYOUT, pageLayoutId: to.id };
   if (to.kind === 'view')
     return { type: NavigationMenuItemType.VIEW, viewId: to.id };
   return {
@@ -252,6 +255,16 @@ const leadsTo = ({ kind, target, address }: Entry) => {
     targetRecordId: to.id,
     targetRecordIdentifier: { id: to.id, labelIdentifier: to.name ?? '' },
   };
+};
+
+/** Whether a view or a menu entry only stands in for one that nobody has made yet. */
+export const isStandIn = (id: string) => id.startsWith('all.');
+
+/** What somebody has taken away from the menu for themselves. */
+export const takenAway = (all: Entry[]) => {
+  const one = all.find(({ sort }) => sort === 'hides');
+
+  return { id: one?.id, ids: one?.hides ?? [] };
 };
 
 /** The menu. Until a company has arranged one it is the kinds there are. */
@@ -267,21 +280,27 @@ export const entries = (kinds: Kind[], all: Entry[]): NavigationMenuItem[] => {
             'id'
           >),
           id: `all.${id}`,
+          sort: 'kind',
           kind: id,
           place,
         }) satisfies Entry,
     );
-  return [...(arranged ? [] : own), ...all]
-    .filter(({ hides }) => !hides)
-    .map((entry) => ({
-      ...MADE,
-      id: entry.id,
-      name: entry.name,
-      icon: entry.icon,
-      color: entry.color,
-      folderId: entry.folder?.id,
-      position: entry.place ?? 0,
-      userWorkspaceId: entry.member?.id,
-      ...leadsTo(entry),
-    }));
+  return (
+    [...(arranged ? [] : own), ...all]
+      // One that leads to something closed or in the trash is not shown, until that is back.
+      .filter(
+        ({ sort, target }) => sort !== 'hides' && (sort !== 'record' || target),
+      )
+      .map((entry) => ({
+        ...MADE,
+        id: entry.id,
+        name: entry.name,
+        icon: entry.icon,
+        color: entry.color,
+        folderId: entry.folder?.id,
+        position: entry.place ?? 0,
+        userWorkspaceId: entry.member?.id,
+        ...leadsTo(entry),
+      }))
+  );
 };

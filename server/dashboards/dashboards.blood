@@ -3,7 +3,7 @@
 namespace scope.dashboards
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
-    b.right("seller", "dashboard", "see make change trash")
+    b.right("seller", "dashboard", "see make change trash erase")
     b.right("recruiter", "dashboard", "see")
 
     b.kind("dashboard", "Dashboards", single: "Dashboard", icon: "IconLayoutDashboard", opens: "page", whose: "nobody")

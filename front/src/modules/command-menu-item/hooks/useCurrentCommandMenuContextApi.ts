@@ -17,17 +17,14 @@ import { hasAnySoftDeleteFilterOnViewComponentSelector } from '@/object-record/r
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { recordStoreRecordsSelector } from '@/object-record/record-store/states/selectors/recordStoreRecordsSelector';
 import { getRecordIndexIdFromObjectNamePluralAndViewId } from '@/object-record/utils/getRecordIndexIdFromObjectNamePluralAndViewId';
-import { currentPageLayoutIdState } from '@/page-layout/states/currentPageLayoutIdState';
 import { permissionFlagMapSelector } from '@/settings/roles/states/permissionFlagMapSelector';
 import { getWorkspaceFeatureFlagsMap } from '@/workspace/utils/getWorkspaceFeatureFlagsMap';
-import { isDashboardInEditModeComponentState } from '@/page-layout/states/isDashboardInEditModeComponentState';
 import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { useAtomComponentSelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentSelectorValue';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { isNonEmptyArray } from '@sniptt/guards';
-import { useAtomValue } from 'jotai';
 import {
   ContextStorePageType,
   type CommandMenuContextApi,
@@ -99,11 +96,6 @@ export const useCurrentCommandMenuContextApi = (): CommandMenuContextApi => {
     recordPermissions,
   }));
 
-  const currentPageLayoutId = useAtomStateValue(currentPageLayoutIdState);
-
-  const dashboardPageLayoutIdForCommandMenu =
-    selectedRecords[0]?.pageLayoutId ?? currentPageLayoutId ?? '';
-
   const contextStoreCurrentViewId = useAtomComponentStateValue(
     contextStoreCurrentViewIdComponentState,
   );
@@ -126,12 +118,6 @@ export const useCurrentCommandMenuContextApi = (): CommandMenuContextApi => {
 
   const contextStoreCurrentPageType = useAtomComponentStateValue(
     contextStoreCurrentPageTypeComponentState,
-  );
-
-  const isDashboardInEditMode = useAtomValue(
-    isDashboardInEditModeComponentState.atomFamily({
-      instanceId: dashboardPageLayoutIdForCommandMenu,
-    }),
   );
 
   const isLayoutCustomizationModeEnabled = useAtomStateValue(
@@ -169,7 +155,7 @@ export const useCurrentCommandMenuContextApi = (): CommandMenuContextApi => {
   return {
     pageType,
     isInSidePanel,
-    isDashboardPageLayoutInEditMode: isDashboardInEditMode,
+    isDashboardPageLayoutInEditMode: false,
     isLayoutCustomizationModeEnabled,
     favoriteRecordIds,
     isSelectAll,

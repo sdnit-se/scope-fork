@@ -86,6 +86,15 @@ const isApart = (kind: Kind, name: string) => {
   );
 };
 
+/** Every field that a page can show, with what every record has last. */
+export const fieldsFor = (kind: Kind) => [
+  ...kind.fields.map(({ name }) => name).filter((name) => !isApart(kind, name)),
+  ...EVERY.filter((name) => fieldOf(kind, name) !== undefined),
+];
+
+/** What Scope says of each record by itself. A page shows it where the company wants it, and not under "More" by itself. */
+export const EVERY = ['made_at', 'made_by', 'changed_at', 'changed_by'];
+
 /** Whether a new record can be given a value in a field, be it in the parts that a name is made of. */
 const isAsked = (kind: Kind, field: Field) =>
   !['links', 'secret', 'data'].includes(field.type) &&

@@ -4,6 +4,7 @@ import { App } from '@/app/components/App';
 import '@/app/utils/setupMonacoEnvironment';
 import { hydrateMetadataStore } from '@/metadata-store/storage/metadataStoreStorage';
 import { start } from '@/start/start';
+import { finishSigningOut } from '~/areas/signin/doors';
 import '@fontsource/dm-mono/400.css';
 import '@fontsource/dm-mono/500.css';
 import '@fontsource/inter/400.css';
@@ -25,6 +26,7 @@ const renderApp = () => {
 
 hydrateMetadataStore()
   .catch(() => {})
+  .then(finishSigningOut)
   .then(() => {
     start();
     renderApp();

@@ -1,4 +1,4 @@
-import { type Kind, type Me, type Row } from 'scope';
+import { type Kind, type Row } from 'scope';
 import { CalendarStartDay } from 'twenty-shared/constants';
 import { OpenRecordIn } from 'twenty-shared/types';
 
@@ -6,6 +6,7 @@ import { type CurrentUser } from '@/auth/states/currentUserState';
 import { type CurrentUserWorkspace } from '@/auth/states/currentUserWorkspaceState';
 import { type CurrentWorkspaceMember } from '@/auth/states/currentWorkspaceMemberState';
 import { type CurrentWorkspace } from '@/auth/states/currentWorkspaceState';
+import { type Myself } from '~/areas/signin/standing';
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
 import { permissions } from '@/start/kinds';
 import {
@@ -84,18 +85,7 @@ const of = <K extends string, T>(
   usual: T,
 ) => (value === null ? usual : means[value]);
 
-/** A key has no colleague behind it, and is then called by its own name. */
-export const self = (me: Me, members: Member[]): Member =>
-  members.find(({ id }) => id === me.member) ?? {
-    ...(Object.fromEntries(MEMBER.map((field) => [field, null])) as Omit<
-      Member,
-      'id'
-    >),
-    id: '00000000-0000-0000-0000-000000000000',
-    given: me.via ?? '',
-  };
-
-export const user = (me: Member): CurrentUser => ({
+export const user = (me: Myself): CurrentUser => ({
   id: me.id,
   email: me.email ?? '',
   firstName: me.given ?? '',
@@ -109,8 +99,8 @@ export const user = (me: Member): CurrentUser => ({
 });
 
 /** Themselves, with how they want it to look. What they have not chosen is as their computer has it. */
-export const member = (me: Member): CurrentWorkspaceMember => ({
-  ...colleague(me),
+export const member = (me: Myself): CurrentWorkspaceMember => ({
+  ...colleague({ ...me, left_at: null }),
   name: name(me),
   locale: me.language ?? navigator.language,
   timeZone: me.zone ?? 'system',
@@ -179,9 +169,12 @@ export const rights = (kinds: Kind[]): CurrentUserWorkspace => ({
   ],
 });
 
-export const company = (members: Member[]): CurrentWorkspace => ({
+export const company = (
+  me: Myself,
+  members: Member[],
+): CurrentWorkspace => ({
   id: 'scope',
-  displayName: 'Scope',
+  displayName: me.company ?? 'Scope',
   activationStatus: WorkspaceActivationStatus.ACTIVE,
   workspaceDiscoverability: WorkspaceDiscoverability.HIDDEN,
   workspaceMembersCount: members.filter(({ left_at }) => !left_at).length,

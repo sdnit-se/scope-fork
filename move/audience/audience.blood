@@ -15,6 +15,9 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.same("view", "sourceViewId")
     p.leaves("position", "Lists have an order of their own")
 
+    // For what stands in the other databases and leads to one.
+    p.opens("lists", "SELECT coalesce(json_object_agg(id, name), '{}') FROM \"messageList\"", .Open)
+
     p.lays("listed", "messageListMember", only: "t.\"listId\" IS NOT NULL AND t.\"personId\" IS NOT NULL")
     p.same("list", "listId")
     p.same("person", "personId")

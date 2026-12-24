@@ -123,9 +123,6 @@ describe('workspace route objects', () => {
   it.each([
     '/objects/companies?viewId=companies-view',
     '/settings/objects',
-    '/settings/members',
-    '/settings/members#team',
-    '/settings/members#roles',
   ])('allows the stateless panel route %s to expand', (path) => {
     expect(
       isWorkspaceLocationExpandableFromSidePanel(

@@ -45,7 +45,7 @@ priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails 
     b.field("blocked_why", "Why mailings were stopped or allowed", .Text)
     b.field("not_measured", "Does not want to be measured", .Flag)
     b.field("address", "What the address has said", .Link, to: "address", formula: "(SELECT a.id FROM address a WHERE a.key = address_key(t.email))", reads: "email")
-    b.rule("block-follows-the-address", ["person"], ["blocked_at", "blocked_why", "email", "more_emails"], blocks_follow)?
+    b.rule("block-follows-the-address", ["person"], ["blocked_at", "blocked_why", "email", "more_emails", "trashed_at"], blocks_follow)?
 
     b.right("seller", "consent.record", "do")
     b.writes("consent.record", "Writes down that a person has said yes or no to mailings, with where that comes from.", record_consent, open: .Granted, untried: "It takes the address that the person has.")?

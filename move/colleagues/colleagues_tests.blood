@@ -21,8 +21,8 @@ test "colleagues come with their roles, their sessions and who has left" {
                 Kim|kim@skeppet.example.test|-|${here("SELECT now()::date AS d")?}|-|-|beside|-|-
                 """
             assert here("SELECT m.given, h.role FROM holds h JOIN member m ON m.id = h.member ORDER BY h.id")? == "Olga|owner\nSven|seller\nTove|recruiter" && here("SELECT why FROM move.misfit WHERE source = 'holds'")?.contains("\"role\"")
-            // Whichever comes first: its own end, a month after it was used, or when it was ended. One where somebody is somebody else is not one.
-            assert here("SELECT hash, ends_at::date AS ends_at FROM pass ORDER BY hash")? == "h1|2027-01-05\nh2|2027-01-23\nh3|2026-12-21"
+            // Whichever comes first: its own end, or when it was ended. One that nobody uses for a month opens nothing here either. One where somebody is somebody else is not one.
+            assert here("SELECT hash, ends_at::date AS ends_at FROM pass ORDER BY hash")? == "h1|2027-01-05\nh2|2027-06-01\nh3|2026-12-21"
         }
     }
 }
@@ -55,6 +55,9 @@ test "who may read what is confidential comes from a sealed list, and one bad en
     }
 }
 
+/// A look at what was written there, which says what went wrong.
+priv fn known_soon(r: Ready, mut since: Vec<Since>, look: Look = .Since) -> Passed needs { Old, New, Crypto } fails { Trouble } { pass(r, mut since, look) catch { e => fail loud(e) } }
+
 test "whoever may come in is known at the next look, whatever it rests on, while the same program goes on" {
     provide { Trying } {
         let (old, new) = trial()?
@@ -62,26 +65,35 @@ test "whoever may come in is known at the next look, whatever it rests on, while
             let words = Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() }
             there("INSERT INTO core.\"applicationVariable\" (key, value) VALUES ('RECRUITMENT_MEMBER_IDS', '${sealed_there("${n(32)} ${n(33)}", .Company, words)?}'); INSERT INTO opportunity (id, name, \"closeDate\") VALUES (n(121), 'D', '2026-12-31 23:00+00')")?
             let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
-            let _ = pass(r, mut since, .All)?
+            let _ = known_soon(r, mut since, .All)?
             let who = "SELECT string_agg(m.given || ' ' || h.role, ', ' ORDER BY m.given, h.role) AS all FROM holds h JOIN member m ON m.id = h.member"
             assert here(who)? == "Olga owner, Sven confidential, Sven seller, Tove confidential" && here("SELECT closes FROM deal")? == "2027-01-01"
             there("UPDATE core.\"applicationVariable\" SET value = '${sealed_there(n(33), .Company, words)?}'")?
-            let _ = pass(r, mut since, .Since)?
+            let _ = known_soon(r, mut since)?
             assert here(who)? == "Olga owner, Sven seller, Tove confidential"
             there("UPDATE core.role SET label = 'Login only' WHERE id = n(42)")?
-            let _ = pass(r, mut since, .Since)?
+            let _ = known_soon(r, mut since)?
             assert here(who)? == "Olga owner, Sven newcomer, Tove confidential"
             signed_in(71, "h1")?
             there("UPDATE core.\"user\" SET disabled = true WHERE id = n(12)")?
-            let _ = pass(r, mut since, .Since)?
+            let _ = known_soon(r, mut since)?
             assert here("SELECT given FROM member WHERE left_at IS NOT NULL")? == "Sven" && here("SELECT count(*) AS n FROM pass")? == "1"
             there("DELETE FROM core.\"userWorkspace\" WHERE id = n(22)")?
-            let _ = pass(r, mut since, .Since)?
+            let _ = known_soon(r, mut since)?
             assert here("SELECT count(*) AS n FROM pass")? == "0"
+            // Whoever may erase for good there may here. The figures stay closed to a role that nobody has there.
+            let may = "SELECT may @> '{erase}' AS may FROM rights WHERE kind = 'company' AND role ="
+            let opens = "SELECT 'invoiced_this_year' = ANY (opens) AS opens FROM rights WHERE kind = 'company' AND role = 'recruiter'"
+            there("UPDATE core.role SET label = 'Member' WHERE id = n(42); UPDATE core.role SET \"canReadAllObjectRecords\" = true WHERE id = n(43)")?
+            let _ = pass(r, mut since, .Since)?
+            assert here("$may 'seller'")? == "true" && here("$may 'recruiter'")? == "false" && here(opens)? == "false"
+            there("UPDATE core.role SET \"canDestroyAllObjectRecords\" = false WHERE id = n(42); INSERT INTO core.\"roleTarget\" (id, \"workspaceId\", \"roleId\", \"userWorkspaceId\", \"universalIdentifier\", \"applicationId\") VALUES (n(59), n(1), n(43), n(23), n(59), n(2))")?
+            let _ = pass(r, mut since, .Since)?
+            assert here("$may 'seller'")? == "false" && here(opens)? == "true"
             // A release may take a right away, and somebody may say where the company is.
             New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"Scope\",\"rule\":\"release\"}', true); UPDATE rights SET may = '{see,make,change}' WHERE role = 'seller' AND kind = 'company'; COMMIT; BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"Etc/UTC\"' WHERE name = 'zone'; COMMIT")?
             there("UPDATE opportunity SET name = 'D again'")?
-            let _ = pass(r, mut since, .Since)?
+            let _ = known_soon(r, mut since)?
             assert here("SELECT closes FROM deal")? == "2026-12-31" && here("SELECT may FROM rights WHERE role = 'seller' AND kind = 'company'")? == "[\"see\",\"make\",\"change\"]" && here("SELECT rule FROM change WHERE record = (SELECT id FROM rights WHERE role = 'seller' AND kind = 'company') ORDER BY n DESC LIMIT 1")? == "release"
         }
     }

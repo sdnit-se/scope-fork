@@ -1,0 +1,190 @@
+/// The second factor: six digits from an app on a phone, new every half minute (RFC 6238, as every such app has it).
+namespace scope.signin
+
+/// The codes that somebody gave. One that has counted counts no more, and after ten wrong ones they wait.
+@derive(std.Json)
+priv struct Codes { last: i64 = 0, wrong: Vec<i64> = [] }
+
+/// A second factor as it is kept.
+@derive(std.Json)
+priv struct Phone { id: scope.Id, secret: str, codes: Option<Codes>, recovery: Option<Recovery> }
+
+@derive(std.Json)
+priv struct Recovery { hash: str, until: i64 }
+
+priv fn phone_of(member: scope.Id) -> Option<Phone> needs { scope.Records } fails { scope.Refusal } { scope.known_one(sql"SELECT id, secret, codes, recovery FROM second WHERE member = $member")? }
+
+@derive(std.Json)
+priv struct Address { email: str }
+
+priv fn address_of(member: scope.Id) -> str needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<Address> = scope.known_one(sql"SELECT email FROM member WHERE id = $member AND left_at IS NULL AND trashed_at IS NULL")?
+    (found ?? fail scope.Refusal.new(.Unknown, "That colleague is gone.")).email
+}
+
+priv fn code_at(key: Vec<u8>, step: i64) -> str needs { scope.Vault } {
+    let counter = std.bytes.Bytes.new()
+    counter.push_u64_be(step.to_u64())
+    let hash = scope.Vault.hmac(.Sha1, key, counter)
+    let at = (hash[19] & 15).to_u64()
+    let number = ((hash[at] & 127).to_u64() << 24 | hash[at + 1].to_u64() << 16 | hash[at + 2].to_u64() << 8 | hash[at + 3].to_u64()) % 1_000_000
+    let text = "$number"
+    "${"0".repeat(6 - text.len())}$text"
+}
+
+/// The step that a code belongs to, now or half a minute off.
+priv fn step_of(secret: str, code: str, moment: i64) -> Option<i64> needs { scope.Vault } {
+    let key = std.enc.base32_decode_vec(secret.replace("=", "").upper(), .StandardNoPad) catch { std.Malformed { .. } => return .None }
+    for step in [moment / 30, moment / 30 - 1, moment / 30 + 1] { if code_at(key, step) == code { return .Some(step) } }
+    .None
+}
+
+/// Digits and letters alone, however somebody has written them.
+priv fn bare(code: str) -> str { code.replace(" ", "").replace("-", "").upper() }
+
+/// How many wrong codes somebody may give in a quarter of an hour.
+priv const WRONG_CODES: u64 = 10
+
+/// Whether the code is good, and writes down that it was given. A wrong one is no refusal, or that would not be written down.
+priv fn passes(member: scope.Id, given: str) -> Option<scope.Refusal> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let .Some(phone) = phone_of(member)? else { return .Some(scope.Refusal.new(.Unknown, "There is no second factor.")) }
+    let (moment, codes) = (now()?, phone.codes ?? Codes {})
+    codes.wrong.retain({ at => at > moment - 15 * MINUTES })
+    if codes.wrong.len() >= WRONG_CODES { return .Some(scope.Refusal.new(.Busy, "That was one wrong code too many. Wait a quarter of an hour.")) }
+    let step = step_of(scope.Vault.open(scope.Secret.found(phone.secret, "second.secret:${phone.id}"))?, bare(given), moment)
+    let good = step is .Some(at) && at > codes.last
+    if step is .Some(at) && good { codes.last = at } else { codes.wrong.push(moment) }
+    let _ = scope.Records.put([scope.Change.to("second", phone.id, [scope.to("codes", codes)])])?
+    if good { .None } else { .Some(scope.Refusal.on("code", "That code is wrong, or has been used.")) }
+}
+
+@derive(std.Json)
+priv struct Given { @std.Json(default) code: str, @std.Json(default) kept: str }
+
+/// Where to go once one is in.
+@derive(std.Json)
+priv struct Entered { back: str }
+
+priv fn entered(visit: scope.Visit, way: Way, member: scope.Id) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    scope.Page { head: session_for(member, came_of(visit))?, ..scope.Page.json(200, Entered { back: way.back.clone() }) }
+}
+
+priv fn no(e: scope.Refusal) -> scope.Page { scope.Page.json(e.status().to_u64(), e) }
+
+/// A code from the phone, or the one that somebody was given because they have lost it. That one takes the second factor away and ends every
+/// session, since whoever has the phone may have those too.
+priv fn second_given(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let given: Given = std.json.decode_bytes(visit.bytes()) catch { _ => fail scope.Refusal.new(.Invalid, "Send a code.") }
+    let .Some(way) = way_of(visit)? else { return no(scope.Refusal.new(.SignedOut, LOST)) }
+    let .Some(member) = way.member else { return no(scope.Refusal.new(.SignedOut, LOST)) }
+    scope.Records.acting("signed-in")?
+    if bare(given.code).len() <= 6 { return if passes(member, given.code)? is .Some(e) { no(e) } else { entered(visit, way, member)? } }
+    let .Some(phone) = phone_of(member)? else { return no(scope.Refusal.new(.SignedOut, LOST)) }
+    // Whoever guesses at this one waits as they do for guessing at the others.
+    let since = now()? - 15 * MINUTES
+    let guessed = (phone.codes ?? Codes {}).wrong.filter({ at => at > since }).len() >= WRONG_CODES
+    let good = !guessed && phone.recovery is .Some(one) && one.until > now()? && !scope.known<This>(sql"SELECT id FROM second WHERE id = ${phone.id} AND ${one.hash} = encode(sha256(convert_to(${bare(given.code)}, 'UTF8')), 'hex')")?.is_empty()
+    if !good { return no(passes(member, given.code)? ?? scope.Refusal.on("code", "That code is wrong, or has been used.")) }
+    scope.Records.erase(phone.id)?
+    ended(sql"member = $member", "second")?
+    tell(address_of(member)?, "second-gone", [])?
+    if !second_needed() { return entered(visit, way, member)? }
+    scope.Page { ..scope.Page.json(200, Entered { back: "/welcome?step=enrol" }) }
+}
+
+/// A new secret for an app, and the same sealed, which comes back with the first code.
+@derive(std.Json, scope.Ts)
+pub struct NewSecond {
+    pub secret: str,
+    /// What the picture for the phone's camera says.
+    pub link: str,
+    pub kept: str,
+}
+
+priv fn new_second(member: scope.Id) -> NewSecond needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let secret = std.enc.base32_str(scope.Vault.random(20), .StandardNoPad)
+    let company: str = scope.setting("company") ?? ""
+    let label = if company.is_empty() { "Scope" } else { "Scope - $company" }
+    NewSecond { link: "otpauth://totp/${escaped(label)}:${escaped(address_of(member)?)}?secret=$secret&issuer=${escaped(label)}&algorithm=SHA1&digits=6&period=30", kept: scope.Vault.seal("${now()? + 15 * MINUTES} $secret", "second:$member").text(), secret }
+}
+
+/// Takes the new secret, if the code is from it.
+priv fn takes(member: scope.Id, given: Given) -> Option<scope.Refusal> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let wrong = scope.Refusal.on("code", "That code is wrong. Scan the picture again, and look that the phone's clock is right.")
+    let two = (scope.Vault.open(scope.Secret.found(given.kept, "second:$member")) catch { scope.Refusal { .. } => return .Some(wrong) }).split(" ")
+    let moment = now()?
+    if (std.num.parse_i64(two[0]) ?? 0) < moment { return .Some(scope.Refusal.new(.Invalid, "It took too long. Begin again.")) }
+    let .Some(step) = step_of(two[1], bare(given.code), moment) else { return .Some(wrong) }
+    let _ = scope.Records.put([scope.Change.make("second", scope.Records.fresh()?, [scope.to("member", member), scope.to("secret", two[1]), scope.to("codes", Codes { last: step })])])?
+    .None
+}
+
+/// Without a code it gives a new secret, and with one it lets them in. It is only for whoever has none, or somebody with another's Google
+/// account could put a phone of their own in place.
+priv fn enrolled_first(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let given: Given = std.json.decode_bytes(visit.bytes()) catch { _ => fail scope.Refusal.new(.Invalid, "Send a code.") }
+    let .Some(way) = way_of(visit)? else { return no(scope.Refusal.new(.SignedOut, LOST)) }
+    let .Some(member) = way.member else { return no(scope.Refusal.new(.SignedOut, LOST)) }
+    if phone_of(member)?.is_some() { return no(scope.Refusal.new(.Forbidden, "There is a second factor already.")) }
+    if given.code.is_empty() { return scope.Page.json(200, new_second(member)?) }
+    scope.Records.acting("signed-in")?
+    if takes(member, given)? is .Some(e) { no(e) } else { entered(visit, way, member)? }
+}
+
+priv fn myself() -> scope.Id needs { scope.Records } fails { scope.Refusal } { scope.Records.by().member ?? fail scope.Refusal.broken() }
+
+priv fn second_begin(_ask: scope.Nothing) -> NewSecond needs { scope.Records, scope.Vault } fails { scope.Refusal } { new_second(myself()?)? }
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct ProveSecond { pub kept: str, pub code: str }
+
+priv fn second_prove(ask: ProveSecond) -> scope.Nothing needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let me = myself()?
+    if phone_of(me)?.is_some() { fail scope.Refusal.new(.Taken, "You have a second factor already. Take that one away first.") }
+    scope.Records.acting("second-factor")?
+    if takes(me, Given { code: ask.code.clone(), kept: ask.kept.clone() })? is .Some(e) { fail e }
+    scope.Nothing {}
+}
+
+/// Whether it was done. A wrong code is counted, so it is no refusal.
+@derive(std.Json, scope.Ts)
+pub struct Checked { pub sorry: Option<str> }
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct DropSecond { pub code: str }
+
+priv fn second_drop(ask: DropSecond) -> Checked needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let me = myself()?
+    if second_needed() { fail scope.Refusal.new(.Forbidden, "Everybody needs a second factor here.") }
+    scope.Records.acting("second-factor")?
+    if passes(me, ask.code)? is .Some(e) { return Checked { sorry: .Some(e.sentence) } }
+    scope.Records.erase((phone_of(me)? ?? fail scope.Refusal.broken()).id)?
+    Checked { sorry: .None }
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct RecoverSecond {
+    pub member: scope.Id,
+    /// The SHA-256, in hex, of a code that you make up, longer than six letters and digits, in capitals. It lasts an hour.
+    pub hash: str,
+    /// From your own app.
+    pub code: str,
+}
+
+priv fn second_recover(ask: RecoverSecond) -> Checked needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let by = scope.Records.by()
+    if !by.in_person() || by.member == .Some(ask.member) { fail scope.Refusal.new(.Forbidden, "A colleague does this for you, with a second factor of their own.") }
+    let phone = phone_of(ask.member)? ?? fail scope.Refusal.new(.Unknown, "They have no second factor.")
+    if ask.hash.len() != 64 || !std.enc.is_lower_hex(ask.hash) { fail scope.Refusal.on("hash", "Send the SHA-256 of the code in hex.") }
+    scope.Records.acting("second-factor")?
+    if passes(myself()?, ask.code)? is .Some(e) { return Checked { sorry: .Some(e.sentence) } }
+    let _ = scope.Records.put([scope.Change.to("second", phone.id, [scope.to("recovery", Recovery { hash: ask.hash.clone(), until: now()? + 60 * MINUTES })])])?
+    tell(address_of(ask.member)?, "second-recovery", [])?
+    Checked { sorry: .None }
+}
+
+/// The code that an app with this key shows at a moment, for a test.
+pub fn example(key: Vec<u8>, moment: i64) -> str needs { scope.Vault } { code_at(key, moment / 30) }

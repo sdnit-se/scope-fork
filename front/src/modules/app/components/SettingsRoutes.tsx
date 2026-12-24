@@ -30,11 +30,6 @@ const BESIDE: WorkspaceRouteHandle = {
   workspaceSurfaces: ['main', 'side-panel'],
 };
 
-const members = page(
-  'SettingsWorkspaceMembers',
-  () => import('~/pages/settings/members/SettingsWorkspaceMembers'),
-);
-
 /** The pages of Settings that no area has yet, by the right that one needs for them. An area's page at the same address comes before it. */
 const PAGES: [
   may: PermissionFlagType | undefined,
@@ -44,21 +39,6 @@ const PAGES: [
     undefined,
     [
       [
-        SettingsPath.ProfilePage,
-        page(
-          'SettingsProfile',
-          () => import('~/pages/settings/profile/SettingsProfile'),
-        ),
-      ],
-      [
-        SettingsPath.TwoFactorAuthenticationStrategyConfig,
-        page(
-          'SettingsTwoFactorAuthenticationMethod',
-          () =>
-            import('~/pages/settings/profile/SettingsTwoFactorAuthenticationMethod'),
-        ),
-      ],
-      [
         SettingsPath.Experience,
         page(
           'SettingsExperience',
@@ -66,19 +46,12 @@ const PAGES: [
             import('~/pages/settings/profile/appearance/components/SettingsExperience'),
         ),
       ],
-      ['security', moved(SettingsPath.Security)],
+      ['security', moved(SettingsPath.General)],
     ],
   ],
   [
     PermissionFlagType.WORKSPACE,
     [
-      [
-        SettingsPath.General,
-        page(
-          'SettingsGeneral',
-          () => import('~/pages/settings/general/SettingsGeneral'),
-        ),
-      ],
       [
         SettingsPath.WorkspaceCommunications,
         page(
@@ -118,43 +91,6 @@ const PAGES: [
     ],
   ],
   [
-    PermissionFlagType.WORKSPACE_MEMBERS,
-    [
-      [
-        SettingsPath.WorkspaceMembersPage,
-        members,
-        {
-          ...BESIDE,
-          isLocationExpandableFromSidePanel: ({ location }) =>
-            ['', '#team', '#roles'].includes(
-              (typeof location === 'string' ? parsePath(location) : location)
-                .hash ?? '',
-            ),
-        },
-      ],
-      [
-        SettingsPath.WorkspaceMemberPage,
-        page(
-          'SettingsWorkspaceMember',
-          () => import('~/pages/settings/members/SettingsWorkspaceMember'),
-        ),
-      ],
-    ],
-  ],
-  [
-    PermissionFlagType.SECURITY,
-    [
-      [
-        SettingsPath.NewApprovedAccessDomain,
-        page(
-          'SettingsSecurityApprovedAccessDomain',
-          () =>
-            import('~/pages/settings/security/SettingsSecurityApprovedAccessDomain'),
-        ),
-      ],
-    ],
-  ],
-  [
     PermissionFlagType.ROLES,
     [
       [
@@ -164,68 +100,6 @@ const PAGES: [
           replace
         />,
         BESIDE,
-      ],
-      [
-        SettingsPath.RoleDetail,
-        page(
-          'SettingsRoleEdit',
-          () => import('~/pages/settings/members/roles/SettingsRoleEdit'),
-        ),
-        BESIDE,
-      ],
-      [
-        SettingsPath.RoleCreate,
-        page(
-          'SettingsRoleCreate',
-          () => import('~/pages/settings/members/roles/SettingsRoleCreate'),
-        ),
-        BESIDE,
-      ],
-      [
-        SettingsPath.RoleObjectLevel,
-        page(
-          'SettingsRoleObjectLevel',
-          () =>
-            import('~/pages/settings/members/roles/SettingsRoleObjectLevel'),
-        ),
-        BESIDE,
-      ],
-      [
-        SettingsPath.RoleAddObjectLevel,
-        page(
-          'SettingsRoleAddObjectLevel',
-          () =>
-            import('~/pages/settings/members/roles/SettingsRoleAddObjectLevel'),
-        ),
-        BESIDE,
-      ],
-    ],
-  ],
-  [
-    PermissionFlagType.API_KEYS_AND_WEBHOOKS,
-    [
-      [
-        SettingsPath.Developers,
-        page(
-          'SettingsDevelopers',
-          () => import('~/pages/settings/developers/SettingsDevelopers'),
-        ),
-      ],
-      [
-        SettingsPath.NewApiKey,
-        page(
-          'SettingsDevelopersApiKeysNew',
-          () =>
-            import('~/pages/settings/developers/api-keys/SettingsDevelopersApiKeysNew'),
-        ),
-      ],
-      [
-        SettingsPath.ApiKeyDetail,
-        page(
-          'SettingsDevelopersApiKeyDetail',
-          () =>
-            import('~/pages/settings/developers/api-keys/SettingsDevelopersApiKeyDetail'),
-        ),
       ],
     ],
   ],

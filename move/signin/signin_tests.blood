@@ -1,0 +1,45 @@
+namespace moving
+
+test "who is signed in there is signed in here with the same cookie, phone and domain, and all of it goes back with whoever first came in here" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            let words = Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() }
+            there("""
+                INSERT INTO core."userSession" (id, "tokenHash", "userId", "workspaceId", "userWorkspaceId", "authProvider", "userAgent", "ipAddress", "expiresAt", "lastActiveAt", "revokedAt", "revokedReason") VALUES
+                  (n(71), 'h1', n(12), n(1), n(22), 'google', 'A browser', '192.0.2.1', '2027-06-01+00', '2026-12-24 08:00+00', NULL, NULL), (n(72), 'h2', n(12), n(1), n(22), 'google', 'A phone', '192.0.2.2', '2027-06-01+00', '2026-12-20+00', '2026-12-21+00', 'SUPERSEDED');
+                INSERT INTO core."twoFactorAuthenticationMethod" (id, "userWorkspaceId", secret, status, strategy, "workspaceId") VALUES (n(81), n(21), '${sealed_there("JBSWY3DPEHPK3PXP", .Company, words)?}', 'VERIFIED', 'TOTP', n(1)), (n(82), n(22), '${sealed_there("JBSWY3DPEHPK3PXQ", .Company, words)?}', 'PENDING', 'TOTP', n(1));
+                INSERT INTO core."approvedAccessDomain" (id, domain, "isValidated", "updatedAt", "workspaceId") VALUES (n(91), 'skeppet.example.test', true, '2026-10-12+00', n(1)), (n(92), 'waiting.example.test', false, '2026-10-12+00', n(1))
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT hash, browser, address, used_at::date AS used, ends_at::date AS ends, why FROM pass ORDER BY hash")? == "h1|A browser|192.0.2.1|2026-12-24|2027-06-01|-\nh2|A phone|192.0.2.2|2026-12-20|2026-12-21|replaced"
+            assert here("SELECT member = n(31) AS olga FROM second")? == "true" && here("SELECT name, proven_at::date AS proven FROM domain ORDER BY name")? == "skeppet.example.test|2026-10-12\nwaiting.example.test|-"
+            let sealed = here("SELECT secret FROM second")?
+            assert opened_here(sealed, "second.secret:${n(81)}", words)? == "JBSWY3DPEHPK3PXP"
+            // To have been used there is known here, and is no line of history.
+            let lines = here("SELECT count(*) AS n FROM change")?
+            there("UPDATE core.\"userSession\" SET \"lastActiveAt\" = '2026-12-24 09:00+00' WHERE id = n(71)")?
+            let _ = laid_again()?
+            assert here("SELECT to_char(used_at, 'HH24') AS at FROM pass WHERE hash = 'h1'")? == "09" && here("SELECT count(*) AS n FROM change")? == lines && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+
+            let all: Vec<str> = ["shape", "colleagues", "signin"]
+            assert handing(all)? == "done"
+            done_here("""
+                INSERT INTO member (id, given, email, language, google) VALUES (n(39), 'Nils', 'nils@skeppet.example.test', 'sv-SE', 'g-1'); INSERT INTO holds (id, member, role) VALUES (n(59), n(39), 'seller');
+                INSERT INTO pass (id, hash, member, ends_at, used_at, browser, address) VALUES (n(73), 'h3', n(39), now() + interval '180 days', now(), 'New', '192.0.2.3'); UPDATE pass SET ends_at = now() - interval '1 minute', why = 'out' WHERE hash = 'h1';
+                DELETE FROM record WHERE id = n(81); INSERT INTO second (id, member, secret) VALUES (n(83), n(32), '${sealed_here("JBSWY3DPEHPK3PXR", "second.secret:${n(83)}", words)}'); UPDATE domain SET trashed_at = now() WHERE id = n(92)
+                """)?
+            assert giving(all)?.ends_with("rows were written in the old Scope.")
+            // The old program finds the new colleague by the account, the membership and the role, and lets the browser go on.
+            assert asked_there("""
+                SELECT u.email, m."nameFirstName", r.label, s."tokenHash", s."revokedAt" FROM core."userSession" s JOIN core."user" u ON u.id = s."userId" JOIN core."userWorkspace" w ON w.id = s."userWorkspaceId" AND w."userId" = u.id AND w."workspaceId" = n(1)
+                  JOIN "workspaceMember" m ON m."userId" = u.id JOIN core."roleTarget" t ON t."userWorkspaceId" = w.id JOIN core.role r ON r.id = t."roleId" WHERE s."workspaceId" = n(1) AND s."revokedAt" IS NULL
+                """)? == "nils@skeppet.example.test|Nils|Member|h3|-"
+            assert asked_there("SELECT \"revokedReason\", \"revokedAt\" < now() AS over FROM core.\"userSession\" WHERE \"tokenHash\" = 'h1'")? == "USER_SIGN_OUT|true" && asked_there("SELECT count(*) AS n FROM core.\"user\"")? == "4"
+            assert asked_there("SELECT \"userWorkspaceId\" = n(22) AS sven, status, strategy FROM core.\"twoFactorAuthenticationMethod\" WHERE status = 'VERIFIED'")? == "true|VERIFIED|TOTP" && opened(asked_there("SELECT secret FROM core.\"twoFactorAuthenticationMethod\" WHERE status = 'VERIFIED'")?, .Company, words)? == "JBSWY3DPEHPK3PXR"
+            assert asked_there("SELECT domain FROM core.\"approvedAccessDomain\"")? == "skeppet.example.test"
+            let _ = laid_again()?
+            assert compared_now([])? == "the same"
+        }
+    }
+}

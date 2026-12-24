@@ -1,10 +1,15 @@
 // The whole program, tried from outside: how soon what is written in the old program is here, killed at any moment, and handed over and back
-// while people go on working on both sides. `check.sh` starts it with a throwaway PostgreSQL, a build of `move` and one of the server.
+// while people go on working on both sides. `check.sh` starts it with a build of `move` and one of the server, and `try` with the databases that
+// each part copies, where the old program's PostgreSQL and the new one's are.
 import { $, SQL } from "bun"
 
-const admin = process.env.MOVE_TRIAL_URL!, dir = process.env.WORK!, only = process.argv[2]
-const url = (db: string) => admin.replace(/\/postgres\?/, `/${db}?`)
-const root = new SQL(admin, { max: 2 })
+const dir = process.env.WORK!, only = process.argv[2]
+const side = (address: string) => {
+  const base = new URL(address).pathname.slice(1), url = (db: string) => address.replace(`/${base}?`, `/${db}?`)
+  return { base, url, root: new SQL(url("postgres"), { max: 2 }) }
+}
+const there = side(process.env.MOVE_TRIAL_OLD!), here = side(process.env.MOVE_TRIAL_NEW!)
+const made: [ReturnType<typeof side>, string][] = []
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms))
 const until = async (holds: () => Promise<boolean>, ms = 15_000) => {
   for (const start = performance.now(); performance.now() - start < ms; await wait(10)) if (await holds()) return performance.now() - start
@@ -38,14 +43,16 @@ const MANY = `
   INSERT INTO "timelineActivity" (id, "targetNoteId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties) SELECT n(70000 + x), n(30000 + x), n(32), now() - x * interval '1 minute', '{"action":"created"}', '{}' FROM generate_series(1, 3000) x`
 
 /** An old database and a new one, and `move` between them. */
-async function pair(many = false, from = "move_old") {
-  const name = `prove_${id().replaceAll("-", "")}`
-  await root.unsafe(`CREATE DATABASE ${name}_old TEMPLATE ${from}`)
-  await root.unsafe(`CREATE DATABASE ${name}_new TEMPLATE move_new`)
-  const old = new SQL(url(`${name}_old`), { max: 8 }), now = new SQL(url(`${name}_new`), { max: 4 })
-  await root.unsafe(`ALTER DATABASE ${name}_old SET search_path = workspace_trial, core, public`)
+async function pair(many = false, from = there.base) {
+  const name = `prove_${Math.floor(Date.now() / 1000) + 1200}_${id().replaceAll("-", "")}`
+  for (const [at, base] of [[there, from], [here, here.base]] as const) {
+    await at.root.unsafe(`CREATE DATABASE ${name} TEMPLATE ${base} STRATEGY file_copy`)
+    made.push([at, name])
+  }
+  const old = new SQL(there.url(name), { max: 8 }), now = new SQL(here.url(name), { max: 4 })
+  await there.root.unsafe(`ALTER DATABASE ${name} SET search_path = workspace_trial, core, public`)
   if (many) await old.unsafe(MANY)
-  const env: Record<string, string | undefined> = { ...process.env, OLD_DATABASE_URL: url(`${name}_old`), OLD_MARKETING_URL: url("move_silent"), OLD_PAGES_URL: url("move_pages"), SCOPE_DATABASE_URL: url(`${name}_new`), SCOPE_SECRET: "a word that is long enough for this one", OLD_SECRET: process.env.OLD_COMPANY_SECRET ?? "x", SCOPE_ADDRESS: "https://crm.example.test" }
+  const env: Record<string, string | undefined> = { ...process.env, OLD_DATABASE_URL: there.url(name), OLD_MARKETING_URL: there.url(`${there.base}_silent`), OLD_PAGES_URL: there.url(`${there.base}_silent_pages`), SCOPE_DATABASE_URL: here.url(name), OLD_SECRET: "x", SCOPE_ADDRESS: "https://crm.example.test" }
   const start = (...args: string[]) => {
     const child = Bun.spawn([`${dir}/move`, ...args], { env, stdout: "pipe", stderr: "pipe" })
     children.add(child)
@@ -150,7 +157,7 @@ await part("a backup", async () => {
   for (const { t } of await backup.old.unsafe(`SELECT attrelid::regclass::text AS t FROM pg_attribute JOIN pg_class c ON c.oid = attrelid WHERE attname = 'updatedAt' AND relkind = 'r'`)) await backup.old.unsafe(`UPDATE ${t} SET "updatedAt" = '2026-12-23 23:17+00'`)
   // The night takes one person and writes that down. Nothing says who took the application that hung on another.
   await p.old.unsafe(`DELETE FROM person WHERE id = n(111); INSERT INTO scope.history (at, object, record_id, action, via) VALUES ('2026-12-24 00:10:02+00', 'person', n(111), 'destroyed', 'database'); DELETE FROM "_jobApplication"; UPDATE core.workspace SET "trashRetentionDays" = 365`)
-  p.env.OLD_TRASH_URL = url(`${backup.name}_old`)
+  p.env.OLD_TRASH_URL = there.url(backup.name)
   const lay = await p.run("lay", "once")
   is("the very first pass brings what the old program has emptied from its trash, with what it belonged to", (await p.one(p.now, `SELECT company::text FROM person WHERE id = '${n(111)}'`)) === n(101), lay.err.trim())
   await p.old.unsafe(`DELETE FROM person WHERE id = n(112)`)
@@ -221,9 +228,16 @@ await part("people work while it changes hands", async () => {
   is("and both hold the same", same.out.includes("Both hold the same."), same.out.split("\n").slice(-3).join(" "))
 })
 
-if (process.env.OLD_COMPANY) await part("an old company", async () => {
-  const p = await pair(false, "old_company")
-  await root.unsafe(`ALTER DATABASE ${p.name}_old RESET search_path`)
+const folder = process.env.COMPANY
+if (folder) await part("a whole company", async () => {
+  const p = await pair(false, "template1")
+  await there.root.unsafe(`ALTER DATABASE ${p.name} RESET search_path`)
+  for (const [file, address] of [["default", "OLD_DATABASE_URL"], ["marketing_authoring", "OLD_MARKETING_URL"], ["platform", "OLD_PAGES_URL"]]) {
+    const db = file === "default" ? p.name : (await pair(false, "template1")).name
+    await $`zstd --decompress --stdout ${folder}/${file}.sql.zst | docker exec --interactive scope-trials-16 psql --quiet --no-psqlrc --username postgres --set ON_ERROR_STOP=1 --dbname ${db}`.quiet()
+    p.env[address] = there.url(db)
+  }
+  p.env.OLD_SECRET = (await Bun.file(`${folder}/word`).text()).trim()
   const [first, second] = [await p.run("lay", "once"), await p.run("lay", "once")]
   is("all of it is laid, and the second pass writes nothing", first.code === 0 && second.err.includes('"laid":0,"erased":0,"lines":0,"bettered":0'), first.err.trim())
   const same = await p.run("compare"), waits = same.out.match(/(\d+) differences, (\d+) other figures, (\d+) that wait for a piece, (\d+) set aside/)
@@ -247,5 +261,6 @@ if (process.env.OLD_COMPANY) await part("an old company", async () => {
   is("and nothing differs once more", !/[1-9]\d* differences/.test(end.out), end.out.split("\n").slice(-2)[0])
 })
 
+for (const [at, name] of made) await at.root.unsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
 console.log(`${passed} held, ${failed} did not`)
 process.exit(failed ? 1 : 0)

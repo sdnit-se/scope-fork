@@ -42,13 +42,15 @@ priv fn columns_there(plan: Plan) -> Vec<Column> needs { Old } fails { Trouble }
         for one in plan.sources { if one.more.place == place && !tables.contains(one.table) { tables.push(one.table.clone()) } }
         if tables.is_empty() { continue }
         let found: Vec<Column> = read(Old.ask(place, """
-            SELECT coalesce(json_agg(json_build_object('table', x.said, 'name', a.attname, 'whole', (SELECT format('%I.%I', s.nspname, l.relname) FROM pg_class l JOIN pg_namespace s ON s.oid = l.relnamespace WHERE l.oid = a.attrelid), 'type', format_type(a.atttypid, a.atttypmod), 'chosen', coalesce(e.typtype, y.typtype) = 'e', 'many', e.oid IS NOT NULL,
+            WITH x AS MATERIALIZED (SELECT said, to_regclass(named) AS id FROM unnest(${listed(tables)}, ${listed([table_named(one) for one in tables])}) y (said, named)),
+              led AS (SELECT c.conrelid, c.conkey[1] AS nr, bool_or(c.confdeltype = 'c') AS takes, min(format('%I.%I', s.nspname, l.relname)) AS leads FROM x JOIN pg_constraint c ON c.conrelid = x.id JOIN pg_class l ON l.oid = c.confrelid JOIN pg_namespace s ON s.oid = l.relnamespace WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 AND EXISTS (SELECT FROM pg_attribute i WHERE i.attrelid = c.confrelid AND i.attnum = c.confkey[1] AND i.attname = 'id') GROUP BY 1, 2),
+              alone AS (SELECT DISTINCT i.indrelid, i.indkey[0] AS nr FROM x JOIN pg_index i ON i.indrelid = x.id WHERE i.indisunique AND i.indpred IS NULL AND i.indnatts = 1)
+            SELECT coalesce(json_agg(json_build_object('table', x.said, 'name', a.attname, 'whole', format('%I.%I', s.nspname, l.relname), 'type', format_type(a.atttypid, a.atttypmod), 'chosen', coalesce(e.typtype, y.typtype) = 'e', 'many', e.oid IS NOT NULL,
               'loose', CASE WHEN coalesce(e.typtype, y.typtype) <> 'e' AND y.typname <> 'citext' THEN format_type(a.atttypid, a.atttypmod) WHEN e.oid IS NULL THEN 'text' ELSE 'text[]' END,
-              'needed', a.attnotnull, 'usual', pg_get_expr(d.adbin, d.adrelid), 'made', a.attgenerated <> '', 'one', a.attname <> 'id' AND EXISTS (SELECT FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisunique AND i.indpred IS NULL AND i.indnatts = 1 AND i.indkey[0] = a.attnum),
-              'takes', EXISTS (SELECT FROM pg_constraint c WHERE c.contype = 'f' AND c.conrelid = a.attrelid AND c.conkey = ARRAY[a.attnum] AND c.confdeltype = 'c'),
-              'leads', (SELECT min(format('%I.%I', s.nspname, l.relname)) FROM pg_constraint c JOIN pg_class l ON l.oid = c.confrelid JOIN pg_namespace s ON s.oid = l.relnamespace WHERE c.contype = 'f' AND c.conrelid = a.attrelid AND c.conkey = ARRAY[a.attnum]))), '[]')
-            FROM unnest(${listed(tables)}, ${listed([table_named(one) for one in tables])}) x (said, named) JOIN pg_attribute a ON a.attrelid = to_regclass(x.named) AND a.attnum > 0 AND NOT a.attisdropped
+              'needed', a.attnotnull, 'usual', pg_get_expr(d.adbin, d.adrelid), 'made', a.attgenerated <> '', 'one', a.attname <> 'id' AND o.nr IS NOT NULL, 'takes', coalesce(k.takes, false), 'leads', k.leads)), '[]')
+            FROM x JOIN pg_class l ON l.oid = x.id JOIN pg_namespace s ON s.oid = l.relnamespace JOIN pg_attribute a ON a.attrelid = l.oid AND a.attnum > 0 AND NOT a.attisdropped
               JOIN pg_type y ON y.oid = a.atttypid LEFT JOIN pg_type e ON e.oid = y.typelem AND y.typcategory = 'A' LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+              LEFT JOIN led k ON k.conrelid = a.attrelid AND k.nr = a.attnum LEFT JOIN alone o ON o.indrelid = a.attrelid AND o.nr = a.attnum
             """, [])?)?
         for table in tables { if !found.any({ one => one.table == table }) { fail trouble("The old database has no table called $table.") } }
         all.append_move(move found)

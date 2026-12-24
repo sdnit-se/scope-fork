@@ -2,9 +2,9 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useAtom, useAtomValue } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
-import { lazy, Suspense, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { type Id, scope, sentence } from 'scope';
+import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { type Id, Refused, scope, sentence } from 'scope';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import {
@@ -163,7 +163,10 @@ export default function Dashboard() {
     order: ['name'],
     limit: 200,
   });
-  const [draft, setDraft] = useState<Layout & { of: Id; name: string }>();
+  const [draft, setDraft] = useState<
+    // `saw` is what stood there when somebody began to arrange it.
+    Layout & { of: Id; name: string; saw: { name: string; layout: unknown } }
+  >();
   const [picked, setPicked] = useState<string>();
   const [saving, setSaving] = useState(false);
   const tabList = `dashboard-${id}`;
@@ -188,7 +191,7 @@ export default function Dashboard() {
     setDraft(undefined);
     setPicked(undefined);
   };
-  const change = (next: Partial<Layout & { name: string }>) =>
+  const change = (next: Partial<NonNullable<typeof draft>>) =>
     setDraft((was) => was && { ...was, ...next });
   const changeTab = (next: Partial<Tab>) =>
     setDraft(
@@ -226,14 +229,24 @@ export default function Dashboard() {
     setDraft({
       of: id,
       name,
+      saw: { name, layout: row?.layout },
       tabs: kept.tabs.length === 0 ? [first] : kept.tabs,
     });
   };
+  // One that has just been made is empty, and somebody made it to put something there.
+  const { isNewRecord } = (useLocation().state ?? {}) as {
+    isNewRecord?: boolean;
+  };
+  const isNew = isNewRecord === true && !!row && may('change');
+  const begin = useEffectEvent(arrange);
+  useEffect(() => {
+    if (isNew) begin();
+  }, [id, isNew]);
   const save = async () => {
     if (!draft) return;
     setSaving(true);
     try {
-      const { tabs, name: called } = draft;
+      const { tabs, name: called, saw } = draft;
       await scope.set(
         'dashboard',
         id,
@@ -248,11 +261,14 @@ export default function Dashboard() {
             })),
           },
         },
-        { name: row?.name as string, layout: row?.layout },
+        saw,
       );
       stop();
     } catch (error) {
       tell(error);
+      // Whoever has read that a colleague was first, and presses once more, means it.
+      if (error instanceof Refused && error.refusal.code === 'moved')
+        change({ saw: { name, layout: row?.layout } });
     } finally {
       setSaving(false);
     }

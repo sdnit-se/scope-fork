@@ -1,0 +1,105 @@
+namespace scope
+
+/// What Amazon says of a letter.
+priv fn event_of(letter: str, what: str, more: str, to: str, tag: str = "letter") -> str {
+    "{\"eventType\":\"$what\",\"mail\":{\"messageId\":\"ses-$letter\",\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"source\":\"hello@example.test\",\"destination\":[\"$to\"],\"tags\":{\"$tag\":[\"$letter\"],\"ses:configuration-set\":[\"letters\"]}}$more}"
+}
+
+/// Lets the queue hold these, has them fetched, and empties it.
+priv fn queue_holds(bodies: Vec<str>) needs { Db, Vault, Outside, Posted, std.Log } fails { Refusal } {
+    let messages: Vec<str> = []
+    for i in 0..bodies.len() { messages.push("{\"MessageId\":\"m${i}x${std.enc.hex_str(std.crypto.sha256(bodies[i]))[..12]}\",\"ReceiptHandle\":\"r$i\",\"Body\":${std.json.encode(bodies[i])}}") }
+    Posted.answers("sqs.", 200, "{\"Messages\":[${std.text.join(messages, ",")}]}")
+    Db.say("UPDATE call SET due = now(), at = now() WHERE timer = 'reports.fetch' AND answer IS NULL")?
+    let _ = all_done()?
+    Posted.answers("sqs.", 200, "{}")
+}
+
+priv fn with_queue() needs { Db, Vault, Outside } fails { Refusal } {
+    let _ = as_scope([Change.to("setting", id_of("setting:reports.queue"), [to("value", worded_list("https://sqs.eu-north-1.amazonaws.com/111122223333/letters"))]), Change.to("setting", id_of("setting:reports.key"), [to("value", "AKIAEXAMPLE"), to("secret", "hush hush")])])?
+    for mode in ["test", "on"] { let _ = tried(olga()?, "change", these([Change.to("setting", id_of("setting:mailings"), [to("value", mode)])]))? }
+}
+
+test "a bounce or a complaint ends all mail to the address, is counted once, and is written down before it leaves the queue" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let olga = olga()?
+            let emails: Vec<str> = ["anna@acme.example", "bo@acme.example", "cia@acme.example"]
+            let (list, _) = listed_people(olga, emails)?
+            let mailing = pressed(olga, mail_to(olga, list, "business")?)
+            let _ = all_done()?
+            with_queue()?
+            let of = [Db.ask(sql"SELECT id FROM letter WHERE recipient = $email")? for email in emails]
+            let all: Vec<str> = [
+                event_of(of[0], "Delivery", ",\"delivery\":{\"timestamp\":\"2026-12-01T10:00:05Z\",\"recipients\":[\"anna@acme.example\"],\"smtpResponse\":\"250 ok\"}", emails[0]),
+                event_of(of[1], "Bounce", ",\"bounce\":{\"timestamp\":\"2026-12-01T10:00:05Z\",\"feedbackId\":\"f1\",\"bounceType\":\"Permanent\",\"bounceSubType\":\"General\",\"bouncedRecipients\":[{\"emailAddress\":\"Bo@acme.example\",\"diagnosticCode\":\"550 no such user\"}]}", emails[1]),
+                event_of(of[2], "Complaint", ",\"complaint\":{\"timestamp\":\"2026-12-01T11:00:05Z\",\"feedbackId\":\"f2\",\"complainedRecipients\":[{\"emailAddress\":\"cia@acme.example\"}]}", emails[2]),
+                event_of(of[0], "Bounce", ",\"bounce\":{\"timestamp\":\"2026-12-01T10:00:09Z\",\"feedbackId\":\"f3\",\"bounceType\":\"Transient\",\"bounceSubType\":\"MailboxFull\",\"bouncedRecipients\":[{\"emailAddress\":\"anna@acme.example\"}]}", emails[0]),
+                "Successfully validated SNS topic for Amazon SES event publishing.",
+            ]
+            queue_holds(all)?
+            // The same again, in another order and in an envelope, says nothing new.
+            all.reverse()
+            all.push("{\"Type\":\"Notification\",\"Message\":${std.json.encode(all[1])}}")
+            queue_holds(all)?
+            assert at(tried(olga, "find", asking("mailing", r#"{"fields":["delivered","bounced","complained"]}"#))?, "rows.0") == "{\"id\":\"$mailing\",\"delivered\":1,\"bounced\":2,\"complained\":1}" && count(sql"SELECT FROM report")? == "4"
+            assert left_out(olga, list, "business")? == "anna:gets it bo:stopped cia:stopped"
+            assert Db.ask(sql"SELECT string_agg(concat_ws('|', stopped_why, stopped_at AT TIME ZONE 'UTC'), ' ' ORDER BY stopped_why) FROM address WHERE stopped_at IS NOT NULL")? == "bounced|2026-12-01 10:00:05 complained|2026-12-01 11:00:05"
+            // Signed as Amazon wants it, and off the queue only once it is written down.
+            let asked = Posted.posted().filter({ one => one.contains("sqs.eu-north-1") })
+            assert asked.any({ one => one.contains("ReceiptHandle") && one.contains("\"r1\"") }) && !asked.any({ one => one.contains("hush") })
+            // A yes does not lift it.
+            assert says(olga, uuid(Db.ask(sql"SELECT id FROM person WHERE given = 'bo'")?)?, "bo@acme.example", true, "2026-12-20T10:00:00Z") == "done" && left_out(olga, list, "newsletter")?.contains("bo:stopped")
+        }
+    }
+}
+
+test "a report proves that a letter left when nobody had heard that, and one that nobody understands is set aside and stops nothing" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let olga = olga()?
+            let (list, _) = listed_people(olga, ["anna@acme.example"])?
+            let mail = mail_to(olga, list, "business")?
+            let mailing = pressed(olga, mail)
+            Posted.next(.Unsure)
+            let _ = all_done()?
+            assert copies(mailing)? == "anna:waits" && at(tried(olga, "find", asking("mailing", r#"{"fields":["state","gone"]}"#))?, "rows.0") == "{\"id\":\"$mailing\",\"state\":\"sent\",\"gone\":1}"
+            with_queue()?
+            let letter = Db.ask(sql"SELECT id FROM letter")?
+            let other = "00000000-0000-4000-8000-000000000001"
+            queue_holds(["{not json", "{\"eventType\":\"Opened\",\"mail\":{\"messageId\":\"x\",\"timestamp\":\"2026-12-01T10:00:00Z\"}}", event_of(other, "Send", ",\"send\":{}", "x@acme.example"), event_of(letter, "Send", ",\"send\":{}", "anna@acme.example", "intentId")])?
+            assert copies(mailing)? == "anna:sent" && mails_sent() == 1 && Db.ask(sql"SELECT known_as FROM letter")? == "ses-$letter" && Db.ask(sql"SELECT string_agg(what, ' ' ORDER BY what) FROM report")? == "odd odd odd sent"
+            assert at(tried(olga, "find", asking("task", r#"{"fields":["title","owner"]}"#))?, "rows.0.owner.name") == "Olga" && count(sql"SELECT FROM task")? == "3"
+        }
+    }
+}
+
+test "while reports cannot be fetched no mailing leaves, and when they can it begins by itself" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let olga = olga()?
+            let (list, _) = listed_people(olga, ["anna@acme.example"])?
+            with_queue()?
+            Posted.answers("sqs.", 403, "{\"__type\":\"InvalidSignatureException\"}")
+            let mailing = pressed(olga, mail_to(olga, list, "business")?)
+            Db.say("UPDATE call SET due = now() WHERE timer = 'reports.fetch'")?
+            let _ = all_done()?
+            for _ in 0u64..6 { due_now()?; let _ = all_done()? }
+            assert copies(mailing)? == "anna:waits" && mails_sent() == 0
+            queue_holds([])?
+            let _ = all_done()?
+            assert copies(mailing)? == "anna:sent" && mails_sent() == 1
+            // One that the mail server refuses is not begun again every minute.
+            Posted.next(.Refused)
+            let _ = pressed(olga, mail_to(olga, list, "business")?)
+            let _ = all_done()?
+            let stands = sql"SELECT concat_ws(' ', tries, due > now()) FROM job WHERE does = 'mailing.send'"
+            let before = Db.ask(stands)?
+            queue_holds([])?
+            assert before == "1 t" && Db.ask(stands)? == before && mails_sent() == 1
+        }
+    }
+}

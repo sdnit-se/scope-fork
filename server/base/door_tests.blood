@@ -4,9 +4,8 @@ namespace scope
 test "a visit gives what came with it" {
     let visit = Visit { method: "GET", names: [], query: "code=a%2Fb&state=x", head: "Host: x\r\nX-Key:  k \r\n", content: "aGk=" }
     assert visit.header("x-key") == .Some("k") && visit.header("host") == .Some("x") && visit.header("y").is_none() && visit.asked("code") == .Some("a/b") && visit.asked("nothing").is_none() && visit.bytes() == b"hi"
-    // Ours comes first, and over HTTPS a name counts only with the prefix that no other site can set.
-    let jar = "Cookie: x=y; scope=a; __Host-twenty-session=c; xscope=d; __Host-scope=b; twenty-session=e\r\n"
-    assert std.text.join(sessions_in(jar, false), "") == "bcae" && std.text.join(sessions_in(jar, true), "") == "bc" && sessions_in("Cookie: xscope=a\r\n").is_empty()
+    let both = "Cookie: x=y; twenty-session=a; __Host-twenty-session=b\r\n"
+    assert session_in(both, false) == .Some("b") && session_in(both, true) == .Some("a") && session_in("Cookie: twenty-session=a\r\n", false).is_none() && session_in("Cookie: xtwenty-session=a\r\n", true).is_none()
 }
 
 /// What an agent gets for a message, or the error in it.
@@ -73,6 +72,18 @@ test "everything in the types has a name of its own, or TypeScript would make on
                 if words[0] == "export" { std.test.assert_msg(names.insert(words[2].clone()), "${words[2]} is there twice") }
             }
             assert names.contains("Kinds") && names.contains("Operations") && names.contains("ManyMerge")
+        }
+    }
+}
+
+test "a session is no key, and a key is let in as what it is" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, book) = (hired("Sven", ["seller"])?, whole_book()?)
+            Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); INSERT INTO pass (id, hash, member, name) SELECT gen_random_uuid(), encode(sha256(t::bytea), 'hex'), '${sven.member ?? new_id()?}', n FROM (VALUES ('sess_sven', NULL), ('scope_claude', 'Claude')) x (t, n); COMMIT")?
+            assert (try caller(book, "Authorization: Bearer sess_sven\r\n", "POST")) is .Err(e) && e.code is .SignedOut
+            let claude = caller(book, "Authorization: Bearer scope_claude\r\n", "POST")?
+            assert claude.via == .Some("Claude") && claude.member == sven.member && admitted("sess_sven")?.in_person()
         }
     }
 }

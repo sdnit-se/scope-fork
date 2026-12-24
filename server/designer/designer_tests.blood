@@ -98,6 +98,24 @@ test "two windows never write over each other, and a save that comes late or twi
     }
 }
 
+test "a mail that was brought over opens, and goes on in the window that saved it last there" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (mail, window) = (new_id()?, new_id()?)
+            // `move` lays a record without a line of history.
+            Db.say("""
+                BEGIN; SELECT set_config('scope.who', '{"rule":"trial"}', true); ALTER TABLE draft DISABLE TRIGGER keep; INSERT INTO record (id, kind) VALUES ('$mail', 'draft');
+                INSERT INTO draft (id, made_at, name, content, saved) VALUES ('$mail', now(), 'Brought', '${mail_of(heading("p", "One"))}', '{"by":"${sven.member ?? mail}","editor":"$window","sequence":4}'); COMMIT; ALTER TABLE draft ENABLE TRIGGER keep
+                """)?
+            assert at(tried(sven, "draft.open", as_json("{\"kind\":\"draft\",\"id\":\"$mail\"}")?)?, "revision") == "0"
+            // What lay in the browser since then, with the number that the other program had given it.
+            assert saves(sven, "draft", mail, 17, new_id()?, 5, mail_of(heading("p", "Mine"))).starts_with("moved")
+            assert std.num.parse_u64(saves(sven, "draft", mail, 17, window, 5, mail_of(heading("p", "Two"))))? > 0
+        }
+    }
+}
+
 test "a design changes every mail that follows it, but never so that a part of one has no room, and can go back" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
@@ -174,5 +192,14 @@ test "a mail is drawn for whoever asks as whoever gets it sees it, and a design 
             assert at(tried(sven, "draft.draw", as_json("{\"kind\":\"draft\",\"id\":\"$mail\"}")?)?, "text").contains("Acmes kontakter på Exempel AB")
             assert refusal(sven, "change", these([Change.to("brand", id_of("brand:brand"), [to("kit", as_json(kit.replace("#222222", "blue"))?)])])) == "invalid: kit.colors.ink is a colour as #rrggbb."
         }
+    }
+}
+
+@derive(std.Json)
+priv struct Tried { design: scope.designer.Design, sections: Vec<scope.designer.Section>, without: Vec<scope.designer.Misfit> }
+
+test "a part has room here when it has in the browser, which tries the same cases" {
+    provide { Trying } {
+        for one in std.json.decode<Vec<Tried>>(std.sys.Fs.read_text("server/designer/room.json")?)? { assert std.json.encode(scope.designer.misfits(one.design, one.sections)) == std.json.encode(one.without) }
     }
 }

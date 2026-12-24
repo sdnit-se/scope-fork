@@ -135,9 +135,12 @@ priv fn draft_has_room(line: scope.Done, was: Option<std.json.Value>) needs { sc
 @derive(std.Json)
 priv struct Follows { name: str, content: Mail }
 
+/// Whether a mail `o` still changes with its design. What has gone stays as it was.
+priv const FOLLOWS: str = "o.trashed_at IS NULL AND NOT ${scope.mailings.locked("o.id")}"
+
 priv fn followers_have_room(design: scope.Id, before: Design, after: Design) needs { scope.Records } fails { scope.Refusal } {
     room_as_before(misfits(before, before.starter), misfits(after, after.starter), "")?
-    let all: Vec<Follows> = scope.known(sql"SELECT name, content FROM draft WHERE design = $design AND trashed_at IS NULL ORDER BY name")?
+    let all: Vec<Follows> = scope.known(sql"SELECT name, content FROM draft o WHERE design = $design AND ${sql.frag(FOLLOWS)} ORDER BY name")?
     for one in all { room_as_before(misfits(before, one.content.sections), misfits(after, one.content.sections), " in the mail ${one.name}")? }
 }
 
@@ -173,6 +176,8 @@ pub struct Opened {
     pub content: std.json.Value,
     /// Of a mail: the design that it follows, and all of that.
     @std.Json(omit_empty) pub design: Option<scope.Id>, @std.Json(omit_empty) pub design_name: Option<str>, @std.Json(omit_empty) pub look: Option<std.json.Value>,
+    /// How many mails follow that design, with this one.
+    pub used_by: u64,
     @std.Json(omit_empty) pub ground: Option<str>, @std.Json(omit_empty) pub list: Option<scope.Id>,
     /// Of a design: the mails that follow it and have not gone, with their sections.
     pub followers: Vec<Followed>,
@@ -181,8 +186,8 @@ pub struct Opened {
 @derive(std.Json, scope.Ts)
 pub struct Followed { pub name: str, pub sections: std.json.Value }
 
-/// The last line of history that says something new for whoever writes in it.
-priv const REVISION: str = "(SELECT max(n) FROM change c WHERE c.record = t.id AND c.now ?| '{name,content,design,trashed_at}')"
+/// The last line of history that says something new for whoever writes in it. What came from another program and has not been changed since has none.
+priv const REVISION: str = "(SELECT coalesce(max(n), 0) FROM change c WHERE c.record = t.id AND c.now ?| '{name,content,design,trashed_at}')"
 
 /// Refuses when whoever asks may not see such records.
 priv fn may_see(kind: Written, id: scope.Id) needs { scope.Records } fails { scope.Refusal } {
@@ -197,13 +202,13 @@ priv fn open_mail(ask: OpenMail) -> Opened needs { scope.Records } fails { scope
     may_see(ask.kind, ask.id)?
     let found: Option<Opened> = if ask.kind is .Draft {
         scope.known_one(sql"""
-            SELECT t.id, t.name, t.trashed_at IS NOT NULL AS trashed, ${sql.frag(REVISION)} AS revision, t.content, t.design, d.name AS design_name, coalesce(d.content, $BLANK::jsonb) - 'starter' AS look, t.ground, t.list, '[]'::json AS followers
+            SELECT t.id, t.name, t.trashed_at IS NOT NULL AS trashed, ${sql.frag(REVISION)} AS revision, t.content, t.design, d.name AS design_name, coalesce(d.content, $BLANK::jsonb) - 'starter' AS look, t.ground, t.list, (SELECT count(*) FROM draft o WHERE o.design = t.design AND ${sql.frag(FOLLOWS)}) AS used_by, '[]'::json AS followers
             FROM draft t LEFT JOIN design d ON d.id = t.design WHERE t.id = ${ask.id}
             """)?
     } else {
         scope.known_one(sql"""
-            SELECT t.id, t.name, t.trashed_at IS NOT NULL AS trashed, ${sql.frag(REVISION)} AS revision, t.content,
-              (SELECT coalesce(json_agg(json_build_object('name', name, 'sections', coalesce(content -> 'sections', '[]')) ORDER BY name), '[]') FROM draft WHERE design = t.id AND trashed_at IS NULL) AS followers FROM design t WHERE t.id = ${ask.id}
+            SELECT t.id, t.name, t.trashed_at IS NOT NULL AS trashed, ${sql.frag(REVISION)} AS revision, t.content, 0 AS used_by,
+              (SELECT coalesce(json_agg(json_build_object('name', name, 'sections', coalesce(content -> 'sections', '[]')) ORDER BY name), '[]') FROM draft o WHERE design = t.id AND ${sql.frag(FOLLOWS)}) AS followers FROM design t WHERE t.id = ${ask.id}
             """)?
     }
     found ?? fail scope.Refusal.broken()
@@ -236,13 +241,13 @@ priv fn save_mail(ask: SaveMail) -> SavedMail needs { scope.Records } fails { sc
     may_see(ask.kind, ask.id)?
     let table = sql.ident(ask.kind.table())
     let found: Option<Stands> = scope.known_one(sql"""
-        SELECT r.n AS revision, trashed_at IS NOT NULL AS trashed, saved, EXISTS (SELECT FROM change c JOIN change x ON x.call = c.call AND x.record = c.record AND x.now ? 'saved' WHERE c.n = r.n) AS last FROM $table t, LATERAL ${sql.frag(REVISION)} r (n) WHERE t.id = ${ask.id}
+        SELECT r.n AS revision, trashed_at IS NOT NULL AS trashed, saved, r.n = 0 OR EXISTS (SELECT FROM change c JOIN change x ON x.call = c.call AND x.record = c.record AND x.now ? 'saved' WHERE c.n = r.n) AS last FROM $table t, LATERAL ${sql.frag(REVISION)} r (n) WHERE t.id = ${ask.id}
         """)?
     let now = found ?? fail scope.Refusal.broken()
     let me = Stamp { by: scope.Records.by().member, editor: ask.editor, sequence: ask.sequence }
     let own: Option<u64> = if now.last && now.saved is .Some(one) && one.by == me.by && one.editor == me.editor { .Some(one.sequence) } else { .None }
     if own == .Some(ask.sequence) { return SavedMail { revision: now.revision } }
-    if now.trashed { fail scope.Refusal.new(.Unknown, "It lies in the trash. Take it back to go on writing.") }
+    if now.trashed { fail scope.Refusal { code: .Unknown, ..scope.Refusal.on("trashed_at", "It lies in the trash. Take it back to go on writing.") } }
     if own is .Some(before) && before > ask.sequence { fail scope.Refusal.new(.Taken, "A later save from the same window has come already.") }
     if own.is_none() && now.revision != ask.revision { fail scope.Refusal { record: .Some(ask.id), code: .Moved, ..scope.Refusal.on("content", "Somebody has saved it since you opened it.") } }
     // The words are the caller's own, and so is the right to change them. Only the stamp is Scope's.
@@ -354,7 +359,8 @@ priv fn add_picture(ask: AddPicture) -> Added needs { scope.Records } fails { sc
     if ask.sha.len() != 64 || !std.enc.is_lower_hex(ask.sha) { fail scope.Refusal.on("sha", "That is no SHA-256 in hex.") }
     if ask.parts == 0 || ask.parts > 10 || ask.part >= ask.parts { fail scope.Refusal.on("part", "A picture comes in one to ten parts.") }
     let name: Option<str> = if ask.name is .Some(said) && !said.trim().is_empty() { .Some(scope.shortly(said.trim())) } else { .None }
-    let id = scope.Records.id_for("picture:${ask.sha}")?
+    // Nobody else makes pictures, so its id may be the beginning of its hash, by which it is known in the program before this one too.
+    let id = scope.Id.parse("${ask.sha[..8]}-${ask.sha[8..12]}-${ask.sha[12..16]}-${ask.sha[16..20]}-${ask.sha[20..32]}") catch { _ => fail scope.Refusal.on("sha", "That is no SHA-256 in hex.") }
     let there: Option<Held> = scope.known_one(sql"SELECT id, name, size IS NOT NULL AS whole FROM picture WHERE sha = ${ask.sha}")?
     scope.Records.acting("picture")?
     if there is .Some(one) && one.whole {

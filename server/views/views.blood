@@ -4,7 +4,7 @@ namespace scope.views
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     // Everybody may keep views of their own. `do` is for those that everybody sees.
-    b.right("seller", "view", "see make change trash do")
+    b.right("seller", "view", "see make change trash erase do")
     b.right("recruiter", "view", "see make change trash")
 
     b.kind("view", "Views", single: "View", mine: "owner", whose: "nobody")
@@ -24,18 +24,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("place", "Place", .Number)
     // Nobody else sees one that has an owner. One that has none is everybody's.
     b.field("owner", "Only for", .Link, to: "member")
-    b.rule("everybodys-views", ["view"], [], everybodys, checks: true)?
+    b.rule("everybodys-views", ["view"], [], { lines => scope.only_ones_own("view", "owner", lines, "Everybody sees that view, and your role may only change your own.")? }, checks: true)?
     b.rule("a-view-that-can-be-shown", ["view"], ["ask"], can_be_shown, checks: true)?
-}
-
-/// What everybody sees is changed by those with the right to it, and so is the choice of who sees it.
-priv fn everybodys(views: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    let by = scope.Records.by()
-    let shared: Vec<std.json.Value> = scope.known(sql"""
-        SELECT 1 FROM view WHERE id = ANY (${scope.listed([std.text.show(one.record) for one in views])}::uuid[]) AND (owner IS NULL OR id = ANY (${scope.listed([std.text.show(one.record) for one in views if !one.is_new() && one.touched("owner")])}::uuid[]))
-          AND NOT granted(${scope.listed(by.roles)}, ${by.narrow}, 'view') AND NOT EXISTS (SELECT FROM role WHERE name = ANY (${scope.listed(by.roles)}) AND program) LIMIT 1
-        """)?
-    if !shared.is_empty() { fail scope.Refusal.new(.Forbidden, "Everybody sees that view, and your role may only change your own.") }
 }
 
 @derive(std.Json)

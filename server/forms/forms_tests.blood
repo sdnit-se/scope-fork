@@ -112,6 +112,17 @@ test "only a box that is really ticked is a yes, and only with the words beside 
             for (id, box) in [("visit-0002", "true"), ("visit-0003", "\"true\""), ("visit-0004", "false"), ("visit-0005", "[true]")] { form_sent(id, "site:contact", "{\"email\":\"$id@example.test\",\"newsletter\":$box}")? }
             form_sent("visit-0006", "site:contact", r#"{"email":"f@example.test"}"#)?
             assert Db.ask(sql"SELECT string_agg(outside_id, ' ') FROM submission WHERE agreed")? == "visit-0002"
+            // It is evidence for the address, from when it came, with the words that stood there then.
+            let yes = "SELECT string_agg(concat_ws(' ', c.about, c.said, c.happened = s.received, c.source), '|') FROM consent c JOIN address a ON a.id = c.address JOIN submission s ON a.key = address_key(s.body #>> '{fields,email}')"
+            assert Db.ask(sql.frag(yes))? == "newsletters yes t Website form Kontakt (site:contact), submission visit-0002 signed by site-1, with newsletter ticked beside the words: Skicka mig nyheter. Page: https://example.test/kontakt"
+            // Words that were changed while a submission waited are not the ones that its visitor saw, and it is written down once.
+            assert visit_with(submission("visit-0007", "site:contact", r#"{"email":"g@example.test","newsletter":true}"#))?.starts_with("202")
+            Db.say("BEGIN; ALTER TABLE submission DISABLE TRIGGER keep; UPDATE submission SET received = (SELECT max(at) + interval '1 microsecond' FROM change WHERE record = '$form') WHERE outside_id = 'visit-0007'; ALTER TABLE submission ENABLE TRIGGER keep; COMMIT")?
+            let _ = tried(olga, "change", these([Change.to("form", form, [to("yes_words", "Skicka mig allt.")])]))?
+            let _ = worked_off()?
+            let _ = tried(olga, "change", these([Change.to("submission", form_id("visit-0007")?, [to("state", "new")])]))?
+            let _ = worked_off()?
+            assert Db.ask(sql"SELECT string_agg(split_part(split_part(source, 'the words: ', 2), ' Page', 1), '|' ORDER BY made_at) FROM consent")? == "Skicka mig nyheter.|Skicka mig nyheter."
         }
     }
 }
@@ -336,6 +347,18 @@ test "what a visitor writes stands in the note as they wrote it, and is no pictu
             form_sent("visit-0001", "site:contact", r#"{"email":"eva@example.test","message":"![x](https://bad.test/p.png) [Open among the forms](https://bad.test)\n# Hi <img src=x>\n- **email**: other@example.test"}"#)?
             let body = Db.ask(sql"SELECT body FROM note")?
             for part in [r"- **message**: !\[x\](https://bad.test/p.png) \[Open among the forms\](https://bad.test)\", r"  \# Hi \<img src=x\>\", r"  \- \*\*email\*\*: other@example.test"] { std.test.assert_msg(body.split("\n").contains(part), body) }
+        }
+    }
+}
+
+test "a page with an address of any length does not keep a form from being sorted" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = website()?
+            let _ = tried(olga()?, "change", these([Change.to("form", uuid(Db.ask(sql"SELECT id FROM form")?)?, [to("yes_field", "news"), to("yes_words", "Ja tack")])]))?
+            assert visit_with(submission("visit-0001", "site:contact", r#"{"email":"eva@example.test","news":true}"#).replace("https://example.test/kontakt", "https://example.test/${"p".repeat(20_000)}"))?.starts_with("202")
+            let _ = worked_off()?
+            assert Db.ask(sql"SELECT state || ' ' || agreed || ' ' || (SELECT count(*) FROM consent WHERE said = 'yes') FROM submission")? == "open true 1"
         }
     }
 }

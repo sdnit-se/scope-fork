@@ -1,8 +1,181 @@
-/// Newsletters, and what became of each copy. Nothing of it is laid yet.
+/// What went to many: each mailing with its figures, each copy with the letter that it was, and what became of it.
+///
+/// The old program had three tools for it, one after another, and all three stand here as mailings. The first only kept a card, with the
+/// figures that had come along from the system before it. The second sent what stood on such a card, and that mailing takes the place of the
+/// card. The third is the designer, and what its mailings went to stands in a database of its own.
 namespace moving.mailings
 
 pub fn area(mut p: moving.Plan) {
-    p.awaits("messageCampaign")
-    p.awaits("marketing_delivery.campaign_run marketing_delivery.campaign_content marketing_delivery.campaign_preview marketing_delivery.intent marketing_delivery.ses_message marketing_delivery.ses_feedback marketing_delivery.ses_feedback_pending marketing_delivery.imported_delivery_warning marketing_delivery.replacement_switch marketing_delivery.replacement_switch_change", .Marketing)
-    p.awaits("mail.sends", .Pages)
+    p.opens("sends", "SELECT coalesce(json_object_agg(id, json_build_object('list', list_id, 'list_name', list_name, 'name', first_name, 'email', first_email, 'html', html)), '{}') FROM mail.sends", .Open, place: .Pages)
+    p.opens("cards", "SELECT coalesce(json_object_agg(id, name), '{}') FROM \"messageCampaign\"", .Open)
+    p.opens("sent_cards", "SELECT coalesce(json_object_agg(t.campaign_id, true), '{}') FROM marketing_delivery.campaign_run t WHERE $TAKES_CARD", .Open, place: .Marketing)
+
+    p.lays("mailing", "marketing_delivery.campaign_run", place: .Marketing, always: true, id: ID.replace("run.", "t."), locked: "protect_campaign_run", back: SENT_HERE)
+    p.made("name", "payload campaign_id", "coalesce(nullif(t.payload #>> '{email,name}', ''), nullif({cards}::jsonb ->> t.campaign_id::text, ''), t.payload #>> '{preview,subject}', 'Mailing')", [("campaign_id", "coalesce(n.draft, n.id)"), ("payload", RUN)])
+    p.made("draft", "payload", "CASE WHEN $DESIGNED THEN (t.payload #>> '{email,id}')::uuid END")
+    p.made("subject", "payload", "coalesce(t.payload #>> '{preview,subject}', (SELECT coalesce(i.payload #>> '{scope,subject}', i.payload ->> 'subject') $FIRST))")
+    p.made("ground", "payload", "coalesce(t.payload ->> 'basis', 'newsletter')")
+    // One that went to a list of ourselves is a mailing, and one that somebody sent themselves from the page is a test.
+    p.made("test", "id payload", "$OURS AND NOT {sends}::jsonb ? t.id::text")
+    p.made("ours", "payload", OURS)
+    p.made("sender", "payload", "lower(coalesce((SELECT i.payload ->> 'sender' $FIRST), t.payload #>> '{preview,sender}'))")
+    p.made("sender_name", "payload", "coalesce((SELECT i.payload ->> 'senderName' $FIRST), t.payload #>> '{preview,senderName}')")
+    p.made("list", "id payload", "(SELECT l::uuid FROM (SELECT $LIST AS l) x WHERE {lists}::jsonb ? l)")
+    p.made("list_name", "id payload", "coalesce({sends}::jsonb #>> ARRAY[t.id::text, 'list_name'], {lists}::jsonb ->> $LIST)")
+    p.made("people", "payload", "coalesce((t.payload ->> 'queued')::int, jsonb_array_length(t.payload #> '{preview,eligible}'))")
+    p.made("goes_at", "released_at created_at", "coalesce((SELECT max(i.scheduled_for) $COPIES), t.released_at, t.created_at)", [("released_at", "n.goes_at")])
+    p.made("stopped_at", "cancelled_at state", "CASE WHEN t.state = 'cancelled' THEN coalesce(t.cancelled_at, t.created_at) END", [("cancelled_at", "n.stopped_at"), ("state", "CASE WHEN n.stopped_at IS NULL THEN 'released' ELSE 'cancelled' END")])
+    p.made("stopped_by", "cancelled_by", "t.cancelled_by", [("cancelled_by", "n.stopped_by")])
+    p.made("content", "id", "(SELECT jsonb_strip_nulls(jsonb_build_object('html', $HTML, 'name', {sends}::jsonb #>> ARRAY[t.id::text, 'name'], 'email', coalesce({sends}::jsonb #>> ARRAY[t.id::text, 'email'], (SELECT i.payload ->> 'recipient' $FIRST)))))")
+    p.made("made_at", "created_at", "t.created_at", [("created_at", "n.made_at")])
+    p.made("made_by", "member_id", "t.member_id", [("member_id", "coalesce(n.made_by, '00000000-0000-0000-0000-000000000000')")])
+    p.knows("signed", "(SELECT m.email FROM member m WHERE m.id = t.made_by)")
+
+    // What the designer's own list says of the same mailings is read above, and only written here on the way back.
+    p.lays("mailing", "mail.sends", place: .Pages, only: "false", back: "$SENT_HERE AND NOT n.test AND n.draft IS NOT NULL")
+    p.passes("true", "It is laid with the mailing itself")
+    p.made("draft", "email_id revision", "t.email_id", [("email_id", "n.draft"), ("revision", "0")])
+    p.made("list", "list_id", "t.list_id", [("list_id", "coalesce(n.list, '00000000-0000-0000-0000-000000000000')")])
+    p.made("list_name", "list_name", "t.list_name", [("list_name", "coalesce(n.list_name, '')")])
+    p.made("subject", "subject html", "t.subject", [("subject", "coalesce(n.subject, '')"), ("html", "'<p>It stands in the new Scope.</p>'")])
+    p.made("sender", "sender", "t.sender", [("sender", "n.sender")])
+    p.made("people", "people reached", "t.people", [("people", "n.people"), ("reached", "n.reached::int")])
+    p.made("goes_at", "goes_at", "t.goes_at", [("goes_at", "n.goes_at")])
+    p.made("stopped_at", "ended", "NULL::timestamptz", [("ended", "CASE WHEN n.stopped_at IS NULL THEN 'sent' ELSE 'stopped' END")])
+    p.made("name", "first_name first_email", "t.first_name", [("first_name", "coalesce(n.first_name, '')"), ("first_email", "coalesce(n.first_email, '')")])
+    p.made("made_at", "created_at", "t.created_at", [("created_at", "n.made_at")])
+    p.made("made_by", "sent_by", "t.sent_by", [("sent_by", "coalesce(n.made_by, '00000000-0000-0000-0000-000000000000')")])
+    p.knows("reached", "(SELECT count(*) FROM mailed c JOIN letter l ON l.id = c.letter WHERE c.mailing = t.id AND l.sent_at IS NOT NULL)")
+    p.knows("first_name", "(SELECT concat_ws(' ', p.given, p.family) FROM mailed c JOIN person p ON p.id = c.person WHERE c.mailing = t.id ORDER BY c.id LIMIT 1)")
+    p.knows("first_email", "(SELECT c.email FROM mailed c WHERE c.mailing = t.id ORDER BY c.id LIMIT 1)")
+
+    p.lays("mailing", "messageCampaign", told: "messageCampaign", only: "NOT {sent_cards}::jsonb ? t.id::text", back: "n.figures IS NOT NULL")
+    p.passes("{sent_cards}::jsonb ? t.id::text", "The mailing that went from it is laid in its place")
+    p.made("name", "name subject", "coalesce(nullif(btrim(t.name), ''), nullif(btrim(t.subject), ''), 'Mailing')", [("name", "n.name")])
+    p.same("subject", "subject")
+    p.made("sender", "fromAddressPrimaryEmail", "CASE WHEN t.\"fromAddressPrimaryEmail\" LIKE '%@%' THEN lower(btrim(t.\"fromAddressPrimaryEmail\")) END")
+    p.made("list", "listId", "(SELECT l.id FROM \"messageList\" l WHERE l.id = t.\"listId\")")
+    p.made("list_name", "listId", "(SELECT l.name FROM \"messageList\" l WHERE l.id = t.\"listId\")")
+    p.made("test", "id", "false")
+    p.made("ours", "id", "false")
+    p.made("goes_at", "sentAt scheduledAt createdAt", "coalesce(t.\"sentAt\", t.\"scheduledAt\", t.\"createdAt\")")
+    p.made("people", "sentCount skippedCount", "nullif(t.\"sentCount\" + t.\"skippedCount\", 0)")
+    // The state is only said of one that never went out whole.
+    p.made("figures", "status sentCount deliveredCount failedCount bouncedCount complainedCount skippedCount sentAt", "jsonb_build_object('gone', t.\"sentCount\", 'delivered', t.\"deliveredCount\", 'bounced', t.\"bouncedCount\", 'complained', t.\"complainedCount\", 'failed', t.\"failedCount\", 'skipped', t.\"skippedCount\") || CASE WHEN t.status::text = 'CANCELED' THEN '{\"state\":\"stopped\"}' WHEN $WENT THEN '{}' ELSE '{\"state\":\"never\"}' END::jsonb")
+    // What a list of them showed, by the name that it has here.
+    for (field, column) in [("gone", "sentCount"), ("delivered", "deliveredCount"), ("bounced", "bouncedCount"), ("complained", "complainedCount")] { p.figure(field, column, "t.\"$column\"") }
+    p.figure("state", "status", "CASE WHEN t.status::text = 'CANCELED' THEN 'stopped' WHEN $WENT THEN 'sent' ELSE 'never' END", [], "CANCELED=stopped SENT=sent SENT_WITH_ERRORS=sent SENDING=sent SCHEDULED=never DRAFT=never")
+    p.made("content", "bodyTemplate", "CASE WHEN btrim(t.\"bodyTemplate\") <> '' THEN jsonb_build_object('body', t.\"bodyTemplate\") END")
+    p.leaves("position", "Lists have an order of their own")
+    p.leaves("marketingImages", "Each picture is a file on the mailing, which `files` brings")
+    p.leaves("fromAddressAdditionalEmails unsubscribeTopicId", "Nothing used it")
+    p.leaves("uniqueClickCount clickRate uniqueOpenCount openRate", "Nobody is followed any more when they open or click")
+
+    // Letters that were on their way when everything went over have an end there, and none here: nothing goes twice.
+    p.lays("letter", "marketing_delivery.intent", place: .Marketing, only: OF_MANY, always: true, personal: true, locked: "protect_intent", back: "n.mailing IS NOT NULL")
+    p.passes("NOT ($OF_MANY)", "It is a reply from the shared inbox, which `mailbox` lays")
+    p.made("subject", "payload queue_name", "coalesce(t.payload #>> '{scope,subject}', t.payload ->> 'subject', $CONTENT ->> 'subject', $CONTENT #>> '{snapshot,subject}', '-')", [("queue_name", "'campaign-' || n.mailing"), ("payload", COPY)])
+    p.made("recipient", "payload contact_id", "lower(btrim(t.payload ->> 'recipient'))", [("contact_id", "n.of_address::uuid")])
+    p.made("copies", "payload", "CASE WHEN t.payload ->> 'copyTo' <> '' THEN jsonb_build_array(lower(t.payload ->> 'copyTo')) END")
+    p.made("sender", "payload", "lower(t.payload ->> 'sender')")
+    p.made("sender_name", "payload", "t.payload ->> 'senderName'")
+    p.made("reply_to", "payload", "lower(t.payload ->> 'replyTo')")
+    p.seals("content", "payload content_run_id", "jsonb_build_object('text', coalesce(t.payload #>> '{scope,text}', t.payload ->> 'text', $CONTENT ->> 'text', '-'), 'html', coalesce(t.payload #>> '{scope,html}', t.payload ->> 'html', $CONTENT ->> 'html', ''), 'way_out', coalesce(t.payload ->> 'unsubscribeUrl', ''))::text")
+    p.made("goes_by", "payload", "CASE WHEN t.payload ? 'runId' THEN 'mailing.send' ELSE 'letter.send' END")
+    p.made("handed_at", "attempt_id updated_at", "CASE WHEN t.attempt_id IS NOT NULL THEN t.updated_at END", [("attempt_id", "CASE WHEN n.handed_at IS NOT NULL AND n.held IS NULL OR n.sent_at IS NOT NULL THEN n.id END"), ("updated_at", "coalesce(n.sent_at, n.handed_at, n.made_at)")])
+    p.made("sent_at", "state updated_at", "CASE WHEN t.state = 'accepted' THEN t.updated_at END", [("state", "CASE WHEN n.sent_at IS NOT NULL THEN 'accepted' WHEN n.held IS NOT NULL THEN 'suppressed' WHEN n.handed_at IS NOT NULL THEN 'uncertain' ELSE 'cancelled' END")])
+    p.made("said", "smtp_response", "t.smtp_response", [("smtp_response", "CASE WHEN n.sent_at IS NOT NULL THEN coalesce(n.said, '250 Ok') END")])
+    // Amazon answers with the id that it puts in place of ours.
+    p.made("known_as", "client_message_id smtp_response", "coalesce((SELECT m.provider_message_id FROM marketing_delivery.ses_message m WHERE m.intent_id = t.id LIMIT 1), substring(t.smtp_response from '^250 Ok (\\S+)$$'), nullif(btrim(split_part(t.client_message_id, '@', 1), '<'), ''))",
+        [("client_message_id", "CASE WHEN n.sent_at IS NOT NULL THEN '<' || coalesce(n.known_as, n.id::text) || '>' END")])
+    p.made("held", "state reason", HELD, [("reason", "n.held")])
+    p.made("made_at", "created_at", "t.created_at", [("created_at", "n.made_at")])
+    p.made("made_by", "payload", "(t.payload ->> 'requestedBy')::uuid")
+    p.leaves("scheduled_for", "The mailing says when it was to go")
+    p.knows("mailing", "(SELECT c.mailing FROM mailed c WHERE c.letter = t.id)")
+    p.knows("of_draft", "(SELECT m.draft FROM mailed c JOIN mailing m ON m.id = c.mailing WHERE c.letter = t.id)")
+    p.knows("of_address", "(SELECT c.address FROM mailed c WHERE c.letter = t.id)")
+    p.knows("of_person", "(SELECT c.person FROM mailed c WHERE c.letter = t.id)")
+
+    // How Amazon knows a letter stands in a table of its own there, and what it reports of the letter leads to that.
+    p.lays("letter", "marketing_delivery.ses_message", place: .Marketing, only: "false", id: "t.intent_id", back: "n.mailing IS NOT NULL AND n.sent_at IS NOT NULL AND n.known_as IS NOT NULL")
+    p.passes("true", "It is laid with the letter")
+    p.made("known_as", "provider_message_id intent_id attempt_id", "t.provider_message_id", [("provider_message_id", "n.known_as"), ("intent_id", "n.id"), ("attempt_id", "n.id")])
+    p.knows("mailing", "(SELECT c.mailing FROM mailed c WHERE c.letter = t.id)")
+
+    // The copy of a mailing that somebody got. There it is one with the letter.
+    p.lays("mailed", "marketing_delivery.intent", place: .Marketing, only: "t.payload ? 'runId'", id: "md5('mailed ' || t.id)::uuid", always: true, personal: true, into: "letter", back: "n.letter IS NOT NULL")
+    p.passes("NOT t.payload ? 'runId'", "It went to one person, and no mailing goes with it")
+    p.made("mailing", "payload", "(SELECT ${ID} FROM marketing_delivery.campaign_run run WHERE run.id = (t.payload ->> 'runId')::uuid)")
+    // Whoever has been erased since is on no list here, and the letter still says where it went.
+    p.made("address", "contact_id", "t.contact_id")
+    p.made("person", "payload", "(t.payload ->> 'personId')::uuid")
+    p.made("email", "payload", "lower(btrim(t.payload ->> 'recipient'))")
+    p.made("letter", "id", "t.id")
+    p.made("held", "state reason", HELD, [("reason", "n.held")])
+    p.made("made_at", "created_at", "t.created_at")
+
+    p.lays("report", "marketing_delivery.ses_feedback", place: .Marketing, adds: true, open: true, id: "left(t.event_key, 32)::uuid", locked: "protect_ses_feedback", back: "n.what IN ('delivered', 'bounced', 'passing', 'unclear', 'complained', 'sent', 'rejected', 'unrendered', 'delayed') AND n.known_as IS NOT NULL")
+    p.made("what", "kind", "CASE t.kind WHEN 'delivery' THEN 'delivered' WHEN 'permanent_bounce' THEN 'bounced' WHEN 'transient_bounce' THEN 'passing' WHEN 'undetermined_bounce' THEN 'unclear' WHEN 'complaint' THEN 'complained' WHEN 'send' THEN 'sent' WHEN 'reject' THEN 'rejected' WHEN 'rendering_failure' THEN 'unrendered' ELSE 'delayed' END",
+        [("kind", "CASE n.what WHEN 'delivered' THEN 'delivery' WHEN 'bounced' THEN 'permanent_bounce' WHEN 'passing' THEN 'transient_bounce' WHEN 'unclear' THEN 'undetermined_bounce' WHEN 'complained' THEN 'complaint' WHEN 'sent' THEN 'send' WHEN 'rejected' THEN 'reject' WHEN 'unrendered' THEN 'rendering_failure' ELSE 'delivery_delay' END"), ("event_key", "replace(n.id::text, '-', '') || repeat('0', 32)")])
+    p.made("letter", "provider_message_id", "(SELECT i.id FROM marketing_delivery.ses_message m JOIN marketing_delivery.intent i ON i.id = m.intent_id AND i.queue_name <> 'conversation-reply' WHERE m.provider_message_id = t.provider_message_id)", [("provider_message_id", "n.known_as")])
+    p.made("address", "recipient", "(SELECT c.id FROM marketing_delivery.contact c WHERE lower(btrim(c.email)) = lower(btrim(t.recipient)) LIMIT 1)", [("recipient", "(SELECT c.email FROM marketing_delivery.contact c WHERE c.id = n.address)")])
+    p.same("happened", "occurred_at")
+    p.made("made_at", "recorded_at", "t.recorded_at", [("recorded_at", "n.made_at")])
+    p.leaves("feedback_id event_key", "How the old program knew one that came again")
+    p.knows("known_as", "(SELECT l.known_as FROM letter l WHERE l.id = t.letter)")
+
+    p.lays("report", "marketing_delivery.imported_delivery_warning", place: .Marketing, adds: true, open: true, locked: "protect_imported_delivery_warning", back: "n.what = 'warning'")
+    p.made("what", "id", "'warning'::text")
+    p.made("address", "contact_id email", "t.contact_id", [("contact_id", "n.address"), ("email", "(SELECT c.email FROM marketing_delivery.contact c WHERE c.id = n.address)")])
+    p.same("words", "detail")
+    p.same("happened", "occurred_at")
+    p.made("made_at", "recorded_at", "t.recorded_at", [("recorded_at", "n.made_at")])
+
+    p.unsettled("A copy of a mailing waits there and would never go. Stop that mailing first.", "SELECT coalesce(json_agg('intent ' || t.id), '[]') FROM marketing_delivery.intent t WHERE t.state IN ('pending', 'attempting') AND $OF_MANY", "SELECT $1::json", .Marketing)
+    p.unsettled("A report from Amazon waits there that the old program has not understood, and no mail leaves until it has.", "SELECT coalesce(json_agg('report ' || left(body_hash, 8)), '[]') FROM marketing_delivery.ses_feedback_pending", "SELECT $1::json", .Marketing)
+    // Whoever turned it on there has to find it so here, and nobody a switch that was off there turned on.
+    p.unsettled("So the old program's switch for mail to many stands, and here it stands otherwise. Turn it with mailings.turn, or in Settings.",
+        "SELECT to_json(CASE WHEN count(*) FILTER (WHERE mode = 'on') = 2 THEN 'on' WHEN count(*) FILTER (WHERE mode IN ('on', 'test')) = 2 THEN 'test' ELSE 'off' END) FROM marketing_delivery.replacement_switch WHERE flow IN ('all', 'scope-email')",
+        "SELECT CASE WHEN $1::json #>> '{}' IS DISTINCT FROM coalesce((SELECT value #>> '{}' FROM setting WHERE name = 'mailings' AND trashed_at IS NULL), 'off') THEN json_build_array($1::json #>> '{}') ELSE '[]' END", .Marketing)
+    p.stays("marketing_delivery.campaign_content marketing_delivery.ses_feedback_pending marketing_delivery.replacement_switch", "Read for what is laid, and nothing by themselves", .Marketing)
+    p.stays("marketing_delivery.campaign_preview", "What somebody looked at before they sent it. What went is laid", .Marketing)
+    p.stays("marketing_delivery.replacement_switch_change", "Who turned mail to many on and off there. How it stands is held against how it stands here", .Marketing)
 }
+
+/// Whether what stands on a card `t` ever went out.
+priv const WENT: str = "(t.status::text LIKE 'SENT%' OR t.\"sentAt\" IS NOT NULL OR t.\"sentCount\" > 0)"
+/// A mailing `t` that the designer sent, and one that went only to addresses of our own.
+priv const DESIGNED: str = "t.payload ->> 'source' = 'scope'"
+priv const OURS: str = "coalesce((t.payload ->> 'test')::boolean, false)"
+/// The copies of a mailing `t`, and the one that whoever comes first got.
+priv const COPIES: str = "FROM marketing_delivery.intent i WHERE i.payload ->> 'runId' = t.id::text"
+priv const FIRST: str = "$COPIES ORDER BY i.created_at, i.id LIMIT 1"
+priv const LIST: str = "coalesce({sends}::jsonb #>> ARRAY[t.id::text, 'list'], t.payload #>> '{preview,selectedAudienceId}')"
+/// The last that really went from the card of the tool before the designer. It takes over the card, with what hangs on it.
+priv const TAKES_CARD: str = "t.payload ->> 'source' IS DISTINCT FROM 'scope' AND t.state = 'released' AND NOT $OURS AND NOT EXISTS (SELECT FROM marketing_delivery.campaign_run x WHERE x.campaign_id = t.campaign_id AND x.payload ->> 'source' IS DISTINCT FROM 'scope' AND x.state = 'released' AND NOT coalesce((x.payload ->> 'test')::boolean, false) AND (x.created_at, x.id) > (t.created_at, t.id))"
+priv const ID: str = "CASE WHEN ${TAKES_CARD.replace("t.", "run.")} THEN run.campaign_id ELSE run.id END"
+/// What the first who got a mailing `t` got. The way out in it was theirs, and one who looks must not leave for them.
+priv const HTML: str = """
+    coalesce(nullif({sends}::jsonb #>> ARRAY[t.id::text, 'html'], ''), (SELECT replace(i.payload #>> '{scope,html}', i.payload ->> 'unsubscribeUrl', '#') $FIRST), (WITH RECURSIVE c AS (SELECT payload FROM marketing_delivery.campaign_content WHERE run_id = t.id),
+      drawn AS (SELECT payload ->> 'html' AS html, 0 AS n FROM c UNION ALL SELECT replace(d.html, 'cid:' || (a ->> 'cid'), concat('data:', coalesce(a ->> 'contentType', 'image/png'), ';base64,', a ->> 'content')), d.n + 1 FROM drawn d, c, LATERAL (SELECT c.payload -> 'attachments' -> d.n AS a) x WHERE a IS NOT NULL) SELECT html FROM drawn ORDER BY n DESC LIMIT 1))
+    """
+priv const OF_MANY: str = "t.queue_name <> 'conversation-reply'"
+priv const CONTENT: str = "(SELECT c.payload FROM marketing_delivery.campaign_content c WHERE c.run_id = t.content_run_id)"
+/// Why a letter did not go, in the words that the new Scope has for it.
+priv const HELD: str = """
+    CASE WHEN t.state IN ('suppressed', 'cancelled', 'held') THEN CASE t.reason WHEN 'safety-suppression' THEN 'stopped' WHEN 'staff-block' THEN 'blocked' WHEN 'replacement-off' THEN 'off' WHEN 'replacement-test' THEN 'only_tests' WHEN 'not-a-test-address' THEN 'only_tests'
+      WHEN 'recipient-changed' THEN 'moved' WHEN 'no-current-consent' THEN 'no_consent' WHEN 'sender-withdrawn' THEN 'sender' ELSE coalesce(CASE WHEN t.state = 'cancelled' THEN 'ended' END, t.reason, 'ended') END WHEN t.state <> 'accepted' THEN 'unsure' END
+    """
+
+/// Only what the new Scope has sent itself is written there: the rest never left.
+priv const SENT_HERE: str = "n.figures IS NULL"
+/// What the old program needs to know a mailing and a copy again: that the mail has gone, and to whom.
+priv const RUN: str = """
+    jsonb_build_object('source', 'scope', 'digest', '', 'basis', coalesce(n.ground, 'newsletter'), 'queued', coalesce(n.people, 0)::int, 'test', n.ours, 'queue', 'campaign-' || n.id, 'email', jsonb_build_object('id', coalesce(n.draft, n.id), 'revision', 0, 'name', n.name),
+      'sender', 'scope', 'approvedBy', jsonb_build_object('memberId', coalesce(n.made_by, '00000000-0000-0000-0000-000000000000'), 'email', coalesce(n.signed, n.sender)), 'excluded', '[]'::jsonb)
+    """
+priv const COPY: str = """
+    jsonb_build_object('id', n.id, 'contactId', n.of_address, 'campaignId', coalesce(n.of_draft, n.mailing), 'contentVersion', 0, 'queue', 'campaign-' || n.mailing, 'purpose', 'marketing', 'recipient', n.recipient, 'subject', n.subject, 'text', n.content::jsonb ->> 'text', 'html', n.content::jsonb ->> 'html', 'scheduledFor', NULL,
+      'runId', n.mailing, 'personId', n.of_person, 'sender', n.sender, 'requestedBy', coalesce(n.made_by, '00000000-0000-0000-0000-000000000000'), 'attachments', '[]'::jsonb, 'unsubscribeUrl', nullif(n.content::jsonb ->> 'way_out', '')) || jsonb_strip_nulls(jsonb_build_object('senderName', n.sender_name, 'replyTo', n.reply_to))
+    """

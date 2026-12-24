@@ -94,7 +94,7 @@ test "what nobody pretends looks like no success, and a word the stand does not 
         for (what, body) in [("ways", "{\"how\":\"explode\"}"), ("ways", "{\"to\":\"x\",\"how\":\"lose\",\"time\":2}"), ("google/token", "{\"account\":\"nobody@example.test\",\"scopes\":[]}"), ("nothing", ""), ("over", "{\"googel\":{}}"), ("amazon/queue", "{\"queue\":\"\",\"body\":\"x\"}")] { assert said(w.told(Asked.new("POST", "/$what", [], std.bytes.of_str(body)), TODAY)).starts_with("400 {\"stand\":") }
         // Whom it lets in it sends on with their session.
         let let_in = w.told(Asked.new("GET", "/in?pass=start-seller&to=http://localhost:8791", [], []), TODAY)
-        assert let_in.status == 302 && header(let_in.lines, "location") == "http://localhost:8791" && header(let_in.lines, "set-cookie").starts_with("scope=start-seller; Path=/; HttpOnly")
+        assert let_in.status == 302 && header(let_in.lines, "location") == "http://localhost:8791" && header(let_in.lines, "set-cookie").starts_with("twenty-session=start-seller; Path=/; HttpOnly")
         // Whoever is no more than a guest of these servers cannot steer them.
         assert came(asks(mut w, "GET", "/stand/letters")).starts_with("502 ") && came(asks(mut w, "GET", "/letters", [Line.new("Host", "stand")])).starts_with("502 ")
         // The name may also stand in the line `Host`, for a program that can only be led here by name.

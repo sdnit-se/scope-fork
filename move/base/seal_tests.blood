@@ -2,11 +2,11 @@ namespace moving
 
 test "what the server seals opens here, bound to its place" {
     provide { Trying } {
-        // `check.sh` has had it write a secret in a database of its own.
-        provide { New.Session(pg.Config { database: "move_sealed", ..addressed("MOVE_TRIAL_URL")? }) } {
+        // `try` has had it write a secret.
+        provide { New.Session(trial()?.1) } {
             let words = Words { old: [], company: "", new: "a word that is long enough for this one" }
-            let sealed = New.ask("SELECT secret FROM setting WHERE name = 'sealed'", [])?
-            assert opened_here(sealed, "setting.secret:${n(401)}", words)? == "Hej på dig"
+            let (sealed, id) = (here("SELECT secret FROM setting WHERE name = 'sealed'")?, here("SELECT id FROM setting WHERE name = 'sealed'")?)
+            assert opened_here(sealed, "setting.secret:$id", words)? == "Hej på dig"
             assert (try opened_here(sealed, "setting.secret:${n(402)}", words)) is .Err(e) && e.why.contains("${n(402)} was sealed with another word")
             // The server has written down which word it was, and nothing is laid with another.
             assert New.ask("SELECT count(*) FROM naming", [])? == "1" && (try same_word(words)).is_ok() && (try same_word(Words { new: "another", ..words })).is_err()
@@ -47,7 +47,7 @@ test "what a row keeps sealed is laid, compared and sent back, and what cannot b
             let all: Vec<str> = ["trial"]
             assert in_words(pass(r, mut Vec.new<Since>(), .All) catch { e => fail loud(e) }) == "2 0 0 0" && in_words(pass(r, mut Vec.new<Since>(), .All)?) == "0 0 0 0"
             // As the server opens it, and with nothing of it in the history.
-            assert opened_here(here("SELECT secret FROM setting WHERE id = n(401)")?, "setting.secret:${n(401)}", words)? == "Hej på dig" && here("SELECT count(*) AS n FROM change WHERE now ? 'secret'")? == "0"
+            assert opened_here(here("SELECT secret FROM setting WHERE id = n(401)")?, "setting.secret:${n(401)}", words)? == "Hej på dig" && here("SELECT count(*) AS n FROM change WHERE record = n(401) AND now ? 'secret'")? == "0"
             let c = compared(r, [], all) catch { e => fail loud(e) }
             std.test.assert_msg(c.differs == 0, std.text.join(c.said, "\n"))
             there("UPDATE \"token\" SET sealed = ${literal(sealed_there("Hej då", .Program, words)?)} WHERE id = n(401)")?

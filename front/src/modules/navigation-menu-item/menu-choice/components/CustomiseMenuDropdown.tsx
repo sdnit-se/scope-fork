@@ -5,8 +5,8 @@ import { IconLayoutSidebar, IconRestore } from 'twenty-ui/icon';
 import { type NavigationMenuItem } from '~/generated-metadata/graphql';
 
 import { getNavigationMenuItemLabel } from '@/navigation-menu-item/display/utils/getNavigationMenuItemLabel';
-import { useSaveMenuChoice } from '@/navigation-menu-item/menu-choice/hooks/useSaveMenuChoice';
-import { menuChoiceState } from '@/navigation-menu-item/menu-choice/states/menuChoiceState';
+import { useTakeAway } from '@/navigation-menu-item/menu-choice/hooks/useTakeAway';
+import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
 import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
@@ -24,11 +24,9 @@ export const CustomiseMenuDropdown = ({
   const { t } = useLingui();
   const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
   const views = useAtomStateValue(viewsSelector);
-  const menuChoice = useAtomStateValue(menuChoiceState);
-  const { saveMenuChoice } = useSaveMenuChoice();
-
-  const hiddenNavigationMenuItemIds =
-    menuChoice?.hiddenNavigationMenuItemIds ?? [];
+  const { ids: hiddenNavigationMenuItemIds } =
+    useAtomStateValue(takenAwayState);
+  const takeAway = useTakeAway();
 
   const shownItemIds = topLevelItems
     .map((item) => item.id)
@@ -39,7 +37,7 @@ export const CustomiseMenuDropdown = ({
       .map((item) => item.id)
       .filter((id) => !nextShownItemIds.includes(id));
 
-    saveMenuChoice(hiddenTopLevelItemIds);
+    void takeAway(hiddenTopLevelItemIds);
   };
 
   return (
@@ -81,7 +79,7 @@ export const CustomiseMenuDropdown = ({
             startIcon={<IconRestore />}
             disabled={hiddenNavigationMenuItemIds.length === 0}
             closeOnClick={false}
-            onClick={() => saveMenuChoice([])}
+            onClick={() => void takeAway([])}
           >
             {t`Restore default`}
           </Dropdown.ActionItem>

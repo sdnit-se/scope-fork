@@ -1,4 +1,265 @@
-/// Agents and other programs that a colleague lets in, and the keys they come with. Nothing is here yet.
+/// Agents and other programs. A colleague lets an agent in by pressing yes on a page, the way that OAuth 2.1 and the Model Context Protocol
+/// have it, and it then does what they may do, in both their names. A key belongs to no colleague and has a role of its own. Both are a
+/// `pass`, like a session. An agent that only asks leaves nothing here: what it said about itself is sealed in the id that it is given.
 namespace scope.agents
 
-pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}
+pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    // Beside the roles of whoever lets it in, for an agent that may look and touch nothing.
+    b.bring("role", "looks", [scope.to("name", "looks"), scope.to("words", "Only looks"), scope.to("program", true)])
+    b.right("looks", "*", "see", opens: "*")
+
+    for path in ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"] { b.door("GET", path, "agent.door") }
+    b.reads("agent.door", "Says where an agent asks to be let in.", door, open: .Inside)?
+    for path in ["/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/mcp"] { b.door("GET", path, "agent.way") }
+    b.reads("agent.way", "Says how an agent asks to be let in.", way, open: .Inside)?
+    for method in ["GET", "DELETE"] { b.door(method, "/mcp", "agent.posts") }
+    b.reads("agent.posts", "Says that agents send their messages, since nothing is kept open for them.", posts, open: .Inside)?
+    b.door("POST", "/oauth/register", "agent.register")
+    b.reads("agent.register", "Gives an agent an id.", register, open: .Inside)?
+    b.reads("agent.asks", "What an agent that asks to be let in calls itself, and where it is.", agent_asks, open: .Oneself, untried: "It takes the id of an agent.")?
+    b.reads("agent.let", "Lets an agent in, to do as you what you may do, or only to look.", agent_let, open: .Oneself, untried: "It takes the id of an agent.")?
+    b.door("POST", "/oauth/token", "agent.token")
+    b.writes("agent.token", "Gives an agent that was let in its token, once.", token, open: .Inside)?
+    b.door("POST", "/oauth/revoke", "agent.revoke")
+    b.writes("agent.revoke", "Ends a token for the agent that has it.", revoke, open: .Inside)?
+
+    b.writes("key.make", "Makes a key with a role, for a program of the company's own. The secret stays with whoever makes it, and only its hash is sent here.", key_make, open: .Granted, untried: "It takes a hash.")?
+    b.writes("key.role", "Gives a key another role.", key_role, open: .Granted, untried: "It takes a key.")?
+    b.writes("key.end", "Ends a key.", key_end, open: .Granted, untried: "It takes a key.")?
+}
+
+priv fn door(_visit: scope.Visit) -> scope.Page needs { scope.Records } {
+    let home = scope.Records.address()
+    scope.Page { content: "{\"resource\":\"$home/mcp\",\"resource_name\":\"Scope\",\"authorization_servers\":[\"$home\"],\"scopes_supported\":[\"api\",\"profile\"],\"bearer_methods_supported\":[\"header\"]}", ..scope.Page.json(200, "") }
+}
+
+priv fn way(_visit: scope.Visit) -> scope.Page needs { scope.Records } {
+    let home = scope.Records.address()
+    scope.Page { content: """
+        {"issuer":"$home","authorization_endpoint":"$home/authorize","token_endpoint":"$home/oauth/token","registration_endpoint":"$home/oauth/register","revocation_endpoint":"$home/oauth/revoke","scopes_supported":["api","profile"],
+        "response_types_supported":["code"],"grant_types_supported":["authorization_code"],"code_challenge_methods_supported":["S256"],"token_endpoint_auth_methods_supported":["none"],"authorization_response_iss_parameter_supported":true}
+        """, ..scope.Page.json(200, "") }
+}
+
+priv fn posts(_visit: scope.Visit) -> scope.Page { scope.Page { status: 405, head: [scope.Header { name: "allow", value: "POST" }] } }
+
+/// What an agent says about itself (RFC 7591).
+@derive(std.Json)
+priv struct Agent { client_name: Option<str> = .None, redirect_uris: Vec<str> = [] }
+
+@derive(std.Json)
+priv struct Registered { client_id: str, client_name: str, redirect_uris: Vec<str>, token_endpoint_auth_method: str, grant_types: Vec<str>, response_types: Vec<str> }
+
+/// An error as OAuth words it.
+@derive(std.Json)
+priv struct Wrong { error: str, error_description: str }
+
+priv fn wrong(error: str, why: str) -> scope.Page { scope.Page.json(400, Wrong { error: error.clone(), error_description: why.clone() }) }
+
+priv fn url_safe(sealed: str) -> str { sealed.replace("+", "-").replace("/", "_").replace("=", "") }
+
+/// What was sealed for this use, by its text in an address.
+priv fn unsealed<T: std.Json>(text: str, use: str) -> Option<T> needs { scope.Vault } {
+    let plain = text.replace("-", "+").replace("_", "/")
+    let whole = "$plain${"=".repeat((4 - plain.len() % 4) % 4)}"
+    try { std.json.decode(scope.Vault.open(scope.Secret.found(whole, use))?)? }
+}
+
+priv fn register(visit: scope.Visit) -> scope.Page needs { scope.Vault } {
+    let asked: Agent = std.json.decode_bytes(visit.bytes()) catch { std.json.Bad { .. } => return wrong("invalid_client_metadata", "What was sent cannot be read.") }
+    if asked.redirect_uris.is_empty() || asked.redirect_uris.len() > 10 || !asked.redirect_uris.all({ one => leads_back(one) }) { return wrong("invalid_redirect_uri", "Give one to ten addresses to come back to: https, an address on the same machine, or one of a program's own.") }
+    let name = scope.shortly((asked.client_name ?? "").trim())
+    let agent = Agent { client_name: .Some(if name.is_empty() { "An agent" } else { name }), redirect_uris: asked.redirect_uris.clone() }
+    scope.Page.json(201, Registered { client_id: url_safe(scope.Vault.seal(std.json.encode(agent), "agent").text()), client_name: agent.client_name ?? "", redirect_uris: agent.redirect_uris.clone(), token_endpoint_auth_method: "none", grant_types: ["authorization_code"], response_types: ["code"] })
+}
+
+/// Whether a browser may be sent there with a code. It must not be something that a browser runs or shows as ours.
+priv fn leads_back(address: str) -> bool {
+    let two = address.split_once("://") catch { NotFound => return false }
+    let kind = two.before.lower()
+    if address.len() > 1_000 || std.bytes.of_str(address).any({ c => c <= ' ' || c == '"' || c == '<' || c == '\\' || c == '#' || c >= 127 }) { return false }
+    if kind == "http" { return on_this_machine(address) }
+    !kind.is_empty() && std.bytes.of_str(kind).all({ c => c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == '+' }) && !(kind is "javascript" | "data" | "vbscript" | "file" | "blob" | "about" | "view-source" | "ws" | "wss" | "ftp")
+}
+
+priv fn host_of(address: str) -> str {
+    let rest = (address.split_once("://") catch { NotFound => return "" }).after
+    let end = std.bytes.of_str(rest).find_index({ c => c == '/' || c == '?' }) ?? rest.len()
+    rest[..end].clone()
+}
+
+priv fn on_this_machine(address: str) -> bool {
+    let host = host_of(address)
+    // Nothing but a port may follow: `localhost:1@example.com` is somebody else's machine.
+    ["localhost", "127.0.0.1", "[::1]"].any { one => host == one || host.starts_with("$one:") && std.bytes.of_str(host[one.len() + 1..]).all({ c => std.text.is_ascii_digit(c) }) }
+}
+
+/// The same address, or the same but for the port on the same machine, which a program gets anew each time it runs (RFC 8252, 7.3).
+priv fn is_one_of(address: str, all: Vec<str>) -> bool { all.contains(address) || on_this_machine(address) && all.any { one => on_this_machine(one) && without_port(one) == without_port(address) } }
+
+priv fn without_port(address: str) -> str {
+    let host = host_of(address)
+    let end = if host.starts_with("[") { host.find("]") ?? 0 } else { 0 }
+    address.replace(host, host[..host.find_from(":", end) ?? host.len()])
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct AgentAsks { pub client_id: str, pub redirect_uri: str }
+
+@derive(std.Json, scope.Ts)
+pub struct AgentSays {
+    pub name: str,
+    /// Where the browser goes when somebody has said yes.
+    pub host: str,
+}
+
+priv fn agent_asks(ask: AgentAsks) -> AgentSays needs { scope.Vault } fails { scope.Refusal } {
+    let agent = unsealed<Agent>(ask.client_id, "agent") ?? fail scope.Refusal.new(.Unknown, "Nobody here has given that agent an id. Have it ask again from the beginning.")
+    if !is_one_of(ask.redirect_uri, agent.redirect_uris) { fail scope.Refusal.on("redirect_uri", "The agent asks for an answer somewhere else than it said it would be.") }
+    AgentSays { name: agent.client_name ?? "", host: host_of(ask.redirect_uri) }
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct AgentLet {
+    pub client_id: str, pub redirect_uri: str, pub code_challenge: str, pub code_challenge_method: str, @std.Json(omit_empty) pub state: Option<str> = .None,
+    /// Whether it may look and nothing else.
+    pub looks: bool = false,
+}
+
+@derive(std.Json, scope.Ts)
+pub struct GoThere { pub to: str }
+
+/// What stands for a yes until the agent comes for its token.
+@derive(std.Json)
+priv struct Yes { until: i64, member: scope.Id, name: str, looks: bool, client: str, back: str, challenge: str, chance: str }
+
+@derive(Copy, std.Json)
+priv struct Now { now: i64 }
+
+priv fn now() -> i64 needs { scope.Records } fails { scope.Refusal } { scope.known<Now>(sql"SELECT floor(extract(epoch FROM now()))::bigint AS now")?[0].now }
+
+priv fn agent_let(ask: AgentLet) -> GoThere needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let agent = agent_asks(AgentAsks { client_id: ask.client_id.clone(), redirect_uri: ask.redirect_uri.clone() })?
+    if ask.code_challenge_method != "S256" || ask.code_challenge.len() != 43 { fail scope.Refusal.on("code_challenge", "The agent has to ask with PKCE and S256.") }
+    let yes = Yes {
+        until: now()? + 300, member: scope.Records.by().member ?? fail scope.Refusal.broken(), name: agent.name, looks: ask.looks, client: ask.client_id.clone(), back: ask.redirect_uri.clone(), challenge: ask.code_challenge.clone(), chance: std.enc.hex_str(scope.Vault.random(16)),
+    }
+    let code = url_safe(scope.Vault.seal(std.json.encode(yes), "yes").text())
+    let state = if ask.state is .Some(one) { "&state=${escaped(one)}" } else { "" }
+    GoThere { to: "${ask.redirect_uri}${if ask.redirect_uri.contains("?") { "&" } else { "?" }}code=$code$state&iss=${escaped(scope.Records.address())}" }
+}
+
+priv fn escaped(text: str) -> str {
+    let out: str = ""
+    std.enc.push_percent(mut out, text, .Component)
+    out
+}
+
+@derive(std.Json)
+priv struct Token { access_token: str, token_type: str, scope: str }
+
+priv fn token(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let form = std.text.from_utf8_lossy(visit.bytes())
+    let said = scope.Visit { query: form, ..visit.clone() }
+    if said.asked("grant_type") != .Some("authorization_code") { return wrong("unsupported_grant_type", "Ask with the code that you were given. The token lasts until somebody ends it.") }
+    let code = said.asked("code") ?? ""
+    let found: Option<Yes> = unsealed(code, "yes")
+    let .Some(yes) = found else { return wrong("invalid_grant", "That code is wrong or too old.") }
+    let proof = std.enc.base64_str(std.crypto.sha256(said.asked("code_verifier") ?? ""), .UrlNoPad)
+    if yes.until < now()? || said.asked("client_id") != .Some(yes.client.clone()) || (said.asked("redirect_uri") ?? yes.back.clone()) != yes.back || proof != yes.challenge { return wrong("invalid_grant", "That code is wrong or too old.") }
+    scope.Records.acting("agent-let-in")?
+    // By what is sealed in it, since the same code can be written in more ways than one.
+    let id = scope.Records.id_for("yes:${yes.chance}")?
+    // Who comes with a code that was used has it from somebody else, or somebody else has it. Neither goes on.
+    if !scope.known<Now>(sql"SELECT 1 AS now FROM record WHERE id = $id")?.is_empty() {
+        end(id)?
+        return wrong("invalid_grant", "That code has been used.")
+    }
+    let secret = "scope_${std.enc.base64_str(scope.Vault.random(32), .UrlNoPad)}"
+    let _ = scope.Records.put([scope.Change.make("pass", id, [scope.to("name", yes.name), scope.to("member", yes.member), scope.to("role", if yes.looks { Option<str>.Some("looks") } else { Option<str>.None }), scope.to("hash", hash_of(secret)?), scope.to("used_at", scope.moment()?)])])?
+    scope.Page { head: [scope.Header { name: "cache-control", value: "no-store" }], ..scope.Page.json(200, Token { access_token: secret, token_type: "Bearer", scope: "api profile" }) }
+}
+
+@derive(std.Json)
+priv struct Hash { hash: str }
+
+priv fn hash_of(secret: str) -> str needs { scope.Records } fails { scope.Refusal } { scope.known<Hash>(sql"SELECT encode(sha256(convert_to($secret, 'UTF8')), 'hex') AS hash")?[0].hash.clone() }
+
+@derive(Copy, std.Json)
+priv struct That { id: scope.Id }
+
+priv fn end(id: scope.Id) needs { scope.Records } fails { scope.Refusal } {
+    if scope.known<That>(sql"SELECT id FROM pass WHERE id = $id AND coalesce(ends_at > now(), true)")?.is_empty() { return }
+    let _ = scope.Records.put([scope.Change.to("pass", id, [scope.to("ends_at", scope.moment()?), scope.to("why", "ended")])])?
+}
+
+/// Whoever has the token may end it, and is told the same when there is none (RFC 7009).
+priv fn revoke(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
+    let secret = scope.Visit { query: std.text.from_utf8_lossy(visit.bytes()), ..visit.clone() }.asked("token") ?? ""
+    let found: Option<That> = scope.known_one(sql"SELECT id FROM pass WHERE hash = ${hash_of(secret)?} AND name IS NOT NULL")?
+    if found is .Some(one) {
+        scope.Records.acting("agent-ended")?
+        end(one.id)?
+    }
+    scope.Page { status: 200 }
+}
+
+// ── Keys ──
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct KeyMake {
+    pub id: scope.Id, pub name: str, pub role: str,
+    /// The SHA-256, in hex, of the key: `scope_` and at least 32 characters that nobody can guess.
+    pub hash: str,
+    @std.Json(omit_empty) pub ends_at: Option<str> = .None,
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct KeyRole { pub key: scope.Id, pub role: str }
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct KeyEnd { pub key: scope.Id }
+
+/// Only a colleague gives keys away, and never one that opens more than they may open themselves.
+priv fn may_give(role: str) needs { scope.Records } fails { scope.Refusal } {
+    let by = scope.Records.by()
+    if !by.in_person() { fail scope.Refusal.new(.Forbidden, "Only a colleague does this, signed in as themselves.") }
+    if scope.known<Now>(sql"SELECT 1 AS now FROM role WHERE name = $role AND NOT program AND trashed_at IS NULL")?.is_empty() { fail scope.Refusal.on("role", "There is no role called $role.") }
+    let more = scope.known<Now>(sql"""
+        SELECT 1 AS now FROM sight(ARRAY[$role], NULL) s LEFT JOIN sight(${scope.listed(by.roles)}, NULL) m ON m.kind = s.kind WHERE (s.may <@ m.may AND s.sees <@ m.sees) IS NOT TRUE
+        UNION ALL SELECT 1 FROM rights r WHERE r.role = $role AND 'do' = ANY (r.may) AND r.trashed_at IS NULL AND NOT granted(${scope.listed(by.roles)}, NULL, r.kind) LIMIT 1
+        """)?
+    if !more.is_empty() || role == "confidential" && !by.roles.contains("confidential") { fail scope.Refusal.on("role", "A key cannot open more than you may open yourself.") }
+}
+
+priv fn key_make(ask: KeyMake) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    may_give(ask.role)?
+    if ask.name.trim().is_empty() { fail scope.Refusal.on("name", "Give the key a name. It stands beside what the key does.") }
+    if ask.hash.len() != 64 || !std.enc.is_lower_hex(ask.hash) { fail scope.Refusal.on("hash", "Send the SHA-256 of the key in hex.") }
+    scope.Records.acting("key")?
+    let _ = scope.Records.put([scope.Change.make("pass", ask.id, [scope.to("name", ask.name.trim()), scope.to("role", ask.role), scope.to("hash", ask.hash), scope.to("ends_at", ask.ends_at)])])?
+    scope.Nothing {}
+}
+
+priv fn a_key(id: scope.Id) needs { scope.Records } fails { scope.Refusal } { if scope.known<That>(sql"SELECT id FROM pass WHERE id = $id AND member IS NULL AND coalesce(ends_at > now(), true)")?.is_empty() { fail scope.Refusal.new(.Unknown, "That key is gone.") } }
+
+priv fn key_role(ask: KeyRole) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    may_give(ask.role)?
+    a_key(ask.key)?
+    scope.Records.acting("key")?
+    let _ = scope.Records.put([scope.Change.to("pass", ask.key, [scope.to("role", ask.role)])])?
+    scope.Nothing {}
+}
+
+priv fn key_end(ask: KeyEnd) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    if !scope.Records.by().in_person() { fail scope.Refusal.new(.Forbidden, "Only a colleague does this, signed in as themselves.") }
+    a_key(ask.key)?
+    scope.Records.acting("key")?
+    end(ask.key)?
+    scope.Nothing {}
+}

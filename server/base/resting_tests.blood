@@ -86,19 +86,19 @@ test "somebody who has just signed in to the old program may still come, and nob
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let (book, _) = (whole_book("https://crm.example.test")?, hired("Sven", ["seller"])?)
-            assert comes(book, OLD_COOKIE) == "signed-out"
+            assert comes(book, "__Host-$SESSION") == "signed-out"
             rest("colleagues")?
-            assert comes(book, "__Host-scope") == "signed-out" && comes(book, OLD_COOKIE) == "signed-out, early"
+            assert comes(book, "x") == "signed-out" && comes(book, "__Host-$SESSION") == "signed-out, early"
             // `move` is not at work, and then nobody can say.
             let _ = Db.ask(sql"UPDATE resting SET copied_at = now() - interval '1 hour'")?
-            assert comes(book, OLD_COOKIE) == "busy"
+            assert comes(book, "__Host-$SESSION") == "busy"
             rest("colleagues")?
             // One that comes between the first look and the second is in.
-            provide { Db.Copied(2) } { assert comes(book, OLD_COOKIE) == "in" }
-            assert comes(book, OLD_COOKIE) == "in"
+            provide { Db.Copied(2) } { assert comes(book, "__Host-$SESSION") == "in" }
+            assert comes(book, "__Host-$SESSION") == "in"
             // One that has ended is known, so there is nothing to wait for.
             Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE pass SET ends_at = now(); COMMIT")?
-            assert comes(book, OLD_COOKIE) == "signed-out"
+            assert comes(book, "__Host-$SESSION") == "signed-out"
         }
     }
 }

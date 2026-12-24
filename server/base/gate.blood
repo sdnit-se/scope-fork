@@ -120,7 +120,7 @@ pub layer Turns.Fair: Turns needs { std.sys.Clock } {
         known.with({ mut k => if worked { k[mark % 256] = mark } else if k[mark % 256] == mark { k[mark % 256] = 0 } })
     }
     fn is_new(head: str) -> bool {
-        let (mark, now) = (std.hash.fnv1a(http.Cookie.get(header_in(head, "cookie") ?? "", OLD_COOKIE) ?? ""), std.sys.Clock.now())
+        let (mark, now) = (key_mark(head), std.sys.Clock.now())
         new.with({ mut all => {
             if all[mark % 256].0 != mark { all[mark % 256] = (mark, now) }
             now - all[mark % 256].1 < BROUGHT
@@ -150,7 +150,7 @@ priv fn left_until(deadline: u64) -> std.time.Duration needs { std.sys.Clock } {
 
 /// Stands for the key or session in a header, or is 0 when there is none.
 priv fn key_mark(head: str) -> u64 {
-    let key = header_in(head, "authorization") ?? sessions_in(head).get_cloned(0) ?? return 0
+    let key = header_in(head, "authorization") ?? session_in(head, false) ?? session_in(head, true) ?? return 0
     std.hash.fnv1a(key)
 }
 
@@ -451,7 +451,10 @@ priv fn jobs(todo: std.sync.Channel<bool>, handle: http.ServerHandle, outside: b
     while (try todo.recv()).is_ok() {
         while !handle.is_stopping() {
             let reply = try Cells.send(.Job { outside }, std.sys.Clock.now() + JOB)
-            if !(reply is .Ok(got) && got.status == 200 && !got.body.is_empty()) { break }
+            if reply is .Ok(got) && got.status == 200 { if got.body.is_empty() { break } else { continue } }
+            // The job is due still, and a database that takes nothing, as when its disk is full, is not asked forty times a second.
+            std.sys.Clock.sleep(std.time.millis(1_000))
+            break
         }
     }
 }

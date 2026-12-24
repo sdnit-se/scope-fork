@@ -125,8 +125,8 @@ const WEBSITE = "s".repeat(42)
 const website = (owner: ReturnType<typeof connect>) => owner.change([
   { kind: "setting", id: id(), make: true, set: { name: "form.key.site-1", secret: WEBSITE } }, { kind: "form", id: id(), make: true, set: { name: "Kontakt", source: "site:contact", sort: "contact", state: "active", makes_people: true } },
 ])
-async function visitor(base: string, visit: string, fields: unknown) {
-  const body = JSON.stringify({ submissionId: visit, sourceFormId: "site:contact", occurredAt: new Date().toISOString(), fields }), t = Math.floor(Date.now() / 1000)
+async function visitor(base: string, visit: string, fields: unknown, occurredAt = new Date().toISOString()) {
+  const body = JSON.stringify({ submissionId: visit, sourceFormId: "site:contact", occurredAt, fields }), t = Math.floor(Date.now() / 1000)
   const mark = new Bun.CryptoHasher("sha256", WEBSITE).update(`${t}.${body}`).digest("hex")
   return (await fetch(`${base}/marketing/intake/v1/submissions`, { method: "POST", headers: { "x-scope-key": "site-1", "x-scope-signature": `t=${t},v1=${mark}` }, body })).status
 }
@@ -215,7 +215,7 @@ await part("the client", 8, async () => {
   })
   is("also when the change came past the program", await until(() => shown.rows[0].name === "By hand", 3_000))
   stop()
-  const as = (origin: string) => fetch(`${server.base}/do`, { method: "POST", headers: { cookie: `__Host-scope=${session}`, "content-type": "application/json", origin }, body: '{"steps":[{"do":"me"}]}' }).then((r) => r.status)
+  const as = (origin: string) => fetch(`${server.base}/do`, { method: "POST", headers: { cookie: `__Host-twenty-session=${session}`, "content-type": "application/json", origin }, body: '{"steps":[{"do":"me"}]}' }).then((r) => r.status)
   // A session belongs to a colleague, which a key does not.
   const hand = (work: (tx: any) => Promise<unknown>) => sql.begin(async (tx) => { await tx`SELECT set_config('scope.who', '{"via":"Kim"}', true)`; await work(tx) })
   const [session, short, left] = ["long", "short", "left"].map((name) => `sess_${name}_${id()}`), [mia, bo] = [id(), id()]
@@ -230,7 +230,7 @@ await part("the client", 8, async () => {
     void (async () => { for await (const part of live.body!.pipeThrough(new TextDecoderStream())) page.words += part; page.over = Date.now() })().catch(() => {})
     return page
   }
-  const [hers, brief, his] = await Promise.all([session, short, left].map((one) => open({ cookie: `__Host-scope=${one}` }))), ours = await open({ authorization: `Bearer ${token}` }), began = Date.now()
+  const [hers, brief, his] = await Promise.all([session, short, left].map((one) => open({ cookie: `__Host-twenty-session=${one}` }))), ours = await open({ authorization: `Bearer ${token}` }), began = Date.now()
   await owner.set("deal", deal, { name: "Both hear" })
   is("a page that is open hears of what happens", await until(() => [hers, brief, his, ours].every((page) => page.words.includes("deal")), 3_000))
   await hand((tx) => tx`UPDATE member SET left_at = now() WHERE id = ${bo}`)
@@ -257,6 +257,37 @@ await part("killing cells", 5, async () => {
   is("the gate is the same process", server.child.exitCode === null && await server.ready())
 })
 
+await part("many who write in the same fields", 6, async () => {
+  const { server, sql, token } = await company(), deals = [id(), id(), id()], people = Array.from({ length: 6 }, () => connect(server.base, token))
+  await people[0].change(deals.map((one) => ({ kind: "deal", id: one, make: true, set: { name: "Everybody's", place: 0 } })))
+  const added = Object.fromEntries(deals.map((one) => [one, 0]))
+  let going = true, moved = 0, kills = 0
+  const all = people.map(async (me) => {
+    while (going) {
+      const deal = deals[Math.floor(Math.random() * deals.length)], call = id()
+      const saw = await me.find("deal", { fields: ["place"], where: { field: "id", is: deal } }).then(({ rows }) => rows[0]?.place, () => undefined)
+      if (typeof saw !== "number") continue
+      // Until it is known how it ended, and sometimes twice at once.
+      for (let known = false; !known; ) {
+        const add = () => me.set("deal", deal, { place: saw + 1 }, { place: saw }, { id: call }).then(() => "done", (e) => (e as Refused).refusal?.code)
+        const said = await Promise.all(Math.random() < 0.3 ? [add(), add()] : [add()])
+        known = said.includes("done") || said.includes("moved")
+        if (said.includes("done")) added[deal]++
+        else if (known) moved++
+      }
+    }
+  })
+  for (; kills < 25; kills++) {
+    await wait(120)
+    const cells = await server.cells()
+    if (cells.length) await $`kill -9 ${cells[Math.floor(Math.random() * cells.length)]}`.nothrow().quiet()
+  }
+  going = false
+  await Promise.all(all)
+  const there = await sql`SELECT d.id, place::int AS place, (SELECT count(*)::int FROM change c WHERE c.record = d.id AND c.was IS NOT NULL) AS lines FROM deal d`
+  is("nobody writes over what they have not seen, and each change is done once", there.every((one: any) => one.place === added[one.id] && one.lines === added[one.id]) && moved > 0, `${Object.values(added).join(" + ")} changes, ${moved} times somebody else was first, ${kills} cells killed`)
+})
+
 await part("killing the whole program", 6, async () => {
   const { db, server, sql, token } = await company(), many = crowd([server.base], token)
   await many.busy()
@@ -271,6 +302,26 @@ await part("killing the whole program", 6, async () => {
   await more.stop()
   is("asked to stop, it finishes what is in hand and leaves with 0", code === 0, `it left with ${code}`)
   await more.check(sql, "and nothing that it answered is missing")
+})
+
+await part("forms that come while the program goes down", 12, async () => {
+  const { db, server, sql, owner } = await company()
+  await website(owner)
+  let now = server, left = 100
+  // The website sends the same once more until it has an answer.
+  const send = async (n: number) => {
+    const at = new Date().toISOString(), one = { email: `v${n}@example.test`, name: `Visitor ${n}` }
+    return until(async () => [200, 202].includes(await visitor(now.base, `visit-${n}`, one, at).catch(() => 0)), 30_000)
+  }
+  const answered = Promise.all(Array.from({ length: 6 }, async () => { let all = true; while (left > 0) all = await send(left--) && all; return all }))
+  for (const signal of ["SIGKILL", "SIGTERM", "SIGKILL"] as const) {
+    await wait(400)
+    await now.end(signal)
+    now = await serve(db)
+  }
+  const all = await answered, count = async () => (await sql`SELECT count(*)::int AS sent, count(*) FILTER (WHERE state = 'open')::int AS open, (SELECT count(*)::int FROM person) AS people FROM submission`)[0]
+  is("every one of a hundred is answered in the end, and is stored once", all && (await count()).sent === 100, JSON.stringify(await count()))
+  is("and each becomes one person, whatever was cut off", await until(async () => { const c = await count(); return c.open === 100 && c.people === 100 }, 60_000), JSON.stringify(await count()))
 })
 
 await part("a frozen database", 28, async () => {

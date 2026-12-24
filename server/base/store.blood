@@ -44,6 +44,15 @@ priv fn remembered(key: str, query: sql.Query) -> str needs { Db } fails { Refus
     text
 }
 
+@derive(std.Json)
+priv struct Said { said: Option<str> }
+
+/// The same of a question that gives one text, called `said`.
+priv fn remembered_text(key: str, query: sql.Query) -> str needs { Db } fails { Refusal } {
+    let all: Vec<Said> = decoded(remembered(key, query)?)?
+    (all[0].said ?? "").clone()
+}
+
 /// What the program itself wrote or asked the database to write.
 pub fn decoded<T: std.Json>(text: str) -> T fails { Refusal } {
     std.json.decode(text) catch { e => fail Refusal.new(.Broken, "This program cannot read what it was given: ${e.format()}") }
@@ -168,6 +177,10 @@ priv fn refused(e: pg.Error) -> Refusal needs { std.Log } {
         code if code == ONLY_LOOKS => Refusal.new(.Broken, "This was only to look, and a look writes nothing."),
         "40001" | "40P01" | "55P03" | "57014" => Refusal.new(.Busy, "That took too long. Try again."),
         code if code.starts_with("54") => Refusal.new(.Invalid, "That is too long to keep."),
+        "53100" => {
+            let _ = logged("the database refused", reason(e))
+            Refusal.new(.Broken, "The database has no room left on its disk, so nothing can be saved until somebody has made some.")
+        },
         code if code.starts_with("22") => Refusal.new(.Invalid, "A value cannot be read: ${why.message}."),
         _ => logged("the database refused", reason(e)),
     }

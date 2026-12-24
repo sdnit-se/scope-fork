@@ -139,7 +139,7 @@ const Ordering = ({
   );
 };
 
-const ChartSettings = ({
+export const ChartSettings = ({
   chart,
   onChart,
 }: {

@@ -23,9 +23,11 @@ import {
   type Known,
   type Line,
   matched,
+  type Part,
   readRows,
   save,
   type Sheet,
+  takeBack,
 } from '~/areas/sheets/prepare';
 import {
   choiceIn,
@@ -255,8 +257,13 @@ const Steps = ({ kind, onClose }: ImportProps) => {
   const [back, setBack] = useState(false);
   const [shown, setShown] = useState(SHOWN);
   const [busy, setBusy] = useState(false);
-  const [kept, setKept] = useState<Kept>({ saved: 0, refused: [] });
+  const [kept, setKept] = useState<Kept>({
+    saved: 0,
+    refused: [],
+    parts: [],
+  });
   const [total, setTotal] = useState(0);
+  const [undone, setUndone] = useState(false);
   const [whole] = useState(() => crypto.randomUUID());
   const stopped = useRef(false);
   const known = useRef<Known>(new Map());
@@ -424,7 +431,8 @@ const Steps = ({ kind, onClose }: ImportProps) => {
       });
       stopped.current = false;
       setTotal(changes.length);
-      setKept({ saved: 0, refused: [] });
+      setUndone(false);
+      setKept({ saved: 0, refused: [], parts: [] });
       setStep('saving');
       try {
         setKept(
@@ -778,7 +786,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
   return (
     <Frame
       title={
-        kept.saved + kept.refused.length < total
+        kept.saved + kept.refused.length < total && !undone
           ? t`The import was stopped`
           : t`The import is done`
       }
@@ -789,9 +797,19 @@ const Steps = ({ kind, onClose }: ImportProps) => {
               loading={busy}
               onClick={() =>
                 void go(async () => {
-                  await scope.act('undo', { call: whole });
-                  setKept({ ...kept, saved: 0 });
-                  setSorry(t`All of it is taken back.`);
+                  const remain = (parts: Part[]) =>
+                    setKept({
+                      ...kept,
+                      parts,
+                      saved: parts.reduce((sum, { rows }) => sum + rows, 0),
+                    });
+                  setUndone(true);
+                  const { why } = await takeBack(kept.parts, remain);
+                  setSorry(
+                    why
+                      ? `${word(why.sentence)} ${t`The rows that were saved together with it stay.`}`
+                      : t`All of it is taken back.`,
+                  );
                 })
               }
             >{t`Take all of it back`}</Button>

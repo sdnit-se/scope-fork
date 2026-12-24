@@ -1,6 +1,6 @@
 import { HeadlessEngineCommandWrapperEffect } from '@/command-menu-item/engine-command/components/HeadlessEngineCommandWrapperEffect';
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
-import { useCreateNewRecord } from '@/object-record/hooks/useCreateNewRecord';
+import { useBegin } from '@/records/useBegin';
 
 type CreateGlobalRecordCommandProps = {
   objectMetadataItem: EnrichedObjectMetadataItem;
@@ -9,11 +9,11 @@ type CreateGlobalRecordCommandProps = {
 export const CreateGlobalRecordCommand = ({
   objectMetadataItem,
 }: CreateGlobalRecordCommandProps) => {
-  const { createNewRecord } = useCreateNewRecord({ objectMetadataItem });
+  const begin = useBegin();
 
   return (
     <HeadlessEngineCommandWrapperEffect
-      execute={() => createNewRecord({ position: 'first' })}
+      execute={() => begin(objectMetadataItem.nameSingular)}
     />
   );
 };

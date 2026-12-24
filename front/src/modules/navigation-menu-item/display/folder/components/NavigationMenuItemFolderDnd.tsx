@@ -24,7 +24,7 @@ import { NavigationSections } from '@/navigation-menu-item/common/constants/Navi
 import { NavigationDropTargetContext } from '@/navigation-menu-item/common/contexts/NavigationDropTargetContext';
 import { NavigationMenuItemDragContext } from '@/navigation-menu-item/common/contexts/NavigationMenuItemDragContext';
 import { SortableDropTargetRefContext } from '@/navigation-menu-item/common/contexts/SortableDropTargetRefContext';
-import { useDeleteManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useDeleteManyNavigationMenuItems';
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import type { NavigationMenuItemSection } from '@/navigation-menu-item/common/types/NavigationMenuItemSection';
 import { getDndKitDropTargetId } from '@/navigation-menu-item/common/utils/getDndKitDropTargetId';
 import { NavigationItemDropTarget } from '@/navigation-menu-item/display/dnd/components/NavigationItemDropTarget';
@@ -153,7 +153,7 @@ export const NavigationMenuItemFolderDnd = ({
     NavigationDropTargetContext,
   );
 
-  const { deleteManyNavigationMenuItems } = useDeleteManyNavigationMenuItems();
+  const changeMenu = useChangeMenu();
   const favoritesEdit = useFavoritesFolderEdit({
     folderId,
     navigationMenuItems,
@@ -373,9 +373,7 @@ export const NavigationMenuItemFolderDnd = ({
                         <LightIconButton
                           onClick={(event) => {
                             event.stopPropagation();
-                            deleteManyNavigationMenuItems([
-                              navigationMenuItem.id,
-                            ]);
+                            void changeMenu({ gone: [navigationMenuItem.id] });
                           }}
                           emphasis="subtle"
                           aria-label={t`Remove from favorites`}

@@ -6,15 +6,12 @@ import { WorkspaceAppPageTitle } from '@/app/components/WorkspaceAppPageTitle';
 import { GotoHotkeysEffectsProvider } from '@/app/effect-components/GotoHotkeysEffectsProvider';
 import { InitializeQueryParamStateEffect } from '@/app/effect-components/InitializeQueryParamStateEffect';
 import { PageChangeEffect } from '@/app/effect-components/PageChangeEffect';
-import { AuthProvider } from '@/auth/components/AuthProvider';
-import { SignOutOnOtherTabSignOutEffect } from '@/auth/effect-components/SignOutOnOtherTabSignOutEffect';
 import { CommandMenuConfirmationModalManager } from '@/command-menu-item/confirmation-modal/components/CommandMenuConfirmationModalManager';
 import { CommandRunner } from '@/command-menu-item/engine-command/components/CommandRunner';
 import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
 import { ContextStoreComponentInstanceContext } from '@/context-store/states/contexts/ContextStoreComponentInstanceContext';
 import { ErrorMessageEffect } from '@/error-handler/components/ErrorMessageEffect';
 import { PromiseRejectionEffect } from '@/error-handler/components/PromiseRejectionEffect';
-import { RecordCreationFormProvider } from '@/object-record/record-form/components/RecordCreationFormProvider';
 import { DialogManager } from '@/ui/feedback/dialog-manager/components/DialogManager';
 import { DialogComponentInstanceContext } from '@/ui/feedback/dialog-manager/contexts/DialogComponentInstanceContext';
 import { AppToaster } from '@/ui/feedback/toast/components/AppToaster';
@@ -27,36 +24,31 @@ export const WorkspaceAppProviders = () => {
   return (
     <SharedAppProviders>
       <UserContextProvider>
-        <AuthProvider>
-          <UserThemeProviderEffect />
-          <UserUiScaleProviderEffect />
-          <ContextStoreComponentInstanceContext.Provider
-            value={{ instanceId: MAIN_CONTEXT_STORE_INSTANCE_ID }}
+        <UserThemeProviderEffect />
+        <UserUiScaleProviderEffect />
+        <ContextStoreComponentInstanceContext.Provider
+          value={{ instanceId: MAIN_CONTEXT_STORE_INSTANCE_ID }}
+        >
+          <AppToaster />
+          <ErrorMessageEffect />
+          <DialogComponentInstanceContext.Provider
+            value={{ instanceId: 'dialog-manager' }}
           >
-            <AppToaster />
-            <ErrorMessageEffect />
-            <DialogComponentInstanceContext.Provider
-              value={{ instanceId: 'dialog-manager' }}
-            >
-              <DialogManager>
-                <StrictMode>
-                  <PromiseRejectionEffect />
-                  <GotoHotkeysEffectsProvider />
-                  <WorkspaceAppPageTitle />
-                  <PageFavicon />
-                  <RecordCreationFormProvider>
-                    <Outlet />
-                    <CommandMenuConfirmationModalManager />
-                    <CommandRunner />
-                  </RecordCreationFormProvider>
-                </StrictMode>
-              </DialogManager>
-            </DialogComponentInstanceContext.Provider>
-          </ContextStoreComponentInstanceContext.Provider>
-          <InitializeQueryParamStateEffect />
-          <PageChangeEffect />
-          <SignOutOnOtherTabSignOutEffect />
-        </AuthProvider>
+            <DialogManager>
+              <StrictMode>
+                <PromiseRejectionEffect />
+                <GotoHotkeysEffectsProvider />
+                <WorkspaceAppPageTitle />
+                <PageFavicon />
+                <Outlet />
+                <CommandMenuConfirmationModalManager />
+                <CommandRunner />
+              </StrictMode>
+            </DialogManager>
+          </DialogComponentInstanceContext.Provider>
+        </ContextStoreComponentInstanceContext.Provider>
+        <InitializeQueryParamStateEffect />
+        <PageChangeEffect />
       </UserContextProvider>
     </SharedAppProviders>
   );

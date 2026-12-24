@@ -58,7 +58,7 @@ test "between whole passes only what was written since is looked at, and nothing
             assert in_words(pass(r, mut since, .Since)?) == "2 1 0 0" && here("SELECT name FROM company ORDER BY id")? == "A again\nC\nD"
             // Somebody who is let in, and whose session is ended, is so within the next look.
             signed_in(71, "h1")?
-            assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT hash, ends_at > now() + interval '29 days' AND ends_at < now() + interval '31 days' AS in_time FROM pass")? == "h1|true"
+            assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT hash, ends_at > now() + interval '89 days' AND used_at < now() + interval '1 minute' AS in_time FROM pass")? == "h1|true"
             there("UPDATE core.\"userSession\" SET \"revokedAt\" = now()")?
             assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT ends_at <= now() AS ended FROM pass")? == "true" && in_words(pass(r, mut since, .Since)?) == "0 0 0 0"
         }
@@ -206,8 +206,7 @@ test "evidence goes on coming after it is handed over, and fills what is empty a
 test "another old program with a database of its own is copied, handed over and given back beside the first" {
     provide { Trying } {
         let (old, new) = trial()?
-        let other = with_marketing(old)?[1].clone()
-        provide { Old.Session([Place.Records, Place.Marketing], [old, other]), New.Session(new) } {
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
             Old.say(.Marketing, "CREATE TABLE public.campaign (id uuid PRIMARY KEY, title text, \"createdAt\" timestamptz DEFAULT now(), \"updatedAt\" timestamptz DEFAULT now(), \"deletedAt\" timestamptz); INSERT INTO public.campaign (id, title) VALUES ('${n(501)}', 'Spring'), ('${n(502)}', 'Summer')")?
             let _ = whole_plan()?
             let plan = small_plan()
@@ -322,7 +321,8 @@ test "what is kept here of the trash that was emptied there keeps its history, a
             let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
             let _ = pass(r, mut since, .All)?
             it_is("2026-11-20 00:10:07+00")?
-            there("DELETE FROM opportunity; DELETE FROM person WHERE id = n(111)")?
+            written_down(.Records)?
+            there("SET trial.at = '2026-11-20 00:10:05+00'; DELETE FROM opportunity; DELETE FROM person WHERE id = n(111)")?
             let _ = pass(r, mut since, .Since)?
             assert here("SELECT name FROM deal")? == "D" && here("SELECT record = n(121) AS it, now FROM change WHERE call IN (n(301), n(302)) ORDER BY call")? == "true|{}\ntrue|{\"name\": \"D\"}" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
             there("UPDATE person SET \"emailsPrimaryEmail\" = 'E@x.example' WHERE id = n(112)")?

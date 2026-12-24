@@ -116,8 +116,7 @@ export const useCommandMenuItemClick = ({
       const { objectMetadataItem } = commandMenuContextApi;
 
       const objectNameSingular = objectMetadataItem.nameSingular as
-        | string
-        | undefined;
+        string | undefined;
 
       closeCommandMenu();
 

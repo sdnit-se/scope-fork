@@ -314,6 +314,7 @@ priv fn send(one: Going) -> Ended needs { scope.Outside, scope.Vault } {
     // and it is not tried again when they have gone home.
     let handed = try {
         let ready = made_ready(plan)?
+        if ready.signed.how == "unreadable" && ready.mail != plan.mail { fail scope.Refusal.new(.Busy, "Gmail does not answer right now. Try again in a moment.") }
         if ready.mail != plan.mail { fail scope.Refusal.new(.Moved, "Your signature or your addresses in Gmail have changed since you looked it over. Look at it once more.") }
         let gmail = scope.gmail.opened(plan.send)?
         let read = if plan.read is .Some(way) { (try scope.gmail.opened(way)).ok() } else { Option<scope.gmail.Gmail>.None }

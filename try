@@ -11,18 +11,54 @@
 #     ./try once PATHS -- COMMAND             a command, unless it has gone well before with these files as they are
 #     ./try postgres                          the PostgreSQL that the tests of all worktrees share. A test that finds none starts it, and it ends
 #                                             when nobody has used it for ten minutes. All of it is in memory.
+#     ./try move/forms                        the same for `move`, which has databases of the old program and of this server to copy
+#     ./try beside COMMAND                    a command that finds where those are, in MOVE_TRIAL_OLD and MOVE_TRIAL_NEW
 set -euo pipefail
 cd "$(dirname "$0")"
 
-postgres() {
-  local name=scope-trials-19 image=docker.io/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+postgres() { # Of the version that Scope runs on, or of the one that the old program runs on.
+  local major=${1:-19} image=docker.io/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8 name
+  if [ "$major" = 16 ]; then image=docker.io/library/postgres:16@sha256:485935f94cc7165afa896978809c37b592dc07f0a37d2c8f645f12412d0212c8; fi
+  name=scope-trials-$major
   exec 8>"${XDG_RUNTIME_DIR:-/tmp}/$name.lock"; flock 8
-  [ -n "$(docker ps --quiet --filter "name=^$name\$")" ] || docker run --detach --rm --name $name --publish 127.0.0.1:29019:5432 --memory 3g --tmpfs /var/lib/postgresql --env POSTGRES_HOST_AUTH_METHOD=trust $image bash -c '
+  [ -n "$(docker ps --quiet --filter "name=^$name\$")" ] || docker run --detach --rm --name $name --publish "127.0.0.1:290$major:5432" --memory 3g --tmpfs /var/lib/postgresql --env POSTGRES_HOST_AUTH_METHOD=trust $image bash -c '
     docker-entrypoint.sh postgres -c fsync=off -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=128MB -c autovacuum=off -c max_connections=300 -c plan_cache_mode=force_generic_plan &
     before=0; while sleep 600 && read -r here came <<< "$(psql -U postgres -At -F " " -c "SELECT (SELECT count(*) FROM pg_stat_activity WHERE backend_type = '"'client backend'"'), sum(sessions) FROM pg_stat_database")" &&
       [ "$here $came" != "1 $((before + 1))" ]; do before=$came; done
     kill -INT %1; wait' >/dev/null
   until docker exec $name pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.05; done
+}
+
+# What the tests of `move` copy: databases as the old program leaves them, from move/trial and each area, and one that this release of the
+# server has made and filled in. They are named after what they are made of, so they are made once, and go two hours later.
+for_move() {
+  local old new major sixteen; old=move_$(made_of 'move/*.sql') new=move_$(made_of 'server/*.blood' ':!*_tests.blood')
+  export MOVE_TRIAL_OLD="postgres://postgres@127.0.0.1:29016/$old?sslmode=disable" MOVE_TRIAL_NEW="postgres://postgres@127.0.0.1:29019/$new?sslmode=disable" SCOPE_SECRET="a word that is long enough for this one"
+  export OLD_FILES=$PWD/.blood/files; rm -rf "$OLD_FILES"; mkdir -p "$OLD_FILES" # where the old program keeps what people have sent up
+  postgres 16 & sixteen=$!; postgres; wait $sixteen
+  exec 7>"$kept/move.lock"; flock 7
+  asked() { docker exec --interactive --env PGOPTIONS=--client-min-messages=warning "scope-trials-$1" psql --quiet --no-psqlrc --tuples-only --no-align --username postgres --set ON_ERROR_STOP=1 "${@:2}"; }
+  for major in 16 19; do # Whoever was stopped has left copies behind.
+    asked $major << 'END' || true
+      SELECT format('DROP DATABASE IF EXISTS %I', datname) FROM pg_database d WHERE CASE WHEN datname ~ '^move_' THEN (pg_stat_file('base/' || oid || '/PG_VERSION')).modification < now() - interval '2 hours'
+        WHEN datname ~ '^(trial|prove)_[0-9]{10}_' THEN split_part(datname, '_', 2)::bigint < extract(epoch FROM now()) END AND NOT EXISTS (SELECT FROM pg_stat_activity a WHERE a.datname = d.datname) \gexec
+END
+  done
+  if [ -z "$(asked 16 -c "SELECT 1 FROM pg_database WHERE datname = '$old'")" ]; then
+    asked 16 -c 'DROP DATABASE IF EXISTS move_making' -c "DROP DATABASE IF EXISTS ${old}_marketing" -c "DROP DATABASE IF EXISTS ${old}_silent" -c 'CREATE DATABASE move_making' -c "CREATE DATABASE ${old}_marketing"
+    cat move/trial/old.sql $(ls move/*/old.sql | grep -v trial) | asked 16 --dbname move_making > /dev/null
+    asked 16 --dbname "${old}_marketing" < move/trial/marketing.sql > /dev/null
+    # One where nobody has written anything, and which all may look in.
+    asked 16 -c "CREATE DATABASE ${old}_silent TEMPLATE ${old}_marketing" -c "ALTER DATABASE move_making RENAME TO $old"
+  fi
+  if [ -z "$(asked 19 -c "SELECT 1 FROM pg_database WHERE datname = '$new'")" ]; then
+    blood build --dev scope.main -o .blood/scope
+    asked 19 -c 'DROP DATABASE IF EXISTS move_making' -c 'CREATE DATABASE move_making'
+    mkdir "$OLD_FILES/settings"; echo Europe/Stockholm > "$OLD_FILES/settings/zone"; echo "Hej på dig" > "$OLD_FILES/settings/sealed.secret"
+    for what in settle "fill $OLD_FILES/settings"; do SCOPE_DATABASE_URL="postgres://postgres@127.0.0.1:29019/move_making?sslmode=disable" .blood/scope $what > .blood/said 2>&1 || { cat .blood/said; exit 1; }; done
+    asked 19 -c "ALTER DATABASE move_making RENAME TO $new"
+  fi
+  exec 7>&-
 }
 
 # Up to 0.0.22 Blood takes old machine code for new when two names in one function change places (anomalyco/blood#2519). Whether this one does
@@ -48,16 +84,19 @@ once() {
   if [[ $key = *-$(made_of "${paths[@]}") ]]; then touch "$kept/$key"; fi
 }
 
+# `move` is tried against the server too.
+tried() { if [ "$1" = move ]; then once move 'server/*.blood' ':!server/*_tests.blood' -- program move; else once "$1" -- program "$1"; fi; }
+
 program() {
-  if [ "$1" = move ]; then move/check.sh tests; return; fi # It is tried against two databases of its own.
   local bad=0
+  if [ "$1" = move ]; then for_move; fi
   blood lint "$1" & # That also checks what no test reaches, such as `main`.
-  blood test --timeout 60 --slowest 6 "$1" || bad=1
+  blood test --timeout 120 --slowest 6 "$1" || bad=1
   wait $! || bad=1
   return $bad
 }
 
-if [ "${1:-}" = postgres ]; then postgres; exit; fi
+if [ "${1:-}" = postgres ]; then postgres "${2:-19}"; exit; fi
 kept=${XDG_CACHE_HOME:-$HOME/.cache}/scope-try version=$(blood --version); mkdir -p "$kept/types"
 if [ "${1:-}" = types ]; then
   types=$kept/types/$(made_of 'server/*.blood' ':!*_tests.blood').ts
@@ -71,14 +110,16 @@ follows_exchanges || { export BLOOD_OBJ_CACHE=0 BLOOD_NO_VERDICT_CACHE=1; rm -rf
 # Blood goes on from the last whole that it has checked. Another check of the whole would make the next tests start over.
 if ! cat package.lock - <<< "$version" | cmp --quiet - .blood/checked; then blood pkg fetch; blood check; cat package.lock - <<< "$version" > .blood/checked; fi
 case "${1:-}" in
-  "") for one in */package.blood; do once "${one%/*}" -- program "${one%/*}"; done ;;
+  "") for one in */package.blood; do tried "${one%/*}"; done ;;
   types) # Of a program that has been built already, when one is named.
     program=${2:-.blood/types}; [ $# = 2 ] || blood build --dev scope.main -o "$program"
     "$program" types > "$types.$$"; mv "$types.$$" "$types"; cp "$types" server/client/scope.ts
     find "$kept/types" -type f -mtime +3 -delete ;;
   blood) exec "$@" ;;
+  beside) for_move; exec 9>&-; exec "${@:2}" ;; # Nobody waits here for something that builds nothing.
   *)
-    if [ $# = 1 ] && [ -e "$1/package.blood" ]; then once "$1" -- program "$1"
+    if [[ $1 = move/* ]]; then for_move; fi
+    if [ $# = 1 ] && [ -e "$1/package.blood" ]; then tried "$1"
     elif [ $# = 1 ] && [ -d "$1" ]; then
       rights=(); if [[ $1 = server/* && $1 != server/base* ]]; then rights=(server/base/rights_tests.blood); fi # Each area says there what the roles may do.
       blood test --timeout 60 "$1" "${rights[@]}"; echo "These were the tests in $1. ./try ${1%%/*} runs all that may have changed, and so does the pipeline."

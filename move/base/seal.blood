@@ -1,5 +1,5 @@
 /// What is sealed, opened with the old program's key and sealed with the new Scope's word. The form of the new is that of `vault.blood` in
-/// the server, and a test opens what the server that `check.sh` builds has sealed.
+/// the server, and a test opens what the server itself has sealed.
 namespace moving
 
 pub shareable extern service Crypto {

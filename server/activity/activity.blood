@@ -32,6 +32,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("origin", "Id before the import", .Text, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
+    b.reads("timeline", "What has happened with a record: who, when, from what to what, and what was linked to it and taken off.", timeline)?
+
     b.once("first line", FIRST_LINE)
     b.once("dated", DATED)
     b.rule("a-link-needs-the-right-to-change", ["about"], [], may_be_linked)?

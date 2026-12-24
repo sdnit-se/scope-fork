@@ -103,9 +103,10 @@ export interface Hit {
   name: string
 }
 
-/** What has changed since `after`, or on one record from the beginning. With `around`, what was linked to it and taken off too. */
+/** What has changed since `after`, or on one record from the beginning. With `around`, what was linked to it and taken off too, and the files on it. With `before`, the thousand lines before that one, the newest first. */
 export interface Since {
   after?: number | null
+  before?: number | null
   record?: Id | null
   around?: boolean
 }
@@ -227,6 +228,8 @@ export interface Touched {
 
 export interface Undo {
   call: Id
+  /** Others that are taken back with it, such as two changes of the same field, the one after the other. */
+  also?: Array<Id>
 }
 
 export interface Erase {
@@ -250,6 +253,45 @@ export interface Job {
 
 export interface ThisJob {
   job: Id
+}
+
+export interface ActivityTimeline {
+  record: Id
+  /** For what is older: the `more` of the answer before. */
+  before?: number | null
+}
+
+export interface ActivityHappenings {
+  entries: Array<ActivityEntry>
+  more?: number | null
+  rests: Array<string>
+}
+
+export interface ActivityEntry {
+  /** When it was, and for a note when that was that it tells of. */
+  at: string
+  did: ActivityDid
+  /** What it was done to: the record itself, or the note, the task or the file that is linked to it. */
+  kind: string
+  id: Id
+  name?: string | null
+  /** The kind of note. */
+  sort?: string | null
+  who?: string | null
+  via?: string | null
+  rule?: string | null
+  /** What `undo` takes back, the last first. Nothing that came from the old program can be. */
+  calls: Array<Id>
+  fields: Array<ActivityField>
+}
+
+export type ActivityDid = | "made" | "changed" | "trashed" | "restored" | "linked" | "unlinked"
+
+/** A link is told with its name, and with nothing when that is closed to you or gone. */
+export interface ActivityField {
+  name: string
+  was: unknown
+  now: unknown
 }
 
 export interface FormsSortForm {
@@ -541,6 +583,8 @@ export interface Operations {
   "job.again": { with: ThisJob, gives: Nothing, writes: true }
   /** Leaves a job as it is, for good. */
   "job.drop": { with: ThisJob, gives: Nothing, writes: true }
+  /** What has happened with a record: who, when, from what to what, and what was linked to it and taken off. */
+  "timeline": { with: ActivityTimeline, gives: ActivityHappenings, writes: false }
   /** Gives what a visitor sent to a colleague to answer, with a task. */
   "form.assign": { with: FormsAssignForm, gives: Touched, writes: true }
   /** Starts a deal with whoever sent it, once, and marks it done. */

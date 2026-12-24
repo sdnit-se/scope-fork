@@ -1,5 +1,6 @@
 /// `scope serve` is the whole program. It starts itself again as `cell`, and nobody else should. `scope key NAME ROLE` lets somebody in,
-/// and `scope types` prints what the front end is built with.
+/// `scope fill FOLDER` fills in settings from files, `scope restored` gets a backup ready that has been put back, with the ids of those who were
+/// erased since on lines of their own, and `scope types` prints what the front end is built with.
 namespace scope
 
 /// Everything Scope is made of. An area is a function like these, in a folder of its own with its tests beside it, and a namespace of its
@@ -101,11 +102,25 @@ priv fn all_types() -> str needs { Db, Vault, std.Log } fails { Refusal } {
 priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { Stopped } {
     let (config, word) = (database()?, sealing_word()?)
     provide { Vault.Live(word), Db.Session(config), Outside.Shut } {
-        try { std.sys.Stdio.write_out("${if what[0] == "key" { key(what[1], what[2])? } else { all_types()? }}\n")? } catch {
+        try {
+            let said = match what[0] {
+                "key" => key(what[1], what[2])?,
+                "fill" => filled(what[1])?,
+                "restored" => restored(all_that_comes()?)?,
+                _ => all_types()?,
+            }
+            std.sys.Stdio.write_out("$said\n")?
+        } catch {
             Refusal { sentence, .. } => fail Stopped { exit: 1, why: sentence.clone() },
-            std.sys.IoError { .. } => fail Stopped { exit: 1, why: "it could not be printed" },
+            std.sys.IoError { .. } => fail Stopped { exit: 1, why: "it could not be read or printed" },
         }
     }
+}
+
+priv fn all_that_comes() -> str needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let all = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut all)? > 0 {}
+    std.text.from_utf8_lossy(all)
 }
 
 pub fn main() -> u8 {
@@ -115,9 +130,10 @@ pub fn main() -> u8 {
             match args.get(0) ?? "" {
                 "serve" => serve()?,
                 "cell" => cell()?,
-                "types" if args.len() == 1 => printed(args)?,
+                "types" | "restored" if args.len() == 1 => printed(args)?,
+                "fill" if args.len() == 2 => printed(args)?,
                 "key" if args.len() == 3 => printed(args)?,
-                _ => fail Stopped { exit: 2, why: "usage: scope serve, scope key NAME ROLE, or scope types" },
+                _ => fail Stopped { exit: 2, why: "usage: scope serve, scope key NAME ROLE, scope fill FOLDER, scope restored, or scope types" },
             }
             0
         } catch {

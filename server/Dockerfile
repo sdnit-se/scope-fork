@@ -1,4 +1,5 @@
-# docker build -f server/Dockerfile . at the top of the repository. Scope whole: the program, the front end that it serves, and `move`.
+# docker build -f server/Dockerfile . at the top of the repository. Scope whole: the program, the front end that it serves, `move`,
+# and `stand`, which pretends to be the world around a copy.
 FROM docker.io/library/node:26.12.1-trixie-slim@sha256:94816674c62774da0d099a947bf4613b9e1972a2733abd0d0cd80e795f8411d0 AS front
 COPY --from=docker.io/oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src/front
@@ -21,12 +22,14 @@ WORKDIR /src
 COPY workspace.blood package.lock ./
 COPY server server
 COPY move move
-RUN sed -i 's/members: .*/members: ["move", "server"]/' workspace.blood && blood pkg fetch \
-    && blood build scope.main --symbols -o /out/scope && blood build moving.main --symbols -o /out/move
+COPY stand stand
+RUN blood pkg fetch \
+    && blood build scope.main --symbols -o /out/scope && blood build moving.main --symbols -o /out/move && blood build stand.main --symbols -o /out/stand
 
 # It has OpenSSL 3 and the certificates of the world, and nothing else that could be run.
 FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75
-COPY --from=build /out/scope /out/move /usr/local/bin/
+COPY --from=build /out/scope /out/move /out/stand /usr/local/bin/
+COPY stand/world.json /srv/world.json
 COPY --from=front /src/front/build /srv/front
 ARG SCOPE_REVISION=
 ENV SCOPE_LISTEN=0.0.0.0:8791 SCOPE_FRONT=/srv/front SCOPE_REVISION=$SCOPE_REVISION

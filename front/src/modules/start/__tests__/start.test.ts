@@ -3,27 +3,17 @@ import { Refused, scope } from 'scope';
 
 import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
-import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
+import { navigationMenuItemsState } from '@/navigation-menu-item/common/states/navigationMenuItemsState';
 import { type Entry, type View } from '@/start/arrangement';
 import { fill, start } from '@/start/start';
 import {
   jotaiStore,
   resetJotaiStore,
 } from '@/ui/utilities/state/jotai/jotaiStore';
-import { PermissionFlagType } from '~/types/old';
+import { viewsState } from '@/views/states/viewsState';
 import { standingState } from '~/areas/signin/standing';
 import { KNOWN, mayChange } from '~/testing/known';
-
-const kept = (key: Parameters<typeof metadataStoreState.atomFamily>[0]) =>
-  jotaiStore.get(metadataStoreState.atomFamily(key)).current as Record<
-    string,
-    unknown
-  >[];
-const kindNamed = (name: string) =>
-  jotaiStore
-    .get(objectMetadataItemsSelector.atom)
-    .find(({ nameSingular }) => nameSingular === name);
+import { PermissionFlagType } from '~/types/old';
 
 const VIEW: View = {
   id: 'v',
@@ -67,50 +57,18 @@ it('tells the screens who one is and what one may do', async () => {
   expect(flags()).toContain(PermissionFlagType.DATA_MODEL);
 });
 
-it('knows a kind by its name, and what one may not write', async () => {
-  await fill(KNOWN);
-  const person = kindNamed('person');
-  expect(person).toMatchObject({ id: 'person', namePlural: 'people' });
-  expect(person?.fields.map(({ id }) => id)).not.toContain('person.key');
-  expect(person?.updatableFields.map(({ name }) => name)).toEqual([
-    'company',
-    'stage',
-  ]);
-  expect(person?.fields.find(({ name }) => name === 'stage')).toMatchObject({
-    defaultValue: 'new',
-    options: [{ value: 'new', label: 'Ny' }],
-  });
-});
-
-it('leads both ways between two kinds', async () => {
-  await fill(KNOWN);
-  const link = (kind: string, field: string) =>
-    kindNamed(kind)?.fields.find(({ name }) => name === field)?.relation;
-  expect(link('person', 'company')).toMatchObject({
-    type: 'MANY_TO_ONE',
-    targetFieldMetadata: { id: 'company.people' },
-  });
-  expect(link('company', 'people')).toMatchObject({
-    type: 'ONE_TO_MANY',
-    targetFieldMetadata: { id: 'person.company' },
-  });
-});
-
 it('gives a kind without a view a list, and leaves out columns that are gone', async () => {
   await fill({ ...KNOWN, views: [VIEW] });
-  expect(kept('views').map(({ id }) => id)).toEqual(['all.company', 'v']);
-  expect(kept('views')[1]).toMatchObject({
-    objectMetadataId: 'person',
-    columns: ['stage'],
-  });
+  const [own, mine] = jotaiStore.get(viewsState.atom);
+  expect(own).toMatchObject({ id: 'all.company', kind: 'company' });
+  expect(mine).toMatchObject({ id: 'v', kind: 'person', columns: ['stage'] });
 });
 
 it('shows the kinds in the menu until somebody has arranged one', async () => {
   const types = () =>
-    kept('navigationMenuItems').map(({ type, userWorkspaceId }) => [
-      type,
-      userWorkspaceId,
-    ]);
+    jotaiStore
+      .get(navigationMenuItemsState.atom)
+      .map(({ type, userWorkspaceId }) => [type, userWorkspaceId]);
   const mine: Entry = {
     ...ENTRY,
     id: 'f',

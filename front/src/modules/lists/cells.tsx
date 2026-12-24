@@ -1,3 +1,4 @@
+import { pageOf, useKind } from '@/records/kinds';
 import { css } from '@linaria/core';
 import { type MouseEvent, useCallback } from 'react';
 import { type Field, type Kind, type Linked, type Links, type Money } from 'scope';
@@ -7,9 +8,7 @@ import { getAvatarInitial, stringToThemeColorP3String } from 'twenty-ui/utilitie
 
 import { usePicture } from '@/file/pictures';
 import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
-import { getLinkToShowPage } from '@/object-metadata/utils/getLinkToShowPage';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
-import { useKind } from '@/records/kinds';
 import { wordOf } from '@/records/Shown';
 import { useOpen } from '@/records/useOpen';
 import { allIn, hasPicture, lookOf, type Row, shapeOf } from '@/records/values';
@@ -146,7 +145,7 @@ const Name = ({ kind, id, name }: { kind: string; id: string; name: string }) =>
     );
   }
   return (
-    <a className={chipClass} data-looks="soft" data-kind={kind} data-id={id} data-click-outside-id={LINK_CHIP_CLICK_OUTSIDE_ID} href={getLinkToShowPage(kind, { id })}>
+    <a className={chipClass} data-looks="soft" data-kind={kind} data-id={id} data-click-outside-id={LINK_CHIP_CLICK_OUTSIDE_ID} href={pageOf(kind, id)}>
       {label}
     </a>
   );

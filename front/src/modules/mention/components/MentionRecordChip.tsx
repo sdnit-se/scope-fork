@@ -1,10 +1,11 @@
-import { getChipLabel } from '@/ui/field/display/utils/getChipLabel';
-import { getLinkToShowPage } from '@/object-metadata/utils/getLinkToShowPage';
-import { Face } from '@/file/components/Face';
-import { LinkChip } from '@/ui/navigation/link/components/LinkChip/LinkChip';
 import { t } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { Chip } from 'twenty-ui/primitives/data-display';
+
+import { Face } from '@/file/components/Face';
+import { pageOf } from '@/records/kinds';
+import { getChipLabel } from '@/ui/field/display/utils/getChipLabel';
+import { LinkChip } from '@/ui/navigation/link/components/LinkChip/LinkChip';
 
 type MentionRecordChipProps = {
   recordId: string;
@@ -25,9 +26,7 @@ export const MentionRecordChip = ({
     return <Chip variant="plain" aria-disabled>{t`Deleted record`}</Chip>;
   }
 
-  const linkToShowPage = getLinkToShowPage(objectNameSingular, {
-    id: recordId,
-  });
+  const linkToShowPage = pageOf(objectNameSingular, recordId);
 
   return (
     <LinkChip

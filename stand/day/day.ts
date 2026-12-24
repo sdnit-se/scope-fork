@@ -94,7 +94,7 @@ async function signIn(who: At): Promise<Page> {
   await watch(page)
   pages.set(who, page)
   // Whoever comes first to a front end that is being written waits until all of it has been read.
-  await page.goto("/", { timeout: 300_000 })
+  await page.goto("/", { waitUntil: "commit", timeout: 300_000 })
   if (person.password) {
     await page.getByPlaceholder("E-post").fill(person.email!)
     await page.keyboard.press("Enter")
@@ -102,7 +102,7 @@ async function signIn(who: At): Promise<Page> {
     await page.keyboard.press("Enter")
   }
   if (phone) await page.waitForURL((url) => url.pathname.length > 1 && !url.pathname.startsWith("/welcome"))
-  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: 90_000 })
+  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: 300_000 })
   await rest(page, since)
   return page
 }
@@ -160,7 +160,7 @@ async function does(step: string, part: string, who: Who, how: () => Promise<Pag
     if (!it.stuck && !then.stuck) {
       differs.live = screens(then.screen, it.screen, menu(step))
       // What is right only when the page has been loaded again was not heard of live.
-      if (differs.live.length) { await again(page!); differs.screen = screens(then.screen, await look(page!), menu(step)) }
+      if (differs.live.length) { await again(page!).catch(() => {}); differs.screen = screens(then.screen, await look(page!), menu(step)) }
     }
     it.differs = differs
   }

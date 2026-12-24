@@ -308,7 +308,7 @@ priv fn look(ask: LookMailing) -> Look needs { scope.Records, scope.Vault } fail
 priv const MOST_PICTURES: u64 = 5_242_880
 
 /// The names of the pictures in a page that leaves.
-priv fn pictures_in(html: str) -> Vec<str> { scope.once_each([part[..64].clone() for part in html.split("cid:").slice(1, html.split("cid:").len()) if part.len() >= 64 && std.enc.is_lower_hex(part[..64])]) }
+priv fn pictures_in(html: str) -> Vec<str> { scope.once_each([part[..64].clone() for part in html.split("cid:").slice(1, html.split("cid:").len()) if part.is_char_boundary(64) && part.len() >= 64 && std.enc.is_lower_hex(part[..64])]) }
 
 @derive(std.Json)
 priv struct Stored { id: scope.Id, sha: str, type: str, size: u64 }
@@ -531,6 +531,8 @@ priv fn draw_copies(ask: DrawMailing) -> scope.Nothing needs { scope.Records, sc
 @derive(std.Json)
 priv struct Leaving { mailing: Option<scope.Id>, stopped: bool, ours: bool, mode: str, why: Option<str>, there: bool, same: bool, sender: bool, listening: bool, email: str, own: Option<str> }
 
+priv const UNHEARD: str = "What has become of earlier letters cannot be fetched, so no mailing goes until it can."
+
 /// Asks everything once more. Whoever has said no since, is a candidate now, has another address or is gone gets nothing.
 priv fn take_copy(ask: scope.letters.SendLetter) -> scope.letters.Envelope needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let found: Option<Leaving> = scope.known_one(sql"""
@@ -542,7 +544,7 @@ priv fn take_copy(ask: scope.letters.SendLetter) -> scope.letters.Envelope needs
         """)?
     let one = found ?? fail scope.Refusal.new(.Unknown, "The letter is gone.")
     // What bounces would not be heard, and the next letter would go there all the same.
-    if !one.listening { fail scope.Refusal.new(.Busy, "What has become of earlier letters cannot be fetched, so no mailing goes until it can.") }
+    if !one.listening { fail scope.Refusal.new(.Busy, UNHEARD) }
     let is_test = one.own == .Some(one.email.clone()) || setting_or<Vec<str>>("mailings.tests", [])?.any({ it => it.lower() == one.email })
     let held: Option<str> = if one.mailing.is_none() { .Some("gone") } else if one.stopped { .Some("ended") } else if one.mode == "off" { .Some("off") } else if one.mode == "test" && !is_test || one.ours && !is_test { .Some("only_tests") } else if !one.there { .Some("gone") } else if !one.same { .Some("moved") } else if !one.sender { .Some("sender") } else { one.why.clone() }
     if held.is_some() {

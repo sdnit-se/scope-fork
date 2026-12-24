@@ -105,8 +105,8 @@ priv fn queue_says(ask: Queues, url: str, what: str, more: str) -> str needs { s
 
 /// Writes down all that came. What says nothing we understand is set aside and somebody is told, and everything else goes on.
 priv fn write_down(_ask: Queues, got: Fetched) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
-    // Those that waited because nothing was heard need not wait longer.
-    for job in scope.known<One>(sql"SELECT id FROM job WHERE does = 'mailing.send' AND state = 'waiting' AND tries > 0 AND due > now() LIMIT 100")? { scope.Records.job(job.id, true)? }
+    // Those that waited because nothing was heard need not wait longer. One that the mail server refuses has its tries, and no more.
+    for job in scope.known<One>(sql"SELECT id FROM job WHERE does = 'mailing.send' AND state = 'waiting' AND trouble = $UNHEARD AND due > now() LIMIT 100")? { scope.Records.job(job.id, true)? }
     if got.came.is_empty() { return scope.Touched { touched: 0 } }
     scope.Records.acting("reports")?
     let taken: Vec<Receipt> = []

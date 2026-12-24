@@ -1,10 +1,4 @@
-import { useContext } from 'react';
+import { useFieldHere } from '@/records/useFieldHere';
 
-import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-import { isFieldInputOnly } from '@/object-record/record-field/ui/types/guards/isFieldInputOnly';
-
-export const useIsFieldInputOnly = () => {
-  const { fieldDefinition } = useContext(FieldContext);
-
-  return isFieldInputOnly(fieldDefinition);
-};
+/** Whether the field is edited where it stands, without anything that opens: a tick box. */
+export const useIsFieldInputOnly = () => useFieldHere().field?.type === 'flag';

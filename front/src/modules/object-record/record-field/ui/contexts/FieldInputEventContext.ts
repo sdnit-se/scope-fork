@@ -1,7 +1,10 @@
 import { createContext } from 'react';
 
+import { type Values } from '@/records/values';
+
 export type FieldInputEventArgs = {
-  newValue?: unknown;
+  /** The fields to save. */
+  newValue?: Values;
   skipPersist?: boolean;
   skipClose?: boolean;
 };
@@ -9,7 +12,7 @@ export type FieldInputEventArgs = {
 export type FieldInputEvent = (args: FieldInputEventArgs) => void;
 
 export type FieldInputClickOutsideEvent = (args: {
-  newValue?: unknown;
+  newValue?: Values;
   skipPersist?: boolean;
   event?: MouseEvent | TouchEvent;
 }) => void;

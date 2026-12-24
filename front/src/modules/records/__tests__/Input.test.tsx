@@ -1,0 +1,215 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { scope } from 'scope';
+
+import { field, kind, open } from '@/records/__tests__/cell';
+
+const name = field('name');
+const chance = field('chance', { type: 'number', shown: { as: 'percent' } });
+const amount = field('amount', { type: 'money' });
+const email = field('email', { type: 'email', shown: { more: 'more_emails' } });
+const phone = field('phone', { shown: { as: 'phone' } });
+const words = field('skills', { type: 'choices' });
+const stage = field('stage', {
+  type: 'choice',
+  choices: [
+    { is: 'won', words: 'Vunnen' },
+    { is: 'lost', words: 'Förlorad' },
+    { is: 'old', words: 'Gammal', retired: true },
+  ],
+});
+
+describe('a text', () => {
+  it('is saved without the spaces around it, with its letters', async () => {
+    const { box, left } = open(name);
+    await userEvent.type(box(), ' Åsa Öberg {Enter}');
+    expect(left).toEqual([{ by: 'enter', saved: { name: 'Åsa Öberg' } }]);
+  });
+
+  it('is left alone until somebody changes it, and can be emptied', async () => {
+    const first = open(name, { name: '  Nordkraft ' });
+    await first.elsewhere();
+    expect(first.left).toEqual([{ by: 'outside' }]);
+    first.unmount();
+
+    const { box, left } = open(name, { name: 'Nordkraft' });
+    await userEvent.clear(box());
+    await userEvent.tab();
+    expect(left).toEqual([{ by: 'tab', saved: { name: null } }]);
+  });
+
+  it('begins with what was typed on the cell', async () => {
+    const { box, left } = open(name, { name: 'Nordkraft' }, { typed: 'F' });
+    await userEvent.type(box(), 'jord{Enter}');
+    expect(left).toEqual([{ by: 'enter', saved: { name: 'Fjord' } }]);
+  });
+});
+
+describe('a number', () => {
+  it('is typed as a percentage and saved as a share', async () => {
+    const { box, left } = open(chance, { chance: 0.07 });
+    expect(box()).toHaveValue('7');
+    await userEvent.clear(box());
+    await userEvent.type(box(), '12,5{Enter}');
+    expect(left).toEqual([{ by: 'enter', saved: { chance: 0.125 } }]);
+  });
+
+  it('is not saved when it is none', async () => {
+    const { box, left } = open(chance, { chance: 0.5 });
+    await userEvent.clear(box());
+    await userEvent.type(box(), 'half{Enter}');
+    expect(left).toEqual([{ by: 'enter' }]);
+  });
+});
+
+describe('an amount', () => {
+  it('is pasted the way a Swede writes it, and is in kronor from the start', async () => {
+    const { box, left } = open(amount);
+    await userEvent.click(box());
+    await userEvent.paste('150 000,50');
+    await userEvent.keyboard('{Enter}');
+    expect(left).toEqual([
+      {
+        by: 'enter',
+        saved: { amount: { amount: 150000.5, currency: 'SEK' } },
+      },
+    ]);
+  });
+
+  it('keeps its currency, and is nothing when it is emptied', async () => {
+    const euros = { amount: { amount: 1200, currency: 'EUR' } };
+    const { box, left, unmount } = open(amount, euros);
+    await userEvent.type(box(), '5{Enter}');
+    expect(left[0].saved).toEqual({
+      amount: { amount: 12005, currency: 'EUR' },
+    });
+    unmount();
+
+    const emptied = open(amount, euros);
+    await userEvent.clear(emptied.box());
+    await userEvent.keyboard('{Enter}');
+    expect(emptied.left[0].saved).toEqual({ amount: null });
+  });
+});
+
+describe('addresses', () => {
+  const row = { email: 'asa@fjell.example', more_emails: ['a@old.example'] };
+
+  it('are shown with the further ones, and another can become the main one', async () => {
+    const { left } = open(email, row);
+    await userEvent.hover(screen.getByText('a@old.example'));
+    await userEvent.click(
+      screen.getAllByRole('button', { name: 'Fler alternativ' })[1],
+    );
+    await userEvent.click(await screen.findByText('Ange som primär'));
+    expect(left).toEqual([
+      {
+        by: 'submit',
+        stays: true,
+        saved: { email: 'a@old.example', more_emails: ['asa@fjell.example'] },
+      },
+    ]);
+  });
+
+  it('are taken out of what was pasted, and refused when they are none', async () => {
+    const { box, left } = open(email);
+    await userEvent.type(box(), 'asa@fjell{Enter}');
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
+    await userEvent.clear(box());
+    await userEvent.type(box(), 'Åsa Öberg <asa@fjell.example>{Enter}');
+    expect(left).toEqual([
+      {
+        by: 'submit',
+        stays: true,
+        saved: { email: 'asa@fjell.example', more_emails: null },
+      },
+    ]);
+  });
+
+  it('are left as they are when nothing was typed', async () => {
+    const { left, elsewhere } = open(email, row);
+    await elsewhere();
+    expect(left).toEqual([{ by: 'outside' }]);
+  });
+});
+
+it('reads a phone number the way the reader’s country writes it', async () => {
+  const { box, left } = open(phone);
+  await userEvent.type(box(), '070-123 45 67{Enter}');
+  expect(left).toEqual([{ by: 'enter', saved: { phone: '+46701234567' } }]);
+});
+
+it('takes words of one’s own, one after the other', async () => {
+  const { box, left } = open(words, { skills: ['Go'] });
+  await userEvent.click(screen.getByText('Lägg till objekt'));
+  await userEvent.type(box(), 'Blood{Enter}');
+  expect(left.at(-1)).toMatchObject({
+    stays: true,
+    saved: { skills: ['Go', 'Blood'] },
+  });
+});
+
+it('offers the choices that are not retired, and none', async () => {
+  const { left } = open(stage, { stage: 'won' });
+  expect(await screen.findByText('Förlorad')).toBeInTheDocument();
+  expect(screen.queryByText('Gammal')).toBeNull();
+  await userEvent.click(screen.getByText('Förlorad'));
+  expect(left).toEqual([{ by: 'submit', saved: { stage: 'lost' } }]);
+});
+
+it('splits a name, and keeps it as it is when nobody touched it', async () => {
+  const full = field('name', {
+    shown: { as: 'name' },
+    reads: ['given', 'family'],
+    sets: false,
+  });
+  const row = { name: ' Eva Maria Öst', given: ' Eva Maria', family: 'Öst' };
+  const first = open(full, row);
+  await first.elsewhere();
+  expect(first.left).toEqual([{ by: 'outside' }]);
+  first.unmount();
+
+  const { box, left } = open(full, row);
+  await userEvent.clear(box());
+  await userEvent.type(box(), 'Åsa von Öberg{Enter}');
+  expect(left).toEqual([
+    { by: 'enter', saved: { given: 'Åsa', family: 'von Öberg' } },
+  ]);
+});
+
+describe('a link', () => {
+  const company = field('company', { type: 'link', links: 'company' });
+  const others = [kind('company', [field('name')])];
+
+  it('is found by words and picked', async () => {
+    const call = jest
+      .spyOn(scope, 'call')
+      .mockImplementation(async (steps) => ({
+        id: '',
+        changes: [],
+        later: [],
+        answers: steps.map((step) =>
+          step.do === 'search'
+            ? { hits: [{ id: 'c1', kind: 'company', name: 'Åre Fjäll' }] }
+            : { rows: [{ id: 'c2', name: 'Fjordbyn' }], rests: [] },
+        ),
+      }));
+    const { box, left } = open(
+      company,
+      { company: { id: 'c9', name: 'Nordkraft' } },
+      { others },
+    );
+    expect(await screen.findByText('Nordkraft')).toBeVisible();
+    expect(await screen.findByText('Fjordbyn')).toBeVisible();
+    await userEvent.type(box(), 'are');
+    await userEvent.click(await screen.findByText('Åre Fjäll'));
+    expect(call.mock.lastCall?.[0][0]).toEqual({
+      do: 'search',
+      with: { words: 'are', kinds: ['company'], limit: 30 },
+    });
+    expect(left).toEqual([
+      { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
+    ]);
+  });
+});

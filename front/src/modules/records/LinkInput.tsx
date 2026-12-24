@@ -1,0 +1,113 @@
+import { t } from '@lingui/core/macro';
+import { useAtomValue } from 'jotai';
+import { useContext, useRef } from 'react';
+import { type Field, type Kind, type Linked } from 'scope';
+import { v4 } from 'uuid';
+
+import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
+import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
+import { recordFieldInputLayoutDirectionComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionComponentState';
+import { recordFieldInputLayoutDirectionLoadingComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionLoadingComponentState';
+import { kindOf, kindsState } from '@/records/kinds';
+import { Picker } from '@/records/Picker';
+import { useSave } from '@/records/useSave';
+import { called, type Row } from '@/records/values';
+import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
+import { LegacyDropdownContent } from '@/ui/layout/dropdown/components/LegacyDropdownContent';
+import { useListenClickOutside } from '@/ui/utilities/pointer-event/hooks/useListenClickOutside';
+import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
+import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { word } from '~/areas/word';
+
+type LinkInputProps = {
+  kind: Kind;
+  field: Field;
+  row: Row | null | undefined;
+};
+
+/** Picks the record that a link leads to. One that is not there is made of what was typed, in the same call as the link. */
+export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
+  const kinds = useAtomValue(kindsState);
+  const { onSubmit, onCancel } = useContext(FieldInputEventContext);
+  const id = useAvailableComponentInstanceIdOrThrow(
+    RecordFieldComponentInstanceContext,
+  );
+  const direction = useAtomComponentStateValue(
+    recordFieldInputLayoutDirectionComponentState,
+  );
+  const isLoading = useAtomComponentStateValue(
+    recordFieldInputLayoutDirectionLoadingComponentState,
+  );
+  const save = useSave();
+  const { openRecordInSidePanel } = useOpenRecordInSidePanel();
+  const box = useRef<HTMLDivElement>(null);
+  const now = row?.[field.name] as Linked | null | undefined;
+  const words = word(field.words);
+
+  useListenClickOutside({
+    refs: [box],
+    callback: (event) => {
+      if (event.target instanceof HTMLInputElement) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      onCancel?.();
+    },
+    listenerId: `${id}-picker`,
+  });
+
+  if (isLoading) return null;
+
+  return (
+    <LegacyDropdownContent ref={box}>
+      <Picker
+        kinds={
+          field.type === 'any' || !field.links
+            ? kinds
+                .filter(({ name }) => ABOUT.has(name))
+                .map(({ name }) => name)
+            : [field.links]
+        }
+        focusId={id}
+        picked={now ? [now] : []}
+        none={field.needed ? undefined : t`No ${words}`}
+        upwards={direction === 'upward'}
+        onLeave={() => onCancel?.()}
+        onPick={(one) =>
+          onSubmit?.({
+            newValue: {
+              [field.name]:
+                one && field.type === 'link'
+                  ? { id: one.id, name: one.name }
+                  : one,
+            },
+          })
+        }
+        onMake={
+          row
+            ? async (of, name) => {
+                const made = { kind: of, id: v4() };
+                const values = called(kindOf(kinds, of) ?? kind, name);
+                onCancel?.();
+                const isSaved = await save(
+                  kind.name,
+                  row.id,
+                  { [field.name]: { ...made, name } },
+                  { ...made, values },
+                );
+                if (isSaved) {
+                  openRecordInSidePanel({
+                    recordId: made.id,
+                    objectNameSingular: of,
+                    isNewRecord: name === '',
+                  });
+                }
+              }
+            : undefined
+        }
+      />
+    </LegacyDropdownContent>
+  );
+};
+
+/** What a note, a task or a file can be about. */
+const ABOUT = new Set(['company', 'person', 'deal', 'opening', 'application']);

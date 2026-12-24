@@ -3,6 +3,7 @@ import { type Kind, type Me, Refused, scope, sentence } from 'scope';
 import { SOURCE_LOCALE } from 'twenty-shared/translations';
 import { isValidLocale, normalizeLocale } from 'twenty-shared/utils';
 
+import { kindsState } from '@/records/kinds';
 import { currentUserState } from '@/auth/states/currentUserState';
 import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
 import { currentWorkspaceDeletedMembersState } from '@/auth/states/currentWorkspaceDeletedMembersState';
@@ -105,6 +106,7 @@ const fill = async (known: Known) => {
     })),
   );
   show(currentWorkspaceState, company(known.members));
+  jotaiStore.set(kindsState, known.kinds);
   show(currentUserWorkspaceState, rights(known.kinds));
 
   keep('objectMetadataItems', objects(known.kinds));

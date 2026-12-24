@@ -20,8 +20,6 @@ import { useFocusedRecordTableRow } from '@/object-record/record-table/hooks/use
 import { useFocusRecordTableCell } from '@/object-record/record-table/record-table-cell/hooks/useFocusRecordTableCell';
 import { isRecordTableRowFocusActiveComponentState } from '@/object-record/record-table/states/isRecordTableRowFocusActiveComponentState';
 import { clickOutsideListenerIsActivatedComponentState } from '@/ui/utilities/pointer-event/states/clickOutsideListenerIsActivatedComponentState';
-import { useRemoveLastFocusItemFromFocusStackByComponentType } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackByComponentType';
-import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
@@ -45,9 +43,6 @@ export const useOpenRecordTableCell = (recordTableId: string) => {
   const initDraftValue = useInitDraftValue();
 
   const { openFieldInput } = useOpenFieldInputEditMode();
-
-  const { removeLastFocusItemFromFocusStackByComponentType } =
-    useRemoveLastFocusItemFromFocusStackByComponentType();
 
   const { activateRecordTableRow, deactivateRecordTableRow } =
     useActiveRecordTableRow(recordTableId);
@@ -126,12 +121,6 @@ export const useOpenRecordTableCell = (recordTableId: string) => {
         fieldDefinition,
         recordId,
         prefix: RECORD_TABLE_CELL_INPUT_ID_PREFIX,
-        onFileUploadClose: () => {
-          setRecordTableCellEditModePosition(null);
-          removeLastFocusItemFromFocusStackByComponentType({
-            componentType: FocusComponentType.OPENED_FIELD_INPUT,
-          });
-        },
       });
 
       setRecordTableCellEditModePosition(cellPosition);
@@ -156,7 +145,6 @@ export const useOpenRecordTableCell = (recordTableId: string) => {
       setDragSelectionStartEnabled,
       openFieldInput,
       setRecordTableCellEditModePosition,
-      removeLastFocusItemFromFocusStackByComponentType,
       initDraftValue,
       toggleClickOutside,
       leaveTableFocus,

@@ -1,51 +1,16 @@
-import { useCallback, useContext } from 'react';
-import { useStore } from 'jotai';
+import { useCallback } from 'react';
 
-import { recordStoreFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreFamilySelector';
-import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-import { isFieldBoolean } from '@/object-record/record-field/ui/types/guards/isFieldBoolean';
-import { doNotTranslate } from 'twenty-shared/i18n';
+import { useFieldHere } from '@/records/useFieldHere';
+import { useSave } from '@/records/useSave';
 
+/** Turns the tick box of a cell over. */
 export const useToggleEditOnlyInput = () => {
-  const store = useStore();
-  const {
-    recordId,
-    fieldDefinition,
-    useUpdateRecord = () => [],
-  } = useContext(FieldContext);
+  const { kind, field, row } = useFieldHere();
+  const save = useSave();
 
-  const [updateRecord] = useUpdateRecord();
-
-  const toggleField = useCallback(() => {
-    const fieldIsBoolean = isFieldBoolean(fieldDefinition);
-
-    if (fieldIsBoolean) {
-      const fieldName = fieldDefinition.metadata.fieldName;
-      const oldValue = store.get(
-        recordStoreFamilySelector.selectorFamily({ recordId, fieldName }),
-      ) as boolean;
-      const valueToPersist = !oldValue;
-      store.set(
-        recordStoreFamilySelector.selectorFamily({ recordId, fieldName }),
-        valueToPersist,
-      );
-
-      updateRecord?.({
-        variables: {
-          where: { id: recordId },
-          updateOneRecordInput: {
-            [fieldName]: valueToPersist,
-          },
-        },
-      });
-    } else {
-      throw new Error(
-        doNotTranslate(
-          `Invalid value to toggle for type : ${fieldDefinition}, type may not be implemented in useToggleEditOnlyInput.`,
-        ),
-      );
+  return useCallback(() => {
+    if (kind && row && field?.type === 'flag') {
+      void save(kind.name, row.id, { [field.name]: row[field.name] !== true });
     }
-  }, [recordId, fieldDefinition, store, updateRecord]);
-
-  return toggleField;
+  }, [kind, field, row, save]);
 };

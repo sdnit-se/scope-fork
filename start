@@ -40,7 +40,7 @@ docker run --detach --rm --name "$name" --user "$(id -u):$(id -g)" --publish 127
 until docker exec "$name" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.1; done
 sql() { docker exec --interactive "$name" psql --quiet --no-psqlrc --username postgres --set ON_ERROR_STOP=1 --dbname "$@"; }
 database() { echo "postgres://postgres@$(docker port "$name" 5432)/$1?sslmode=disable"; }
-moved() { LD_PRELOAD=$place/faketime.so "$@"; }
+moved() { LD_PRELOAD=$place/faketime.so exec "$@"; } # `exec`, so that the program itself ends with this and not only the shell around it
 
 free() { local port=$1; while (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do port=$((port + 1)); done; echo "$port"; }
 port=$(free "$port")
@@ -77,7 +77,7 @@ STAND_CERT="$place/cert.pem" moved "$place/stand" stand/world.json > "$at/stand"
 moved "$place/scope" serve 2> "$at/log" & scope=$!
 until curl --silent --fail --output /dev/null "$SCOPE_ADDRESS/readyz"; do kill -0 $scope || { cat "$at/log"; exit 1; }; sleep 0.05; done
 (cd front && bun install --silent --frozen-lockfile)
-screens=$(free 3001); export SCREENS=http://localhost:$screens
+screens=$(free $((port - 5790))); export SCREENS=http://localhost:$screens
 (cd front && REACT_APP_SERVER_BASE_URL=$SCOPE_ADDRESS REACT_APP_PORT=$screens exec bun run start) > "$at/screens" 2>&1 & front=$!
 until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 $front || { cat "$at/screens"; exit 1; }; sleep 0.1; done
 if [ ${#command[@]} != 0 ]; then

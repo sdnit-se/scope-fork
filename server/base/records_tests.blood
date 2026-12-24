@@ -59,6 +59,9 @@ test "a chart is one question: two groups, through a link, and each choice for i
             let two = tried(sven, "total", asking("deal", r#"{"by":"closes","per":"month","then":"stage","sum":["amount"]}"#))?
             assert at(two, "groups.*.key") == "2027-01-01|2027-01-01|2027-02-01|null" && at(two, "groups.*.then") == "lost|won|won|won" && at(two, "groups.1.amount") == "{\"SEK\":10}"
             assert at(tried(sven, "total", asking("deal", r#"{"by":"closes","per":"weekday"}"#))?, "groups.*.key") == "1|2|null"
+            for (span, days) in [("\"from\":\"2027-01-10T23:00:00Z\"", "2027-01-11|2027-02-02"), ("\"from\":\"2027-01-10T23:00:00.001Z\"", "2027-02-02"), ("\"before\":\"2027-01-11T09:00:00+01:00\"", "2027-01-04|2027-01-11")] {
+                assert at(tried(sven, "find", asking("deal", "{\"fields\":[\"closes\"],\"order\":[\"closes\"],\"where\":{\"field\":\"closes\",$span}}"))?, "rows.*.closes") == days
+            }
             let through = tried(sven, "total", asking("deal", r#"{"by":"company.sort"}"#))?
             assert at(through, "groups.*.key") == "public|null" && at(through, "groups.*.count") == "2|2" && at(through, "rests") == "[\"deal\",\"company\"]"
             assert at(tried(sven, "total", asking("company", r#"{"by":"interests"}"#))?, "groups.*.key") == "cloud|data|null"

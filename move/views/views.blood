@@ -93,7 +93,7 @@ priv const GROUPS: str = """
 priv const TEST: str = """
     CASE WHEN operand = 'IS_EMPTY' THEN jsonb_build_object('field', field, 'empty', true) WHEN operand IN ('IS_NOT_EMPTY', 'IS_NOT_NULL') THEN jsonb_build_object('field', field, 'empty', false)
       -- It was a mark, and is the time that it was made.
-      WHEN field = 'blocked_at' THEN jsonb_build_object('field', field, 'empty', operand IN ('IS_NOT', 'DOES_NOT_CONTAIN'))
+      WHEN field IN ('blocked_at', 'confirmed_at') THEN jsonb_build_object('field', field, 'empty', operand = 'IS_NOT' OR said = 'false')
       WHEN operand = 'IS_IN_PAST' THEN jsonb_build_object('field', field, 'before', 'now')
       WHEN operand = 'IS_IN_FUTURE' THEN jsonb_build_object('field', field, 'from', 'now')
       WHEN operand = 'IS_TODAY' THEN jsonb_build_object('field', field, 'from', 'today', 'before', 'today+1d')
@@ -123,7 +123,7 @@ priv fn tests(which: str) -> str {
         CASE jsonb_typeof(value) WHEN 'string' THEN value #>> '{}' WHEN 'null' THEN '' ELSE value::text END AS said
       FROM (SELECT v.id, v.value, v."subFieldName", v."createdAt", v."positionInViewFilterGroup", v.operand::text AS operand, $FIELDS -> v."fieldMetadataId"::text AS f, $FIELDS -> v."relationTargetFieldMetadataId"::text AS far
         FROM core."viewFilter" v WHERE v."viewId" = t.id AND v."deletedAt" IS NULL AND $which OFFSET 0) x OFFSET 0) y
-      CROSS JOIN LATERAL (SELECT CASE WHEN type = 'ACTOR' AND part = 'source' THEN replace(whole, '_by', '_via') WHEN part <> '' AND far IS NULL THEN coalesce(f -> 'parts' ->> part, whole) ELSE whole END AS field,
+      CROSS JOIN LATERAL (SELECT CASE WHEN type = 'ACTOR' AND part = 'source' THEN replace(whole, '_by', '_via') WHEN part <> '' AND far IS NULL AND type <> 'ACTOR' THEN coalesce(f -> 'parts' ->> part, whole) ELSE whole END AS field,
         CASE WHEN said ~ '^ *[{]' THEN coalesce(said::jsonb -> 'selectedRecordIds', '[]') || CASE WHEN said::jsonb ->> 'isCurrentWorkspaceMemberSelected' = 'true' THEN '["me"]' ELSE '[]' END::jsonb
           WHEN said = '' THEN '[]' ELSE (SELECT coalesce(jsonb_agg(v ORDER BY nr), '[]') FROM jsonb_array_elements_text(CASE WHEN said ~ '^ *[[]' THEN said::jsonb ELSE jsonb_build_array(said) END) WITH ORDINALITY e (c, nr)
             CROSS JOIN LATERAL unnest(CASE WHEN renamed IS NOT NULL THEN ARRAY[${renamed("c", "renamed")}] WHEN type = 'ACTOR' THEN ARRAY[lower(c)] ELSE ARRAY[c] END) v) END AS picked OFFSET 0) z OFFSET 0) w), '[]')

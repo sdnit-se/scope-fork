@@ -1,7 +1,7 @@
 import { atom, useAtom } from 'jotai';
 
 /** What a timeline can be narrowed to: what was changed in the record itself, or what was linked to it, kind by kind. */
-export const GROUPS = ['changes', 'note', 'task', 'file'] as const;
+export const GROUPS = ['changes', 'note', 'task', 'message', 'file'] as const;
 export type Group = (typeof GROUPS)[number];
 
 const pickedState = atom<Record<string, Group[]>>({});

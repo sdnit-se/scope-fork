@@ -3,7 +3,7 @@
 namespace scope.mailbox
 
 priv fn replies(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
-    b.kind("reply", "Replies", single: "Reply", label: "recipient", on: "thread")
+    b.kind("reply", "Replies", single: "Reply to a message", label: "recipient", on: "thread")
     b.field("thread", "Conversation", .Link, to: "thread", needed: true, fixed: true, program: true)
     b.field("answers", "The message it answers", .Link, to: "message", fixed: true, program: true)
     b.field("body", "Text", .Prose, needed: true, searched: true, fixed: true, program: true)

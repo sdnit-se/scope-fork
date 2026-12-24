@@ -67,6 +67,9 @@ test('what was linked is named, and a field that is closed to the reader is not 
   });
   expect(text()).toMatch(/^Tove.*Ringde Åsa/);
   cleanup();
+  show({ did: 'linked', kind: 'message', id: '3', name: 'Båten', who: 'Kim' });
+  expect(text()).toMatch(/^KimwroteBåten/);
+  cleanup();
   show({ fields: [{ name: 'secret', was: null, now: 'x' }] });
   expect(text()).not.toContain('secret');
 });

@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 
 import { useExitLayoutCustomizationMode } from '@/layout-customization/hooks/useExitLayoutCustomizationMode';
+import { arrangedFromState } from '@/layout-customization/states/arrangedFromState';
 import { objectColorsDraftState } from '@/layout-customization/states/objectColorsDraftState';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
 import { useSaveNavigationMenuItemsDraft } from '@/navigation-menu-item/edit/hooks/useSaveNavigationMenuItemsDraft';
@@ -39,7 +40,7 @@ export const useSaveLayoutCustomization = () => {
       await saveDraft(
         pageChanges(
           store.get(draftsState),
-          store.get(pagesState),
+          store.get(arrangedFromState)?.pages ?? store.get(pagesState),
           store.get(kindsState),
         ),
       );

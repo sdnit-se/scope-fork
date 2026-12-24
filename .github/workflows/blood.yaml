@@ -1,0 +1,152 @@
+name: Blood with our patch
+
+# Blood as its own release builds it, plus blood/compiler/ref-order.patch, which makes incremental builds and native tests right:
+# https://github.com/anomalyco/blood/issues/2519. For the next Blood release, change BLOOD below. When Blood no longer needs the patch,
+# the job "prove" fails and says so: then delete this file and blood/compiler, and take Blood's own release again.
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/blood.yaml, blood/compiler/ref-order.patch]
+
+env:
+  BLOOD: 0.0.22
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  name:
+    if: github.repository == 'sdnit-se/scope'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+      missing: ${{ steps.name.outputs.missing }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          sparse-checkout: blood/compiler
+      - id: name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=scope-blood-$BLOOD-$(sha256sum blood/compiler/ref-order.patch | cut -c1-8)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if gh release view "$name" -R "$GITHUB_REPOSITORY"; then echo "It is there already."; else echo "missing=true" >> "$GITHUB_OUTPUT"; fi
+
+  build:
+    needs: name
+    if: needs.name.outputs.missing
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      NAME: ${{ needs.name.outputs.name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          sparse-checkout: blood/compiler
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: anomalyco/blood
+          ref: v${{ env.BLOOD }}
+          path: source
+          persist-credentials: false
+      # The steps of the job "build" in Blood's compiler-release.yml. The seed is the Blood release that this one is built with.
+      - working-directory: source
+        run: |
+          git apply ../blood/compiler/ref-order.patch
+          work=$RUNNER_TEMP/work && mkdir -p "$work/tmp" "$work/dist"
+          tools/prepare-almalinux8-sysroot.sh "$work/sysroot"
+          BLOOD_RELEASE_REPO=anomalyco/blood BLOOD_SEED_DIR=$work/seed .github/release/seed.sh linux-x86_64
+          sh tools/stage-compiler-share.sh --fetch-prev --tag "$(jq -r .tag .github/release/seed.json)" --repo . --gh-repo anomalyco/blood --out "$work/previous" --allow-missing
+          image=$(sed -n 's/^  BUILDER_IMAGE: //p' .github/workflows/compiler-release.yml)
+          docker run --rm -v "$PWD:/source:ro" -v "$work:/work" "$image" sh -euc '
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends clang lld llvm libclang-rt-dev binutils file gzip tar coreutils ca-certificates >/dev/null
+            export TMPDIR=/work/tmp BLOOD_JOBS=4 BLOOD_RELEASE_LTO=thin BLOOD_RELEASE_PGO=1 BLOOD_PREV_SIGS_DIR=/work/previous
+            sh /source/tools/build-linux-compiler-release.sh /work/seed/blood /work/sysroot /work/dist'
+          mv "$work/dist/blood-$BLOOD-linux-x86_64.tar.gz" "$NAME-linux-x86_64.tar.gz"
+          sha256sum "$NAME-linux-x86_64.tar.gz" | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: blood
+          path: |
+            source/${{ needs.name.outputs.name }}-linux-x86_64.tar.gz
+            source/SHA256SUMS.txt
+          compression-level: 0
+          retention-days: 7
+
+  prove:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          sparse-checkout: blood/compiler
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: blood
+      - run: |
+          sha256sum -c SHA256SUMS.txt
+          mkdir ours theirs && tar -xzf scope-blood-*.tar.gz -C ours
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v$BLOOD/blood-$BLOOD-linux-x86_64.tar.gz" | tar -xz -C theirs
+          echo "== Blood's own release"
+          if blood/compiler/prove theirs/blood; then echo "::error::Blood $BLOOD is right without the patch, so it can go."; exit 1; fi
+          echo "== Ours, over caches that Blood's own release filled"
+          blood/compiler/prove ours/blood theirs/blood
+
+  tests:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          sparse-checkout: blood/compiler
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: anomalyco/blood
+          ref: v${{ env.BLOOD }}
+          path: source
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: blood
+      - working-directory: source
+        run: |
+          git apply ../blood/compiler/ref-order.patch
+          mkdir "$RUNNER_TEMP/blood" && tar -xzf ../scope-blood-*.tar.gz -C "$RUNNER_TEMP/blood"
+          "$RUNNER_TEMP/blood/blood" test --all-reaching --timeout 300 compiler/emit/shard_plan_tests.blood compiler/emit/direct_tests.blood
+          "$RUNNER_TEMP/blood/blood" test --timeout 1200 -k 'that change places' compiler/drive/build_tests.blood
+
+  publish:
+    needs: [name, build, prove, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      NAME: ${{ needs.name.outputs.name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: blood
+      - run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$NAME" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease --title "Blood $BLOOD, patched for Scope" \
+            --notes "Not a release of Blood. It is Blood's source at [v$BLOOD](https://github.com/anomalyco/blood/releases/tag/v$BLOOD) with [our patch](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/blood/compiler/ref-order.patch) for [issue 2519](https://github.com/anomalyco/blood/issues/2519), built by [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." \
+            "$NAME-linux-x86_64.tar.gz" SHA256SUMS.txt

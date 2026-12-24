@@ -345,3 +345,25 @@ test "a deal that gets another contact says nothing of who became one with whom"
         }
     }
 }
+
+test "a row that the old database cannot read in the way that its area says is set aside, and the rest comes" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO company (id, name, \"addressAddressPostcode\") SELECT n(100 + x), 'A' || x, CASE x WHEN 5 THEN 'none' ELSE x::text END FROM generate_series(1, 9) x")?
+            let _ = whole_plan()?
+            let plan = small_plan()
+            plan.lays("company", "company")
+            plan.same("name", "name")
+            plan.made("postcode", "addressAddressPostcode", "(t.\"addressAddressPostcode\"::int + 1)::text")
+            let r = ready(plan, [], NEW_WORD) catch { e => fail loud(e) }
+            let since: Vec<Since> = []
+            assert in_words(pass(r, mut since, .All)?) == "8 0 0 0" && here("SELECT string_agg(postcode, ' ' ORDER BY id) AS all FROM company")? == "2 3 4 5 7 8 9 10"
+            assert here("SELECT id, field, why FROM move.misfit")? == "${n(105)}||invalid input syntax for type integer: \"none\"" && in_words(pass(r, mut since, .Since)?) == "0 0 0 0"
+            let c = looked_over(r, []) catch { e => fail loud(e) }
+            assert c.0 == 0 && std.text.join(c.1.said, "\n").contains("company: 9 there, 0 differ, 1 set aside")
+            there("UPDATE company SET \"addressAddressPostcode\" = 5 WHERE id = n(105)")?
+            assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT postcode FROM company WHERE id = n(105)")? == "6" && here("SELECT count(*) AS n FROM move.misfit")? == "0"
+        }
+    }
+}

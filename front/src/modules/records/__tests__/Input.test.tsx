@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
@@ -206,8 +206,38 @@ describe('a link', () => {
     await userEvent.click(await screen.findByText('Åre Fjäll'));
     expect(call.mock.lastCall?.[0][0]).toEqual({
       do: 'search',
-      with: { words: 'are', kinds: ['company'], limit: 30 },
+      with: { words: 'are', kinds: ['company'], limit: 30, whole: true },
     });
+    expect(left).toEqual([
+      { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
+    ]);
+  });
+
+  it('is never picked from what stood there before the words were looked for', async () => {
+    let answer = () => {};
+    jest.spyOn(scope, 'call').mockImplementation(async ([first]) => {
+      const isSearch = first.do === 'search';
+      if (isSearch) await new Promise<void>((go) => (answer = go));
+      const rows = [{ id: 'c2', name: 'Fjordbyn' }];
+      const hits = [{ id: 'c1', kind: 'company', name: 'Åre Fjäll' }];
+
+      return {
+        id: '',
+        changes: [],
+        later: [],
+        answers: isSearch ? [{ hits }, { rows: [] }] : [{ rows }],
+      };
+    });
+    const { box, left } = open({ ...company, needed: true }, {}, { others });
+    expect(await screen.findByText('Fjordbyn')).toBeVisible();
+    await userEvent.type(box(), 'are{Enter}');
+    expect(left).toEqual([]);
+
+    await waitFor(() => {
+      answer();
+      expect(screen.getByText('Åre Fjäll')).toBeVisible();
+    });
+    await userEvent.keyboard('{Enter}');
     expect(left).toEqual([
       { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
     ]);

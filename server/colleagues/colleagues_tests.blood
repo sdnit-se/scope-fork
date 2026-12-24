@@ -81,3 +81,25 @@ test "whoever may give access gives nobody more than they have, by a role, an in
         }
     }
 }
+
+test "an agent and a key do what their person may, but for who comes in and what they may do" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (olga, sven, gone) = (olga()?, hired("Sven", ["seller"])?, hired("Gunn", ["seller"])?)
+            let _ = tried(olga, "member.leave", scope.colleagues.Leave { member: gone.member ?? new_id()?, to: sven.member ?? new_id()? })?
+            let made = called(olga, "change", these([Change.make("holds", new_id()?, [to("member", sven.member), to("role", "confidential")])]))?
+            let agent = Actor { via: .Some("Claude"), ..olga.clone() }
+            for by in [agent.clone(), Actor { member: .None, ..agent.clone() }] {
+                for change in [
+                    Change.make("invitation", new_id()?, [to("email", "x@else.test"), to("role", "owner")]), Change.make("holds", new_id()?, [to("member", sven.member), to("role", "owner")]), Change.make("role", new_id()?, [to("name", "c_x"), to("words", "X")]),
+                    Change.to("rights", id_of("rights:seller.note"), [to("may", worded_list("see erase"))]), Change.make("member", new_id()?, [to("email", "x@else.test")]), Change.to("member", sven.member ?? new_id()?, [to("email", "x@else.test")]),
+                    Change.to("member", gone.member ?? new_id()?, [to("left_at", Option<str>.None)]),
+                ] { std.test.assert_msg(refusal(by, "change", these([change.clone()])) == "forbidden: A colleague decides who comes in and what they may do, signed in as themselves at /settings/members.", std.json.encode(change)) }
+                assert refusal(by, "undo", Undo { call: uuid(at(made, "id"))? }).starts_with("forbidden") && refusal(by, "domain.ask", scope.signin.AskDomain { name: "else.test", email: "x@else.test" }).starts_with("forbidden") && refusal(by, "erase", Erase { id: id_of("rights:owner.pass") }).starts_with("forbidden")
+                assert refusal(by, "change", these([Change.to("member", sven.member ?? new_id()?, [to("title", "Seller")]), Change.to("setting", id_of("setting:company"), [to("value", "Boats")])])) == "done"
+            }
+            // A company begins with a key that is made on the server.
+            assert refusal(admitted(key("first", "owner")?)?, "change", these([Change.make("holds", new_id()?, [to("member", sven.member), to("role", "admin")])])) == "done"
+        }
+    }
+}

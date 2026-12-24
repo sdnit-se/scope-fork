@@ -120,8 +120,8 @@ priv fn done(book: Book, call: Call, by: Actor, inside: bool = false) -> str nee
 priv fn allowed(book: Book, name: str, by: Actor, inside: bool) -> Does needs { Db } fails { Refusal } {
     let .Some(does) = book.operation(name) else { fail Refusal.new(.Unknown, "There is nothing called $name to do.") }
     if !inside && does.open is .Inside { fail Refusal.new(.Forbidden, "Only Scope itself does $name.") }
-    if !inside && does.open is .Oneself && !by.in_person() { fail Refusal.new(.Forbidden, "Only a colleague does $name, signed in as themselves.") }
-    if !inside && does.open is .Granted && !may(by, name)? { fail Refusal.new(.Forbidden, "Your role has not been given $name.") }
+    if !inside && does.open is .Oneself | .InPerson && !by.in_person() { fail Refusal.new(.Forbidden, "Only a colleague does $name, signed in as themselves.") }
+    if !inside && does.open is .Granted | .InPerson && !may(by, name)? { fail Refusal.new(.Forbidden, "Your role has not been given $name.") }
     does.to_owned()
 }
 

@@ -20,9 +20,10 @@ priv fn goes_to(page: Page) -> str { for one in page.head { if one.name == "loca
 
 priv fn asked_in(address: str, name: str) -> str { std.url.query_param(address.split("?")[1], name) catch { NotFound | std.Malformed { .. } => "none" } }
 
-/// Google knows the client, and says that somebody is `email` there.
+/// Google knows the client, and says that somebody is `email` in a Workspace with that domain, or has a private account when `more` says so.
 priv fn google_knows(email: str, sub: str, begun: Page, more: str = "") needs { Posted } {
-    let claims = "{\"iss\":\"https://accounts.google.com\",\"aud\":\"client-1\",\"sub\":\"$sub\",\"email\":\"$email\",\"email_verified\":true,\"given_name\":\"Nils\",\"family_name\":\"Ny\",\"nonce\":\"${asked_in(goes_to(begun), "nonce")}\"$more}"
+    let workspace = if more.is_empty() { ",\"hd\":\"${email.split("@")[1].lower()}\"" } else { more }
+    let claims = "{\"iss\":\"https://accounts.google.com\",\"aud\":\"client-1\",\"sub\":\"$sub\",\"email\":\"$email\",\"email_verified\":true,\"given_name\":\"Nils\",\"family_name\":\"Ny\",\"nonce\":\"${asked_in(goes_to(begun), "nonce")}\"$workspace}"
     Posted.answers("oauth2.googleapis.com/token", 200, "{\"id_token\":\"e30.${std.enc.base64_str(claims, .UrlNoPad)}.x\"}")
 }
 
@@ -88,12 +89,22 @@ test "nobody comes in who is not a colleague, invited, or at one of the company'
             let _ = as_scope([Change.make("domain", new_id()?, [to("name", "firm.test")])])?
             assert goes_to(through_google("kim@firm.test", "g-5")?).contains("sorry")
             let _ = as_scope([Change.to("domain", uuid(Db.ask(sql"SELECT id FROM domain")?)?, [to("proven_at", "2026-12-01T00:00:00Z")])])?
+            // Whoever once had the address may have a private account by it still.
+            for of in [",\"private\":true", ",\"hd\":\"else.test\""] {
+                let begun = browsed("GET", "/auth/google", "", "")?
+                google_knows("kim@firm.test", "g-5", begun, of)
+                assert goes_to(browsed("GET", "/auth/google/redirect", "code=c&state=${asked_in(goes_to(begun), "state")}", put_in(begun, "scope-way"))?).contains("sorry=That%20address")
+            }
             assert goes_to(through_google("kim@sub.firm.test", "g-6")?).contains("sorry") && goes_to(through_google("kim@notfirm.test", "g-6")?).contains("sorry")
             let kim = who_is(session_from(through_google("Kim@Firm.test", "g-5")?))?
             assert Db.ask(sql"SELECT string_agg(role, ',') FROM holds WHERE member::text = $kim")? == "newcomer"
             // Somebody who has left stays out, although their Google account and the domain are as before.
             let _ = tried(olga, "change", these([Change.to("member", uuid(kim)?, [to("left_at", "2026-12-20T00:00:00Z")])]))?
             assert asked_in(goes_to(through_google("kim@firm.test", "g-5")?), "sorry").starts_with("You no longer have access")
+            // Back again they sign in anew, and what was open when they left opens nothing.
+            assert count(sql"SELECT FROM pass WHERE member::text = $kim AND ends_at > now()")? == "1"
+            let _ = tried(olga, "change", these([Change.to("member", uuid(kim)?, [to("left_at", Option<str>.None)])]))?
+            assert count(sql"SELECT FROM pass WHERE member::text = $kim AND ends_at > now()")? == "0" && who_is(session_from(through_google("kim@firm.test", "g-5")?))? == kim
         }
     }
 }
@@ -260,7 +271,27 @@ test "somebody changes what is theirs, and an address or a domain once it has sh
             assert refusal(nils, "domain.ask", scope.signin.AskDomain { name: "firm.test", email: "a@firm.test" }).starts_with("forbidden") && refusal(olga, "domain.ask", scope.signin.AskDomain { name: "gmail.com", email: "a@gmail.com" }).starts_with("invalid") && refusal(olga, "domain.ask", scope.signin.AskDomain { name: "firm.test", email: "a@else.test" }).starts_with("invalid")
             let _ = tried(olga, "domain.ask", scope.signin.AskDomain { name: "Firm.test", email: "a@firm.test" })?
             let letter = text_of(uuid(Db.ask(sql"SELECT id FROM letter WHERE recipient = 'a@firm.test'")?)?)?
-            assert count(sql"SELECT FROM domain WHERE proven_at IS NOT NULL")? == "0" && goes_to(browsed("GET", "/auth/domain", "proof=${letter.split("proof=")[1].split("\n")[0]}", "")?) == "/settings/members#invite" && count(sql"SELECT FROM domain WHERE proven_at IS NOT NULL")? == "1"
+            // A mail program that opens every link proves nothing, and neither does anybody but whoever asked.
+            let link = "proof=${letter.split("proof=")[1].split("\n")[0]}"
+            for other in ["", session] { assert goes_to(browsed("GET", "/auth/domain", link, other)?).contains("sorry=Sign%20in") && count(sql"SELECT FROM domain WHERE proven_at IS NOT NULL")? == "0" }
+            assert goes_to(browsed("GET", "/auth/domain", link, session_from(through_google("olga@example.test", "g-2")?))?) == "/settings/members#invite" && count(sql"SELECT FROM domain WHERE proven_at IS NOT NULL")? == "1"
+        }
+    }
+}
+
+test "nobody has Scope write to strangers as often as they like" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove, olga) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?, olga()?)
+            for n in 0u64..5 { assert refusal(sven, "email.ask", scope.signin.AskEmail { email: "sven$n@else.test" }) == "done" }
+            assert refusal(sven, "email.ask", scope.signin.AskEmail { email: "sven5@else.test" }).starts_with("forbidden: So many") && refusal(tove, "email.ask", scope.signin.AskEmail { email: "sven5@else.test" }) == "done"
+            // Whoever invites may do so for a whole office, but not send the same one an eleventh letter in a week.
+            let changes = [Change.make("invitation", new_id()?, [to("email", "new$n@else.test"), to("role", "seller")]) for n in 0u64..30]
+            let _ = tried(olga, "change", these(changes))?
+            assert refusal(olga, "email.ask", scope.signin.AskEmail { email: "olga@else.test" }) == "done"
+            let again = these([Change.to("invitation", changes[0].id ?? new_id()?, [to("ends_at", Option<str>.None)])])
+            for _ in 0u64..9 { assert refusal(olga, "change", again) == "done" }
+            assert refusal(olga, "change", again).starts_with("forbidden: So many")
         }
     }
 }

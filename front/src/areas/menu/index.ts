@@ -84,7 +84,6 @@ const useRemove = () => {
 const isHad = (all: boolean) => (here: CommandMenuContextApi) =>
   here.numberOfSelectedRecords > 0 &&
   !here.isSelectAll &&
-  !here.hasAnySoftDeleteFilterOnView &&
   here.selectedRecords.every(({ deletedAt, trashed_at }) =>
     [deletedAt, trashed_at].every((at) => at === undefined || at === null),
   ) &&

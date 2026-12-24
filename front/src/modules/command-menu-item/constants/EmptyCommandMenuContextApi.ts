@@ -9,7 +9,6 @@ export const EMPTY_COMMAND_MENU_CONTEXT_API: CommandMenuContextApi = {
   isLayoutCustomizationModeEnabled: false,
   favoriteRecordIds: [],
   isSelectAll: false,
-  hasAnySoftDeleteFilterOnView: false,
   numberOfSelectedRecords: 0,
   objectPermissions: {
     canReadObjectRecords: false,

@@ -213,7 +213,7 @@ export const Bar = ({ count }: { count?: number }) => {
           <Search key={kept.id} />
           <FilterButton list={list} />
           <SortButton list={list} />
-          {!isMobile && view.looks !== 'calendar' && (
+          {!isMobile && (view.looks === 'table' || view.looks === 'list') && (
             <LightButton onClick={() => (picks.isOpen ? picks.none() : picks.set({ all: false, ids: [], open: true }))}>{picks.isOpen ? t`Done` : t`Select`}</LightButton>
           )}
           <Options />

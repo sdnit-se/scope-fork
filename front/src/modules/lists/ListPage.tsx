@@ -13,7 +13,6 @@ import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
 import { ObjectMetadataIcon } from '@/object-metadata/components/ObjectMetadataIcon';
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
-import { RecordComponentInstanceContextsWrapper } from '@/object-record/components/RecordComponentInstanceContextsWrapper';
 import { kindsState } from '@/records/kinds';
 import { nameNow } from '@/records/oldNames';
 import { SidePanelPageTitleSyncEffect } from '@/side-panel/components/SidePanelPageTitleSyncEffect';
@@ -80,11 +79,9 @@ const OneView = ({ kind, views, view }: { kind: Kind; views: View[]; view: View 
 
   return (
     <ListContext.Provider value={list}>
-      <RecordComponentInstanceContextsWrapper componentInstanceId={place}>
-        <CommandMenuComponentInstanceContext.Provider value={{ instanceId: getCommandMenuIdFromRecordIndexId(place) }}>
-          <Whole />
-        </CommandMenuComponentInstanceContext.Provider>
-      </RecordComponentInstanceContextsWrapper>
+      <CommandMenuComponentInstanceContext.Provider value={{ instanceId: getCommandMenuIdFromRecordIndexId(place) }}>
+        <Whole />
+      </CommandMenuComponentInstanceContext.Provider>
     </ListContext.Provider>
   );
 };

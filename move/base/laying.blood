@@ -46,6 +46,9 @@ pub struct Ready {
     newer: bool,
     /// Whoever was thrown away before this moment, in SQL, the old program empties from the trash by itself.
     emptied: str,
+    /// Whom somebody has erased there, so far as its newer history says so. It keeps the time and not who, and by itself the old program
+    /// empties its trash in the hour after ten past midnight.
+    by_hand: Vec<str>,
 }
 
 /// What has to be there before anything is asked: the company's schema, the tables that `move` keeps for itself, and a trigger on every copy.
@@ -100,16 +103,34 @@ priv fn looked_up(said: Plan, words: Words) -> Ready needs { Old, New, Crypto } 
         known.push(("{${one.name}}", literal(if sealed.is_empty() { "" } else { opened(sealed, one.sealed, words)? })))
     }
     fill(mut plan, known)
-    Ready { said: said.clone(), plan, columns, held, words: words.clone(), newer, emptied: emptied_at(Old.ask(.Records, RETENTION, [])?) }
+    let by_hand: Vec<str> = if newer { read(Old.ask(.Records, "SELECT coalesce(json_agg(record_id), '[]') FROM scope.history WHERE action = 'destroyed' AND at::time NOT BETWEEN '00:10' AND '01:10'", [])?)? } else { [] }
+    Ready { said: said.clone(), plan, columns, held, words: words.clone(), newer, emptied: emptied_at(Old.ask(.Records, RETENTION, [])?, "now()"), by_hand }
 }
 
 /// The old program empties its trash each night, of what was thrown away before a day that rests on this.
 priv const RETENTION: str = "SELECT \"trashRetentionDays\" FROM core.workspace WHERE \"deletedAt\" IS NULL AND \"databaseSchema\" <> ''"
-priv fn emptied_at(days: str) -> str { "date_trunc('day', now()) - ($days - 1) * interval '1 day'" }
+priv fn emptied_at(days: str, night: str) -> str { "date_trunc('day', $night) - ($days - 1) * interval '1 day'" }
+
+/// Whatever was thrown away before this moment and is in the backup, the old program has emptied by itself in the first night after the backup
+/// was made, which its newest row tells. What went after that night somebody may have erased. If something of what that night was to take still
+/// lies there, the trash was to be kept for longer by then. And a night that has not come yet has emptied nothing.
+priv fn emptied_after(r: Ready) -> str needs { Old } fails { Trouble } {
+    let night = "date_trunc('day', '${Old.ask(.Trash, "SELECT max(at) FROM ${every(r, "updatedAt")}", [])?}'::timestamptz - interval '10 minutes') + interval '1 day 10 minutes'"
+    let before = emptied_at(Old.ask(.Trash, RETENTION, [])?, night)
+    if Old.ask(.Records, "SELECT 1 FROM ${every(r, "deletedAt")} WHERE at < $before AND at >= $before - interval '1 day' LIMIT 1", [])? != "" { before = "least($before, ${emptied_at(Old.ask(.Records, RETENTION, [])?, night)})" }
+    Old.ask(.Records, "SELECT CASE WHEN $night <= now() THEN $before ELSE '-infinity' END", [])?
+}
+
+/// Every time `at` in a column of that name, whichever table of the records it is in.
+priv fn every(r: Ready, column: str) -> str {
+    let each = ["SELECT ${quoted(column)} AS at FROM ${table_named(one.table)}" for one in r.columns if one.name == column && r.plan.sources.any({ s => s.table == one.table && s.more.place is .Records })]
+    "(${std.text.join(each, " UNION ALL ")}) x"
+}
 
 /// Puts what is known in the place of its name, wherever the plan has SQL.
 priv fn fill(mut plan: Plan, known: Vec<(str, str)>) {
     for source in mut plan.sources {
+        source.tells = filled(source.tells, known)
         source.more.only = filled(source.more.only, known)
         source.more.id = filled(source.more.id, known)
         for line in mut source.lines {
@@ -295,7 +316,8 @@ priv fn as_list(ids: Vec<str>) -> str { "{${std.text.join(ids, ",")}}" }
 
 /// Lays some rows of one source and says how many of them were not so already. One that the database refuses is found by halving, and set
 /// aside with the reason, so that it holds nobody else up. From a backup come those that the old program has emptied from its trash, which
-/// `emptied` tells, and what was linked to them, unless what it was linked to besides is gone.
+/// `emptied` tells, and what was linked to them, unless what it was linked to besides is gone. Nobody comes back whom somebody has erased,
+/// there or here.
 priv fn laid(r: Ready, at: u64, ids: Vec<str>, from: Place, live: bool, emptied: str = "") -> u64 needs { Old, New, Crypto } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
     let went = try {
@@ -304,7 +326,14 @@ priv fn laid(r: Ready, at: u64, ids: Vec<str>, from: Place, live: bool, emptied:
         come(move rows)?
         if from is .Trash {
             let ties = ties_of(r, at)
-            New.say("DELETE FROM came c WHERE ((c.row ->> 'trashed_at')::timestamptz < $emptied) IS NOT TRUE AND NOT EXISTS (SELECT FROM unnest(${listed(ties)}) f JOIN move.laid l ON l.kept AND l.id::text = c.row ->> f) OR EXISTS (SELECT FROM unnest(${listed(ties.filter { tie => !r.waits(at, tie) })}) f WHERE c.row ->> f NOT IN (SELECT id::text FROM record))")?
+            // What the old program has told of the night itself is no word that somebody erased them, and it is not true here any more.
+            let told = "EXISTS (SELECT FROM move.laid l WHERE l.source = 'history' AND l.id = h.call)"
+            New.say("""
+                DELETE FROM came c WHERE ((c.row ->> 'trashed_at')::timestamptz < $emptied) IS NOT TRUE AND NOT EXISTS (SELECT FROM unnest(${listed(ties)}) f JOIN move.laid l ON l.kept AND l.id::text = c.row ->> f)
+                  OR EXISTS (SELECT FROM unnest(${listed(ties.filter { tie => !r.waits(at, tie) })}) f WHERE c.row ->> f NOT IN (SELECT id::text FROM record))
+                  OR c.id = ANY ('${as_list(r.by_hand)}') OR EXISTS (SELECT FROM change h WHERE h.record = c.id AND h.now ? 'erased' AND NOT $told);
+                DELETE FROM change h USING came c WHERE h.record = c.id AND h.now ? 'erased'
+                """)?
         }
         New.say(sorted_out(r, at))?
         let count = counted(New.ask(if live { filling(r, at) } else { upserting(r, at) }, [])?)?
@@ -374,7 +403,7 @@ priv fn erased(r: Ready, live: Vec<str>) -> u64 needs { New } fails { Trouble } 
         names.push(s.name.clone())
         let table = quoted(s.kind)
         let of_it = "l.source = ${literal(s.name)} AND l.id = t.id AND t.id IN (SELECT id FROM gone)"
-        New.say("UPDATE move.laid l SET kept = true FROM $table t WHERE $of_it AND t.trashed_at < ${r.emptied}")?
+        New.say("UPDATE move.laid l SET kept = true FROM $table t WHERE $of_it AND t.trashed_at < ${r.emptied} AND t.id <> ALL ('${as_list(r.by_hand)}')")?
         if !s.more.gone.is_empty() {
             let field = quoted(s.more.gone)
             New.say("UPDATE $table t SET $field = coalesce(t.$field, now()) FROM move.laid l WHERE $of_it; UPDATE move.laid l SET kept = true FROM $table t WHERE $of_it")?
@@ -461,17 +490,15 @@ priv fn settled(r: Ready, live: Vec<str>) -> u64 needs { New } fails { Trouble }
 
 /// Lays what a backup from before the old program emptied its trash holds and the old program does not, with its history. It is in the trash
 /// here too, and stays there. It comes after a whole pass, since it leads to records that are still there and gives way to them. Doing it
-/// again finds nothing but what did not fit. It also says what else the old program lacks, which somebody has erased since.
-priv fn rescued(r: Ready) -> (Passed, str) needs { Old, New, Crypto } fails { Trouble } {
+/// again finds nothing but what did not fit. It also says from before when the trash was emptied, and what else the old program lacks.
+priv fn rescued(r: Ready) -> (Passed, str, str) needs { Old, New, Crypto } fails { Trouble } {
     let places = [Place.Records, Place.Trash]
     for place in places { Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")? }
     New.say("BEGIN; $OURS")?
     let went = try {
         let live = areas_handed()?
         New.say(WRITES)?
-        let (passed, left): (Passed, Vec<str>) = (Passed {}, [])
-        // How long it kept its trash when the backup was made. That may have been changed since, so that nothing more is emptied.
-        let by_day = emptied_at(Old.ask(.Trash, RETENTION, [])?)
+        let (passed, left, before): (Passed, Vec<str>, str) = (Passed {}, [], emptied_after(r)?)
         let kinds: Vec<str> = []
         for s in r.plan.sources { if s.more.place is .Records && !s.live(live) && !kinds.contains(s.kind) { kinds.push(s.kind.clone()) } }
         guards(r, kinds, live, "DISABLE")?
@@ -484,7 +511,7 @@ priv fn rescued(r: Ready) -> (Passed, str) needs { Old, New, Crypto } fails { Tr
             if missing.is_empty() { continue }
             // It empties what has lain longest first, so whatever is younger than something that still lies there was erased by somebody.
             let oldest = if has_trash(r, s) { Old.ask(.Records, "SELECT min(\"deletedAt\")::text FROM $table", [])? } else { "" }
-            let emptied = "least($by_day${if oldest.is_empty() { "" } else { ", '$oldest'::timestamptz" }})"
+            let emptied = "least('$before'::timestamptz${if oldest.is_empty() { "" } else { ", '$oldest'" }})"
             let more: u64 = 0
             for some in missing {
                 passed.laid += laid(r, i, some, .Trash, false, emptied)?
@@ -496,7 +523,7 @@ priv fn rescued(r: Ready) -> (Passed, str) needs { Old, New, Crypto } fails { Tr
         guards(r, kinds, live, "ENABLE")?
         for some in lines_due(r, .Trash, [], true)? { passed.lines += told(r, .Trash, some)? }
         passed.aside = counted(New.ask("SELECT count(*) FROM move.misfit", [])?)?
-        (passed, std.text.join(left, ", "))
+        (passed, before, std.text.join(left, ", "))
     }
     New.say(if went.is_ok() { "COMMIT" } else { "ROLLBACK" })?
     for place in places { Old.say(place, "ROLLBACK")? }
@@ -547,11 +574,15 @@ priv fn told(r: Ready, from: Place, ids: Vec<str>) -> u64 needs { Old, New } fai
 
 /// What is gone there and stays here.
 priv const KEPT: str = "(SELECT k.id FROM move.laid k WHERE k.kept AND k.source <> 'history')"
-/// The lines in `came`, and the test for one that is told: it says something here, and what it is about has not been erased.
+/// The lines in `came`, and the test for one that is told: it says something here, what it is about has not been erased, it does not say so of
+/// something that is kept here, and it is not what somebody wrote here before it went back.
 priv const LINE: str = """
     line AS (SELECT c.id, c.at, (c.row ->> 'by')::uuid AS by, c.row ->> 'via' AS via, c.row ->> 'kind' AS kind, (c.row ->> 'record')::uuid AS record, nullif(c.row -> 'was', 'null') AS was, nullif(c.row -> 'now', 'null') AS now FROM came c)
     """
-priv const WORTH: str = "NOT EXISTS (SELECT FROM change x WHERE x.record = l.record AND x.now ? 'erased') AND NOT (l.was IS NOT DISTINCT FROM '{}' AND l.now = '{}')"
+priv const WORTH: str = """
+    NOT EXISTS (SELECT FROM change x WHERE x.record = l.record AND x.now ? 'erased') AND NOT (l.was IS NOT DISTINCT FROM '{}' AND l.now = '{}') AND NOT ((l.now ? 'erased') IS TRUE AND l.record IN $KEPT)
+      AND NOT EXISTS (SELECT FROM change x JOIN move.written w ON x.n > w.since AND x.n <= w.until WHERE x.record = l.record AND x.at = l.at AND x.now = l.now)
+    """
 priv const TOLD: str = """
     WITH $LINE,
       again AS (UPDATE change h SET at = l.at, by = l.by, via = l.via, kind = l.kind, record = l.record, was = l.was, now = l.now FROM line l WHERE h.call = l.id AND h.record NOT IN $KEPT AND (h.at, h.by, h.via, h.kind, h.record, h.was, h.now) IS DISTINCT FROM (l.at, l.by, l.via, l.kind, l.record, l.was, l.now) RETURNING 1),

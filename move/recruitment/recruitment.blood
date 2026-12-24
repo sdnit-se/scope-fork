@@ -43,6 +43,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.made("made_via", "createdByName", "CASE WHEN EXISTS (SELECT $PLACED) THEN (SELECT ${moving.LINE_VIA} $PLACED ORDER BY h.\"happensAt\" DESC LIMIT 1) WHEN NOT EXISTS (SELECT FROM \"workspaceMember\" m WHERE m.id = t.\"createdByWorkspaceMemberId\") THEN t.\"createdByName\" END")
     p.made("trashed_at", "retentionHold updatedAt", "CASE WHEN NOT t.\"retentionHold\" THEN coalesce((SELECT max(h.\"happensAt\") ${PLACED.replace("'true'", "'false'")}), t.\"updatedAt\") END")
     p.passes("NOT t.\"retentionHold\" AND NOT EXISTS (SELECT $PLACED)", "The case was never on hold")
+    p.tells_back(PLACED_HERE)
     p.tells(moving.Tells {
         table: "timelineActivity", from: "\"timelineActivity\" h", only: "h.\"targetJobApplicationId\" IS NOT NULL AND h.\"linkedRecordId\" IS NULL AND $SAID IN ('true', 'false')",
         mark: moving.LINE_MARK.clone(), id: "md5('hold ' || h.id::text)::uuid", at: "h.\"happensAt\"", by: moving.LINE_BY.clone(), via: moving.LINE_VIA.clone(), kind: "'hold'", record: HOLD.replace("t.id", "h.\"targetJobApplicationId\""),
@@ -57,4 +58,14 @@ priv const NO_REASON: str = "Held in the old Scope, without a reason"
 /// The lines of the timeline that say that an application was put on hold.
 priv const SAID: str = "h.properties #>> '{diff,retentionHold,after}'"
 priv const PLACED: str = "FROM \"timelineActivity\" h WHERE h.\"targetJobApplicationId\" = t.id AND h.\"linkedRecordId\" IS NULL AND $SAID = 'true'"
+/// A hold that was placed here has its line there too, and so has the end of one, or it would be whoever made the application who placed it.
+priv const PLACED_HERE: str = r#"
+    INSERT INTO "timelineActivity" ("targetJobApplicationId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties)
+      SELECT n.held, m.id, x.at, '{"universalIdentifier": "20202020-0d1a-4f0e-8a55-1c0a2f0a2c02", "name": "recordUpdated", "label": "updated", "action": "updated"}',
+        jsonb_build_object('diff', jsonb_build_object('retentionHold', jsonb_build_object('before', NOT x.holds, 'after', x.holds), 'retentionHoldReason', jsonb_build_object('before', CASE WHEN NOT x.holds THEN t."retentionHoldReason" END, 'after', CASE WHEN x.holds THEN n.why END))
+          || CASE WHEN m.id IS NULL THEN jsonb_build_object('updatedBy', jsonb_build_object('after', jsonb_build_object('name', coalesce(x.via, 'Scope')))) ELSE '{}' END)
+      FROM one n JOIN "_jobApplication" t ON t.id = n.held
+        JOIN LATERAL (VALUES (true, n.made_at, n.made_by, n.made_via, 'held' = ANY (n.touched)), (false, n.trashed_at, n.changed_by, n.changed_via, 'held' = ANY (n.touched) OR 'trashed_at' = ANY (n.touched) AND t."retentionHold")) x (holds, at, by, via, since) ON x.at IS NOT NULL AND x.since
+        LEFT JOIN "workspaceMember" m ON m.id = x.by
+    "#
 priv const REASON: str = "nullif(btrim(h.properties #>> '{diff,retentionHoldReason,after}'), '')"

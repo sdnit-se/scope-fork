@@ -172,7 +172,7 @@ priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>) -
     let stays: Vec<str> = []
     let all: Vec<Touched> = []
     for i in 0..r.plan.sources.len() { all.push(if areas.contains(r.plan.sources[i].area) && r.plan.sources[i].more.back != "false" { touched(r.plan.sources[i], line)? } else { Touched { changed: [], erased: [] } }) }
-    for i in 0..all.len() { count += let_go_there(r, i, all[i], line)? }
+    for i in 0..all.len() { count += if r.plan.sources[i].more.into.is_empty() { let_go_there(r, i, all[i], line)? } else { taken_off(r, i, all[i].erased, mut stays)? } }
     for step in [false, true] { for i in 0..all.len() { for ids in all[i].changed { count += sent_back(r, i, ids, line, step, mut stays)? } } }
     // Whoever was erased goes when nothing is left there that leads to them, and links go before what they lead to.
     for i in 0..all.len() {
@@ -211,7 +211,7 @@ priv fn touched(s: Source, line: u64) -> Touched needs { New } fails { Trouble }
 /// here is let go of. What was thrown away or erased here is thrown away there first, or taken out of a table that has no trash.
 priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64) -> u64 needs { Old, New } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
-    if !s.more.into.is_empty() || all.changed.is_empty() && all.erased.is_empty() { return 0 }
+    if all.changed.is_empty() && all.erased.is_empty() { return 0 }
     let table = table_named(s.table)
     let trashed: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM ${quoted(s.kind)} WHERE trashed_at IS NOT NULL AND id IN (SELECT record FROM change WHERE n > $line AND kind = ${literal(s.kind)})", [])?)?
     for one in goes_back(r, at) {
@@ -222,6 +222,23 @@ priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64) -> u64 needs { 
     if !has_trash(r, s) { return taken_there(r, at, trashed)? + taken_there(r, at, all.erased)? }
     Old.say(s.more.place, "UPDATE $table SET \"deletedAt\" = coalesce(\"deletedAt\", now()) WHERE id = ANY ('${as_list(trashed)}') OR id = ANY ('${as_list(all.erased)}')")?
     0
+}
+
+/// Of a record that stood in the row of another and was erased here, that row says what it would if somebody had thrown it away. What holds
+/// there instead comes after it. One that the old program goes on telling of is named, since the next pass finds it there.
+priv fn taken_off(r: Ready, at: u64, erased: Vec<str>, mut stays: Vec<str>) -> u64 needs { Old, New } fails { Trouble } {
+    let s: view Source = r.plan.sources[at]
+    let there = "FROM ${table_named(s.table)} t WHERE (${s.more.only}) AND ${s.more.id} = ANY ($$1::uuid[])"
+    let rows = Old.ask(s.more.place, "SELECT json_object_agg(${s.more.id}, t.id) $there", [as_list(erased)])?
+    if rows.is_empty() { return 0 }
+    let thrown_away = New.ask("""
+        SELECT json_agg(json_build_object('id', o.key, 'touched', ARRAY['trashed_at'], 'row', json_build_object(${literal(s.more.into)}, o.value, 'trashed_at', c.at, 'changed_by', c.by, 'changed_via', c.via)))
+        FROM json_each_text($$1::json) o JOIN change c ON c.record = o.key::uuid AND c.now ? 'erased'
+        """, [rows])?
+    let count = counted(Old.ask(s.more.place, changing_there(r, at, goes_back(r, at)), [thrown_away])?)?
+    let told: Vec<str> = read(Old.ask(s.more.place, "SELECT coalesce(json_agg(${s.more.id}), '[]') $there", [as_list(erased)])?)?
+    for id in told { stays.push("${s.name} $id is over there and not erased, since the old Scope goes on telling of it.") }
+    count
 }
 
 /// Deletes rows in the old database as that program would, but for one thing: there some columns that only repeat what could be worked out,
@@ -358,8 +375,9 @@ priv fn changing_there(r: Ready, at: u64, all: Vec<Goes>) -> str {
     let goes = all.filter { one => !(one.field is "made_at" | "made_by" | "made_via") }
     let sets = ["${quoted(one.column.name)} = ${if one.always { or_usual(one.column) } else { "CASE WHEN ${literal(one.field)} = ANY (v_.touched) THEN ${or_usual(one.column)} ELSE o.${quoted(one.column.name)} END" }}" for one in goes]
     """
-    WITH ${sent(r, at)}, v_ AS (SELECT DISTINCT ON ($into) $into AS id, n.touched, to_jsonb(y) AS row FROM n CROSS JOIN LATERAL (SELECT ${std.text.join(["${one.says} AS ${quoted(one.column.name)}" for one in goes], ", ")}) y WHERE ${has_a_row(r, s)} ORDER BY $into, n.trashed_at IS NULL DESC, n.made_at DESC),
-      done AS (UPDATE $table o SET ${std.text.join(sets, ", ")} FROM v_ CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, v_.row) v WHERE o.id = v_.id RETURNING 1) SELECT count(*) FROM done
+    WITH ${sent(r, at)}, one AS (SELECT DISTINCT ON ($into) n.* FROM n WHERE ${has_a_row(r, s)} ORDER BY $into, n.trashed_at IS NULL DESC, n.made_at DESC),
+      v_ AS (SELECT $into AS id, n.touched, to_jsonb(y) AS row FROM one n CROSS JOIN LATERAL (SELECT ${std.text.join(["${one.says} AS ${quoted(one.column.name)}" for one in goes], ", ")}) y),
+      ${if s.tells.is_empty() { "" } else { "told AS (${s.tells}), " }}done AS (UPDATE $table o SET ${std.text.join(sets, ", ")} FROM v_ CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, v_.row) v WHERE o.id = v_.id RETURNING 1) SELECT count(*) FROM done
     """
 }
 

@@ -7,6 +7,7 @@
 namespace moving
 
 /// Which of the old program's databases a table is in. `Trash` is a backup of `Records` from before the old program emptied its trash.
+/// Its newest row says when it was made, so nobody may have written in it since.
 @derive(Copy, Eq, Show)
 pub enum Place { Records, Marketing, Pages, Trash }
 
@@ -57,6 +58,8 @@ pub struct Source {
     odd: Vec<(str, str)> = [],
     /// What a row that is made on the way back needs besides, each column with how.
     gives: Vec<(str, str)> = [],
+    /// What is written on the way back beside the rows themselves.
+    tells: str = "",
     more: ASource,
 }
 
@@ -237,6 +240,11 @@ pub fn Plan.silent_yet(mut p: Plan, only: str, piece: str) { p.silent.push(Silen
 
 /// What an old row needs that this kind says nothing of, over `n`, when it is made on the way back.
 pub fn Plan.gives(mut p: Plan, column: str, says: str) { p.sources[p.at].gives.push((column.clone(), says.clone())) }
+
+/// A statement for the old database on the way back, for what the next pass reads in another table than the row. `FROM one n` are the
+/// records that rows there were given, one for each, `n.touched` names their fields that were written here, and the rows are still as they
+/// were.
+pub fn Plan.tells_back(mut p: Plan, statement: str) { p.sources[p.at].tells = statement.clone() }
 
 /// Reads something sealed before anything else, for `{name}` in the plan. `asks` gives one value.
 pub fn Plan.opens(mut p: Plan, name: str, asks: str, sealed: Sealed, more: AnOpening = AnOpening {}) { p.opened.push(Opens { area: p.area.clone(), name: name.clone(), asks: asks.clone(), sealed, more: more.clone() }) }

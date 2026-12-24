@@ -59,3 +59,29 @@ test "a legal hold says who placed it, when and why, also when it is over" {
         }
     }
 }
+
+test "a legal hold that was placed, ended or erased here is so there, by the same hand and at the same time" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO "_jobApplication" (id, name, "createdAt", "createdByWorkspaceMemberId", "createdByName", "retentionHold", "retentionHoldReason") SELECT n(130 + x), chr(96 + x), '2026-10-01+00', n(31), 'Olga Owner', x > 1, CASE WHEN x > 1 THEN 'Before' END FROM generate_series(1, 5) x;
+                INSERT INTO "_jobApplication" (id, name) VALUES (n(136), 'f'), (n(137), 'g'); INSERT INTO "timelineActivity" (id, "targetJobApplicationId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties)
+                  SELECT n(300 + x), n(CASE x WHEN 1 THEN 132 ELSE 136 END), n(31), '2026-12-01+00'::timestamptz + x * interval '1 hour', '{"action":"updated"}', jsonb_build_object('diff', jsonb_build_object('retentionHold', jsonb_build_object('after', x < 3), 'retentionHoldReason', jsonb_build_object('after', 'Before'))) FROM generate_series(1, 3) x
+                """)?
+            assert handing(["recruitment"])? == "done"
+            // One is placed, one ended and one erased, one takes the place of another, one is placed and over beside another, and one that was
+            // over long ago is erased.
+            done_here("INSERT INTO hold (id, held, why) VALUES (n(56), n(131), 'A dispute'), (n(57), n(134), 'Another'), (n(58), n(135), 'A mistake'); UPDATE hold SET trashed_at = now() WHERE held = n(132) OR id = n(58)")?
+            done_here("DELETE FROM record WHERE id IN (SELECT id FROM hold WHERE held IN (n(133), n(134), n(136)) AND why = 'Before')")?
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"Robot\"}', true); INSERT INTO hold (id, held, why) VALUES (n(59), n(137), 'By a key'); COMMIT")?
+            let placed = here("SELECT made_at FROM hold WHERE id = n(56)")?
+            assert giving(["recruitment"])? == "8 rows were written in the old Scope.\nhold ${asked_there("SELECT md5('hold ' || n(136))::uuid AS id")?} is over there and not erased, since the old Scope goes on telling of it."
+            assert asked_there("SELECT name, \"retentionHold\" AS held, \"retentionHoldReason\" FROM \"_jobApplication\" ORDER BY 1")? == "a|true|A dispute\nb|false|-\nc|false|-\nd|true|Another\ne|true|Before\nf|false|-\ng|true|By a key" && asked_there("SELECT count(*) AS n FROM \"timelineActivity\" WHERE \"targetJobApplicationId\" = n(136)")? == "2"
+            let _ = laid_again()?
+            assert here("SELECT a.name, h.why, coalesce((SELECT given FROM member m WHERE m.id = h.made_by), h.made_via) AS by, h.made_at::date = now()::date AS today, h.trashed_at IS NOT NULL AS over FROM hold h JOIN application a ON a.id = h.held WHERE h.id <> ALL (ARRAY[n(56), n(57), n(58), n(59)]) ORDER BY 1")? == "a|A dispute|Sven|true|false\nb|Before|Olga|false|true\nd|Another|Sven|true|false\ne|Before|Olga|false|false\nf|Before|Olga|false|true\ng|By a key|Robot|true|false"
+            assert here("SELECT made_at FROM hold WHERE held = n(131) AND trashed_at IS NULL")? == placed && here("SELECT count(*) AS n FROM change c JOIN hold h ON h.id = c.record WHERE h.held = n(132) AND c.by = n(32) AND c.now ->> 'trashed_at' IS NOT NULL AND c.at = h.trashed_at")? == "1"
+            assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same" && handing(["recruitment"])? == "done"
+        }
+    }
+}

@@ -16,7 +16,7 @@ until docker exec "$pg" pg_isready --quiet --host 127.0.0.1 --username postgres;
 sql() { docker exec --interactive "$pg" psql --quiet --no-psqlrc --username postgres --set ON_ERROR_STOP=1 --dbname "$@" >/dev/null; }
 
 # An old database as the old program would have left it, and a new one as the server makes it, where somebody has said where the company is.
-( cd "$SERVER" && blood build -o "$WORK/scope" )
+( cd "$SERVER" && blood pkg fetch && blood build -o "$WORK/scope" )
 sql postgres -c 'CREATE DATABASE move_old' -c 'CREATE DATABASE move_new'
 sql move_old < trial/old.sql
 export SCOPE_SECRET="a word that is long enough for this one" SCOPE_ADDRESS=https://crm.example.test SCOPE_LISTEN="127.0.0.1:$((port + 1))"
@@ -32,6 +32,7 @@ curl --silent --fail --output /dev/null "http://$SCOPE_LISTEN/do" -H "authorizat
 kill "$server"; wait "$server" 2>/dev/null || true
 if [ -n "${OLD_COMPANY:-}" ]; then sql postgres -c 'CREATE DATABASE old_company'; docker run --rm --network host docker.io/library/postgres:16 pg_dump --no-owner --no-privileges "$OLD_COMPANY" | sql old_company; fi
 
+blood pkg fetch
 if [ $# = 0 ]; then blood check; blood lint move; blood test --timeout 300; fi
 blood build -o "$WORK/move"
 bun prove/prove.ts "$@"

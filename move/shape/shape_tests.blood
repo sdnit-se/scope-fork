@@ -82,14 +82,15 @@ test "what people take back there is taken back here, and what the release broug
     }
 }
 
-test "a new record has the choice that was usual there" {
+test "a new record has the choice that was usual there, and never one that is retired" {
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE field SET choices = '[{\"is\":\"draft\",\"usual\":true,\"retired\":true},{\"is\":\"open\"}]' WHERE kind = 'opening' AND name = 'state'; ALTER TABLE opening ALTER state SET DEFAULT 'draft'; COMMIT")?
             there("UPDATE core.\"fieldMetadata\" SET \"defaultValue\" = '\"''MEETING_SCHEDULED''\"' WHERE name = 'salesStage'")?
-            assert handing(["shape", "customers", "kleer"])? == "done"
-            done_here("INSERT INTO deal (id, name) VALUES (n(121), 'D')")?
-            assert here("SELECT stage FROM deal")? == "meeting"
+            assert handing(["shape", "customers", "kleer", "recruitment"])? == "done"
+            done_here("INSERT INTO deal (id, name) VALUES (n(121), 'D'); INSERT INTO opening (id, name) VALUES (n(151), 'J')")?
+            assert here("SELECT stage, state FROM deal, opening")? == "meeting|-"
         }
     }
 }

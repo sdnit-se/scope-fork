@@ -113,9 +113,9 @@ priv fn lay(r: Ready, once: bool) needs { Old, New, Crypto, std.sys.Clock, std.L
             if !what.is_empty() { told_of(what, passed, (std.sys.Clock.now() - start) / 1_000_000) }
             // What a backup gives back leads to what is still there, so it comes when that is here.
             if look is .All && Old.has(.Trash) {
-                let (more, left) = rescued(r)?
+                let (more, before, left) = rescued(r)?
                 told_of("rescued", more, (std.sys.Clock.now() - start) / 1_000_000)
-                if !left.is_empty() { std.Log.info("left", [.Str("why", "The backup has these and the old program does not, and it did not empty them from its trash"), .Str("rows", left)]) }
+                std.Log.info("backup", [.Str("why", "In the night after it the old program emptied its trash of what had been thrown away before this time, and that is here. What is left somebody may have erased. A backup from a later day brings what the night after that one emptied"), .Str("before", before), .Str("left", left)])
             }
             if once { return }
             // Other databases of the same PostgreSQL are written in all the time, and each time this has to look for nothing.

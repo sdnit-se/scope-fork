@@ -134,6 +134,10 @@ test "a note is called by its first line until somebody names it, and what is wr
             let _ = tried(sven, "change", these([Change.make("note", id, [to("body", "She wants two"), to("blocks", kept), to("heading", "The boats")])]))?
             let it = asking("note", "{\"fields\":[\"title\",\"body\",\"blocks\"],\"where\":{\"field\":\"id\",\"is\":\"$id\"}}")
             assert at(tried(sven, "find", it)?, "rows.0.title") == "The boats" && at(tried(sven, "find", it)?, "rows.0.blocks") == kept
+            for (heading, title) in [("Email: Ropes", "Ropes"), ("Email (not sent): Ropes", "Inte skickat: Ropes"), ("Email: ", "She wants two"), ("The boats", "The boats")] {
+                let _ = tried(sven, "change", these([Change.to("note", id, [to("heading", heading)])]))?
+                assert at(tried(sven, "find", it)?, "rows.0.title") == title
+            }
             let _ = tried(sven, "change", these([Change.to("note", id, [to("body", "She wants three"), to("blocks", "{\"type\":\"doc\",\"content\":[]}")])]))?
             assert at(tried(sven, "find", it)?, "rows.0.blocks").contains("content")
             let text = at(called(sven, "change", these([Change.to("note", id, [to("body", "She wants four")])]))?, "id")

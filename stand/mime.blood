@@ -1,0 +1,260 @@
+/// Reads a mail message the way that Gmail and Resend show one.
+namespace stand
+
+@derive(std.Json)
+pub struct Line { pub name: str, pub value: str }
+
+pub fn Line.new(name: str, value: str) -> Line { Line { name: name.clone(), value: value.clone() } }
+
+/// The first line of that name, whatever its capitals, or nothing.
+pub fn header(lines: [Line], name: str) -> str {
+    for one in lines { if std.text.eq_ignore_ascii_case(one.name, name) { return one.value.clone() } }
+    ""
+}
+
+/// One part of a message. `id` is as Gmail counts them: "" is the message itself, "0" its first part and "0.1" the second in that.
+pub struct Part { pub id: str, pub kind: str, pub lines: Vec<Line>, pub file: str, pub charset: str, pub body: Vec<u8>, pub parts: Vec<Part> }
+
+pub fn message(raw: [u8]) -> Part { part_of(raw, "") }
+
+priv fn part_of(raw: [u8], id: str) -> Part {
+    let (lines, from) = head_of(raw)
+    let (kind, more) = kind_of(header(lines, "content-type"))
+    let (_, placed) = kind_of(header(lines, "content-disposition"))
+    let file = if header(placed, "filename").is_empty() { header(more, "name") } else { header(placed, "filename") }
+    let edge = header(more, "boundary")
+    let parts: Vec<Part> = []
+    // A part more than fifty parts deep is not opened.
+    if kind.starts_with("multipart/") && !edge.is_empty() && id.len() < 100 {
+        for (start, end) in pieces(raw, from, "--$edge") { parts.push(part_of(raw[start..end], if id.is_empty() { "${parts.len()}" } else { "$id.${parts.len()}" })) }
+    }
+    let body: Vec<u8> = if parts.is_empty() { undone(raw[from..], header(lines, "content-transfer-encoding").trim().lower()) } else { [] }
+    Part { id: id.clone(), kind, lines, file, charset: header(more, "charset").lower(), body, parts }
+}
+
+/// The lines before the first empty one, each in one piece and readable, and where the rest begins.
+pub fn head_of(raw: [u8]) -> (Vec<Line>, u64) {
+    let (lines, at) = lines_of(raw)
+    for one in mut lines {
+        if !one.value.contains("=?") { continue }
+        // A comma that comes out of a name must not part it in two.
+        one.value = if one.name.lower() is "from" | "sender" | "reply-to" | "to" | "cc" | "bcc" { std.text.join([who.written() for who in people(one.value)], ", ") } else { plain_words(one.value) }
+    }
+    (lines, at)
+}
+
+/// The same as they were written.
+priv fn lines_of(raw: [u8]) -> (Vec<Line>, u64) {
+    let lines: Vec<Line> = []
+    let at: u64 = 0
+    while at < raw.len() {
+        let end = std.bytes.find_byte(raw, at, raw.len(), '\n')
+        let line = std.text.from_utf8_lossy(raw[at..end])
+        at = std.num.min(end + 1, raw.len())
+        if line.trim().is_empty() { break }
+        if (line.starts_with(" ") || line.starts_with("\t")) && !lines.is_empty() {
+            let last = lines.len() - 1
+            lines[last].value = "${lines[last].value} ${line.trim()}"
+        } else if (try line.split_once(":")) is .Ok(two) { lines.push(Line { name: two.before.trim(), value: two.after.trim() }) }
+    }
+    (lines, at)
+}
+
+/// Where the parts between the edges begin and end.
+priv fn pieces(raw: [u8], from: u64, edge: str) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let begun: Option<u64> = .None
+    let at = from
+    while at < raw.len() {
+        let end = std.bytes.find_byte(raw, at, raw.len(), '\n')
+        let line = std.text.from_utf8_lossy(raw[at..end]).trim_end()
+        let next = std.num.min(end + 1, raw.len())
+        if line == edge || line == "$edge--" {
+            // The line break before an edge belongs to the edge.
+            if begun is .Some(start) {
+                let stop = if at >= start + 2 && raw[at - 2] == '\r' { at - 2 } else { std.num.max(start, at - 1) }
+                out.push((start, stop))
+            }
+            begun = .Some(next)
+            if line != edge { break }
+        }
+        at = next
+    }
+    out
+}
+
+/// `text/html; charset="utf-8"` in two: what it is, and what more is said.
+priv fn kind_of(value: str) -> (str, Vec<Line>) {
+    let more: Vec<Line> = []
+    let kind = ""
+    for one in outside_quotes(value, ';') {
+        if kind.is_empty() { kind = one.trim().lower(); continue }
+        let two = one.split_once("=") catch { NotFound => continue }
+        let name = two.before.trim().lower()
+        let said = bare(two.after)
+        if name.ends_with("*") {
+            // filename*=UTF-8''r%C3%A5d.pdf
+            let last = said.rsplit_once("'") catch { NotFound => continue }
+            more.push(Line { name: std.text.trim_matches(name, "*"), value: opened(last.after.replace("+", "%2B")) })
+        } else { more.push(Line { name, value: said }) }
+    }
+    (if kind.is_empty() { "text/plain" } else { kind }, more)
+}
+
+priv fn outside_quotes(value: str, edge: u8) -> Vec<str> {
+    let out: Vec<str> = []
+    let (from, quoted, meant): (u64, bool, bool) = (0, false, false)
+    for i in 0..value.len() {
+        let c = value.byte(i)
+        // What stands behind a backslash means nothing but itself.
+        if meant { meant = false; continue }
+        if quoted && c == '\\' { meant = true }
+        if c == '"' { quoted = !quoted }
+        if c == edge && !quoted {
+            out.push(value[from..i].clone())
+            from = i + 1
+        }
+    }
+    out.push(value[from..].clone())
+    out
+}
+
+priv fn undone(body: [u8], how: str) -> Vec<u8> {
+    match how {
+        "base64" => from_base64(std.text.from_utf8_lossy(body)) ?? [],
+        "quoted-printable" => unquoted(body, false),
+        _ => std.slice.to_vec(body),
+    }
+}
+
+/// Quoted-printable. In a header an underscore is a space.
+priv fn unquoted(body: [u8], in_header: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let at: u64 = 0
+    while at < body.len() {
+        let c = body[at]
+        at += 1
+        if c == '_' && in_header { out.push(' ') } else if c != '=' { out.push(c) } else if at < body.len() && body[at] == '\n' { at += 1 } else if at + 1 < body.len() && body[at] == '\r' { at += 2 } else if at + 1 < body.len() {
+            if std.enc.hex_nibble(body[at]) is .Some(high) && std.enc.hex_nibble(body[at + 1]) is .Some(low) {
+                out.push(high * 16 + low)
+                at += 2
+            } else { out.push(c) }
+        }
+    }
+    out
+}
+
+priv fn in_letters(bytes: [u8], charset: str) -> str {
+    if charset is "iso-8859-1" | "windows-1252" | "latin1" { std.text.from_windows_1252(bytes) } else { std.text.from_utf8_lossy(bytes) }
+}
+
+/// `=?utf-8?B?...?=` as it reads. The space between two such words is not part of the text.
+priv fn plain_words(value: str) -> str {
+    let out = ""
+    let rest = value.clone()
+    let after_word = false
+    loop {
+        let before = rest.split_once("=?") catch { NotFound => break }
+        let bits = before.after.splitn("?", 4)
+        if bits.len() < 4 || !(bits[1].lower() is "b" | "q") || !bits[3].starts_with("=") {
+            out.push("${before.before}=?")
+            rest = before.after.clone()
+            after_word = false
+            continue
+        }
+        if !(after_word && before.before.trim().is_empty()) { out.push(before.before) }
+        let bytes = if bits[1].lower() == "b" { undone(bits[2], "base64") } else { unquoted(bits[2], true) }
+        out.push(in_letters(bytes, bits[0].lower()))
+        rest = bits[3][1..].clone()
+        after_word = true
+    }
+    out.push(rest)
+    out
+}
+
+/// Somebody a message is from or to.
+@derive(std.Json, Eq)
+pub struct Person { pub name: str, pub email: str }
+
+/// Text without the quotes around it and the backslashes in it.
+priv fn bare(value: str) -> str { std.text.trim_matches(value.trim(), "\"").replace("\\\"", "\"").replace("\\\\", "\\") }
+
+/// As they stand in a line, readable, with quotes around a name that would mean something else without them.
+pub fn Person.written(p: Person) -> str {
+    let name = plain_words(p.name)
+    if name.is_empty() { return p.email.clone() }
+    let odd = std.bytes.of_str(name).any({ c => c is ',' | ';' | ':' | '<' | '>' | '@' | '"' | '(' | ')' | '\\' })
+    "${if odd { "\"${name.replace("\\", "\\\\").replace("\"", "\\\"")}\"" } else { name }} <${p.email}>"
+}
+
+/// Everybody in a line such as `"Lund, Kim" <kim@example.test>, bo@example.test`. In `Crew: kim@example.test;` Crew is the name of a group,
+/// and one such as `undisclosed-recipients:;` has nobody in it.
+pub fn people(value: str) -> Vec<Person> {
+    let out: Vec<Person> = []
+    for part in outside_quotes(value, ',') {
+        let bits = outside_quotes(part, ':')
+        let one = std.text.trim_matches(bits[bits.len() - 1].trim(), ";").trim()
+        if one.is_empty() { continue }
+        if (try one.rsplit_once("<")) is .Ok(two) { out.push(Person { name: bare(two.before), email: std.text.trim_matches(two.after.trim(), ">").trim() }) } else { out.push(Person { name: "", email: one }) }
+    }
+    out
+}
+
+pub fn is_address(value: str) -> bool {
+    let two = value.split_once("@") catch { NotFound => return false }
+    !two.before.is_empty() && two.after.len() > 2 && two.after.contains(".") && !two.after.contains("@") && !std.bytes.of_str(value).any({ c => c <= ' ' || c is '<' | '>' | ',' | ';' || c == 127 })
+}
+
+/// What a person would read: the plain text, or else the page without its tags.
+pub fn words_in(part: Part) -> str {
+    let plain = ""
+    gather(part, "text/plain", mut plain)
+    if !plain.trim().is_empty() { return plain }
+    let page = ""
+    gather(part, "text/html", mut page)
+    without_tags(page)
+}
+
+priv fn gather(part: Part, kind: str, mut out: str) {
+    if part.kind == kind && part.file.is_empty() { out.push("${in_letters(part.body, part.charset)}\n") }
+    for one in part.parts { gather(one, kind, mut out) }
+}
+
+priv fn without_tags(page: str) -> str {
+    let out = ""
+    let hidden = ""
+    for one in page.split("<") {
+        let two = one.split_once(">") catch { NotFound => { if out.is_empty() { out.push(one) }; continue } }
+        let tag = two.before.lower()
+        if hidden.is_empty() && (tag.starts_with("style") || tag.starts_with("script")) { hidden = "/${tag[..5]}" } else if !hidden.is_empty() && tag.starts_with(hidden) { hidden = "" }
+        if hidden.is_empty() { out.push(" ${two.after}") }
+    }
+    out.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+}
+
+/// The first words of a message, as Gmail lists it.
+pub fn snippet(part: Part) -> str {
+    let line = std.text.join(words_in(part).split_whitespace(), " ")
+    let first = line[..line.floor_char_boundary(std.num.min(200, line.len()))].clone()
+    escaped(first)
+}
+
+/// Everything that is a file, in the order it stands.
+pub fn files_in(part: Part) -> Vec<Part> {
+    let out: Vec<Part> = []
+    if !part.file.is_empty() { out.push(part.clone()) }
+    for one in part.parts { out.append_move(files_in(one)) }
+    out
+}
+
+/// `Wed, 23 Dec 2026 10:15:00 +0100` as milliseconds.
+pub fn from_mail_date(value: str) -> Option<i64> {
+    if !std.text.is_ascii(value) { return .None }
+    let words = [one.clone() for one in value.split_whitespace() if !one.ends_with(",")]
+    if words.len() < 5 { return .None }
+    let months: Vec<str> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    let month = months.find_index({ one => one == words[1] })? + 1
+    let zone = if words[4].len() == 5 && (words[4].starts_with("+") || words[4].starts_with("-")) { "${words[4][..3]}:${words[4][3..]}" } else { "Z" }
+    let clock = if words[3].len() == 5 { "${words[3]}:00" } else { words[3].clone() }
+    from_iso("${words[2]}-${padded(month, 2)}-${padded(std.num.parse_u64(words[0]) ?? 0, 2)}T$clock$zone")
+}

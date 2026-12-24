@@ -1,0 +1,73 @@
+namespace stand
+
+test "Resend tells that a message came, signed, and hands it out for an hour" {
+    provide { Trying } {
+        let w = example()?
+        w.setup.resend.tells = "http://127.0.0.1:1/hook"
+        let id = at(tell(mut w, "POST", "resend/arrive", std.json.encode(object([("raw", text(std.text.from_utf8_lossy(as_mail(LETTER)))), ("to", texts(["in@example.resend.app"]))]))), "email_id")
+        let .Some(call) = w.has_to_tell(TODAY) else { fail Wrong { why: "nothing to tell" } }
+        let told: std.json.Value = std.json.decode(call.body)?
+        assert call.to == "http://127.0.0.1:1/hook" && at(told, "type") == "email.received" && at(told, "data.email_id") == id && at(told, "data.received_for.0") == "in@example.resend.app" && at(told, "data.subject") == "Möte på fredag kl. 10" && at(told, "data.attachments.0.filename") == "råd.pdf"
+        // Signed the way that Scope checks it: over the id, the time and the body, with what stands behind whsec_.
+        let mark = std.enc.base64_str(std.crypto.hmac_sha256("secret", "${header(call.lines, "svix-id")}.${TODAY / 1_000}.${call.body}"), .Standard)
+        assert header(call.lines, "svix-signature") == "v1,$mark" && header(call.lines, "svix-timestamp") == "${TODAY / 1_000}"
+
+        let key = [Line.new("Authorization", "Bearer re_example"), Line.new("Host", "localhost:9")]
+        let mail = body_of(asks(mut w, "GET", "/api.resend.com/emails/receiving/$id", [one.clone() for one in key]))
+        assert at(mail, "from") == "Åsa Ek <asa@kund.example.test>" && at(mail, "to.0") == "kim@example.test" && at(mail, "text").contains("ses på fredag") && at(mail, "html").contains("<p>Hej</p>") && at(mail, "headers.message-id") == "<one@kund.example.test>"
+        let named = at(tell(mut w, "POST", "resend/arrive", std.json.encode(object([("raw", text("From: a@example.test\r\nTo: =?utf-8?q?Lund=2C_=C3=85sa?= <asa@kund.example.test>\r\nCc: c@example.test\r\nReply-To: r@example.test\r\n\r\nx")), ("to", texts([]))]))), "email_id")
+        let other = body_of(asks(mut w, "GET", "/api.resend.com/emails/receiving/$named", [one.clone() for one in key]))
+        assert at(other, "to") == "[\"asa@kund.example.test\"]" && at(other, "cc.0") == "c@example.test" && at(other, "reply_to.0") == "r@example.test"
+        let link = at(mail, "raw.download_url").strip_prefix("http://localhost:9")?
+        assert std.slice.eq(asks(mut w, "GET", link).answer.body, as_mail(LETTER)) && asks(mut w, "GET", link, [], "", TODAY + HOUR + 1).answer.status == 403 && asks(mut w, "GET", link.replace("signature=", "signature=0")).answer.status == 403
+        assert asks(mut w, "GET", "/api.resend.com/emails/receiving/none", [one.clone() for one in key]).answer.status == 404
+        assert at(body_of(asks(mut w, "GET", "/api.resend.com/emails/receiving/$id")), "name") == "missing_api_key" && at(body_of(asks(mut w, "GET", "/api.resend.com/emails/receiving/$id", [Line.new("Authorization", "Bearer x")])), "name") == "invalid_api_key"
+    }
+}
+
+test "Resend tells again until it is heard, with longer and longer between, and then gives up" {
+    provide { Trying } {
+        let w = example()?
+        w.setup.resend.tells = "http://127.0.0.1:1/hook"
+        let _ = tell(mut w, "POST", "resend/arrive", "{\"raw\":\"Subject: one\\r\\n\\r\\n\",\"to\":[]}")
+        // While one try is on its way there is no other, however long it takes.
+        let .Some(first) = w.has_to_tell(TODAY) else { fail Wrong { why: "nothing to tell" } }
+        assert w.has_to_tell(TODAY + HOUR).is_none()
+        w.was_told(first, 503, TODAY + 14_000)
+        assert w.has_to_tell(TODAY + 18_999).is_none()
+        let (now, tries, ids): (i64, u64, Set<str>) = (TODAY + 19_000, 1, Set.new())
+        while tries < 20 {
+            if w.has_to_tell(now) is .Some(call) {
+                let _ = ids.insert(call.id.clone())
+                tries += 1
+                assert w.has_to_tell(now).is_none()
+                w.was_told(call, if tries == 2 { 0 } else { 503 }, now)
+            }
+            now += MINUTE
+            if now > TODAY + 3 * DAY { break }
+        }
+        assert tries == 8 && ids.len() == 1 && at(tell(mut w, "GET", "resend/told"), "0.done") == "true"
+        let _ = tell(mut w, "POST", "resend/arrive", "{\"raw\":\"Subject: two\\r\\n\\r\\n\",\"to\":[]}", now)
+        if w.has_to_tell(now) is .Some(call) { w.was_told(call, 200, now) }
+        assert w.has_to_tell(now + DAY).is_none() && at(tell(mut w, "GET", "resend/told"), "1.statuses.0") == "200"
+    }
+}
+
+test "what came of a notice from before the world began again is not written on a new one with the same id" {
+    provide { Trying } {
+        let w = example()?
+        w.setup.resend.tells = "http://127.0.0.1:1/hook"
+        w.setup.seed = "one"
+        let calls: Vec<Call> = []
+        for _ in 0..2 {
+            let _ = tell(mut w, "POST", "over")
+            let _ = tell(mut w, "POST", "resend/arrive", "{\"raw\":\"Subject: one\\r\\n\\r\\n\",\"to\":[]}")
+            if w.has_to_tell(TODAY) is .Some(call) { calls.push(call.clone()) }
+        }
+        assert calls.len() == 2 && calls[0].id == calls[1].id
+        w.was_told(calls[0], 500, TODAY)
+        assert at(tell(mut w, "GET", "resend/told"), "0.statuses") == "[]" && w.has_to_tell(TODAY + DAY).is_none()
+        w.was_told(calls[1], 200, TODAY)
+        assert at(tell(mut w, "GET", "resend/told"), "0.statuses") == "[200]" && w.has_to_tell(TODAY + DAY).is_none()
+    }
+}

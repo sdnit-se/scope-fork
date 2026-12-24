@@ -1,0 +1,51 @@
+/// `stand WORLD.json` starts the world outside Scope, pretended, and says in one line of JSON where its doors are. `world.json` is an
+/// example. What it can be told while it runs stands at the top of `control.blood`.
+///
+///     STAND_CERT=cert.pem stand world.json
+///     {"http":"http://127.0.0.1:40101","smtp":"smtp://127.0.0.1:40103","control":"http://127.0.0.1:40105","https":"https://localhost:40102","smtps":"smtps://localhost:40104"}
+///     curl http://127.0.0.1:40101/www.example.com/
+///     curl http://127.0.0.1:40105/asked
+///
+/// Every server stands behind the same door, under its real name. The door for control opens to the same machine alone. STAND_CERT is a certificate with its key beside it in `.key`, and
+/// without one nothing is sealed. STAND_LISTEN is the address to listen at, 127.0.0.1 unless told. STAND_HTTP, STAND_HTTPS,
+/// STAND_SMTP, STAND_SMTPS and STAND_CONTROL are ports, and any that is free unless told.
+namespace stand
+
+@derive(std.Json)
+priv struct Places { http: str, smtp: str, control: str, https: Option<str>, smtps: Option<str> }
+
+priv fn port(name: str) -> u16 needs { std.sys.Env } fails { Wrong } {
+    std.num.parse_u16(std.sys.Env.var_non_empty(name) ?? "0") catch { _ => fail Wrong { why: "$name is not a port." } }
+}
+
+priv fn starts(path: str) needs { std.sys.Host, Tls } fails { Wrong, std.sys.IoError } {
+    let written = std.sys.Fs.read_text(path) catch { _ => fail Wrong { why: "$path cannot be read." } }
+    let setup: Setup = std.json.decode(written) catch { std.json.Bad { at, expected, .. } => fail Wrong { why: "$path cannot be read at $at, where $expected should stand." } }
+    let listen = std.sys.Env.var_non_empty("STAND_LISTEN") ?? "127.0.0.1"
+    let at = std.sys.Ipv4Addr.parse(listen) catch { _ => fail Wrong { why: "STAND_LISTEN is not an address." } }
+    let now = std.sys.Clock.wall().ns
+    let w = World.new(setup, now / 1_000_000, "$now")?
+    let ports = Ports { http: port("STAND_HTTP")?, https: port("STAND_HTTPS")?, smtp: port("STAND_SMTP")?, smtps: port("STAND_SMTPS")?, control: port("STAND_CONTROL")? }
+    let doors = opened_doors(at, ports, std.sys.Env.var_non_empty("STAND_CERT") ?? "")?
+    let sealed = doors.ports.https != 0
+    let places = Places {
+        http: "http://$listen:${doors.ports.http}", smtp: "smtp://$listen:${doors.ports.smtp}", control: "http://127.0.0.1:${doors.ports.control}",
+        https: if sealed { .Some("https://localhost:${doors.ports.https}") } else { .None }, smtps: if sealed { .Some("smtps://localhost:${doors.ports.smtps}") } else { .None },
+    }
+    std.sys.Stdio.write_out("${std.json.encode(places)}\n")?
+    w.serves(doors, { => false })?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Tls } {
+        let args = std.os.args()
+        try {
+            if args.len() != 1 { fail Wrong { why: "usage: stand WORLD.json" } }
+            starts(args[0])?
+            0
+        } catch {
+            Wrong { why } => { std.sys.Stdio.eprintln(why); 1 },
+            std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("The doors cannot be opened: ${kind.message()}"); 1 },
+        }
+    }
+}

@@ -1,0 +1,291 @@
+/// Amazon's mail: what it takes and refuses, what it says of each letter afterwards, and the queue where that waits to be read.
+namespace stand
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct AmazonSetup {
+    /// Amazon's region.
+    pub zone: str = "eu-north-1",
+    pub account: str = "",
+    /// What the mail server is opened with.
+    pub user: str = "", pub password: str = "",
+    /// What the questions to the queue are signed with.
+    pub key: str = "", pub secret: str = "",
+    /// Addresses and whole domains that may be sent from.
+    pub senders: Vec<str> = [],
+    /// The sets that a letter may name.
+    pub sets: Vec<SendingSet> = [],
+    /// How long somebody has to deal with what they took from a queue, and how often it is given out before it is put aside.
+    pub hidden_s: u64 = 120, pub takes: u64 = 8,
+}
+
+/// Letters that name it are reported on in its queue, which several sets may share. Any other letter is reported on nowhere.
+@derive(std.Json) @std.Json(deny_unknown_fields)
+pub struct SendingSet { pub name: str, pub queue: str = "" }
+
+pub struct Amazon { setup: AmazonSetup, blocked: Vec<str>, queue: Vec<Waiting>, aside: Vec<Waiting> }
+
+/// Something in a queue. It is out of sight until `again`, for whoever took it.
+@derive(std.Json)
+pub struct Waiting { pub queue: str, pub id: str, pub body: str, pub since: i64, pub again: i64, pub taken: u64, pub receipt: str }
+
+/// How long a queue keeps what nobody fetches.
+priv const KEEPS: i64 = 4 * DAY
+/// The longest that something taken can stay out of sight, in seconds.
+priv const LONGEST_HIDDEN: u64 = 43_200
+/// How far a signature's time may be from now.
+priv const SKEW: i64 = 5 * MINUTE
+
+// ---- Letters
+
+/// What a mail server took, as it came and as it went on.
+@derive(std.Json)
+pub struct Letter {
+    /// `amazon` or `mail`.
+    pub server: str,
+    pub at: str, pub from: str, pub to: Vec<str>,
+    pub raw: str, pub sent: str,
+    /// What the server answered, and the id in it.
+    pub said: str, pub id: str,
+    /// What the letter breaks of the rules for mail, in words.
+    pub odd: Vec<str>,
+    priv set: str, priv tags: Vec<Line>, priv when: i64,
+}
+
+/// Takes a letter or says why not. The answer is a line of SMTP.
+pub fn World.amazon_takes(mut w: World, from: str, to: Vec<str>, raw: Vec<u8>, now: i64) -> str {
+    let part = message(raw)
+    let zone = w.amazon.setup.zone.clone()
+    if to.len() > 50 { return "554 Transaction failed: Recipient count exceeds 50." }
+    let claimed = [one.email.clone() for one in people(header(part.lines, "from"))]
+    if claimed.is_empty() { return "554 Transaction failed: Missing final '@domain'" }
+    claimed.push(from.clone())
+    let unknown: Vec<str> = []
+    for one in claimed { if !w.amazon.may_send(one) && !unknown.contains(one) { unknown.push(one.clone()) } }
+    if !unknown.is_empty() { return "554 Message rejected: Email address is not verified. The following identities failed the check in region ${zone.upper()}: ${std.text.join(unknown, ", ")}" }
+    let set = header(part.lines, "x-ses-configuration-set")
+    if !set.is_empty() && !w.amazon.setup.sets.any({ one => one.name == set }) { return "554 Configuration set <$set> does not exist." }
+    let tags: Vec<Line> = []
+    for one in header(part.lines, "x-ses-message-tags").split(",") { if (try one.split_once("=")) is .Ok(two) { tags.push(Line.new(two.before.trim(), two.after.trim())) } }
+    let long = w.fresh("ses")
+    let id = "0110${long[..12]}-${uuid_from(long)}-000000"
+    let sent = without_line(without_line(with_lines(raw, [Line.new("Message-ID", "<$id@$zone.amazonses.com>")]), "x-ses-configuration-set"), "x-ses-message-tags")
+    let letter = Letter { server: "amazon", at: iso(now), from: from.clone(), to: to.clone(), raw: std.text.from_utf8_lossy(raw), sent: std.text.from_utf8_lossy(sent), said: "250 Ok $id", id, odd: oddities(raw), set, tags, when: now }
+    w.letters.push(letter.clone())
+    w.tells_fate(letter, now)
+    letter.said
+}
+
+pub fn Amazon.may_send(a: Amazon, address: str) -> bool {
+    let two = address.lower().split_once("@") catch { NotFound => return false }
+    a.setup.senders.any({ one => one.lower() == address.lower() || one.lower() == two.after })
+}
+
+/// What the rules for mail forbid and a careless program does all the same.
+priv fn oddities(raw: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let (at, bare, long): (u64, bool, bool) = (0, false, false)
+    while at < raw.len() {
+        let end = std.bytes.find_byte(raw, at, raw.len(), '\n')
+        bare = bare || end < raw.len() && (end == 0 || raw[end - 1] != '\r')
+        long = long || end - at > 999
+        at = end + 1
+    }
+    let (lines, head) = head_of(raw)
+    let wide = std.bytes.find_non_ascii(raw, 0, head) < head
+    if bare { out.push("a line ends without a carriage return") }
+    if long { out.push("a line is longer than 998 characters") }
+    if wide { out.push("a letter stands unwritten in the head that is no ASCII") }
+    for name in ["From", "Date", "Message-ID"] { if header(lines, name).is_empty() { out.push("it has no $name") } }
+    out
+}
+
+// ---- Reports
+
+/// What becomes of a letter that Amazon took. Its own test addresses end the way their names say.
+pub fn World.tells_fate(mut w: World, letter: Letter, now: i64) {
+    w.publishes(letter, "Send", object([]), now)
+    for to in letter.to {
+        let name = to.lower().split("@")[0].split("+")[0].clone()
+        let rehearsed = to.lower().ends_with("@simulator.amazonses.com")
+        if w.amazon.blocked.contains(to.lower()) || rehearsed && name == "suppressionlist" { w.bounces(letter, to, "Permanent", "OnAccountSuppressionList", now) } else if rehearsed && name == "bounce" { w.bounces(letter, to, "Permanent", "General", now) } else {
+            w.publishes(letter, "Delivery", object([("timestamp", text(iso(now))), ("processingTimeMillis", number(742)), ("recipients", texts([to.clone()])), ("smtpResponse", text("250 2.0.0 OK")), ("reportingMTA", text("a1-1.smtp-out.${w.amazon.setup.zone}.amazonses.com"))]), now)
+            if rehearsed && name == "complaint" { w.complains(letter, to, now) }
+        }
+    }
+}
+
+pub fn World.bounces(mut w: World, letter: Letter, to: str, kind: str, sort: str, now: i64) {
+    if kind == "Permanent" && !w.amazon.blocked.contains(to.lower()) && !to.ends_with("@simulator.amazonses.com") { w.amazon.blocked.push(to.lower()) }
+    let status = if kind == "Permanent" { "5.1.1" } else { "4.4.7" }
+    let id = "${w.fresh("feedback")[..24]}-000000"
+    w.publishes(letter, "Bounce", object([("feedbackId", text(id)), ("bounceType", text(kind)), ("bounceSubType", text(sort)), ("bouncedRecipients", listed([object([("emailAddress", text(to)), ("action", text("failed")), ("status", text(status)), ("diagnosticCode", text("smtp; 550 $status user unknown"))])])), ("timestamp", text(iso(now)))]), now)
+}
+
+pub fn World.complains(mut w: World, letter: Letter, to: str, now: i64) {
+    if !w.amazon.blocked.contains(to.lower()) && !to.ends_with("@simulator.amazonses.com") { w.amazon.blocked.push(to.lower()) }
+    let id = "${w.fresh("feedback")[..24]}-000000"
+    w.publishes(letter, "Complaint", object([("feedbackId", text(id)), ("complainedRecipients", listed([object([("emailAddress", text(to))])])), ("complaintFeedbackType", text("abuse")), ("timestamp", text(iso(now)))]), now)
+}
+
+/// Puts a report in the queue of the set that the letter named.
+pub fn World.publishes(mut w: World, letter: Letter, kind: str, detail: std.json.Value, now: i64) {
+    let setup = w.amazon.setup.clone()
+    let .Some(i) = setup.sets.find_index({ one => one.name == letter.set && !one.queue.is_empty() }) else { return }
+    let part = message(letter.sent)
+    let tags: Vec<(str, std.json.Value)> = [("ses:configuration-set", texts([letter.set.clone()])), ("ses:from-domain", texts([letter.from.split("@").get(1) ?? ""])), ("ses:caller-identity", texts([setup.user.clone()])), ("ses:source-ip", texts(["192.0.2.1"]))]
+    for one in letter.tags { tags.push((one.name.clone(), texts([one.value.clone()]))) }
+    let mail = object([
+        ("timestamp", text(iso(letter.when))), ("source", text(letter.from)), ("sourceArn", text("arn:aws:ses:${setup.zone}:${setup.account}:identity/${letter.from.split("@").get(1) ?? ""}")), ("sendingAccountId", text(setup.account)), ("messageId", text(letter.id)), ("destination", texts(letter.to)), ("headersTruncated", flag(false)), ("headers", shown(part.lines)),
+        ("commonHeaders", object([("from", texts([header(part.lines, "from")])), ("to", texts([header(part.lines, "to")])), ("messageId", text(letter.id)), ("subject", text(header(part.lines, "subject")))])), ("tags", object(tags)),
+    ])
+    let field = if kind == "DeliveryDelay" { "deliveryDelay" } else { kind.lower() }
+    w.puts_in_queue(setup.sets[i].queue, std.json.encode(object([("eventType", text(kind)), ("mail", mail), (field, detail.clone())])), now)
+}
+
+pub fn World.puts_in_queue(mut w: World, queue: str, body: str, now: i64) { w.amazon.queue.push(Waiting { queue: queue.clone(), id: uuid_from(w.fresh("queue")), body: body.clone(), since: now, again: now, taken: 0, receipt: "" }) }
+
+/// Something Amazon says later: `Bounce`, `Transient` for one that may pass, `Complaint`, `Delivery`, `DeliveryDelay` or `Reject`.
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct TellReport { message: str, kind: str, recipient: str = "" }
+
+pub fn World.reports_more(mut w: World, ask: TellReport, now: i64) -> std.json.Value fails { Wrong } {
+    let i = w.letters.find_index({ one => one.server == "amazon" && one.id == ask.message }) ?? fail Wrong { why: "Amazon took no letter ${ask.message}." }
+    let letter = w.letters[i].clone()
+    let to = if ask.recipient.is_empty() { letter.to[0].clone() } else { ask.recipient.clone() }
+    match ask.kind {
+        "Bounce" => w.bounces(letter, to, "Permanent", "General", now),
+        "Transient" => w.bounces(letter, to, "Transient", "MailboxFull", now),
+        "Complaint" => w.complains(letter, to, now),
+        "Delivery" => w.publishes(letter, "Delivery", object([("timestamp", text(iso(now))), ("recipients", texts([to]))]), now),
+        "DeliveryDelay" => w.publishes(letter, "DeliveryDelay", object([("timestamp", text(iso(now))), ("delayType", text("MailboxFull")), ("delayedRecipients", listed([object([("emailAddress", text(to))])]))]), now),
+        "Reject" => w.publishes(letter, "Reject", object([("reason", text("Bad content"))]), now),
+        other => fail Wrong { why: "Amazon has no report \"$other\"." },
+    }
+    object([])
+}
+
+// ---- The queues
+
+pub fn Amazon.has_queue(a: Amazon, name: str) -> bool { !name.is_empty() && a.setup.sets.any({ one => one.queue == name }) }
+
+priv fn queue_no(status: u16, code: str, why: str) -> Answer {
+    json(status, object([("__type", text(if code.contains("#") { code } else { "com.amazonaws.sqs#$code" })), ("message", text(why))])).with("x-amzn-query-error", "$code;Sender")
+}
+
+pub fn World.queue_answers(mut w: World, asked: Asked, since: i64, now: i64) -> Answer {
+    if w.amazon.setup.key.is_empty() || asked.host != "sqs.${w.amazon.setup.zone}.amazonaws.com" { return json(502, object([("stand", text("Nobody pretends to be ${asked.host} here."))])) }
+    if asked.method != "POST" || !asked.line("content-type").starts_with("application/x-amz-json-1.0") { return beyond("Amazon's queue in any form but JSON") }
+    if w.amazon.unsigned(asked, now) is .Some(no) { return no }
+    let sent = asked.sent()
+    let place = text_in(sent, "QueueUrl").split("/")
+    let account = w.amazon.setup.account.clone()
+    let queue = place[place.len() - 1].clone()
+    if place.len() < 2 || place[place.len() - 2] != account || !w.amazon.has_queue(queue) { return queue_no(400, "QueueDoesNotExist", "The specified queue does not exist.") }
+    w.amazon.tidies(now)
+    match asked.line("x-amz-target") {
+        "AmazonSQS.ReceiveMessage" => w.gives_out(queue, sent, since, now),
+        "AmazonSQS.DeleteMessage" => {
+            let receipt = text_in(sent, "ReceiptHandle")
+            if receipt.is_empty() { return queue_no(400, "MissingRequiredParameterException", "The request must contain the parameter ReceiptHandle.") }
+            w.amazon.queue.retain({ one => one.queue != queue || one.receipt != receipt })
+            json(200, object([]))
+        },
+        "AmazonSQS.ChangeMessageVisibility" => {
+            let receipt = text_in(sent, "ReceiptHandle")
+            let .Some(i) = w.amazon.queue.find_index({ one => one.queue == queue && one.receipt == receipt && !receipt.is_empty() }) else { return queue_no(400, "ReceiptHandleIsInvalid", "The input receipt handle is invalid.") }
+            let hidden = number_in(sent, "VisibilityTimeout") ?? 0
+            if hidden > LONGEST_HIDDEN { return hidden_no(hidden) }
+            w.amazon.queue[i].again = now + hidden.to_i64() * 1_000
+            json(200, object([]))
+        },
+        "AmazonSQS.GetQueueAttributes" => json(200, object([("Attributes", w.amazon.describes_queue(queue, texts_in(sent, "AttributeNames"), now))])),
+        other => beyond("$other of Amazon's queue"),
+    }
+}
+
+priv fn hidden_no(seconds: u64) -> Answer { queue_no(400, "InvalidParameterValue", "Value $seconds for parameter VisibilityTimeout is invalid. Reason: Must be between 0 and $LONGEST_HIDDEN, if provided.") }
+
+/// What has been given out too often is put aside, and what nobody fetched for days is gone.
+pub fn Amazon.tidies(mut a: Amazon, now: i64) {
+    for one in a.queue { if one.taken >= a.setup.takes && one.again <= now { a.aside.push(one.clone()) } }
+    let takes = a.setup.takes
+    a.queue.retain({ one => !(one.taken >= takes && one.again <= now) && now - one.since < KEEPS })
+}
+
+pub fn World.gives_out(mut w: World, queue: str, sent: std.json.Value, since: i64, now: i64) -> Answer {
+    let most = number_in(sent, "MaxNumberOfMessages") ?? 1
+    let wait = number_in(sent, "WaitTimeSeconds") ?? 20
+    if most < 1 || most > 10 { return queue_no(400, "InvalidParameterValue", "Value $most for parameter MaxNumberOfMessages is invalid. Reason: Must be between 1 and 10, if provided.") }
+    if wait > 20 { return queue_no(400, "InvalidParameterValue", "Value $wait for parameter WaitTimeSeconds is invalid. Reason: Must be >= 0 and <= 20, if provided.") }
+    let hidden = number_in(sent, "VisibilityTimeout") ?? w.amazon.setup.hidden_s
+    if hidden > LONGEST_HIDDEN { return hidden_no(hidden) }
+    let out: Vec<std.json.Value> = []
+    for i in 0..w.amazon.queue.len() {
+        if out.len() >= most || w.amazon.queue[i].queue != queue || w.amazon.queue[i].again > now { continue }
+        // Every time it is given out it gets another receipt.
+        let receipt = std.enc.base64_str(w.fresh("receipt"), .Standard)
+        w.amazon.queue[i].receipt = receipt
+        w.amazon.queue[i].taken += 1
+        w.amazon.queue[i].again = now + hidden.to_i64() * 1_000
+        let one = w.amazon.queue[i].clone()
+        out.push(object([("MessageId", text(one.id)), ("ReceiptHandle", text(one.receipt)), ("MD5OfBody", text(std.enc.hex_str(std.crypto.md5(one.body)))), ("Body", text(one.body)), ("Attributes", object([("ApproximateReceiveCount", text("${one.taken}")), ("SentTimestamp", text("${one.since}"))]))]))
+    }
+    if !out.is_empty() { return json(200, object([("Messages", listed(out))])) }
+    if now < since + wait.to_i64() * 1_000 { not_yet() } else { json(200, object([])) }
+}
+
+pub fn Amazon.describes_queue(a: Amazon, queue: str, names: Vec<str>, now: i64) -> std.json.Value {
+    let s: view AmazonSetup = a.setup
+    let arn = "arn:aws:sqs:${s.zone}:${s.account}:$queue"
+    let all_there = a.queue.filter({ one => one.queue == queue }).len()
+    let waiting = a.queue.filter({ one => one.queue == queue && one.again <= now }).len()
+    let grant = object([("Sid", text("OnlyTheTopic")), ("Effect", text("Allow")), ("Principal", object([("Service", text("sns.amazonaws.com"))])), ("Action", text("sqs:SendMessage")), ("Resource", text(arn)), ("Condition", object([("StringEquals", object([("aws:SourceAccount", text(s.account))])), ("ArnEquals", object([("aws:SourceArn", text("arn:aws:sns:${s.zone}:${s.account}:$queue"))]))]))])
+    let all = [
+        ("QueueArn", arn.clone()), ("VisibilityTimeout", "${s.hidden_s}"), ("ReceiveMessageWaitTimeSeconds", "20"), ("MessageRetentionPeriod", "${KEEPS / 1_000}"), ("ApproximateNumberOfMessages", "$waiting"), ("ApproximateNumberOfMessagesNotVisible", "${all_there - waiting}"),
+        ("RedrivePolicy", std.json.encode(object([("deadLetterTargetArn", text("$arn-aside")), ("maxReceiveCount", number(s.takes))]))), ("Policy", std.json.encode(object([("Version", text("2012-10-17")), ("Statement", listed([grant]))]))),
+    ]
+    object([(one.0.clone(), text(one.1)) for one in all if names.contains("All") || names.contains(one.0)])
+}
+
+// ---- Signatures
+
+/// Checks Amazon's signature, version 4, over everything it covers. Gives the refusal when it does not hold.
+pub fn Amazon.unsigned(a: Amazon, asked: Asked, now: i64) -> Option<Answer> {
+    let said = asked.line("authorization")
+    if said.is_empty() { return .Some(queue_no(403, "com.amazon.coral.service#MissingAuthenticationTokenException", "Request is missing Authentication Token")) }
+    let bad: Option<Answer> = .Some(queue_no(400, "com.amazon.coral.service#IncompleteSignatureException", "Authorization header requires 'Credential', 'SignedHeaders' and 'Signature' parameters."))
+    if !said.starts_with("AWS4-HMAC-SHA256 ") { return bad }
+    let bits: Vec<Line> = []
+    for one in said[17..].clone().split(",") { if (try one.split_once("=")) is .Ok(two) { bits.push(Line.new(two.before.trim(), two.after.trim())) } }
+    let (scope, names, mark) = (header(bits, "credential").split("/"), header(bits, "signedheaders"), header(bits, "signature"))
+    if scope.len() != 5 || names.is_empty() || mark.is_empty() { return bad }
+    if scope[0] != a.setup.key { return .Some(queue_no(403, "com.amazon.coral.service#UnrecognizedClientException", "The security token included in the request is invalid.")) }
+    let stamp = asked.line("x-amz-date")
+    let at = signed_at(stamp) ?? return bad
+    let day = stamp[..8].clone()
+    if scope[1] != day || scope[2] != a.setup.zone || scope[3] != "sqs" || scope[4] != "aws4_request" { return .Some(queue_no(403, "com.amazon.coral.service#InvalidSignatureException", "Credential should be scoped to a valid region.")) }
+    if at < now - SKEW || at > now + SKEW { return .Some(queue_no(403, "com.amazon.coral.service#InvalidSignatureException", "Signature expired: $stamp is now ${if at < now { "earlier" } else { "later" }} than ${iso(now)} (5 min.)")) }
+    let signed = names.split(";")
+    if !signed.contains("host") { return bad }
+    let key: Vec<u8> = std.bytes.of_str("AWS4${a.setup.secret}")
+    for one in [day.clone(), a.setup.zone.clone(), "sqs", "aws4_request"] { key = std.slice.to_vec(std.crypto.hmac_sha256(key, one)) }
+    // Somebody who was led here signed for where they thought they went, or for where they were led.
+    let head = "AWS4-HMAC-SHA256\n$stamp\n$day/${a.setup.zone}/sqs/aws4_request\n"
+    if signature(asked, signed, asked.host, asked.path, head, key) == mark || signature(asked, signed, asked.line("host"), asked.written, head, key) == mark { return .None }
+    .Some(queue_no(403, "com.amazon.coral.service#InvalidSignatureException", "The request signature we calculated does not match the signature you provided. Check your AWS Secret Access Key and signing method."))
+}
+
+priv fn signature(asked: Asked, signed: Vec<str>, host: str, path: str, head: str, key: Vec<u8>) -> str {
+    let all: Vec<Line> = [Line.new("host", host)]
+    all.append_cloned(asked.lines)
+    let lines = ""
+    for name in signed { lines.push("$name:${std.text.join(header(all, name).split_whitespace(), " ")}\n") }
+    let whole = "${asked.method}\n$path\n${asked.query}\n$lines\n${std.text.join(signed, ";")}\n${std.enc.hex_str(std.crypto.sha256(asked.body))}"
+    std.enc.hex_str(std.crypto.hmac_sha256(key, "$head${std.enc.hex_str(std.crypto.sha256(whole))}"))
+}
+
+/// `20261224T053000Z`
+priv fn signed_at(stamp: str) -> Option<i64> {
+    if stamp.len() != 16 || !std.text.is_ascii(stamp) { return .None }
+    from_iso("${stamp[..4]}-${stamp[4..6]}-${stamp[6..8]}T${stamp[9..11]}:${stamp[11..13]}:${stamp[13..15]}Z")
+}

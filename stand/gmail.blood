@@ -1,0 +1,429 @@
+/// The parts of Gmail that Scope uses: the profile, labels, messages, threads, what has changed, who one may send as, and sending.
+namespace stand
+
+/// A mailbox. `turn` is Gmail's position in it, and grows with every change.
+pub struct Account {
+    email: str, sub: str, given: str, family: str, verified: bool,
+    sends_as: Vec<Alias>, labels: Vec<Label>, mails: Vec<Mail>,
+    turn: u64, forgotten: u64, changes: Vec<Change>,
+}
+
+pub struct Label { id: str, name: str, own: bool }
+pub struct Mail { id: str, thread: str, labels: Vec<str>, at: i64, turn: u64, raw: Vec<u8>, of: str }
+
+@derive(Copy, Eq)
+pub enum Did { Came, Labelled, Unlabelled }
+pub struct Change { turn: u64, did: Did, id: str, thread: str, now: Vec<str>, labels: Vec<str> }
+
+priv const SYSTEM: Vec<str> = ["INBOX", "SENT", "DRAFT", "SPAM", "TRASH", "UNREAD", "STARRED", "IMPORTANT", "CHAT", "CATEGORY_PERSONAL", "CATEGORY_SOCIAL", "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]
+priv const SCOPE: str = "https://www.googleapis.com/auth/gmail."
+priv const LARGEST: u64 = 36_700_160
+
+pub fn Account.name(a: Account) -> str { "${a.given} ${a.family}".trim() }
+
+pub fn World.opens_account(mut w: World, one: AccountSetup, now: i64) fails { Wrong } {
+    let email = one.email.lower()
+    if !is_address(email) || w.google.accounts.any({ other => other.email == email }) { fail Wrong { why: "${one.email} is not an address, or stands twice." } }
+    let own = Alias { email: email.clone(), name: "${one.given} ${one.family}".trim(), reply_to: one.reply_to.clone(), signature: one.signature.clone(), first: !one.aliases.any({ other => other.first }) }
+    let began = now.to_u64() + 1_000 * w.google.accounts.len()
+    let all: Vec<Alias> = [own]
+    all.append_cloned(one.aliases)
+    w.google.accounts.push(Account {
+        sub: "1${std.num.parse_u64(std.text.join(["${c % 10}" for c in std.crypto.sha256(email)[..19]], "")) ?? 0}", email, given: one.given.clone(), family: one.family.clone(), verified: one.verified,
+        // A position is never lower than one from before, so what Scope kept of an older world is one that Gmail has forgotten.
+        sends_as: all, labels: [Label { id: name.clone(), name: name.clone(), own: false } for name in SYSTEM], mails: [], turn: began, forgotten: began, changes: [],
+    })
+    let i = w.google.accounts.len() - 1
+    for mail in one.mail {
+        for name in mail.labels { if !w.google.accounts[i].labels.any({ label => label.id == name }) { w.google.accounts[i].labels.push(Label { id: name.clone(), name: name.clone(), own: true }) } }
+        let raw = std.bytes.of_str(mail.raw)
+        let _ = w.arrives(i, raw, mail.labels, from_mail_date(header(head_of(raw).0, "date")) ?? now)
+    }
+}
+
+/// The thread that a message belongs to: the one where it answers something under the same subject.
+pub fn Account.thread_for(a: Account, lines: Vec<Line>) -> Option<str> {
+    let answers = "${header(lines, "references")} ${header(lines, "in-reply-to")}"
+    let subject = bare_subject(header(lines, "subject"))
+    for one in a.mails { if !one.of.is_empty() && answers.contains(one.of) && bare_subject(header(head_of(one.raw).0, "subject")) == subject { return .Some(one.thread.clone()) } }
+    .None
+}
+
+/// Puts a message in a mailbox. Gmail goes by when it came, whatever it says itself.
+pub fn World.arrives(mut w: World, i: u64, raw: [u8], labels: Vec<str>, at: i64) -> str {
+    let id = w.fresh("mail")[..16].clone()
+    let (lines, _) = head_of(raw)
+    let place = w.google.accounts[i].thread_for(lines) ?? id.clone()
+    w.google.accounts[i].turn += 1
+    let turn = w.google.accounts[i].turn
+    w.google.accounts[i].mails.push(Mail { id: id.clone(), thread: place.clone(), labels: labels.clone(), at, turn, raw: std.slice.to_vec(raw), of: header(lines, "message-id") })
+    w.google.accounts[i].changes.push(Change { turn, did: .Came, id: id.clone(), thread: place, now: labels.clone(), labels: labels.clone() })
+    id
+}
+
+/// Changes the labels of one message, and writes down only what really changed.
+pub fn Account.relabels(mut a: Account, j: u64, add: Vec<str>, remove: Vec<str>) {
+    let before = a.mails[j].labels.clone()
+    let more = [one.clone() for one in add if !before.contains(one)]
+    let less = [one.clone() for one in remove if before.contains(one) && !add.contains(one)]
+    if more.is_empty() && less.is_empty() { return }
+    a.turn += 1
+    a.mails[j].turn = a.turn
+    a.mails[j].labels.retain({ one => !less.contains(one) })
+    a.mails[j].labels.append_cloned(more)
+    let (id, thread, after) = (a.mails[j].id.clone(), a.mails[j].thread.clone(), a.mails[j].labels.clone())
+    if !more.is_empty() { a.changes.push(Change { turn: a.turn, did: .Labelled, id: id.clone(), thread: thread.clone(), now: after.clone(), labels: more }) }
+    if !less.is_empty() { a.changes.push(Change { turn: a.turn, did: .Unlabelled, id, thread, now: after, labels: less }) }
+}
+
+// ---- Answers
+
+priv fn google_no(status: u16, reason: str, why: str) -> Answer {
+    let name = match status { 400 => "INVALID_ARGUMENT", 401 => "UNAUTHENTICATED", 403 => "PERMISSION_DENIED", 404 => "NOT_FOUND", 409 => "ABORTED", 429 => "RESOURCE_EXHAUSTED", 503 => "UNAVAILABLE", _ => "INTERNAL" }
+    let domain = if reason.ends_with("LimitExceeded") { "usageLimits" } else { "global" }
+    json(status, object([("error", object([("code", number(status.to_u64())), ("message", text(why)), ("errors", listed([object([("message", text(why)), ("domain", text(domain)), ("reason", text(reason))])])), ("status", text(name))]))]))
+}
+
+priv fn gone() -> Answer { google_no(404, "notFound", "Requested entity was not found.") }
+
+/// Which of Gmail's scopes let one do it. The one for everything always does.
+priv fn may(key: Key, any: Vec<str>) -> bool { key.scopes.any({ one => one == "https://mail.google.com/" || any.any({ name => one == "$SCOPE$name" }) }) }
+
+pub fn World.gmail_answers(mut w: World, asked: Asked, now: i64) -> Answer {
+    let .Some(key) = w.key_of(asked, now) else { return google_no(401, "authError", "Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential.") }
+    let path = asked.path.split("/")
+    // /gmail/v1/users/{who}/...
+    if path.len() < 5 || path[1] != "gmail" || path[2] != "v1" || path[3] != "users" { return beyond(asked.what()) }
+    let i = key.account
+    let who = opened(path[4])
+    if who != "me" && who.lower() != w.google.accounts[i].email { return google_no(403, "forbidden", "Delegation denied for ${w.google.accounts[i].email}") }
+    let rest = [opened(one) for one in path[5..]]
+    let third = rest.get(2) ?? ""
+    let what = "${asked.method} ${rest.get(0) ?? ""}${if third is "modify" | "attachments" { " $third" } else { "" }}"
+    let needed: Vec<str> = match what {
+        "GET profile" | "GET labels" | "GET messages" | "GET threads" | "GET history" | "GET settings" | "GET messages attachments" => ["readonly", "modify"],
+        "POST labels" | "PATCH labels" => ["modify", "labels"],
+        "POST messages modify" => ["modify"],
+        "POST messages" => ["modify", "send", "compose"],
+        _ => return beyond(asked.what()),
+    }
+    if !may(key, needed) && !(what == "GET labels" && may(key, ["labels"])) && !(what == "GET profile" && may(key, ["compose"])) { return google_no(403, "insufficientPermissions", "Request had insufficient authentication scopes.") }
+    let one = rest.get(1) ?? ""
+    let given: Answer = match what {
+        "GET profile" => w.google.accounts[i].profile(),
+        "GET labels" if one.is_empty() => json(200, object([("labels", listed([label.shown() for label in w.google.accounts[i].labels]))])),
+        "POST labels" if one.is_empty() => w.makes_label(i, asked),
+        "PATCH labels" if !one.is_empty() => w.google.accounts[i].renames(one, asked),
+        "GET messages" => if one.is_empty() { w.google.accounts[i].finds(asked, now) } else { w.google.accounts[i].opens(one, asked) },
+        "GET messages attachments" => w.google.accounts[i].hands_file(one, rest.get(3) ?? ""),
+        "POST messages modify" => w.google.accounts[i].sorts(one, asked),
+        "POST messages" if one == "send" => w.sends(i, asked, now),
+        "GET threads" if !one.is_empty() => w.google.accounts[i].opens_thread(one, asked),
+        "GET history" => w.google.accounts[i].tells_changes(asked),
+        "GET settings" if one == "sendAs" => w.google.accounts[i].tells_senders(third),
+        _ => beyond(asked.what()),
+    }
+    if given.status != 200 || asked.said("fields").is_empty() { return given }
+    let .Some(tree) = fields_of(asked.said("fields")) else { return google_no(400, "invalidParameter", "Invalid field selection ${asked.said("fields")}") }
+    json(200, only(std.json.decode_bytes(given.body) ?? .Null, tree))
+}
+
+pub fn Account.profile(a: Account) -> Answer {
+    let threads: Set<str> = Set.new()
+    for one in a.mails { let _ = threads.insert(one.thread.clone()) }
+    json(200, object([("emailAddress", text(a.email)), ("messagesTotal", number(a.mails.len())), ("threadsTotal", number(threads.len())), ("historyId", text("${a.turn}"))]))
+}
+
+pub fn Label.shown(l: Label) -> std.json.Value {
+    let out: Vec<(str, std.json.Value)> = [("id", text(l.id)), ("name", text(l.name)), ("type", text(if l.own { "user" } else { "system" }))]
+    if l.own { out.push(("messageListVisibility", text("show"))); out.push(("labelListVisibility", text("labelShow"))) }
+    object(out)
+}
+
+/// Why a label cannot be called that. Two may not differ in their capitals alone.
+pub fn Account.misnamed(a: Account, name: str, but: str) -> Option<Answer> {
+    if name.trim().is_empty() || name.len() > 225 || a.labels.any({ one => !one.own && one.name == name.upper() }) { return .Some(google_no(400, "invalidArgument", "Invalid label name")) }
+    if a.labels.any({ one => one.id != but && one.name.lower() == name.lower() }) { .Some(google_no(409, "aborted", "Label name exists or conflicts")) } else { .None }
+}
+
+pub fn World.makes_label(mut w: World, i: u64, asked: Asked) -> Answer {
+    let name = text_in(asked.sent(), "name")
+    if w.google.accounts[i].misnamed(name, "") is .Some(no) { return no }
+    let label = Label { id: "Label_${w.fresh("label")[..16]}", name, own: true }
+    w.google.accounts[i].labels.push(label.clone())
+    json(200, label.shown())
+}
+
+pub fn Account.renames(mut a: Account, id: str, asked: Asked) -> Answer {
+    let .Some(j) = a.labels.find_index({ one => one.id == id }) else { return gone() }
+    if !a.labels[j].own { return google_no(400, "invalidArgument", "Invalid update request") }
+    let name = text_in(asked.sent(), "name")
+    if !name.is_empty() {
+        if a.misnamed(name, id) is .Some(no) { return no }
+        a.labels[j].name = name
+    }
+    json(200, a.labels[j].shown())
+}
+
+pub fn Asked.sent(a: Asked) -> std.json.Value { std.json.decode_bytes(a.body) ?? .Null }
+
+/// Up to `maxResults` at a time, newest first, also among those that came at the same moment, and never what lies in the trash unless it is asked for.
+pub fn Account.finds(a: Account, asked: Asked, now: i64) -> Answer {
+    let want = wanted(asked.said("q")) catch { Unknown { what } => return beyond("the search \"$what\" in Gmail") }
+    let labels = asked.all_said("labelIds")
+    let deep = asked.said("includeSpamTrash") == "true" || want.looks_everywhere() || labels.contains("TRASH") || labels.contains("SPAM")
+    let found = [j for j in 0..a.mails.len() if labels.all({ one => a.mails[j].labels.contains(one) }) && (deep || !a.mails[j].labels.any({ one => one is "SPAM" | "TRASH" })) && want.fits(a, a.mails[j], now)]
+    found.sort_by({ x, y => a.mails[y].at.cmp(a.mails[x].at).then(y.cmp(x)) })
+    let page = page_of([a.mails[j].id.clone() for j in found], asked)
+    let .Some((from, to, next)) = page else { return google_no(400, "invalidArgument", "Invalid pageToken") }
+    let out: Vec<(str, std.json.Value)> = [("resultSizeEstimate", number(found.len()))]
+    if to > from { out.push(("messages", listed([object([("id", text(a.mails[j].id)), ("threadId", text(a.mails[j].thread))]) for j in found[from..to]]))) }
+    if !next.is_empty() { out.push(("nextPageToken", text(next))) }
+    json(200, object(out))
+}
+
+/// Where a page begins and ends, and what asks for the next. A token stands for the last one seen, so what comes meanwhile moves nothing.
+priv fn page_of(ids: Vec<str>, asked: Asked) -> Option<(u64, u64, str)> {
+    let size = std.num.clamp(std.num.parse_u64(asked.said("maxResults")) ?? 100, 1, 500)
+    let token = asked.said("pageToken")
+    let from: u64 = if token.is_empty() { 0 } else {
+        let last = std.text.from_utf8_lossy(from_base64(token)?)
+        ids.find_index({ one => one == last })? + 1
+    }
+    let to = std.num.min(from + size, ids.len())
+    .Some((from, to, if to < ids.len() && to > from { std.enc.base64_str(ids[to - 1], .UrlNoPad) } else { "" }))
+}
+
+/// Ids are hexadecimal. Any other is refused before it is looked for.
+pub fn Account.mail_at(a: Account, id: str) -> Result<u64, Answer> {
+    if id.len() > 16 || id.is_empty() || std.bytes.of_str(id).any({ c => std.enc.hex_nibble(c).is_none() }) { return .Err(google_no(400, "invalidArgument", "Invalid id value")) }
+    if a.mails.find_index({ one => one.id == id }) is .Some(j) { .Ok(j) } else { .Err(gone()) }
+}
+
+pub fn Account.opens(a: Account, id: str, asked: Asked) -> Answer {
+    match a.mail_at(id) {
+        .Err(no) => no.clone(),
+        .Ok(j) => if a.mails[j].shown(asked) is .Some(value) { json(200, value) } else { google_no(400, "invalidArgument", "Invalid value for format") },
+    }
+}
+
+pub fn Mail.shown(m: Mail, asked: Asked) -> Option<std.json.Value> {
+    let part = message(m.raw)
+    let out: Vec<(str, std.json.Value)> = [("id", text(m.id)), ("threadId", text(m.thread)), ("labelIds", texts(m.labels)), ("snippet", text(snippet(part))), ("sizeEstimate", number(m.raw.len())), ("historyId", text("${m.turn}")), ("internalDate", text("${m.at}"))]
+    match asked.said("format") {
+        "minimal" => (),
+        "raw" => out.push(("raw", text(std.enc.base64_str(m.raw, .Url)))),
+        "metadata" => {
+            let names = [one.lower() for one in asked.all_said("metadataHeaders")]
+            out.push(("payload", object([("partId", text("")), ("mimeType", text(part.kind)), ("headers", shown([one.clone() for one in part.lines if names.is_empty() || names.contains(one.name.lower())]))])))
+        },
+        "" | "full" => out.push(("payload", drawn(part, m.id))),
+        _ => return .None,
+    }
+    .Some(object(out))
+}
+
+/// A part with all that is in it. A small text comes along. A file has an id to be fetched by.
+priv fn drawn(part: Part, mail: str) -> std.json.Value {
+    let body: Vec<(str, std.json.Value)> = if !part.file.is_empty() { [("attachmentId", text(file_id(mail, part.id))), ("size", number(part.body.len()))] } else if part.body.is_empty() { [("size", number(0))] } else { [("size", number(part.body.len())), ("data", text(std.enc.base64_str(part.body, .Url)))] }
+    let out: Vec<(str, std.json.Value)> = [("partId", text(part.id)), ("mimeType", text(part.kind)), ("filename", text(part.file)), ("headers", shown(part.lines)), ("body", object(body))]
+    if !part.parts.is_empty() { out.push(("parts", listed([drawn(one, mail) for one in part.parts]))) }
+    object(out)
+}
+
+priv fn file_id(mail: str, part: str) -> str { "ANGjdJ${std.enc.base64_str("$mail/$part", .UrlNoPad)}" }
+
+pub fn Account.hands_file(a: Account, id: str, file: str) -> Answer {
+    match a.mail_at(id) {
+        .Err(no) => no.clone(),
+        .Ok(j) => {
+            for one in files_in(message(a.mails[j].raw)) { if file_id(id, one.id) == file { return json(200, object([("size", number(one.body.len())), ("data", text(std.enc.base64_str(one.body, .Url)))])) } }
+            google_no(400, "invalidArgument", "Invalid attachment token")
+        },
+    }
+}
+
+pub fn Account.opens_thread(a: Account, id: str, asked: Asked) -> Answer {
+    if a.mail_at(id) is .Err(no) && no.status == 400 { return no.clone() }
+    let mails = [j for j in 0..a.mails.len() if a.mails[j].thread == id]
+    if mails.is_empty() { return gone() }
+    mails.sort_by({ x, y => a.mails[x].at.cmp(a.mails[y].at) })
+    let turn: u64 = 0
+    let out: Vec<std.json.Value> = []
+    for j in mails {
+        turn = std.num.max(turn, a.mails[j].turn)
+        if asked.said("format") == "raw" { return google_no(400, "invalidArgument", "Invalid value for format") }
+        out.push(a.mails[j].shown(asked) ?? return google_no(400, "invalidArgument", "Invalid value for format"))
+    }
+    json(200, object([("id", text(id)), ("historyId", text("$turn")), ("messages", listed(out))]))
+}
+
+pub fn Account.sorts(mut a: Account, id: str, asked: Asked) -> Answer {
+    let j: u64 = match a.mail_at(id) { .Err(no) => return no.clone(), .Ok(found) => found }
+    let (add, remove) = (texts_in(asked.sent(), "addLabelIds"), texts_in(asked.sent(), "removeLabelIds"))
+    if add.is_empty() && remove.is_empty() { return google_no(400, "invalidArgument", "No label add or removes specified") }
+    for names in [add.clone(), remove.clone()] {
+        for name in names { if name is "SENT" | "DRAFT" || !a.labels.any({ one => one.id == name }) { return google_no(400, "invalidArgument", "Invalid label: $name") } }
+    }
+    if add.any({ one => remove.contains(one) }) { return google_no(400, "invalidArgument", "Cannot both add and remove the same label") }
+    a.relabels(j, add, remove)
+    json(200, object([("id", text(id)), ("threadId", text(a.mails[j].thread)), ("labelIds", texts(a.mails[j].labels))]))
+}
+
+/// What has changed since a position. One that Gmail has forgotten is answered with 404.
+pub fn Account.tells_changes(a: Account, asked: Asked) -> Answer {
+    let .Some(since) = try_number(asked.said("startHistoryId")) else { return google_no(400, "invalidArgument", "Missing or invalid startHistoryId") }
+    if since < a.forgotten || since > a.turn { return gone() }
+    let (kinds, label) = (asked.all_said("historyTypes"), asked.said("labelId"))
+    let found = [k for k in 0..a.changes.len() if a.changes[k].turn > since && (label.is_empty() || a.changes[k].now.contains(label)) && (kinds.is_empty() || kinds.contains(a.changes[k].kind()))]
+    let page = page_of(["$k" for k in found], asked)
+    let .Some((from, to, next)) = page else { return google_no(400, "invalidArgument", "Invalid pageToken") }
+    let out: Vec<(str, std.json.Value)> = [("historyId", text("${a.turn}"))]
+    if to > from { out.push(("history", listed([a.changes[k].shown() for k in found[from..to]]))) }
+    if !next.is_empty() { out.push(("nextPageToken", text(next))) }
+    json(200, object(out))
+}
+
+pub fn Change.kind(c: Change) -> str { match c.did { .Came => "messageAdded", .Labelled => "labelAdded", .Unlabelled => "labelRemoved" } }
+
+pub fn Change.shown(c: Change) -> std.json.Value {
+    let short = object([("id", text(c.id)), ("threadId", text(c.thread))])
+    let whole = object([("id", text(c.id)), ("threadId", text(c.thread)), ("labelIds", texts(c.now))])
+    let more = match c.did { .Came => ("messagesAdded", object([("message", whole)])), .Labelled => ("labelsAdded", object([("message", whole), ("labelIds", texts(c.labels))])), .Unlabelled => ("labelsRemoved", object([("message", whole), ("labelIds", texts(c.labels))])) }
+    object([("id", text("${c.turn}")), ("messages", listed([short])), (more.0, listed([more.1]))])
+}
+
+pub fn Account.tells_senders(a: Account, only_one: str) -> Answer {
+    if only_one.is_empty() { return json(200, object([("sendAs", listed([one.shown(a.email) for one in a.sends_as]))])) }
+    for one in a.sends_as { if one.email.lower() == only_one.lower() { return json(200, one.shown(a.email)) } }
+    gone()
+}
+
+pub fn Alias.shown(one: Alias, main: str) -> std.json.Value {
+    let own = one.email == main
+    let out: Vec<(str, std.json.Value)> = [("sendAsEmail", text(one.email)), ("displayName", text(one.name)), ("replyToAddress", text(one.reply_to)), ("signature", text(one.signature)), ("isDefault", flag(one.first))]
+    if own { out.push(("isPrimary", flag(true))) } else { out.push(("treatAsAlias", flag(true))); out.push(("verificationStatus", text(if one.proven { "accepted" } else { "pending" }))) }
+    object(out)
+}
+
+/// Sends a message. Gmail gives it an id of its own, says that it is from somebody it has proven, and puts it in the thread only when
+/// it answers something there under the same subject.
+pub fn World.sends(mut w: World, i: u64, asked: Asked, now: i64) -> Answer {
+    if !asked.line("content-type").starts_with("application/json") { return google_no(400, "badContent", "Media type '${asked.line("content-type")}' is not supported. Valid media types: [message/rfc822]") }
+    let sent = asked.sent()
+    let .Some(raw) = from_base64(text_in(sent, "raw")) else { return google_no(400, "invalidArgument", "Invalid value at 'message.raw' (TYPE_BYTES), Base64 decoding failed") }
+    if raw.is_empty() { return google_no(400, "invalidArgument", "'raw' RFC822 payload message string or uploading message via /upload/* URL required") }
+    if raw.len() > LARGEST { return google_no(413, "uploadTooLarge", "Message too large") }
+    let (lines, _) = head_of(raw)
+    let to: Vec<str> = []
+    for name in ["To", "Cc", "Bcc"] {
+        for one in people(header(lines, name)) {
+            if !is_address(one.email) { return google_no(400, "invalidArgument", "Invalid $name header") }
+            to.push(one.email.lower())
+        }
+    }
+    if to.is_empty() { return google_no(400, "invalidArgument", "Recipient address required") }
+    let thread = text_in(sent, "threadId")
+    if !thread.is_empty() && !w.google.accounts[i].mails.any({ one => one.thread == thread }) { return gone() }
+    let mine = w.google.accounts[i].sends_as.clone()
+    let from = people(header(lines, "from"))
+    let allowed = !from.is_empty() && mine.any({ one => one.email.lower() == from[0].email.lower() && (one.proven || one.email == w.google.accounts[i].email) })
+    let own_id = "<CA${w.fresh("message id")[..40]}@mail.gmail.com>"
+    let changes: Vec<Line> = [Line.new("Message-ID", own_id)]
+    if !allowed { changes.push(Line.new("From", w.google.accounts[i].email)) }
+    if header(lines, "date").is_empty() { changes.push(Line.new("Date", mail_date(now))) }
+    let whole = with_lines(raw, changes)
+    let to_self = mine.any({ one => to.contains(one.email.lower()) })
+    let id = w.arrives(i, whole, if to_self { ["SENT", "INBOX", "UNREAD"] } else { ["SENT"] }, now)
+    // A colleague who is pretended here as well gets it, without the hidden line.
+    let outward = without_line(whole, "bcc")
+    for k in 0..w.google.accounts.len() { if k != i && w.google.accounts[k].sends_as.any({ one => one.proven && to.contains(one.email.lower()) }) { let _ = w.arrives(k, outward, ["INBOX", "UNREAD"], now) } }
+    let j = w.google.accounts[i].mails.len() - 1
+    json(200, object([("id", text(id)), ("threadId", text(w.google.accounts[i].mails[j].thread)), ("labelIds", texts(w.google.accounts[i].mails[j].labels))]))
+}
+
+priv fn bare_subject(subject: str) -> str {
+    let out = subject.trim().lower()
+    while out.starts_with("re:") || out.starts_with("sv:") { out = out[3..].trim() }
+    out
+}
+
+/// The message with these lines in place of its own.
+priv fn with_lines(raw: [u8], lines: Vec<Line>) -> Vec<u8> {
+    let rest = std.slice.to_vec(raw)
+    let out: Vec<u8> = []
+    for one in lines {
+        rest = without_line(rest, one.name)
+        out.append_copy(std.bytes.of_str("${one.name}: ${one.value}\r\n"))
+    }
+    out.append_move(rest)
+    out
+}
+
+/// The message without one of the lines at its head, with all that belongs to it.
+priv fn without_line(raw: [u8], name: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let (at, dropping): (u64, bool) = (0, false)
+    while at < raw.len() {
+        let end = std.num.min(std.bytes.find_byte(raw, at, raw.len(), '\n') + 1, raw.len())
+        let line = std.text.from_utf8_lossy(raw[at..end])
+        if line.trim().is_empty() { break }
+        dropping = if line.starts_with(" ") || line.starts_with("\t") { dropping } else { line.lower().starts_with("${name.lower()}:") }
+        if !dropping { out.append_copy(std.slice.to_vec(raw[at..end])) }
+        at = end
+    }
+    out.append_copy(std.slice.to_vec(raw[at..]))
+    out
+}
+
+// ---- `fields`, which asks for a part of an answer
+
+pub struct Field { name: str, inner: Vec<Field> }
+
+/// `id,payload(headers,parts/body)`, or nothing when it cannot be read.
+priv fn fields_of(value: str) -> Option<Vec<Field>> {
+    // Nobody asks for so much, and each bracket goes one step deeper.
+    if value.len() > 2_000 { return .None }
+    let at: u64 = 0
+    let out = fields_from(value, mut at)?
+    if at == value.len() { .Some(out) } else { .None }
+}
+
+priv fn fields_from(value: str, mut at: u64) -> Option<Vec<Field>> {
+    let out: Vec<Field> = []
+    loop {
+        out.push(field_from(value, mut at)?)
+        if at >= value.len() || value.byte(at) != ',' { return .Some(out) }
+        at += 1
+    }
+}
+
+priv fn field_from(value: str, mut at: u64) -> Option<Field> {
+    let from = at
+    while at < value.len() && !(value.byte(at) is ',' | '(' | ')' | '/') { at += 1 }
+    if at == from { return .None }
+    let name = value[from..at].trim()
+    let inner: Vec<Field> = []
+    if at < value.len() && value.byte(at) == '(' {
+        at += 1
+        inner = fields_from(value, mut at)?
+        if at >= value.len() || value.byte(at) != ')' { return .None }
+        at += 1
+    } else if at < value.len() && value.byte(at) == '/' {
+        at += 1
+        inner.push(field_from(value, mut at)?)
+    }
+    .Some(Field { name, inner })
+}
+
+priv fn only(value: std.json.Value, fields: Vec<Field>) -> std.json.Value {
+    if fields.is_empty() || fields.any({ one => one.name == "*" }) { return value.clone() }
+    if value.is_array() {
+        let out: Vec<std.json.Value> = []
+        for i in 0..value.len() { if value.at_view(i) is .Some(one) { out.push(only(one, fields)) } }
+        return listed(out)
+    }
+    let out: Vec<(str, std.json.Value)> = []
+    for one in fields { if value.get_view(one.name) is .Some(found) { out.push((one.name.clone(), only(found, one.inner))) } }
+    object(out)
+}

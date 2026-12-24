@@ -1,0 +1,214 @@
+/// Gmail's own search language, as much of it as people type into Scope and as mail sorting asks. A word it does not know is said
+/// aloud, since a search that quietly finds something else proves nothing.
+namespace stand
+
+priv struct Unknown { what: str }
+
+pub enum Want {
+    All(Vec<Want>),
+    Any(Vec<Want>),
+    Not(Vec<Want>),
+    /// These words, one after the other, in the part of the message that is named. In any, when none is.
+    Words { place: str, words: Vec<str> },
+    /// An operator that is not about words, and its value.
+    Is { what: str, value: str },
+}
+
+priv fn wanted(q: str) -> Want fails { Unknown } {
+    let at: u64 = 0
+    let bits = bits_of(q)
+    if bits.len() > 500 { fail Unknown { what: "with ${bits.len()} words" } }
+    let out = all_from(bits, mut at)?
+    if at < bits.len() { fail Unknown { what: q.clone() } }
+    out
+}
+
+/// Words, brackets, quoted phrases, and the dash before any of them. A phrase keeps its quotes, and an operator stays with its value.
+priv fn bits_of(q: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let (now, quoted): (str, bool) = ("", false)
+    for c in q.chars() {
+        let sign = std.text.from_scalar(c)
+        if sign == "\"" { quoted = !quoted }
+        if !quoted && (sign.trim().is_empty() || sign is "(" | ")" | "{" | "}") {
+            ends_bit(mut out, now, sign is "(" | "{")
+            now = ""
+            if !sign.trim().is_empty() { out.push(sign) }
+        } else { now.push(sign) }
+    }
+    ends_bit(mut out, now, false)
+    out
+}
+
+/// A dash belongs to what stands right behind it, and many in a row are one. With nothing behind it, as in `boat -`, it means nothing.
+priv fn ends_bit(mut out: Vec<str>, bit: str, before_bracket: bool) {
+    let dashes: u64 = 0
+    while dashes < bit.len() && bit.byte(dashes) == '-' { dashes += 1 }
+    if dashes > 0 && (before_bracket || dashes < bit.len()) { out.push("-") }
+    if dashes < bit.len() { out.push(bit[dashes..].clone()) }
+}
+
+priv fn all_from(bits: Vec<str>, mut at: u64) -> Want fails { Unknown } {
+    let all: Vec<Want> = []
+    while at < bits.len() && !(bits[at] is ")" | "}") {
+        let one = one_from(bits, mut at)?
+        // `a OR b OR c` is one thing among the rest.
+        let either: Vec<Want> = [one]
+        while at + 1 < bits.len() && bits[at] == "OR" {
+            at += 1
+            either.push(one_from(bits, mut at)?)
+        }
+        all.push(if either.len() == 1 { either.pop() ?? .All([]) } else { .Any(either) })
+    }
+    .All(all)
+}
+
+priv fn one_from(bits: Vec<str>, mut at: u64) -> Want fails { Unknown } {
+    let bit = bits[at].clone()
+    at += 1
+    if bit is "(" | "{" {
+        let inner = all_from(bits, mut at)?
+        if at >= bits.len() || bits[at] != (if bit == "(" { ")" } else { "}" }) { fail Unknown { what: "a bracket that never closes" } }
+        at += 1
+        return if bit == "{" && inner is .All(each) { .Any(each.clone()) } else { inner }
+    }
+    if bit is ")" | "}" { fail Unknown { what: "a bracket that never opened" } }
+    if bit == "-" { return .Not([one_from(bits, mut at)?]) }
+    if bit.ends_with(":") && at < bits.len() && bits[at] is "(" | "{" {
+        // The operator holds for each word in the brackets.
+        let inner = one_from(bits, mut at)?
+        return within(inner, bit[..bit.len() - 1].lower())?
+    }
+    term(bit)?
+}
+
+priv fn within(want: Want, place: str) -> Want fails { Unknown } {
+    match want {
+        .Words { place: old, words } if old.is_empty() => term("$place:\"${std.text.join(words, " ")}\"")?,
+        .All(each) => .All([within(one, place)? for one in each]),
+        .Any(each) => .Any([within(one, place)? for one in each]),
+        .Not(each) => .Not([within(one, place)? for one in each]),
+        _ => fail Unknown { what: "$place:( ... )" },
+    }
+}
+
+priv fn term(bit: str) -> Want fails { Unknown } {
+    if bit.starts_with("\"") { return .Words { place: "", words: split_words(bit) } }
+    let two = bit.split_once(":") catch { NotFound => return .Words { place: "", words: split_words(bit) } }
+    let (what, value) = (two.before.lower(), std.text.trim_matches(two.after, "\""))
+    match what {
+        "from" | "to" | "cc" | "bcc" | "subject" | "filename" | "list" => .Words { place: what, words: split_words(value) },
+        "in" | "label" | "category" | "rfc822msgid" => .Is { what, value },
+        "is" if value.lower() is "read" | "unread" | "starred" | "important" => .Is { what, value },
+        "has" if value.lower() == "attachment" => .Is { what, value },
+        "larger" | "smaller" if size_of(value).is_some() => .Is { what, value },
+        "after" | "newer" | "before" | "older" => if day_of(value).is_some() { .Is { what, value } } else { fail Unknown { what: bit.clone() } },
+        "newer_than" | "older_than" => if span_of(value).is_some() { .Is { what, value } } else { fail Unknown { what: bit.clone() } },
+        _ => fail Unknown { what: bit.clone() },
+    }
+}
+
+/// Lower case, without the signs between them. That is how Gmail compares.
+priv fn split_words(value: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let now = ""
+    for c in value.lower().chars() {
+        if c > 127 || std.text.is_ascii_alnum(c.to_u8()) { now.push(std.text.from_scalar(c)) } else if !now.is_empty() { out.push(now.clone()); now = "" }
+    }
+    if !now.is_empty() { out.push(now) }
+    out
+}
+
+/// `2026/12/24`, or seconds since 1970.
+priv fn day_of(value: str) -> Option<i64> {
+    if times(value, 1_000) is .Some(at) { return .Some(at) }
+    let bits = value.replace("-", "/").split("/")
+    if bits.len() != 3 { return .None }
+    from_iso("${bits[0]}-${padded(try_number(bits[1])?, 2)}-${padded(try_number(bits[2])?, 2)}T00:00:00Z")
+}
+
+/// `2d`, `3m` or `1y`.
+priv fn span_of(value: str) -> Option<i64> {
+    for (sign, one) in [("h", HOUR), ("d", DAY), ("m", 30 * DAY), ("y", 365 * DAY)] { if (try value.strip_suffix(sign)) is .Ok(count) { return times(count, one) } }
+    .None
+}
+
+/// So many times `one`, unless that is more than there is.
+priv fn times(count: str, one: i64) -> Option<i64> {
+    let n: Option<i64> = try std.num.parse_i64(count)
+    if n? < 0 { return .None }
+    (try std.i64.checked_mul(n?, one)).ok()
+}
+
+/// Whether it asks for the trash by name.
+pub fn Want.looks_everywhere(w: Want) -> bool {
+    match w {
+        .All(each) | .Any(each) => each.any({ one => one.looks_everywhere() }),
+        .Is { what, value } => what is "in" | "label" && value.lower() is "trash" | "spam" | "anywhere",
+        _ => false,
+    }
+}
+
+pub fn Want.fits(w: Want, a: Account, m: Mail, now: i64) -> bool {
+    match w {
+        .All(each) => each.all({ one => one.fits(a, m, now) }),
+        .Any(each) => each.any({ one => one.fits(a, m, now) }),
+        .Not(each) => !each.any({ one => one.fits(a, m, now) }),
+        // `me` is every address that is one's own.
+        .Words { place, words } => if place is "from" | "to" | "cc" | "bcc" && words.len() == 1 && words[0] == "me" { a.sends_as.any({ one => one.proven && has_words(m, place, split_words(one.email)) }) } else { has_words(m, place, words) },
+        .Is { what, value } => m.is_so(a, what, value.lower(), now),
+    }
+}
+
+priv fn has_words(m: Mail, place: str, words: Vec<str>) -> bool {
+    let part = message(m.raw)
+    let (sender, to, cc, bcc, subject) = (header(part.lines, "from"), header(part.lines, "to"), header(part.lines, "cc"), header(part.lines, "bcc"), header(part.lines, "subject"))
+    let files = std.text.join([one.file.clone() for one in files_in(part)], " ; ")
+    let where_to = match place {
+        "from" => sender,
+        // Who gets it, on whichever line they stand.
+        "to" => "$to ; $cc ; $bcc",
+        "cc" => cc,
+        "bcc" => bcc,
+        "subject" => subject,
+        "filename" => files,
+        "list" => header(part.lines, "list-id"),
+        _ => "$sender ; $to ; $cc ; $subject ; ${words_in(part)} ; $files",
+    }
+    let all = split_words(where_to)
+    if words.is_empty() { return true }
+    if all.len() < words.len() { return false }
+    for i in 0u64..=all.len() - words.len() { if std.slice.eq(all.view_of()[i..i + words.len()], words) { return true } }
+    false
+}
+
+/// `value` is in lower case.
+pub fn Mail.is_so(m: Mail, a: Account, what: str, value: str, now: i64) -> bool {
+    match what {
+        "in" | "label" | "category" => match value {
+            "anywhere" => true,
+            "archive" => !m.labels.any({ one => one is "INBOX" | "SENT" | "DRAFT" | "SPAM" | "TRASH" }),
+            _ => {
+                let name = if what == "category" { "category_$value" } else if value == "drafts" { "draft" } else if value == "chats" { "chat" } else { value.clone() }
+                // `label:my-boats` is the label "My boats".
+                a.labels.any({ one => m.labels.contains(one.id) && (one.name.lower() == name || one.name.lower().replace(" ", "-").replace("/", "-") == name || one.id.lower() == name) })
+            },
+        },
+        "is" => if value == "read" { !m.labels.contains("UNREAD") } else { m.labels.contains(value.upper()) },
+        "has" => !files_in(message(m.raw)).is_empty(),
+        "rfc822msgid" => std.text.trim_matches(m.of.lower(), "<>") == std.text.trim_matches(value, "<>"),
+        "larger" => m.raw.len().to_i64() > (size_of(value) ?? 0),
+        "smaller" => m.raw.len().to_i64() < (size_of(value) ?? 0),
+        "after" | "newer" => m.at >= (day_of(value) ?? 0),
+        "before" | "older" => m.at < (day_of(value) ?? 0),
+        "newer_than" => m.at > now - (span_of(value) ?? 0),
+        _ => m.at <= now - (span_of(value) ?? 0),
+    }
+}
+
+/// `10M`, `200k` or bytes.
+priv fn size_of(value: str) -> Option<i64> {
+    let lower = value.lower()
+    for (sign, one) in [("m", 1_048_576i64), ("k", 1_024)] { if (try lower.strip_suffix(sign)) is .Ok(count) { return times(count, one) } }
+    times(lower, 1)
+}

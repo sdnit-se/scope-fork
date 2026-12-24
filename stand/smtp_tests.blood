@@ -1,0 +1,83 @@
+namespace stand
+
+/// Says these lines and gives what was answered, one line each. A letter's own lines get no answer.
+priv fn talks_with(mut w: World, lines: Vec<str>, seal: Seal = Seal.Done) -> str {
+    let d = Dialog.new(seal)
+    let out: Vec<str> = []
+    for line in lines { let turn = w.hears(mut d, std.bytes.of_str("$line\r\n"), TODAY); if !turn.answer.text.is_empty() || turn.end != End.Whole { out.push(if turn.end is .Dead { "gone" } else { turn.answer.text.split("\r\n")[0].clone() }) } }
+    std.text.join(out, "\n")
+}
+
+priv fn in_as(user: str, password: str) -> str { "AUTH PLAIN ${std.enc.base64_str("\0$user\0$password", .Standard)}" }
+priv fn hello() -> Vec<str> { ["EHLO me", in_as("u@example.test", "a password")] }
+
+priv fn and_then(some: Vec<str>, more: Vec<str>) -> Vec<str> {
+    let all = some.clone()
+    all.append_cloned(more)
+    all
+}
+
+test "a letter is taken in the right order, and its dots come out as they went in" {
+    provide { Trying } {
+        let w = example()?
+        assert talks_with(mut w, and_then(hello(), ["MAIL FROM:<a@example.test> BODY=8BITMIME", "RCPT TO:<b@example.test>", "RCPT TO:<c@example.test>", "DATA", "Subject: Hi", "", "..dot", "..", ".", "QUIT"])).starts_with("250-stand\n235 Authentication successful.\n250 Ok\n250 Ok\n250 Ok\n354 End data with <CR><LF>.<CR><LF>\n250 2.0.0 Ok: queued as ")
+        assert w.letters[0].raw == "Subject: Hi\r\n\r\n.dot\r\n.\r\n" && w.letters[0].to == ["b@example.test", "c@example.test"] && w.letters[0].server == "mail" && w.letters[0].odd == ["it has no From", "it has no Date", "it has no Message-ID"]
+        assert w.hears(mut Dialog.new(.Done), b"QUIT\r\n", TODAY).answer.leaves
+        // A notice that something could not be delivered comes from nobody.
+        assert talks_with(mut w, and_then(hello(), ["MAIL FROM:<>", "RCPT TO:<b@example.test>", "DATA", "."])).contains("\n250 2.0.0 Ok") && w.letters[1].from == ""
+        assert talks_with(mut w, ["EHLO me", "AUTH LOGIN", std.enc.base64_str("u@example.test", .Standard), std.enc.base64_str("a password", .Standard), "NOOP"]) == "250-stand\n334 VXNlcm5hbWU6\n334 UGFzc3dvcmQ6\n235 Authentication successful.\n250 Ok"
+    }
+}
+
+test "what comes in the wrong order, in the open or from a stranger is refused" {
+    provide { Trying } {
+        let w = example()?
+        assert talks_with(mut w, ["MAIL FROM:<a@example.test>", "EHLO me", "MAIL FROM:<a@example.test>", in_as("u@example.test", "wrong"), in_as("", ""), "AUTH PLAIN x", "AUTH CRAM-MD5", "HELP"]) == "503 Error: send EHLO first\n250-stand\n530 Authentication required\n535 Authentication Credentials Invalid\n535 Authentication Credentials Invalid\n501 Invalid Base64 or format\n504 Unrecognized authentication type\n500 Error: command not implemented"
+        assert talks_with(mut w, and_then(hello(), ["RCPT TO:<b@example.test>", "MAIL FROM:nobody", "MAIL FROM:<a@example.test>", "MAIL FROM:<a@example.test>", "DATA", "RCPT TO:<b>", "RSET", "RCPT TO:<b@example.test>", "MAIL FROM:<a@example.test> SIZE=99999999"])) == "250-stand\n235 Authentication successful.\n503 Error: need MAIL command\n501 Invalid MAIL FROM address provided\n250 Ok\n503 Error: nested MAIL command\n503 Error: need RCPT command\n501 Invalid RCPT TO address provided\n250 Ok\n503 Error: need MAIL command\n552 5.3.4 Message size exceeds fixed limit"
+        // Saying hello again forgets the letter that was begun, and letters that are no ASCII were never offered.
+        assert talks_with(mut w, and_then(hello(), ["MAIL FROM:<åsa@example.test>", "MAIL FROM:<a@example.test>", "RCPT TO:<>", "RCPT TO:<åsa@example.test>", "EHLO me", "RCPT TO:<b@example.test>"])).ends_with("\n501 Invalid MAIL FROM address provided\n250 Ok\n501 Invalid RCPT TO address provided\n501 Invalid RCPT TO address provided\n250-stand\n503 Error: need MAIL command")
+        assert talks_with(mut w, ["EHLO me", in_as("AKIAEXAMPLESMTP", "smtp-secret"), "MAIL FROM:<>"]).ends_with("\n501 Invalid MAIL FROM address provided")
+        assert talks_with(mut w, and_then(hello(), ["STARTTLS", "MAIL FROM:<a@example.test>"]), .Offered) == "250-stand\n530 Must issue a STARTTLS command first\n220 Ready to start TLS\n503 Error: send EHLO first" && w.letters.is_empty()
+    }
+}
+
+test "a mail server refuses at any step, loses its answer to the letter, or is gone before it has it" {
+    provide { Trying } {
+        let sends = and_then(hello(), ["MAIL FROM:<a@example.test>", "RCPT TO:<b@example.test>", "DATA", "Subject: Hi", "", "x", "."])
+        let all: Vec<(str, str, u64)> = [
+            ("{\"to\":\"smtp RCPT TO\",\"how\":\"refuse\",\"status\":450,\"reason\":\"4.2.1 later\"}", "450 4.2.1 later", 0), ("{\"to\":\"smtp .\",\"how\":\"refuse\",\"text\":\"554 spam\"}", "554 spam", 0),
+            ("{\"to\":\"smtp .\",\"how\":\"lose\"}", "gone", 1), ("{\"to\":\"smtp .\",\"how\":\"drop\"}", "gone", 0), ("{\"to\":\"smtp .\",\"how\":\"garble\"}", "<html>", 1), ("{\"to\":\"smtp .\",\"how\":\"slow\",\"ms\":5}", "250 2.0.0 Ok", 1), ("{\"to\":\"smtp AUTH\",\"how\":\"refuse\"}", "451 4.3.0 The stand", 0),
+        ]
+        for (way, says, letters) in all {
+            let w = example()?
+            let _ = tell(mut w, "POST", "ways", way)
+            let said = talks_with(mut w, sends)
+            std.test.assert_msg(said.contains("\n$says") && w.letters.len() == letters, "$way: $said")
+        }
+        // After a no the same line takes the next letter, and nothing of the first is in it.
+        let w = example()?
+        w.behaves(Way { to: "smtp .", how: .Refuse })
+        assert talks_with(mut w, and_then(sends, ["MAIL FROM:<c@example.test>", "RCPT TO:<d@example.test>", "DATA", "Subject: Next", "."])).contains("told to refuse.\n250 Ok\n250 Ok\n354 ") && w.letters.len() == 1 && w.letters[0].to == ["d@example.test"] && w.letters[0].raw == "Subject: Next\r\n"
+        let _ = tell(mut w, "POST", "ways", "{\"to\":\"smtp connect\",\"how\":\"refuse\"}")
+        assert w.greets(TODAY).answer.text.starts_with("421 ") && w.greets(TODAY).answer.text == "220 stand ESMTP"
+        // What it says need not begin with a number, or with a letter that is one byte long.
+        w.behaves(Way { to: "smtp connect", how: .Refuse, text: .Some("åå nej") })
+        assert w.greets(TODAY).answer.text == "åå nej" && w.heard[w.heard.len() - 1].status == 0 && w.heard[w.heard.len() - 2].status == 220
+    }
+}
+
+test "a whole letter is handed over at once, and only the last dot leaves anybody unsure" {
+    provide { Trying } {
+        let all: Vec<(str, How, str, u64)> = [("nothing", .Slow, "taken", 1), ("smtp connect", .Drop, "gone", 0), ("smtp RCPT TO:<c@", .Refuse, "451 4.3.0 The stand was told to refuse.", 0), ("smtp DATA", .Lose, "gone", 0), ("smtp .", .Lose, "unknown", 1), ("smtp .", .Drop, "unknown", 0), ("smtp .", .Refuse, "451 4.3.0 The stand was told to refuse.", 0)]
+        for (to, how, expected, letters) in all {
+            let w = example()?
+            w.behaves(Way { to: to.clone(), how })
+            let came = match w.posts("u@example.test", "a password", "a@example.test", ["b@example.test", "c@example.test"], "Subject: Hi\r\n\r\n.x", TODAY) { .Taken { .. } => "taken", .Refused { said } => said.clone(), .Gone => "gone", .Unknown => "unknown" }
+            assert came == expected && w.letters.len() == letters
+            if letters == 1 { assert w.letters[0].raw == "Subject: Hi\r\n\r\n.x\r\n" }
+        }
+        let w = example()?
+        assert w.posts("u@example.test", "a password", "a@example.test", ["b@example.test"], "x".repeat(LARGEST_LETTER), TODAY) is .Refused { said: large } && large.starts_with("552") && w.letters.is_empty()
+        assert w.posts("u@example.test", "wrong", "a@example.test", [], "", TODAY) is .Refused { said } && said.starts_with("535")
+    }
+}

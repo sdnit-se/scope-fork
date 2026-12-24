@@ -1,0 +1,102 @@
+/// Small words that all the pretended servers use: JSON, time and addresses.
+namespace stand
+
+priv fn text(value: str) -> std.json.Value { .Str(value.clone()) }
+priv fn number(value: u64) -> std.json.Value { std.json.Value.from_u64(value) }
+priv fn flag(value: bool) -> std.json.Value { .Bool(value) }
+priv fn texts(values: Vec<str>) -> std.json.Value { listed([text(one) for one in values]) }
+
+priv fn listed(values: Vec<std.json.Value>) -> std.json.Value {
+    let items: buf<std.json.Value> = std.buf.new()
+    for one in values { items.push(one.clone()) }
+    .List { items }
+}
+
+priv fn object(fields: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let whole = std.json.object()
+    for one in fields { whole.push(one.0, one.1) }
+    whole.finish()
+}
+
+priv fn try_number(value: str) -> Option<u64> {
+    let found: Option<u64> = try std.num.parse_u64(value)
+    found
+}
+
+/// Any value that has a JSON form, as something that can stand inside another.
+priv fn shown<T: std.Json>(value: T) -> std.json.Value { std.json.decode(std.json.encode(value)) ?? .Null }
+
+/// What stands in a field, and nothing when it is not text.
+priv fn text_in(value: std.json.Value, field: str) -> str {
+    let .Some(found) = value.get_view(field) else { return "" }
+    found.as_str() ?? ""
+}
+
+priv fn texts_in(value: std.json.Value, field: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if value.get_view(field) is .Some(found) { for i in 0..found.len() { if found.at_view(i) is .Some(one) { out.push(one.as_str() ?? "") } } }
+    out
+}
+
+priv fn number_in(value: std.json.Value, field: str) -> Option<u64> {
+    let .Some(found) = value.get_view(field) else { return .None }
+    found.as_u64()
+}
+
+/// Time is milliseconds since 1970, and is always handed in by whoever asks. So one place decides what time it is.
+priv const MINUTE: i64 = 60_000
+priv const HOUR: i64 = 3_600_000
+priv const DAY: i64 = 86_400_000
+
+priv fn civil(at: i64) -> std.time.DateTime { std.time.utc(std.time.Timestamp { ns: at * 1_000_000 }) }
+
+priv fn iso(at: i64) -> str {
+    "${std.time.format_civil(civil(at), "%FT%T")}.${padded((at % 1_000).to_u64(), 3)}Z"
+}
+
+/// A number with zeros before it.
+priv fn padded(value: u64, width: u64) -> str {
+    let out = "${"0".repeat(width)}$value"
+    let from = std.num.min(width, out.len() - width)
+    out[from..].clone()
+}
+
+priv fn mail_date(at: i64) -> str { std.time.format_civil(civil(at), "%a, %d %b %Y %T +0000") }
+
+priv fn from_iso(when: str) -> Option<i64> {
+    if (try std.time.parse_rfc3339(when)) is .Ok(t) { .Some(t.ns / 1_000_000) } else { .None }
+}
+
+/// `key=value&key=value`, as in an address or a form.
+priv fn pairs(query: str) -> Vec<Line> {
+    let out: Vec<Line> = []
+    for one in query.split("&") {
+        if one.is_empty() { continue }
+        let (name, value) = if (try one.split_once("=")) is .Ok(two) { (two.before.clone(), two.after.clone()) } else { (one.clone(), "") }
+        out.push(Line { name: opened(name), value: opened(value) })
+    }
+    out
+}
+
+priv fn opened(value: str) -> str {
+    let out = ""
+    std.enc.push_percent_decode_form_lossy(mut out, value)
+    out
+}
+
+priv fn closed(value: str) -> str {
+    let out = ""
+    std.enc.push_percent(mut out, value, .Component)
+    out
+}
+
+priv fn joined(lines: Vec<Line>) -> str { std.text.join(["${closed(one.name)}=${closed(one.value)}" for one in lines], "&") }
+
+/// Text as it may stand in a page.
+priv fn escaped(value: str) -> str { value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;") }
+
+/// Either sort of base64, with or without its end and with line breaks in it.
+priv fn from_base64(value: str) -> Option<Vec<u8>> {
+    let plain = std.text.join(value.split_whitespace(), "").replace("-", "+").replace("_", "/").replace("=", "")
+    (try std.enc.base64_decode_vec(plain, .StandardNoPad)).ok()
+}

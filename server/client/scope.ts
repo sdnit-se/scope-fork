@@ -287,6 +287,8 @@ export interface Page {
   kind?: string
   content?: string
   packed?: boolean
+  /** In place of `content`: the bytes that `Records.store` has kept with this record. They go out piece by piece, so it does not matter how large they are, and a browser may ask for some of them, as it does in a film. Whoever says this has asked whether the visitor may. */
+  stored?: Id | null
   /** Other header fields, such as `location` and `set-cookie`. */
   head?: Array<Header>
 }

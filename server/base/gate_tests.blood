@@ -157,15 +157,37 @@ test "one caller has never more than some of the cells, a crowd of strangers is 
 test "large answers go out in parts, and one who does not read makes room for the next" {
     provide { std.sys.Clock.Test, Parcels.Kept } {
         let body: Vec<u8> = Vec.filled(PART * 2 + 5, 7)
-        assert Parcels.add(1, body.clone())
+        assert Parcels.add(1, body.clone(), .None)
         let out = std.bytes.Bytes.new()
         assert Parcels.next(1, mut out) is .More && Parcels.next(1, mut out) is .More && Parcels.next(1, mut out) is .Done && out.len() == body.len()
         Parcels.drop(1)
         assert Parcels.next(1, mut out) is .Abort
         let large: Vec<u8> = Vec.filled(KEPT / 2 + 1, 7)
-        assert Parcels.add(2, large.clone()) && !Parcels.add(3, large.clone())
+        assert Parcels.add(2, large.clone(), .None) && !Parcels.add(3, large.clone(), .None)
         std.sys.Clock.TestControl.advance(std.time.millis(6_000))
-        assert Parcels.add(3, large.clone()) && Parcels.next(2, mut out) is .Abort && Parcels.next(3, mut out) is .More
+        assert Parcels.add(3, large.clone(), .None) && Parcels.next(2, mut out) is .Abort && Parcels.next(3, mut out) is .More
+    }
+}
+
+test "what a cell has only begun is fetched while it goes out, one piece ahead, and is cut off when a piece cannot be had" {
+    provide { std.sys.Clock.Test, Parcels.Kept } {
+        let out = std.bytes.Bytes.new()
+        let rest = Span { record: "x", from: 3, to: 8 }
+        assert Parcels.add(1, b"abc", .Some(rest.clone()))
+        // The next piece is asked for at once, and only one at a time.
+        assert Parcels.wanted() is .Some((request, span)) && request == 1 && span.from == 3 && span.to == 8 && Parcels.wanted().is_none()
+        assert Parcels.next(1, mut out) is .More && Parcels.next(1, mut out) is .Wait
+        Parcels.bring(1, b"defg")
+        assert Parcels.next(1, mut out) is .More && Parcels.wanted() is .Some((_, last)) && last.from == 7 && Parcels.next(1, mut out) is .Wait
+        Parcels.bring(1, b"h")
+        assert Parcels.next(1, mut out) is .Done && out.to_str()? == "abcdefgh" && Parcels.wanted().is_none()
+        assert Parcels.add(2, [], .Some(rest)) && Parcels.wanted().is_some() && Parcels.next(2, mut out) is .Wait
+        Parcels.bring(2, [])
+        assert Parcels.next(2, mut out) is .Abort
+        // One that has left meanwhile gets nothing any more.
+        Parcels.drop(2)
+        Parcels.bring(2, b"late")
+        assert Parcels.next(2, mut out) is .Abort
     }
 }
 

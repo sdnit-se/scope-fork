@@ -45,7 +45,7 @@ priv fn errands(book: Book) needs { Db, Vault, Outside, std.Log, std.sys.Clock, 
 
 priv const JSON: str = "application/json"
 
-priv fn ok(text: str) -> Reply { Reply { status: 200, kind: JSON, head: [], body: std.bytes.of_str(text) } }
+priv fn ok(text: str) -> Reply { Reply { status: 200, kind: JSON, head: [], body: std.bytes.of_str(text), rest: .None } }
 
 priv fn refused_with(e: Refusal) -> Reply { Reply { status: e.status(), ..ok(std.json.encode(e)) } }
 
@@ -89,6 +89,7 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
                 heard(book, after, trouble)?.pack(mut out.items)
                 Reply { body: out, ..ok("") }
             },
+            .Bytes { of } => Reply { body: bytes_at(uuid(of.record)?, of.from, of.to)?, ..ok("") },
             .Job { outside } => ok(if due_one(book, outside)? { "more" } else { "" }),
         }
     } catch {
@@ -163,6 +164,62 @@ priv fn visited(book: Book, by: Actor, does: str, visit: Visit) -> Reply needs {
     if !Db.ask(sql"SELECT 1 FROM resting WHERE area = $area")?.is_empty() { fail Refusal.new(.Busy, "The old Scope still answers this. Send it there, or try again later.") }
     let answer = attended(book, by, does, std.json.encode(visit))?
     let page: Page = std.json.decode(answer) catch { _ => fail Refusal.new(.Broken, "$does gave no page.") }
+    if page.stored is .Some(record) { return from_store(record, page, visit)? }
     let body = if page.packed { std.enc.base64_decode_vec(page.content, .Standard) ?? [] } else { std.bytes.of_str(page.content) }
-    Reply { status: page.status.to_u16(), kind: page.kind.clone(), head: [(one.name.clone(), one.value.clone()) for one in page.head], body }
+    Reply { status: page.status.to_u16(), kind: page.kind.clone(), head: [(one.name.clone(), one.value.clone()) for one in page.head], body, rest: .None }
+}
+
+/// As much of a record's bytes as is fetched at once.
+priv const PIECE: u64 = 1_048_576
+
+/// The bytes that are kept with a record from one on, up to the end of the part it lies in.
+priv fn bytes_at(record: Id, from: u64, to: u64) -> Vec<u8> needs { Db } fails { Refusal } {
+    let text = Db.ask(sql"""
+        SELECT translate(encode(substr(p.bytes, ($from::bigint - x.start + 1)::int, ${std.num.min(to - from, PIECE)}::int), 'base64'), E'\\n', '')
+        FROM (SELECT n, octet_length(bytes) AS size, sum(octet_length(bytes)) OVER (ORDER BY n) - octet_length(bytes) AS start FROM part WHERE record = $record) x JOIN part p ON p.record = $record AND p.n = x.n WHERE $from::bigint >= x.start AND $from::bigint < x.start + x.size
+        """)?
+    std.enc.base64_decode_vec(text, .Standard) catch { _ => fail Refusal.broken() }
+}
+
+/// Begins to answer with the bytes that are kept with a record: all of them, or what the browser asks for.
+priv fn from_store(record: Id, page: Page, visit: Visit) -> Reply needs { Db } fails { Refusal } {
+    let size: u64 = decoded(Db.ask(sql"SELECT coalesce(sum(octet_length(bytes)), 0) FROM part WHERE record = $record")?)?
+    let head: Vec<(str, str)> = [(one.name.clone(), one.value.clone()) for one in page.head]
+    head.push(("accept-ranges", "bytes"))
+    let (status, from, to): (u16, u64, u64) = (page.status.to_u16(), 0, size)
+    // What somebody has a part of already may have become another file since.
+    let same = if visit.header("if-range") is .Some(mark) { page.head.any({ one => one.name.lower() == "etag" && one.value == mark }) } else { true }
+    if status == 200 && same {
+        match asked_part(visit.header("range") ?? "", size) {
+            .All => (),
+            .Nowhere => return Reply { status: 416, head: [("content-range", "bytes */$size")], ..ok("") },
+            .Part(first, end) => {
+                status = 206
+                from = first
+                to = end
+                head.push(("content-range", "bytes $from-${to - 1}/$size"))
+            },
+        }
+    }
+    let body: Vec<u8> = if from < to && visit.method != "HEAD" { bytes_at(record, from, to)? } else { [] }
+    let next = from + body.len()
+    Reply { status, kind: page.kind.clone(), head, body, rest: if next < to { .Some(Span { record: "$record", from: next, to }) } else { .None } }
+}
+
+@derive(Copy)
+priv enum Asked { All, Nowhere, Part(u64, u64) }
+
+/// `bytes=0-499`, `bytes=500-` or `bytes=-500`. Several at once, and what cannot be read, are answered with all of it, as anybody may.
+priv fn asked_part(range: str, size: u64) -> Asked {
+    let ends = (range.strip_prefix("bytes=") ?? return .All).split("-")
+    if ends.len() != 2 || range.contains(",") { return .All }
+    let (first, last): (Option<u64>, Option<u64>) = (try std.num.parse_u64(ends[0]), try std.num.parse_u64(ends[1]))
+    if first.is_none() && !ends[0].is_empty() || last.is_none() && !ends[1].is_empty() { return .All }
+    let (from, to): (u64, u64) = match (first, last) {
+        (.Some(a), .Some(b)) => if b < a { return .All } else { (a, std.num.min(std.u64.saturating_add(b, 1), size)) },
+        (.Some(a), .None) => (a, size),
+        (.None, .Some(n)) => (size - std.num.min(n, size), size),
+        (.None, .None) => return .All,
+    }
+    if from >= to { .Nowhere } else { .Part(from, to) }
 }

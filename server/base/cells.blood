@@ -18,12 +18,22 @@ priv enum Errand {
     Visit { does: str, method: str, names: Vec<str>, query: str, head: str, body: Vec<u8> },
     /// Wait for news after a line of history, or of jobs in trouble that stand otherwise than this.
     Hear { after: u64, trouble: str },
+    /// Some bytes that are kept with a record. Only the gate asks for them, to go on with what a cell has begun.
+    Bytes { of: Span },
     /// Do the next job that is due, of those that reach outside or of the others.
     Job { outside: bool },
 }
 
 @derive(bind.Pack)
-priv struct Reply { pub status: u16, pub kind: str, pub head: Vec<(str, str)>, pub body: Vec<u8> }
+priv struct Reply {
+    pub status: u16, pub kind: str, pub head: Vec<(str, str)>, pub body: Vec<u8>,
+    /// What comes after `body`, for the gate to fetch while it goes out.
+    pub rest: Option<Span>,
+}
+
+/// The bytes that are kept with a record, from one up to another.
+@derive(bind.Pack)
+priv struct Span { pub record: str, pub from: u64, pub to: u64 }
 
 @derive(Copy, Eq, Show)
 priv enum Lost { Crashed, Late, Unavailable }

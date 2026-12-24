@@ -409,6 +409,44 @@ await part("a lock that somebody holds", 9, async () => {
   mail.stop()
 })
 
+await part("a film", 10, async () => {
+  const { server, owner, seller, token } = await company(next), any = owner as any, boat = id(), megabytes = 60, piece = 1_000_003, size = megabytes * piece
+  await any.make("boat", { name: "Long" }, boat)
+  for (let part = 0; part < megabytes; part += 10) await any.act("boat.film", { boat, part, megabytes: 10 })
+  const at = (n: number) => (n * 7 + Math.floor(n / 1_009)) % 256
+  const film = (more: Record<string, string> = {}) => fetch(`${server.base}/boat/${boat}/film`, { headers: { authorization: `Bearer ${token}`, ...more } })
+  /** Whether every byte is the one that stands there, read as fast as the reader likes. */
+  const whole = async (answer: Response, from: number, slow = 0) => {
+    let n = from, good = true
+    for await (const part of answer.body!) {
+      for (let i = 0; i < part.length; i += 997) good &&= part[i] === at(n + i)
+      n += part.length
+      if (slow) await wait(slow)
+    }
+    return good ? n - from : -1
+  }
+  const memory = async () => Number(/VmRSS:\s+(\d+)/.exec(await Bun.file(`/proc/${server.child.pid}/status`).text())![1]) / 1024
+  const before = await memory(), start = performance.now()
+  is(`a film of ${megabytes} MB comes whole`, (await whole(await film(), 0)) === size, `${(size / 1e6 / ((performance.now() - start) / 1000)).toFixed(0)} MB a second`)
+  // Eight at once, some of them slow, while a colleague works.
+  let going = true, most = 0, slowest = 0
+  const watch = (async () => { while (going) { most = Math.max(most, await memory()); const one = await call(server.base, token, [{ do: "find", with: { kind: "boat", fields: ["name"] } }]); slowest = Math.max(slowest, one.status === 200 ? one.ms : 99_999); await wait(50) } })()
+  const all = await Promise.all(Array.from({ length: 8 }, (_, i) => film().then((answer) => whole(answer, 0, i < 3 ? 2 : 0))))
+  going = false
+  await watch
+  is("so do eight at once", all.every((n) => n === size), { "the gate holds at most MB": Math.round(most), before: Math.round(before), "the slowest list meanwhile ms": Math.round(slowest) })
+  is("and the gate holds no more of them than a piece or two each", most - before < 120 && slowest < 2_000)
+  const [middle, end, beyond] = [await film({ range: "bytes=30000000-30999999" }), await film({ range: "bytes=-10" }), await film({ range: `bytes=${size}-` })]
+  is("a browser that jumps gets what it asks for", middle.status === 206 && middle.headers.get("content-range") === `bytes 30000000-30999999/${size}` && (await whole(middle, 30_000_000)) === 1_000_000 && end.status === 206 && (await whole(end, size - 10)) === 10 && beyond.status === 416)
+  const head = await fetch(`${server.base}/boat/${boat}/film`, { method: "HEAD", headers: { authorization: `Bearer ${token}` } })
+  is("and whoever asks for the head hears how large it is", head.headers.get("content-length") === String(size) && head.headers.get("accept-ranges") === "bytes")
+  const no = await fetch(`${server.base}/boat/${boat}/film`, { headers: { authorization: `Bearer ${await key(server.db, "sven", "seller")}` } })
+  is("somebody who may not see the boat does not see its film", no.status === 404 && !!seller)
+  // The last bytes go out also when the program is asked to stop meanwhile.
+  const last = await film(), stopping = wait(100).then(() => server.end())
+  is("what has begun goes out whole when the program is asked to stop", (await whole(last, 0, 1)) === size && (await stopping) === 0)
+})
+
 await part("a slow world", 32, async () => {
   const { server, sql, owner, seller, token } = await company(next), any = owner as any, heard: string[] = []
   const harbour = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 60, async fetch(r) {

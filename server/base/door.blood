@@ -22,6 +22,9 @@ pub struct Page {
     pub kind: str = "application/json",
     pub content: str = "",
     pub packed: bool = false,
+    /// In place of `content`: the bytes that `Records.store` has kept with this record. They go out piece by piece, so it does not matter how
+    /// large they are, and a browser may ask for some of them, as it does in a film. Whoever says this has asked whether the visitor may.
+    @std.Json(omit_empty) pub stored: Option<Id> = .None,
     /// Other header fields, such as `location` and `set-cookie`.
     pub head: Vec<Header> = [],
 }

@@ -60,3 +60,36 @@ test "everything in the types has a name of its own, or TypeScript would make on
         }
     }
 }
+
+test "what is kept with a record goes out from any byte to any other, however it lies in parts" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let note = new_id()?
+            let _ = tried(sven, "change", these([Change.make("note", note, [to("body", "A film")])]))?
+            Db.say(WRITE)?
+            provide { Working.Live(worked(whole_book()?, sven, .None)?), Records.Live } { for (n, part) in [(0u64, "abcde"), (1u64, "fgh"), (5u64, "ijklmnop")] { Records.store(note, n, std.bytes.of_str(part))? } }
+            Db.say("COMMIT")?
+            let film = Page { status: 200, kind: "video/mp4", stored: .Some(note), head: [Header { name: "ETag", value: "\"1\"" }] }
+            // What comes back, as the gate puts it together: the status, what is said of the range, and the bytes.
+            for (head, want) in [
+                ("", "200  abcdefghijklmnop"), ("Range: bytes=0-", "206 bytes 0-15/16 abcdefghijklmnop"), ("Range: bytes=4-5", "206 bytes 4-5/16 ef"), ("Range: bytes=7-99", "206 bytes 7-15/16 hijklmnop"), ("Range: bytes=-3", "206 bytes 13-15/16 nop"), ("Range: bytes=-99", "206 bytes 0-15/16 abcdefghijklmnop"),
+                ("Range: bytes=16-", "416 bytes */16 "), ("Range: bytes=-0", "416 bytes */16 "), ("Range: bytes=5-4", "200  abcdefghijklmnop"), ("Range: bytes=0-1,4-5", "200  abcdefghijklmnop"), ("Range: chars=1-2", "200  abcdefghijklmnop"), ("Range: bytes=x-", "200  abcdefghijklmnop"),
+                ("Range: bytes=0-1\r\nIf-Range: \"1\"", "206 bytes 0-1/16 ab"), ("Range: bytes=0-1\r\nIf-Range: \"0\"", "200  abcdefghijklmnop"),
+            ] {
+                let reply = from_store(note, film, Visit { method: "GET", names: [], query: "", head: "Host: x\r\n$head\r\n", content: "" })?
+                let said: str = ""
+                for one in reply.head { if one.0 == "content-range" { said = one.1.clone() } }
+                let all = reply.body.clone()
+                while reply.rest is .Some(span) {
+                    let more = bytes_at(uuid(span.record)?, span.from, span.to)?
+                    all.append_copy(more)
+                    reply.rest = if span.from + more.len() < span.to { .Some(Span { from: span.from + more.len(), ..span.clone() }) } else { .None }
+                }
+                std.test.assert_msg("${reply.status} $said ${std.text.from_utf8_lossy(all)}" == want, "$head gives ${reply.status} $said ${std.text.from_utf8_lossy(all)}")
+            }
+            let head = from_store(note, film, Visit { method: "HEAD", names: [], query: "", head: "", content: "" })?
+            assert head.body.is_empty() && head.rest is .Some(span) && span.to == 16 && head.status == 200
+        }
+    }
+}

@@ -6,9 +6,14 @@ import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 
 import { messages } from '~/locales/generated/sv-SE';
 
+const compiled = (text: string) =>
+  JSON.stringify([compileMessage(text)].flat());
+
 // The words of all areas and the old catalogue become one, so a second Swedish for a text would change other screens too.
 it('gives an English text the same Swedish everywhere', () => {
-  const known: Record<string, unknown> = { ...messages };
+  const known = new Map(
+    Object.entries(messages).map(([id, old]) => [id, JSON.stringify(old)]),
+  );
   const others = globSync('*/sv.json', { cwd: join(__dirname, '..') }).flatMap(
     (file) => {
       const words: Record<string, string> = JSON.parse(
@@ -17,12 +22,16 @@ it('gives an English text the same Swedish everywhere', () => {
 
       return Object.entries(words).flatMap(([english, swedish]) => {
         const id = generateMessageId(english);
-        const here = [compileMessage(swedish)].flat();
-        const before = (known[id] ??= here);
+        const here = compiled(swedish);
+        const before = known.get(id);
 
-        return JSON.stringify(before) === JSON.stringify(here)
-          ? []
-          : [{ file, english, here, before }];
+        // The old catalogue holds the English text where it has no Swedish.
+        if (before === undefined || before === compiled(english)) {
+          known.set(id, here);
+          return [];
+        }
+
+        return before === here ? [] : [{ file, english, here, before }];
       });
     },
   );

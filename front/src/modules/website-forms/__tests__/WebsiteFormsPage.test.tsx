@@ -116,12 +116,6 @@ const page: WebsiteSubmissionsPage = {
       name: 'Unknown form',
       sourceFormId: 'unknown',
     },
-    {
-      ...form,
-      id: randomUUID(),
-      name: 'Career',
-      sourceFormId: 'shebang-site:career',
-    },
   ],
 };
 const originalFetch = globalThis.fetch;
@@ -325,9 +319,7 @@ it('only offers owner edits for eligible active forms', async () => {
   const select = await screen.findByRole('combobox', {
     name: /Follow-up owner.*Kontaktsida/,
   });
-  expect(
-    screen.queryByText(/Jobbansökan|Unknown form|Career|Recruitment/),
-  ).toBeNull();
+  expect(screen.queryByText(/Jobbansökan|Unknown form|Recruitment/)).toBeNull();
   expect(
     screen.getAllByRole('combobox', { name: /Follow-up owner/ }),
   ).toHaveLength(1);
@@ -368,9 +360,7 @@ it('keeps form owners read-only without update permission', async () => {
   const user = show();
   await user.click(screen.getByRole('tab', { name: 'Active forms' }));
   expect(await screen.findByText('Kontaktsida')).toBeVisible();
-  expect(
-    screen.queryByText(/Jobbansökan|Unknown form|Career|Recruitment/),
-  ).toBeNull();
+  expect(screen.queryByText(/Jobbansökan|Unknown form|Recruitment/)).toBeNull();
   expect(
     screen.queryByRole('combobox', { name: /Follow-up owner/ }),
   ).toBeNull();
@@ -381,14 +371,14 @@ it('excludes recruitment and unclassified forms from incoming filters even with 
     ...page,
     counts: {
       ...page.counts,
-      byForm: { jobs: 1, unknown: 1, 'shebang-site:career': 1 },
+      byForm: { jobs: 1, unknown: 1 },
     },
   });
   show();
   await screen.findByRole('article');
   expect(
     screen.queryByRole('button', {
-      name: /Jobbansökan|Unknown form|Career|jobs|unknown|shebang-site:career/,
+      name: /Jobbansökan|Unknown form|jobs|unknown/,
     }),
   ).toBeNull();
 });

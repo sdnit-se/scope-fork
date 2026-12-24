@@ -20,6 +20,7 @@ import {
   OnboardingStatus,
   PageLayoutType,
 } from '~/generated-metadata/graphql';
+import { isAreaPage } from '~/areas/routes';
 import { isMatchingLocation } from '~/utils/isMatchingLocation';
 
 const readReturnToPathFromUrlSearchParams = (): string | null => {
@@ -50,10 +51,10 @@ export const usePageChangeEffectNavigateLocation = () => {
 
   const pageLayoutId = matchPath(AppPath.PageLayoutPage, location.pathname)
     ?.params.pageLayoutId;
-  const isOnPageLayoutPage = isMatchingLocation(
-    location,
-    AppPath.PageLayoutPage,
-  );
+  // An area answers for its own pages, also where a list or a page layout would be.
+  const isOnAreaPage = isAreaPage(location.pathname);
+  const isOnPageLayoutPage =
+    !isOnAreaPage && isMatchingLocation(location, AppPath.PageLayoutPage);
 
   const { data: pageLayoutData, loading: isPageLayoutLoading } = useQuery(
     FindOnePageLayoutTypeDocument,
@@ -131,6 +132,7 @@ export const usePageChangeEffectNavigateLocation = () => {
 
   if (
     isMinimalMetadataReady &&
+    !isOnAreaPage &&
     isMatchingLocation(location, AppPath.RecordIndexPage) &&
     !isDefined(objectMetadataItem)
   ) {

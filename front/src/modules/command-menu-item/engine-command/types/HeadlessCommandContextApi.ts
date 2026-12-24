@@ -1,5 +1,4 @@
 import type { Atom } from 'jotai';
-import { type Button } from '~/areas/area';
 import { type ContextStoreTargetedRecordsRule } from '@/context-store/states/contextStoreTargetedRecordsRuleComponentState';
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
@@ -27,7 +26,6 @@ export type HeadlessEngineCommandContextApi = {
   navigationTargetObjectMetadataId: Nullable<string>;
   creationTargetObjectMetadataId?: string;
   isInSidePanel?: boolean;
-  areaButton?: Button;
 };
 
 export type HeadlessFrontComponentCommandContextApi =

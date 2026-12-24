@@ -68,7 +68,7 @@ const SubmissionFilters = ({
 
   const counts = data?.counts;
   const forms = new Map<string, string>();
-  const excluded = new Set(['shebang-site:career']);
+  const excluded = new Set<string>();
   for (const form of data?.activeForms ?? []) {
     if (!form.sourceFormId) continue;
     if (isInboxForm(form)) forms.set(form.sourceFormId, form.name);

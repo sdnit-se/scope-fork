@@ -22,6 +22,7 @@ import {
   type CommandMenuContextApi,
 } from 'twenty-shared/types';
 import { evaluateConditionalAvailabilityExpression } from 'twenty-shared/utils';
+import { areaButtons } from '~/areas/buttons';
 import {
   CommandMenuItemAvailabilityType,
   EngineComponentKey,
@@ -77,7 +78,7 @@ export const StandalonePageCommandMenu = () => {
   ]);
 
   const filteredCommandMenuItems = useMemo(() => {
-    return commandMenuItems
+    return [...commandMenuItems, ...areaButtons(commandMenuContextApi)]
       .filter(
         (item) =>
           item.engineComponentKey !==

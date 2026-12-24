@@ -5,6 +5,7 @@ import { useCommandMenuItemClick } from '@/command-menu-item/hooks/useCommandMen
 import { type CommandMenuItemDefinition } from '@/command-menu-item/types/CommandMenuItemDefinition';
 import { useContext } from 'react';
 import { useIcons } from 'twenty-ui/icon';
+import { areaButton } from '~/areas/buttons';
 
 export const useCommandMenuItemDisplay = (item: CommandMenuItemDefinition) => {
   const { commandMenuContextApi } = useContext(CommandMenuContext);
@@ -16,7 +17,7 @@ export const useCommandMenuItemDisplay = (item: CommandMenuItemDefinition) => {
   );
 
   const Icon =
-    item.areaButton?.Icon ?? getIcon(iconKey, COMMAND_MENU_DEFAULT_ICON);
+    areaButton(item.id)?.Icon ?? getIcon(iconKey, COMMAND_MENU_DEFAULT_ICON);
 
   const { handleClick, disabled, progress, showDisabledLoader } =
     useCommandMenuItemClick({ item, Icon, label });

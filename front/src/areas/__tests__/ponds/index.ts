@@ -5,14 +5,20 @@ import { IconBolt } from 'twenty-ui/icon';
 import { type Area } from '~/areas/area';
 import { PermissionFlagType } from '~/generated-metadata/graphql';
 
-/** An invented area, which area.test.tsx puts among the real ones for as long as it runs. */
+const page = lazy(() => import('./Pond'));
+const usePress = () => () => undefined;
+
+/** An invented area. It stands beside its test, so that no build takes it for a real one. */
 export default {
   addresses: [
-    { address: '/ponds/:id', page: lazy(() => import('./Pond')) },
-    { address: '/inbox', page: lazy(() => import('./Pond')) },
+    { address: '/ponds/:id', page },
+    { address: '/inbox', page },
+    { address: '/objects/ponds', page },
+    { address: '/page/ponds', page },
+    { address: '/settings/general', page },
     {
       address: '/settings/ponds',
-      page: lazy(() => import('./Pond')),
+      page,
       may: PermissionFlagType.WORKSPACE,
       beside: true,
     },
@@ -21,6 +27,12 @@ export default {
     {
       group: 'workspace',
       label: 'Ponds',
+      Icon: IconBolt,
+      address: '/settings/ponds',
+    },
+    {
+      group: 'user',
+      label: 'My pond',
       Icon: IconBolt,
       address: '/settings/ponds',
     },
@@ -41,6 +53,29 @@ export default {
         return ({ selectedRecords }) =>
           navigate(`/ponds/${selectedRecords[0].id}`);
       },
+    },
+    {
+      name: 'pond.drain',
+      label: 'Drain the pond',
+      Icon: IconBolt,
+      place: 'records',
+      usePress,
+    },
+    {
+      name: 'pond.dig',
+      label: 'Dig a pond',
+      Icon: IconBolt,
+      place: 'kind',
+      shown: true,
+      usePress,
+    },
+    {
+      name: 'pond.count',
+      label: 'Count the ponds',
+      Icon: IconBolt,
+      place: 'everywhere',
+      shown: true,
+      usePress,
     },
   ],
 } satisfies Area;

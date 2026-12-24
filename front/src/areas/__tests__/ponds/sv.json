@@ -1,5 +1,9 @@
 {
   "Ponds": "Dammar",
+  "My pond": "Min damm",
   "Fill the pond": "Fyll dammen",
+  "Drain the pond": "Töm dammen",
+  "Dig a pond": "Gräv en damm",
+  "Count the ponds": "Räkna dammarna",
   "This is pond {id}": "Det här är damm {id}"
 }

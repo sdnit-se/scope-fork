@@ -2,6 +2,8 @@ import { styled } from '@linaria/react';
 import { Trans } from '@lingui/react/macro';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { PRIVACY_POLICY_URL } from '~/config';
+
 const StyledLinksContainer = styled.div`
   align-items: center;
   color: ${themeCssVariables.font.color.secondary};
@@ -26,14 +28,14 @@ const StyledLinksContainer = styled.div`
 
 export const FooterNote = () => (
   <StyledLinksContainer>
-    <a
-      href="https://shebang.se/integritetspolicy"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      <Trans>Privacy Policy</Trans>
-    </a>
-    <span aria-hidden>·</span>
+    {PRIVACY_POLICY_URL && (
+      <>
+        <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer">
+          <Trans>Privacy Policy</Trans>
+        </a>
+        <span aria-hidden>·</span>
+      </>
+    )}
     <a
       href="https://github.com/sdnit-se/scope"
       target="_blank"

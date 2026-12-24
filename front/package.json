@@ -11,7 +11,7 @@
     "packages/*"
   ],
   "scripts": {
-    "packages": "bun run --filter './packages/*' build",
+    "packages": "bun run --filter './packages/*' build && bun run words",
     "barrels": "tsx packages/twenty-shared/scripts/generateBarrels.ts && tsx packages/twenty-ui/scripts/generateBarrels.ts",
     "start": "vite",
     "build": "NODE_OPTIONS=--max-old-space-size=8192 vite build",

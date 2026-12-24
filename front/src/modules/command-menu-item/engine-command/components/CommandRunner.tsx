@@ -1,4 +1,3 @@
-import { AreaButtonCommand } from '@/command-menu-item/engine-command/components/AreaButtonCommand';
 import { CommandMenuItemErrorBoundary } from '@/command-menu-item/display/components/CommandMenuItemErrorBoundary';
 import { ENGINE_COMPONENT_KEY_COMPONENT_MAP } from '@/command-menu-item/engine-command/constants/EngineComponentKeyHeadlessComponentMap';
 import { useUnmountCommand } from '@/command-menu-item/engine-command/hooks/useUnmountEngineCommand';
@@ -6,6 +5,7 @@ import { CommandComponentInstanceContext } from '@/command-menu-item/engine-comm
 import { headlessCommandContextApisState } from '@/command-menu-item/engine-command/states/headlessCommandContextApisState';
 import { ContextStoreComponentInstanceContext } from '@/context-store/states/contexts/ContextStoreComponentInstanceContext';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { areaCommand } from '~/areas/command';
 
 export const CommandRunner = () => {
   const headlessCommandContextApis = useAtomStateValue(
@@ -28,11 +28,10 @@ export const CommandRunner = () => {
                 shouldReportToSentry
                 onError={() => unmountCommand(commandMenuItemId)}
               >
-                {context.areaButton === undefined ? (
-                  ENGINE_COMPONENT_KEY_COMPONENT_MAP[context.engineComponentKey]
-                ) : (
-                  <AreaButtonCommand {...context.areaButton} />
-                )}
+                {areaCommand(commandMenuItemId) ??
+                  ENGINE_COMPONENT_KEY_COMPONENT_MAP[
+                    context.engineComponentKey
+                  ]}
               </CommandMenuItemErrorBoundary>
             </CommandComponentInstanceContext.Provider>
           </ContextStoreComponentInstanceContext.Provider>

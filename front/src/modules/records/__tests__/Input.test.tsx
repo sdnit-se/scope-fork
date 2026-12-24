@@ -149,6 +149,30 @@ describe('addresses', () => {
     ]);
   });
 
+  it('are kept when somebody goes on with Tab or Escape, and half an address stays until they have seen that', async () => {
+    const saved = { email: 'asa@fjell.example', more_emails: null };
+    const { box, left, unmount } = open(email);
+    await userEvent.type(box(), 'asa@fjell');
+    await userEvent.tab();
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
+    await userEvent.type(box(), '.example');
+    await userEvent.tab();
+    expect(left).toEqual([{ by: 'tab', saved }]);
+    unmount();
+
+    const other = open(email);
+    await userEvent.type(other.box(), 'asa@fjell.example{Escape}');
+    expect(other.left).toEqual([{ by: 'escape', saved }]);
+    other.unmount();
+
+    const half = open(email);
+    await userEvent.type(half.box(), 'asa@fjell{Escape}');
+    expect(half.left).toEqual([]);
+    await userEvent.keyboard('{Escape}');
+    expect(half.left).toEqual([{ by: 'escape' }]);
+  });
+
   it('are left as they are when nothing was typed', async () => {
     const { left, elsewhere } = open(email, row);
     await elsewhere();

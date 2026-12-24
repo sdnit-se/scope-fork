@@ -73,9 +73,8 @@ type SeveralProps = {
 export const Several = ({ field, row, typed }: SeveralProps) => {
   const { t, i18n } = useLingui();
   const copy = useCopy();
-  const { onEnter, onEscape, onClickOutside, onSubmit } = useContext(
-    FieldInputEventContext,
-  );
+  const { onEnter, onEscape, onClickOutside, onSubmit, onTab, onShiftTab } =
+    useContext(FieldInputEventContext);
   const setWrong = useSetAtomComponentState(
     recordFieldInputIsFieldInErrorComponentState,
   );
@@ -146,7 +145,16 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     if (next !== all) save(next);
     close();
   };
-  const escape = () => onEscape?.({ skipPersist: true });
+  /** Goes on with what was typed. What is no address or number stays, and says so. */
+  const leave = (out: typeof onTab) => () => {
+    const next = withTyped();
+    if (next === undefined) return;
+    out?.({ newValue: allAs(field, next), skipPersist: next === all });
+  };
+  // Whoever has been told that it is no address, and leaves all the same, lets go of it.
+  const escape = wrong
+    ? () => onEscape?.({ skipPersist: true })
+    : leave(onEscape);
 
   useMultiItemFieldDismiss({
     containerRef: list,
@@ -211,7 +219,8 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
             say(false);
           }}
           onEnter={enter}
-          onEscape={escape}
+          onTab={leave(onTab)}
+          onShiftTab={leave(onShiftTab)}
           shouldPreventTabNavigation
         />
       ) : (
@@ -226,7 +235,8 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
             say(false);
           }}
           onEnter={enter}
-          onEscape={escape}
+          onTab={leave(onTab)}
+          onShiftTab={leave(onShiftTab)}
           shouldPreventTabNavigation
         />
       )}

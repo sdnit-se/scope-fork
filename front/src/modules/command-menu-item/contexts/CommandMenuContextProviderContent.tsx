@@ -9,20 +9,15 @@ import { commandMenuItemsDraftState } from '@/command-menu-item/edit/states/comm
 import { commandMenuItemsSelector } from '@/command-menu-item/states/commandMenuItemsSelector';
 import { areWholeViewCommandsBlockedComponentSelector } from '@/command-menu-item/states/areWholeViewCommandsBlockedComponentSelector';
 import { doesCommandMenuItemMatchObjectMetadataId } from '@/command-menu-item/utils/doesCommandMenuItemMatchObjectMetadataId';
-import { doesCommandMenuItemMatchPageLayoutId } from '@/command-menu-item/utils/doesCommandMenuItemMatchPageLayoutId';
 import { resolveCommandMenuItemPinning } from '@/command-menu-item/utils/resolveCommandMenuItemPinning';
 import { doesCommandMenuItemMatchPageType } from '@/command-menu-item/utils/doesCommandMenuItemMatchPageType';
 import { doesCommandMenuItemMatchSelectionState } from '@/command-menu-item/utils/doesCommandMenuItemMatchSelectionState';
 import { getCommandMenuContextApiForContainerType } from '@/command-menu-item/utils/getCommandMenuContextApiForContainerType';
 import { mergeGlobalRecordCreationCommandMenuItems } from '@/command-menu-item/utils/mergeGlobalRecordCreationCommandMenuItems';
 import { useIsLayoutCustomizationAllowedOnCurrentPage } from '@/layout-customization/hooks/useIsLayoutCustomizationAllowedOnCurrentPage';
-import {
-  currentPageLayoutIdState,
-  PageLayoutIdContext,
-} from '@/page-layout/states/currentPageLayoutIdState';
 import { useAtomComponentSelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentSelectorValue';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { useContext, useMemo } from 'react';
+import { useMemo } from 'react';
 import { isString } from '@sniptt/guards';
 import { type CommandMenuContextApi } from 'twenty-shared/types';
 import { evaluateConditionalAvailabilityExpression } from 'twenty-shared/utils';
@@ -58,12 +53,6 @@ export const CommandMenuContextProviderContent = ({
   const blockWholeView = useAtomComponentSelectorValue(
     areWholeViewCommandsBlockedComponentSelector,
   );
-  const currentPageLayoutId = useAtomStateValue(currentPageLayoutIdState);
-  const pageLayoutIdFromContext = useContext(PageLayoutIdContext);
-  const effectivePageLayoutId =
-    pageLayoutIdFromContext === undefined
-      ? currentPageLayoutId
-      : pageLayoutIdFromContext;
 
   const commandMenuContextApiForAvailability = useMemo(
     () =>
@@ -106,7 +95,6 @@ export const CommandMenuContextProviderContent = ({
           blockWholeView,
         ),
       )
-      .filter(doesCommandMenuItemMatchPageLayoutId(effectivePageLayoutId))
       .filter((item) =>
         evaluateConditionalAvailabilityExpression(
           item.conditionalAvailabilityExpression,
@@ -136,7 +124,6 @@ export const CommandMenuContextProviderContent = ({
     shouldDisplayGlobalRecordCreationCommands,
     commandMenuItems,
     commandMenuItemsDraft,
-    effectivePageLayoutId,
     isInPreviewMode,
     isLayoutCustomizationAllowedOnCurrentPage,
   ]);

@@ -1,23 +1,21 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useAtomValue } from 'jotai';
-import { isDefined } from 'twenty-shared/utils';
+import { matchPath, useLocation } from 'react-router-dom';
+import { AppPath } from 'twenty-shared/types';
 import { IconCheck, IconPaint } from 'twenty-ui/icon';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
 
 import { LayoutCustomizationBarMenuDropdown } from '@/layout-customization/components/LayoutCustomizationBarMenuDropdown';
-import { LayoutCustomizationBarResetConfirmationModal } from '@/layout-customization/components/LayoutCustomizationBarResetConfirmationModal';
-import { useCancelLayoutCustomization } from '@/layout-customization/hooks/useCancelLayoutCustomization';
+import { useExitLayoutCustomizationMode } from '@/layout-customization/hooks/useExitLayoutCustomizationMode';
 import { useIsLayoutCustomizationDirty } from '@/layout-customization/hooks/useIsLayoutCustomizationDirty';
 import { useSaveLayoutCustomization } from '@/layout-customization/hooks/useSaveLayoutCustomization';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
-import { currentPageLayoutIdState } from '@/page-layout/states/currentPageLayoutIdState';
-import { pageLayoutPersistedComponentState } from '@/page-layout/states/pageLayoutPersistedComponentState';
+import { useKind } from '@/records/kinds';
+import { nameNow } from '@/records/oldNames';
 import { SaveAndCancelButtons } from '@/settings/components/SaveAndCancelButtons/SaveAndCancelButtons';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { PageLayoutType } from '~/generated-metadata/graphql';
+import { word } from '~/areas/word';
 
 const StyledAnimatedContainer = styled(motion.div)`
   flex-shrink: 0;
@@ -63,28 +61,13 @@ const LayoutCustomizationBarContent = () => {
   const { t } = useLingui();
 
   const { save, isSaving } = useSaveLayoutCustomization();
-  const { cancel } = useCancelLayoutCustomization();
+  const { exitLayoutCustomizationMode } = useExitLayoutCustomizationMode();
   const { isDirty } = useIsLayoutCustomizationDirty();
+  const address = matchPath(AppPath.RecordShowPage, useLocation().pathname);
+  const kind = useKind(nameNow(address?.params.objectNameSingular ?? ''));
 
-  const currentPageLayoutId = useAtomStateValue(currentPageLayoutIdState);
-  const persistedPageLayout = useAtomValue(
-    pageLayoutPersistedComponentState.atomFamily({
-      instanceId: currentPageLayoutId ?? '',
-    }),
-  );
-  const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
-
-  const recordPageLayoutObject =
-    isDefined(currentPageLayoutId) &&
-    persistedPageLayout?.type === PageLayoutType.RECORD_PAGE
-      ? objectMetadataItems.find(
-          (item) => item.id === persistedPageLayout.objectMetadataId,
-        )
-      : undefined;
-
-  const title = isDefined(recordPageLayoutObject)
-    ? t`${recordPageLayoutObject.labelPlural} layout edition`
-    : t`Layout customization`;
+  const kindWords = word(kind?.words ?? '');
+  const title = kind ? t`${kindWords} layout edition` : t`Layout customization`;
 
   return (
     <StyledAnimatedContainer
@@ -98,9 +81,7 @@ const LayoutCustomizationBarContent = () => {
     >
       <StyledContainer data-globally-prevent-click-outside="true">
         <StyledLeftSection>
-          {isDefined(recordPageLayoutObject) && (
-            <LayoutCustomizationBarMenuDropdown />
-          )}
+          {kind && <LayoutCustomizationBarMenuDropdown kind={kind} />}
         </StyledLeftSection>
         <StyledTitle>
           <IconPaint size={theme.icon.size.md} />
@@ -109,7 +90,7 @@ const LayoutCustomizationBarContent = () => {
         <StyledRightSection>
           <SaveAndCancelButtons
             onSave={save}
-            onCancel={cancel}
+            onCancel={exitLayoutCustomizationMode}
             isSaveDisabled={!isDirty || isSaving}
             isCancelDisabled={isSaving}
             isLoading={isSaving}
@@ -118,11 +99,6 @@ const LayoutCustomizationBarContent = () => {
           />
         </StyledRightSection>
       </StyledContainer>
-      {isDefined(recordPageLayoutObject) && isDefined(currentPageLayoutId) && (
-        <LayoutCustomizationBarResetConfirmationModal
-          pageLayoutId={currentPageLayoutId}
-        />
-      )}
     </StyledAnimatedContainer>
   );
 };

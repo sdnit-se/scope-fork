@@ -14,7 +14,6 @@ import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainCo
 import { ContextStoreComponentInstanceContext } from '@/context-store/states/contexts/ContextStoreComponentInstanceContext';
 import { ErrorMessageEffect } from '@/error-handler/components/ErrorMessageEffect';
 import { PromiseRejectionEffect } from '@/error-handler/components/PromiseRejectionEffect';
-import { RecordCreationFormProvider } from '@/object-record/record-form/components/RecordCreationFormProvider';
 import { DialogManager } from '@/ui/feedback/dialog-manager/components/DialogManager';
 import { DialogComponentInstanceContext } from '@/ui/feedback/dialog-manager/contexts/DialogComponentInstanceContext';
 import { AppToaster } from '@/ui/feedback/toast/components/AppToaster';
@@ -44,11 +43,9 @@ export const WorkspaceAppProviders = () => {
                   <GotoHotkeysEffectsProvider />
                   <WorkspaceAppPageTitle />
                   <PageFavicon />
-                  <RecordCreationFormProvider>
-                    <Outlet />
-                    <CommandMenuConfirmationModalManager />
-                    <CommandRunner />
-                  </RecordCreationFormProvider>
+                  <Outlet />
+                  <CommandMenuConfirmationModalManager />
+                  <CommandRunner />
                 </StrictMode>
               </DialogManager>
             </DialogComponentInstanceContext.Provider>

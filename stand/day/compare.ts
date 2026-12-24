@@ -35,7 +35,7 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp][] = [
   [/^- - button "(Konfidentiella anteckningar|Confidential notes|Website application)"$/, "Only those who were given confidential recruitment by name know of it"],
   [/^- - text: (Legal hold|Legal hold reason Legal hold reason|Sealed notes Sealed notes|Stage history( Stage history)?|Retention explanation.*|Retention.*)$/, "It stands in the panels of the application, for those who may see it"],
   [/^- - text: "Retention explanation/, "It stands in the panels of the application, for those who may see it"],
-  [/^- - text: (Falskt|Underkonsult \(gammal\) Underkonsult \(gammal\))$/, "An empty mark says nothing"],
+  [/^- - text: (Falskt|Nej|Underkonsult \(gammal\) Underkonsult \(gammal\))$/, "An empty mark says nothing"],
   [/^[-+] - text: (För För|Förmedlat åt Förmedlat åt|Talent pool Talent pool|Talangpool Talangpool)$/, "The field has another name"],
   [/^deal ".*" place: - -?\d+ \+ as it was$/, "A card has a place of its own only when somebody has moved it"],
   [/^deal ".*" amount: - \{"amount":\d+,"currency":"USD"\} \+ \{"amount":\d+,"currency":"SEK"\}$/, "An amount is in kronor unless somebody says otherwise"],
@@ -49,7 +49,7 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp][] = [
   [/^- - (button|text:) "?Namn · Förnamn"?$/, "A list in the order of names says so by their heading"],
   [/^- - (link "Hoppa till innehållet"|\/url: "#innehall")$/, "What was a page within a page is one of the program's own"],
   [/^- - text: Inga \S+ hittades|^- - button "Lägg till (relation|\S+)"|^\+ - text: Inget här än$/, "What is empty says so in fewer words"],
-  [/^[-+] - (button |text: |')"?(Säljare|Ägare)( Säljare|: (Jag|Tom))?"?'?$|^[-+] - '?(button|text:) "(Säljare|Ägare): (Jag|Tom)"'?$/, "Whoever has a deal is called its seller"],
+  [/^[-+] - (button |text: |')"?(Säljare|Ägare)( Säljare|: (Jag|Tomt?))?"?'?$|^[-+] - '?(button|text:) "(Säljare|Ägare): (Jag|Tomt?)"'?$/, "Whoever has a deal is called its seller"],
   [/^\+ - text: Inget hittades$/, "An empty list says that it is"],
   [/^- - button "(Uppdatera vy|Visa uppdateringsalternativ)"$|^\+ - button "Spara som min"$/, "A list stays as somebody left it, and is kept for the others only by who says so"],
   [/^\+ - button "Jobbar på /, "Who seems to work at a customer is put there with one press"],
@@ -79,11 +79,19 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp][] = [
   [/^[-+] - (link|text: (SEK|\d{4} |[\d.]+[km]$)|\/url|button "1\.[78]m")/, "A column shows its first ten, and the rest when somebody asks", /moves a deal on the board$|viewId=589e9b63/],
   [/^\+ - text: Säljare \p{L}+ \p{L}+$/u, "Whoever has a deal is called its seller"],
   [/^[-+] - (text: nu |link |button "Lägg till i favoriter")/, "The latest come first, and many came at the same moment", /reads the overview$/],
+  [/^- - text: (\S.*?)( \1)+$/, "A field with nothing in it is not shown"],
+  [/^[-+] - text: (Vi stödjer dina kvadratiska|En kvadratisk bild)|^- - heading "Faraområde"/, "It is said in fewer words, and nobody is asked twice whether to erase themselves"],
+  [/^\+ - text: "?(oracle .*)?Submitted on /, "The whole text of a note stands in its cell, and the old program broke off"],
+  [/^[-+] - (link|\/url|text:)|another order/, "They were all made in the same moment, so they stand in any order", /viewId=d873cd10/],
+  [/^- - (nu nu den vanns|text: Faserna bekräftade)$/, "A field with nothing in it is not shown"],
+  [/^[-+] - button "\d+(\.\d+)?[km]"$/, "A sum over a column is rounded, and not cut off"],
+  [/^\+ - text: Vad webben kallar det /, "The fields stand in another order, so another line has them"],
+  [/^[-+] - text: Kerstin Kollega Vunnen SEK 1\.[12]m /, "An amount in a cell is rounded, and not cut off"],
   [/^- - text: Stadium New$/, "The old program had a stage of its own beside the company's, and nobody used it"],
   [/^- - button "Filtrera tidslinje"$/, "A timeline with nothing in it has nothing to leave out"],
   [/^[-+] - in the inbox: \d+$/, "The number at the inbox is right at once here, and one step later in the old program"],
   [/^[-+] - text: .*\(\d[\d\s.k]*\/\d[\d\s.k]*( i .*)?\)$/, "Which place a record has is counted in the list that one came from, or else in the first one"],
-  [/^- - text: .* uppdaterad( \d+ fält på .*)?$|^\+ - text: .* (uppdaterad|skapades av) /, "The timeline says of each change what it was, and does not count them"],
+  [/^- - text: .* uppdaterad( \d+ fält på .*)?$|^\+ - text: .* (uppdaterade?|skapades av) /, "The timeline says of each change what it was, and does not count them"],
   [/^- - text: \S.* → /, "The timeline says of each change what it was, and what follows from it by itself is not told"],
   [/^- - tablist "Standardlayout/, "Which arrangement a page has is said only to whoever changes it"],
   [/^[-+] - \/url: \S*(\?panel=\S*|\/id#id)$/, "The panel beside a list or a record has its place in the address"],
@@ -130,25 +138,29 @@ const KINDS: Record<string, string> = { opportunity: "deal", opportunities: "dea
 
 /** What the old program had an English word for, or one that said less than it could, and what people read here. */
 const RENAMED: [old: string | RegExp, now: string][] = [
-  ["Affärsmöjligheter", "Affärer"], ["Affärsmöjlighet", "Affär"], ["affärsmöjligheter", "affärer"], ["affärsmöjlighet", "affär"], ["Engagement type", "Typ av affär"], [/\bConsulting\b(?! pipeline)/g, "Konsult"], ["Win probability", "Sannolikhet"], ["Weighted amount (SEK)", "Viktat belopp"], ["Fakturerat sedan vunnen", "Fakturerat sedan den vanns"],
+  ["Accounts without owner", "Kunder utan ansvarig"], ["Deals without type", "Affärer utan typ"], ["All Tasks", "Alla uppgifter"], ["My overdue follow-ups", "Mina försenade uppföljningar"], ["All Notes", "Alla anteckningar"], ["All Dashboards", "Alla översikter"],
+  ["Consultants by skill", "Konsulter per kompetens"], ["Consulting pipeline", "Konsultaffärer"], ["My consulting deals", "Mina konsultaffärer"], ["All audiences", "Alla målgrupper"], ["Sales forecast", "Säljprognos"], ["By status", "Per status"], ["By stage", "Per steg"],
+  ["Imported activity", "Importerad aktivitet"], ["Active cases without review", "Aktiva ärenden utan uppföljning"], ["Closure date needed", "Slutdatum saknas"], ["Retention ended", "Lagringstiden slut"], ["Talent pool consent expired", "Talangpool med utgånget samtycke"],
+  ["Open deals without owner", "Öppna affärer utan ansvarig"], ["Candidates without purpose", "Kandidater utan ändamål"], ["Open deals past close date", "Öppna affärer som passerat slutdatum"], ["Email history", "Mejlhistorik"],
+  ["Affärsmöjligheter", "Affärer"], ["Affärsmöjlighet", "Affär"], ["affärsmöjligheter", "affärer"], ["affärsmöjlighet", "affär"], ["Engagement type", "Typ av affär"], ["Consulting", "Konsult"], ["Win probability", "Sannolikhet"], ["Weighted amount (SEK)", "Viktat belopp"], ["Fakturerat sedan vunnen", "Fakturerat sedan den vanns"],
   ["Master account", "Huvudbolag"], ["Account entities", "Dotterbolag"], ["Account", "Konto"], ["Antal affärer", "Affärer"], ["Technologies", "Tekniker"], ["Typ av kund", "Kund"],
   ["Betalar i snitt, dagar", "Betalar efter dagar"], ["Senaste 3 mån", "Fakturerat på tre månader"], ["Kleer-kund-id", "Kundnummer i Kleer"], ["Kund enligt Kleer", "Vad Kleer senast sa om kunden"], ["Fakturering per månad", "Fakturerat per månad"],
-  ["Skills (konsult)", "Färdigheter"], ["Kompetensområden (konsult)", "Kompetensområden"], ["Roll (klassificering)", "Roll i köpet"], ["Telefoner", "Telefon"], ["Beställde senast", "Senaste beställning"],
+  ["Skills (konsult)", "Kompetenser"], ["Kompetensområden (konsult)", "Kompetensområden"], ["Roll (klassificering)", "Roll i köpet"], ["Telefoner", "Telefon"], ["Beställde senast", "Senaste beställning"],
   ["Hur kom kandidaten in? (rekrytering)", "Hur de kom in"], ["Kandidatstatus", "Kandidat"], ["Talent pool consent expires", "I talangpoolen till"], ["Talent pool consent given", "Samtyckte till talangpoolen"], ["Talent pool consent evidence", "Var det står"],
   ["Utskick blockerade", "Inga utskick sedan"], ["Utskick: anledning", "Varför utskick blockerades eller tilläts"], ["Declined email tracking", "Vill inte bli mätt"],
   ["Applications", "Jobbansökningar"], ["Application", "Jobbansökan"], ["Jobs", "Tjänster"], ["Job", "Tjänst"], ["Next review", "Nästa granskning"], ["Follow-up task ID", "Uppgift för uppföljningen"], ["Case closed on (from source)", "Avslutad, innan den kom hit"],
   ["Stage history confirmed", "Faserna bekräftade"], ["Case closed", "Ärendet avslutat"], ["Evidence kept until", "Sparas till"],
-  ["HubSpot owner", "Ägare före importen"], ["HubSpot ID", "Id före importen"], ["Activity type", "Typ"], ["Occurred at", "Inträffade"], ["Done", "Klar"], ["To do", "Att göra"], ["Draft", "Utkast"],
-  ["Listmedlemmar", "På en utskickslista"], ["Listmedlem", "På en utskickslista"], ["Listor", "Utskickslistor"], ["Email direction", "Riktning"], ["Email from", "Från"], [/\bEmail\b(?! history)/g, "E-post"], [/\bTalent pool\b(?! consent)/g, "Talangpool"], [/\bRetention(?= ?:| Active case$)/gm, "Hur länge den sparas"], [/\bOther$/gm, "Annat"], ["Retired", "Avslutat"],
-  [/\bOpen\b(?! deals)/g, "Öppna"], ["Closed", "Stängd"], [/\bActive\b(?! case)/g, "Aktiv"], ["Contact request", "Kontaktförfrågan"], ["Newsletter signup", "Nyhetsbrevsanmälan"], ["Event registration", "Eventanmälan"],
-  ["Source form ID", "Vad webben kallar det"], ["Definition source", "Gjort i"], ["Follow-up owner", "Ansvarig"], ["Follow-up due (days)", "Dagar att svara"], ["Recruitment", "Rekrytering"], ["nu vunnen", "nu den vanns"], ["Mejl och webb", "Formulär på webben"], ["Förfluten", "är i det förflutna"], ["In progress", "Pågående"], ["Automatiska utskick", "Inga utskick sedan"], ["Website forms", "Webbformulär"], [/\bWebsite form\b(?!:)/g, "Webbformulär"], ["Newsletter consent field", "Rutan som är ett ja till nyhetsbrevet"], ["Consent statement", "Orden bredvid rutan"],
+  ["HubSpot owner", "Ägare före importen"], ["HubSpot ID", "Id före importen"], ["Activity type", "Typ"], ["Occurred at", "Inträffade"], ["Done", "Klar"], ["Klart", "Klar"], ["To do", "Att göra"], ["Draft", "Utkast"],
+  ["Listmedlemmar", "På en utskickslista"], ["Listmedlem", "På en utskickslista"], ["Listor", "Utskickslistor"], ["Email direction", "Riktning"], ["Email from", "Från"], ["Email", "E-post"], ["Sales clean-up", "Att städa"], ["Setup", "Inställningar"], ["Expandera post", "Öppna på helsida"], ["Denna vecka", "Den här veckan"], ["Översikt · Instrumentpanel", "Översikt"], ["Talent pool", "Talangpool"], [/\bRetention(?= ?:| Active case$)/gm, "Hur länge den sparas"], [/\bOther$/gm, "Annat"], ["Retired", "Avslutat"], ["Sant", "Ja"], ["Falskt", "Nej"], [/: Tom(?="|$)/gm, ": Tomt"],
+  ["Open", "Öppna"], ["Closed", "Stängd"], [/\bActive\b(?! case)/g, "Aktiv"], [/: Icke tom(?="|$)/gm, ": Ifyllt"], ["Contact request", "Kontaktförfrågan"], ["Newsletter signup", "Nyhetsbrevsanmälan"], ["Event registration", "Eventanmälan"],
+  ["Source form ID", "Vad webben kallar det"], ["Definition source", "Gjort i"], ["Follow-up owner", "Ansvarig"], ["Follow-up due (days)", "Dagar att svara"], ["Recruitment", "Rekrytering"], ["nu vunnen", "nu den vanns"], ["Mejl och webb", "Formulär på webben"], ["Förfluten", "har varit"], ["In progress", "Pågående"], ["Automatiska utskick", "Inga utskick sedan"], ["Website forms", "Webbformulär"], [/\bWebsite form\b(?!:)/g, "Webbformulär"], ["Newsletter consent field", "Rutan som är ett ja till nyhetsbrevet"], ["Consent statement", "Orden bredvid rutan"],
 ]
 const WORDS = RENAMED.map(([old, now]) => [old instanceof RegExp ? old : new RegExp(String.raw`(?<![\p{L}\d])${old.replace(/[().?]/g, String.raw`\$&`)}(?![\p{L}\d])`, "gu"), now] as const)
 
 /** A line as it counts. The letter in a round picture says nothing that the name beside it does not, and a record's address may say which list it
  * was opened from. */
 const short = (all: string) => { const n = Number(all.replace(/\s/g, "")); return (n < 1e6 ? `${(n / 1e3).toFixed(1)}k` : `${(n / 1e6).toFixed(1)}m`).replace(".0", "") }
-const plain = (line: string) => line.trim().replace(/(?<![\d:.]|\d[ \u00a0])\d{1,3}(?:[ \u00a0]\d{3})+(?!\d|[ \u00a0]\d\d(?!\d))/g, short).replace(/(\d{4} \S+ \d+) 10:00\b/g, "$1").replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "").replace(/ : /g, ": ")
+const plain = (line: string) => line.trim().replace(/\b(\d{1,2}) (\p{L}{3,4}\.?) (\d{4})\b/gu, "$3 $2 $1").replace(/(?<![\d:.]|\d[ \u00a0])\d{1,3}(?:[ \u00a0]\d{3})+(?!\d|[ \u00a0]\d\d(?!\d))/g, short).replace(/(\d),(\d+[kKmM])\b/g, "$1.$2").replace(/(\d[kKmM])\b/g, (one) => one.toLowerCase()).replace(/(\d{4} \S+ \d+) 10:00\b/g, "$1").replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "").replace(/ : /g, ": ")
 export const renamed = (screen: string) => WORDS.reduce((all, [old, now]) => all.replace(old, now), screen)
 
 /** The rows of a list that are drawn beyond those in sight are as many as each program likes, so both end at the same row. */

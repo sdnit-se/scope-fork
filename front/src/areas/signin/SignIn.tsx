@@ -124,7 +124,7 @@ export const SignIn = () => {
         >
           {lost
             ? t`I have my phone`
-            : t`Lost your authenticator? Use a recovery code`}
+            : t`Lost your phone? Use a recovery code`}
         </Button>
       )}
       <Button variant="link" onClick={goToGoogle}>

@@ -158,6 +158,7 @@ const forget = () => {
 export const start = () => {
   const known: Partial<Known> = {};
   const stops: (() => void)[] = [];
+  let asking: Promise<{ answer: { id: string } } | undefined> | undefined;
   const learn = (news: Partial<Known>) => {
     // Another person has signed in, in another tab. What stands on the page is not theirs.
     if (news.me && known.me && news.me.id !== known.me.id)
@@ -177,7 +178,10 @@ export const start = () => {
           const code = error instanceof Refused ? error.refusal.code : 'busy';
           if (code === 'signed-out') {
             // Somebody may have signed in anew in this browser while this was on its way.
-            const now = await scope.act('profile', {}).catch(() => undefined);
+            const now = await (asking ??= scope
+              .act('profile', {})
+              .catch(() => undefined)
+              .finally(() => (asking = undefined)));
             if (now && known.me && now.answer.id !== known.me.id)
               return window.location.reload();
             if (now) return;

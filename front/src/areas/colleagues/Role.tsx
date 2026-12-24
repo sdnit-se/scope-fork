@@ -10,6 +10,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
+import { TO_CUSTOMERS } from '~/areas/colleagues/access';
 import { useDo } from '~/areas/rows';
 import { word } from '~/areas/word';
 
@@ -77,11 +78,12 @@ export const Role = () => {
   const mine = rights?.filter((right) => right.role === role) ?? [];
   const all = mine.some(({ kind }) => kind === '*');
   const operations = [
-    ...new Set(
-      rights?.flatMap(({ kind, may }) =>
+    ...new Set([
+      TO_CUSTOMERS,
+      ...(rights ?? []).flatMap(({ kind, may }) =>
         kind !== '*' && (may as May[] | null)?.includes('do') ? [kind ?? ''] : [],
       ),
-    ),
+    ]),
   ].sort();
 
   const put = (kind: string, set: { may?: May[]; opens?: string[] }) => {
@@ -109,7 +111,7 @@ export const Role = () => {
   const titles: Record<(typeof MAY)[number], string> = {
     see: t`See`,
     make: t`Make`,
-    change: t`Change`,
+    change: t`Alter`,
     trash: t`Throw away`,
     erase: t`Erase for good`,
   };
@@ -216,11 +218,11 @@ export const Role = () => {
                 })}
                 {operations.map((name) => (
                   <tr key={name}>
-                    <th scope="row">{name}</th>
+                    <th scope="row">{word(name)}</th>
                     <td colSpan={MAY.length}>
                       <input
                         type="checkbox"
-                        aria-label={name}
+                        aria-label={word(name)}
                         checked={mine.some(
                           ({ kind, may }) =>
                             kind === name && (may as May[] | null)?.includes('do'),

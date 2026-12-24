@@ -201,7 +201,9 @@ const Ways = () => {
               key={one.id}
               icon={<IconDeviceDesktop size={16} />}
               title={device(one.browser) || t`Unknown device`}
-              text={[one.address, at(one.used_at)].filter(Boolean).join(' · ')}
+              text={[one.address?.replace('::ffff:', ''), at(one.used_at)]
+                .filter(Boolean)
+                .join(' · ')}
             >
               {one.this ? (
                 <Status color="turquoise">{t`This device`}</Status>

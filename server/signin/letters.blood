@@ -136,5 +136,5 @@ priv fn domain_prove(visit: scope.Visit) -> scope.Page needs { scope.Records, sc
     let .Some(domain) = found else { return sorry(OLD_LINK) }
     scope.Records.acting("domain")?
     let _ = scope.Records.put([scope.Change.to("domain", domain.id, [scope.to("proven_at", scope.moment()?)])])?
-    sent_to("/settings/members", [])
+    sent_to("/settings/members#invite", [])
 }

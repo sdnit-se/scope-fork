@@ -34,5 +34,4 @@ export type HeadlessFrontComponentCommandContextApi =
   };
 
 export type HeadlessCommandContextApi =
-  | HeadlessEngineCommandContextApi
-  | HeadlessFrontComponentCommandContextApi;
+  HeadlessEngineCommandContextApi | HeadlessFrontComponentCommandContextApi;

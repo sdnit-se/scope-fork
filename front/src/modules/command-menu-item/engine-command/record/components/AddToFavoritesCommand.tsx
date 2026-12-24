@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { HeadlessEngineCommandWrapperEffect } from '@/command-menu-item/engine-command/components/HeadlessEngineCommandWrapperEffect';
 import { useHeadlessCommandContextApi } from '@/command-menu-item/engine-command/hooks/useHeadlessCommandContextApi';
-import { useCreateManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useCreateManyNavigationMenuItems';
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { getNextUserFavoritePosition } from '@/navigation-menu-item/common/utils/getNextUserFavoritePosition';
 import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
 
@@ -19,7 +19,7 @@ export const AddToFavoritesCommand = () => {
     );
   }
 
-  const { createManyNavigationMenuItems } = useCreateManyNavigationMenuItems();
+  const changeMenu = useChangeMenu();
   const { navigationMenuItems, currentUserWorkspaceId } =
     useNavigationMenuItemsData();
 
@@ -36,8 +36,8 @@ export const AddToFavoritesCommand = () => {
 
     const nextPosition = getNextUserFavoritePosition(navigationMenuItems);
 
-    createManyNavigationMenuItems(
-      recordsToAdd.map((record, index) => ({
+    return changeMenu({
+      make: recordsToAdd.map((record, index) => ({
         id: uuidv4(),
         type: NavigationMenuItemType.RECORD,
         targetRecordId: record.id,
@@ -45,7 +45,7 @@ export const AddToFavoritesCommand = () => {
         userWorkspaceId: currentUserWorkspaceId,
         position: nextPosition + index,
       })),
-    );
+    });
   };
 
   return <HeadlessEngineCommandWrapperEffect execute={handleExecute} />;

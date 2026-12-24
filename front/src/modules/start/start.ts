@@ -27,10 +27,12 @@ import {
   PAGE,
   type Page,
   pages,
+  takenAway,
   VIEW,
   type View,
   views,
 } from '@/start/arrangement';
+import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
 import { kindsState } from '@/records/kinds';
 import { pagesState } from '@/records/page/pages';
 import { fields, objects } from '@/start/kinds';
@@ -124,6 +126,7 @@ export const fill = async (known: Known) => {
   }))
     keep(key as MetadataEntityKey, rows);
   keep('navigationMenuItems', entries(known.kinds, known.entries));
+  show(takenAwayState, takenAway(known.entries));
 
   jotaiStore.set(isCookieAuthActiveState.atom, true);
   jotaiStore.set(isCurrentUserLoadedState.atom, true);

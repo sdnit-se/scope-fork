@@ -10,7 +10,7 @@ import { type NavigationMenuItem } from '~/generated-metadata/graphql';
 import { NavigationMenuItemDroppableIds } from '@/navigation-menu-item/common/constants/NavigationMenuItemDroppableIds';
 import { NavigationSections } from '@/navigation-menu-item/common/constants/NavigationSections';
 import { NavigationMenuItemDragContext } from '@/navigation-menu-item/common/contexts/NavigationMenuItemDragContext';
-import { useDeleteManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useDeleteManyNavigationMenuItems';
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { isNavigationMenuItemFolder } from '@/navigation-menu-item/common/utils/isNavigationMenuItemFolder';
 import { NavigationMenuItemDisplay } from '@/navigation-menu-item/display/components/NavigationMenuItemDisplay';
 import { NavigationMenuItemDroppableSlot } from '@/navigation-menu-item/display/dnd/components/NavigationMenuItemDroppableSlot';
@@ -44,7 +44,7 @@ const ORPHAN_DROPPABLE_ID =
 export const FavoritesSection = () => {
   const { navigationMenuItemsSorted } = useSortedNavigationMenuItems();
   const { userNavigationMenuItemsByFolder } = useNavigationMenuItemsByFolder();
-  const { deleteManyNavigationMenuItems } = useDeleteManyNavigationMenuItems();
+  const changeMenu = useChangeMenu();
   const { isDragging } = useContext(NavigationMenuItemDragContext);
   const favoritesDropDisabled = useIsDropDisabledForSection(false);
 
@@ -88,7 +88,7 @@ export const FavoritesSection = () => {
       <LightIconButton
         onClick={(event) => {
           event.stopPropagation();
-          deleteManyNavigationMenuItems([item.id]);
+          void changeMenu({ gone: [item.id] });
         }}
         emphasis="subtle"
         aria-label={t`Remove from favorites`}
@@ -96,7 +96,7 @@ export const FavoritesSection = () => {
         <IconHeartOff />
       </LightIconButton>
     ),
-    [deleteManyNavigationMenuItems, t],
+    [changeMenu, t],
   );
 
   if (topLevelItems.length === 0) {

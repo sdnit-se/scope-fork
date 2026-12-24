@@ -6,7 +6,7 @@ import { doNotTranslate } from 'twenty-shared/i18n';
 import type { NavigationMenuItemDropResult } from '@/navigation-menu-item/common/types/NavigationMenuItemDropResult';
 
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
-import { useUpdateManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useUpdateManyNavigationMenuItems';
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { NAVIGATION_MENU_ITEM_SECTION_DROPPABLE_CONFIG } from '@/navigation-menu-item/common/constants/NavigationMenuItemSectionDroppableConfig';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
 import { openNavigationMenuItemFolderIdsState } from '@/navigation-menu-item/common/states/openNavigationMenuItemFolderIdsState';
@@ -31,7 +31,7 @@ export const useHandleNavigationMenuItemDragAndDrop = (
   const { navigationMenuItems, workspaceNavigationMenuItems } =
     useNavigationMenuItemsData();
   const { navigationMenuItemsSorted } = useSortedNavigationMenuItems();
-  const { updateManyNavigationMenuItems } = useUpdateManyNavigationMenuItems();
+  const changeMenu = useChangeMenu();
   const setNavigationMenuItemsDraft = useSetAtomState(
     navigationMenuItemsDraftState,
   );
@@ -75,12 +75,9 @@ export const useHandleNavigationMenuItemDragAndDrop = (
         }),
       );
     } else {
-      await updateManyNavigationMenuItems([
-        {
-          id: draggableId,
-          update: { position: newPosition, ...folderUpdate },
-        },
-      ]);
+      await changeMenu({
+        set: [{ id: draggableId, position: newPosition, ...folderUpdate }],
+      });
     }
   };
 

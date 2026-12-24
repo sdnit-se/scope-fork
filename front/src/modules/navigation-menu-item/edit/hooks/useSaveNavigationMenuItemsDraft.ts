@@ -1,105 +1,48 @@
+import { useStore } from 'jotai';
 import { useCallback } from 'react';
+import { v4 } from 'uuid';
 
-import { useCreateManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useCreateManyNavigationMenuItems';
-import { useDeleteManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useDeleteManyNavigationMenuItems';
-import { useUpdateManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useUpdateManyNavigationMenuItems';
+import {
+  useChangeMenu,
+  written,
+} from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
 import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
-import { buildCreateNavigationMenuItemInput } from '@/navigation-menu-item/common/utils/buildCreateNavigationMenuItemInput';
 import { filterWorkspaceNavigationMenuItems } from '@/navigation-menu-item/common/utils/filterWorkspaceNavigationMenuItems';
-import { buildUpdateInputsFromDraft } from '@/navigation-menu-item/edit/utils/buildUpdateInputsFromDraft';
-import { getObjectMetadataColorUpdates } from '@/navigation-menu-item/edit/utils/getObjectMetadataColorUpdates';
-import { useUpdateOneObjectMetadataItem } from '@/object-metadata/hooks/useUpdateOneObjectMetadataItem';
-import { useStore } from 'jotai';
+import { isStandIn } from '@/start/arrangement';
+import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
+/** Saves the shared menu as it was left, whole or not at all. */
 export const useSaveNavigationMenuItemsDraft = () => {
-  const { createManyNavigationMenuItems } = useCreateManyNavigationMenuItems();
-  const { deleteManyNavigationMenuItems } = useDeleteManyNavigationMenuItems();
-  const { updateManyNavigationMenuItems } = useUpdateManyNavigationMenuItems();
-  const { updateOneObjectMetadataItem } = useUpdateOneObjectMetadataItem();
-
   const store = useStore();
+  const changeMenu = useChangeMenu();
 
   const saveDraft = useCallback(async () => {
     const draft = store.get(navigationMenuItemsDraftState.atom);
-    const currentItems = store.get(navigationMenuItemsSelector.atom);
+    if (!draft) return;
 
-    if (!draft) {
-      return;
-    }
-
-    const colorUpdates = getObjectMetadataColorUpdates({
-      draft,
-      currentItems,
-    });
-
-    for (const { idToUpdate, color } of colorUpdates) {
-      await updateOneObjectMetadataItem({
-        idToUpdate,
-        updatePayload: { color },
-      });
-    }
-
-    const workspaceItems = filterWorkspaceNavigationMenuItems(currentItems);
-    const draftIds = new Set(draft.map((item) => item.id));
-
-    const deleteAfterLayoutChangeIds = workspaceItems
-      .filter((workspaceItem) => !draftIds.has(workspaceItem.id))
-      .map((workspaceItem) => workspaceItem.id);
-
-    await deleteManyNavigationMenuItems(deleteAfterLayoutChangeIds);
-
-    const currentIds = new Set(workspaceItems.map((item) => item.id));
-    const workspaceItemsById = new Map(
-      workspaceItems.map((item) => [item.id, item]),
+    // Until a company has arranged a menu, what shows is in no database. Then all that is left of it is new.
+    const kept = new Map(
+      filterWorkspaceNavigationMenuItems(
+        store.get(navigationMenuItemsSelector.atom),
+      )
+        .filter(({ id }) => !isStandIn(id))
+        .map((item) => [item.id, item]),
     );
+    const left = new Set(draft.map(({ id }) => id));
 
-    const itemsToCreate = draft.filter((item) => !currentIds.has(item.id));
+    await changeMenu({
+      make: draft
+        .filter(({ id }) => !kept.has(id))
+        .map((item) => (isStandIn(item.id) ? { ...item, id: v4() } : item)),
+      set: draft.filter((item) => {
+        const was = kept.get(item.id);
 
-    const idsToRecreate = draft.filter((item) => {
-      const original = workspaceItemsById.get(item.id);
-
-      if (!original) {
-        return false;
-      }
-
-      return (
-        original.viewId !== item.viewId ||
-        original.targetObjectMetadataId !== item.targetObjectMetadataId ||
-        original.targetRecordId !== item.targetRecordId
-      );
+        return was !== undefined && !isDeeplyEqual(written(was), written(item));
+      }),
+      gone: [...kept.keys()].filter((id) => !left.has(id)),
     });
-
-    const recreateIds = idsToRecreate.map((item) => item.id);
-
-    await deleteManyNavigationMenuItems(recreateIds);
-
-    const allItemsToCreate = [...itemsToCreate, ...idsToRecreate];
-    const resolveFolderId = (draftFolderId: string): string => draftFolderId;
-
-    const createInputs = allItemsToCreate.map((draftItem) =>
-      buildCreateNavigationMenuItemInput(draftItem, resolveFolderId),
-    );
-
-    await createManyNavigationMenuItems(createInputs);
-
-    const idsToRecreateSet = new Set(recreateIds);
-
-    const updateInputs = buildUpdateInputsFromDraft({
-      draft,
-      workspaceItemsById,
-      idsToRecreateSet,
-      resolveFolderId,
-    });
-
-    await updateManyNavigationMenuItems(updateInputs);
-  }, [
-    createManyNavigationMenuItems,
-    deleteManyNavigationMenuItems,
-    updateManyNavigationMenuItems,
-    updateOneObjectMetadataItem,
-    store,
-  ]);
+  }, [changeMenu, store]);
 
   return { saveDraft };
 };

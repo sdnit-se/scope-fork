@@ -112,15 +112,15 @@ export const useCreateManyRecords = <
         ...(isDefined(idForCreation) ? { id: idForCreation } : {}),
       };
       const baseOptimisticRecordInputCreatedBy:
-        | { createdBy: FieldActorForInputValue }
-        | undefined = objectMetadataHasCreatedByField
-        ? {
-            createdBy: {
-              source: 'MANUAL',
-              context: {},
-            },
-          }
-        : undefined;
+        { createdBy: FieldActorForInputValue } | undefined =
+        objectMetadataHasCreatedByField
+          ? {
+              createdBy: {
+                source: 'MANUAL',
+                context: {},
+              },
+            }
+          : undefined;
 
       sanitizedCreateManyRecordsInput.push(sanitizedRecord);
 

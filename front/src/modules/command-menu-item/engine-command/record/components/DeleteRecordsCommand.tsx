@@ -2,8 +2,6 @@ import { t } from '@lingui/core/macro';
 import { type RecordGqlOperationFilter } from 'twenty-shared/types';
 import { HeadlessEngineCommandWrapperEffect } from '@/command-menu-item/engine-command/components/HeadlessEngineCommandWrapperEffect';
 import { useHeadlessCommandContextApi } from '@/command-menu-item/engine-command/hooks/useHeadlessCommandContextApi';
-import { useRemoveNavigationMenuItemByTargetRecordId } from '@/navigation-menu-item/common/hooks/useRemoveNavigationMenuItemByTargetRecordId';
-import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
 import { DEFAULT_QUERY_PAGE_SIZE } from '@/object-record/constants/DefaultQueryPageSize';
 import { useIncrementalDeleteManyRecords } from '@/object-record/hooks/useIncrementalDeleteManyRecords';
 import { useRemoveSelectedRecordsFromRecordBoard } from '@/object-record/record-board/hooks/useRemoveSelectedRecordsFromRecordBoard';
@@ -43,12 +41,6 @@ export const DeleteRecordsCommand = () => {
     delayInMsBetweenMutations: 50,
   });
 
-  const { navigationMenuItems, workspaceNavigationMenuItems } =
-    useNavigationMenuItemsData();
-
-  const { removeNavigationMenuItemsByTargetRecordIds } =
-    useRemoveNavigationMenuItemByTargetRecordId();
-
   const { closeSidePanelMenu } = useSidePanelMenu();
 
   const handleExecute = async () => {
@@ -57,17 +49,6 @@ export const DeleteRecordsCommand = () => {
       resetRecordSelection();
     }
     closeSidePanelMenu();
-
-    if (isDefined(recordId)) {
-      const foundNavigationMenuItem = [
-        ...navigationMenuItems,
-        ...workspaceNavigationMenuItems,
-      ].find((item) => item.targetRecordId === recordId);
-
-      if (isDefined(foundNavigationMenuItem)) {
-        removeNavigationMenuItemsByTargetRecordIds([recordId]);
-      }
-    }
 
     if (!isDefined(graphqlFilter)) {
       throw new Error(t`Cannot delete records without a valid filter`);

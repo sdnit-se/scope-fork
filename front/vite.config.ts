@@ -5,6 +5,7 @@ import wyw from '@wyw-in-js/vite';
 import fs from 'fs';
 import { createRequire } from 'module';
 import { Features } from 'lightningcss';
+import { availableParallelism } from 'os';
 import path from 'path';
 import { visualizer } from 'rollup-plugin-visualizer';
 import {
@@ -153,6 +154,8 @@ export default defineConfig(({ mode }) => {
       {
         // Before the code is compiled, because it looks for the styles in the source.
         ...wyw({
+          // Each worker loads a compiler of its own, which a small machine has no memory for.
+          parallel: availableParallelism() >= 16 && 8,
           importOverrides: {
             '@lingui/core': { mock: './lingui-while-building.mjs' },
             '@lingui/core/macro': { mock: './lingui-while-building.mjs' },

@@ -4,7 +4,7 @@ import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomStat
 import { type NavigationMenuItem } from '~/generated-metadata/graphql';
 
 import { NAVIGATION_MENU_ITEM_FOLDER_DELETE_MODAL_ID } from '@/navigation-menu-item/common/constants/NavigationMenuItemFolderDeleteModalId';
-import { useDeleteNavigationMenuItemFolder } from '@/navigation-menu-item/edit/folder/hooks/useDeleteNavigationMenuItemFolder';
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { isDropdownOpenComponentState } from '@/ui/layout/dropdown/states/isDropdownOpenComponentState';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { isDialogOpenedComponentState } from '@/ui/layout/dialog/states/isDialogOpenedComponentState';
@@ -31,8 +31,7 @@ export const useFavoritesFolderEdit = ({
     setNavigationMenuItemIdToRename(folderId);
   };
 
-  const { deleteNavigationMenuItemFolder } =
-    useDeleteNavigationMenuItemFolder();
+  const changeMenu = useChangeMenu();
   const { openDialog } = useDialog();
 
   const dropdownId = `navigation-menu-item-folder-edit-${folderId}`;
@@ -51,12 +50,12 @@ export const useFavoritesFolderEdit = ({
     if (navigationMenuItems.length > 0) {
       openDialog(modalId);
     } else {
-      await deleteNavigationMenuItemFolder(folderId);
+      await changeMenu({ gone: [folderId] });
     }
   };
 
   const handleConfirmDelete = async () => {
-    await deleteNavigationMenuItemFolder(folderId);
+    await changeMenu({ gone: [folderId] });
   };
 
   return {

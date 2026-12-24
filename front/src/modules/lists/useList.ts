@@ -21,7 +21,14 @@ export type Tried = Partial<Pick<View, 'columns' | 'groups' | 'looks'>> & {
 export type Picks = { all: boolean; ids: string[]; open?: boolean };
 
 /** The list somebody came from, so that its records can be gone through one by one. */
-export type Came = { kind: string; where?: Where; order: string[] };
+export type Came = {
+  kind: string;
+  where?: Where;
+  order: string[];
+  /** What the view is called, and the field that it is grouped by. */
+  name?: string | null;
+  by?: string;
+};
 
 const family = <T,>(first: T) => {
   const known = new Map<string, ReturnType<typeof atom<T>>>();

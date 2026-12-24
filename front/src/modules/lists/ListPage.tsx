@@ -117,7 +117,8 @@ const Whole = () => {
     store.set(listHere, { place, kind, where, trashed, order, columns: view.columns, count: count ?? 0, view: `${place}:${kept.id}` });
     return () => store.set(listHere, null);
   }, [store, place, kind, where, trashed, order, view.columns, count, kept.id]);
-  useEffect(() => store.set(cameFrom(kind.name), { kind: kind.name, where, order }), [store, kind.name, where, order]);
+  const [name, by] = [kept.name, view.looks === 'calendar' ? undefined : view.groups?.by];
+  useEffect(() => store.set(cameFrom(kind.name), { kind: kind.name, where, order, name, by }), [store, kind.name, where, order, name, by]);
 
   const looks = view.looks === 'board' && view.groups ? <Board /> : view.looks === 'calendar' && view.groups ? <Calendar /> : <Table />;
 

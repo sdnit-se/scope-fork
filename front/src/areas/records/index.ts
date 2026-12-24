@@ -56,6 +56,9 @@ const useStep = (way: 'before' | 'after') => {
 const useBefore = () => useStep('before');
 const useAfter = () => useStep('after');
 
+const singleOf = ({ objectMetadataItem }: CommandMenuContextApi) =>
+  String(objectMetadataItem.labelSingular ?? '');
+
 const isPage = (here: CommandMenuContextApi) =>
   String(here.pageType) === 'RECORD_PAGE' && !here.isInSidePanel;
 
@@ -86,6 +89,11 @@ export default {
     {
       name: 'records.before',
       label: 'Previous record',
+      says: (here) => {
+        const single = singleOf(here);
+
+        return t`Navigate to previous ${single}`;
+      },
       Icon: IconChevronUp,
       place: 'records',
       shown: true,
@@ -95,6 +103,11 @@ export default {
     {
       name: 'records.after',
       label: 'Next record',
+      says: (here) => {
+        const single = singleOf(here);
+
+        return t`Navigate to next ${single}`;
+      },
       Icon: IconChevronDown,
       place: 'records',
       shown: true,

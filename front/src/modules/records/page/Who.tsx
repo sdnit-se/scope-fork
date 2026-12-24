@@ -31,6 +31,12 @@ const StyledWho = styled.div<{ isBeside: boolean }>`
   min-width: 0;
 `;
 
+const StyledName = styled.h3`
+  font: inherit;
+  margin: 0;
+  min-width: 0;
+`;
+
 const StyledMade = styled.div`
   color: ${themeCssVariables.font.color.tertiary};
   font-size: ${themeCssVariables.font.size.sm};
@@ -53,16 +59,18 @@ export const Who = ({
     objectRecordId: row.id,
   };
   const title = (
-    <Title
-      kind={kind}
-      row={row}
-      size="sm"
-      place={
-        isBeside
-          ? RecordTitleCellContainerType.PageHeader
-          : RecordTitleCellContainerType.ShowPage
-      }
-    />
+    <StyledName>
+      <Title
+        kind={kind}
+        row={row}
+        size="sm"
+        place={
+          isBeside
+            ? RecordTitleCellContainerType.PageHeader
+            : RecordTitleCellContainerType.ShowPage
+        }
+      />
+    </StyledName>
   );
 
   return (

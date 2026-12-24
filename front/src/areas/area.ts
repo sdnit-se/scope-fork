@@ -62,6 +62,8 @@ export type Button = {
   /** Its own among all buttons, such as `pond.fill`. */
   name: string;
   label: string;
+  /** What it is called where that says which kind of record is on the screen. */
+  says?: (here: CommandMenuContextApi) => string;
   Icon: IconComponent;
   /** Always there, there with a kind of record on the screen, or there with records selected or one opened. */
   place: 'everywhere' | 'kind' | 'records';

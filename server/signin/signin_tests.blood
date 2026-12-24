@@ -226,6 +226,12 @@ test "a colleague with a second factor lets one in who has lost their phone, onc
             let key = std.enc.base32_decode_vec(at(new, "secret"), .StandardNoPad)?
             let into = browsed("POST", "/auth/enrol", "", way, "{\"kept\":\"${at(new, "kept")}\",\"code\":\"${scope.signin.example(key, seconds)}\"}")?
             assert who_is(session_from(into))? == whose(sven) && refusal(sven, "second.drop", scope.signin.DropSecond { code: "1" }).starts_with("forbidden")
+            // It goes with a code from it and in no other way, also for whoever may do everything, and least of all for an agent of theirs.
+            let hers = uuid(Db.ask(sql"SELECT id FROM second WHERE member = ${olga.member}")?)?
+            let made = uuid(Db.ask(sql"SELECT call FROM change WHERE record = $hers AND was IS NULL")?)?
+            for by in [olga.clone(), Actor { via: .Some("Claude"), ..olga.clone() }] {
+                assert refusal(by, "erase", Erase { id: hers }).starts_with("forbidden") && refusal(by, "undo", Undo { call: made }) != "done" && refusal(by, "change", these([Change { trash: .Some(true), ..Change.to("second", hers, []) }])).starts_with("forbidden")
+            }
             assert Db.ask(sql"SELECT string_agg(recipient || ': ' || subject, '|' ORDER BY made_at) FROM letter")? == "sven@example.test: En återställningskod är gjord åt dig|sven@example.test: Din tvåstegsverifiering är borttagen"
         }
     }

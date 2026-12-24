@@ -1,2 +1,10 @@
 seller member, not: google second
 recruiter member, not: google second
+owner pass: see
+owner pass, not: hash
+owner second: see
+owner second, not: recovery
+admin pass: see
+admin pass, not: hash
+admin second: see
+admin second, not: recovery

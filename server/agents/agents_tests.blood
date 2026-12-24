@@ -80,7 +80,12 @@ test "a key opens what its role opens, never more than whoever makes it, and its
             assert at(tried(ada, "find", asking("pass", r#"{"fields":["name","role"],"where":{"field":"member","empty":true}}"#))?, "rows.*.name") == "Kleer"
             let _ = tried(ada, "key.role", scope.agents.KeyRole { key: ask.id, role: "recruiter" })?
             assert admitted("scope_a key that nobody can guess")?.roles[0] == "recruiter"
-            let _ = tried(ada, "key.end", scope.agents.KeyEnd { key: ask.id })?
+            // What is ended stays so, whoever would open it again and however: the key itself had it gone on, an agent, or whoever ended it.
+            let _ = tried(ada, "key.role", scope.agents.KeyRole { key: ask.id, role: "admin" })?
+            let on = these([Change.to("pass", ask.id, [to("ends_at", Option<str>.None)])])
+            assert refusal(admitted("scope_a key that nobody can guess")?, "change", on).starts_with("forbidden")
+            let end = called(ada, "key.end", scope.agents.KeyEnd { key: ask.id })?
+            for by in [ada.clone(), Actor { via: .Some("Claude"), ..olga.clone() }] { assert refusal(by, "change", on).starts_with("forbidden") && refusal(by, "undo", Undo { call: uuid(at(end, "id"))? }).starts_with("forbidden") }
             assert (try admitted("scope_a key that nobody can guess")).is_err() && refusal(ada, "key.end", scope.agents.KeyEnd { key: ask.id }).starts_with("unknown")
         }
     }

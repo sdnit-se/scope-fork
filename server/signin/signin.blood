@@ -30,6 +30,10 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("recovery", "Hash of a code for whoever has lost their phone", .Data, closed: true, program: true)
     b.once("second.member", "ALTER TABLE second DROP CONSTRAINT second_member_fkey, ADD FOREIGN KEY (member) REFERENCES member ON DELETE CASCADE")
 
+    // How somebody comes in changes in the operations here and in `agents`, which ask who it is and for a code, and in no other way: not by hand
+    // and not by taking a call back. Otherwise what was ended could open itself again, and an agent could take its person's phone away.
+    for role in ["owner", "admin"] { for kind in ["pass", "second"] { b.right(role, kind, "see") } }
+
     b.more("pass")
     b.field("browser", "Browser", .Text, program: true)
     b.field("address", "Came from", .Text, program: true)

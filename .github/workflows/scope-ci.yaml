@@ -310,6 +310,7 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.14
+          install_args: bun
       - run: |
           curl -fsSL -o "$RUNNER_TEMP/blood.tar.gz" "$BLOOD"
           echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c -
@@ -325,7 +326,7 @@ jobs:
           key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ github.run_id }}
           restore-keys: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-
       - run: ${{ matrix.program }}/check.sh
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/build/loop'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *kept

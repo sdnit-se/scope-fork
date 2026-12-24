@@ -7,7 +7,7 @@
 #     ./try blood build scope.main -o scope   whatever else Blood does
 #     ./try once PATHS -- COMMAND             a command, unless it has gone well before with these files as they are
 #     ./try postgres                          the PostgreSQL that the tests of all worktrees share. A test that finds none starts it, and it ends
-#                                             when nobody has come for ten minutes. All of it is in memory.
+#                                             when nobody has used it for ten minutes. All of it is in memory.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -16,8 +16,8 @@ postgres() {
   exec 8>"${XDG_RUNTIME_DIR:-/tmp}/$name.lock"; flock 8
   [ -n "$(docker ps --quiet --filter "name=^$name\$")" ] || docker run --detach --rm --name $name --publish 127.0.0.1:29019:5432 --memory 1g --tmpfs /var/lib/postgresql --env POSTGRES_HOST_AUTH_METHOD=trust $image bash -c '
     docker-entrypoint.sh postgres -c fsync=off -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=128MB -c autovacuum=off -c max_connections=300 -c plan_cache_mode=force_generic_plan &
-    guests() { psql -U postgres -Atc "SELECT sum(sessions) FROM pg_stat_database"; }
-    before=; while sleep 600 && now=$(guests) && [ "$now" != "$((before + 1))" ]; do before=$now; done
+    before=0; while sleep 600 && read -r here came <<< "$(psql -U postgres -At -F " " -c "SELECT (SELECT count(*) FROM pg_stat_activity WHERE backend_type = '"'client backend'"'), sum(sessions) FROM pg_stat_database")" &&
+      [ "$here $came" != "1 $((before + 1))" ]; do before=$came; done
     kill -INT %1; wait' >/dev/null
   until docker exec $name pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.05; done
 }

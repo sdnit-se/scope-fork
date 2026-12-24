@@ -6,15 +6,14 @@ cd "$(dirname "$0")/../.."
 export WORK SSL_CERT_FILE; WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT; trap 'exit 1' INT TERM
 ./try postgres
 ./try blood build scope.main -o "$WORK/scope"
-# The next release, and one that this one cannot work beside: a new kind, better words for a field, and a step in SQL that takes long. They
-# go on from what was just compiled.
+# The next release, and one that this one cannot work beside: a new kind, better words for a field, and a step in SQL that takes long.
 mkdir "$WORK/later"; cp -r --reflink=auto .blood workspace.blood package.lock server stand "$WORK/later"
-( cd "$WORK/later"; export BLOOD_OBJ_CACHE=0; cp server/prove/next.txt server/next.blood
+( cd "$WORK/later"; export BLOOD_OBJ_CACHE=0; rm -rf .blood/store-main/k2-objects; cp server/prove/next.txt server/next.blood
   sed -i 's|^    ground(mut b)?|&\n    next_release(mut b)?|' server/main.blood
   sed -i 's|"Street", .Text|"Street and number", .Text|' server/customers/customers.blood
-  blood build scope.main -o "$WORK/next"
+  blood build --dev scope.main -o "$WORK/next"
   sed -i 's|breaks: false|breaks: true|; s|"boat.named|"boat.named.again|g; s|pg_sleep(0)|pg_sleep(11)|' server/next.blood
-  blood build scope.main -o "$WORK/breaking" )
+  blood build --dev scope.main -o "$WORK/breaking" )
 # The screens, and what tries the program, are written against the types that the server gives.
 cd server; types=types_$$; psql() { docker exec scope-trials-19 psql --quiet --username postgres --command "$1"; }
 psql "CREATE DATABASE $types"

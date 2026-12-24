@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Starts Scope to look at it, with a database of its own for this worktree and the pretended world of `stand` around it. It says where they
+# are and how to get in, and both end when it does. The database stays for as long as somebody uses the PostgreSQL of `try`.
+set -euo pipefail
+cd "$(dirname "$0")"
+place=$PWD/.blood/start database=look_$(sha1sum <<< "$PWD" | cut -c1-12) port=8791; mkdir -p "$place"
+./try postgres
+for one in stand scope; do ./try blood build --dev $one.main -o "$place/$one"; done
+[ -e "$place/cert.pem" ] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=localhost -addext subjectAltName=DNS:localhost -out "$place/cert.pem" -keyout "$place/cert.pem.key" 2>/dev/null
+docker exec scope-trials-19 createdb --username postgres "$database" 2>/dev/null || true
+while (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do port=$((port + 1)); done
+trap 'kill $(jobs -p) 2>/dev/null; wait' EXIT
+STAND_CERT="$place/cert.pem" "$place/stand" stand/world.json &
+export SCOPE_DATABASE_URL="postgres://postgres@127.0.0.1:29019/$database?sslmode=disable" SCOPE_SECRET="a word that keeps nothing secret here" SCOPE_ADDRESS="http://localhost:$port" SCOPE_LISTEN="127.0.0.1:$port" SSL_CERT_FILE="$place/cert.pem"
+"$place/scope" serve & scope=$!
+until curl --silent --fail --output /dev/null "$SCOPE_ADDRESS/readyz"; do kill -0 $scope; sleep 0.05; done
+printf '\n%s   owner: %s\n\n' "$SCOPE_ADDRESS" "$("$place/scope" key look owner)"
+wait $scope

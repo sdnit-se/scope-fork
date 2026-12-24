@@ -1,8 +1,11 @@
+import { i18n } from '@lingui/core';
+import { I18nProvider } from '@lingui/react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ToastProvider } from 'twenty-ui/components/feedback';
 
 import MailboxPage from '~/areas/mailbox/MailboxPage';
 
@@ -85,6 +88,7 @@ const answerTo = ({ do: name, with: given }: Step) => {
     subject: 'Re: The boat',
     html: '<p>On Friday</p>',
     text: 'On Friday',
+    files: (given.files ?? []).map(() => 'Offer.pdf'),
   };
 };
 
@@ -118,7 +122,13 @@ const opened = (path = '/mailbox/t1') => {
       </Routes>
     </MemoryRouter>,
     {
-      wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+      wrapper: ({ children }) => (
+        <Provider store={store}>
+          <I18nProvider i18n={i18n}>
+            <ToastProvider>{children}</ToastProvider>
+          </I18nProvider>
+        </Provider>
+      ),
     },
   );
   return { user: userEvent.setup(), unmount };
@@ -152,7 +162,24 @@ it('sends what was looked at: the same words, the same call, and what the look h
     from: 'sven@boats.test',
     text: 'On Friday',
     also: ['bo@kund.test'],
+    files: [],
   });
+});
+
+it('sends the files along that somebody has put there for the reply', async () => {
+  rows.file = () => [{ id: 'f1', name: 'Offer.pdf', type: 'application/pdf' }];
+  const user = show();
+  await press(user, 'Reply');
+  expect(
+    await screen.findByRole('button', { name: 'Take Offer.pdf away' }),
+  ).toBeVisible();
+  await user.type(screen.getByLabelText('Message'), 'Here it is');
+  await press(user, 'Review reply');
+  expect(
+    await screen.findByRole('region', { name: 'Review reply' }),
+  ).toHaveTextContent('Offer.pdf');
+  expect(did('reply.write')[0].steps[0].with.files).toEqual(['f1']);
+  delete rows.file;
 });
 
 it('goes back to the words, which are still there, when something has changed since the look', async () => {
@@ -186,13 +213,18 @@ it('sends the same reply again, and not a second one, when nobody knows whether 
   expect(again).toEqual(lost);
 });
 
-it('keeps what is written while another page is looked at, and lets go of it when it is sent', async () => {
+it('keeps what is written, from whom and to whom while another page is looked at, and lets go of it when it is sent', async () => {
   const { user, unmount } = opened();
-  await press(user, 'Reply');
+  await press(user, 'Reply to all');
   await user.type(screen.getByLabelText('Message'), 'On Friday');
+  await user.selectOptions(screen.getByLabelText('From'), 'hello@boats.test');
   unmount();
   const back = opened();
   expect(await screen.findByLabelText('Message')).toHaveValue('On Friday');
+  expect(screen.getByLabelText('Bo <bo@kund.test>')).toBeChecked();
+  await waitFor(() =>
+    expect(screen.getByLabelText('From')).toHaveValue('hello@boats.test'),
+  );
   await press(back.user, 'Review reply');
   await press(back.user, 'Send reply');
   await screen.findByRole('button', { name: 'Reply' });
@@ -200,6 +232,20 @@ it('keeps what is written while another page is looked at, and lets go of it whe
   opened();
   await screen.findByRole('button', { name: 'Reply' });
   expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
+});
+
+it('answers nobody who was in an earlier mail and is not in the latest', async () => {
+  const { user, unmount } = opened();
+  await press(user, 'Reply to all');
+  await user.type(screen.getByLabelText('Message'), 'On Friday');
+  unmount();
+  const before = rows.message;
+  rows.message = () => [{ ...before()[0], others: [] }];
+  const back = opened();
+  await press(back.user, 'Review reply');
+  await screen.findByRole('region', { name: 'Review reply' });
+  expect(did('reply.write')[0].steps[0].with.also).toEqual([]);
+  rows.message = before;
 });
 
 it('asks how a reply ended that nobody knows the end of, and lets nobody answer meanwhile', async () => {
@@ -232,7 +278,7 @@ it('shows a mail as words, and what it quotes when asked', async () => {
 });
 
 it('looks for every word in the whole of each conversation', async () => {
-  const user = show('/mailbox?view=all');
+  const user = show('/mailbox');
   await user.type(await screen.findByRole('searchbox'), 'boat kim');
   await waitFor(() =>
     expect(did('find').at(-1)?.steps[0].with.where).toEqual({

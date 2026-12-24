@@ -1,8 +1,8 @@
+import { useLingui } from '@lingui/react';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { styled } from '@linaria/react';
 import { useIMask } from 'react-imask';
 
-import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { useDateTimeFormat } from '@/localization/hooks/useDateTimeFormat';
 import { Select } from '@/ui/input/components/Select';
 import { DateTimePickerInput } from '@/ui/input/components/internal/date/components/DateTimePickerInput';
@@ -18,7 +18,6 @@ import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { t } from '@lingui/core/macro';
 import { Temporal } from 'temporal-polyfill';
-import { SOURCE_LOCALE } from 'twenty-shared/translations';
 import { isDefined } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
 import { LightButton, LightIconButton } from 'twenty-ui/components/input';
@@ -110,8 +109,7 @@ export const DateTimePickerHeader = ({
     ? formatTime(date.hour, date.minute)
     : undefined;
 
-  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
-  const userLocale = currentWorkspaceMember?.locale ?? SOURCE_LOCALE;
+  const { i18n } = useLingui();
 
   const {
     monthSelectDropdownId,
@@ -180,7 +178,7 @@ export const DateTimePickerHeader = ({
                 endIcon={<IconChevronDown />}
                 aria-label={t`Select month and year`}
               >
-                {formatViewedMonthLabel(viewedMonth, userLocale)}
+                {formatViewedMonthLabel(viewedMonth, i18n.locale)}
               </LightButton>
             }
           />
@@ -193,7 +191,7 @@ export const DateTimePickerHeader = ({
             <StyledMonthYearSelector>
               <Select
                 dropdownId={monthSelectDropdownId}
-                options={getMonthSelectOptions(userLocale)}
+                options={getMonthSelectOptions(i18n.locale)}
                 onChange={onChangeMonth}
                 value={displayedMonth.month}
                 fullWidth={false}

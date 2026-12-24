@@ -6,7 +6,7 @@ import { Refused, scope } from 'scope';
 import { arrangedFromState } from '@/layout-customization/states/arrangedFromState';
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
-import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
+import { navigationMenuItemsState } from '@/navigation-menu-item/common/states/navigationMenuItemsState';
 import { useSaveNavigationMenuItemsDraft } from '@/navigation-menu-item/edit/hooks/useSaveNavigationMenuItemsDraft';
 import { useTakeAway } from '@/navigation-menu-item/menu-choice/hooks/useTakeAway';
 import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
@@ -38,7 +38,7 @@ const MENU = [
 ];
 
 const shown = () =>
-  jotaiStore.get(navigationMenuItemsSelector.atom).map(({ id }) => id);
+  jotaiStore.get(navigationMenuItemsState.atom).map(({ id }) => id);
 const hook = <T,>(use: () => T) =>
   renderHook(use, {
     wrapper: ({ children }: PropsWithChildren) => (
@@ -68,14 +68,12 @@ it('shows the menu as it was when it is refused', async () => {
   const no = new Refused({ code: 'forbidden', sentence: 'You may not.' });
   jest.mocked(scope.change).mockRejectedValue(no);
   const changeMenu = hook(useChangeMenu);
-  await act(() =>
-    expect(changeMenu({ gone: ['inbox'] })).rejects.toBe(no),
-  );
+  await act(() => expect(changeMenu({ gone: ['inbox'] })).rejects.toBe(no));
   expect(shown()).toEqual(['more', 'people', 'inbox']);
 });
 
 it('saves only what is new, other than it was, or gone', async () => {
-  const [more, people] = jotaiStore.get(navigationMenuItemsSelector.atom);
+  const [more, people] = jotaiStore.get(navigationMenuItemsState.atom);
   jotaiStore.set(navigationMenuItemsDraftState.atom, [
     { ...more, name: 'Less' },
     people,
@@ -91,7 +89,7 @@ it('saves only what is new, other than it was, or gone', async () => {
 });
 
 it('leaves what a colleague has added since somebody began, and says what they had before them', async () => {
-  const items = jotaiStore.get(navigationMenuItemsSelector.atom);
+  const items = jotaiStore.get(navigationMenuItemsState.atom);
   jotaiStore.set(arrangedFromState, { items, pages: [] });
   jotaiStore.set(navigationMenuItemsDraftState.atom, [
     { ...items[0], name: 'Less' },
@@ -108,7 +106,12 @@ it('leaves what a colleague has added since somebody began, and says what they h
   const { saveDraft } = hook(useSaveNavigationMenuItemsDraft);
   await act(() => saveDraft());
   expect(changes()).toEqual([
-    { kind: 'entry', id: 'more', set: { name: 'Less' }, from: { name: 'More' } },
+    {
+      kind: 'entry',
+      id: 'more',
+      set: { name: 'Less' },
+      from: { name: 'More' },
+    },
   ]);
 });
 
@@ -117,7 +120,7 @@ it('makes all of a menu that nobody had arranged, under ids of its own', async (
   expect(shown()).toEqual(['all.company', 'all.person']);
   jotaiStore.set(
     navigationMenuItemsDraftState.atom,
-    jotaiStore.get(navigationMenuItemsSelector.atom).slice(0, 1),
+    jotaiStore.get(navigationMenuItemsState.atom).slice(0, 1),
   );
   const { saveDraft } = hook(useSaveNavigationMenuItemsDraft);
   await act(() => saveDraft());

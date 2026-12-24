@@ -11,7 +11,8 @@ priv fn behind(mut p: Plan) {
     p.stays("_backgroundLease", "It held separate programs together")
 
     let old = Place.Marketing
-    p.stays("marketing_delivery.consent_request marketing_delivery.tracking_confirmation marketing_delivery.campaign_tracking marketing_delivery.campaign_copy_tracking marketing_delivery.engagement_interaction marketing_delivery.engagement_projection", "Nobody is followed any more when they open or click", old)
+    p.stays("marketing_delivery.consent_request marketing_delivery.tracking_confirmation", "How somebody was once asked by mail to confirm what they had said. What they said is laid", old)
+    p.stays("marketing_delivery.engagement_interaction marketing_delivery.engagement_projection", "Points for each form that somebody sent. The forms are laid, and nobody gets points here", old)
     p.stays("marketing_draft marketing_asset", "What the editor before today's kept. No program reads it any more, and what was sent from it stands on its mailing", old)
     p.stays("marketing_delivery.staff_block marketing_delivery.staff_block_full_read", "A copy of what stands on the people", old)
     p.stays("marketing_delivery.campaign_reply_cursor marketing_delivery.ses_feedback_control marketing_delivery.intake_rate", "How far the old program had come, and how it held back whoever asked too often", old)

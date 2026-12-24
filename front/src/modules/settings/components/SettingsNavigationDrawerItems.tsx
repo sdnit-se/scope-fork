@@ -1,16 +1,11 @@
-import { SettingsNavigationDrawerItem } from '@/settings/components/SettingsNavigationDrawerItem';
-import {
-  type SettingsNavigationItem,
-  type SettingsNavigationSection,
-  useSettingsNavigationItems,
-} from '@/settings/hooks/useSettingsNavigationItems';
-import { CollapsibleNavigationDrawerSection } from '@/ui/navigation/navigation-drawer/components/CollapsibleNavigationDrawerSection';
-import { NavigationDrawerItemGroup } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerItemGroup';
-import { getNavigationSubItemLeftAdornment } from '@/ui/navigation/navigation-drawer/utils/getNavigationSubItemLeftAdornment';
 import { styled } from '@linaria/react';
-import { matchPath, resolvePath, useLocation } from 'react-router-dom';
-import { themeCssVariables } from 'twenty-ui/theme';
+import { matchPath, useLocation } from 'react-router-dom';
 import { getSettingsPath } from 'twenty-shared/utils';
+import { themeCssVariables } from 'twenty-ui/theme';
+
+import { useSettingsNavigationItems } from '@/settings/hooks/useSettingsNavigationItems';
+import { CollapsibleNavigationDrawerSection } from '@/ui/navigation/navigation-drawer/components/CollapsibleNavigationDrawerSection';
+import { NavigationDrawerItem } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerItem';
 
 const StyledSectionsContainer = styled.div`
   display: flex;
@@ -18,113 +13,42 @@ const StyledSectionsContainer = styled.div`
   gap: ${themeCssVariables.spacing[3]};
 `;
 
-const renderSectionItem = (
-  item: SettingsNavigationItem,
-  index: number,
-  section: SettingsNavigationSection,
-  getSelectedIndexForSubItems: (subItems: SettingsNavigationItem[]) => number,
-) => {
-  const subItems = item.subItems;
-  if (Array.isArray(subItems) && subItems.length > 0) {
-    const selectedSubItemIndex = getSelectedIndexForSubItems(subItems);
-    const hasActiveSubItem = selectedSubItemIndex !== -1;
-
-    return (
-      <NavigationDrawerItemGroup key={item.path || `group-${index}`}>
-        <SettingsNavigationDrawerItem
-          item={item}
-          hasActiveSubItem={hasActiveSubItem}
-          subItemState={
-            item.indentationLevel
-              ? getNavigationSubItemLeftAdornment({
-                  arrayLength: section.items.length,
-                  index,
-                  selectedIndex: selectedSubItemIndex,
-                })
-              : undefined
-          }
-        />
-        {subItems.map((subItem, subIndex) => (
-          <SettingsNavigationDrawerItem
-            key={subItem.path || `subitem-${subIndex}`}
-            item={subItem}
-            subItemState={
-              subItem.indentationLevel
-                ? getNavigationSubItemLeftAdornment({
-                    arrayLength: subItems.length,
-                    index: subIndex,
-                    selectedIndex: selectedSubItemIndex,
-                  })
-                : undefined
-            }
-          />
-        ))}
-      </NavigationDrawerItemGroup>
-    );
-  }
-  return (
-    <SettingsNavigationDrawerItem
-      key={item.path || `item-${index}`}
-      item={item}
-      subItemState={
-        item.indentationLevel
-          ? getNavigationSubItemLeftAdornment({
-              arrayLength: section.items.length,
-              index,
-              selectedIndex: index,
-            })
-          : undefined
-      }
-    />
-  );
-};
-
 export const SettingsNavigationDrawerItems = () => {
-  const settingsNavigationItems: SettingsNavigationSection[] =
-    useSettingsNavigationItems();
-
-  const currentPathName = useLocation().pathname;
-
-  const getSelectedIndexForSubItems = (subItems: SettingsNavigationItem[]) => {
-    return subItems.findIndex((subItem) => {
-      const href = subItem.path ? getSettingsPath(subItem.path) : '';
-      const pathName = resolvePath(href).pathname;
-
-      return matchPath(
-        {
-          path: pathName,
-          end: subItem.matchSubPages === false,
-        },
-        currentPathName,
-      );
-    });
-  };
+  const { pathname } = useLocation();
+  const sections = useSettingsNavigationItems()
+    .map(({ label, items }) => ({
+      label,
+      items: items.filter(({ isHidden }) => !isHidden),
+    }))
+    .filter(({ items }) => items.length > 0);
 
   return (
     <StyledSectionsContainer>
-      {settingsNavigationItems.map((section) => {
-        const allItemsHidden = section.items.every((item) => item.isHidden);
-        if (allItemsHidden) {
-          return null;
-        }
+      {sections.map(({ label, items }) => (
+        <CollapsibleNavigationDrawerSection
+          key={label}
+          sectionId={`settings/${label}`}
+          label={label}
+        >
+          {items.map(({ label, path, Icon, onClick }) => {
+            const to = path && getSettingsPath(path);
 
-        return (
-          <CollapsibleNavigationDrawerSection
-            key={section.label}
-            sectionId={`settings/${section.label}`}
-            label={section.label}
-          >
-            {section.items.map((item, index) =>
-              renderSectionItem(
-                item,
-                index,
-                section,
-                getSelectedIndexForSubItems,
-              ),
-            )}
-          </CollapsibleNavigationDrawerSection>
-        );
-      })}
+            return (
+              <NavigationDrawerItem
+                key={label}
+                label={label}
+                to={to}
+                Icon={Icon}
+                active={
+                  to !== undefined &&
+                  matchPath({ path: to, end: false }, pathname) !== null
+                }
+                onClick={onClick}
+              />
+            );
+          })}
+        </CollapsibleNavigationDrawerSection>
+      ))}
     </StyledSectionsContainer>
   );
 };

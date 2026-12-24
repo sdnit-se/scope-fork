@@ -27,6 +27,8 @@ test "what somebody has looked at is what goes, once, to whoever wrote, with a c
             let _ = calls(sven, Call { id: .Some(id), expect: .Some(at(look, "seen")), steps: [step("reply.write", ask)] })?
             // Twice is once.
             let _ = calls(sven, Call { id: .Some(id), expect: .Some(at(look, "seen")), steps: [step("reply.write", ask)] })?
+            let _ = tried(sven, "change", these([Change.make("person", new_id()?, [to("given", "Kim"), to("email", "kim@kund.test")])]))?
+            assert at(tried(sven, "timeline", scope.activity.Timeline { record: uuid(Db.ask(sql"SELECT id FROM person WHERE given = 'Kim'")?)? })?, "entries.*.name") == "Kim|The boat|The boat"
             assert thread_state(thread)? == "sending" && worked_off()? == 1 && thread_state(thread)? == "replied" && Posted.posted().filter({ one => one.starts_with("mail to") }).len() == 1
             let letter = latest_letter()
             assert letter.starts_with("mail to kim@kund.test,bo@kund.test,info@boats.test: ") && !letter.split("\n\n")[0].contains("info@boats.test>\nCc") && letter.contains("Reply-To: <info@boats.test>") && letter.contains("In-Reply-To: <a1@kund.test>") && letter.contains("References: <a1@kund.test>")
@@ -42,6 +44,40 @@ test "what somebody has looked at is what goes, once, to whoever wrote, with a c
             }
             let _ = as_scope([Change.make("member", new_id()?, [to("given", "Sven"), to("email", "sven@boats.test")])])?
             assert at(tried(sven, "reply.senders", Nothing {})?, "senders.*.address") == "hello@boats.test"
+        }
+    }
+}
+
+test "a reply takes files along, and what is signed has the company's logo" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, thread) = (hired("Sven", ["seller"])?, kim_writes()?)
+            let (logo, sha) = (new_id()?, "ab".repeat(32))
+            let _ = as_scope([Change.make("picture", logo, [to("sha", sha), to("type", "image/png"), to("size", 3u64)])])?
+            let brand = decoded<std.json.Value>(scope.designer.PLAIN_BRAND.replace("\"logo\":null", "\"logo\":\"$sha\""))?
+            let _ = as_scope([Change.to("brand", uuid(Db.ask(sql"SELECT id FROM brand")?)?, [to("kit", brand)])])?
+            let _ = Db.ask(sql"INSERT INTO part VALUES ($logo, 0, 'PNG')")?
+            let files: Vec<Id> = []
+            for name in ["Offert å.pdf", "x.txt"] {
+                let file = new_id()?
+                let _ = tried(sven, "change", these([Change.make("file", file, [to("name", name)])]))?
+                let _ = Db.ask(sql"INSERT INTO part VALUES ($file, 0, ${if name == "x.txt" { "hi" } else { "%PDF-1" }}::bytea)")?
+                let _ = tried(sven, "file.done", scope.files.Finish { id: file, on: thread, size: if name == "x.txt" { 2 } else { 6 } })?
+                files.push(file)
+            }
+            let ask = scope.mailbox.WriteReply { files: files.clone(), ..reply_to(thread, "sven@boats.test", "Here it is.") }
+            let look = calls(sven, Call { id: .Some(new_id()?), preview: true, steps: [step("reply.write", ask)] })?
+            assert at(look, "answers.0.files.*") == "Offert å.pdf|x.txt" && at(look, "answers.0.html").contains("src=\"/platform/api/mail/assets/$sha\"")
+            let sent = tried(sven, "reply.write", ask)?
+            assert worked_off()? == 1
+            let letter = latest_letter()
+            assert letter.contains("Content-Type: multipart/mixed;") && letter.contains("Content-ID: <$sha>") && letter.contains("Content-Type: application/pdf\nContent-Transfer-Encoding: base64\nContent-Disposition: attachment; filename*=UTF-8''Offert%20%C3%A5.pdf\n\n${std.enc.base64_str("%PDF-1", .Standard)}\n")
+            assert count(sql"SELECT FROM file WHERE \"on\" = ${uuid(at(sent, "reply"))?}")? == "2"
+            assert refusal(sven, "reply.write", scope.mailbox.WriteReply { files: files.clone(), ..reply_to(thread, "sven@boats.test", "Again") }).starts_with("invalid: A file is gone")
+            let heavy = new_id()?
+            let _ = as_scope([Change.make("file", heavy, [to("name", "big.bin"), to("on", thread), to("type", "application/octet-stream")])])?
+            let _ = Db.ask(sql"INSERT INTO part SELECT $heavy, n, convert_to(repeat('x', 1048576), 'UTF8') FROM generate_series(0, 10) n")?
+            assert refusal(sven, "reply.write", scope.mailbox.WriteReply { files: [heavy], ..reply_to(thread, "sven@boats.test", "Again") }) == "invalid: The files weigh 11 MB together, and a mail takes 10 MB. Send a link to them instead."
         }
     }
 }

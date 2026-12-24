@@ -12,14 +12,35 @@ export const NEWCOMER = 'newcomer';
 /** A right by name that is no operation: whoever writes a mail to many without it can only test it. */
 export const TO_CUSTOMERS = 'mailing.customers';
 
+/** What roles are given by name, as somebody says it who decides who may do it. The names are those of operations, and of kinds with something that is everybody's. */
+export const WORKS: Record<string, string[]> = {
+  'Connect their own Gmail': ['gmail.connect', 'gmail.check', 'gmail.disconnect'],
+  'Have the mail in their own inbox sorted': ['sort.list', 'sort.preview', 'sort.decide', 'sort.on', 'sort.off', 'sort.now', 'sort.mail', 'sort.undo', 'sort.settle'],
+  'Write mail, and keep mail on a customer': ['mail.write', 'mail.settle', 'mail.log', 'mail.search', 'mail.open'],
+  'Answer from the shared addresses': ['reply.write', 'reply.settle'],
+  'Take care of what comes in through the forms': ['form.assign', 'form.deal'],
+  'Write mailings': ['mailing.write', 'mailing.move'],
+  'Test and stop mailings': ['mailing.test', 'mailing.stop', 'mailings.turn'],
+  'Send mail to many customers': [TO_CUSTOMERS],
+  'Write down a yes or a no to mailings': ['consent.record'],
+  'Save mail designs and their pictures': ['draft.save', 'picture.add'],
+  'Upload files and pictures': ['file.done', 'picture.drop'],
+  'Change the views that everybody sees': ['view'],
+  'Merge records that are the same': ['merge'],
+  'See everything that is kept about a person': ['person.all'],
+  'Erase a person for good': ['person.erase'],
+  'Read and erase what is confidential about candidates': ['sealed.read', 'sealed.erase', 'case.confirm', 'application.answers'],
+};
+
 const may = (role: ColleaguesRoleSums, kind: string, what: string) =>
   role.kinds.some((one) => one.kind === kind && one.may.includes(what));
 
 /** What a role comes to, in the few lines that somebody goes by who gives one. It is read from what the server itself goes by. */
 export const comesTo = (role: ColleaguesRoleSums) => ({
-  'See customers, contacts and deals': ['company', 'person', 'deal'].every(
-    (kind) => may(role, kind, 'see'),
+  'See customers and contacts': ['company', 'person'].every((kind) =>
+    may(role, kind, 'see'),
   ),
+  'See deals': may(role, 'deal', 'see'),
   'Work with openings, applications and candidates': [
     'opening',
     'application',

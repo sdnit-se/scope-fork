@@ -1,5 +1,6 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { type Field, scope } from 'scope';
@@ -14,11 +15,12 @@ import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSide
 import { PageFocusId } from '@/types/PageFocusId';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { Card, useCards } from '@/lists/Card';
-import { everyGroup, type Part, partsOf, withinGroup } from '@/lists/groups';
+import { everyGroup, type Part, partsOf, partWords, withinGroup } from '@/lists/groups';
 import { LANE, LANE_WIDTH, LaneHead } from '@/lists/LaneHead';
 import { useTotals } from '@/lists/totals';
 import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
+import { useSay } from '@/lists/useSay';
 import { both, type Groups } from '@/lists/view';
 
 /** Cards that show in a column at first, and that come with each turn to its end. */
@@ -58,14 +60,17 @@ const Lane = styled.section`
 
   & > header > span:last-of-type {
     display: flex;
-    flex-shrink: 0;
-    margin-left: auto;
+    background: inherit;
     opacity: 0;
+    pointer-events: none;
+    position: absolute;
+    right: 0;
   }
 
   &:hover > header > span:last-of-type,
   & > header:focus-within > span:last-of-type {
     opacity: 1;
+    pointer-events: auto;
   }
 
   &[data-over] {
@@ -220,6 +225,8 @@ export const Board = () => {
   const picks = usePicks(place);
   const store = useStore();
   const sorry = useSorry();
+  const say = useSay();
+  const { i18n } = useLingui();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const { card, ears, editor, isEditing } = useCards();
   const [dragged, setDragged] = useState<string[]>();
@@ -252,10 +259,15 @@ export const Board = () => {
     if (real.length === 0) return;
     setMoving({ ids: dragged, to: part.key, at });
     try {
-      await scope.change(real);
+      const { id: call } = await scope.change(real);
       see(store, kind.name, real.map(({ id, set }) => ({ id, ...set, ...(by.type === 'link' && by.name in set && { [by.name]: part.group?.key ?? null }) })));
       // The columns hear of it by themselves within a moment.
       setTimeout(() => setMoving(undefined), 250);
+      // A card that slipped out of somebody's hand goes back with one press.
+      if (real.some(({ from }) => from)) {
+        const to = partWords({ field: by, groups, part, locale: i18n.locale });
+        say(t`Moved to ${to}`, () => scope.act('undo', { call }).catch((error) => sorry(error, kind.name)));
+      }
     } catch (error) {
       setMoving(undefined);
       sorry(error, kind.name);

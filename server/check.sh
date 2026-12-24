@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks all of the server: lint and tests, and then a release build that is tried from outside. It needs Bun beside what `try` needs.
+# Checks all of the server: lint and tests, and then a build that is tried from outside, on main as it goes out. It needs Bun beside what `try` needs.
 # `check.sh tests` stops after the tests, `check.sh trials` does only the last step, and `check.sh kill` only those parts of it that have "kill"
 # in their name.
 set -euo pipefail

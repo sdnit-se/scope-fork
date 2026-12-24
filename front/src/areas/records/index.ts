@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { type CommandMenuContextApi, AppPath } from 'twenty-shared/types';
+import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
 import {
   IconChevronDown,
@@ -11,12 +11,12 @@ import {
 } from 'twenty-ui/icon';
 
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { useEnterLayoutCustomizationMode } from '@/layout-customization/hooks/useEnterLayoutCustomizationMode';
-import { kindsState } from '@/records/kinds';
+import { INNER, kindsState } from '@/records/kinds';
 import { neighbours } from '@/records/neighbours';
 import { useBegin } from '@/records/useBegin';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
-import { INNER } from '@/start/kinds';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type Area, type Button } from '~/areas/area';
 import { word } from '~/areas/word';
@@ -38,11 +38,11 @@ const useStep = (way: 'before' | 'after') => {
   const navigate = useNavigate();
 
   return async ({
-    objectMetadataItem,
+    kind: at,
     selectedRecords: [one],
   }: HeadlessCommandContextApi) => {
-    if (!objectMetadataItem || !one) return;
-    const kind = objectMetadataItem.nameSingular;
+    if (!at || !one) return;
+    const kind = at.name;
     const { [way]: next } = await neighbours(store, kind, one.id);
     if (next === undefined) return;
     const address = getAppPath(AppPath.RecordShowPage, {
@@ -56,19 +56,36 @@ const useStep = (way: 'before' | 'after') => {
 const useBefore = () => useStep('before');
 const useAfter = () => useStep('after');
 
-const singleOf = ({ objectMetadataItem }: CommandMenuContextApi) =>
-  String(objectMetadataItem.labelSingular ?? '');
+const singleOf = ({ kind }: CommandMenuContextApi) =>
+  word(kind?.single ?? kind?.words ?? '');
 
 const isPage = (here: CommandMenuContextApi) =>
   String(here.pageType) === 'RECORD_PAGE' && !here.isInSidePanel;
 
-/** One for each kind that somebody may make, so that a record can be begun from anywhere. */
+/** What people begin by hand, beside the kinds that a company has made itself. The rest is made by what it belongs to, or by Scope. */
+const BEGUN = [
+  'task',
+  'note',
+  'company',
+  'person',
+  'deal',
+  'opening',
+  'application',
+  'list',
+  'dashboard',
+  'news',
+];
+
+/** One for each of these that somebody may make, so that a record can be begun from anywhere. */
 const makes = (): Button[] =>
   jotaiStore
     .get(kindsState)
-    .filter(({ name, may }) => may.includes('make') && !INNER.has(name))
+    .filter(
+      ({ name, may }) =>
+        may.includes('make') && (BEGUN.includes(name) || name.startsWith('c_')),
+    )
     .map((kind) => {
-      const single = word(kind.single ?? kind.words);
+      const single = word(kind.single ?? kind.words).toLocaleLowerCase();
 
       return {
         name: `records.make.${kind.name}`,

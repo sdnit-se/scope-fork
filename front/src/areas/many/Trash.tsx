@@ -4,12 +4,10 @@ import { useAtomValue } from 'jotai';
 import { Link } from 'react-router-dom';
 import { type Kind, scope, useAnswer } from 'scope';
 
-import { kindsState } from '@/records/kinds';
-import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
+import { INNER, kindsState, many } from '@/records/kinds';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
-import { INNER, many } from '@/start/kinds';
+import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { word } from '~/areas/word';
-
 import { list } from './styles';
 
 type Lying = { kind: Kind; count: number; since: string };
@@ -41,8 +39,7 @@ export default function Trash() {
 
     return {
       groups: answers.map(({ groups }) => groups[0]) as (
-        | { count: number; least_trashed_at: string }
-        | undefined
+        { count: number; least_trashed_at: string } | undefined
       )[],
       rests: names,
     };
@@ -50,7 +47,13 @@ export default function Trash() {
   const lying = answer?.groups
     .flatMap((group, at): Lying[] =>
       group && kinds[at]
-        ? [{ kind: kinds[at], count: group.count, since: group.least_trashed_at }]
+        ? [
+            {
+              kind: kinds[at],
+              count: group.count,
+              since: group.least_trashed_at,
+            },
+          ]
         : [],
     )
     .sort(byAge);

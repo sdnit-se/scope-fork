@@ -4,8 +4,15 @@
 //     ./start company -- front/look.ts /objects/companies
 //     ./start company -- front/look.ts /objects/people --as recruiter --wide 390 'await page.getByText("Kim Lund").click()' 'await page.keyboard.press("Escape")'
 //
+// Another Scope than the one that `start` has is looked at with a session of one's own there, which stands alone in a file, and with the
+// address that leads to a copy of it, where there is one that a cookie tells the browser of:
+//
+//     bun front/look.ts /objects/companies --at https://crm.example.com --session FILE --by /trial
+//
 // `--as` is the beginning of a colleague's address, and `nobody` is somebody who is not signed in. Each text after the address is done to the page (Playwright's `page`), and after each one there is a picture in .look/. It says what the page
 // reads, and what went wrong in it.
+import { readFileSync } from 'node:fs';
+
 import { chromium, type Request } from 'playwright-core';
 
 const args = process.argv.slice(2);
@@ -18,6 +25,11 @@ const [as, wide, high, dark] = [
   Number(said('wide', '1400')),
   Number(said('high', '900')),
   said('look', 'light'),
+];
+const [at, session, by] = [
+  said('at', process.env.SCREENS ?? ''),
+  said('session', ''),
+  said('by', ''),
 ];
 const [address = '/', ...steps] = args;
 const to = `${import.meta.dir}/../.look/`;
@@ -50,12 +62,22 @@ const open = new Set<Request>();
 page.on('request', (one) => open.add(one));
 page.on('requestfinished', (one) => open.delete(one));
 page.on('requestfailed', (one) => open.delete(one));
-if (as !== 'nobody')
-  await page
-    .context()
-    .addCookies([
-      { name: 'twenty-session', value: `start-${as}`, url: process.env.SCREENS! },
-    ]);
+// The stand's own door lets them in, and at another place the session that is given.
+const mine = page.context();
+if (session !== '')
+  await mine.addCookies([
+    {
+      name: '__Host-twenty-session',
+      value: readFileSync(session, 'utf8').trim(),
+      url: at,
+      secure: true,
+      httpOnly: true,
+    },
+  ]);
+else if (as !== 'nobody')
+  await mine.request.get(`${process.env.CONTROL}/in?pass=start-${as}&to=/`, {
+    maxRedirects: 0,
+  });
 
 const picture = async (n: number) => {
   // Until nothing has been on its way for a second, or for half a minute at most.
@@ -70,12 +92,15 @@ const picture = async (n: number) => {
 // Chromium drops what it is loading whenever a container comes or goes on the machine, so all but the stream is fetched for it.
 await page.route(
   (url) => url.pathname !== '/live',
-  async (one) =>
+  (one) =>
     one
-      .fulfill({ response: await one.fetch({ maxRedirects: 0 }) })
+      .fetch({ maxRedirects: 0, timeout: 20_000 })
+      .then((response) => one.fulfill({ response }))
+      .catch(() => one.abort())
       .catch(() => {}),
 );
-await page.goto(process.env.SCREENS + address, { timeout: 120_000 });
+if (by !== '') await page.goto(at + by, { waitUntil: 'commit' });
+await page.goto(at + address, { timeout: 120_000 });
 await page
   .waitForFunction(
     () => document.querySelector('#root')?.textContent,
@@ -84,12 +109,24 @@ await page
   )
   .catch(() => {});
 await picture(0);
+// The page is there, so what a step looks for is there too, or not at all. Then the steps after it are left, and what there is to press is said.
+page.setDefaultTimeout(4_000);
 for (const [n, step] of steps.entries()) {
-  const answer = await new Function(
-    'page',
-    `return (async () => { ${step} })()`,
-  )(page).catch((e: Error) => wrong.add(`step ${n + 1}: ${e.message}`));
-  if (answer !== undefined && !(answer instanceof Set)) console.log(answer);
+  try {
+    const answer = await new Function(
+      'page',
+      `return (async () => { ${step} })()`,
+    )(page);
+    if (answer !== undefined) console.log(answer);
+  } catch (error) {
+    wrong.add(`step ${n + 1}: ${(error as Error).message}`);
+    wrong.add(
+      `What is there:\n${await page.locator('body').ariaSnapshot().then((all) => all.split('\n').filter((one) => /- (button|link|textbox|combobox|checkbox|switch|tab|menuitem|option|heading)/.test(one)).map((one) => one.trim()).join('\n'))}`,
+    );
+    process.exitCode = 1;
+    await picture(n + 1);
+    break;
+  }
   await picture(n + 1);
 }
 console.log(

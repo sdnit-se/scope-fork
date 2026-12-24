@@ -23,7 +23,12 @@ const text = () =>
 
 it.each([
   ['a text', field('x'), 'Åsa', 'Åsa'],
-  ['long text', field('x', { type: 'prose' }), '\nFirst\nSecond', 'First'],
+  [
+    'long text',
+    field('x', { type: 'prose' }),
+    '\n**First**\n- `Second`',
+    'First Second',
+  ],
   ['a number', field('x', { type: 'number' }), 1200, '1,200'],
   [
     'a share',
@@ -37,12 +42,12 @@ it.each([
     { amount: 150000, currency: 'SEK' },
     'SEK 150,000',
   ],
-  ['a date', field('x', { type: 'date' }), '2026-12-24', '2026 Dec 24'],
+  ['a date', field('x', { type: 'date' }), '2026-12-24', '2026 dec. 24'],
   [
     'a time, where the reader is',
     field('x', { type: 'time' }),
     '2026-12-24T23:30:00+00:00',
-    /^2026 Dec 25 00:30/,
+    /^2026 dec. 25 00:30/,
   ],
   [
     'a choice in its words',
@@ -92,14 +97,23 @@ it('tells what every record has as somebody would: so long ago, and by whom or b
   const ago = show(common('made_at', { type: 'time' }), {
     made_at: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(),
   });
-  expect(text()).toMatch(/2 (dagar|days)/);
+  expect(text()).toMatch(/två dagar/);
   ago.unmount();
 
   const by = common('made_by', { type: 'link', links: 'member' });
   const made = show(by, { made_by: null, made_via: 'import' });
-  expect(text()).toBe('import');
+  expect(text()).toBe('Importen');
   made.unmount();
 
   show(by, { made_by: { id: 'm', name: 'Kim Lund' }, made_via: 'web' });
   expect(text()).toMatch(/Kim Lund$/);
+});
+
+it('puts a name together while no server has', () => {
+  const name = field('name', {
+    shown: { as: 'name' },
+    reads: ['given', 'family'],
+  });
+  show(name, { given: 'Åsa', family: 'Öberg' });
+  expect(text()).toMatch(/Åsa Öberg$/);
 });

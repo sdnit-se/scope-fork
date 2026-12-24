@@ -257,7 +257,8 @@ priv fn give(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { s
 
 priv fn one_line(name: str, value: str) -> scope.Header { scope.Header { name: name.clone(), value: value.clone() } }
 
-priv fn escaped(text: str) -> str {
+/// A name as it stands after `filename*=UTF-8''`.
+pub fn escaped(text: str) -> str {
     let out: str = ""
     std.url.encode_component(mut out, text)
     out.replace("'", "%27").replace("(", "%28").replace(")", "%29").replace("*", "%2A")

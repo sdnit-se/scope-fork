@@ -1,4 +1,3 @@
-import { Face } from '@/file/components/Face';
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { type Field, type Kind, type Linked } from 'scope';
@@ -7,10 +6,10 @@ import { useIcons } from 'twenty-ui/icon';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 
+import { Face } from '@/file/components/Face';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
-import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadataItem';
 import { RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
-import { fieldOf } from '@/records/kinds';
+import { fieldOf, many } from '@/records/kinds';
 import { useNeighbours } from '@/records/neighbours';
 import { Title } from '@/records/page/Title';
 import { wordOf } from '@/records/Shown';
@@ -62,9 +61,6 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
   const { formatNumber } = useNumberFormat();
   const isMobile = useIsMobile();
   const goTo = useNavigateApp();
-  const { objectMetadataItem } = useObjectMetadataItem({
-    objectNameSingular: kind.name,
-  });
   const { at, count, name, by } = useNeighbours(kind, row);
   const field = by === undefined ? undefined : fieldOf(kind, by);
   const group = field && saidOf(field, row);
@@ -86,7 +82,7 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
           type="button"
           onClick={() =>
             goTo(AppPath.RecordIndexPage, {
-              objectNamePlural: objectMetadataItem.namePlural,
+              objectNamePlural: many(kind.name),
             })
           }
         >

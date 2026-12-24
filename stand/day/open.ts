@@ -13,13 +13,13 @@ export interface Day { began: number; steps: Done[] }
 const menu = (step: string) => /signs in$|folder of the menu$|at \/settings\/profile$/.test(step)
 
 /** `names` leads from the ids that came on the old side to those here, and grows from step to step. */
-export function differs(then: Done, it: Done, names: Map<string, string>, began: number) {
+export function differs(then: Done, it: Done, names: Map<string, string>, began: [number, number]) {
   const none = !!(then.stuck || it.stuck) || UNKNOWN.some(([page]) => page.test(it.step))
-  return { screen: none ? [] : screens(then.screen, it.screen, menu(it.step)), reloaded: none || it.reloaded === undefined ? undefined : screens(then.screen, it.reloaded, menu(it.step)), stored: stored(then.stored, it.stored, names, began) }
+  return { screen: none ? [] : screens(then.screen, it.screen, menu(it.step), it.step), reloaded: none || it.reloaded === undefined ? undefined : screens(then.screen, it.reloaded, menu(it.step), it.step), stored: stored(then.stored, it.stored, names, began) }
 }
 
 /** What there is to say about a step: whether it holds, and what does not. */
-function judged(it: Done, then: Done | undefined, names: Map<string, string>, began: number) {
+function judged(it: Done, then: Done | undefined, names: Map<string, string>, began: [number, number]) {
   if (it.stuck) return { mark: "STUCK", lines: [`stuck: ${it.stuck}`] }
   if (!then) return { mark: "ok", lines: [] }
   const { screen, reloaded, stored } = differs(then, it, names, began), left = reloaded ?? screen, lines = [...left, ...stored.map((line) => `stored: ${line}`)]
@@ -27,14 +27,18 @@ function judged(it: Done, then: Done | undefined, names: Map<string, string>, be
   return screen.length ? { mark: "RELOADED", lines: ["It is right only when the page has been loaded again.", ...screen] } : { mark: "ok", lines: [] }
 }
 
-export function says_so(it: Done, then: Done | undefined, names: Map<string, string>, began: number) {
-  const { mark, lines } = judged(it, then, names, began)
-  return [`${mark.padEnd(9)} ${it.step}  ${then ? `${then.ms} → ` : ""}${it.ms} ms`, ...lines.slice(0, 16).map((line) => `    ${line.slice(0, 260)}`)].join("\n")
+/** `usual` is what there is to say about it on main, which is left out, also with other numbers, since those hang on what was done before. `more`
+ * is whether anything is left. */
+export function says_so(it: Done, then: Done | undefined, names: Map<string, string>, began: [number, number], usual?: string[]) {
+  const { mark, lines } = judged(it, then, names, began), bare = (line: string) => line.replace(/\d+/g, "0")
+  const without = (some: string[], others: string[]) => some.filter((line) => !others.some((one) => bare(one) === bare(line))), left = without(lines, usual ?? []), gone = without(usual ?? [], lines)
+  const said = [`${(usual && !left.length && !gone.length ? "AS MAIN" : mark).padEnd(9)} ${it.step}  ${then ? `${then.ms} → ` : ""}${it.ms} ms`, ...left.slice(0, 16).map((line) => `    ${line.slice(0, 260)}`), ...gone.slice(0, 16).map((line) => `    no longer: ${line.slice(0, 260)}`)].join("\n")
+  return { said, more: !!usual && left.length + gone.length > 0 }
 }
 
-const each = (day: Day, other: Day | undefined) => {
+export const each = (day: Day, other: Day | undefined) => {
   const names = new Map<string, string>()
-  return day.steps.map((it) => { const then = other?.steps.find((one) => one.step === it.step); return { it, then, ...judged(it, then, names, day.began) } })
+  return day.steps.map((it) => { const then = other?.steps.find((one) => one.step === it.step); return { it, then, ...judged(it, then, names, [other?.began ?? day.began, day.began]) } })
 }
 export const holds = (day: Day, other: Day | undefined) => each(day, other).filter((one) => one.mark === "ok").length
 

@@ -6,7 +6,6 @@ import { Tabs } from 'twenty-ui/primitives/navigation';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 
 import { NavigationLink } from '@/ui/input/components/NavigationLink';
-import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { type TabListItemProps } from '@/ui/layout/tab-list/types/TabListItemProps';
 import { getTabListItemContent } from '@/ui/layout/tab-list/utils/getTabListItemContent';
 
@@ -29,7 +28,6 @@ export const TabListItem = ({
   onMouseLeave,
 }: TabListItemProps) => {
   const location = useLocation();
-  const workspaceSurface = useWorkspaceSurface();
   const { startIcon, badge } = getTabListItemContent(tab);
   const testId = `${TAB_TEST_ID_PREFIX}${tab.id}`;
   const selectTab = () => onSelect?.(tab.id);
@@ -63,7 +61,8 @@ export const TabListItem = ({
           <NavigationLink
             to={{ search: location.search, hash: `#${tab.id}` }}
             state={location.state}
-            replace={workspaceSurface.type === 'side-panel'}
+            // Back leads to the page before this one, however many tabs somebody has read.
+            replace
           >
             {({ href, render }) => (
               <TabButton

@@ -13,11 +13,17 @@ import { Chip, Tag } from 'twenty-ui/primitives/data-display';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { type ThemeColor } from 'twenty-ui/theme';
 
+import { plain } from '@/activities/plain';
 import { getCurrencyLabel } from '@/localization/utils/getCurrencyLabel';
 import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { Contacts, wayOf } from '@/records/Contacts';
-import { allIn, lookOf, type Row } from '@/records/values';
+import {
+  allIn,
+  lookOf,
+  type Row,
+  valueOf,
+} from '@/records/values';
 import { useWritten } from '@/records/written';
 import { BooleanDisplay } from '@/ui/field/display/components/BooleanDisplay';
 import { EllipsisDisplay } from '@/ui/field/display/components/internal/EllipsisDisplay/EllipsisDisplay';
@@ -25,7 +31,7 @@ import { TextDisplay } from '@/ui/field/display/components/TextDisplay/TextDispl
 import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
 import { type TriggerEventType } from '@/ui/navigation/types/TriggerEventType';
 import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
-import { word } from '~/areas/word';
+import { through, word } from '~/areas/word';
 
 export const wordOf = (choice: Choice) => word(choice.words ?? choice.is);
 
@@ -101,7 +107,7 @@ export const Shown = ({
   trigger,
   onLink,
 }: ShownProps) => {
-  const value = row?.[field.name];
+  const value = valueOf(field, row);
   const look = lookOf(field);
   const way = wayOf(field);
 
@@ -116,10 +122,10 @@ export const Shown = ({
     );
   }
   if (value === undefined || value === null || value === '') {
-    const through = look.more && row?.[look.more];
+    const via = look.more && row?.[look.more];
 
-    return through ? (
-      <EllipsisDisplay>{word(String(through))}</EllipsisDisplay>
+    return via ? (
+      <EllipsisDisplay>{through(String(via))}</EllipsisDisplay>
     ) : null;
   }
 
@@ -136,14 +142,9 @@ export const Shown = ({
         />
       );
     case 'prose':
+      // More than this no cell has room for.
       return (
-        <TextDisplay
-          text={
-            String(value)
-              .split('\n')
-              .find((line) => line.trim() !== '') ?? ''
-          }
-        />
+        <TextDisplay text={plain(String(value).slice(0, 2000)).join(' ')} />
       );
     case 'money':
       return <Amount field={field} money={value as Money} />;

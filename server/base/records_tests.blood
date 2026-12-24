@@ -1,6 +1,24 @@
 /// Reading and writing records, and who may.
 namespace scope
 
+test "a record knows where it stands in a list, and which ones come before and after it, and signs in a text are only signs" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (first, last, away) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", new_id()?, [to("name", "Bok 100%"), to("city", "Lund")]), Change.make("company", last, [to("name", "Al a_b"), to("city", "Lund")]), Change.make("company", first, [to("name", "Ek c\\d"), to("city", "Lund")]), Change.make("company", away, [to("name", "Dal 1000")]),
+            ]))?
+            let list = question(r#"{"kind":"company","order":["-name"],"where":{"field":"city","is":"Lund"}}"#)?
+            for (id, says) in [(first, "1 3 $last"), (last, "3 3 -"), (away, "null 3 -")] {
+                let there = tried(sven, "beside", Beside { id, list: list.clone() })?
+                assert "${at(there, "at")} ${at(there, "count")} ${if id == first { at(there, "before") } else { "-" }}" == says && (id != last || at(there, "after") == "$first") && (id != away || at(there, "after") == "null")
+            }
+            for (words, name) in [("0%", "Bok 100%"), ("a_b", "Al a_b"), ("c\\d", "Ek c\\d"), ("K", "Ek c\\d|Bok 100%")] { assert at(tried(sven, "find", Find { fits: .Some(Where { words: .Some(words.clone()) }), ..list.clone() })?, "rows.*.name") == name }
+        }
+    }
+}
+
 test "a list, with a filter through a link and by a figure, says what it rests on" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
@@ -59,6 +77,9 @@ test "a chart is one question: two groups, through a link, and each choice for i
             let two = tried(sven, "total", asking("deal", r#"{"by":"closes","per":"month","then":"stage","sum":["amount"]}"#))?
             assert at(two, "groups.*.key") == "2027-01-01|2027-01-01|2027-02-01|null" && at(two, "groups.*.then") == "lost|won|won|won" && at(two, "groups.1.amount") == "{\"SEK\":10}"
             assert at(tried(sven, "total", asking("deal", r#"{"by":"closes","per":"weekday"}"#))?, "groups.*.key") == "1|2|null"
+            for (span, days) in [("\"from\":\"2027-01-10T23:00:00Z\"", "2027-01-11|2027-02-02"), ("\"from\":\"2027-01-10T23:00:00.001Z\"", "2027-02-02"), ("\"before\":\"2027-01-11T09:00:00+01:00\"", "2027-01-04|2027-01-11")] {
+                assert at(tried(sven, "find", asking("deal", "{\"fields\":[\"closes\"],\"order\":[\"closes\"],\"where\":{\"field\":\"closes\",$span}}"))?, "rows.*.closes") == days
+            }
             let through = tried(sven, "total", asking("deal", r#"{"by":"company.sort"}"#))?
             assert at(through, "groups.*.key") == "public|null" && at(through, "groups.*.count") == "2|2" && at(through, "rests") == "[\"deal\",\"company\"]"
             assert at(tried(sven, "total", asking("company", r#"{"by":"interests"}"#))?, "groups.*.key") == "cloud|data|null"
@@ -86,7 +107,8 @@ test "a row that is found by a text says in which of its fields it stood, with s
             for (ask, told) in [
                 (r#"{"words":"fjordbyn"}"#, r#"[{"field":"about","quote":"Fjordbyn"}]"#), (r#"{"any":[{"words":"fjordbyn"},{"words":"nobody"}]}"#, r#"[{"field":"about","quote":"Fjordbyn"}]"#), (r#"{"any":[{"field":"body","empty":false},{"words":"nobody"}]}"#, "[]"),
             ] { assert at(tried(sven, "find", asking("note", "{\"fields\":[],\"where\":$ask}"))?, "rows.0.matched") == told }
-            // The search of everything also finds what has only one of the words. A list does not, through a link either.
+            // The search of everything also finds what has only one of the words, unless it is asked for all. A list does not, through a link either.
+            assert at(tried(sven, "search", Search { words: "captain nobody" })?, "hits.*.name") == "Åsa" && at(tried(sven, "search", Search { words: "captain nobody", whole: .Some(true) })?, "hits") == "[]"
             assert at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"words":"fjordbyn nobody"}}"#))?, "rows") == "[]"
             assert at(tried(sven, "find", asking("person", r#"{"fields":[],"where":{"all":[{"words":"captain"},{"words":"skepp"}]}}"#))?, "rows.0.matched.*.field") == "title|more_emails"
             // A question that looks for no text says nothing of it, and what somebody may not see is not quoted.

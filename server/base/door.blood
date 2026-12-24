@@ -24,6 +24,8 @@ pub struct Page {
     pub packed: bool = false,
     /// Other header fields, such as `location` and `set-cookie`.
     pub head: Vec<Header> = [],
+    /// Whether the visitor gets it also when what was to be written could not be, as when they follow a link that is only counted.
+    pub regardless: bool = false,
     /// What comes after `content`, when a file is too large to be sent at once.
     @std.Json(omit_empty) pub rest: Option<Rest> = .None,
 }

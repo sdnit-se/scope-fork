@@ -106,7 +106,7 @@ export const outside: Step[] = [
     must(sentence, "Nobody tells the one who was second.")
     return colleague
   }],
-  ["admin", "finds in the morning what the bookkeeping says", "kleer", async ({ as, asks, later, world }) => {
+  ["seller", "finds in the morning what the bookkeeping says", "kleer", async ({ as, asks, later, world }) => {
     const { kleer } = await Bun.file(`${import.meta.dir}/../world.json`).json(), [invoice] = kleer.invoices, now = new Date()
     // Our company 3 is customer 5003 there. It is invoiced 37 500 kronor today, in öre as Kleer writes it.
     await world("kleer", { ...kleer, clients: [{ id: 5003, name: "Stenvik Energi AB", orgno: "" }], invoices: [{ ...invoice, "invoice-date": now.toISOString().slice(0, 10), amount: 3_750_000, remaining: 3_750_000, "client-ref": { id: 5003 }, rows: { rows: [{ ...invoice.rows.rows[0], quantity: 10, price: 375_000 }] } }] })
@@ -115,8 +115,9 @@ export const outside: Step[] = [
     const invoiced = async () => (await asks("find", { kind: "company", fields: ["invoiced_this_year", "last_invoice"], where: { field: "id", is: id(COMPANY, 3) } })).rows[0]?.invoiced_this_year?.amount
     for (const since = Date.now(); Date.now() - since < 60_000 && Number(await invoiced()) !== 37_500; ) await wait(2_000)
     must(Number(await invoiced()) === 37_500, `The customer has ${await invoiced()} invoiced this year, and not 37500.`)
-    const page = await as("admin")
+    const page = await as("seller")
     await open(page, "company", COMPANY, 3)
+    await says(page, /37\s?500/)
     return page
   }],
   ["seller", "finds what was put off when its day has come", "inbox", async ({ as, later }) => {

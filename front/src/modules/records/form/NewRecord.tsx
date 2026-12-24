@@ -4,6 +4,7 @@ import { useStore } from 'jotai';
 import {
   type KeyboardEvent,
   useContext,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -26,7 +27,14 @@ import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { BoxedCell } from '@/records/Cell';
-import { type Form, formState, useNewDraft } from '@/records/form/form';
+import {
+  type Form,
+  formState,
+  useForgetForm,
+  useKeepForm,
+  useNewDraft,
+  useTakeLeft,
+} from '@/records/form/form';
 import { fieldOf, useKind } from '@/records/kinds';
 import { askedBy } from '@/records/page/layout';
 import { useLayout } from '@/records/page/pages';
@@ -69,7 +77,19 @@ const StyledFields = styled.div`
   }
 `;
 
+const StyledLeft = styled.div`
+  align-items: center;
+  color: ${themeCssVariables.font.color.secondary};
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${themeCssVariables.spacing[1]};
+`;
+
 const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
+
+/** Whether an input holds what cannot be kept, such as half an address. It stays open then, and says so. */
+const wrongInput = () =>
+  document.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
 
 /** Leaves the input that is open, with what is typed in it saved on the draft. */
 const leaveInput = (at: EventTarget) =>
@@ -93,6 +113,10 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const make = useMake();
   const open = useOpen(true);
   const newDraft = useNewDraft();
+  const keep = useKeepForm();
+  const forget = useForgetForm();
+  const takeLeft = useTakeLeft();
+  const isMade = useRef(false);
   const layout = useLayout(kind, 'form');
   const mayArrange = useKind('page')?.may.includes('change') === true;
   const row = (useAtomFamilyStateValue(recordStoreFamilyState, form.id) ?? {
@@ -117,24 +141,48 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const single = word(kind.single ?? kind.words);
   const Icon = getIcon(kind.icon ?? undefined);
 
+  useEffect(() => {
+    if (!isMade.current) keep(form);
+  }, [keep, form, row]);
+  useEffect(() => {
+    const leaving = () => {
+      const { activeElement } = document;
+      if (activeElement?.matches('input, textarea')) leaveInput(activeElement);
+      if (!isMade.current) keep(form);
+    };
+    window.addEventListener('pagehide', leaving);
+
+    return () => window.removeEventListener('pagehide', leaving);
+  }, [keep, form]);
+
   const create = async (another = false) => {
     if (isBusy) return;
     setIsBusy(true);
+    // The input that was left says what it holds first.
+    await new Promise((then) => setTimeout(then));
+    const wrong = wrongInput();
+    if (wrong) {
+      setIsBusy(false);
+      wrong.focus();
+
+      return;
+    }
     const { id, __typename, ...typed } = seen(store, form.id) ?? row;
     const values: Values = Object.fromEntries(
       Object.entries(typed).filter(([, value]) => value != null),
     );
     const linked = Object.values(values).map((value) => (value as Linked).id);
-    const isMade = await make(
+    isMade.current = await make(
       // Those that were made for a link that leads elsewhere by now are not needed.
       ...form.made.filter((one) => linked.includes(one.id)),
       { kind: kind.name, id, values },
     );
     setIsBusy(false);
-    if (!isMade) return;
+    if (!isMade.current) return;
+    forget(kind.name);
 
     if (another) {
-      newDraft(page, form);
+      newDraft(page, { ...form, left: undefined });
       enqueueToast({ status: 'success', children: t`${single} created` });
     } else {
       open(kind.name, id, false, form.staysHere);
@@ -148,6 +196,12 @@ const Fields = ({ form, kind, page }: FormProps) => {
     callback: (event: { altKey: boolean }) => void create(event.altKey),
     dependencies: [create],
   });
+
+  /** An input that is open stands on top of the page, and belongs to the box that it was opened from. */
+  const stands = (target: Element) => {
+    const box = target.closest('[tabindex="0"]');
+    if (box && boxes.current?.contains(box)) last.current = box;
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (
@@ -171,7 +225,9 @@ const Fields = ({ form, kind, page }: FormProps) => {
       const next = all[at + (event.shiftKey ? -1 : 1)];
       if (next === undefined) return;
       event.preventDefault();
-      setTimeout(() => next.focus({ focusVisible: true } as FocusOptions));
+      setTimeout(() => {
+        if (!wrongInput()) next.focus({ focusVisible: true } as FocusOptions);
+      });
     }
   };
 
@@ -190,14 +246,17 @@ const Fields = ({ form, kind, page }: FormProps) => {
         />
         <StyledFields
           ref={boxes}
-          onFocusCapture={({ target }) => {
-            last.current = target.closest('[tabindex="0"]');
-          }}
-          onClickCapture={({ target }) => {
-            last.current =
-              (target as Element).closest('[tabindex="0"]') ?? last.current;
-          }}
+          onFocusCapture={({ target }) => stands(target)}
+          onClickCapture={({ target }) => stands(target as Element)}
         >
+          {form.left && (
+            <StyledLeft>
+              {t`You wrote something here before that was never created.`}
+              <LightButton onClick={() => takeLeft(page, form)}>
+                {t`Get it back`}
+              </LightButton>
+            </StyledLeft>
+          )}
           {fields.map((field, at) => (
             <BoxedCell
               key={`${form.id}-${field.name}`}

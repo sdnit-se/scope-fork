@@ -21,6 +21,8 @@ pub enum Did {
     @std.Json(rename: "restored") Restored,
     @std.Json(rename: "linked") Linked,
     @std.Json(rename: "unlinked") Unlinked,
+    /// Somebody clicked on something in a mail.
+    @std.Json(rename: "clicked") Clicked,
 }
 
 @derive(std.Json, scope.Ts)
@@ -39,7 +41,10 @@ pub struct Entry {
     pub rule: Option<str>,
     /// What `undo` takes back, the last first. Nothing that came from the old program can be.
     pub calls: Vec<scope.Id>,
+    /// Of clicks each is a `link`, with where it led as `now`.
     pub fields: Vec<Field>,
+    /// When a mail may have been opened, if nobody has clicked in it. Many programs fetch the pictures in mail by themselves.
+    @std.Json(omit_empty) pub opened: Option<str> = .None,
 }
 
 /// A link is told with its name, and with nothing when that is closed to you or gone.
@@ -55,9 +60,15 @@ priv struct Kinds { kind: str }
 /// Changes that one person makes to one record within ten minutes are one.
 priv const TOGETHER: i64 = 600_000_000_000
 
+@derive(std.Json)
+priv struct Figure { path: str }
+
 priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { scope.Refusal } {
     let told = scope.Records.told(scope.Since { record: .Some(ask.record), around: true, before: .Some(ask.before ?? 9_007_199_254_740_991) })?
     let links: Vec<Linked> = scope.known(sql"SELECT a.id, a.item, r.kind FROM about a JOIN record r ON r.id = a.item WHERE a.target = ${ask.record}")?
+    // What a night with the books works out, such as what has been invoiced this year, stands on the page. Told of each night it would hide
+    // the calls and notes that somebody looks for here.
+    let figures = [one.path.clone() for one in scope.known<Figure>(sql"SELECT kind || '.' || name AS path FROM field WHERE program AND kind IN ('company', 'person', 'deal')")?]
     let entries: Vec<Entry> = []
     for i in 0..told.len() {
         let line: view scope.Told = told[told.len() - 1 - i]
@@ -70,7 +81,9 @@ priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { sc
             if links.any({ one => one.item == line.id }) { continue }
             (line.kind.clone(), line.id, .Linked)
         } else { (line.kind.clone(), line.id, if made { .Made } else if gone is .Str { .. } { .Trashed } else if said(line.was, "trashed_at") is .Str { .. } { .Restored } else { .Changed }) }
-        let fields: Vec<Field> = if did is .Changed { told_fields(line) } else { [] }
+        // Nor is it any news about the record what Scope itself writes on a mail beside it, such as that it has been sent.
+        if did is .Changed && line.id != ask.record && line.rule.is_some() { continue }
+        let fields: Vec<Field> = if did is .Changed { told_fields(line, figures) } else { [] }
         if did is .Changed && fields.is_empty() { continue }
         let at = entries.len()
         while at > 0 && entries[at - 1].id != id { at -= 1 }
@@ -89,8 +102,12 @@ priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { sc
     }
     entries.retain { one => !(one.did is .Changed) || !one.fields.is_empty() }
     entries.append_move(mails(ask, if told.len() == 1_000 { .Some(told[0].n) } else { .None })?)
+    for one in measured(ask, if told.len() == 1_000 { .Some(told[0].n) } else { .None })? {
+        if one.at is .Some(at) { entries.push(Entry { at: at.clone(), did: .Clicked, kind: one.kind.clone(), id: one.mail, name: .None, sort: .None, who: one.who.clone(), via: .None, rule: .None, calls: [], fields: [Field { name: "link", was: .Null, now: .Str { value: link.clone() } } for link in one.links] }) }
+        else { for entry in mut entries { if entry.id == one.mail && entry.did is .Linked { entry.opened = one.opened.clone() } } }
+    }
     // Also what is not there yet: the first change of the record itself, or its first file.
-    let rests: Vec<str> = ["about", "member", "message", "reply"]
+    let rests: Vec<str> = ["about", "member", "message", "reply", "measured"]
     rests.append_move([one.kind.clone() for one in scope.known<Kinds>(sql"SELECT kind FROM record WHERE id = ${ask.record} UNION SELECT name FROM kind WHERE \"on\" IS NOT NULL")?])
     named(mut entries, mut rests)?
     entries.sort_by_key { one => 0 - moment_of(one.at) }
@@ -113,16 +130,32 @@ priv fn mails(ask: Timeline, from: Option<u64>) -> Vec<Entry> needs { scope.Reco
     [Entry { at: one.at.clone(), did: .Linked, kind: one.kind.clone(), id: one.id, name: .None, sort: .None, who: one.who.clone(), via: .None, rule: .None, calls: [], fields: [] } for one in all]
 }
 
+@derive(std.Json)
+priv struct Measured { mail: scope.Id, kind: str, at: Option<str>, opened: Option<str>, who: Option<str>, links: Vec<str> }
+
+/// What came of the mail that stands here, and of the mailings that somebody got: the first click in each, or else when it may have been opened.
+priv fn measured(ask: Timeline, from: Option<u64>) -> Vec<Measured> needs { scope.Records } fails { scope.Refusal } {
+    let open = [kind.name.clone() for kind in scope.Records.kinds()?]
+    if !open.contains("measured") { return [] }
+    scope.known(sql"""
+        SELECT * FROM (SELECT coalesce(x.note, c.mailing) AS mail, CASE WHEN x.note IS NULL THEN 'mailing' ELSE 'note' END AS kind, (SELECT min(k.at) FROM clicks_in(x.clicks) k) AS at, x.opened_at AS opened,
+            CASE WHEN ${open.contains("person")} THEN (SELECT ${sql.frag(scope.FULL_NAME)} FROM person t JOIN address a ON a.key = address_key(t.email) WHERE a.id = x.address AND t.trashed_at IS NULL LIMIT 1) END AS who, array(SELECT k.link FROM clicks_in(x.clicks) k WHERE k.link IS NOT NULL ORDER BY k.at) AS links
+          FROM measured x LEFT JOIN note n ON n.id = x.note LEFT JOIN mailed c ON c.id = x.mailed
+          WHERE n.trashed_at IS NULL AND (x.note = ${ask.record} OR c.person = ${ask.record} OR EXISTS (SELECT FROM about a WHERE a.item = x.note AND a.target = ${ask.record} AND a.trashed_at IS NULL))) y
+        WHERE kind = ANY (${scope.listed(open)}) AND coalesce(at, opened) >= coalesce((SELECT at FROM change WHERE n = $from), '-infinity') AND coalesce(at, opened) < coalesce((SELECT at FROM change WHERE n >= ${ask.before} ORDER BY n LIMIT 1), 'infinity') ORDER BY at DESC NULLS LAST LIMIT 1000
+        """)?
+}
+
 priv fn moment_of(at: str) -> i64 { (std.time.parse_rfc3339(at) ?? std.time.Timestamp { ns: 0 }).ns }
 
 priv fn said(values: Option<std.json.Value>, field: str) -> std.json.Value { if values is .Some(all) { held(all, field) } else { .Null } }
 
 priv fn held(values: std.json.Value, field: str) -> std.json.Value { if values.get_view(field) is .Some(value) { value.to_owned() } else { .Null } }
 
-/// What a line changed, but for what the editor keeps beside the text.
-priv fn told_fields(line: scope.Told) -> Vec<Field> {
+/// What a line changed, but for what the editor keeps beside the text and for these figures.
+priv fn told_fields(line: scope.Told, figures: Vec<str>) -> Vec<Field> {
     let .Some(.Object { keys, .. }) = line.now else { return [] }
-    [Field { name: keys.get(i).clone(), was: said(line.was, keys.get(i)), now: said(line.now, keys.get(i)) } for i in 0..keys.len() if !(keys.get(i) is "blocks" | "trashed_at")]
+    [Field { name: keys.get(i).clone(), was: said(line.was, keys.get(i)), now: said(line.now, keys.get(i)) } for i in 0..keys.len() if !(keys.get(i) is "blocks" | "trashed_at") && !figures.contains("${line.kind}.${keys.get(i)}")]
 }
 
 /// Whether a line goes with the last that was told of its record: it is part of the same call, or soon after by the same hand.
@@ -159,12 +192,13 @@ priv fn named(mut entries: Vec<Entry>, mut rests: Vec<str>) needs { scope.Record
         if some.is_empty() { continue }
         rests.push(kind.name.clone())
         let which = scope.Where { field: .Some("id"), equals: .Some(std.json.decode(std.json.encode(some)) ?? .Null) }
-        let wanted: Vec<str> = if kind.name == "note" { [kind.label.clone(), "sort", "happened"] } else { [kind.label.clone()] }
+        let wanted: Vec<str> = if kind.name == "note" { [kind.label.clone(), "sort", "happened"] } else if kind.name == "reply" { [kind.label.clone(), "thread"] } else { [kind.label.clone()] }
         // What is in the trash has a name where something was done to it, and none as a link.
         for trashed in [false, true] {
             for row in scope.Records.find(scope.Find { kind: kind.name.clone(), fields: .Some(wanted.clone()), fits: .Some(which.clone()), trashed, limit: .Some(2_000) })?.each<std.json.Value>()? {
                 let .Str(id) = held(row, "id") else { continue }
-                let (name, sort, happened) = (held(row, kind.label), held(row, "sort"), held(row, "happened"))
+                // A reply is known by whom it went to. What it is about is what the conversation is called.
+                let (name, sort, happened) = (if kind.name == "reply" { held(held(row, "thread"), "name") } else { held(row, kind.label) }, held(row, "sort"), held(row, "happened"))
                 if !trashed { shown.insert(id.clone(), std.json.decode("{\"id\":\"$id\",\"kind\":\"${kind.name}\",\"name\":${std.json.encode(name)}}") ?? .Null) }
                 for one in mut entries {
                     if "${one.id}" != id { continue }

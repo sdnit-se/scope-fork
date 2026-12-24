@@ -1,9 +1,9 @@
 import { type ComponentType } from 'react';
 import { type Kind } from 'scope';
-import { type CommandMenuContextApi } from 'twenty-shared/types';
 import { type IconComponent } from 'twenty-ui/icon';
 
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { type Block } from '@/records/page/layout';
 import { type Row } from '@/records/values';
 import { type PermissionFlagType } from '~/types/old';
@@ -43,6 +43,8 @@ export type Address = {
   page: ComponentType;
   /** The right somebody needs. Without it they are sent to their profile, and a line in Settings is not shown. */
   may?: PermissionFlagType;
+  /** The kind of record that it shows, such as `form`. Whoever may not see that is not led to it by any menu. */
+  sees?: string;
   /** What it is called, and the name of its icon, when people go to it by itself and may put it in the menu. */
   named?: { label: string; icon: string };
   /** Its title in the panel beside a list or a record, for a page that can also be opened there. */

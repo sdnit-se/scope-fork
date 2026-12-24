@@ -10,6 +10,7 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconCirclePlus,
+  IconClick,
   type IconComponent,
   IconEditCircle,
   IconMail,
@@ -30,7 +31,8 @@ import { Shown } from '@/records/Shown';
 import { useSorry } from '@/records/useSave';
 import { isEmpty, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
-import { word } from '~/areas/word';
+import { where } from '~/areas/measuring/where';
+import { through, word } from '~/areas/word';
 
 /** As high as the bar that the icons stand on is wide. */
 export const SLOT = 28;
@@ -164,7 +166,21 @@ const StyledQuiet = styled.span`
   color: ${themeCssVariables.font.color.tertiary};
 `;
 
+const StyledLinks = styled.div`
+  color: ${themeCssVariables.font.color.secondary};
+  display: flex;
+  gap: ${themeCssVariables.spacing[1]};
+  margin-top: -${themeCssVariables.spacing[1]};
+
+  a {
+    color: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+`;
+
 const ICONS: Record<string, IconComponent> = {
+  clicked: IconClick,
   made: IconCirclePlus,
   changed: IconEditCircle,
   trashed: IconTrash,
@@ -209,6 +225,36 @@ const Change = ({
   );
 };
 
+/** What somebody clicked on. The program before this one did not say what it was. */
+const Links = ({ links }: { links: string[] }) => {
+  const others = links.length - 1;
+
+  return (
+    links.length > 0 && (
+      <StyledLinks>
+        <a
+          href={links[0]}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={links.join('\n')}
+        >
+          {where(links[0])}
+        </a>
+        {others > 0 && <span>{t`and ${others} more`}</span>}
+      </StyledLinks>
+    )
+  );
+};
+
+/** That a mail was opened says little, so it is only hinted at. */
+const Opened = ({ at }: { at: string }) => (
+  <StyledQuiet
+    title={t`Its pictures were fetched ${new Date(at).toLocaleString()}. Many mail programs do that by themselves, so it may not have been read.`}
+  >
+    {t`· perhaps opened`}
+  </StyledQuiet>
+);
+
 /** What stands in a note or a task, without opening it. */
 const Text = ({ kind, id }: { kind: string; id: string }) => {
   const { row } = useRow(kind, id, ['body']);
@@ -240,6 +286,8 @@ type EntryProps = {
   /** The name of whoever reads. */
   me: string;
   isLast: boolean;
+  /** Whether what it holds is seen from the start. */
+  isUnfolded?: boolean;
 };
 
 export const Entry = ({
@@ -248,6 +296,7 @@ export const Entry = ({
   recordName,
   me,
   isLast,
+  isUnfolded = false,
 }: EntryProps) => {
   const { did, kind, id, name, calls, fields } = entry;
   const theme = useTheme();
@@ -255,7 +304,7 @@ export const Entry = ({
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const known = useKind(kind);
   const isOwn = id === record;
-  const [isOpen, setIsOpen] = useState(isOwn);
+  const [isOpen, setIsOpen] = useState(isOwn || isUnfolded);
   const label = word(known?.single ?? kind).toLowerCase();
   const seen = fields.filter(
     (change) => fieldOf(known, change.name) !== undefined,
@@ -263,8 +312,10 @@ export const Entry = ({
   const count = seen.length;
   const who =
     entry.who === null
-      ? (entry.via ?? 'Scope')
-      : `${entry.who === me ? t`You` : entry.who}${entry.via ? ` (${entry.via})` : ''}`;
+      ? did === 'clicked'
+        ? t`Somebody`
+        : through(entry.via ?? 'Scope')
+      : `${entry.who === me ? t`You` : entry.who}${entry.via ? ` (${through(entry.via)})` : ''}`;
   const subject = isOwn ? recordName : (name ?? t`Untitled`);
   const Icon =
     ICONS[
@@ -310,8 +361,11 @@ export const Entry = ({
     linked: () =>
       kind === 'message' || kind === 'reply'
         ? active(t`wrote`, what)
-        : active(t`linked a ${label}`, what),
+        : entry.sort === 'email'
+          ? active(t`kept the mail`, what)
+          : active(t`linked a ${label}`, what),
     unlinked: () => active(t`took off a ${label}`, what),
+    clicked: () => active(t`clicked in`, what),
     changed: () =>
       active(
         t`updated`,
@@ -340,6 +394,7 @@ export const Entry = ({
         <StyledSaid>
           <StyledWords>
             {said()}
+            {entry.opened && <Opened at={entry.opened} />}
             {isWritten && (
               <Fold open={isOpen} onTurn={() => setIsOpen(!isOpen)} />
             )}
@@ -363,6 +418,9 @@ export const Entry = ({
             <When at={entry.at} />
           </StyledWhen>
         </StyledSaid>
+        {did === 'clicked' && (
+          <Links links={fields.map(({ now }) => String(now))} />
+        )}
         {isOpen && isWritten && (
           <StyledCard>
             <Text kind={kind} id={id} />

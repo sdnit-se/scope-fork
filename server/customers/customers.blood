@@ -39,7 +39,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.kind("person", "People", single: "Person", whose: "id")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
-    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name")
+    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family", shown: "as=name or=email")
     b.field("email", "E-mail", .Email, one: true, searched: true, shown: "more=more_emails")
     // Somebody else may have one of these too.
     b.field("more_emails", "More e-mail addresses", .Emails, searched: true)
@@ -58,7 +58,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("subcontractor", "Subcontractor", .Flag)
     b.field("skills", "Skills", .Choices)
     b.field("competences", "Areas of competence", .Choices)
-    b.field("latest", "Latest activity", .Time, formula: LATEST_WITH_PERSON, reads: LATEST_READS, shown: "as=relative", says: "The latest note, call, meeting, mail or finished task. What is planned counts when it has happened.")
+    b.field("latest", "Latest activity", .Time, formula: LATEST, reads: LATEST_READS, shown: "as=relative", says: "The latest note, call, meeting, mail or finished task. What is planned counts when it has happened.")
     b.field("deal_list", "Deals", .Links, to: "deal", formula: scope.linking("deal", "contact"), reads: "deal.contact")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
@@ -79,7 +79,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     // Where it stands in its column on a board.
     b.field("place", "Place", .Number)
     b.field("weighted", "Weighted amount", .Number, formula: WEIGHTED, reads: "amount stage chance", says: "The amount times the chance, or times what is usual for the stage. Only for kronor.")
-    b.field("latest", "Latest activity", .Time, formula: LATEST_WITH_DEAL, reads: LATEST_READS, shown: "as=relative", says: "The latest note, call, meeting, mail or finished task. What is planned counts when it has happened.")
+    b.field("latest", "Latest activity", .Time, formula: LATEST, reads: LATEST_READS, shown: "as=relative", says: "The latest note, call, meeting, mail or finished task. What is planned counts when it has happened.")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
     b.rule("won-deal-makes-customer", ["deal"], ["stage"], won)?
     b.rule("a-deal-is-with-the-company-of-its-contact", ["deal"], ["contact"], with_company)?
@@ -107,16 +107,51 @@ priv const DEALS: str = """
     """
 /// The latest that has happened with somebody, by when it happened, so a meeting next week counts when it has been. What concerns
 /// recruitment dates only the candidates and the recruitment deals it is about, or a colleague could tell from a customer that it is there.
-priv const LATEST_WITH_PERSON: str = "(SELECT at FROM (SELECT * FROM dated WHERE target = t.id ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= now() AND (NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item) OR is_candidate(t.id)) LIMIT 1)"
-priv const LATEST_WITH_DEAL: str = "(SELECT at FROM (SELECT * FROM dated WHERE target = t.id ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= now() AND (NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item) OR t.sort = 'recruitment') LIMIT 1)"
+priv const LATEST: str = "(SELECT l.at FROM lately l WHERE l.id = t.id)"
 /// A company's is also that of its people, but for candidates, and of the companies below it. A deal does not date the company it is with.
 priv const LATEST_WITHIN: str = """
-    (SELECT at FROM (SELECT * FROM dated WHERE target = ANY (array(
-        WITH RECURSIVE below AS (SELECT t.id AS one, 0 AS n UNION SELECT c.id, n + 1 FROM below JOIN company c ON c.parent = one AND c.trashed_at IS NULL WHERE n < 5)
-        SELECT one FROM below UNION ALL SELECT p.id FROM person p WHERE p.company = ANY (array(SELECT one FROM below)) AND p.trashed_at IS NULL AND CASE WHEN EXISTS (SELECT FROM candidate c WHERE c.id = p.id) THEN false ELSE true END))
-      ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= now() AND NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item) LIMIT 1)
+    (WITH RECURSIVE below AS (SELECT t.id AS one, 0 AS n UNION SELECT c.id, n + 1 FROM below JOIN company c ON c.parent = one AND c.trashed_at IS NULL WHERE n < 5)
+      SELECT max(greatest((SELECT l.at FROM lately l WHERE l.id = one), (SELECT max((SELECT l.at FROM lately l WHERE l.id = p.id AND NOT l.candidate)) FROM person p WHERE p.company = one AND p.trashed_at IS NULL))) FROM below)
     """
-priv const LATEST_READS: str = "note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.came_from person.known_as company.parent deal.sort application.person"
+/// A list is sorted by it every morning, so it is kept for each record that something is linked to, and PostgreSQL sees to that whoever
+/// writes: a note, a task or a link that changes dates all that it is about anew, and so does somebody who becomes a candidate. `again` is
+/// when the next thing that is planned happens, and from then on it is worked out as it is read until somebody writes about it.
+/// PostgreSQL goes on doing it as it did first, when there may have been next to nothing, so it is told not to read whole tables for it. With
+/// `NOT EXISTS` it would find out all that is apart before it looks at one.
+/// It stands here and is done by `recruitment`, since that says who is a candidate.
+pub const LATEST_KEPT: str = r#"
+    CREATE TABLE latest (id uuid PRIMARY KEY REFERENCES record ON DELETE CASCADE, at timestamptz, again timestamptz, candidate boolean NOT NULL);
+    CREATE FUNCTION latest_with(one uuid, until timestamptz) RETURNS timestamptz LANGUAGE sql STABLE SET enable_seqscan = off AS $$
+      SELECT at FROM (SELECT * FROM dated WHERE target = one ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= until
+        AND ((SELECT true FROM apart a WHERE a.item = d.item LIMIT 1) IS NULL OR is_candidate(one) OR EXISTS (SELECT FROM deal WHERE id = one AND sort = 'recruitment')) LIMIT 1 $$;
+    CREATE VIEW lately AS SELECT id, CASE WHEN again <= now() THEN latest_with(id, now()) ELSE at END AS at, candidate FROM latest;
+    CREATE FUNCTION keep_latest(items uuid[], targets uuid[]) RETURNS void LANGUAGE sql SET enable_seqscan = off AS $$
+      -- What is written now is made a moment after its transaction began, so `now()` would take it for something planned.
+      MERGE INTO latest l USING (SELECT r.id, latest_with(r.id, c.now) AS at, (SELECT min(d.at) FROM dated d WHERE d.target = r.id AND d.at > c.now) AS again, is_candidate(r.id) AS candidate
+          FROM record r CROSS JOIN (SELECT clock_timestamp() AS now OFFSET 0) c WHERE r.kind IN ('person', 'company', 'deal') AND r.id IN (SELECT target FROM about WHERE item = ANY (items) UNION SELECT unnest(targets))) n ON l.id = n.id
+        WHEN MATCHED AND n.at IS NULL AND n.again IS NULL THEN DELETE WHEN MATCHED THEN UPDATE SET at = n.at, again = n.again, candidate = n.candidate
+        WHEN NOT MATCHED AND (n.at IS NOT NULL OR n.again IS NOT NULL) THEN INSERT VALUES (n.id, n.at, n.again, n.candidate) $$;
+    -- It is told which column leads to whom, whether that is what is told of (`item`) or whom it is about (`target`), and what has to change.
+    CREATE FUNCTION latest_follows() RETURNS trigger LANGUAGE plpgsql SET enable_seqscan = off AS $$
+      DECLARE changed text; items uuid[]; targets uuid[];
+      BEGIN
+        changed := CASE TG_OP WHEN 'INSERT' THEN 'SELECT * FROM now_' WHEN 'DELETE' THEN 'SELECT * FROM was_' ELSE (SELECT format('SELECT o.* FROM now_ n JOIN was_ w ON w.id = n.id CROSS JOIN LATERAL (SELECT n.* UNION ALL SELECT w.*) o WHERE (%s) IS DISTINCT FROM (%s)',
+          string_agg('n.' || f, ', '), string_agg('w.' || f, ', ')) FROM unnest(string_to_array(TG_ARGV[1], ' ')) f) END;
+        EXECUTE format('SELECT array_agg(DISTINCT item), array_agg(DISTINCT target) FROM (SELECT %s FROM (%s) t) x', TG_ARGV[0], changed) INTO items, targets;
+        IF TG_TABLE_NAME IN ('person', 'deal', 'application') THEN items := array(SELECT item FROM about WHERE target = ANY (targets)); END IF;
+        IF items <> '{}' THEN PERFORM keep_latest(items, targets); END IF;
+        RETURN NULL;
+      END $$;
+    DO $$ DECLARE f record; BEGIN
+      FOR f IN SELECT * FROM (VALUES ('about', 'item, target', 'item target trashed_at'), ('note', 'id AS item, NULL::uuid AS target', 'happened went trashed_at'), ('task', 'id AS item, NULL::uuid AS target', 'state finished_at trashed_at'),
+        ('person', 'NULL::uuid AS item, id AS target', 'candidate known_as'), ('deal', 'NULL::uuid AS item, id AS target', 'sort'), ('application', 'NULL::uuid AS item, person AS target', 'person')) x (kind, leads, fields) LOOP
+        EXECUTE format('CREATE TRIGGER latest_new AFTER INSERT ON %1$I REFERENCING NEW TABLE AS now_ FOR EACH STATEMENT EXECUTE FUNCTION latest_follows(%2$L, %3$L);
+          CREATE TRIGGER latest_changed AFTER UPDATE ON %1$I REFERENCING NEW TABLE AS now_ OLD TABLE AS was_ FOR EACH STATEMENT EXECUTE FUNCTION latest_follows(%2$L, %3$L);
+          CREATE TRIGGER latest_gone AFTER DELETE ON %1$I REFERENCING OLD TABLE AS was_ FOR EACH STATEMENT EXECUTE FUNCTION latest_follows(%2$L, %3$L)', f.kind, f.leads, f.fields);
+      END LOOP; END $$;
+    SELECT keep_latest('{}', array(SELECT DISTINCT target FROM about))
+    "#
+priv const LATEST_READS: str = "note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.known_as company.parent deal.sort application.person"
 
 /// The top of the companies above one, at most five up. A loop or a longer chain is a company of its own.
 priv const ACCOUNT: str = """

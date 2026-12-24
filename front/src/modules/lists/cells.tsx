@@ -1,3 +1,4 @@
+import { pageOf, useKind } from '@/records/kinds';
 import { css } from '@linaria/core';
 import { type MouseEvent, useCallback } from 'react';
 import { type Field, type Kind, type Linked, type Links, type Money } from 'scope';
@@ -5,11 +6,10 @@ import { getSafeUrl } from 'twenty-shared/utils';
 import { type ThemeColor, themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { getAvatarInitial, stringToThemeColorP3String } from 'twenty-ui/utilities';
 
+import { plain } from '@/activities/plain';
 import { usePicture } from '@/file/pictures';
 import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
-import { getLinkToShowPage } from '@/object-metadata/utils/getLinkToShowPage';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
-import { useKind } from '@/records/kinds';
 import { wordOf } from '@/records/Shown';
 import { useOpen } from '@/records/useOpen';
 import { allIn, hasPicture, lookOf, type Row, shapeOf } from '@/records/values';
@@ -21,7 +21,7 @@ import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/compon
 import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUserTimezone';
 import { LINK_CHIP_CLICK_OUTSIDE_ID } from '@/ui/navigation/link/constants/LinkChipClickOutsideId';
 import { isNavigationModifierPressed } from '@/ui/navigation/utils/isNavigationModifierPressed';
-import { word } from '~/areas/word';
+import { through, word } from '~/areas/word';
 import { useWriteTo } from '~/areas/mail/useWriteTo';
 
 const textClass = css`
@@ -146,7 +146,7 @@ const Name = ({ kind, id, name }: { kind: string; id: string; name: string }) =>
     );
   }
   return (
-    <a className={chipClass} data-looks="soft" data-kind={kind} data-id={id} data-click-outside-id={LINK_CHIP_CLICK_OUTSIDE_ID} href={getLinkToShowPage(kind, { id })}>
+    <a className={chipClass} data-looks="soft" data-kind={kind} data-id={id} data-click-outside-id={LINK_CHIP_CLICK_OUTSIDE_ID} href={pageOf(kind, id)}>
       {label}
     </a>
   );
@@ -211,8 +211,8 @@ export const useCells = () => {
       if (value === undefined || value === null || value === '') {
         // Nobody did it by hand, so it says through what it came.
         const { more } = lookOf(field);
-        const through = more && row[more];
-        return through ? <span className={textClass}>{word(String(through))}</span> : null;
+        const via = more && row[more];
+        return via ? <span className={textClass}>{through(String(via))}</span> : null;
       }
 
       switch (field.type) {
@@ -258,7 +258,7 @@ export const useCells = () => {
         default:
           return (
             <span className={textClass} dir="auto">
-              {field.type === 'prose' ? String(value).split('\n').find((line) => line.trim() !== '') : String(value)}
+              {field.type === 'prose' ? plain(String(value).slice(0, 2000)).join(' ') : String(value)}
             </span>
           );
       }

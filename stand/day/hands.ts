@@ -67,8 +67,11 @@ export const key = (page: Page, name: string) => then(page, () => page.keyboard.
 export const go = (page: Page, path: string) => then(page, () => page.goto(path, { waitUntil: "commit", timeout: 90_000 }))
 export const again = (page: Page) => then(page, () => page.reload({ waitUntil: "commit", timeout: 90_000 }))
 export const menu = (page: Page, name: string | RegExp) => then(page, () => page.getByRole("link", { name, exact: typeof name === "string" }).first().click())
+/** Folders whose English names the new program says in Swedish. */
+const SAID: Record<string, string> = { Email: "E-post", Recruitment: "Rekrytering", "Sales clean-up": "Att städa", Setup: "Inställningar" }
+export const heading = (page: Page, name: string) => seen(page.getByRole("button", { name, exact: true }).or(page.getByRole("button", { name: SAID[name] ?? name, exact: true }))).and(page.locator(":not([role=group] *)")).first()
 export const folder = async (page: Page, name: string, item: string | RegExp) => {
-  if (!(await page.getByRole("link", { name: item }).first().isVisible())) await press(page, name)
+  if (!(await page.getByRole("link", { name: item }).first().isVisible())) await click(page, heading(page, name))
   await menu(page, item)
 }
 export const tab = (page: Page, name: string) => then(page, () => page.getByRole("link", { name, exact: true }).last().click())

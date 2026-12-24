@@ -1,7 +1,5 @@
-import { useLingui } from '@lingui/react';
 import { useReducedMotion } from 'framer-motion';
 import { type RefObject, useLayoutEffect, useState } from 'react';
-import { getLocaleTextDirection } from 'twenty-shared/translations';
 import { isDefined } from 'twenty-shared/utils';
 
 import { NAVIGATION_DRAWER_MODE_TRANSITION } from '@/navigation/constants/NavigationDrawerModeTransition';
@@ -17,7 +15,6 @@ export const NavigationDrawerModeTransitionEffect = ({
   containerRef,
 }: NavigationDrawerModeTransitionEffectProps) => {
   const activeNavigationDrawerMode = useActiveNavigationDrawerMode();
-  const { i18n } = useLingui();
   const shouldReduceMotion = useReducedMotion();
 
   const [previousNavigationDrawerMode, setPreviousNavigationDrawerMode] =
@@ -35,7 +32,6 @@ export const NavigationDrawerModeTransitionEffect = ({
             direction: getNavigationDrawerModeTransitionDirection({
               previousNavigationDrawerMode,
               nextNavigationDrawerMode: activeNavigationDrawerMode,
-              textDirection: getLocaleTextDirection(i18n.locale),
             }),
           },
     );

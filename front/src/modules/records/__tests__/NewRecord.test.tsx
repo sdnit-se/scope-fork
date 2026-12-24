@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { around, field, kind } from '@/records/__tests__/cell';
@@ -50,8 +50,7 @@ const Begin = () => {
   );
 };
 
-const begin = async () => {
-  const { store, World } = around([deal]);
+const begin = async ({ store, World } = around([deal])) => {
   store.set(pagesState, [
     {
       id: 'form',
@@ -91,6 +90,8 @@ const begin = async () => {
 
 const make = () =>
   userEvent.click(screen.getByRole('button', { name: /^Skapa/ }));
+
+afterEach(() => sessionStorage.clear());
 
 it('asks for what the company chose, and makes the record with what was typed and what was filled in', async () => {
   const changed = serve();
@@ -133,4 +134,40 @@ it('keeps what was typed when the server refuses it', async () => {
   expect(await screen.findByText('Name it.')).toBeVisible();
   expect(screen.getByText('Ö')).toBeVisible();
   expect(store.get(formState.atomFamily({ instanceId: page }))).toBeDefined();
+});
+
+it('offers what somebody wrote and never made when they begin again, also after the page was loaded anew', async () => {
+  const changed = serve();
+  const world = around([deal]);
+  await begin(world);
+  // They are still writing when the page goes.
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
+  window.dispatchEvent(new Event('pagehide'));
+  expect(sessionStorage.getItem('unsent')).toContain('Åkeriet');
+  // What the form filled in by itself is not theirs.
+  expect(sessionStorage.getItem('unsent')).not.toContain('Umeå');
+  cleanup();
+
+  await begin(world);
+  // Whoever types at once writes something new, and can still have what they wrote before.
+  expect(screen.queryByText('Åkeriet')).toBeNull();
+  expect(sessionStorage.getItem('unsent')).toContain('Åkeriet');
+  await userEvent.click(screen.getByRole('button', { name: 'Hämta det' }));
+  expect(await screen.findByText('Åkeriet')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
+  expect(changed).toEqual([]);
+});
+
+it('lets go of what was written once it is made', async () => {
+  serve();
+  const world = around([deal]);
+  await begin(world);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
+  await make();
+  await waitFor(() =>
+    expect(sessionStorage.getItem('unsent') ?? '').not.toContain('Åkeriet'),
+  );
+  cleanup();
+  await begin(world);
+  expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
 });

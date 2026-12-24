@@ -11,14 +11,17 @@
 // clock of Scope and of the browser goes back to when that was. Another place to work in, such as the old program itself, is a file with a
 // `Side`: day.ts SIDE.json [--against=OTHER/day.json] [--out=FOLDER].
 //
+// Where main's own last day lies in ~/work/proof/main, each step says only what is otherwise than there, so that whoever changes something sees
+// what they have changed.
+//
 // `open.md` beside this is what did not hold when it was last written, by the part of Scope that it belongs to. `--list` writes it anew, and
 // open.ts reads what an earlier run has seen again.
 import { createHmac } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import type { Page } from "playwright-core"
 import { changes, timeless, type Rows } from "./compare.ts"
-import { again, APPLICATION, COMPANY, DEAL, go, id, LIST, PERSON, press, rest, shifted, TASK, took, wait, watch } from "./hands.ts"
-import { differs, holds, list, says_so, type Day, type Done } from "./open.ts"
+import { again, APPLICATION, click, COMPANY, DEAL, go, heading, id, LIST, PERSON, rest, shifted, TASK, took, wait, watch } from "./hands.ts"
+import { differs, each, holds, list, says_so, type Day, type Done } from "./open.ts"
 import { outside } from "./outside.ts"
 import { steps, type Who } from "./steps.ts"
 
@@ -38,6 +41,7 @@ const root = `${import.meta.dir}/../..`, company = process.env.COMPANY ?? `${pro
 const said = (name: string) => args.find((one) => one.startsWith(`--${name}=`))?.slice(name.length + 3), read = (path: string) => JSON.parse(readFileSync(path, "utf8"))
 const file = args.find((one) => !one.startsWith("--")), out = said("out") ?? `${root}/.look/day`, only = said("only")
 const walks = args.includes("--walk"), kept = walks ? "walk.json" : "day.json"
+const mains = `${process.env.HOME}/work/proof/main/${kept}`, main: Day | undefined = !file && !args.includes("--list") && existsSync(mains) ? read(mains) : undefined
 const against = said("against") ?? (!file && existsSync(`${company}/day/${kept}`) ? `${company}/day/${kept}` : undefined), other: Day | undefined = against && read(against)
 /** What the website calls its form for questions, and the folders of the menu, in this company. */
 const { form, folders }: { form: string; folders: string[] } = existsSync(`${company}/site.json`) ? read(`${company}/site.json`) : { form: "website:contact", folders: [] }
@@ -47,20 +51,27 @@ const side: Side = file ? read(file) : {
 }
 
 if (!process.env.IN_DAY) {
+  const all = [...steps, ...outside].map(([who, what]) => `${who} ${what}`)
+  if (only && !walks && !all.some((one) => new RegExp(only).test(one))) { console.log(`No step has these words. There are:\n${all.join("\n")}`); process.exit(1) }
+  // An address of the sixth version is confirmed a second and a half after the network has begun, which Chromium takes for a new network.
+  const QUIETLY = 'sysctl -qw net.ipv6.conf.all.disable_ipv6=1; exec "$@"'
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
   // `start` has set the clock to when the other day was, before anything began. The browser and what stands here follow it.
   const clock = process.env.FAKETIME_TIMESTAMP_FILE, told = other && clock ? readFileSync(clock, "utf8").trim() : "+0", shift = parseFloat(told) * (told.endsWith("d") ? 86_400 : 1)
   // Chromium drops what it is loading whenever a network comes or goes, as with each container that somebody starts. So where there is
   // `pasta` it gets a network of its own, with only these ports in it.
   const ports = [...new Set([...`${JSON.stringify(side)} ${process.env.SCOPE_ADDRESS} ${process.env.CONTROL} ${process.env.OUTSIDE}`.matchAll(/(?:localhost|127\.0\.0\.1):(\d+)/g)].map((one) => one[1]))]
-  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--"] : []), process.execPath, ...process.argv.slice(1)], { env: { ...process.env, IN_DAY: String(shift * 1000) }, stdio: ["ignore", "inherit", "inherit"] })
+  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--", "bash", "-c", QUIETLY, "_"] : []), process.execPath, ...process.argv.slice(1)], { env: { ...process.env, IN_DAY: String(shift * 1000) }, stdio: ["ignore", "inherit", "inherit"] })
   await child.exited
   if (clock) writeFileSync(clock, "+0")
   process.exit(child.exitCode ?? 1)
 }
 ;(0, eval)(shifted(Number(process.env.IN_DAY)))
 mkdirSync(out, { recursive: true })
-const day: Day = { began: Date.now(), steps: [] }
+const day: Day = { began: Date.now(), steps: [] }, starts: [number, number] = [other?.began ?? Date.now(), Date.now()]
+/** What there is to say about each step on main. */
+const usual = main && new Map(each(main, other).map((one) => [one.it.step, one] as const))
+let anew = 0
 
 /** Everything in the database but the history and the program's own. */
 async function rows(): Promise<Rows> {
@@ -95,7 +106,7 @@ async function later(ms: number) {
 /** A browser of its own, where nobody is signed in. */
 async function browse(phone = false): Promise<Page> {
   const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) })
-  context.setDefaultTimeout(process.env.BUILT ? 15_000 : 60_000) // A front end that is being written takes its time.
+  context.setDefaultTimeout(15_000)
   // The old front end asks other companies for logos. Nothing in this world is theirs to know.
   await context.route((url) => url.protocol.startsWith("http") && url.origin !== side.origin && (side.old || !["localhost", "127.0.0.1"].includes(url.hostname)), (route) => route.abort())
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
@@ -108,8 +119,7 @@ async function browse(phone = false): Promise<Page> {
 async function signIn(who: At): Promise<Page> {
   const person = side.people.find((one) => who.startsWith(one.who))!, phone = who.endsWith("phone"), page = await browse(phone), since = performance.now()
   pages.set(who, page)
-  // Whoever comes first to a front end that is being written waits until all of it has been read.
-  await page.goto(person.session ? `${process.env.CONTROL}/in?pass=${person.session}&to=${encodeURIComponent(side.origin)}` : "/", { waitUntil: "commit", timeout: 300_000 })
+  await page.goto(person.session ? `${process.env.CONTROL}/in?pass=${person.session}&to=${encodeURIComponent(side.origin)}` : "/", { waitUntil: "commit", timeout: 60_000 })
   if (person.password) {
     await page.getByPlaceholder("E-post").fill(person.email!)
     await page.keyboard.press("Enter")
@@ -117,7 +127,7 @@ async function signIn(who: At): Promise<Page> {
     await page.keyboard.press("Enter")
   }
   if (phone) await page.waitForURL((url) => url.pathname.length > 1 && !url.pathname.startsWith("/welcome"))
-  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: process.env.BUILT ? 30_000 : 300_000 })
+  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: 60_000 })
   await rest(page, since)
   return page
 }
@@ -172,11 +182,17 @@ async function does(step: string, part: string, who: Who, how: () => Promise<Pag
   if (it.stuck) await page?.screenshot({ path: `${out}/${day.steps.length + 1}.png` }).catch(() => {})
   if (page && !it.stuck) {
     it.ms = Math.round(took.get(page) ?? performance.now() - since)
-    // Some of what a page says is worked out after the work itself.
-    const wrong = async () => { it.screen = await look(page); return then && !then.stuck && differs(then, it, names, day.began).screen.length }
-    for (const since = Date.now(); (await wrong()) && Date.now() - since < 8_000; ) await wait(500)
+    const on_main = usual?.get(step)?.it, wrong = () => then && !then.stuck && it.screen !== on_main?.screen && differs(then, it, names, starts).screen.length
+    // Some of what a page says is worked out after the work itself, so it is looked at until it has said the same for two seconds.
+    it.screen = await look(page)
+    for (let since = Date.now(), still = since; wrong() && Date.now() - since < 8_000 && Date.now() - still < 2_000; ) {
+      await wait(500)
+      const now = await look(page)
+      if (now !== it.screen) still = Date.now()
+      it.screen = now
+    }
     // What is right only when the page has been loaded again was not heard of live.
-    if (await wrong()) { await again(page).catch(() => {}); it.reloaded = await look(page) }
+    if (wrong()) { await again(page).catch(() => {}); it.reloaded = await look(page) } else if (it.screen === on_main?.screen) it.reloaded = on_main.reloaded
   }
   const after = await rows()
   it.stored = changes(before, after)
@@ -186,14 +202,16 @@ async function does(step: string, part: string, who: Who, how: () => Promise<Pag
 
 function tells(it: Done, then?: Done) {
   day.steps.push(it)
-  console.log(says_so(it, then, names, day.began))
+  const { said, more } = says_so(it, then, names, starts, usual?.get(it.step)?.lines)
+  console.log(said)
+  if (more) anew++
   writeFileSync(`${out}/${kept}`, JSON.stringify(day, null, 1))
 }
 
 /** Every address that the menus lead somebody to in the old program, and one record of each kind. */
 async function ways(page: Page): Promise<string[]> {
   const links = async () => (await page.locator("a[href^='/']").evaluateAll((all) => all.map((one) => one.getAttribute("href")!))).filter((one) => !/^\/object\/|\/settings\/objects\/.*\/./.test(one))
-  for (const name of folders) await press(page, name).catch(() => {})
+  for (const name of folders) await click(page, heading(page, name)).catch(() => {})
   const all = await links()
   await go(page, "/settings/profile")
   for (let from = 0; from < 2; from++) all.push(...(await links()))
@@ -219,7 +237,7 @@ if (walks) {
       took.set(page, 0)
       await go(page, to).catch(() => go(page, to)).catch((e) => { it.stuck = String(e.message).split("\n")[0] })
       it.ms = Math.round(took.get(page) ?? 0)
-      const wrong = async () => { it.screen = await look(page); return then && !then.stuck && differs(then, it, names, day.began).screen.length }
+      const wrong = async () => { it.screen = await look(page); return then && !then.stuck && it.screen !== usual?.get(step)?.it.screen && differs(then, it, names, starts).screen.length }
       for (const since = Date.now(); (await wrong()) && Date.now() - since < 3_000; ) await wait(300)
       tells(it, then)
     }
@@ -229,14 +247,15 @@ if (walks) {
 const met = new Set<Who>()
 for (const [who, what, part, how] of walks ? [] : side.old ? steps : [...steps, ...outside]) {
   if (only && !new RegExp(only).test(`${who} ${what}`)) continue
-  if (!met.has(who)) {
+  if (only) await as(who).catch(() => {}) // It is not counted among what the step takes.
+  else if (!met.has(who)) {
     met.add(who)
     await does(`${who} signs in`, "front-start", who, () => as(who))
-    await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of folders) if (await page.getByText(name, { exact: true }).first().isVisible()) await press(page, name) })
+    await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of folders) if (await heading(page, name).isVisible()) await click(page, heading(page, name)) })
   }
   await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), stranger: () => browse(), later, old: !!side.old, visits, world, asks: asks(who) }))
 }
 await browser.close()
 if (args.includes("--list")) list(out, against ? against.replace(/[^/]*$/, "") : undefined)
 const hold = holds(day, other)
-console.log(`${hold} of ${day.steps.length} steps hold.`)
+console.log(`${hold} of ${day.steps.length} steps hold.${main ? ` ${anew || "None"} of them ${anew === 1 ? "says" : "say"} something else than on main.` : ""}`)

@@ -1,8 +1,7 @@
 import { CURRENCY_CODE_LABELS } from 'twenty-shared/constants';
-import { SOURCE_LOCALE } from 'twenty-shared/translations';
 import { isDefined } from 'twenty-shared/utils';
 
-const SOURCE_LOCALE_LABELS: Partial<Record<string, { label: string }>> =
+const ENGLISH: Partial<Record<string, { label: string }>> =
   CURRENCY_CODE_LABELS;
 
 export const getCurrencyLabel = ({
@@ -12,10 +11,10 @@ export const getCurrencyLabel = ({
   currencyCode: string;
   locale: string;
 }): string => {
-  const sourceLocaleLabel = SOURCE_LOCALE_LABELS[currencyCode]?.label;
+  const english = ENGLISH[currencyCode]?.label;
 
-  if (locale === SOURCE_LOCALE && isDefined(sourceLocaleLabel)) {
-    return sourceLocaleLabel;
+  if (locale === 'en' && isDefined(english)) {
+    return english;
   }
 
   try {
@@ -24,10 +23,10 @@ export const getCurrencyLabel = ({
         type: 'currency',
         fallback: 'none',
       }).of(currencyCode) ??
-      sourceLocaleLabel ??
+      english ??
       currencyCode
     );
   } catch {
-    return sourceLocaleLabel ?? currencyCode;
+    return english ?? currencyCode;
   }
 };

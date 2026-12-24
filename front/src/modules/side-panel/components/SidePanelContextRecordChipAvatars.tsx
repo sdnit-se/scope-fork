@@ -1,10 +1,11 @@
-import { Face } from '@/file/components/Face';
-import { useGetStandardObjectIcon } from '@/object-metadata/hooks/useGetStandardObjectIcon';
-import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
-import { useRecordChipData } from '@/object-record/hooks/useRecordChipData';
-import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { styled } from '@linaria/react';
-import { useTheme, themeCssVariables } from 'twenty-ui/theme';
+import { type Kind } from 'scope';
+import { themeCssVariables } from 'twenty-ui/theme';
+
+import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
+import { RecordFace } from '@/records/KindIcon';
+import { nameOf, shapeOf } from '@/records/values';
+
 const StyledIconWrapper = styled.div<{
   withIconBackground?: boolean;
   borderColor: string;
@@ -24,37 +25,25 @@ const StyledIconWrapper = styled.div<{
 `;
 
 export const SidePanelContextRecordChipAvatars = ({
-  objectMetadataItem,
+  kind,
   record,
   borderColor = themeCssVariables.border.color.medium,
 }: {
-  objectMetadataItem: EnrichedObjectMetadataItem;
+  kind: Kind;
   record: ObjectRecord;
   borderColor?: string;
 }) => {
-  const theme = useTheme();
-  const { recordChipData } = useRecordChipData({
-    objectNameSingular: objectMetadataItem.nameSingular,
-    record,
-  });
-  const { Icon, IconColor } = useGetStandardObjectIcon(
-    objectMetadataItem.nameSingular,
-  );
   return (
     <StyledIconWrapper
-      withIconBackground={recordChipData.avatarShape !== 'circle'}
+      withIconBackground={shapeOf(kind.name) !== 'circle'}
       borderColor={borderColor}
     >
-      {Icon ? (
-        <Icon color={IconColor} size={theme.icon.size.sm} />
-      ) : (
-        <Face
-          colorSeed={recordChipData.recordId}
-          name={recordChipData.name}
-          shape={recordChipData.avatarShape}
-          size="sm"
-        />
-      )}
+      <RecordFace
+        kind={kind}
+        id={record.id}
+        name={nameOf(kind, record)}
+        size="sm"
+      />
     </StyledIconWrapper>
   );
 };

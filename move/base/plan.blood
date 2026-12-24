@@ -32,6 +32,8 @@ pub struct Line {
     back: Vec<(str, str)>,
     /// Worked out by the new Scope itself, so it is held against the old one and never laid.
     figure: bool = false,
+    /// Where a figure is to be another here, each with why.
+    meant: Vec<(str, str)> = [],
     /// Who and when, which go back with whatever else does.
     stamp: bool = false,
     /// Whether it is chosen from a list, and what a choice is called here when that is not the old value in small letters.
@@ -103,6 +105,8 @@ pub struct ASource {
     pub locked: str = "",
     /// The field that leads to the old row that a record is written into on the way back, when it never had one of its own.
     pub into: str = "",
+    /// Which records go back in the statement of an `opens` and not as rows of their own, as a test over `t`.
+    pub carried: str = "",
 }
 
 /// Records that came with a release and that people have changed: words, choices, rights. Only what differs is laid, as a change like any
@@ -153,7 +157,7 @@ priv struct Opens { area: str, name: str, asks: str, sealed: Sealed, more: AnOpe
 pub struct AnOpening {
     pub place: Place = .Records,
     /// On the way back: what it is to say, as a question to the new Scope that gives JSON, or no row when nothing was changed since the line
-    /// of history `{line}`. And the statement that writes that in the old database, sealed, as `$1`.
+    /// of history `{line}`. And the statement that writes that in the same old database, sealed as it was there, as `$1`.
     pub here: str = "",
     pub there: str = "",
     /// `asks` gives JSON with several, by their names. Of each only this is taken, as SQL over it as `v`, so that no key gets into a question.
@@ -208,6 +212,13 @@ pub fn Plan.made(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str,
 /// Something the new Scope works out by itself, and what the old one had. On the way back the old one is given it. `renamed` says what the
 /// choices of the old column are called here, for the views that test it.
 pub fn Plan.figure(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str, str)> = [], renamed: str = "") { p.line(Line { figure: true, chosen: !renamed.is_empty(), renamed: pairs_in(renamed), ..worked_out(field, reads, says, back) }) }
+
+/// Where the figure of the line before is to be another here, as a test over `t` and `here.value`, which is what it is here, as text. The test
+/// says as closely as it can what it is then, or a fault would hide behind it. Such figures are named and stand in nobody's way.
+pub fn Plan.meant(mut p: Plan, only: str, why: str) {
+    let last = p.sources[p.at].lines.len() - 1
+    p.sources[p.at].lines[last].meant.push((only.clone(), why.clone()))
+}
 
 /// The same of one of a list.
 pub fn Plan.figure_chosen(mut p: Plan, field: str, column: str, renamed: str) {
@@ -290,7 +301,7 @@ pub fn Plan.knows(mut p: Plan, name: str, says: str) { p.sources[p.at].knows.pus
 /// that did, as `at`, `by`, `via`, `was` and `now`, and the rows are still as they were.
 pub fn Plan.tells_back(mut p: Plan, statement: str) { p.sources[p.at].tells = statement.clone() }
 
-/// Reads something before anything else, for `{name}` in the plan. `asks` gives one value.
+/// Reads something before anything else, for `{name}` in the plan. `asks` gives one value, and may name what was read before it.
 pub fn Plan.opens(mut p: Plan, name: str, asks: str, sealed: Sealed, more: AnOpening = AnOpening {}) { p.opened.push(Opens { area: p.area.clone(), name: name.clone(), asks: asks.clone(), sealed, more: more.clone() }) }
 
 priv fn words_in(text: str) -> Vec<str> { text.split(" ").filter { one => !one.trim().is_empty() } }

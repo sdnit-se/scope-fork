@@ -17,7 +17,7 @@ test "what was invoiced and who works where come along, and what has been asked 
                 INSERT INTO "timelineActivity" (id, "targetKleerAssignmentId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(411), '2026-12-02+00', '{"action":"updated"}', '{"diff":{"state":{"before":"ONGOING","after":"MAY_HAVE_ENDED"},"updatedBy":{"after":{"name":"Kleer"}}}}')
                 """)?
             there(asked_about("new-customer 42", "Kleer har fakturerat Bageriet 1912. - Skriv 42 i dess Kleer-kund-id."))?
-            there("INSERT INTO task (id, title, \"createdBySource\", \"createdByName\", \"createdAt\") SELECT uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'may-have-ended ' || \"kleerKey\" || ' 2026-10'), 'Asked', 'API', 'Fakturering', '2026-12-02+00' FROM \"_kleerAssignment\" WHERE id = n(411)")?
+            there("INSERT INTO task (id, title, \"createdBySource\", \"createdByName\", \"createdAt\") SELECT uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'may-have-ended ' || \"kleerKey\" || ' 2026-10'), 'Asked', 'APPLICATION', 'Fakturering', '2026-12-02+00' FROM \"_kleerAssignment\" WHERE id = n(411)")?
             let _ = laid_again()?
             assert here("SELECT name, month::text, area, amount, recent, made_via FROM (SELECT *, to_char(month, 'YYYY-MM') AS name, month > date_trunc('month', now()) - interval '12 months' AS recent FROM month) m WHERE id = n(402)")? == "2025-01|2025-01-01|-|{\"amount\":0,\"currency\":\"SEK\"}|false|Fakturering"
             // The job reads numbers there, and here they are text.
@@ -31,7 +31,10 @@ test "what was invoiced and who works where come along, and what has been asked 
             // The server that made this database has made the ids of its settings in the same way, with its own word.
             assert here("SELECT id FROM setting WHERE name = 'zone'")? == id_here("setting:zone", Words { new: "a word that is long enough for this one", ..words })
             assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
-            // One that nobody can tell what it was about is named.
+            // One that nobody can tell what it was about is named, but not what the application made for another reason.
+            there("INSERT INTO task (id, title, \"createdBySource\", \"createdByName\", \"createdAt\") VALUES (uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'a form'), 'A form', 'APPLICATION', 'Fakturering', '2026-12-02+00')")?
+            let _ = laid_again()?
+            assert !told_by_comparison()?.contains("nobody can tell what")
             there(asked_about("new-customer 43", "Somebody has written something else here."))?
             assert told_by_comparison()?.contains("nobody can tell what, so it may be asked again")
         }
@@ -42,12 +45,12 @@ test "what the bookkeeping has done here goes back, and the old program does not
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
-            there("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO \"_kleerMonth\" (id, name, month, \"amountAmountMicros\", \"amountCurrencyCode\", \"companyId\") VALUES (n(401), '2024-12', '2024-12-01', 1000000, 'SEK', n(101)); INSERT INTO \"_kleerAssignment\" (id, name, since, \"lastInvoicedMonth\", state, \"kleerKey\", \"companyId\") VALUES (n(411), 'Ada Lind', '2026-01-01', '2026-10-01', 'ONGOING', '17:0:ada lind', n(101))")?
+            there("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO \"_kleerMonth\" (id, name, month, \"amountAmountMicros\", \"amountCurrencyCode\", \"companyId\") VALUES (n(401), '2024-12', '2024-12-01', 1000000, 'SEK', n(101)); INSERT INTO \"_kleerAssignment\" (id, name, since, \"lastInvoicedMonth\", state, \"kleerKey\", \"companyId\") VALUES (n(411), 'Ada Lind', '2026-01-01', '2026-10-01', 'ONGOING', '17:0:ada lind', n(101)), (n(412), 'Bo Ek', '2026-01-01', NULL, 'ONGOING', NULL, n(101))")?
             assert handing(["shape", "customers", "kleer"])? == "done"
             done_here("UPDATE month SET trashed_at = now(); INSERT INTO month (id, company, month, area, amount) VALUES (n(402), n(101), '2026-11-01', 'repairs', '(12.5,SEK)'); UPDATE assignment SET state = 'may_have_ended'; UPDATE company SET unpaid = '(100,SEK)', kleer_said = 'CURRENT 2026-11-30'")?
             let _ = giving(["shape", "customers", "kleer"])?
             assert asked_there("SELECT name, area, \"amountAmountMicros\", \"deletedAt\" IS NOT NULL AS gone FROM \"_kleerMonth\" ORDER BY id")? == "2024-12|-|1000000|true\n2026-11|REPAIRS|12500000.0|false"
-            assert asked_there("SELECT state FROM \"_kleerAssignment\"")? == "MAY_HAVE_ENDED" && asked_there("SELECT \"kleerCustomerState\" FROM company")? == "CURRENT 2026-11-30"
+            assert asked_there("SELECT state FROM \"_kleerAssignment\"")? == "MAY_HAVE_ENDED\nMAY_HAVE_ENDED" && asked_there("SELECT \"kleerCustomerState\" FROM company")? == "CURRENT 2026-11-30"
             assert asked_there("SELECT count(*) AS n FROM task WHERE id = uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'may-have-ended 17:0:ada lind 2026-10') AND \"deletedAt\" IS NOT NULL")? == "1"
         }
     }

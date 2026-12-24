@@ -45,15 +45,14 @@ export default {
       label: 'Import',
       Icon: IconFileImport,
       place: 'kind',
-      when: ({ objectMetadataItem }) =>
-        objectMetadataItem.isUICreatable === true,
+      when: ({ kind }) => kind?.may.includes('make') === true,
       usePress: () => {
         const navigate = useNavigate();
         const { closeSidePanelMenu } = useSidePanelMenu();
 
-        return ({ objectMetadataItem }) => {
+        return ({ kind }) => {
           closeSidePanelMenu();
-          navigate(`/import/${objectMetadataItem?.nameSingular}`);
+          navigate(`/import/${kind?.name}`);
         };
       },
     },

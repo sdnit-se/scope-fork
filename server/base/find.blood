@@ -92,17 +92,15 @@ priv fn rows_found(hand: Actor, by: Actor, ask: Find) -> Found needs { Db } fail
     let sought = if ask.fits is .Some(fits) { looked_for(fits) } else { [] }
     if !sought.is_empty() {
         let places: Vec<sql.Query> = [sql"SELECT NULL AS field, NULL AS value, NULL AS sought WHERE false"]
-        for text in sought { for one in places_of(hand, kind, text, mut rests)? { places.push(sql"SELECT ${one.field}, ${one.words}, ${one.sought} WHERE ${one.fits}") } }
+        for text in sought { for one in places_of(hand, kind, text, mut rests)? { places.push(sql"SELECT ${one.field}, ${one.words}, ${one.sought} WHERE ${one.shows}") } }
         shown.push(sql"""
             (SELECT coalesce(json_agg(json_build_object('field', field, 'quote', btrim(substr(value, greatest(strpos(lower(value), lower(sought)) - 40, 1), length(sought) + 80)))), '[]') FROM (${sql.join_queries(places, " UNION ALL ")}) v) AS matched
             """)
     }
     let keys = ordered(kind, ask.order ?? [], mut rests)?
-    let tests: Vec<sql.Query> = [kind.guard(), if ask.trashed { sql"t.trashed_at IS NOT NULL" } else { sql"t.trashed_at IS NULL" }]
-    if ask.fits is .Some(fits) { tests.push(tested(hand, by, kind, fits, mut rests)?) }
+    let tests = in_list(hand, by, kind, ask, mut rests)?
     if ask.after is .Some(last) { tests.push(beyond(kind, keys, last)) }
-    let ways = [sql"$key ${sql.frag(if down { "DESC" } else { "ASC" })} NULLS LAST" for (key, down) in keys]
-    let order = sql.join_queries(ways, ", ")
+    let order = in_order(keys)
     // The rows are picked first, so that figures are worked out only for those that are shown.
     let rows = Db.ask(sql"""
         SELECT coalesce(json_agg(x), '[]') FROM (SELECT ${sql.join_queries(shown, ", ")} FROM (
@@ -110,6 +108,36 @@ priv fn rows_found(hand: Actor, by: Actor, ask: Find) -> Found needs { Db } fail
         ) t ORDER BY $order) x
         """)?
     Found { rows, rests: once_each(rests) }
+}
+
+/// The tests that a row passes to stand in the list.
+priv fn in_list(hand: Actor, by: Actor, kind: Kind, ask: Find, mut rests: Vec<str>) -> Vec<sql.Query> needs { Db } fails { Refusal } {
+    let tests: Vec<sql.Query> = [kind.guard(), if ask.trashed { sql"t.trashed_at IS NOT NULL" } else { sql"t.trashed_at IS NULL" }]
+    if ask.fits is .Some(fits) { tests.push(tested(hand, by, kind, fits, mut rests)?) }
+    tests
+}
+
+priv fn in_order(keys: Vec<(sql.Query, bool)>) -> sql.Query { sql.join_queries([sql"$key ${sql.frag(if down { "DESC" } else { "ASC" })} NULLS LAST" for (key, down) in keys], ", ") }
+
+/// A record in a list, whatever part of the list is shown.
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Beside { pub id: Id, pub list: Find }
+
+/// Where it stands there, counted from one, or nothing when it does not. After the last one comes the first.
+@derive(std.Json, Ts)
+pub struct Neighbours { pub at: Option<u64>, pub count: u64, pub before: Option<Id>, pub after: Option<Id>, pub rests: Vec<str> = [] }
+
+priv fn neighbours(hand: Actor, by: Actor, ask: Beside) -> Neighbours needs { Db } fails { Refusal } {
+    let kind = shape(hand, ask.list.kind)?
+    let rests: Vec<str> = [kind.name.clone()]
+    let order = in_order(ordered(kind, ask.list.order ?? [], mut rests)?)
+    let tests = in_list(hand, by, kind, ask.list, mut rests)?
+    let found: Option<Neighbours> = first(sql"""
+        WITH l AS MATERIALIZED (SELECT t.id, row_number() OVER (ORDER BY $order) AS n FROM ${sql.ident(kind.name)} t WHERE ${sql.and_all(tests)}), c AS (SELECT count(*) AS count FROM l)
+        SELECT m.n AS at, c.count, (SELECT id FROM l WHERE n = CASE m.n WHEN 1 THEN c.count ELSE m.n - 1 END) AS before, (SELECT id FROM l WHERE n = m.n % c.count + 1) AS after FROM c LEFT JOIN l m ON m.id = ${ask.id}
+        """)?
+    Neighbours { rests: once_each(rests), ..(found ?? fail Refusal.broken()).clone() }
 }
 
 /// What to sort by, ending with the id so that no two rows are alike.
@@ -166,7 +194,7 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
         for one in none { parts.push(sql"(${tested(hand, by, kind, one, mut rests)?}) IS NOT TRUE") }
     }
     if fits.words is .Some(text) {
-        let ways = [one.fits.clone() for one in places_of(hand, kind, text, mut rests)?]
+        let ways = [one.among(kind)? for one in places_of(hand, kind, text, mut rests)?]
         parts.push(if ways.is_empty() { sql"false" } else { sql.or_all(ways) })
     }
     let .Some(path) = fits.field else { return if parts.is_empty() { sql"true" } else { sql.and_all(parts) } }
@@ -195,7 +223,7 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
     if fits.differs is .Some(value) { parts.push(sql"(${among(by, field, value)?}) IS NOT TRUE") }
     if fits.has is .Some(text) {
         parts.push(match field.holds {
-            .Text | .Prose | .Email | .Web => sql"strpos(lower($at), lower($text)) > 0",
+            .Text | .Prose | .Email | .Web => stands_in(text, at),
             // Somebody may write it as it is dialled at home.
             .Phone | .Phones => if part_of_number(text, field.country ?? "") is .Some(part) { sql"strpos(array_to_string(ARRAY[$at], ' '), $part) > 0" } else { sql"false" },
             .Money => sql"(${field.at()}).currency = $text",
@@ -204,8 +232,8 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
             _ => fail Refusal.on(path, "`has` looks in text and in lists of choices, and $path is neither."),
         })
     }
-    if fits.from is .Some(value) { parts.push(sql"$at >= ${bound(by, field, value)?}::$kept") }
-    if fits.before is .Some(value) { parts.push(sql"$at < ${bound(by, field, value)?}::$kept") }
+    if fits.from is .Some(value) { parts.push(sql"$at >= ${bound(by, field, value, true)?}::$kept") }
+    if fits.before is .Some(value) { parts.push(sql"$at < ${bound(by, field, value, true)?}::$kept") }
     if fits.to is .Some(value) {
         if field.holds is .Time { fail Refusal.on(path, "$path is a moment, so say `before` the next one.") }
         parts.push(sql"$at <= ${bound(by, field, value)?}::$kept")
@@ -245,8 +273,34 @@ priv fn looked_in(kind: Kind) -> Vec<Field> needs { Db } fails { Refusal } {
 }
 
 /// A field in which a text is looked for: whether it fits a row `t`, and the words that it then stands among. What is `sought` there is the
-/// text itself, or in a phone number the number that somebody may mean by it.
-priv struct Place { field: str, fits: sql.Query, words: sql.Query, sought: str }
+/// text itself, or in a phone number the number that somebody may mean by it. `fits` is for all rows there are, and `shows` says the same of a
+/// row that is at hand already.
+priv struct Place {
+    field: str, fits: sql.Query, shows: sql.Query, words: sql.Query, sought: str,
+    /// Whether it is stored text that may be long, which has an index of every three letters that stand in it.
+    long: bool = false,
+}
+
+/// The test for a place among all rows there are. Where long text has it is looked up first. What stands in very many is not, since a list then
+/// has its first hundred as soon as it begins to look.
+priv fn Place.among(p: Place, kind: Kind) -> sql.Query needs { Db } fails { Refusal } {
+    if !p.long { return p.fits.clone() }
+    let ids = worded_list(Db.ask(sql"SELECT string_agg(id::text, ' ') FROM (SELECT t.id FROM ${sql.ident(kind.name)} t WHERE ${p.shows} LIMIT 5000) x")?)
+    if ids.len() == 5_000 { p.shows.clone() } else { sql"t.id IN (SELECT unnest(${listed(ids)}::uuid[]))" }
+}
+
+/// Whether a text stands in another, small letters or not. PostgreSQL knows how seldom that is, as it does not of `strpos`, and so finds the
+/// quickest way there.
+priv fn stands_in(text: str, whole: sql.Query) -> sql.Query { sql"lower($whole) LIKE lower(${"%${text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")}%"})" }
+
+/// Whether a field that holds several records holds one of `these`. A list of those that lead here is asked from the other end, or it would be
+/// put together for every row there is.
+priv fn Field.holds_one(f: Field, these: sql.Query) -> sql.Query {
+    let parts = (f.formula ?? "").split("\"")
+    let turned: Option<(str, str, str)> = if parts.len() == 5 && f.formula == .Some(linking(parts[1], parts[3])) { .Some((parts[1].clone(), "id", parts[3].clone())) } else if parts.len() == 7 && f.formula == .Some(linking_by(parts[3], parts[5], parts[1])) { .Some((parts[3].clone(), parts[1].clone(), parts[5].clone())) } else { .None }
+    let .Some((kind, there, here)) = turned else { return sql"${f.at()} && $these" }
+    sql"t.id IN (SELECT o.${sql.ident(here)} FROM ${sql.ident(kind)} o WHERE o.${sql.ident(there)} = ANY ($these) AND o.trashed_at IS NULL)"
+}
 
 /// Everywhere that a text may stand in what the caller may see. A choice is found by its words and a link by the name of what it leads to.
 priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<Place> needs { Db } fails { Refusal } {
@@ -258,21 +312,21 @@ priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<
                 let meant = [one.clone() for one in field.choices ?? [] if (one.words ?? one.value).lower().contains(text.lower())]
                 if meant.is_empty() { continue }
                 let (all, values) = (if field.holds is .Choice { sql"ARRAY[$at]" } else { at.clone() }, listed([one.value.clone() for one in meant]))
-                out.push(Place { field: field.name.clone(), fits: sql"$all && $values", words: sql"(SELECT string_agg(w, ', ') FROM unnest($values, ${listed([(one.words ?? one.value).clone() for one in meant])}) c (v, w) WHERE v = ANY ($all))", sought })
+                out.push(Place { field: field.name.clone(), fits: sql"$all && $values", shows: sql"$all && $values", words: sql"(SELECT string_agg(w, ', ') FROM unnest($values, ${listed([(one.words ?? one.value).clone() for one in meant])}) c (v, w) WHERE v = ANY ($all))", sought })
                 continue
             },
             .Link | .Links => {
                 let .Some(named) = field.named else { continue }
                 rested(mut rests, field)
                 // What may be of any kind is found the way that everything is, among the kinds that have no long text of their own.
-                let there = if field.links.is_some() { sql"(SELECT x.id, x.name FROM (${sql.frag(named)}) x WHERE strpos(lower(x.name), lower($text)) > 0) h" } else {
+                let there = if field.links.is_some() { sql"(SELECT x.id, x.name FROM (${sql.frag(named)}) x WHERE ${stands_in(text, sql"x.name")}) h" } else {
                     let kinds: Vec<str> = [one.name.clone() for one in shapes(by)? if !one.fields.any({ field => field.holds is .Prose })]
-                    let hits = searched(by, Search { words: text.clone(), kinds: .Some(kinds), limit: .Some(200) }, true)?.hits
+                    let hits = searched(by, Search { words: text.clone(), kinds: .Some(kinds), limit: .Some(200), whole: .Some(true) })?.hits
                     if hits.is_empty() { continue }
                     sql"unnest(${listed(["${hit.id}" for hit in hits])}::uuid[], ${listed([hit.name.clone() for hit in hits])}) h (id, name)"
                 }
-                let (fits, mine) = if field.holds is .Link { (sql"$at IN (SELECT h.id FROM $there)", sql"h.id = $at") } else { (sql"$at && array(SELECT h.id FROM $there)", sql"h.id = ANY ($at)") }
-                out.push(Place { field: field.name.clone(), fits, words: sql"(SELECT string_agg(h.name, ', ') FROM $there WHERE $mine)", sought })
+                let (fits, mine) = if field.holds is .Link { (sql"$at IN (SELECT h.id FROM $there)", sql"h.id = $at") } else { (field.holds_one(sql"array(SELECT h.id FROM $there)"), sql"h.id = ANY ($at)") }
+                out.push(Place { field: field.name.clone(), fits, shows: sql"EXISTS (SELECT FROM $there WHERE $mine)", words: sql"(SELECT string_agg(h.name, ', ') FROM $there WHERE $mine)", sought })
                 continue
             },
             .Phone | .Phones => { sought = part_of_number(text, field.country ?? "") ?? continue; sql"array_to_string(ARRAY[$at], ', ')" },
@@ -282,7 +336,8 @@ priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<
             .Money => sql"($at).amount::text",
             _ => continue,
         }
-        out.push(Place { field: field.name.clone(), fits: sql"strpos(lower($stands), lower($sought)) > 0", words: stands, sought })
+        let shows = stands_in(sought, stands)
+        out.push(Place { field: field.name.clone(), fits: shows.clone(), shows, words: stands, sought, long: field.holds is .Prose && field.formula.is_none() && text.len() > 2 })
     }
     out
 }
@@ -300,7 +355,7 @@ priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails
         let one = Field { holds: .Link, ..field.clone() }
         let ids: Vec<str> = []
         if value is .List { items } { for i in 0..items.len() { if clean(by, one, items.get(i))? is .Some(id) { ids.push(decoded(id)?) } } } else if clean(by, one, value)? is .Some(id) { ids.push(decoded(id)?) }
-        return sql"${field.at()} && ${listed(ids)}::uuid[]"
+        return field.holds_one(sql"${listed(ids)}::uuid[]")
     }
     if field.holds is .Choices | .Emails | .Phones {
         // What holds several is held against several, and one in common is enough.
@@ -319,8 +374,8 @@ priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails
     sql"${field.at()} = ANY ($plain::${sql.frag("${field.holds.forms().0}[]")})"
 }
 
-/// One end of a span.
-priv fn bound(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails { Refusal } {
+/// One end of a span. Against a moment a day counts from when it begins, so what is `next` to one is the first day that begins then or later.
+priv fn bound(by: Actor, field: Field, value: std.json.Value, next: bool = false) -> sql.Query fails { Refusal } {
     if field.holds is .Date | .Time && value is .Str { value: text } {
         if counted(text) is .Some(from) {
             let here = sql"(now() AT TIME ZONE ${by.zone})"
@@ -328,6 +383,7 @@ priv fn bound(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails
             return if field.holds is .Date { sql"$there::date" } else { sql"($there AT TIME ZONE ${by.zone})" }
         }
         if field.holds is .Time && (try std.time.parse_rfc3339("${text}T00:00:00Z")).is_ok() { return sql"($text::timestamp AT TIME ZONE ${by.zone})" }
+        if field.holds is .Date && next && (try std.time.parse_rfc3339(text)).is_ok() { return sql"(($text::timestamptz AT TIME ZONE ${by.zone}) + interval '1 day' - interval '1 microsecond')::date" }
     }
     if field.holds is .Money && value is .Number { .. } { return sql"${std.json.encode(value)}" }
     let .Some(text) = clean(by, field, value, true)? else { fail Refusal.on(field.name, "A span needs a value where it begins and where it ends.") }
@@ -498,6 +554,8 @@ pub struct Search {
     /// Only records of these kinds.
     @std.Json(omit_empty) pub kinds: Option<Vec<str>> = .None,
     @std.Json(omit_empty) pub limit: Option<u64> = .None,
+    /// Only what has all of the words, and not also what has some of them.
+    @std.Json(omit_empty) pub whole: Option<bool> = .None,
 }
 
 @derive(std.Json, Ts)
@@ -508,12 +566,12 @@ pub struct Hits { pub hits: Vec<Hit> }
 
 /// A word must begin one in a field that the caller may see, so nobody finds a person by an address hidden from them. What has all of the
 /// words comes first and then what has some, the best of each before the rest. A number is looked for as it stands and as somebody in the
-/// company's own country may have meant it. Of a single letter, which half of everything has, only the best two thousand are looked at any
-/// closer. `OFFSET 0` and a question that is dear to make have PostgreSQL look each word up in the index. Otherwise it reads every word
-/// there is. `whole` leaves out what has only some of the words.
-priv fn searched(by: Actor, ask: Search, whole: bool = false) -> Hits needs { Db } fails { Refusal } {
+/// company's own country may have meant it. One or two letters begin a word in half of all long texts, which says nothing, so they are looked
+/// for in short ones such as names, and only the best two thousand are looked at any closer. `OFFSET 0` and a question that is dear to make
+/// have PostgreSQL look each word up in the index. Otherwise it reads every word there is.
+priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } {
     let names = remembered_text("names ${std.json.encode(Seer.of(by))}", sql"""
-        SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, coalesce(l.formula, 't.' || quote_ident(l.name)), '', k.name,
+        SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, ${sql.frag(called_in_sql("l"))}, '', k.name,
           guard(k.name, ${listed(by.roles)}, ${by.member}, array(SELECT kind FROM ${sight(by)?} y))), ' ') || ' END' AS said
         FROM ${sight(by)?} s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees)
         """)?
@@ -521,8 +579,8 @@ priv fn searched(by: Actor, ask: Search, whole: bool = false) -> Hits needs { Db
     if names.is_empty() || sought.is_empty() { return Hits { hits: [] } }
     Hits { hits: rows(sql"""
         WITH s AS MATERIALIZED (SELECT kind, sees FROM ${sight(by)?} WHERE ${if ask.kinds is .Some(kinds) { sql"kind = ANY (${listed(kinds)})" } else { sql"true" }}), asked AS (SELECT word FROM unnest(${listed(sought)}) word),
-          h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, to_tsquery('simple', a.word))) AS rank, count(DISTINCT a.word) AS has FROM asked a CROSS JOIN LATERAL (SELECT * FROM word WHERE words @@ to_tsquery('simple', a.word) OFFSET 0) w
-            JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) GROUP BY 1, 2 HAVING NOT $whole OR count(DISTINCT a.word) = (SELECT count(*) FROM asked))
+          h AS (SELECT record, kind, sum(rank) AS rank, count(DISTINCT word) AS has FROM (SELECT w.record, w.kind, a.word, ts_rank(w.words, to_tsquery('simple', a.word)) AS rank
+            FROM asked a CROSS JOIN LATERAL (SELECT * FROM word WHERE words @@ to_tsquery('simple', a.word) OFFSET 0) w JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) WHERE length(a.word) > 4 OR length(w.words) < 40 OFFSET 0) x GROUP BY 1, 2 HAVING NOT ${ask.whole ?? false} OR count(DISTINCT word) = (SELECT count(*) FROM asked))
         SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank, has FROM (SELECT * FROM h ORDER BY has DESC, rank DESC, record LIMIT 2000) h) x
           WHERE name IS NOT NULL ORDER BY has DESC, rank DESC, array_position('{person,company,deal,note,task}', kind), name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
         """)? }

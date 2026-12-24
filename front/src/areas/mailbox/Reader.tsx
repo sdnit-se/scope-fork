@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type Id, type Row, scope, sentence, useAnswer, useFind } from 'scope';
 import { AppPath } from 'twenty-shared/types';
@@ -12,6 +12,7 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { Composer } from '~/areas/mailbox/Composer';
 import { inGmail, moment, type Thread, written } from '~/areas/mailbox/mail';
 import { State } from '~/areas/mailbox/State';
+import { word } from '~/areas/word';
 
 const ORIGINAL = 'message/rfc822';
 
@@ -37,7 +38,7 @@ const Contact = ({ thread }: { thread: Thread }) => {
       })
       .then(
         () => setSorry(undefined),
-        (e) => setSorry(sentence(e)),
+        (e) => setSorry(word(sentence(e))),
       );
   };
 
@@ -116,13 +117,18 @@ type Reply = Row<
 export type Other = { address: string; name: string };
 const othersIn = ({ others }: Mail) => (others ?? []) as Other[];
 
-const Message = ({
-  one,
-  files,
-}: {
-  one: Mail;
-  files: Row<'file', 'name' | 'type'>[];
-}) => {
+type Kept = Row<'file', 'name' | 'type'>[];
+
+const Files = ({ files }: { files: Kept }) =>
+  files
+    .filter(({ type }) => type !== ORIGINAL)
+    .map(({ id, name }) => (
+      <a key={id} href={`/file/${id}`} target="_blank" rel="noreferrer">
+        <IconPaperclip size={14} /> {name}
+      </a>
+    ));
+
+const Message = ({ one, files }: { one: Mail; files: Kept }) => {
   const [whole, setWhole] = useState(false);
   const me = useAtomStateValue(currentWorkspaceMemberState)?.userEmail;
   const ours = one.direction === 'sent' || !!one.reply;
@@ -183,13 +189,7 @@ const Message = ({
           {whole && <blockquote>{one.quoted}</blockquote>}
         </>
       )}
-      {files
-        .filter(({ type }) => type !== ORIGINAL)
-        .map(({ id, name }) => (
-          <a key={id} href={`/file/${id}`} target="_blank" rel="noreferrer">
-            <IconPaperclip size={14} /> {name}
-          </a>
-        ))}
+      <Files files={files} />
       {!!one.left_out?.length && (
         <small>{t`Too large to be kept here: ${one.left_out.join(', ')}. The original in Gmail has all of it.`}</small>
       )}
@@ -197,13 +197,13 @@ const Message = ({
   );
 };
 
-const Written = ({ one }: { one: Reply }) => {
+const Written = ({ one, files }: { one: Reply; files: Kept }) => {
   const [sorry, setSorry] = useState<string>();
   const to = [one.recipient, ...(one.copies ?? [])].join(', ');
   const settle = (arrived: boolean) =>
     scope.act('reply.settle', { reply: one.id, arrived }).then(
       () => setSorry(undefined),
-      (e) => setSorry(sentence(e)),
+      (e) => setSorry(word(sentence(e))),
     );
   const said: Record<string, string> = {
     waiting: t`Sending to ${to}`,
@@ -226,6 +226,7 @@ const Written = ({ one }: { one: Reply }) => {
         </span>
       </header>
       <p>{one.body}</p>
+      <Files files={files} />
       <small role="status">{said[one.state ?? ''] ?? one.state}</small>
       {one.state === 'unsure' && (
         <div>
@@ -301,31 +302,37 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
   });
   const files = useFind('file', {
     fields: ['name', 'type', 'on'],
-    where: { field: 'on', is: messages?.map((one) => one.id) ?? [] },
+    where: {
+      field: 'on',
+      is: [...(messages ?? []), ...(replies ?? [])].map((one) => one.id),
+    },
     order: ['made_at', 'name'],
     limit: 2000,
   });
+  const latest = useRef<HTMLOListElement>(null);
+  const isHere = !!thread && !!messages && !!replies;
+  // Somebody comes for what was written last.
+  useEffect(
+    () =>
+      latest.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest' }),
+    [isHere],
+  );
   if (lost) return <p role="alert">{lost}</p>;
   if (!answer || !messages || !replies) return null;
   if (!thread) return <p>{t`This conversation is gone.`}</p>;
 
+  const filesOn = (id: Id) => files?.filter(({ on }) => on?.id === id) ?? [];
   // The copy of a reply says the same as the reply, which also says how it went.
   const all = [
     ...messages
       .filter(({ reply }) => !reply)
       .map((one) => ({
         at: one.made_at ?? '',
-        shown: (
-          <Message
-            key={one.id}
-            one={one}
-            files={files?.filter(({ on }) => on?.id === one.id) ?? []}
-          />
-        ),
+        shown: <Message key={one.id} one={one} files={filesOn(one.id)} />,
       })),
     ...replies.map((one) => ({
       at: one.made_at ?? '',
-      shown: <Written key={one.id} one={one} />,
+      shown: <Written key={one.id} one={one} files={filesOn(one.id)} />,
     })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const answered = messages.findLast(
@@ -337,7 +344,7 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
   const mark = (done: boolean) =>
     scope.set('thread', id, { done_at: done ? thread.latest : null }).then(
       () => setSorry(undefined),
-      (e) => setSorry(sentence(e)),
+      (e) => setSorry(word(sentence(e))),
     );
   const actions = (
     <>
@@ -363,7 +370,7 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
         <State of={thread.state} />
       </header>
       <Contact thread={thread} />
-      <ol>{all.map(({ shown }) => shown)}</ol>
+      <ol ref={latest}>{all.map(({ shown }) => shown)}</ol>
       {answered ? (
         <Composer
           thread={id}

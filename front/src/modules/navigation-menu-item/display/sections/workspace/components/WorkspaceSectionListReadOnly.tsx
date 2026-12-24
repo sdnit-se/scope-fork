@@ -1,10 +1,10 @@
 import { styled } from '@linaria/react';
+import { NavigationMenuItemType } from 'twenty-shared/types';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
-import { NavigationMenuItemType } from 'twenty-shared/types';
-import type { NavigationMenuItemSectionListDndKitProps } from '@/navigation-menu-item/display/sections/types/NavigationMenuItemSectionListDndKitProps';
 import { NavigationMenuItemDisplay } from '@/navigation-menu-item/display/components/NavigationMenuItemDisplay';
+import type { NavigationMenuItemSectionListDndKitProps } from '@/navigation-menu-item/display/sections/types/NavigationMenuItemSectionListDndKitProps';
 
 const StyledList = styled.div`
   display: flex;
@@ -15,7 +15,7 @@ const StyledList = styled.div`
 
 type WorkspaceSectionListReadOnlyProps = Pick<
   NavigationMenuItemSectionListDndKitProps,
-  'filteredItems' | 'folderChildrenById' | 'onActiveObjectMetadataItemClick'
+  'filteredItems' | 'folderChildrenById'
 >;
 
 const READ_ONLY_EDIT_MODE_PROPS = {
@@ -26,7 +26,6 @@ const READ_ONLY_EDIT_MODE_PROPS = {
 export const WorkspaceSectionListReadOnly = ({
   filteredItems,
   folderChildrenById,
-  onActiveObjectMetadataItemClick,
 }: WorkspaceSectionListReadOnlyProps) => {
   const folderCount = filteredItems.filter(
     (item) => item.type === NavigationMenuItemType.FOLDER,
@@ -42,7 +41,6 @@ export const WorkspaceSectionListReadOnly = ({
           isDragging={false}
           folderChildrenById={folderChildrenById}
           folderCount={folderCount}
-          onActiveObjectMetadataItemClick={onActiveObjectMetadataItemClick}
           readOnly
         />
       ))}

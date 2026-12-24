@@ -143,7 +143,7 @@ export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
     note: t`Note`,
     call: t`Call`,
     meeting: t`Meeting`,
-    email: t({ message: 'Email', context: 'note type' }),
+    email: t`Mail`,
   };
 
   return (

@@ -22,6 +22,7 @@ import {
   IconCheckbox,
   IconTargetArrow,
   IconBriefcase,
+  IconClick,
   IconMail,
   IconRefresh,
   IconAlertTriangle,
@@ -44,6 +45,7 @@ import {
   reading,
   split,
 } from '@/website-forms/websiteFormsStyles';
+import { where } from '~/areas/measuring/where';
 import { word } from '~/areas/word';
 import { mark, type Mark, useInbox, type View, viewOf } from './useInbox';
 import { controls, inbox, list } from './inboxStyles';
@@ -60,6 +62,7 @@ const categories = () => ({
     Icon: IconBriefcase,
     open: t`Open application`,
   },
+  click: { label: t`Clicks`, Icon: IconClick, open: t`Open the mail` },
   connection: {
     label: t`Mail sorting`,
     Icon: IconMail,
@@ -73,6 +76,7 @@ const CATEGORIES: Category[] = [
   'task',
   'deal',
   'application',
+  'click',
   'connection',
   'job',
 ];
@@ -99,7 +103,8 @@ const addressOf = ({ kind, id }: Item) =>
       : kind === 'job'
         ? undefined
         : getAppPath(AppPath.RecordShowPage, {
-            objectNameSingular: kind,
+            // What somebody clicked in is a note.
+            objectNameSingular: kind === 'click' ? 'note' : kind,
             objectRecordId: id,
           });
 
@@ -119,8 +124,12 @@ export const snoozeUntil = (preset: string, now = new Date()) => {
 };
 
 const stateOf = ({ kind, state }: Item) =>
-  kind !== 'job'
-    ? word(state)
+  kind === 'click'
+    ? state
+      ? where(state)
+      : t`A link in the mail`
+    : kind !== 'job'
+      ? word(state)
     : state === 'unsure'
       ? t`Nobody knows whether it was done`
       : state === 'stopped'
@@ -155,7 +164,9 @@ const RecordDetail = ({ item, change }: RecordDetailProps) => {
         <dt>
           {item.kind === 'deal' || item.kind === 'application'
             ? t`Stage`
-            : t`Status`}
+            : item.kind === 'click'
+              ? t`Clicked on`
+              : t`Status`}
         </dt>
         <dd>{stateOf(item)}</dd>
         {item.due && (
@@ -182,6 +193,9 @@ const RecordDetail = ({ item, change }: RecordDetailProps) => {
           </>
         )}
       </dl>
+      {item.kind === 'click' && (
+        <p>{t`It leaves the inbox by itself when you have written to them, or noted a call or a meeting.`}</p>
+      )}
       <div className={actions}>
         {item.kind === 'task' && (
           <Button
@@ -197,7 +211,7 @@ const RecordDetail = ({ item, change }: RecordDetailProps) => {
 };
 
 const InboxControls = ({ item, change }: RecordDetailProps) => {
-  const snooze = t({ message: 'Snooze', context: 'Personal inbox' });
+  const snooze = t`Snooze`;
   return (
     <div className={controls}>
       {item.dismissed ? (
@@ -264,8 +278,8 @@ const InboxPage = () => {
   const labels = categories();
   const views: Record<View, string> = {
     active: t`Inbox`,
-    snoozed: t({ message: 'Snoozed', context: 'Personal inbox' }),
-    dismissed: t({ message: 'Dismissed', context: 'Personal inbox' }),
+    snoozed: t`Snoozed`,
+    dismissed: t`Dismissed`,
   };
   const filter = (next: View, category?: Category) => {
     const search = new URLSearchParams();

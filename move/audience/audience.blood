@@ -15,6 +15,10 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.same("view", "sourceViewId")
     p.leaves("position", "Lists have an order of their own")
 
+    // Whom a seller has asked whether opens and clicks in their mail may be counted, and what address each of them has now.
+    p.opens("asked", "SELECT coalesce(json_object_agg(person_id, true), '{}') FROM marketing_delivery.sales_mail_choice", .Open, place: .Marketing)
+    p.opens("asked_mails", "SELECT coalesce(json_object_agg(t.id, lower(btrim(t.\"emailsPrimaryEmail\"))), '{}') FROM person t WHERE nullif({asked}, '')::jsonb ? t.id::text AND t.\"emailsPrimaryEmail\" <> ''", .Open)
+
     // For what stands in the other databases and leads to one.
     p.opens("lists", "SELECT coalesce(json_object_agg(id, name), '{}') FROM \"messageList\"", .Open)
 
@@ -35,7 +39,9 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     // Nobody wrote down there when an address came.
     p.made("made_at", "id", "coalesce($FIRST_KNOWN)")
     // The link in a letter stops working there when the address is written in another way than it was then.
-    p.made("ways_out", "id", "(SELECT array_agg(k.token_hash ORDER BY k.created_at, k.token_hash) FROM marketing_delivery.preferences_token k WHERE k.contact_id = t.id AND k.email = t.email)")
+    // The page where somebody answers a seller is found by the id of what they were asked.
+    p.made("ways_out", "id email", "(SELECT array_agg(way ORDER BY at, way) FROM (SELECT k.token_hash AS way, k.created_at AS at FROM marketing_delivery.preferences_token k WHERE k.contact_id = t.id AND k.email = t.email UNION ALL SELECT $WAY, t.invited_at FROM marketing_delivery.sales_mail_choice t WHERE $ASKED_MAIL = lower(btrim(email))) w)")
+    p.made("asked_at", "email", "(SELECT max(t.invited_at) FROM marketing_delivery.sales_mail_choice t WHERE t.state = 'pending' AND $ASKED_MAIL = lower(btrim(email)))")
     p.figure("newsletters", "subscribed", "CASE WHEN t.subscribed THEN 'yes' WHEN EXISTS (SELECT $SAID) THEN 'no' END", [("subscribed", "coalesce(n.newsletters = 'yes', false)")])
     p.figure("ever_no", "id", "EXISTS (SELECT $SAID AND e.action = 'withdrawn')")
     p.figure("measuring", "id", "(SELECT CASE k.action WHEN 'granted' THEN 'yes' ELSE 'no' END FROM marketing_delivery.tracking_consent k WHERE k.contact_id = t.id ORDER BY k.occurred_at DESC, k.action = 'withdrawn' DESC LIMIT 1)")
@@ -55,6 +61,23 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.made("about", "id", "'measuring'::text")
     p.made("told_by", "source", "t.source", [("source", "CASE WHEN n.told_by IN ('confirmation', 'preferences', 'website-form', 'stop-link', 'import') THEN n.told_by ELSE 'preferences' END")])
     p.made("made_at", "occurred_at", "t.occurred_at")
+    // Whoever a seller has asked need not have an address there. A yes and the no that took it back are two here.
+    p.lays("address", "marketing_delivery.sales_mail_choice", place: .Marketing, only: "$NEW_ONE", id: ASKED, always: true, adds: true, open: true, back: "false")
+    p.passes("($NEW_ONE) IS NOT TRUE", "The address is laid already, or the person has another one now, and that ended what they had agreed to")
+    p.made("key", "address_key", "encode(sha256(convert_to($ASKED_MAIL, 'UTF8')), 'hex')")
+    p.made("ways_out", "id", "ARRAY[$WAY]")
+    p.made("asked_at", "invited_at state", "CASE WHEN t.state = 'pending' THEN t.invited_at END")
+    p.made("made_at", "invited_at", "t.invited_at")
+    p.lays("consent", "marketing_delivery.sales_mail_choice", place: .Marketing, only: "$ASKED_MAIL IS NOT NULL", id: "e.nr", each: ANSWERS, always: true, adds: true, open: true, back: "false", carried: "t.about = 'personal'")
+    p.passes("$ASKED_MAIL IS NULL", "The person has another address now, and that ended what they had agreed to")
+    p.made("address", "person_id address_key", ASKED)
+    p.made("about", "id", "'personal'::text")
+    p.made("said", "state", "e.word")
+    p.made("source", "wording", "coalesce(t.wording, 'The page that a seller asked on')")
+    p.made("told_by", "id", "'preferences'::text")
+    p.made("happened", "decided_at withdrawn_at", "e.at")
+    p.made("made_at", "decided_at withdrawn_at", "e.at")
+    p.leaves("invitation", "Which mail it was that asked")
     p.stays("marketing_delivery.preferences_token", "Read for each address, and nothing by itself", .Marketing)
     p.stays("marketing_delivery.person_contact", "Which address somebody had when a colleague wrote down what they said. It is found by the address itself", .Marketing)
 }
@@ -69,6 +92,12 @@ priv fn said(mut p: moving.Plan, words: str) {
     p.same("happened", "occurred_at")
 }
 
+/// The address of whoever was asked by a seller, `t`, for as long as they have it, and the record that it has here.
+pub const ASKED_MAIL: str = "(SELECT mail FROM (SELECT nullif({asked_mails}, '')::jsonb ->> t.person_id::text AS mail) m WHERE encode(sha256(convert_to(t.person_id || E'\\n' || mail, 'UTF8')), 'hex') = t.address_key)"
+pub const ASKED: str = "(SELECT coalesce((SELECT c.id FROM marketing_delivery.contact c WHERE lower(btrim(c.email)) = one.mail LIMIT 1), md5('address ' || one.mail)::uuid) FROM (SELECT $ASKED_MAIL AS mail) one WHERE one.mail IS NOT NULL)"
+priv const WAY: str = "encode(sha256(convert_to(t.id::text, 'UTF8')), 'hex')"
+priv const NEW_ONE: str = "$ASKED_MAIL IS NOT NULL AND NOT EXISTS (SELECT FROM marketing_delivery.contact c WHERE lower(btrim(c.email)) = $ASKED_MAIL)"
+priv const ANSWERS: str = "(SELECT 'yes' AS word, t.decided_at AS at, t.id AS nr WHERE t.state IN ('granted', 'withdrawn') UNION ALL SELECT 'no', coalesce(t.withdrawn_at, t.decided_at), CASE t.state WHEN 'withdrawn' THEN md5('withdrawn ' || t.id)::uuid ELSE t.id END WHERE t.state IN ('declined', 'withdrawn')) e"
 /// The first that is known of an address `t`, or else of any.
 priv const FIRST_KNOWN: str = "(SELECT min(w.recorded_at) FROM marketing_delivery.imported_delivery_warning w WHERE w.contact_id = t.id), (SELECT min(e.recorded_at) $SAID), (SELECT min(e.recorded_at) FROM marketing_delivery.consent_evidence e), 'epoch'"
 priv const COLLEAGUE: str = "t.actor ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$$'"

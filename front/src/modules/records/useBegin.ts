@@ -5,6 +5,7 @@ import { v4 } from 'uuid';
 
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { useOpenForm } from '@/records/form/form';
+import { keepTyped } from '@/records/keepTyped';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
 import { pageOf, pagesState } from '@/records/page/pages';
 import { useMake } from '@/records/useMake';
@@ -55,14 +56,15 @@ export const useBegin = () => {
         ),
         ...given,
       };
+      const endTyped = keepTyped();
       if (pageOf(store.get(pagesState), 'form', kindName)) {
-        openForm(kind, values, staysHere);
+        openForm(kind, values, staysHere, given);
 
         return;
       }
 
       const id = v4();
-      if (!(await make({ kind: kindName, id, values }))) return;
+      if (!(await make({ kind: kindName, id, values }))) return endTyped();
       const label = fieldOf(kind, kind.label);
       open(
         kindName,

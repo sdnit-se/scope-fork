@@ -89,7 +89,7 @@ pub struct Field {
     @std.Json(omit_empty) pub reads: Option<Vec<str>>,
     /// For a phone number: the country in which it needs no code, as two letters.
     @std.Json(omit_empty) pub country: Option<str> = .None,
-    /// How the linked record is named in SQL, when the caller may see it.
+    /// How the linked record is named in SQL, when the caller may see it. For a name that something may stand in for: what the caller is told.
     @std.Json(omit_empty) pub named: Option<str>,
     /// Whether two records may not share it.
     pub one: bool,
@@ -143,16 +143,24 @@ priv fn shapes(by: Actor, name: str = "") -> Vec<Kind> needs { Db } fails { Refu
 /// All of a caller that decides what they see.
 priv fn seen_by(by: Actor) -> str { std.json.encode(Seer.of(by)) }
 
+/// What the field `l` says, in SQL, to whoever sees the fields in `s.sees`. While it is empty the field that it names with `or=` stands in for
+/// it, for those who may see that one.
+priv fn called_in_sql(l: str) -> str {
+    let its = "coalesce($l.formula, 't.' || quote_ident($l.name))"
+    "(CASE WHEN $l.shown ->> 'or' = ANY (s.sees) THEN format('coalesce(nullif(%s, %L), t.%I)', $its, '', $l.shown ->> 'or') ELSE $its END)"
+}
+
 priv fn shaping(by: Actor, name: str) -> sql.Query needs { Db } fails { Refusal } {
     sql"""
         WITH s AS MATERIALIZED (SELECT x.*, guard(x.kind, ${listed(by.roles)}, ${by.member}, array(SELECT kind FROM ${sight(by)?} y)) AS guard FROM ${sight(by)?} x),
-          named AS MATERIALIZED (SELECT k.name, coalesce(l.formula, 't.' || quote_ident(l.name)) AS label, s.guard
+          named AS MATERIALIZED (SELECT k.name, ${sql.frag(called_in_sql("l"))} AS label, s.guard
             FROM s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
         SELECT x.name, row_to_json(x) AS kind FROM (SELECT k.name, k.words, k.single, k.icon, k.description, k.opens, k.label, s.may, s.guard AS guarded, (
           SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'icon', f.icon, 'description', f.description, 'type', f.type, 'links', f.links, 'choices', f.choices, 'shown', f.shown, 'formula', f.formula, 'reads', f.reads,
               'country', CASE WHEN f.type IN ('phone', 'phones') THEN own_country() END, 'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE
               WHEN f.type IN ('link', 'links') AND f.links IS NOT NULL THEN (SELECT format('SELECT t.id, (%s)::text AS name FROM %I t WHERE t.trashed_at IS NULL AND %s', label, name, guard) FROM named WHERE name = f.links)
-              WHEN f.type IN ('any', 'links') THEN (SELECT 'CASE r.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = r.id AND t.trashed_at IS NULL AND %s)', name, label, '', name, guard), ' ') || ' END' FROM named) END)
+              WHEN f.type IN ('any', 'links') THEN (SELECT 'CASE r.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = r.id AND t.trashed_at IS NULL AND %s)', name, label, '', name, guard), ' ') || ' END' FROM named)
+              WHEN f.shown ->> 'or' = ANY (s.sees) THEN ${sql.frag(called_in_sql("f"))} END)
             ORDER BY f.common, f.made_at, f.nr), '[]') FROM every_field f WHERE f.kind = k.name AND f.name = ANY (s.sees)) AS fields
         FROM kind k JOIN s ON s.kind = k.name WHERE $name IN ('', k.name) ORDER BY k.made_at, k.name) x
         """
@@ -200,7 +208,7 @@ pub fn Field.told(f: Field) -> sql.Query {
                   FROM (SELECT row_number() OVER (ORDER BY y.nr) AS nr, y.id, y.name, y.kind FROM ($there) y WHERE y.name IS NOT NULL OR y.kind IS NULL) z)
                 """
         },
-        _ => f.at(),
+        _ => if f.named is .Some(text) { sql"(${sql.frag(text)})" } else { f.at() },
     }
 }
 
@@ -211,4 +219,7 @@ pub fn linking(kind: str, link: str) -> str { "array(SELECT o.id FROM \"$kind\" 
 pub fn linking_by(kind: str, link: str, other: str) -> str { "array(SELECT o.\"$other\" FROM \"$kind\" o WHERE o.\"$link\" = t.id AND o.trashed_at IS NULL ORDER BY o.made_at, o.id)" }
 
 /// The name of a linked record, for sorting.
-pub fn Field.name_of(f: Field) -> sql.Query { sql"(${f.told()} ->> 'name')" }
+pub fn Field.name_of(f: Field) -> sql.Query {
+    let .Some(name) = f.named else { return sql"NULL::text" }
+    sql"(SELECT x.name FROM (${sql.frag(name)}) x WHERE x.id = ${f.at()})"
+}

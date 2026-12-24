@@ -1,11 +1,11 @@
-import { type createStore, useStore } from 'jotai';
+import { type createStore, useAtomValue, useStore } from 'jotai';
 import { useEffect, useMemo } from 'react';
 import { type Find, scope, useAnswer } from 'scope';
 import { fastDeepEqual } from 'twenty-shared/utils';
 
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
-import { useKind } from '@/records/kinds';
+import { kindOf, kindsState } from '@/records/kinds';
 import { askedFor, type Row, type Values } from '@/records/values';
 
 type Store = ReturnType<typeof createStore>;
@@ -96,6 +96,8 @@ export const edit = (
   return turn;
 };
 
+const NONE: Row[] = [];
+
 export type Ask = Omit<Find, 'kind' | 'fields'> & { fields: string[] };
 
 /**
@@ -104,7 +106,8 @@ export type Ask = Omit<Find, 'kind' | 'fields'> & { fields: string[] };
  */
 export const useRows = (name: string, ask: Ask | undefined) => {
   const store = useStore();
-  const kind = useKind(name);
+  const kinds = useAtomValue(kindsState);
+  const kind = kindOf(kinds, name);
   const question =
     kind && ask
       ? { ...ask, kind: name, fields: askedFor(kind, ask.fields) }
@@ -120,7 +123,13 @@ export const useRows = (name: string, ask: Ask | undefined) => {
     JSON.stringify(question ?? name),
   );
 
-  const rows = question === undefined ? undefined : answer?.rows;
+  // Of a kind that is not theirs to see nobody is shown any, and there is nothing to wait for.
+  const isHidden = ask !== undefined && kinds.length > 0 && kind === undefined;
+  const rows = isHidden
+    ? NONE
+    : question === undefined
+      ? undefined
+      : answer?.rows;
   useEffect(() => {
     if (rows !== undefined) see(store, name, rows);
   }, [store, name, rows]);

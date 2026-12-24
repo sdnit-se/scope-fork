@@ -1,18 +1,14 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import {
-  type ClipboardEvent,
-  lazy,
-  Suspense,
-  useContext,
-  useState,
-} from 'react';
+import { lazy, Suspense, useContext, useState } from 'react';
 import { createPath, useLocation } from 'react-router-dom';
 import { type Choice, type Field, type Kind, type Money } from 'scope';
 import { Temporal } from 'temporal-polyfill';
 import { SettingsPath } from 'twenty-shared/types';
 import { type SelectOption } from 'twenty-ui/primitives/input';
 
+import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
+import { getSeparatorsForNumberFormat } from '@/localization/utils/getSeparatorsForNumberFormat';
 import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
 import { FieldInputDropdown } from '@/object-record/record-field/ui/meta-types/input/components/FieldInputDropdown';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
@@ -22,7 +18,7 @@ import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
 import { PartsInput } from '@/records/PartsInput';
-import { numberFrom, shareFrom } from '@/records/numbers';
+import { amountIn, inThrees, numberFrom, shareFrom } from '@/records/numbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
 import { isAbout, lookOf, type Row } from '@/records/values';
@@ -143,40 +139,58 @@ const StyledMoney = styled.div`
 
 const Amount = ({ field, row, typed }: InputProps) => {
   const now = row?.[field.name] as Money | null | undefined;
+  const { numberFormat } = useNumberFormat();
+  const marks = getSeparatorsForNumberFormat(numberFormat);
   const [currency, setCurrency] = useState(
     now?.currency ?? lookOf(field).currency ?? 'SEK',
   );
   const [text, setText] = useState(
-    typed === undefined
-      ? String(now?.amount ?? '')
-      : String(numberFrom(typed) ?? ''),
+    () =>
+      typed ??
+      inThrees(String(now?.amount ?? '').replace('.', marks.radix), marks),
   );
-  const leaving = useLeaving(field, (text: string) => {
-    const amount = numberFrom(text.replace('.', ','));
+  const [sorry, setSorry] = useState<string>();
+  const { onEscape, onClickOutside, ...leaving } = useLeaving(
+    field,
+    (text: string) => {
+      const amount = amountIn(text, marks);
 
-    return typeof amount === 'number' ? { amount, currency } : amount;
-  });
+      return typeof amount === 'number' ? { amount, currency } : amount;
+    },
+  );
+  /** What is no amount stays in the box, and says so. */
+  const read = (out: (text: string) => void) => (text: string) => {
+    if (amountIn(text, marks) !== undefined) return out(text);
+    setSorry(
+      /^\d{1,3}(\.\d{3})+$/.test(text.trim())
+        ? t`Write the amount without points, such as 150 000.`
+        : t`The amount could not be read. Write it in digits, such as 150 000 or 150 000,50.`,
+    );
+  };
 
   return (
-    // The box itself reads a pasted `1.200,50` as it reads what is typed, one key at a time, and makes something else of it.
-    <StyledMoney
-      onPasteCapture={(event: ClipboardEvent) => {
-        const amount = numberFrom(event.clipboardData.getData('text'));
-        if (typeof amount !== 'number') return;
-        event.preventDefault();
-        event.stopPropagation();
-        setText(String(amount));
-      }}
-    >
+    <StyledMoney>
       <CurrencyInput
         instanceId={useInstance()}
         autoFocus
         placeholder={word(field.words)}
         value={text}
+        sorry={sorry}
         currencyCode={currency}
-        onChange={setText}
+        onChange={(next) => {
+          // The digits are put in threes as they come, but not while somebody takes some away.
+          setText(next.length > text.length ? inThrees(next, marks) : next);
+          setSorry(undefined);
+        }}
         onSelect={setCurrency}
-        {...leaving}
+        onEnter={read(leaving.onEnter)}
+        onTab={read(leaving.onTab)}
+        onShiftTab={read(leaving.onShiftTab)}
+        // Whoever has been told, and leaves all the same, lets go of it.
+        onEscape={sorry === undefined ? read(onEscape) : onEscape}
+        onClickOutside={(event, text) =>
+          read((text) => onClickOutside(event, text))(text)
+        }
       />
     </StyledMoney>
   );
@@ -264,6 +278,7 @@ const One = ({ kind, field, row }: InputProps) => {
 
   return (
     <FieldInputDropdown
+      label={word(field.words)}
       value={{ [field.name]: value }}
       onDismiss={() => onCancel?.()}
     >
@@ -286,6 +301,7 @@ const Many = ({ kind, field, row }: InputProps) => {
 
   return (
     <FieldInputDropdown
+      label={word(field.words)}
       multiple
       value={newValue}
       onDismiss={() => onSubmit?.({ newValue })}

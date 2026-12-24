@@ -5,13 +5,17 @@ import { SidePanelPages } from 'twenty-shared/types';
 import { IconPlus } from 'twenty-ui/icon';
 import { v4 } from 'uuid';
 
-import { see } from '@/records/seen';
-import { type Draft } from '@/records/useSave';
+import { see, seen } from '@/records/seen';
+import { type Draft, same } from '@/records/useSave';
 import { type Values } from '@/records/values';
 import { useNavigateSidePanel } from '@/side-panel/hooks/useNavigateSidePanel';
 import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
 import { createAtomComponentState } from '@/ui/utilities/state/jotai/utils/createAtomComponentState';
+import { unsentIn } from '~/areas/unsent';
 import { word } from '~/areas/word';
+
+/** What somebody has written in the form for a kind and not made yet, and the records that were made for it. */
+type Left = Pick<Draft, 'made'> & { values: Values };
 
 export type Form = Draft & {
   kind: string;
@@ -19,6 +23,8 @@ export type Form = Draft & {
   values: Values;
   /** Whether the record opens beside the page when it is made, since it was begun on the page of another one. */
   staysHere: boolean;
+  /** What they wrote in one before and never made, for as long as they have not taken it. */
+  left?: Left;
 };
 
 export const formState = createAtomComponentState<Form | undefined>({
@@ -26,6 +32,64 @@ export const formState = createAtomComponentState<Form | undefined>({
   defaultValue: undefined,
   componentInstanceContext: SidePanelPageComponentInstanceContext,
 });
+
+type Store = ReturnType<typeof useStore>;
+
+const about = (kind: string) => `new ${kind}`;
+
+/** What somebody has written in a form themselves. */
+const typedIn = (store: Store, { id, values }: Form): Values => {
+  const { id: _, __typename, ...now } = seen(store, id) ?? { id };
+
+  return Object.fromEntries(
+    Object.entries(now).filter(([name, value]) => !same(value, values[name])),
+  );
+};
+
+/** Keeps what is written in a form for the next one of its kind, also when the page is loaded again. */
+export const useKeepForm = () => {
+  const store = useStore();
+
+  return useCallback(
+    (form: Form) => {
+      const values = typedIn(store, form);
+      const left: Left | undefined =
+        Object.keys(values).length > 0
+          ? { values, made: form.made }
+          : form.left;
+      unsentIn(store).write(about(form.kind), left ? JSON.stringify(left) : '');
+    },
+    [store],
+  );
+};
+
+/** Fills in what somebody wrote in a form before, but not over what they have written since. */
+export const useTakeLeft = () => {
+  const store = useStore();
+
+  return useCallback(
+    (page: string, { left, ...form }: Form) => {
+      see(store, form.kind, [
+        { id: form.id, ...left?.values, ...typedIn(store, form) },
+      ]);
+      store.set(formState.atomFamily({ instanceId: page }), {
+        ...form,
+        made: [...form.made, ...(left?.made ?? [])],
+      });
+    },
+    [store],
+  );
+};
+
+/** Lets go of what was written in the form for a kind. */
+export const useForgetForm = () => {
+  const store = useStore();
+
+  return useCallback(
+    (kind: string) => unsentIn(store).write(about(kind), ''),
+    [store],
+  );
+};
 
 /** Starts a new record in the browser. Its cells read it where they read every other one. */
 export const useNewDraft = () => {
@@ -45,15 +109,32 @@ export const useNewDraft = () => {
   );
 };
 
-/** Opens the form for a new record of a kind beside the page. */
+/**
+ * Opens the form for a new record of a kind beside the page, and offers what somebody wrote in one before and never made. What is `given` by
+ * the place where they begin, such as whose page it is, is not taken from that.
+ */
 export const useOpenForm = () => {
+  const store = useStore();
   const newDraft = useNewDraft();
   const { navigateSidePanel } = useNavigateSidePanel();
 
   return useCallback(
-    (kind: Kind, values: Values, staysHere: boolean) => {
+    (kind: Kind, values: Values, staysHere: boolean, given: Values = values) => {
       const page = v4();
-      newDraft(page, { kind: kind.name, values, staysHere });
+      const before = unsentIn(store).read(about(kind.name));
+      const left: Left | undefined = before ? JSON.parse(before) : undefined;
+      const written = Object.entries(left?.values ?? {}).filter(
+        ([name]) => !(name in given),
+      );
+      newDraft(page, {
+        kind: kind.name,
+        values,
+        staysHere,
+        ...(left &&
+          written.length > 0 && {
+            left: { ...left, values: Object.fromEntries(written) },
+          }),
+      });
       navigateSidePanel({
         page: SidePanelPages.RecordCreationForm,
         pageTitle: word(kind.single ?? kind.words),
@@ -61,6 +142,6 @@ export const useOpenForm = () => {
         pageId: page,
       });
     },
-    [newDraft, navigateSidePanel],
+    [store, newDraft, navigateSidePanel],
   );
 };

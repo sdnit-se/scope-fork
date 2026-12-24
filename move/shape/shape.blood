@@ -10,9 +10,7 @@ pub fn area(mut p: moving.Plan) {
     p.betters("field", "closed", "SELECT DISTINCT kind || '.' || field AS key, '{\"closed\": true}'::jsonb AS set FROM (${moving.colleagues.FIELDS_DENIED}) d WHERE unseen")
 }
 
-/// What somebody has written over the program's own stands under the name of whoever it was written for.
-priv const OVER: str = "SELECT v ->> '{key}' FROM jsonb_each(o_.overrides) e (k, v) WHERE v ->> '{key}' <> '' LIMIT 1"
-priv fn over(row: str, key: str) -> str { "(${OVER.replace("{key}", key).replace("o_", row)})" }
+priv fn over(row: str, key: str) -> str { "nullif(${moving.written_over(row, key)}, '')" }
 
 /// Where several old tables have become one kind the first of them counts.
 priv const KINDS: str = """

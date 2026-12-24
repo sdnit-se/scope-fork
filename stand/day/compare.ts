@@ -88,6 +88,7 @@ export const MEANT: [line: RegExp, why: string, step?: RegExp][] = [
   [/^\+ - text: Vad webben kallar det /, "The fields stand in another order, so another line has them"],
   [/^[-+] - text: Kerstin Kollega Vunnen SEK 1\.[12]m /, "An amount in a cell is rounded, and not cut off"],
   [/^\+ - text: nu .* → /, "The timeline says of each change what it was, and does not count them"],
+  [/^- - (link|text:) "?(Åtkomst|Utskick och automation)"?$|^- - \/url: \/shebang\/(access|delivery|automation)$/, "The menu leads only to what one may open"],
   [/^- - text: Stadium New$/, "The old program had a stage of its own beside the company's, and nobody used it"],
   [/^- - button "Filtrera tidslinje"$/, "A timeline with nothing in it has nothing to leave out"],
   [/^[-+] - in the inbox: \d+$/, "The number at the inbox is right at once here, and one step later in the old program"],

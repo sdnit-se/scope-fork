@@ -82,19 +82,24 @@ const { chromium } = await import("playwright-core"), browser = await chromium.l
 type At = Who | `${Who} on a phone`
 const pages = new Map<At, Page>(), sorry = new Map<At, Error>(), names = new Map<string, string>()
 
-async function signIn(who: At): Promise<Page> {
-  const person = side.people.find((one) => who.startsWith(one.who))!, phone = who.endsWith("phone")
+/** A browser of its own, where nobody is signed in. */
+async function browse(phone = false): Promise<Page> {
   const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) })
-  context.setDefaultTimeout(60_000)
+  context.setDefaultTimeout(process.env.BUILT ? 15_000 : 60_000) // A front end that is being written takes its time.
   // The old front end asks other companies for logos. Nothing in this world is theirs to know.
   await context.route((url) => url.protocol.startsWith("http") && url.origin !== side.origin && (side.old || !["localhost", "127.0.0.1"].includes(url.hostname)), (route) => route.abort())
-  if (person.session) await context.addCookies([{ name: "scope", value: person.session, url: side.origin }])
-  const page = await context.newPage(), since = performance.now()
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  const page = await context.newPage()
   await page.addInitScript(shifted(Number(process.env.IN_DAY)))
   await watch(page)
+  return page
+}
+
+async function signIn(who: At): Promise<Page> {
+  const person = side.people.find((one) => who.startsWith(one.who))!, phone = who.endsWith("phone"), page = await browse(phone), since = performance.now()
   pages.set(who, page)
   // Whoever comes first to a front end that is being written waits until all of it has been read.
-  await page.goto("/", { waitUntil: "commit", timeout: 300_000 })
+  await page.goto(person.session ? `${process.env.CONTROL}/in?pass=${person.session}&to=${encodeURIComponent(side.origin)}` : "/", { waitUntil: "commit", timeout: 300_000 })
   if (person.password) {
     await page.getByPlaceholder("E-post").fill(person.email!)
     await page.keyboard.press("Enter")
@@ -102,7 +107,7 @@ async function signIn(who: At): Promise<Page> {
     await page.keyboard.press("Enter")
   }
   if (phone) await page.waitForURL((url) => url.pathname.length > 1 && !url.pathname.startsWith("/welcome"))
-  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: 300_000 })
+  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: process.env.BUILT ? 30_000 : 300_000 })
   await rest(page, since)
   return page
 }
@@ -211,7 +216,7 @@ for (const [who, what, part, how] of walks ? [] : side.old ? steps : [...steps, 
     await does(`${who} signs in`, "front-start", who, () => as(who))
     await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of folders) if (await page.getByText(name, { exact: true }).first().isVisible()) await press(page, name) })
   }
-  await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), old: !!side.old, visits, world }))
+  await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), stranger: () => browse(), old: !!side.old, visits, world }))
 }
 await browser.close()
 if (args.includes("--list")) list(out, against ? against.replace(/[^/]*$/, "") : undefined)

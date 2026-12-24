@@ -18,7 +18,7 @@ priv fn behind(mut p: Plan) {
     p.awaits("core.connectedAccount core.connectionProvider core.applicationRegistrationVariable", "gmail")
     p.awaits("scope.sortera scope.sortera_label scope.sortera_activity", "sorting")
     p.awaits("core.view core.viewField core.viewFilter core.viewFilterGroup core.viewGroup core.viewSort", "views")
-    p.awaits("core.pageLayout core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup dashboard", "pages")
+    p.awaits("core.pageLayout core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup", "pages")
     p.awaits("core.navigationMenuItem _menuChoice", "menu")
     p.awaits("core.file attachment core.signingKey", "files")
     p.awaits("_kleerMonth _kleerAssignment", "kleer")

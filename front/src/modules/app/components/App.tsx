@@ -1,7 +1,6 @@
-import { DomainShell } from '@/app/components/DomainShell';
 import { I18nActivationGate } from '@/app/components/I18nActivationGate';
 import { LocaleDirectionProvider } from '@/app/components/LocaleDirectionProvider';
-import { ApolloDevLogEffect } from '@/apollo/components/ApolloDevLogEffect';
+import { WorkspaceApp } from '@/app/components/WorkspaceApp';
 import { AppErrorBoundary } from '@/error-handler/components/AppErrorBoundary';
 import { AppRootErrorFallback } from '@/error-handler/components/AppRootErrorFallback';
 import { ExceptionHandlerProvider } from '@/error-handler/components/ExceptionHandlerProvider';
@@ -27,7 +26,6 @@ export const App = () => {
         <I18nActivationGate>
           <I18nProvider i18n={i18n}>
             <LocaleDirectionProvider>
-              <ApolloDevLogEffect />
               <ToastProvider>
                 <IconsProvider>
                   <ExceptionHandlerProvider>
@@ -35,7 +33,7 @@ export const App = () => {
                       <ClickOutsideListenerContext.Provider
                         value={{ excludedClickOutsideId: undefined }}
                       >
-                        <DomainShell />
+                        <WorkspaceApp />
                       </ClickOutsideListenerContext.Provider>
                     </HelmetProvider>
                   </ExceptionHandlerProvider>

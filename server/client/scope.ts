@@ -1783,15 +1783,22 @@ export function connect(base = "", key?: string) {
     hearing = true
     while (open.size) {
       const stop = new AbortController()
+      // The server says something every 20 seconds. A line that has gone without a word, as when a computer slept, is left for a new one.
+      let silence = setTimeout(() => stop.abort(), 45_000)
       try {
-        const reader = (await fetch(base + "/live", { headers, signal: stop.signal })).body!.pipeThrough(new TextDecoderStream()).getReader()
-        tell(["*"]) // whatever happened while nobody listened
+        const answer = await fetch(base + "/live", { headers, signal: stop.signal })
+        tell(["*"]) // whatever happened while nobody listened, and whoever has been signed out is told so
+        if (!answer.ok) throw answer.status
+        const reader = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
         for (let rest = "", part = await reader.read(); !part.done && open.size; part = await reader.read()) {
+          clearTimeout(silence)
+          silence = setTimeout(() => stop.abort(), 45_000)
           const lines = (rest + part.value).split("\n")
           rest = lines.pop()!
           for (const line of lines) if (line.startsWith("data: ")) tell(line.slice(6).split(" "))
         }
       } catch {}
+      clearTimeout(silence)
       stop.abort()
       if (open.size) await new Promise((next) => setTimeout(next, 500))
     }

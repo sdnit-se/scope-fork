@@ -3,20 +3,28 @@
 namespace scope
 
 priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
-    b.kind("kind", "Kinds")
+    b.kind("kind", "Kinds", single: "Kind")
     b.field("name", "Permanent name", .Text, needed: true, fixed: true)
     b.field("words", "Name", .Text, needed: true)
+    b.field("single", "Name of one", .Text)
+    b.field("icon", "Icon", .Text)
+    b.field("description", "Description", .Text)
+    b.field("opens", "Records open", .Choice, choices: "beside=Beside the list, page=On a page of their own")
     b.field("label", "Named by", .Text, needed: true)
     b.field("mine", "Rows belong to", .Text, program: true)
     b.field("on", "Seen with", .Text, program: true)
 
-    b.kind("field", "Fields")
+    b.kind("field", "Fields", single: "Field")
     b.field("kind", "Kind", .Text, needed: true, fixed: true)
     b.field("name", "Permanent name", .Text, needed: true, fixed: true)
     b.field("words", "Name", .Text, needed: true)
+    b.field("icon", "Icon", .Text)
+    b.field("description", "Description", .Text)
     b.field("type", "Holds", .Text, needed: true, fixed: true)
     b.field("links", "Links to", .Text, fixed: true)
     b.field("choices", "Choices", .Data)
+    // How a screen writes it, such as {"decimals":0,"as":"percent"}.
+    b.field("shown", "How it is shown", .Data)
     b.field("formula", "Worked out from", .Text, program: true)
     b.field("reads", "Fields it reads", .Choices, program: true)
     b.field("one", "No two alike", .Flag)
@@ -26,19 +34,19 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("program", "Filled in by Scope", .Flag, program: true)
     b.field("searched", "Found by search", .Flag)
 
-    b.kind("role", "Roles", label: "words")
+    b.kind("role", "Roles", single: "Role", label: "words")
     b.field("name", "Permanent name", .Text, needed: true, fixed: true)
     b.field("words", "Name", .Text, needed: true)
     b.field("program", "Only for Scope", .Flag, program: true)
 
-    b.kind("rights", "Rights", label: "kind")
+    b.kind("rights", "Rights", single: "Right", label: "kind")
     b.field("role", "Role", .Text, needed: true, fixed: true)
     b.field("kind", "Kind or operation", .Text, needed: true, fixed: true)
     b.field("may", "May", .Choices, choices: "see=See, make=Make, change=Change, trash=Throw away, erase=Erase for good, do=Have done", needed: true)
     b.field("opens", "Closed fields it sees", .Choices)
     b.rule("somebody-can-open-the-door", ["holds", "role", "rights", "member", "pass", "kind", "field"], [], still_run, checks: true)?
 
-    b.kind("member", "Colleagues")
+    b.kind("member", "Colleagues", single: "Colleague")
     b.field("given", "First name", .Text, needed: true, searched: true)
     b.field("family", "Last name", .Text, searched: true)
     b.field("name", "Name", .Text, formula: FULL_NAME, reads: "given family")
@@ -48,13 +56,13 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.rule("a-zone-that-exists", ["member", "setting"], ["zone", "value"], zone_exists, checks: true)?
     b.rule("a-setting-of-its-type", ["setting"], ["value"], setting_fits, checks: true)?
 
-    b.kind("holds", "Roles held", label: "role")
+    b.kind("holds", "Roles held", single: "Role held", label: "role")
     b.field("member", "Colleague", .Link, to: "member", needed: true, fixed: true)
     b.field("role", "Role", .Text, needed: true, fixed: true)
     b.once("holds.once", "ALTER TABLE holds ADD FOREIGN KEY (role) REFERENCES role (name); CREATE UNIQUE INDEX \"holds.once\" ON holds (member, role) WHERE trashed_at IS NULL; COMMENT ON INDEX \"holds.once\" IS 'They have that role already.'")
 
     // A session, a key or an agent that was let in. Only the hash is kept. With a member it acts for them, and a role then narrows it.
-    b.kind("pass", "Ways in", mine: "member")
+    b.kind("pass", "Ways in", single: "Way in", mine: "member")
     b.field("name", "Name", .Text)
     b.field("hash", "Hash", .Text, closed: true, one: true, needed: true, fixed: true, program: true)
     b.field("member", "Colleague", .Link, to: "member", fixed: true, program: true)
@@ -64,7 +72,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
 
     // Everything that a company fills in and that belongs to no record of its own. A secret one is sealed. One that comes with a
     // release says what it holds.
-    b.kind("setting", "Settings")
+    b.kind("setting", "Settings", single: "Setting")
     b.field("name", "Permanent name", .Text, one: true, needed: true, fixed: true)
     b.field("words", "What it is", .Text)
     b.field("type", "Holds", .Text, fixed: true, program: true)
@@ -74,13 +82,13 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
 
     // What a note, a task or a file is about. A link is a record of its own, so nobody takes away one they cannot see. It can be
     // led elsewhere, as when two companies turn out to be one.
-    b.kind("about", "What it is about", label: "id", on: "target")
+    b.kind("about", "What it is about", single: "Link", label: "id", on: "target")
     b.field("item", "Item", .Any, needed: true)
     b.field("target", "Is about", .Any, needed: true)
     b.once("about.once", "CREATE UNIQUE INDEX \"about.once\" ON about (item, target) WHERE trashed_at IS NULL; COMMENT ON INDEX \"about.once\" IS 'That is linked already.'")
 
     // The database itself will not let go of a record that is held.
-    b.kind("hold", "Legal holds", label: "why")
+    b.kind("hold", "Legal holds", single: "Legal hold", label: "why")
     b.field("held", "Record", .Any, needed: true, fixed: true)
     b.field("why", "Why", .Text, needed: true)
     b.once("hold.stops", "ALTER TABLE hold DROP CONSTRAINT hold_held_fkey, ADD CONSTRAINT \"hold.stops\" FOREIGN KEY (held) REFERENCES record ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"hold.stops\" ON hold IS 'This is on legal hold and cannot be erased by anybody.'")

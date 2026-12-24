@@ -8,7 +8,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.right("recruiter", "person", "see make change")
     b.once("account", ACCOUNT)
 
-    b.kind("company", "Companies")
+    b.kind("company", "Companies", single: "Company")
     b.field("name", "Name", .Text, searched: true)
     b.field("domain", "Web address", .Text, one: true, searched: true)
     b.field("street", "Street", .Text)
@@ -31,7 +31,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("latest", "Latest activity", .Time, formula: LATEST, reads: "note.happened note.made_at about.item about.target")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
-    b.kind("person", "People")
+    b.kind("person", "People", single: "Person")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
     b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family")
@@ -56,7 +56,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("latest", "Latest activity", .Time, formula: LATEST, reads: "note.happened note.made_at about.item about.target")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
-    b.kind("deal", "Deals")
+    b.kind("deal", "Deals", single: "Deal")
     b.field("name", "Name", .Text, searched: true)
     b.field("company", "Company", .Link, to: "company")
     b.field("account", "Account", .Link, to: "company", formula: ITS_ACCOUNT, reads: "company company.parent")

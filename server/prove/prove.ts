@@ -26,7 +26,8 @@ const part = async (name: string, work: () => Promise<void>) => {
   for (const one of running) await one.end()
 }
 
-let port = 20_000 + Math.floor(Math.random() * 20_000)
+/** A port that nobody else on this machine is using. */
+const free = () => { const one = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }); one.stop(true); return one.port }
 const running = new Set<Awaited<ReturnType<typeof serve>>>()
 const fresh = async () => {
   const db = `prove_${id().replaceAll("-", "")}`
@@ -37,7 +38,7 @@ const env = (db: string, more = {}) => ({ ...process.env, SCOPE_DATABASE_URL: ur
 
 /** A server on a port of its own, waited for unless `ready` is false. */
 async function serve(db: string, program = scope, ready = true) {
-  const at = ++port, base = `http://127.0.0.1:${at}`, log = `${dir}/logs/${at}.log`
+  const at = free(), base = `http://127.0.0.1:${at}`, log = `${dir}/logs/${at}.log`
   const child = Bun.spawn([program, "serve"], { env: env(db, { SCOPE_LISTEN: `127.0.0.1:${at}` }), stdout: "ignore", stderr: Bun.file(log) })
   const server = {
     base, child, db,

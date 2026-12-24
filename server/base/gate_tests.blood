@@ -206,7 +206,7 @@ test "an address leads to its door with what stands at its names, or to a file o
                     defer mine.release()
                     defer mine.shutdown()
                     for (ask, answer) in [
-                        ("GET /file/a/b%20c", "200 file GET a/b%20c "), ("GET /a/1/b/2?q=3", "200 two GET 1|2 q=3"), ("HEAD /a/1/b/2", "200 "), ("POST /forms/shebang-site%3Acontact", "200 form POST shebang-site%3Acontact "),
+                        ("GET /file/a/b%20c", "200 file GET a/b%20c "), ("GET /a/1/b/2?q=3", "200 two GET 1|2 q=3"), ("HEAD /a/1/b/2", "200 "), ("POST /forms/our-site%3Acontact", "200 form POST our-site%3Acontact "),
                         ("GET /", "200 page"), ("GET /object/person/1", "200 page"), ("GET /assets/a-1.js", "200 code"),
                     ] {
                         let got = asked_of(port, ask)

@@ -4,7 +4,7 @@ namespace scope.menu
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for role in ["seller", "recruiter"] { b.right(role, "entry", "see") }
 
-    b.kind("entry", "Menu", mine: "member")
+    b.kind("entry", "Menu", single: "Menu entry", mine: "member")
     // Empty when it is called what the thing it leads to is called.
     b.field("name", "Name", .Text)
     b.field("icon", "Icon", .Text)

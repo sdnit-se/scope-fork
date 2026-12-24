@@ -119,6 +119,13 @@ export interface Shapes {
 export interface Kind {
   name: string
   words: string
+  /** What one of them is called. */
+  single?: string | null
+  icon?: string | null
+  description?: string | null
+  /** Where a record opens: `beside` the list or on a `page` of its own. Empty is as each person has it. */
+  opens?: string | null
+  /** The field that a record is called by. */
   label: string
   may: Array<string>
   /** Which rows the caller may see, in SQL. */
@@ -129,9 +136,13 @@ export interface Kind {
 export interface Field {
   name: string
   words: string
+  icon?: string | null
+  description?: string | null
   type: Holds
   links?: string | null
   choices?: Array<Choice> | null
+  /** How a screen writes it. */
+  shown?: unknown | null
   formula?: string | null
   /** The fields a worked out value comes from. */
   reads?: Array<string> | null
@@ -150,10 +161,11 @@ export interface Field {
 /** What a field holds. */
 export type Holds = | "text" | "prose" | "email" | "money" | "number" | "flag" | "date" | "time" | "choice" | "choices" | "link" | "any" | "data" | "secret" | "id"
 
-/** One value a choice may have. `is` never changes; `words` may be reworded at any time. */
+/** One value a choice may have. `is` never changes; `words` and `color` may at any time. */
 export interface Choice {
   is: string
   words?: string | null
+  color?: string | null
   retired?: boolean | null
 }
 
@@ -384,6 +396,14 @@ export interface Kinds {
     name: string | null
     /** Name */
     words: string | null
+    /** Name of one */
+    single: string | null
+    /** Icon */
+    icon: string | null
+    /** Description */
+    description: string | null
+    /** Records open */
+    opens: "beside" | "page" | null
     /** Named by */
     label: string | null
     /** Rows belong to */
@@ -415,12 +435,18 @@ export interface Kinds {
     name: string | null
     /** Name */
     words: string | null
+    /** Icon */
+    icon: string | null
+    /** Description */
+    description: string | null
     /** Holds */
     type: string | null
     /** Links to */
     links: string | null
     /** Choices */
     choices: unknown | null
+    /** How it is shown */
+    shown: unknown | null
     /** Worked out from */
     readonly formula: string | null
     /** Fields it reads */

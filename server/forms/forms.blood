@@ -5,7 +5,7 @@ namespace scope.forms
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.right("seller", "form", "see")
 
-    b.kind("form", "Website forms")
+    b.kind("form", "Website forms", single: "Website form")
     b.field("name", "Name", .Text, needed: true)
     b.field("source", "What the website calls it", .Text, one: true, needed: true)
     b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, newsletter=Newsletter, application=Job application")

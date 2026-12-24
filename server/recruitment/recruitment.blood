@@ -5,14 +5,14 @@ namespace scope.recruitment
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for kind in ["opening", "application"] { b.right("recruiter", kind, "see make change") }
 
-    b.kind("opening", "Openings")
+    b.kind("opening", "Openings", single: "Opening")
     b.field("name", "Name", .Text, searched: true)
     b.field("company", "Company", .Link, to: "company")
     b.field("owner", "Owner", .Link, to: "member")
     b.field("state", "State", .Choice, choices: "draft=Draft, open=Open, closed=Closed")
     b.field("place", "Place", .Number)
 
-    b.kind("application", "Applications")
+    b.kind("application", "Applications", single: "Application")
     b.field("name", "Name", .Text)
     b.field("person", "Person", .Link, to: "person")
     b.field("opening", "Opening", .Link, to: "opening")

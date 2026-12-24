@@ -5,7 +5,7 @@ namespace scope.intake
 pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     b.right("seller", "submission", "see change")
 
-    b.kind("submission", "What visitors sent", label: "sender")
+    b.kind("submission", "What visitors sent", single: "What a visitor sent", label: "sender")
     b.field("key", "Signed with", .Text, needed: true, fixed: true, program: true)
     b.field("outside_id", "Id on the website", .Text, needed: true, fixed: true, program: true)
     b.field("source", "Form on the website", .Text, needed: true, fixed: true, program: true)

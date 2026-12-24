@@ -43,9 +43,14 @@ pub fn Holds.forms(h: Holds) -> (str, str) {
     }
 }
 
-/// One value a choice may have. `is` never changes; `words` may be reworded at any time.
+/// One value a choice may have. `is` never changes; `words` and `color` may at any time.
 @derive(std.Json, Ts)
-pub struct Choice { @std.Json(rename: "is") pub value: str, @std.Json(omit_empty) pub words: Option<str> = .None, @std.Json(omit_empty) pub retired: Option<bool> = .None }
+pub struct Choice {
+    @std.Json(rename: "is") pub value: str,
+    @std.Json(omit_empty) pub words: Option<str> = .None,
+    @std.Json(omit_empty) pub color: Option<str> = .None,
+    @std.Json(omit_empty) pub retired: Option<bool> = .None,
+}
 
 /// `won=Won` as it stands in an area's list.
 pub fn Choice.of(text: str) -> Choice {
@@ -57,9 +62,13 @@ pub fn Choice.of(text: str) -> Choice {
 pub struct Field {
     pub name: str,
     pub words: str,
+    @std.Json(omit_empty) pub icon: Option<str> = .None,
+    @std.Json(omit_empty) pub description: Option<str> = .None,
     @std.Json(rename: "type") pub holds: Holds,
     @std.Json(omit_empty) pub links: Option<str>,
     @std.Json(omit_empty) pub choices: Option<Vec<Choice>>,
+    /// How a screen writes it.
+    @std.Json(omit_empty) pub shown: Option<std.json.Value> = .None,
     @std.Json(omit_empty) pub formula: Option<str>,
     /// The fields a worked out value comes from.
     @std.Json(omit_empty) pub reads: Option<Vec<str>>,
@@ -84,6 +93,13 @@ pub fn Field.plain(name: str, words: str, holds: Holds) -> Field {
 pub struct Kind {
     pub name: str,
     pub words: str,
+    /// What one of them is called.
+    @std.Json(omit_empty) pub single: Option<str> = .None,
+    @std.Json(omit_empty) pub icon: Option<str> = .None,
+    @std.Json(omit_empty) pub description: Option<str> = .None,
+    /// Where a record opens: `beside` the list or on a `page` of its own. Empty is as each person has it.
+    @std.Json(omit_empty) pub opens: Option<str> = .None,
+    /// The field that a record is called by.
     pub label: str,
     pub may: Vec<str>,
     /// Which rows the caller may see, in SQL.
@@ -97,8 +113,8 @@ priv fn shapes(by: Actor, name: str = "") -> Vec<Kind> needs { Db } fails { Refu
         WITH s AS MATERIALIZED (SELECT * FROM ${sight(by)?}),
           named AS MATERIALIZED (SELECT k.name, coalesce(l.formula, 't.' || quote_ident(l.name)) AS label, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guard
             FROM s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
-        SELECT k.name, k.words, k.label, s.may, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guarded, (
-          SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'type', f.type, 'links', f.links, 'choices', f.choices, 'formula', f.formula, 'reads', f.reads,
+        SELECT k.name, k.words, k.single, k.icon, k.description, k.opens, k.label, s.may, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guarded, (
+          SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'icon', f.icon, 'description', f.description, 'type', f.type, 'links', f.links, 'choices', f.choices, 'shown', f.shown, 'formula', f.formula, 'reads', f.reads,
               'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE f.type
               WHEN 'link' THEN (SELECT format('SELECT t.id, (%s)::text AS name FROM %I t WHERE t.trashed_at IS NULL AND %s', label, name, guard) FROM named WHERE name = f.links)
               WHEN 'any' THEN (SELECT 'CASE r.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = r.id AND t.trashed_at IS NULL AND %s)', name, label, '', name, guard), ' ') || ' END' FROM named) END)

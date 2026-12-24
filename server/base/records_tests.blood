@@ -302,3 +302,35 @@ test "a closed field answers no general question, however it is asked" {
         }
     }
 }
+
+test "how a kind, a field and a choice are shown is for the company to say, and everybody is told" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let choices: std.json.Value = std.json.decode(r##"[{"is":"desired","words":"Önskad","color":"yellow"},{"is":"current","words":"Befintlig"}]"##)?
+            let _ = tried(olga, "change", these([
+                Change.to("kind", id_of("kind:company"), [to("single", "Kund"), to("icon", "IconBuilding"), to("opens", "page")]),
+                Change.to("field", id_of("field:company.city"), [to("icon", "IconMap"), to("description", "Where they sit")]),
+                Change.to("field", id_of("field:deal.chance"), [to("shown", std.json.decode<std.json.Value>(r#"{"decimals":0,"as":"percent"}"#)?)]), Change.to("field", id_of("field:company.customer"), [to("choices", choices)]),
+            ]))?
+            let kinds = tried(sven, "kinds", Nothing {})?
+            let .Some(.List { items }) = kinds.get_view("kinds") else { fail Refusal.broken() }
+            let shown: Vec<str> = []
+            for i in 0..items.len() {
+                let kind = at(items.get(i), "name")
+                if kind == "company" { shown.push(at(items.get(i), "single")); shown.push(at(items.get(i), "icon")); shown.push(at(items.get(i), "opens")) }
+                let .Some(.List { items: fields }) = items.get(i).get_view("fields") else { continue }
+                for j in 0..fields.len() {
+                    match "$kind.${at(fields.get(j), "name")}" {
+                        "company.city" => shown.push(at(fields.get(j), "description")),
+                        "company.customer" => shown.push(at(fields.get(j), "choices.0.color")),
+                        "deal.chance" => shown.push(at(fields.get(j), "shown.as")),
+                        _ => (),
+                    }
+                }
+            }
+            shown.sort()
+            assert std.text.join(shown, " ") == "IconBuilding Kund Where they sit page percent yellow"
+        }
+    }
+}

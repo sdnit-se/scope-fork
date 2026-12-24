@@ -32,9 +32,9 @@ priv const TABLES: str = """
     CREATE TABLE once (name text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), breaks boolean NOT NULL);
 
     -- These four are needed before anything can be written the ordinary way. The area `ground` names their fields.
-    CREATE TABLE kind ($RECORD, name text NOT NULL UNIQUE, words text NOT NULL, label text NOT NULL, mine text, "on" text);
-    CREATE TABLE field ($RECORD, kind text NOT NULL REFERENCES kind(name), name text NOT NULL, words text NOT NULL, type text NOT NULL, links text REFERENCES kind(name),
-      choices jsonb, formula text, reads text[], one boolean NOT NULL DEFAULT false, closed boolean NOT NULL DEFAULT true, needed boolean NOT NULL DEFAULT false,
+    CREATE TABLE kind ($RECORD, name text NOT NULL UNIQUE, words text NOT NULL, single text, icon text, description text, opens text, label text NOT NULL, mine text, "on" text);
+    CREATE TABLE field ($RECORD, kind text NOT NULL REFERENCES kind(name), name text NOT NULL, words text NOT NULL, icon text, description text, type text NOT NULL, links text REFERENCES kind(name),
+      choices jsonb, shown jsonb, formula text, reads text[], one boolean NOT NULL DEFAULT false, closed boolean NOT NULL DEFAULT true, needed boolean NOT NULL DEFAULT false,
       fixed boolean NOT NULL DEFAULT false, program boolean NOT NULL DEFAULT false, searched boolean NOT NULL DEFAULT false, UNIQUE (kind, name));
     CREATE TABLE role ($RECORD, name text NOT NULL UNIQUE, words text NOT NULL, program boolean NOT NULL DEFAULT false);
     CREATE TABLE rights ($RECORD, role text NOT NULL REFERENCES role(name), kind text NOT NULL, may text[] NOT NULL, opens text[] NOT NULL DEFAULT '{}', UNIQUE (role, kind));
@@ -106,8 +106,8 @@ priv const FUNCTIONS: str = r#"
 
     -- The fields of every kind, with the ones that all kinds have.
     CREATE OR REPLACE VIEW every_field AS
-      SELECT kind, name, words, type, links, choices, formula, reads, one, closed, needed AND trashed_at IS NULL AS needed, fixed, program, false AS common, trashed_at IS NOT NULL AS trashed, made_at, id::text AS nr FROM field
-      UNION ALL SELECT k.name, c.name, c.words, c.type, c.links, NULL, NULL, NULL, false, false, false, false, true, true, false, NULL, c.name FROM kind k CROSS JOIN (VALUES
+      SELECT kind, name, words, type, links, choices, formula, reads, one, closed, needed AND trashed_at IS NULL AS needed, fixed, program, false AS common, trashed_at IS NOT NULL AS trashed, made_at, id::text AS nr, icon, description, shown FROM field
+      UNION ALL SELECT k.name, c.name, c.words, c.type, c.links, NULL, NULL, NULL, false, false, false, false, true, true, false, NULL, c.name, NULL, NULL, NULL FROM kind k CROSS JOIN (VALUES
         ('id', 'Id', 'id', NULL), ('made_at', 'Made', 'time', NULL), ('made_by', 'Made by', 'link', 'member'), ('made_via', 'Made through', 'text', NULL),
         ('changed_at', 'Changed', 'time', NULL), ('changed_by', 'Changed by', 'link', 'member'), ('changed_via', 'Changed through', 'text', NULL),
         ('trashed_at', 'In the trash since', 'time', NULL)) c (name, words, type, links);

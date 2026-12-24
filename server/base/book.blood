@@ -132,6 +132,8 @@ priv fn is_field(there: Set<str>, path: str) -> bool {
 // ── What is kept ──
 
 pub struct AKind {
+    /// What one of them is called, such as `Company`.
+    pub single: str = "",
     /// The field that a record is called by.
     pub label: str = "name",
     /// The link to the colleague whose a row is. Nobody else sees it.
@@ -144,7 +146,7 @@ pub struct AKind {
 pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
     if !(b.page is .List) { return }
     b.kind = name.clone()
-    b.bring("kind", name, [to("name", name), to("words", words), to("label", more.label), to("mine", filled(more.mine)), to("on", filled(more.on))])
+    b.bring("kind", name, [to("name", name), to("words", words), to("single", filled(more.single)), to("label", more.label), to("mine", filled(more.mine)), to("on", filled(more.on))])
 }
 
 /// The lines after this name fields of a kind that another area has, such as `b.more("company")`.

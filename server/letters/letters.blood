@@ -5,7 +5,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.setting("mail", "The mail server as smtps://user@host:465, with its password as the secret value", .Text)
     b.setting("mail.from", "The address that letters come from", .Email)
 
-    b.kind("letter", "Letters", label: "subject")
+    b.kind("letter", "Letters", single: "Letter", label: "subject")
     b.field("subject", "Subject", .Text, needed: true, fixed: true, searched: true)
     b.field("recipient", "To", .Email, needed: true, fixed: true)
     b.field("body", "Text", .Prose, fixed: true)

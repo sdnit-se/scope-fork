@@ -114,6 +114,8 @@ jobs:
               {"app": "crm", "folder": "packages/twenty-docker/twenty", "target": "twenty",
                "paths": "package.json bun.lock bunfig.toml patches tsconfig.base.json nx.json rust-toolchain.toml Cargo.toml Cargo.lock crates packages"},
               {"app": "kleer", "folder": "blood/kleer", "paths": "blood/kleer"},
+              # Scope whole: the server, the front end that it serves, and `move`.
+              {"app": "scope", "folder": "server", "paths": "workspace.blood package.lock server move front"},
           ]
 
           # What has a check.sh of its own in its folder, and the paths that each is made from.
@@ -161,6 +163,8 @@ jobs:
                   if os.environ["GIT_REF"] == "refs/heads/main":
                       # What lands on main can go live, so every image that it changes is built and signed.
                       apps.update(image["app"] for image in IMAGES if any(f"{path}/".startswith(f"{one}/") for one in image["paths"].split()))
+                  # And one that is packed or tried otherwise is tried before it lands.
+                  apps.update(image["app"] for image in IMAGES if path.startswith((f"{image['folder']}/Dockerfile", f"{image['folder']}/verify-image.sh")))
                   touched = [name for name, made_from in PROGRAMS.items() if path.startswith(made_from)]
                   if touched:
                       programs.update(touched)

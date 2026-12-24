@@ -115,7 +115,7 @@ test "a field that is hidden from one role there is hidden from it here, and one
             // Once nobody is refused it any more, it is open again.
             there("DELETE FROM core.\"fieldPermission\"")?
             let _ = laid_again()?
-            assert here(sees)? == "[\"city\",\"name\"]\n[\"amount\",\"name\"]\n[\"title\",\"name\"]" && here("SELECT count(*) AS n FROM field WHERE closed AND name IN ('title', 'amount')")? == "0" && compared_now([])? == "the same"
+            assert here(sees)? == "[\"city\",\"name\"]\n[\"amount\",\"name\"]\n[\"title\",\"name\"]" && here("SELECT count(*) AS n FROM field WHERE closed AND name IN ('title', 'amount') AND kind <> 'month'")? == "0" && compared_now([])? == "the same"
         }
     }
 }

@@ -140,6 +140,10 @@ priv struct Silent { table: str, only: str, why: str, piece: str }
 /// `here` is given that and answers with a list of texts, one for each thing that is not settled.
 priv struct Unsettled { area: str, place: Place, why: str, there: str, here: str }
 
+/// Things that the old program has done once and that must never be done again, as rows of the old database with a `why`: the cause that the
+/// new Scope makes an id of for the same thing.
+priv struct Remembers { area: str, says: str }
+
 /// Something that the plan itself has to know: sealed, or in another of the old databases than the table that is laid.
 priv struct Opens { area: str, name: str, asks: str, sealed: Sealed, more: AnOpening }
 
@@ -164,11 +168,12 @@ pub struct Plan {
     priv silent: Vec<Silent>,
     priv opened: Vec<Opens>,
     priv unsettled: Vec<Unsettled>,
+    priv remembered: Vec<Remembers>,
     /// Old tables that nobody lays, each with the reason or with the piece that is going to.
     priv stays: Vec<Stays>,
 }
 
-pub fn Plan.new() -> Plan { Plan { area: "", at: 0, areas: [], sources: [], betters: [], tells: [], silent: [], opened: [], unsettled: [], stays: [] } }
+pub fn Plan.new() -> Plan { Plan { area: "", at: 0, areas: [], sources: [], betters: [], tells: [], silent: [], opened: [], unsettled: [], remembered: [], stays: [] } }
 
 /// Everything after this is said by this area, until the next.
 pub fn Plan.says(mut p: Plan, area: str) {
@@ -253,6 +258,8 @@ pub fn Plan.stays(mut p: Plan, tables: str, why: str, place: Place = .Records) {
 
 /// Old tables that this area will lay, and does not yet. It cannot be handed over while one of them holds something.
 pub fn Plan.awaits(mut p: Plan, tables: str, place: Place = .Records) { for table in words_in(tables) { p.stays.push(Stays { place, table: table.clone(), why: "${p.area} lays it, and does not yet", piece: p.area.clone() }) } }
+
+pub fn Plan.remembers(mut p: Plan, says: str) { p.remembered.push(Remembers { area: p.area.clone(), says: says.clone() }) }
 
 pub fn Plan.unsettled(mut p: Plan, why: str, there: str, here: str, place: Place = .Records) { p.unsettled.push(Unsettled { area: p.area.clone(), place, why: why.clone(), there: there.clone(), here: here.clone() }) }
 

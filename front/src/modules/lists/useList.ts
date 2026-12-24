@@ -86,7 +86,9 @@ export type List = {
   order: string[];
   /** So many rows and no more, for a list that is a block on a page. */
   limit?: number;
-  /** Whether the tests or the order are others than the view has. */
+  /** What a view would ask for to show exactly this. */
+  asked: View['ask'];
+  /** Whether the tests, the words or the order are others than the view has. */
   isTried: boolean;
   /** Whether what is changed here is changed in the view. */
   mayKeep: boolean;
@@ -117,7 +119,8 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
     const view: View = { ...kept, ...shown, ask: { kind: kind.name, where: where ?? undefined, order } };
     const mayKeep = isKept(kept) && may.includes('change') && (kept.owner !== null || may.includes('do'));
     const tryOut = (more: Tried) => setTried((was) => ({ ...was, ...more }));
-    const isTried = !same(where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
+    const asked = { ...view.ask, where: both(view.ask.where, words.trim() !== '' && { words: words.trim() }) };
+    const isTried = !same(asked.where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
 
     return {
       place,
@@ -127,7 +130,8 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
       kept,
       words,
       trashed,
-      where: both(base, where, words.trim() !== '' && { words: words.trim() }),
+      where: both(base, asked.where),
+      asked,
       order: orderOf(kind, order),
       isTried,
       mayKeep,
@@ -138,8 +142,8 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
         else tryOut(change as Tried);
       },
       keep: async () => {
-        const isDone = await save('view', kept.id, { ask: view.ask });
-        if (isDone) setTried(({ where: _, order: __, ...was }) => was);
+        const isDone = await save('view', kept.id, { ask: asked });
+        if (isDone) setTried(({ where: _, order: __, words: ___, ...was }) => was);
         return isDone;
       },
     };

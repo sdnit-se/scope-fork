@@ -28,15 +28,17 @@ export const withinGroup = (groups: Groups, { type }: Field, key: string | null)
   return { field: groups.by, is: type === 'flag' ? key === 'true' : key };
 };
 
+/** The groups that there can be of a choice or of a yes and no, and none of what cannot be listed beforehand. */
+export const everyGroup = ({ type, choices }: Field): (string | null)[] =>
+  type === 'choice' ? [...(choices ?? []).filter(({ retired }) => !retired).map(({ is }) => is), null] : type === 'flag' ? ['true', 'false', null] : [];
+
 /**
  * The groups that show, in their order. Choices stand in the order that the company gave them, with those that somebody has
  * arranged first, and the ones without a value last.
  */
 export const partsOf = (groups: Groups, field: Field, found: Group[] | undefined): Part[] => {
   const there = new Map((found ?? []).map((group) => [keyOf(group.key), group]));
-  const known: (string | null)[] = groups.shown ?? [
-    ...(field.type === 'choice' ? (field.choices ?? []).filter(({ retired }) => !retired).map(({ is }) => is) : field.type === 'flag' ? ['true', 'false'] : []),
-  ];
+  const known = groups.shown ?? everyGroup(field).filter((key) => key !== null);
   const isOpen = field.type !== 'choice' && field.type !== 'flag';
   // Whom something belongs to, or when it is, cannot be listed beforehand. Neither can a choice that is no longer offered.
   const others = [...there.keys()].filter((key) => !known.includes(key) && key !== null && (isOpen || groups.shown === undefined));

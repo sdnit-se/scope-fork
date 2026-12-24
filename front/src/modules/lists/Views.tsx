@@ -29,7 +29,8 @@ export const viewName = ({ name }: View, words: string) => {
   return name ? word(name) : t`All ${objectLabelPlural}`;
 };
 
-export const useViewsOpen = (place: string) => useSetAtomComponentState(isDropdownOpenComponentState, `${place}-views`);
+/** Opens a menu of the list from somewhere else than its own button. */
+export const useMenuOpen = (id: string) => useSetAtomComponentState(isDropdownOpenComponentState, id);
 
 const Name = styled.button`
   align-items: center;

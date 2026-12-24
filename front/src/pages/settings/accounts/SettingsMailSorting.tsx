@@ -3,9 +3,6 @@ import { useState } from 'react';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
 import { Button, Skeleton, Tabs } from 'twenty-ui/primitives';
-import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { clientConfigApiStatusState } from '@/client-config/states/clientConfigApiStatusState';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import {
   AccountMenu,
@@ -19,10 +16,7 @@ import {
   PreviewTab,
 } from '@/settings/mail-sorting/MailSortingPreview';
 import { Notice, Toast } from '@/settings/mail-sorting/MailSortingParts';
-import {
-  defaultLabels,
-  getExampleReview,
-} from '@/settings/mail-sorting/getExampleReview';
+import { getExample } from '@/settings/mail-sorting/getExampleReview';
 import {
   type Controls,
   type Tab,
@@ -36,8 +30,8 @@ import {
 } from '@/settings/mail-sorting/mailSortingStyles';
 
 const Example = ({ controls }: { controls: Controls }) => {
-  const [review] = useState(getExampleReview);
-  const { status, busy, run } = controls;
+  const [example] = useState(getExample);
+  const { busy, connect } = controls;
   return (
     <>
       <section className={intro}>
@@ -45,30 +39,28 @@ const Example = ({ controls }: { controls: Controls }) => {
           <h2>{t`Sort new mail automatically`}</h2>
           <p>{t`Scope checks Gmail every 5 minutes and labels new mail. Labels only by default, CRM contacts and replies stay in your inbox, and you can undo anything.`}</p>
         </div>
-        {status?.available ? (
-          <Button
-            variant="solid"
-            color="accent"
-            loading={busy}
-            onClick={() => void run('connect')}
-          >{t`Connect Gmail`}</Button>
-        ) : (
-          <small>{t`Gmail sorting isn’t available in this workspace.`}</small>
-        )}
+        <Button
+          variant="solid"
+          color="accent"
+          loading={busy}
+          onClick={() => void connect()}
+        >{t`Connect Gmail`}</Button>
       </section>
-      <MailSortingPreview review={review} controls={controls} />
+      <MailSortingPreview example={example} controls={controls} />
     </>
   );
 };
 
-const Page = ({ enabled }: { enabled: boolean }) => {
-  const controls = useMailSorting(enabled ? undefined : { available: false });
+export default function SettingsMailSorting() {
+  const controls = useMailSorting();
   const { status, notice, setNotice, toast, setToast, dialog, tab } = controls;
-  const entries = status?.history?.entries ?? [];
-  const pending = entries.filter((entry) => entry.pending).length;
-  const active = (status?.config?.labels ?? defaultLabels()).filter(
-    (label) => label.on,
+  const pending = status?.entries.filter(
+    (entry) => entry.state === 'unsure',
   ).length;
+  const active = status?.labels.filter((label) => label.on).length;
+  // From a preview its own mail can be sorted too, and then the preview asks.
+  const ready = tab === 'preview' && !!controls.preview?.readAt;
+
   return (
     <SettingsPageLayout
       title={t`Mail sorting`}
@@ -108,7 +100,7 @@ const Page = ({ enabled }: { enabled: boolean }) => {
             action={
               <Button
                 size="sm"
-                onClick={() => void controls.refreshHistory()}
+                onClick={() => window.location.reload()}
               >{t`Try again`}</Button>
             }
           >
@@ -134,10 +126,7 @@ const Page = ({ enabled }: { enabled: boolean }) => {
                   </Tabs.Tab>
                   <Tabs.Tab
                     value="preview"
-                    disabled={
-                      controls.running === 'save' ||
-                      controls.running === 'status'
-                    }
+                    disabled={controls.running === 'save'}
                   >
                     {t({ message: 'Preview', context: 'Mail sorting tab' })}
                   </Tabs.Tab>
@@ -145,7 +134,7 @@ const Page = ({ enabled }: { enabled: boolean }) => {
                 </Tabs.List>
                 <Tabs.Panel value="activity">
                   <MailSortingActivity
-                    key={status.connectionId ?? status.account}
+                    key={status.connection}
                     controls={controls}
                   />
                 </Tabs.Panel>
@@ -159,7 +148,7 @@ const Page = ({ enabled }: { enabled: boolean }) => {
             </div>
           </>
         )}
-        {(status?.plan || (dialog && dialog !== 'start')) && (
+        {(controls.plan || (dialog && !(dialog === 'start' && ready))) && (
           <Confirmation controls={controls} />
         )}
         {toast && (
@@ -170,12 +159,4 @@ const Page = ({ enabled }: { enabled: boolean }) => {
       </div>
     </SettingsPageLayout>
   );
-};
-
-export const SettingsMailSorting = () => {
-  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
-  const { data } = useAtomStateValue(clientConfigApiStatusState);
-  const id = currentWorkspaceMember?.userWorkspaceId;
-  const enabled = !!id && !!data?.clientConfig.isMailSortingConfigured;
-  return <Page key={String(id) + enabled} enabled={enabled} />;
-};
+}

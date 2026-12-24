@@ -1,0 +1,15 @@
+{
+  "You chose {chose}, but you sign in to Scope as {needed}. Connect again, and choose {needed} when Google asks which account to use.": "Du valde {chose}, men du är inloggad i Scope som {needed}. Anslut igen och välj {needed} när Google frågar vilket konto du vill använda.",
+  "Nothing was connected.": "Inget anslöts.",
+  "Gmail could not be connected. Try again, and leave the box for Gmail ticked when Google asks.": "Det gick inte att ansluta Gmail. Försök igen och låt rutan för Gmail vara ikryssad när Google frågar.",
+  "Gmail (read-only, selected messages)": "Gmail (läsa, bara de mejl du väljer)",
+  "To find mail to log, and for your signature and addresses when you write from here. Nothing is kept but what you choose.": "För att hitta mejl att logga, och för din signatur och dina avsändare när du skriver härifrån. Inget sparas utom det du väljer.",
+  "Gmail (send messages you compose in the CRM)": "Gmail (skicka mejl du skriver i CRM)",
+  "To send what you write on a contact, a company or a deal, from your own address and after you have looked it over.": "För att skicka det du skriver på en kontakt, ett företag eller en affär, från din egen adress och när du har granskat det.",
+  "Disconnect {title}?": "Koppla bort {title}?",
+  "Scope cannot use {0} for this from now on. What is logged already stays.": "Scope kan inte använda {0} till det här längre. Det som redan är loggat finns kvar.",
+  "Your Gmail is not connected for reading.": "Din Gmail är inte ansluten för att läsa.",
+  "Your Gmail is not connected for sending.": "Din Gmail är inte ansluten för att skicka.",
+  "Your Gmail is not connected for sorting.": "Din Gmail är inte ansluten för att sortera.",
+  "Disconnect": "Koppla bort"
+}

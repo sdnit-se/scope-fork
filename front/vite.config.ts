@@ -101,7 +101,10 @@ export default defineConfig(({ mode }) => {
     : 'http://localhost:8791';
 
   const proxy = {
-    [SERVER_PATHS]: { target: server, headers: { origin: server } },
+    [SERVER_PATHS]: {
+      target: server,
+      headers: { origin: process.env.SCOPE_ADDRESS ?? server },
+    },
   };
 
   if (VITE_BUILD_SOURCEMAP === 'true') {

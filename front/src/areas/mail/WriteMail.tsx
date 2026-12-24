@@ -1,0 +1,440 @@
+import { useLingui } from '@lingui/react/macro';
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { type Operations, scope, useFind } from 'scope';
+
+import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
+import { word } from '~/areas/word';
+import { MailPanel, useOneAtATime } from './MailPanel';
+import { SaveOn } from './SaveOn';
+
+type Begun = Operations['mail.begin']['gives'];
+type Review = Operations['mail.review']['gives'];
+
+const addresses = (text: string) =>
+  text
+    .split(/[,;\s]+/)
+    .map((one) => one.trim().toLowerCase())
+    .filter(Boolean);
+
+const time = (at: string) =>
+  new Date(at).toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+/** Writes one mail from the person's own Gmail about the record that is open. Nothing goes before it has been looked over. */
+export default function WriteMail() {
+  const { id = '' } = useParams();
+  const { t } = useLingui();
+  const { closeSidePanelMenu } = useSidePanelMenu();
+  const { busy, sorry, run } = useOneAtATime();
+  const [begun, setBegun] = useState<Begun>();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [cc, setCc] = useState('');
+  const [subject, setSubject] = useState('');
+  const [text, setText] = useState('');
+  const [answers, setAnswers] = useState('');
+  const [phrase, setPhrase] = useState('');
+  const [review, setReview] = useState<Review>();
+  const [links, setLinks] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const phrases = useFind('phrase', {
+    fields: ['name', 'subject', 'text'],
+    order: ['name'],
+  });
+  const went = useFind('note', {
+    fields: ['went', 'went_why'],
+    where: { field: 'id', is: note || id },
+  })?.find((one) => one.id === note);
+
+  const begin = () =>
+    run(async () => {
+      const { answer } = await scope.act('mail.begin', { id });
+      const usual = answer.senders.find((one) => one.usual)?.address ?? '';
+
+      setBegun(answer);
+      setFrom((now) =>
+        answer.senders.some((one) => one.address === now) ? now : usual,
+      );
+      setTo((now) => now || answer.to.join(', '));
+    });
+
+  // oxlint-disable-next-line react/exhaustive-deps
+  useEffect(() => void begin(), [id]);
+
+  const look = () =>
+    run(async () => {
+      const { answer } = await scope.act('mail.review', {
+        about: id,
+        from: from || null,
+        to: addresses(to),
+        cc: addresses(cc),
+        subject,
+        text,
+        answers: answers || null,
+      });
+
+      setReview(answer);
+      setLinks(answer.links.filter((one) => one.usual).map((one) => one.id));
+    });
+
+  const send = async (reviewed: Review) => {
+    const call = { mail: reviewed.mail, seal: reviewed.seal, links };
+    // The same id again is the same mail, so asking once more after a broken line sends nothing twice.
+    const done = await run(() =>
+      scope.act('mail.write', call, { id: reviewed.mail.note }),
+    );
+
+    if (done) {
+      setNote(reviewed.mail.note);
+      setReview(undefined);
+    }
+  };
+
+  const settle = (which: string, sent: boolean) =>
+    run(async () => {
+      await scope.act('mail.settle', { note: which, sent });
+      setBegun((await scope.act('mail.begin', { id })).answer);
+    });
+
+  const answer = (which: string) => {
+    const old = begun?.threads.find((one) => one.note === which)?.subject;
+
+    setAnswers(which);
+    if (old && !subject) {
+      setSubject(/^(re|sv):/i.test(old) ? old : `Re: ${old}`);
+    }
+  };
+
+  const insert = (which: string) => {
+    const one = phrases?.find((each) => each.id === which);
+
+    if (!answers && one?.subject) {
+      setSubject(one.subject);
+    }
+    setText(one?.text ?? '');
+    setPhrase('');
+  };
+
+  const again = () => {
+    setNote('');
+    setSubject('');
+    setText('');
+    setAnswers('');
+    void begin();
+  };
+
+  const signatures: Record<string, string> = {
+    none: t`No signature: your Gmail has none saved for this address.`,
+    unread: t`No signature: connect Gmail for reading too, and your signature there comes along.`,
+    unreadable: t`No signature: the one in your Gmail could not be read. Press Edit and look it over again to try once more.`,
+    no_picture: t`No signature: a picture in the one in your Gmail could not be read, and it is not sent without it. Press Edit and look it over again to try once more.`,
+  };
+
+  const settled = (which: string) => (
+    <span className="actions">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void settle(which, true)}
+      >{t`It is among Sent`}</button>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void settle(which, false)}
+      >{t`It was not sent`}</button>
+    </span>
+  );
+
+  const connect = (
+    <Link to="/settings/app-preferences">{t`Connect Gmail`}</Link>
+  );
+  const unsure = begun?.unsure.filter((one) => one.note !== note) ?? [];
+
+  if (note) {
+    const state = went?.went ?? 'sending';
+
+    return (
+      <MailPanel aria-label={t`Send mail`}>
+        <h2>
+          {state === 'sent'
+            ? t`Sent ✓`
+            : state === 'sending'
+              ? t`Sending…`
+              : state === 'not_sent'
+                ? t`Not sent`
+                : t`Nobody knows whether it was sent`}
+        </h2>
+        <p role={state === 'not_sent' || state === 'unsure' ? 'alert' : 'status'}>
+          {state === 'sent'
+            ? t`The mail has left your Gmail and is kept on the records you chose.`
+            : state === 'sending'
+              ? t`You can close this. The mail is kept on the records you chose, and the note says how it went.`
+              : state === 'not_sent'
+                ? t`Nothing has left your Gmail.`
+                : t`Look in Sent in your Gmail and say here what happened. Do not send it again before you have looked.`}{' '}
+          {state === 'not_sent' && word(went?.went_why ?? '')}
+        </p>
+        {state === 'unsure' && settled(note)}
+        <div className="actions last">
+          {state === 'not_sent' ? (
+            <button type="button" onClick={() => setNote('')}>{t`Edit`}</button>
+          ) : (
+            <button type="button" onClick={again}>{t`Write a new mail`}</button>
+          )}
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void closeSidePanelMenu()}
+          >{t`Done`}</button>
+        </div>
+      </MailPanel>
+    );
+  }
+
+  return (
+    <MailPanel aria-label={t`Send mail`}>
+      <h2>{review ? t`Look it over before you send` : t`Send mail`}</h2>
+      {!review && (
+        <p className="muted">{t`It goes from your Gmail, and you look it over first.`}</p>
+      )}
+      {sorry && <p role="alert">{sorry}</p>}
+      {!begun && sorry && !busy && (
+        <button type="button" onClick={() => void begin()}>{t`Try again`}</button>
+      )}
+      {begun?.no_sending && (
+        <p role="alert">
+          {word(begun.no_sending)} {connect}
+        </p>
+      )}
+      {unsure.length > 0 && !review && (
+        <div role="region" aria-label={t`Mail that may have been sent`}>
+          <h3>{t`Look at these`}</h3>
+          <p>{t`Nobody knows whether Gmail sent them. Look in Sent in your Gmail, and then say what happened.`}</p>
+          <ul>
+            {unsure.map((one) => (
+              <li key={one.note}>
+                {one.subject || t`(no subject)`}
+                {one.at && ` · ${new Date(one.at).toLocaleString()}`}
+                {settled(one.note)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {begun?.sends && !review && (
+        <fieldset disabled={busy}>
+          {begun.senders.length > 1 ? (
+            <label className="field">
+              {t`From`}
+              <select
+                value={from}
+                onChange={(event) => setFrom(event.target.value)}
+              >
+                {begun.senders.map(({ address, name }) => (
+                  <option key={address} value={address}>
+                    {name ? `${name} <${address}>` : address}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p>
+              {t`From`}: <strong>{from || begun.sends}</strong>
+              {!begun.reads && (
+                <small>
+                  {' '}
+                  {t`Connect Gmail for reading too, and answers stay together in your own Gmail.`}{' '}
+                  {connect}
+                </small>
+              )}
+            </p>
+          )}
+          <label className="field">
+            {t`To`}
+            <input
+              value={to}
+              autoComplete="off"
+              placeholder={t`name@customer.com`}
+              onChange={(event) => setTo(event.target.value)}
+            />
+          </label>
+          {begun.people.length > 0 && (
+            <div role="group" aria-label={t`Contacts at the company`}>
+              <p>{t`Choose among the contacts at the company:`}</p>
+              <span className="actions">
+                {begun.people.map(({ address, name }) => (
+                  <button
+                    key={address}
+                    type="button"
+                    disabled={addresses(to).includes(address)}
+                    onClick={() => setTo([...addresses(to), address].join(', '))}
+                  >
+                    + {name ? `${name} (${address})` : address}
+                  </button>
+                ))}
+              </span>
+            </div>
+          )}
+          <label className="field">
+            {t`Copy to`}
+            <input
+              value={cc}
+              autoComplete="off"
+              onChange={(event) => setCc(event.target.value)}
+            />
+          </label>
+          {begun.threads.length > 0 && (
+            <label className="field">
+              {t`Answer`}
+              <select
+                value={answers}
+                onChange={(event) => answer(event.target.value)}
+              >
+                <option value="">{t`A new mail`}</option>
+                {begun.threads.map((one) => (
+                  <option key={one.note} value={one.note}>
+                    {one.subject || t`(no subject)`}
+                    {one.at && ` · ${new Date(one.at).toLocaleDateString()}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {phrases && phrases.length > 0 && (
+            <label className="field">
+              {t`Saved text`}
+              <select
+                value={phrase}
+                onChange={({ target: { value } }) =>
+                  subject.trim() || text.trim()
+                    ? setPhrase(value)
+                    : insert(value)
+                }
+              >
+                <option value="">{t`Choose a saved text…`}</option>
+                {phrases.map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {phrase && (
+            <div role="alertdialog" aria-label={t`Replace the text`} className="notice">
+              <p>{t`Do you want to replace what you have written with the saved text?`}</p>
+              <span className="actions">
+                <button type="button" onClick={() => insert(phrase)}>{t`Replace`}</button>
+                <button type="button" onClick={() => setPhrase('')}>{t`Keep my text`}</button>
+              </span>
+            </div>
+          )}
+          <label className="field">
+            {t`Subject`}
+            <input
+              value={subject}
+              maxLength={200}
+              onChange={(event) => setSubject(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            {t`Text`}
+            <textarea
+              value={text}
+              rows={10}
+              maxLength={20000}
+              onChange={(event) => setText(event.target.value)}
+            />
+          </label>
+          <div className="actions last">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || !to.trim() || !subject.trim() || !text.trim()}
+              onClick={() => void look()}
+            >{t`Look it over`}</button>
+          </div>
+        </fieldset>
+      )}
+      {review && (
+        <div role="region" aria-label={t`Look it over before you send`}>
+          <dl>
+            <dt>{t`From`}</dt>
+            <dd>{review.mail.from}</dd>
+            <dt>{t`To`}</dt>
+            <dd>{review.mail.draft.to.join(', ')}</dd>
+            {!!review.mail.draft.cc?.length && (
+              <>
+                <dt>{t`Copy to`}</dt>
+                <dd>{review.mail.draft.cc.join(', ')}</dd>
+              </>
+            )}
+            <dt>{t`Subject`}</dt>
+            <dd>
+              <strong>{review.mail.draft.subject}</strong>
+            </dd>
+            {review.answers && (
+              <>
+                <dt>{t`In reply to`}</dt>
+                <dd>
+                  {review.answers.subject}
+                  {!review.answers.known &&
+                    ` · ${t`A new conversation to the recipient`}`}
+                </dd>
+              </>
+            )}
+          </dl>
+          {review.page ? (
+            <>
+              <iframe
+                title={t`The mail as it is sent`}
+                sandbox=""
+                referrerPolicy="no-referrer"
+                srcDoc={review.page}
+              />
+              <details>
+                <summary>{t`The same mail in plain text`}</summary>
+                <pre>{review.mail.said}</pre>
+              </details>
+            </>
+          ) : (
+            <pre>{review.mail.said}</pre>
+          )}
+          {signatures[review.signed] && (
+            <p role="status">{signatures[review.signed]}</p>
+          )}
+          {review.no_mailings.length > 0 && (
+            <p role="alert">{t`No mailings go to ${review.no_mailings.join(', ')}. A personal mail can still be sent, but keep in mind that they do not want any.`}</p>
+          )}
+          {review.just_sent.length > 0 && (
+            <p role="alert">{t`You sent a mail with the same subject less than an hour ago, at ${review.just_sent.map(time).join(', ')}. See that it is not the same mail once more.`}</p>
+          )}
+          <SaveOn
+            title={t`Keep on`}
+            links={review.links}
+            chosen={links}
+            choose={setLinks}
+            disabled={busy}
+          />
+          <div className="actions last">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setReview(undefined)}
+            >{t`Edit`}</button>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || links.length === 0}
+              onClick={() => void send(review)}
+            >{t`Send now`}</button>
+          </div>
+        </div>
+      )}
+      {busy && <p role="status">{t`Working…`}</p>}
+    </MailPanel>
+  );
+}

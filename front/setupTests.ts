@@ -9,10 +9,17 @@ import { TextDecoder, TextEncoder } from 'node:util';
 import { i18n } from '@lingui/core';
 import { configure } from '@testing-library/dom';
 
+import { loadTheRest } from './src/utils/soon';
+
 i18n.loadAndActivate({ locale: 'en', messages: {} });
 
 // A test that waits for the screen fails for what never comes, and not for a machine that has much to do.
 configure({ asyncUtilTimeout: 20_000 });
+
+// What the first page does without is there from the beginning, as it is for whoever has looked at that page for a moment.
+beforeAll(async () => {
+  await loadTheRest();
+});
 
 // jsdom lacks TextEncoder/TextDecoder, which @ai-sdk/provider-utils builds at import.
 if (globalThis.TextDecoder === undefined) {

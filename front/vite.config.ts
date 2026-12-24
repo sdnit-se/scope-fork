@@ -71,6 +71,25 @@ const buildVersionFilePlugin = (): PluginOption => ({
   },
 });
 
+/** The browser hears of the program itself in the first lines, and not when the few that ask the first questions have come. */
+const programFirst = (): PluginOption => ({
+  name: 'program-first',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (_html, { bundle }) => {
+      const chunks = Object.values(bundle ?? {}).filter((one) => one.type === 'chunk');
+      const main = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith('/src/main.tsx'));
+
+      return [main?.fileName ?? '', ...(main?.imports ?? [])].map((name) => ({
+        tag: 'link',
+        attrs: { rel: 'modulepreload', crossorigin: true, href: `/${name}` },
+        injectTo: 'head' as const,
+      }));
+    },
+  },
+});
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, '');
 
@@ -135,6 +154,7 @@ export default defineConfig(({ mode }) => {
 
     plugins: [
       buildVersionFilePlugin(),
+      programFirst(),
       react({
         // Keeps the English text in the code, so that one that no catalogue has yet is shown and not its id.
         plugins: [['@lingui/swc-plugin', { descriptorFields: 'message' }]],

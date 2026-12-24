@@ -5,37 +5,7 @@ import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/Nav
 import { fieldOf, isInner, kindOf } from '@/records/kinds';
 import { type View as Listed } from '@/views/types/View';
 import { ViewType } from '~/types/old';
-
-export const VIEW = [
-  'name',
-  'icon',
-  'looks',
-  'ask',
-  'columns',
-  'groups',
-  'place',
-  'owner',
-] as const;
-/** The question for all views that somebody may see. */
-export const VIEWS = {
-  fields: [...VIEW],
-  order: ['place', 'name'],
-  limit: 2000,
-};
-export const PAGE = ['name', 'sort', 'kind', 'layout'] as const;
-export const ENTRY = [
-  'name',
-  'icon',
-  'color',
-  'kind',
-  'target',
-  'address',
-  'folder',
-  'place',
-  'member',
-  'takes_away',
-  'sort',
-] as const;
+import { type ENTRY, type PAGE, type VIEW } from '@/start/questions';
 
 export type View = Row<'view', (typeof VIEW)[number]>;
 export type Page = Row<'page', (typeof PAGE)[number]>;

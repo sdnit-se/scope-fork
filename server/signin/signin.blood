@@ -368,7 +368,7 @@ priv fn profile(_ask: scope.Nothing) -> Profile needs { scope.Records } fails { 
         SELECT m.id, (SELECT id FROM pass WHERE hash = ${by.pass}) AS pass, given, family, email, title, zone, language, look, size, opens, week, dates, times, numbers, NOT EXISTS (SELECT FROM holds h JOIN role r ON r.name = h.role WHERE h.member = m.id AND h.role <> 'newcomer' AND h.trashed_at IS NULL AND r.trashed_at IS NULL) AS waits,
           EXISTS (SELECT FROM second s WHERE s.member = m.id AND s.trashed_at IS NULL) AS second,
           coalesce((SELECT value = 'true' FROM setting WHERE name = 'signin.second'), false) AS second_needed, (SELECT value #>> '{}' FROM setting WHERE name = 'company') AS company,
-          NULL AS told, ARRAY['member', 'holds', 'role', 'setting', 'second', 'letter'] AS rests
+          NULL AS told, ARRAY['pass', 'member', 'holds', 'role', 'setting', 'second', 'letter'] AS rests
         FROM member m WHERE m.id = ${by.member}
         """)?
     let me = found ?? fail scope.Refusal.broken()

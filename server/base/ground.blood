@@ -175,7 +175,7 @@ pub struct Nothing {}
 pub struct Me { pub member: Option<Id>, pub via: Option<str>, pub roles: Vec<str>, pub zone: str }
 
 @derive(std.Json, Ts)
-pub struct Shapes { pub kinds: Vec<Kind> }
+pub struct Shapes { pub kinds: Vec<Kind>, pub rests: Vec<str> }
 
 priv fn find(ask: Find) -> Found needs { Records } fails { Refusal } { Records.find(ask)? }
 priv fn beside(ask: Beside) -> Neighbours needs { Records } fails { Refusal } { Records.beside(ask)? }
@@ -196,7 +196,8 @@ priv fn kinds(_ask: Nothing) -> Shapes needs { Records } fails { Refusal } {
         let fields = [Field { named: .None, formula: .None, ..field.clone() } for field in kind.fields]
         shown.push(Kind { guarded: "", fields, ..kind.clone() })
     }
-    Shapes { kinds: shown }
+    // What a way in may do ends with it.
+    Shapes { kinds: shown, rests: ["kind", "field", "role", "rights", "holds", "pass", "setting"] }
 }
 
 priv fn erase(ask: Erase) -> Touched needs { Records } fails { Refusal } {

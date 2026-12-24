@@ -1,29 +1,17 @@
-import ReactDOM from 'react-dom/client';
+import { askFirst } from '@/start/questions';
+import { LEAVING } from '~/areas/signin/leaving';
 
-import { App } from '@/app/components/App';
-import '@/app/utils/setupMonacoEnvironment';
-import { start } from '@/start/start';
-import { finishSigningOut } from '~/areas/signin/doors';
-import '@fontsource/dm-mono/400.css';
-import '@fontsource/dm-mono/500.css';
-import '@fontsource/inter/400.css';
-import '@fontsource/inter/500.css';
-import '@fontsource/inter/600.css';
-import '@fontsource/inter/700.css';
-import 'twenty-ui/style.css';
-import 'twenty-ui/theme-light.css';
-import 'twenty-ui/theme-dark.css';
-import './index.css';
-
-const renderApp = () => {
-  const root = ReactDOM.createRoot(
-    document.getElementById('root') ?? document.body,
-  );
-
-  root.render(<App />);
+// The program takes a while to come, and what every page begins with is asked meanwhile.
+const isLeaving = () => {
+  try {
+    return window.localStorage.getItem(LEAVING) !== null;
+  } catch {
+    return false;
+  }
 };
 
-void finishSigningOut().then(() => {
-  start();
-  renderApp();
-});
+if (!isLeaving()) askFirst();
+if (navigator.language.startsWith('sv')) void import('~/areas/swedish');
+if (window.location.pathname.startsWith('/objects/'))
+  void import('~/pages/object-record/RecordIndexPage');
+void import('~/main');

@@ -24,9 +24,6 @@ import { wordOf } from '@/records/Shown';
 import { isAbout, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
-import { CurrencyInput } from '@/ui/field/input/components/CurrencyInput';
-import { DateInput } from '@/ui/field/input/components/DateInput';
-import { DateTimeInput } from '@/ui/field/input/components/DateTimeInput';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
 import { MultiSelectInput } from '@/ui/field/input/components/MultiSelectInput';
 import { StyledFieldInputSuffix } from '@/ui/field/input/components/StyledFieldInputSuffix';
@@ -37,6 +34,29 @@ import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/com
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { word } from '~/areas/word';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
+import { soon } from '~/utils/soon';
+
+const CurrencyInput = soon(
+  () =>
+    import('@/ui/field/input/components/CurrencyInput').then((it) => ({
+      default: it.CurrencyInput,
+    })),
+  null,
+);
+const DateInput = soon(
+  () =>
+    import('@/ui/field/input/components/DateInput').then((it) => ({
+      default: it.DateInput,
+    })),
+  null,
+);
+const DateTimeInput = soon(
+  () =>
+    import('@/ui/field/input/components/DateTimeInput').then((it) => ({
+      default: it.DateTimeInput,
+    })),
+  null,
+);
 
 const DataInput = lazy(() => import('@/records/DataInput'));
 const ProseInput = lazy(() => import('@/records/ProseInput'));

@@ -21,6 +21,7 @@ const New = ({ takes }: { takes: Promise<void> }) => {
         <input
           autoFocus
           value={name}
+          onFocus={({ target }) => target.select()}
           onChange={({ target }) => setName(target.value)}
         />
       )}

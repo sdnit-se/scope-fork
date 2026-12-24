@@ -36,12 +36,18 @@ export const keepTyped = () => {
       )
     )
       return;
-    // As React hears of it: by the setter of the element itself, and an event.
-    Object.getOwnPropertyDescriptor(
-      Object.getPrototypeOf(target),
-      'value',
-    )?.set?.call(target, target.value + typed);
-    target.dispatchEvent(new Event('input', { bubbles: true }));
+    // What takes the keyboard may mark all that stands in it, so this comes after that. As React hears of it: by the setter of the element
+    // itself, and an event.
+    queueMicrotask(() => {
+      const text = target.value + typed;
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(target),
+        'value',
+      )?.set?.call(target, text);
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      if (target instanceof HTMLTextAreaElement || target.type === 'text')
+        target.setSelectionRange(text.length, text.length);
+    });
   };
   const wait = setTimeout(end, WAITS);
   window.addEventListener('keydown', hear, true);

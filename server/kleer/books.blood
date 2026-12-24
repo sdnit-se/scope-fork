@@ -29,7 +29,7 @@ priv struct Reading { at: str, key: scope.Secret, day: str, had_some: bool, tria
 // ── What Kleer answers, as far as it is read ──
 //
 // What may be missing there is an `Option` or has a usual value. Anything else that is missing or of another shape makes the night refuse, or
-// a list under another name would look like customers who have left.
+// a list under another name would look like customers who have left. Kleer leaves out a list that nothing stands in, and answers `{}`.
 
 @derive(std.Json)
 priv struct Named { id: u64, name: str }
@@ -48,7 +48,7 @@ priv struct Bill {
 }
 
 @derive(std.Json)
-priv struct BillRows { rows: Vec<BillRow> }
+priv struct BillRows { rows: Option<Vec<BillRow>> }
 
 @derive(std.Json)
 priv struct BillRow { product: Option<Ref>, description: Option<str>, quantity: Option<f64>, price: Option<f64>, period: Option<Period>, dimensions: Option<Tags> }
@@ -59,7 +59,11 @@ priv struct Period { end_date: Option<str> }
 
 @derive(std.Json)
 @std.Json(rename_all: "kebab-case")
-priv struct Tags { dimension_entries: Vec<Ref> }
+priv struct Tags { dimension_entries: Vec<Tagged> = [] }
+
+/// A tag, and how much of the row it is for.
+@derive(Copy, std.Json)
+priv struct Tagged { id: u64, percentage: f64 = 0.0 }
 
 // ── What a night keeps of it ──
 
@@ -129,6 +133,7 @@ priv fn Kleer.each<T: std.Json>(k: Kleer, path: str, list: str, work: T -> () fr
         // What is wrong there may be right in a while.
         if !got.good() { fail scope.Refusal.new(.Busy, "Kleer answered ${got.status} to $path.") }
         let page = std.json.Cursor.new(got.body)
+        if path.starts_with("dimension/") && got.body == b"{}" { return }
         let (some, all): (Vec<T>, Option<u64>) = try { (page.field(list)?.decode()?, page.opt_u64("size")?) } catch { e => fail unreadable("$path: ${e.format()}") }
         for one in some { work(one)? }
         had += some.len()
@@ -145,32 +150,57 @@ priv fn unreadable(what: str) -> scope.Refusal { scope.Refusal.new(.Invalid, "Sc
 priv fn invoice_in(one: Bill, known: Known, lately: str, mut unknown: std.BTreeSet<str>) -> Invoice fails { scope.Refusal } {
     let on = day_in(one.invoice_date)
     if on.is_empty() { fail unreadable("client/invoice: ${one.invoice_date} is no day") }
+    if one.rows.rows.is_none() && one.amount != 0.0 { fail unreadable("client/invoice: an amount without rows") }
+    let rows: Vec<Row> = []
     let (rate, work) = (one.currency_rate, one.amount > 0.0 && one.status != .Some("CREDITED"))
+    for row in one.rows.rows ?? [] { rows.append_move(rows_in(row, known, on, work, rate, on >= lately, mut unknown)?) }
     Invoice {
         due: day_in(one.due_date ?? ""), paid: if one.status == .Some("PAID") { day_in(one.last_payment_date ?? "") } else { "" },
         payer: one.client_ref.id, customer: if one.end_client is .Some(end) { end.id } else { one.client_ref.id },
         sum: whole(one.amount * rate)?, left: whole(one.remaining * rate)?, unpaid: one.remaining > 0.0, work, reference: (one.your_reference ?? "").clone(),
-        rows: [row_in(row, known, on, work, rate, on >= lately, mut unknown)? for row in one.rows.rows], on,
+        rows, on,
     }
 }
 
-priv fn row_in(row: BillRow, known: Known, on: str, work: bool, rate: f64, lately: bool, mut unknown: std.BTreeSet<str>) -> Row fails { scope.Refusal } {
+/// What a row says. When Kleer shares it out between several areas it is as many, each with its share, and the work stands on the first.
+priv fn rows_in(row: BillRow, known: Known, on: str, work: bool, rate: f64, lately: bool, mut unknown: std.BTreeSet<str>) -> Vec<Row> fails { scope.Refusal } {
     let product = if row.product is .Some(one) { known.products.lookup(one.id) ?? "" } else { "" }
     let what = known.names.products.lookup(product) ?? ""
     if lately && what.is_empty() && !product.is_empty() { unknown.insert(product) }
     if what == "cost" { what = "" }
-    let tags: Vec<Tag> = []
-    if row.dimensions is .Some(all) { for one in all.dimension_entries { if known.tags.lookup(one.id) is .Some(tag) { tags.push(tag) } } }
-    let area = area_of(tags, known.names)
+    let (tags, areas): (Vec<Tag>, Vec<(str, f64)>) = ([], [])
+    if row.dimensions is .Some(all) {
+        for one in all.dimension_entries {
+            let .Some(tag) = known.tags.lookup(one.id) else { continue }
+            if known.names.areas.lookup(tag.name) is .Some(area) { areas.push((area, std.num.max(one.percentage, 0.0))) }
+            tags.push(tag)
+        }
+    }
+    let area = if areas.is_empty() { "" } else { areas[0].0.clone() }
     // Hours can be tagged as software that was bought to be sold again, whatever the product says.
     let resold = !known.names.resold.is_empty() && tags.any({ tag => tag.name == known.names.resold })
     let sells = if what == "software" || resold { "software" } else if what.is_empty() || area.is_empty() { what.clone() } else { area.clone() }
-    let sum = whole((row.price ?? 0.0) * (row.quantity ?? 0.0) * rate)?
+    let amount = (row.price ?? 0.0) * (row.quantity ?? 0.0) * rate
+    let (left, whole_share, others): (i64, f64, Vec<Row>) = (whole(amount)?, 0.0, [])
+    for one in areas { whole_share += one.1 }
+    if sells == area && whole_share > 0.0 {
+        for one in areas[1..] {
+            let part = whole(amount * one.1 / whole_share)?
+            // The first has what the others leave, so that nothing is lost to rounding.
+            left -= part
+            others.push(Row { sells: one.0.clone(), sum: part, worked: .None })
+        }
+    }
     let who = if work && what == "consulting" { consultant(row.description ?? "", known, tags) } else { "" }
-    if who.is_empty() { return Row { sells, sum, worked: .None } }
-    let (project, role) = project_in(tags, known.names.project)
-    let until = if row.period is .Some(period) { day_in(period.end_date ?? "") } else { "" }
-    Row { sells, sum, worked: .Some(Worked { who, project, role, area, month: if until.is_empty() { month_text(month_of(on) - 1) } else { until[..7].clone() } }) }
+    let worked: Option<Worked> = .None
+    if !who.is_empty() {
+        let (project, role) = project_in(tags, known.names.project)
+        let until = if row.period is .Some(period) { day_in(period.end_date ?? "") } else { "" }
+        worked = .Some(Worked { who, project, role, area, month: if until.is_empty() { month_text(month_of(on) - 1) } else { until[..7].clone() } })
+    }
+    let rows = [Row { sells, sum: left, worked }]
+    rows.append_move(others)
+    rows
 }
 
 /// The consultant whom a row names last. When it names nobody it is the only one tagged on it, or else whoever its text ends with.
@@ -197,11 +227,6 @@ priv fn consultant(description: str, known: Known, tags: Vec<Tag>) -> str {
 priv fn project_in(tags: Vec<Tag>, dimension: str) -> (u64, str) {
     for tag in tags { if tag.dimension == dimension { return (tag.id, if (try tag.name.split_once(" - ")).ok() is .Some(two) { trimmed(two.after) } else { "" }) } }
     (0, "")
-}
-
-priv fn area_of(tags: Vec<Tag>, names: Names) -> str {
-    for tag in tags { if names.areas.lookup(tag.name) is .Some(area) { return area } }
-    ""
 }
 
 /// A day as `2026-11-30`, without the time that some have behind it, or nothing.

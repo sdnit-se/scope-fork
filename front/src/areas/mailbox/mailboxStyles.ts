@@ -274,6 +274,7 @@ export const mailbox = css`
       border-top: 1px solid ${hairline};
       display: grid;
       gap: 8px;
+      grid-template-columns: minmax(0, 1fr);
       justify-items: start;
       padding-top: 12px;
     }
@@ -282,6 +283,31 @@ export const mailbox = css`
     }
     & select {
       max-width: 100%;
+    }
+    & label:has([type='file']) {
+      align-items: center;
+      color: ${theme.color.blue};
+      cursor: pointer;
+      display: flex;
+      gap: 6px;
+    }
+    & label:focus-within {
+      outline: 1px solid ${theme.color.blue};
+      outline-offset: 2px;
+    }
+    & [type='file'] {
+      height: 1px;
+      opacity: 0;
+      position: absolute;
+      width: 1px;
+    }
+    & span > button {
+      background: none;
+      border: 0;
+      color: inherit;
+      cursor: pointer;
+      padding: 2px;
+      vertical-align: middle;
     }
     & textarea {
       resize: vertical;
@@ -306,9 +332,6 @@ export const mailbox = css`
       height: 420px;
       padding: 12px;
       width: 100%;
-    }
-    & iframe[data-narrow='true'] {
-      width: min(375px, 100%);
     }
   }
 

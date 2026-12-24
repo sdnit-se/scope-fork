@@ -52,7 +52,7 @@ it('says which place a record has in its group of the first view, on a page that
   );
 
   expect(
-    await screen.findByText('(2/3 in Efter stadium → Offert)'),
+    await screen.findByText('(2/3 i Efter stadium → Offert)'),
   ).toBeVisible();
   await waitFor(() =>
     expect(asked).toContainEqual(

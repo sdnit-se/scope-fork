@@ -75,7 +75,7 @@ const SubmissionFilters = ({
     ['open', t`To handle`],
     ['all', t`All`],
     ['held', t`Needs review`],
-    ['done', t({ message: 'Done', context: 'Website forms' })],
+    ['done', t`Done`],
     ['spam', t`Spam`],
   ];
   return (
@@ -125,7 +125,7 @@ const SubmissionFilters = ({
       </div>
       {(!!counts.events.length || filters.event) && (
         <select
-          aria-label={t({ message: 'Event', context: 'Website forms' })}
+          aria-label={t`Event`}
           value={filters.event}
           onChange={(event) => update({ event: event.target.value })}
         >
@@ -265,7 +265,7 @@ const Incoming = () => {
           )}
           {answer && answer.rows.length > limit && (
             <Button onClick={() => setLimit(limit + PART)}>
-              {t({ message: 'Show more', context: 'Website forms' })}
+              {t`Show more`}
             </Button>
           )}
         </div>

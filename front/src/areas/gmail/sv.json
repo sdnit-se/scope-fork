@@ -22,5 +22,20 @@
   "Gmail did it, and gave an answer that cannot be read.": "Gmail gjorde det, men gav ett svar som inte går att läsa.",
   "Only a colleague connects a Gmail of their own.": "Bara en kollega kan ansluta sin egen Gmail.",
   "You have no such connection.": "Du har ingen sådan anslutning.",
-  "That record is gone, or closed to you.": "Posten finns inte längre, eller så saknar du behörighet till den."
+  "That record is gone, or closed to you.": "Posten finns inte längre, eller så saknar du behörighet till den.",
+  "Apps preferences": "Appinställningar",
+  "Not connected": "Inte ansluten",
+  "Reconnect needed": "Återanslutning krävs",
+  "Connected": "Ansluten",
+  "Reconnect": "Återanslut",
+  "Add connection": "Lägg till anslutning",
+  "Google account": "Google-konto",
+  "May change labels": "Får ändra etiketter",
+  "Google client": "Google-klient",
+  "Key": "Nyckel",
+  "Ran out": "Gick ut",
+  "Disconnected": "Bortkopplat",
+  "To read": "För att läsa",
+  "To send": "För att skicka",
+  "To sort": "För att sortera"
 }

@@ -13,6 +13,7 @@ import { useRow } from '@/records/seen';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { TextInput } from '@/ui/input/components/TextInput';
 import { amountFrom } from '~/areas/customers/amount';
+import { useDraft } from '~/areas/unsent';
 import { useNavigateApp } from '~/hooks/useNavigateApp';
 
 const StyledPanel = styled.section`
@@ -62,8 +63,10 @@ export default function NewDeal() {
   const navigate = useNavigateApp();
   // The deal has its id before it is saved, so that trying again never makes a second one.
   const id = useRef(v4());
-  const [name, setName] = useState('');
-  const [typed, setTyped] = useState('');
+  const [{ name = '', typed = '' }, write, letGo] = useDraft<{
+    name: string;
+    typed: string;
+  }>(`new deal with ${person}`);
   const [isAsked, setIsAsked] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -99,6 +102,7 @@ export default function NewDeal() {
 
       return;
     }
+    letGo();
     enqueueToast({ status: 'success', children: t`The deal is saved` });
     navigate(
       AppPath.RecordShowPage,
@@ -128,7 +132,7 @@ export default function NewDeal() {
         label={t`Name`}
         placeholder={t`What is the deal about?`}
         value={name}
-        onChange={setName}
+        onChange={(name) => write({ name })}
         onKeyDown={({ key }) => key === 'Enter' && void save()}
         error={unnamed}
         noErrorHelper
@@ -150,7 +154,7 @@ export default function NewDeal() {
         placeholder={t`Such as 150 000`}
         inputMode="decimal"
         value={typed}
-        onChange={setTyped}
+        onChange={(typed) => write({ typed })}
         onKeyDown={({ key }) => key === 'Enter' && void save()}
         error={wrong}
         noErrorHelper
@@ -170,7 +174,10 @@ export default function NewDeal() {
         <Button
           variant="outline"
           disabled={isBusy}
-          onClick={() => void closeSidePanelMenu()}
+          onClick={() => {
+            letGo();
+            void closeSidePanelMenu();
+          }}
         >
           {t`Cancel`}
         </Button>

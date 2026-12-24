@@ -70,7 +70,12 @@ pub struct WriteReply {
     pub text: str,
     /// Others in the message who get it too. Nobody else can be written to from here.
     pub also: Vec<str> = [],
+    /// Files that you have put on the conversation. They go with it, and stand on the reply from then on.
+    pub files: Vec<scope.Id> = [],
 }
+
+@derive(std.Json)
+priv struct File { id: scope.Id, name: str, type: str }
 
 /// The reply as it goes.
 @derive(std.Json, scope.Ts)
@@ -83,6 +88,7 @@ pub struct WrittenReply {
     pub subject: str,
     pub html: str,
     pub text: str,
+    pub files: Vec<str>,
 }
 
 @derive(std.Json)
@@ -118,8 +124,9 @@ priv fn write_reply(ask: WriteReply) -> WrittenReply needs { scope.Records } fai
     let subject = answered(if (last.subject ?? "").is_empty() { last.about ?? "" } else { last.subject ?? "" })
     let recipient = scope.mail.Person { address: to.clone(), name: (last.answer_name ?? "").clone() }
     let quote = quoted(last, recipient)
-    let brand = scope.designer.brand_name()?
-    let (html, text) = drawn(body, from, brand, quote)
+    let (html, text) = drawn(body, from, scope.designer.brand()?, quote)
+    let files: Vec<File> = scope.known(sql"SELECT id, name, type FROM file WHERE id = ANY (${scope.listed(["$one" for one in ask.files])}::uuid[]) AND \"on\" = ${ask.thread} AND type IS NOT NULL AND trashed_at IS NULL ORDER BY made_at, id")?
+    if files.len() != scope.once_each(["$one" for one in ask.files]).len() { fail scope.Refusal.on("files", "A file is gone, or has gone with another reply. Look at which are here.") }
     // An answer to somebody's own address would come to them alone, and the others would never hear of it.
     let back = if from.address == last.address { "" } else { last.address.clone() }
     let headers: Vec<scope.Header> = [scope.Header { name: "X-Scope-Reply", value: "" }]
@@ -130,11 +137,13 @@ priv fn write_reply(ask: WriteReply) -> WrittenReply needs { scope.Records } fai
     }
     let (reply, letter) = (scope.Records.fresh()?, scope.Records.fresh()?)
     headers[0].value = "$reply"
-    scope.letters.write([scope.letters.Letter { id: letter, goes_by: "reply.send", to: to.clone(), copies: copies.clone(), hidden_copy: last.address.clone(), subject: subject.clone(), text: text.clone(), html: html.clone(), from: from.address.clone(), from_name: from.name.clone(), reply_to: back.clone(), headers }])?
-    let _ = scope.Records.put([scope.Change.make("reply", reply, [
+    scope.letters.write([scope.letters.Letter { id: letter, goes_by: "reply.send", to: to.clone(), copies: copies.clone(), hidden_copy: last.address.clone(), subject: subject.clone(), text: text.clone(), html: html.clone(), pictures: scope.mailings.pictures_of(html)?, files: [scope.letters.File { of: file.id, name: file.name.clone(), kind: file.type.clone() } for file in files], from: from.address.clone(), from_name: from.name.clone(), reply_to: back.clone(), headers }])?
+    let changes: Vec<scope.Change> = [scope.Change.make("reply", reply, [
         scope.to("thread", ask.thread), scope.to("answers", last.id), scope.to("body", body), scope.to("recipient", to), scope.to("copies", copies), scope.to("sender", from.address), scope.to("sender_name", from.name), scope.to("letter", letter),
-    ])])?
-    WrittenReply { reply, from: scope.mail.Person { address: from.address.clone(), name: from.name.clone() }, to: recipient, also, answers_go_to: if back.is_empty() { from.address.clone() } else { back }, subject, html, text }
+    ])]
+    for file in files { changes.push(scope.Change.to("file", file.id, [scope.to("on", reply)])) }
+    let _ = scope.Records.put(changes)?
+    WrittenReply { reply, from: scope.mail.Person { address: from.address.clone(), name: from.name.clone() }, to: recipient, also, answers_go_to: if back.is_empty() { from.address.clone() } else { back }, subject, html: html.replace("src=\"cid:", "src=\"${scope.designer.PICTURES}/"), text, files: [file.name.clone() for file in files] }
 }
 
 priv fn both(some: Vec<str>, more: Vec<str>) -> Vec<str> {
@@ -172,13 +181,13 @@ priv fn quoted(last: Answers, who: scope.mail.Person) -> Option<Quote> {
 priv const FONT: str = "font-family:Arial,Helvetica,sans-serif"
 
 /// The reply as a page and in plain words. One from a colleague's own address is signed with their name and the company's.
-priv fn drawn(body: str, from: As, brand: str, quote: Option<Quote>) -> (str, str) {
+priv fn drawn(body: str, from: As, brand: scope.designer.Brand, quote: Option<Quote>) -> (str, str) {
     let site = from.address.split("@")[1].clone()
     let (html, text) = ("<!DOCTYPE html><html lang=\"sv\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body style=\"margin:0;$FONT\"><div style=\"max-width:640px\">${paragraph(body)}", body.clone())
     if from.own {
-        html.push("<div style=\"margin:26px 0 0\"><p style=\"margin:0 0 16px;font-size:16px\">—</p><div style=\"font-size:24px;font-weight:700;line-height:1.2\">${in_page(from.name.upper())}</div><div style=\"font-size:14px;line-height:1.6\">${in_page(brand.upper())}</div>")
+        html.push("<div style=\"margin:26px 0 0\"><p style=\"margin:0 0 16px;font-size:16px\">—</p>${if brand.logo is .Some(logo) { "<p style=\"margin:0 0 16px\"><img src=\"cid:$logo\" alt=\"${in_page(brand.name)}\" height=\"32\" style=\"height:32px;width:auto;border:0\"></p>" } else { "" }}<div style=\"font-size:24px;font-weight:700;line-height:1.2\">${in_page(from.name.upper())}</div><div style=\"font-size:14px;line-height:1.6\">${in_page(brand.name.upper())}</div>")
         html.push("<p style=\"margin:14px 0 0;font-size:16px;line-height:1.5\"><a href=\"mailto:${in_page(from.address)}\">${in_page(from.address)}</a><br><a href=\"https://${in_page(site)}/\">${in_page(site)}</a></p></div>")
-        text.push("\n\n—\n${from.name}\n$brand\n${from.address}\n$site")
+        text.push("\n\n—\n${from.name}\n${brand.name}\n${from.address}\n$site")
     }
     if quote is .Some(old) {
         html.push("<div style=\"margin:20px 0 0\">${paragraph(old.head)}<blockquote style=\"margin:0 0 0 0.8ex;padding:0 0 0 1ex;border-left:1px solid #cccccc\">${paragraph(old.text)}</blockquote></div>")

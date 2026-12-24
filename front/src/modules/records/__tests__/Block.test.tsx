@@ -30,6 +30,6 @@ it('leaves the rest of the page alone when one block cannot be shown', () => {
     </World>,
   );
 
-  expect(screen.getByText('This cannot be shown')).toBeVisible();
+  expect(screen.getByText('Det här kan inte visas')).toBeVisible();
   expect(screen.getByText('Umeå')).toBeVisible();
 });

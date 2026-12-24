@@ -33,6 +33,6 @@ it('says when, who and what it was above all of the text, and gives it no title 
 it('shows the beginning of what is very long, and the rest when somebody asks', async () => {
   show({ body: Array.from({ length: 50 }, (_, n) => `line ${n}`).join('\n') });
   expect(screen.queryByText(/line 49/)).toBeNull();
-  await userEvent.click(screen.getByText('Show all of it'));
+  await userEvent.click(screen.getByText('Visa allt'));
   expect(screen.getByText(/line 49/)).toBeVisible();
 });

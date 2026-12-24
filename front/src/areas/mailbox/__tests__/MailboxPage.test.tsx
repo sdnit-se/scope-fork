@@ -1,8 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { getDefaultStore } from 'jotai';
 import { type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
+import { textsState } from '~/areas/mailbox/Composer';
 import MailboxPage from '~/areas/mailbox/MailboxPage';
 
 jest.mock('@/ui/utilities/page-title/components/PageTitle', () => ({
@@ -87,6 +89,8 @@ const answerTo = ({ do: name, with: given }: Step) => {
 };
 
 beforeEach(() => {
+  sessionStorage.clear();
+  getDefaultStore().set(textsState.atom, {});
   calls = [];
   state = 'needs_reply';
   refuses = undefined;
@@ -104,8 +108,8 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
 });
 
-const show = (path = '/mailbox/t1') => {
-  render(
+const opened = (path = '/mailbox/t1') => {
+  const { unmount } = render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         {['/mailbox', '/mailbox/:threadId'].map((address) => (
@@ -114,8 +118,9 @@ const show = (path = '/mailbox/t1') => {
       </Routes>
     </MemoryRouter>,
   );
-  return userEvent.setup();
+  return { user: userEvent.setup(), unmount };
 };
+const show = (path?: string) => opened(path).user;
 const press = async (user: ReturnType<typeof show>, name: string) =>
   user.click(await screen.findByRole('button', { name }));
 const did = (name: string) => calls.filter(({ steps }) => steps[0].do === name);
@@ -158,6 +163,40 @@ it('goes back to the words, which are still there, when something has changed si
     'Something changed since you looked.',
   );
   expect(screen.getByLabelText('Message')).toHaveValue('On Friday');
+});
+
+it('sends the same reply again, and not a second one, when nobody knows whether it went', async () => {
+  const user = show();
+  await press(user, 'Reply');
+  await user.type(screen.getByLabelText('Message'), 'On Friday');
+  await press(user, 'Review reply');
+  refuses = { code: 'busy', sentence: 'Scope cannot be reached. Try again.' };
+  await press(user, 'Send reply');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Scope cannot be reached. Try again.',
+  );
+  refuses = undefined;
+  await press(user, 'Send reply');
+  await waitFor(() => expect(did('reply.write')).toHaveLength(3));
+  const [look, lost, again] = did('reply.write');
+  expect(lost.id).toBe(look.id);
+  expect(again).toEqual(lost);
+});
+
+it('keeps what is written while another page is looked at, and lets go of it when it is sent', async () => {
+  const { user, unmount } = opened();
+  await press(user, 'Reply');
+  await user.type(screen.getByLabelText('Message'), 'On Friday');
+  unmount();
+  const back = opened();
+  expect(await screen.findByLabelText('Message')).toHaveValue('On Friday');
+  await press(back.user, 'Review reply');
+  await press(back.user, 'Send reply');
+  await screen.findByRole('button', { name: 'Reply' });
+  back.unmount();
+  opened();
+  await screen.findByRole('button', { name: 'Reply' });
+  expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
 });
 
 it('asks how a reply ended that nobody knows the end of, and lets nobody answer meanwhile', async () => {

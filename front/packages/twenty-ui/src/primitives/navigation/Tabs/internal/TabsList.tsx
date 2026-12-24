@@ -1,4 +1,3 @@
-import { useDirection } from '@base-ui/react/direction-provider';
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs';
 
 import { mergeClassNames } from '@ui/utilities/internal/mergeClassNames';
@@ -13,8 +12,6 @@ export const TabsList = ({
   loopFocus = true,
   ...props
 }: TabsListProps) => {
-  const direction = useDirection();
-
   const handleKeyDown: TabsListProps['onKeyDown'] = (event) => {
     onKeyDown?.(event);
 
@@ -27,7 +24,7 @@ export const TabsList = ({
       return;
     }
 
-    focusNextEnabledTab({ event, direction, loopFocus });
+    focusNextEnabledTab({ event, loopFocus });
   };
 
   return (

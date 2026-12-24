@@ -1,9 +1,8 @@
 import { useCallback, useContext } from 'react';
 import { type Field, type Money } from 'scope';
-import { formatToShortNumber } from 'twenty-shared/utils';
 
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
-import { dateLocaleState } from '@/localization/states/dateLocaleState';
+import { useDates } from '@/localization/hooks/useDates';
 import { formatDateISOStringToCustomUnicodeFormat } from '@/localization/utils/formatDateISOStringToCustomUnicodeFormat';
 import { formatDateISOStringToDate } from '@/localization/utils/formatDateISOStringToDate';
 import { formatDateISOStringToDateTime } from '@/localization/utils/formatDateISOStringToDateTime';
@@ -16,7 +15,7 @@ import { UserContext } from '@/users/contexts/UserContext';
 export const useWritten = () => {
   const { formatNumber } = useNumberFormat();
   const { dateFormat, timeFormat, timeZone } = useContext(UserContext);
-  const { localeCatalog } = useAtomStateValue(dateLocaleState);
+  const localeCatalog = useDates();
 
   return useCallback(
     (field: Field, value: unknown): string => {
@@ -28,7 +27,7 @@ export const useWritten = () => {
           return `${formatNumber(figure * 100, { decimals })}%`;
 
         return as === 'short' || (isMoney && as === undefined)
-          ? formatToShortNumber(figure)
+          ? formatNumber(figure, { decimals: 1, abbreviate: true })
           : formatNumber(figure, { decimals });
       }
       const isDay = field.type === 'date';

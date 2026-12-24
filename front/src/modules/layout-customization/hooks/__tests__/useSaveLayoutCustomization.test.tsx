@@ -3,11 +3,9 @@ import { NavigationMenuItemType } from 'twenty-shared/types';
 
 import { useSaveLayoutCustomization } from '@/layout-customization/hooks/useSaveLayoutCustomization';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
-import { objectColorsDraftState } from '@/layout-customization/states/objectColorsDraftState';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { draftsState } from '@/records/page/pages';
-import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 const layout = { tabs: [{ id: 'one', title: 'One', blocks: [] }] };
 
@@ -31,14 +29,14 @@ const arranged = (answer: { status: number; body: object }) => {
   const { store, World } = around([kind('deal', [field('name')])]);
   store.set(isLayoutCustomizationModeEnabledState.atom, true);
   store.set(draftsState, { 'record.deal': layout });
-  store.set(objectColorsDraftState.atom, { deal: 'red' });
   store.set(navigationMenuItemsDraftState.atom, [
     {
       id: 'entry',
       type: NavigationMenuItemType.OBJECT,
-      targetObjectMetadataId: 'deal',
+      kind: 'deal',
+      color: 'red',
       position: 0,
-    } as NavigationMenuItem,
+    },
   ]);
   const { result } = renderHook(() => useSaveLayoutCustomization(), {
     wrapper: World,

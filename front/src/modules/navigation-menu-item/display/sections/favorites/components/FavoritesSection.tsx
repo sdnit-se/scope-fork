@@ -1,30 +1,28 @@
-import { NavigationMenuItemAddDropdown } from '@/navigation-menu-item/edit/components/NavigationMenuItemAddDropdown';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
-import { useCallback, useContext, useMemo } from 'react';
+import { useCallback, useContext } from 'react';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { LightIconButton } from 'twenty-ui/components/input';
 import { IconHeartOff, IconPlus } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
-import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 import { NavigationMenuItemDroppableIds } from '@/navigation-menu-item/common/constants/NavigationMenuItemDroppableIds';
 import { NavigationSections } from '@/navigation-menu-item/common/constants/NavigationSections';
 import { NavigationMenuItemDragContext } from '@/navigation-menu-item/common/contexts/NavigationMenuItemDragContext';
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 import { isNavigationMenuItemFolder } from '@/navigation-menu-item/common/utils/isNavigationMenuItemFolder';
 import { NavigationMenuItemDisplay } from '@/navigation-menu-item/display/components/NavigationMenuItemDisplay';
 import { NavigationMenuItemDroppableSlot } from '@/navigation-menu-item/display/dnd/components/NavigationMenuItemDroppableSlot';
 import { NavigationMenuItemSortableItem } from '@/navigation-menu-item/display/dnd/components/NavigationMenuItemSortableItem';
 import { useIsDropDisabledForSection } from '@/navigation-menu-item/display/dnd/hooks/useIsDropDisabledForSection';
-import { useNavigationMenuItemsByFolder } from '@/navigation-menu-item/display/folder/hooks/useNavigationMenuItemsByFolder';
-import { useReadableNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useReadableNavigationMenuItems';
-import { useSortedNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useSortedNavigationMenuItems';
+import { useNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useNavigationMenuItems';
 import { NavigationMenuItemOrphanDropTarget } from '@/navigation-menu-item/display/sections/components/NavigationMenuItemOrphanDropTarget';
 import { NavigationMenuItemSection } from '@/navigation-menu-item/display/sections/components/NavigationMenuItemSection';
+import { NavigationMenuItemAddDropdown } from '@/navigation-menu-item/edit/components/NavigationMenuItemAddDropdown';
 import { useNavigationSection } from '@/ui/navigation/navigation-drawer/hooks/useNavigationSection';
 import { isNavigationSectionOpenFamilyState } from '@/ui/navigation/navigation-drawer/states/isNavigationSectionOpenFamilyState';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
-import { doNotTranslate } from 'twenty-shared/i18n';
 
 const StyledList = styled.div`
   display: flex;
@@ -42,8 +40,8 @@ const ORPHAN_DROPPABLE_ID =
   NavigationMenuItemDroppableIds.FAVORITE_ORPHAN_NAVIGATION_MENU_ITEMS;
 
 export const FavoritesSection = () => {
-  const { navigationMenuItemsSorted } = useSortedNavigationMenuItems();
-  const { userNavigationMenuItemsByFolder } = useNavigationMenuItemsByFolder();
+  const { topLevelItems, folderChildrenById } =
+    useNavigationMenuItems('favorite');
   const changeMenu = useChangeMenu();
   const { isDragging } = useContext(NavigationMenuItemDragContext);
   const favoritesDropDisabled = useIsDropDisabledForSection(false);
@@ -57,31 +55,7 @@ export const FavoritesSection = () => {
     doNotTranslate('Favorites'),
   );
 
-  const allTopLevelItems = useMemo(
-    () => navigationMenuItemsSorted.filter((item) => !item.folderId),
-    [navigationMenuItemsSorted],
-  );
-
-  const allFolderChildrenById = useMemo(() => {
-    const map = new Map<string, NavigationMenuItem[]>();
-    for (const folder of userNavigationMenuItemsByFolder) {
-      map.set(folder.id, folder.navigationMenuItems);
-    }
-    return map;
-  }, [userNavigationMenuItemsByFolder]);
-
-  const {
-    displayTopLevelItems: topLevelItems,
-    displayFolderChildrenById: folderChildrenById,
-  } = useReadableNavigationMenuItems({
-    topLevelItems: allTopLevelItems,
-    folderChildrenById: allFolderChildrenById,
-  });
-
-  const folderCount = useMemo(
-    () => topLevelItems.filter(isNavigationMenuItemFolder).length,
-    [topLevelItems],
-  );
+  const folderCount = topLevelItems.filter(isNavigationMenuItemFolder).length;
 
   const makeRightOptions = useCallback(
     (item: NavigationMenuItem) => (

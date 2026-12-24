@@ -1,137 +1,52 @@
-import { Face } from '@/file/components/Face';
-import { ColoredIcon } from '@/ui/icon/components/ColoredIcon';
 import { NavigationMenuItemType } from 'twenty-shared/types';
-import { isDefined, isSafeInternalPath } from 'twenty-shared/utils';
+import { isSafeInternalPath } from 'twenty-shared/utils';
 import { IconLink, IconWorld, useIcons } from 'twenty-ui/icon';
-import { themeCssVariables } from 'twenty-ui/theme';
-import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
-import { getNavigationMenuItemColor } from '@/navigation-menu-item/common/utils/getNavigationMenuItemColor';
-import { recordIdentifierToObjectRecordIdentifier } from '@/navigation-menu-item/common/utils/recordIdentifierToObjectRecordIdentifier';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import { NavigationMenuItemIconWithOverlay } from '@/navigation-menu-item/display/components/NavigationMenuItemIconWithOverlay';
 import { LinkIconWithLinkOverlay } from '@/navigation-menu-item/display/link/components/LinkIconWithLinkOverlay';
-import { getNavigationMenuItemObjectNameSingular } from '@/navigation-menu-item/display/object/utils/getNavigationMenuItemObjectNameSingular';
-import { getNavigationMenuItemComputedLink } from '@/navigation-menu-item/display/utils/getNavigationMenuItemComputedLink';
-import { getNavigationMenuItemLabel } from '@/navigation-menu-item/display/utils/getNavigationMenuItemLabel';
-import { ObjectIconWithViewOverlay } from '@/navigation-menu-item/display/view/components/ObjectIconWithViewOverlay';
-import { ObjectMetadataIcon } from '@/object-metadata/components/ObjectMetadataIcon';
-import { useGetStandardObjectIcon } from '@/object-metadata/hooks/useGetStandardObjectIcon';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { viewsSelector } from '@/views/states/selectors/viewsSelector';
+import { type Shown } from '@/navigation-menu-item/display/shown';
+import { RecordFace } from '@/records/KindIcon';
+import { ColoredIcon } from '@/ui/icon/components/ColoredIcon';
+
+type NavigationMenuItemIconProps = {
+  item: NavigationMenuItem;
+  shown: Shown;
+};
 
 export const NavigationMenuItemIcon = ({
-  navigationMenuItem,
-}: {
-  navigationMenuItem: NavigationMenuItem;
-}) => {
+  item,
+  shown,
+}: NavigationMenuItemIconProps) => {
   const { getIcon } = useIcons();
-  const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
-  const views = useAtomStateValue(viewsSelector);
 
-  const objectNameSingular =
-    getNavigationMenuItemObjectNameSingular(
-      navigationMenuItem,
-      objectMetadataItems,
-      views,
-    ) ?? '';
-
-  const { Icon: StandardIcon, IconColor } =
-    useGetStandardObjectIcon(objectNameSingular);
-
-  const isRecord = navigationMenuItem.type === NavigationMenuItemType.RECORD;
-
-  const view = isDefined(navigationMenuItem.viewId)
-    ? views.find((view) => view.id === navigationMenuItem.viewId)
-    : undefined;
-  const objectMetadataItem = objectMetadataItems.find(
-    (item) => item.nameSingular === objectNameSingular,
-  );
-  const objectIconForView =
-    objectMetadataItem?.icon != null
-      ? getIcon(objectMetadataItem.icon)
-      : StandardIcon;
-
-  const canShowViewOverlay =
-    navigationMenuItem.type === NavigationMenuItemType.VIEW &&
-    isDefined(view) &&
-    isDefined(objectIconForView) &&
-    isDefined(view?.icon);
-
-  if (canShowViewOverlay) {
+  if (item.type === NavigationMenuItemType.RECORD && item.record)
     return (
-      <ObjectIconWithViewOverlay
-        ObjectIcon={objectIconForView}
-        ViewIcon={getIcon(view!.icon)}
-        objectColor={getNavigationMenuItemColor(
-          navigationMenuItem,
-          objectMetadataItem,
-        )}
+      <RecordFace
+        kind={shown.kind}
+        id={item.record.id}
+        name={shown.label}
+        size="md"
       />
     );
-  }
-
-  if (navigationMenuItem.type === NavigationMenuItemType.LINK) {
-    const computedLink = getNavigationMenuItemComputedLink({
-      item: navigationMenuItem,
-      objectMetadataItems,
-      views,
-    });
-
-    if (isSafeInternalPath(computedLink)) {
-      return (
-        <ColoredIcon
-          Icon={
-            isDefined(navigationMenuItem.icon)
-              ? getIcon(navigationMenuItem.icon)
-              : IconLink
-          }
-          color={getNavigationMenuItemColor(navigationMenuItem)}
-        />
-      );
-    }
-
+  if (
+    item.type === NavigationMenuItemType.LINK &&
+    !isSafeInternalPath(shown.to)
+  )
     return (
       <LinkIconWithLinkOverlay
         LinkIcon={IconLink}
         DefaultIcon={IconWorld}
-        color={getNavigationMenuItemColor(navigationMenuItem)}
+        color={shown.color}
       />
     );
-  }
+  const icon = <ColoredIcon Icon={getIcon(shown.icon)} color={shown.color} />;
 
-  if (!isRecord) {
-    return <ObjectMetadataIcon objectMetadataItem={objectMetadataItem} />;
-  }
-
-  const labelIdentifier = getNavigationMenuItemLabel(
-    navigationMenuItem,
-    objectMetadataItems,
-    views,
-  );
-
-  const recordIdentifier =
-    isRecord &&
-    isDefined(navigationMenuItem.targetRecordIdentifier) &&
-    isDefined(objectMetadataItem)
-      ? recordIdentifierToObjectRecordIdentifier({
-          recordIdentifier: navigationMenuItem.targetRecordIdentifier,
-          objectMetadataItem,
-        })
-      : null;
-
-  return (
-    <Face
-      size="md"
-      shape={recordIdentifier?.avatarShape ?? 'rounded-square'}
-      icon={
-        isDefined(StandardIcon) ? (
-          <StandardIcon
-            color={IconColor ?? themeCssVariables.font.color.secondary}
-          />
-        ) : undefined
-      }
-      name={labelIdentifier}
-      colorSeed={navigationMenuItem.targetRecordId ?? undefined}
-    />
+  return shown.view ? (
+    <NavigationMenuItemIconWithOverlay OverlayIcon={getIcon(shown.view.icon)}>
+      {icon}
+    </NavigationMenuItemIconWithOverlay>
+  ) : (
+    icon
   );
 };

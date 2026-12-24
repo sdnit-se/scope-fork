@@ -15,7 +15,7 @@ import { FieldDescriptionTooltip } from '@/object-record/record-field/ui/compone
 import { FieldInputEventContextProvider } from '@/object-record/record-field/ui/components/FieldInputEventContextProvider';
 import {
   FieldContext,
-  type GenericFieldContextType,
+  type FieldContextType,
 } from '@/object-record/record-field/ui/contexts/FieldContext';
 import { FieldFocusContext } from '@/object-record/record-field/ui/contexts/FieldFocusContext';
 import { useGetButtonIcon } from '@/object-record/record-field/ui/hooks/useGetButtonIcon';
@@ -30,7 +30,6 @@ import { Shown } from '@/records/Shown';
 import { useSave } from '@/records/useSave';
 import { isEmpty, mayEdit, type Row } from '@/records/values';
 import { word } from '~/areas/word';
-import { FieldMetadataType } from '~/types/old';
 
 const StyledCell = styled.div`
   align-items: center;
@@ -183,28 +182,19 @@ const useCell = (
     fieldName: field.name,
     prefix: place,
   });
-  const context = useMemo<GenericFieldContextType>(
+  const context = useMemo<FieldContextType>(
     () => ({
+      kind: kind.name,
       recordId: row.id,
-      isLabelIdentifier: false,
+      field: field.name,
+      words,
       isRecordFieldReadOnly: !may,
-      fieldDefinition: {
-        fieldMetadataId: `${kind.name}.${field.name}`,
-        label: words,
-        iconName: field.icon ?? '',
-        type: FieldMetadataType.TEXT,
-        metadata: {
-          fieldName: field.name,
-          objectMetadataNameSingular: kind.name,
-        },
-      },
     }),
-    [row.id, may, kind.name, field.name, field.icon, words],
+    [kind.name, row.id, field.name, words, may],
   );
-  const { fieldDefinition } = context;
   const cell = useMemo(
-    () => ({ fieldDefinition, recordId: row.id, prefix: place }),
-    [fieldDefinition, row.id, place],
+    () => ({ field: field.name, recordId: row.id, prefix: place }),
+    [field.name, row.id, place],
   );
   const close = useCallback(() => {
     setIsOpened(false);

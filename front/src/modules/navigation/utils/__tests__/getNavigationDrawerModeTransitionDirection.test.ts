@@ -7,7 +7,6 @@ describe('getNavigationDrawerModeTransitionDirection', () => {
       getNavigationDrawerModeTransitionDirection({
         previousNavigationDrawerMode: NAVIGATION_DRAWER_TABS.NAVIGATION_MENU,
         nextNavigationDrawerMode: NAVIGATION_DRAWER_TABS.SETTINGS,
-        textDirection: 'ltr',
       }),
     ).toBe(1);
   });
@@ -17,17 +16,6 @@ describe('getNavigationDrawerModeTransitionDirection', () => {
       getNavigationDrawerModeTransitionDirection({
         previousNavigationDrawerMode: NAVIGATION_DRAWER_TABS.SETTINGS,
         nextNavigationDrawerMode: NAVIGATION_DRAWER_TABS.NAVIGATION_MENU,
-        textDirection: 'ltr',
-      }),
-    ).toBe(-1);
-  });
-
-  it('mirrors the slide when the switcher is laid out right to left', () => {
-    expect(
-      getNavigationDrawerModeTransitionDirection({
-        previousNavigationDrawerMode: NAVIGATION_DRAWER_TABS.NAVIGATION_MENU,
-        nextNavigationDrawerMode: NAVIGATION_DRAWER_TABS.SETTINGS,
-        textDirection: 'rtl',
       }),
     ).toBe(-1);
   });

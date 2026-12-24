@@ -32,7 +32,7 @@ import { useSorry } from '@/records/useSave';
 import { isEmpty, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { where } from '~/areas/measuring/where';
-import { word } from '~/areas/word';
+import { through, word } from '~/areas/word';
 
 /** As high as the bar that the icons stand on is wide. */
 export const SLOT = 28;
@@ -314,8 +314,8 @@ export const Entry = ({
     entry.who === null
       ? did === 'clicked'
         ? t`Somebody`
-        : (entry.via ?? 'Scope')
-      : `${entry.who === me ? t`You` : entry.who}${entry.via ? ` (${entry.via})` : ''}`;
+        : through(entry.via ?? 'Scope')
+      : `${entry.who === me ? t`You` : entry.who}${entry.via ? ` (${through(entry.via)})` : ''}`;
   const subject = isOwn ? recordName : (name ?? t`Untitled`);
   const Icon =
     ICONS[

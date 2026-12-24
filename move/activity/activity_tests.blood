@@ -20,6 +20,22 @@ test "a note keeps its text, and a title only where somebody wrote one" {
     }
 }
 
+test "a mail is called by its subject here, and the old program keeps the name that it had there" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO note (id, title, "bodyV2Markdown", "activityType") VALUES (n(1), 'Email: Ropes', 'Hello', 'EMAIL'), (n(2), 'Email (not sent): Oars', 'Hello', 'EMAIL'), (n(3), 'Email: said so', 'Email: said so', 'NOTE'), (n(4), 'About Email: Sails', 'Hello', 'NOTE');
+                """)?
+            assert compared_now([])? == "the same" && !told_by_comparison()?.contains("figure title")
+            assert handing(["shape", "activity"])? == "done"
+            done_here("UPDATE note SET body = 'Hello again' WHERE id IN (n(1), n(2), n(4))")?
+            assert giving(["shape", "activity"])? == "3 rows were written in the old Scope."
+            assert asked_there("SELECT title, \"bodyV2Markdown\" AS body FROM note ORDER BY id")? == "Email: Ropes|Hello again\nEmail (not sent): Oars|Hello again\nEmail: said so|Email: said so\nAbout Email: Sails|Hello again"
+        }
+    }
+}
+
 test "a picture in a text leads to where its file is, there and back" {
     provide { Trying } {
         let (old, new) = trial()?

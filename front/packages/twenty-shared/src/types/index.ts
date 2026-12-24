@@ -7,16 +7,10 @@
  *                              |___/
  */
 
-export type { AllowedAddressSubField } from './AddressFieldsType';
-export { ALLOWED_ADDRESS_SUBFIELDS } from './AddressFieldsType';
 export { AppBasePath } from './AppBasePath';
 export { AppPath } from './AppPath';
-export type { CommandMenuContextApi } from './CommandMenuContextApi';
-export { ConnectedAccountProvider } from './ConnectedAccountProvider';
 export { ContextStorePageType } from './ContextStorePageType';
 export { CoreObjectNameSingular } from './CoreObjectNameSingular';
-export type { FieldMetadataMultiItemSettings } from './FieldMetadataMultiItemSettings';
-export { FieldMetadataSettingsOnClickAction } from './FieldMetadataMultiItemSettings';
 export { FieldMetadataType } from './FieldMetadataType';
 export type { FileCategory } from './FileCategory';
 export { FILE_CATEGORIES } from './FileCategory';
@@ -24,11 +18,8 @@ export { FirstDayOfTheWeek } from './FirstDayOfTheWeek';
 export type { NavigateOptions } from './NavigateOptions';
 export { NavigationMenuItemType } from './NavigationMenuItemType';
 export type { Nullable } from './Nullable';
-export { ObjectOpenRecordIn } from './ObjectOpenRecordIn';
-export type { ObjectPermissions } from './ObjectPermissions';
 export type { ObjectRecord } from './ObjectRecord';
 export { OpenRecordIn } from './OpenRecordIn';
-export type { PartialFieldMetadataItemOption } from './PartialFieldMetadataOption';
 export type {
   UUIDFilterValue,
   IsFilter,
@@ -65,8 +56,6 @@ export type {
   LeafObjectRecordFilter,
   RecordGqlOperationFilter,
 } from './RecordGqlOperationFilter';
-export type { RestrictedFieldPermissions } from './RestrictedFieldPermissions';
-export type { RestrictedFieldsPermissions } from './RestrictedFieldsPermissions';
 export { SettingsPath } from './SettingsPath';
 export { SidePanelPages } from './SidePanelPages';
 export type { SupportedViewGroupLoadLimit } from './SupportedViewGroupLoadLimit';

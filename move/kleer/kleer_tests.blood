@@ -45,12 +45,12 @@ test "what the bookkeeping has done here goes back, and the old program does not
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
-            there("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO \"_kleerMonth\" (id, name, month, \"amountAmountMicros\", \"amountCurrencyCode\", \"companyId\") VALUES (n(401), '2024-12', '2024-12-01', 1000000, 'SEK', n(101)); INSERT INTO \"_kleerAssignment\" (id, name, since, \"lastInvoicedMonth\", state, \"kleerKey\", \"companyId\") VALUES (n(411), 'Ada Lind', '2026-01-01', '2026-10-01', 'ONGOING', '17:0:ada lind', n(101))")?
+            there("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO \"_kleerMonth\" (id, name, month, \"amountAmountMicros\", \"amountCurrencyCode\", \"companyId\") VALUES (n(401), '2024-12', '2024-12-01', 1000000, 'SEK', n(101)); INSERT INTO \"_kleerAssignment\" (id, name, since, \"lastInvoicedMonth\", state, \"kleerKey\", \"companyId\") VALUES (n(411), 'Ada Lind', '2026-01-01', '2026-10-01', 'ONGOING', '17:0:ada lind', n(101)), (n(412), 'Bo Ek', '2026-01-01', NULL, 'ONGOING', NULL, n(101))")?
             assert handing(["shape", "customers", "kleer"])? == "done"
             done_here("UPDATE month SET trashed_at = now(); INSERT INTO month (id, company, month, area, amount) VALUES (n(402), n(101), '2026-11-01', 'repairs', '(12.5,SEK)'); UPDATE assignment SET state = 'may_have_ended'; UPDATE company SET unpaid = '(100,SEK)', kleer_said = 'CURRENT 2026-11-30'")?
             let _ = giving(["shape", "customers", "kleer"])?
             assert asked_there("SELECT name, area, \"amountAmountMicros\", \"deletedAt\" IS NOT NULL AS gone FROM \"_kleerMonth\" ORDER BY id")? == "2024-12|-|1000000|true\n2026-11|REPAIRS|12500000.0|false"
-            assert asked_there("SELECT state FROM \"_kleerAssignment\"")? == "MAY_HAVE_ENDED" && asked_there("SELECT \"kleerCustomerState\" FROM company")? == "CURRENT 2026-11-30"
+            assert asked_there("SELECT state FROM \"_kleerAssignment\"")? == "MAY_HAVE_ENDED\nMAY_HAVE_ENDED" && asked_there("SELECT \"kleerCustomerState\" FROM company")? == "CURRENT 2026-11-30"
             assert asked_there("SELECT count(*) AS n FROM task WHERE id = uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'may-have-ended 17:0:ada lind 2026-10') AND \"deletedAt\" IS NOT NULL")? == "1"
         }
     }

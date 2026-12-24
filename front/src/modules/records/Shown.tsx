@@ -25,7 +25,7 @@ import { TextDisplay } from '@/ui/field/display/components/TextDisplay/TextDispl
 import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
 import { type TriggerEventType } from '@/ui/navigation/types/TriggerEventType';
 import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
-import { word } from '~/areas/word';
+import { through, word } from '~/areas/word';
 
 export const wordOf = (choice: Choice) => word(choice.words ?? choice.is);
 
@@ -116,10 +116,10 @@ export const Shown = ({
     );
   }
   if (value === undefined || value === null || value === '') {
-    const through = look.more && row?.[look.more];
+    const via = look.more && row?.[look.more];
 
-    return through ? (
-      <EllipsisDisplay>{word(String(through))}</EllipsisDisplay>
+    return via ? (
+      <EllipsisDisplay>{through(String(via))}</EllipsisDisplay>
     ) : null;
   }
 

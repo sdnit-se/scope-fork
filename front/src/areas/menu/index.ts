@@ -4,7 +4,6 @@ import { createElement, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AppPath,
-  type CommandMenuContextApi,
   NavigationMenuItemType,
   SettingsPath,
   SidePanelPages,
@@ -22,60 +21,48 @@ import { normalizeSearchText } from 'twenty-ui/utilities';
 import { v4 } from 'uuid';
 
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
-import { getNextUserFavoritePosition } from '@/navigation-menu-item/common/utils/getNextUserFavoritePosition';
-import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
+import { useFavourites } from '@/navigation-menu-item/common/hooks/useFavourites';
 import { useOpenSettingsMenu } from '@/navigation/hooks/useOpenSettings';
-import { kindsState } from '@/records/kinds';
+import { isInner, kindsState, many } from '@/records/kinds';
+import { nameOf } from '@/records/values';
 import { settingsSections } from '@/settings/hooks/useSettingsNavigationItems';
 import { permissionFlagMapSelector } from '@/settings/roles/states/permissionFlagMapSelector';
 import { useNavigateSidePanel } from '@/side-panel/hooks/useNavigateSidePanel';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { sidePanelSearchState } from '@/side-panel/states/sidePanelSearchState';
-import { isInner, many } from '@/start/kinds';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type Area, type Button } from '~/areas/area';
-import { PermissionFlagType } from '~/types/old';
 import { namedPages, SETTINGS } from '~/areas/routes';
 import { word } from '~/areas/word';
+import { PermissionFlagType } from '~/types/old';
 
 const useAdd = () => {
-  const change = useChangeMenu();
-  const { navigationMenuItems, currentUserWorkspaceId } =
-    useNavigationMenuItemsData();
+  const { items, add } = useFavourites();
 
-  return ({
-    objectMetadataItem,
-    selectedRecords,
-  }: HeadlessCommandContextApi) => {
-    const had = navigationMenuItems.map(({ targetRecordId }) => targetRecordId);
-    const place = getNextUserFavoritePosition(navigationMenuItems);
-
-    return change({
-      make: selectedRecords
-        .filter(({ id }) => !had.includes(id))
-        .map(({ id }, at) => ({
-          id: v4(),
+  return ({ kind, selectedRecords }: HeadlessCommandContextApi) =>
+    add(
+      selectedRecords
+        .filter(({ id }) => !items.some(({ record }) => record?.id === id))
+        .map((row) => ({
           type: NavigationMenuItemType.RECORD,
-          targetRecordId: id,
-          targetObjectMetadataId: objectMetadataItem?.id,
-          userWorkspaceId: currentUserWorkspaceId,
-          position: place + at,
+          kind: kind?.name,
+          record: { id: row.id, name: nameOf(kind, row) },
         })),
-    });
-  };
+    );
 };
 
 const useRemove = () => {
   const change = useChangeMenu();
-  const { navigationMenuItems } = useNavigationMenuItemsData();
+  const { items } = useFavourites();
 
   return ({ selectedRecords }: HeadlessCommandContextApi) =>
     change({
-      gone: navigationMenuItems
-        .filter(({ targetRecordId }) =>
-          selectedRecords.some(({ id }) => id === targetRecordId),
+      gone: items
+        .filter(({ record }) =>
+          selectedRecords.some(({ id }) => id === record?.id),
         )
         .map(({ id }) => id),
     });

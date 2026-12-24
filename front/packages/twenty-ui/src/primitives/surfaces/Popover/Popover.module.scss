@@ -75,15 +75,13 @@
   }
 
   &[data-side='left'],
-  &[data-side='inline-start']:dir(ltr),
-  &[data-side='inline-end']:dir(rtl) {
+  &[data-side='inline-start'] {
     right: calc(-1 * var(--tw-popover-arrow-size));
     clip-path: polygon(0 0, 100% 50%, 0 100%);
   }
 
   &[data-side='right'],
-  &[data-side='inline-end']:dir(ltr),
-  &[data-side='inline-start']:dir(rtl) {
+  &[data-side='inline-end'] {
     left: calc(-1 * var(--tw-popover-arrow-size));
     clip-path: polygon(100% 0, 100% 100%, 0 50%);
   }

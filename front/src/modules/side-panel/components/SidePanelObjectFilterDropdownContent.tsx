@@ -1,12 +1,15 @@
-import { ObjectMetadataIcon } from '@/object-metadata/components/ObjectMetadataIcon';
-import { useReadableObjectMetadataItems } from '@/object-metadata/hooks/useReadableObjectMetadataItems';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
+import { useAtomValue } from 'jotai';
 import { useState } from 'react';
 import { TintedIconTile } from 'twenty-ui/components/data-display';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconCube } from 'twenty-ui/icon';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
+
+import { KindIcon } from '@/records/KindIcon';
+import { isInner, kindsState } from '@/records/kinds';
+import { word } from '~/areas/word';
 
 const StyledHeader = styled.div`
   border-bottom: 1px solid ${themeCssVariables.border.color.light};
@@ -28,14 +31,14 @@ export const SidePanelObjectFilterDropdownContent = ({
   const { t } = useLingui();
   const theme = useTheme();
   const [filterSearch, setFilterSearch] = useState('');
-  const { readableObjectMetadataItems } = useReadableObjectMetadataItems();
+  const kinds = useAtomValue(kindsState);
 
   const searchFilter = filterSearch.toLowerCase();
 
   // Those that hold Scope itself together are not searched.
-  const displayedObjects = readableObjectMetadataItems.filter(
-    ({ isSystem, labelPlural }) =>
-      !isSystem && labelPlural.toLowerCase().includes(searchFilter),
+  const displayedObjects = kinds.filter(
+    ({ name, words }) =>
+      !isInner(name) && word(words).toLowerCase().includes(searchFilter),
   );
 
   const allObjectsLabel = t`All objects`;
@@ -66,18 +69,14 @@ export const SidePanelObjectFilterDropdownContent = ({
             {allObjectsLabel}
           </Dropdown.OptionItem>
         )}
-        {displayedObjects.map((objectMetadataItem) => (
+        {displayedObjects.map((kind) => (
           <Dropdown.OptionItem
-            key={objectMetadataItem.id}
-            onSelect={() => onSelectObject(objectMetadataItem.nameSingular)}
-            selected={
-              selectedObjectNameSingular === objectMetadataItem.nameSingular
-            }
-            startIcon={
-              <ObjectMetadataIcon objectMetadataItem={objectMetadataItem} />
-            }
+            key={kind.name}
+            onSelect={() => onSelectObject(kind.name)}
+            selected={selectedObjectNameSingular === kind.name}
+            startIcon={<KindIcon kind={kind} />}
           >
-            {objectMetadataItem.labelPlural}
+            {word(kind.words)}
           </Dropdown.OptionItem>
         ))}
       </Dropdown.Section>

@@ -117,7 +117,7 @@ test "what is about others too, or only names somebody, goes or stays as somebod
             let _ = tried(sven, "change", these([Change.to("note", shared, [to("body", "Bo likes it.")]), Change.to("note", named, [to("body", "Call")])]))?
             let call = at(called(sven, "person.erase", scope.many.Forget { erase: [off], keep: [shared, named], ..ask })?, "id")
             assert Db.ask(sql"SELECT string_agg(body, ' ' ORDER BY body) FROM note")? == "Bo likes it. Call" && Db.ask(sql"SELECT string_agg(given, ' ') FROM person")? == "Bo" && Db.ask(sql"SELECT count(*) FROM deal WHERE contact IS NULL")? == "1"
-            std.test.assert_msg(tables_with("Berg|asa@|old@|sickly|123 ?45")? == "", tables_with("Berg|asa@|old@|sickly|123 ?45")?)
+            std.test.assert_msg(tables_with("Berg|asa@|old@|sickly|1234567|123 45")? == "", tables_with("Berg|asa@|old@|sickly|1234567|123 45")?)
             assert refusal(sven, "undo", Undo { call: uuid(call)? }).contains("cannot be brought back")
         }
     }

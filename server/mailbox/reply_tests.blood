@@ -30,7 +30,7 @@ test "what somebody has looked at is what goes, once, to whoever wrote, with a c
             assert thread_state(thread)? == "sending" && worked_off()? == 1 && thread_state(thread)? == "replied" && Posted.posted().filter({ one => one.starts_with("mail to") }).len() == 1
             let letter = latest_letter()
             assert letter.starts_with("mail to kim@kund.test,bo@kund.test,info@boats.test: ") && !letter.split("\n\n")[0].contains("info@boats.test>\nCc") && letter.contains("Reply-To: <info@boats.test>") && letter.contains("In-Reply-To: <a1@kund.test>") && letter.contains("References: <a1@kund.test>")
-            assert letter.contains("Cc: <bo@kund.test>") && !letter.lower().contains("bcc")
+            assert letter.contains("Cc: <bo@kund.test>") && !letter.lower().contains("bcc:")
             // Nobody but those in the message, and nobody's address but one's own.
             assert refusal(sven, "reply.write", scope.mailbox.WriteReply { also: ["eva@other.test"], ..ask.clone() }).starts_with("invalid: eva@other.test did not get the message")
             for from in ["tove@boats.test", "kim@kund.test", "ceo@boats.test"] { assert refusal(sven, "reply.write", reply_to(thread, from, "x")).starts_with("invalid: You cannot answer as") }

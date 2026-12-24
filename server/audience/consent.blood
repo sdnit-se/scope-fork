@@ -211,7 +211,7 @@ priv fn show_way_out(visit: scope.Visit) -> scope.Page needs { scope.Records } f
     let who = scope.designer.html(scope.designer.brand_name()?)
     let .Some(one) = reader(visit)? else { return paper(404, who, GONE) }
     let measured = if one.measuring == .Some("yes") { "<form method=\"post\"><p>${MEASURED.replace("{brand}", who)}</p><button name=\"action\" value=\"stop\">Sluta mäta / Stop measuring</button></form>" } else { "" }
-    paper(200, who, "$measured$ASK")
+    paper(200, who, "$TITLE$measured$ASK")
 }
 
 priv fn unmeasured(_visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
@@ -260,7 +260,8 @@ priv fn said_in_form(sent: str, parts: bool, name: str) -> str {
     if lines.len() > 2 { lines[2].trim().clone() } else { "" }
 }
 
-priv const ASK: str = "<h1>Dina e-postinställningar / Your email preferences</h1><p>Vill du sluta få nyhetsbrev och utskick? / Do you want to stop receiving newsletters and mailings?</p><form method=\"post\"><button name=\"action\" value=\"unsubscribe\">Avregistrera mig / Unsubscribe</button></form>"
+priv const TITLE: str = "<h1>Dina e-postinställningar / Your email preferences</h1>"
+priv const ASK: str = "<p>Vill du sluta få nyhetsbrev och utskick? / Do you want to stop receiving newsletters and mailings?</p><form method=\"post\"><button name=\"action\" value=\"unsubscribe\">Avregistrera mig / Unsubscribe</button></form>"
 priv const GONE: str = "<h1>Länken fungerar inte / Link unavailable</h1><p>Den här avregistreringslänken är ogiltig. Svara på mejlet, så hjälper vi dig. / This link is not valid. Answer the letter and we will help you.</p>"
 priv const UNMEASURED: str = "<h1>Klart / Done</h1><p>{brand} mäter inte längre när du öppnar mejlen eller vilka länkar du klickar på. Du får mejlen som vanligt. / Opens and clicks are no longer measured. You still get the letters.</p>"
 /// The words that are kept with it when somebody takes their yes back.

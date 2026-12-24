@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { type Find, scope } from 'scope';
 
 import { ROW } from '@/lists/styles';
@@ -78,4 +79,16 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
   fireEvent.scroll(box);
   await change(names(300).slice(2));
   await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
+});
+
+it('looks for what somebody types under the name of a column, and turns the order with the arrow beside it', async () => {
+  const { asked } = serve(names(3));
+  await start();
+  await userEvent.click(screen.getByTitle('name'));
+  await userEvent.type(await screen.findByRole('searchbox'), 'boat');
+  await waitFor(() => expect(asked.at(-1)?.where).toEqual({ field: 'name', has: 'boat' }));
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
+  await userEvent.click(screen.getByLabelText('Sortera name fallande'));
+  await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
 });

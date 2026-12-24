@@ -24,7 +24,6 @@ priv fn behind(mut p: Plan) {
     p.stays("_candidateNote", "Confidential notes are sealed with a key of their own there, and `recruitment` says when there is one")
     p.awaits("messageCampaign", "mailings")
     p.awaits("core.messageChannel core.emailingDomain message messageThread messageThreadTarget messageParticipant messageChannelMessageAssociation", "mailbox")
-    p.awaits("scope.inbox_state", "inbox")
 
     let old = Place.Marketing
     p.awaits("marketing_delivery.contact marketing_delivery.person_contact marketing_delivery.consent_evidence marketing_delivery.preferences_token marketing_delivery.imported_delivery_warning marketing_delivery.tracking_consent", "audience", old)

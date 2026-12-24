@@ -1,0 +1,17 @@
+/// What people have read and set aside in their inbox. The table has no id of its own.
+namespace moving.inbox
+
+pub fn area(mut p: moving.Plan) {
+    p.lays("mark", "scope.inbox_state", id: "md5(t.member_id || ' ' || t.item_key)::uuid", only: KNOWN, always: true, back: "false")
+    p.passes("NOT ($KNOWN)", "Mail sorting says itself here when it has stopped, and whoever has left has no inbox")
+    p.made("member", "member_id", MEMBER)
+    p.made("what", "item_key", "CASE WHEN t.item_key LIKE 'form:%' THEN 'submission:' || substr(t.item_key, 6) ELSE t.item_key END")
+    p.same("read_at", "read_at")
+    p.same("until", "snoozed_until")
+    p.made("made_at", "updated_at", "t.updated_at")
+    p.leaves("workspace_id", "There is one company")
+    p.leaves("dismissed_at dismissed_fingerprint", "What something stood for is written otherwise here, so what was dismissed is seen once more")
+}
+
+priv const MEMBER: str = "(SELECT m.id FROM \"workspaceMember\" m JOIN core.\"userWorkspace\" u ON u.\"userId\" = m.\"userId\" WHERE u.id = t.member_id)"
+priv const KNOWN: str = "split_part(t.item_key, ':', 1) IN ('form', 'task', 'deal', 'application') AND $MEMBER IS NOT NULL"

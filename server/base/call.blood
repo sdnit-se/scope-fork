@@ -112,6 +112,8 @@ priv fn done(book: Book, call: Call, by: Actor, inside: bool = false) -> str nee
         if !(does.how is .Reads) { how = .Writes }
     }
     let w = worked(book, by, call.id)?
+    // In a cell that is new, or when a right has changed, it takes a while to find out what somebody may see. Others who save do not wait for that.
+    if how is .Writes && Db.recall("kinds ${seen_by(by)}").is_none() { let _ = try closed(try { opened(book, .Reads)?; shapes(by)? }, false) }
     closed(try { opened(book, how, if inside { .None } else { .Some(by.clone()) })?; in_steps(book, call, w, how is .Writes, inside)? }, !call.preview)?
 }
 

@@ -70,7 +70,8 @@ export default function Everything() {
       };
       const manifest: object[] = [];
       const files: { id: string; name: string }[] = [];
-      for (const kind of kinds) {
+      // Who is signed in where is of no use anywhere else.
+      for (const kind of kinds.filter(({ name }) => name !== 'pass')) {
         const fields = kind.fields;
         const list: Shown = { kind: kind.name, fields, ask: {} };
         const lines: string[] = [];

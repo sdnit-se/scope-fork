@@ -1,5 +1,6 @@
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { type Kind, type Linked, type Where } from 'scope';
 
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';

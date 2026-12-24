@@ -136,7 +136,10 @@ priv fn figures_compared(r: Ready, at: u64, ids: Vec<str>) -> Vec<Many> needs { 
     let pairs: Vec<str> = []
     for line in s.lines {
         if line.figure && r.field(s.kind, line.field) is .Some(held) && held.formula is .Some(formula) {
-            pairs.push("(${literal(line.field)}, to_jsonb(($formula)::${typed(held.to_owned())}), to_jsonb((c.row ->> ${literal(line.field)})::${typed(held.to_owned())}))")
+            let type = typed(held.to_owned())
+            // The old program worked times out to the millisecond.
+            let here = if type == "timestamptz" { "date_trunc('milliseconds', $formula)" } else { "($formula)::$type" }
+            pairs.push("(${literal(line.field)}, to_jsonb($here), to_jsonb((c.row ->> ${literal(line.field)})::$type))")
         }
     }
     if pairs.is_empty() { return [] }

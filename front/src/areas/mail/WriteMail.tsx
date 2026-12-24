@@ -215,10 +215,7 @@ export default function WriteMail() {
 
   return (
     <MailPanel aria-label={t`Send mail`}>
-      <h2>{review ? t`Look it over before you send` : t`Send mail`}</h2>
-      {!review && (
-        <p className="muted">{t`It goes from your Gmail, and you look it over first.`}</p>
-      )}
+      {review && <h2>{t`Look it over before you send`}</h2>}
       {sorry && <p role="alert">{sorry}</p>}
       {!begun && sorry && !busy && (
         <button type="button" onClick={() => void begin()}>{t`Try again`}</button>

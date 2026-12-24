@@ -27,6 +27,8 @@ test "what somebody has looked at is what goes, once, to whoever wrote, with a c
             let _ = calls(sven, Call { id: .Some(id), expect: .Some(at(look, "seen")), steps: [step("reply.write", ask)] })?
             // Twice is once.
             let _ = calls(sven, Call { id: .Some(id), expect: .Some(at(look, "seen")), steps: [step("reply.write", ask)] })?
+            let _ = tried(sven, "change", these([Change.make("person", new_id()?, [to("given", "Kim"), to("email", "kim@kund.test")])]))?
+            assert at(tried(sven, "timeline", scope.activity.Timeline { record: uuid(Db.ask(sql"SELECT id FROM person WHERE given = 'Kim'")?)? })?, "entries.*.name") == "Kim|The boat|The boat"
             assert thread_state(thread)? == "sending" && worked_off()? == 1 && thread_state(thread)? == "replied" && Posted.posted().filter({ one => one.starts_with("mail to") }).len() == 1
             let letter = latest_letter()
             assert letter.starts_with("mail to kim@kund.test,bo@kund.test,info@boats.test: ") && !letter.split("\n\n")[0].contains("info@boats.test>\nCc") && letter.contains("Reply-To: <info@boats.test>") && letter.contains("In-Reply-To: <a1@kund.test>") && letter.contains("References: <a1@kund.test>")

@@ -98,7 +98,6 @@ export default function LogMail() {
 
   return (
     <MailPanel aria-label={t`Log mail`}>
-      <h2>{t`Log mail`}</h2>
       <p className="muted">{t`Only the mail or the conversation you pick is kept, as a note on the records you tick. Whoever may read notes can read it, also if the mailbox is disconnected later.`}</p>
       {sorry && <p role="alert">{sorry}</p>}
       <p>

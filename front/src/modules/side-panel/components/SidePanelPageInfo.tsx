@@ -19,10 +19,6 @@ export const SidePanelPageInfo = ({ pageChip }: SidePanelPageInfoProps) => {
 
   const shouldShowPageIcon = pageChip.page?.page
     ? [
-        SidePanelPages.EmailBlockSettings,
-        SidePanelPages.EmailPageStyle,
-        SidePanelPages.EmailBlockStyle,
-        SidePanelPages.AddToMessageList,
         SidePanelPages.MergeRecords,
         SidePanelPages.MergeWithRecord,
         SidePanelPages.RecordCreationFormSettings,

@@ -288,6 +288,8 @@ export {
   IconLogout,
   IconMail,
   IconMailCog,
+  IconMailCheck,
+  IconMailOff,
   IconMailX,
   IconMap,
   IconMathMax,

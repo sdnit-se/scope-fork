@@ -1,0 +1,128 @@
+import { i18n } from '@lingui/core';
+import { I18nProvider } from '@lingui/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+
+import Consent from '../Consent';
+
+const server = {
+  asked: [] as { name: string; input: unknown; id?: string }[],
+  broken: false,
+  may: ['see', 'change'],
+};
+
+jest.mock('scope', () => {
+  const { useEffect, useState } = jest.requireActual('react');
+
+  return {
+    sentence: (error: Error) => error.message,
+    useAnswer: (ask: () => Promise<unknown>) => {
+      const [answer, show] = useState();
+      // oxlint-disable-next-line react/exhaustive-deps
+      useEffect(() => void ask().then(show), []);
+      return { answer };
+    },
+    scope: {
+      find: async () => ({
+        rows: [
+          {
+            id: 'p1',
+            name: 'Kim',
+            email: 'kim@boats.test',
+            address: { id: 'a1', name: null },
+          },
+        ],
+        rests: ['person'],
+      }),
+      call: async () => ({
+        answers: [
+          { kinds: [{ name: 'person', may: server.may }] },
+          {
+            rows: [
+              {
+                newsletters: 'no',
+                stopped_at: '2026-05-05T00:00:00Z',
+                stopped_why: 'bounced',
+              },
+            ],
+          },
+          {
+            rows: [
+              {
+                id: 'c1',
+                said: 'no',
+                source: 'Unsubscribe',
+                told_by: 'recipient',
+                happened: '2026-05-05T00:00:00Z',
+                made_at: '2026-05-05T00:00:00Z',
+                made_by: null,
+                made_via: null,
+              },
+            ],
+          },
+          { rows: [] },
+        ],
+      }),
+      act: async (name: string, input: unknown, how?: { id: string }) => {
+        server.asked.push({ name, input, id: how?.id });
+        if (server.broken) throw new Error('No line.');
+        return { answer: {} };
+      },
+    },
+  };
+});
+
+const show = () =>
+  render(
+    <I18nProvider i18n={i18n}>
+      <MemoryRouter initialEntries={['/audience/consent/p1']}>
+        <Routes>
+          <Route path="/audience/consent/:id" element={<Consent />} />
+        </Routes>
+      </MemoryRouter>
+    </I18nProvider>,
+  );
+
+beforeEach(() => {
+  server.asked = [];
+  server.broken = false;
+  server.may = ['see', 'change'];
+});
+
+it('writes a yes down once, also when the answer is lost and somebody presses again', async () => {
+  const user = userEvent.setup();
+  show();
+
+  await user.selectOptions(await screen.findByLabelText('What they said'), 'yes');
+  await user.type(screen.getByLabelText('Where it comes from'), 'Called us');
+  await user.click(screen.getByRole('button', { name: 'Just now' }));
+  server.broken = true;
+  await user.click(screen.getByRole('button', { name: 'Write it down' }));
+  await screen.findByText('No line.');
+  server.broken = false;
+  await user.click(screen.getByRole('button', { name: 'Write it down' }));
+  await screen.findByText('Written down');
+
+  const [first, second, ...more] = server.asked;
+  expect(more).toEqual([]);
+  expect(first.input).toMatchObject({
+    person: 'p1',
+    email: 'kim@boats.test',
+    yes: true,
+    source: 'Called us',
+  });
+  expect(second).toEqual(first);
+  expect(first.id).toBeTruthy();
+});
+
+it('shows the proof, and lets nobody write who may not change people', async () => {
+  server.may = ['see'];
+  show();
+
+  await screen.findByText('Unsubscribe');
+  expect(document.body.textContent).toContain('has said no');
+  expect(document.body.textContent).toContain('mail there has bounced');
+  expect(document.body.textContent).toContain('the person themselves');
+  expect(screen.getByRole('button', { name: 'Write it down' })).toBeDisabled();
+});

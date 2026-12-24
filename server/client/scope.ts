@@ -15,7 +15,7 @@ export interface Find {
   trashed?: boolean
 }
 
-/** One test on a field, or several joined. A value may be `"me"` for a colleague, and `"today"`, `"-30d"` or `"+2d"` for a day. */
+/** One test on a field, or several joined. A value may be `"me"` for a colleague. For a day it may be `"today"`, `"-30d"` or `"+2d"`, and the first day of a stretch: `"week"`, `"month"`, `"quarter"` or `"year"` for the one it is now and `"month-1"` or `"year+1"` for another. So last month is from `month-1` and before `month`. Without a field, `has` looks in every text that you may see, the names of linked records and the words of choices among them, and each row says in `matched` where it was found. */
 export interface Where {
   all?: Array<Where> | null
   any?: Array<Where> | null
@@ -27,6 +27,8 @@ export interface Where {
   not?: unknown | null
   /** Holds this text anywhere, or this choice. */
   has?: string | null
+  /** Does not. An empty value passes. */
+  lacks?: string | null
   /** This much or later. */
   from?: unknown | null
   /** Less or earlier than this. */
@@ -48,12 +50,23 @@ export interface Found {
 export interface Total {
   kind: string
   where?: Where | null
-  /** One answer for each value of this field. */
+  /** One answer for each value of this field, which stands as `key`. */
   by?: string | null
-  /** For a date or a time: one answer for each stretch, named by its first day where you are. */
+  /** And within each of those one for each value of this field, which stands as `then`. */
+  then_by?: string | null
+  /** For a date or a time among those two: one answer for each stretch, named by its first day where you are. */
   per?: Per | null
-  /** Fields to add up. Money comes as one sum for each currency. */
+  /** Fields to add up, each under its own name. Money comes as one sum for each currency, here and below. */
   sum?: Array<string> | null
+  /** The smallest and the largest number, the earliest and the latest day, and the middle of what there is, under these names. */
+  min?: Array<string> | null
+  max?: Array<string> | null
+  average?: Array<string> | null
+  /** How many have something in these fields, and how many different things. */
+  filled?: Array<string> | null
+  distinct?: Array<string> | null
+  /** Look in the trash instead. */
+  trashed?: boolean
 }
 
 /** How long a stretch of time is, when an answer is given for each. */

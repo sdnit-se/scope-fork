@@ -38,6 +38,64 @@ test "two currencies are never added together, and money keeps every decimal" {
     }
 }
 
+test "what stands below a column: the smallest, the largest, the middle, how many are filled and how many differ, by one field or two" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let acme = new_id()?
+            let made: Vec<Change> = [Change.make("company", acme, [to("name", "Acme")])]
+            made.push(Change.make("deal", id_of("gone"), [to("name", "Gone"), to("amount", std.json.decode<std.json.Value>(r#"{"amount":999,"currency":"SEK"}"#)?)]))
+            for (name, stage, amount, currency, closes) in [("A", "won", "10", "SEK", "2026-01-31"), ("B", "won", "20.5", "SEK", "2026-02-01"), ("B", "lost", "30", "EUR", "2026-02-28"), ("", "won", "", "", "")] {
+                let set: Vec<(str, std.json.Value)> = [to("name", name), to("stage", stage), to("closes", closes)]
+                if !amount.is_empty() { set.push(to("amount", std.json.decode<std.json.Value>("{\"amount\":$amount,\"currency\":\"$currency\"}")?)); set.push(to("company", acme)) }
+                made.push(Change.make("deal", new_id()?, set))
+            }
+            let _ = tried(sven, "change", these(made))?
+            let _ = tried(sven, "change", these([Change { trash: .Some(true), ..Change.to("deal", id_of("gone"), []) }]))?
+            let all = tried(sven, "total", asking("deal", r#"{"sum":["amount"],"min":["amount","closes"],"max":["amount","closes"],"average":["amount"],"filled":["name","amount","company"],"distinct":["name","amount","company","stage"]}"#))?
+            assert at(all, "groups.0.count") == "4" && at(all, "groups.0.amount") == r#"{"EUR":30,"SEK":30.5}"# && at(all, "groups.0.min.amount") == r#"{"EUR":30,"SEK":10}"# && at(all, "groups.0.max.amount") == r#"{"EUR":30,"SEK":20.5}"#
+            assert at(all, "groups.0.min.closes") == "2026-01-31" && at(all, "groups.0.max.closes") == "2026-02-28" && at(all, "groups.0.average.amount.SEK").starts_with("15.25")
+            assert at(all, "groups.0.filled") == r#"{"name":3,"amount":3,"company":3}"# && at(all, "groups.0.distinct") == r#"{"name":2,"amount":3,"company":1,"stage":2}"# && at(all, "rests.*") == "deal|company"
+            // By month and stage, as a chart wants it.
+            let two = tried(sven, "total", asking("deal", r#"{"by":"closes","then_by":"stage","per":"month","sum":["amount"]}"#))?
+            assert at(two, "groups.*.key") == "2026-01-01|2026-02-01|2026-02-01|null" && at(two, "groups.*.then") == "won|lost|won|won" && at(two, "groups.1.amount.EUR") == "30"
+            assert at(tried(sven, "total", asking("deal", r#"{"by":"stage","then_by":"closes","per":"year"}"#))?, "groups.*.then") == "2026-01-01|2026-01-01|null"
+            // The trash has figures of its own.
+            assert at(tried(sven, "total", asking("deal", r#"{"trashed":true,"sum":["amount"]}"#))?, "groups.0.amount.SEK") == "999" && at(tried(sven, "total", asking("task", r#"{"max":["due"]}"#))?, "groups") == "[]"
+            for (ask, why) in [(r#"{"min":["name"]}"#, "invalid: Name has no min."), (r#"{"average":["closes"]}"#, "invalid: Closes has no average."), (r#"{"by":"stage","per":"month"}"#, "invalid: `per` is for a date"), (r#"{"then_by":"stage"}"#, "invalid: `then_by` parts")] { std.test.assert_msg(refusal(sven, "total", asking("deal", ask)).starts_with(why), ask) }
+        }
+    }
+}
+
+test "a stretch of time begins on its first day, and one test looks in every text there is and says where it stood" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            for (word, sql_of) in [("week", "date_trunc('week', d)"), ("month-1", "date_trunc('month', d) - interval '1 month'"), ("quarter+1", "date_trunc('quarter', d) + interval '3 months'"), ("year", "date_trunc('year', d)"), ("week-52", "date_trunc('week', d) - interval '364 days'"), ("today", "d"), ("-30d", "d - 30")] {
+                let day = Db.ask(sql"SELECT ${day_named(sven, word) ?? sql"NULL"}")?
+                std.test.assert_msg(day == Db.ask(sql"SELECT (${sql.frag(sql_of)})::date FROM (SELECT (now() AT TIME ZONE 'Europe/Stockholm')::date AS d) x")?, "$word is $day")
+            }
+            for word in ["month-", "months", "weekend", "week-99999", "d", "30"] { assert day_named(sven, word).is_none() }
+            let (acme, asa, bo) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", acme, [to("name", "Fjordbyn"), to("city", "Lund"), to("sort", "public")]), Change.make("person", asa, [to("given", "Åsa"), to("title", "Captain of the fjord"), to("more_emails", worded_list("asa@skepp.test"))]),
+                Change.make("person", bo, [to("given", "Bo"), to("company", acme)]), Change.make("note", new_id()?, [to("body", "${"x ".repeat(60)}About the fjord and what comes after it${" y".repeat(60)}")]),
+            ]))?
+            let found = tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"has":"FJORD"},"order":["name"]}"#))?
+            assert at(found, "rows.*.name") == "Bo|Åsa" && at(found, "rows.0.matched.*.field").contains("company") && at(found, "rows.0.matched.0.quote") == "Fjordbyn" && at(found, "rows.1.matched") == r#"[{"field":"title","quote":"Captain of the fjord"}]"# && at(found, "rests.*").contains("company")
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"has":"skepp","all":[{"field":"given","lacks":"bo"}]}}"#))?, "rows.*.matched.*.field") == "more_emails"
+            let note = at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"all":[{"has":"the fjord"}]}}"#))?, "rows.0.matched.0.quote")
+            assert note.contains("About the fjord and what comes after") && note.len() < 100
+            // A choice is found by its words, and what lacks a text includes what is empty.
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["name"],"where":{"has":"public sec"}}"#))?, "rows.0.matched.0.field") == "sort" && at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"lacks":"fjord"}}"#))?, "rows") == "[]"
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["given"],"where":{"field":"title","lacks":"captain"}}"#))?, "rows.*.given") == "Bo"
+            // What somebody may not see is neither found nor quoted.
+            let _ = as_scope([Change.to("field", id_of("field:person.title"), [to("closed", true)])])?
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"has":"captain"}}"#))?, "rows") == "[]"
+        }
+    }
+}
+
 test "today begins where the caller is, and so does a month" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
@@ -302,7 +360,8 @@ test "a closed field answers no general question, however it is asked" {
                 for one in closed {
                     let asks: Vec<(str, str, str)> = []
                     for more in ["{\"fields\":[\"${one.name}\"]}", "{\"order\":[\"-${one.name}\"]}", "{\"where\":{\"any\":[{\"field\":\"${one.name}\",\"empty\":true}]}}"] { asks.push(("find", one.kind.clone(), more.clone())) }
-                    for more in ["{\"by\":\"${one.name}\"}", "{\"sum\":[\"${one.name}\"]}", "{\"where\":{\"field\":\"${one.name}\",\"empty\":false}}"] { asks.push(("total", one.kind.clone(), more.clone())) }
+                    for more in ["{\"by\":\"${one.name}\"}", "{\"by\":\"id\",\"then_by\":\"${one.name}\"}", "{\"sum\":[\"${one.name}\"]}", "{\"where\":{\"field\":\"${one.name}\",\"empty\":false}}"] { asks.push(("total", one.kind.clone(), more.clone())) }
+                    for what in ["min", "max", "average", "filled", "distinct"] { asks.push(("total", one.kind.clone(), "{\"$what\":[\"${one.name}\"]}")) }
                     for link in one.links { asks.push(("find", link.split(" ")[0].clone(), "{\"where\":{\"field\":\"${link.split(" ")[1]}.${one.name}\",\"empty\":false}}")) }
                     for (does, kind, more) in asks {
                         questions += 1

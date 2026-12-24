@@ -10,7 +10,7 @@ if [ "${1:-}" = trials ]; then shift; fi
 export WORK; WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT; trap 'exit 1' INT TERM
 ./try postgres 16 & ./try postgres & # Fetching them takes a while where they have never been.
 ./try blood build moving.main -o "$WORK/move"
-./try blood build --dev scope.main -o "$WORK/scope"
+./try program server "$WORK/scope"
 prove() { ./try beside bun move/prove/prove.ts "$@"; }
 if [ $# != 0 ]; then prove "$@"; exit; fi
 # The two parts that cut it off take longest, and none minds the others.

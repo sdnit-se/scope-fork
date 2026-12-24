@@ -20,4 +20,5 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.same("person", "personId")
     p.passes("t.\"listId\" IS NULL OR t.\"personId\" IS NULL", "It puts nobody on a list, or on no list")
     p.leaves("position", "Nobody orders them")
+    p.awaits("marketing_delivery.contact marketing_delivery.person_contact marketing_delivery.consent_evidence marketing_delivery.preferences_token marketing_delivery.imported_delivery_warning marketing_delivery.tracking_consent", .Marketing)
 }

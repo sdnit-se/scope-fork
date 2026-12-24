@@ -3,8 +3,7 @@
 namespace moving
 
 /// Everything that is moved. An area is a function in a folder of its own with its name, and a line here. A kind comes after those that it
-/// leads to. What the area lays goes from the list in `behind.blood`. What an area can say is in `base/plan.blood`, and
-/// `customers/customers.blood` is one.
+/// leads to. What an area can say is in `base/plan.blood`, and `customers/customers.blood` is one. What no area speaks for is in `behind.blood`.
 priv fn areas(mut p: Plan) fails { Trouble } {
     p.says("shape")
     moving.shape.area(mut p)
@@ -12,6 +11,8 @@ priv fn areas(mut p: Plan) fails { Trouble } {
     moving.colleagues.area(mut p)
     p.says("signin")
     moving.signin.area(mut p)?
+    p.says("agents")
+    moving.agents.area(mut p)
     p.says("customers")
     moving.customers.area(mut p)
     p.says("kleer")
@@ -26,6 +27,8 @@ priv fn areas(mut p: Plan) fails { Trouble } {
     moving.views.area(mut p)
     p.says("activity")
     moving.activity.area(mut p)
+    p.says("files")
+    moving.files.area(mut p)
     p.says("intake")
     moving.intake.area(mut p)
     p.says("mail")
@@ -34,6 +37,24 @@ priv fn areas(mut p: Plan) fails { Trouble } {
     moving.inbox.area(mut p)
     p.says("dashboards")
     moving.dashboards.area(mut p)
+    p.says("gmail")
+    moving.gmail.area(mut p)
+    p.says("sorting")
+    moving.sorting.area(mut p)
+    p.says("mailbox")
+    moving.mailbox.area(mut p)
+    p.says("designer")
+    moving.designer.area(mut p)
+    p.says("mailings")
+    moving.mailings.area(mut p)
+    p.says("menu")
+    moving.menu.area(mut p)
+    p.says("pages")
+    moving.pages.area(mut p)
+    p.says("production")
+    moving.production.area(mut p)
+    // These have nothing to lay. They rest until somebody hands them over too, or their work would be done by both programs.
+    for area in ["export", "letters", "many", "news", "old"] { p.says(area) }
 }
 
 priv fn addressed(name: str) -> pg.Config needs { std.sys.Env } fails { Trouble } {
@@ -49,14 +70,9 @@ priv fn addressed(name: str) -> pg.Config needs { std.sys.Env } fails { Trouble 
 priv fn everything() -> Plan fails { Trouble } {
     let plan = Plan.new()
     areas(mut plan)?
-    for area in words_in(EVERY) { plan.says(area) }
     behind(mut plan)
     plan
 }
-
-/// Every area that the new Scope has. Those with no line above have nothing to lay yet, and they rest until somebody hands them over too, or
-/// their work would be done by both programs.
-priv const EVERY: str = "shape colleagues signin customers kleer recruitment audience activity mail agents designer export files forms gmail inbox intake letters mailbox mailings many menu news old pages production sorting views"
 
 /// Everything a verb needs: both sides, and the plan with all that they say. What it answers is 0 when it did all of it, 1 when it did not,
 /// and 3 when areas went back and something of them did not.

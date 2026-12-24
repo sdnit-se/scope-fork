@@ -371,7 +371,7 @@ priv fn all_called(all: Vec<Person>) -> str { if all.is_empty() { "—" } else {
 priv fn size(bytes: u64) -> str { if bytes >= 1_000_000 { "${bytes / 1_000_000}.${bytes / 100_000 % 10} MB" } else { "${std.num.max(1, (bytes + 500) / 1_000)} kB" } }
 
 /// Text whose signs mean nothing but themselves in a note.
-pub fn plain(line: str) -> str {
+priv fn plain(line: str) -> str {
     let out = ""
     for c in line.chars() {
         if c == '\\' || c == '`' || c == '*' || c == '_' || c == '[' || c == ']' || c == '<' || c == '>' || c == '#' || c == '|' || c == '~' { out.push("\\") }

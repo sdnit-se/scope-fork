@@ -292,8 +292,9 @@ priv struct Going { note: scope.Id, plan: Option<Plan>, why: str, date: str }
 priv struct Ended { went: str, why: str = "", gmail: str = "", id: str = "", shut: bool = false }
 
 priv fn take(mail: Reviewed) -> Going needs { scope.Records } fails { scope.Refusal } {
-    let there: Vec<At> = scope.known(sql"SELECT to_char(now() AT TIME ZONE 'UTC', 'Dy, DD Mon YYYY HH24:MI:SS +0000') AS at FROM note WHERE id = ${mail.note} AND trashed_at IS NULL AND went = 'sending'")?
-    if there.is_empty() { return Going { note: mail.note, plan: .None, why: "Its note is gone.", date: "" } }
+    let there: Vec<At> = scope.known(sql"SELECT to_char(now() AT TIME ZONE 'UTC', 'Dy, DD Mon YYYY HH24:MI:SS +0000') AS at FROM note WHERE id = ${mail.note} AND trashed_at IS NULL AND went = 'sending' AND NOT (${sql.frag(TOO_LONG)})")?
+    // Whoever wrote it has been told by now that nobody knows, and may have sent it in another way.
+    if there.is_empty() { return Going { note: mail.note, plan: .None, why: "Its note is gone, or it could not leave within five minutes.", date: "" } }
     let made = try plan(mail.draft)
     match made {
         .Ok(one) => Going { note: mail.note, plan: .Some(Plan { mail: mail.clone(), ..one.clone() }), why: "", date: there[0].at.clone() },

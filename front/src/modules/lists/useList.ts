@@ -57,8 +57,7 @@ export const useViews = (kind: Kind | undefined) => {
   const now = useNow(rows?.map(({ id }) => id) ?? []);
   return useMemo(() => {
     if (!kind || rows === undefined) return undefined;
-    // Those that nothing on the page has shown before stand in the store only after this.
-    const views = (now.length === rows.length ? now : rows).map(viewOf);
+    const views = now.map(viewOf);
     const [shared, own] = [views.filter(({ owner }) => !owner), views.filter(({ owner }) => owner)];
     return [...(shared.length ? shared : [wholeKind(kind)]), ...own];
   }, [kind, rows, now]);

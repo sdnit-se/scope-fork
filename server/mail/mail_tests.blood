@@ -130,6 +130,17 @@ test "only what Gmail surely did not take is not sent, and for the rest a person
     }
 }
 
+test "a mail that could not leave while its sender was there does not leave the next morning" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let desk = at_a_desk()?
+            let id = uuid(at(tried(desk.sven, "mail.write", written_mail(reviewed_mail(desk.sven, a_draft(desk.kim))?, [desk.kim]))?, "id"))?
+            Db.say("SELECT set_config('scope.who', '{\"rule\":\"trial\"}', false); ALTER TABLE note DISABLE TRIGGER USER; UPDATE note SET made_at = now() - interval '6 minutes'; ALTER TABLE note ENABLE TRIGGER USER")?
+            assert worked_off()? == 1 && handed_over().is_empty() && Db.ask(sql"SELECT went || ' ' || went_why FROM note WHERE id = $id")? == "not_sent Its note is gone, or it could not leave within five minutes."
+        }
+    }
+}
+
 test "a mail whose cell died is one that nobody knows the end of, until its sender says" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

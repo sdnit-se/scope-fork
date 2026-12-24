@@ -107,6 +107,8 @@ test "a letter goes once, a refused one goes later, and one that nobody knows th
             Posted.next(.Unsure)
             let third = write_letter(sven, "Third")?
             assert worked_off()? == 1 && fate(third)? == "unsure not sent" && letter_now(third, ["state"])? == "unsure"
+            // What went is a letter, which is there already, and with its pictures it may weigh seven megabytes.
+            assert Db.ask(sql"SELECT string_agg(began::text, '') FROM call WHERE began IS NOT NULL AND answer IS NULL")? == "{}"
             due_now()?
             assert worked_off()? == 0 && Posted.posted().len() == 3 && at(tried(olga, "jobs", Nothing {})?, "jobs.0.state") == "unsure"
             let _ = tried(olga, "letter.settle", scope.letters.SettleLetter { letter: third, arrived: false })?

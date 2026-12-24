@@ -1,6 +1,6 @@
+import { scope, sentence } from 'scope';
+
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
-import { getToastOptionsFromError } from '@/error-handler/utils/getToastOptionsFromError';
-import { useUpdateWorkspaceMemberSettings } from '@/workspace-member/hooks/useUpdateWorkspaceMemberSettings';
 import { persistedColorSchemeState } from '@/ui/theme/states/persistedColorSchemeState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
@@ -17,12 +17,12 @@ import {
   IconSunMoon,
 } from 'twenty-ui/icon';
 import { type ColorScheme } from '@/ui/theme/types/ColorScheme';
+import { word } from '~/areas/word';
 
 export const useColorScheme = () => {
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
   const store = useStore();
 
-  const { updateWorkspaceMemberSettings } = useUpdateWorkspaceMemberSettings();
   const { enqueueToast } = useToast();
 
   const colorScheme =
@@ -47,11 +47,8 @@ export const useColorScheme = () => {
       store.set(persistedColorSchemeState.atom, value);
 
       try {
-        await updateWorkspaceMemberSettings({
-          workspaceMemberId: workspaceMember.id,
-          update: {
-            colorScheme: value,
-          },
+        await scope.act('profile.change', {
+          look: value === 'System' ? '' : value.toLowerCase(),
         });
       } catch (error) {
         const latestWorkspaceMember = store.get(
@@ -72,10 +69,10 @@ export const useColorScheme = () => {
           );
         }
 
-        enqueueToast(getToastOptionsFromError({ error }));
+        enqueueToast({ status: 'error', children: word(sentence(error)) });
       }
     },
-    [store, updateWorkspaceMemberSettings, enqueueToast],
+    [store, enqueueToast],
   );
 
   const colorSchemeList: Array<{

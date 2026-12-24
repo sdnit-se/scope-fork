@@ -1,6 +1,6 @@
 import { SettingsPath } from 'twenty-shared/types';
 
-import { useAuth } from '@/auth/hooks/useAuth';
+import { signOut } from '~/areas/signin/doors';
 import { permissionFlagMapSelector } from '@/settings/roles/states/permissionFlagMapSelector';
 import { type NavigationDrawerItemModifier } from '@/ui/navigation/navigation-drawer/types/NavigationDrawerItemModifier';
 import { type NavigationDrawerItemIndentationLevel } from '@/ui/navigation/navigation-drawer/types/NavigationDrawerItemIndentationLevel';
@@ -42,7 +42,6 @@ export type SettingsNavigationItem = {
 };
 
 const useSettingsNavigationItems = (): SettingsNavigationSection[] => {
-  const { signOut } = useAuth();
   const permissionFlagMap = useAtomStateValue(permissionFlagMapSelector);
   const areaLines = (within: SettingsLine['group']) =>
     areas.flatMap(({ settings = [], addresses = [] }) =>
@@ -125,7 +124,7 @@ const useSettingsNavigationItems = (): SettingsNavigationSection[] => {
       items: [
         {
           label: t`Logout`,
-          onClick: signOut,
+          onClick: () => void signOut(),
           Icon: IconDoorEnter,
           matchSubPages: false,
         },

@@ -11,6 +11,7 @@ import { I18nProvider } from '@lingui/react';
 import { Provider as JotaiProvider } from 'jotai';
 import { ToastProvider } from 'twenty-ui/components/feedback';
 import { IconsProvider } from 'twenty-ui/icon';
+import { Entrance } from '~/areas/signin/Entrance';
 import { initialI18nActivate } from '~/utils/i18n/initialI18nActivate';
 
 initialI18nActivate();
@@ -31,7 +32,9 @@ export const App = () => {
                     <ClickOutsideListenerContext.Provider
                       value={{ excludedClickOutsideId: undefined }}
                     >
-                      <WorkspaceApp />
+                      <Entrance>
+                        <WorkspaceApp />
+                      </Entrance>
                     </ClickOutsideListenerContext.Provider>
                   </HelmetProvider>
                 </IconsProvider>

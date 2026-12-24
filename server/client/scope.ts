@@ -404,6 +404,18 @@ export interface ManyPair {
   why: Array<string>
 }
 
+export interface ProductionStanding {
+  /** When the last whole backup was made, if anybody has told of one. */
+  backup?: string | null
+  /** How much the last one held, and how much there is in the database now. */
+  backup_bytes?: number | null
+  bytes: number
+  records: number
+  /** The areas that rest while the old program does their work, and when they were last copied from there. */
+  rests: Array<string>
+  copied?: string | null
+}
+
 export interface RecruitmentReadSealed {
   /** The application or the person. */
   about: Id
@@ -561,6 +573,8 @@ export interface Operations {
   "merge": { with: ManyMerge, gives: Touched, writes: true }
   /** Records of a kind that may be the same: people by name, address, phone or LinkedIn, companies by name or LinkedIn. Companies that belong to each other are different ones. */
   "alike": { with: ManyAlike, gives: ManyPairs, writes: false }
+  /** How Scope itself stands: its last backup, how much there is, and whether an old program still does some of its work. */
+  "production.look": { with: Nothing, gives: ProductionStanding, writes: false }
 }
 
 /** The kinds of record you may see, with the fields a company added. */
@@ -1597,6 +1611,31 @@ export interface Kinds {
     kind: string | null
     /** Layout */
     layout: unknown | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Planned pauses */
+  pause: {
+    /** Begins */
+    starts_at: string | null
+    /** Ends */
+    ends_at: string | null
+    /** Read more at */
+    link: string | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */

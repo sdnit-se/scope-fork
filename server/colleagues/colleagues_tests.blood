@@ -46,6 +46,7 @@ test "each role may what stands here and nothing else" {
                 seller note: see make change trash erase
                 seller opening: see make change trash erase
                 seller page: see
+                seller pause: see
                 seller person: see make change trash erase
                 seller submission: see change, not body
                 seller task: see make change trash erase
@@ -66,11 +67,12 @@ test "each role may what stands here and nothing else" {
                 recruiter news: see
                 recruiter opening: see make change
                 recruiter page: see
+                recruiter pause: see
                 recruiter person: see make change, not latest deal_list lists
                 recruiter submission: see, not body
                 recruiter task: see make change
                 recruiter view: see make change trash
-
+                newcomer pause: see
                 confidential application.answers: do
                 confidential case.confirm: do
                 confidential sealed: see make

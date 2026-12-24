@@ -26,6 +26,12 @@ asked() { curl -sS --max-time 10 "http://127.0.0.1:$port/do" -H 'content-type: a
 asked -H "authorization: Bearer $key" | jq -e '.answers[0].roles == ["owner"]'
 asked | jq -e '.code == "signed-out"'
 
+# Settings are filled in from files. Those of a copy lead to a world that is pretended, which is in the image too.
+folder=$(mktemp -d); echo Europe/Stockholm > "$folder/zone"; chmod -R a+rX "$folder"
+scope --rm -v "$folder:/settings:ro" "$image" fill /settings | grep '^1 settings'; rm -r "$folder"
+podman run -d --pull=never --pod "$pod" --read-only --cap-drop ALL -e STAND_HTTP=40101 -e STAND_CONTROL=40105 --entrypoint /usr/local/bin/stand --name "$pod-stand" "$image" /srv/world.json >/dev/null
+timeout 10 sh -c "until podman logs $pod-stand 2>/dev/null | grep '\"http\"'; do sleep 0.1; done"
+
 # `move` is there too, and says what it can do.
 said=$(scope --rm --entrypoint /usr/local/bin/move "$image" 2>&1) && exit 1 || [ $? = 2 ]; grep -q 'move hand' <<< "$said"
 

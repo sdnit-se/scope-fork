@@ -114,8 +114,8 @@ jobs:
               {"app": "crm", "folder": "packages/twenty-docker/twenty", "target": "twenty",
                "paths": "package.json bun.lock bunfig.toml patches tsconfig.base.json nx.json rust-toolchain.toml Cargo.toml Cargo.lock crates packages"},
               {"app": "kleer", "folder": "blood/kleer", "paths": "blood/kleer"},
-              # Scope whole: the server, the front end that it serves, and `move`.
-              {"app": "scope", "folder": "server", "paths": "workspace.blood package.lock server move front"},
+              # Scope whole: the server, the front end that it serves, `move` and `stand`.
+              {"app": "scope", "folder": "server", "paths": "workspace.blood package.lock server move stand front"},
           ]
 
           # What has a check.sh of its own in its folder, and the paths that each is made from.

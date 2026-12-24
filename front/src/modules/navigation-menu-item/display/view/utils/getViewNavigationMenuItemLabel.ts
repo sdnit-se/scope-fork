@@ -1,6 +1,7 @@
 import { type View } from '@/views/types/View';
 import { isDefined } from 'twenty-shared/utils';
 import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import { word } from '~/areas/word';
 
 export const getViewNavigationMenuItemLabel = (
   item: Pick<NavigationMenuItem, 'viewId'>,
@@ -10,5 +11,5 @@ export const getViewNavigationMenuItemLabel = (
   if (!isDefined(view)) {
     return '';
   }
-  return view.name;
+  return word(view.name);
 };

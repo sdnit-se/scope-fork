@@ -121,5 +121,10 @@
   "{file} does not hold what its name says. Look whether it is damaged, or has the wrong ending.": "{file} innehåller inte det som namnet säger. Se efter om den är skadad eller har fel filändelse.",
   "Not all of {file} has come. Send it again.": "Hela {file} kom inte fram. Skicka den igen.",
   "Records of this kind have no picture.": "Den här sortens poster har ingen bild.",
-  "{kind} gave no page.": "{kind} gav ingen sida."
+  "{kind} gave no page.": "{kind} gav ingen sida.",
+  "see": "se",
+  "make": "skapa",
+  "change": "ändra",
+  "trash": "ta bort",
+  "erase": "radera"
 }

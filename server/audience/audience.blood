@@ -1,0 +1,24 @@
+/// Who may be written to: the lists that mailings go to, and what a colleague has said about a person.
+namespace scope.audience
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for kind in ["list", "listed"] { b.right("seller", kind, "see make change trash") }
+
+    b.kind("list", "Mailing lists", single: "Mailing list")
+    b.field("name", "Name", .Text, searched: true)
+    b.field("description", "Description", .Text)
+    // Then it holds whoever that view shows now. Those who were picked by hand stay, and count again when this is emptied.
+    b.field("view", "Follows a view of people", .Link, to: "view")
+    b.once("list.follows", "ALTER TABLE list DROP CONSTRAINT list_view_fkey, ADD CONSTRAINT \"list.follows\" FOREIGN KEY (view) REFERENCES view ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"list.follows\" ON list IS 'A mailing list follows this view, and would go to others without it. Say first whom that list is for.'")
+
+    b.kind("listed", "On a mailing list", single: "On a mailing list", label: "id")
+    b.field("list", "Mailing list", .Link, to: "list", needed: true)
+    b.field("person", "Person", .Link, to: "person", needed: true)
+    b.once("listed.once", "CREATE UNIQUE INDEX \"listed.once\" ON listed (list, person) WHERE trashed_at IS NULL; COMMENT ON INDEX \"listed.once\" IS 'They are on that list already.'")
+
+    b.more("person")
+    // No mailing while there is a time here. The reason stays when somebody is let in again, and who did it is history.
+    b.field("blocked_at", "No mailings since", .Time)
+    b.field("blocked_why", "Why mailings were stopped or allowed", .Text)
+    b.field("not_measured", "Does not want to be measured", .Flag)
+}

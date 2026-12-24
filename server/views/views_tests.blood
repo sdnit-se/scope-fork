@@ -1,0 +1,19 @@
+namespace scope
+
+test "a view keeps a question as it is asked, is found by its kind, and one of your own is nobody else's" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let ask = asking("deal", r#"{"where":{"field":"owner","is":"me"},"order":["-name"]}"#)
+            let _ = tried(sven, "change", these([
+                Change.make("view", new_id()?, [to("name", "Mine"), to("looks", "table"), to("ask", ask), to("owner", "me")]), Change.make("view", new_id()?, [to("name", "Everybody's"), to("looks", "board"), to("ask", ask)]),
+                Change.make("view", new_id()?, [to("name", "People"), to("looks", "table"), to("ask", asking("person", "{}"))]),
+                Change.make("deal", new_id()?, [to("name", "A"), to("owner", "me")]), Change.make("deal", new_id()?, [to("name", "B"), to("owner", "me")]), Change.make("deal", new_id()?, [to("name", "C"), to("owner", tove.member)]),
+            ]))?
+            let views = asking("view", r#"{"fields":["name","ask"],"where":{"field":"kind","is":"deal"},"order":["name"]}"#)
+            assert at(tried(tove, "find", views)?, "rows.*.name") == "Everybody's"
+            let mine = tried(sven, "find", views)?
+            assert at(mine, "rows.*.name") == "Everybody's|Mine" && at(tried(sven, "find", value_at(mine, "rows.1.ask"))?, "rows.*.name") == "B|A" && at(tried(tove, "find", value_at(mine, "rows.1.ask"))?, "rows.*.name") == "C"
+        }
+    }
+}

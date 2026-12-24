@@ -1,0 +1,146 @@
+/// Work that nobody waits for. A job is a call with a time, left in the same transaction as its cause, and it is done like
+/// any other call, in a cell like any other. The view `job` in `floor.blood` says how each one stands.
+namespace scope
+
+/// After this many tries it stays in the list with its reason. A try that finds nobody there, or that lacks a setting, does not
+/// count, and goes on every hour for three days.
+priv const TRIES: u64 = 8
+priv const AWAY_TRIES: u64 = 80
+
+priv fn left(w: Work, does: str, input: str, why: str, when: Option<str>) needs { Db, Vault } fails { Refusal } {
+    let step: Vec<Step> = [Step { name: does.clone(), input: input.clone() }]
+    let _ = Db.ask(sql"""
+        INSERT INTO call (id, by, via, role, cause, steps, due) VALUES (${id_of(why)}, ${w.by.member}, ${w.by.via}, ${w.by.lesser()}, ${w.call}, ${std.json.encode(step)}::json, coalesce($when::timestamptz, now())) ON CONFLICT DO NOTHING
+        """)?
+    let _ = Db.ask(sql"SELECT pg_notify('scope', '')")?
+}
+
+/// When a repeated operation is due next: a time of day where the company is, or the end of the span it is in.
+priv fn next(every: str) -> sql.Query {
+    if !every.contains(":") { return sql"to_timestamp((floor(extract(epoch FROM now()) / extract(epoch FROM $every::interval)) + 1) * extract(epoch FROM $every::interval))" }
+    let zone = sql"coalesce((SELECT value #>> '{}' FROM setting WHERE name = 'zone'), 'UTC')"
+    let today = sql"((now() AT TIME ZONE $zone)::date + $every::time)"
+    sql"(CASE WHEN $today AT TIME ZONE $zone > now() THEN $today ELSE $today + interval '1 day' END AT TIME ZONE $zone)"
+}
+
+/// Leaves the next round of a repeated operation, which takes the place of any that has failed. Its id is made from its time,
+/// so two programs leave one.
+priv fn next_round(does: Does, now: Option<Id> = .None) needs { Db, Vault } fails { Refusal } {
+    let steps: Vec<Step> = [Step { name: does.name.clone(), input: "" }]
+    let at = Db.ask(sql"SELECT ${next(does.every)}")?
+    let _ = Db.ask(sql"DELETE FROM call WHERE timer = ${does.name} AND answer IS NULL AND began IS NULL AND id IS DISTINCT FROM $now AND NOT in_hand(id)")?
+    let _ = Db.ask(sql"INSERT INTO call (id, via, timer, steps, due) VALUES (${id_of("${does.name} at $at")}, 'Scope', ${does.name}, ${std.json.encode(steps)}::json, $at::timestamptz) ON CONFLICT DO NOTHING")?
+}
+
+/// Every repeated operation has one round ahead of it, at the time that this release says.
+priv fn timers(book: Book) needs { Db, Vault } fails { Refusal } { for does in book.does { if !does.every.is_empty() { next_round(does)? } } }
+
+@derive(std.Json)
+priv struct Due { id: Id, steps: str, by: Option<Id>, via: Option<str>, role: Option<str>, timer: Option<str>, zone: Option<str> }
+
+/// Does the next job that is due, and says whether there was one. Those that reach outside have a lane of their own, so a slow
+/// server never holds up what is done within Scope.
+priv fn due_one(book: Book, outside: bool) -> bool needs { Db, Vault, Outside, std.Log } fails { Refusal } {
+    let job = closed(try { opened(book, .Writes)?; due_taken(book, outside)? }, true)?
+    let .Some(job) = job else { return false }
+    let ended = try job_done(book, job)
+    // Whoever holds this lock has the job in hand, so it goes last.
+    if (try Db.ask(sql"SELECT pg_advisory_unlock(7307, hashtext(${job.id}::text))")).is_err() { Db.leave() }
+    ended?
+    true
+}
+
+priv fn job_done(book: Book, job: Due) needs { Db, Vault, Outside, std.Log } fails { Refusal } {
+    let steps: Vec<Step> = decoded(job.steps)?
+    let went = try { done(book, Call { id: .Some(job.id), steps: steps.clone() }, whoever_left(job)?, true)? }
+    std.Log.info("job", [.Str("does", steps[0].name), .Str("id", std.text.show(job.id)), .Str("outcome", if went is .Err(e) { e.sentence.clone() } else { "ok" })])
+    let .Err(e) = went else { return }
+    let away = e.code is .Busy | .Unset
+    // What the company has not set up is not to be done, so nobody has to hear of it.
+    let _ = if e.code is .Unset && job.timer.is_some() { Db.ask(sql"DELETE FROM call WHERE id = ${job.id} AND answer IS NULL")? } else {
+        Db.ask(sql"""
+            UPDATE call SET trouble = ${e.sentence}, away = $away, due = CASE WHEN tries < $TRIES THEN due WHEN $away AND tries < $AWAY_TRIES THEN coalesce(due, now() + interval '1 hour') END WHERE id = ${job.id} AND answer IS NULL
+            """)?
+    }
+}
+
+/// A job has the rights of whoever left it, and no more: a colleague as they are now, a key by its role, or Scope.
+priv fn whoever_left(job: Due) -> Actor needs { Db } fails { Refusal } {
+    let via = (job.via ?? "later").clone()
+    if job.by is .Some(member) { return Actor { narrow: job.role.clone(), ..colleague(member, via)? } }
+    if job.timer.is_some() || job.role == .Some("scope") { return Actor { zone: (job.zone ?? "UTC").clone(), ..Actor.scope() } }
+    Actor { roles: if job.role is .Some(role) { [role.clone()] } else { [] }, ..Actor.nobody(via) }
+}
+
+/// What can be taken now. A job that this release does not know is left for one that does, and of each operation only one job is
+/// under way at a time, so a server that does not answer keeps one lane waiting and not all.
+priv fn takeable(book: Book, outside: bool) -> sql.Query {
+    let names = listed([one.name.clone() for one in book.does if (one.how is .Asks | .Sends) == outside])
+    sql"due <= now() AND does = ANY ($names) AND state = 'waiting' AND does <> ALL (array(SELECT does FROM job WHERE tries > 0 AND state = 'under way'))"
+}
+
+/// Takes the next job that is due, counted as tried before it starts, so one that ends its cell cannot come round for ever.
+priv fn due_taken(book: Book, outside: bool) -> Option<Due> needs { Db, Vault } fails { Refusal } {
+    let found = Db.ask(sql"""
+        UPDATE call SET tries = tries + 1, away = false, due = CASE WHEN tries + 1 < $TRIES OR away AND tries + 1 < $AWAY_TRIES THEN now() + make_interval(secs => least(15 * 2 ^ least(tries, 10), 3600)) END, trouble = 'It has not come to an end.'
+        WHERE id = (SELECT id FROM job WHERE ${takeable(book, outside)} ORDER BY due, id LIMIT 1)
+        RETURNING json_build_object('id', id, 'steps', steps::text, 'by', by, 'via', via, 'role', role, 'timer', timer, 'zone', (SELECT value #>> '{}' FROM setting WHERE name = 'zone'), 'lock', pg_try_advisory_lock(7307, hashtext(id::text)))
+        """)?
+    if found.is_empty() { return .None }
+    let job: Due = decoded(found)?
+    if job.timer is .Some(name) && book.operation(name) is .Some(does) && !does.every.is_empty() { next_round(does, .Some(job.id))? }
+    .Some(job)
+}
+
+/// `again` also for one that nobody knows the end of, once a person has looked. Otherwise it is left as it is, for good.
+priv fn job_turned(id: Id, again: bool) needs { Db } fails { Refusal } {
+    let state = Db.ask(sql"SELECT state FROM job WHERE id = $id")?
+    if state.is_empty() { fail Refusal.new(.Unknown, "There is no such job, or it is done.") }
+    if state == "under way" { fail Refusal.new(.Busy, "It is under way right now. Look again in a moment.") }
+    let _ = Db.ask(if again { sql"UPDATE call SET due = now(), tries = 0, began = NULL, trouble = NULL WHERE id = $id" } else { sql"UPDATE call SET due = NULL, answer = '{}', trouble = 'Given up by hand.' WHERE id = $id" })?
+    let _ = Db.ask(sql"SELECT pg_notify('scope', '')")?
+}
+
+priv fn calls_forgotten() needs { Db } fails { Refusal } {
+    let _ = Db.ask(sql"DELETE FROM call WHERE timer IS NOT NULL AND answer IS NOT NULL AND at < now() - interval '7 days'")?
+    let _ = Db.ask(sql"UPDATE call SET steps = NULL, answer = '{}' WHERE answer::text <> '{}' AND at < now() - interval '7 days'")?
+}
+
+/// Long text saves itself all the time. For a week every version of it can be found and taken back. After that, what one person
+/// wrote in one text within a minute is one line, which belongs to no call any more.
+priv fn texts_joined() needs { Db } fails { Refusal } {
+    let _ = Db.ask(sql"""
+        WITH line AS (SELECT c.n, c.was, c.record, concat_ws(' ', c.by, c.via, date_trunc('minute', c.at), (SELECT string_agg(k, ' ') FROM jsonb_object_keys(c.now) k)) AS hand,
+              c.rule IS NULL AND c.was IS NOT NULL AND (SELECT count(*) FROM change x WHERE x.call = c.call) = 1
+              AND NOT EXISTS (SELECT FROM jsonb_object_keys(c.now) k WHERE NOT EXISTS (SELECT FROM field f WHERE f.kind = c.kind AND f.name = k AND f.type = 'prose')) AS text
+            FROM change c WHERE c.at BETWEEN now() - interval '14 days' AND now() - interval '7 days'),
+          part AS (SELECT *, count(*) FILTER (WHERE NOT text) OVER (PARTITION BY record ORDER BY n) AS nr FROM line),
+          run AS (SELECT record, min(n) AS start, max(n) AS last, array_agg(n) AS all_of_it FROM part WHERE text GROUP BY record, hand, nr HAVING count(*) > 1),
+          whole AS (SELECT * FROM run r WHERE NOT EXISTS (SELECT FROM change x WHERE x.record = r.record AND x.n BETWEEN r.start AND r.last AND x.n <> ALL (r.all_of_it))),
+          gone AS (DELETE FROM change c USING whole w WHERE c.n = ANY (w.all_of_it) AND c.n <> w.last)
+        UPDATE change c SET call = NULL, was = l.was FROM whole w JOIN line l ON l.n = w.start WHERE c.n = w.last
+        """)?
+}
+
+/// What the gate is told: how far history has come, the kinds that were touched, and whether something is due in either lane. No
+/// names of records and no values, so there is nothing in it to hide.
+@derive(bind.Pack, std.Json)
+priv struct Heard { pub n: u64, pub kinds: Vec<str>, pub inside: bool, pub outside: bool }
+
+/// Waits until something has happened after line `after`, or a job is due, or a second has gone. Because it looks at history
+/// and not only at what it hears, it misses nothing, whichever cell does it. A history that is shorter than it was means that
+/// a backup has been put back, and then everything is news.
+priv fn heard(book: Book, after: u64) -> Heard needs { Db, std.sys.Clock } fails { Refusal } {
+    Db.say("LISTEN scope")?
+    let until = std.sys.Clock.now() + 1_000 * MILLISECOND
+    let ours = sql"NOT EXISTS (SELECT FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])}))"
+    loop {
+        let found: Option<Heard> = first(sql"""
+            SELECT coalesce(max(n), 0) AS n, CASE WHEN $after = 0 THEN '{}'::text[] WHEN coalesce(max(n), 0) < $after THEN ARRAY['*'] ELSE array(SELECT DISTINCT kind FROM change WHERE n > $after) END AS kinds,
+              EXISTS (SELECT FROM job WHERE ${takeable(book, false)}) AND $ours AS inside, EXISTS (SELECT FROM job WHERE ${takeable(book, true)}) AND $ours AS outside FROM change
+            """)?
+        let now = found ?? fail Refusal.broken()
+        if after == 0 || !now.kinds.is_empty() || now.inside || now.outside || std.sys.Clock.now() >= until { return now }
+        while !Db.heard()? && std.sys.Clock.now() < until { std.sys.Clock.sleep(std.time.millis(10)) }
+    }
+}

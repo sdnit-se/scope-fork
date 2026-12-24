@@ -1,0 +1,24 @@
+/// Views: a list or a board that somebody has given a name. It keeps the very question that `find` takes, so a screen, a chart, a mailing
+/// and an agent never read it differently.
+namespace scope.views
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    // Whoever sells may change those that everybody sees too.
+    b.right("seller", "view", "see make change trash")
+    b.right("recruiter", "view", "see")
+
+    b.kind("view", "Views", single: "View", mine: "owner")
+    b.field("name", "Name", .Text)
+    b.field("icon", "Icon", .Text)
+    b.field("looks", "Shown as", .Choice, choices: "table=Table, board=Board", needed: true)
+    // `kind`, `where` and `order`, as `find` takes them: {"kind":"deal","where":{"field":"owner","is":"me"},"order":["-amount"]}
+    b.field("ask", "What it asks for", .Data, needed: true)
+    b.field("kind", "Kind", .Text, formula: "t.ask ->> 'kind'", reads: "ask")
+    // The ones that show, in their order, and what stands below them: [{"field":"amount","width":120,"total":"sum"}]
+    b.field("columns", "Columns", .Data)
+    // The columns of a board, or the groups of a table: {"by":"stage","shown":["qualification","won"],"sum":"weighted","hide_empty":true}
+    b.field("groups", "Groups", .Data)
+    b.field("place", "Place", .Number)
+    // Nobody else sees one that has an owner. One that has none is everybody's.
+    b.field("owner", "Only for", .Link, to: "member")
+}

@@ -1,0 +1,4 @@
+/// What the program before this one answered to, and what is said there now. Nothing is here yet.
+namespace scope.old
+
+pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}

@@ -1,0 +1,64 @@
+namespace scope
+
+test "a merge moves everything that was linked, fills what was missing, can be shown first and is taken back by whoever made it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove, olga) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?, olga()?)
+            let (stays, goes, deal, note, shared, person) = (new_id()?, new_id()?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", goes, [to("name", "Acme"), to("domain", "acme.test"), to("city", "Lund")]), Change.make("company", stays, [to("name", "Acme AB"), to("parent", goes)]),
+                Change.make("deal", deal, [to("name", "Deal"), to("company", goes)]), Change.make("person", person, [to("given", "Åsa"), to("company", goes)]), Change.make("note", note, [to("body", "One")]), Change.make("note", shared, [to("body", "Both")]),
+                Change.make("about", new_id()?, [to("item", note), to("target", goes)]), Change.make("about", new_id()?, [to("item", shared), to("target", goes)]), Change.make("about", new_id()?, [to("item", shared), to("target", stays)]),
+            ]))?
+            let ask = scope.many.Merge { kind: "company", into: stays, from: [goes] }
+            let look = calls(sven, Call { steps: [step("merge", ask)], preview: true })?
+            assert at(look, "changes.*.kind").contains("about") && Db.ask(sql"SELECT count(*) FROM company WHERE trashed_at IS NULL")? == "2"
+            let merged = at(called(sven, "merge", ask)?, "id")
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["name","domain","city","parent"]}"#))?, "rows") == "[{\"id\":\"$stays\",\"name\":\"Acme AB\",\"domain\":\"acme.test\",\"city\":\"Lund\",\"parent\":null}]"
+            assert at(tried(sven, "find", asking("deal", r#"{"fields":["company"]}"#))?, "rows.0.company.name") == "Acme AB" && at(tried(sven, "find", asking("person", r#"{"fields":["company"]}"#))?, "rows.0.company.name") == "Acme AB"
+            assert at(tried(sven, "find", asking("about", "{\"fields\":[\"item\"],\"where\":{\"field\":\"target\",\"is\":\"$stays\"}}"))?, "rows.*.item.name").split("|").len() == 2
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["merged_into"],"trashed":true}"#))?, "rows.0.merged_into.name") == "Acme AB"
+            // What only Scope fills in is taken back by the one who had it done.
+            assert refusal(tove, "undo", Undo { call: uuid(merged)? }) == "forbidden: Merged into is filled in by Scope or closed to your role." && refusal(sven, "undo", Undo { call: uuid(merged)? }) == "done"
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["name","domain","parent"],"order":["name"]}"#))?, "rows.*.domain") == "acme.test|null" && at(tried(sven, "find", asking("deal", r#"{"fields":["company"]}"#))?, "rows.0.company.name") == "Acme"
+            // And once more, now that one of them is on legal hold.
+            let _ = as_scope([Change.make("hold", new_id()?, [to("held", goes), to("why", "A dispute")])])?
+            assert refusal(sven, "merge", ask) == "done" && refusal(olga, "erase", Erase { id: stays }) == "invalid: This is on legal hold and cannot be erased by anybody."
+        }
+    }
+}
+
+test "a seller cannot merge away what they may not see" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (stays, goes) = (new_id()?, new_id()?)
+            let _ = as_scope([Change.make("company", stays, [to("name", "A")]), Change.make("company", goes, [to("name", "B"), to("revenue", Money { amount: std.json.decode<std.json.Number>("5")?, currency: "SEK" })])])?
+            assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: stays, from: [goes] }) == "forbidden: One of them holds something that you may not see, and it would vanish unseen. Somebody who may see it has to merge them." && refusal(olga()?, "merge", scope.many.Merge { kind: "company", into: stays, from: [goes] }) == "done"
+        }
+    }
+}
+
+/// What `fields` of a record hold once another has been merged into it.
+priv fn merged(by: Actor, kind: str, fields: str, stays: Vec<(str, std.json.Value)>, goes: Vec<(str, std.json.Value)>) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let (one, other) = (new_id()?, new_id()?)
+    let _ = tried(by, "change", these([Change.make(kind, one, stays), Change.make(kind, other, goes)]))?
+    let _ = tried(by, "merge", scope.many.Merge { kind: kind.clone(), into: one, from: [other] })?
+    Db.ask(sql"SELECT string_agg(coalesce(left(to_jsonb(t) ->> f, 16), '-'), '|' ORDER BY nr) FROM ${sql.ident(kind)} t, unnest(${listed(fields.split(" "))}) WITH ORDINALITY x (f, nr) WHERE t.id = $one")?
+}
+
+test "a name, an address and a block with its reason come whole from one record" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let bertil: Vec<(str, std.json.Value)> = [to("given", "Bertil"), to("family", "Lindqvist")]
+            assert merged(sven, "person", "given family", [to("given", "Anna")], bertil)? == "Anna|-" && merged(sven, "person", "given family", [to("title", "Mate")], bertil)? == "Bertil|Lindqvist"
+            let quay: Vec<(str, std.json.Value)> = [to("street", "Kajen 4"), to("postcode", "111 22"), to("city", "Visby")]
+            assert merged(sven, "company", "street postcode city", [to("city", "Lund")], quay)? == "-|-|Lund" && merged(sven, "company", "street postcode city", [to("name", "Nord")], quay)? == "Kajen 4|111 22|Visby"
+            let let_in: Vec<(str, std.json.Value)> = [to("blocked_why", "Asked to get mail again")]
+            let no: Vec<(str, std.json.Value)> = [to("blocked_at", "2026-12-01T08:00:00Z"), to("blocked_why", "Wants no more")]
+            assert merged(sven, "person", "blocked_at blocked_why", let_in, no)? == "2026-12-01T08:00|Wants no more" && merged(sven, "person", "blocked_at blocked_why", let_in, [no[0].clone()])? == "2026-12-01T08:00|-"
+            assert merged(sven, "person", "blocked_at blocked_why", no, [to("blocked_at", "2026-12-20T08:00:00Z"), to("blocked_why", "Later")])? == "2026-12-01T08:00|Wants no more"
+        }
+    }
+}

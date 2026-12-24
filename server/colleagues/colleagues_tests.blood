@@ -1,0 +1,55 @@
+namespace scope
+
+/// Everything a role may, a line for each kind and each operation given by name, and what stays closed to it all the same.
+priv fn all_it_may(role: str) -> str needs { Db } fails { Refusal } {
+    Db.ask(sql"""
+        WITH s AS (SELECT * FROM sight(ARRAY[$role], NULL)), line AS (
+          SELECT s.kind AS what, (SELECT string_agg(m, ' ' ORDER BY array_position('{see,make,change,trash,erase,do}', m)) FROM unnest(s.may) m) || coalesce(', not ' || (SELECT string_agg(f.name, ' ' ORDER BY f.made_at) FROM field f WHERE f.kind = s.kind AND f.name <> ALL (s.sees)), '') AS may FROM s
+          UNION ALL SELECT kind, array_to_string(may, ' ') FROM rights WHERE role = $role AND kind NOT IN (SELECT name FROM kind) AND kind <> '*')
+        SELECT string_agg($role::text || ' ' || what || ': ' || may, E'\\n' ORDER BY what) FROM line
+        """)?
+}
+
+test "each role may what stands here and nothing else" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            for role in ["owner", "admin"] {
+                let less = all_it_may(role)?.split("\n").filter { line => !line.ends_with(": see make change trash erase do") }
+                std.test.assert_msg(less.is_empty(), std.text.join(less, "\n"))
+            }
+            let said = std.text.join([all_it_may(role)? for role in ["seller", "recruiter", "newcomer", "confidential"]], "\n").trim().clone()
+            std.test.assert_msg(said == """
+                seller about: see make change trash
+                seller application: see make change trash
+                seller company: see make change trash, not revenue kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                seller deal: see make change trash, not invoiced_since_won months_since_won
+                seller entry: see
+                seller form: see
+                seller letter: see make
+                seller letter.settle: do
+                seller list: see make change trash
+                seller listed: see make change trash
+                seller mark: see make change
+                seller member: see
+                seller merge: do
+                seller note: see make change trash
+                seller opening: see make change trash
+                seller page: see
+                seller person: see make change trash
+                seller submission: see change, not body
+                seller task: see make change trash
+                seller view: see make change trash
+                recruiter about: see make change
+                recruiter application: see make change
+                recruiter company: see, not revenue deals latest kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                recruiter entry: see
+                recruiter member: see
+                recruiter opening: see make change
+                recruiter page: see
+                recruiter person: see make change, not latest
+                recruiter task: see make change
+                recruiter view: see
+                """, said)
+        }
+    }
+}

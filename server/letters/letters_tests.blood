@@ -1,0 +1,112 @@
+namespace scope
+
+/// Fills in what mail needs, and writes a letter as somebody who sells.
+priv fn write_letter(by: Actor, subject: str) -> Id needs { Db, Vault, Outside } fails { Refusal } {
+    let _ = as_scope([Change.to("setting", id_of("setting:mail"), [to("value", "smtps://u@mail.example.test:465"), to("secret", "hush")]), Change.to("setting", id_of("setting:mail.from"), [to("value", "crm@example.test")])])?
+    let letter = new_id()?
+    let _ = tried(by, "change", these([Change.make("letter", letter, [to("subject", subject), to("recipient", "kund@example.test"), to("body", "Vi ses på fredag.\n.\nHälsningar")])]))?
+    letter
+}
+
+/// What the letter's job is, and whether the letter is marked as sent.
+priv fn fate(letter: Id) -> str needs { Db, Vault } fails { Refusal } {
+    Db.ask(sql"""
+        SELECT concat_ws(' ', CASE WHEN c.answer IS NOT NULL THEN 'done' WHEN c.began IS NOT NULL THEN 'unsure' WHEN c.due IS NULL THEN 'stopped' ELSE 'waiting' END, CASE WHEN l.sent_at IS NOT NULL THEN 'sent' ELSE 'not sent' END)
+        FROM letter l JOIN call c ON c.id = ${id_of("letter:$letter")} WHERE l.id = $letter
+        """)?
+}
+
+priv fn due_now() needs { Db } fails { Refusal } { let _ = Db.ask(sql"UPDATE call SET due = now() WHERE due IS NOT NULL AND timer IS NULL")? }
+
+test "a letter goes once, a refused one goes later, and one that nobody knows the end of waits for a person" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let first = write_letter(sven, "Möte på fredag")?
+            assert fate(first)? == "waiting not sent" && worked_off()? == 1 && fate(first)? == "done sent"
+            let mail = Posted.posted()[0]
+            assert Posted.posted().len() == 1 && mail.starts_with("mail to kund@example.test: From: <crm@example.test>") && mail.contains("Subject: =?utf-8?B?TcO2dGUgcMOlIGZyZWRhZw==?=") && mail.contains(std.enc.base64_str("Vi ses på fredag.\n.\nHälsningar", .Standard))
+            assert refusal(sven, "change", these([Change.to("letter", first, [to("subject", "Other")])])).starts_with("forbidden") && refusal(olga()?, "change", these([Change.to("letter", first, [to("subject", "Other")])])) == "invalid: Subject is kept as it was first written."
+            // Refused: surely nothing happened, so it is tried again by itself.
+            Posted.next(.Refused)
+            let second = write_letter(sven, "Second")?
+            assert worked_off()? == 1 && fate(second)? == "waiting not sent"
+            due_now()?
+            assert worked_off()? == 1 && fate(second)? == "done sent" && Posted.posted().len() == 2
+            // Unsure: never again by itself.
+            Posted.next(.Unsure)
+            let third = write_letter(sven, "Third")?
+            assert worked_off()? == 1 && fate(third)? == "unsure not sent"
+            due_now()?
+            assert worked_off()? == 0 && Posted.posted().len() == 3 && at(tried(olga()?, "jobs", Nothing {})?, "jobs.0.state") == "unsure"
+            let _ = tried(sven, "letter.settle", scope.letters.SettleLetter { letter: third, arrived: false })?
+            assert worked_off()? == 1 && fate(third)? == "done sent" && Posted.posted().len() == 4
+            Posted.next(.Unsure)
+            let fourth = write_letter(sven, "Fourth")?
+            let _ = worked_off()?
+            let _ = tried(sven, "letter.settle", scope.letters.SettleLetter { letter: fourth, arrived: true })?
+            assert worked_off()? == 0 && fate(fourth)? == "done sent"
+        }
+    }
+}
+
+test "what does no harm twice is not marked, so nobody has to look when it is cut off" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let letter = write_letter(sven, "Harmless")?
+            let book = whole_book()?
+            Posted.next(.Unsure)
+            assert (try sent(book, worked(book, sven, .Some(id_of("letter:$letter")))?, step("letter.send", scope.letters.SendLetter { letter }), false)) is .Err(e) && e.code is .Unsure && fate(letter)? == "waiting not sent"
+            assert worked_off()? == 1 && fate(letter)? == "done sent"
+        }
+    }
+}
+
+test "without a mail server a letter waits and says what is missing, and the password is nowhere in the open" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let _ = tried(sven, "change", these([Change.make("letter", new_id()?, [to("subject", "Early"), to("recipient", "kund@example.test")])]))?
+            assert worked_off()? == 1 && at(tried(olga()?, "jobs", Nothing {})?, "jobs.0.why") == "This is not set up yet: mail."
+            // What is filled in wrong is refused where it is filled in.
+            assert refusal(olga()?, "change", these([Change.to("setting", id_of("setting:mail.from"), [to("value", "nobody")])])) == "invalid: nobody is not an e-mail address."
+            assert refusal(olga()?, "change", these([Change.to("setting", id_of("setting:mail"), [to("value", 5u64)])])) == "invalid: The value cannot hold 5."
+            Posted.next(.Unsure)
+            let _ = write_letter(sven, "Unsure")?
+            due_now()?
+            let _ = worked_off()?
+            for table in ["setting", "change", "call", "letter"] { assert Db.ask(sql"SELECT 1 FROM ${sql.ident(table)} t WHERE strpos(t::text, 'hush') > 0")?.is_empty() }
+        }
+    }
+}
+
+test "a cell may die at any statement of sending, and a letter never goes twice" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let book = whole_book()?
+            let (at_statement, lived, unsure, before): (u64, bool, u64, u64) = (0, false, 0, 0)
+            while !lived {
+                let letter = write_letter(sven, "Letter $at_statement")?
+                lived = provide { Db.Mortal(at_statement, at_statement % 2 == 0) } { (try due_one(book, true)).is_ok() && Db.alive() }
+                Db.say("ROLLBACK")?
+                due_now()?
+                let _ = worked_off()?
+                let sent = Posted.posted().len() - before
+                before = Posted.posted().len()
+                match fate(letter)? {
+                    "done sent" => { assert sent == 1 },
+                    // It had gone, or was about to. Nobody can tell which, so it does not go again.
+                    "unsure not sent" => {
+                        assert sent <= 1
+                        unsure += 1
+                    },
+                    other => { std.test.assert_msg(false, "at $at_statement it ended as $other") },
+                }
+                at_statement += 1
+            }
+            assert at_statement > 25 && unsure > 5
+        }
+    }
+}

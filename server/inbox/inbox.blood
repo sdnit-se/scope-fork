@@ -1,0 +1,123 @@
+/// The inbox: what waits for me, whatever kind it is. Nothing is stored but what somebody has read, set aside or dismissed, so it is
+/// never out of step with the records.
+namespace scope.inbox
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    b.kind("mark", "Marks in the inbox", single: "Mark in the inbox", label: "what", mine: "member")
+    b.field("member", "Whose", .Link, to: "member", needed: true, fixed: true)
+    b.field("what", "Item", .Text, needed: true, fixed: true)
+    b.field("read_at", "Read", .Time)
+    b.field("until", "Set aside until", .Time)
+    b.field("dismissed_as", "Dismissed as", .Text)
+    b.right("seller", "mark", "see make change")
+    b.once("mark.once", "ALTER TABLE mark ADD CONSTRAINT \"mark.once\" UNIQUE (member, what)")
+
+    b.reads("inbox", "What waits for you: tasks, deals that should have closed, website forms, and what you left to be done and could not be. The most urgent first.", waiting)?
+}
+
+@derive(std.Json, scope.Ts)
+pub struct Inbox { pub items: Vec<Item>, pub unread: u64, pub rests: Vec<str> }
+
+@derive(std.Json, scope.Ts)
+pub struct Item {
+    /// The name that a `mark` knows it by, such as `task:` and the id.
+    pub what: str,
+    pub kind: str,
+    pub id: scope.Id,
+    pub title: str,
+    /// When it should be done, where there is such a time.
+    pub due: Option<str>,
+    pub late: bool,
+    /// What it stands for now. A `mark` that is `dismissed_as` exactly this hides it until something about it changes.
+    pub facts: str,
+    pub read: bool,
+}
+
+@derive(std.Json)
+priv struct TaskRow { id: scope.Id, title: Option<str>, due: Option<str> }
+
+@derive(std.Json)
+priv struct DealRow { id: scope.Id, name: Option<str>, closes: Option<str>, stage: Option<str> }
+
+@derive(std.Json)
+priv struct FormRow { id: scope.Id, sender: Option<str>, source: str, state: str, received: str, task: Option<Task> }
+
+@derive(Copy, std.Json)
+priv struct Task { id: scope.Id }
+
+@derive(std.Json)
+priv struct JobRow { id: scope.Id, does: str, state: str, trouble: Option<str> }
+
+@derive(std.Json)
+priv struct MarkRow { what: str, read_at: Option<str>, until: Option<str>, dismissed_as: Option<str> }
+
+priv const TASKS: str = r#"{"kind":"task","fields":["title","due"],"limit":500,"where":{"all":[{"field":"owner","is":"me"},{"field":"state","not":"done"},
+    {"any":[{"field":"due","before":"+3d"},{"field":"made_at","from":"-7d"},{"field":"changed_at","from":"-7d"}]}]}}"#
+priv const DEALS: str = r#"{"kind":"deal","fields":["name","closes","stage"],"limit":500,"where":{"all":[{"field":"owner","is":"me"},{"field":"closes","before":"today"},{"field":"stage","not":["won","lost"]},{"field":"sort","not":"recruitment"}]}}"#
+priv const FORMS: str = r#"{"kind":"submission","fields":["sender","source","state","received","task"],"limit":500,"where":{"all":[{"field":"state","is":["open","held"]},{"field":"form.owner","is":"me"}]}}"#
+/// A form that nobody answers for waits for everybody who can put that right, and so does one that nobody has made sense of for
+/// some minutes.
+priv fn lost_forms(some_minutes_ago: str) -> str {
+    "{\"kind\":\"submission\",\"fields\":[\"sender\",\"source\",\"state\",\"received\",\"task\"],\"limit\":500,\"where\":{\"any\":[{\"field\":\"form.owner\",\"empty\":true,\"all\":[{\"field\":\"state\",\"is\":[\"open\",\"held\"]}]},{\"field\":\"form\",\"empty\":true,\"any\":[{\"field\":\"state\",\"is\":\"held\"},{\"field\":\"received\",\"before\":\"$some_minutes_ago\",\"all\":[{\"field\":\"state\",\"is\":\"new\"}]}]}]}}"
+}
+
+priv fn waiting(_ask: scope.Nothing) -> Inbox needs { scope.Records } fails { scope.Refusal } {
+    let (now, day) = (scope.moment()?, today()?)
+    let rests: Vec<str> = []
+    let forms: Vec<FormRow> = asked_if_open(FORMS, mut rests)?
+    if scope.Records.kinds()?.any({ kind => kind.name == "form" && kind.may.contains("change") }) { forms.append_cloned(asked_if_open<FormRow>(lost_forms(ago(5)?), mut rests)?) }
+    let items: Vec<Item> = []
+    for one in forms {
+        items.push(Item { what: "submission:${one.id}", kind: "submission", id: one.id, title: (one.sender ?? one.source).clone(), due: .None, late: one.state != "open", facts: one.state.clone(), read: false })
+    }
+    for one in asked_if_open<TaskRow>(TASKS, mut rests)? {
+        // The task that came with a form is the same thing as the form.
+        if forms.any({ form => form.task is .Some(task) && task.id == one.id }) { continue }
+        items.push(Item { what: "task:${one.id}", kind: "task", id: one.id, title: (one.title ?? "").clone(), due: one.due.clone(), late: one.due is .Some(due) && due < now, facts: (one.due ?? "").clone(), read: false })
+    }
+    for one in asked_if_open<DealRow>(DEALS, mut rests)? {
+        items.push(Item { what: "deal:${one.id}", kind: "deal", id: one.id, title: (one.name ?? "").clone(), due: one.closes.clone(), late: (one.closes ?? day) < day, facts: "${one.stage ?? ""} ${one.closes ?? ""}", read: false })
+    }
+    // Nobody else hears that a letter never left, or has not left yet though it has been tried for some minutes.
+    let jobs: Vec<JobRow> = scope.known(sql"SELECT id, does, state, trouble FROM job WHERE by = ${scope.Records.by().member} AND (state IN ('stopped', 'unsure') OR state = 'waiting' AND tries > 4) ORDER BY at LIMIT 100")?
+    for one in jobs {
+        items.push(Item { what: "job:${one.id}", kind: "job", id: one.id, title: "${one.does}: ${one.trouble ?? ""}", due: .None, late: one.state != "waiting", facts: one.state.clone(), read: false })
+    }
+    let marks: Vec<MarkRow> = asked_if_open(r#"{"kind":"mark","fields":["what","read_at","until","dismissed_as"],"limit":2000,"order":["-changed_at"]}"#, mut rests)?
+    let shown: Vec<Item> = []
+    for item in items {
+        let .Some(at) = marks.find_index({ mark => mark.what == item.what }) else {
+            shown.push(item.clone())
+            continue
+        }
+        let mark: view MarkRow = marks[at]
+        if mark.dismissed_as == .Some(item.facts.clone()) || mark.until is .Some(until) && until > now { continue }
+        shown.push(Item { read: mark.read_at.is_some(), ..item.clone() })
+    }
+    // Late first, then what is due soonest, and what has no time last.
+    shown.sort_by { a, b => if a.late != b.late { b.late.cmp(a.late) } else { (a.due ?? "~").cmp(b.due ?? "~") } }
+    let unread = shown.filter({ item => !item.read }).len()
+    Inbox { items: shown, unread, rests: scope.once_each(rests) }
+}
+
+/// Rows of a kind, or none when the kind is closed to whoever asks. The rest of the inbox is still theirs.
+priv fn asked_if_open<T: std.Json>(text: str, mut rests: Vec<str>) -> Vec<T> needs { scope.Records } fails { scope.Refusal } {
+    let found = scope.Records.find(scope.question(text)?) catch {
+        scope.Refusal { code: .Unknown, .. } => return [],
+        _ => ?,
+    }
+    rests.append_cloned(found.rests)
+    found.each()?
+}
+
+/// The moment some minutes ago, as a field of a time takes it.
+priv fn ago(minutes: i64) -> str needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<scope.Moment> = scope.known_one(sql"SELECT now() - make_interval(mins => $minutes::int) AS now")?
+    (found ?? fail scope.Refusal.broken()).now
+}
+
+/// The day it is where the caller is.
+priv fn today() -> str needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<scope.Moment> = scope.known_one(sql"SELECT (now() AT TIME ZONE ${scope.Records.by().zone})::date AS now")?
+    (found ?? fail scope.Refusal.broken()).now
+}

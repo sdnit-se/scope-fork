@@ -1,0 +1,56 @@
+/// Recruitment: what there is to apply for, who has applied, and who counts as a candidate. Moving an application is a change of
+/// `stage`, so who moved it and when is its history.
+namespace scope.recruitment
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for kind in ["opening", "application"] {
+        b.right("recruiter", kind, "see make change")
+        b.right("seller", kind, "see make change trash")
+    }
+
+    b.kind("opening", "Openings", single: "Opening")
+    b.field("name", "Name", .Text, searched: true)
+    b.field("company", "Company", .Link, to: "company")
+    b.field("owner", "Owner", .Link, to: "member")
+    b.field("state", "State", .Choice, choices: "draft=Draft, open=Open, closed=Closed")
+    b.field("place", "Place", .Number)
+
+    b.kind("application", "Applications", single: "Application")
+    b.field("name", "Name", .Text)
+    b.field("person", "Person", .Link, to: "person")
+    b.field("opening", "Opening", .Link, to: "opening")
+    b.field("stage", "Stage", .Choice, choices: STAGES)
+    b.field("place", "Place", .Number)
+    b.field("owner", "Owner", .Link, to: "member")
+    // The next review and its task are one thing, and the task has the date.
+    b.field("review_task", "Task to review it", .Link, to: "task", program: true)
+    b.field("review", "Next review", .Time, formula: REVIEW, reads: "review_task task.due task.state")
+    b.field("why_not", "Why not", .Choice, choices: "not_a_fit=Not a fit, not_now=Not now, declined=Declined")
+    // Only for one that was closed before it came here, and then only when somebody knows the day.
+    b.field("closed_on", "Closed on, before it came here", .Date)
+    b.field("confirmed_at", "Its stages were confirmed", .Time, program: true)
+    b.field("origin_owner", "Owner before the import", .Text, program: true)
+
+    b.more("person")
+    b.field("candidate", "Candidate", .Choice, choices: "warm_up=To warm up, not_ready=Not ready, hot_lead=Hot lead, disqualified=Disqualified")
+    // Where candidates come from is a company's own, so it has no choices until somebody gives it some.
+    b.field("came_from", "How they came in", .Choice)
+    b.field("pool_consent", "Agreed to be in the talent pool", .Date)
+    b.field("pool_evidence", "Where that is written", .Text)
+
+    b.once("candidate", CANDIDATE)
+}
+
+/// Hired and lost are closed. One that is on hold is not.
+priv const STAGES: str = "application=Application, interview=Interview 1, second_interview=Interview 2, technical_interview=Technical interview, reference=References, offer=Offer, hired=Hired, lost=Lost, on_hold=On hold"
+
+/// When the task is due, until it is done. One that somebody has thrown away reminds nobody, and the date stays.
+priv const REVIEW: str = "(SELECT k.due FROM task k WHERE k.id = t.review_task AND k.state IS DISTINCT FROM 'done')"
+
+/// Who is a candidate, for everybody who has to know, such as `WHERE NOT is_candidate(p.id)`: what is written about one never comes to a
+/// company, and no mailing is sold to them. Any of these is enough, and an application counts in the trash too.
+priv const CANDIDATE: str = """
+    CREATE FUNCTION is_candidate(one uuid) RETURNS boolean LANGUAGE sql STABLE AS $$$$
+      SELECT EXISTS (SELECT FROM person p WHERE p.id = one AND (p.candidate IS NOT NULL OR p.came_from IS NOT NULL OR 'recruitment' = ANY (p.known_as)))
+        OR EXISTS (SELECT FROM application a WHERE a.person = one) $$$$
+    """

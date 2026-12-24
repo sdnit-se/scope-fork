@@ -1,0 +1,282 @@
+/// The one way to have something done. Whoever asks, a screen, an agent, a job or a door, it is a call, and it is done here.
+namespace scope
+
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Step { @std.Json(rename: "do") pub name: str, @std.Json(rename: "with", raw, omit_empty) pub input: str }
+
+/// One thing to have done, in one or more steps. All of it happens or none of it.
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Call {
+    pub steps: Vec<Step>,
+    /// A UUID you choose. Send the same one if you never got an answer: the thing is done once, and you get the first answer.
+    @std.Json(omit_empty) pub id: Option<Id> = .None,
+    /// What this call is a part of, such as an import in many calls: a UUID you choose, the same in all of them. `undo` can take
+    /// back all the parts by it.
+    @std.Json(omit_empty) pub part_of: Option<Id> = .None,
+    /// Show what would change, and change nothing.
+    pub preview: bool = false,
+    /// The `seen` of a preview with the same `id`. Refused as `moved` if anything else would happen now.
+    @std.Json(omit_empty) pub expect: Option<str> = .None,
+}
+
+@derive(std.Json, Ts)
+pub struct Answer {
+    /// The call, which `undo` can take back.
+    pub id: Id,
+    /// One for each step.
+    @std.Json(raw) pub answers: str,
+    /// What changed, with what followed by rule. The first thousand lines.
+    pub changes: Vec<Told>,
+    /// What was left to be done afterwards. One that fails for good comes to your inbox.
+    pub later: Vec<Later>,
+    /// Stands for exactly these changes.
+    @std.Json(omit_empty) pub seen: Option<str>,
+}
+
+@derive(std.Json, Ts)
+pub struct Later { pub id: Id, @std.Json(raw) pub steps: str, pub due: str }
+
+/// One writer at a time, from before its first look: history is then in the order things happened, and no rule meets a
+/// half-done change.
+priv const TURN: str = "SELECT pg_advisory_xact_lock(7305)"
+priv const WRITE: str = "BEGIN; $TURN"
+priv const READ: str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
+
+/// Begins a transaction. A program that the database has outgrown is refused here, jobs and all. What somebody outside asks for
+/// has little time under the lock, since everybody else waits for it, and of one caller only one call waits for it at a time. So
+/// one who asks for much stands in the queue once.
+priv fn opened(book: Book, how: How, asker: Option<Actor> = .None) needs { Db } fails { Refusal } {
+    if how is .Reads | .Asks { Db.say(READ)? } else if asker is .Some(by) {
+        Db.say("BEGIN; SELECT pg_advisory_xact_lock(7306, ${std.hash.fnv1a(named_caller(by)).to_i32()}); $TURN")?
+        Db.hurry(true)?
+    } else { Db.say(WRITE)? }
+    let now = Db.ask(sql"""
+        SELECT CASE WHEN EXISTS (SELECT FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])})) THEN 'newer'
+          ELSE (SELECT max(n) FROM change WHERE kind IN ('kind', 'field', 'role', 'rights'))::text END
+        """)?
+    if now == "newer" { fail Refusal.new(.Busy, "A newer Scope is taking over. Try again in a moment.") }
+    Db.shaped(now)
+}
+
+/// Ends the transaction, whatever happened in it. This is the only place that does. One that will not end takes its
+/// connection with it, and so its lock.
+priv fn closed<T>(move result: Result<T, Refusal>, keep: bool) -> T needs { Db } fails { Refusal } {
+    let good = result.is_ok()
+    Db.hurry(false)?
+    let end = try Db.say(if good && keep { "COMMIT" } else { "ROLLBACK" })
+    if end.is_err() {
+        Db.leave()
+        fail Refusal.new(.Busy, "The database went away. Try again.")
+    }
+    match move result {
+        .Ok(value) => value,
+        .Err(e) => fail worded(e),
+    }
+}
+
+/// A rule in the database carries its own sentence, as a comment on the constraint. An index is named after its field.
+priv fn worded(e: Refusal) -> Refusal needs { Db } {
+    let .Some(name) = e.constraint else { return e.clone() }
+    // Where there are no tables yet, what the database said has to do.
+    let sentence = Db.ask(sql"""
+        SELECT coalesce((SELECT obj_description(oid, 'pg_constraint') FROM pg_constraint WHERE conname = $name LIMIT 1), obj_description(to_regclass(quote_ident($name)), 'pg_class'),
+          (SELECT words || ' is the same as on another record.' FROM field WHERE kind || '.' || name = $name),
+          CASE WHEN $name = 'record_pkey' THEN 'There is a record with that id already.' ELSE 'That does not fit with what is there: ' || ${e.sentence} || '.' END)
+        """) ?? e.sentence
+    Refusal { sentence, constraint: .None, ..e.clone() }
+}
+
+/// Has a call done for `by`. `inside` is Scope asking itself: a job.
+priv fn done(book: Book, call: Call, by: Actor, inside: bool = false) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let how: How = .Reads
+    for step in call.steps {
+        let does = allowed(book, step.name, by, inside)?
+        if does.how is .Asks || inside && does.how is .Sends {
+            if call.steps.len() != 1 { fail Refusal.new(.Invalid, "${step.name} asks somebody outside, so it goes alone.") }
+            let w = worked(book, by, call.id)?
+            if inside { return sent(book, w, step, does.how is .Sends && !does.harmless)? }
+            return std.json.encode(Answer { id: w.call, answers: "[${beyond_here(book, w, step.name, step.input)?}]", changes: [], later: [], seen: .None })
+        }
+        if !(does.how is .Reads) { how = .Writes }
+    }
+    let w = worked(book, by, call.id)?
+    closed(try { opened(book, how, if inside { .None } else { .Some(by.clone()) })?; in_steps(book, call, w, how is .Writes, inside)? }, !call.preview)?
+}
+
+priv fn allowed(book: Book, name: str, by: Actor, inside: bool) -> Does needs { Db } fails { Refusal } {
+    let .Some(does) = book.operation(name) else { fail Refusal.new(.Unknown, "There is nothing called $name to do.") }
+    if !inside && does.open is .Inside { fail Refusal.new(.Forbidden, "Only Scope itself does $name.") }
+    if !inside && does.open is .Granted && !may(by, name)? { fail Refusal.new(.Forbidden, "Your role has not been given $name.") }
+    does.to_owned()
+}
+
+/// Whether a role was given an operation by name.
+priv fn may(by: Actor, name: str) -> bool needs { Db } fails { Refusal } { Db.ask(sql"SELECT granted(${listed(by.roles)}, ${by.narrow}, $name)")? == "t" }
+
+priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool) -> str needs { Db, Vault } fails { Refusal } {
+    let (asked, w) = (std.json.encode(call.steps), asker.clone())
+    if writes {
+        w.by = still(asker.by, inside)?
+        if !inside && !call.preview && earlier(w, asked)? is .Some(before) { return answer(w, before.answers, before.seen)? }
+        if call.part_of is .Some(whole) { own(w, whole)? }
+    }
+    let (answers, seen): (Vec<str>, u64) = ([], 0)
+    provide { Working.Live(w.clone()), Records.Live, Outside.Shut } {
+        for step in call.steps {
+            let does = allowed(book, step.name, w.by, inside)?
+            if does.how is .Sends {
+                left(w, step.name, step.input, "step ${answers.len()} of ${w.call}", .None)?
+                answers.push("null")
+                continue
+            }
+            let run = Book.open(.Run, step.name, step.input)
+            Working.turn(.None, !(does.open is .Everybody))
+            areas(mut run)?
+            answers.push(run.answer.clone())
+            if writes { seen = followed(w, seen, step.name == "undo")? }
+        }
+    }
+    let told = "[${std.text.join(answers, ",")}]"
+    if !writes { return std.json.encode(Answer { id: w.call, answers: told, changes: [], later: [], seen: .None }) }
+    // The moment itself differs between looking and doing, so it is left out.
+    let seen = Db.ask(sql"SELECT md5(coalesce(string_agg(concat_ws(' ', kind, record, was, replace(now::text, to_json(now())::text, '')), ' ' ORDER BY n), '')) FROM change WHERE call = ${w.call}")?
+    if call.expect is .Some(expected) && expected != seen { fail Refusal.new(.Moved, "Something changed since you looked. Look again before you go on.") }
+    if !call.preview { remember(w, call.part_of, asked, Kept { answers: told.clone(), seen: .Some(seen.clone()) })? }
+    answer(w, told, .Some(seen))?
+}
+
+/// Lets the tables and the rules follow what the call has written after line `after`, until nothing more follows. Says how far
+/// that is. What `undo` puts back has already had its consequences, and they are put back with it.
+priv fn followed(w: Work, after: u64 = 0, undone: bool = false) -> u64 needs { Db, Working, Records, Outside, Vault } fails { Refusal } {
+    let seen = after
+    for _ in 0u64..8 {
+        let lines: Vec<Done> = rows(sql"SELECT n, kind, record, was, now, rule FROM change WHERE call = ${w.call} AND n > $seen ORDER BY n")?
+        if lines.is_empty() { return seen }
+        seen = lines[lines.len() - 1].n
+        shape_follows(lines)?
+        let news = Book.open(.Follow, "", "", "", lines)
+        news.undone = undone
+        areas(mut news)?
+        for one in news.rules.clone() {
+            news.want = one.name.clone()
+            Working.turn(.Some(one.name.clone()), true)
+            areas(mut news)?
+        }
+        Working.turn(.None, false)
+    }
+    fail Refusal.new(.Broken, "The rules answer each other without end.")
+}
+
+priv fn answer(w: Work, answers: str, seen: Option<str>) -> str needs { Db } fails { Refusal } {
+    let later: Vec<Later> = rows(sql"SELECT id, steps, due FROM call WHERE cause = ${w.call} AND due IS NOT NULL AND steps IS NOT NULL")?
+    std.json.encode(Answer { id: w.call, answers: answers.clone(), changes: lines(w.by, sql"c.call = ${w.call}")?, later, seen: seen.clone() })
+}
+
+/// What is kept of an answer. The rest of it stands in history.
+@derive(std.Json)
+priv struct Kept { @std.Json(raw) answers: str, @std.Json(omit_empty) seen: Option<str> = .None }
+
+@derive(std.Json)
+priv struct Earlier { same: bool, answer: Option<str> }
+
+/// What this call answered before, if it is one that was done. An id that stands for anything else is refused.
+priv fn earlier(w: Work, asked: str) -> Option<Kept> needs { Db } fails { Refusal } {
+    let found: Option<Earlier> = first(sql"""
+        SELECT asked = ${mark(w, asked)} AND (by, via) IS NOT DISTINCT FROM (${w.by.member}::uuid, ${w.by.via}::text) AND answer::text <> '{}' IS TRUE AS same, answer::text AS answer FROM call WHERE id = ${w.call}
+        UNION ALL SELECT false, NULL FROM (SELECT FROM change WHERE call = ${w.call} LIMIT 1) x ORDER BY 1 DESC LIMIT 1
+        """)?
+    let .Some(before) = found else { return .None }
+    if !before.same { fail Refusal.new(.Taken, "That id was used for something else, or so long ago that its answer is gone.") }
+    .Some(decoded(before.answer ?? "")?)
+}
+
+/// Refuses to make a call a part of something that is not the caller's.
+priv fn own(w: Work, whole: Id) needs { Db } fails { Refusal } {
+    let other = Db.ask(sql"""
+        SELECT 1 FROM (SELECT by, via FROM call WHERE id = $whole OR cause = $whole UNION ALL SELECT by, via FROM change WHERE call = $whole) x WHERE (by, via) IS DISTINCT FROM (${w.by.member}::uuid, ${w.by.via}::text) LIMIT 1
+        """)?
+    if !other.is_empty() { fail Refusal.new(.Taken, "What this would be a part of is somebody else's.") }
+}
+
+/// What a call asked, as something that says nothing but is the same for the same.
+priv fn mark(w: Work, asked: str) -> sql.Query { sql"encode(sha256(convert_to(${"${w.call} $asked"}, 'UTF8')), 'hex')" }
+
+priv fn remember(w: Work, whole: Option<Id>, asked: str, kept: Kept) needs { Db } fails { Refusal } {
+    let _ = Db.ask(sql"""
+        INSERT INTO call (id, by, via, cause, asked, answer) VALUES (${w.call}, ${w.by.member}, ${w.by.via}, $whole, ${mark(w, asked)}, ${std.json.encode(kept)}::json)
+        ON CONFLICT (id) DO UPDATE SET answer = excluded.answer, asked = excluded.asked, steps = NULL, began = CASE WHEN call.began IS NOT NULL THEN '{}'::json END, due = NULL, trouble = NULL
+        """)?
+}
+
+/// Does a job that reaches outside. With `marks` it is written down before it goes. When nobody knows how that ended, it stays
+/// so, and it never goes again by itself. The cell that has the job in hand is the only one to write about it.
+priv fn sent(book: Book, asker: Work, step: Step, marks: bool) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let w = asker.clone()
+    let taken = closed(try {
+        opened(book, .Writes)?
+        w.by = still(asker.by, true)?
+        let taken = part_done(book, w, Book.open(.Take, step.name, step.input), true)?
+        if marks { let _ = Db.ask(sql"UPDATE call SET began = $taken::json WHERE id = ${w.call}")? }
+        taken
+    }, true)?
+    let send = Book.open(.Send, step.name, "", taken)
+    let went = try { provide { Records.Shut } { areas(mut send)? } }
+    if went is .Err(e) {
+        // Surely nothing happened, unless it says otherwise. Then the mark stays.
+        if marks && !(e.code is .Unsure) { let _ = closed(try { opened(book, .Writes)?; Db.ask(sql"UPDATE call SET began = NULL WHERE id = ${w.call}")? }, true)? }
+        fail e.clone()
+    }
+    // What has happened has happened, so when somebody else holds up all writing this waits for longer than others do.
+    for _ in 0..20 {
+        let kept = try closed(try {
+            opened(book, .Writes)?
+            let kept = Kept { answers: "[${part_done(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, step.name, send.answer, taken), true)?}]" }
+            remember(w, .None, std.json.encode(step), kept)?
+            kept.answers.clone()
+        }, true)
+        if kept is .Err(e) && e.code is .Busy && Db.alive() { continue }
+        return kept?
+    }
+    fail Refusal.new(.Unsure, "It was done, but that could not be written down.")
+}
+
+/// The ids it makes are others than those of the first part.
+priv const SECOND_PART: u64 = 1_000_000
+
+/// Runs one part of an operation, and what follows from it.
+priv fn part_done(book: Book, w: Work, move run: Book, writes: bool) -> str needs { Db, Vault } fails { Refusal } {
+    let does = book.operation(run.want) ?? fail Refusal.broken()
+    provide { Working.Live(w.clone()), Records.Live, Outside.Shut } {
+        Working.turn(.None, !(does.open is .Everybody))
+        areas(mut run)?
+        if writes { let _ = followed(w)? }
+    }
+    run.answer.clone()
+}
+
+/// Has done what stands behind a door, and gives its `Page` in JSON. It is a call in everything but this: neither what came nor
+/// what is answered is written down, because the one can hold a form or a code to sign in with and the other a session. So a
+/// door knows by itself what it has had before.
+priv fn attended(book: Book, by: Actor, does: str, visit: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let w = worked(book, by, .None)?
+    if (book.operation(does) ?? fail Refusal.broken()).how is .Asks | .Sends { return beyond_here(book, w, does, visit)? }
+    looked_first(book, w, Book.open(.Run, does, visit))?
+}
+
+/// Reaches outside while somebody waits.
+priv fn beyond_here(book: Book, w: Work, does: str, input: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let taken = looked_first(book, w, Book.open(.Take, does, input))?
+    let send = Book.open(.Send, does, "", taken)
+    provide { Records.Shut } { areas(mut send)? }
+    looked_first(book, Work { made: SECOND_PART, ..w.clone() }, Book.open(.Keep, does, send.answer, taken))?
+}
+
+/// Runs one part of an operation where nothing can be written. Strangers come here, so only what gets as far as writing, and is
+/// there to write, waits for its turn among those who do.
+priv fn looked_first(book: Book, w: Work, run: Book) -> str needs { Db, Vault } fails { Refusal } {
+    let looked = try closed(try { opened(book, .Reads)?; part_done(book, w, run.clone(), false)? }, true)
+    if !Db.withheld() || book.operation(run.want) is .Some(does) && does.how is .Reads | .Asks { return looked? }
+    closed(try { opened(book, .Writes, .Some(w.by.clone()))?; part_done(book, w, run.clone(), true)? }, true)?
+}

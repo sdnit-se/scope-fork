@@ -1,0 +1,119 @@
+/// How the book comes into a database: once in an empty one, and again with every release.
+namespace scope
+
+/// Why history says that a release did it.
+priv const RELEASED: str = "release"
+
+/// Brings the database to this release, or leaves it as it was. Programs that start at once take turns, and callers go on
+/// reading meanwhile.
+priv fn settle(book: Book) needs { Db, Vault, std.Log } fails { Refusal } {
+    closed(try {
+        Db.say(WRITE)?
+        // A step may have much to do. It is all or nothing, so to cut it off would only have it begin again.
+        Db.say("SET LOCAL statement_timeout = 0")?
+        let w = Work { rule: .Some(RELEASED), acted: true, ..worked(book, Actor.scope(), .None)? }
+        stand(w)?
+        if Db.ask(sql"SELECT to_regclass('once')")?.is_empty() {
+            Db.say(TABLES)?
+            floor_functions()?
+            Db.say(seeds(book))?
+        } else {
+            opened_already(book)?
+            floor_functions()?
+        }
+        // First kinds and fields, then what SQL has to say about them, and then the records that need both. A right needs its role. A
+        // figure may call a function that SQL makes here, so nothing is read before that.
+        // Fields are shown in the order they came in, for good, so a kind's own come before those that other areas add to it.
+        let touched = bring(w, [one.clone() for one in book.brings if one.kind == "kind"])?
+        for added in [false, true] { touched.append_cloned(bring(w, [one.clone() for one in book.brings if one.kind == "field" && one.added == added])?) }
+        for one in book.onces { once(one)? }
+        read_back(once_each(touched))?
+        let rest: Vec<str> = ["role", "rights"]
+        for one in book.brings { if !(one.kind is "kind" | "field") && !rest.contains(one.kind) { rest.push(one.kind.clone()) } }
+        for kind in rest { let _ = bring(w, [one.clone() for one in book.brings if one.kind == kind])? }
+        timers(book)?
+    }, true)?
+}
+
+/// An older program that is started again beside a newer one has nothing to bring if it cannot work on what it finds.
+priv fn opened_already(book: Book) needs { Db } fails { Refusal } {
+    let newer = Db.ask(sql"SELECT name FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])}) LIMIT 1")?
+    if !newer.is_empty() { fail Refusal.new(.Invalid, "This database has been taken over by a newer Scope, which has done \"$newer\".") }
+}
+
+priv fn once(one: Once) needs { Db, std.Log } fails { Refusal } {
+    if !Db.ask(sql"SELECT 1 FROM once WHERE name = ${one.name}")?.is_empty() { return }
+    std.Log.info("once", [.Str("name", one.name)])
+    patient(one.text) catch { e => fail Refusal { sentence: "${one.name}: ${e.sentence}", ..e.clone() } }
+    let _ = Db.ask(sql"INSERT INTO once (name, breaks) VALUES (${one.name}, ${one.breaks})")?
+}
+
+/// The floor's functions are known by their very text, so each version is put in place once, by the first program that has it.
+priv fn floor_functions() needs { Db, std.Log } fails { Refusal } {
+    once(Once { name: "functions ${std.hash.fnv1a(FUNCTIONS)}", text: FUNCTIONS.clone(), breaks: false })?
+}
+
+priv const FIRST: Vec<str> = ["kind", "field", "role", "rights"]
+
+/// Only what `put` itself needs before it can run: the first kinds with their fields, and the role Scope works in.
+priv fn seeds(book: Book) -> str needs { Vault } {
+    let text = std.text.join([wears(k) for k in FIRST], "")
+    text.push("""
+        CREATE TRIGGER gone AFTER DELETE ON record FOR EACH ROW EXECUTE FUNCTION gone();
+        INSERT INTO role (id, name, words, program) VALUES ('${id_of("role:scope")}', 'scope', 'Scope itself', true);
+        INSERT INTO rights (id, role, kind, may, opens) VALUES ('${id_of("rights:scope.*")}', 'scope', '*', '{see,make,change,trash,erase,do}', '{*}');
+        """)
+    for one in book.brings {
+        let of = if one.kind == "field" { one.path.split(".")[0].clone() } else { one.path.clone() }
+        if !(one.kind is "kind" | "field") || !FIRST.contains(of) { continue }
+        let set = one.set.text().replace("'", "''")
+        text.push("INSERT INTO \"${one.kind}\" SELECT * FROM jsonb_populate_record(NULL::\"${one.kind}\", '$set'::jsonb || jsonb_build_object('id', '${id_of("${one.kind}:${one.path}")}'));")
+    }
+    text
+}
+
+@derive(std.Json)
+priv struct Better { id: Id, make: bool, set: std.json.Value }
+
+/// The choices of a field `f` that is there, joined with those that `e.value` brings, one by one by their permanent value. What
+/// somebody else has reworded, coloured, retired or taken away stays so, and so does their order, with new ones last. In a list
+/// that somebody has changed, the usual one stays the usual one, since a release that marks another would change what new records get.
+priv const JOINED: str = """
+    (SELECT jsonb_agg(one ORDER BY CASE WHEN by_hand THEN is_nr ELSE new_nr END, new_nr, is_nr) FROM (
+      SELECT is_nr, new_nr, CASE WHEN n.one IS NULL OR EXISTS (SELECT FROM change c WHERE c.record = f.id AND c.rule IS DISTINCT FROM 'release' AND c.now ? 'choices'
+        AND jsonb_path_query_first(c.was -> 'choices', $PICK) IS DISTINCT FROM jsonb_path_query_first(c.now -> 'choices', $PICK)) THEN t.one
+        WHEN by_hand THEN jsonb_strip_nulls(n.one || jsonb_build_object('usual', t.one -> 'usual')) ELSE n.one END AS one
+      FROM jsonb_array_elements(there -> 'choices') WITH ORDINALITY t (one, is_nr) FULL JOIN jsonb_array_elements(e.value) WITH ORDINALITY n (one, new_nr) ON n.one -> 'is' = t.one -> 'is') x WHERE one IS NOT NULL)
+    """
+priv const PICK: str = "'$$[*] ? (@.is == $$is)', coalesce(t.one, n.one)"
+
+/// Makes what is missing and improves the rest, leaving out every value that somebody else has set by hand and every record
+/// that somebody has erased. History knows which those are. What the company itself had made already under the same name is
+/// the same record. Says which kinds have another shape now.
+priv fn bring(w: Work, brings: Vec<Brought>) -> Vec<str> needs { Db, Vault, std.Log } fails { Refusal } {
+    if brings.is_empty() { return [] }
+    let kind = brings[0].kind.clone()
+    let ships = ["{\"id\":\"${id_of("$kind:${one.path}")}\",\"path\":${std.json.encode(one.path)},\"set\":${one.set.text()}}" for one in brings]
+    let named = match kind {
+        "kind" | "role" | "setting" => sql"t.name",
+        "field" => sql"t.kind || '.' || t.name",
+        "rights" => sql"t.role || '.' || t.kind",
+        _ => sql"NULL",
+    }
+    let better: Vec<Better> = rows(sql"""
+        WITH ship AS (SELECT (s ->> 'id')::uuid AS new, s ->> 'path' AS path, s -> 'set' AS set, nr FROM jsonb_array_elements(${"[${std.text.join(ships, ",")}]"}::jsonb) WITH ORDINALITY x (s, nr)),
+          found AS (SELECT s.*, coalesce(t.id, s.new) AS id, t.id IS NULL AS make, to_jsonb(t) AS there FROM ship s LEFT JOIN ${sql.ident(kind)} t ON t.id = s.new OR $named = s.path),
+          differs AS (SELECT id, nr, make, set, (SELECT jsonb_object_agg(e.key, b.value) FROM jsonb_each(set) e
+            CROSS JOIN LATERAL (SELECT EXISTS (SELECT FROM change c WHERE c.record = f.id AND c.rule IS DISTINCT FROM $RELEASED AND c.now ? e.key) AS by_hand) h
+            CROSS JOIN LATERAL (SELECT CASE WHEN e.key = 'choices' AND jsonb_typeof(e.value) = 'array' AND jsonb_typeof(there -> 'choices') = 'array' THEN ${sql.frag(JOINED)} WHEN by_hand THEN there -> e.key ELSE e.value END AS value) b
+            WHERE b.value IS DISTINCT FROM there -> e.key) AS better FROM found f)
+        SELECT id, make, CASE WHEN make THEN set ELSE better END AS set FROM differs d WHERE CASE WHEN make THEN NOT EXISTS (SELECT FROM change c WHERE c.record = d.id) ELSE better IS NOT NULL END
+          -- A role that somebody has erased needs no rights.
+          AND ($kind <> 'rights' OR EXISTS (SELECT FROM role r WHERE r.name = set ->> 'role')) ORDER BY nr
+        """)?
+    if better.is_empty() { return [] }
+    std.Log.info("bringing", [.Str("kind", kind), .Uint("records", better.len())])
+    let seen: u64 = decoded(Db.ask(sql"SELECT coalesce(max(n), 0) FROM change")?)?
+    let _ = written(w, [Change { kind: kind.clone(), id: .Some(one.id), make: one.make, set: .Some(one.set.clone()) } for one in better])?
+    shaped(rows(sql"SELECT n, kind, record, was, now, rule FROM change WHERE n > $seen ORDER BY n")?)?
+}

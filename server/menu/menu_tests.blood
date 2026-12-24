@@ -1,0 +1,17 @@
+namespace scope
+
+test "the menu is everybody's, and a favourite only its owner's" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let (folder, view) = (new_id()?, new_id()?)
+            let _ = as_scope([
+                Change.make("entry", folder, [to("name", "More"), to("place", 2u64)]), Change.make("entry", new_id()?, [to("kind", "task"), to("name", "Tasks"), to("folder", folder), to("place", 3u64)]),
+                Change.make("view", view, [to("name", "Customers"), to("looks", "table"), to("ask", asking("company", "{}"))]), Change.make("entry", new_id()?, [to("target", view), to("place", 1u64), to("member", sven.member)]),
+            ])?
+            let entries = asking("entry", r#"{"fields":["name","target","folder"],"order":["place"]}"#)
+            assert at(tried(tove, "find", entries)?, "rows.*.name") == "More|Tasks" && at(tried(tove, "find", entries)?, "rows.1.folder.name") == "More"
+            assert at(tried(sven, "find", entries)?, "rows.0.target.name") == "Customers" && at(tried(sven, "find", entries)?, "rows.0.target.kind") == "view"
+        }
+    }
+}

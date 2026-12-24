@@ -1,0 +1,11 @@
+namespace scope
+
+test "the same message is one note, also when that is in the trash" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let first = new_id()?
+            let _ = as_scope([Change.make("note", first, [to("sort", "email"), to("message_id", "<1@example.test>")]), Change { kind: "note", id: .Some(first), trash: .Some(true) }])?
+            assert (try as_scope([Change.make("note", new_id()?, [to("message_id", "<1@example.test>")])])) is .Err(e) && e.code is .Taken && e.record == .Some(first)
+        }
+    }
+}

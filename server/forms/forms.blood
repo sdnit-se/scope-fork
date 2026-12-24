@@ -1,0 +1,123 @@
+/// What visitors wrote on the website, and what comes of it. `intake` has stored each one exactly as it came, so a form that is set up
+/// wrong loses nothing. A job makes sense of it afterwards.
+namespace scope.forms
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    b.right("seller", "form", "see")
+
+    b.kind("form", "Website forms", single: "Website form")
+    b.field("name", "Name", .Text)
+    b.field("source", "What the website calls it", .Text, one: true)
+    b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, newsletter=Newsletter, application=Job application")
+    b.field("state", "State", .Choice, choices: "draft=Draft, active=Active, retired=Retired")
+    b.field("owner", "Responsible", .Link, to: "member")
+    b.field("days", "Days to answer", .Number)
+    b.field("makes_people", "Makes new people", .Flag)
+
+    b.more("submission")
+    b.field("form", "Form", .Link, to: "form", program: true)
+    b.field("sender", "Sender", .Text, searched: true, program: true)
+    b.field("person", "Person", .Link, to: "person")
+    b.field("task", "Task", .Link, to: "task", program: true)
+    b.field("why", "Why it needs review", .Text, program: true)
+
+    b.rule("new-submission-is-sorted", ["submission"], ["state"], sort_later)?
+    b.writes("form.sort", "Makes sense of what a visitor wrote.", sort_form, open: .Inside)?
+}
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct SortForm { pub submission: scope.Id }
+
+/// Also when somebody sets the state back to new, once the form is set up as it should be.
+priv fn sort_later(submissions: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for one in submissions { if one.value("state") == "new" { scope.later("form.sort", SortForm { submission: one.record }, "submission:${one.record}:${one.n}")? } }
+}
+
+@derive(std.Json)
+priv struct Unsorted { sent: scope.intake.Submitted, sorted: bool, form: Option<scope.Id>, name: Option<str>, sort: Option<str>, state: Option<str>, owner: Option<scope.Id>, days: Option<u64>, makes_people: Option<bool>, person: Option<scope.Id>, trashed: bool }
+
+/// Makes sense of what a visitor wrote. It always ends in a state that somebody sees: what cannot be done, because a form is set
+/// up wrong or a field is needed that no visitor fills in, is held with the reason and comes to whoever can mend it.
+priv fn sort_form(ask: SortForm) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<Unsorted> = scope.known_one(sql"""
+        SELECT s.body AS sent, s.sender IS NOT NULL AS sorted, f.id AS form, f.name, f.sort, f.state, f.owner, f.days, f.makes_people, p.id AS person, p.trashed_at IS NOT NULL AS trashed
+        FROM submission s LEFT JOIN form f ON f.source = s.source AND f.trashed_at IS NULL LEFT JOIN person p ON lower(p.email) = lower(btrim(s.body #>> '{fields,email}')) WHERE s.id = ${ask.submission} AND s.state = 'new'
+        """)?
+    let .Some(one) = found else { return scope.Nothing {} }
+    scope.Records.acting("website-form")?
+    let held: str = if one.sorted { "" } else if one.form.is_none() { "No form in Scope is called ${one.sent.source_form_id}." } else if one.state != .Some("active") { "The form is not active." } else {
+        match one.sort ?? "" {
+            "contact" => if scope.mail_address(said_in(one.sent, "email")).is_none() { "The visitor gave no e-mail address that works." } else { "" },
+            // An application or a newsletter is somebody else's to handle, and its contents are not shown here.
+            "" => "The form does not say what kind of form it is.",
+            other => "Nothing in Scope handles a form of the kind $other yet.",
+        }
+    }
+    let opened: Vec<scope.Change> = [scope.Change.to("submission", ask.submission, [scope.to("state", "open")])]
+    let changes = if one.sorted { opened } else if held.is_empty() { answered_for(ask.submission, one)? } else { [] }
+    if held.is_empty() {
+        let went = try scope.Records.put(changes)
+        // One that could not be asked is asked again.
+        if went is .Ok(_) || went is .Err(e) && e.code is .Busy { let _ = went?; return scope.Nothing {} }
+        if went is .Err(e) { held = e.sentence.clone() }
+    }
+    let _ = scope.Records.put([scope.Change.to("submission", ask.submission, [scope.to("state", "held"), scope.to("why", held), scope.to("form", one.form)])])?
+    // The inbox shows it without a task too.
+    if one.owner.is_some() { let _ = scope.Records.put([task_for(ask.submission, one, "Look at a website form: $held")?]) ?? 0 }
+    scope.Nothing {}
+}
+
+/// Finds who it is, and gives the one who answers for the form a note of what was written and a task. Somebody in the trash who
+/// writes again is taken back.
+priv fn answered_for(submission: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { scope.Records } fails { scope.Refusal } {
+    let (email, (given, family)) = (scope.mail_address(said_in(one.sent, "email")), names_in(one.sent))
+    let name = "$given $family".trim().clone()
+    let sender = if name.is_empty() { (email ?? "").clone() } else { name }
+    let changes: Vec<scope.Change> = []
+    let person = if one.person.is_some() || !(one.makes_people ?? false) { one.person } else { Option<scope.Id>.Some(scope.Records.id_for("submission:$submission:person")?) }
+    if person is .Some(id) {
+        if one.person.is_none() { changes.push(scope.Change.make("person", id, [scope.to("given", given), scope.to("family", family), scope.to("email", email), scope.to("phone", said_in(one.sent, "phone"))])) }
+        if one.trashed { changes.push(scope.Change { kind: "person", id: .Some(id), trash: .Some(false) }) }
+    }
+    let note = scope.Records.id_for("submission:$submission:note")?
+    changes.push(scope.Change.make("note", note, [scope.to("heading", "Website form: ${one.name ?? ""}"), scope.to("body", everything(one.sent)), scope.to("happened", one.sent.occurred_at)]))
+    let work = task_for(submission, one, "Answer $sender")?
+    let task = if one.owner.is_some() { work.id } else { Option<scope.Id>.None }
+    if task.is_some() { changes.push(work) }
+    for item in [Option<scope.Id>.Some(note), task] {
+        if item is .Some(about) && person is .Some(id) { changes.push(scope.Change.make("about", scope.Records.id_for("$about:$id")?, [scope.to("item", about), scope.to("target", id)])) }
+    }
+    changes.push(scope.Change.to("submission", submission, [scope.to("state", "open"), scope.to("why", std.json.Value.Null), scope.to("form", one.form), scope.to("sender", sender), scope.to("person", person), scope.to("task", task)]))
+    changes
+}
+
+priv fn task_for(submission: scope.Id, one: Unsorted, title: str) -> scope.Change needs { scope.Records } fails { scope.Refusal } {
+    let due: Vec<scope.Moment> = scope.known(sql"SELECT now() + make_interval(days => ${(one.days ?? 1).to_i64()}::int) AS now")?
+    // Tried again after the form was mended, it is a new task, so the old one that was maybe thrown away is not in the way.
+    scope.Change.make("task", scope.Records.fresh()?, [scope.to("title", title), scope.to("body", "submission/$submission"), scope.to("owner", one.owner), scope.to("due", due[0].now), scope.to("state", "todo")])
+}
+
+priv fn said_in(sent: scope.intake.Submitted, field: str) -> str {
+    let .Some(fields) = sent.fields else { return "" }
+    if fields.get_view(field) is .Some(.Str { value }) { value.trim().clone() } else { "" }
+}
+
+/// The first and the last name. Of a name in one field the last word is the last name.
+priv fn names_in(sent: scope.intake.Submitted) -> (str, str) {
+    let (given, family) = (said_in(sent, "firstname"), said_in(sent, "lastname"))
+    if !given.is_empty() || !family.is_empty() { return (given, family) }
+    let whole = said_in(sent, "name")
+    let parts = std.text.rsplit_once(whole, " ") catch { NotFound => return (whole, "") }
+    (parts.before.trim().clone(), parts.after.clone())
+}
+
+/// All that the visitor wrote, a line for each field.
+priv fn everything(sent: scope.intake.Submitted) -> str {
+    let lines: Vec<str> = []
+    if sent.fields is .Some(.Object { keys, values }) {
+        for i in 0..keys.len() { lines.push("${keys.get(i)}: ${if values.get(i) is .Str { value } { value.clone() } else { std.json.encode(values.get(i)) }}") }
+    }
+    if sent.page_url is .Some(page) { lines.push("page: $page") }
+    std.text.join(lines, "\n")
+}

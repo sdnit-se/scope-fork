@@ -1,0 +1,14 @@
+/// Pages: how the page of a record is laid out, the form that makes one, and pages of their own such as a dashboard.
+namespace scope.pages
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for role in ["seller", "recruiter"] { b.right(role, "page", "see") }
+
+    b.kind("page", "Pages", single: "Page")
+    b.field("name", "Name", .Text, searched: true)
+    b.field("sort", "Kind of page", .Choice, choices: "record=The page of a record, form=The form for a new one, dashboard=Dashboard, own=A page of its own", needed: true)
+    // Only for the page of a record and the form for one.
+    b.field("kind", "Kind", .Text)
+    // Its tabs and what stands on them: {"tabs":[{"title":"Contacts","icon":"IconUsers","blocks":[{"type":"table","at":{"row":0,"column":0,"rows":6,"columns":12},"ask":{"kind":"person"}}]}]}
+    b.field("layout", "Layout", .Data, needed: true)
+}

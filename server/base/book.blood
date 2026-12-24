@@ -1,0 +1,355 @@
+/// The book: everything Scope keeps and does, written down once. Each area has a function that says its part, and the list
+/// of areas in `main.blood` is all of Scope. One walk through the book writes the list down, looks something up in it, or runs
+/// one thing from it, so names, checks, types, rights and documentation cannot drift apart.
+///
+/// An area is a namespace of its own, such as `scope.letters`. It is given what is `pub` here. The rest, the database among it,
+/// it cannot name.
+namespace scope
+
+@derive(Copy, Eq, Show)
+pub enum How {
+    Reads,
+    /// Looks outside Scope and changes nothing.
+    Asks,
+    Writes,
+    /// Reaches outside Scope, where nothing can be taken back.
+    Sends,
+}
+
+/// Who may have an operation done.
+@derive(Copy, Eq, Show)
+pub enum Open {
+    /// Everybody who is signed in. It sees and changes what its caller may, and it cannot act as Scope.
+    Everybody,
+    /// A role that has a line in `rights` with the name of the operation and `do`.
+    Granted,
+    /// Only Scope itself: a job, a rule or a door.
+    Inside,
+}
+
+/// What a walk is for.
+@derive(Copy, Eq)
+priv enum Walk { List, Run, Take, Send, Keep, Follow }
+
+/// An operation as it stands in the list.
+priv struct Does {
+    pub name: str, pub words: str, pub how: How, pub open: Open, pub every: str, pub harmless: bool, pub types: str,
+    /// What can be sent to it: only what it needs, and all it takes.
+    pub example: str, pub full: str,
+    pub untried: str,
+}
+
+/// A record that comes with a release: a kind, a field, a role, a right, a setting, or anything else worth beginning with.
+priv struct Brought {
+    pub kind: str, pub path: str, pub set: Values,
+    /// Whether it is a field that an area adds to a kind of another.
+    pub added: bool = false,
+}
+
+/// SQL that is run once in each database.
+priv struct Once { pub name: str, pub text: str, pub breaks: bool }
+
+@derive(bind.Pack)
+priv struct Door { pub method: str, pub path: str, pub does: str }
+
+priv struct Follows { pub name: str, pub kinds: Vec<str>, pub fields: Vec<str> }
+
+pub struct Book {
+    priv page: Walk,
+    /// The operation or the rule to run now.
+    priv want: str,
+    priv input: str,
+    priv taken: str,
+    priv news: Vec<Done>,
+    /// Whether the news is something taken back.
+    priv undone: bool,
+    /// The kind whose fields are being named, and whether another area has it.
+    priv kind: str,
+    priv adds: bool,
+    /// The public address of this Scope.
+    priv address: str,
+    priv answer: str,
+    priv does: Vec<Does>,
+    priv brings: Vec<Brought>,
+    priv onces: Vec<Once>,
+    priv doors: Vec<Door>,
+    priv rules: Vec<Follows>,
+    priv known: Known,
+}
+
+pub fn Book.open(page: Walk, want: str = "", input: str = "", taken: str = "", news: Vec<Done> = []) -> Book {
+    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", adds: false, address: "", answer: "", does: [], brings: [], onces: [], doors: [], rules: [], known: Known.new() }
+}
+
+/// The whole book, read once when a cell starts.
+priv fn whole_book(address: str = "") -> Book needs { Vault } fails { Refusal } {
+    let book = Book.open(.List)
+    book.address = address.clone()
+    provide { Records.Shut, Outside.Shut } { areas(mut book)? }
+    if fault_in(book) is .Some(fault) { fail Refusal.new(.Broken, "The book does not hold together: $fault.") }
+    book
+}
+
+/// The names in the book are only text to the compiler. One that is written wrong, or that another area has changed, is found
+/// here: by every test, and before the program lets anybody in.
+priv fn fault_in(book: Book) -> Option<str> {
+    let there: Set<str> = Set.new()
+    for one in book.brings {
+        if !there.insert("${one.kind} ${one.path}") { return .Some("the ${one.kind} ${one.path} is in it twice") }
+        if one.kind == "field" && !(one.set.value("formula") is .Null) { let _ = there.insert("figure ${one.path}") }
+    }
+    for one in book.brings {
+        if one.kind == "rights" {
+            let what = one.path.split_once(".") catch { NotFound => return .Some("${one.path} is no right") }
+            if what.after != "*" && !there.contains("kind ${what.after}") && book.operation(what.after).is_none() { return .Some("${one.path} is a right to nothing") }
+        }
+        if one.kind == "kind" {
+            // A record that is called by a field that is not there has no name in a link and is not found.
+            for what in ["label", "mine", "on"] { if one.set.value(what) is .Str(field) && !is_field(there, "${one.path}.$field") { return .Some("the kind ${one.path} has $field as its $what, which is no field") } }
+        }
+        if one.kind != "field" { continue }
+        let kind = one.path.split(".")[0].clone()
+        if !there.contains("kind $kind") { return .Some("${one.path} is a field of no kind") }
+        if one.set.value("links") is .Str { value } && !there.contains("kind $value") { return .Some("${one.path} leads to $value, which is no kind") }
+        if there.contains("figure ${one.path}") {
+            // It is hidden with what it reads, or people would see it who may not see that.
+            let reads: Vec<str> = std.json.decode(std.json.encode(one.set.value("reads"))) ?? []
+            if reads.is_empty() { return .Some("the figure ${one.path} says nothing of what it reads") }
+            for read in reads {
+                let whole = if read.contains(".") { read.clone() } else { "$kind.$read" }
+                if !is_field(there, whole) || there.contains("figure $whole") { return .Some("the figure ${one.path} reads $read, which is no stored field") }
+            }
+        }
+    }
+    for rule in book.rules {
+        for kind in rule.kinds { if !there.contains("kind $kind") { return .Some("the rule ${rule.name} waits for $kind, which is no kind") } }
+        for field in rule.fields { if !rule.kinds.any({ kind => is_field(there, "$kind.$field") }) { return .Some("the rule ${rule.name} waits for $field, which is no field") } }
+    }
+    for one in book.does { if !there.insert("operation ${one.name}") { return .Some("the operation ${one.name} is in it twice") } }
+    for door in book.doors { if book.operation(door.does).is_none() { return .Some("the door ${door.path} leads to ${door.does}, which is not there") } }
+    .None
+}
+
+/// What every record has beside its own fields.
+priv const COMMON: Vec<str> = ["id", "made_at", "made_by", "made_via", "changed_at", "changed_by", "changed_via", "trashed_at"]
+
+priv fn is_field(there: Set<str>, path: str) -> bool {
+    let two = path.split(".")
+    there.contains("field $path") || there.contains("kind ${two[0]}") && COMMON.contains(two[two.len() - 1])
+}
+
+// ── What is kept ──
+
+pub struct AKind {
+    /// What one of them is called, such as `Company`.
+    pub single: str = "",
+    /// The field that a record is called by.
+    pub label: str = "name",
+    /// The link to the colleague whose a row is. Nobody else sees it.
+    pub mine: str = "",
+    /// The link to the record that decides who sees a row, such as the person a file is about.
+    pub on: str = "",
+}
+
+/// A kind of record. It becomes a table, and the lines after it name its fields.
+pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
+    if !(b.page is .List) { return }
+    b.kind = name.clone()
+    b.adds = false
+    b.bring("kind", name, [to("name", name), to("words", words), to("single", filled(more.single)), to("label", more.label), to("mine", filled(more.mine)), to("on", filled(more.on))])
+}
+
+/// The lines after this name fields of a kind that another area has, such as `b.more("company")`.
+pub fn Book.more(mut b: Book, kind: str) {
+    b.kind = kind.clone()
+    b.adds = true
+}
+
+pub struct AField {
+    /// The kind that a link leads to.
+    pub to: str = "",
+    /// The values a choice may have, each with its words after `=`, parted by `, `. The one that begins with `*` is what a new record has
+    /// when nobody says.
+    pub choices: str = "",
+    /// SQL over a row called `t`. The value is worked out as it is read, so it is never stale.
+    pub formula: str = "",
+    /// Every stored field that the formula uses, those of other kinds as `company.owner`. A figure is hidden with what it comes from.
+    pub reads: str = "",
+    /// Seen by nobody until a role opens it.
+    pub closed: bool = false,
+    /// No two records share the value, those in the trash counted.
+    pub one: bool = false,
+    pub needed: bool = false,
+    /// Never changed once it is written: evidence. A link that may one day lead to the record that this one was merged with is not.
+    pub fixed: bool = false,
+    /// Filled in by Scope alone.
+    pub program: bool = false,
+    pub searched: bool = false,
+}
+
+/// A field, which becomes a column.
+pub fn Book.field(mut b: Book, name: str, words: str, holds: Holds, more: AField = AField {}) {
+    if !(b.page is .List) { return }
+    let (path, kind) = ("${b.kind}.$name", b.kind.clone())
+    let reads: Option<Vec<str>> = if more.reads.is_empty() { .None } else { .Some(more.reads.split(" ")) }
+    let choices: Option<Vec<Choice>> = if more.choices.is_empty() { .None } else { .Some([Choice.of(one) for one in more.choices.split(", ")]) }
+    b.brings.push(Brought { kind: "field", path, added: b.adds, set: Values.of([
+        to("kind", kind), to("name", name), to("words", words), to("type", holds), to("links", filled(more.to)), to("choices", choices), to("formula", filled(more.formula)), to("reads", reads),
+        to("closed", more.closed), to("one", more.one), to("needed", more.needed), to("fixed", more.fixed), to("program", more.program), to("searched", more.searched),
+    ]) })
+}
+
+pub struct ARight {
+    /// Closed fields that the role sees, or `*` for all.
+    pub opens: str = "",
+}
+
+/// What a role may do with a kind, any of `see make change trash erase`, or `do` for an operation given by name.
+pub fn Book.right(mut b: Book, role: str, kind: str, may: str, more: ARight = ARight {}) {
+    if !(b.page is .List) { return }
+    b.bring("rights", "$role.$kind", [to("role", role), to("kind", kind), to("may", worded_list(may)), to("opens", worded_list(more.opens))])
+}
+
+/// Something the company fills in. It has no value until then, and `setting` and `secret_of` say so by name.
+pub fn Book.setting(mut b: Book, name: str, words: str, holds: Holds) { b.bring("setting", name, [to("name", name), to("words", words), to("type", holds)]) }
+
+/// A record that every company begins with. A release improves what nobody has touched, and leaves what somebody has.
+/// `path` is its permanent name, from which its id is made.
+pub fn Book.bring(mut b: Book, kind: str, path: str, set: Vec<(str, std.json.Value)>) {
+    if b.page is .List { b.brings.push(Brought { kind: kind.clone(), path: path.clone(), set: Values.of(set) }) }
+}
+
+/// What a line cannot say, in SQL, done once in each database in the order of the book. It is never edited afterwards and
+/// never removed.
+pub fn Book.once(mut b: Book, name: str, text: str, more: AOnce = AOnce {}) {
+    if b.page is .List { b.onces.push(Once { name: name.clone(), text: text.clone(), breaks: more.breaks }) }
+}
+
+@derive(Copy)
+pub struct AOnce {
+    /// An older program cannot work on the result, so it steps aside.
+    pub breaks: bool = false,
+}
+
+// ── What is done ──
+
+pub struct AnOperation {
+    pub open: Open = .Everybody,
+    /// Repeats it: `"03:10"` each night in the company's own time, or a span such as `"5 minutes"`. A round that fails is over
+    /// when the next one begins, and so is one that lacks a setting.
+    pub every: str = "",
+    /// For one that sends: to send twice does no harm, as when it only reads. If it is cut off it is simply done again, and nobody
+    /// has to look.
+    pub harmless: bool = false,
+    /// Why the test that looks for leaks gets no answer from it, such as "It takes the id of a job.": it fills in the ids of records and
+    /// nothing else. What the operation gives away is then for a test of its own to say.
+    pub untried: str = "",
+}
+
+/// An operation that looks.
+pub fn Book.reads<I: std.Json + Ts, O: std.Json + Ts>(mut b: Book, name: str, words: str, work: I -> O from {} fails E, more: AnOperation = AnOperation {}) fails { Refusal, E } {
+    if b.at<I, O>(.Reads, name, words, more) { b.answer = std.json.encode(work(asked_for<I>(name, b.input)?)?) }
+}
+
+/// An operation that changes something, in one transaction with everything that follows from it.
+pub fn Book.writes<I: std.Json + Ts, O: std.Json + Ts>(mut b: Book, name: str, words: str, work: I -> O from {} fails E, more: AnOperation = AnOperation {}) fails { Refusal, E } {
+    if b.at<I, O>(.Writes, name, words, more) { b.answer = std.json.encode(work(asked_for<I>(name, b.input)?)?) }
+}
+
+/// An operation that asks somebody outside while whoever wants to know waits, for ten seconds at most. `take` decides what is
+/// asked and `keep` makes the answer of what came. Both may look in Scope and neither may write.
+pub fn Book.asks<I: std.Json + Ts, M: std.Json, R: std.Json, O: std.Json + Ts>(mut b: Book, name: str, words: str,
+    take: I -> M from {} fails E, send: M -> R from {} fails E, keep: (M, R) -> O from {} fails E, more: AnOperation = AnOperation {}) fails { Refusal, E }
+{
+    let _ = b.at<I, O>(.Asks, name, words, more)
+    b.in_parts(name, take, send, keep)?
+}
+
+/// An operation that reaches outside. `take` decides in a transaction exactly what goes, and what it returns is written
+/// down. `send` has no database, so nothing waits while the world is slow. `keep` writes down in a transaction what came of it.
+/// Nobody waits for it: it is left as a job, of each name one at a time, and the answer to whoever has it done is `null`.
+pub fn Book.sends<I: std.Json + Ts, M: std.Json, R: std.Json, O: std.Json + Ts>(mut b: Book, name: str, words: str,
+    take: I -> M from {} fails E, send: M -> R from {} fails E, keep: (M, R) -> O from {} fails E, more: AnOperation = AnOperation {}) fails { Refusal, E }
+{
+    let _ = b.at<I, O>(.Sends, name, words, more)
+    b.in_parts(name, take, send, keep)?
+}
+
+priv fn Book.in_parts<I: std.Json, M: std.Json, R: std.Json, O: std.Json>(mut b: Book, name: str, take: I -> M from {} fails E, send: M -> R from {} fails E, keep: (M, R) -> O from {} fails E) fails { Refusal, E } {
+    if b.want != name { return }
+    match b.page {
+        .Take => b.answer = std.json.encode(take(asked_for<I>(name, b.input)?)?),
+        .Send => b.answer = std.json.encode(send(decoded<M>(b.taken)?)?),
+        .Keep => b.answer = std.json.encode(keep(decoded<M>(b.taken)?, decoded<R>(b.input)?)?),
+        _ => (),
+    }
+}
+
+/// What follows from a change, in the same transaction and by whatever road the change came: a screen, an agent, an import,
+/// a job. It is given every line of history about one of `kinds` that touches one of `fields`, or any field when none is
+/// named, once a step is done. So the order in which somebody wrote things does not matter. It writes as Scope, and it may refuse.
+pub fn Book.rule(mut b: Book, name: str, kinds: Vec<str>, fields: Vec<str>, work: Vec<Done> -> () from {} fails E, more: ARule = ARule {}) fails { E } {
+    if b.page is .List { b.rules.push(Follows { name: name.clone(), kinds: kinds.clone(), fields: fields.clone() }) }
+    if !(b.page is .Follow) || b.undone && !more.checks || !b.want.is_empty() && b.want != name { return }
+    let lines = b.news.filter { line => kinds.contains(line.kind) && (fields.is_empty() || fields.any({ field => line.touched(field) })) }
+    if lines.is_empty() { return }
+    // The first walk with some news only asks which rules it concerns. Each has then a turn of its own.
+    if b.want.is_empty() { b.rules.push(Follows { name: name.clone(), kinds: [], fields: [] }) } else { work(lines)? }
+}
+
+@derive(Copy)
+pub struct ARule {
+    /// It writes nothing and only says what must hold. Then it is asked after an `undo` too, which puts back by itself what followed.
+    pub checks: bool = false,
+}
+
+/// An address that somebody without this program calls: a website, a mail provider, a browser on its way back from signing
+/// in. `path` may have `{names}`, and `*rest` last. The operation it leads to takes a `Visit` and gives a `Page`. A door for GET
+/// takes HEAD too, and `visit.method` tells them apart.
+pub fn Book.door(mut b: Book, method: str, path: str, does: str) {
+    if b.page is .List { b.doors.push(Door { method: method.clone(), path: path.clone(), does: does.clone() }) }
+}
+
+/// Writes the operation down, or says whether it is the one to run now.
+priv fn Book.at<I: Ts, O: Ts>(mut b: Book, how: How, name: str, words: str, more: AnOperation) -> bool {
+    if b.page is .List {
+        Ts.declare<I>(mut b.known)
+        Ts.declare<O>(mut b.known)
+        let types = "{ with: ${Ts.ts<I>()}, gives: ${if how is .Sends { "null" } else { Ts.ts<O>() }}, writes: ${how is .Writes | .Sends} }"
+        b.does.push(Does { name: name.clone(), words: words.clone(), how, open: more.open, every: more.every.clone(), harmless: more.harmless, types, example: Ts.example<I>("", false), full: Ts.example<I>("", true), untried: more.untried.clone() })
+    }
+    b.page is .Run && b.want == name
+}
+
+priv fn asked_for<I: std.Json>(name: str, input: str) -> I fails { Refusal } {
+    std.json.decode(if input.is_empty() { "{}" } else { input }) catch { e => fail Refusal.new(.Invalid, "$name cannot read what you sent: ${e.format()}.") }
+}
+
+pub fn Book.operation(b: Book, name: str) -> Option<view Does> {
+    let .Some(at) = b.does.find_index({ one => one.name == name }) else { return .None }
+    b.does.get_view(at)
+}
+
+priv fn filled(text: str) -> Option<str> { if text.is_empty() { .None } else { .Some(text.clone()) } }
+
+priv fn worded_list(text: str) -> Vec<str> { if text.is_empty() { [] } else { text.split(" ") } }
+
+// ── Fields and their values ──
+
+/// Fields and values, written as `[to("name", name), to("owner", me)]`.
+pub struct Values { fields: Vec<(str, std.json.Value)> }
+
+pub fn Values.of(fields: Vec<(str, std.json.Value)>) -> Values { Values { fields: fields.clone() } }
+
+pub fn Values.value(s: Values, field: str) -> std.json.Value {
+    for one in s.fields { if one.0 == field { return one.1.clone() } }
+    .Null
+}
+
+pub fn Values.text(s: Values) -> str {
+    let parts = ["${std.json.encode(one.0)}:${std.json.encode(one.1)}" for one in s.fields]
+    "{${std.text.join(parts, ",")}}"
+}
+
+/// One field and its value.
+pub fn to<T: std.Json>(field: str, value: T) -> (str, std.json.Value) { (field.clone(), std.json.decode(std.json.encode(value)) ?? .Null) }

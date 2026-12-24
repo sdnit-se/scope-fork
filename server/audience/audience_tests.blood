@@ -1,0 +1,23 @@
+namespace scope
+
+test "somebody is on a list once, can be taken off and put on again, and leaves it when they are erased" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let (list, asa, on) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("list", list, [to("name", "News")]), Change.make("person", asa, [to("given", "Åsa")]), Change.make("listed", on, [to("list", list), to("person", asa)])]))?
+            let again = these([Change.make("listed", new_id()?, [to("list", list), to("person", asa)])])
+            assert refusal(sven, "change", again) == "taken: They are on that list already."
+            let _ = tried(sven, "change", these([Change { kind: "listed", id: .Some(on), trash: .Some(true) }]))?
+            assert refusal(sven, "change", again) == "done"
+            assert at(tried(sven, "find", asking("person", "{\"fields\":[\"name\"]}"))?, "rows.*.name") == "Åsa" && at(tried(sven, "total", asking("listed", r#"{"by":"list"}"#))?, "groups.0.count") == "1"
+            let _ = tried(olga, "erase", Erase { id: asa })?
+            assert count(sql"SELECT FROM listed")? == "0" && count(sql"SELECT FROM list")? == "1"
+            // A list that follows a view would go to whoever was picked before that, if the view could vanish from under it.
+            let view = new_id()?
+            let _ = tried(sven, "change", these([Change.make("view", view, [to("name", "Customers"), to("looks", "table"), to("ask", asking("person", "{}"))]), Change.to("list", list, [to("view", view)])]))?
+            assert refusal(olga, "erase", Erase { id: view }).starts_with("invalid: A mailing list follows this view") && at(tried(sven, "find", asking("list", r#"{"fields":["view"]}"#))?, "rows.0.view.name") == "Customers"
+            assert refusal(sven, "change", these([Change.to("list", list, [to("view", std.json.Value.Null)])])) == "done" && refusal(olga, "erase", Erase { id: view }) == "done"
+        }
+    }
+}

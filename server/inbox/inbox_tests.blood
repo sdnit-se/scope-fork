@@ -1,0 +1,68 @@
+namespace scope
+
+priv fn whats(by: Actor) -> str needs { Db, Vault, Outside } fails { Refusal } { at(tried(by, "inbox", Nothing {})?, "items.*.title") }
+
+/// A moment some hours from now, as a field of a time takes it.
+priv fn hours(n: i64) -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT to_json(now() + make_interval(hours => $n::int)) #>> '{}'")? }
+
+test "the inbox shows what waits for me, late first, and nobody else's" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let _ = tried(sven, "change", these([
+                Change.make("task", new_id()?, [to("title", "Tomorrow"), to("owner", "me"), to("due", hours(24)?)]), Change.make("task", new_id()?, [to("title", "Late"), to("owner", "me"), to("due", hours(-1)?)]),
+                Change.make("task", new_id()?, [to("title", "New without a time"), to("owner", "me")]), Change.make("task", new_id()?, [to("title", "Done"), to("owner", "me"), to("state", "done")]),
+                Change.make("task", new_id()?, [to("title", "Somebody else's"), to("owner", tove.member)]),
+                Change.make("deal", new_id()?, [to("name", "Should have closed"), to("owner", "me"), to("closes", "2026-01-02"), to("stage", "proposal")]), Change.make("deal", new_id()?, [to("name", "Won"), to("owner", "me"), to("closes", "2026-01-02"), to("stage", "won")]),
+                Change.make("deal", new_id()?, [to("name", "Recruitment"), to("owner", "me"), to("closes", "2026-01-02"), to("stage", "proposal"), to("sort", "recruitment")]),
+            ]))?
+            assert whats(sven)? == "Should have closed|Late|Tomorrow|New without a time" && whats(tove)? == "Somebody else's"
+            let box = tried(sven, "inbox", Nothing {})?
+            assert at(box, "items.*.late") == "true|true|false|false" && at(box, "unread") == "4" && at(box, "rests.*").contains("task") && at(box, "rests.*").contains("mark")
+            // A role that sees no deals still has the rest.
+            assert refusal(Actor { roles: ["none"], ..sven.clone() }, "inbox", Nothing {}) == "done"
+        }
+    }
+}
+
+test "what is read, set aside or dismissed is so for me alone, and comes back when it changes or its time comes" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let task = new_id()?
+            let _ = tried(sven, "change", these([Change.make("task", task, [to("title", "Call"), to("owner", "me"), to("due", hours(24)?)])]))?
+            let item = tried(sven, "inbox", Nothing {})?
+            let mark = new_id()?
+            let _ = tried(sven, "change", these([Change.make("mark", mark, [to("member", "me"), to("what", at(item, "items.0.what")), to("read_at", hours(0)?)])]))?
+            assert at(tried(sven, "inbox", Nothing {})?, "unread") == "0" && whats(sven)? == "Call"
+            let _ = tried(sven, "change", these([Change.to("mark", mark, [to("dismissed_as", at(item, "items.0.facts"))])]))?
+            assert whats(sven)? == ""
+            let _ = tried(sven, "change", these([Change.to("task", task, [to("due", hours(30)?)])]))?
+            assert whats(sven)? == "Call"
+            let _ = tried(sven, "change", these([Change.to("mark", mark, [to("until", hours(2)?)])]))?
+            assert whats(sven)? == ""
+            let _ = tried(sven, "change", these([Change.to("mark", mark, [to("until", hours(-1)?)])]))?
+            assert whats(sven)? == "Call"
+            // The task is handed to Tove, who has marked nothing.
+            let _ = tried(sven, "change", these([Change.to("task", task, [to("owner", tove.member)])]))?
+            assert at(tried(tove, "inbox", Nothing {})?, "unread") == "1" && at(tried(tove, "find", asking("mark", "{}"))?, "rows.*.id") == ""
+        }
+    }
+}
+
+test "a website form and its task are one thing, and one that nobody answers for reaches those who can mend it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = website()?
+            let _ = visit_with(submission("visit-0001", "site:contact", r#"{"email":"asa@fjall.test","name":"Åsa"}"#))?
+            let _ = visit_with(submission("visit-0002", "site:unknown", "{}"))?
+            let _ = worked_off()?
+            assert whats(sven)? == "Åsa" && whats(olga()?)? == "site:unknown"
+            // Here the form is known, and nobody answers for it.
+            let _ = tried(olga()?, "change", these([Change.make("form", new_id()?, [to("name", "Event"), to("source", "site:event"), to("sort", "contact"), to("state", "active")])]))?
+            let _ = visit_with(submission("visit-0003", "site:event", r#"{"email":"kim@example.test","name":"Kim"}"#))?
+            let _ = worked_off()?
+            assert whats(sven)? == "Åsa" && whats(olga()?)?.split("|").contains("Kim")
+        }
+    }
+}

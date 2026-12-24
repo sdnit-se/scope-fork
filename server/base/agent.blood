@@ -1,0 +1,60 @@
+/// The door for agents that speak the Model Context Protocol. Two tools are enough: read what there is to do, as TypeScript,
+/// and have it done, with a preview first when they want one. An agent that writes code uses the same file as the screens.
+namespace scope
+
+@derive(std.Json)
+priv struct Message { @std.Json(raw, omit_empty) id: str, method: str, @std.Json(raw, omit_empty) params: str }
+
+@derive(std.Json)
+priv struct Use { name: str, @std.Json(raw, omit_empty) arguments: str }
+
+@derive(std.Json)
+priv struct Wanted { @std.Json(omit_empty) names: Option<Vec<str>> = .None }
+
+@derive(std.Json)
+priv struct Text { @std.Json(rename: "type") kind: str, text: str }
+
+@derive(std.Json)
+priv struct Shown { content: Vec<Text>, @std.Json(rename: "isError") wrong: bool }
+
+priv const HELLO: str = r#"{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"scope","version":"1"},
+"instructions":"Read scope_types first: without names it lists what there is, and with names it gives their TypeScript. Then have things done with scope_do. Send preview true first when a change is large or cannot be guessed, and then the same call with the same id and the seen you got as expect."}"#
+
+priv const TOOLS: str = r#"{"tools":[
+{"name":"scope_types","description":"What there is to do here and which kinds of record there are. Without names, a list with a line each. With names, the TypeScript of those operations and kinds. With the name * everything.","inputSchema":{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}}}},"annotations":{"readOnlyHint":true}},
+{"name":"scope_do","description":"Has one or more operations done together, all or none. The argument is a Call from scope_types and the result is an Answer.","inputSchema":{"type":"object","required":["steps"],"properties":{
+"id":{"type":"string","description":"A UUID you choose, the same when you try again"},"preview":{"type":"boolean"},"expect":{"type":"string"},"part_of":{"type":"string"},
+"steps":{"type":"array","items":{"type":"object","required":["do"],"properties":{"do":{"type":"string"},"with":{"type":"object"}}}}}}}]}"#
+
+/// Answers one message, or nothing when it was only a notice.
+priv fn spoken(book: Book, by: Actor, input: [u8]) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let message: Message = std.json.decode_bytes(input) catch { e => fail Refusal.new(.Invalid, "The message cannot be read: ${e.format()}.") }
+    if message.id.is_empty() { return "" }
+    let result: Option<str> = match message.method {
+        "initialize" => .Some(HELLO.clone()),
+        "ping" => .Some("{}"),
+        "tools/list" => .Some(TOOLS.clone()),
+        "tools/call" => {
+            let shown = try { Shown { content: [Text { kind: "text", text: used(book, by, message.params)? }], wrong: false } } catch {
+                e => Shown { content: [Text { kind: "text", text: std.json.encode(e) }], wrong: true },
+            }
+            .Some(std.json.encode(shown))
+        },
+        _ => .None,
+    }
+    let told = if result is .Some(text) { "\"result\":$text" } else { "\"error\":{\"code\":-32601,\"message\":\"There is no such method.\"}" }
+    "{\"jsonrpc\":\"2.0\",\"id\":${message.id},$told}"
+}
+
+priv fn used(book: Book, by: Actor, params: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let ask: Use = std.json.decode(params) catch { e => fail Refusal.new(.Invalid, "The tool call cannot be read: ${e.format()}.") }
+    match ask.name {
+        "scope_types" => {
+            let wanted: Wanted = std.json.decode(if ask.arguments.is_empty() { "{}" } else { ask.arguments }) catch { std.json.Bad { .. } => Wanted {} }
+            let names = wanted.names ?? []
+            if names.is_empty() { index(book, by)? } else if names.contains("*") { types(book, by)? } else { types_of(book, by, names)? }
+        },
+        "scope_do" => done(book, std.json.decode(ask.arguments) catch { e => fail Refusal.new(.Invalid, "The call cannot be read: ${e.format()}.") }, by)?,
+        _ => fail Refusal.new(.Unknown, "There is no tool called ${ask.name}."),
+    }
+}

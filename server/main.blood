@@ -1,0 +1,129 @@
+/// `scope serve` is the whole program. It starts itself again as `cell`, and nobody else should. `scope key NAME ROLE` lets somebody in,
+/// and `scope types` prints what the front end is built with.
+namespace scope
+
+/// Everything Scope is made of. An area is a function like these, in a folder of its own with its tests beside it, and a namespace of its
+/// own: it names the kinds of record it keeps, what it does, what follows by rule and the doors it answers at. A new one is a folder and a
+/// line here, in the order of the alphabet. What an area can say is in `base/book.blood`, and what its operations are given in
+/// `base/records.blood`. `customers/customers.blood` is one.
+priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
+    ground(mut b)?
+    scope.activity.area(mut b)?
+    scope.agents.area(mut b)?
+    scope.audience.area(mut b)?
+    scope.colleagues.area(mut b)?
+    scope.customers.area(mut b)?
+    scope.designer.area(mut b)?
+    scope.export.area(mut b)?
+    scope.files.area(mut b)?
+    scope.forms.area(mut b)?
+    scope.gmail.area(mut b)?
+    scope.inbox.area(mut b)?
+    scope.intake.area(mut b)?
+    scope.kleer.area(mut b)?
+    scope.letters.area(mut b)?
+    scope.mail.area(mut b)?
+    scope.mailbox.area(mut b)?
+    scope.mailings.area(mut b)?
+    scope.many.area(mut b)?
+    scope.menu.area(mut b)?
+    scope.news.area(mut b)?
+    scope.old.area(mut b)?
+    scope.pages.area(mut b)?
+    scope.production.area(mut b)?
+    scope.recruitment.area(mut b)?
+    scope.shape.area(mut b)?
+    scope.signin.area(mut b)?
+    scope.sorting.area(mut b)?
+    scope.views.area(mut b)?
+}
+
+priv fn required(name: str) -> str needs { std.sys.Env } fails { Stopped } {
+    std.sys.Env.var_non_empty(name) ?? fail Stopped { exit: 1, why: "$name must be set" }
+}
+
+priv fn database() -> pg.Config needs { std.sys.Env } fails { Stopped } {
+    let config = pg.Config.from_url(required("SCOPE_DATABASE_URL")?) catch { _ => fail Stopped { exit: 1, why: "SCOPE_DATABASE_URL is not a PostgreSQL URL" } }
+    if config.sslmode != .Disable { fail Stopped { exit: 1, why: "SCOPE_DATABASE_URL must say sslmode=disable: Blood's own TLS has not been audited, so keep the database on this machine or a private network" } }
+    config.connect_timeout_ms = 3_000
+    config.application_name = "scope"
+    config
+}
+
+/// What secrets are sealed with. A database is worth nothing to a thief without it, and neither is it to us.
+priv fn sealing_word() -> str needs { std.sys.Env } fails { Stopped } {
+    let word = required("SCOPE_SECRET")?
+    if word.len() < 32 { fail Stopped { exit: 1, why: "SCOPE_SECRET must be 32 characters or more, such as the output of openssl rand -hex 32" } }
+    word
+}
+
+priv fn address_here() -> str needs { std.sys.Env } { std.text.trim_matches(std.sys.Env.var_non_empty("SCOPE_ADDRESS") ?? "", "/") }
+
+priv fn serve() needs { std.sys.Host, std.Log, std.tasks.Tasks, Limits } fails { Stopped } {
+    // Looked at here so that a wrong environment stops the start with its name and the reason.
+    let _ = database()?
+    let _ = sealing_word()?
+    if address_here().is_empty() { fail Stopped { exit: 1, why: "SCOPE_ADDRESS must be the public address, such as https://crm.example.com" } }
+    let listen = std.sys.Env.var_non_empty("SCOPE_LISTEN") ?? "127.0.0.1:8791"
+    try {
+        let at = listen.split_once(":")?
+        gate(std.sys.Ipv4Addr.parse(at.before)?.bits(), std.num.parse_u16(at.after)?, std.sys.Process.self_path()?, std.sys.Env.var_non_empty("SCOPE_REVISION") ?? "", std.sys.Env.var_non_empty("SCOPE_FRONT") ?? "")?
+    } catch {
+        std.sys.IoError { kind, .. } => fail Stopped { exit: 1, why: "the server stopped: ${kind.message()}" },
+        Stopped { exit, why } => fail Stopped { exit, why },
+        http.RouteConflict.InvalidPattern { path, reason, .. } => fail Stopped { exit: 1, why: "the address $path cannot be served: $reason" },
+        http.WorkerLimitExceeded { requested, limit } => fail Stopped { exit: 1, why: "Scope needs $requested threads for requests, and this machine gives it $limit" },
+        _ => fail Stopped { exit: 1, why: "SCOPE_LISTEN $listen cannot be served" },
+    }
+}
+
+/// Makes a key for a role and prints it, once. It is how somebody with the database gets in the first time.
+priv fn key(name: str, role: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let token = "scope_${std.enc.base64_str(Vault.random(32), .UrlNoPad)}"
+    let book = whole_book()?
+    let w = Work { rule: .Some("by hand"), acted: true, ..worked(book, Actor.scope(), .None)? }
+    closed(try {
+        opened(book, .Writes)?
+        let hash = Db.ask(sql"SELECT encode(sha256(convert_to($token, 'UTF8')), 'hex')")?
+        written(w, [Change.make("pass", id_of(hash), [to("name", name), to("role", role), to("hash", hash)])])?
+    }, true)?
+    token
+}
+
+/// The types of everything there is, for building the front end. The database may be an empty one.
+priv fn all_types() -> str needs { Db, Vault, std.Log } fails { Refusal } {
+    let book = whole_book()?
+    settle(book)?
+    types(book, Actor { roles: ["owner"], ..Actor.scope() })?
+}
+
+priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { Stopped } {
+    let (config, word) = (database()?, sealing_word()?)
+    provide { Vault.Live(word), Db.Session(config), Outside.Shut } {
+        try { std.sys.Stdio.write_out("${if what[0] == "key" { key(what[1], what[2])? } else { all_types()? }}\n")? } catch {
+            Refusal { sentence, .. } => fail Stopped { exit: 1, why: sentence.clone() },
+            std.sys.IoError { .. } => fail Stopped { exit: 1, why: "it could not be printed" },
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, log.Stderr(log.Stderr.Config { format: .Json }), Limits, Crypto, Ssl } {
+        let args = std.os.args()
+        try {
+            match args.get(0) ?? "" {
+                "serve" => serve()?,
+                "cell" => cell()?,
+                "types" if args.len() == 1 => printed(args)?,
+                "key" if args.len() == 3 => printed(args)?,
+                _ => fail Stopped { exit: 2, why: "usage: scope serve, scope key NAME ROLE, or scope types" },
+            }
+            0
+        } catch {
+            Stopped { exit, why } => {
+                std.Log.error("stopped", [.Str("why", why)])
+                exit
+            },
+        }
+    }
+}

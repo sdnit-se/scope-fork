@@ -1,0 +1,1473 @@
+export interface Find {
+  kind: string
+  /** Which fields to give. When left out, all of the kind's own that you may see. */
+  fields?: Array<string> | null
+  where?: Where | null
+  /** Fields to sort by. `-amount` puts the largest first. Empty values come last either way. */
+  order?: Array<string> | null
+  /** At most 2,000. 100 when left out. */
+  limit?: number | null
+  /** The id of the last row you have. */
+  after?: Id | null
+  /** Rows to pass over, for a list that jumps. */
+  skip?: number | null
+  /** Look in the trash instead. */
+  trashed?: boolean
+}
+
+/** One test on a field, or several joined. A value may be `"me"` for a colleague, and `"today"`, `"-30d"` or `"+2d"` for a day. */
+export interface Where {
+  all?: Array<Where> | null
+  any?: Array<Where> | null
+  /** A field, or a field of the record it links to, such as `company.customer`. */
+  field?: string | null
+  /** Equal to this, or to one of these. Of a field that holds several, one in common is enough. */
+  is?: unknown | null
+  /** Not equal to this, nor to any of these. An empty value passes. */
+  not?: unknown | null
+  /** Holds this text anywhere, or this choice. */
+  has?: string | null
+  /** This much or later. */
+  from?: unknown | null
+  /** Less or earlier than this. */
+  before?: unknown | null
+  /** Empty, or not. */
+  empty?: boolean | null
+}
+
+/** A UUID. */
+export type Id = string
+
+/** `rests` are the kinds the answer rests on: ask again when one of them is heard of. */
+export interface Found {
+  rows: unknown
+  rests: Array<string>
+}
+
+/** What to work out over the records that fit. */
+export interface Total {
+  kind: string
+  where?: Where | null
+  /** One answer for each value of this field. */
+  by?: string | null
+  /** For a date or a time: one answer for each stretch, named by its first day where you are. */
+  per?: Per | null
+  /** Fields to add up. Money comes as one sum for each currency. */
+  sum?: Array<string> | null
+}
+
+/** How long a stretch of time is, when an answer is given for each. */
+export type Per = | "day" | "week" | "month" | "quarter" | "year"
+
+export interface Totals {
+  groups: unknown
+  rests: Array<string>
+}
+
+/** Words, or the beginnings of words, to look for in every kind. */
+export interface Search {
+  words: string
+  limit?: number | null
+}
+
+export interface Hits {
+  hits: Array<Hit>
+}
+
+export interface Hit {
+  id: Id
+  kind: string
+  name: string
+}
+
+/** What has changed since `after`, or on one record from the beginning. With `around`, what was linked to it and taken off too. */
+export interface Since {
+  after?: number | null
+  record?: Id | null
+  around?: boolean
+}
+
+export interface Lines {
+  changes: Array<Told>
+}
+
+/** A line of history as `by` may see it. */
+export interface Told {
+  n: number
+  at: string
+  kind: string
+  id: Id
+  /** The call it was part of, which `undo` can take back. */
+  call?: Id | null
+  /** The colleague who did it or let it be done. */
+  who?: string | null
+  /** The agent, key or import it was done through. */
+  via?: string | null
+  /** Why Scope did it, when it followed from something else. */
+  rule?: string | null
+  was?: unknown | null
+  now?: unknown | null
+}
+
+export interface Nothing {
+}
+
+export interface Shapes {
+  kinds: Array<Kind>
+}
+
+export interface Kind {
+  name: string
+  words: string
+  /** What one of them is called. */
+  single?: string | null
+  icon?: string | null
+  description?: string | null
+  /** Where a record opens: `beside` the list or on a `page` of its own. Empty is as each person has it. */
+  opens?: string | null
+  /** The field that a record is called by. */
+  label: string
+  may: Array<string>
+  /** Which rows the caller may see, in SQL. */
+  guarded?: string
+  fields: Array<Field>
+}
+
+export interface Field {
+  name: string
+  words: string
+  icon?: string | null
+  description?: string | null
+  type: Holds
+  links?: string | null
+  choices?: Array<Choice> | null
+  /** How a screen writes it. */
+  shown?: unknown | null
+  formula?: string | null
+  /** The fields a worked out value comes from. */
+  reads?: Array<string> | null
+  /** How the linked record is named in SQL, when the caller may see it. */
+  named?: string | null
+  /** Whether two records may not share it. */
+  one: boolean
+  needed: boolean
+  fixed: boolean
+  /** Whether every kind has it. */
+  common: boolean
+  /** Whether the caller may write it. */
+  sets: boolean
+}
+
+/** What a field holds. */
+export type Holds = | "text" | "prose" | "email" | "emails" | "money" | "number" | "flag" | "date" | "time" | "choice" | "choices" | "link" | "any" | "data" | "secret" | "id"
+
+/** One value a choice may have. `is` never changes, and the rest may at any time. */
+export interface Choice {
+  is: string
+  words?: string | null
+  color?: string | null
+  retired?: boolean | null
+  /** What a new record has when nobody says. Of several the first counts, unless the field holds several. */
+  usual?: boolean | null
+}
+
+export interface Me {
+  member?: Id | null
+  via?: string | null
+  roles: Array<string>
+  zone: string
+}
+
+export interface Changes {
+  changes: Array<Change>
+}
+
+export interface Change {
+  kind: string
+  /** The record. To make one, choose a new UUID and set `make`. */
+  id?: Id | null
+  /** Every record that fits, instead of one. */
+  where?: Where | null
+  make?: boolean
+  /** Fields and their new values. `null` empties a field. */
+  set?: unknown | null
+  /** Into the trash, or back out of it. */
+  trash?: boolean | null
+  /** The values you saw in the fields you set. Refused as `moved` if somebody has changed one of them since. */
+  from?: unknown | null
+}
+
+/** How many records were touched. */
+export interface Touched {
+  touched: number
+}
+
+export interface Undo {
+  call: Id
+}
+
+export interface Erase {
+  id: Id
+}
+
+export interface Jobs {
+  jobs: Array<Job>
+}
+
+export interface Job {
+  id: Id
+  does: string
+  /** `waiting`, `under way`, `unsure` or `stopped`. */
+  state: string
+  why?: string | null
+  tries: number
+  due?: string | null
+  at: string
+}
+
+export interface ThisJob {
+  job: Id
+}
+
+export interface FormsSortForm {
+  submission: Id
+}
+
+export interface InboxInbox {
+  items: Array<InboxItem>
+  unread: number
+  rests: Array<string>
+}
+
+export interface InboxItem {
+  /** The name that a `mark` knows it by, such as `task:` and the id. */
+  what: string
+  kind: string
+  id: Id
+  title: string
+  /** When it should be done, where there is such a time. */
+  due?: string | null
+  late: boolean
+  /** What it stands for now. A `mark` that is `dismissed_as` exactly this hides it until something about it changes. */
+  facts: string
+  read: boolean
+}
+
+/** What came to a door. */
+export interface Visit {
+  method: string
+  /** What stood where the door's address has names, without `%`. */
+  names: Array<string>
+  query: string
+  /** The header fields as they came, a line each. */
+  head: string
+  /** In base64, since it may be anything. */
+  content: string
+}
+
+/** What the visitor gets. `content` is in base64 when `packed` is set. */
+export interface Page {
+  status: number
+  kind?: string
+  content?: string
+  packed?: boolean
+  /** Other header fields, such as `location` and `set-cookie`. */
+  head?: Array<Header>
+}
+
+export interface Header {
+  name: string
+  value: string
+}
+
+export interface LettersSendLetter {
+  letter: Id
+}
+
+export interface LettersSettleLetter {
+  letter: Id
+  /** Whether it arrived. If not, it is sent again. */
+  arrived: boolean
+}
+
+export interface ManyMerge {
+  kind: string
+  /** The one that stays. */
+  into: Id
+  /** At most eight others. */
+  from: Array<Id>
+}
+
+/** An amount in one currency. Two currencies are never added together. */
+export interface Money {
+  amount: number
+  currency: string
+}
+
+/** One thing to have done, in one or more steps. All of it happens or none of it. */
+export interface Call {
+  steps: Array<Step>
+  /** A UUID you choose. Send the same one if you never got an answer: the thing is done once, and you get the first answer. */
+  id?: Id | null
+  /** What this call is a part of, such as an import in many calls: a UUID you choose, the same in all of them. `undo` can take back all the parts by it. */
+  part_of?: Id | null
+  /** Show what would change, and change nothing. */
+  preview?: boolean
+  /** The `seen` of a preview with the same `id`. Refused as `moved` if anything else would happen now. */
+  expect?: string | null
+}
+
+export interface Step {
+  do: string
+  with?: unknown
+}
+
+export interface Answer {
+  /** The call, which `undo` can take back. */
+  id: Id
+  /** One for each step. */
+  answers: unknown
+  /** What changed, with what followed by rule. The first thousand lines. */
+  changes: Array<Told>
+  /** What was left to be done afterwards. One that fails for good comes to your inbox. */
+  later: Array<Later>
+  /** Stands for exactly these changes. */
+  seen?: string | null
+}
+
+export interface Later {
+  id: Id
+  steps: unknown
+  due: string
+}
+
+/** The answer when the answer is no, and then nothing has happened. Some say more. `moved`: something changed since you looked, so look again. `busy`: ask again in a moment. `unset`: the company has not filled in a setting that it needs. `unsure`: it was started, and nobody knows how it ended. */
+export interface Refusal {
+  code: Code
+  /** What to tell a person. */
+  sentence: string
+  /** The field it is about. */
+  field?: string | null
+  /** The record it is about, or the one in the way. */
+  record?: Id | null
+  /** The rule in the database that said no, until its own sentence is put in place. */
+  constraint?: string | null
+}
+
+export type Code = | "invalid" | "signed-out" | "forbidden" | "unknown" | "taken" | "moved" | "unsure" | "busy" | "unset" | "broken"
+
+/** A link as an answer carries it. Write the id alone. */
+export interface Linked { id: Id; name: string | null; kind?: string }
+/** A secret as an answer carries it: whether there is one. Write the text, or null to empty it. */
+export type Secret = boolean & { readonly secret: true }
+/** Everything there is to do. */
+export interface Operations {
+  /** Rows of one kind that fit a test, in an order. */
+  "find": { with: Find, gives: Found, writes: false }
+  /** Counts and sums over the records that fit a test, whole or by the values of a field. */
+  "total": { with: Total, gives: Totals, writes: false }
+  /** Finds records of every kind by words, or the beginnings of words. */
+  "search": { with: Search, gives: Hits, writes: false }
+  /** What has changed since a line of history, or the history of one record. */
+  "changes": { with: Since, gives: Lines, writes: false }
+  /** The kinds of record and fields you may see. */
+  "kinds": { with: Nothing, gives: Shapes, writes: false }
+  /** Who you are here. */
+  "me": { with: Nothing, gives: Me, writes: false }
+  /** Makes records, changes them, and moves them into the trash and back. Kinds, fields, roles, rights and settings are records too. */
+  "change": { with: Changes, gives: Touched, writes: true }
+  /** Takes back what one call or one import changed and what followed from it, unless somebody has changed it again. */
+  "undo": { with: Undo, gives: Touched, writes: true }
+  /** Deletes a record for good, with its history. */
+  "erase": { with: Erase, gives: Touched, writes: true }
+  /** Work that nobody knows the end of, that has been given up, that is under way or that is waiting. */
+  "jobs": { with: Nothing, gives: Jobs, writes: false }
+  /** Has a job tried again, once somebody has looked. */
+  "job.again": { with: ThisJob, gives: Nothing, writes: true }
+  /** Leaves a job as it is, for good. */
+  "job.drop": { with: ThisJob, gives: Nothing, writes: true }
+  /** What waits for you: tasks, deals that should have closed, website forms, and what you left to be done and could not be. The most urgent first. */
+  "inbox": { with: Nothing, gives: InboxInbox, writes: false }
+  /** Says how a letter ended that nobody knew the end of, once somebody has looked. */
+  "letter.settle": { with: LettersSettleLetter, gives: Nothing, writes: true }
+  /** Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order. */
+  "merge": { with: ManyMerge, gives: Touched, writes: true }
+}
+
+/** The kinds of record you may see, with the fields a company added. */
+export interface Kinds {
+  /** Kinds */
+  kind: {
+    /** Permanent name */
+    name: string | null
+    /** Name */
+    words: string | null
+    /** Name of one */
+    single: string | null
+    /** Icon */
+    icon: string | null
+    /** Description */
+    description: string | null
+    /** Records open */
+    opens: "beside" | "page" | null
+    /** Named by */
+    label: string | null
+    /** Rows belong to */
+    readonly mine: string | null
+    /** Seen with */
+    readonly on: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Fields */
+  field: {
+    /** Kind */
+    kind: string | null
+    /** Permanent name */
+    name: string | null
+    /** Name */
+    words: string | null
+    /** Icon */
+    icon: string | null
+    /** Description */
+    description: string | null
+    /** Holds */
+    type: string | null
+    /** Links to */
+    links: string | null
+    /** Choices */
+    choices: unknown | null
+    /** How it is shown */
+    shown: unknown | null
+    /** Worked out from */
+    readonly formula: string | null
+    /** Fields it reads */
+    readonly reads: string[] | null
+    /** No two alike */
+    one: boolean | null
+    /** Hidden until opened */
+    closed: boolean | null
+    /** Never empty */
+    needed: boolean | null
+    /** Never rewritten */
+    fixed: boolean | null
+    /** Filled in by Scope */
+    readonly program: boolean | null
+    /** Found by search */
+    searched: boolean | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Roles */
+  role: {
+    /** Permanent name */
+    name: string | null
+    /** Name */
+    words: string | null
+    /** Only for Scope */
+    readonly program: boolean | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Rights */
+  rights: {
+    /** Role */
+    role: string | null
+    /** Kind or operation */
+    kind: string | null
+    /** May */
+    may: ("see" | "make" | "change" | "trash" | "erase" | "do")[] | null
+    /** Closed fields it sees */
+    opens: string[] | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Colleagues */
+  member: {
+    /** First name */
+    given: string | null
+    /** Last name */
+    family: string | null
+    /** Name */
+    readonly name: string | null
+    /** E-mail */
+    email: string | null
+    /** Time zone */
+    zone: string | null
+    /** Left */
+    left_at: string | null
+    /** Job title */
+    title: string | null
+    /** Language */
+    language: string | null
+    /** Look */
+    look: "light" | "dark" | null
+    /** Text size */
+    size: "smaller" | "large" | "larger" | null
+    /** Records open */
+    opens: "beside" | "page" | null
+    /** A week begins on */
+    week: "monday" | "saturday" | "sunday" | null
+    /** Dates */
+    dates: "day_first" | "month_first" | "year_first" | null
+    /** Times */
+    times: "24" | "12" | null
+    /** Numbers */
+    numbers: "comma_dot" | "space_comma" | "dot_comma" | "apostrophe_dot" | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Roles held */
+  holds: {
+    /** Colleague */
+    member: Linked | null
+    /** Role */
+    role: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Ways in */
+  pass: {
+    /** Name */
+    name: string | null
+    /** Hash */
+    readonly hash: string | null
+    /** Colleague */
+    readonly member: Linked | null
+    /** Role */
+    readonly role: string | null
+    /** Ends */
+    ends_at: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Settings */
+  setting: {
+    /** Permanent name */
+    name: string | null
+    /** What it is */
+    words: string | null
+    /** Holds */
+    readonly type: string | null
+    /** Value */
+    value: unknown | null
+    /** Secret value */
+    secret: Secret
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** What it is about */
+  about: {
+    /** Item */
+    item: Linked | null
+    /** Is about */
+    target: Linked | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Legal holds */
+  hold: {
+    /** Record */
+    held: Linked | null
+    /** Why */
+    why: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Tasks */
+  task: {
+    /** Title */
+    title: string | null
+    /** Text */
+    body: string | null
+    /** Text as the editor keeps it */
+    blocks: string | null
+    /** For */
+    owner: Linked | null
+    /** Due */
+    due: string | null
+    /** State */
+    state: "todo" | "doing" | "done" | null
+    /** Finished */
+    readonly finished_at: string | null
+    /** Id before the import */
+    readonly origin: string | null
+    /** Owner before the import */
+    readonly origin_owner: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Notes */
+  note: {
+    /** Title somebody wrote */
+    heading: string | null
+    /** Text */
+    body: string | null
+    /** Text as the editor keeps it */
+    blocks: string | null
+    /** Title */
+    readonly title: string | null
+    /** Kind of note */
+    sort: "note" | "call" | "meeting" | "email" | null
+    /** Happened */
+    happened: string | null
+    /** Id before the import */
+    readonly origin: string | null
+    /** Owner before the import */
+    readonly origin_owner: string | null
+    /** From */
+    readonly sender: string | null
+    /** Direction */
+    readonly direction: "received" | "sent" | "internal" | null
+    /** Message id */
+    readonly message_id: string | null
+    /** Message id of the first in the conversation */
+    readonly thread_id: string | null
+    /** Mailed */
+    readonly mailed_at: string | null
+    /** How the sending went */
+    readonly went: "sending" | "sent" | "unsure" | "not_sent" | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Mailing lists */
+  list: {
+    /** Name */
+    name: string | null
+    /** Description */
+    description: string | null
+    /** Follows a view of people */
+    view: Linked | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** On a mailing list */
+  listed: {
+    /** Mailing list */
+    list: Linked | null
+    /** Person */
+    person: Linked | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Companies */
+  company: {
+    /** Name */
+    name: string | null
+    /** Web address */
+    domain: string | null
+    /** Street */
+    street: string | null
+    /** Street, second line */
+    street2: string | null
+    /** Postcode */
+    postcode: string | null
+    /** City */
+    city: string | null
+    /** Region */
+    region: string | null
+    /** Country */
+    country: string | null
+    /** LinkedIn */
+    linkedin: string | null
+    /** Account owner */
+    owner: Linked | null
+    /** Kind of company */
+    sort: "public" | "private" | "telecom" | null
+    /** Customer */
+    customer: "desired" | "current" | "former" | null
+    /** Belongs to */
+    parent: Linked | null
+    /** Revenue */
+    revenue: Money | null
+    /** Technologies */
+    technologies: string[] | null
+    /** Wants to buy */
+    interests: string[] | null
+    /** Talking about now */
+    talks: string[] | null
+    /** Deals */
+    readonly deals: number | null
+    /** Latest activity */
+    readonly latest: string | null
+    /** Owner before the import */
+    readonly origin_owner: string | null
+    /** Customer numbers in Kleer */
+    kleer_numbers: string[] | null
+    /** What Kleer last said of the customer */
+    readonly kleer_said: string | null
+    /** Invoiced this year */
+    readonly invoiced_this_year: Money | null
+    /** Invoiced last year */
+    readonly invoiced_last_year: Money | null
+    /** Invoiced in three months */
+    readonly invoiced_three_months: Money | null
+    /** Trend */
+    readonly trend: number | null
+    /** Latest invoice */
+    readonly last_invoice: string | null
+    /** Buys */
+    readonly buys: string[] | null
+    /** Invoiced through */
+    readonly invoiced_via: string | null
+    /** Brokered this year */
+    readonly brokered_this_year: Money | null
+    /** Brokered last year */
+    readonly brokered_last_year: Money | null
+    /** Brokered for */
+    readonly brokered_for: string | null
+    /** Unpaid, with VAT */
+    readonly unpaid: Money | null
+    /** Unpaid invoices */
+    readonly unpaid_count: number | null
+    /** Overdue, with VAT */
+    readonly overdue: Money | null
+    /** Overdue invoices */
+    readonly overdue_count: number | null
+    /** Overdue since */
+    readonly overdue_since: string | null
+    /** Pays after days */
+    readonly pays_after: number | null
+    /** Merged into */
+    readonly merged_into: Linked | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** People */
+  person: {
+    /** First name */
+    given: string | null
+    /** Last name */
+    family: string | null
+    /** Name */
+    readonly name: string | null
+    /** E-mail */
+    email: string | null
+    /** More e-mail addresses */
+    more_emails: string[] | null
+    /** Phone */
+    phone: string | null
+    /** More phone numbers */
+    more_phones: string[] | null
+    /** Job title */
+    title: string | null
+    /** LinkedIn */
+    linkedin: string | null
+    /** Company */
+    company: Linked | null
+    /** Account */
+    readonly account: Linked | null
+    /** Picked seller */
+    picked: Linked | null
+    /** Responsible */
+    readonly responsible: Linked | null
+    /** Known as */
+    known_as: ("customer" | "recruitment" | "broker")[] | null
+    /** Role in buying */
+    buys_as: "it_manager" | "ceo" | "cfo" | "cio" | "purchasing_manager" | "sales_manager" | "consultant" | null
+    /** Interested in */
+    interests: string[] | null
+    /** Subcontractor */
+    subcontractor: boolean | null
+    /** Skills */
+    skills: string[] | null
+    /** Areas of competence */
+    competences: string[] | null
+    /** Latest activity */
+    readonly latest: string | null
+    /** Owner before the import */
+    readonly origin_owner: string | null
+    /** No mailings since */
+    blocked_at: string | null
+    /** Why mailings were stopped or allowed */
+    blocked_why: string | null
+    /** Does not want to be measured */
+    not_measured: boolean | null
+    /** Last ordered */
+    readonly last_ordered: string | null
+    /** Merged into */
+    readonly merged_into: Linked | null
+    /** Candidate */
+    candidate: "warm_up" | "not_ready" | "hot_lead" | "disqualified" | null
+    /** How they came in */
+    came_from: string | null
+    /** Agreed to be in the talent pool */
+    pool_consent: string | null
+    /** Where that is written */
+    pool_evidence: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Deals */
+  deal: {
+    /** Name */
+    name: string | null
+    /** Company */
+    company: Linked | null
+    /** Account */
+    readonly account: Linked | null
+    /** Contact */
+    contact: Linked | null
+    /** Seller */
+    owner: Linked | null
+    /** Kind of deal */
+    sort: "consulting" | "recruitment" | "other" | null
+    /** Stage */
+    stage: "qualification" | "meeting" | "proposal" | "negotiation" | "won" | "lost" | null
+    /** Amount */
+    amount: Money | null
+    /** Chance */
+    chance: number | null
+    /** Closes */
+    closes: string | null
+    /** Place */
+    place: number | null
+    /** Weighted amount */
+    readonly weighted: number | null
+    /** Latest activity */
+    readonly latest: string | null
+    /** Owner before the import */
+    readonly origin_owner: string | null
+    /** Invoiced since it was won */
+    readonly invoiced_since_won: Money | null
+    /** Months since it was won */
+    readonly months_since_won: number | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Website forms */
+  form: {
+    /** Name */
+    name: string | null
+    /** What the website calls it */
+    source: string | null
+    /** Kind of form */
+    sort: "contact" | "newsletter" | "application" | null
+    /** State */
+    state: "draft" | "active" | "retired" | null
+    /** Responsible */
+    owner: Linked | null
+    /** Days to answer */
+    days: number | null
+    /** Makes new people */
+    makes_people: boolean | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Marks in the inbox */
+  mark: {
+    /** Whose */
+    member: Linked | null
+    /** Item */
+    what: string | null
+    /** Read */
+    read_at: string | null
+    /** Set aside until */
+    until: string | null
+    /** Dismissed as */
+    dismissed_as: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** What visitors sent */
+  submission: {
+    /** Signed with */
+    readonly key: string | null
+    /** Id on the website */
+    readonly outside_id: string | null
+    /** Form on the website */
+    readonly source: string | null
+    /** Everything that was sent */
+    readonly body: unknown | null
+    /** Received */
+    readonly received: string | null
+    /** State */
+    state: "new" | "open" | "held" | "done" | "spam" | null
+    /** Form */
+    readonly form: Linked | null
+    /** Sender */
+    readonly sender: string | null
+    /** Person */
+    person: Linked | null
+    /** Task */
+    readonly task: Linked | null
+    /** Why it needs review */
+    readonly why: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Letters */
+  letter: {
+    /** Subject */
+    subject: string | null
+    /** To */
+    recipient: string | null
+    /** Text */
+    body: string | null
+    /** Sent */
+    readonly sent_at: string | null
+    /** What the mail server said */
+    readonly said: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Menu */
+  entry: {
+    /** Name */
+    name: string | null
+    /** Icon */
+    icon: string | null
+    /** Colour */
+    color: string | null
+    /** Leads to the kind */
+    kind: string | null
+    /** Leads to */
+    target: Linked | null
+    /** Leads to the address */
+    address: string | null
+    /** In the folder */
+    folder: Linked | null
+    /** Place */
+    place: number | null
+    /** Only for */
+    member: Linked | null
+    /** Takes away */
+    hides: Linked | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Pages */
+  page: {
+    /** Name */
+    name: string | null
+    /** Kind of page */
+    sort: "record" | "form" | "dashboard" | "own" | null
+    /** Kind */
+    kind: string | null
+    /** Layout */
+    layout: unknown | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Openings */
+  opening: {
+    /** Name */
+    name: string | null
+    /** Company */
+    company: Linked | null
+    /** Owner */
+    owner: Linked | null
+    /** State */
+    state: "draft" | "open" | "closed" | null
+    /** Place */
+    place: number | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Applications */
+  application: {
+    /** Name */
+    name: string | null
+    /** Person */
+    person: Linked | null
+    /** Opening */
+    opening: Linked | null
+    /** Stage */
+    stage: "application" | "interview" | "second_interview" | "technical_interview" | "reference" | "offer" | "hired" | "lost" | "on_hold" | null
+    /** Place */
+    place: number | null
+    /** Owner */
+    owner: Linked | null
+    /** Task to review it */
+    readonly review_task: Linked | null
+    /** Next review */
+    readonly review: string | null
+    /** Why not */
+    why_not: "not_a_fit" | "not_now" | "declined" | null
+    /** Closed on, before it came here */
+    closed_on: string | null
+    /** Its stages were confirmed */
+    readonly confirmed_at: string | null
+    /** Owner before the import */
+    readonly origin_owner: string | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** Views */
+  view: {
+    /** Name */
+    name: string | null
+    /** Icon */
+    icon: string | null
+    /** Shown as */
+    looks: "table" | "board" | null
+    /** What it asks for */
+    ask: unknown | null
+    /** Kind */
+    readonly kind: string | null
+    /** Columns */
+    columns: unknown | null
+    /** Groups */
+    groups: unknown | null
+    /** Place */
+    place: number | null
+    /** Only for */
+    owner: Linked | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+}
+
+export type Row<K extends keyof Kinds, F extends keyof Kinds[K]> = Pick<Kinds[K], F | ("id" & keyof Kinds[K])>
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+/** The fields that can be written: those that are not `readonly`. */
+export type Written<K extends keyof Kinds> = { [F in keyof Kinds[K]]: Same<Pick<Kinds[K], F>, { -readonly [G in F]: Kinds[K][G] }> extends true ? F : never }[keyof Kinds[K]]
+export type Values<K extends keyof Kinds> = { [F in Written<K>]?: unknown extends Kinds[K][F] ? Kinds[K][F] : [Kinds[K][F]] extends [Secret] ? string | null : Linked extends Kinds[K][F] ? Id | null : Kinds[K][F] }
+export interface How { id?: Id; part_of?: Id; preview?: boolean; expect?: string | null }
+
+export class Refused extends Error {
+  constructor(readonly refusal: Refusal) { super(refusal.sentence) }
+}
+
+export function connect(base = "", key?: string) {
+  const headers: Record<string, string> = { "content-type": "application/json", ...(key ? { authorization: "Bearer " + key } : {}) }
+  /** Several steps as one: all of them happen or none. An answer that was lost on the way is asked for again, which is safe since the id stays the same. */
+  async function call(steps: Step[], how: How = {}): Promise<Omit<Answer, "answers"> & { answers: any[] }> {
+    const body = JSON.stringify({ id: crypto.randomUUID(), ...how, steps })
+    const send = () => fetch(base + "/do", { method: "POST", headers, body })
+    let response = await send().catch(() => undefined)
+    for (const wait of [300, 1500]) {
+      if (response && response.status < 500) break
+      await new Promise((next) => setTimeout(next, wait))
+      response = await send().catch(() => response)
+    }
+    if (response?.ok) return response.json()
+    const lost: Refusal = { code: "busy", sentence: "Scope cannot be reached. Try again." }
+    throw new Refused(response ? await response.json().catch(() => lost) : lost)
+  }
+  async function act<N extends keyof Operations>(name: N, input: Operations[N]["with"], how?: How) {
+    const { answers, ...rest } = await call([{ do: name, with: input }], how)
+    return { answer: answers[0] as Operations[N]["gives"], ...rest }
+  }
+  async function find<K extends keyof Kinds, const F extends keyof Kinds[K] & string>(kind: K, ask: Omit<Find, "kind" | "fields"> & { fields: F[] }) {
+    const { answer } = await act("find", { kind, ...ask })
+    return { rows: answer.rows as Row<K, F>[], rests: answer.rests }
+  }
+  const change = (changes: Change[], how?: How) => act("change", { changes }, how)
+
+  // One stream for the page. It says which kinds were touched, and every open question that rests on one is asked again.
+  const open = new Set<{ rests: string[]; ask: () => void }>()
+  const tell = (kinds: string[]) => { for (const one of open) if (kinds.includes("*") || one.rests.includes("*") || one.rests.some((kind) => kinds.includes(kind))) one.ask() }
+  let hearing = false
+  async function hear() {
+    if (hearing) return
+    hearing = true
+    while (open.size) {
+      const stop = new AbortController()
+      try {
+        const reader = (await fetch(base + "/live", { headers, signal: stop.signal })).body!.pipeThrough(new TextDecoderStream()).getReader()
+        tell(["*"]) // whatever happened while nobody listened
+        for (let rest = "", part = await reader.read(); !part.done && open.size; part = await reader.read()) {
+          const lines = (rest + part.value).split("\n")
+          rest = lines.pop()!
+          for (const line of lines) if (line.startsWith("data: ")) tell(line.slice(6).split(" "))
+        }
+      } catch {}
+      stop.abort()
+      if (open.size) await new Promise((next) => setTimeout(next, 500))
+    }
+    hearing = false
+  }
+  /** Asks, shows, and asks again when somebody changes what the answer rests on. Call what it gives back to stop. */
+  function watch<T extends { rests: string[] }>(ask: () => Promise<T>, show: (answer: T) => void, sorry: (e: unknown) => void = () => {}) {
+    let busy = false, again = false, last = ""
+    const entry = { rests: ["*"], ask: async () => {
+      if (busy) { again = true; return }
+      busy = true
+      do {
+        again = false
+        try {
+          const answer = await ask()
+          entry.rests = answer.rests
+          const text = JSON.stringify(answer)
+          if (open.has(entry) && text !== last) { last = text; show(answer) }
+        } catch (e) { sorry(e) }
+      } while (again)
+      busy = false
+    } }
+    open.add(entry)
+    void entry.ask()
+    void hear()
+    return () => void open.delete(entry)
+  }
+  return {
+    call, act, find, change, watch,
+    make: <K extends keyof Kinds & string>(kind: K, set: Values<K>, id: Id = crypto.randomUUID(), how?: How) => change([{ kind, id, make: true, set }], how),
+    /** `from` holds the values you saw. The change is refused if somebody has changed one of them. */
+    set: <K extends keyof Kinds & string>(kind: K, id: Id, set: Values<K>, from?: Values<K>, how?: How) => change([{ kind, id, set, from }], how),
+  }
+}

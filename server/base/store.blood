@@ -1,0 +1,184 @@
+/// The database. A cell owns one connection and shares it with nobody.
+namespace scope
+
+priv service Db {
+    /// The first column of the first row, or nothing when there is no row or no value.
+    fn ask(query: sql.Query) -> str fails { Refusal };
+    /// Statements that carry nothing from outside, such as BEGIN.
+    fn say(text: str) fails { Refusal };
+    /// Whether what this transaction asks has to be done soon, since others wait for it.
+    fn hurry(soon: bool) fails { Refusal };
+    /// Whether something was not written since the last time this was asked, because PostgreSQL was only to look.
+    fn withheld() -> bool;
+    /// Gives the connection up, when a transaction on it will not end. Its lock goes with it.
+    fn leave();
+    /// Whether the connection is still good, without asking the server.
+    fn alive() -> bool;
+    /// Whether PostgreSQL has said that something happened.
+    fn heard() -> bool fails { Refusal };
+
+    /// What was worked out before from kinds and rights, which change seldom and are needed by every call.
+    fn recall(key: str) -> Option<str>;
+    fn remember(key: str, text: str);
+    /// Says how far the history of kinds and rights has come, and forgets all of that when it is not where it was. While it is
+    /// empty nothing is remembered, since this very call has changed them and may still be taken back.
+    fn shaped(version: str);
+}
+
+/// Every row of `query`, decoded by the names of its columns. As part of a larger question it cannot be anything but a
+/// question: PostgreSQL has no place for an `UPDATE` or a `COMMIT` there.
+priv fn rows<T: std.Json>(query: sql.Query) -> Vec<T> needs { Db } fails { Refusal } { decoded(Db.ask(sql"SELECT coalesce(json_agg(x), '[]') FROM ($query) x")?)? }
+
+priv fn first<T: std.Json>(query: sql.Query) -> Option<T> needs { Db } fails { Refusal } {
+    let found: Vec<T> = rows(query)?
+    (try found.swap_remove(0)).ok()
+}
+
+/// The same as text, remembered under `key` until a kind or a right changes.
+priv fn remembered(key: str, query: sql.Query) -> str needs { Db } fails { Refusal } {
+    if Db.recall(key) is .Some(text) { return text }
+    let text = Db.ask(sql"SELECT coalesce(json_agg(x), '[]') FROM ($query) x")?
+    Db.remember(key, text)
+    text
+}
+
+/// What the program itself wrote or asked the database to write.
+pub fn decoded<T: std.Json>(text: str) -> T fails { Refusal } {
+    std.json.decode(text) catch { e => fail Refusal.new(.Broken, "This program cannot read what it was given: ${e.format()}") }
+}
+
+/// Texts as PostgreSQL reads a list.
+pub fn listed(texts: Vec<str>) -> sql.Query {
+    let items: Vec<Option<str>> = [.Some(text.clone()) for text in texts]
+    sql"${pg.encode_text_array(items)}::text[]"
+}
+
+/// The check every second is for a cell that was ended while it waited: its question, and the lock it may hold, end with it.
+/// What is answered is on the disk, whatever the server is set to.
+priv const SETTINGS: str = """
+    SET statement_timeout = '10s'; SET lock_timeout = '5s'; SET idle_in_transaction_session_timeout = '15s'; SET client_connection_check_interval = '1s'; SET synchronous_commit = on;
+    SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET extra_float_digits = 1; SET client_min_messages = warning; SET jit = off
+    """
+
+/// How long one question may take, and all of them together, of somebody whom others wait for. It fits in the time that the others
+/// wait for the lock.
+priv const SOON: str = "SET LOCAL statement_timeout = '2s'"
+priv const SOON_IN_ALL: u64 = 2_500 * MILLISECOND
+
+pub layer Db.Session(config: pg.Config): Db
+    needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.Log } fails { Stopped }
+{
+    let conn: std.sync.Mutex<pg.Conn> = connected(config)?
+    defer hang_up(move conn)
+    let memory: std.sync.Mutex<Memory> = std.sync.Mutex.new(Memory { left: false, withheld: false, until: std.u64.MAX, version: "", texts: Map.new() })
+
+    fn ask(query: sql.Query) -> str fails { Refusal } {
+        if std.sys.Clock.now() > memory.with({ k => k.until }) { fail Refusal.new(.Busy, "That is too much for one call, and others wait. Send it in parts.") }
+        asked(conn, memory, query)?
+    }
+    fn hurry(soon: bool) fails { Refusal } {
+        let until = if soon { std.sys.Clock.now() + SOON_IN_ALL } else { std.u64.MAX }
+        memory.with({ mut k => k.until = until })
+        if soon { said(conn, SOON) catch { e => fail refused(e) } }
+    }
+    fn withheld() -> bool { memory.with({ mut k => { let was = k.withheld; k.withheld = false; was } }) }
+    fn say(text: str) fails { Refusal } { said(conn, text) catch { e => fail refused(e) } }
+    fn leave() { memory.with({ mut k => k.left = true }) }
+    fn alive() -> bool { !memory.with({ k => k.left }) && conn.with({ mut c => (try c.poll_notification()).is_ok() }) }
+    fn heard() -> bool fails { Refusal } {
+        let next = conn.with({ mut c => try c.poll_notification() })
+        match next {
+            .Ok(one) => one.is_some(),
+            .Err(e) => fail refused(e),
+        }
+    }
+    fn recall(key: str) -> Option<str> { memory.with({ k => k.texts.lookup(key) }) }
+    fn remember(key: str, text: str) { memory.with({ mut k => if !k.version.is_empty() && k.texts.len() < 1_000 { k.texts.insert(key.clone(), text.clone()) } }) }
+    fn shaped(version: str) {
+        memory.with({ mut k => if k.version != version || version.is_empty() {
+            k.version = version.clone()
+            k.texts = Map.new()
+        } })
+    }
+}
+
+priv struct Memory { left: bool, withheld: bool, until: u64, version: str, texts: Map<str, str> }
+
+priv fn asked(conn: std.sync.Mutex<pg.Conn>, memory: std.sync.Mutex<Memory>, query: sql.Query) -> str needs { std.sys.Net, std.sys.Poll, std.Log } fails { Refusal } {
+    let (text, values) = query.build(.Postgres) catch { e => fail logged("a question cannot be written", std.text.show(e)) }
+    let params: Vec<pg.Param> = [param(value) for value in values]
+    let result = queried(conn, text, params) catch { e => {
+        if e is .Server(why) && why.code == ONLY_LOOKS { memory.with({ mut k => k.withheld = true }) }
+        fail refused(e)
+    } }
+    if result.rows.is_empty() || result.rows[0].is_empty() { return "" }
+    let .Some(bytes) = result.rows[0][0] else { return "" }
+    std.bytes.to_str(bytes) catch { _ => fail logged("the database sent text that is not UTF-8", text) }
+}
+
+/// PostgreSQL's code for a write where nothing may be written.
+priv const ONLY_LOOKS: str = "25006"
+
+priv fn queried(conn: std.sync.Mutex<pg.Conn>, text: str, params: [pg.Param]) -> pg.QueryResult needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
+    conn.with({ mut c => c.query(text, params, std.hash.fnv1a(text), .Auto)? })
+}
+
+priv fn said(conn: std.sync.Mutex<pg.Conn>, text: str) needs { std.sys.Net, std.sys.Poll } fails { pg.Error } {
+    conn.with({ mut c => { let _ = c.simple_query(text)? } })
+}
+
+/// PostgreSQL reads a value from its text as the type its place in the question has.
+priv fn param(value: sql.Val) -> pg.Param {
+    match value {
+        .Text(text) => pg.Param.text(text),
+        .Int(n) => pg.Param.text("$n"),
+        .Real(n) => pg.Param.text("$n"),
+        .Bool(yes) => pg.Param.text("$yes"),
+        _ => pg.Param.null(),
+    }
+}
+
+priv fn logged(what: str, why: str) -> Refusal needs { std.Log } {
+    std.Log.error(what, [.Str("why", why)])
+    Refusal.broken()
+}
+
+/// What the database would not do, in words for a person where it is their doing.
+priv fn refused(e: pg.Error) -> Refusal needs { std.Log } {
+    let .Server(why) = e else { return logged("the database cannot be used", reason(e)) }
+    match why.code {
+        // The sentence for a rule that the database keeps stands beside the rule, and `worded` fetches it.
+        "23505" | "23514" | "23503" => Refusal { code: if why.code == "23505" { .Taken } else { .Invalid }, sentence: why.message.clone(), constraint: .Some(why.constraint.clone()) },
+        // Said by `keep` itself, to a person.
+        "SCOPE" => Refusal.new(.Invalid, why.message),
+        "23502" => Refusal.on(why.column, "${why.column} cannot be empty."),
+        code if code == ONLY_LOOKS => Refusal.new(.Broken, "This was only to look, and a look writes nothing."),
+        "40001" | "40P01" | "55P03" | "57014" => Refusal.new(.Busy, "That took too long. Try again."),
+        code if code.starts_with("54") => Refusal.new(.Invalid, "That is too long to keep."),
+        code if code.starts_with("22") => Refusal.new(.Invalid, "A value cannot be read: ${why.message}."),
+        _ => logged("the database refused", reason(e)),
+    }
+}
+
+priv fn unavailable(e: pg.Error) -> Stopped { Stopped { exit: UNAVAILABLE, why: "the database cannot be used: ${reason(e)}" } }
+
+priv fn connected(config: pg.Config) -> std.sync.Mutex<pg.Conn>
+    needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { Stopped }
+{
+    let conn = pg.connect(config) catch { e => fail unavailable(e) }
+    let _ = conn.simple_query(SETTINGS) catch { e => {
+        conn.close()
+        fail unavailable(e)
+    } }
+    std.sync.Mutex.new(move conn)
+}
+
+priv fn hang_up(move conn: std.sync.Mutex<pg.Conn>) needs { std.sys.Net, std.sys.Poll } { conn.into_inner().close() }
+
+priv fn reason(e: pg.Error) -> str {
+    match e {
+        .Server(server) => "${server.severity} ${server.code}: ${server.message}",
+        .Config(why) | .Io(why) | .Protocol(why) | .Auth(why) | .Tls(why) | .Codec(why) | .Unsupported(why) => why.clone(),
+        .Closed => "the connection is closed",
+    }
+}

@@ -1,0 +1,317 @@
+/// Reading records: `find` gives rows, `total` counts and adds up. A list, a board, a chart and an agent use the same two.
+namespace scope
+
+/// One test on a field, or several joined. A value may be `"me"` for a colleague, and `"today"`, `"-30d"` or `"+2d"` for a day.
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Where {
+    @std.Json(omit_empty) pub all: Option<Vec<Where>> = .None,
+    @std.Json(omit_empty) pub any: Option<Vec<Where>> = .None,
+    /// A field, or a field of the record it links to, such as `company.customer`.
+    @std.Json(omit_empty) pub field: Option<str> = .None,
+    /// Equal to this, or to one of these. Of a field that holds several, one in common is enough.
+    @std.Json(rename: "is", omit_empty) pub equals: Option<std.json.Value> = .None,
+    /// Not equal to this, nor to any of these. An empty value passes.
+    @std.Json(rename: "not", omit_empty) pub differs: Option<std.json.Value> = .None,
+    /// Holds this text anywhere, or this choice.
+    @std.Json(omit_empty) pub has: Option<str> = .None,
+    /// This much or later.
+    @std.Json(omit_empty) pub from: Option<std.json.Value> = .None,
+    /// Less or earlier than this.
+    @std.Json(omit_empty) pub before: Option<std.json.Value> = .None,
+    /// Empty, or not.
+    @std.Json(omit_empty) pub empty: Option<bool> = .None,
+}
+
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Find {
+    pub kind: str,
+    /// Which fields to give. When left out, all of the kind's own that you may see.
+    @std.Json(omit_empty) pub fields: Option<Vec<str>> = .None,
+    @std.Json(rename: "where", omit_empty) pub fits: Option<Where> = .None,
+    /// Fields to sort by. `-amount` puts the largest first. Empty values come last either way.
+    @std.Json(omit_empty) pub order: Option<Vec<str>> = .None,
+    /// At most 2,000. 100 when left out.
+    @std.Json(omit_empty) pub limit: Option<u64> = .None,
+    /// The id of the last row you have.
+    @std.Json(omit_empty) pub after: Option<Id> = .None,
+    /// Rows to pass over, for a list that jumps.
+    @std.Json(omit_empty) pub skip: Option<u64> = .None,
+    /// Look in the trash instead.
+    pub trashed: bool = false,
+}
+
+/// `rests` are the kinds the answer rests on: ask again when one of them is heard of.
+@derive(std.Json, Ts)
+pub struct Found { @std.Json(raw) pub rows: str, pub rests: Vec<str> }
+
+/// The rows, for an operation that goes on with them. Fields that `T` does not name are left out.
+pub fn Found.each<T: std.Json>(f: Found) -> Vec<T> fails { Refusal } { decoded(f.rows)? }
+
+/// A question written the way a screen writes it, for an operation that asks one.
+pub fn question(text: str) -> Find fails { Refusal } { decoded(text)? }
+
+/// What a field makes an answer rest on, beside its own kind.
+priv fn rested(mut rests: Vec<str>, field: Field) {
+    if field.holds is .Any { rests.push("*") }
+    if field.links is .Some(name) { rests.push(name.clone()) }
+    for source in field.reads ?? [] {
+        if (try source.split_once(".")).ok() is .Some(pair) { rests.push(pair.before.clone()) }
+    }
+}
+
+pub fn once_each(names: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for name in names { if !out.contains(name) { out.push(name.clone()) } }
+    out
+}
+
+/// `hand` is whose rights count, and `by` is who `me` is and where today begins. They differ when an operation acts as Scope.
+priv fn rows_found(hand: Actor, by: Actor, ask: Find) -> Found needs { Db } fails { Refusal } {
+    let kind = shape(hand, ask.kind)?
+    let rests: Vec<str> = [kind.name.clone()]
+    let limit = ask.limit ?? 100
+    if limit > 2_000 { fail Refusal.on("limit", "At most 2,000 rows at a time.") }
+    let shown: Vec<sql.Query> = [sql"t.id"]
+    for field in kind.fields {
+        if if ask.fields is .Some(names) { !names.contains(field.name) } else { field.common } { continue }
+        if field.name == "id" { continue }
+        rested(mut rests, field)
+        shown.push(sql"${field.told()} AS ${sql.ident(field.name)}")
+    }
+    for name in ask.fields ?? [] { let _ = kind.field(name)? }
+    let keys = ordered(kind, ask.order ?? [], mut rests)?
+    let tests: Vec<sql.Query> = [kind.guard(), if ask.trashed { sql"t.trashed_at IS NOT NULL" } else { sql"t.trashed_at IS NULL" }]
+    if ask.fits is .Some(fits) { tests.push(tested(hand, by, kind, fits, mut rests)?) }
+    if ask.after is .Some(last) { tests.push(beyond(kind, keys, last)) }
+    let ways = [sql"$key ${sql.frag(if down { "DESC" } else { "ASC" })} NULLS LAST" for (key, down) in keys]
+    let order = sql.join_queries(ways, ", ")
+    // The rows are picked first, so that figures are worked out only for those that are shown.
+    let rows = Db.ask(sql"""
+        SELECT coalesce(json_agg(x), '[]') FROM (SELECT ${sql.join_queries(shown, ", ")} FROM (
+          SELECT t.* FROM ${sql.ident(kind.name)} t WHERE ${sql.and_all(tests)} ORDER BY $order LIMIT $limit OFFSET ${ask.skip ?? 0}
+        ) t ORDER BY $order) x
+        """)?
+    Found { rows, rests: once_each(rests) }
+}
+
+/// What to sort by, ending with the id so that no two rows are alike.
+priv fn ordered(kind: Kind, names: Vec<str>, mut rests: Vec<str>) -> Vec<(sql.Query, bool)> fails { Refusal } {
+    let keys: Vec<(sql.Query, bool)> = []
+    for name in names {
+        let down = name.starts_with("-")
+        let field = kind.field(if down { name[1..].clone() } else { name.clone() })?
+        rested(mut rests, field)
+        keys.push((match field.holds {
+            .Choice if field.choices.is_some() => sql"array_position(${listed([one.value.clone() for one in field.choices ?? []])}, ${field.at()})",
+            .Text | .Prose | .Email | .Choice => sql"lower(btrim(${field.at()})) COLLATE \"sv-x-icu\"",
+            .Link => sql"${field.name_of()} COLLATE \"sv-x-icu\"",
+            .Money => sql"(${field.at()}).amount",
+            .Data | .Secret | .Choices | .Emails | .Any => fail Refusal.on(field.name, "Nothing can be sorted by ${field.words}."),
+            _ => field.at(),
+        }, down))
+    }
+    keys.push((sql"t.id", false))
+    keys
+}
+
+/// The rows that come after one row in an order, empty values last.
+priv fn beyond(kind: Kind, keys: Vec<(sql.Query, bool)>, last: Id) -> sql.Query {
+    let ways: Vec<sql.Query> = []
+    let same: Vec<sql.Query> = []
+    for (key, down) in keys {
+        let there = sql"(SELECT $key FROM ${sql.ident(kind.name)} t WHERE t.id = $last AND ${kind.guard()})"
+        let further = if down { sql"$key < $there" } else { sql"$key > $there" }
+        ways.push(sql.and_all(both(same, [sql"($further OR ($key IS NULL AND $there IS NOT NULL))"])))
+        same.push(sql"$key IS NOT DISTINCT FROM $there")
+    }
+    sql.or_all(ways)
+}
+
+priv fn both(some: Vec<sql.Query>, more: Vec<sql.Query>) -> Vec<sql.Query> {
+    let all = some.clone()
+    all.append_cloned(more)
+    all
+}
+
+/// A test in SQL. One that cannot be made is refused, never left out, since leaving it out would widen the answer.
+priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<str>) -> sql.Query needs { Db } fails { Refusal } {
+    let parts: Vec<sql.Query> = []
+    if fits.all is .Some(all) {
+        for one in all { parts.push(tested(hand, by, kind, one, mut rests)?) }
+    }
+    if fits.any is .Some(any) {
+        let ways: Vec<sql.Query> = []
+        for one in any { ways.push(tested(hand, by, kind, one, mut rests)?) }
+        parts.push(if ways.is_empty() { sql"false" } else { sql.or_all(ways) })
+    }
+    let .Some(path) = fits.field else { return if parts.is_empty() { sql"true" } else { sql.and_all(parts) } }
+    if (try path.split_once(".")).ok() is .Some(step) {
+        let link = kind.field(step.before)?
+        rested(mut rests, link)
+        if link.holds is .Any { fail Refusal.on(path, "${link.words} leads to many kinds, so a test cannot look through it.") }
+        let there = shape(hand, link.links ?? "")?
+        let inner = Where { field: .Some(step.after.clone()), all: .None, any: .None, ..fits.clone() }
+        parts.push(sql"EXISTS (SELECT FROM (SELECT ${link.at()} AS to_id) o JOIN ${sql.ident(there.name)} t ON t.id = o.to_id WHERE ${there.guard()} AND ${tested(hand, by, there, inner, mut rests)?})")
+        return sql.and_all(parts)
+    }
+    let field = kind.field(path)?
+    rested(mut rests, field)
+    if field.holds is .Secret && (fits.equals.is_some() || fits.differs.is_some() || fits.from.is_some() || fits.before.is_some()) { fail Refusal.on(path, "${field.words} is secret, so it can only be tested for being empty.") }
+    // Money is measured by its amount. Whoever tests it says the currency with `has`.
+    let (at, kept) = if field.holds is .Money { (sql"(${field.at()}).amount", sql"numeric") } else { (field.at(), sql.frag(field.holds.forms().0)) }
+    if fits.equals is .Some(value) { parts.push(among(by, field, value)?) }
+    if fits.differs is .Some(value) { parts.push(sql"(${among(by, field, value)?}) IS NOT TRUE") }
+    if fits.has is .Some(text) {
+        parts.push(match field.holds {
+            .Text | .Prose | .Email => sql"strpos(lower($at), lower($text)) > 0",
+            .Money => sql"(${field.at()}).currency = $text",
+            .Choices => sql"$text = ANY ($at)",
+            .Emails => sql"strpos(array_to_string($at, ' '), lower($text)) > 0",
+            _ => fail Refusal.on(path, "`has` looks in text and in lists of choices, and $path is neither."),
+        })
+    }
+    if fits.from is .Some(value) { parts.push(sql"$at >= ${bound(by, field, value)?}::$kept") }
+    if fits.before is .Some(value) { parts.push(sql"$at < ${bound(by, field, value)?}::$kept") }
+    if fits.empty is .Some(empty) {
+        let none = match field.holds {
+            .Text | .Prose | .Email => sql"coalesce($at, '') = ''",
+            .Choices | .Emails => sql"coalesce($at, '{}') = '{}'",
+            _ => sql"$at IS NULL",
+        }
+        parts.push(if empty { none } else { sql"NOT $none" })
+    }
+    if parts.is_empty() { fail Refusal.on(path, "The test on $path does not say what to look for.") }
+    sql.and_all(parts)
+}
+
+priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails { Refusal } {
+    if field.holds is .Choices | .Emails {
+        // What holds several is held against several, and one in common is enough.
+        let several: std.json.Value = if value is .List { .. } | .Null { value.clone() } else { std.json.decode<std.json.Value>("[${std.json.encode(value)}]") ?? .Null }
+        return sql"${field.at()} && array(SELECT jsonb_array_elements_text(${clean(by, field, several)? ?? "[]"}::jsonb))"
+    }
+    let texts: Vec<str> = []
+    match value {
+        .List { items } => for i in 0..items.len() { if clean(by, field, items.get(i))? is .Some(one) { texts.push(one) } },
+        _ => if clean(by, field, value)? is .Some(one) { texts.push(one) },
+    }
+    if field.holds is .Money { return sql"${field.at()} = ANY (SELECT jsonb_populate_record(NULL::price, one::jsonb) FROM unnest(${listed(texts)}) one)" }
+    // The values are in JSON, so a plain one is read out of it.
+    let plain = sql"(SELECT array_agg(one::jsonb #>> '{}') FROM unnest(${listed(texts)}) one)"
+    if field.holds is .Data { return sql"${field.at()} = ANY (${listed(texts)}::jsonb[])" }
+    sql"${field.at()} = ANY ($plain::${sql.frag("${field.holds.forms().0}[]")})"
+}
+
+/// One end of a span. `today` and `-30d` are days counted from the one it is now, where the caller is.
+priv fn bound(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails { Refusal } {
+    if field.holds is .Date | .Time && value is .Str { value: text } {
+        if days(text) is .Some(n) {
+            let day = sql"((now() AT TIME ZONE ${by.zone})::date + $n::int)"
+            return if field.holds is .Date { day } else { sql"($day::timestamp AT TIME ZONE ${by.zone})" }
+        }
+        if field.holds is .Time && (try std.time.parse_rfc3339("${text}T00:00:00Z")).is_ok() { return sql"($text::timestamp AT TIME ZONE ${by.zone})" }
+    }
+    if field.holds is .Money && value is .Number { .. } { return sql"${std.json.encode(value)}" }
+    let .Some(text) = clean(by, field, value)? else { fail Refusal.on(field.name, "`from` and `before` need a value.") }
+    sql"($text::jsonb #>> '{}')"
+}
+
+/// How many days from now `today`, `-30d` or `+2d` is.
+priv fn days(text: str) -> Option<i64> {
+    if text == "today" { return .Some(0) }
+    let count = text.strip_suffix("d") catch { NotFound => return .None }
+    let number = if (try count.strip_prefix("+")).ok() is .Some(more) { more } else { count }
+    let found: Option<i64> = try std.num.parse_i64(number)
+    if found is .Some(n) && n > -100_000 && n < 100_000 { found } else { .None }
+}
+
+/// How long a stretch of time is, when an answer is given for each.
+@derive(Copy, Eq, std.Json, Ts)
+pub enum Per {
+    @std.Json(rename: "day") Day,
+    /// From Monday.
+    @std.Json(rename: "week") Week,
+    @std.Json(rename: "month") Month,
+    @std.Json(rename: "quarter") Quarter,
+    @std.Json(rename: "year") Year,
+}
+
+/// What to work out over the records that fit.
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Total {
+    pub kind: str,
+    @std.Json(rename: "where", omit_empty) pub fits: Option<Where> = .None,
+    /// One answer for each value of this field.
+    @std.Json(omit_empty) pub by: Option<str> = .None,
+    /// For a date or a time: one answer for each stretch, named by its first day where you are.
+    @std.Json(omit_empty) pub per: Option<Per> = .None,
+    /// Fields to add up. Money comes as one sum for each currency.
+    @std.Json(omit_empty) pub sum: Option<Vec<str>> = .None,
+}
+
+@derive(std.Json, Ts)
+pub struct Totals { @std.Json(raw) pub groups: str, pub rests: Vec<str> }
+
+priv fn added_up(hand: Actor, by: Actor, ask: Total) -> Totals needs { Db } fails { Refusal } {
+    let kind = shape(hand, ask.kind)?
+    let rests: Vec<str> = [kind.name.clone()]
+    let key = if ask.by is .Some(name) { grouped(by, kind.field(name)?, ask.per)? } else { sql"NULL::text" }
+    if ask.by is .Some(name) { rested(mut rests, kind.field(name)?) }
+    let parts: Vec<sql.Query> = [sql"$key AS key", sql"count(*) AS count"]
+    for name in ask.sum ?? [] {
+        let field = kind.field(name)?
+        if !(field.holds is .Money | .Number) { fail Refusal.on(name, "${field.words} cannot be added up.") }
+        rested(mut rests, field)
+        parts.push(sql"sum(${field.at()}) AS ${sql.ident(name)}")
+    }
+    let tests: Vec<sql.Query> = [kind.guard(), sql"t.trashed_at IS NULL"]
+    if ask.fits is .Some(fits) { tests.push(tested(hand, by, kind, fits, mut rests)?) }
+    let groups = Db.ask(sql"SELECT coalesce(json_agg(x), '[]') FROM (SELECT ${sql.join_queries(parts, ", ")} FROM ${sql.ident(kind.name)} t WHERE ${sql.and_all(tests)} GROUP BY 1 ORDER BY 1) x")?
+    Totals { groups, rests: once_each(rests) }
+}
+
+priv fn grouped(by: Actor, field: Field, per: Option<Per>) -> sql.Query fails { Refusal } {
+    let .Some(span) = per else {
+        return match field.holds {
+            .Link | .Any => sql"(${field.told()})::jsonb",
+            .Secret => fail Refusal.on(field.name, "${field.words} is secret."),
+            _ => field.at(),
+        }
+    }
+    let word = std.json.encode(span).replace("\"", "")
+    match field.holds {
+        .Date => sql"date_trunc($word, ${field.at()}::timestamp)::date",
+        .Time => sql"date_trunc($word, ${field.at()} AT TIME ZONE ${by.zone})::date",
+        _ => fail Refusal.on(field.name, "`per` is for dates and times, and ${field.words} is neither."),
+    }
+}
+
+/// Words, or the beginnings of words, to look for in every kind.
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Search { pub words: str, @std.Json(omit_empty) pub limit: Option<u64> = .None }
+
+@derive(std.Json, Ts)
+pub struct Hit { pub id: Id, pub kind: str, pub name: str }
+
+@derive(std.Json, Ts)
+pub struct Hits { pub hits: Vec<Hit> }
+
+/// Every word must begin a word in a field that the caller may see, so nobody finds a person by an address hidden from them.
+priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } {
+    let names = Db.ask(sql"""
+        SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, coalesce(l.formula, 't.' || quote_ident(l.name)), '', k.name,
+          guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member})), ' ') || ' END'
+        FROM ${sight(by)?} s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees)
+        """)?
+    if names.is_empty() { return Hits { hits: [] } }
+    Hits { hits: rows(sql"""
+        WITH s AS MATERIALIZED (SELECT kind, sees FROM ${sight(by)?}), asked AS (SELECT DISTINCT word FROM unnest(string_to_array(btrim(plain(left(${ask.words}, 200))), ' ')) word WHERE word <> ''),
+          h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, to_tsquery('simple', a.word || ':*'))) AS rank FROM asked a JOIN word w ON w.words @@ to_tsquery('simple', a.word || ':*')
+            JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) GROUP BY 1, 2 HAVING count(DISTINCT a.word) = (SELECT count(*) FROM asked))
+        SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank FROM h) x WHERE name IS NOT NULL ORDER BY rank DESC, name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
+        """)? }
+}

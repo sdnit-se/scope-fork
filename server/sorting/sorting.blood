@@ -1,0 +1,4 @@
+/// Gmail that sorts itself. Nothing is here yet.
+namespace scope.sorting
+
+pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}

@@ -1,0 +1,145 @@
+/// Calls run in cells: child processes of this same program that do one errand at a time. A trap, a hang or a bad compile
+/// costs its caller an answer and nobody else anything.
+namespace scope
+
+@derive(bind.Pack)
+priv enum Errand {
+    /// Bring the database to this release, and say which doors there are.
+    Settle,
+    /// Have a call done. `head` is the header as it came.
+    Do { head: str, input: Vec<u8> },
+    /// Answer an agent that speaks MCP.
+    Agent { head: str, input: Vec<u8> },
+    /// Everything there is to do and every kind, as TypeScript.
+    Types { head: str },
+    /// Whether the caller may hear that things change.
+    Listen { head: str },
+    /// Do what stands behind a door. `names` are what stood in the address, as it came.
+    Visit { does: str, method: str, names: Vec<str>, query: str, head: str, body: Vec<u8> },
+    /// Wait for news after a line of history.
+    Hear { after: u64 },
+    /// Do the next job that is due, of those that reach outside or of the others.
+    Job { outside: bool },
+}
+
+@derive(bind.Pack)
+priv struct Reply { pub status: u16, pub kind: str, pub head: Vec<(str, str)>, pub body: Vec<u8> }
+
+@derive(Copy, Eq, Show)
+priv enum Lost { Crashed, Late, Unavailable }
+
+priv shareable service Cells {
+    /// The reply to `errand`, or why there is none by `deadline`, a time on `std.sys.Clock.now`.
+    fn send(errand: Errand, deadline: u64) -> Reply fails { Lost };
+}
+
+/// How a cell exits when it has not started on the errand it was given.
+priv const STALE: u8 = 75
+priv const UNAVAILABLE: u8 = 69
+
+priv const MILLISECOND: u64 = 1_000_000
+
+/// While the database is down every new cell dies at once, so for a moment after such a death no other is started.
+priv const PAUSE: u64 = 250 * MILLISECOND
+
+pub layer Cells.Live(program: str): Cells needs { std.sys.Process, std.sys.Clock, std.Log } {
+    let idle: std.sync.Mutex<Vec<std.sys.IoChild>> = std.sync.Mutex.new(Vec.new_linear())
+    defer dismiss(move idle)
+    let shunned: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+
+    fn send(errand: Errand, deadline: u64) -> Reply fails { Lost } {
+        let frame = framed(errand)
+        loop {
+            if std.sys.Clock.now() >= deadline { fail .Late }
+            let (cell, fresh) = match move idle.with({ mut cells => (try cells.pop_linear()).ok() }) {
+                .Some(cell) => (cell, false),
+                .None => {
+                    if std.sys.Clock.now() < shunned.load(.Acquire) { fail .Unavailable }
+                    (start(program)?, true)
+                },
+            }
+            match (try exchange(mut cell, frame, deadline)) {
+                .Ok(reply) => {
+                    idle.with({ mut cells => cells.push_linear(move cell) })
+                    return reply
+                },
+                .Err(e) => {
+                    let (lost, started) = bury(move cell, e.kind)
+                    if lost is .Unavailable { shunned.store(std.sys.Clock.now() + PAUSE, .Release) }
+                    if fresh || started { fail lost }
+                },
+            }
+        }
+    }
+}
+
+priv fn start(program: str) -> std.sys.IoChild needs { std.sys.Process, std.Log } fails { Lost } {
+    let command = std.sys.command(program)
+    command.args.push("cell")
+    std.sys.spawn_io(command, std.sys.SpawnOptions { stderr: .Inherit, ..std.sys.SpawnOptions.piped() }) catch {
+        std.sys.IoError { kind, .. } => {
+            std.Log.error("a cell could not start", [.Str("why", kind.message())])
+            fail .Unavailable
+        },
+    }
+}
+
+/// Sends `frame` and reads the whole reply. Neither direction can hold the gate past `deadline`.
+priv fn exchange(mut cell: std.sys.IoChild, frame: [u8], deadline: u64) -> Reply needs { std.sys.Clock } fails { std.sys.IoError } {
+    let sent: u64 = 0
+    let got = std.bytes.Bytes.new()
+    loop {
+        if sent < frame.len() {
+            sent += cell.write_some(frame[sent..]) catch { std.sys.IoError { kind, .. } if kind is .WouldBlock => 0, _ => ? }
+        }
+        let left = std.u64.saturating_sub(deadline, std.sys.Clock.now())
+        if left == 0 { fail std.sys.io(.TimedOut, "") }
+        let wait = if sent < frame.len() { std.num.min(left, MILLISECOND) } else { left }
+        let read = cell.read_stdout_within(mut got, wait) catch {
+            std.sys.IoError { kind, .. } if kind is .TimedOut && sent < frame.len() => continue,
+            _ => ?,
+        }
+        if read == 0 { fail std.sys.io(.UnexpectedEof, "") }
+        let reply: Option<Reply> = unframed(got) catch { _ => fail std.sys.io(.Invalid, "") }
+        if reply is .Some(whole) { return whole }
+    }
+}
+
+/// Ends a cell that gave no reply, and says whether it could have started on the errand. If not, another cell can take it.
+priv fn bury(move cell: std.sys.IoChild, kind: std.sys.IoKind) -> (Lost, bool) needs { std.sys.Process, std.Log } {
+    let exit: Option<std.sys.Exit> = if kind is .TimedOut { .None } else { cell.wait_within(100 * MILLISECOND) ?? .None }
+    cell.abort()
+    let refused = exit is .Some(.Code(STALE | UNAVAILABLE))
+    let lost: Lost = if refused { .Unavailable } else if kind is .TimedOut { .Late } else { .Crashed }
+    let ended = if exit is .Some(how) { std.text.show(how) } else { "killed" }
+    std.Log.error("a cell was lost", [.Str("lost", std.text.show(lost)), .Str("exit", ended)])
+    (lost, !refused && !(kind is .BrokenPipe))
+}
+
+priv fn dismiss(move idle: std.sync.Mutex<Vec<std.sys.IoChild>>) needs { std.sys.Process } {
+    for cell in move idle.into_inner() { cell.abort() }
+}
+
+/// What crosses the pipe is a big-endian length and that many packed bytes.
+priv fn framed<T: bind.Pack>(value: T) -> Vec<u8> {
+    let out: Vec<u8> = [0, 0, 0, 0]
+    value.pack(mut out.items)
+    let length = (out.len() - 4).to_u32()
+    out.put_u32_be(0, length)
+    out
+}
+
+/// The largest answer that a caller gets, and the largest thing that crosses the pipe with it.
+priv const LARGEST_REPLY: u64 = 16_000_000
+priv const LARGEST_FRAME: u64 = 16_777_216
+
+priv fn unframed<T: bind.Pack>(bytes: [u8]) -> Option<T> fails { std.Malformed, bind.TooLarge } {
+    if bytes.len() < 4 { return .None }
+    let end = 4 + std.bytes.load_u32_be(bytes, 0).to_u64()
+    if end > LARGEST_FRAME { fail bind.TooLarge { len: end, limit: LARGEST_FRAME } }
+    if bytes.len() < end { return .None }
+    let reader = bind.reader_with_limit(bytes[4..end], LARGEST_FRAME)?
+    let value: T = bind.Pack.unpack(bytes[4..end], mut reader)?
+    bind.finished(bytes[4..end], reader)?
+    .Some(value)
+}

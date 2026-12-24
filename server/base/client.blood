@@ -1,0 +1,180 @@
+/// The other side: everything Scope can do as one TypeScript file, for the front end and for agents that write code.
+namespace scope
+
+/// The operations that `by` may have done.
+priv fn doable(book: Book, by: Actor) -> Vec<Does> needs { Db } fails { Refusal } {
+    let out: Vec<Does> = []
+    for one in book.does {
+        if one.open is .Everybody || one.open is .Granted && may(by, one.name)? { out.push(one.clone()) }
+    }
+    out
+}
+
+/// The operations and kinds that `by` has now. Read as a question is, so that what another cell has just changed is in it.
+priv fn offered(book: Book, by: Actor) -> (Vec<Does>, Vec<Kind>) needs { Db } fails { Refusal } {
+    closed(try { opened(book, .Reads)?; (doable(book, by)?, shapes(by)?) }, false)?
+}
+
+priv fn line_of(does: Does) -> str { "  /** ${does.words} */\n  \"${does.name}\": ${does.types}\n" }
+
+priv fn kind_types(kind: Kind) -> str {
+    let out = "  /** ${kind.words} */\n  ${kind.name}: {\n"
+    for field in kind.fields {
+        let holds = field.holds.forms().1.clone()
+        if field.choices is .Some(choices) && !choices.is_empty() {
+            let one = std.text.join([std.json.encode(choice.value) for choice in choices], " | ")
+            holds = if field.holds is .Choices { "($one)[]" } else { one }
+        }
+        out.push("    /** ${field.words} */\n    ${if field.sets { "" } else { "readonly " }}${field.name}: $holds${if field.name == "id" || field.holds is .Secret { "" } else { " | null" }}\n")
+    }
+    out.push("  }\n")
+    out
+}
+
+priv fn whole_types(book: Book, does: Vec<Does>, kinds: Vec<Kind>, known: str) -> str {
+    let _ = book
+    "$known\n/** Everything there is to do. */\nexport interface Operations {\n${std.text.join([line_of(one) for one in does], "")}}\n\n/** The kinds of record you may see, with the fields a company added. */\nexport interface Kinds {\n${std.text.join([kind_types(kind) for kind in kinds], "")}}\n"
+}
+
+/// The types that a call and its answer are written in, beside those of the operations.
+priv fn declared(book: Book) -> Known {
+    let known = Known { names: book.known.names.clone(), texts: book.known.texts.clone() }
+    Ts.declare<Money>(mut known)
+    Ts.declare<Call>(mut known)
+    Ts.declare<Answer>(mut known)
+    Ts.declare<Refusal>(mut known)
+    known.names.append_cloned(["Linked", "Secret"])
+    known.texts.append_cloned([
+        "/** A link as an answer carries it. Write the id alone. */\nexport interface Linked { id: Id; name: string | null; kind?: string }",
+        "/** A secret as an answer carries it: whether there is one. Write the text, or null to empty it. */\nexport type Secret = boolean & { readonly secret: true }",
+    ])
+    known
+}
+
+priv fn types(book: Book, by: Actor) -> str needs { Db } fails { Refusal } {
+    let (does, kinds) = offered(book, by)?
+    "${whole_types(book, does, kinds, std.text.join(declared(book).texts, "\n"))}$CLIENT"
+}
+
+/// The types of some operations and kinds, with the types that those are written in.
+priv fn types_of(book: Book, by: Actor, names: Vec<str>) -> str needs { Db } fails { Refusal } {
+    let (all, every) = offered(book, by)?
+    let does = all.filter { one => names.contains(one.name) }
+    let kinds = every.filter { one => names.contains(one.name) }
+    let known = declared(book)
+    let out = "${std.text.join([line_of(one) for one in does], "")}${std.text.join([kind_types(kind) for kind in kinds], "")} Call Answer "
+    let taken: Vec<u64> = []
+    let grew = true
+    while grew {
+        grew = false
+        for i in 0..known.names.len() {
+            if taken.contains(i) || !out.contains(known.names[i]) { continue }
+            taken.push(i)
+            out.push(known.texts[i])
+            grew = true
+        }
+    }
+    taken.sort()
+    whole_types(book, does, kinds, std.text.join([known.texts[i].clone() for i in taken], "\n"))
+}
+
+/// A line for everything, for an agent that has not said what it is after.
+priv fn index(book: Book, by: Actor) -> str needs { Db } fails { Refusal } {
+    let (all, every) = offered(book, by)?
+    let does = std.text.join(["${one.name}: ${one.words}" for one in all], "\n")
+    let kinds = std.text.join(["${one.name}: ${one.words}, with ${std.text.join([field.name.clone() for field in one.fields if !field.common], ", ")}" for one in every], "\n")
+    "What can be done:\n$does\n\nKinds of record:\n$kinds\n"
+}
+
+priv const CLIENT: str = """
+
+    export type Row<K extends keyof Kinds, F extends keyof Kinds[K]> = Pick<Kinds[K], F | ("id" & keyof Kinds[K])>
+    type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+    /** The fields that can be written: those that are not `readonly`. */
+    export type Written<K extends keyof Kinds> = { [F in keyof Kinds[K]]: Same<Pick<Kinds[K], F>, { -readonly [G in F]: Kinds[K][G] }> extends true ? F : never }[keyof Kinds[K]]
+    export type Values<K extends keyof Kinds> = { [F in Written<K>]?: unknown extends Kinds[K][F] ? Kinds[K][F] : [Kinds[K][F]] extends [Secret] ? string | null : Linked extends Kinds[K][F] ? Id | null : Kinds[K][F] }
+    export interface How { id?: Id; part_of?: Id; preview?: boolean; expect?: string | null }
+
+    export class Refused extends Error {
+      constructor(readonly refusal: Refusal) { super(refusal.sentence) }
+    }
+
+    export function connect(base = "", key?: string) {
+      const headers: Record<string, string> = { "content-type": "application/json", ...(key ? { authorization: "Bearer " + key } : {}) }
+      /** Several steps as one: all of them happen or none. An answer that was lost on the way is asked for again, which is safe since the id stays the same. */
+      async function call(steps: Step[], how: How = {}): Promise<Omit<Answer, "answers"> & { answers: any[] }> {
+        const body = JSON.stringify({ id: crypto.randomUUID(), ...how, steps })
+        const send = () => fetch(base + "/do", { method: "POST", headers, body })
+        let response = await send().catch(() => undefined)
+        for (const wait of [300, 1500]) {
+          if (response && response.status < 500) break
+          await new Promise((next) => setTimeout(next, wait))
+          response = await send().catch(() => response)
+        }
+        if (response?.ok) return response.json()
+        const lost: Refusal = { code: "busy", sentence: "Scope cannot be reached. Try again." }
+        throw new Refused(response ? await response.json().catch(() => lost) : lost)
+      }
+      async function act<N extends keyof Operations>(name: N, input: Operations[N]["with"], how?: How) {
+        const { answers, ...rest } = await call([{ do: name, with: input }], how)
+        return { answer: answers[0] as Operations[N]["gives"], ...rest }
+      }
+      async function find<K extends keyof Kinds, const F extends keyof Kinds[K] & string>(kind: K, ask: Omit<Find, "kind" | "fields"> & { fields: F[] }) {
+        const { answer } = await act("find", { kind, ...ask })
+        return { rows: answer.rows as Row<K, F>[], rests: answer.rests }
+      }
+      const change = (changes: Change[], how?: How) => act("change", { changes }, how)
+
+      // One stream for the page. It says which kinds were touched, and every open question that rests on one is asked again.
+      const open = new Set<{ rests: string[]; ask: () => void }>()
+      const tell = (kinds: string[]) => { for (const one of open) if (kinds.includes("*") || one.rests.includes("*") || one.rests.some((kind) => kinds.includes(kind))) one.ask() }
+      let hearing = false
+      async function hear() {
+        if (hearing) return
+        hearing = true
+        while (open.size) {
+          const stop = new AbortController()
+          try {
+            const reader = (await fetch(base + "/live", { headers, signal: stop.signal })).body!.pipeThrough(new TextDecoderStream()).getReader()
+            tell(["*"]) // whatever happened while nobody listened
+            for (let rest = "", part = await reader.read(); !part.done && open.size; part = await reader.read()) {
+              const lines = (rest + part.value).split("\\n")
+              rest = lines.pop()!
+              for (const line of lines) if (line.startsWith("data: ")) tell(line.slice(6).split(" "))
+            }
+          } catch {}
+          stop.abort()
+          if (open.size) await new Promise((next) => setTimeout(next, 500))
+        }
+        hearing = false
+      }
+      /** Asks, shows, and asks again when somebody changes what the answer rests on. Call what it gives back to stop. */
+      function watch<T extends { rests: string[] }>(ask: () => Promise<T>, show: (answer: T) => void, sorry: (e: unknown) => void = () => {}) {
+        let busy = false, again = false, last = ""
+        const entry = { rests: ["*"], ask: async () => {
+          if (busy) { again = true; return }
+          busy = true
+          do {
+            again = false
+            try {
+              const answer = await ask()
+              entry.rests = answer.rests
+              const text = JSON.stringify(answer)
+              if (open.has(entry) && text !== last) { last = text; show(answer) }
+            } catch (e) { sorry(e) }
+          } while (again)
+          busy = false
+        } }
+        open.add(entry)
+        void entry.ask()
+        void hear()
+        return () => void open.delete(entry)
+      }
+      return {
+        call, act, find, change, watch,
+        make: <K extends keyof Kinds & string>(kind: K, set: Values<K>, id: Id = crypto.randomUUID(), how?: How) => change([{ kind, id, make: true, set }], how),
+        /** `from` holds the values you saw. The change is refused if somebody has changed one of them. */
+        set: <K extends keyof Kinds & string>(kind: K, id: Id, set: Values<K>, from?: Values<K>, how?: How) => change([{ kind, id, set, from }], how),
+      }
+    }
+    """

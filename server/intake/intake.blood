@@ -1,0 +1,148 @@
+/// What comes from outside is stored first, exactly as it came, and answered. The website keeps no copy of what a visitor wrote, so its door
+/// only checks that it is ours. Whoever makes sense of it does so afterwards.
+namespace scope.intake
+
+pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    b.right("seller", "submission", "see change")
+
+    b.kind("submission", "What visitors sent", single: "What a visitor sent", label: "sender")
+    b.field("key", "Signed with", .Text, needed: true, fixed: true, program: true)
+    b.field("outside_id", "Id on the website", .Text, needed: true, fixed: true, program: true)
+    b.field("source", "Form on the website", .Text, needed: true, fixed: true, program: true)
+    // All that came. It may be a job application, so nobody sees it unless a role opens it.
+    b.field("body", "Everything that was sent", .Data, closed: true, needed: true, fixed: true, program: true)
+    b.field("received", "Received", .Time, needed: true, fixed: true, program: true)
+    // `new` until somebody has made sense of it.
+    b.field("state", "State", .Choice, choices: "new=New, open=To handle, held=Needs review, done=Done, spam=Spam")
+    b.once("submission.once", "ALTER TABLE submission ADD CONSTRAINT \"submission.once\" UNIQUE (key, outside_id)")
+
+    // The website says which key it signs with in `x-scope-key`, and the signature stands in `x-scope-signature`.
+    b.setting("form.headers", "Another beginning of the two headers that the website signs with, such as x-acme", .Text)
+    b.door("POST", "/marketing/intake/v1/submissions", "form.take")
+    b.writes("form.take", "Takes what a visitor wrote on the website.", take_form, open: .Inside)?
+}
+
+/// What the website sends. Unknown names are refused.
+@derive(std.Json)
+@std.Json(deny_unknown_fields, rename_all: "camelCase")
+pub struct Submitted {
+    pub submission_id: str,
+    pub source_form_id: str,
+    pub occurred_at: str,
+    @std.Json(omit_empty) pub page_url: Option<str> = .None,
+    @std.Json(omit_empty) pub visitor_id: Option<str> = .None,
+    @std.Json(omit_empty) pub fields: Option<std.json.Value> = .None,
+    @std.Json(omit_empty) pub trap: Option<str> = .None,
+    @std.Json(omit_empty) pub historical: Option<std.json.Value> = .None,
+}
+
+@derive(Copy, std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Taken { receipt_id: scope.Id, duplicate: bool }
+
+@derive(std.Json)
+priv struct Sorry { error: str }
+
+priv fn sorry(status: u64, error: str) -> scope.Page { scope.Page.json(status, Sorry { error: error.clone() }) }
+
+@derive(Copy, std.Json)
+priv struct Before { same: bool }
+
+@derive(Copy, std.Json)
+priv struct Many { many: u64, moment: u64 }
+
+/// The answer says that it is safely stored, and the same one sent again gets the same receipt.
+priv fn take_form(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let body = visit.bytes()
+    if body.len() > 65_536 { return sorry(413, "The submission is too large.") }
+    let (key, signature) = signed_with(visit)?
+    let counted: Option<Many> = scope.known_one(sql"SELECT count(*) AS many, floor(extract(epoch FROM now())) AS moment FROM submission WHERE key = $key AND received > now() - interval '1 minute'")?
+    let recent = counted ?? fail scope.Refusal.broken()
+    if !signed_by_website(key, signature, body, recent.moment)? { return sorry(401, "The signature is not valid.") }
+    // PostgreSQL cannot keep a character that says nothing, and the website keeps no copy.
+    let sent: Submitted = std.json.decode(without_nul(std.text.from_utf8_lossy(body))) catch { e => return sorry(400, "The submission cannot be read: ${e.format()}.") }
+    if fault_in(sent) is .Some(why) { return sorry(400, why) }
+    let id = scope.Records.id_for("submission:$key:${sent.submission_id}")?
+    let whole = std.json.encode(sent)
+    let before: Option<Before> = scope.known_one(sql"SELECT body = $whole::jsonb AS same FROM submission WHERE id = $id")?
+    if before is .Some(one) { return if one.same { scope.Page.json(200, Taken { receipt_id: id, duplicate: true }) } else { sorry(409, "That id was used for something else.") } }
+    if recent.many >= 120 { return sorry(429, "Too many at once. Try again in a minute.") }
+    scope.Records.acting("website-form")?
+    let caught = !(sent.trap ?? "").trim().is_empty()
+    let _ = scope.Records.put([scope.Change.make("submission", id, [
+        scope.to("key", key), scope.to("outside_id", sent.submission_id), scope.to("source", sent.source_form_id), scope.to("body", std.json.decode<std.json.Value>(whole) ?? .Null), scope.to("received", scope.moment()?),
+        scope.to("state", if caught { "spam" } else { "new" }),
+    ])])?
+    scope.Page.json(202, Taken { receipt_id: id, duplicate: false })
+}
+
+/// The name of the key and the signature. A website that was there before this program may call its headers something else.
+priv fn signed_with(visit: scope.Visit) -> (str, str) needs { scope.Records } fails { scope.Refusal } {
+    let named = if visit.header("x-scope-key").is_some() { "x-scope" } else {
+        scope.setting<str>("form.headers") catch {
+            scope.Refusal { code: .Unset, .. } => "x-scope",
+            _ => ?,
+        }
+    }
+    (visit.header("$named-key") ?? "", visit.header("$named-signature") ?? "")
+}
+
+/// Whether `t={seconds},v1={hex}` is what the key makes of the time and the body, within five minutes of now. Several keys can
+/// hold at once, each a setting of its own, so one can be replaced without a gap.
+priv fn signed_by_website(key: str, signature: str, body: Vec<u8>, now: u64) -> bool needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let secret = scope.secret_of("form.key.$key") catch {
+        scope.Refusal { code: .Unset, .. } => return false,
+        _ => ?,
+    }
+    let (time, mark) = ("", "")
+    for part in signature.split(",") {
+        let pair = part.trim().split_once("=") catch { NotFound => continue }
+        if pair.before == "t" { time = pair.after.clone() }
+        if pair.before == "v1" { mark = pair.after.clone() }
+    }
+    let at = std.num.parse_u64(time) ?? 0
+    if at + 300 < now || at > now + 300 { return false }
+    let said = std.bytes.of_str("$time.")
+    said.append_copy(body)
+    std.crypto.ct_eq(std.bytes.of_str(std.enc.hex_str(scope.Vault.hmac(.Sha256, std.bytes.of_str(scope.Vault.open(secret)?), said))), std.bytes.of_str(mark))
+}
+
+/// The JSON without the character `\\u0000`. An escape is passed over whole, so one that only looks like it stays.
+pub fn without_nul(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let (from, at): (u64, u64) = (0, 0)
+    while at < text.len() {
+        if text.byte(at) != '\\' { at += 1; continue }
+        if text[at..].starts_with("\\u0000") {
+            out.push_str(text[from..at])
+            from = at + 6
+            at = from
+        } else { at += 2 }
+    }
+    out.push_str(text[std.num.min(from, text.len())..])
+    out.to_str() ?? text.clone()
+}
+
+/// What the website has agreed not to send.
+priv fn fault_in(sent: Submitted) -> Option<str> {
+    let id = std.bytes.of_str(sent.submission_id)
+    if id.len() < 8 || id.len() > 200 || !id.all({ c => std.text.is_ascii_alnum(c) || c == '.' || c == '_' || c == ':' || c == '-' }) { return .Some("submissionId is not one.") }
+    if sent.source_form_id.is_empty() || sent.source_form_id.len() > 200 { return .Some("sourceFormId is empty or too long.") }
+    if (try std.time.parse_rfc3339(sent.occurred_at)).is_err() { return .Some("occurredAt is not a time with a zone.") }
+    if (sent.page_url ?? "").len() > 2_048 || (sent.trap ?? "").len() > 500 || (sent.visitor_id ?? "").len() > 64 { return .Some("A value is too long.") }
+    let .Some(fields) = sent.fields else { return .None }
+    let .Object { keys, values } = fields else { return .Some("fields is not an object.") }
+    if keys.len() > 60 { return .Some("There are more than 60 fields.") }
+    for i in 0..keys.len() {
+        let fine = match values.get(i) {
+            .Str { value } => value.char_count() <= 5_000,
+            .Bool { .. } => true,
+            .List { .. } => (try texts_in(values.get(i))) is .Ok(texts) && texts.len() <= 50 && texts.all({ text => text.char_count() <= 500 }),
+            _ => false,
+        }
+        if !fine || keys.get(i).len() > 100 { return .Some("The field ${scope.shortly(keys.get(i))} holds something it may not.") }
+    }
+    .None
+}
+
+priv fn texts_in(list: std.json.Value) -> Vec<str> fails { std.json.Bad } { std.json.decode(std.json.encode(list))? }

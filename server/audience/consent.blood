@@ -7,7 +7,7 @@ priv const KEY: str = """
     CREATE FUNCTION address_key(email text) RETURNS text LANGUAGE sql IMMUTABLE AS $$$$ SELECT encode(sha256(convert_to(lower(btrim(email)), 'UTF8')), 'hex') $$$$
     """
 /// What an address `t` said last about something. When it said both at the same instant, it said no.
-priv fn latest(about: str) -> str { "(SELECT c.said FROM consent c WHERE c.address = t.id AND c.about = '$about' ORDER BY c.happened DESC, c.said LIMIT 1)" }
+pub fn latest(about: str) -> str { "(SELECT c.said FROM consent c WHERE c.address = t.id AND c.about = '$about' ORDER BY c.happened DESC, c.said LIMIT 1)" }
 
 priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     for role in ["seller", "recruiter"] { for kind in ["address", "consent"] { b.right(role, kind, "see") } }
@@ -23,6 +23,9 @@ priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails 
     b.field("blocked", "A colleague has stopped mailings", .Flag, program: true)
     b.field("newsletters", "Last said to mailings", .Choice, choices: YES_OR_NO, formula: latest("newsletters"), reads: "consent.said consent.about consent.happened")
     b.field("measuring", "Last said to being measured", .Choice, choices: YES_OR_NO, formula: latest("measuring"), reads: "consent.said consent.about consent.happened")
+    // Somebody has agreed to it for what goes to many or for what a colleague writes to them, and never for one by the other.
+    b.field("personal", "Last said to being measured in personal mail", .Choice, choices: YES_OR_NO, formula: latest("personal"), reads: "consent.said consent.about consent.happened")
+    b.field("asked_at", "Asked about personal mail, without an answer", .Time, program: true)
     b.field("ever_no", "Has ever said no to mailings", .Flag, formula: "EXISTS (SELECT FROM consent c WHERE c.address = t.id AND c.about = 'newsletters' AND c.said = 'no')", reads: "consent.said consent.about")
     // The hashes of the links in letters that lead to its page. Whoever has such a link can say no for the address.
     b.field("ways_out", "Links to say no", .Choices, closed: true, program: true)
@@ -30,7 +33,7 @@ priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails 
 
     b.kind("consent", "What people have said to mail", single: "A yes or a no", label: "source", whose: "address", stays: "A yes can have to be proven and a no has to be respected. All that is left of the address is its hash.")
     b.field("address", "Mail address", .Link, to: "address", needed: true, fixed: true, program: true)
-    b.field("about", "About", .Choice, choices: "newsletters=Mailings, measuring=Opens and clicks", needed: true, fixed: true, program: true)
+    b.field("about", "About", .Choice, choices: "newsletters=Mailings, measuring=Opens and clicks in mailings, personal=Opens and clicks in personal mail", needed: true, fixed: true, program: true)
     b.field("said", "Said", .Choice, choices: "no=No, yes=Yes", needed: true, fixed: true, program: true)
     b.field("source", "The words and where they come from", .Text, needed: true, fixed: true, program: true)
     // Who wrote it down is history, unless it was somebody who is no colleague.
@@ -48,18 +51,19 @@ priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails 
     b.rule("block-follows-the-address", ["person"], ["blocked_at", "blocked_why", "email", "more_emails", "trashed_at"], blocks_follow)?
 
     for role in ["seller", "recruiter"] { b.right(role, "consent.record", "do") }
-    b.writes("consent.record", "Writes down that a person has said yes or no to mailings, with where that comes from.", record_consent, open: .Granted, untried: "It takes the address that the person has.")?
+    b.writes("consent.record", "Writes down that a person has said yes or no to mailings, or to being measured, with where that comes from.", record_consent, open: .Granted, untried: "It takes the address that the person has.")?
 
     b.door("GET", "/marketing/newsletter/preferences/{token}", "way_out.show")
     b.door("GET", "/marketing/newsletter/preferences/{token}/tracking", "way_out.show")
     b.door("POST", "/marketing/newsletter/preferences/{token}", "way_out.press")
     b.door("POST", "/marketing/newsletter/preferences/{token}/tracking", "way_out.press")
-    // In a colleague's own mail the old program asked whether it might be measured. Nothing is any more, whatever they said.
-    b.door("GET", "/marketing/e/s/p/{choice}/{signature}", "way_out.unmeasured")
-    b.door("GET", "/marketing/e/s/p/{choice}/{signature}/{invitation}", "way_out.unmeasured")
+    // Where the program before this one asked in a colleague's own mail. `move` has made the first part of these a way to the same page.
+    for path in ["/marketing/e/s/p/{choice}/{signature}", "/marketing/e/s/p/{choice}/{signature}/{invitation}"] {
+        b.door("GET", path, "way_out.show")
+        b.door("POST", path, "way_out.press")
+    }
     b.reads("way_out.show", "The page where whoever got a letter says no.", show_way_out, open: .Inside)?
     b.writes("way_out.press", "Says no for whoever got a letter.", press_way_out, open: .Inside)?
-    b.reads("way_out.unmeasured", "Tells whoever follows an old link that nobody is measured.", unmeasured, open: .Inside)?
 }
 
 priv const YES_OR_NO: str = "no=No, yes=Yes"
@@ -76,7 +80,7 @@ priv fn evidence_stays(lines: Vec<scope.Done>) fails { scope.Refusal } {
 /// Something that somebody has said.
 pub struct Word {
     pub email: str,
-    /// `newsletters` or `measuring`.
+    /// `newsletters`, `measuring` for opens and clicks in what goes to many, or `personal` for those in a colleague's own mail.
     pub about: str = "newsletters",
     pub yes: bool,
     /// The words they saw, and where that was.
@@ -96,9 +100,16 @@ pub fn told(id: scope.Id, word: Word) needs { scope.Records } fails { scope.Refu
     scope.Records.acting("consent")?
     let address = address_of([email])?[0]
     let when = if word.happened.is_empty() { scope.moment()? } else { word.happened.clone() }
+    if word.about == "personal" { answered(address)? }
     let _ = scope.Records.put([scope.Change.make("consent", id, [
         scope.to("address", address), scope.to("about", word.about), scope.to("said", if word.yes { "yes" } else { "no" }), scope.to("source", word.source), scope.to("told_by", word.told_by), scope.to("happened", when),
     ])])?
+}
+
+/// Whoever was asked has answered, in whatever way.
+priv fn answered(address: scope.Id) needs { scope.Records } fails { scope.Refusal } {
+    let none: Option<str> = .None
+    if !scope.known<One>(sql"SELECT id FROM address WHERE id = $address AND asked_at IS NOT NULL")?.is_empty() { let _ = scope.Records.put([scope.Change.to("address", address, [scope.to("asked_at", none)])])? }
 }
 
 @derive(Copy, std.Json)
@@ -126,6 +137,8 @@ pub struct RecordConsent {
     pub person: scope.Id,
     /// The address as you saw it. Refused if it is another one now.
     pub email: str,
+    /// `newsletters`, or `measuring` for opens and clicks in mailings, or `personal` for those in mail from a colleague.
+    pub about: str = "newsletters",
     pub yes: bool,
     /// Where it comes from, such as "Said so at the fair in Malmö".
     pub source: str,
@@ -143,9 +156,10 @@ priv fn record_consent(ask: RecordConsent) -> scope.Nothing needs { scope.Record
     let found: Vec<Mailed> = scope.Records.find(scope.Find { kind: "person", fields: .Some(["email"]), fits: .Some(scope.Where { field: .Some("id"), equals: .Some(scope.to("id", ask.person).1) }) })?.each()?
     if found.is_empty() { fail scope.Refusal.new(.Unknown, "That person is gone, or closed to you.") }
     if found[0].email.is_none() || found[0].email != scope.mail_address(ask.email) { fail scope.Refusal { code: .Moved, ..scope.Refusal.on("email", "The person has another address now. Look again before you write anything down.") } }
+    if !(ask.about is "newsletters" | "measuring" | "personal") { fail scope.Refusal.on("about", "They say yes or no to newsletters, measuring or personal.") }
     if ask.source.trim().is_empty() { fail scope.Refusal.on("source", "Say where it comes from.") }
     if ask.source.char_count() > 2_000 { fail scope.Refusal.on("source", "Say where it comes from in 2,000 characters.") }
-    told(scope.Records.fresh()?, Word { email: ask.email.clone(), yes: ask.yes, source: ask.source.trim().clone(), happened: ask.happened.clone() })?
+    told(scope.Records.fresh()?, Word { email: ask.email.clone(), about: ask.about.clone(), yes: ask.yes, source: ask.source.trim().clone(), happened: ask.happened.clone() })?
     scope.Nothing {}
 }
 
@@ -186,7 +200,7 @@ priv const EMAILS: str = "array_remove(array_append(p.more_emails, p.email), NUL
 /// `address_of` it is for Scope itself.
 pub fn ways_out(emails: Vec<str>) -> Vec<str> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let ids = address_of(emails)?
-    let tokens = [std.enc.base64_str(scope.Vault.sign("way out:$id"), .UrlNoPad) for id in ids]
+    let tokens = [token_of(id) for id in ids]
     let new: Vec<Missing> = scope.known(sql"""
         SELECT DISTINCT a.id, array_append(a.ways_out, h) AS ways_out FROM unnest(${scope.listed(["$id" for id in ids])}::uuid[], ${scope.listed(tokens)}) u (id, token) JOIN address a ON a.id = u.id, encode(sha256(convert_to(token, 'UTF8')), 'hex') h
         WHERE (h = ANY (a.ways_out)) IS NOT TRUE
@@ -195,28 +209,48 @@ pub fn ways_out(emails: Vec<str>) -> Vec<str> needs { scope.Records, scope.Vault
     ["${scope.Records.address()}/marketing/newsletter/preferences/$token" for token in tokens]
 }
 
+priv fn token_of(address: scope.Id) -> str needs { scope.Vault } { std.enc.base64_str(scope.Vault.sign("way out:$address"), .UrlNoPad) }
+
+/// The way that `ways_out` makes for one address, only to look at: it leads nowhere before that has been asked for it.
+pub fn way_to(email: str) -> str needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let one: Vec<Known> = scope.known(sql"SELECT a.id, address_key($email) AS key FROM (SELECT) x LEFT JOIN address a ON a.key = address_key($email)")?
+    "${scope.Records.address()}/marketing/newsletter/preferences/${token_of(one[0].id ?? scope.Records.id_for("address:${one[0].key}")?)}"
+}
+
+/// Where somebody says whether a colleague may see opens and clicks, after their way out.
+pub const PERSONAL: str = "/tracking?personal"
+
+/// Writes down that somebody is asked whether a colleague may see that. Like `address_of` it is for Scope itself.
+pub fn asked(email: str) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let _ = ways_out([email.clone()])?
+    let _ = scope.Records.put([scope.Change.to("address", address_of([email.clone()])?[0], [scope.to("asked_at", scope.moment()?)])])?
+}
+
 @derive(std.Json)
 priv struct Missing { id: scope.Id, ways_out: Vec<str> }
 
 @derive(std.Json)
-priv struct Reader { id: scope.Id, newsletters: Option<str>, measuring: Option<str> }
+priv struct Reader { id: scope.Id, newsletters: Option<str>, measuring: Option<str>, personal: Option<str> }
 
 /// Whose page this is.
 priv fn reader(visit: scope.Visit) -> Option<Reader> needs { scope.Records } fails { scope.Refusal } {
-    scope.known_one(sql"SELECT id, ${sql.frag(latest("newsletters"))} AS newsletters, ${sql.frag(latest("measuring"))} AS measuring FROM address t WHERE ways_out @> ARRAY[encode(sha256(convert_to(${visit.names[0]}, 'UTF8')), 'hex')]")?
+    scope.known_one(sql"SELECT id, ${sql.frag(latest("newsletters"))} AS newsletters, ${sql.frag(latest("measuring"))} AS measuring, ${sql.frag(latest("personal"))} AS personal FROM address t WHERE ways_out @> ARRAY[encode(sha256(convert_to(${visit.names[0]}, 'UTF8')), 'hex')]")?
 }
+
+/// Whether they come from a colleague's own mail, where they are asked about that and nothing else.
+priv fn is_personal(visit: scope.Visit) -> bool { visit.names.len() > 1 || visit.query.starts_with("personal") }
 
 /// Opening it changes nothing, for the programs that open every link in a letter.
 priv fn show_way_out(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
     let who = scope.designer.html(scope.designer.brand_name()?)
     let .Some(one) = reader(visit)? else { return paper(404, who, GONE) }
-    let measured = if one.measuring == .Some("yes") { "<form method=\"post\"><p>${MEASURED.replace("{brand}", who)}</p><button name=\"action\" value=\"stop\">Sluta mäta / Stop measuring</button></form>" } else { "" }
-    paper(200, who, "$TITLE$measured$ASK")
-}
-
-priv fn unmeasured(_visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
-    let who = scope.designer.html(scope.designer.brand_name()?)
-    paper(200, who, UNMEASURED.replace("{brand}", who))
+    let agreed: Vec<str> = []
+    if one.measuring == .Some("yes") { agreed.push("<p>${MEASURED.replace("{brand}", who)}</p>") }
+    if one.personal == .Some("yes") { agreed.push("<p>${FOLLOWED.replace("{brand}", who)}</p>") }
+    let stop = if agreed.is_empty() { "" } else { "<form method=\"post\">${std.text.join(agreed, "")}<button name=\"action\" value=\"stop\">Sluta mäta / Stop measuring</button></form>" }
+    let policy: str = scope.setting("privacy") ?? ""
+    let more = if policy.is_empty() { "" } else { "<p><a href=\"/privacy\">Så hanterar vi dina uppgifter / How we treat what we know about you</a></p>" }
+    paper(200, who, if !is_personal(visit) { "$TITLE$stop$ASK" } else if one.personal == .Some("yes") { "$TITLE$stop" } else { "<h1>Får vi se när du öppnar våra mejl? / May we see when you open our mail?</h1><p>${std.text.join([scope.designer.html(line) for line in FOLLOWS], "</p><p>").replace("{brand}", who)}</p><form method=\"post\"><button name=\"action\" value=\"yes\">Ja, det går bra / Yes, you may</button> <button name=\"action\" value=\"no\">Nej tack / No thanks</button></form>$more" })
 }
 
 /// Pressed again it says the same.
@@ -226,29 +260,38 @@ priv fn press_way_out(visit: scope.Visit) -> scope.Page needs { scope.Records } 
     if asked.is_empty() { return paper(400, who, "<h1>Bekräfta med knappen / Use the button</h1><p>Ingenting har ändrats. / Nothing has changed.</p>$ASK") }
     let .Some(one) = reader(visit)? else { return paper(404, who, GONE) }
     scope.Records.acting("way-out")?
+    // What each press says yes or no to, with the words that were beside it.
+    let said: Vec<(str, Option<str>, str, str)> = match asked {
+        "yes" | "no" => [("personal", one.personal.clone(), asked.clone(), std.text.join(FOLLOWS, " "))],
+        "stop" => [("measuring", one.measuring.clone(), "no", MEASURED), ("personal", one.personal.clone(), "no", FOLLOWED)],
+        _ => [("newsletters", one.newsletters.clone(), "no", "Avregistrera mig / Unsubscribe"), ("measuring", one.measuring.clone(), "no", MEASURED)],
+    }
     let made: Vec<scope.Change> = []
-    for about in ["newsletters", "measuring"] {
-        if asked == "stop" && about == "newsletters" { continue }
-        let said = if about == "measuring" { one.measuring } else { one.newsletters }
-        if said == .Some("no") || about == "measuring" && said.is_none() { continue }
-        let words = if about == "measuring" { MEASURED.replace("{brand}", who) } else { "Avregistrera mig / Unsubscribe" }
+    for (about, before, word, words) in said {
+        // Nobody takes back what they never said, but for the mailings that some get without being asked.
+        if before == .Some(word.clone()) || before.is_none() && about != "newsletters" && !(asked is "yes" | "no") { continue }
         made.push(scope.Change.make("consent", scope.Records.fresh()?, [
-            scope.to("address", one.id), scope.to("about", about), scope.to("said", "no"), scope.to("source", words), scope.to("told_by", if asked == "button" { "The button in their mail program" } else { "The page that the letter leads to" }), scope.to("happened", scope.moment()?),
+            scope.to("address", one.id), scope.to("about", about), scope.to("said", word), scope.to("source", words.replace("{brand}", who)), scope.to("told_by", if asked == "button" { "The button in their mail program" } else { "The page that the letter leads to" }), scope.to("happened", scope.moment()?),
         ]))
     }
+    if asked is "yes" | "no" { answered(one.id)? }
     if !made.is_empty() { let _ = scope.Records.put(made)? }
-    paper(200, who, if asked == "stop" { UNMEASURED.replace("{brand}", who) } else { "<h1>Du är avregistrerad / You are unsubscribed</h1><p>Du får inga fler massutskick från $who. Ett utskick som redan skickas kan fortfarande komma fram. / You will no longer receive mass email from $who. Messages already being sent may still arrive.</p>" })
+    paper(200, who, match asked {
+        "yes" => "<h1>Tack! / Thank you!</h1><p>Du kan ta tillbaka det när som helst med länken i varje mejl. / You can take that back at any time with the link in each mail.</p>",
+        "stop" | "no" => UNMEASURED.replace("{brand}", who),
+        _ => "<h1>Du är avregistrerad / You are unsubscribed</h1><p>Du får inga fler massutskick från $who. Ett utskick som redan skickas kan fortfarande komma fram. / You will no longer receive mass email from $who. Messages already being sent may still arrive.</p>",
+    })
 }
 
-/// What was pressed: `button` in a mail program, `page` on ours, `stop` for being measured, or nothing. A mail program may send its one press as a
-/// form of either kind.
+/// What was pressed: `button` in a mail program, `page` on ours, `stop` for being measured, `yes` or `no` to a colleague who asks about that, or
+/// nothing. A mail program may send its one press as a form of either kind.
 priv fn pressed(visit: scope.Visit) -> str {
     let sent = std.text.from_utf8_lossy(visit.bytes())
     let parts = (visit.header("content-type") ?? "").lower().starts_with("multipart/form-data")
     if said_in_form(sent, parts, "List-Unsubscribe") == "One-Click" { return "button" }
     match said_in_form(sent, parts, "action") {
         "unsubscribe" => "page",
-        "stop" => "stop",
+        own if own is "stop" | "yes" | "no" => own.clone(),
         _ => "",
     }
 }
@@ -264,7 +307,14 @@ priv const TITLE: str = "<h1>Dina e-postinställningar / Your email preferences<
 priv const ASK: str = "<p>Vill du sluta få nyhetsbrev och utskick? / Do you want to stop receiving newsletters and mailings?</p><form method=\"post\"><button name=\"action\" value=\"unsubscribe\">Avregistrera mig / Unsubscribe</button></form>"
 priv const GONE: str = "<h1>Länken fungerar inte / Link unavailable</h1><p>Den här avregistreringslänken är ogiltig. Svara på mejlet, så hjälper vi dig. / This link is not valid. Answer the letter and we will help you.</p>"
 priv const UNMEASURED: str = "<h1>Klart / Done</h1><p>{brand} mäter inte längre när du öppnar mejlen eller vilka länkar du klickar på. Du får mejlen som vanligt. / Opens and clicks are no longer measured. You still get the letters.</p>"
+/// What a colleague's mail asks about, in the words that are kept with the answer.
+priv const FOLLOWS: Vec<str> = [
+    "Då ser den på {brand} som skriver till dig när du öppnar ett mejl och vilka länkar du klickar på, så att vi hör av oss när det passar. Det gäller bara mejl som någon hos oss skriver till dig själv.",
+    "Vi sparar det i högst 90 dagar. Du får samma mejl vad du än svarar, och du kan ta tillbaka ett ja i varje mejl.",
+    "Whoever writes to you from {brand} then sees when you open a mail and which links you use. That goes only for mail that one of us writes to you. We keep it for 90 days at most. You get the same mail whatever you answer, and you can take back a yes in each of them.",
+]
 /// The words that are kept with it when somebody takes their yes back.
+priv const FOLLOWED: str = "Du har sagt ja till att den på {brand} som skriver till dig ser när du öppnar mejlen och vilka länkar du klickar på. Tryck på Sluta mäta för att ta tillbaka det. / You have agreed that whoever writes to you from {brand} sees when you open the mail and which links you use. Press Stop measuring to take that back."
 priv const MEASURED: str = "Du har sagt ja till att {brand} mäter när du öppnar utskicken och vilka länkar du klickar på. Tryck på Sluta mäta för att ta tillbaka det."
 
 /// A page that says no more than it must: not whose it is, and nothing from anywhere else.
@@ -273,5 +323,5 @@ priv fn paper(status: u64, who: str, body: str) -> scope.Page {
     for (name, value) in [("cache-control", "no-store"), ("referrer-policy", "no-referrer"), ("x-robots-tag", "noindex, nofollow"), ("x-content-type-options", "nosniff"), ("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")] {
         head.push(scope.Header { name: name.clone(), value: value.clone() })
     }
-    scope.Page { status, kind: "text/html; charset=utf-8", head, content: "<!doctype html><html lang=\"sv\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>$who</title><style>body{max-width:36rem;margin:0 auto;padding:clamp(1.25rem,6vh,4rem) 1.25rem;font:1rem/1.5 system-ui,sans-serif;color:#222;background:#fff}h1{font-size:1.5rem;line-height:1.2}button{font:inherit;font-weight:600;padding:.6rem 1rem;border:2px solid;border-radius:.4rem;background:none;color:inherit;cursor:pointer}</style><body><p><strong>$who</strong></p><main>$body</main></body></html>" }
+    scope.Page { status, kind: "text/html; charset=utf-8", head, content: "<!doctype html><html lang=\"sv\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>$who</title><style>body{max-width:36rem;margin:0 auto;padding:clamp(1.25rem,6vh,4rem) 1.25rem;font:1rem/1.5 system-ui,sans-serif;color:#222;background:#fff}h1{font-size:1.5rem;line-height:1.2}button{font:inherit;font-weight:600;margin:.3rem .3rem .3rem 0;padding:.6rem 1rem;border:2px solid;border-radius:.4rem;background:none;color:inherit;cursor:pointer}</style><body><p><strong>$who</strong></p><main>$body</main></body></html>" }
 }

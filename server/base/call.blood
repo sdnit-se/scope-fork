@@ -308,5 +308,7 @@ priv fn beyond_here(book: Book, w: Work, does: str, input: str) -> str needs { D
 priv fn looked_first(book: Book, w: Work, run: Book) -> str needs { Db, Vault } fails { Refusal } {
     let looked = try closed(try { opened(book, .Reads)?; part_done(book, w, run.clone(), false)? }, true)
     if !Db.withheld() || book.operation(run.want) is .Some(does) && does.how is .Reads | .Asks { return looked? }
-    closed(try { opened(book, .Writes, .Some(w.by.clone()))?; part_done(book, w, run.clone(), true)? }, true)?
+    let wrote = try closed(try { opened(book, .Writes, .Some(w.by.clone()))?; part_done(book, w, run.clone(), true)? }, true)
+    if wrote is .Err(_) && looked is .Ok(first) && (try std.json.decode<Page>(first)).ok() is .Some(page) && page.regardless { return first.clone() }
+    wrote?
 }

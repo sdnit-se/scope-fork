@@ -34,5 +34,10 @@
   "Finished at": "Klar sedan",
   "Status": "Status",
   "The first line of the text until somebody writes a title.": "Textens första rad tills någon skriver en titel.",
-  "Filled in when somebody ticks it.": "Fylls i när någon bockar av den."
+  "Filled in when somebody ticks it.": "Fylls i när någon bockar av den.",
+  "and {others} more": "och {others} till",
+  "Somebody": "Någon",
+  "· perhaps opened": "· kanske öppnat",
+  "Its pictures were fetched {0}. Many mail programs do that by themselves, so it may not have been read.": "Bilderna hämtades {0}. Många mejlprogram gör det av sig själva, så mejlet kanske inte är läst.",
+  "clicked in": "klickade i"
 }

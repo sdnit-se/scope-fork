@@ -35,6 +35,7 @@ const review = {
   ],
   just_sent: [],
   no_mailings: [],
+  counted: 'ask',
 };
 
 jest.mock('scope', () => ({
@@ -111,6 +112,27 @@ it('sends what was looked over once, also when the line breaks on the way, and s
     name: 'mail.settle',
     input: { note: 'n1', sent: false },
   });
+});
+
+it('asks whether clicks may be counted only when somebody ticks it, and keeps what was chosen', async () => {
+  const user = userEvent.setup();
+  render(panel());
+  await user.type(await screen.findByLabelText('Subject'), 'The boat');
+  await user.type(screen.getByLabelText('Text'), 'It is ready.');
+  await user.click(screen.getByRole('button', { name: 'Look it over' }));
+  const asks = await screen.findByRole('checkbox', { name: /^Ask whether/ });
+  await user.click(screen.getByRole('checkbox', { name: /Boats/ }));
+  await user.click(asks);
+  expect(asks).toBeChecked();
+  expect(
+    server.asked
+      .filter(({ name }) => name === 'mail.review')
+      .map(({ input }) => (input as { asks: boolean }).asks),
+  ).toEqual([false, true]);
+  await user.click(screen.getByRole('button', { name: 'Send now' }));
+  expect(
+    server.asked.find(({ name }) => name === 'mail.write')?.input,
+  ).toMatchObject({ links: ['p1', 'd1'] });
 });
 
 it('still has what is written when the panel was closed on the way, until it is sent', async () => {

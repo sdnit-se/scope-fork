@@ -2,7 +2,7 @@ import { t } from '@lingui/core/macro';
 import { type Field, type Linked, type Where } from 'scope';
 import { Tag } from 'twenty-ui/primitives/data-display';
 
-import { ChoiceTag, Shown } from '@/records/Shown';
+import { ChoiceTag, Shown, wordOf } from '@/records/Shown';
 import { type Groups } from '@/lists/view';
 import { type Group } from '@/lists/totals';
 
@@ -58,12 +58,23 @@ const monthOf = (day: string, per: Groups['per'], locale: string) => {
   return per === 'month' ? said({ month: 'long', year: 'numeric' }) : said({ day: 'numeric', month: 'short', year: 'numeric' });
 };
 
+type Named = { field: Field; groups: Groups; part: Part; locale: string };
+
+/** The name of a group where it stands in a sentence. */
+export const partWords = ({ field, groups, part: { key, group }, locale }: Named): string => {
+  if (key === null) return t`No Value`;
+  if (field.type === 'choice') return wordOf(field.choices?.find(({ is }) => is === key) ?? { is: key });
+  if (field.type === 'date' || field.type === 'time') return monthOf(key, groups.per, locale);
+  if (field.type === 'link') return (group?.key as Linked | undefined)?.name ?? '';
+  return key === 'true' ? t`True` : key === 'false' ? t`False` : key;
+};
+
 /** The name of a group above its records. */
-export const PartName = ({ field, groups, part, locale }: { field: Field; groups: Groups; part: Part; locale: string }) => {
+export const PartName = (named: Named) => {
+  const { field, part } = named;
   const { key, group } = part;
-  if (key === null) return <Tag color="transparent" variant="outline">{t`No Value`}</Tag>;
+  if (key === null) return <Tag color="transparent" variant="outline">{partWords(named)}</Tag>;
   if (field.type === 'choice') return <ChoiceTag choice={field.choices?.find(({ is }) => is === key) ?? { is: key }} />;
-  if (field.type === 'date' || field.type === 'time') return <Tag color="gray">{monthOf(key, groups.per, locale)}</Tag>;
   if (field.type === 'link') return <Shown field={field} row={{ id: key, [field.name]: group?.key ?? { id: key, name: '' } }} />;
-  return <Tag color="gray">{key === 'true' ? t`True` : key === 'false' ? t`False` : key}</Tag>;
+  return <Tag color="gray">{partWords(named)}</Tag>;
 };

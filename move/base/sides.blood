@@ -123,6 +123,15 @@ pub fn read<T: std.Json>(text: str) -> T fails { Trouble } { std.json.decode(tex
 /// A name as SQL takes it, whatever is in it.
 pub fn quoted(name: str) -> str { "\"${name.replace("\"", "\"\"")}\"" }
 
+/// What somebody has written over a column of a part that came with a release, or nothing. The old program kept that in `overrides`: at first
+/// under the column's name, and later under the id of whoever changed it.
+pub fn written_over(row: str, column: str) -> str {
+    "coalesce($row.overrides ->> '$column', jsonb_path_query_first($row.overrides, '$$.keyvalue() ? (@.key like_regex \"^[0-9a-f-]{36}$$\").value.\"$column\"', '{}', true) #>> '{}')"
+}
+
+/// What a column says once that is counted, as text.
+pub fn as_changed(row: str, column: str) -> str { "coalesce(${written_over(row, column)}, $row.${quoted(column)}::text)" }
+
 /// Text as it stands in SQL.
 pub fn literal(text: str) -> str { "'${text.replace("'", "''")}'" }
 

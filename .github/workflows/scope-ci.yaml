@@ -175,13 +175,13 @@ jobs:
                       server = True
                   elif path.startswith("packages/twenty-docker/"):
                       apps.add("crm")
-                  elif path.startswith("blood/"):
+                  elif path.startswith("blood/kleer/"):
                       apps.update(image["app"] for image in IMAGES if path.startswith(tuple(image["paths"].split())))
                   elif path.startswith(OLD):
                       # What all of the old program is built with. Its checks take 20 minutes and two hours of machines.
                       shared = front = server = rust = True
                       apps.update(image["app"] for image in IMAGES)
-                  elif not (path.endswith((".md", ".gitignore")) or path.startswith("docs/")):
+                  elif not (path.endswith((".md", ".gitignore")) or path.startswith(("docs/", "blood/compiler/", ".github/workflows/blood.yaml"))):
                       programs.update(PROGRAMS)
 
           emit(shared, front, server, rust, look, programs, [image for image in IMAGES if image["app"] in apps])
@@ -298,8 +298,9 @@ jobs:
       matrix:
         program: ${{ fromJSON(needs.changes.outputs.programs) }}
     env:
-      BLOOD: https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-linux-x86_64.tar.gz
-      BLOOD_SHA256: f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b
+      # Blood 0.0.22 with our patch, from blood.yaml: only what a change touches is compiled again, and it is the right code.
+      BLOOD: https://github.com/sdnit-se/scope/releases/download/scope-blood-0.0.22-f17454a9/scope-blood-0.0.22-f17454a9-linux-x86_64.tar.gz
+      BLOOD_SHA256: c9285994c0d21f7cd136ca0c3b0582bedf81cdceac3d70e3aa76a4c8f386fb55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# prove BLOOD [OLD]: does this compiler rebuild and retest rightly after two names in one function change places?
+# Each kind of name is exchanged alone, in every build mode, and the rebuilt program must print the new answer and be, byte for byte,
+# what empty caches make. Then the native tests must follow. With OLD, that compiler makes its mistakes in the same project and caches first.
+set -uo pipefail
+blood=$(readlink -f "$1"); old=${2:+$(readlink -f "$2")}; work=$(mktemp -d); trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT
+unset BLOOD_QUERY_V2_COLD BLOOD_DB; export BLOOD_TOOLCHAIN=local BLOOD_JOBS=${BLOOD_JOBS:-4} XDG_CACHE_HOME=$work/cache BLOOD_OBJ_CACHE=$work/cache/objs; bad=0; mkdir "$work/app" && cd "$work/app" || exit 2
+echo 'Package { name: "swap", entry: "swap.main" }' > package.blood
+source() { cat <<'B'
+namespace swap
+@inline(never)
+fn dbl(x: u64) -> u64 { x * 2 }
+@inline(never)
+fn inc(x: u64) -> u64 { x + 5 }
+const LEFT: [u64; 3] = [1, 2, 3]
+const REST: [u64; 3] = [40, 50, 60]
+struct Near { a: u64, b: u64 }
+@align(64)
+struct Wide { a: u64, b: u64 }
+trait Weigh { fn weigh(x: Self) -> u64 }
+impl Weigh for Near { fn weigh(x: Near) -> u64 { x.a + 7 } }
+impl Weigh for Wide { fn weigh(x: Wide) -> u64 { x.a * 3 } }
+@inline(never)
+fn total(xs: [u64]) -> u64 { let n: u64 = 0; for x in xs { n += x }; n }
+@inline(never)
+fn apply(n: u64, f: fn(u64) -> u64, g: fn(u64) -> u64) -> u64 { f(n) * 1000 + g(n) }
+@inline(never)
+fn calls(n: u64) -> u64 { let a = dbl(n); inc(a) }
+@inline(never)
+fn consts() -> u64 { total(LEFT) * 1000 + total(REST) }
+@inline(never)
+fn traits(n: u64) -> u64 { Near { a: n, b: 0 }.weigh() * 1000 + Wide { a: n, b: 0 }.weigh() }
+@inline(never)
+fn layouts(n: u64) -> u64 {
+    let x: std.Box<Near> = std.Box.new(Near { a: n, b: 2 }); let y: std.Box<Wide> = std.Box.new(Wide { a: 3, b: n })
+    x.get().a * 1000 + y.get().b
+}
+@inline(never)
+fn values(n: u64) -> u64 { apply(n, dbl, inc) }
+fn answer(n: u64) -> str { "${calls(n)} ${consts()} ${traits(n)} ${layouts(n)} ${values(n)}" }
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(answer(4))? }
+test "the first answer" { assert answer(4) == "13 6150 11012 4004 8009" }
+B
+}
+declare -A swap=(
+    [calls]='s/let a = dbl(n); inc(a)/let a = inc(n); dbl(a)/'
+    [consts]='s/total(LEFT) \* 1000 + total(REST)/total(REST) * 1000 + total(LEFT)/'
+    [traits]='s/Near { a: n, b: 0 }.weigh() \* 1000 + Wide { a: n, b: 0 }/Wide { a: n, b: 0 }.weigh() * 1000 + Near { a: n, b: 0 }/'
+    [layouts]='s/Box<Near> = std.Box.new(Near/Box<Wide> = std.Box.new(Wide/; t next; :next; s/y: std.Box<Wide> = std.Box.new(Wide/y: std.Box<Near> = std.Box.new(Near/'
+    [values]='s/apply(n, dbl, inc)/apply(n, inc, dbl)/')
+declare -A want=([calls]="18 6150 11012 4004 8009" [consts]="13 150006 11012 4004 8009" [traits]="13 6150 12011 4004 8009" [layouts]="13 6150 11012 4004 8009" [values]="13 6150 11012 4004 9008")
+say() { printf '%-8s %-16s %s\n' "$1" "$2" "$3"; [[ $3 = right* ]] || bad=1; }
+for kind in calls consts traits layouts values; do
+    for mode in --release --dev "--release --lto thin"; do
+        source > main.blood; [ -z "$old" ] || { $old build $mode -o app && source | sed "${swap[$kind]}" > main.blood && $old build $mode -o app; source > main.blood; } > /dev/null 2>&1
+        $blood build $mode -o app > log 2>&1 || { say $kind "$mode" "FAILED: $(tail -1 log)"; continue; }
+        source | sed "${swap[$kind]}" > main.blood; $blood build $mode -o app > log 2>&1; got=$(./app)
+        rm -rf ../fresh; mkdir ../fresh; cp package.blood main.blood ../fresh; (cd ../fresh; BLOOD_OBJ_CACHE=$work/fresh/objs $blood build $mode -o app > /dev/null 2>&1)
+        if [ "$got" != "${want[$kind]}" ]; then say $kind "$mode" "WRONG: printed $got instead of ${want[$kind]}"
+        elif ! cmp -s app ../fresh/app; then say $kind "$mode" "WRONG: not the program that empty caches make"; else say $kind "$mode" right; fi
+    done
+    [ $kind != layouts ] || continue # exchanged layouts change no answer, only the program's bytes
+    for mode in --dev --release "--engine vm"; do
+        source > main.blood; [ -z "$old" ] || { $old test $mode; source | sed "${swap[$kind]}" > main.blood; $old test $mode; $old test $mode; source > main.blood; } > /dev/null 2>&1
+        $blood test $mode > log 2>&1 || { say $kind "test $mode" "FAILED: $(tail -1 log)"; continue; }
+        source | sed "${swap[$kind]}" > main.blood; first=right; for again in 1 2; do $blood test $mode > log 2>&1 && first="WRONG: the test still passes"; done; say $kind "test $mode" "$first"
+    done
+done
+exit $bad

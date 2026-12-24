@@ -1,0 +1,219 @@
+diff --git a/compiler/drive/build_tests.blood b/compiler/drive/build_tests.blood
+index 76aee44..f91f8dd 100644
+--- a/compiler/drive/build_tests.blood
++++ b/compiler/drive/build_tests.blood
+@@ -42,6 +42,62 @@ test "drive build: K2 build closes, emits, compiles, and links a runnable execut
+     }
+ }
+ 
++/// Every pair of names has one length, so an exchange moves no source offset and the caller's body
++/// stays the same to the byte: only the order of its refs changes.
++priv const EXCHANGE_APP: str = """
++namespace app
++@inline(never)
++fn dbl(x: u64) -> u64 { x * 2 }
++@inline(never)
++fn inc(x: u64) -> u64 { x + 5 }
++const LEFT: [u64; 2] = [1, 2]
++const REST: [u64; 2] = [4, 5]
++struct Near { n: u64 }
++struct Wide { n: u64 }
++trait Weigh { fn weigh(x: Self) -> u64 }
++impl Weigh for Near { fn weigh(x: Near) -> u64 { x.n } }
++impl Weigh for Wide { fn weigh(x: Wide) -> u64 { x.n + 3 } }
++@inline(never)
++fn first(xs: [u64]) -> u64 { xs[0] }
++fn calls(n: u64) -> u64 { let a = dbl(n); inc(a) }
++fn consts() -> u64 { first(LEFT) * 10 + first(REST) }
++fn types(n: u64) -> u64 { Near { n }.weigh() * 10 + Wide { n }.weigh() }
++"""
++
++test "drive e2e: builds and native tests follow two calls, constants or types that change places" {
++    provide { std.os.Libc, std.sys.SystemFs, std.sys.SystemProcess } {
++        let dir = build_scratch()?
++        defer { std.os.remove_all(dir) ?? () }
++        let (lib, id, mounted) = drive_stage_std(dir)?
++        tgt_write("$dir/workspace.blood", if mounted { "Workspace { members: [\"app\"] }" } else { "Workspace { members: [\"std\", \"app\"] }" })?
++        tgt_write("$dir/app/package.blood", "Package { name: \"app\" }")?
++        let disk = blood.drive_core.system_disk()
++        let edits: [(str, str, str, u8, u8); 3] = [
++            ("calls(3)", "let a = dbl(n); inc(a)", "let a = inc(n); dbl(a)", 11, 16),
++            ("consts()", "first(LEFT) * 10 + first(REST)", "first(REST) * 10 + first(LEFT)", 14, 41),
++            ("types(1)", "Near { n }.weigh() * 10 + Wide { n }.weigh()", "Wide { n }.weigh() * 10 + Near { n }.weigh()", 14, 41),
++        ]
++        for (call, was, now, was_code, now_code) in edits {
++            let db = "$dir/db-${call[0..5]}"
++            let text = "$EXCHANGE_APP\npub fn main() -> u8 { ${call}.to_u8() }\ntest \"as it was\" { assert $call == $was_code }\n"
++            assert text.contains(was)
++            for (src, code) in [(text.clone(), was_code), (text.replace(was, now), now_code)] {
++                tgt_write("$dir/app/main.blood", src)?
++                for dev in [false, true] {
++                    let out = "$dir/out-$dev"
++                    k2_build_expect_ok_std(dir, db, .Build { entry: "app.main", out: out.clone(), dev }, mut lib, id)?
++                    assert blood.drive_core.exit_code(std.sys.Process.run_status(std.sys.command(out))?.status) == code.to_u32()
++                }
++                for engine in [blood.runner.TestEngine.Native, .Release] {
++                    let req = TestRequest { targets: ["app/main.blood"], engine, release: engine is .Release }
++                    let receipt = k2_test_checkout(mut disk, tgt_inv(db, .Test { req: req.clone() }), req, dir, dir, mut lib, id, mut tgt_profile())?
++                    std.r#test.assert_msg(receipt.ok == (code == was_code) && receipt.refused == 0, k2_render(receipt, .Compact).text)
++                }
++            }
++        }
++    }
++}
++
+ priv const SIGNED_FIELD_DEFAULT_APP: str = """
+ namespace signed_defaults
+ 
+diff --git a/compiler/emit/direct_tests.blood b/compiler/emit/direct_tests.blood
+index b669615..8761bd9 100644
+--- a/compiler/emit/direct_tests.blood
++++ b/compiler/emit/direct_tests.blood
+@@ -5493,9 +5493,9 @@ test "direct emission preserves host QuoteDef lineages across slots and validate
+     let stale_cs = CachedPlanStamps { nom_key: emit_dep_nom_key(stale_dep), callees: [], consts: [], rows: [(qf_u.id, v1_rh, bogus_rd)] }
+     let (got_stamps, _) = emit_plan_stamps_resolve(stale_dep, stale_tbl, [qf_u.clone()], 1u64, Option.Some(stale_cs))
+     let nc_ref = emit_refs_cache()
+-    let want_stamp = emit_member_stamp_ref(stale_dep.label_by_id, qf_u.id, qf_u.unit.hash, emit_unit_refs_digest_with(qf_refs, stale_dep, mut nc_ref))
++    let want_stamp = emit_member_stamp_ref(stale_dep.label_by_id, qf_u.id, qf_u.unit.hash, qf_refs, emit_unit_refs_digest_with(qf_refs, stale_dep, mut nc_ref))
+     assert got_stamps.len() == 1u64 && got_stamps[0].eq(want_stamp)
+-    assert !want_stamp.eq(emit_member_stamp_ref(stale_dep.label_by_id, qf_u.id, qf_u.unit.hash, bogus_rd))
++    assert !want_stamp.eq(emit_member_stamp_ref(stale_dep.label_by_id, qf_u.id, qf_u.unit.hash, qf_refs, bogus_rd))
+ }
+ 
+ priv fn ed_prepare_partial_no_sources(
+diff --git a/compiler/emit/shard/plan/deps.blood b/compiler/emit/shard/plan/deps.blood
+index 6906158..a651cc9 100644
+--- a/compiler/emit/shard/plan/deps.blood
++++ b/compiler/emit/shard/plan/deps.blood
+@@ -466,7 +466,7 @@ priv fn emit_unit_refs_digest_with(refs: Vec<Option<blood.link.DefRef>>, dep: Sh
+ 
+ /// Compile-time BLAKE3 `derive_key` chaining values for shard dependency and stamp digests.
+ priv const EMIT_UNIT_REFS_CV: [u32; 8] = std.hash.derive_key_cv_short("b2.shard.unit-refs.v2")
+-priv const EMIT_MEMBER_STAMP_CV: [u32; 8] = std.hash.derive_key_cv_short("b2.shard.member.v1")
++priv const EMIT_MEMBER_STAMP_CV: [u32; 8] = std.hash.derive_key_cv_short("b2.shard.member.v2")
+ priv const EMIT_CALLEE_DEP_CV: [u32; 8] = std.hash.derive_key_cv_short("b2.shard.callee.v2")
+ priv const EMIT_CONSTREF_DEP_CV: [u32; 8] = std.hash.derive_key_cv_short("b2.shard.constref.v2")
+ priv const EMIT_NOM_LABEL_CV: [u32; 8] = std.hash.derive_key_cv_short("b2.shard.nom-label.v1")
+@@ -481,24 +481,27 @@ priv fn emit_digest_cv(cv: [u32; 8], bytes: [u8]) -> blood.Hash {
+ 
+ priv fn emit_refs_cache() -> NomDigestCache { NomDigestCache { base: std.hash.Blake3.derive_key_from_cv(EMIT_UNIT_REFS_CV) } }
+ 
+-/// The one definition of `CachedFnRow.uhash` (`b2.shard.member.v1`), reusing caller scratch `mbuf`.
+-priv fn emit_member_stamp_ref_into(label_by_id: Map<blood.link.UnitId, str>, id: blood.link.UnitId, unit_hash: blood.Hash, refs_digest: blood.Hash, mut mbuf: Vec<u8>) -> blood.Hash {
++/// The one definition of `CachedFnRow.uhash` (`b2.shard.member.v2`), reusing caller scratch `mbuf`.
++/// A body names a callee, constant or layout only by its slot in `refs`, and `refs_digest` covers
++/// what the slots name as a set, so v2 packs `refs` in slot order: `f(); g()` is not `g(); f()`.
++priv fn emit_member_stamp_ref_into(label_by_id: Map<blood.link.UnitId, str>, id: blood.link.UnitId, unit_hash: blood.Hash, refs: Vec<Option<blood.link.DefRef>>, refs_digest: blood.Hash, mut mbuf: Vec<u8>) -> blood.Hash {
+     mbuf.clear()
+     bind.Pack.pack(unit_hash, mut mbuf.items)
+     if label_by_id.get_view(id) is Option.Some(lbl) { bind.Pack.pack(lbl, mut mbuf.items) }
++    bind.Pack.pack(refs, mut mbuf.items)
+     bind.Pack.pack(refs_digest, mut mbuf.items)
+     emit_digest_cv(EMIT_MEMBER_STAMP_CV, mbuf.view_of())
+ }
+ 
+-/// The one definition of `CachedFnRow.uhash` (`b2.shard.member.v1`).
+-priv fn emit_member_stamp_ref(label_by_id: Map<blood.link.UnitId, str>, id: blood.link.UnitId, unit_hash: blood.Hash, refs_digest: blood.Hash) -> blood.Hash {
++/// The one definition of `CachedFnRow.uhash` (`b2.shard.member.v2`).
++priv fn emit_member_stamp_ref(label_by_id: Map<blood.link.UnitId, str>, id: blood.link.UnitId, unit_hash: blood.Hash, refs: Vec<Option<blood.link.DefRef>>, refs_digest: blood.Hash) -> blood.Hash {
+     let mbuf: Vec<u8> = Vec.with_capacity_u8(128u64)
+-    emit_member_stamp_ref_into(label_by_id, id, unit_hash, refs_digest, mut mbuf)
++    emit_member_stamp_ref_into(label_by_id, id, unit_hash, refs, refs_digest, mut mbuf)
+ }
+ 
+ fn emit_row_stamp(dep: ShardDepIndex, id: blood.link.UnitId, unit_hash: blood.Hash, refs: Vec<Option<blood.link.DefRef>>, mut nc: NomDigestCache) -> blood.Hash {
+     let rdig = emit_unit_refs_digest_with(refs, dep, mut nc)
+-    emit_member_stamp_ref_into(dep.label_by_id, id, unit_hash, rdig, mut nc.ck)
++    emit_member_stamp_ref_into(dep.label_by_id, id, unit_hash, refs, rdig, mut nc.ck)
+ }
+ 
+ priv fn emit_row_stamp_span(dep: ShardDepIndex, units: [DirectFnUnit], held: Map<blood.link.UnitId, (blood.Hash, blood.Hash)>, dirty: Set<blood.link.UnitId>, record: bool, span: ChunkSpan) -> (Vec<blood.Hash>, Vec<(blood.link.UnitId, blood.Hash, blood.Hash)>, bool) {
+@@ -522,7 +525,7 @@ priv fn emit_row_stamp_span(dep: ShardDepIndex, units: [DirectFnUnit], held: Map
+                 _ => { missed = true; emit_unit_refs_digest_with(fu.refs, dep, mut nc) }
+             }
+         }
+-        out.push(emit_member_stamp_ref_into(dep.label_by_id, fu.id, fu.unit.hash, rdig, mut nc.ck))
++        out.push(emit_member_stamp_ref_into(dep.label_by_id, fu.id, fu.unit.hash, fu.refs, rdig, mut nc.ck))
+         if record { rows.push((fu.id, rh, rdig)) }
+     }
+     (out, rows, missed)
+diff --git a/compiler/emit/shard_plan_tests.blood b/compiler/emit/shard_plan_tests.blood
+index e008897..40b3624 100644
+--- a/compiler/emit/shard_plan_tests.blood
++++ b/compiler/emit/shard_plan_tests.blood
+@@ -694,12 +694,61 @@ test "a shard row's member stamp is exactly the one a patch recomputes" {
+     for i in 0..units.len() {
+         assert rows[i].uhash.eq(emit_row_stamp(dep, units[i].id, units[i].unit.hash, units[i].refs, mut nc))
+         let fresh = emit_refs_cache()
+-        assert rows[i].uhash.eq(emit_member_stamp_ref(dep.label_by_id, units[i].id, units[i].unit.hash, emit_unit_refs_digest_with(units[i].refs, dep, mut fresh)))
++        assert rows[i].uhash.eq(emit_member_stamp_ref(dep.label_by_id, units[i].id, units[i].unit.hash, units[i].refs, emit_unit_refs_digest_with(units[i].refs, dep, mut fresh)))
+     }
+     // Another definition's hash never stamps as this row's, so a patch falls back instead of splicing.
+     assert !emit_row_stamp(dep, units[0u64].id, ed_hash(999u64), units[0u64].refs, mut nc).eq(rows[0u64].uhash)
+ }
+ 
++priv fn spt_swap_id(n: u64) -> blood.link.UnitId { blood.link.unit_id_name(compiler.public_symbol("blood.emit.spt_swap_${n}")) }
++
++priv fn spt_swap_unit(n: u64) -> Option<blood.link.DefRef> { Option.Some(blood.link.DefRef.Unit { id: spt_swap_id(n) }) }
++
++priv fn spt_swap_layout(n: u64) -> Option<blood.link.DefRef> { Option.Some(blood.link.DefRef.Layout { id: blood.link.layout_id_content(ed_hash(n)) }) }
++
++priv fn spt_swap_abi(n: u64) -> blood.link.CalleeAbi {
++    blood.link.CalleeAbi { id: spt_swap_id(n), params: [], return_type: 0u32, caller_site: false, types: [compiler.BirTypeNode.Unit], defs: [] }
++}
++
++/// `f(); g()` and `g(); f()` have one `Unit.hash`: a body names a slot, and only `refs` says what
++/// the slot is. Each pair here is the same set of refs in two orders, so only their order tells
++/// the two units apart.
++test "two refs that change places move the member stamp and the shard digest, cold or from saved plan stamps" {
++    let base = efc_sample_table(blood.drive_core.host_target_triple(), false)?
++    let table = EmitFrozenTable {
++        callees: [FrozenCalleeEntry { id: spt_swap_id(n), abi: spt_swap_abi(n), failure: Option.None } for n in 0u64..2u64],
++        consts: [FrozenConstEntry { id: spt_swap_id(n), slice: blood.link.UnitConstSlice { id: spt_swap_id(n), ty: 0u32, types: [compiler.BirTypeNode.Unit], defs: [], static_text: Option.None, baked_bufs: [] } } for n in 2u64..4u64],
++        rt_callees: [spt_swap_abi(n) for n in 4u64..6u64],
++        nominals: [blood.link.NominalLayout.Struct { id: blood.link.layout_id_content(ed_hash(n)), fields: [], field_ranges: [], types: [], defs: [] } for n in 950001u64..950003u64],
++        ..base
++    }
++    let dep = emit_shard_dep_index(table)
++    let pairs: Vec<(Option<blood.link.DefRef>, Option<blood.link.DefRef>)> = [
++        (spt_swap_unit(0u64), spt_swap_unit(1u64)),
++        (spt_swap_unit(2u64), spt_swap_unit(3u64)),
++        (spt_swap_unit(4u64), spt_swap_unit(5u64)),
++        (spt_swap_layout(950001u64), spt_swap_layout(950002u64)),
++        (spt_swap_unit(0u64), Option.None),
++    ]
++    for (x, y) in pairs {
++        let was: Vec<DirectFnUnit> = [DirectFnUnit { refs: [x, y], ..ed_dummy_fn_unit("fn_swap", 8u64) }]
++        let now: Vec<DirectFnUnit> = [DirectFnUnit { refs: [y, x], ..ed_dummy_fn_unit("fn_swap", 8u64) }]
++        let nc = emit_refs_cache()
++        assert emit_unit_refs_digest_with(was[0].refs, dep, mut nc).eq(emit_unit_refs_digest_with(now[0].refs, dep, mut nc))
++        assert !std_archive_unit_stamp(dep, was[0], mut nc).eq(std_archive_unit_stamp(dep, now[0], mut nc))
++        for purpose in [blood.drive_core.EmitPurpose.Dev, blood.drive_core.EmitPurpose.Release] {
++            let (_, was_rows, was_shards) = emit_fn_shards_from_units(table, was.view_of(), Map.new<blood.link.UnitId, blood.Hash>(), purpose)
++            let (_, now_rows, now_shards) = emit_fn_shards_from_units(table, now.view_of(), Map.new<blood.link.UnitId, blood.Hash>(), purpose)
++            assert !was_rows[0].uhash.eq(now_rows[0].uhash)
++            assert was_shards.len() == 1u64 && now_shards.len() == 1u64
++            assert !was_shards[0].spec_digest.eq(now_shards[0].spec_digest)
++            let (cold, saved) = emit_plan_stamps_resolve(dep, table, was.view_of(), 1u64, Option.None)
++            let (warm, _) = emit_plan_stamps_resolve(dep, table, now.view_of(), 1u64, move saved)
++            assert cold[0].eq(was_rows[0].uhash) && warm[0].eq(now_rows[0].uhash)
++        }
++    }
++}
++
+ /// Dense Release buckets split on weight alone: the smallest power of two that fits both caps,
+ /// capped at `EMIT_FN_SPLIT_MAX_PARTS`, and never at one — so an edit recompiles a piece.
+ test "a dense release bucket plans deterministic pieces inside the shard byte and op caps" {
+@@ -2773,9 +2822,10 @@ test "emit_row_stamps_impl matches domain digests and serial order across cold,
+         mbuf.clear()
+         bind.Pack.pack(units[i].unit.hash, mut mbuf.items)
+         if dep.label_by_id.get_view(units[i].id) is Option.Some(lbl) { bind.Pack.pack(lbl, mut mbuf.items) }
++        bind.Pack.pack(units[i].refs, mut mbuf.items)
+         bind.Pack.pack(r1[i].2, mut mbuf.items)
+-        assert s1[i].eq(blood.digest("b2.shard.member.v1", mbuf.view_of()))
+-        assert s1[i].eq(emit_member_stamp_ref(dep.label_by_id, units[i].id, units[i].unit.hash, r1[i].2))
++        assert s1[i].eq(blood.digest("b2.shard.member.v2", mbuf.view_of()))
++        assert s1[i].eq(emit_member_stamp_ref(dep.label_by_id, units[i].id, units[i].unit.hash, units[i].refs, r1[i].2))
+         held.insert(r1[i].0, (r1[i].1, r1[i].2))
+     }
+     let (ws1, wr1, wm1) = emit_row_stamps_impl(dep, uv, held, Set.new(), true, 1u64)

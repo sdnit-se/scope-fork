@@ -50,7 +50,10 @@ jobs:
         with:
           version: 2026.10.23
           install: false
-      - run: mise run secrets:check
+      # What main already has was looked at when it came.
+      - run: mise run secrets:check "$SINCE"
+        env:
+          SINCE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || github.event.before }}
 
   upgrade-step-alone:
     if: github.repository == 'sdnit-se/scope' && github.ref != 'refs/heads/main'

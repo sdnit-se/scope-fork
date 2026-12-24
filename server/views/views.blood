@@ -3,49 +3,22 @@
 namespace scope.views
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
-    // Everybody may keep views of their own. `do` is for those that everybody sees.
-    b.right("seller", "view", "see make change trash do")
-    b.right("recruiter", "view", "see make change trash")
+    // Whoever sells may change those that everybody sees too.
+    b.right("seller", "view", "see make change trash")
+    b.right("recruiter", "view", "see")
 
     b.kind("view", "Views", single: "View", mine: "owner")
     b.field("name", "Name", .Text)
     b.field("icon", "Icon", .Text)
-    b.field("looks", "Shown as", .Choice, choices: "table=Table, board=Board, calendar=Calendar", needed: true)
+    b.field("looks", "Shown as", .Choice, choices: "table=Table, board=Board", needed: true)
     // `kind`, `where` and `order`, as `find` takes them: {"kind":"deal","where":{"field":"owner","is":"me"},"order":["-amount"]}
     b.field("ask", "What it asks for", .Data, needed: true)
     b.field("kind", "Kind", .Text, formula: "t.ask ->> 'kind'", reads: "ask")
-    // The ones that show, in their order, and what stands below them: [{"field":"amount","width":120,"total":"sum"}]. Below can stand `sum`
-    // and `count`, one of the words that `total` works out, and `empty`, `empty_share` and `filled_share`.
+    // The ones that show, in their order, and what stands below them: [{"field":"amount","width":120,"total":"sum"}]
     b.field("columns", "Columns", .Data)
-    // The columns of a board, the groups of a table, or the days of a calendar and how much of it shows:
-    // {"by":"stage","shown":["qualification","won"],"total":{"field":"weighted","total":"sum"},"hide_empty":true,"compact":true,"width":200} or
-    // {"by":"closes","per":"month"}
+    // The columns of a board, or the groups of a table: {"by":"stage","shown":["qualification","won"],"sum":"weighted","hide_empty":true}
     b.field("groups", "Groups", .Data)
     b.field("place", "Place", .Number)
     // Nobody else sees one that has an owner. One that has none is everybody's.
     b.field("owner", "Only for", .Link, to: "member")
-    b.rule("everybodys-views", ["view"], [], everybodys, checks: true)?
-    b.rule("a-view-that-can-be-shown", ["view"], ["ask"], can_be_shown, checks: true)?
-}
-
-/// What everybody sees is changed by those with the right to it, and so is the choice of who sees it.
-priv fn everybodys(views: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    let by = scope.Records.by()
-    let shared: Vec<std.json.Value> = scope.known(sql"""
-        SELECT 1 FROM view WHERE id = ANY (${scope.listed([std.text.show(one.record) for one in views])}::uuid[]) AND (owner IS NULL OR id = ANY (${scope.listed([std.text.show(one.record) for one in views if !one.is_new() && one.touched("owner")])}::uuid[]))
-          AND NOT granted(${scope.listed(by.roles)}, ${by.narrow}, 'view') AND NOT EXISTS (SELECT FROM role WHERE name = ANY (${scope.listed(by.roles)}) AND program) LIMIT 1
-        """)?
-    if !shared.is_empty() { fail scope.Refusal.new(.Forbidden, "Everybody sees that view, and your role may only change your own.") }
-}
-
-@derive(std.Json)
-priv struct Asks { ask: std.json.Value }
-
-/// A view that asks for what is not there would be empty for everybody, so it is asked once before it is kept.
-priv fn can_be_shown(views: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    // `me` is nobody when a key writes it.
-    if scope.Records.by().member.is_none() { return }
-    for one in scope.known<Asks>(sql"SELECT ask FROM view WHERE id = ANY (${scope.listed([std.text.show(one.record) for one in views])}::uuid[]) AND trashed_at IS NULL")? {
-        let _ = scope.Records.find(scope.Find { limit: .Some(0), ..scope.question(std.json.encode(one.ask))? })?
-    }
 }

@@ -43,10 +43,9 @@ priv fn declared(book: Book) -> Known {
     Ts.declare<Call>(mut known)
     Ts.declare<Answer>(mut known)
     Ts.declare<Refusal>(mut known)
-    known.names.append_cloned(["Linked", "Links", "Secret"])
+    known.names.append_cloned(["Linked", "Secret"])
     known.texts.append_cloned([
         "/** A link as an answer carries it. Write the id alone. */\nexport interface Linked { id: Id; name: string | null; kind?: string }",
-        "/** The records that link here: how many, and the first ten. */\nexport interface Links { count: number; first: Linked[] }",
         "/** A secret as an answer carries it: whether there is one. Write the text, or null to empty it. */\nexport type Secret = boolean & { readonly secret: true }",
     ])
     known

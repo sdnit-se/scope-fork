@@ -3,7 +3,7 @@
 namespace scope.customers
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
-    for kind in ["company", "person", "deal"] { b.right("seller", kind, "see make change trash erase") }
+    for kind in ["company", "person", "deal"] { b.right("seller", kind, "see make change trash") }
     b.right("recruiter", "company", "see")
     b.right("recruiter", "person", "see make change")
     b.once("account", ACCOUNT)
@@ -29,9 +29,6 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("talks", "Talking about now", .Choices)
     b.field("deals", "Deals", .Number, formula: DEALS, reads: "parent deal.company deal.trashed_at")
     b.field("latest", "Latest activity", .Time, formula: LATEST, reads: "note.happened note.made_at about.item about.target")
-    b.field("people", "People", .Links, to: "person", formula: scope.linking("person", "company"), reads: "person.company")
-    b.field("deal_list", "Its deals", .Links, to: "deal", formula: scope.linking("deal", "company"), reads: "deal.company")
-    b.field("below", "Companies that belong to it", .Links, to: "company", formula: scope.linking("company", "parent"), reads: "parent")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
     b.kind("person", "People", single: "Person")
@@ -57,7 +54,6 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("skills", "Skills", .Choices)
     b.field("competences", "Areas of competence", .Choices)
     b.field("latest", "Latest activity", .Time, formula: LATEST, reads: "note.happened note.made_at about.item about.target")
-    b.field("deal_list", "Deals", .Links, to: "deal", formula: scope.linking("deal", "contact"), reads: "deal.contact")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
     b.kind("deal", "Deals", single: "Deal")

@@ -1,123 +1,366 @@
 /// What visitors wrote on the website, and what comes of it. `intake` has stored each one exactly as it came, so a form that is set up
-/// wrong loses nothing. A job makes sense of it afterwards.
+/// wrong loses nothing. A job makes sense of it afterwards, and setting its state back to new has it done once more.
+///
+/// All of what came is closed to everybody, since it may be a job application. What a visitor said is shown once the submission has found
+/// its form, and only if that form takes no applications. What an applicant wrote is `recruitment`'s to show.
 namespace scope.forms
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
-    b.right("seller", "form", "see")
+    for role in ["seller", "recruiter"] { b.right(role, "form", "see") }
+    b.right("recruiter", "submission", "see")
+    for does in ["form.assign", "form.deal"] { b.right("seller", does, "do") }
 
     b.kind("form", "Website forms", single: "Website form")
-    b.field("name", "Name", .Text)
+    b.field("name", "Name", .Text, searched: true)
     b.field("source", "What the website calls it", .Text, one: true)
-    b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, newsletter=Newsletter, application=Job application")
+    b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, demo=Demo, download=Download, newsletter=Newsletter, event=Event, application=Job application, other=Other")
     b.field("state", "State", .Choice, choices: "draft=Draft, active=Active, retired=Retired")
     b.field("owner", "Responsible", .Link, to: "member")
     b.field("days", "Days to answer", .Number)
     b.field("makes_people", "Makes new people", .Flag)
+    b.field("deal_stage", "Starts a deal at", .Choice, choices: "qualification=Qualification, meeting=Meeting, proposal=Proposal, negotiation=Negotiation")
+    b.field("stage", "Applications begin at", .Choice, choices: scope.recruitment.OPEN_STAGES)
+    b.field("opening", "Applications are for", .Link, to: "opening")
+    // Only a box that is really ticked is a yes, and it is kept with the words that stood beside it.
+    b.field("yes_field", "Box that is a yes to the newsletter", .Text)
+    b.field("yes_words", "Words beside that box", .Text)
+    b.field("made_in", "Made in", .Choice)
 
     b.more("submission")
     b.field("form", "Form", .Link, to: "form", program: true)
-    b.field("sender", "Sender", .Text, searched: true, program: true)
     b.field("person", "Person", .Link, to: "person")
     b.field("task", "Task", .Link, to: "task", program: true)
+    b.field("deal", "Deal", .Link, to: "deal", program: true)
+    b.field("application", "Application", .Link, to: "application", program: true)
+    b.field("agreed", "Said yes to the newsletter", .Flag, program: true)
     b.field("why", "Why it needs review", .Text, program: true)
+    b.once("submission.said", SAID)
+    b.field("sender", "Sender", .Text, formula: SENDER, reads: SHOWN)
+    for (name, words) in [("email", "E-mail"), ("company", "Company"), ("phone", "Phone"), ("message", "Message"), ("event", "Event")] { b.field(name, words, .Text, formula: "nullif(btrim(said(t.body, t.form) ->> '$name'), '')", reads: SHOWN) }
+    b.field("page", "Page on the website", .Text, formula: "CASE WHEN said(t.body, t.form) IS NOT NULL THEN t.body ->> 'pageUrl' END", reads: SHOWN)
+    b.field("said", "What the visitor said", .Data, formula: "said(t.body, t.form)", reads: SHOWN)
+    // The website hides a field that no person fills in.
+    b.field("caught", "Caught in the trap", .Flag, formula: "btrim(coalesce(t.body ->> 'trap', '')) <> ''", reads: "form")
 
     b.rule("new-submission-is-sorted", ["submission"], ["state"], sort_later)?
+    b.rule("task-goes-with-its-submission", ["submission"], ["state"], task_goes_along)?
     b.writes("form.sort", "Makes sense of what a visitor wrote.", sort_form, open: .Inside)?
+    b.writes("form.assign", "Gives what a visitor sent to a colleague to answer, with a task.", assign_form, open: .Granted, untried: "It takes a submission that has been sorted.")?
+    b.writes("form.deal", "Starts a deal with whoever sent it, once, and marks it done.", start_deal, open: .Granted, untried: "It takes a submission that has a person.")?
 }
+
+/// A figure is otherwise hidden with what it comes from. Here it is `said` that decides who sees what of the body, by the form.
+priv const SHOWN: str = "form form.sort"
+
+/// What a visitor filled in, without what the website put there for itself.
+priv const SAID: str = """
+    CREATE FUNCTION filled_in(body jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$$$
+      SELECT coalesce(jsonb_object_agg(key, value), '{}') FROM jsonb_each(CASE jsonb_typeof(body -> 'fields') WHEN 'object' THEN body -> 'fields' WHEN 'null' THEN '{}' ELSE jsonb_strip_nulls(jsonb_build_object('fields', body -> 'fields')) END)
+      WHERE key !~* '^(hs_context|hutk|hs_[a-z0-9_]*token|[a-z0-9_]*captcha[a-z0-9_]*|csrf[a-z0-9_]*|[a-z0-9_]*nonce|form_token|honeypot|trap|visitor_?id)$$' $$$$;
+    CREATE FUNCTION said(body jsonb, of_form uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$$$ SELECT filled_in(body) FROM form f WHERE f.id = of_form AND f.sort <> 'application' $$$$
+    """
+priv const SENDER: str = "(SELECT coalesce(nullif(btrim(s ->> 'name'), ''), nullif(btrim(concat_ws(' ', s ->> 'firstname', s ->> 'lastname')), ''), nullif(btrim(s ->> 'email'), '')) FROM said(t.body, t.form) s)"
 
 @derive(Copy, std.Json, scope.Ts)
 @std.Json(deny_unknown_fields)
 pub struct SortForm { pub submission: scope.Id }
 
-/// Also when somebody sets the state back to new, once the form is set up as it should be.
+/// Also when somebody sets the state back to new, once the form is set up as it should be, or to have a closed one open again.
 priv fn sort_later(submissions: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    for one in submissions { if one.value("state") == "new" { scope.later("form.sort", SortForm { submission: one.record }, "submission:${one.record}:${one.n}")? } }
+    for one in submissions {
+        if one.before("state") == "spam" && one.value("state") != "spam" && !scope.known<Here>(sql"SELECT id FROM submission t WHERE id = ${one.record} AND btrim(coalesce(body ->> 'trap', '')) <> ''")?.is_empty() {
+            fail scope.Refusal { record: .Some(one.record), ..scope.Refusal.on("state", "A hidden field was filled in, which no person does, so it stays among the spam.") }
+        }
+        if one.value("state") == "new" { scope.later("form.sort", SortForm { submission: one.record }, "submission:${one.record}:${one.n}")? }
+    }
 }
 
-@derive(std.Json)
-priv struct Unsorted { sent: scope.intake.Submitted, sorted: bool, form: Option<scope.Id>, name: Option<str>, sort: Option<str>, state: Option<str>, owner: Option<scope.Id>, days: Option<u64>, makes_people: Option<bool>, person: Option<scope.Id>, trashed: bool }
+/// Whoever is done with a submission is done with its task, and opens both again.
+priv fn task_goes_along(submissions: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let changes: Vec<scope.Change> = []
+    for one in submissions {
+        // What the sorting itself wrote is as it should be.
+        if one.rule == .Some("website-form") || one.is_new() || one.value("state") == "new" { continue }
+        let state = if one.value("state") is "done" | "spam" { "done" } else { "todo" }
+        let tasks: Vec<Here> = scope.known(sql"SELECT k.id FROM submission s JOIN task k ON k.id = s.task WHERE s.id = ${one.record} AND k.trashed_at IS NULL AND (k.state IS NOT DISTINCT FROM 'done') <> ($state = 'done')")?
+        for task in tasks { changes.push(scope.Change.to("task", task.id, [scope.to("state", state)])) }
+    }
+    let _ = scope.Records.put(changes)?
+}
 
-/// Makes sense of what a visitor wrote. It always ends in a state that somebody sees: what cannot be done, because a form is set
-/// up wrong or a field is needed that no visitor fills in, is held with the reason and comes to whoever can mend it.
+@derive(Copy, std.Json)
+priv struct Here { id: scope.Id }
+
+/// A submission, the form it came by, and whoever answers for that.
+@derive(std.Json)
+priv struct Unsorted {
+    fields: std.json.Value, page: Option<str>, old: bool, sorted: bool, task: Option<scope.Id>, received: str, due: Option<str>,
+    form: Option<scope.Id>, name: str, sort: str, state: str, days: Option<f64>, makes_people: bool, deal_stage: Option<str>, stage: Option<str>, opening: Option<scope.Id>, yes_field: str, yes_words: str,
+    owner: Option<scope.Id>, address: str, swedish: bool,
+}
+
+/// Makes sense of what a visitor wrote. It always ends in a state that somebody sees: what cannot be done, because a form is set up wrong
+/// or a field is needed that no visitor fills in, is held with the reason and comes to whoever can mend it.
 priv fn sort_form(ask: SortForm) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
     let found: Option<Unsorted> = scope.known_one(sql"""
-        SELECT s.body AS sent, s.sender IS NOT NULL AS sorted, f.id AS form, f.name, f.sort, f.state, f.owner, f.days, f.makes_people, p.id AS person, p.trashed_at IS NOT NULL AS trashed
-        FROM submission s LEFT JOIN form f ON f.source = s.source AND f.trashed_at IS NULL LEFT JOIN person p ON lower(p.email) = lower(btrim(s.body #>> '{fields,email}')) WHERE s.id = ${ask.submission} AND s.state = 'new'
+        SELECT filled_in(s.body) AS fields, s.body ->> 'pageUrl' AS page, jsonb_typeof(s.body -> 'historical') = 'object' IS TRUE AS old, s.form IS NOT NULL AND s.why IS NULL AS sorted, k.id AS task, s.received, s.received + f.days::float * interval '1 day' AS due,
+          f.id AS form, coalesce(f.name, '') AS name, coalesce(f.sort, '') AS sort, coalesce(f.state, '') AS state, f.days, coalesce(f.makes_people, false) AS makes_people, f.deal_stage, f.stage, f.opening, coalesce(f.yes_field, '') AS yes_field, coalesce(f.yes_words, '') AS yes_words,
+          m.id AS owner, coalesce(m.email, '') AS address, coalesce(m.language LIKE 'sv%', false) AS swedish
+        FROM submission s LEFT JOIN form f ON btrim(f.source) = s.source AND f.trashed_at IS NULL LEFT JOIN member m ON m.id = f.owner AND m.left_at IS NULL AND m.trashed_at IS NULL LEFT JOIN task k ON k.id = s.task AND k.trashed_at IS NULL
+        WHERE s.id = ${ask.submission} AND s.state = 'new' ORDER BY f.state = 'retired' LIMIT 1
         """)?
     let .Some(one) = found else { return scope.Nothing {} }
     scope.Records.acting("website-form")?
-    let held: str = if one.sorted { "" } else if one.form.is_none() { "No form in Scope is called ${one.sent.source_form_id}." } else if one.state != .Some("active") { "The form is not active." } else {
-        match one.sort ?? "" {
-            "contact" => if scope.mail_address(said_in(one.sent, "email")).is_none() { "The visitor gave no e-mail address that works." } else { "" },
-            // An application or a newsletter is somebody else's to handle, and its contents are not shown here.
-            "" => "The form does not say what kind of form it is.",
-            other => "Nothing in Scope handles a form of the kind $other yet.",
-        }
+    let id = ask.submission
+    if one.sorted {
+        let changes: Vec<scope.Change> = [scope.Change.to("submission", id, [scope.to("state", "open")])]
+        if one.task is .Some(task) { changes.push(scope.Change.to("task", task, [scope.to("state", "todo")])) }
+        let _ = scope.Records.put(changes)?
+        return scope.Nothing {}
     }
-    let opened: Vec<scope.Change> = [scope.Change.to("submission", ask.submission, [scope.to("state", "open")])]
-    let changes = if one.sorted { opened } else if held.is_empty() { answered_for(ask.submission, one)? } else { [] }
+    let held = why_not(one)
     if held.is_empty() {
-        let went = try scope.Records.put(changes)
+        let went = try scope.Records.put(answered_for(id, one)?)
         // One that could not be asked is asked again.
-        if went is .Ok(_) || went is .Err(e) && e.code is .Busy { let _ = went?; return scope.Nothing {} }
+        if went is .Err(e) && e.code is .Busy { fail e.clone() }
         if went is .Err(e) { held = e.sentence.clone() }
     }
-    let _ = scope.Records.put([scope.Change.to("submission", ask.submission, [scope.to("state", "held"), scope.to("why", held), scope.to("form", one.form)])])?
-    // The inbox shows it without a task too.
-    if one.owner.is_some() { let _ = scope.Records.put([task_for(ask.submission, one, "Look at a website form: $held")?]) ?? 0 }
+    if !held.is_empty() {
+        let changes: Vec<scope.Change> = []
+        let task = one.task ?? scope.Records.fresh()?
+        if one.owner.is_some() {
+            // It says nothing of what was written.
+            let set: Vec<(str, std.json.Value)> = [scope.to("title", said(one, "Se över webbformuläret ${one.name}", "Look at the website form ${one.name}")), scope.to("body", "$held\n\n${link(one, id)}"), scope.to("owner", one.owner), scope.to("state", "todo")]
+            changes.push(if one.task.is_some() { scope.Change.to("task", task, set) } else { scope.Change.make("task", task, set) })
+        }
+        let kept = scope.Change.to("submission", id, [scope.to("state", "held"), scope.to("why", held), scope.to("form", one.form), scope.to("task", if one.owner.is_some() { Option.Some(task) } else { one.task })])
+        changes.push(kept.clone())
+        // A field of a task may be what is in the way.
+        if (try scope.Records.put(changes)).is_err() { let _ = scope.Records.put([scope.Change.to("submission", id, [scope.to("state", "held"), scope.to("why", held), scope.to("form", one.form)])])? }
+    }
+    tell(id, one)?
     scope.Nothing {}
 }
 
-/// Finds who it is, and gives the one who answers for the form a note of what was written and a task. Somebody in the trash who
-/// writes again is taken back.
-priv fn answered_for(submission: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { scope.Records } fails { scope.Refusal } {
-    let (email, (given, family)) = (scope.mail_address(said_in(one.sent, "email")), names_in(one.sent))
-    let name = "$given $family".trim().clone()
-    let sender = if name.is_empty() { (email ?? "").clone() } else { name }
-    let changes: Vec<scope.Change> = []
-    let person = if one.person.is_some() || !(one.makes_people ?? false) { one.person } else { Option<scope.Id>.Some(scope.Records.id_for("submission:$submission:person")?) }
-    if person is .Some(id) {
-        if one.person.is_none() { changes.push(scope.Change.make("person", id, [scope.to("given", given), scope.to("family", family), scope.to("email", email), scope.to("phone", said_in(one.sent, "phone"))])) }
-        if one.trashed { changes.push(scope.Change { kind: "person", id: .Some(id), trash: .Some(false) }) }
-    }
-    let note = scope.Records.id_for("submission:$submission:note")?
-    changes.push(scope.Change.make("note", note, [scope.to("heading", "Website form: ${one.name ?? ""}"), scope.to("body", everything(one.sent)), scope.to("happened", one.sent.occurred_at)]))
-    let work = task_for(submission, one, "Answer $sender")?
-    let task = if one.owner.is_some() { work.id } else { Option<scope.Id>.None }
-    if task.is_some() { changes.push(work) }
-    for item in [Option<scope.Id>.Some(note), task] {
-        if item is .Some(about) && person is .Some(id) { changes.push(scope.Change.make("about", scope.Records.id_for("$about:$id")?, [scope.to("item", about), scope.to("target", id)])) }
-    }
-    changes.push(scope.Change.to("submission", submission, [scope.to("state", "open"), scope.to("why", std.json.Value.Null), scope.to("form", one.form), scope.to("sender", sender), scope.to("person", person), scope.to("task", task)]))
-    changes
+/// Why nothing can come of it yet, or nothing.
+priv fn why_not(one: Unsorted) -> str {
+    if one.form.is_none() { return "No form in Scope has the name that the website uses." }
+    if one.state != "active" && !(one.old && one.state == "draft") { return "The form is not active." }
+    if one.sort.is_empty() { return "The form does not say what kind of form it is." }
+    if scope.mail_address(one.wrote("email")).is_none() { return "The visitor gave no e-mail address that works." }
+    if one.sort == "application" && one.owner.is_none() { return "The form has nobody who is responsible for it." }
+    if one.sort == "application" && one.days.is_none() && !one.old { return "The form does not say in how many days an application is to be answered." }
+    ""
 }
 
-priv fn task_for(submission: scope.Id, one: Unsorted, title: str) -> scope.Change needs { scope.Records } fails { scope.Refusal } {
-    let due: Vec<scope.Moment> = scope.known(sql"SELECT now() + make_interval(days => ${(one.days ?? 1).to_i64()}::int) AS now")?
-    // Tried again after the form was mended, it is a new task, so the old one that was maybe thrown away is not in the way.
-    scope.Change.make("task", scope.Records.fresh()?, [scope.to("title", title), scope.to("body", "submission/$submission"), scope.to("owner", one.owner), scope.to("due", due[0].now), scope.to("state", "todo")])
+/// What was filled in, as one text. A box that is ticked says yes by being there.
+pub fn Unsorted.wrote(one: Unsorted, field: str) -> str {
+    match one.fields.get_view(field) {
+        .Some(.Str { value }) => value.trim().clone(),
+        .Some(value) => told(value),
+        .None => "",
+    }
 }
 
-priv fn said_in(sent: scope.intake.Submitted, field: str) -> str {
-    let .Some(fields) = sent.fields else { return "" }
-    if fields.get_view(field) is .Some(.Str { value }) { value.trim().clone() } else { "" }
+priv fn told(value: std.json.Value) -> str {
+    match value {
+        .Str { value: text } => text.trim().clone(),
+        .List { items } => std.text.join([told(items.get(i)) for i in 0..items.len()], ", "),
+        .Null => "",
+        _ => std.json.encode(value),
+    }
 }
 
 /// The first and the last name. Of a name in one field the last word is the last name.
-priv fn names_in(sent: scope.intake.Submitted) -> (str, str) {
-    let (given, family) = (said_in(sent, "firstname"), said_in(sent, "lastname"))
+priv fn names_in(one: Unsorted) -> (str, str) {
+    let (given, family, whole) = (one.wrote("firstname"), one.wrote("lastname"), one.wrote("name"))
     if !given.is_empty() || !family.is_empty() { return (given, family) }
-    let whole = said_in(sent, "name")
     let parts = std.text.rsplit_once(whole, " ") catch { NotFound => return (whole, "") }
     (parts.before.trim().clone(), parts.after.clone())
 }
 
-/// All that the visitor wrote, a line for each field.
-priv fn everything(sent: scope.intake.Submitted) -> str {
-    let lines: Vec<str> = []
-    if sent.fields is .Some(.Object { keys, values }) {
-        for i in 0..keys.len() { lines.push("${keys.get(i)}: ${if values.get(i) is .Str { value } { value.clone() } else { std.json.encode(values.get(i)) }}") }
+/// Whoever answers for the form reads their own language.
+priv fn said(one: Unsorted, swedish: str, english: str) -> str { if one.swedish { swedish.clone() } else { english.clone() } }
+
+priv fn link(one: Unsorted, submission: scope.Id) -> str needs { scope.Records } { "[${said(one, "Öppna i Formulär", "Open among the forms")}](${scope.Records.address()}/forms/$submission)" }
+
+@derive(Copy, std.Json)
+priv struct Somebody { id: scope.Id, company: Option<scope.Id>, trashed: bool }
+
+/// Finds who it is and gives the one who answers for the form what there is to do. Several who share an address are never guessed among.
+/// Somebody in the trash who writes again is taken back.
+priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { scope.Records } fails { scope.Refusal } {
+    let email = scope.mail_address(one.wrote("email")) ?? ""
+    let (given, family) = names_in(one)
+    let name = "$given $family".trim().clone()
+    let sender = if name.is_empty() { email.clone() } else { name }
+    let everybody: Vec<Somebody> = scope.known(sql"SELECT id, company, trashed_at IS NOT NULL AS trashed FROM person WHERE lower(email) = $email OR EXISTS (SELECT FROM unnest(more_emails) e WHERE lower(e) = $email) ORDER BY 3")?
+    let here = everybody.filter { who => !who.trashed }
+    let fits = if here.is_empty() { everybody } else { here }
+    let changes: Vec<scope.Change> = []
+    let person: Option<scope.Id> = .None
+    if fits.len() == 1 {
+        person = .Some(fits[0].id)
+        if fits[0].trashed { changes.push(scope.Change { kind: "person", id: person, trash: .Some(false) }) }
+    } else if fits.is_empty() && one.makes_people {
+        let new = scope.Records.id_for("submission:$id:person")?
+        person = .Some(new)
+        changes.push(scope.Change.make("person", new, [scope.to("given", given), scope.to("family", family), scope.to("email", email), scope.to("phone", one.wrote("phone"))]))
     }
-    if sent.page_url is .Some(page) { lines.push("page: $page") }
+    let agreed = !one.old && !one.yes_words.is_empty() && one.fields.get_view(one.yes_field) is .Some(.Bool { value }) && value
+    let outcome: Vec<(str, std.json.Value)> = [scope.to("why", std.json.Value.Null), scope.to("form", one.form), scope.to("person", person), scope.to("agreed", agreed)]
+
+    if one.sort == "application" {
+        let application = scope.Records.id_for("submission:$id:application")?
+        let whose = if person.is_some() { "" } else if fits.is_empty() { " <$email> · ${said(one, "ingen person har adressen", "nobody has that address")}" } else { " <$email> · ${said(one, "${fits.len()} personer har adressen, välj en", "${fits.len()} people have that address, choose one")}" }
+        changes.push(scope.Change.make("application", application, [
+            scope.to("name", "$sender$whose · ${one.name}"), scope.to("person", person), scope.to("owner", one.owner), scope.to("stage", one.stage ?? "application"), scope.to("opening", one.opening), scope.to("review", if one.old { Option<str>.None } else { one.due }),
+        ]))
+        outcome.append_move([scope.to("application", application), scope.to("state", "done")])
+        changes.push(scope.Change.to("submission", id, outcome))
+        return changes
+    }
+
+    let about: Vec<(scope.Id, scope.Id)> = []
+    if person is .Some(who) {
+        let note = scope.Records.id_for("submission:$id:note")?
+        changes.push(scope.Change.make("note", note, [scope.to("heading", "${said(one, "Webbformulär", "Website form")}: ${one.name}"), scope.to("body", everything(one)), scope.to("happened", one.received)]))
+        about.push((note, who))
+    }
+    if !one.old && person is .Some(who) && one.deal_stage.is_some() && one.sort != "event" {
+        let deal = scope.Records.id_for("submission:$id:deal")?
+        changes.push(scope.Change.make("deal", deal, [scope.to("name", "${one.name}: $sender"), scope.to("contact", who), scope.to("company", if fits.len() == 1 { fits[0].company } else { Option<scope.Id>.None }), scope.to("owner", one.owner), scope.to("stage", one.deal_stage), scope.to("sort", "consulting")]))
+        outcome.push(scope.to("deal", deal))
+    }
+    // Nobody has to be told of somebody they know already when nobody answers for the form.
+    if !one.old && (one.owner.is_some() || person.is_none() || one.sort == "event") {
+        let task = one.task ?? scope.Records.fresh()?
+        let title = if fits.len() > 1 { said(one, "Flera personer har adressen $email. Välj vem det är", "Several people have the address $email. Choose who it is") } else if person.is_none() { said(one, "Ingen person har adressen $email. Välj vem det är", "Nobody has the address $email. Choose who it is") } else { said(one, "Följ upp ${one.name}: $sender", "Follow up ${one.name}: $sender") }
+        let set: Vec<(str, std.json.Value)> = [scope.to("title", title), scope.to("body", "${everything(one)}\n\n${link(one, id)}"), scope.to("owner", one.owner), scope.to("due", one.due), scope.to("state", "todo")]
+        changes.push(if one.task.is_some() { scope.Change.to("task", task, set) } else { scope.Change.make("task", task, set) })
+        outcome.push(scope.to("task", task))
+        if person is .Some(who) { about.push((task, who)) }
+    }
+    for (item, target) in about { changes.push(scope.Change.make("about", scope.Records.id_for("about:$item:$target")?, [scope.to("item", item), scope.to("target", target)])) }
+    // Nobody has to do anything about a sign-up for the newsletter, nor about what came before Scope.
+    outcome.push(scope.to("state", if one.old || one.sort == "newsletter" { "done" } else { "open" }))
+    changes.push(scope.Change.to("submission", id, outcome))
+    changes
+}
+
+/// All that the visitor filled in, a line for each field.
+priv fn everything(one: Unsorted) -> str {
+    let lines: Vec<str> = []
+    if one.fields is .Object { keys, values } {
+        for i in 0..keys.len() { lines.push("- **${keys.get(i)}**: ${told(values.get(i)).replace("\r", "").replace("\n", "\n  ")}") }
+    }
+    if one.page is .Some(page) { lines.push("- **${said(one, "sida", "page")}**: $page") }
     std.text.join(lines, "\n")
+}
+
+@derive(std.Json)
+priv struct Became { person: Option<scope.Id>, task: Option<scope.Id>, sender: Option<str> }
+
+/// One mail to the colleague who answers for the form, with what the visitor wrote. Of job applications and sign-ups for the newsletter
+/// nobody gets one. The rest stands even when it cannot be written.
+priv fn tell(id: scope.Id, one: Unsorted) needs { scope.Records } fails { scope.Refusal } {
+    if one.old || one.owner.is_none() || one.state != "active" || one.sort is "" | "application" | "newsletter" { return }
+    let letter = scope.Records.id_for("submission:$id:letter")?
+    if !scope.known<Here>(sql"SELECT id FROM letter WHERE id = $letter")?.is_empty() { return }
+    let found: Option<Became> = scope.known_one(sql"SELECT t.person, t.task, ${sql.frag(SENDER)} AS sender FROM submission t WHERE t.id = $id")?
+    let .Some(now) = found else { return }
+    let sender = now.sender ?? said(one, "Okänd avsändare", "Unknown sender")
+    let lines: Vec<str> = ["${said(one, "Formulär", "Form")}: ${one.name}", "${said(one, "Namn", "Name")}: $sender"]
+    for (field, words) in [("email", said(one, "E-post", "E-mail")), ("company", said(one, "Företag", "Company")), ("phone", said(one, "Telefon", "Phone")), ("event", said(one, "Evenemang", "Event"))] {
+        if !one.wrote(field).is_empty() { lines.push("$words: ${one.wrote(field)}") }
+    }
+    if !one.wrote("message").is_empty() { lines.push("\n${said(one, "Meddelande", "Message")}:\n${one.wrote("message")}\n") }
+    if one.page is .Some(page) { lines.push("${said(one, "Sida", "Page")}: $page") }
+    let home = scope.Records.address()
+    lines.push("\n${said(one, "Öppna i Formulär", "Open among the forms")}: $home/forms/$id")
+    if now.person is .Some(person) { lines.push("${said(one, "Öppna kontakt", "Open the contact")}: $home/object/person/$person") }
+    if now.task is .Some(task) { lines.push("${said(one, "Öppna uppgift", "Open the task")}: $home/object/task/$task") }
+    let subject = std.text.join("${said(one, "Nytt formulär", "New form")}: ${one.name} – $sender".replace("\n", " ").replace("\r", " ").split(" ").filter { word => !word.is_empty() }, " ")
+    let _ = scope.Records.put([scope.Change.make("letter", letter, [scope.to("subject", subject), scope.to("recipient", one.address), scope.to("body", std.text.join(lines, "\n"))])]) ?? 0
+}
+
+// ── What a colleague does with it ──
+
+@derive(std.Json)
+priv struct Link { id: scope.Id, name: Option<str> }
+
+@derive(std.Json)
+priv struct Sorted { id: scope.Id, state: str, sender: Option<str>, company: Option<str>, form: Option<Link>, person: Option<Link>, task: Option<Link>, deal: Option<Link> }
+
+/// A submission that the caller may see and that something can be done with.
+priv fn ready(id: scope.Id) -> Sorted needs { scope.Records } fails { scope.Refusal } {
+    let found: Vec<Sorted> = scope.Records.find(scope.question("{\"kind\":\"submission\",\"fields\":[\"state\",\"sender\",\"company\",\"form\",\"person\",\"task\",\"deal\"],\"where\":{\"field\":\"id\",\"is\":\"$id\"}}")?)?.each()?
+    let .Some(one) = found.get_cloned(0) else { fail scope.Refusal.new(.Unknown, "That submission is gone, or closed to you.") }
+    if one.state == "new" { fail scope.Refusal.new(.Busy, "It is being sorted right now. Try again in a moment.") }
+    if one.state == "spam" { fail scope.Refusal.on("state", "It is among the spam. Take it back first.") }
+    one
+}
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct AssignForm {
+    pub submission: scope.Id,
+    /// The colleague who is to answer.
+    pub to: scope.Id,
+}
+
+priv fn assign_form(ask: AssignForm) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
+    let one = ready(ask.submission)?
+    if scope.known<Here>(sql"SELECT id FROM member WHERE id = ${ask.to} AND left_at IS NULL AND trashed_at IS NULL")?.is_empty() { fail scope.Refusal.on("to", "That colleague is not here any more.") }
+    let changes: Vec<scope.Change> = []
+    if one.task is .Some(task) { changes.push(scope.Change.to("task", task.id, [scope.to("owner", ask.to)])) }
+    if one.state == "done" { changes.push(scope.Change.to("submission", one.id, [scope.to("state", "open")])) }
+    let touched = scope.Records.put(changes)?
+    if one.task.is_none() {
+        let task = scope.Records.fresh()?
+        let sender = one.sender ?? ""
+        touched += scope.Records.put([scope.Change.make("task", task, [scope.to("title", "${if one.form is .Some(form) { form.name ?? "" } else { "" }}: $sender"), scope.to("body", "${scope.Records.address()}/forms/${one.id}"), scope.to("owner", ask.to), scope.to("state", "todo")])])?
+        if one.person is .Some(person) { touched += scope.Records.put([scope.Change.make("about", scope.Records.fresh()?, [scope.to("item", task), scope.to("target", person.id)])])? }
+        scope.Records.acting("form-assigned")?
+        touched += scope.Records.put([scope.Change.to("submission", one.id, [scope.to("task", task)])])?
+    }
+    scope.Touched { touched }
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct DealForm {
+    pub submission: scope.Id,
+    /// The company and the form when it is left out.
+    @std.Json(omit_empty) pub name: Option<str> = .None,
+    /// You when it is left out.
+    @std.Json(omit_empty) pub owner: Option<scope.Id> = .None,
+}
+
+@derive(Copy, std.Json, scope.Ts)
+pub struct DealMade { pub deal: scope.Id }
+
+@derive(std.Json)
+priv struct Works { company: Option<Link> }
+
+priv fn start_deal(ask: DealForm) -> DealMade needs { scope.Records } fails { scope.Refusal } {
+    let one = ready(ask.submission)?
+    let there: Vec<Here> = scope.known(sql"SELECT deal AS id FROM submission WHERE id = ${one.id} AND deal IS NOT NULL")?
+    if one.deal.is_none() && !there.is_empty() { fail scope.Refusal { record: .Some(there[0].id), ..scope.Refusal.new(.Taken, "Its deal is in the trash, or closed to you.") } }
+    let made = scope.Records.id_for("submission:${one.id}:deal")?
+    if one.deal.is_none() {
+        let .Some(person) = one.person else { fail scope.Refusal.on("person", "Choose who it is from first.") }
+        let works: Vec<Works> = scope.Records.find(scope.question("{\"kind\":\"person\",\"fields\":[\"company\"],\"where\":{\"field\":\"id\",\"is\":\"${person.id}\"}}")?)?.each()?
+        let company: Option<Link> = if works.is_empty() { .None } else { works[0].company.clone() }
+        let whose = if company is .Some(there) && there.name is .Some(name) { name.clone() } else { one.company ?? one.sender ?? "" }
+        let _ = scope.Records.put([scope.Change.make("deal", made, [
+            scope.to("name", ask.name ?? "$whose – ${if one.form is .Some(form) { form.name ?? "" } else { "" }}"), scope.to("company", if company is .Some(there) { Option.Some(there.id) } else { Option<scope.Id>.None }), scope.to("contact", person.id),
+            scope.to("owner", if ask.owner.is_some() { ask.owner } else { scope.Records.by().member }), scope.to("sort", "consulting"), scope.to("stage", "qualification"),
+        ])])?
+    }
+    if one.state != "done" { let _ = scope.Records.put([scope.Change.to("submission", one.id, [scope.to("state", "done")])])? }
+    if one.deal is .Some(deal) { return DealMade { deal: deal.id } }
+    scope.Records.acting("deal-from-form")?
+    let _ = scope.Records.put([scope.Change.to("submission", one.id, [scope.to("deal", made)])])?
+    DealMade { deal: made }
 }

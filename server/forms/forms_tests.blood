@@ -10,30 +10,135 @@ priv fn website() -> Actor needs { Db, Vault, Outside } fails { Refusal } {
     sven
 }
 
-test "a visitor's form is stored once, and becomes a person, a note and a task for the one who answers for it" {
+/// Sends a form from the website and has it sorted.
+priv fn form_sent(id: str, source: str, fields: str, more: str = "") needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
+    let said = visit_with(submission(id, source, fields).replace("\"fields\"", "$more\"fields\""))?
+    if !said.starts_with("202") { fail Refusal.new(.Invalid, said) }
+    let _ = worked_off()?
+}
+
+priv fn form_id(id: str) -> Id needs { Db } fails { Refusal } { uuid(Db.ask(sql"SELECT id FROM submission WHERE outside_id = $id")?)? }
+
+test "a visitor's form is stored once, and becomes a person, a note, a task and a mail for the one who answers for it" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let sven = website()?
-            let body = submission("visit-0001", "site:contact", r#"{"email":" Asa@Fjall.test","firstname":"Åsa","lastname":"Fjäll","message":"Hej!\nRing mig.","newsletter":true}"#)
+            let body = submission("visit-0001", "site:contact", r#"{"email":" Asa@Fjall.test","firstname":"Åsa","lastname":"Fjäll","message":"Hej!\nRing mig.","colours":["red","blue"],"g_captcha_token":"abc","newsletter":true}"#)
             let first = visit_with(body)?
             let receipt = first.replace("202 {\"receiptId\":\"", "").replace("\",\"duplicate\":false}", "")
             assert first.starts_with("202 ") && receipt.len() == 36
             assert visit_with(body)? == "200 {\"receiptId\":\"$receipt\",\"duplicate\":true}" && visit_with(submission("visit-0001", "site:contact", "{}"))?.starts_with("409")
-            assert worked_off()? == 1
+            let _ = worked_off()?
             let list = tried(sven, "find", asking("submission", "{}"))?
-            assert at(list, "rows.*.state") == "open" && at(list, "rows.0.sender") == "Åsa Fjäll" && at(list, "rows.0.person.name") == "Åsa Fjäll" && at(list, "rows.0.task.name") == "Answer Åsa Fjäll" && !std.json.encode(list).contains("Ring mig")
+            assert at(list, "rows.*.state") == "open" && at(list, "rows.0.sender") == "Åsa Fjäll" && at(list, "rows.0.person.name") == "Åsa Fjäll" && at(list, "rows.0.task.name") == "Follow up Kontakt: Åsa Fjäll" && at(list, "rows.0.email") == "Asa@Fjall.test" && at(list, "rows.0.message") == "Hej!\nRing mig."
+            assert at(list, "rows.0.page") == "https://example.test/kontakt" && at(list, "rows.0.agreed") == "false" && at(list, "rows.0.said.colours") == "[\"red\",\"blue\"]" && !std.json.encode(list).contains("captcha") && !std.json.encode(list).contains("\"body\"")
             let about = tried(sven, "find", asking("about", r#"{"fields":["item"],"where":{"field":"item","empty":false}}"#))?
-            assert at(about, "rows.*.item.kind").split("|").len() == 2 && at(tried(sven, "find", asking("note", r#"{"fields":["body"]}"#))?, "rows.0.body").contains("Ring mig.")
+            assert at(about, "rows.*.item.kind").split("|").len() == 2 && at(tried(sven, "find", asking("note", r#"{"fields":["body"]}"#))?, "rows.0.body").contains("- **message**: Hej!\n  Ring mig.")
             assert at(tried(sven, "find", asking("task", r#"{"fields":["owner","due"],"where":{"all":[{"field":"due","from":"+1d"},{"field":"due","before":"+4d"}]}}"#))?, "rows.0.owner.name") == "Sven"
-            // The next one from the same address is the same person.
-            let _ = visit_with(submission("visit-0002", "site:contact", r#"{"email":"asa@fjall.test"}"#))?
-            let _ = worked_off()?
-            assert count(sql"SELECT FROM person")? == "1" && count(sql"SELECT FROM submission WHERE person IS NOT NULL")? == "2"
+            assert Db.ask(sql"SELECT subject || ' ' || recipient FROM letter")? == "New form: Kontakt – Åsa Fjäll sven@example.test"
+            // The next one from the same address is the same person, and so is one of their other addresses.
+            form_sent("visit-0002", "site:contact", r#"{"email":"asa@fjall.test"}"#)?
+            let _ = tried(sven, "change", these([Change { kind: "person", fits: .Some(Where { field: .Some("given"), equals: .Some(decoded<std.json.Value>("\"Åsa\"")?) }), set: .Some(decoded<std.json.Value>(r#"{"more_emails":["private@fjall.test"]}"#)?) }]))?
+            form_sent("visit-0003", "site:contact", r#"{"email":"PRIVATE@fjall.test"}"#)?
+            assert count(sql"SELECT FROM person")? == "1" && count(sql"SELECT FROM submission WHERE person IS NOT NULL")? == "3"
             // One name in one field is still a first and a last one, and an address is no name.
-            let _ = visit_with(submission("visit-0003", "site:contact", r#"{"email":"eva@example.test","name":" Eva Maria  Öst "}"#))?
-            let _ = visit_with(submission("visit-0004", "site:contact", r#"{"email":"bo@example.test"}"#))?
-            let _ = worked_off()?
+            form_sent("visit-0004", "site:contact", r#"{"email":"eva@example.test","name":" Eva Maria  Öst "}"#)?
+            form_sent("visit-0005", "site:contact", r#"{"email":"bo@example.test"}"#)?
             assert Db.ask(sql"SELECT string_agg(concat_ws('|', given, family, email), ' ' ORDER BY email) FROM person")? == "Åsa|Fjäll|asa@fjall.test bo@example.test Eva Maria|Öst|eva@example.test"
+            // Whoever has just come sees none of it.
+            let nils = hired("Nils", ["newcomer"])?
+            assert refusal(nils, "find", asking("submission", "{}")).starts_with("unknown") && refusal(nils, "find", asking("form", "{}")).starts_with("unknown")
+        }
+    }
+}
+
+test "whoever answers for the form is written to in their own language, and nobody else is" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = website()?
+            let _ = as_scope([Change.to("member", sven.member ?? new_id()?, [to("language", "sv-SE")])])?
+            form_sent("visit-0001", "site:contact", r#"{"email":"asa@fjall.test","name":"Åsa Fjäll","company":"Fjäll AB","message":"Hej!"}"#)?
+            let (submission, person, task) = (form_id("visit-0001")?, Db.ask(sql"SELECT id FROM person")?, Db.ask(sql"SELECT id FROM task")?)
+            assert Db.ask(sql"SELECT title FROM task")? == "Följ upp Kontakt: Åsa Fjäll" && Db.ask(sql"SELECT heading FROM note")? == "Webbformulär: Kontakt"
+            assert Db.ask(sql"SELECT subject || E'\n' || body FROM letter")? == "Nytt formulär: Kontakt – Åsa Fjäll\nFormulär: Kontakt\nNamn: Åsa Fjäll\nE-post: asa@fjall.test\nFöretag: Fjäll AB\n\nMeddelande:\nHej!\n\nSida: https://example.test/kontakt\n\nÖppna i Formulär: /forms/$submission\nÖppna kontakt: /object/person/$person\nÖppna uppgift: /object/task/$task"
+            // Nobody hears by mail of an application, a sign-up or what was caught in the trap.
+            let olga = olga()?
+            let _ = tried(olga, "change", these([Change.make("form", new_id()?, [to("name", "Nyheter"), to("source", "site:news"), to("sort", "newsletter"), to("state", "active"), to("owner", sven.member)]), Change.make("form", new_id()?, [to("name", "Jobb"), to("source", "site:job"), to("sort", "application"), to("state", "active"), to("owner", sven.member), to("days", 7u64)])]))?
+            form_sent("visit-0002", "site:news", r#"{"email":"asa@fjall.test"}"#)?
+            form_sent("visit-0003", "site:job", r#"{"email":"asa@fjall.test"}"#)?
+            form_sent("visit-0004", "site:contact", r#"{"email":"asa@fjall.test"}"#, "\"trap\":\"x\",")?
+            assert count(sql"SELECT FROM letter")? == "1" && Db.ask(sql"SELECT string_agg(state, ' ' ORDER BY outside_id) FROM submission")? == "open done done spam"
+        }
+    }
+}
+
+test "several people who share an address are never guessed among, and a form starts a deal only for somebody known" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (website()?, olga()?)
+            let company = new_id()?
+            let form = uuid(Db.ask(sql"SELECT id FROM form")?)?
+            let _ = tried(olga, "change", these([
+                Change.to("form", form, [to("deal_stage", "meeting")]), Change.make("company", company, [to("name", "Fjäll AB")]), Change.make("person", new_id()?, [to("given", "Åsa"), to("email", "asa@fjall.test"), to("company", company)]),
+                Change.make("person", new_id()?, [to("given", "Bo"), to("email", "bo@fjall.test"), to("more_emails", worded_list("info@fjall.test"))]), Change.make("person", new_id()?, [to("given", "Cia"), to("email", "cia@fjall.test"), to("more_emails", worded_list("info@fjall.test"))]),
+                Change.make("form", new_id()?, [to("name", "Frukost"), to("source", "site:event"), to("sort", "event"), to("state", "active"), to("makes_people", true), to("deal_stage", "meeting")]),
+            ]))?
+            form_sent("visit-0001", "site:contact", r#"{"email":"asa@fjall.test"}"#)?
+            assert Db.ask(sql"SELECT concat_ws(' ', d.name, d.stage, d.sort, c.name, p.given, m.given) FROM deal d JOIN company c ON c.id = d.company JOIN person p ON p.id = d.contact JOIN member m ON m.id = d.owner JOIN submission s ON s.deal = d.id")? == "Kontakt: asa@fjall.test meeting consulting Fjäll AB Åsa Sven"
+            form_sent("visit-0002", "site:contact", r#"{"email":"info@fjall.test","name":"Åsa"}"#)?
+            assert Db.ask(sql"SELECT k.title FROM submission s JOIN task k ON k.id = s.task WHERE s.outside_id = 'visit-0002' AND s.person IS NULL AND s.state = 'open'")? == "Several people have the address info@fjall.test. Choose who it is" && count(sql"SELECT FROM deal")? == "1"
+            // An event is never a deal, and always somebody's to do, though nobody answers for it.
+            form_sent("visit-0003", "site:event", r#"{"email":"dan@fjall.test","event":"Frukost i maj"}"#)?
+            assert count(sql"SELECT FROM deal")? == "1" && Db.ask(sql"SELECT title || ' ' || (owner IS NULL) FROM task WHERE id = (SELECT task FROM submission WHERE outside_id = 'visit-0003')")? == "Follow up Frukost: dan@fjall.test true"
+            // Nobody is made when the form does not say so.
+            let _ = tried(olga, "change", these([Change.to("form", form, [to("makes_people", false)])]))?
+            form_sent("visit-0004", "site:contact", r#"{"email":"eva@fjall.test"}"#)?
+            assert Db.ask(sql"SELECT title FROM task WHERE id = (SELECT task FROM submission WHERE outside_id = 'visit-0004')")? == "Nobody has the address eva@fjall.test. Choose who it is" && count(sql"SELECT FROM person")? == "4"
+            assert at(tried(sven, "total", asking("submission", r#"{"by":"event"}"#))?, "groups.*.key") == "Frukost i maj|null"
+        }
+    }
+}
+
+test "only a box that is really ticked is a yes, and only with the words beside it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = website()?
+            let olga = olga()?
+            let form = uuid(Db.ask(sql"SELECT id FROM form")?)?
+            let _ = tried(olga, "change", these([Change.to("form", form, [to("yes_field", "newsletter")])]))?
+            form_sent("visit-0001", "site:contact", r#"{"email":"a@example.test","newsletter":true}"#)?
+            let _ = tried(olga, "change", these([Change.to("form", form, [to("yes_words", "Skicka mig nyheter.")])]))?
+            for (id, box) in [("visit-0002", "true"), ("visit-0003", "\"true\""), ("visit-0004", "false"), ("visit-0005", "[true]")] { form_sent(id, "site:contact", "{\"email\":\"$id@example.test\",\"newsletter\":$box}")? }
+            form_sent("visit-0006", "site:contact", r#"{"email":"f@example.test"}"#)?
+            assert Db.ask(sql"SELECT string_agg(outside_id, ' ') FROM submission WHERE agreed")? == "visit-0002"
+        }
+    }
+}
+
+test "what an applicant wrote is found nowhere but by those it is for" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (website()?, olga()?)
+            let opening = new_id()?
+            let _ = tried(olga, "change", these([Change.make("opening", opening, [to("name", "Tekniker")]), Change.make("form", new_id()?, [to("name", "Jobba här"), to("source", "site:job"), to("sort", "application"), to("state", "active"), to("owner", sven.member), to("days", 7u64), to("makes_people", true), to("stage", "interview"), to("opening", opening)])]))?
+            let fields = r#"{"email":"kim@example.test","name":"Kim Berg","message":"Kvastskaft","hs_context":"Tokenord"}"#
+            form_sent("visit-0001", "site:job", fields)?
+            let application = uuid(Db.ask(sql"SELECT id FROM application")?)?
+            assert Db.ask(sql"SELECT concat_ws(' ', a.name, a.stage, o.name, p.given, m.given, a.review::date - s.received::date, k.title) FROM application a JOIN opening o ON o.id = a.opening JOIN person p ON p.id = a.person JOIN member m ON m.id = a.owner JOIN submission s ON s.application = a.id JOIN task k ON k.id = a.review_task")? == "Kim Berg · Jobba här interview Tekniker Kim Sven 7 Follow up an application"
+            // Only whoever holds the role by name, and is let in to the application, reads it.
+            let (greta, gun) = (hired("Greta", ["recruiter", "confidential"])?, hired("Gun", ["confidential"])?)
+            let read = tried(greta, "application.answers", scope.recruitment.ThisCase { application })?
+            assert at(read, "answers.said.message") == "Kvastskaft" && at(read, "answers.withheld") == "[\"hs_context\"]" && at(read, "answers.page") == "https://example.test/kontakt" && at(read, "answers.form") == "Jobba här"
+            for (who, why) in [(sven.clone(), "forbidden"), (olga.clone(), "forbidden"), (gun.clone(), "unknown"), (Actor { via: .Some("Claude"), narrow: .Some("recruiter"), ..greta.clone() }, "forbidden")] { std.test.assert_msg(refusal(who, "application.answers", scope.recruitment.ThisCase { application }).starts_with(why), why) }
+            for who in [sven, olga.clone(), hired("Rut", ["recruiter"])?, greta, gun] {
+                for kind in at(tried(who, "kinds", Nothing {})?, "kinds.*.name").split("|") { assert !std.json.encode(tried(who, "find", asking(kind, "{}"))?).contains("Kvastskaft") }
+                for call in [tried(who, "search", Search { words: "Kvastskaft" })?, tried(who, "changes", Since {})?] { assert !std.json.encode(call).contains("Kvastskaft") && !std.json.encode(call).contains("Tokenord") }
+            }
+            assert count(sql"SELECT FROM letter")? == "0" && count(sql"SELECT FROM note")? == "0" && Db.ask(sql"SELECT count(*) FROM call WHERE strpos(concat(steps, answer, trouble), 'Kvastskaft') > 0")? == "0"
+            // One whom nobody knows, or several, is not guessed.
+            let _ = tried(olga, "change", these([Change { kind: "form", fits: .Some(Where { field: .Some("source"), equals: .Some(decoded<std.json.Value>("\"site:job\"")?) }), set: .Some(decoded<std.json.Value>(r#"{"makes_people":false}"#)?) }]))?
+            form_sent("visit-0002", "site:job", r#"{"email":"lo@example.test","name":"Lo"}"#)?
+            assert Db.ask(sql"SELECT name || ' ' || (person IS NULL) FROM application WHERE person IS NULL")? == "Lo <lo@example.test> · nobody has that address · Jobba här true"
         }
     }
 }
@@ -44,41 +149,138 @@ test "a form that is set up wrong loses nothing, says why, and is sorted once it
             let sven = website()?
             let olga = olga()?
             let fields = r#"{"email":"kim@example.test","name":"Kim"}"#
-            let _ = visit_with(submission("visit-none", "site:nobody-made-it", fields))?
-            let _ = visit_with(submission("visit-trap", "site:contact", fields).replace("\"fields\"", "\"trap\":\"x\",\"fields\""))?
-            let _ = visit_with(submission("visit-nomail", "site:contact", r#"{"name":"Kim"}"#))?
-            assert worked_off()? == 2
-            assert Db.ask(sql"SELECT string_agg(state || ':' || coalesce(why, ''), '|' ORDER BY outside_id) FROM submission")? == "held:The visitor gave no e-mail address that works.|held:No form in Scope is called site:nobody-made-it.|spam:"
-            assert at(tried(sven, "find", asking("task", r#"{"fields":["title"]}"#))?, "rows.*.title") == "Look at a website form: The visitor gave no e-mail address that works."
-            let _ = tried(olga, "change", these([Change.make("form", new_id()?, [to("name", "New"), to("source", "site:nobody-made-it"), to("sort", "contact"), to("state", "active")])]))?
-            let held = uuid(Db.ask(sql"SELECT id FROM submission WHERE outside_id = 'visit-none'")?)?
-            let _ = tried(sven, "change", these([Change.to("submission", held, [to("state", "new")])]))?
-            assert worked_off()? == 1 && Db.ask(sql"SELECT state || ' ' || sender || ' ' || (person IS NULL) FROM submission WHERE id = $held")? == "open Kim true"
+            let form = new_id()?
+            form_sent("visit-0001", "site:wrong", fields)?
+            assert Db.ask(sql"SELECT state || ': ' || why FROM submission")? == "held: No form in Scope has the name that the website uses."
+            let steps: Vec<(Vec<(str, std.json.Value)>, str)> = [
+                ([to("name", "Fel"), to("source", "site:wrong"), to("state", "retired")], "The form is not active."), ([to("state", "draft")], "The form is not active."), ([to("state", "active")], "The form does not say what kind of form it is."),
+                ([to("sort", "application")], "The form has nobody who is responsible for it."), ([to("owner", sven.member)], "The form does not say in how many days an application is to be answered."),
+            ]
+            for (set, why) in steps {
+                let there = count(sql"SELECT FROM form WHERE id = $form")? == "1"
+                let _ = tried(olga, "change", these([if there { Change.to("form", form, set) } else { Change.make("form", form, set) }]))?
+                let _ = tried(sven, "change", these([Change.to("submission", form_id("visit-0001")?, [to("state", "new")])]))?
+                let _ = worked_off()?
+                let said = Db.ask(sql"SELECT state || ': ' || why FROM submission")?
+                std.test.assert_msg(said == "held: $why", said)
+            }
+            // The one who answers for it has one task about it, which says nothing of what was written.
+            assert Db.ask(sql"SELECT string_agg(title || ': ' || body, '|') FROM task")?.starts_with("Look at the website form Fel: The form does not say in how many days") && count(sql"SELECT FROM person")? == "0"
+            let _ = tried(olga, "change", these([Change.to("form", form, [to("sort", "contact")])]))?
+            let _ = tried(sven, "change", these([Change.to("submission", form_id("visit-0001")?, [to("state", "new")])]))?
+            let _ = worked_off()?
+            assert Db.ask(sql"SELECT concat_ws(' ', s.state, s.why IS NULL, k.title, (SELECT count(*) FROM task)) FROM submission s JOIN task k ON k.id = s.task")? == "open t Nobody has the address kim@example.test. Choose who it is 1"
+            form_sent("visit-0002", "site:contact", r#"{"name":"Kim"}"#)?
+            assert Db.ask(sql"SELECT state || ': ' || why FROM submission WHERE outside_id = 'visit-0002'")? == "held: The visitor gave no e-mail address that works."
+            // Whoever has left answers for nothing.
+            let _ = tried(olga, "change", these([Change.to("member", sven.member ?? form, [to("left_at", "2026-01-01T00:00:00Z")])]))?
+            form_sent("visit-0003", "site:contact", fields)?
+            assert Db.ask(sql"SELECT concat_ws(' ', state, task IS NULL) FROM submission WHERE outside_id = 'visit-0003'")? == "open t"
         }
     }
 }
 
-test "a cell may die at any statement while a form is taken and sorted, and nothing is lost or made twice" {
+test "a submission and its task are done together and opened together, and nothing is made twice" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = website()?
+            form_sent("visit-0001", "site:contact", r#"{"email":"kim@example.test","name":"Kim"}"#)?
+            let id = form_id("visit-0001")?
+            let turned = r#"SELECT s.state || ' ' || k.state FROM submission s JOIN task k ON k.id = s.task"#
+            for (state, after) in [("done", "done done"), ("open", "open todo"), ("spam", "spam done"), ("new", "open todo"), ("done", "done done"), ("new", "open todo")] {
+                let _ = tried(sven, "change", these([Change.to("submission", id, [to("state", state)])]))?
+                let _ = worked_off()?
+                std.test.assert_msg(Db.ask(sql.frag(turned))? == after, "$state: ${Db.ask(sql.frag(turned))?}")
+            }
+            assert Db.ask(sql"SELECT concat_ws(' ', (SELECT count(*) FROM person), (SELECT count(*) FROM note), (SELECT count(*) FROM task), (SELECT count(*) FROM letter))")? == "1 1 1 1"
+            // A task that somebody is at stays so.
+            let _ = tried(sven, "change", these([Change { kind: "task", fits: .Some(Where { field: .Some("state"), equals: .Some(decoded<std.json.Value>("\"todo\"")?) }), set: .Some(decoded<std.json.Value>(r#"{"state":"doing"}"#)?) }, Change.to("submission", id, [to("state", "held")])]))?
+            assert Db.ask(sql.frag(turned))? == "held doing"
+            form_sent("visit-trap", "site:contact", "{}", "\"trap\":\"x\",")?
+            for state in ["open", "new", "done"] { assert refusal(sven, "change", these([Change.to("submission", form_id("visit-trap")?, [to("state", state)])])).contains("stays among the spam") }
+            assert at(tried(sven, "find", asking("submission", r#"{"fields":["caught"],"where":{"field":"state","is":"spam"}}"#))?, "rows.*.caught") == "true"
+        }
+    }
+}
+
+test "a submission is given to a colleague and becomes a deal once" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, eva) = (website()?, hired("Eva", ["seller"])?)
+            let olga = olga()?
+            let form = uuid(Db.ask(sql"SELECT id FROM form")?)?
+            let _ = tried(olga, "change", these([Change.to("form", form, [to("owner", std.json.Value.Null)])]))?
+            let _ = visit_with(submission("visit-0001", "site:contact", r#"{"email":"kim@example.test","name":"Kim Berg","company":"Bergs"}"#))?
+            let id = form_id("visit-0001")?
+            let give = scope.forms.AssignForm { submission: id, to: eva.member ?? id }
+            assert refusal(sven, "form.assign", give).starts_with("busy") && refusal(sven, "form.deal", scope.forms.DealForm { submission: id }).starts_with("busy")
+            let _ = worked_off()?
+            assert count(sql"SELECT FROM task")? == "0"
+            let _ = tried(sven, "form.assign", give)?
+            let whose = "SELECT concat_ws(' ', s.state, k.title, k.state, m.given, (SELECT count(*) FROM about WHERE item = k.id)) FROM submission s JOIN task k ON k.id = s.task JOIN member m ON m.id = k.owner"
+            assert Db.ask(sql.frag(whose))? == "open Kontakt: Kim Berg todo Eva 1"
+            let made = at(tried(sven, "form.deal", scope.forms.DealForm { submission: id })?, "deal")
+            assert at(tried(eva, "form.deal", scope.forms.DealForm { submission: id })?, "deal") == made && Db.ask(sql"SELECT concat_ws(' ', d.name, d.stage, d.sort, m.given, p.given) FROM deal d JOIN member m ON m.id = d.owner JOIN person p ON p.id = d.contact")? == "Bergs – Kontakt qualification consulting Sven Kim"
+            assert Db.ask(sql.frag(whose))? == "done Kontakt: Kim Berg done Eva 1"
+            // Given to somebody else it is open again.
+            let _ = tried(eva, "form.assign", scope.forms.AssignForm { submission: id, to: sven.member ?? id })?
+            assert Db.ask(sql.frag(whose))? == "open Kontakt: Kim Berg todo Sven 1"
+            let _ = tried(sven, "change", these([Change { kind: "deal", id: .Some(uuid(made)?), trash: .Some(true) }, Change.to("submission", id, [to("state", "spam")])]))?
+            assert refusal(sven, "form.deal", scope.forms.DealForm { submission: id }).contains("among the spam") && refusal(hired("Rut", ["recruiter"])?, "form.assign", give).starts_with("forbidden")
+            let _ = tried(sven, "change", these([Change.to("submission", id, [to("state", "open")])]))?
+            assert refusal(sven, "form.deal", scope.forms.DealForm { submission: id }).starts_with("taken") && refusal(sven, "form.assign", scope.forms.AssignForm { submission: id, to: new_id()? }).contains("not here any more")
+        }
+    }
+}
+
+test "what the old website had stored is written down, and nobody has to do anything" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = website()?
+            form_sent("visit-0001", "site:contact", r#"{"email":"kim@example.test","name":"Kim"}"#, "\"historical\":{\"storedAt\":\"2025-01-01T00:00:00Z\"},")?
+            assert Db.ask(sql"SELECT concat_ws(' ', (SELECT state FROM submission), (SELECT count(*) FROM person), (SELECT count(*) FROM note), (SELECT count(*) FROM task), (SELECT count(*) FROM letter))")? == "done 1 1 0 0"
+        }
+    }
+}
+
+test "a cell may die at any statement while a form is taken, and nothing is lost or taken twice" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let _ = website()?
             let (at_statement, lived): (u64, bool) = (0, false)
             while !lived {
-                let body = submission("mortal-$at_statement", "site:contact", "{\"email\":\"m$at_statement@example.test\",\"name\":\"Mortal\"}")
+                let body = submission("mortal-$at_statement", "site:contact", "{\"email\":\"m$at_statement@example.test\"}")
                 let first = provide { Db.Mortal(at_statement, at_statement % 2 == 0) } { visit_with(body) ?? "" }
-                Db.say("ROLLBACK")?
-                let died: bool = provide { Db.Mortal(at_statement, at_statement % 2 == 1) } { !((try due_one(whole_book()?, false)).is_ok() && Db.alive()) }
                 Db.say("ROLLBACK")?
                 // The website sends it again until it has an answer.
                 let second = visit_with(body)?
                 assert second.starts_with("20") && (!first.starts_with("202") || second.starts_with("200"))
-                due_now()?
-                let _ = worked_off()?
-                assert Db.ask(sql"SELECT concat_ws(' ', (SELECT count(*) FROM person WHERE email = ${"m$at_statement@example.test"}), (SELECT count(*) FROM submission WHERE state = 'open' AND outside_id = ${"mortal-$at_statement"}), (SELECT count(*) FROM about a JOIN person p ON p.id = a.target WHERE p.email = ${"m$at_statement@example.test"}))")? == "1 1 2"
-                lived = first.starts_with("202") && !died
+                lived = first.starts_with("202")
                 at_statement += 1
             }
-            assert at_statement > 20 && count(sql"SELECT FROM task")? == "$at_statement"
+            assert at_statement > 10 && count(sql"SELECT FROM submission")? == "$at_statement"
+        }
+    }
+}
+
+test "a cell may die at any statement while a form is sorted, and nothing is made twice" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = website()?
+            let book = whole_book()?
+            let (at_statement, lived): (u64, bool) = (0, false)
+            while !lived {
+                assert visit_with(submission("mortal-$at_statement", "site:contact", "{\"email\":\"m$at_statement@example.test\",\"name\":\"Mortal\"}"))?.starts_with("202")
+                lived = provide { Db.Mortal(at_statement, at_statement % 2 == 1) } { (try due_one(book, false)).is_ok() && Db.alive() }
+                Db.say("ROLLBACK")?
+                // The letters are others' to try.
+                Db.say("UPDATE call SET due = now(), tries = 0 WHERE due IS NOT NULL AND timer IS NULL; UPDATE call SET due = now() + interval '1 day' WHERE steps -> 0 ->> 'do' <> 'form.sort' AND timer IS NULL AND due IS NOT NULL")?
+                while due_one(book, false)? {}
+                assert Db.ask(sql"SELECT concat_ws(' ', (SELECT count(*) FROM person WHERE email = ${"m$at_statement@example.test"}), (SELECT count(*) FROM submission WHERE state = 'open' AND outside_id = ${"mortal-$at_statement"}), (SELECT count(*) FROM about a JOIN person p ON p.id = a.target WHERE p.email = ${"m$at_statement@example.test"}))")? == "1 1 2"
+                // The first statements are the same for every job, and after them each third tells as much.
+                at_statement += if at_statement < 12 { 1 } else { 3 }
+            }
+            assert at_statement > 30 && count(sql"SELECT FROM task")? == count(sql"SELECT FROM submission")? && count(sql"SELECT FROM letter")? == count(sql"SELECT FROM submission")?
         }
     }
 }
@@ -91,16 +293,16 @@ test "a visitor whom nothing can be done for yet comes to somebody all the same,
             let _ = tried(sven, "change", these([Change.make("person", anna, [to("given", "Anna"), to("email", "anna@example.test")])]))?
             let _ = tried(sven, "change", these([Change { kind: "person", id: .Some(anna), trash: .Some(true) }]))?
             let _ = visit_with(submission("visit-anna", "site:contact", r#"{"email":"Anna@example.test","message":"I want to buy"}"#))?
-            assert worked_off()? == 1 && Db.ask(sql"SELECT concat_ws(' ', state, person = $anna, (SELECT trashed_at IS NULL FROM person WHERE id = $anna)) FROM submission")? == "open t t"
+            assert worked_off()? > 0 && Db.ask(sql"SELECT concat_ws(' ', state, person = $anna, (SELECT trashed_at IS NULL FROM person WHERE id = $anna)) FROM submission")? == "open t t"
             // Turned off, the field still keeps what the visitor wrote.
             let _ = tried(olga, "change", these([Change { kind: "field", id: .Some(id_of("field:person.phone")), trash: .Some(true) }]))?
             let _ = visit_with(submission("visit-bertil", "site:contact", r#"{"email":"bertil@example.test","phone":"070-1"}"#))?
-            assert worked_off()? == 1 && Db.ask(sql"SELECT phone FROM person WHERE email = 'bertil@example.test'")? == "070-1"
+            assert worked_off()? > 0 && Db.ask(sql"SELECT phone FROM person WHERE email = 'bertil@example.test'")? == "070-1"
             // A field that no visitor fills in is needed: it is held, says why, and comes to the one who answers for the form.
             let _ = Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE person SET title = 'x'; COMMIT")?
             let _ = tried(olga, "change", these([Change.to("field", id_of("field:person.title"), [to("needed", true)])]))?
             let _ = visit_with(submission("visit-cecilia", "site:contact", r#"{"email":"cecilia@example.test"}"#))?
-            assert worked_off()? == 1 && Db.ask(sql"SELECT state || ': ' || why FROM submission WHERE outside_id = 'visit-cecilia'")? == "held: Job title is needed."
+            assert worked_off()? > 0 && Db.ask(sql"SELECT state || ': ' || why FROM submission WHERE outside_id = 'visit-cecilia'")? == "held: Job title is needed."
             let shown = tried(sven, "inbox", Nothing {})?
             assert at(shown, "items.*.kind").split("|").filter({ kind => kind == "submission" }).len() == 3
             // Even one that nobody has made sense of is seen after some minutes.

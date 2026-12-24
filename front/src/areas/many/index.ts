@@ -1,20 +1,17 @@
 import { lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { type CommandMenuContextApi } from 'twenty-shared/types';
 import { IconArrowMerge, IconTrash, IconUserCircle } from 'twenty-ui/icon';
 
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { type Area } from '~/areas/area';
 
 /** The kinds that the server can find likely doubles of. */
 const ALIKE = ['person', 'company'];
 
-const mayMerge = ({
-  objectMetadataItem,
-  objectPermissions,
-}: CommandMenuContextApi) =>
-  ALIKE.includes(String(objectMetadataItem.nameSingular)) &&
-  objectPermissions.canUpdateObjectRecords &&
-  objectPermissions.canSoftDeleteObjectRecords;
+const mayMerge = ({ kind }: CommandMenuContextApi) =>
+  ALIKE.includes(kind?.name ?? '') &&
+  kind?.may.includes('change') === true &&
+  kind?.may.includes('trash') === true;
 
 export default {
   addresses: [
@@ -40,8 +37,7 @@ export default {
       usePress: () => {
         const navigate = useNavigate();
 
-        return ({ objectMetadataItem }) =>
-          navigate(`/doubles/${objectMetadataItem?.nameSingular}`);
+        return ({ kind }) => navigate(`/doubles/${kind?.name}`);
       },
     },
     {

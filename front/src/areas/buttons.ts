@@ -1,5 +1,4 @@
-import { type CommandMenuContextApi } from 'twenty-shared/types';
-
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { areas } from '~/areas/all';
 import { type Button } from '~/areas/area';
 
@@ -20,7 +19,7 @@ export const buttonsFor = (here: CommandMenuContextApi) =>
         (place === 'everywhere' || isAmongRecords(here)) &&
         (place !== 'records' || here.numberOfSelectedRecords > 0) &&
         (group !== 'view' || here.numberOfSelectedRecords === 0) &&
-        (kind === undefined || kind === here.objectMetadataItem.nameSingular) &&
+        (kind === undefined || kind === here.kind?.name) &&
         (when === undefined || when(here)),
     )
     .map((button) =>

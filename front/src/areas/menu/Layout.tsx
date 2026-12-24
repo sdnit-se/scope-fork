@@ -13,21 +13,21 @@ import {
 import { Button } from 'twenty-ui/primitives/input';
 
 import { useEnterLayoutCustomizationMode } from '@/layout-customization/hooks/useEnterLayoutCustomizationMode';
-import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
+import { navigationMenuItemsState } from '@/navigation-menu-item/common/states/navigationMenuItemsState';
 import { pagesState } from '@/records/page/pages';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsStatsGrid } from '@/settings/components/SettingsStatsGrid';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { viewsSelector } from '@/views/states/selectors/viewsSelector';
+import { viewsState } from '@/views/states/viewsState';
 
 /** Where somebody begins to arrange the menu and the pages, and sees how much there is of them. */
 const Layout = () => {
   const { t } = useLingui();
   const navigate = useNavigate();
   const { enterLayoutCustomizationMode } = useEnterLayoutCustomizationMode();
-  const items = useAtomStateValue(navigationMenuItemsSelector);
-  const views = useAtomStateValue(viewsSelector);
+  const items = useAtomStateValue(navigationMenuItemsState);
+  const views = useAtomStateValue(viewsState);
   const pages = useAtomValue(pagesState);
 
   return (

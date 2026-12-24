@@ -18,7 +18,6 @@
   "Look in Sent in your Gmail and say here what happened. Do not send it again before you have looked.": "Titta i mappen Skickat i din Gmail och ange här vad som hände. Skicka det inte igen innan du har tittat.",
   "Write a new mail": "Skriv ett nytt mejl",
   "Look it over before you send": "Granska innan du skickar",
-  "It goes from your Gmail, and you look it over first.": "Du skickar från din Gmail och får granska mejlet först.",
   "Mail that may have been sent": "Mejl som kanske skickades",
   "Look at these": "Titta på de här mejlen",
   "Nobody knows whether Gmail sent them. Look in Sent in your Gmail, and then say what happened.": "Vi vet inte om Gmail skickade dem. Titta i mappen Skickat i din Gmail och ange sedan vad som hände.",
@@ -139,5 +138,7 @@
   "Mailed": "Mejlat",
   "How the sending went": "Hur det gick att skicka",
   "Why it was not sent": "Varför det inte skickades",
-  "Between colleagues": "Mellan kollegor"
+  "Between colleagues": "Mellan kollegor",
+  "Pick a message, a conversation or the source of a mail.": "Välj ett mejl, en tråd eller klistra in ett mejls källkod.",
+  "That is no message in Gmail.": "Det mejlet finns inte i Gmail."
 }

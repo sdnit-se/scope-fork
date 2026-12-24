@@ -1,215 +1,99 @@
+import { useAtomValue } from 'jotai';
 import { useMemo } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { AppPath, NavigationMenuItemType } from 'twenty-shared/types';
-import { getAppPath, isDefined } from 'twenty-shared/utils';
+import { NavigationMenuItemType } from 'twenty-shared/types';
 
 import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
 import { contextStoreCurrentViewIdComponentState } from '@/context-store/states/contextStoreCurrentViewIdComponentState';
 import { lastClickedNavigationMenuItemIdState } from '@/navigation-menu-item/common/states/lastClickedNavigationMenuItemIdState';
-import { getLinkNavigationMenuItemComputedLink } from '@/navigation-menu-item/common/utils/getLinkNavigationMenuItemComputedLink';
-import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
+import { navigationMenuItemsState } from '@/navigation-menu-item/common/states/navigationMenuItemsState';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 import { isLinkNavigationMenuItemActive } from '@/navigation-menu-item/display/link/utils/isLinkNavigationMenuItemActive';
-import { getObjectMetadataForNavigationMenuItem } from '@/navigation-menu-item/display/object/utils/getObjectMetadataForNavigationMenuItem';
-import { getNavigationMenuItemComputedLink } from '@/navigation-menu-item/display/utils/getNavigationMenuItemComputedLink';
-import { useFilteredObjectMetadataItems } from '@/object-metadata/hooks/useFilteredObjectMetadataItems';
+import { useShown } from '@/navigation-menu-item/display/shown';
+import { kindsState, many } from '@/records/kinds';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { viewsSelector } from '@/views/states/selectors/viewsSelector';
-import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
 
-export const useIdentifyActiveNavigationMenuItems = (): {
-  activeNavigationMenuItemIds: string[];
-  objectMetadataIdForOpenedSection: string | null;
-} => {
-  const navigationMenuItems = useAtomStateValue(navigationMenuItemsSelector);
-  const lastClickedNavigationMenuItemId = useAtomStateValue(
-    lastClickedNavigationMenuItemIdState,
-  );
-  const views = useAtomStateValue(viewsSelector);
-  const lastVisitedViewPerObjectMetadataItem = useAtomStateValue(
-    lastVisitedViewPerObjectMetadataItemState,
-  );
-  const { activeObjectMetadataItems, objectMetadataItems } =
-    useFilteredObjectMetadataItems();
-
-  const location = useLocation();
-  const {
-    objectNamePlural: currentObjectNamePlural,
-    objectNameSingular: currentObjectNameSingular,
-  } = useParams();
-
-  const currentPath = location.pathname;
-  const currentSearch = location.search;
-  const currentPathWithSearch = location.pathname + location.search;
-
-  const currentObjectMetadataItem = activeObjectMetadataItems.find(
-    (item) =>
-      item.namePlural === currentObjectNamePlural ||
-      item.nameSingular === currentObjectNameSingular,
-  );
-
-  const isOnRecordShowPage =
-    isDefined(currentObjectMetadataItem) &&
-    currentPath.includes(
-      getAppPath(AppPath.RecordShowPage, {
-        objectNameSingular: currentObjectMetadataItem.nameSingular,
-        objectRecordId: '',
-      }) + '/',
-    );
-
-  const contextStoreCurrentViewId = useAtomComponentStateValue(
+/** Which lines lead to where one is, and the kind that one is at when none of them does. */
+export const useIdentifyActiveNavigationMenuItems = () => {
+  const items = useAtomStateValue(navigationMenuItemsState);
+  const clicked = useAtomStateValue(lastClickedNavigationMenuItemIdState);
+  const kinds = useAtomValue(kindsState);
+  const shown = useShown();
+  const { pathname, search } = useLocation();
+  const { objectNamePlural, objectNameSingular } = useParams();
+  const viewId = useAtomComponentStateValue(
     contextStoreCurrentViewIdComponentState,
     MAIN_CONTEXT_STORE_INSTANCE_ID,
   );
 
-  const { activeNavigationMenuItemIds, objectMetadataIdForOpenedSection } =
-    useMemo(() => {
-      if (isDefined(lastClickedNavigationMenuItemId)) {
-        const lastClickedItem = navigationMenuItems.find(
-          (item) => item.id === lastClickedNavigationMenuItemId,
-        );
+  return useMemo(() => {
+    const kind = kinds.find(
+      ({ name }) =>
+        name === objectNameSingular || many(name) === objectNamePlural,
+    );
+    const isAtRecord = kind !== undefined && objectNameSingular !== undefined;
+    const idsOf = (
+      type: NavigationMenuItemType,
+      leadsHere: (item: NavigationMenuItem) => boolean,
+    ) =>
+      items
+        .filter((item) => item.type === type && leadsHere(item))
+        .map(({ id }) => id);
 
-        if (isDefined(lastClickedItem)) {
-          const lastClickedNavigationMenuItemLink =
-            getNavigationMenuItemComputedLink({
-              item: lastClickedItem,
-              objectMetadataItems,
-              views,
-              lastVisitedViewPerObjectMetadataItem,
-            });
-          const lastClickedObjectMetadataId =
-            getObjectMetadataForNavigationMenuItem(
-              lastClickedItem,
-              objectMetadataItems,
-              views,
-            )?.id;
-
-          const pathMatches =
-            currentPathWithSearch === lastClickedNavigationMenuItemLink;
-          const objectMatchesOnShowPage =
-            isOnRecordShowPage &&
-            isDefined(lastClickedObjectMetadataId) &&
-            lastClickedObjectMetadataId === currentObjectMetadataItem?.id;
-
-          const isLastClickedNavigationMenuItemRelevant =
-            pathMatches || objectMatchesOnShowPage;
-          if (isLastClickedNavigationMenuItemRelevant) {
-            return {
-              activeNavigationMenuItemIds: [lastClickedItem.id],
-              objectMetadataIdForOpenedSection: null,
-            };
-          }
-        }
-      }
-
-      const matchingLinkNavigationMenuItemIds = navigationMenuItems
-        .filter(
-          (item) =>
-            item.type === NavigationMenuItemType.LINK &&
-            isLinkNavigationMenuItemActive({
-              computedLink: getLinkNavigationMenuItemComputedLink(item),
-              location: { pathname: currentPath, search: currentSearch },
-            }),
-        )
-        .map((item) => item.id);
-
-      if (isOnRecordShowPage) {
-        const matchingRecordNavigationMenuItemIds = navigationMenuItems
-          .filter((item) => {
-            if (item.type !== NavigationMenuItemType.RECORD) {
-              return false;
-            }
-            const link = getNavigationMenuItemComputedLink({
-              item,
-              objectMetadataItems,
-              views,
-              lastVisitedViewPerObjectMetadataItem,
-            });
-            return link === currentPath;
-          })
-          .map((item) => item.id);
-
-        const matchingObjectNavigationMenuItemIds = navigationMenuItems
-          .filter((item) => {
-            if (item.type !== NavigationMenuItemType.OBJECT) {
-              return false;
-            }
-            const itemObjectMetadataId = getObjectMetadataForNavigationMenuItem(
-              item,
-              objectMetadataItems,
-              views,
-            )?.id;
-            return itemObjectMetadataId === currentObjectMetadataItem?.id;
-          })
-          .map((item) => item.id);
-
-        const activeNavigationMenuItemIds = [
-          ...matchingRecordNavigationMenuItemIds,
-          ...matchingLinkNavigationMenuItemIds,
-          ...matchingObjectNavigationMenuItemIds,
-        ];
-
-        return {
-          activeNavigationMenuItemIds,
-          objectMetadataIdForOpenedSection:
-            activeNavigationMenuItemIds.length === 0
-              ? currentObjectMetadataItem?.id
-              : null,
-        };
-      }
-
-      const matchingViewNavigationMenuItemIds = navigationMenuItems
-        .filter(
-          (item) =>
-            item.type === NavigationMenuItemType.VIEW &&
-            isDefined(contextStoreCurrentViewId) &&
-            item.viewId === contextStoreCurrentViewId,
-        )
-        .map((item) => item.id);
-
-      if (matchingViewNavigationMenuItemIds.length > 0) {
-        return {
-          activeNavigationMenuItemIds: matchingViewNavigationMenuItemIds,
-          objectMetadataIdForOpenedSection: null,
-        };
-      }
-
-      if (matchingLinkNavigationMenuItemIds.length > 0) {
-        return {
-          activeNavigationMenuItemIds: matchingLinkNavigationMenuItemIds,
-          objectMetadataIdForOpenedSection: null,
-        };
-      }
-
-      const matchingObjectNavigationMenuItemIds = navigationMenuItems
-        .filter(
-          (item) =>
-            item.type === NavigationMenuItemType.OBJECT &&
-            item.targetObjectMetadataId === currentObjectMetadataItem?.id,
-        )
-        .map((item) => item.id);
-
+    // Of several that lead here it is the one that was clicked, also at a record of its list.
+    const last = items.find(({ id }) => id === clicked);
+    const there = last && shown(last);
+    const isThere =
+      there?.to === pathname + search || (isAtRecord && there?.kind === kind);
+    if (last && isThere)
       return {
-        activeNavigationMenuItemIds: matchingObjectNavigationMenuItemIds,
-        objectMetadataIdForOpenedSection:
-          matchingObjectNavigationMenuItemIds.length === 0 &&
-          isDefined(currentObjectMetadataItem)
-            ? currentObjectMetadataItem.id
-            : null,
+        activeNavigationMenuItemIds: [last.id],
+        kindForOpenedSection: undefined,
       };
-    }, [
-      navigationMenuItems,
-      lastClickedNavigationMenuItemId,
-      objectMetadataItems,
-      views,
-      lastVisitedViewPerObjectMetadataItem,
-      currentPathWithSearch,
-      currentPath,
-      currentSearch,
-      currentObjectMetadataItem,
-      isOnRecordShowPage,
-      contextStoreCurrentViewId,
-    ]);
 
-  return { activeNavigationMenuItemIds, objectMetadataIdForOpenedSection };
+    const links = idsOf(NavigationMenuItemType.LINK, (item) =>
+      isLinkNavigationMenuItemActive({
+        computedLink: shown(item)?.to ?? '',
+        location: { pathname, search },
+      }),
+    );
+    const lists = idsOf(
+      NavigationMenuItemType.OBJECT,
+      (item) => item.kind === kind?.name,
+    );
+    const activeNavigationMenuItemIds = isAtRecord
+      ? [
+          ...idsOf(
+            NavigationMenuItemType.RECORD,
+            (item) => shown(item)?.to === pathname,
+          ),
+          ...links,
+          ...lists,
+        ]
+      : ([
+          idsOf(
+            NavigationMenuItemType.VIEW,
+            (item) => viewId !== undefined && item.viewId === viewId,
+          ),
+          links,
+          lists,
+        ].find((ids) => ids.length > 0) ?? []);
+
+    return {
+      activeNavigationMenuItemIds,
+      kindForOpenedSection:
+        activeNavigationMenuItemIds.length === 0 ? kind?.name : undefined,
+    };
+  }, [
+    items,
+    clicked,
+    kinds,
+    shown,
+    pathname,
+    search,
+    objectNamePlural,
+    objectNameSingular,
+    viewId,
+  ]);
 };

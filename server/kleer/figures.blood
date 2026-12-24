@@ -49,6 +49,14 @@ priv fn paired(books: Books, customers: Vec<str>, companies: Vec<Company>, names
         // It holds from now on, also when one of them gets another name.
         if !pairs.numbers[found[0]].contains("${one.id}") { pairs.numbers[found[0]].push("${one.id}") }
     }
+    // One that is gone from the list, and stands on invoices still, is whoever has its number. What it was invoiced does not go with it.
+    let listed: Set<u64> = Set.new()
+    for one in books.customers { listed.insert(one.id) }
+    for number in last.keys() {
+        if listed.contains(number) { continue }
+        let found = by_number.lookup("$number") ?? []
+        if found.len() == 1 { pairs.of.insert(number, found[0]) } else { pairs.unpaired.push(Unpaired { number, name: "$number", last: last.lookup(number) ?? "", fits: [companies[at].id for at in found] }) }
+    }
     pairs
 }
 

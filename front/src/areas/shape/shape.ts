@@ -1,6 +1,6 @@
 import { type Choice, type Kinds, type Row, scope, useAnswer } from 'scope';
 
-import { many } from '@/start/kinds';
+import { many } from '@/records/kinds';
 
 const KIND = [
   'name',
@@ -92,20 +92,17 @@ export const nameOf = (words: string, taken: (string | null)[]) => {
 
 /** How many records there are of each kind. */
 export const useCounts = (kinds: string[]) =>
-  useAnswer(
-    async () => {
-      const { answers } = await scope.call(
-        kinds.map((kind) => ({ do: 'total', with: { kind } })),
-      );
-      return {
-        counts: Object.fromEntries(
-          kinds.map((kind, at) => [kind, answers[at].groups[0]?.count ?? 0]),
-        ) as Record<string, number>,
-        rests: kinds,
-      };
-    },
-    kinds.join(' '),
-  ).answer?.counts;
+  useAnswer(async () => {
+    const { answers } = await scope.call(
+      kinds.map((kind) => ({ do: 'total', with: { kind } })),
+    );
+    return {
+      counts: Object.fromEntries(
+        kinds.map((kind, at) => [kind, answers[at].groups[0]?.count ?? 0]),
+      ) as Record<string, number>,
+      rests: kinds,
+    };
+  }, kinds.join(' ')).answer?.counts;
 
 /** What rests on each field of a kind. */
 export const useUses = (kind: string) =>

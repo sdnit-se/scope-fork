@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type Id, type Row, scope, sentence, useAnswer, useFind } from 'scope';
 import { AppPath } from 'twenty-shared/types';
@@ -12,6 +12,7 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { Composer } from '~/areas/mailbox/Composer';
 import { inGmail, moment, type Thread, written } from '~/areas/mailbox/mail';
 import { State } from '~/areas/mailbox/State';
+import { word } from '~/areas/word';
 
 const ORIGINAL = 'message/rfc822';
 
@@ -37,7 +38,7 @@ const Contact = ({ thread }: { thread: Thread }) => {
       })
       .then(
         () => setSorry(undefined),
-        (e) => setSorry(sentence(e)),
+        (e) => setSorry(word(sentence(e))),
       );
   };
 
@@ -202,7 +203,7 @@ const Written = ({ one, files }: { one: Reply; files: Kept }) => {
   const settle = (arrived: boolean) =>
     scope.act('reply.settle', { reply: one.id, arrived }).then(
       () => setSorry(undefined),
-      (e) => setSorry(sentence(e)),
+      (e) => setSorry(word(sentence(e))),
     );
   const said: Record<string, string> = {
     waiting: t`Sending to ${to}`,
@@ -308,6 +309,14 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
     order: ['made_at', 'name'],
     limit: 2000,
   });
+  const latest = useRef<HTMLOListElement>(null);
+  const isHere = !!thread && !!messages && !!replies;
+  // Somebody comes for what was written last.
+  useEffect(
+    () =>
+      latest.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest' }),
+    [isHere],
+  );
   if (lost) return <p role="alert">{lost}</p>;
   if (!answer || !messages || !replies) return null;
   if (!thread) return <p>{t`This conversation is gone.`}</p>;
@@ -335,7 +344,7 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
   const mark = (done: boolean) =>
     scope.set('thread', id, { done_at: done ? thread.latest : null }).then(
       () => setSorry(undefined),
-      (e) => setSorry(sentence(e)),
+      (e) => setSorry(word(sentence(e))),
     );
   const actions = (
     <>
@@ -361,7 +370,7 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
         <State of={thread.state} />
       </header>
       <Contact thread={thread} />
-      <ol>{all.map(({ shown }) => shown)}</ol>
+      <ol ref={latest}>{all.map(({ shown }) => shown)}</ol>
       {answered ? (
         <Composer
           thread={id}

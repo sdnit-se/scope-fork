@@ -1,23 +1,23 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { useContext, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { type Kind } from 'scope';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-import { ForbiddenFieldDisplay } from '@/object-record/record-field/ui/meta-types/display/components/ForbiddenFieldDisplay';
 import { useRecordTitleCell } from '@/object-record/record-title-cell/hooks/useRecordTitleCell';
 import { isTitleCellInEditModeComponentState } from '@/object-record/record-title-cell/states/isTitleCellInEditModeComponentState';
 import { type RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
+import { fieldOf } from '@/records/kinds';
 import { useFieldHere } from '@/records/useFieldHere';
 import { useInputSave } from '@/records/useSave';
 import { isWritten, lookOf, nameOf, partsOf, type Row } from '@/records/values';
-import { fieldOf } from '@/records/kinds';
 import { TextInput } from '@/ui/input/components/TextInput';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { useUnsent } from '~/areas/unsent';
 import { word } from '~/areas/word';
 
 const StyledName = styled.div<{ isStill: boolean }>`
@@ -54,6 +54,8 @@ const StyledBoxes = styled.div`
 
 type Size = 'xs' | 'sm' | 'md';
 
+const titleOf = (record: string) => `title of ${record}`;
+
 type BoxesProps = {
   kind: Kind;
   row: Row;
@@ -67,7 +69,9 @@ type BoxesProps = {
 const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
   const save = useInputSave(kind.name, row.id);
   const box = useRef<HTMLDivElement>(null);
-  const [values, setValues] = useState<Record<string, string>>(() =>
+  // What was typed is there again after the page has been loaded anew, or closed by mistake.
+  const [left, keep] = useUnsent(titleOf(row.id));
+  const [was] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       parts.map((part) => [
         part,
@@ -76,10 +80,17 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
       ]),
     ),
   );
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    left ? JSON.parse(left) : was,
+  );
   const [at, setAt] = useState(0);
   const inputs = () => box.current?.querySelectorAll('input') ?? [];
-  const [was] = useState(values);
+  const change = (next: Record<string, string>) => {
+    setValues(next);
+    keep(JSON.stringify(next));
+  };
   const leave = (values: Record<string, string>) => {
+    keep('');
     void save(
       Object.fromEntries(
         parts
@@ -95,7 +106,12 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
     inputRef: box,
     inputValue: values,
     onEnter: leave,
-    onEscape: onLeave,
+    // It leaves a name as it was. One that had none gets what was typed.
+    onEscape: (values) => {
+      if (Object.values(was).every((text) => text === '')) return leave(values);
+      keep('');
+      onLeave();
+    },
     onClickOutside: (_, values) => leave(values),
     onTab: (values) => {
       const next = inputs()[at + 1];
@@ -126,7 +142,7 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
             event.target.select();
             setAt(position);
           }}
-          onChange={(text) => setValues({ ...values, [part]: text })}
+          onChange={(text) => change({ ...values, [part]: text })}
           onPaste={(event) => {
             const words = event.clipboardData
               .getData('text')
@@ -140,7 +156,7 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
               return;
             }
             event.preventDefault();
-            setValues({
+            change({
               [parts[0]]: words[0],
               [parts[1]]: words.slice(1).join(' '),
             });
@@ -166,13 +182,16 @@ export const RecordTitleCell = ({
   sizeVariant,
   containerType,
 }: RecordTitleCellProps) => {
-  const { fieldDefinition, isForbidden, isRecordFieldReadOnly } =
-    useContext(FieldContext);
+  const {
+    field: fieldName,
+    recordId,
+    isRecordFieldReadOnly,
+  } = useContext(FieldContext);
   const { kind, field, row } = useFieldHere();
   const { openRecordTitleCell, closeRecordTitleCell } = useRecordTitleCell();
   const id = getRecordFieldInputInstanceId({
     recordId: row?.id ?? '',
-    fieldName: fieldDefinition.metadata.fieldName,
+    fieldName,
     prefix: containerType,
   });
   const isOpen = useAtomComponentStateValue(
@@ -180,14 +199,20 @@ export const RecordTitleCell = ({
     id,
   );
 
-  if (isForbidden) return <ForbiddenFieldDisplay />;
+  const isStill =
+    isRecordFieldReadOnly || !kind || !field || !isWritten(kind, field);
+  const [left] = useUnsent(titleOf(recordId));
+  const [isLeft] = useState(left !== '');
+  useEffect(() => {
+    if (isLeft && !isStill) openRecordTitleCell(id);
+  }, [isLeft, isStill, id, openRecordTitleCell]);
+
   if (kind === undefined || field === undefined || !row) return null;
 
   const parts =
     lookOf(field).as === 'name'
       ? partsOf(field).slice(1)
       : [lookOf(field).through ?? field.name];
-  const isStill = isRecordFieldReadOnly || !isWritten(kind, field);
 
   return isOpen && !isStill ? (
     <Boxes

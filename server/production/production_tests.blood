@@ -46,6 +46,29 @@ test "settings are filled in from files, and what holds already is left as it is
     }
 }
 
+test "the news come from a file, each of them once, and one that was thrown away stays away" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let place = std.r#test.TempDir.with_prefix("fill")?
+            defer std.r#test.TempDir.close_quiet(move place)
+            let folder = place.path()
+            let (first, later) = (r#"{"date":"2026-12-21","title":"Inkorg","text":"Allt på ett ställe.","link":{"label":"Öppna inkorgen","href":"/inbox"}}"#, r#"{"date":"2026-12-21","title":"Kalender","text":"Den är ny."}"#)
+            // The old program does its own work still when they come.
+            Db.say("INSERT INTO resting VALUES ('news', now())")?
+            std.sys.write_text("$folder/news.json", "[$first]")?
+            assert filled(folder)? == "0 settings were filled in. 1 news were added." && filled(folder)? == "0 settings were filled in."
+            let sven = hired("Sven", ["seller"])?
+            assert at(tried(sven, "find", asking("news", r#"{"fields":["title","body","link","link_words"]}"#))?, "rows.0") .contains("Öppna inkorgen")
+            let _ = as_scope([Change { kind: "news", id: .Some(uuid(Db.ask(sql"SELECT id FROM news")?)?), trash: .Some(true) }])?
+            std.sys.write_text("$folder/news.json", "[$later, $first]")?
+            assert filled(folder)? == "0 settings were filled in. 1 news were added."
+            assert Db.ask(sql"SELECT string_agg(title, ' ') FROM news WHERE trashed_at IS NULL")? == "Kalender"
+            std.sys.write_text("$folder/news.json", "{}")?
+            assert (try filled(folder)) is .Err(e) && e.sentence == "news.json has to be a list of news, each with a date, a title and a text."
+        }
+    }
+}
+
 test "after a backup is put back, who was erased since is erased again and nothing leaves until somebody has looked" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

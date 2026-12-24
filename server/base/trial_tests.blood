@@ -72,48 +72,60 @@ priv fn new_trial(whole: bool) -> pg.Config needs { std.sys.Host, std.Log, Crypt
     pg.Config { database: name, ..config }
 }
 
-/// A copy of the first database, which the first test of a run makes. It is named after the program that makes it, which is this one and
-/// stands in a place of its own in every run.
+/// A copy of the first database, which is made once for all that would make the same: it is named after the program's own floor, which `try` puts
+/// into SCOPE_TRIAL_BASE, and after all that the areas bring. Without `try` each run makes one, named after the place of the program.
 priv fn made_there(config: pg.Config, whole: bool) -> str needs { std.sys.Host, std.Log, Crypto } fails { Stopped, Refusal } {
+    let run = "${std.hash.fnv1a(std.sys.Process.self_path() ?? "")}"
     provide { Db.Session(config) } {
         let from = "template1"
         if whole {
-            from = "base_${std.hash.fnv1a(std.sys.Process.self_path() ?? "")}"
+            let book = provide { Vault.Live(WORD) } { whole_book()? }
+            from = "base_${std.sys.Env.var_non_empty("SCOPE_TRIAL_BASE") ?? run}_${brought(book)}"
             if !is_there(from)? {
-                Db.say("SET lock_timeout = '60s'; SET statement_timeout = '60s'; SELECT pg_advisory_lock(7306)")?
+                Db.say("SET lock_timeout = '60s'; SET statement_timeout = '60s'; SELECT pg_advisory_lock(7306, hashtext('$from'))")?
                 if !is_there(from)? {
-                    // What one test could not make the others need not try.
+                    // What one test could not make the others of its run need not try.
                     Db.say("CREATE TABLE IF NOT EXISTS unmade (name text, why text)")?
-                    let why = Db.ask(sql"SELECT why FROM unmade WHERE name = $from")?
-                    if why.is_empty() && (try first_database(config, from)) is .Err(e) {
+                    let why = Db.ask(sql"SELECT why FROM unmade WHERE name = $run")?
+                    if why.is_empty() && (try first_database(config, book, from)) is .Err(e) {
                         why = e.sentence.clone()
-                        let _ = Db.ask(sql"INSERT INTO unmade VALUES ($from, $why)")?
+                        let _ = Db.ask(sql"INSERT INTO unmade VALUES ($run, $why)")?
                     }
                     if !why.is_empty() { fail Stopped { exit: 1, why: "the first database cannot be made: $why" } }
                 }
-                Db.say("SELECT pg_advisory_unlock(7306)")?
+                Db.say("SELECT pg_advisory_unlock(7306, hashtext('$from'))")?
             }
         }
-        // With the second after which it is nobody's, unless somebody is in it still.
-        let name = Db.ask(sql"SELECT 'trial_' || floor(extract(epoch FROM now()) + 60) || '_' || replace(gen_random_uuid()::text, '-', '')")?
+        let name = new_name()?
         Db.say("CREATE DATABASE $name TEMPLATE $from STRATEGY file_copy")?
         name
     }
 }
 
+/// All in a book that shapes a database.
+priv fn brought(book: Book) -> u64 {
+    let all = ["${one.kind} ${one.path} ${one.added} ${one.set.text()}" for one in book.brings]
+    for one in book.onces { all.push("${one.name} ${one.breaks} ${one.text}") }
+    for one in book.does { all.push("${one.name} ${one.every}") }
+    std.hash.fnv1a(std.text.join(all, "\n"))
+}
+
+/// With the second after which it is nobody's, unless somebody is in it still.
+priv fn new_name() -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT 'trial_' || floor(extract(epoch FROM now()) + 60) || '_' || replace(gen_random_uuid()::text, '-', '')")? }
+
 priv fn is_there(database: str) -> bool needs { Db } fails { Refusal } { !Db.ask(sql"SELECT 1 FROM pg_database WHERE datname = $database")?.is_empty() }
 
-priv fn first_database(config: pg.Config, name: str) needs { std.sys.Host, std.Log, Crypto, Db } fails { Refusal } {
-    // Those before the latest have been copied long ago, and whoever was killed has left databases behind.
+priv fn first_database(config: pg.Config, book: Book, name: str) needs { std.sys.Host, std.Log, Crypto, Db } fails { Refusal } {
+    // Those before the latest are of programs that nobody tries any more, and whoever was killed has left databases behind.
     let old = Db.ask(sql"""
         SELECT string_agg(datname, ' ') FROM (SELECT datname, row_number() OVER (PARTITION BY left(datname, 4) ORDER BY oid DESC) AS nr FROM pg_database d WHERE datname ~ '^(base|(trial|prove)_[0-9]{10})_' AND NOT EXISTS (SELECT FROM pg_stat_activity a WHERE a.datname = d.datname)) x
-        WHERE CASE WHEN datname LIKE 'base%' THEN nr > 8 ELSE split_part(datname, '_', 2)::bigint < extract(epoch FROM now()) END
+        WHERE CASE WHEN datname LIKE 'base%' THEN nr > 24 ELSE split_part(datname, '_', 2)::bigint < extract(epoch FROM now()) END
         """)?
     for one in worded_list(old) { Db.say("DROP DATABASE IF EXISTS $one")? }
-    Db.say("DROP DATABASE IF EXISTS making")?
-    Db.say("CREATE DATABASE making STRATEGY file_copy")?
-    try { provide { Db.Session(pg.Config { database: "making", ..config.clone() }), Vault.Live(WORD) } {
-        let book = whole_book()?
+    // It ends like a trial when whoever makes it is killed.
+    let making = new_name()?
+    Db.say("CREATE DATABASE $making STRATEGY file_copy")?
+    try { provide { Db.Session(pg.Config { database: making.clone(), ..config.clone() }), Vault.Live(WORD) } {
         settle(book)?
         // Somebody has to be able to change the rights, or nobody may be hired.
         Db.say(WRITE)?
@@ -127,7 +139,7 @@ priv fn first_database(config: pg.Config, name: str) needs { std.sys.Host, std.L
         Stopped { why, .. } => fail Refusal.new(.Broken, why),
         e => fail e,
     }
-    Db.say("ALTER DATABASE making RENAME TO $name")?
+    Db.say("ALTER DATABASE $making RENAME TO $name")?
 }
 
 /// Whatever is repeated waits for ten years, or a round that comes just now would be counted among what a test has left to be done. When Scope

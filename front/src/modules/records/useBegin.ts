@@ -58,7 +58,7 @@ export const useBegin = () => {
       };
       const endTyped = keepTyped();
       if (pageOf(store.get(pagesState), 'form', kindName)) {
-        openForm(kind, values, staysHere);
+        openForm(kind, values, staysHere, given);
 
         return;
       }

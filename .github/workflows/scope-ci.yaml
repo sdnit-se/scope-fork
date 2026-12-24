@@ -84,6 +84,7 @@ jobs:
       server: ${{ steps.affected.outputs.server }}
       rust: ${{ steps.affected.outputs.rust }}
       look: ${{ steps.affected.outputs.look }}
+      blood: ${{ steps.affected.outputs.blood }}
       images: ${{ steps.images.outputs.images }}
     steps:
       - id: affected
@@ -107,9 +108,13 @@ jobs:
               {"app": "kleer", "folder": "blood/kleer", "paths": "blood/kleer"},
           ]
 
-          def emit(shared=True, front=True, server=True, rust=True, look=True, images=IMAGES):
+          # The Blood programs with a check.sh in their folder, and the paths that each is made from.
+          BLOOD = {"server": ("server/",)}
+
+          def emit(shared=True, front=True, server=True, rust=True, look=True, blood=BLOOD, images=IMAGES):
               for k, v in [("shared", shared), ("front", front), ("server", server), ("rust", rust), ("look", look)]:
                   print(f"{k}={'true' if v else 'false'}")
+              print(f"blood={json.dumps(sorted(blood))}")
               print(f"images={json.dumps(images)}")
 
           if os.environ["EVENT_NAME"] == "workflow_dispatch" or os.environ["GIT_REF"] == "refs/heads/main" or not os.environ["GIT_REF"].startswith("refs/heads/"):
@@ -132,14 +137,17 @@ jobs:
               raise SystemExit(0)
 
           shared = front = server = rust = look = False
-          apps = set()
+          apps, blood = set(), set()
           for entry in files:
               paths = [entry.get("filename", "")]
               if entry.get("previous_filename"):
                   paths.append(entry["previous_filename"])
               for path in paths:
                   look = look or path.startswith(LOOK)
-                  if path == "package.json" or path.endswith("/package.json"):
+                  programs = [name for name, made_from in BLOOD.items() if path.startswith(made_from)]
+                  if programs:
+                      blood.update(programs)
+                  elif path == "package.json" or path.endswith("/package.json"):
                       shared = front = server = True
                       apps.add("crm")
                   elif path.startswith(RUST):
@@ -161,7 +169,7 @@ jobs:
                       shared = front = server = rust = True
                       apps.update(image["app"] for image in IMAGES)
 
-          emit(shared, front, server, rust, look, [image for image in IMAGES if image["app"] in apps])
+          emit(shared, front, server, rust, look, blood, [image for image in IMAGES if image["app"] in apps])
           PY
           cat "$GITHUB_OUTPUT"
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -267,6 +275,33 @@ jobs:
           key: rust-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: rust-${{ runner.os }}-
       - run: mise run check:rust
+
+  check-blood:
+    name: check (${{ matrix.program }})
+    if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.blood != '[]'
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        program: ${{ fromJSON(needs.changes.outputs.blood) }}
+    env:
+      BLOOD_VERSION: 0.0.21
+      BLOOD_SHA256: d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+        with:
+          version: 2026.10.23
+      - run: |
+          curl -fsSL -o "$RUNNER_TEMP/blood.tar.gz" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/blood" && tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - run: ${{ matrix.program }}/check.sh
 
   look-scope-list:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.look == 'true'
@@ -437,6 +472,7 @@ jobs:
       - typecheck-front
       - build-front
       - check-rust
+      - check-blood
       - look-scope-list
       - check-server
       - test-front

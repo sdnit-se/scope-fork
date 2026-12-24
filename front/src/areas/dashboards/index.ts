@@ -11,5 +11,5 @@ export default {
       page: lazy(() => import('./Dashboard')),
     },
   ],
-  blocks: { CHART: block, TEXT: block, WEB: block },
+  blocks: { chart: block, text: block, web: block },
 } satisfies Area;

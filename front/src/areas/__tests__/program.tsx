@@ -4,6 +4,7 @@ import { I18nProvider } from '@lingui/react';
 import { act, render, screen } from '@testing-library/react/pure';
 import { Provider as JotaiProvider } from 'jotai';
 import { MemoryRouter } from 'react-router-dom';
+import { type Kind } from 'scope';
 import { ToastProvider } from 'twenty-ui/components/feedback';
 
 import { SharedAppProviders } from '@/app/components/SharedAppProviders';
@@ -24,8 +25,7 @@ import { ContextStoreComponentInstanceContext } from '@/context-store/states/con
 import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context-store/states/contextStoreCurrentObjectMetadataItemIdComponentState';
 import { contextStoreTargetedRecordsRuleComponentState } from '@/context-store/states/contextStoreTargetedRecordsRuleComponentState';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
-import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
-import { WidgetContentRenderer } from '@/page-layout/widgets/components/WidgetContentRenderer';
+import { Block } from '@/records/page/Block';
 import { SettingsNavigationDrawerItems } from '@/settings/components/SettingsNavigationDrawerItems';
 import { fill } from '@/start/start';
 import {
@@ -34,6 +34,14 @@ import {
 } from '@/ui/utilities/state/jotai/jotaiStore';
 import { KNOWN, mayChange } from '~/testing/known';
 import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
+
+const KIND: Kind = {
+  name: 'company',
+  words: 'Companies',
+  label: 'name',
+  may: ['see'],
+  fields: [],
+};
 
 type Situation = {
   address: string;
@@ -102,13 +110,16 @@ export const show = async ({
                       <header>
                         <StandalonePageCommandMenu />
                       </header>
-                      <WidgetContentRenderer
-                        widget={
-                          {
-                            type: 'pond.depth',
-                            title: 'Djup',
-                          } as unknown as PageLayoutWidget
-                        }
+                      <Block
+                        block={{
+                          id: 'depth',
+                          type: 'pond.depth',
+                          title: 'Djup',
+                          of: 'karpar',
+                        }}
+                        kind={KIND}
+                        row={{ id: '1', name: 'Tarn' }}
+                        isAlone={false}
                       />
                       <CommandMenuContextProviderContent
                         displayType="button"

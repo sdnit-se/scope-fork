@@ -17,13 +17,14 @@ import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts
 import { FieldInputDropdown } from '@/object-record/record-field/ui/meta-types/input/components/FieldInputDropdown';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
+import { AboutInput } from '@/records/AboutInput';
 import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
 import { numberFrom, shareFrom } from '@/records/numbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
-import { lookOf, type Row } from '@/records/values';
+import { isAbout, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
 import { CurrencyInput } from '@/ui/field/input/components/CurrencyInput';
@@ -346,6 +347,8 @@ export const Input = (props: InputProps) => {
     case 'link':
     case 'any':
       return <LinkInput {...props} />;
+    case 'links':
+      return isAbout(field) ? <AboutInput row={props.row} /> : null;
     case 'secret':
       return <Secret {...props} />;
     case 'prose':

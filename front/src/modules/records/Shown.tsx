@@ -1,7 +1,13 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { type MouseEvent, useContext } from 'react';
-import { type Choice, type Field, type Linked, type Money } from 'scope';
+import {
+  type Choice,
+  type Field,
+  type Linked,
+  type Links,
+  type Money,
+} from 'scope';
 import { formatToShortNumber } from 'twenty-shared/utils';
 import { OverflowingList } from 'twenty-ui/components/layout';
 import { Chip, Tag } from 'twenty-ui/primitives/data-display';
@@ -224,6 +230,28 @@ export const Shown = ({
           triggerEvent={trigger}
           onClick={onLink}
         />
+      );
+    }
+    case 'links': {
+      const { count, first } = value as Links;
+
+      return (
+        <OverflowingList overflowLabel={t`Show all items`}>
+          {[
+            ...first.map(({ id, name, kind = field.links }) => (
+              <RecordChip
+                key={id}
+                objectNameSingular={kind ?? ''}
+                record={{ id, name: name ?? '', __typename: kind ?? '' }}
+                forceDisableClick={still}
+                triggerEvent={trigger}
+              />
+            )),
+            ...(count > first.length
+              ? [<Chip key="more">{`+${count - first.length}`}</Chip>]
+              : []),
+          ]}
+        </OverflowingList>
       );
     }
     case 'data':

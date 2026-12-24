@@ -1,0 +1,21 @@
+/** What kinds were called before. Addresses with these names stand in mail, notices and bookmarks, so they lead on for ever. */
+const NOW: Record<string, string> = {
+  attachment: 'file',
+  candidateNote: 'sealed',
+  jobApplication: 'application',
+  kleerAssignment: 'assignment',
+  kleerMonth: 'month',
+  messageCampaign: 'mailing',
+  messageList: 'list',
+  messageListMember: 'listed',
+  messageThread: 'thread',
+  noteTarget: 'about',
+  opportunity: 'deal',
+  recruitingJob: 'opening',
+  taskTarget: 'about',
+  websiteForm: 'form',
+  workspaceMember: 'member',
+};
+
+export const nameNow = (kind: string) =>
+  Object.hasOwn(NOW, kind) ? NOW[kind] : kind;

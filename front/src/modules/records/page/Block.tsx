@@ -1,0 +1,95 @@
+import { type ComponentType, lazy, Suspense } from 'react';
+import { ErrorBoundary } from 'react-error-boundary';
+import { type Kind } from 'scope';
+import { useIsMobile } from 'twenty-ui/utilities';
+
+import { PageLayoutWidgetInvalidConfigDisplay } from '@/page-layout/widgets/components/PageLayoutWidgetInvalidConfigDisplay';
+import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';
+import { Cell } from '@/records/Cell';
+import { fieldOf } from '@/records/kinds';
+import { BlockFrame } from '@/records/page/BlockFrame';
+import { FieldsBlock } from '@/records/page/FieldsBlock';
+import {
+  type Block as Kept,
+  type FieldBlock,
+  type FieldsBlock as Fields,
+} from '@/records/page/layout';
+import { LinkedBlock } from '@/records/page/LinkedBlock';
+import { areas } from '~/areas/all';
+import { type BlockProps } from '~/areas/area';
+import { word } from '~/areas/word';
+
+const ProseBlock = lazy(() => import('@/records/page/ProseBlock'));
+
+const FROM_AREAS: Record<string, ComponentType<BlockProps>> = Object.assign(
+  {},
+  ...areas.map(({ blocks }) => blocks),
+);
+
+/** One field by itself, whatever it holds. */
+const OneField = ({ kind, row, block }: BlockProps) => {
+  const one = block as FieldBlock;
+  const field = fieldOf(kind, one.field);
+  if (field === undefined) return null;
+
+  return field.type === 'links' ? (
+    <LinkedBlock kind={kind} row={row} block={one} field={field} />
+  ) : one.looks === 'editor' ? (
+    <ProseBlock kind={kind} row={row} block={one} />
+  ) : (
+    <Cell
+      key={row.id}
+      kind={kind}
+      field={field}
+      row={row}
+      place={block.id}
+      lines={100}
+    />
+  );
+};
+
+const OWN: Record<string, ComponentType<BlockProps>> = {
+  fields: ({ kind, row, block }) => (
+    <FieldsBlock kind={kind} row={row} block={block as Fields} />
+  ),
+  field: OneField,
+};
+
+/** Whether there is anything to show in a block, for this reader and on this screen. */
+export const useIsShown = (kind: Kind) => {
+  const isMobile = useIsMobile();
+
+  return (block: Kept) =>
+    (block.only === undefined || (block.only === 'phone') === isMobile) &&
+    (block.type === 'field'
+      ? fieldOf(kind, (block as FieldBlock).field) !== undefined
+      : block.type in OWN || block.type in FROM_AREAS);
+};
+
+type FramedProps = BlockProps & {
+  /** Whether it stands by itself, so that the tab's title is title enough. */
+  isAlone: boolean;
+};
+
+/** A block of a page with its title. One that fails does not take the page with it. */
+export const Block = ({ block, kind, row, isAlone }: FramedProps) => {
+  const Content = FROM_AREAS[block.type] ?? OWN[block.type];
+  const isTitled = !isAlone && Boolean(block.title);
+  if (Content === undefined) return null;
+
+  return (
+    <BlockFrame
+      name={block.type}
+      title={isTitled ? word(block.title ?? '') : undefined}
+    >
+      <ErrorBoundary
+        FallbackComponent={PageLayoutWidgetInvalidConfigDisplay}
+        resetKeys={[row.id, block]}
+      >
+        <Suspense fallback={<WidgetSkeletonLoader />}>
+          <Content block={block} kind={kind} row={row} />
+        </Suspense>
+      </ErrorBoundary>
+    </BlockFrame>
+  );
+};

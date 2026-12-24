@@ -1,0 +1,26 @@
+/// How each colleague wants it to look. It is laid with the rest of the colleague. What follows their computer is empty here.
+namespace moving.signin
+
+pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
+    p.more("member")?
+    p.same("title", "jobTitle")
+    p.same("language", "locale")
+    chosen(mut p, "look", "colorScheme", ["System", "Light=light", "Dark=dark"])
+    chosen(mut p, "size", "uiScale", ["Default", "Smaller=smaller", "Large=large", "Larger=larger"])
+    chosen(mut p, "opens", "openRecordIn", ["SIDE_PANEL", "SIDE_PANEL=beside", "RECORD_PAGE=page"])
+    chosen(mut p, "dates", "dateFormat", ["SYSTEM", "MONTH_FIRST=month_first", "DAY_FIRST=day_first", "YEAR_FIRST=year_first"])
+    chosen(mut p, "times", "timeFormat", ["SYSTEM", "HOUR_24=24", "HOUR_12=12"])
+    chosen(mut p, "numbers", "numberFormat", ["SYSTEM", "COMMAS_AND_DOT=comma_dot", "SPACES_AND_COMMA=space_comma", "DOTS_AND_COMMA=dot_comma", "APOSTROPHE_AND_DOT=apostrophe_dot"])
+    chosen(mut p, "week", "calendarStartDay", ["7", "0=sunday", "1=monday", "6=saturday"])
+}
+
+/// A choice that has a value there also where nobody has chosen, which is the first of `values`. The others stand as `there=here`.
+priv fn chosen(mut p: moving.Plan, field: str, column: str, values: Vec<str>) {
+    let (here, there): (Vec<str>, Vec<str>) = ([], [])
+    for i in 1..values.len() {
+        let two = values[i].split("=")
+        here.push("WHEN '${two[0]}' THEN '${two[1]}'")
+        there.push("WHEN '${two[1]}' THEN '${two[0]}'")
+    }
+    p.made(field, column, "CASE t.${moving.quoted(column)}::text ${std.text.join(here, " ")} END", [(column.clone(), "CASE n.$field ${std.text.join(there, " ")} ELSE '${values[0]}' END")])
+}

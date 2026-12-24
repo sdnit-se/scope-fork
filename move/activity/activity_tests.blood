@@ -1,0 +1,60 @@
+namespace moving
+
+test "a note keeps its text, and a title only where somebody wrote one" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            let long = "x".repeat(90)
+            there("""
+                INSERT INTO note (id, title, "bodyV2Markdown", "bodyV2Tiptap", "bodyV2Blocknote", "activityType", "occurredAt", "emailMessageId", "emailDirection", "emailSendStatus") VALUES
+                  (n(1), 'Called *Åsa*', E'\\n## Called \\\\*Åsa\\\\*\\nand more', '{"type":"doc"}', '[]', 'CALL', '2026-11-01 10:00+00', NULL, NULL, NULL),
+                  (n(2), 'About the boat', 'She wants two', NULL, NULL, 'EMAIL', NULL, '<1@x.example>', 'INBOUND', 'UNCERTAIN'),
+                  (n(3), left('$long', 79) || '…', '$long', NULL, NULL, NULL, NULL, NULL, NULL, NULL), (n(4), '', '[a link](https://x.example)', NULL, NULL, 'NOTE', NULL, NULL, NULL, NULL), (n(5), 'a link', '[a link](https://x.example)', NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT heading, sort, blocks, direction, went FROM note ORDER BY id")? == "-|call|{\"type\":\"doc\"}|-|-\nAbout the boat|email|-|received|unsure\n-|-|-|-|-\n-|note|-|-|-\n-|-|-|-|-"
+            // A note that only the oldest editor could read is not lost without a word.
+            there("INSERT INTO note (id, \"bodyV2Blocknote\") VALUES (n(6), '[{\"type\":\"paragraph\"}]')")?
+            assert compared_now([])?.contains("note.bodyV2Blocknote holds something on 1, and nothing says what becomes of it")
+        }
+    }
+}
+
+test "when a task was finished is what the timeline says, or the day it was due if it was brought in, or its last change" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO task (id, title, status, "updatedAt", "dueAt", "sourceId") VALUES (n(1), 'told', 'DONE', '2026-12-20+00', '2026-12-01+00', NULL), (n(2), 'brought', 'DONE', '2026-12-20+00', '2026-10-01+00', 'elsewhere:7'), (n(3), 'last change', 'DONE', '2026-12-20+00', '2026-12-01+00', NULL), (n(4), 'open', 'IN_PROGRESS', '2026-12-20+00', NULL, NULL);
+                INSERT INTO "timelineActivity" ("targetTaskId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(1), '2026-12-05 09:00+00', '{"action":"updated"}', '{"diff":{"status":{"before":"TODO","after":"DONE"}}}');
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT title, state, finished_at FROM task ORDER BY id")? == "told|done|2026-12-05T09:00:00+00:00\nbrought|done|2026-10-01T00:00:00+00:00\nlast change|done|2026-12-20T00:00:00+00:00\nopen|doing|-"
+        }
+    }
+}
+
+test "both tables of links become one kind, and a link that the program made says so" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, "nameLastName") VALUES (n(111), 'P'); INSERT INTO "_jobApplication" (id, name) VALUES (n(131), 'J'); INSERT INTO note (id, title) VALUES (n(1), 'N'); INSERT INTO task (id, title) VALUES (n(2), 'T');
+                INSERT INTO "noteTarget" (id, "noteId", "targetCompanyId", "createdByWorkspaceMemberId", "createdByName") VALUES (uuid_generate_v5('09068055-dad4-4e4f-a09e-ccedb8424ece', n(1) || ':' || n(101)), n(1), n(101), n(32), 'Sven Seller');
+                INSERT INTO "noteTarget" (id, "noteId", "targetPersonId", "createdByWorkspaceMemberId", "createdByName") VALUES (n(201), n(1), n(111), n(32), 'Sven Seller');
+                INSERT INTO "noteTarget" (id, "noteId", "targetJobApplicationId", "createdAt") VALUES (n(202), n(1), n(131), '2026-01-01'), (n(203), n(1), n(131), '2026-01-02');
+                INSERT INTO "noteTarget" (id, "noteId") VALUES (n(204), n(1));
+                INSERT INTO "taskTarget" (id, "taskId", "targetCompanyId", "deletedAt") VALUES (n(205), n(2), n(101), '2026-12-23');
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT (SELECT kind FROM record WHERE id = item) AS item, (SELECT kind FROM record WHERE id = target) AS target, made_by = n(32) AS sven, made_via, trashed_at IS NOT NULL AS trashed FROM about ORDER BY 1, 2")?
+                == "note|application|-|System|false\nnote|company|-|on-the-account|false\nnote|person|true|-|false\ntask|company|-|System|true"
+            there("INSERT INTO company (id, name) VALUES (n(102), 'B'); INSERT INTO \"noteTarget\" (id, \"noteId\", \"targetJobApplicationId\", \"targetCompanyId\") VALUES (n(206), n(1), n(131), n(102))")?
+            assert told_by_comparison()?.contains("1 are laid, but look at them: It joins more than two")
+            there("DELETE FROM \"noteTarget\" WHERE id = n(206)")?
+            let said = told_by_comparison()?
+            assert !said.contains("look at them")
+            assert said.contains("1 stay behind: It joins nothing to anything any more") && said.contains("1 stay behind: The same link stands there twice") && !said.contains("nothing says why")
+        }
+    }
+}

@@ -1,0 +1,120 @@
+/// What `move` writes in the new Scope, as SQL made from the plan and from the fields that are there.
+namespace moving
+
+pub fn Ready.field(r: Ready, kind: str, name: str) -> Option<view Held> {
+    let .Some(at) = r.held.find_index({ one => one.kind == kind && one.name == name }) else { return .None }
+    r.held.get_view(at)
+}
+
+/// Whether a field has to wait until everything else is laid: a link to a kind that comes later or to its own, and a value that no two
+/// records share, which one may have given up to another in the same moment. What a record cannot be without cannot wait.
+pub fn Ready.waits(r: Ready, at: u64, field: str) -> bool {
+    let kind = r.plan.sources[at].kind.clone()
+    let .Some(held) = r.field(kind, field) else { return false }
+    if held.needed { return false }
+    if held.one || held.type == "any" { return true }
+    let .Some(leads) = held.links else { return false }
+    for i in 0..at { if r.plan.sources[i].kind == leads && leads != kind { return false } }
+    held.type == "link" && !(field is "made_by" | "changed_by")
+}
+
+/// The fields that a source lays, those that wait or those that do not.
+pub fn Ready.lays(r: Ready, at: u64, waiting: bool) -> Vec<str> { [line.field.clone() for line in r.plan.sources[at].lines if !line.figure && r.waits(at, line.field) == waiting] }
+
+priv fn columns_of(names: Vec<str>, before: str = "") -> str { std.text.join(["$before${quoted(name)}" for name in names], ", ") }
+
+/// Looks at the rows in `came` before they are laid. What does not fit is taken out of its row and set aside with the reason, so a record
+/// comes along although one of its values cannot.
+priv fn sorted_out(r: Ready, at: u64) -> str {
+    let s: view Source = r.plan.sources[at]
+    let (name, kind) = (literal(s.name), literal(s.kind))
+    """
+    DELETE FROM move.misfit m USING came c WHERE m.source = $name AND m.id = c.id;
+    INSERT INTO move.misfit SELECT $name, c.id, f.name, y.why, y.value FROM came c JOIN field f ON f.kind = $kind AND f.formula IS NULL AND c.row ? f.name AND c.row -> f.name <> 'null'
+      CROSS JOIN LATERAL (SELECT c.row -> f.name AS value) v
+      CROSS JOIN LATERAL (SELECT CASE
+        WHEN f.type = 'choice' AND f.choices IS NOT NULL AND NOT EXISTS (SELECT FROM jsonb_array_elements(f.choices) o WHERE o -> 'is' = v.value) THEN 'There is no such choice.'
+        WHEN f.type = 'choices' AND f.choices IS NOT NULL AND EXISTS (SELECT FROM jsonb_array_elements(v.value) e WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(f.choices) o WHERE o -> 'is' = e)) THEN 'There is no such choice.'
+        WHEN f.type IN ('link', 'any') AND f.name <> ALL (${listed(r.lays(at, true))}) AND NOT EXISTS (SELECT FROM record x WHERE x.id = (v.value #>> '{}')::uuid AND x.kind = coalesce(f.links, x.kind)) THEN 'It leads to a record that is not here.'
+        WHEN f.type = 'money' AND v.value ->> 'currency' IS NULL THEN 'It is an amount without a currency.' END AS why,
+        CASE WHEN f.type = 'choices' THEN (SELECT jsonb_agg(e) FROM jsonb_array_elements(v.value) e WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(f.choices) o WHERE o -> 'is' = e)) ELSE v.value END AS value) y
+      WHERE y.why IS NOT NULL;
+    UPDATE came c SET row = c.row || m.mended FROM (
+      SELECT m.id, jsonb_object_agg(m.field, CASE WHEN jsonb_typeof(c.row -> m.field) = 'array' THEN (SELECT coalesce(jsonb_agg(e), 'null') FROM jsonb_array_elements(c.row -> m.field) e WHERE NOT m.value @> e) ELSE 'null' END) AS mended
+      FROM move.misfit m JOIN came c USING (id) WHERE m.source = $name GROUP BY m.id) m WHERE m.id = c.id;
+    INSERT INTO late SELECT $kind, c.id, f, c.row -> f, $name FROM came c CROSS JOIN unnest(${listed(r.lays(at, true))}) f ON CONFLICT (kind, field, id) DO UPDATE SET value = excluded.value;
+    INSERT INTO seen SELECT $kind, id FROM came ON CONFLICT DO NOTHING;
+    ${led_by(r, at)}
+    INSERT INTO record (id, kind) SELECT id, $kind FROM came ON CONFLICT DO NOTHING;
+    INSERT INTO move.misfit SELECT $name, c.id, '', 'Another record has that id.', c.row FROM came c JOIN record x USING (id) WHERE x.kind <> $kind ON CONFLICT DO NOTHING
+    """
+}
+
+/// Remembers every link in `came` that leads elsewhere than it does here. Only what is nothing but a link is asked, such as somebody's place on
+/// a list: that moves when two become one. A deal gets another contact on any day.
+priv fn led_by(r: Ready, at: u64) -> str {
+    let links = links_of(r, at)
+    if links.is_empty() || links.len() != ties_of(r, at).len() { return "" }
+    let pairs = std.text.join(["(t.${quoted(link)}, c.row ->> ${literal(link)})" for link in links], ", ")
+    "INSERT INTO led SELECT x.was, x.now::uuid FROM came c JOIN ${quoted(r.plan.sources[at].kind)} t USING (id) CROSS JOIN LATERAL (VALUES $pairs) x (was, now) WHERE x.was::text <> x.now ON CONFLICT DO NOTHING;"
+}
+
+/// Puts the rows in `came` where they belong, and counts those that were not so already.
+priv fn upserting(r: Ready, at: u64) -> str {
+    let (table, names) = (quoted(r.plan.sources[at].kind), r.lays(at, false))
+    """
+    WITH done AS (INSERT INTO $table AS t (id, ${columns_of(names)}) SELECT c.id, ${columns_of(names, "n.")} FROM came c JOIN record x ON x.id = c.id AND x.kind = ${literal(r.plan.sources[at].kind)} CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, c.row) n
+      ON CONFLICT (id) DO UPDATE SET (${columns_of(names)}) = ROW(${columns_of(names, "excluded.")}) WHERE (${columns_of(names, "t.")}) IS DISTINCT FROM (${columns_of(names, "excluded.")}) RETURNING 1) SELECT count(*) FROM done
+    """
+}
+
+/// The same where the new Scope has taken over and evidence still comes: new rows, and values where there are none.
+priv fn filling(r: Ready, at: u64) -> str {
+    let (table, names) = (quoted(r.plan.sources[at].kind), r.lays(at, false))
+    if !r.plan.sources[at].more.adds { return "SELECT 0" }
+    let filled = std.text.join(["coalesce(t.${quoted(name)}, excluded.${quoted(name)})" for name in names], ", ")
+    """
+    WITH done AS (INSERT INTO $table AS t (id, ${columns_of(names)}) SELECT c.id, ${columns_of(names, "n.")} FROM came c CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, c.row) n
+      ON CONFLICT (id) DO UPDATE SET (${columns_of(names)}) = ROW($filled) WHERE (${columns_of(names, "t.")}) IS DISTINCT FROM ($filled) RETURNING 1) SELECT count(*) FROM done
+    """
+}
+
+/// Lays the values of one field that had to wait. A link that leads nowhere, and a value that another record has, are set aside.
+priv fn waited_for(one: Waited, held: Held, fills: bool) -> str {
+    let (table, field) = (quoted(one.kind), quoted(one.field))
+    let which = "l.kind = ${literal(one.kind)} AND l.field = ${literal(one.field)} AND l.source = ${literal(one.source)}"
+    let bad = if held.type is "link" | "any" {
+        "NOT EXISTS (SELECT FROM record x WHERE x.id = l.value${if held.links is .Some(kind) { " AND x.kind = ${literal(kind)}" } else { "" }})"
+    } else { "l.nr > 1 OR EXISTS (SELECT FROM $table t WHERE lower(t.$field::text) = l.low AND t.id <> l.id)" }
+    """
+    WITH l AS MATERIALIZED (SELECT l.id, lower(l.value #>> '{}') AS low, (jsonb_populate_record(NULL::$table, jsonb_build_object(l.field, l.value))).$field AS value, row_number() OVER (PARTITION BY lower(l.value #>> '{}') ORDER BY l.id) AS nr FROM late l WHERE $which),
+      bad AS (INSERT INTO move.misfit SELECT ${literal(one.source)}, l.id, ${literal(one.field)}, ${literal(if held.type is "link" | "any" { "It leads to a record that is not here." } else { "Another record has the same." })}, to_jsonb(l.value) FROM l WHERE l.value IS NOT NULL AND ($bad)
+        ON CONFLICT (source, id, field) DO UPDATE SET why = excluded.why, value = excluded.value RETURNING id),
+      done AS (UPDATE $table t SET $field = g.value FROM (SELECT l.id, CASE WHEN NOT EXISTS (SELECT FROM bad WHERE bad.id = l.id) THEN l.value END AS value FROM l) g
+        WHERE g.id = t.id AND t.$field IS DISTINCT FROM g.value${if fills { " AND t.$field IS NULL" } else { "" }} RETURNING 1)
+    SELECT count(*) FROM done
+    """
+}
+
+/// Lets go of values that no two records share, where another comes instead, so that one can go from record to record in one pass. One that
+/// is kept here although it is gone there gives its value up to one that is still there.
+priv fn let_go(one: Waited) -> str {
+    let (table, field, source) = (quoted(one.kind), quoted(one.field), literal(one.source))
+    let which = "l.kind = ${literal(one.kind)} AND l.field = ${literal(one.field)}"
+    """
+    UPDATE $table t SET $field = NULL FROM late l WHERE $which AND l.id = t.id AND t.$field IS NOT NULL AND lower(t.$field::text) IS DISTINCT FROM lower(l.value #>> '{}');
+    WITH gives AS (UPDATE $table t SET $field = NULL FROM $table was JOIN move.laid k ON k.source = $source AND k.id = was.id AND k.kept WHERE t.id = was.id
+        AND EXISTS (SELECT FROM late l LEFT JOIN move.laid o ON o.source = $source AND o.id = l.id WHERE $which AND l.id <> was.id AND o.kept IS NOT TRUE AND lower(l.value #>> '{}') = lower(was.$field::text)) RETURNING t.id, was.$field AS value)
+      INSERT INTO move.misfit SELECT $source, id, ${literal(one.field)}, 'Another record has the same.', to_jsonb(value) FROM gives ON CONFLICT (source, id, field) DO UPDATE SET why = excluded.why, value = excluded.value
+    """
+}
+
+/// The words that the records in `seen` are found by, as the trigger of the new Scope would have written them.
+priv fn worded(kind: str) -> str {
+    let table = quoted(kind)
+    """
+    INSERT INTO word SELECT t.id, f.name, f.kind, words(to_jsonb(t) ->> f.name) FROM seen s JOIN $table t ON t.id = s.id JOIN field f ON f.kind = s.kind AND f.searched AND f.formula IS NULL WHERE s.kind = ${literal(kind)} AND to_jsonb(t) ->> f.name IS NOT NULL
+      ON CONFLICT (record, field) DO UPDATE SET words = excluded.words WHERE word.words <> excluded.words;
+    DELETE FROM word w USING seen s JOIN $table t ON t.id = s.id WHERE s.kind = ${literal(kind)} AND w.record = s.id AND to_jsonb(t) ->> w.field IS NULL
+    """
+}

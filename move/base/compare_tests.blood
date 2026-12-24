@@ -1,0 +1,117 @@
+namespace moving
+
+test "a comparison finds whatever is not the same, on either side" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name, "accountDealCount") VALUES (n(101), 'A', 1), (n(102), 'B', 0), (n(103), 'C', 0); INSERT INTO opportunity (id, name, "companyId") VALUES (n(121), 'D', n(101));
+                INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(101), '{"action":"created"}', '{}'), (n(302), n(102), '{"action":"created"}', '{}');
+                """)?
+            let _ = laid_again()?
+            assert compared_now([])? == "the same" && !told_by_comparison()?.contains("figure deals")
+            // As somebody might who goes round everything.
+            New.say("""
+                ALTER TABLE company DISABLE TRIGGER USER; ALTER TABLE deal DISABLE TRIGGER USER; ALTER TABLE rights DISABLE TRIGGER USER; UPDATE company SET city = 'x', changed_at = NULL WHERE id = n(101); DELETE FROM company WHERE id = n(102); INSERT INTO record VALUES (n(109), 'company'); INSERT INTO company (id, name, made_at) VALUES (n(109), 'E', now());
+                UPDATE word SET words = 'x' WHERE record = n(103); DELETE FROM change WHERE call = n(302); UPDATE change SET at = now() WHERE call = n(301); INSERT INTO change (kind, record, now) VALUES ('deal', n(121), '{"name": "x"}'); UPDATE rights SET may = '{}' WHERE role = 'seller' AND kind = 'deal'
+                """) catch { e => fail loud(e) }
+            let r = whole_plan()?
+            Old.say(.Records, "BEGIN")?
+            let c = compared(r, [], [])?
+            Old.say(.Records, "COMMIT")?
+            let said = std.text.join(c.said, "\n")
+            assert said.contains("company: 3 there, 3 differ") && said.contains("  ${n(101)}: city, changed_at") && said.contains("  ${n(102)}: it is not here") && said.contains("  ${n(109)}: it is not there") && said.contains("2 are not found by the words")
+            assert said.contains("history: 2 lines there, 2 differ") && said.contains("1 lines about a copy that did not come from there") && c.differs > 8
+        }
+    }
+}
+
+test "a comparison stops at a table, a column, a row or a line that nobody speaks for" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                CREATE TABLE "somethingNew" (id int); CREATE TABLE core.nothing (id int); ALTER TABLE company ADD "favouriteColour" text, ADD "neverUsed" text; INSERT INTO company (id, name, "favouriteColour") VALUES (n(101), 'A', 'red'); INSERT INTO "_kleerMonth" ("of") VALUES ('x');
+                INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(101), '{"action":"sung"}', '{}'); UPDATE "workspaceMember" SET "avatarUrl" = 'x' WHERE id = n(32)
+                """)?
+            assert !told_by_comparison()?.contains("somethingNew")
+            there("INSERT INTO \"somethingNew\" VALUES (1)")?
+            let said = compared_now([])?
+            assert said.contains("the table somethingNew holds something, and nobody says what becomes of it") && !said.contains("core.nothing") && said.contains("company.favouriteColour holds something on 1, and") && !said.contains("neverUsed")
+            assert said.contains("1 lines of timelineActivity are not told") && said.contains("the table _kleerMonth: kleer lays it, and does not yet") && said.contains("workspaceMember.avatarUrl: files brings it, and does not yet, on 1")
+        }
+    }
+}
+
+test "a comparison stops at a row that is not laid and that nothing speaks for" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO \"messageList\" (id, name) VALUES (n(141), 'L'), (n(142), 'M'), (n(143), 'N')")?
+            let plan = small_plan()
+            plan.lays("list", "messageList", only: "t.name = 'L'")
+            plan.same("name", "name")
+            plan.passes("t.name = 'M'", "It is the second")
+            plan.leaves("description sourceViewId position", "They are not what is tried")
+            let c = looked_over(ready(plan, [], NEW_WORD)?, [])?.1
+            let said = std.text.join(c.said, "\n")
+            std.test.assert_msg(c.differs == 1 && said.contains("  1 stay behind: It is the second") && said.contains("  1 rows of messageList are not laid, and nothing says why"), said)
+        }
+    }
+}
+
+test "the plan names nothing that is not there" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            let plan = Plan.new()
+            plan.says("trial")
+            plan.lays("company", "company")
+            plan.same("nme", "name")
+            plan.same("city", "addressCity")
+            let off = try ready(plan, [], NEW_WORD)
+            assert off is .Err(e) && e.why == "The plan names what is not there: company.nme, company.addressCity."
+            plan.awaits("something", "boats")
+            assert (try ready(plan, [], NEW_WORD)) is .Err(e) && e.why == "Something waits for boats, and there is no such area."
+            let other = Plan.new()
+            other.says("trial")
+            other.lays("list", "contact", place: .Marketing)
+            assert (try ready(other, [], NEW_WORD)) is .Err(e) && e.why == "trial reads an old database that was not given: OLD_MARKETING_URL must be set."
+        }
+    }
+}
+
+test "a comparison counts what differs, what waits, other figures and what does not fit, each by itself" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name, "accountDealCount") VALUES (n(101), 'A', 7); INSERT INTO "messageListMember" (id) VALUES (n(211)); INSERT INTO "_kleerMonth" ("of") VALUES ('x'); INSERT INTO person (id, "nameLastName", "avatarUrl", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode") VALUES (n(111), 'P', 'x', '46701234567', '+46');
+                INSERT INTO "timelineActivity" (id, "targetKleerMonthId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(9), '{"action":"created"}', '{}');
+                INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(302), n(101), '{"action":"updated"}', '{"diff":{"name":{"before":"B","after":"A"},"favouriteColour":{"before":"red","after":"blue"}}}'), (n(303), n(101), '{"action":"updated"}', '{"diff":{"favouriteColour":{"before":"blue","after":"red"}}}'),
+                  (n(304), n(101), '{"action":"updated"}', '{"diff":{"position":{"before":1,"after":2}}}');
+                INSERT INTO "timelineActivity" (id, "targetPersonId", "timelineActivityTypeSnapshot", properties) VALUES (n(305), n(111), '{"action":"updated"}', '{"diff":{"avatarFile":{"before":null,"after":"x"}}}')
+                """)?
+            let (new, c) = looked_over(whole_plan()?, [])?
+            let said = std.text.join(c.said, "\n")
+            assert new > 0 && "${c.differs} ${c.waits} ${c.figures} ${c.aside}" == "2 4 1 1"
+            assert said.contains("2 lines tell of company.favouriteColour, and nothing says what becomes of it") && said.contains("1 lines tell of person.avatarFile, which files brings") && said.contains("the figure deals is another on 1") && said.contains("1 are laid, but look at them: A phone number does not fit the country")
+            assert looked_over(whole_plan()?, [])?.0 == 0
+        }
+    }
+}
+
+test "a comparison looks through every old database that it is given, and says which it was not" {
+    provide { Trying } {
+        let ((old, new), (other, _)) = (trial()?, trial()?)
+        provide { Old.Session([Place.Records, Place.Marketing], [old, other]), New.Session(new) } {
+            Old.say(.Marketing, "DROP SCHEMA core CASCADE; DROP SCHEMA scope CASCADE; DROP SCHEMA workspace_trial CASCADE; CREATE SCHEMA marketing_delivery; CREATE TABLE marketing_delivery.contact AS SELECT 1 AS id; CREATE TABLE marketing_delivery.contact_of_a_new_kind AS SELECT 1 AS id; CREATE TABLE marketing_delivery.staff_block AS SELECT 1 AS id")?
+            let c = looked_over(whole_plan()?, [])?.1
+            let said = std.text.join(c.said, "\n")
+            assert said.contains("the table marketing_delivery.contact: audience lays it, and does not yet") && said.contains("the table marketing_delivery.contact_of_a_new_kind holds something, and nobody says") && !said.contains("staff_block") && c.differs == 2 && c.waits == 1
+            assert said.contains("the old database that OLD_PAGES_URL leads to, since it was not given") && !said.contains("OLD_MARKETING_URL")
+            // That is in the way of those who have something there, and of nobody else.
+            assert handing(["designer"])?.contains("2 differences") && handing(["mailbox"])?.contains("1 differences")
+        }
+    }
+}

@@ -58,7 +58,7 @@ type ChipProps = Omit<ComponentProps<'div'>, 'children'> & { Icon: IconComponent
 
 /** A test or an order that the list has, which a click changes and the cross takes away. */
 export const Chip = ({ Icon, name, value, isDanger, onRemove, ...rest }: ChipProps) => (
-  <Box {...rest} data-danger={isDanger || undefined}>
+  <Box {...(rest.onClick && { role: 'button', tabIndex: 0, onKeyDown: (event) => event.key === 'Enter' && event.target === event.currentTarget && event.currentTarget.click() })} {...rest} data-danger={isDanger || undefined}>
     <Icon size={14} style={{ flexShrink: 0 }} />
     <span>
       {name}

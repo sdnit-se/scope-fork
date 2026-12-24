@@ -10,7 +10,6 @@ import { RecordPageSidePanelPinnedCommandMenuItems } from '@/command-menu-item/c
 import { RecordShowCommandMenu } from '@/command-menu-item/components/RecordShowCommandMenu';
 import { CommandMenuComponentInstanceContext } from '@/command-menu/states/contexts/CommandMenuComponentInstanceContext';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
-import { RecordComponentInstanceContextsWrapper } from '@/object-record/components/RecordComponentInstanceContextsWrapper';
 import { RecordShowContainerContextStoreTargetedRecordsEffect } from '@/object-record/record-show/components/RecordShowContainerContextStoreTargetedRecordsEffect';
 import { computeRecordShowComponentInstanceId } from '@/object-record/record-show/utils/computeRecordShowComponentInstanceId';
 import { useKind } from '@/records/kinds';
@@ -60,45 +59,43 @@ const Frame = ({ kind, row, buttons, children }: FrameProps) => {
   const name = nameOf(kind, row).trim();
 
   return (
-    <RecordComponentInstanceContextsWrapper componentInstanceId={instanceId}>
-      <CommandMenuComponentInstanceContext.Provider value={{ instanceId }}>
-        <RecordShowContainerContextStoreTargetedRecordsEffect
-          recordId={row.id}
-        />
-        <PageTitle title={name ? `${name} - ${single}` : single} />
-        <PageCardLayout
-          header={
-            isBeside ? (
-              <PageCardHeader title={<Who kind={kind} row={row} isBeside />} />
-            ) : (
-              <PageCardHeader
-                breadcrumb={<Breadcrumb kind={kind} row={row} />}
-                actionButton={
-                  <>
-                    <RecordShowCommandMenu />
-                    {buttons}
-                    {!isArranging && <SidePanelToggleButton />}
-                  </>
-                }
-              />
-            )
-          }
-        >
-          <StyledPage>
-            {Boolean(row.trashed_at) && <Trashed kind={kind} row={row} />}
-            {children?.({ kind, row }) ?? <RecordPage kind={kind} row={row} />}
-            {isBeside && (
-              <SidePanelFooter
-                actions={[
-                  <RecordPageSidePanelCommandMenu key="options" />,
-                  <RecordPageSidePanelPinnedCommandMenuItems key="pinned" />,
-                ]}
-              />
-            )}
-          </StyledPage>
-        </PageCardLayout>
-      </CommandMenuComponentInstanceContext.Provider>
-    </RecordComponentInstanceContextsWrapper>
+    <CommandMenuComponentInstanceContext.Provider value={{ instanceId }}>
+      <RecordShowContainerContextStoreTargetedRecordsEffect
+        recordId={row.id}
+      />
+      <PageTitle title={name ? `${name} - ${single}` : single} />
+      <PageCardLayout
+        header={
+          isBeside ? (
+            <PageCardHeader title={<Who kind={kind} row={row} isBeside />} />
+          ) : (
+            <PageCardHeader
+              breadcrumb={<Breadcrumb kind={kind} row={row} />}
+              actionButton={
+                <>
+                  <RecordShowCommandMenu />
+                  {buttons}
+                  {!isArranging && <SidePanelToggleButton />}
+                </>
+              }
+            />
+          )
+        }
+      >
+        <StyledPage>
+          {Boolean(row.trashed_at) && <Trashed kind={kind} row={row} />}
+          {children?.({ kind, row }) ?? <RecordPage kind={kind} row={row} />}
+          {isBeside && (
+            <SidePanelFooter
+              actions={[
+                <RecordPageSidePanelCommandMenu key="options" />,
+                <RecordPageSidePanelPinnedCommandMenuItems key="pinned" />,
+              ]}
+            />
+          )}
+        </StyledPage>
+      </PageCardLayout>
+    </CommandMenuComponentInstanceContext.Provider>
   );
 };
 

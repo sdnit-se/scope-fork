@@ -8,7 +8,6 @@ export type CommandMenuContextApi = {
   isLayoutCustomizationModeEnabled: boolean;
   favoriteRecordIds: string[];
   isSelectAll: boolean;
-  hasAnySoftDeleteFilterOnView: boolean;
   numberOfSelectedRecords: number;
   objectPermissions: ObjectPermissions & { objectMetadataId: string };
   selectedRecords: ObjectRecord[];

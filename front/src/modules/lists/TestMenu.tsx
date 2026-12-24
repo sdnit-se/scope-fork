@@ -43,6 +43,8 @@ export const useSaid = (field: Field | undefined, test: Test | undefined): strin
   const nameOf = useNames(field, test?.value);
   if (!field || !test) return '';
   const { asks, value } = test;
+  if (asks === 'empty') return t`: Empty`;
+  if (asks === 'filled') return t`: NotEmpty`;
   if (isWhole(asks)) return `: ${wordsOf(asks, field).toLocaleLowerCase()}`;
   const said =
     asks === 'near'

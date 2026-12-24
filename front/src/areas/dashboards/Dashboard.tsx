@@ -31,6 +31,7 @@ import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { TabList } from '@/ui/layout/tab-list/components/TabList';
+import { TabListRoot } from '@/ui/layout/tab-list/components/TabListRoot';
 import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
 import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
@@ -412,6 +413,10 @@ export default function Dashboard() {
             )}
             {(layout.tabs.length > 1 || isArranging || hasPeriod(kept)) && (
               <StyledTabs>
+                <TabListRoot
+                  componentInstanceId={tabList}
+                  enabled={isArranging}
+                >
                 <TabList
                   aria-label={t`Tabs`}
                   componentInstanceId={tabList}
@@ -465,6 +470,7 @@ export default function Dashboard() {
                     )
                   }
                 />
+                </TabListRoot>
               </StyledTabs>
             )}
             <StyledBeside>

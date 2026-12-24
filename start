@@ -115,9 +115,12 @@ if [ ! -e "$at/made" ]; then
 fi
 
 # This is what the servers outside know Scope by.
-is() { printf '{"kind":"setting","id":"%s","set":{"value":"%s"%s}}' "$(sql scope --tuples-only --no-align -c "SELECT id FROM setting WHERE name = '$1'")" "$2" "${3:+,\"secret\":\"$3\"}"; }
+is() { local as='"%s"'; [[ $2 != \[* ]] || as=%s; printf "{\"kind\":\"setting\",\"id\":\"%s\",\"set\":{\"value\":$as%s}}" "$(sql scope --tuples-only --no-align -c "SELECT id FROM setting WHERE name = '$1'")" "$2" "${3:+,\"secret\":\"$3\"}"; }
 said=$(curl --silent --fail-with-body "$server/do" -H "authorization: Bearer $owner" -H 'content-type: application/json' --data "{\"steps\":[{\"do\":\"change\",\"with\":{\"changes\":[
-  $(is google.client scope.apps.googleusercontent.com google-secret),$(is gmail.client scope.apps.googleusercontent.com google-secret),$(is sorting acc clef-token)]}}]}") || { echo "$said"; exit 1; }
+  $(is google.client scope.apps.googleusercontent.com google-secret),$(is gmail.client scope.apps.googleusercontent.com google-secret),$(is sorting acc clef-token),
+  $(is mail "$(grep -o 'smtps://[^"]*' "$at/stand" | sed 's/smtps:../&AKIAEXAMPLESMTP@/')" smtp-secret),$(is mail.from crm@scope.example.test),$(is mail.senders '["scope.example.test"]'),$(is mail.set letters),
+  $(is reports.queue '["https://sqs.eu-north-1.amazonaws.com/111122223333/letters-events","https://sqs.eu-north-1.amazonaws.com/111122223333/mailings-events"]'),$(is reports.key AKIAEXAMPLEQUEUE queue-secret),
+  $(is mailings.domains '["scope.example.test"]')]}}]}") || { echo "$said"; exit 1; }
 until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 "${front:-$scope}" || { cat "$at/screens"; exit 1; }; sleep 0.1; done
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
 if [ ${#command[@]} != 0 ]; then

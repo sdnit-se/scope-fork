@@ -18,6 +18,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.kind("thread", "Conversations", single: "Conversation", label: "subject", whose: "about")
     b.field("mailbox", "Shared mailbox", .Link, to: "mailbox", needed: true, fixed: true, program: true)
     b.field("subject", "Subject", .Text, searched: true, program: true)
+    b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     // What comes later opens it again by itself.
     b.field("done_at", "Marked done", .Time)
     b.field("latest", "Latest message", .Time, formula: LATEST, reads: "message.thread message.made_at reply.thread reply.made_at")

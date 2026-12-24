@@ -350,3 +350,15 @@ test "what a visitor writes stands in the note as they wrote it, and is no pictu
         }
     }
 }
+
+test "a page with an address of any length does not keep a form from being sorted" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = website()?
+            let _ = tried(olga()?, "change", these([Change.to("form", uuid(Db.ask(sql"SELECT id FROM form")?)?, [to("yes_field", "news"), to("yes_words", "Ja tack")])]))?
+            assert visit_with(submission("visit-0001", "site:contact", r#"{"email":"eva@example.test","news":true}"#).replace("https://example.test/kontakt", "https://example.test/${"p".repeat(20_000)}"))?.starts_with("202")
+            let _ = worked_off()?
+            assert Db.ask(sql"SELECT state || ' ' || agreed || ' ' || (SELECT count(*) FROM consent WHERE said = 'yes') FROM submission")? == "open true 1"
+        }
+    }
+}

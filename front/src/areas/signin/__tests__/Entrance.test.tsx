@@ -77,6 +77,13 @@ it('says why somebody was not let in', () => {
   );
 });
 
+it('says nothing that somebody else has written into the address', () => {
+  at('/welcome?sorry=Your%20account%20is%20locked.%20Call%20555', 'out');
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'That did not work. Sign in again.',
+  );
+});
+
 it('asks for the code of the second factor, and says when it is wrong', async () => {
   const fetched = answered(400, {
     code: 'invalid',
@@ -104,9 +111,9 @@ it('tells who has no role yet what they wait for, and opens when they have one',
 });
 
 it('leads whoever is in away from the pages before that, and says what those had to say', () => {
-  at('/welcome?sorry=That%20link%20is%20too%20old.', 'in');
+  at('/welcome?sorry=The%20link%20is%20too%20old.%20Ask%20for%20a%20new%20one.', 'in');
   expect(screen.getByText('the program')).toBeVisible();
-  expect(screen.getByText('That link is too old.')).toBeVisible();
+  expect(screen.getByText('The link is too old. Ask for a new one.')).toBeVisible();
   expect(window.location.pathname).toBe('/');
 });
 

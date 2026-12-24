@@ -18,6 +18,8 @@
   "Sign out": "Logga ut",
   "Scope cannot be reached. Try again.": "Scope går inte att nå. Försök igen.",
   "It took too long, or it was begun in another browser. Sign in again.": "Det tog för lång tid, eller så började du i en annan webbläsare. Logga in igen.",
+  "That did not work. Sign in again.": "Det gick inte. Logga in igen.",
+  "Signing in with Google is not set up here yet.": "Inloggning med Google är inte inställd här än.",
   "You chose no Google account.": "Du valde inget Google-konto.",
   "Google does not answer just now. Try again in a moment.": "Google svarar inte just nu. Försök igen om en stund.",
   "Google would not say who you are. Sign in again.": "Google ville inte säga vem du är. Logga in igen.",

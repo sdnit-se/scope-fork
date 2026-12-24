@@ -128,7 +128,7 @@ priv fn escaped(text: str) -> str {
 }
 
 priv fn begin(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
-    let client: str = scope.setting("google.client") catch { e => return sorry(e.sentence) }
+    let client: str = scope.setting("google.client") catch { scope.Refusal { .. } => return sorry("Signing in with Google is not set up here yet.") }
     let sealed = sealed_way(Way { until: now()? + 15 * MINUTES, back: safe(visit.asked("back") ?? "") })
     let challenge = url_text(std.slice.to_vec(std.crypto.sha256(of_way("proof", sealed))))
     // Google always asks which account. Those who have two at the company would else come in with the wrong one.
@@ -148,7 +148,8 @@ priv fn sent_to(address: str, head: Vec<scope.Header>) -> scope.Page {
     scope.Page { status: 302, head: all }
 }
 
-/// Back to the page where one signs in, with the reason.
+/// Back to the page where one signs in, with the reason. The page shows only what stands in `sv.json` beside it, since anybody can write such an
+/// address.
 priv fn sorry(why: str) -> scope.Page needs { scope.Records } { sent_to("/welcome?sorry=${escaped(why)}", [scope.Header.cookie(WAY, "", 0)]) }
 
 priv const LOST: str = "It took too long, or it was begun in another browser. Sign in again."
@@ -391,8 +392,18 @@ priv fn profile_change(ask: ProfileChange) -> scope.Touched needs { scope.Record
     scope.Touched { touched: scope.Records.put([scope.Change { kind: "member", id: .Some(myself()?), set: .Some(set) }])? }
 }
 
+@derive(std.Json)
+priv struct Theirs { role: str }
+
+/// Whoever has the address comes in, so nobody gives one of their own to a colleague who may do more than they may, and that colleague hears of
+/// it where they were.
 priv fn other_account(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    for line in lines { if !line.is_new() { let _ = scope.Records.put([scope.Change.to("member", line.record, [scope.to("google", std.json.Value.Null)])])? } }
+    for line in lines {
+        if line.is_new() { continue }
+        if line.rule.is_none() { for one in scope.known<Theirs>(sql"SELECT role FROM holds WHERE member = ${line.record} AND trashed_at IS NULL")? { if scope.colleagues.opens_more(one.role)? { fail scope.Refusal { code: .Forbidden, ..scope.Refusal.on("email", "They may do more than you may, so somebody who may as much changes their address, or they do it themselves.") } } } }
+        let _ = scope.Records.put([scope.Change.to("member", line.record, [scope.to("google", std.json.Value.Null)])])?
+        tell(line.before("email"), "moved", [line.value("email")])?
+    }
 }
 
 /// It leads to a sealed address and to nothing else, whatever somebody has written there.

@@ -57,7 +57,7 @@ test "an agent says where it wants its answer, and it is nowhere that a browser 
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
             for good in ["https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:9999/x", "http://[::1]/x", "cursor://anysphere.cursor-mcp/oauth/callback"] { assert browsed("POST", "/oauth/register", "", "", "{\"redirect_uris\":[\"$good\"]}")?.status == 201 }
-            for bad in ["http://evil.test/x", "http://localhost.evil.test/x", "http://localhost:1@evil.test/x", "javascript://%0aalert(1)", "data://x", "//x", "", "https://x/#y"] { assert browsed("POST", "/oauth/register", "", "", "{\"redirect_uris\":[\"$bad\"]}")?.status == 400 }
+            for bad in ["http://evil.test/x", "http://localhost.evil.test/x", "http://localhost:1@evil.test/x", "javascript://%0aalert(1)", "data://x", "//x", "", "https://x/#y", "https://claude.ai@evil.test/x"] { assert browsed("POST", "/oauth/register", "", "", "{\"redirect_uris\":[\"$bad\"]}")?.status == 400 }
             let client = at(decoded(browsed("POST", "/oauth/register", "", "", "{\"client_name\":\"Robot\",\"redirect_uris\":[\"https://a.test/b\"]}")?.content)?, "client_id")
             assert at(tried(sven, "agent.asks", scope.agents.AgentAsks { client_id: client.clone(), redirect_uri: "https://a.test/b" })?, "name") == "Robot"
             for other in ["https://a.test/c", "https://evil.test/b", "http://localhost/b"] { assert refusal(sven, "agent.asks", scope.agents.AgentAsks { client_id: client.clone(), redirect_uri: other.clone() }).starts_with("invalid") }

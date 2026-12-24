@@ -280,8 +280,8 @@ test "an open page is told what was touched, hears something now and then, and e
     provide { std.sys.Clock.Test, Ears.Open } {
         let out = std.bytes.Bytes.new()
         std.sys.Clock.TestControl.advance(std.time.millis(21_000))
-        Ears.open(1, "Host: x\r\nCookie: scope=a\r\nAccept: b", std.u64.MAX)
-        Ears.open(2, "authorization: Bearer k", 51 * SECOND)
+        Ears.open(1, "Host: x\r\nCookie: scope=a\r\nAccept: b", std.u64.MAX, .None)
+        Ears.open(2, "authorization: Bearer k", 51 * SECOND, .None)
         assert Ears.quiet() && Ears.next(2, mut out) is .Wait && out.to_str()? == ":\n\n"
         out.clear()
         // Before the stream has begun, and twice before it is taken.
@@ -292,6 +292,13 @@ test "an open page is told what was touched, hears something now and then, and e
         assert Ears.next(1, mut out) is .Wait && out.is_empty() && !Ears.quiet()
         std.sys.Clock.TestControl.advance(std.time.millis(21_000))
         assert Ears.quiet() && Ears.next(1, mut out) is .Wait && out.to_str()? == ":\n\n" && Ears.next(2, mut out) is .Wait && !Ears.quiet()
+        // Whoever comes back hears what was touched meanwhile, and that anything may have been, where nobody knows.
+        for (ago, says) in [(10_000u64, ":\n\n"), (18_000, "data: deal company task\n\n"), (19_000, "data: *\n\n")] {
+            out.clear()
+            Ears.open(3, "", std.u64.MAX, .Some(ago))
+            assert Ears.next(3, mut out) is .Wait && out.to_str()? == says
+            Ears.close(3)
+        }
         assert std.text.join(Ears.heads(), "|") == "Cookie: scope=a\r|authorization: Bearer k"
         Ears.last("Cookie: scope=a\r", 0)
         assert Ears.next(1, mut out) is .Done && Ears.next(2, mut out) is .Wait && Ears.heads().len() == 1

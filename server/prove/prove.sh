@@ -7,7 +7,7 @@ export WORK SSL_CERT_FILE; WORK=$(mktemp -d); trap '[ ! -e "$WORK/image" ] || do
 # The last release that this one comes after, from its image, since somebody may be running that.
 published() {
   local image commit
-  for commit in $(git rev-list --first-parent --max-count=40 "$(git merge-base HEAD origin/main)"); do
+  for commit in $({ base=$(git merge-base HEAD origin/main) && git rev-list --first-parent --max-count=40 "$base"; } 2>/dev/null); do
     image=ghcr.io/sdnit-se/scope/scope:$commit; docker pull --quiet "$image" &>/dev/null || continue
     echo "$image" > "$WORK/image"
     printf '#!/bin/sh\nexec docker run --rm --network host -e SCOPE_DATABASE_URL -e SCOPE_SECRET -e SCOPE_ADDRESS -e SCOPE_LISTEN %s "$@"\n' "$image" > "$WORK/before"

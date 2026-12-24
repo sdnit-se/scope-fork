@@ -328,18 +328,12 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
       direction === 'received' && !reply && answer_to,
   );
 
-  const mark = (done: boolean) => {
-    // The clock here may be behind the server's, and what has come is what is done.
-    const latest = Math.max(Date.now(), Date.parse(thread.latest ?? '') || 0);
-    return scope
-      .set('thread', id, {
-        done_at: done ? new Date(latest).toISOString() : null,
-      })
-      .then(
-        () => setSorry(undefined),
-        (e) => setSorry(sentence(e)),
-      );
-  };
+  // What stands here is what is done. By the clock, a mail that nobody has seen yet could be done too.
+  const mark = (done: boolean) =>
+    scope.set('thread', id, { done_at: done ? thread.latest : null }).then(
+      () => setSorry(undefined),
+      (e) => setSorry(sentence(e)),
+    );
   const actions = (
     <>
       {thread.state === 'needs_reply' && (

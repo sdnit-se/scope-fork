@@ -213,6 +213,14 @@ it('asks how a reply ended that nobody knows the end of, and lets nobody answer 
   });
 });
 
+it('marks what stands on the screen as done, and no mail that comes at the same time', async () => {
+  const user = show();
+  await press(user, 'Mark done');
+  expect(did('change')[0].steps[0].with.changes[0].set).toEqual({
+    done_at: thread().latest,
+  });
+});
+
 it('shows a mail as words, and what it quotes when asked', async () => {
   const user = show();
   expect(

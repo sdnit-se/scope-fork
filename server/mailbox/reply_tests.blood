@@ -52,7 +52,7 @@ test "two colleagues never both answer, and somebody who has looked looks again 
             assert thread_state(thread)? == "needs_reply"
             assert (try calls(tove, Call { id: .Some(hers), expect: .Some(at(look, "seen")), steps: [step("reply.write", reply_to(thread, "hello@boats.test", "Yes"))] })) is .Err(e) && e.code is .Moved
             // Done is done until somebody writes again.
-            let _ = tried(tove, "change", these([Change.to("thread", thread, [to("done_at", hours(0)?)])]))?
+            let _ = tried(tove, "change", these([Change.to("thread", thread, [to("done_at", at(threads(tove, "[\"latest\"]")?, "rows.0.latest"))])]))?
             assert thread_state(thread)? == "done"
             let _ = arrives(plain_mail("Kim <kim@kund.test>", "a3@kund.test", "References: <a1@kund.test> <a2@kund.test>\r\n", "Hello?", 5)?)?
             assert thread_state(thread)? == "needs_reply"

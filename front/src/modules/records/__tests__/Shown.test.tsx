@@ -85,3 +85,21 @@ it('makes a link of each address, number and place on the web', () => {
     expect.stringContaining('https://nordkraft.example'),
   );
 });
+
+it('tells what every record has as somebody would: so long ago, and by whom or by what', () => {
+  const common = (name: string, more: Partial<Field>) =>
+    field(name, { common: true, sets: false, ...more });
+  const ago = show(common('made_at', { type: 'time' }), {
+    made_at: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(),
+  });
+  expect(text()).toMatch(/2 (dagar|days)/);
+  ago.unmount();
+
+  const by = common('made_by', { type: 'link', links: 'member' });
+  const made = show(by, { made_by: null, made_via: 'import' });
+  expect(text()).toBe('import');
+  made.unmount();
+
+  show(by, { made_by: { id: 'm', name: 'Kim Lund' }, made_via: 'web' });
+  expect(text()).toMatch(/Kim Lund$/);
+});

@@ -93,16 +93,17 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
           sparse-checkout: .github
       - id: affected
         env:
-          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           GIT_REF: ${{ github.ref }}
-          COMPARE_URL: ${{ github.api_url }}/repos/${{ github.repository }}/compare/${{ github.ref == 'refs/heads/main' && github.event.before || 'main' }}...${{ github.sha }}
+          SINCE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || github.event.before }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os, subprocess, urllib.request
+          import json, os, subprocess
 
           RUST = ("crates/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml")
           SCOPE_TYPES = ("packages/twenty-front/src/generated/scope.ts", "packages/twenty-front/scripts/scope-types.mjs")
@@ -118,7 +119,7 @@ jobs:
 
           # What has a check.sh of its own in its folder, and the paths that each is made from.
           BLOOD = ("try", "start", "workspace.blood", "package.lock", "blood-lint.json")
-          PROGRAMS = {"front": ("front/",), "move": ("move/", "server/", *BLOOD), "server": ("server/", *BLOOD), "stand": ("stand/", *BLOOD)}
+          PROGRAMS = {"front": ("front/", "server/client/"), "move": ("move/", "server/", *BLOOD), "server": ("server/", *BLOOD), "stand": ("stand/", *BLOOD)}
           scripts = subprocess.run(["git", "ls-tree", "--name-only", "HEAD", *(f"{name}/check.sh" for name in PROGRAMS)], capture_output=True, text=True, check=True).stdout.split()
           PROGRAMS = {name: made_from for name, made_from in PROGRAMS.items() if f"{name}/check.sh" in scripts}
 
@@ -136,56 +137,43 @@ jobs:
               raise SystemExit(0)
 
           try:
-              req = urllib.request.Request(
-                  os.environ["COMPARE_URL"],
-                  headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/vnd.github+json"},
-              )
-              with urllib.request.urlopen(req, timeout=20) as resp:
-                  data = json.load(resp)
-              files = data.get("files")
-              if not isinstance(files, list) or len(files) >= 300:
-                  emit()
-                  raise SystemExit(0)
-          except Exception:
+              files = subprocess.run(["git", "diff", "--name-only", "--no-renames", f"{os.environ['SINCE']}...HEAD"], capture_output=True, text=True, check=True).stdout.splitlines()
+          except subprocess.CalledProcessError:
               emit()
               raise SystemExit(0)
 
           shared = front = server = rust = look = False
           apps, programs = set(), set()
-          for entry in files:
-              paths = [entry.get("filename", "")]
-              if entry.get("previous_filename"):
-                  paths.append(entry["previous_filename"])
-              for path in paths:
-                  look = look or path.startswith(LOOK)
-                  if os.environ["GIT_REF"] == "refs/heads/main":
-                      # What lands on main can go live, so every image that it changes is built and signed.
-                      apps.update(image["app"] for image in IMAGES if any(f"{path}/".startswith(f"{one}/") for one in image["paths"].split()))
-                  touched = [name for name, made_from in PROGRAMS.items() if path.startswith(made_from)]
-                  if touched:
-                      programs.update(touched)
-                  elif path == "package.json" or path.endswith("/package.json"):
-                      shared = front = server = True
-                      apps.add("crm")
-                  elif path.startswith(RUST):
-                      rust = True
-                      server = server or path.startswith("crates/store/src/migrations/")
-                  elif path in SCOPE_TYPES:
-                      front = rust = True
-                  elif path.startswith("packages/twenty-front/"):
-                      front = True
-                  elif path.startswith("packages/twenty-server/"):
-                      server = True
-                  elif path.startswith("packages/twenty-docker/"):
-                      apps.add("crm")
-                  elif path.startswith("blood/kleer/"):
-                      apps.update(image["app"] for image in IMAGES if path.startswith(tuple(image["paths"].split())))
-                  elif path.startswith(OLD):
-                      # What all of the old program is built with. Its checks take 20 minutes and two hours of machines.
-                      shared = front = server = rust = True
-                      apps.update(image["app"] for image in IMAGES)
-                  elif not (path.endswith((".md", ".gitignore")) or path.startswith(("docs/", "blood/compiler/", ".github/workflows/blood.yaml"))):
-                      programs.update(PROGRAMS)
+          for path in files:
+              look = look or path.startswith(LOOK)
+              if os.environ["GIT_REF"] == "refs/heads/main":
+                  # What lands on main can go live, so every image that it changes is built and signed.
+                  apps.update(image["app"] for image in IMAGES if any(f"{path}/".startswith(f"{one}/") for one in image["paths"].split()))
+              touched = [name for name, made_from in PROGRAMS.items() if path.startswith(made_from)]
+              if touched:
+                  programs.update(touched)
+              elif path == "package.json" or path.endswith("/package.json"):
+                  shared = front = server = True
+                  apps.add("crm")
+              elif path.startswith(RUST):
+                  rust = True
+                  server = server or path.startswith("crates/store/src/migrations/")
+              elif path in SCOPE_TYPES:
+                  front = rust = True
+              elif path.startswith("packages/twenty-front/"):
+                  front = True
+              elif path.startswith("packages/twenty-server/"):
+                  server = True
+              elif path.startswith("packages/twenty-docker/"):
+                  apps.add("crm")
+              elif path.startswith("blood/kleer/"):
+                  apps.update(image["app"] for image in IMAGES if path.startswith(tuple(image["paths"].split())))
+              elif path.startswith(OLD):
+                  # What all of the old program is built with. Its checks take 20 minutes and two hours of machines.
+                  shared = front = server = rust = True
+                  apps.update(image["app"] for image in IMAGES)
+              elif not (path.endswith((".md", ".gitignore")) or path.startswith(("docs/", "blood/compiler/", ".github/workflows/blood.yaml"))):
+                  programs.update(PROGRAMS)
 
           emit(shared, front, server, rust, look, programs, [image for image in IMAGES if image["app"] in apps])
           PY

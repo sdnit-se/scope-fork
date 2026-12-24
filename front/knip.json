@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["src/index.tsx", "src/areas/*/index.ts", "look.ts", "packages.mjs", "jest-*.cjs", "lingui-while-building.mjs", "__mocks__/*"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "packages/*": {}
+  },
+  "ignoreExportsUsedInFile": true
+}

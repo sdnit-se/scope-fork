@@ -5,12 +5,16 @@
 #     ./start                 nobody works here yet
 #     ./start company         a whole invented company, brought here from the old program by `move`, and a way in for everybody
 #     ./start company anew    the same as it was at first
+#     ./start company -- front/look.ts /objects/companies     has a command done while it runs. This one says what a page looks like
+#
+# The screens are the ones in front/ as they are now, and they change while you write. For them server/client/scope.ts is written anew.
 #
 # The clock of all of it is moved with, for example, `echo +3d > .blood/start/clock` or `echo @2027-01-31 23:59:30 > .blood/start/clock`.
-# COMPANY is a folder with the old program's three databases, as `pg_dump | zstd` writes them, and the word it sealed with. SCOPE_FRONT is a
-# built front end, and START_PORT the port.
+# COMPANY is a folder with the old program's three databases, as `pg_dump | zstd` writes them, and the word it sealed with. START_PORT is the
+# port of the server.
 set -euo pipefail
 cd "$(dirname "$0")"
+command=(); for ((i = 1; i <= $#; i++)); do if [ "${!i}" = -- ]; then command=("${@:i+1}"); set -- "${@:1:i-1}"; fi; done
 what=${1:-nobody} port=${START_PORT:-8791} place=$PWD/.blood/start; at=$place/$what
 name=scope-start-$(sha1sum <<< "$at" | cut -c1-12)
 if [ "${2:-}" = anew ]; then rm -rf "$at"; fi
@@ -38,7 +42,8 @@ sql() { docker exec --interactive "$name" psql --quiet --no-psqlrc --username po
 database() { echo "postgres://postgres@$(docker port "$name" 5432)/$1?sslmode=disable"; }
 moved() { LD_PRELOAD=$place/faketime.so "$@"; }
 
-while (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do port=$((port + 1)); done
+free() { local port=$1; while (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do port=$((port + 1)); done; echo "$port"; }
+port=$(free "$port")
 export SCOPE_DATABASE_URL SCOPE_SECRET="a word that keeps nothing secret here" SCOPE_ADDRESS="http://localhost:$port" SCOPE_LISTEN="127.0.0.1:$port" SSL_CERT_FILE="$place/cert.pem"
 SCOPE_DATABASE_URL=$(database scope)
 if [ ! -e "$at/made" ]; then
@@ -62,12 +67,26 @@ if [ ! -e "$at/made" ]; then
   touch "$at/made"
 fi
 
+if [ "$place/scope" -nt "$place/scope.ts" ]; then
+  sql postgres 2>/dev/null -c 'DROP DATABASE IF EXISTS types' -c 'CREATE DATABASE types'
+  SCOPE_DATABASE_URL=$(database types) "$place/scope" types > "$place/scope.ts"
+  cmp --silent "$place/scope.ts" server/client/scope.ts || cp "$place/scope.ts" server/client/scope.ts
+fi
+
 STAND_CERT="$place/cert.pem" moved "$place/stand" stand/world.json > "$at/stand" & sleep 0.1
 moved "$place/scope" serve 2> "$at/log" & scope=$!
 until curl --silent --fail --output /dev/null "$SCOPE_ADDRESS/readyz"; do kill -0 $scope || { cat "$at/log"; exit 1; }; sleep 0.05; done
+(cd front && bun install --silent --frozen-lockfile)
+screens=$(free 3001); export SCREENS=http://localhost:$screens
+(cd front && REACT_APP_SERVER_BASE_URL=$SCOPE_ADDRESS REACT_APP_PORT=$screens exec bun run start) > "$at/screens" 2>&1 & front=$!
+until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 $front || { cat "$at/screens"; exit 1; }; sleep 0.1; done
+if [ ${#command[@]} != 0 ]; then
+  [ ! -d "$HOME/work/browsers" ] || export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/work/browsers}
+  "${command[@]}"; exit
+fi
 cat "$at/stand"
-printf '\n%s   owner: %s\n' "$SCOPE_ADDRESS" "$("$place/scope" key look owner)"
+printf '\n%s   the server: %s   owner: %s\n' "$SCREENS" "$SCOPE_ADDRESS" "$("$place/scope" key look owner)"
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
-[ "$what" = nobody ] || sql scope --tuples-only --no-align -c "SELECT format('$control/in?pass=start-%s&to=$SCOPE_ADDRESS   %s, %s', lower(split_part(email, '@', 1)), name, (SELECT string_agg(role, ' ') FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL)) FROM (SELECT *, concat_ws(' ', given, family) AS name FROM member) m WHERE left_at IS NULL AND trashed_at IS NULL ORDER BY made_at"
+[ "$what" = nobody ] || sql scope --tuples-only --no-align -c "SELECT format('$control/in?pass=start-%s&to=$SCREENS   %s, %s', lower(split_part(email, '@', 1)), name, (SELECT string_agg(role, ' ') FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL)) FROM (SELECT *, concat_ws(' ', given, family) AS name FROM member) m WHERE left_at IS NULL AND trashed_at IS NULL ORDER BY made_at"
 echo
 wait $scope

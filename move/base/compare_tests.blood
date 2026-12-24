@@ -31,14 +31,14 @@ test "a comparison stops at a table, a column, a row or a line that nobody speak
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
-                CREATE TABLE "somethingNew" (id int); CREATE TABLE core.nothing (id int); ALTER TABLE company ADD "favouriteColour" text, ADD "neverUsed" text; INSERT INTO company (id, name, "favouriteColour") VALUES (n(101), 'A', 'red'); INSERT INTO "_menuChoice" ("of") VALUES ('x');
+                CREATE TABLE "somethingNew" (id int); CREATE TABLE core.nothing (id int); ALTER TABLE company ADD "favouriteColour" text, ADD "neverUsed" text; INSERT INTO company (id, name, "favouriteColour") VALUES (n(101), 'A', 'red'); CREATE TABLE message (id int); INSERT INTO message VALUES (1);
                 INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(101), '{"action":"sung"}', '{}')
                 """)?
             assert !told_by_comparison()?.contains("somethingNew")
             there("INSERT INTO \"somethingNew\" VALUES (1)")?
             let said = compared_now([])?
             assert said.contains("the table somethingNew holds something, and nobody says what becomes of it") && !said.contains("core.nothing") && said.contains("company.favouriteColour holds something on 1, and") && !said.contains("neverUsed")
-            assert said.contains("1 lines of timelineActivity are not told") && said.contains("the table _menuChoice: menu lays it, and does not yet")
+            assert said.contains("1 lines of timelineActivity are not told") && said.contains("the table message: mailbox lays it, and does not yet")
         }
     }
 }
@@ -86,8 +86,8 @@ test "a comparison counts what differs, what waits, other figures and what does 
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
-                INSERT INTO company (id, name, "accountDealCount") VALUES (n(101), 'A', 7); INSERT INTO "messageListMember" (id) VALUES (n(211)); INSERT INTO "_menuChoice" ("of") VALUES ('x'); INSERT INTO person (id, "nameLastName", "avatarUrl", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode") VALUES (n(111), 'P', 'x', '46701234567', '+46');
-                INSERT INTO "timelineActivity" (id, "targetMessageCampaignId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(9), '{"action":"created"}', '{}');
+                INSERT INTO company (id, name, "accountDealCount") VALUES (n(101), 'A', 7); INSERT INTO "messageListMember" (id) VALUES (n(211)); CREATE TABLE message (id int); INSERT INTO message VALUES (1); INSERT INTO person (id, "nameLastName", "avatarUrl", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode") VALUES (n(111), 'P', 'x', '46701234567', '+46');
+                INSERT INTO "timelineActivity" (id, "targetDashboardId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(9), '{"action":"created"}', '{}');
                 INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(302), n(101), '{"action":"updated"}', '{"diff":{"name":{"before":"B","after":"A"},"favouriteColour":{"before":"red","after":"blue"}}}'), (n(303), n(101), '{"action":"updated"}', '{"diff":{"favouriteColour":{"before":"blue","after":"red"}}}'),
                   (n(304), n(101), '{"action":"updated"}', '{"diff":{"position":{"before":1,"after":2}}}');
                 INSERT INTO "timelineActivity" (id, "targetPersonId", "timelineActivityTypeSnapshot", properties) VALUES (n(305), n(111), '{"action":"updated"}', '{"diff":{"avatarFile":{"before":null,"after":"x"}}}')

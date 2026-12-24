@@ -15,7 +15,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.bring("setting", "kleer.newcomer", [scope.to("name", "kleer.newcomer"), scope.to("words", "The task about a new customer in Kleer: its title, and under it the text"), scope.to("type", scope.Holds.Prose), scope.to("value", NEWCOMER)])
     b.rule("kleer-is-set-up-right", ["setting"], ["value"], fits, checks: true)?
 
-    b.kind("month", "Invoiced by month", single: "Invoiced month")
+    b.kind("month", "Invoiced by month", single: "Invoiced month", whose: "company")
     b.field("name", "Period", .Text, formula: "to_char(t.month, 'YYYY-MM')", reads: "month")
     b.field("company", "Company", .Link, to: "company", program: true)
     b.field("month", "Month", .Date, program: true)
@@ -24,7 +24,10 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("amount", "Invoiced", .Money, closed: true, program: true)
     b.field("recent", "In the last twelve months", .Flag, formula: "t.month > date_trunc('month', now()) - interval '12 months'", reads: "month")
 
-    b.kind("assignment", "Assignments", single: "Assignment")
+    // How much it was is closed, and stands open only where the company has opened it.
+    b.right("seller", "month", "see")
+
+    b.kind("assignment", "Assignments", single: "Assignment", whose: "company")
     b.field("name", "Consultant", .Text, searched: true, program: true)
     b.field("role", "Role", .Text, program: true)
     b.field("area", "Business area", .Choice, program: true)
@@ -37,7 +40,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.right("seller", "assignment", "see change trash erase")
 
     // Every night leaves one, and so does every trial. The same call that made it changed all the rest, so that is the one to take back.
-    b.kind("night", "Nights with Kleer", single: "Night with Kleer", label: "day")
+    b.kind("night", "Nights with Kleer", single: "Night with Kleer", label: "day", whose: "nobody")
     b.field("day", "The day it was", .Date, program: true)
     b.field("trial", "Only to see", .Flag, program: true)
     b.field("invoices", "Invoices", .Number, program: true)

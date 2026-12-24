@@ -193,7 +193,7 @@ priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>) -
     let told: Vec<str> = []
     let files = if areas.contains("files") { moving.files.erased_there(line)? } else { [] }
     for i in 0..all.len() {
-        if r.plan.sources[i].more.into.is_empty() { count += let_go_there(r, i, all[i], line)?; continue }
+        if r.plan.sources[i].more.into.is_empty() { count += let_go_there(r, i, all[i], line, mut stays)?; continue }
         count += taken_off(r, i, all[i].erased)?
         told.append_move(ids_there(r.plan.sources[i], all[i].erased)?)
     }
@@ -201,7 +201,7 @@ priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>) -
     // Whoever was erased goes when nothing is left there that leads to them, and links go before what they lead to.
     for i in 0..all.len() {
         let at = all.len() - 1 - i
-        if r.plan.sources[at].more.into.is_empty() { count += taken_there(r, at, all[at].erased)? }
+        if r.plan.sources[at].more.into.is_empty() { count += taken_there(r, at, all[at].erased, mut stays)? }
     }
     // The next pass finds these there, unless what they were written on has gone by now.
     for s in r.plan.sources { if !s.more.into.is_empty() { for id in ids_there(s, told)? { stays.push("${s.name} $id is over there and not erased, since the old Scope goes on telling of it.") } } }
@@ -249,7 +249,7 @@ priv fn touched(s: Source, line: u64) -> Touched needs { New } fails { Trouble }
 
 /// Makes room there before anything is written, since what no two may have can have gone from one to another here. A value that has changed
 /// here is let go of. What was thrown away or erased here is thrown away there first, or taken out of a table that has no trash.
-priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64) -> u64 needs { Old, New } fails { Trouble } {
+priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64, mut stays: Vec<str>) -> u64 needs { Old, New } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
     if all.changed.is_empty() && all.erased.is_empty() { return 0 }
     let table = table_named(s.table)
@@ -259,7 +259,7 @@ priv fn let_go_there(r: Ready, at: u64, all: Touched, line: u64) -> u64 needs { 
         let ids: Vec<str> = read(New.ask("SELECT coalesce(json_agg(DISTINCT record), '[]') FROM change WHERE n > $line AND kind = ${literal(s.kind)} AND (now ? ${literal(one.field)} OR now ? 'erased')", [])?)?
         Old.say(s.more.place, "UPDATE $table SET ${quoted(one.column.name)} = NULL WHERE id = ANY ('${as_list(ids)}')")?
     }
-    let .Some(trash) = trash_of(r, s) else { return taken_there(r, at, trashed)? + taken_there(r, at, all.erased)? }
+    let .Some(trash) = trash_of(r, s) else { return taken_there(r, at, trashed, mut stays)? + taken_there(r, at, all.erased, mut stays)? }
     Old.say(s.more.place, "UPDATE $table SET $trash = coalesce($trash, now()) WHERE id = ANY ('${as_list(trashed)}') OR id = ANY ('${as_list(all.erased)}')")?
     0
 }
@@ -281,16 +281,45 @@ priv fn taken_off(r: Ready, at: u64, erased: Vec<str>) -> u64 needs { Old, New }
 priv fn ids_there(s: Source, ids: Vec<str>) -> Vec<str> needs { Old } fails { Trouble } { read(Old.ask(s.more.place, "SELECT coalesce(json_agg(${s.more.id}), '[]') FROM ${from_there(s)} WHERE (${s.more.only}) AND ${s.more.id} = ANY ($$1::uuid[])", [as_list(ids)])?)? }
 
 /// Deletes rows in the old database as that program would, but for one thing: there some columns that only repeat what could be worked out,
-/// such as the account of a contact, take their row along. So whatever leads to one of these lets go of it first.
-priv fn taken_there(r: Ready, at: u64, ids: Vec<str>) -> u64 needs { Old } fails { Trouble } {
+/// such as the account of a contact, take their row along. So whatever leads to one of these lets go of it first. One that the old database
+/// holds on to is named, and the rest goes.
+priv fn taken_there(r: Ready, at: u64, ids: Vec<str>, mut stays: Vec<str>) -> u64 needs { Old } fails { Trouble } {
     if ids.is_empty() { return 0 }
     let s: view Source = r.plan.sources[at]
     let mine = r.columns.find_index({ one => one.table == s.table }) ?? 0
-    for column in r.columns {
-        if column.needed || column.leads != .Some(r.columns[mine].whole.clone()) { continue }
-        Old.say(s.more.place, "UPDATE ${column.whole} SET ${quoted(column.name)} = NULL WHERE ${quoted(column.name)} = ANY ('${as_list(ids)}')")?
+    Old.say(s.more.place, "SAVEPOINT goes")?
+    let went = try {
+        for column in r.columns {
+            if column.needed || column.leads != .Some(r.columns[mine].whole.clone()) { continue }
+            Old.say(s.more.place, "UPDATE ${column.whole} SET ${quoted(column.name)} = NULL WHERE ${quoted(column.name)} = ANY ('${as_list(ids)}')")?
+        }
+        loosened(s.more.place, table_named(s.table), "id = ANY ('${as_list(ids)}')")?
+        counted(Old.ask(s.more.place, "WITH done AS (DELETE FROM ${table_named(s.table)} WHERE id = ANY ($1::uuid[]) RETURNING 1) SELECT count(*) FROM done", [as_list(ids)])?)?
     }
-    counted(Old.ask(s.more.place, "WITH done AS (DELETE FROM ${table_named(s.table)} WHERE id = ANY ($1::uuid[]) RETURNING 1) SELECT count(*) FROM done", [as_list(ids)])?)?
+    Old.say(s.more.place, if went.is_ok() { "RELEASE goes" } else { "ROLLBACK TO goes; RELEASE goes" })?
+    let .Err(e) = went else { return went? }
+    if e.code.is_empty() { fail e.clone() }
+    if ids.len() == 1 { stays.push("${s.name} ${ids[0]} was erased here and is still there: ${e.why}") }
+    let count: u64 = 0
+    if ids.len() > 1 { for id in ids { count += taken_there(r, at, [id.clone()], mut stays)? } }
+    count
+}
+
+@derive(std.Json)
+priv struct Tie { from: str, field: str, to: str, needed: bool }
+
+/// What cannot be without some rows goes before them, or lets go of them. The plan may know nothing of it, such as what became of a form that
+/// somebody sent.
+priv fn loosened(place: Place, table: str, which: str) needs { Old } fails { Trouble } {
+    let ties: Vec<Tie> = read(Old.ask(place, """
+        SELECT coalesce(json_agg(json_build_object('from', c.conrelid::regclass::text, 'field', a.attname, 'to', b.attname, 'needed', a.attnotnull)), '[]') FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+          JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = c.confkey[1] WHERE c.contype = 'f' AND c.confdeltype IN ('a', 'r') AND c.conrelid <> c.confrelid AND c.confrelid = ${literal(table)}::regclass
+        """, [])?)?
+    for tie in ties {
+        let led = "${quoted(tie.field)} IN (SELECT ${quoted(tie.to)} FROM $table WHERE $which)"
+        if tie.needed { loosened(place, tie.from, led)? }
+        Old.say(place, if tie.needed { "DELETE FROM ${tie.from} WHERE $led" } else { "UPDATE ${tie.from} SET ${quoted(tie.field)} = NULL WHERE $led" })?
+    }
 }
 
 /// Writes what the old program keeps sealed, where the new Scope would have it say something else.

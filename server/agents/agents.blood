@@ -23,9 +23,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.door("POST", "/oauth/revoke", "agent.revoke")
     b.writes("agent.revoke", "Ends a token for the agent that has it.", revoke, open: .Inside)?
 
-    b.writes("key.make", "Makes a key with a role, for a program of the company's own. The secret stays with whoever makes it, and only its hash is sent here.", key_make, open: .Granted, untried: "It takes a hash.")?
-    b.writes("key.role", "Gives a key another role.", key_role, open: .Granted, untried: "It takes a key.")?
-    b.writes("key.end", "Ends a key.", key_end, open: .Granted, untried: "It takes a key.")?
+    b.writes("key.make", "Makes a key with a role, for a program of the company's own. The secret stays with whoever makes it, and only its hash is sent here.", key_make, open: .InPerson, untried: "It takes a hash.")?
+    b.writes("key.role", "Gives a key another role.", key_role, open: .InPerson, untried: "It takes a key.")?
+    b.writes("key.end", "Ends a key.", key_end, open: .InPerson, untried: "It takes a key.")?
 }
 
 priv fn door(_visit: scope.Visit) -> scope.Page needs { scope.Records } {
@@ -227,12 +227,10 @@ pub struct KeyRole { pub key: scope.Id, pub role: str }
 @std.Json(deny_unknown_fields)
 pub struct KeyEnd { pub key: scope.Id }
 
-/// Only a colleague gives keys away, and never one that opens more than they may open themselves.
+/// Nobody gives a key away that opens more than they may open themselves.
 priv fn may_give(role: str) needs { scope.Records } fails { scope.Refusal } {
-    let by = scope.Records.by()
-    if !by.in_person() { fail scope.Refusal.new(.Forbidden, "Only a colleague does this, signed in as themselves.") }
     if scope.known<Now>(sql"SELECT 1 AS now FROM role WHERE name = $role AND NOT program AND trashed_at IS NULL")?.is_empty() { fail scope.Refusal.on("role", "There is no role called $role.") }
-    if scope.colleagues.opens_more(role)? || role == "confidential" && !by.roles.contains("confidential") { fail scope.Refusal.on("role", "A key cannot open more than you may open yourself.") }
+    if scope.colleagues.opens_more(role)? || role == "confidential" && !scope.Records.by().roles.contains("confidential") { fail scope.Refusal.on("role", "A key cannot open more than you may open yourself.") }
 }
 
 priv fn key_make(ask: KeyMake) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
@@ -255,7 +253,6 @@ priv fn key_role(ask: KeyRole) -> scope.Nothing needs { scope.Records } fails { 
 }
 
 priv fn key_end(ask: KeyEnd) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
-    if !scope.Records.by().in_person() { fail scope.Refusal.new(.Forbidden, "Only a colleague does this, signed in as themselves.") }
     a_key(ask.key)?
     scope.Records.acting("key")?
     end(ask.key)?

@@ -17,6 +17,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for role in ["owner", "admin"] { b.right(role, "*", "see make change trash erase do", opens: "*") }
     for role in ["seller", "recruiter"] { b.right(role, "member", "see") }
 
+    b.rule("a-colleague-decides-who-comes-in", ["holds", "role", "rights", "invitation", "member"], [], by_hand, checks: true)?
     b.rule("nobody-changes-their-own-role", ["holds"], [], not_ones_own, checks: true)?
     b.rule("who-gives-access-hears-of-a-newcomer", ["holds"], ["role"], newcomer_told)?
     b.reads("roles", "What each role may see and have done, with everything counted together.", roles, open: .Granted)?
@@ -41,6 +42,15 @@ pub fn opens_more(role: str) -> bool needs { scope.Records } fails { scope.Refus
           OR EXISTS (SELECT FROM rights r WHERE r.role = $role AND 'do' = ANY (r.may) AND r.trashed_at IS NULL AND NOT granted(${scope.listed(by.roles)}, ${by.narrow}, r.kind))) AS more
         """)?
     found is .Some(one) && one.more
+}
+
+/// Who may come in and what they may do is what outlasts the agent or the key that had changed it, and an agent reads what strangers write. So a
+/// colleague does it on the screen. A key that was made on the server itself may, since a company begins with one.
+priv fn by_hand(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let by = scope.Records.by()
+    let opens = lines.any { line => line.rule.is_none() && (line.kind != "member" || line.touched("email") || ["left_at", "trashed_at"].any({ field => line.touched(field) && line.value(field).is_empty() })) }
+    if !opens || by.in_person() || by.roles.contains("scope") || !scope.known<Role>(sql"SELECT role FROM pass WHERE hash = ${by.pass} AND member IS NULL AND made_via = 'by hand'")?.is_empty() { return }
+    fail scope.Refusal.new(.Forbidden, "A colleague decides who comes in and what they may do, signed in as themselves at ${scope.Records.address()}/settings/members.")
 }
 
 /// A role is given by somebody else, so that nobody locks themselves out or lets themselves in.

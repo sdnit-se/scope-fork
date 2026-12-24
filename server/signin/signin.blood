@@ -26,6 +26,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("google", "Google's number for them", .Text, one: true, closed: true)
     b.field("second", "Has a second factor", .Flag, formula: "EXISTS (SELECT FROM second s WHERE s.member = t.id AND s.trashed_at IS NULL)", reads: "second.member")
     b.rule("another-address-is-another-account", ["member"], ["email"], other_account)?
+    b.rule("whoever-comes-back-signs-in-again", ["member"], ["left_at"], come_back)?
 
     b.kind("second", "Second factors", single: "Second factor", label: "id", mine: "member", whose: "member")
     b.field("member", "Colleague", .Link, to: "member", one: true, needed: true, fixed: true, program: true)
@@ -73,14 +74,14 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.writes("email.ask", "Sends a letter to your new address. It is yours once you have opened the link in it.", email_ask, open: .Oneself, untried: "It takes an address.")?
     b.door("GET", "/auth/email", "email.prove")
     b.writes("email.prove", "Gives somebody the address that they have shown is theirs.", email_prove, open: .Inside)?
-    b.writes("domain.ask", "Sends a letter to an address at a domain. The domain is the company's once somebody has opened the link in it.", domain_ask, open: .Granted, untried: "It takes an address at a domain.")?
+    b.writes("domain.ask", "Sends a letter to an address at a domain. The domain is the company's once somebody has opened the link in it.", domain_ask, open: .InPerson, untried: "It takes an address at a domain.")?
     b.door("GET", "/auth/domain", "domain.prove")
     b.writes("domain.prove", "Takes a domain as the company's.", domain_prove, open: .Inside)?
 
     b.reads("second.begin", "Makes a new secret for an authenticator app. It counts once `second.prove` has seen a code from it.", second_begin, open: .Oneself)?
     b.writes("second.prove", "Sets up your second factor.", second_prove, open: .Oneself, untried: "It takes a secret that was just made.")?
     b.writes("second.drop", "Takes your second factor away.", second_drop, open: .Oneself)?
-    b.writes("second.recover", "Lets a colleague who has lost their phone in once, with a code that you give them. Only its hash is sent here.", second_recover, open: .Granted, untried: "It takes a code.")?
+    b.writes("second.recover", "Lets a colleague who has lost their phone in once, with a code that you give them. Only its hash is sent here.", second_recover, open: .InPerson, untried: "It takes a code.")?
 
     b.writes("signin.tidy", "Forgets the sessions that ended a month ago.", tidy, open: .Inside, every: "03:50")?
 }
@@ -181,14 +182,17 @@ priv fn back_from_google(visit: scope.Visit) -> Asked needs { scope.Records, sco
 
 /// Who it is, or why nobody knows.
 @derive(std.Json)
-priv struct Told { no: str = "", sub: str = "", email: str = "", given: str = "", family: str = "" }
+priv struct Told { no: str = "", sub: str = "", email: str = "", given: str = "", family: str = "",
+    /// The Google Workspace that the account belongs to. A private one belongs to none.
+    workspace: str = "",
+}
 
 @derive(std.Json)
 priv struct Tokens { id_token: str }
 
 /// What Google vouches for. It came straight from Google over TLS, so its signature says nothing more (OpenID Connect Core, 3.1.3.7).
 @derive(std.Json)
-priv struct Vouched { iss: str, aud: str, sub: str, email: str = "", email_verified: bool = false, given_name: str = "", family_name: str = "", nonce: str = "" }
+priv struct Vouched { iss: str, aud: str, sub: str, email: str = "", email_verified: bool = false, given_name: str = "", family_name: str = "", nonce: str = "", hd: str = "" }
 
 priv fn ask_google(one: Asked) -> Told needs { scope.Outside, scope.Vault } fails { scope.Refusal } {
     let .Some(secret) = one.secret else { return Told { no: one.no.clone() } }
@@ -201,7 +205,7 @@ priv fn ask_google(one: Asked) -> Told needs { scope.Outside, scope.Vault } fail
     } catch { std.json.Bad { .. } | std.Malformed { .. } => return Told { no: "Google would not say who you are. Sign in again." } }
     if !(vouched.iss is "https://accounts.google.com" | "accounts.google.com") || vouched.aud != one.client || vouched.nonce != one.nonce { return Told { no: "Google would not say who you are. Sign in again." } }
     if !vouched.email_verified { return Told { no: "Google has not made sure that the address is yours. Do that at Google first." } }
-    Told { sub: vouched.sub, email: vouched.email.trim().lower(), given: vouched.given_name, family: vouched.family_name }
+    Told { sub: vouched.sub, email: vouched.email.trim().lower(), given: vouched.given_name, family: vouched.family_name, workspace: vouched.hd.lower() }
 }
 
 @derive(std.Json)
@@ -210,8 +214,8 @@ priv struct Known { id: scope.Id, google: Option<str>, gone: bool, second: bool 
 @derive(std.Json)
 priv struct Asks { role: str, invitation: Option<scope.Id> }
 
-/// Whoever is a colleague comes in. So does somebody who was invited, with the role they were invited to, and somebody with an address at one
-/// of the company's domains, who then waits for a role. Nobody else.
+/// Whoever is a colleague comes in. So does somebody who was invited, with the role they were invited to, and somebody with an account that the
+/// company gives, who then waits for a role. Nobody else: anybody can have made a private account for an address that they no longer have.
 priv fn met(asked: Asked, told: Told) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     if !told.no.is_empty() { return sorry(told.no) }
     let found: Option<Known> = scope.known_one(sql"""
@@ -228,7 +232,8 @@ priv fn met(asked: Asked, told: Told) -> scope.Page needs { scope.Records, scope
         let domain = told.email.split("@")
         let asks: Option<Asks> = scope.known_one(sql"""
             SELECT * FROM (SELECT role, id AS invitation, made_at FROM invitation WHERE lower(email) = ${told.email} AND came IS NULL AND ends_at > now() AND trashed_at IS NULL
-              UNION ALL SELECT 'newcomer', NULL, NULL FROM domain WHERE lower(name) = ${domain[domain.len() - 1]} AND proven_at IS NOT NULL AND trashed_at IS NULL) x ORDER BY made_at DESC NULLS LAST LIMIT 1
+              UNION ALL SELECT 'newcomer', NULL, NULL FROM domain WHERE lower(name) = ${domain[domain.len() - 1]} AND proven_at IS NOT NULL AND trashed_at IS NULL
+                AND EXISTS (SELECT FROM domain w WHERE lower(w.name) = ${told.workspace} AND w.proven_at IS NOT NULL AND w.trashed_at IS NULL)) x ORDER BY made_at DESC NULLS LAST LIMIT 1
             """)?
         let .Some(way) = asks else { return sorry("That address does not have access to Scope here. Ask somebody who does to invite you.") }
         let id = scope.Records.fresh()?
@@ -308,6 +313,9 @@ pub struct WayIn {
 
 @derive(std.Json, scope.Ts)
 pub struct Ways { pub ways: Vec<WayIn>, pub rests: Vec<str> }
+
+/// Nobody who has left gets in. If they are let back in, what was open when they left is not.
+priv fn come_back(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } { for line in lines { if !line.is_new() && line.value("left_at").is_empty() { ended(sql"member = ${line.record}", "ended")? } } }
 
 priv fn ways(_ask: scope.Nothing) -> Ways needs { scope.Records } fails { scope.Refusal } {
     let by = scope.Records.by()

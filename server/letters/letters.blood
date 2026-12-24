@@ -19,6 +19,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.setting("mail.set", "The configuration set that Amazon reports on letters by. No other mail server has one", .Text)
     b.rule("mail-that-can-leave", ["setting"], ["value"], settings_fit, checks: true)?
 
+    b.rule("a-password-stays-where-it-was-given", ["setting"], ["value", "secret"], elsewhere)?
+
     // All that a letter needs is filled in by Scope, so nobody else makes one.
     b.kind("letter", "Letters", single: "Letter", label: "subject", whose: "recipient")
     b.field("subject", "Subject", .Text, needed: true, fixed: true, program: true)
@@ -228,6 +230,18 @@ priv fn settings_fit(_lines: Vec<scope.Done>) needs { scope.Records } fails { sc
     let odd: Vec<std.json.Value> = scope.known(sql"SELECT 1 AS odd FROM (SELECT ${sql.frag(PAUSE)} AS pause) p WHERE pause NOT BETWEEN 0 AND 10")?
     if !odd.is_empty() { fail scope.Refusal.on("value", "From one letter to the next it is 0 to 10 seconds.") }
 }
+
+/// The password of one mail server is not sent to another, whoever writes down where that is.
+priv fn elsewhere(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<SendLetter> = scope.known_one(sql"SELECT id AS letter FROM setting WHERE name = 'mail' AND secret IS NOT NULL")?
+    let .Some(mail) = found else { return }
+    let news = lines.filter { line => line.record == mail.letter }
+    if news.any({ line => line.touched("secret") }) || !news.any({ line => line.touched("value") && place_of(line.before("value")) != place_of(line.value("value")) }) { return }
+    let _ = scope.Records.put([scope.Change.to("setting", mail.letter, [scope.to("secret", std.json.Value.Null)])])?
+}
+
+/// All of the server's address but the user.
+priv fn place_of(server: str) -> str { (server.split_once("@") catch { NotFound => return server.clone() }).after.clone() }
 
 /// The seconds from one letter to the next.
 priv const PAUSE: str = "coalesce((SELECT (value #>> '{}')::float8 FROM setting WHERE name = 'mail.pause' AND trashed_at IS NULL), 0.1)"

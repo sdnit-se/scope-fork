@@ -66,11 +66,11 @@ test "a reply takes files along, and what is signed has the company's logo" {
             let ask = scope.mailbox.WriteReply { files: files.clone(), ..reply_to(thread, "sven@boats.test", "Here it is.") }
             let look = calls(sven, Call { id: .Some(new_id()?), preview: true, steps: [step("reply.write", ask)] })?
             assert at(look, "answers.0.files.*") == "Offert å.pdf|x.txt" && at(look, "answers.0.html").contains("src=\"/platform/api/mail/assets/$sha\"")
-            let _ = tried(sven, "reply.write", ask)?
+            let sent = tried(sven, "reply.write", ask)?
             assert worked_off()? == 1
             let letter = latest_letter()
             assert letter.contains("Content-Type: multipart/mixed;") && letter.contains("Content-ID: <$sha>") && letter.contains("Content-Type: application/pdf\nContent-Transfer-Encoding: base64\nContent-Disposition: attachment; filename*=UTF-8''Offert%20%C3%A5.pdf\n\n${std.enc.base64_str("%PDF-1", .Standard)}\n")
-            assert at(tried(sven, "find", asking("file", r#"{"fields":["on"]}"#))?, "rows.*.on.kind") == "reply|reply"
+            assert count(sql"SELECT FROM file WHERE \"on\" = ${uuid(at(sent, "reply"))?}")? == "2"
             assert refusal(sven, "reply.write", scope.mailbox.WriteReply { files: files.clone(), ..reply_to(thread, "sven@boats.test", "Again") }).starts_with("invalid: A file is gone")
             let heavy = new_id()?
             let _ = as_scope([Change.make("file", heavy, [to("name", "big.bin"), to("on", thread), to("type", "application/octet-stream")])])?

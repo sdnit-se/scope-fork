@@ -51,8 +51,9 @@ pub struct Forget {
 }
 
 /// How somebody is known. `written` is a pattern of their addresses, and `called` one of their names and numbers too, however those are written.
+/// Neither finds `anna.ek@x.se` or `Bo Eklund` for `ek@x.se` and `Bo Ek`, who are others.
 @derive(std.Json)
-priv struct Known { ids: Vec<scope.Id>, mails: Vec<str>, names: Vec<str>, written: Option<str>, called: Option<str> }
+priv struct Known { ids: Vec<scope.Id>, mails: Vec<str>, written: Option<str>, called: Option<str> }
 
 /// Where in a kind a person may stand. `leads` is the field that says whose a record is, and `private` that only one colleague sees it.
 @derive(std.Json)
@@ -72,8 +73,9 @@ priv fn gather(person: scope.Id) -> Gathered needs { scope.Records } fails { sco
           mail AS (SELECT lower(m) AS mail FROM x, unnest(array_append(x.more_emails, x.email)) m WHERE m <> '' UNION SELECT mail FROM once WHERE mail <> '' AND NOT EXISTS (SELECT FROM person o WHERE o.id NOT IN (SELECT id FROM p) AND mail = ANY (array_append(o.more_emails, o.email)))),
           name AS (SELECT DISTINCT lower(btrim(given) || ' ' || btrim(family)) AS name FROM x WHERE given <> '' AND family <> ''),
           digits AS (SELECT DISTINCT right(regexp_replace(n, '[^0-9]', '', 'g'), 9) AS n FROM x, unnest(array_append(x.more_phones, x.phone)) n WHERE n ~ '([0-9][^0-9]*){7}'),
-          words AS (SELECT mail IS NOT NULL AS mailed, regexp_replace(coalesce(mail, name), '([^[:alnum:]])', '\\\\\\1', 'g') AS word FROM mail FULL JOIN name ON false UNION ALL SELECT false, regexp_replace(n, '(.)(?=.)', '\\1[^0-9]{0,3}', 'g') FROM digits)
-        SELECT array(SELECT id FROM p) AS ids, array(SELECT mail FROM mail) AS mails, array(SELECT name FROM name) AS names,
+          words AS (SELECT mail IS NOT NULL AS mailed, '(?:(?<![[:alnum:]]' || CASE WHEN mail IS NULL THEN '-?' ELSE '[._+-]?' END || ')|(?<=\\\\[nrt]|%[0-9a-f]{2}))' || regexp_replace(coalesce(mail, name), '([^[:alnum:]])', '\\\\\\1', 'g')
+              || CASE WHEN mail IS NULL THEN 's?(?![[:alnum:]])' ELSE '(?![[:alnum:]]|[.-][[:alnum:]])' END AS word FROM mail FULL JOIN name ON false UNION ALL SELECT false, regexp_replace(n, '(.)(?=.)', '\\1[^0-9]{0,3}', 'g') FROM digits)
+        SELECT array(SELECT id FROM p) AS ids, array(SELECT mail FROM mail) AS mails,
           (SELECT string_agg(word, '|') FROM words WHERE mailed) AS written, (SELECT string_agg(word, '|') FROM words) AS called
         """)?
     let who = known ?? fail scope.Refusal.broken()
@@ -203,8 +205,6 @@ priv fn forgotten(ask: Forget) -> scope.Touched needs { scope.Records } fails { 
         scope.Records.erase(one.id)?
         if kinds.any({ kind => kind.name == one.kind }) { touched += 1 }
     }
-    let words = all.who.mails.clone()
-    words.append_cloned(all.who.names)
-    scope.Records.unsay([one.id for one in open if ask.keep.contains(one.id)], words)?
+    scope.Records.unsay([one.id for one in open if ask.keep.contains(one.id)], all.who.written, all.who.called)?
     scope.Touched { touched }
 }

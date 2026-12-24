@@ -4,9 +4,9 @@ import type { Page } from "playwright-core"
 import { again, APPLICATION, click, COMPANY, DEAL, field, folder, go, key, LIST, menu, open, PERSON, pick, press, rest, says, tab, TASK, then, type, write } from "./hands.ts"
 
 export type Who = "seller" | "colleague" | "recruiter" | "marketer" | "admin"
-/** `phone` is the same colleague on a telephone, 390 pixels wide, `visits` is a visitor who fills in the form on the website, and `world` asks
+/** `phone` is the same colleague on a telephone, 390 pixels wide, `stranger` is a browser that nobody has signed in to, `visits` is a visitor who fills in the form on the website, and `world` asks
  * and tells what stands at the top of stand/control.blood. */
-export interface Here { page: Page; as: (who: Who) => Promise<Page>; phone: () => Promise<Page>; old: boolean; visits: (body: object) => Promise<number>; world: (what: string, body?: unknown) => Promise<any> }
+export interface Here { page: Page; as: (who: Who) => Promise<Page>; phone: () => Promise<Page>; stranger: () => Promise<Page>; old: boolean; visits: (body: object) => Promise<number>; world: (what: string, body?: unknown) => Promise<any> }
 /** What is looked at when it is done is the page of whoever did it, or the one that `how` gives back. */
 export type Step = [who: Who, what: string, part: string, how: (here: Here) => Promise<Page | void>]
 

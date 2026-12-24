@@ -1,18 +1,53 @@
 // What the old program could not be asked on a machine of its own, since it reaches outside: here `stand` is Google, the mail server, Kleer and
 // the rest. There is nothing to hold these against, so each says itself what must be true when it is done.
+import { createHmac } from "node:crypto"
+import type { Page } from "playwright-core"
 import { click, COMPANY, field, go, id, open, PERSON, press, rest, says, tab, then, type } from "./hands.ts"
 import type { Step } from "./steps.ts"
 
 const must = (holds: unknown, sentence: string) => { if (!holds) throw new Error(sentence) }
 
+/** What an authenticator app shows for a secret. */
+function digits(secret: string, now = Date.now()) {
+  const bits = [...secret.replace(/[\s=]/g, "").toUpperCase()].map((one) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(one).toString(2).padStart(5, "0")).join("")
+  const step = Buffer.alloc(8); step.writeBigUInt64BE(BigInt(Math.floor(now / 30_000)))
+  const mark = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((one) => parseInt(one, 2)))).update(step).digest(), at = mark[19] & 15
+  return String((mark.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0")
+}
+
+/** Google shows the choice of account, whoever was there last. */
+const chooses = async (page: Page, email: string) => { await page.waitForURL(/accounts\.google\.com/); await click(page, page.getByRole("button", { name: email }).or(page.getByText(email)).first()) }
+
 export const outside: Step[] = [
+  ["colleague", "signs in with Google, and from then on with a code from their phone", "signin", async ({ stranger }) => {
+    const page = await stranger(), secret = async () => page.evaluate(() => navigator.clipboard.readText())
+    await go(page, "/")
+    await click(page, page.getByRole("button", { name: /Google/ }))
+    await chooses(page, "colleague@scope.example.test")
+    await page.getByRole("link", { name: /^Inkorg/ }).waitFor()
+    await go(page, "/settings/profile")
+    await press(page, "Koppla en app")
+    await click(page, page.getByRole("button", { name: /Kopiera|Copy/ }).last())
+    const key = await secret()
+    must(/^[A-Z2-7 ]{16,}$/.test(key), "There is no key to copy.")
+    await type(page, digits(key))
+    await rest(page)
+    await go(page, "/settings/profile")
+    await press(page, "Logga ut")
+    await click(page, page.getByRole("button", { name: /Google/ }))
+    await chooses(page, "colleague@scope.example.test")
+    // Each code works once, so this is the one after.
+    await type(page, digits(key, Date.now() + 30_000))
+    await page.getByRole("link", { name: /^Inkorg/ }).waitFor()
+    return page
+  }],
   ["seller", "connects their own Gmail", "gmail", async ({ page }) => {
     for (const what of [/^Gmail \(läsa/, /^Gmail \(skicka/]) {
       await go(page, "/settings/app-preferences")
       const line = page.getByRole("group", { name: what }).or(page.getByRole("region", { name: what })).or(page.getByRole("article", { name: what }))
       await click(page, line.getByRole("button").first())
       // Google shows the choice of account, and what is asked for.
-      await click(page, page.getByRole("button", { name: /seller@scope\.example\.test/ }).or(page.getByText("seller@scope.example.test")).first())
+      await chooses(page, "seller@scope.example.test")
       await page.waitForURL(/\/settings\/app-preferences/)
       await rest(page)
     }

@@ -1,18 +1,20 @@
-import { SidePanelContextChipIconWrapper } from '@/side-panel/components/SidePanelContextChipIconWrapper';
-import { SidePanelContextRecordChipAvatars } from '@/side-panel/components/SidePanelContextRecordChipAvatars';
-import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
-import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
-import { getRecordShowParamsFromPath } from '@/side-panel/routing/utils/getRecordShowParamsFromPath';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
-import { recordStoreIdentifiersFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreIdentifiersSelector';
-import { recordStoreRecordsSelector } from '@/object-record/record-store/states/selectors/recordStoreRecordsSelector';
-import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { useAtomValue } from 'jotai';
 import { useMemo } from 'react';
 import { createPath } from 'react-router-dom';
 import { SidePanelPages } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
+
+import { recordStoreRecordsSelector } from '@/object-record/record-store/states/selectors/recordStoreRecordsSelector';
+import { kindOf, kindsState } from '@/records/kinds';
+import { nameOf } from '@/records/values';
+import { SidePanelContextChipIconWrapper } from '@/side-panel/components/SidePanelContextChipIconWrapper';
+import { SidePanelContextRecordChipAvatars } from '@/side-panel/components/SidePanelContextRecordChipAvatars';
+import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
+import { getRecordShowParamsFromPath } from '@/side-panel/routing/utils/getRecordShowParamsFromPath';
+import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
+import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
 export const useSidePanelContextChips = () => {
   const theme = useTheme();
@@ -21,7 +23,7 @@ export const useSidePanelContextChips = () => {
     sidePanelNavigationStackState,
   );
 
-  const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
+  const kinds = useAtomValue(kindsState);
 
   const { navigateSidePanelHistory } = useSidePanelHistory();
 
@@ -39,12 +41,6 @@ export const useSidePanelContextChips = () => {
 
   const allRecordIds = Array.from(new Set(routedRecordIds));
 
-  const recordIdentifiers = useAtomFamilySelectorValue(
-    recordStoreIdentifiersFamilySelector,
-    {
-      recordIds: allRecordIds,
-    },
-  );
   const records = useAtomFamilySelectorValue(recordStoreRecordsSelector, {
     recordIds: allRecordIds,
   });
@@ -66,37 +62,21 @@ export const useSidePanelContextChips = () => {
 
         const recordId = routedRecordShowParams?.objectRecordId;
 
-        const objectMetadataItem = isDefined(routedRecordShowParams)
-          ? objectMetadataItems.find(
-              (item) =>
-                item.nameSingular === routedRecordShowParams.objectNameSingular,
-            )
-          : undefined;
+        const kind = kindOf(kinds, routedRecordShowParams?.objectNameSingular);
 
         if (isDefined(recordId) && !isLastChip) {
-          const recordIdentifier = recordIdentifiers.find(
-            (recordIdentifier) => recordIdentifier.id === recordId,
-          );
-
           const record = records.find((record) => record.id === recordId);
 
-          if (
-            !isDefined(objectMetadataItem) ||
-            !isDefined(recordIdentifier) ||
-            !isDefined(record)
-          ) {
+          if (!kind || !record) {
             return null;
           }
 
           return {
             page,
             Icons: [
-              <SidePanelContextRecordChipAvatars
-                objectMetadataItem={objectMetadataItem}
-                record={record}
-              />,
+              <SidePanelContextRecordChipAvatars kind={kind} record={record} />,
             ],
-            text: recordIdentifier.name,
+            text: nameOf(kind, record),
             onClick: () => {
               navigateSidePanelHistory(originalStackIndex);
             },
@@ -133,8 +113,7 @@ export const useSidePanelContextChips = () => {
     sidePanelNavigationStack,
     navigateSidePanelHistory,
     iconSizeSm,
-    objectMetadataItems,
-    recordIdentifiers,
+    kinds,
     records,
   ]);
 

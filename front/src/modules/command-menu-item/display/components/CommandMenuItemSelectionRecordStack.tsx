@@ -1,10 +1,10 @@
 import { styled } from '@linaria/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
+import { type Kind } from 'scope';
 import { isDefined } from 'twenty-shared/utils';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
-import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { SidePanelContextRecordChipAvatars } from '@/side-panel/components/SidePanelContextRecordChipAvatars';
 import { EASE_OUT } from '@/ui/theme/constants/EaseOut';
@@ -45,13 +45,13 @@ const StyledCardBase = styled.div`
 const StyledCard = motion.create(StyledCardBase);
 
 type CommandMenuItemSelectionRecordStackProps = {
-  objectMetadataItem: EnrichedObjectMetadataItem;
+  kind: Kind;
   records: ObjectRecord[];
 };
 
 // Records are ordered oldest first, so the latest selection is the front card.
 export const CommandMenuItemSelectionRecordStack = ({
-  objectMetadataItem,
+  kind,
   records,
 }: CommandMenuItemSelectionRecordStackProps) => {
   const theme = useTheme();
@@ -132,7 +132,7 @@ export const CommandMenuItemSelectionRecordStack = ({
               }
             >
               <SidePanelContextRecordChipAvatars
-                objectMetadataItem={objectMetadataItem}
+                kind={kind}
                 record={record}
                 borderColor={themeCssVariables.background.primary}
               />

@@ -5,8 +5,9 @@ import { useTheme } from 'twenty-ui/theme';
 import { type CommandMenuItemSectionContext } from '@/command-menu-item/types/CommandMenuItemSectionContext';
 import { contextStoreCurrentViewIdComponentState } from '@/context-store/states/contextStoreCurrentViewIdComponentState';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
-import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
-import { viewFromViewIdFamilySelector } from '@/views/states/selectors/viewFromViewIdFamilySelector';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { viewsState } from '@/views/states/viewsState';
+import { word } from '~/areas/word';
 
 export const useCommandMenuItemCurrentViewSectionContext = ():
   CommandMenuItemSectionContext | undefined => {
@@ -17,9 +18,9 @@ export const useCommandMenuItemCurrentViewSectionContext = ():
     contextStoreCurrentViewIdComponentState,
   );
 
-  const view = useAtomFamilySelectorValue(viewFromViewIdFamilySelector, {
-    viewId: contextStoreCurrentViewId ?? '',
-  });
+  const view = useAtomStateValue(viewsState).find(
+    ({ id }) => id === contextStoreCurrentViewId,
+  );
 
   if (!isDefined(view)) {
     return undefined;
@@ -29,6 +30,6 @@ export const useCommandMenuItemCurrentViewSectionContext = ():
 
   return {
     icon: <ViewIcon size={theme.icon.size.md} />,
-    label: view.name,
+    label: word(view.name),
   };
 };

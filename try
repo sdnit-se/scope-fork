@@ -45,6 +45,9 @@ once() {
   if [[ $key = *-$(made_of "${paths[@]}") ]]; then touch "$kept/$key"; fi
 }
 
+# A program's own files, and those of the ones beside it that its package names.
+files_of() { echo "$1"; sed -n 's|.*path: "\.\./\([a-z]*\)".*|\1|p' "$1/package.blood"; }
+
 program() {
   if [ "$1" = move ]; then move/check.sh tests; return; fi # It is tried against two databases of its own.
   local bad=0
@@ -61,8 +64,8 @@ follows_exchanges || { export BLOOD_OBJ_CACHE=0 BLOOD_NO_VERDICT_CACHE=1; rm -rf
 # Blood goes on from the last whole that it has checked. Another check of the whole would make the next tests start over.
 if ! cat package.lock - <<< "$version" | cmp --quiet - .blood/checked; then blood pkg fetch; blood check; cat package.lock - <<< "$version" > .blood/checked; fi
 case "${1:-}" in
-  "") for one in */package.blood; do once "${one%/*}" -- program "${one%/*}"; done ;;
+  "") for one in */package.blood; do once $(files_of "${one%/*}") -- program "${one%/*}"; done ;;
   once) "$@" ;;
   blood) exec "$@" ;;
-  *) if [ $# = 1 ] && [ -e "$1/package.blood" ]; then once "$1" -- program "$1"; else exec blood test "$@"; fi ;;
+  *) if [ $# = 1 ] && [ -e "$1/package.blood" ]; then once $(files_of "$1") -- program "$1"; else exec blood test "$@"; fi ;;
 esac

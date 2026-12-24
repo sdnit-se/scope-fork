@@ -44,7 +44,8 @@ priv const LARGEST_ANSWER: u64 = 33_554_432
 
 pub layer Outside.Live: Outside needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.Log } {
     fn web(ask: Ask) -> Got fails { Refusal } {
-        let request = http.ClientRequest.new(ask.method, ask.url).with_timeout(http.ClientTimeout { connect_ms: 10_000, headers_ms: 0, total_ms: ask.seconds * 1_000, idle_ms: 0 })
+        // Whoever is not let in within half of the time has said nothing yet. At the end of all of it nobody could tell.
+        let request = http.ClientRequest.new(ask.method, ask.url).with_timeout(http.ClientTimeout { connect_ms: std.num.min(10_000, ask.seconds * 500), headers_ms: 0, total_ms: ask.seconds * 1_000, idle_ms: 0 })
         for one in ask.head { request.headers.append(one.name, one.value) catch { _ => fail Refusal.new(.Invalid, "The header ${one.name} cannot be sent.") } }
         if !ask.body.is_empty() || ask.method is .Post | .Put | .Patch { request.body = http.ClientBody.Bytes(ask.body.clone()) }
         let near = plain_allowed(ask.url)

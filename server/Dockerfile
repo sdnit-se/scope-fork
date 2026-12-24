@@ -12,7 +12,8 @@ RUN curl -fsSL -o /tmp/blood.tar.gz "https://github.com/anomalyco/blood/releases
 ENV PATH=/opt/blood:$PATH
 WORKDIR /src
 COPY . .
-RUN sed -i 's/members: .*/members: ["server"]/' workspace.blood && blood pkg fetch && blood build scope.main --symbols -o /out/scope
+# The stand is there for the tests alone, so nothing of it is here.
+RUN sed -i 's/members: .*/members: ["server"]/' workspace.blood && sed -i '/test_deps:/d' server/package.blood && blood pkg fetch && blood build scope.main --symbols -o /out/scope
 
 # It has OpenSSL 3 and the certificates of the world, and nothing else that could be run.
 FROM gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75

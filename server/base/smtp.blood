@@ -47,7 +47,7 @@ priv fn posted(address: str, password: str, from: str, to: Vec<str>, message: Ve
     if is_reply(said, '4') || is_reply(said, '5') { fail refused_by(said) }
     if !is_reply(said, '2') { fail Refusal.new(.Unsure, "The mail server said something else than whether it took the letter: ${shortly(said)}") }
     // It has the letter, so nobody waits to hear how it says goodbye.
-    let _ = try sent_line(line, std.bytes.Bytes.from_vec(std.bytes.of_str("QUIT\r\n")))
+    sent_line(line, std.bytes.Bytes.from_vec(std.bytes.of_str("QUIT\r\n"))) ?? ()
     said
 }
 

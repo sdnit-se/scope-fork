@@ -25,10 +25,6 @@ export enum SidePanelPages {
   CreateRelatedRecord = 'create-related-record',
   RecordCreationForm = 'record-creation-form',
   RecordCreationFormSettings = 'record-creation-form-settings',
-  AddToMessageList = 'add-to-message-list',
-  EmailBlockSettings = 'email-block-settings',
-  EmailPageStyle = 'email-page-style',
-  EmailBlockStyle = 'email-block-style',
   SettingsMetadataTranslations = 'settings-metadata-translations',
   RoutedPage = 'routed-page',
 }

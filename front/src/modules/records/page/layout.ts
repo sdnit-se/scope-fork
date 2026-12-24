@@ -2,6 +2,7 @@ import { type Field, type Kind } from 'scope';
 
 import { fieldOf, kindOf } from '@/records/kinds';
 import { isAbout, lookOf } from '@/records/values';
+import { areas } from '~/areas/all';
 
 /** What the page of a kind of record keeps in its field `layout`. */
 export type Layout = {
@@ -208,6 +209,11 @@ export const usual = (kind: Kind, kinds: Kind[]): Layout => {
             },
           ]
         : []),
+      ...areas.flatMap(({ tabs }) =>
+        (tabs?.[kind.name] ?? []).map(({ type, title, icon }) =>
+          one(type, title, icon),
+        ),
+      ),
       one('timeline', 'Timeline', 'IconTimelineEvent'),
       ...(has('about') && kind.name !== 'note' && kind.name !== 'task'
         ? [

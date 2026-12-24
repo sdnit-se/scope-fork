@@ -1,6 +1,6 @@
 import { lazy } from 'react';
 
-import { PermissionFlagType } from '~/generated-metadata/graphql';
+import { PermissionFlagType } from '~/types/old';
 import { type Area } from '~/areas/area';
 
 const may = PermissionFlagType.DATA_MODEL;

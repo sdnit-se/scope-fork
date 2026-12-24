@@ -1,7 +1,7 @@
 import { lazy } from 'react';
 
 import { type Area } from '~/areas/area';
-import { PermissionFlagType } from '~/generated-metadata/graphql';
+import { PermissionFlagType } from '~/types/old';
 
 const Access = lazy(() =>
   import('./Access').then(({ Access }) => ({ default: Access })),

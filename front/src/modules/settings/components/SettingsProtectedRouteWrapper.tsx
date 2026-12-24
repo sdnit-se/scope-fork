@@ -7,7 +7,7 @@ import { getSettingsPath } from 'twenty-shared/utils';
 import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { WorkspaceRouteUnavailable } from '@/ui/layout/page/components/WorkspaceRouteUnavailable';
-import { type PermissionFlagType } from '~/generated-metadata/graphql';
+import { type PermissionFlagType } from '~/types/old';
 
 /** A page for those with the right to it. Others are sent to their profile, or told so in the panel. */
 export const SettingsProtectedRouteWrapper = ({

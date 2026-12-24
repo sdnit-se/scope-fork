@@ -1,4 +1,4 @@
-import { FieldMetadataType } from '~/generated-metadata/graphql';
+import { FieldMetadataType } from '~/types/old';
 
 import { type FieldDefinition } from '@/object-record/record-field/ui/types/FieldDefinition';
 import {

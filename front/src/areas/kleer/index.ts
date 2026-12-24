@@ -2,7 +2,7 @@ import { lazy } from 'react';
 import { IconFileText } from 'twenty-ui/icon';
 
 import { type Area } from '~/areas/area';
-import { PermissionFlagType } from '~/generated-metadata/graphql';
+import { PermissionFlagType } from '~/types/old';
 
 export default {
   addresses: [

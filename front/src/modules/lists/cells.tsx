@@ -5,7 +5,6 @@ import { getSafeUrl } from 'twenty-shared/utils';
 import { type ThemeColor, themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { getAvatarInitial, stringToThemeColorP3String } from 'twenty-ui/utilities';
 
-import { useOpenEmailInAppOrFallback } from '@/activities/emails/hooks/useOpenEmailInAppOrFallback';
 import { usePicture } from '@/file/pictures';
 import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
 import { getLinkToShowPage } from '@/object-metadata/utils/getLinkToShowPage';
@@ -182,7 +181,6 @@ const Soft = ({ text }: { text: string }) => (
 export const useCells = () => {
   const written = useWritten();
   const { isSystemTimezone } = useUserTimezone();
-  const { openEmail } = useOpenEmailInAppOrFallback();
   const copy = useCopy();
   const openRecord = useOpen();
 
@@ -278,10 +276,9 @@ export const useCells = () => {
       event.preventDefault();
       // The keyboard presses it without a mouse that went down before.
       if (event.detail === 0) openRecord(kind, id);
-    } else if (way && text && (copies || way === 'mail')) {
+    } else if (way && text && copies) {
       event.preventDefault();
-      if (copies) void copy(way as Way, text);
-      else openEmail(text);
+      void copy(way as Way, text);
     }
   });
 

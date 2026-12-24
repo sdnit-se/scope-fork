@@ -6,7 +6,7 @@ import { type IconComponent } from 'twenty-ui/icon';
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
 import { type Block } from '@/records/page/layout';
 import { type Row } from '@/records/values';
-import { type PermissionFlagType } from '~/generated-metadata/graphql';
+import { type PermissionFlagType } from '~/types/old';
 
 /**
  * What an area adds to the program. `index.ts` in the area's folder exports one as its default, and no other file names

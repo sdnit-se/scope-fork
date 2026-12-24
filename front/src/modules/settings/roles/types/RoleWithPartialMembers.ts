@@ -1,4 +1,4 @@
-import { type Role, type WorkspaceMember } from '~/generated-metadata/graphql';
+import { type Role, type WorkspaceMember } from '~/types/old';
 
 export type PartialWorkspaceMember = Omit<
   WorkspaceMember,

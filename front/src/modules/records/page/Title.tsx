@@ -6,7 +6,7 @@ import { type RecordTitleCellContainerType } from '@/object-record/record-title-
 import { fieldOf } from '@/records/kinds';
 import { mayEdit, type Row } from '@/records/values';
 import { word } from '~/areas/word';
-import { FieldMetadataType } from '~/generated-metadata/graphql';
+import { FieldMetadataType } from '~/types/old';
 
 type TitleProps = {
   kind: Kind;

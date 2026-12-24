@@ -1,4 +1,4 @@
-import { type Object as GeneratedObject } from '~/generated-metadata/graphql';
+import { type Object as GeneratedObject } from '~/types/old';
 
 import { type IndexMetadataItem } from '@/object-metadata/types/IndexMetadataItem';
 import { type SearchFieldMetadataItem } from '@/object-metadata/types/SearchFieldMetadataItem';

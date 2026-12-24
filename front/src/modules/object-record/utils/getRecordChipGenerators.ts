@@ -13,7 +13,7 @@ import { isFieldIdentifierDisplay } from '@/object-record/record-field/ui/meta-t
 import { type RecordChipData } from '@/object-record/record-field/ui/types/RecordChipData';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { isDefined } from 'twenty-shared/utils';
-import { FieldMetadataType } from '~/generated-metadata/graphql';
+import { FieldMetadataType } from '~/types/old';
 
 export const getRecordChipGenerators = (
   objectMetadataItems: EnrichedObjectMetadataItem[],

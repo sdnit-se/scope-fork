@@ -11,7 +11,7 @@ import { ViewKey } from '@/views/types/ViewKey';
 import {
   ViewSortDirection,
   ViewVisibility,
-} from '~/generated-metadata/graphql';
+} from '~/types/old';
 import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 export const VIEW = [

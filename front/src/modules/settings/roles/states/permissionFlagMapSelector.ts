@@ -2,7 +2,7 @@ import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceSta
 import { createAtomSelector } from '@/ui/utilities/state/jotai/utils/createAtomSelector';
 import { buildRecordFromKeysWithSameValue } from '~/utils/array/buildRecordFromKeysWithSameValue';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
-import { PermissionFlagType } from '~/generated-metadata/graphql';
+import { PermissionFlagType } from '~/types/old';
 
 export const permissionFlagMapSelector = createAtomSelector<
   Record<PermissionFlagType, boolean>

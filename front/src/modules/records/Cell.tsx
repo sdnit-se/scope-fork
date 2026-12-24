@@ -30,7 +30,7 @@ import { Shown } from '@/records/Shown';
 import { useSave } from '@/records/useSave';
 import { isEmpty, mayEdit, type Row } from '@/records/values';
 import { word } from '~/areas/word';
-import { FieldMetadataType } from '~/generated-metadata/graphql';
+import { FieldMetadataType } from '~/types/old';
 
 const StyledCell = styled.div`
   align-items: center;

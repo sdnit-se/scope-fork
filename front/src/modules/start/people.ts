@@ -13,7 +13,7 @@ import {
   WorkspaceMemberDateFormatEnum,
   WorkspaceMemberNumberFormatEnum,
   WorkspaceMemberTimeFormatEnum,
-} from '~/generated-metadata/graphql';
+} from '~/types/old';
 
 export const MEMBER = [
   'given',

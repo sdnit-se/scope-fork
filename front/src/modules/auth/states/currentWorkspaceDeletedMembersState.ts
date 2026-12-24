@@ -1,5 +1,5 @@
 import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomState';
-import { type DeletedWorkspaceMember } from '~/generated-metadata/graphql';
+import { type DeletedWorkspaceMember } from '~/types/old';
 
 export const currentWorkspaceDeletedMembersState = createAtomState<
   DeletedWorkspaceMember[]

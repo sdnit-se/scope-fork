@@ -9,7 +9,7 @@ import { type ViewType } from '@/views/types/ViewType';
 import {
   type ViewCalendarLayout,
   type ViewVisibility,
-} from '~/generated-metadata/graphql';
+} from '~/types/old';
 import { type ViewSort } from '@/views/types/ViewSort';
 
 export type View = {

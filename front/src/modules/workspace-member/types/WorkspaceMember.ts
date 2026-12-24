@@ -5,7 +5,7 @@ import {
   type WorkspaceMemberDateFormatEnum,
   type WorkspaceMemberNumberFormatEnum,
   type WorkspaceMemberTimeFormatEnum,
-} from '~/generated-metadata/graphql';
+} from '~/types/old';
 
 export type WorkspaceMember = {
   __typename: 'WorkspaceMember';

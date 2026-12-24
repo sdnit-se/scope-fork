@@ -9,7 +9,7 @@ import {
   type PartialFieldMetadataItemOption,
 } from 'twenty-shared/types';
 import { type ThemeColor } from 'twenty-ui/theme';
-import { type Field } from '~/generated-metadata/graphql';
+import { type Field } from '~/types/old';
 
 export type FieldMetadataItemOption = PartialFieldMetadataItemOption & {
   color: ThemeColor;

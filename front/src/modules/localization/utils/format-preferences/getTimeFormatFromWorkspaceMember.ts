@@ -2,7 +2,7 @@ import { type CurrentWorkspaceMember } from '@/auth/states/currentWorkspaceMembe
 import { TimeFormat } from '@/localization/constants/TimeFormat';
 import { detectTimeFormat } from '@/localization/utils/detection/detectTimeFormat';
 import { type WorkspaceMember } from '@/workspace-member/types/WorkspaceMember';
-import { WorkspaceMemberTimeFormatEnum } from '~/generated-metadata/graphql';
+import { WorkspaceMemberTimeFormatEnum } from '~/types/old';
 
 export const getTimeFormatFromWorkspaceMember = (
   workspaceMember: WorkspaceMember | CurrentWorkspaceMember,

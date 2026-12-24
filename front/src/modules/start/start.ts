@@ -174,7 +174,8 @@ export const start = () => {
       const { answers } = await scope.call([{ do: 'me' }, { do: 'kinds' }]);
       return {
         answers,
-        rests: ['kind', 'field', 'role', 'rights', 'holds', 'member'],
+        // `pass` is a way in. When this one has ended, that is found out here and at once.
+        rests: ['kind', 'field', 'role', 'rights', 'holds', 'member', 'pass'],
       };
     },
     ({ answers: [me, { kinds }] }) => ({ me, kinds }),

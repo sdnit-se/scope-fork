@@ -135,7 +135,7 @@ priv fn answers_one_of(book: Book, does: Does, calls: Vec<(str, str)>, callers: 
 }
 
 /// Has every operation done as one caller.
-priv fn gives_nothing_away_to(who: str) needs { std.sys.Host, std.Log, Crypto, Trials, std.test.Asserts } fails { Refusal, Stopped } {
+priv fn gives_nothing_away_to(who: str) needs { std.sys.Host, std.Log, Crypto, Trials, std.test.Asserts } fails { Refusal, Stopped, stand.Wrong } {
     provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
         let (ids, marks) = marked()?
         let (by, book) = (somebody(who)?, whole_book()?)

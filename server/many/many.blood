@@ -49,7 +49,8 @@ priv struct Leads { kind: str, name: str }
 priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
     if !MERGED.contains(ask.kind) { fail scope.Refusal.on("kind", "Records of the kind ${ask.kind} cannot be merged.") }
     if ask.from.is_empty() || ask.from.len() > 8 || ask.from.contains(ask.into) { fail scope.Refusal.on("from", "Choose one to eight others.") }
-    let kinds = scope.Records.kinds()?.filter { kind => kind.name == ask.kind }
+    let open = scope.Records.kinds()?
+    let kinds = open.filter { kind => kind.name == ask.kind }
     if kinds.is_empty() { fail scope.Refusal.new(.Unknown, "There is no kind called ${ask.kind} that you may see.") }
     kinds[0].needs("change")?
     kinds[0].needs("trash")?
@@ -84,7 +85,11 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
 
     scope.Records.acting("merge")?
     let touched: u64 = 0
-    for link in scope.known<Leads>(sql"SELECT kind, name FROM field WHERE formula IS NULL AND NOT fixed AND (type = 'any' OR type = 'link' AND links = ${ask.kind}) ORDER BY kind, name")? { touched += led(link, ask, ids)? }
+    for link in scope.known<Leads>(sql"SELECT kind, name FROM field WHERE formula IS NULL AND NOT fixed AND (type = 'any' OR type = 'link' AND links = ${ask.kind}) ORDER BY kind, name")? {
+        // Whoever merges is not told how much there was that is closed to them, such as notes about a candidate.
+        let there = led(link, ask, ids)?
+        if open.any({ kind => kind.name == link.kind }) { touched += there }
+    }
     // A legal hold is evidence and stays where it is, so what is now one record gets another like it.
     for hold in scope.known<Hold>(sql"SELECT DISTINCT why FROM hold WHERE held = ANY ($all::uuid[]) AND held <> ${ask.into} AND trashed_at IS NULL")? {
         changes.push(scope.Change.make("hold", scope.Records.fresh()?, [scope.to("held", ask.into), scope.to("why", hold.why)]))

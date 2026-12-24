@@ -136,7 +136,7 @@ priv fn fault_in(book: Book) -> Option<str> {
         }
         if one.kind == "kind" {
             // A record that is called by a field that is not there has no name in a link and is not found.
-            for what in ["label", "mine", "on", "whose"] { if one.set.value(what) is .Str(field) && !(what == "whose" && field is "nobody" | "about") && !is_field(there, "${one.path}.$field") { return .Some("the kind ${one.path} has $field as its $what, which is no field") } }
+            for what in ["label", "mine", "on", "whose"] { if one.set.value(what) is .Str(fields) { for field in fields.split(" ") { if !(what == "whose" && field is "nobody" | "about") && !is_field(there, "${one.path}.$field") { return .Some("the kind ${one.path} has $field as its $what, which is no field") } } } }
         }
         if one.kind != "field" { continue }
         let kind = one.path.split(".")[0].clone()
@@ -206,7 +206,7 @@ pub struct AKind {
     pub label: str = "name",
     /// The link to the colleague whose a row is. Nobody else sees it.
     pub mine: str = "",
-    /// The link to the record that decides who sees a row, such as the person a file is about.
+    /// The link to the record that decides who sees a row, such as the person a file is about. When both ends of something decide, both.
     pub on: str = "",
     /// Whose words it keeps, so that a person can be told all that is known about them and can be forgotten. An address or a link to a person
     /// says so by itself. Else it is the field that leads to somebody or to what is theirs or that has their address somewhere in it, `about`

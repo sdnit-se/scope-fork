@@ -97,14 +97,14 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.setting("company", "What the company is called", .Text)
 
     // What a note, a task or a file is about. A link is a record of its own, so nobody takes away one they cannot see. It can be
-    // led elsewhere, as when two companies turn out to be one.
-    b.kind("about", "What it is about", single: "Link", label: "id", on: "target")
+    // led elsewhere, as when two companies turn out to be one. Whoever may not see one end does not hear that there is a link.
+    b.kind("about", "What it is about", single: "Link", label: "id", on: "target item")
     b.field("item", "Item", .Any, needed: true)
     b.field("target", "Is about", .Any, needed: true)
     b.once("about.once", "CREATE UNIQUE INDEX \"about.once\" ON about (item, target) WHERE trashed_at IS NULL; COMMENT ON INDEX \"about.once\" IS 'That is linked already.'")
 
     // The database itself will not let go of a record that is held.
-    b.kind("hold", "Legal holds", single: "Legal hold", label: "why", whose: "held")
+    b.kind("hold", "Legal holds", single: "Legal hold", label: "why", on: "held", whose: "held")
     b.field("held", "Record", .Any, needed: true, fixed: true)
     b.field("why", "Why", .Text, needed: true)
     b.once("hold.stops", "ALTER TABLE hold DROP CONSTRAINT hold_held_fkey, ADD CONSTRAINT \"hold.stops\" FOREIGN KEY (held) REFERENCES record ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"hold.stops\" ON hold IS 'This is on legal hold and cannot be erased by anybody.'")

@@ -523,9 +523,9 @@ pub struct Hits { pub hits: Vec<Hit> }
 /// only the best two thousand are looked at any closer. `OFFSET 0` makes PostgreSQL look each word up by itself. Without it, it takes them
 /// for many and reads every word there is.
 priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } {
-    let names = Db.ask(sql"""
+    let names = remembered_text("names ${std.json.encode(Seer.of(by))}", sql"""
         SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, coalesce(l.formula, 't.' || quote_ident(l.name)), '', k.name,
-          guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member})), ' ') || ' END'
+          guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member})), ' ') || ' END' AS said
         FROM ${sight(by)?} s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees)
         """)?
     let sought = words_meant(ask.words)?

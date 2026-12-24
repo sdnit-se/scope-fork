@@ -75,3 +75,15 @@ test "everything in the types has a name of its own, or TypeScript would make on
         }
     }
 }
+
+test "a session is no key, and a key is let in as what it is" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, book) = (hired("Sven", ["seller"])?, whole_book()?)
+            Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); INSERT INTO pass (id, hash, member, name) SELECT gen_random_uuid(), encode(sha256(t::bytea), 'hex'), '${sven.member ?? new_id()?}', n FROM (VALUES ('sess_sven', NULL), ('scope_claude', 'Claude')) x (t, n); COMMIT")?
+            assert (try caller(book, "Authorization: Bearer sess_sven\r\n", "POST")) is .Err(e) && e.code is .SignedOut
+            let claude = caller(book, "Authorization: Bearer scope_claude\r\n", "POST")?
+            assert claude.via == .Some("Claude") && claude.member == sven.member && admitted("sess_sven")?.in_person()
+        }
+    }
+}

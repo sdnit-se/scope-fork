@@ -115,7 +115,7 @@ priv struct Unsorted {
 /// or a field is needed that no visitor fills in, is held with the reason and comes to whoever can mend it.
 priv fn sort_form(ask: SortForm) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
     let found: Option<Unsorted> = scope.known_one(sql"""
-        SELECT filled_in(s.body) AS fields, s.key, s.outside_id, s.source, s.body ->> 'pageUrl' AS page, jsonb_typeof(s.body -> 'historical') = 'object' IS TRUE AS old, s.form IS NOT NULL AND s.why IS NULL AS sorted, k.id AS task, s.received, s.received + f.days::float * interval '1 day' AS due,
+        SELECT filled_in(s.body) AS fields, s.key, s.outside_id, s.source, left(s.body ->> 'pageUrl', 2048) AS page, jsonb_typeof(s.body -> 'historical') = 'object' IS TRUE AS old, s.form IS NOT NULL AND s.why IS NULL AS sorted, k.id AS task, s.received, s.received + f.days::float * interval '1 day' AS due,
           f.id AS form, coalesce(f.name, '') AS name, coalesce(f.sort, '') AS sort, coalesce(f.state, '') AS state, f.days, coalesce(f.makes_people, false) AS makes_people, f.deal_stage, f.stage, f.opening, coalesce(f.yes_field, '') AS yes_field, coalesce((SELECT CASE WHEN count(*) = 0 THEN f.yes_words ELSE (array_agg(c.was ->> 'yes_words' ORDER BY c.n))[1] END FROM change c WHERE c.record = f.id AND c.now ? 'yes_words' AND c.at > s.received), '') AS yes_words,
           m.id AS owner, coalesce(m.email, '') AS address, coalesce(m.language LIKE 'sv%', false) AS swedish
         FROM submission s LEFT JOIN form f ON btrim(f.source) = s.source AND f.trashed_at IS NULL LEFT JOIN member m ON m.id = f.owner AND m.left_at IS NULL AND m.trashed_at IS NULL LEFT JOIN task k ON k.id = s.task AND k.trashed_at IS NULL

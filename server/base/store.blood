@@ -44,6 +44,15 @@ priv fn remembered(key: str, query: sql.Query) -> str needs { Db } fails { Refus
     text
 }
 
+@derive(std.Json)
+priv struct Said { said: Option<str> }
+
+/// The same of a question that gives one text, called `said`.
+priv fn remembered_text(key: str, query: sql.Query) -> str needs { Db } fails { Refusal } {
+    let all: Vec<Said> = decoded(remembered(key, query)?)?
+    (all[0].said ?? "").clone()
+}
+
 /// What the program itself wrote or asked the database to write.
 pub fn decoded<T: std.Json>(text: str) -> T fails { Refusal } {
     std.json.decode(text) catch { e => fail Refusal.new(.Broken, "This program cannot read what it was given: ${e.format()}") }

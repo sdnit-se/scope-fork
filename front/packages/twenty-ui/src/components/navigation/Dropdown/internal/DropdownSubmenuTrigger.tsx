@@ -1,4 +1,3 @@
-import { useDirection } from '@base-ui/react/direction-provider';
 import { useMergedRefs } from '@base-ui/utils/useMergedRefs';
 import { useId } from 'react';
 
@@ -14,7 +13,6 @@ import { getDropdownFocusTarget } from './getDropdownFocusTarget';
 import { useDropdownContext } from './useDropdownContext';
 import { useDropdownItemFocus } from './useDropdownItemFocus';
 import { useRegisterDropdownLabelElement } from './useRegisterDropdownLabelElement';
-import { doNotTranslate } from '@ui/utilities/internal/doNotTranslate';
 
 export const DropdownSubmenuTrigger = ({
   color,
@@ -35,7 +33,6 @@ export const DropdownSubmenuTrigger = ({
   ref,
   ...props
 }: DropdownSubmenuTriggerProps) => {
-  const direction = useDirection();
   const {
     type,
     rootType,
@@ -76,12 +73,7 @@ export const DropdownSubmenuTrigger = ({
           return;
         }
 
-        const isRightToLeft = direction === 'rtl';
-        const forwardKey = doNotTranslate(
-          isRightToLeft ? 'ArrowLeft' : 'ArrowRight',
-        );
-
-        if (event.key === forwardKey) {
+        if (event.key === 'ArrowRight') {
           event.preventDefault();
           event.stopPropagation();
           setFocusOnOpen(true);

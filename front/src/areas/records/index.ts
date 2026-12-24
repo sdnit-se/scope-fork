@@ -16,7 +16,6 @@ import { kindsState } from '@/records/kinds';
 import { neighbours } from '@/records/neighbours';
 import { useBegin } from '@/records/useBegin';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
-import { INNER } from '@/start/kinds';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type Area, type Button } from '~/areas/area';
 import { word } from '~/areas/word';
@@ -62,13 +61,30 @@ const singleOf = ({ objectMetadataItem }: CommandMenuContextApi) =>
 const isPage = (here: CommandMenuContextApi) =>
   String(here.pageType) === 'RECORD_PAGE' && !here.isInSidePanel;
 
-/** One for each kind that somebody may make, so that a record can be begun from anywhere. */
+/** What people begin by hand, beside the kinds that a company has made itself. The rest is made by what it belongs to, or by Scope. */
+const BEGUN = [
+  'task',
+  'note',
+  'company',
+  'person',
+  'deal',
+  'opening',
+  'application',
+  'list',
+  'dashboard',
+  'news',
+];
+
+/** One for each of these that somebody may make, so that a record can be begun from anywhere. */
 const makes = (): Button[] =>
   jotaiStore
     .get(kindsState)
-    .filter(({ name, may }) => may.includes('make') && !INNER.has(name))
+    .filter(
+      ({ name, may }) =>
+        may.includes('make') && (BEGUN.includes(name) || name.startsWith('c_')),
+    )
     .map((kind) => {
-      const single = word(kind.single ?? kind.words);
+      const single = word(kind.single ?? kind.words).toLocaleLowerCase();
 
       return {
         name: `records.make.${kind.name}`,

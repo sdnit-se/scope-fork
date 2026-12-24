@@ -18,9 +18,9 @@ priv fn known_here() -> Known {
 priv fn told(row: str, work: bool = true, rate: f64 = 1.0) -> str {
     let read: BillRow = std.json.decode(row.replace("'", "\"")) catch { e => return e.format() }
     let unknown: std.BTreeSet<str> = std.BTreeSet.new()
-    let one = row_in(read, known_here(), "2026-11-30", work, rate, true, mut unknown) catch { e => return e.sentence }
-    let who = if one.worked is .Some(it) { " | ${it.who} ${it.project} ${it.role} ${it.area} ${it.month}" } else { "" }
-    "${one.sells} ${one.sum}$who${if unknown.is_empty() { "" } else { " ? ${std.text.join(unknown.to_vec_cloned(), ",")}" }}"
+    let rows = rows_in(read, known_here(), "2026-11-30", work, rate, true, mut unknown) catch { e => return e.sentence }
+    let said = std.text.join(["${one.sells} ${one.sum}${if one.worked is .Some(it) { " | ${it.who} ${it.project} ${it.role} ${it.area} ${it.month}" } else { "" }}" for one in rows], " + ")
+    "$said${if unknown.is_empty() { "" } else { " ? ${std.text.join(unknown.to_vec_cloned(), ",")}" }}"
 }
 
 test "the consultant is the colleague whom a row names last, or its only tag, or whoever its text ends with" {
@@ -42,11 +42,30 @@ test "a row sells a business area, hours, software or nothing, and only hours of
     let all: Vec<(str, bool, str)> = [
         ("'product':{'id':1},$by,$tagged", true, "nets 500 | Bo Ek 0  nets 2026-09"), ("'product':{'id':1},$by,$tagged", false, "nets 500"), ("'product':{'id':1},$by", true, "consulting 500 | Bo Ek 0   2026-09"),
         ("'product':{'id':2},$by,$tagged", true, "software 500"), ("'product':{'id':3},$by,$tagged", true, " 500"), ("'product':{'id':4},$by,$tagged", true, " 500 ? Gifts"), ("$by", true, " 500"),
+        // Kleer leaves out the list of tags when there are none.
+        ("'product':{'id':1},$by,'dimensions':{}", true, "consulting 500 | Bo Ek 0   2026-09"),
         // What was bought to be sold again is software, whatever the product says, and hours are still somebody's.
         ("'product':{'id':1},$by,'dimensions':{'dimension-entries':[{'id':33},{'id':22},{'id':31}]}", true, "software 500 | Bo Ek 22  boats 2026-09"),
     ]
     for (row, work, what) in all {
         let said = told("{'quantity':2,'price':250,$row}", work)
+        std.test.assert_msg(said == what, "$row says $said")
+    }
+}
+
+/// Tags on boats and nets, with these shares, and a project between them.
+priv fn shared(boats: str, nets: str) -> str { "'dimensions':{'dimension-entries':[{'id':31,'percentage':$boats},{'id':22,'percentage':1},{'id':32,'percentage':$nets}]}" }
+
+test "a row that Kleer shares out between areas is sold in each by its share, and nothing is lost to rounding" {
+    let by = "'product':{'id':1},'description':'Bo Ek','period':{'end-date':'2026-09-30'}"
+        let all: Vec<(str, str)> = [
+        ("1,'price':1000,$by,${shared("0.3", "0.7")}", "boats 300 | Bo Ek 22  boats 2026-09 + nets 700"), ("1,'price':101,$by,${shared("50", "50")}", "boats 50 | Bo Ek 22  boats 2026-09 + nets 51"),
+        // Shares that are less than the whole are of all there is, as one tag alone is.
+        ("1,'price':-900,$by,${shared("0.2", "0.4")}", "boats -300 | Bo Ek 22  boats 2026-09 + nets -600"), ("1,'price':1000,$by,'dimensions':{'dimension-entries':[{'id':32,'percentage':0.5}]}", "nets 1000 | Bo Ek 0  nets 2026-09"),
+        ("1,'price':1000,'product':{'id':2},${shared("0.3", "0.7")}", "software 1000"), ("1,'price':1000,'product':{'id':3},${shared("0.3", "0.7")}", " 1000"),
+    ]
+    for (row, what) in all {
+        let said = told("{'quantity':$row}")
         std.test.assert_msg(said == what, "$row says $said")
     }
 }

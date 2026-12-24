@@ -103,5 +103,19 @@
   "is empty": "är tomt",
   "is filled in": "är ifyllt",
   "is not": "är inte",
-  "{name} (copy)": "{name} (kopia)"
+  "{name} (copy)": "{name} (kopia)",
+  "Last week": "Förra veckan",
+  "Not set": "Ej inställt",
+  "Add to favorites": "Lägg till i favoriter",
+  "As saved": "Som sparat",
+  "No data": "Ingen data",
+  "Click to see data": "Klicka för att se data",
+  "Day of the week": "Veckodag",
+  "Month of the year": "Månad på året",
+  "Quarter of the year": "Årets kvartal",
+  "Count": "Antal",
+  "Both": "Båda",
+  "Chart": "Diagram",
+  "Test": "Testa",
+  "Enter text or type '/' for commands": "Ange text eller skriv '/' för kommandon"
 }

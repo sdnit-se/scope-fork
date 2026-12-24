@@ -1,6 +1,5 @@
 import { type NavigationDrawerItemProps } from '@/ui/navigation/navigation-drawer/types/NavigationDrawerItemProps';
 import { VisuallyHidden } from 'twenty-ui/primitives/accessibility';
-import { isObject } from '@sniptt/guards';
 import { useIsNavigationDrawerContentExpanded } from '@/ui/navigation/navigation-drawer/hooks/useIsNavigationDrawerContentExpanded';
 import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
 import { NavigationDrawerAnimatedCollapseWrapper } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerAnimatedCollapseWrapper';
@@ -9,7 +8,6 @@ import { NavigationDrawerItemIcon } from '@/ui/navigation/navigation-drawer/comp
 import { StyledNavigationDrawerUnreadDot } from '@/ui/navigation/navigation-drawer/components/StyledNavigationDrawerUnreadDot';
 import { NAVIGATION_DRAWER_COLLAPSED_BUTTON_SIZE } from '@/ui/navigation/navigation-drawer/constants/NavigationDrawerCollapsedButtonSize';
 import { NavigationDrawerItemEditingContext } from '@/ui/navigation/navigation-drawer/contexts/NavigationDrawerItemEditingContext';
-import { useShortcutAccessibleKeyLabels } from '@/ui/navigation/hooks/useShortcutAccessibleKeyLabels';
 import { isNavigationDrawerExpandedState } from '@/ui/navigation/states/isNavigationDrawerExpanded';
 import { useMouseDownNavigation } from '@/ui/navigation/hooks/useMouseDownNavigation';
 import { useIsMobile } from 'twenty-ui/utilities';
@@ -20,12 +18,8 @@ import { useContext, useId } from 'react';
 import { Link } from 'react-router-dom';
 import { isAbsoluteUrl, isDefined } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
-import { Badge } from 'twenty-ui/primitives/data-display';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
-import {
-  Shortcut,
-  OverflowingTextWithTooltip,
-} from 'twenty-ui/primitives/typography';
+import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { MOBILE_VIEWPORT, useTheme, themeCssVariables } from 'twenty-ui/theme';
 import { openUrlInNewTab } from '~/utils/openUrlInNewTab';
 const DEFAULT_INDENTATION_LEVEL = 1;
@@ -42,7 +36,6 @@ type StyledItemProps = Pick<
   | 'isSelectedInEditMode'
   | 'variant'
 > & {
-  isSoon: boolean;
   isNavigationDrawerExpanded: boolean;
   hasRightOptions: boolean;
   href?: string;
@@ -62,7 +55,7 @@ const StyledItem = styled.button<StyledItemProps>`
       : '1px solid transparent'};
   border-radius: ${themeCssVariables.border.radius.md};
   box-sizing: border-box;
-  color: ${({ active, isSoon, variant }) => {
+  color: ${({ active, variant }) => {
     if (variant === 'placeholder') {
       return themeCssVariables.font.color.light;
     }
@@ -72,13 +65,9 @@ const StyledItem = styled.button<StyledItemProps>`
     if (active === true) {
       return themeCssVariables.font.color.primary;
     }
-    if (isSoon) {
-      return themeCssVariables.font.color.light;
-    }
     return themeCssVariables.font.color.secondary;
   }};
-  cursor: ${({ isSoon, isDragging }) =>
-    isDragging ? 'grabbing' : isSoon ? 'default' : 'pointer'};
+  cursor: ${({ isDragging }) => (isDragging ? 'grabbing' : 'pointer')};
   display: flex;
   font-family: ${themeCssVariables.font.family};
   font-size: ${themeCssVariables.font.size.md};
@@ -99,8 +88,8 @@ const StyledItem = styled.button<StyledItemProps>`
       ? themeCssVariables.spacing['0.5']
       : themeCssVariables.spacing[1]};
   padding-top: ${themeCssVariables.spacing[1]};
-  pointer-events: ${({ isSoon, variant }) =>
-    isSoon || variant === 'placeholder' ? 'none' : 'auto'};
+  pointer-events: ${({ variant }) =>
+    variant === 'placeholder' ? 'none' : 'auto'};
   text-decoration: none;
   user-select: none;
   width: ${({ isNavigationDrawerExpanded, hasRightOptions }) =>
@@ -220,7 +209,6 @@ export const NavigationDrawerItem = ({
   to,
   onClick,
   active,
-  modifier,
   subItemState,
   subItemIndentation = 'default',
   rightOptions,
@@ -234,7 +222,6 @@ export const NavigationDrawerItem = ({
   isUnread = false,
 }: NavigationDrawerItemProps) => {
   const theme = useTheme();
-  const accessibleKeyLabels = useShortcutAccessibleKeyLabels();
   const editingContent = useContext(NavigationDrawerItemEditingContext);
   const isMobile = useIsMobile();
   const isExpanded = useIsNavigationDrawerContentExpanded();
@@ -244,19 +231,13 @@ export const NavigationDrawerItem = ({
 
   const navigationItemId = useId();
 
-  const isSoon = modifier === 'soon';
-  const isNew = modifier === 'new';
-  const keyboardKeys = isObject(modifier) ? modifier.keyboard : undefined;
-
   const showBreadcrumb = indentationLevel === 2;
-  const showStyledSpacer = isDefined(modifier) || isDefined(rightOptions);
   const isRowButton =
     !isDefined(editingContent) &&
     !isDefined(to) &&
     isDefined(rightOptions) &&
     isDefined(onClick);
-  const isRowKeyboardEnabled =
-    isRowButton && !isSoon && variant !== 'placeholder';
+  const isRowKeyboardEnabled = isRowButton && variant !== 'placeholder';
   const ariaCurrentWhenActive = isDefined(to) ? 'page' : true;
 
   const handleMobileNavigation = () => {
@@ -331,7 +312,6 @@ export const NavigationDrawerItem = ({
           }
           aria-expanded={isRowButton ? undefined : ariaExpanded}
           aria-controls={isRowButton ? undefined : ariaControls}
-          isSoon={isSoon}
           variant={variant}
           disabled={variant === 'placeholder'}
           indentationLevel={indentationLevel}
@@ -422,29 +402,7 @@ export const NavigationDrawerItem = ({
               )}
             </StyledLabelParent>
 
-            {showStyledSpacer && <StyledSpacer />}
-
-            {isSoon && (
-              <NavigationDrawerAnimatedCollapseWrapper>
-                <Badge>{t`Soon`}</Badge>
-              </NavigationDrawerAnimatedCollapseWrapper>
-            )}
-
-            {isNew && (
-              <NavigationDrawerAnimatedCollapseWrapper>
-                <Badge>{t`New`}</Badge>
-              </NavigationDrawerAnimatedCollapseWrapper>
-            )}
-
-            {isDefined(keyboardKeys) && (
-              <NavigationDrawerAnimatedCollapseWrapper>
-                <Shortcut
-                  shortcut={keyboardKeys}
-                  sequenceJoinLabel={t`then`}
-                  accessibleKeyLabels={accessibleKeyLabels}
-                />
-              </NavigationDrawerAnimatedCollapseWrapper>
-            )}
+            {isDefined(rightOptions) && <StyledSpacer />}
 
             {isDefined(rightOptions) && (
               <NavigationDrawerAnimatedCollapseWrapper>

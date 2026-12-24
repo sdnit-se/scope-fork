@@ -168,10 +168,6 @@
   position: absolute;
   z-index: 1;
 
-  &:dir(rtl) {
-    --tw-tabs-indicator-offset: var(--active-tab-right);
-  }
-
   &[data-orientation='vertical'] {
     block-size: var(--active-tab-height);
     inline-size: 1px;

@@ -207,6 +207,10 @@ test "the timeline tells who did what, joins what belongs together, names what i
             assert told_of(rut, g.asa)? == "Tove changed Åsa Öst: company\nSven changed Åsa Öst: family\nSven made Åsa Öst" || !told_of(rut, g.asa)?.contains("Met")
             let _ = tried(olga, "change", these([Change.to("company", g.elsewhere, [to("revenue", Money { amount: std.json.decode<std.json.Number>("5")?, currency: "SEK" })])]))?
             assert told_of(olga, g.elsewhere)?.contains("revenue") && !told_of(sven, g.elsewhere)?.contains("revenue")
+            // What a night with the books has worked out is on the page, and only what it means for the customer is told.
+            let _ = as_scope([Change.to("company", g.elsewhere, [to("last_invoice", "2026-03-04"), to("customer", "current")])])?
+            let night = told_of(olga, g.elsewhere)?
+            assert night.contains("customer") && !night.contains("last_invoice")
             // What came to concern recruitment is not told at the customer that it was taken off.
             let talk = new_id()?
             let _ = tried(sven, "change", these([Change.make("note", talk, [to("body", "She wants to leave")]), about_it(talk, g.deal)?]))?

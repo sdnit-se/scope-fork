@@ -168,7 +168,7 @@ priv fn told_of(what: str, passed: Passed, ms: u64) needs { std.Log } {
 /// Lays what is new and compares, in the same moment of the old program. It also says how much was new.
 priv fn looked_over(plan: Ready, areas: Vec<str>) -> (u64, Compared) needs { Old, New, Crypto } fails { Trouble } {
     let places = old_places()
-    for place in places { Old.say(place, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")? }
+    for place in places { look_at(place, "READ ONLY")? }
     New.say("BEGIN; $OURS")?
     let went = try {
         let r = plan.again()?

@@ -56,7 +56,6 @@ pub fn area(mut p: moving.Plan) {
     p.figure("latest", "lastActivityAt", "t.\"lastActivityAt\"", [("lastActivityAt", "n.latest")])
     p.leaves("position", "Lists have an order of their own")
     p.leaves("phonesPrimaryPhoneCountryCode", "The number begins with the code of its country")
-    p.waits("avatarUrl avatarFile", "files")
 
     p.lays("deal", "opportunity", told: "opportunity")
     p.same("name", "name")

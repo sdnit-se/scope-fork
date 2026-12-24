@@ -38,7 +38,7 @@ pub fn area(mut p: moving.Plan) {
     })
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('noteUpdated', 'taskUpdated')", "The note or task says the same itself")
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' = 'calendarEventLinked'", "Nobody has a calendar here")
-    p.silent_yet("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('attachmentLinked', 'attachmentUnlinked')", "files")
+    p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('attachmentLinked', 'attachmentUnlinked')", "The file says itself what it is on, since when and by whom")
     p.silent_yet("h.\"timelineActivityTypeSnapshot\" ->> 'name' = 'messageLinked'", "mailbox")
     p.silent_yet("h.\"targetDashboardId\" IS NOT NULL", "pages")
     p.silent_yet("h.\"targetMessageCampaignId\" IS NOT NULL", "mailings")

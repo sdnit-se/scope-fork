@@ -17,6 +17,8 @@ sql() { docker exec --interactive "$pg" psql --quiet --no-psqlrc --username post
 if [ "${1:-}" != tests ]; then ./try blood build moving.main -o "$WORK/move"; fi
 ./try blood build --dev scope.main -o "$WORK/scope"
 
+# The folder where the old program keeps what people have sent up.
+export OLD_FILES="$WORK/files"; mkdir "$OLD_FILES"
 # An old database as the old program would have left it, and a new one as the server makes it, where somebody has said where the company is.
 sql postgres -c 'CREATE DATABASE move_old' -c 'CREATE DATABASE move_marketing' -c 'CREATE DATABASE move_new'
 sql move_old < move/trial/old.sql

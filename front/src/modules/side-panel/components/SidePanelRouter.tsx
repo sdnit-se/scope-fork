@@ -1,10 +1,8 @@
 import { CommandMenuItemContainerType } from '@/command-menu-item/types/CommandMenuItemContainerType';
 import { CommandMenuContextProvider } from '@/command-menu-item/contexts/CommandMenuContextProvider';
 import { SidePanelContainer } from '@/side-panel/components/SidePanelContainer';
-import { SidePanelSubPageRouter } from '@/side-panel/components/SidePanelSubPageRouter';
 import { SidePanelTopBar } from '@/side-panel/components/SidePanelTopBar';
 import { SIDE_PANEL_PAGES_CONFIG } from '@/side-panel/constants/SidePanelPagesConfig';
-import { PageLayoutSidePanelTargetContext } from '@/side-panel/pages/page-layout/contexts/PageLayoutSidePanelTargetContext';
 import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
 import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
 import { WorkspaceSurfaceContext } from '@/ui/layout/contexts/WorkspaceSurfaceContext';
@@ -32,9 +30,6 @@ export const SidePanelRouter = () => {
   const sidePanelPage =
     currentNavigationItem?.page ?? SidePanelPages.CommandMenuDisplay;
   const sidePanelPageInstanceId = currentNavigationItem?.pageId ?? '';
-
-  const pageLayoutSidePanelTarget =
-    currentNavigationItem?.pageLayoutSidePanelTarget ?? null;
 
   const rawPageComponent = SIDE_PANEL_PAGES_CONFIG.get(sidePanelPage);
 
@@ -80,38 +75,32 @@ export const SidePanelRouter = () => {
       <SidePanelPageComponentInstanceContext.Provider
         value={{ instanceId: sidePanelPageInstanceId }}
       >
-        <PageLayoutSidePanelTargetContext.Provider
-          value={pageLayoutSidePanelTarget}
-        >
-          <WorkspaceSurfaceContext.Provider value={workspaceSurface}>
-            <WorkspaceSurfaceHeaderPortalContext.Provider value={headerPortal}>
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{
-                  duration: theme.animation.duration.instant,
-                  delay: 0.1,
-                }}
+        <WorkspaceSurfaceContext.Provider value={workspaceSurface}>
+          <WorkspaceSurfaceHeaderPortalContext.Provider value={headerPortal}>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{
+                duration: theme.animation.duration.instant,
+                delay: 0.1,
+              }}
+            >
+              <SidePanelTopBar
+                setHeaderTitlePortal={setHeaderTitlePortal}
+                setHeaderActionsPortal={setHeaderActionsPortal}
+              />
+            </motion.div>
+            <StyledSidePanelContent>
+              <CommandMenuContextProvider
+                displayType="listItem"
+                containerType={CommandMenuItemContainerType.CommandMenuList}
               >
-                <SidePanelTopBar
-                  setHeaderTitlePortal={setHeaderTitlePortal}
-                  setHeaderActionsPortal={setHeaderActionsPortal}
-                />
-              </motion.div>
-              <StyledSidePanelContent>
-                <CommandMenuContextProvider
-                  displayType="listItem"
-                  containerType={CommandMenuItemContainerType.CommandMenuList}
-                >
-                  <SidePanelSubPageRouter>
-                    {sidePanelPageComponent}
-                  </SidePanelSubPageRouter>
-                </CommandMenuContextProvider>
-              </StyledSidePanelContent>
-            </WorkspaceSurfaceHeaderPortalContext.Provider>
-          </WorkspaceSurfaceContext.Provider>
-        </PageLayoutSidePanelTargetContext.Provider>
+                {sidePanelPageComponent}
+              </CommandMenuContextProvider>
+            </StyledSidePanelContent>
+          </WorkspaceSurfaceHeaderPortalContext.Provider>
+        </WorkspaceSurfaceContext.Provider>
       </SidePanelPageComponentInstanceContext.Provider>
     </SidePanelContainer>
   );

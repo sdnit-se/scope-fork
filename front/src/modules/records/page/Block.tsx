@@ -57,6 +57,8 @@ const OWN: Record<string, ComponentType<BlockProps>> = {
   field: OneField,
 };
 
+export const hasBlock = (type: string) => type in OWN || type in FROM_AREAS;
+
 /** Whether there is anything to show in a block, for this reader and on this screen. */
 export const useIsShown = (kind: Kind) => {
   const isMobile = useIsMobile();
@@ -65,7 +67,7 @@ export const useIsShown = (kind: Kind) => {
     (block.only === undefined || (block.only === 'phone') === isMobile) &&
     (block.type === 'field'
       ? fieldOf(kind, (block as FieldBlock).field) !== undefined
-      : block.type in OWN || block.type in FROM_AREAS);
+      : hasBlock(block.type));
 };
 
 type FramedProps = BlockProps & {
@@ -74,7 +76,7 @@ type FramedProps = BlockProps & {
 };
 
 /** A block of a page with its title. One that fails does not take the page with it. */
-export const Block = ({ block, kind, row, isAlone }: FramedProps) => {
+export const Block = ({ block, kind, row, isAlone, onBlock }: FramedProps) => {
   const Content = FROM_AREAS[block.type] ?? OWN[block.type];
   const isTitled = !isAlone && Boolean(block.title);
   if (Content === undefined) return null;
@@ -89,7 +91,7 @@ export const Block = ({ block, kind, row, isAlone }: FramedProps) => {
         resetKeys={[row.id, block]}
       >
         <Suspense fallback={<WidgetSkeletonLoader />}>
-          <Content block={block} kind={kind} row={row} />
+          <Content block={block} kind={kind} row={row} onBlock={onBlock} />
         </Suspense>
       </ErrorBoundary>
     </BlockFrame>

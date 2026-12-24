@@ -25,7 +25,13 @@ export type Area = {
 };
 
 /** What a block is given: what the page keeps of it, and the record whose page it stands on. */
-export type BlockProps = { block: Block; kind: Kind; row: Row };
+export type BlockProps = {
+  block: Block;
+  kind: Kind;
+  row: Row;
+  /** Given while somebody arranges the page, to a block that is written in where it stands. */
+  onBlock?: (next: Partial<Block>) => void;
+};
 
 /** A page and where it is. It comes before an old page with the same address. */
 export type Address = {

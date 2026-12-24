@@ -1,20 +1,36 @@
 import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
+import { useStore } from 'jotai';
+import { lazy, Suspense, useState } from 'react';
 import { type Kind } from 'scope';
-import { useIcons } from 'twenty-ui/icon';
+import { LightButton, LightIconButton } from 'twenty-ui/components/input';
+import { IconPencil, IconPlus, useIcons } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 
+import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
+import { type Picked } from '@/records/arrange/Arrange';
+import { moved, withTab } from '@/records/arrange/changes';
 import { MadeAt, Who } from '@/records/page/Who';
-import { Block, useIsShown } from '@/records/page/Block';
-import { seenBy, type Tab } from '@/records/page/layout';
-import { useLayout } from '@/records/page/pages';
+import { Block, hasBlock, useIsShown } from '@/records/page/Block';
+import { type Layout, seenBy, type Tab } from '@/records/page/layout';
+import { draftsState, pageKey, useLayout } from '@/records/page/pages';
 import { type Row } from '@/records/values';
+import { DraggableItem } from '@/ui/layout/draggable-list/components/DraggableItem';
+import { DraggableList } from '@/ui/layout/draggable-list/components/DraggableList';
 import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { TabList } from '@/ui/layout/tab-list/components/TabList';
 import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
 import { ScrollWrapper } from '@/ui/utilities/scroll/components/ScrollWrapper';
-import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { word } from '~/areas/word';
+
+const Arrange = lazy(() =>
+  import('@/records/arrange/Arrange').then(({ Arrange: panel }) => ({
+    default: panel,
+  })),
+);
 
 const LEFT = 348;
 
@@ -57,11 +73,11 @@ const StyledWho = styled.div<{ hasLeft: boolean }>`
   padding: 0 ${themeCssVariables.spacing[2]} 0 ${themeCssVariables.spacing[3]};
 `;
 
-const StyledBody = styled.div<{ hasLeft: boolean }>`
+const StyledBody = styled.div<{ hasLeft: boolean; isArranging: boolean }>`
   display: grid;
   flex: 1;
-  grid-template-columns: ${({ hasLeft }) =>
-    hasLeft ? `${LEFT}px minmax(0, 1fr)` : 'minmax(0, 1fr)'};
+  grid-template-columns: ${({ hasLeft, isArranging }) =>
+    `${hasLeft ? `${LEFT}px ` : ''}minmax(0, 1fr)${isArranging ? ' 320px' : ''}`};
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 
@@ -107,6 +123,82 @@ const StyledBlocks = styled.div<{ isDivided: boolean }>`
   }
 `;
 
+/* Blocks that are being arranged are pressed and dragged, and what is in them waits. */
+const StyledArranged = styled.div<{ isPicked: boolean; mayWrite: boolean }>`
+  background: ${themeCssVariables.background.primary};
+  border-radius: ${themeCssVariables.border.radius.md};
+  cursor: pointer;
+  margin: ${themeCssVariables.spacing[2]};
+  min-height: ${themeCssVariables.spacing[12]};
+  outline: 1px solid
+    ${({ isPicked }) =>
+      isPicked
+        ? themeCssVariables.color.blue
+        : themeCssVariables.border.color.medium};
+
+  > * {
+    pointer-events: ${({ mayWrite }) => (mayWrite ? 'auto' : 'none')};
+  }
+`;
+
+const StyledUnseen = styled.div`
+  color: ${themeCssVariables.font.color.light};
+  padding: ${themeCssVariables.spacing[4]};
+`;
+
+type ArrangedProps = {
+  tab: Tab;
+  kind: Kind;
+  row: Row;
+  picked: string | undefined;
+  onTab: (next: Tab) => void;
+  onPick: (block: string) => void;
+};
+
+/** The blocks of a tab while somebody arranges it. */
+const Arranged = ({ tab, kind, row, picked, onTab, onPick }: ArrangedProps) => (
+  <DraggableList
+    onDragEnd={({ source, destination }) =>
+      destination &&
+      onTab({
+        ...tab,
+        blocks: moved(tab.blocks, source.index, destination.index),
+      })
+    }
+    draggableItems={tab.blocks.map((block, at) => (
+      <DraggableItem
+        key={block.id}
+        draggableId={block.id}
+        index={at}
+        itemComponent={
+          <StyledArranged
+            isPicked={block.id === picked}
+            mayWrite={block.id === picked && block.type === 'text'}
+            onClick={() => onPick(block.id)}
+          >
+            {hasBlock(block.type) ? (
+              <Block
+                block={block}
+                kind={kind}
+                row={row}
+                isAlone={false}
+                onBlock={(next) =>
+                  onTab({
+                    ...tab,
+                    blocks: tab.blocks.with(at, { ...block, ...next }),
+                  })
+                }
+              />
+            ) : (
+              <StyledUnseen>{word(block.title ?? block.type)}</StyledUnseen>
+            )}
+          </StyledArranged>
+        }
+      />
+    ))}
+  />
+);
+
 type BlocksProps = { tab: Tab; kind: Kind; row: Row; isNarrow: boolean };
 
 const Blocks = ({ tab, kind, row, isNarrow }: BlocksProps) => (
@@ -133,15 +225,22 @@ type RecordPageProps = {
 /** Everything about one record, under its name: what stands to the left all the time, and the rest in tabs. */
 export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
   const { getIcon } = useIcons();
+  const store = useStore();
   const isMobile = useIsMobile();
   const isBeside = useWorkspaceSurface().type === 'side-panel';
   const isNarrow = isMobile || isBeside;
   const isShown = useIsShown(kind);
+  const isArranging =
+    useAtomStateValue(isLayoutCustomizationModeEnabledState) && !isNarrow;
   const layout = useLayout(kind);
+  const [picked, setPicked] = useState<Picked>();
   const tabList = `record-page-${kind.name}-${row.id}${isBeside ? '-beside' : ''}`;
-  const active = useAtomComponentStateValue(activeTabIdComponentState, tabList);
+  const [active, setActive] = useAtomComponentState(
+    activeTabIdComponentState,
+    tabList,
+  );
 
-  const { tabs, opens } = seenBy(layout, isShown);
+  const { tabs, opens } = isArranging ? layout : seenBy(layout, isShown);
   const [left, ...others] = tabs;
   const hasLeft = !isNarrow && others.length > 0 && layout.left !== false;
   const listed = hasLeft ? others : tabs;
@@ -151,11 +250,38 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
     listed[0];
   const hasBar = !isNarrow && !isNameHidden;
 
-  const list = listed.length > 1 && (
+  const arrange = (next: Layout) =>
+    store.set(draftsState, (was) => ({
+      ...was,
+      [pageKey('record', kind.name)]: next,
+    }));
+  const pick = (next: Picked) => {
+    setPicked(next);
+    if (listed.some(({ id }) => id === next.tab)) setActive(next.tab);
+  };
+  const addTab = () => {
+    const id = crypto.randomUUID();
+    arrange({
+      ...layout,
+      tabs: [...tabs, { id, title: t`New tab`, blocks: [] }],
+    });
+    setPicked({ tab: id });
+    setActive(id);
+  };
+
+  const list = (listed.length > 1 || isArranging) && (
     <TabList
       aria-label={word(kind.single ?? kind.words)}
       componentInstanceId={tabList}
       defaultActiveTabId={isNarrow ? opens : undefined}
+      onClickTab={isArranging ? (tab) => pick({ tab }) : undefined}
+      rightComponent={
+        isArranging && (
+          <LightIconButton aria-label={t`New tab`} onClick={addTab}>
+            <IconPlus />
+          </LightIconButton>
+        )
+      }
       tabs={listed.map(({ id, title, icon }) => ({
         id,
         title: word(title),
@@ -163,6 +289,19 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
       }))}
     />
   );
+  const blocks = (tab: Tab, isLeft: boolean) =>
+    isArranging ? (
+      <Arranged
+        tab={tab}
+        kind={kind}
+        row={row}
+        picked={picked?.block}
+        onTab={(next) => arrange(withTab(layout, tab.id, () => [next]))}
+        onPick={(block) => pick({ tab: tab.id, block })}
+      />
+    ) : (
+      <Blocks tab={tab} kind={kind} row={row} isNarrow={isLeft || isNarrow} />
+    );
 
   return (
     <StyledPage data-record-show-page-body="">
@@ -170,6 +309,14 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
         <StyledBar hasLeft={hasLeft}>
           <StyledWho hasLeft={hasLeft}>
             <Who kind={kind} row={row} />
+            {isArranging && hasLeft && (
+              <LightButton
+                startIcon={<IconPencil />}
+                onClick={() => pick({ tab: left.id })}
+              >
+                {word(left.title)}
+              </LightButton>
+            )}
           </StyledWho>
           {hasLeft ? (
             <div>{list}</div>
@@ -180,14 +327,14 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
           )}
         </StyledBar>
       )}
-      <StyledBody hasLeft={hasLeft}>
+      <StyledBody hasLeft={hasLeft} isArranging={isArranging}>
         {hasLeft && left && (
           <StyledLeft>
             <ScrollWrapper
               componentInstanceId={`${tabList}-left`}
               defaultEnableXScroll={false}
             >
-              <Blocks tab={left} kind={kind} row={row} isNarrow />
+              {blocks(left, true)}
             </ScrollWrapper>
           </StyledLeft>
         )}
@@ -200,11 +347,22 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
                 componentInstanceId={`${tabList}-${open.id}`}
                 defaultEnableXScroll={false}
               >
-                <Blocks tab={open} kind={kind} row={row} isNarrow={isNarrow} />
+                {blocks(open, false)}
               </ScrollWrapper>
             )}
           </StyledRest>
         </StyledMain>
+        {isArranging && (
+          <Suspense fallback={null}>
+            <Arrange
+              kind={kind}
+              layout={layout}
+              picked={picked ?? { tab: open?.id ?? '' }}
+              onLayout={arrange}
+              onPick={pick}
+            />
+          </Suspense>
+        )}
       </StyledBody>
     </StyledPage>
   );

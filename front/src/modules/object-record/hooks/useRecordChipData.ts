@@ -1,37 +1,28 @@
-import { PreComputedChipGeneratorsContext } from '@/object-metadata/contexts/PreComputedChipGeneratorsContext';
 import { type RecordChipData } from '@/object-record/record-field/ui/types/RecordChipData';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
-import { useContext } from 'react';
-import { isDefined } from 'twenty-shared/utils';
-import { doNotTranslate } from 'twenty-shared/i18n';
+import { useKind } from '@/records/kinds';
+import { nameOf, shapeOf } from '@/records/values';
 
-type UseRecordChipDataArgs = {
-  objectNameSingular: string;
-  record: ObjectRecord;
-};
-type UseRecordChipDataReturnType = {
-  recordChipData: RecordChipData;
-};
+/** What a record is called, and the outline of its picture. A link carries only a name, whatever field its kind is called by. */
 export const useRecordChipData = ({
   objectNameSingular,
   record,
-}: UseRecordChipDataArgs): UseRecordChipDataReturnType => {
-  const { identifierChipGeneratorPerObject } = useContext(
-    PreComputedChipGeneratorsContext,
-  );
-
-  const identifierChipGenerator =
-    identifierChipGeneratorPerObject[objectNameSingular];
-
-  if (!isDefined(identifierChipGenerator)) {
-    throw new Error(
-      doNotTranslate(
-        `No identifier chip generator found for object name singular: ${objectNameSingular}`,
-      ),
-    );
-  }
+}: {
+  objectNameSingular: string;
+  record: ObjectRecord;
+}): { recordChipData: RecordChipData } => {
+  const kind = useKind(objectNameSingular);
 
   return {
-    recordChipData: identifierChipGenerator(record),
+    recordChipData: {
+      recordId: record.id,
+      name:
+        nameOf(kind, record) ||
+        (typeof record.name === 'string' ? record.name : ''),
+      avatarShape: shapeOf(objectNameSingular),
+      avatarUrl: record.avatarUrl ?? '',
+      isLabelIdentifier: false,
+      objectNameSingular,
+    },
   };
 };

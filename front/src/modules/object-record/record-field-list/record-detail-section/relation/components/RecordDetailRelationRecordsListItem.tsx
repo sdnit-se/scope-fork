@@ -167,7 +167,7 @@ export const RecordDetailRelationRecordsListItem = ({
     if (!relationFieldMetadataItem?.name) return;
 
     if (isToOneObject) {
-      onSubmit?.({ newValue: null });
+      onSubmit?.({ newValue: { [fieldDefinition.metadata.fieldName]: null } });
     } else {
       updateOneRelationRecord({
         objectNameSingular: relationObjectMetadataNameSingular,

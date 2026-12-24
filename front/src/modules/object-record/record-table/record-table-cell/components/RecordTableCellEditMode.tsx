@@ -1,7 +1,7 @@
-import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
 import { FieldInputAnchorContextProvider } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
 import { getFieldInputAnchorPosition } from '@/object-record/record-field/ui/utils/getFieldInputAnchorPosition';
-import { isFieldInputRenderedAsDropdown } from '@/object-record/record-field/ui/utils/isFieldInputRenderedAsDropdown';
+import { useFieldHere } from '@/records/useFieldHere';
+import { opensList } from '@/records/values';
 import { getFloatingReferenceScale } from '@/ui/layout/overlay/utils/getFloatingReferenceScale';
 import { useIsFieldInputOnly } from '@/object-record/record-field/ui/hooks/useIsFieldInputOnly';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
@@ -24,7 +24,7 @@ import {
   useFloating,
   type MiddlewareState,
 } from '@floating-ui/react';
-import { useContext, type ReactElement } from 'react';
+import { type ReactElement } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 
 const TABLE_FIELD_INPUT_SIDE_OFFSET = -33;
@@ -84,8 +84,8 @@ export const RecordTableCellEditMode = ({
     },
   };
 
-  const { fieldDefinition } = useContext(FieldContext);
-  const isDropdownFieldInput = isFieldInputRenderedAsDropdown(fieldDefinition);
+  const { field } = useFieldHere();
+  const isDropdownFieldInput = field !== undefined && opensList(field);
 
   const { refs, floatingStyles } = useFloating({
     placement: 'bottom-start',

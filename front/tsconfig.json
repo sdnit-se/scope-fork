@@ -20,7 +20,10 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
     "outDir": "node_modules/.cache/tsc",
+    "rootDir": "..",
     "paths": {
+      "scope": ["../server/client/live.ts"],
+      "react": ["./node_modules/@types/react"],
       "@/*": ["./src/modules/*"],
       "~/*": ["./src/*"]
     },

@@ -189,6 +189,21 @@ pub struct AField {
     /// Filled in by Scope alone.
     pub program: bool = false,
     pub searched: bool = false,
+    /// How a screen writes it, beside what it holds: `as=phone`, `as=web`, `as=percent decimals=1`, or `as=name` for one that is written in the
+    /// fields it reads. With `more=more_emails` the two are shown and edited as one.
+    pub shown: str = "",
+}
+
+/// `as=phone more=more_phones` as an object.
+priv fn shown_as(text: str) -> std.json.Value {
+    if text.is_empty() { return .Null }
+    let parts: Vec<str> = []
+    for one in text.split(" ") {
+        let pair = one.split_once("=") catch { NotFound => continue }
+        let number: Option<u64> = try std.num.parse_u64(pair.after)
+        parts.push("${std.json.encode(pair.before)}:${if number.is_some() { pair.after.clone() } else { std.json.encode(pair.after) }}")
+    }
+    std.json.decode("{${std.text.join(parts, ",")}}") ?? .Null
 }
 
 /// A field, which becomes a column.
@@ -199,7 +214,7 @@ pub fn Book.field(mut b: Book, name: str, words: str, holds: Holds, more: AField
     let choices: Option<Vec<Choice>> = if more.choices.is_empty() { .None } else { .Some([Choice.of(one) for one in more.choices.split(", ")]) }
     b.brings.push(Brought { kind: "field", path, added: b.adds, set: Values.of([
         a_text("kind", kind), a_text("name", name), a_text("words", words), to("type", holds), a_text("links", more.to), to("choices", choices), a_text("formula", more.formula), to("reads", reads),
-        a_flag("closed", more.closed), a_flag("one", more.one), a_flag("needed", more.needed), a_flag("fixed", more.fixed), a_flag("program", more.program), a_flag("searched", more.searched),
+        a_flag("closed", more.closed), a_flag("one", more.one), a_flag("needed", more.needed), a_flag("fixed", more.fixed), a_flag("program", more.program), a_flag("searched", more.searched), ("shown", shown_as(more.shown)),
     ]) })
 }
 

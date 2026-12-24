@@ -36,7 +36,7 @@ docker run --detach --rm --name "$name" --user "$(id -u):$(id -g)" --publish 127
 until docker exec "$name" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.1; done
 sql() { docker exec --interactive "$name" psql --quiet --no-psqlrc --username postgres --set ON_ERROR_STOP=1 --dbname "$@"; }
 database() { echo "postgres://postgres@$(docker port "$name" 5432)/$1?sslmode=disable"; }
-moved() { LD_PRELOAD=$place/faketime.so "$@"; }
+moved() { LD_PRELOAD=$place/faketime.so exec "$@"; } # `exec`, so that the program itself ends with this and not only the shell around it
 
 while (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do port=$((port + 1)); done
 export SCOPE_DATABASE_URL SCOPE_SECRET="a word that keeps nothing secret here" SCOPE_ADDRESS="http://localhost:$port" SCOPE_LISTEN="127.0.0.1:$port" SSL_CERT_FILE="$place/cert.pem"

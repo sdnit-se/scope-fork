@@ -57,7 +57,6 @@ export const RecordCalendarCardCellHoveredPortalContent = ({
         fieldDefinition,
         recordId,
         prefix: cardInstanceIdPrefix,
-        onFileUploadClose: () => setRecordCalendarCardEditModePosition(null),
       });
     }
   };

@@ -435,7 +435,12 @@ priv fn grouped(hand: Actor, by: Actor, kind: Kind, path: str, per: Option<Per>,
 /// Words, or the beginnings of words, to look for in every kind.
 @derive(std.Json, Ts)
 @std.Json(deny_unknown_fields)
-pub struct Search { pub words: str, @std.Json(omit_empty) pub limit: Option<u64> = .None }
+pub struct Search {
+    pub words: str,
+    /// Only records of these kinds.
+    @std.Json(omit_empty) pub kinds: Option<Vec<str>> = .None,
+    @std.Json(omit_empty) pub limit: Option<u64> = .None,
+}
 
 @derive(std.Json, Ts)
 pub struct Hit { pub id: Id, pub kind: str, pub name: str }
@@ -452,7 +457,7 @@ priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } 
         """)?
     if names.is_empty() { return Hits { hits: [] } }
     Hits { hits: rows(sql"""
-        WITH s AS MATERIALIZED (SELECT kind, sees FROM ${sight(by)?}), asked AS (SELECT DISTINCT word FROM unnest(string_to_array(btrim(plain(left(${ask.words}, 200))), ' ')) word WHERE word <> ''),
+        WITH s AS MATERIALIZED (SELECT kind, sees FROM ${sight(by)?} WHERE ${if ask.kinds is .Some(kinds) { sql"kind = ANY (${listed(kinds)})" } else { sql"true" }}), asked AS (SELECT DISTINCT word FROM unnest(string_to_array(btrim(plain(left(${ask.words}, 200))), ' ')) word WHERE word <> ''),
           h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, to_tsquery('simple', a.word || ':*'))) AS rank FROM asked a JOIN word w ON w.words @@ to_tsquery('simple', a.word || ':*')
             JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) GROUP BY 1, 2 HAVING count(DISTINCT a.word) = (SELECT count(*) FROM asked))
         SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank FROM h) x WHERE name IS NOT NULL ORDER BY rank DESC, name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}

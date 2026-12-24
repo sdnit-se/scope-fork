@@ -1,12 +1,17 @@
-import { useContext } from 'react';
+import { type IconComponent, IconPencil } from 'twenty-ui/icon';
 
-import { getFieldButtonIcon } from '@/object-record/record-field/ui/utils/getFieldButtonIcon';
+import { wayOf } from '@/records/Contacts';
+import { useFieldHere } from '@/records/useFieldHere';
 
-import { type IconComponent } from 'twenty-ui/icon';
-import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-
+/** A pencil for what a click leads away from, so that there is somewhere to click for changing it. */
 export const useGetButtonIcon = (): IconComponent | undefined => {
-  const { fieldDefinition } = useContext(FieldContext);
+  const { field } = useFieldHere();
 
-  return getFieldButtonIcon(fieldDefinition);
+  return field !== undefined &&
+    (wayOf(field) !== undefined ||
+      field.type === 'choices' ||
+      field.type === 'any' ||
+      (field.type === 'link' && field.links !== 'member'))
+    ? IconPencil
+    : undefined;
 };

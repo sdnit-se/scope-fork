@@ -1,94 +1,26 @@
-import { useCallback, useContext } from 'react';
-import { useStore } from 'jotai';
+import { useCallback } from 'react';
 
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
-import { recordStoreFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreFamilySelector';
-import { generateEmptyFieldValue } from '@/object-record/utils/generateEmptyFieldValue';
+import { useFieldHere } from '@/records/useFieldHere';
+import { useSave } from '@/records/useSave';
+import { mayEdit, partsOf } from '@/records/values';
 
-import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-import { getForeignKeyNameFromRelationFieldName } from '@/object-record/utils/getForeignKeyNameFromRelationFieldName';
-import { FieldMetadataType, RelationType } from 'twenty-shared/types';
-import { doNotTranslate } from 'twenty-shared/i18n';
-
+/** Empties the field of a cell, with all that is shown in it. */
 export const useClearField = () => {
-  const store = useStore();
-  const {
-    recordId,
-    fieldDefinition,
-    useUpdateRecord = () => [],
-  } = useContext(FieldContext);
+  const { kind, field, row } = useFieldHere();
+  const save = useSave();
 
-  const [updateRecord] = useUpdateRecord();
-
-  const clearField = useCallback(() => {
-    const objectMetadataItems = store.get(objectMetadataItemsSelector.atom);
-
-    const foundObjectMetadataItem = objectMetadataItems.find(
-      (item) =>
-        item.nameSingular ===
-        fieldDefinition.metadata.objectMetadataNameSingular,
-    );
-
-    const foundFieldMetadataItem = foundObjectMetadataItem?.fields.find(
-      (field) => field.name === fieldDefinition.metadata.fieldName,
-    );
-
-    if (!foundObjectMetadataItem || !foundFieldMetadataItem) {
-      throw new Error(doNotTranslate('Field metadata item cannot be found'));
-    }
-
-    const isRelation =
-      foundFieldMetadataItem.type === FieldMetadataType.RELATION ||
-      foundFieldMetadataItem.type === FieldMetadataType.MORPH_RELATION;
-
-    const shouldSkipClearingBecauseInvolvesMultipleRecords =
-      isRelation &&
-      foundFieldMetadataItem.settings?.relationType ===
-        RelationType.ONE_TO_MANY;
-
-    if (shouldSkipClearingBecauseInvolvesMultipleRecords) {
+  return useCallback(() => {
+    if (!kind || !field || !row || field.needed || !mayEdit(kind, field, row)) {
       return;
     }
-
-    const fieldName = fieldDefinition.metadata.fieldName;
-
-    const emptyFieldValue = generateEmptyFieldValue({
-      fieldMetadataItem: foundFieldMetadataItem,
-    });
-
-    store.set(
-      recordStoreFamilySelector.selectorFamily({ recordId, fieldName }),
-      emptyFieldValue,
+    void save(
+      kind.name,
+      row.id,
+      Object.fromEntries(
+        partsOf(field)
+          .filter((part) => part !== field.name || field.sets)
+          .map((part) => [part, null]),
+      ),
     );
-
-    const isManyToOneRelation =
-      isRelation &&
-      foundFieldMetadataItem.settings?.relationType ===
-        RelationType.MANY_TO_ONE;
-
-    const updateFieldName = isManyToOneRelation
-      ? getForeignKeyNameFromRelationFieldName(fieldName)
-      : fieldName;
-
-    if (isManyToOneRelation) {
-      store.set(
-        recordStoreFamilySelector.selectorFamily({
-          recordId,
-          fieldName: updateFieldName,
-        }),
-        emptyFieldValue,
-      );
-    }
-
-    updateRecord?.({
-      variables: {
-        where: { id: recordId },
-        updateOneRecordInput: {
-          [updateFieldName]: emptyFieldValue,
-        },
-      },
-    });
-  }, [recordId, fieldDefinition, store, updateRecord]);
-
-  return clearField;
+  }, [kind, field, row, save]);
 };

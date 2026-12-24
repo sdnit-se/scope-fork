@@ -1,0 +1,137 @@
+import { isNonEmptyArray } from '@sniptt/guards';
+import { type Field, type Kind } from 'scope';
+
+import { fieldOf } from '@/records/kinds';
+
+/** A record as an answer carries it: its id, and the fields that were asked for. */
+export type Row = { id: string; [field: string]: unknown };
+
+/** Fields and their new values, as `change` takes them. A link is written as its id, or as the answer carries it. */
+export type Values = Record<string, unknown>;
+
+/** What a field says of how it is written on a screen, beside what it holds. */
+export type Look = {
+  /** A name is written in its parts, which are the fields that it reads. */
+  as?: 'name' | 'phone' | 'web' | 'percent' | 'short' | 'full' | 'relative';
+  /** The field with the further ones. Both are shown and edited as one, and the first of them stands in this. */
+  more?: string;
+  decimals?: number;
+  /** The currency that a new amount is in. */
+  currency?: string;
+  lines?: number;
+  /** How a date is written, such as `yyyy-MM-dd`. */
+  pattern?: string;
+  /** A click on an address, a number or a link copies it instead of opening it. */
+  copies?: boolean;
+};
+
+export const lookOf = (field: Field) => (field.shown ?? {}) as Look;
+
+/** The fields that a field is shown and edited with, itself first. */
+export const partsOf = (field: Field): string[] => {
+  const { as, more } = lookOf(field);
+
+  return [
+    field.name,
+    ...(as === 'name' ? (field.reads ?? []) : more ? [more] : []),
+  ];
+};
+
+/** What a question has to ask for, for a screen to show and edit these fields. */
+export const askedFor = (kind: Kind, names: string[]) => [
+  ...new Set(
+    [kind.label, ...names].flatMap((name) => {
+      const field = fieldOf(kind, name);
+
+      return field === undefined
+        ? []
+        : partsOf(field).filter((part) => fieldOf(kind, part) !== undefined);
+    }),
+  ),
+];
+
+/** Whether whoever is signed in may write the field on this record. */
+export const mayEdit = (
+  kind: Kind | undefined,
+  field: Field | undefined,
+  row?: Row | null,
+) =>
+  kind !== undefined &&
+  field !== undefined &&
+  kind.may.includes('change') &&
+  !row?.trashed_at &&
+  (lookOf(field).as === 'name'
+    ? (field.reads ?? []).some((part) => fieldOf(kind, part)?.sets)
+    : field.sets);
+
+export const isEmpty = (field: Field, row: Row | null | undefined) =>
+  (lookOf(field).more === undefined ? [field.name] : partsOf(field)).every(
+    (part) => {
+      const value = row?.[part];
+
+      return (
+        value === undefined ||
+        value === null ||
+        value === '' ||
+        (Array.isArray(value) && value.length === 0)
+      );
+    },
+  );
+
+/** All that stands in a field and in the one with the further ones, the main one first. */
+export const allIn = (field: Field, row: Row | null | undefined): string[] =>
+  partsOf(field)
+    .flatMap((part) => row?.[part] ?? [])
+    .filter((one): one is string => typeof one === 'string' && one !== '');
+
+/** What to save when these are to stand in a field and in the one with the further ones. */
+export const allAs = (field: Field, all: string[]): Values => {
+  const { more } = lookOf(field);
+  if (more !== undefined) {
+    return {
+      [field.name]: all[0] ?? null,
+      [more]: all.length > 1 ? all.slice(1) : null,
+    };
+  }
+  if (field.type === 'emails' || field.type === 'choices') {
+    return { [field.name]: isNonEmptyArray(all) ? all : null };
+  }
+
+  return { [field.name]: all[0] ?? null };
+};
+
+/** What a record is called. */
+export const nameOf = (
+  kind: Kind | undefined,
+  row: Row | null | undefined,
+): string => {
+  const name = row?.[kind?.label ?? 'name'];
+
+  return typeof name === 'string' ? name : '';
+};
+
+/** The outline of the picture beside a record's name. */
+export const shapeOf = (kind: string) =>
+  kind === 'company'
+    ? 'square'
+    : kind === 'task' || kind === 'note'
+      ? 'rounded-square'
+      : 'circle';
+
+/** What to fill in for a record to be called this. */
+export const called = (kind: Kind, name: string): Values => {
+  const label = fieldOf(kind, kind.label);
+  if (name === '' || label === undefined) return {};
+  if (lookOf(label).as === 'name') {
+    const [given, ...family] = name.split(/\s+/);
+
+    return { given, family: family.join(' ') || null };
+  }
+
+  return label.sets ? { [label.name]: name } : {};
+};
+
+/** Whether a field is edited in a list that opens from its cell, and not in a box over it. */
+export const opensList = (field: Field) =>
+  (field.type === 'choice' || field.type === 'choices') &&
+  Boolean(field.choices);

@@ -27,8 +27,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("body", "Text", .Prose, searched: true)
     b.field("blocks", "Text as the editor keeps it", .Prose)
     b.field("title", "Title", .Text, formula: TITLE, reads: "heading body", shown: "through=heading", says: "The first line of the text until somebody writes a title.")
-    b.field("sort", "Kind of note", .Choice, choices: "note=Note, call=Call, meeting=Meeting, email=E-mail")
+    b.field("sort", "Kind of note", .Choice, choices: "note=Note, call=Call, meeting=Meeting, email=Mail")
     b.field("happened", "Happened", .Time)
+    b.field("at", "When", .Time, formula: "coalesce(t.happened, t.made_at)", reads: "happened made_at", says: "When it happened, or else when it was written.")
     b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     b.field("origin", "Id before the import", .Text, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
@@ -45,8 +46,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.once("whoever makes a task has it", "ALTER TABLE task ALTER owner SET DEFAULT in_person()")
 }
 
-/// What somebody wrote, or else the first line.
-priv const TITLE: str = "coalesce(nullif(btrim(t.heading), ''), first_line(t.body))"
+/// What somebody wrote, or else the first line. A mail is kept as `Email: ` and its subject, and is called by the subject alone, since it says
+/// beside it that it is a mail. One that never left says so first, in the language of those who work here.
+priv const TITLE: str = r"coalesce(nullif(btrim(regexp_replace(regexp_replace(t.heading, '^Email: ', ''), '^Email \(not sent\): ', 'Inte skickat: ')), ''), first_line(t.body))"
 /// The first line with words in it, without marks and 80 characters at most.
 priv const FIRST_LINE: str = r#"
     CREATE FUNCTION first_line(body text) RETURNS text LANGUAGE sql IMMUTABLE AS $$

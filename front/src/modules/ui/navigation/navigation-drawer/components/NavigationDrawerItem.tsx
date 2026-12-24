@@ -155,11 +155,6 @@ const StyledItemLabel = styled.span<{ $isUnread: boolean }>`
       : themeCssVariables.font.weight.medium};
 `;
 
-const StyledItemSecondaryLabel = styled.span`
-  color: ${themeCssVariables.font.color.light};
-  font-weight: ${themeCssVariables.font.weight.regular};
-`;
-
 const StyledNavigationDrawerItemContainer = styled.div`
   display: flex;
   width: 100%;
@@ -217,7 +212,6 @@ const StyledRightOptionsVisbility = styled.div`
 export const NavigationDrawerItem = ({
   className,
   label,
-  secondaryLabel,
   indentationLevel = DEFAULT_INDENTATION_LEVEL,
   Icon,
   trailingIcon,
@@ -416,24 +410,14 @@ export const NavigationDrawerItem = ({
               {editingContent?.label ?? (
                 <OverflowingTextWithTooltip
                   text={
-                    <>
-                      <StyledItemLabel $isUnread={isUnread}>
-                        {label}
-                        {isUnread && (
-                          <VisuallyHidden>{t`, unread`}</VisuallyHidden>
-                        )}
-                      </StyledItemLabel>
-                      {secondaryLabel && (
-                        <StyledItemSecondaryLabel>
-                          {' · '}
-                          {secondaryLabel}
-                        </StyledItemSecondaryLabel>
+                    <StyledItemLabel $isUnread={isUnread}>
+                      {label}
+                      {isUnread && (
+                        <VisuallyHidden>{t`, unread`}</VisuallyHidden>
                       )}
-                    </>
+                    </StyledItemLabel>
                   }
-                  tooltipContent={
-                    secondaryLabel ? `${label} · ${secondaryLabel}` : label
-                  }
+                  tooltipContent={label}
                 />
               )}
             </StyledLabelParent>

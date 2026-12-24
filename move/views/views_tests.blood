@@ -9,7 +9,7 @@ test "a view comes along as one record with its question, whatever kind of test 
                   (n(701), n(63), 'TEXT', 'name', 'Name', NULL), (n(702), n(63), 'RELATION', 'owner', 'Owner', NULL), (n(703), n(63), 'DATE_TIME', 'closeDate', 'Closes', NULL), (n(704), n(63), 'CURRENCY', 'amount', 'Amount', NULL), (n(705), n(63), 'RELATION', 'company', 'Company', NULL),
                   (n(706), n(61), 'ADDRESS', 'address', 'Address', NULL), (n(707), n(63), 'DATE_TIME', 'createdAt', 'Made', NULL), (n(708), n(63), 'ACTOR', 'createdBy', 'Made by', NULL), (n(709), n(63), 'TEXT', 'shoeSize', 'Shoe size', NULL), (n(711), n(62), 'FULL_NAME', 'name', 'Name', NULL),
                   (n(712), n(62), 'EMAILS', 'emails', 'E-mail', NULL), (n(713), n(62), 'ADDRESS', 'address', 'Address', NULL), (n(714), n(61), 'MULTI_SELECT', 'interestAreas', 'Interests', NULL),
-                  (n(715), n(62), 'PHONES', 'phones', 'Phones', NULL), (n(716), n(66), 'SELECT', 'retentionStatus', 'Kept', NULL), (n(717), n(66), 'TEXT', 'name', 'Name', NULL), (n(718), n(62), 'SELECT', 'automatedEmailBlock', 'Blocked', NULL);
+                  (n(715), n(62), 'PHONES', 'phones', 'Phones', NULL), (n(716), n(66), 'SELECT', 'retentionStatus', 'Kept', NULL), (n(717), n(66), 'TEXT', 'name', 'Name', NULL), (n(718), n(62), 'SELECT', 'automatedEmailBlock', 'Blocked', NULL), (n(719), n(63), 'ACTOR', 'updatedBy', 'Changed by', NULL), (n(720), n(63), 'DATE', 'dayOff', 'Day off', NULL);
                 INSERT INTO core.view (id, name, "objectMetadataId", position) VALUES (n(726), 'To look at', n(66), 5), (n(727), 'Blocked', n(62), 6);
                 INSERT INTO core."viewField" ("viewId", "fieldMetadataId", position) VALUES (n(726), n(717), 0), (n(727), n(715), 0);
                 INSERT INTO core."viewFilter" ("viewId", "fieldMetadataId", operand, value) VALUES (n(726), n(716), 'IS', '["NEEDS_REVIEW", "DELETION_DUE"]'), (n(727), n(718), 'IS', '["BLOCKED"]');
@@ -47,6 +47,12 @@ test "a view comes along as one record with its question, whatever kind of test 
                 ("703", "IS_RELATIVE", to_text("THIS_1_MONTH"), "", r#"{"from": "month", "field": "closes", "before": "month+1m"}"#), ("703", "IS_IN_PAST", "\"\"", "", r#"{"field": "closes", "before": "now"}"#), ("703", "IS", to_text("2026-12-24T10:00:00Z"), "", r#"{"from": "2026-12-24", "field": "closes", "before": "2026-12-25"}"#),
                 ("704", "LESS_THAN_OR_EQUAL", to_text("1500"), "", r#"{"to": 1500, "field": "amount"}"#), ("704", "IS", to_text("[\"SEK\"]"), "currencyCode", r#"{"any": [{"has": "SEK", "field": "amount"}]}"#), ("701", "DOES_NOT_CONTAIN", to_text("x"), "", r#"{"none": [{"has": "x", "field": "name"}]}"#),
                 ("708", "IS", "[\"MANUAL\"]", "source", r#"{"empty": true, "field": "made_via"}"#), ("709", "IS_NOT_EMPTY", "\"\"", "", r#"{"empty": false, "field": "shoeSize"}"#), ("705", "CONTAINS", to_text("Lund"), "706", r#"{"has": "Lund", "field": "company.city"}"#), ("701", "CONTAINS", "\"\"", "", "-"),
+                // Late in the evening in London it is the next day in Stockholm, and today is not over.
+                ("703", "IS", to_text("2026-12-23T23:30:00Z"), "", r#"{"from": "2026-12-24", "field": "closes", "before": "2026-12-25"}"#), ("720", "IS_IN_FUTURE", "\"\"", "", r#"{"from": "now", "field": "dayOff"}"#),
+                // What cannot be asked here is refused. Without its test the view would show everything.
+                ("703", "IS_RELATIVE", to_text("PAST_30_MINUTE"), "", r#"{"field": "closes"}"#), ("704", "IS_NOT", to_text("[\"SEK\"]"), "currencyCode", r#"{"none": [{"has": "SEK", "field": "amount"}]}"#), ("706", "CONTAINS", to_text("[\"Sweden\"]"), "addressCountry", r#"{"is": ["Sweden"], "field": "country"}"#),
+                ("708", "IS", "[\"API\", \"SYSTEM\"]", "source", r#"{"empty": false, "field": "made_via"}"#), ("719", "IS_NOT", "[\"MANUAL\"]", "source", r#"{"empty": false, "field": "changed_via"}"#),
+                ("708", "DOES_NOT_CONTAIN", to_text("Sven"), "", r#"{"none": [{"has": "Sven", "field": "made_by.name"}, {"has": "Sven", "field": "made_via"}]}"#),
             ]
             there("INSERT INTO core.view (id, name, \"objectMetadataId\", position) SELECT n(800 + x), 'one', n(63), x FROM generate_series(0, ${said.len() - 1}) x")?
             for i in 0..said.len() {

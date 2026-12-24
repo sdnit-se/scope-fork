@@ -649,7 +649,7 @@ priv fn usual_kept() needs { New } fails { Trouble } {
         SELECT coalesce(json_agg(format('ALTER TABLE %I ALTER COLUMN %I SET DEFAULT %s', kind, name, coalesce(usual, 'NULL'))), '[]') FROM (
           SELECT f.kind, f.name, pg_get_expr(d.adbin, d.adrelid) AS there, (SELECT CASE f.type WHEN 'choice' THEN quote_literal((array_agg(o ->> 'is' ORDER BY nr))[1]) || '::text' ELSE quote_literal(array_agg(o ->> 'is' ORDER BY nr)) || '::text[]' END
               FROM jsonb_array_elements(f.choices) WITH ORDINALITY y (o, nr) WHERE o -> 'usual' = 'true' AND o -> 'retired' IS DISTINCT FROM 'true' HAVING count(*) > 0) AS usual
-            FROM field f JOIN pg_attribute a ON a.attrelid = to_regclass(quote_ident(f.kind)) AND a.attname = f.name LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum WHERE f.type IN ('choice', 'choices') AND f.formula IS NULL) x
+            FROM field f JOIN pg_attribute a ON a.attrelid = to_regclass(quote_ident(f.kind)) AND a.attname = f.name LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum WHERE f.type IN ('choice', 'choices') AND f.choices IS NOT NULL AND f.formula IS NULL) x
         WHERE there IS DISTINCT FROM usual
         """, [])?)?
     if !changes.is_empty() { New.say("SET LOCAL lock_timeout = '1s'; ${std.text.join(changes, "; ")}; SET LOCAL lock_timeout = '20s'")? }

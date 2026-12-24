@@ -39,5 +39,10 @@
   "One of those that you say should go does not name them any more. Look again.": "En av dem som du vill ta bort nämner inte personen längre. Titta igen.",
   "What is closed to you is not shown here, but it goes too if the person is erased. Let somebody who may see everything take the file that the person is given.": "Det som är stängt för dig visas inte här, men försvinner också om personen raderas. Låt någon som får se allt ta ut filen som personen ska få.",
   "{left, plural, one {Say first of # record above whether it goes or stays.} other {Say first of # records above whether they go or stay.}}": "{left, plural, one {Säg först om # post ovan ska bort eller vara kvar.} other {Säg först om # poster ovan ska bort eller vara kvar.}}",
-  "{goes, plural, one {# record and its history will be gone for good. Nobody can bring it back.} other {# records and their history will be gone for good. Nobody can bring them back. What stays forgets what it said before.}}": "{goes, plural, one {# post och dess historik försvinner för alltid. Ingen kan få tillbaka den.} other {# poster och deras historik försvinner för alltid. Ingen kan få tillbaka dem. Det som blir kvar glömmer vad det sa förut.}}"
+  "{goes, plural, one {# record and its history will be gone for good. Nobody can bring it back.} other {# records and their history will be gone for good. Nobody can bring them back. What stays forgets what it said before.}}": "{goes, plural, one {# post och dess historik försvinner för alltid. Ingen kan få tillbaka den.} other {# poster och deras historik försvinner för alltid. Ingen kan få tillbaka dem. Det som blir kvar glömmer vad det sa förut.}}",
+  "Not the same": "Inte samma",
+  "They will not be named as doubles again.": "De visas inte som dubbletter igen.",
+  "Pairs that are not the same": "Par som inte är samma",
+  "Pair that is not the same": "Par som inte är samma",
+  "Something that names them is closed to you, so somebody who may see that has to do this.": "Något som nämner personen är stängt för dig, så någon som får se det måste göra det här."
 }

@@ -88,7 +88,8 @@ priv struct Read { mails: Vec<Message>, own: Vec<str> }
 
 /// A longer conversation is refused and not cut, or nobody would know that some of it is missing.
 priv const LONGEST_THREAD: u64 = 25
-priv const LONGEST_KEPT: u64 = 60_000
+/// Of a longer text the rest stands only where the mail came from.
+pub const LONGEST_KEPT: u64 = 60_000
 
 priv fn pick(ask: Open) -> Picked needs { scope.Records } fails { scope.Refusal } {
     let picked: Vec<str> = [(one ?? "").clone() for one in [ask.message.clone(), ask.thread.clone(), ask.source.clone()] if one.is_some()]

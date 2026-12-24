@@ -8,6 +8,7 @@ test "each role sees its own part, and a newcomer nothing" {
             for role in ["owner", "admin", "seller", "recruiter", "newcomer", "confidential"] {
                 let who = hired(role, [role.clone()])?
                 let kinds = at(tried(who, "kinds", Nothing {})?, "kinds.*.name").split("|")
+                if role is "newcomer" | "confidential" { std.test.assert_msg(kinds == [""], "$role sees ${std.text.join(kinds, ", ")}") }
                 let some = [kind.clone() for kind in ["company", "deal", "note", "application", "listed", "rights"] if kinds.contains(kind)]
                 seen.push("$role: ${std.text.join(some, " ")}${if refusal(who, "find", asking("company", r#"{"fields":["pays_after"]}"#)) == "done" { ", and figures" } else { "" }}${if refusal(who, "jobs", Nothing {}) == "done" { ", and jobs" } else { "" }}")
             }

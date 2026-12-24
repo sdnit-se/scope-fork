@@ -26,8 +26,13 @@ const part = async (name: string, work: () => Promise<void>) => {
   for (const one of running) await one.end()
 }
 
-/** A port that nobody else on this machine is using. */
-const free = () => { const one = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }); one.stop(true); return one.port }
+/** A port that nobody else on this machine is using, below those that the system hands out by itself. */
+function free() {
+  for (;;) {
+    const port = 10_000 + Math.floor(Math.random() * 20_000)
+    try { Bun.listen({ hostname: "127.0.0.1", port, socket: { data() {} } }).stop(true); return port } catch {}
+  }
+}
 const running = new Set<Awaited<ReturnType<typeof serve>>>()
 const fresh = async () => {
   const db = `prove_${id().replaceAll("-", "")}`

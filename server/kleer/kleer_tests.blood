@@ -1,7 +1,7 @@
 namespace scope
 
 /// Nights that were invented and played through the program that this one takes the place of: what Kleer answered, what was here before, and
-/// what the old program made of it.
+/// what the old program made of it. Where Kleer shares a row out between two areas it gave all of it to the first, and here stands what is right.
 @derive(std.Json)
 priv struct KleerPlayed { name: str, day: str, sets_customer: bool, makes_tasks: bool, member: Option<str>, kleer: std.json.Value, before: std.json.Value, after: std.json.Value }
 

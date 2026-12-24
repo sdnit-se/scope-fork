@@ -134,9 +134,10 @@ test "text is found in a link's name and in the words of a choice, and never in 
             let _ = as_scope([
                 Change.make("company", acme, [to("name", "Åkeri Öst"), to("customer", "former"), to("kleer_said", "quagga")]),
                 Change.make("person", new_id()?, [to("given", "Åsa"), to("company", acme), to("more_emails", worded_list("second@example.test"))]), Change.make("person", own, [to("given", "Bo"), to("picked", sven.member)]),
+                Change.make("note", new_id()?, [to("body", "As written"), to("blocks", "The editor keeps it so")]),
             ])?
-            for (kind, words, names) in [("company", "ÖST", "Åkeri Öst"), ("company", "form", "Åkeri Öst"), ("company", "quagga", ""), ("person", "keri", "Åsa"), ("person", "second@", "Åsa"), ("person", "sven", "Bo"), ("person", "zebra", "")] {
-                assert at(tried(sven, "find", asking(kind, "{\"fields\":[\"name\"],\"where\":{\"words\":\"$words\"}}"))?, "rows.*.name") == names
+            for (kind, words, names) in [("company", "ÖST", "Åkeri Öst"), ("company", "form", "Åkeri Öst"), ("company", "quagga", ""), ("note", "editor", ""), ("note", "written", "As written"), ("person", "keri", "Åsa"), ("person", "second@", "Åsa"), ("person", "sven", "Bo"), ("person", "zebra", "")] {
+                assert at(tried(sven, "find", asking(kind, "{\"where\":{\"words\":\"$words\"}}"))?, if kind == "note" { "rows.*.title" } else { "rows.*.name" }) == names
             }
         }
     }

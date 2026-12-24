@@ -2,7 +2,6 @@ import { isDefined } from 'twenty-shared/utils';
 
 import { SidePanelMultipleRecordsInfo } from '@/side-panel/components/SidePanelMultipleRecordsInfo';
 import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
-import { SidePanelPageLayoutInfo } from '@/side-panel/components/SidePanelPageLayoutInfo';
 import { SidePanelPages } from 'twenty-shared/types';
 import { useTheme } from 'twenty-ui/theme';
 
@@ -17,16 +16,6 @@ export const SidePanelPageInfo = ({ pageChip }: SidePanelPageInfoProps) => {
 
   if (!isDefined(pageChip)) {
     return null;
-  }
-
-  const pageLayoutSidePanelTarget = pageChip.page?.pageLayoutSidePanelTarget;
-
-  if (isDefined(pageLayoutSidePanelTarget)) {
-    return (
-      <SidePanelPageLayoutInfo
-        pageLayoutId={pageLayoutSidePanelTarget.pageLayoutId}
-      />
-    );
   }
 
   const isMultipleRecordsPage =
@@ -47,6 +36,7 @@ export const SidePanelPageInfo = ({ pageChip }: SidePanelPageInfoProps) => {
         SidePanelPages.EmailBlockStyle,
         SidePanelPages.AddToMessageList,
         SidePanelPages.MergeWithRecord,
+        SidePanelPages.RecordCreationFormSettings,
       ].includes(pageChip.page.page)
     : false;
 

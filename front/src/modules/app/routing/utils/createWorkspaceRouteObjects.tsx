@@ -30,12 +30,6 @@ const RecordShowPage = lazy(() =>
   })),
 );
 
-const StandalonePageLayoutPage = lazy(() =>
-  import('~/pages/page-layout/StandalonePageLayoutPage').then((module) => ({
-    default: module.StandalonePageLayoutPage,
-  })),
-);
-
 const MobileHomePage = lazy(() =>
   import('~/pages/mobile-home/MobileHomePage').then((module) => ({
     default: module.MobileHomePage,
@@ -85,14 +79,6 @@ export const createWorkspaceRouteObjects = (): WorkspaceRouteObject[] => [
       </LazyRoute>
     ),
     handle: { workspaceSurfaces: MAIN_AND_SIDE_PANEL },
-  },
-  {
-    path: AppPath.PageLayoutPage,
-    element: (
-      <LazyRoute>
-        <StandalonePageLayoutPage />
-      </LazyRoute>
-    ),
   },
   { path: `${HOSTED_PAGE_ROUTE_PREFIX}*`, element: <HostedPage /> },
   {

@@ -22,13 +22,13 @@ priv struct Many { why: str, many: u64 }
 priv fn compared(r: Ready, live: Vec<str>, named: Vec<str>) -> Compared needs { Old, New, Crypto } fails { Trouble } {
     let c = Compared { differs: 0, aside: 0, waits: 0, figures: 0, said: [] }
     let areas = if named.is_empty() { [area.clone() for area in r.plan.areas if !live.contains(area)] } else { named.clone() }
-    let tables: Vec<str> = []
+    let (tables, some): (Vec<str>, Vec<str>) = ([], with_something(r)?)
     New.say("TRUNCATE came")?
     for i in 0..r.plan.sources.len() {
         let s: view Source = r.plan.sources[i]
         if s.live(live) { continue }
         let whole = areas.contains(s.area)
-        if whole { records_compared(r, i, mut c)? }
+        if whole { records_compared(r, i, some.contains(s.name), mut c)? }
         if !tables.contains(s.table) {
             tables.push(s.table.clone())
             columns_spoken_for(r, s.table, s.more.place, whole, areas, mut c)?
@@ -60,10 +60,10 @@ priv fn compared(r: Ready, live: Vec<str>, named: Vec<str>) -> Compared needs { 
     c
 }
 
-priv fn records_compared(r: Ready, at: u64, mut c: Compared) needs { Old, New, Crypto } fails { Trouble } {
+priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs { Old, New, Crypto } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
     let (name, table) = (literal(s.name), quoted(s.kind))
-    let ids: Vec<str> = read(Old.ask(s.more.place, "SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM (${rows_there(s)}) x", [])?)?
+    let ids: Vec<str> = if !filled { [] } else { read(Old.ask(s.more.place, "SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM (${rows_there(s)}) x", [])?)? }
     let fields = [line.field.clone() for line in s.lines if !line.figure && line.sealed.is_none()]
     let off: Vec<Off> = []
     let figures: Map<str, u64> = Map.new()
@@ -95,11 +95,13 @@ priv fn records_compared(r: Ready, at: u64, mut c: Compared) needs { Old, New, C
     c.aside += aside
     c.said.push("${s.name}: ${ids.len()} there, ${off.len()} differ${if aside > 0 { ", $aside set aside" } else { "" }}${if kept > 0 { ", $kept kept that are gone there" } else { "" }}")
     for i in 0..std.num.min(off.len(), 20) { c.said.push("  ${off[i].id}: ${std.text.join(off[i].fields, ", ")}") }
+    if !s.more.into.is_empty() { for one in only_here(s)? { c.said.push("  $one") } }
     if words > 0 { c.said.push("  $words are not found by the words that stand in them") }
     if aside > 0 {
         let whys: Vec<Many> = read(New.ask("SELECT json_agg(x) FROM (SELECT concat_ws(' ', nullif(field, '') || ':', why) AS why, count(*) AS many FROM move.misfit WHERE source = $name GROUP BY 1 ORDER BY 2 DESC LIMIT 20) x", [])?)?
         for one in whys { c.said.push("  set aside, ${one.many}: ${one.why}") }
     }
+    if !filled { return }
     for one in s.odd {
         let many = counted(Old.ask(s.more.place, "SELECT count(*) FROM ${from_there(s)} WHERE (${s.more.only}) AND (${one.0})", [])?)?
         if many > 0 { c.aside += many; c.said.push("  $many are laid, but look at them: ${one.1}") }

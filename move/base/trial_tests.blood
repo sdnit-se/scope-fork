@@ -1,5 +1,6 @@
-/// How anything here is tried: on an old database and a new one of its own, both real. `check.sh` makes the two that these are copied from,
-/// the old one from `trial/old.sql` and each area's `old.sql`, and the new one with the server itself.
+/// How anything here is tried: on an old database and a new one of its own, both real, and each in the PostgreSQL that it runs on in earnest.
+/// `./try move/forms` makes the two that these are copied from, the old one from what `trial` and each area say of
+/// it in SQL, and the new one with the server itself.
 ///
 ///     test "what must hold" {
 ///         provide { Trying } {
@@ -13,47 +14,61 @@
 ///     }
 namespace moving
 
-priv bundle Trying = { std.sys.Host, std.Log.Null, Crypto }
+priv bundle Trying = { std.sys.Host, std.Log.Null, Crypto, Trials.Dropped }
 
 priv const OLD_WORD: str = "the word of an old program that is no more"
 priv const NEW_WORD: str = "a word for trials that is long enough"
 
-/// A new pair of databases. MOVE_TRIAL_URL leads to a PostgreSQL that holds nothing else.
-priv fn trial() -> (pg.Config, pg.Config) needs { std.sys.Host } fails { Trouble } {
-    let config = addressed("MOVE_TRIAL_URL")?
-    let name = provide { New.Session(config) } {
-        let name = New.ask("SELECT 'trial_' || replace(gen_random_uuid()::text, '-', '')", [])?
-        New.say("CREATE DATABASE ${name}_old TEMPLATE move_old")?
-        New.say("CREATE DATABASE ${name}_new TEMPLATE move_new")?
-        name
+/// The databases of one test, which end with it.
+priv service Trials { fn made(one: pg.Config); }
+
+pub layer Trials.Dropped: Trials needs { std.sys.Host } {
+    let all: std.sync.Mutex<Vec<pg.Config>> = std.sync.Mutex.new([])
+    defer dropped(move all)
+    fn made(one: pg.Config) { all.with({ mut a => a.push(one.clone()) }) }
+}
+
+priv fn dropped(move all: std.sync.Mutex<Vec<pg.Config>>) needs { std.sys.Host } {
+    for one in all.into_inner() {
+        let went = try { provide { New.Session(pg.Config { database: "postgres", ..one.clone() }) } { New.say("DROP DATABASE ${one.database} WITH (FORCE)")? } }
+        if went is .Err(e) { let _ = dbg(e.why.clone()) }
     }
-    (pg.Config { database: "${name}_old", ..config.clone() }, pg.Config { database: "${name}_new", ..config.clone() })
+}
+
+/// A new pair of databases.
+priv fn trial() -> (pg.Config, pg.Config) needs { std.sys.Host, Trials } fails { Trouble } { (copied("MOVE_TRIAL_OLD")?, copied("MOVE_TRIAL_NEW")?) }
+
+/// A copy of the database that `try` has made and put into the environment under this name, or of the one beside it with `more` in its name. It
+/// says after which second it is nobody's.
+priv fn copied(name: str, more: str = "") -> pg.Config needs { std.sys.Host, Trials } fails { Trouble } {
+    let from = addressed(name)?
+    let copy = provide { New.Session(pg.Config { database: "postgres", ..from.clone() }) } {
+        let copy = New.ask("SELECT 'trial_' || floor(extract(epoch FROM now()) + 300) || '_' || replace(gen_random_uuid()::text, '-', '')", [])?
+        New.say("CREATE DATABASE $copy TEMPLATE ${from.database}$more STRATEGY file_copy")?
+        pg.Config { database: copy, ..from.clone() }
+    }
+    Trials.made(copy)
+    copy
 }
 
 /// The other two old databases are there too and hold nothing.
 priv const PLACES: Vec<Place> = [Place.Records, Place.Marketing, Place.Pages]
-priv fn alone(old: pg.Config) -> Vec<pg.Config> { [old.clone(), pg.Config { database: "move_silent", ..old.clone() }, pg.Config { database: "move_pages", ..old.clone() }] }
+priv fn alone(old: pg.Config) -> Vec<pg.Config> needs { std.sys.Env } {
+    let silent = if (try addressed("MOVE_TRIAL_OLD")) is .Ok(one) { "${one.database}_silent" } else { "" }
+    [old.clone(), pg.Config { database: silent.clone(), ..old.clone() }, pg.Config { database: "${silent}_pages", ..old.clone() }]
+}
 
 /// The same with the marketing service's own database, as `trial/marketing.sql` made it.
-priv fn with_marketing(old: pg.Config) -> Vec<pg.Config> needs { std.sys.Host } fails { Trouble } {
-    let name = "${old.database}_marketing"
-    provide { New.Session(addressed("MOVE_TRIAL_URL")?) } { New.say("CREATE DATABASE $name TEMPLATE move_marketing")? }
-    [old.clone(), pg.Config { database: name, ..old.clone() }, pg.Config { database: "move_pages", ..old.clone() }]
-}
+priv fn with_marketing(old: pg.Config) -> Vec<pg.Config> needs { std.sys.Host, Trials } fails { Trouble } { [old.clone(), copied("MOVE_TRIAL_OLD", "_marketing")?, alone(old)[2].clone()] }
 
 /// All three with something in them.
-priv fn with_pages(old: pg.Config) -> Vec<pg.Config> needs { std.sys.Host } fails { Trouble } {
-    let (all, name) = (with_marketing(old)?, "${old.database}_pages")
-    provide { New.Session(addressed("MOVE_TRIAL_URL")?) } { New.say("CREATE DATABASE $name TEMPLATE move_pages")? }
-    all[2] = pg.Config { database: name, ..old.clone() }
-    all
-}
+priv fn with_pages(old: pg.Config) -> Vec<pg.Config> needs { std.sys.Host, Trials } fails { Trouble } { [old.clone(), copied("MOVE_TRIAL_OLD", "_marketing")?, copied("MOVE_TRIAL_OLD", "_pages")?] }
 
 /// Does something in that one, and asks it something.
 priv fn there_too(text: str) needs { Old } fails { Trouble } { Old.say(.Marketing, "SET search_path = marketing_delivery, public; $text; RESET search_path") catch { e => fail loud(e) } }
 
 priv const WITH_BACKUP: Vec<Place> = [Place.Records, Place.Marketing, Place.Pages, Place.Trash]
-priv fn beside(old: pg.Config, backup: pg.Config) -> Vec<pg.Config> {
+priv fn beside(old: pg.Config, backup: pg.Config) -> Vec<pg.Config> needs { std.sys.Env } {
     let all = alone(old)
     all.push(backup.clone())
     all

@@ -120,6 +120,6 @@ it('sends rows whose answer was lost as the same call, so that none is told of a
     ({ sentence }) => sentence,
   );
   jest.restoreAllMocks();
-  expect(kept).toEqual({ saved: 1, refused: [] });
+  expect(kept).toMatchObject({ saved: 1, refused: [], parts: [{ rows: 1 }] });
   expect(change.mock.calls[0]).toEqual(change.mock.calls[1]);
 });

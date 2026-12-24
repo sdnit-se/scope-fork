@@ -97,7 +97,7 @@ it('tells what every record has as somebody would: so long ago, and by whom or b
 
   const by = common('made_by', { type: 'link', links: 'member' });
   const made = show(by, { made_by: null, made_via: 'import' });
-  expect(text()).toBe('import');
+  expect(text()).toBe('Importen');
   made.unmount();
 
   show(by, { made_by: { id: 'm', name: 'Kim Lund' }, made_via: 'web' });

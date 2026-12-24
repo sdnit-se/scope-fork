@@ -26,6 +26,16 @@ const known = (english: string) => {
   return id in i18n.messages ? id : undefined;
 };
 
+/**
+ * What did something, where it was no colleague: an agent or a key by its name. A rule of Scope has a name that says something only to
+ * whoever writes one, such as `task-goes-with-its-submission`.
+ */
+export const through = (name: string) => {
+  const said = word(name);
+
+  return said === name && /^[a-z]+([-.][a-z]+)+$/.test(name) ? 'Scope' : said;
+};
+
 /** What stands inside another text, such as the name of a field, which may begin with a small letter there. */
 const inside = (text: string): string => {
   const large = text.charAt(0).toUpperCase() + text.slice(1);

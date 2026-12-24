@@ -1,23 +1,23 @@
 # What does not hold yet
 
-Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a colleague again, with the session's new name (#279): 6 of 56 steps hold, and 13 of 250 pages. `-` is what the old program has, and `+` what is here instead. What is meant to be otherwise stands with its reason in `MEANT` in compare.ts, and no longer here.
+Written by `day.ts` on the main of 4f0427a9ed, feat(stand): a mail to many goes to each of them once (#302): 6 of 58 steps hold, and 11 of 250 pages. `-` is what the old program has, and `+` what is here instead. What is meant to be otherwise stands with its reason in `MEANT` in compare.ts, and no longer here.
 
 ## activity
 
 - [ ] The seller writes a note after a call
-  - `stuck: click: Error: strict mode violation: getByText('Samtal', { exact: true }) resolved to 7 elements:     1) <span data-label="" class="t1idxvb1">Samtal</span> aka getByText('Samtal').nth(1)     2) <span data-label=""`
+  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Skriv en anteckning').or(getByPlaceholder('Skriv en anteckning')).first()`
 - [ ] The seller plans a task
-  - `- - button "Skapa Uppgift": Skapa`
-  - `- - button "Mina uppgifter · 50"`
-  - `- - text: Mina uppgifter · 50`
+  - `- - in the inbox: 56`
   - `- - text: Förfallodatum`
   - `- - 'button "Tilldelad: Jag"'`
   - `- - text: "Tilldelad: Jag"`
   - `- - 'button "Status: Inte Done"'`
   - `- - text: "Status: Inte Done"`
-  - and 92 more
+  - `- - button "Lägg till filter"`
+  - `- - text: Relationer`
+  - and 82 more
 - [ ] The seller finishes a task
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Fält').visible().first() to be visible`
+  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Done', { exact: true }).last()`
 
 ## agents
 
@@ -59,7 +59,15 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
 ## audience
 
 - [ ] The seller stops automatic mail to a person
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Blockera utskick', exact: true }).or(getByText('Blockera utskick', { exact: true })).visible().last()`
+  - `- - in the inbox: 56`
+  - `- - text: Personer / Ida Boström (313/2 313)`
+  - `- - button "Navigera till nästa Person"`
+  - `- - button "Navigera till föregående Person"`
+  - `- - button "Lägg till i favoriter"`
+  - `- - button "Mejl och webb"`
+  - `- - button "Logga mejl"`
+  - `- - button "Ny affär"`
+  - and 120 more
 - [ ] The marketer reads a list
   - `- - text: Listor / Nyhetsbrev (1/4)`
   - `- - button "Navigera till nästa Lista"`
@@ -69,22 +77,21 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `- - button "Audience source"`
   - `- - button "Duplicera lista": Duplicera`
   - `- - heading "Nyhetsbrev" [level=3]`
-  - and 477 more
+  - and 259 more
 - [ ] The marketer starts a list
   - `- - text: Listor`
-  - `- - button "Skapa Lista": Skapa`
   - `- - button "All audiences · 5"`
   - `- - text: All audiences · 5`
   - `- - button "Namn"`
   - `- - button "Sortera Namn stigande"`
   - `- - button "Skapelsedatum Sortera Skapelsedatum stigande"`
   - `- - button "Skapelsedatum"`
-  - and 43 more
+  - `- - text: Skapelsedatum`
+  - and 41 more
 
 ## boards
 
 - [ ] The seller moves a deal on the board
-  - `- - button "Skapa Affär": Skapa`
   - `- - button "Affärer · 96"`
   - `- - text: Affärer · 96`
   - `- - button "Kvalificering 1.7m Fler alternativ Lägg till ny"`
@@ -92,7 +99,8 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `- - button "1.7m"`
   - `- - button "Fler alternativ"`
   - `- - button "Lägg till ny"`
-  - and 523 more
+  - `- - button "Möte bokat 3.1m Fler alternativ Lägg till ny"`
+  - and 521 more
 
 ## colleagues
 
@@ -154,15 +162,16 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
 ## customers
 
 - [ ] The seller adds a contact to a customer
-  - `stuck: click: Error: strict mode violation: getByText('Lägg till ny') resolved to 3 elements:     1) <span class="_label_1tycy_217">Lägg till ny</span> aka getByRole('button', { name: 'Lägg till ny' }).first()     2) <sp`
+  - `stuck: There is no field Befattning.`
 - [ ] The seller makes a deal of it
-  - `stuck: click: Error: strict mode violation: getByText('Lägg till ny') resolved to 3 elements:     1) <span class="_label_1tycy_217">Lägg till ny</span> aka getByRole('button', { name: 'Lägg till ny' }).first()     2) <sp`
+  - `stuck: There is no field Belopp.`
 - [ ] The seller wins a deal
   - `stuck: There is no field Säljsteg.`
 
 ## dashboards
 
 - [ ] The seller reads the overview
+  - `- - in the inbox: 56`
   - `- - text: Instrumentpaneler / Översikt (1/2)`
   - `- - button "Navigera till nästa Instrumentpanel"`
   - `- - button "Navigera till föregående Instrumentpanel"`
@@ -170,52 +179,37 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `- - button "Redigera instrumentpanel": Redigera`
   - `- - button "Kommandomeny"`
   - `- - text: Senaste dialoger · Latest conversations`
-  - `- - text: Skapelsedatum`
-  - and 99 more
-- [ ] 3 of 3 pages say something else, such as for the admin at /objects/dashboards?viewId=42ca0b0c-a79d-493e-96c3-058aa87fc291
-  - `3 × - - button "Skapa Instrumentpanel": Skapa`
+  - and 84 more
+- [ ] 3 of 3 pages say something else, such as for the marketer at /objects/dashboards?viewId=42ca0b0c-a79d-493e-96c3-058aa87fc291
   - `3 × - - text: Titel`
   - `3 × - - text: Skapelsedatum`
   - `3 × - - text: Senaste uppdatering`
-  - `3 × - - text: oracle nu nu`
-  - `3 × - - text: System nu nu`
-  - `2 × + - button "Skapa ny post": Skapa`
-  - `2 × + - text: Namn`
-  - `2 × + - text: Skapad`
-  - `2 × + - text: Senast ändrad`
-  - `2 × + - button "Lägg till kolumn"`
-  - `2 × + - text: oracle 2026 dec. 23 23:07 2026 dec. 23 23:07`
-  - `2 × + - text: System 2026 dec. 23 23:06 2026 dec. 23 23:06`
-  - `2 × + - button "Beräkna"`
-  - `2 × + - text: Beräkna`
-  - `2 × + - button`
-  - `1 × - - text: Instrumentpaneler`
-  - `1 × - - button "Kommandomeny"`
-  - `1 × - - button "All Dashboards · 2"`
-  - `1 × - - text: All Dashboards · 2`
-  - `1 × - - textbox "Sök"`
-  - `1 × - - button "Filtrera"`
-  - `1 × - - button "Sortera"`
-  - `1 × - - button "Välj"`
-  - `1 × - - button "Alternativ"`
-  - `1 × - - text: Skapad av`
-  - `1 × - - link "Översikt"`
-  - `1 × - - /url: /object/dashboard/id`
-  - `1 × - - link "My First Dashboard"`
+  - `3 × + - text: Namn`
+  - `3 × + - text: Skapad`
+  - `3 × + - text: Senast ändrad`
+  - `3 × + - button`
 
 ## designer
 
 - [ ] The marketer writes a newsletter
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Nytt mejl' }).first()`
+  - `96 lines differ, in words that are the company's own`
 - [ ] The marketer puts a mail in the archive
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('listitem').filter({ hasText: 'Personligt brev: exempel' }).getByRole('button', { name: 'Arkivera' })`
+  - `21 lines differ, in words that are the company's own`
 - [ ] 4 of 4 pages say something else, such as for the recruiter at /shebang/mail
-  - `83 lines differ, in words that are the company's own`
+  - `62 lines differ, in words that are the company's own`
 
 ## files
 
 - [ ] The seller files a contract
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Filer', exact: true }).last()`
+  - `- - in the inbox: 56`
+  - `- - text: Företag / Havsbris Energi AB (7/140)`
+  - `- - button "Navigera till nästa Företag"`
+  - `- - button "Navigera till föregående Företag"`
+  - `- - button "Ta bort från favoriter"`
+  - `- - button "Skicka e-post"`
+  - `- - heading "Havsbris Energi AB" [level=3]`
+  - `- - link "Anteckningar"`
+  - and 162 more
 
 ## forms
 
@@ -253,24 +247,24 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `- - heading "Konsult på plats Lövberga" [level=3]`
   - `- - link "Tidslinje"`
   - `- - /url: /object/deal/id#id`
-  - and 107 more
+  - and 111 more
 - [ ] The seller and a colleague change the same deal at the same time
   - `stuck: There is no field Win probability.`
 - [ ] The seller and a colleague change the same amount at the same time, and one is told
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText(/\u00E4ndra|hann f\u00F6re|n\u00E5gon annan/i).visible().first() to be visible`
+  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText(/\u00E4ndra|hann f\u00F6re|n\u00E5gon annan|annan har/i).visible().first() to be visible`
 
 ## front-start
 
 - [ ] The seller signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
-  - `- - link "Mina kontakter · Personer"`
-  - `- - text: Mina kontakter · Personer`
-  - `- - link "Underkonsulter · Personer"`
-  - `- - text: Underkonsulter · Personer`
-  - `- - link "Personer"`
-  - `- - text: Personer`
-  - and 64 more
+  - `- - button "Kampanjer"`
+  - `- - button "Lägg till filter"`
+  - `- - text: Domännamn`
+  - `- - text: Kontoinnehavare`
+  - `- - text: Pågående diskussioner`
+  - `- - text: Intresseområden`
+  - and 47 more
 - [ ] The recruiter signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
@@ -280,36 +274,35 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `- - link "Kunder · Företag"`
   - `- - text: Kunder · Företag`
   - `- - link "Mina kontakter · Personer"`
-  - and 429 more
+  - and 396 more
 - [ ] The marketer signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
-  - `- - link "Mina kontakter · Personer"`
-  - `- - text: Mina kontakter · Personer`
-  - `- - link "Underkonsulter · Personer"`
-  - `- - text: Underkonsulter · Personer`
-  - `- - link "Personer"`
-  - `- - text: Personer`
-  - and 64 more
+  - `- - button "Kampanjer"`
+  - `- - button "Lägg till filter"`
+  - `- - text: Domännamn`
+  - `- - text: Kontoinnehavare`
+  - `- - text: Pågående diskussioner`
+  - `- - text: Intresseområden`
+  - and 47 more
 - [ ] The admin signs in
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
-  - `- - link "Mina kontakter · Personer"`
-  - `- - text: Mina kontakter · Personer`
-  - `- - link "Underkonsulter · Personer"`
-  - `- - text: Underkonsulter · Personer`
-  - `- - link "Personer"`
-  - `- - text: Personer`
-  - and 64 more
+  - `- - button "Kampanjer"`
+  - `- - button "Lägg till filter"`
+  - `- - text: Domännamn`
+  - `- - text: Kontoinnehavare`
+  - `- - text: Pågående diskussioner`
+  - `- - text: Intresseområden`
+  - and 47 more
 - [ ] 7 of 9 pages say something else, such as for the admin at /settings/layout
   - `5 × There is no such page here.`
   - `2 × - - text: Kommandon 99`
   - `2 × - - text: Visningar 111`
   - `2 × - - text: Sidor 69`
   - `2 × - - text: Widgets 17`
-  - `2 × + - text: Kommandon 0`
-  - `2 × + - text: Visningar 80`
-  - `2 × + - text: Sidor 27`
+  - `2 × + - text: Visningar 71`
+  - `2 × + - text: Sidor 14`
 
 ## gmail
 
@@ -349,19 +342,31 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
 ## import-export
 
 - [ ] The seller takes a list home as a file
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Exportera vy')`
+  - `- - in the inbox: 56`
+  - `- - button "Mina uppgifter · 49"`
+  - `- - text: Mina uppgifter · 49`
+  - `- - text: Förfallodatum`
+  - `- - 'button "Tilldelad: Jag"'`
+  - `- - text: "Tilldelad: Jag"`
+  - `- - 'button "Status: Inte Done"'`
+  - `- - text: "Status: Inte Done"`
+  - and 91 more
 - [ ] The seller brings people in from a file
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Importera Personer' }).last()`
+  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Välj fil', exact: true }).or(getByText('Välj fil', { exact: true })).visible().last()`
 
 ## inbox
 
 - [ ] The seller reads the inbox and puts something off
-  - `stored: mark "909b4831-235f-88a1-8f6a-34ee076fa214" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
-  - `stored: mark "e0cfe205-060f-8402-80f5-ba91af5709ed" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
-  - `stored: mark "e0cfe205-060f-8402-80f5-ba91af5709ed" dismissed_as: - as it was + "negotiation 2026-11-26"`
-- [ ] 3 of 4 pages say something else, such as for the seller at /inbox
+  - `stored: mark "2e82cbbd-94e9-8d5b-8ce9-c86a5cc26d17" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
+  - `stored: mark "75794665-3d44-8f98-8490-d6812083b66d" made_by: - as it was + "f7cea50d-8aeb-4fbe-b7d7-d11d1c9d576d"`
+  - `stored: mark "75794665-3d44-8f98-8490-d6812083b66d" dismissed_as: - as it was + "negotiation 2026-11-26"`
+- [ ] The seller finds what was put off when its day has come
+  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Ring upp Norrsken Energi').visible().first() to be visible`
+- [ ] 3 of 4 pages say something else, such as for the recruiter at /inbox
   - `2 × - - alert`
   - `2 × - - text: Webbformulären är tillfälligt otillgängliga.`
+  - `1 × + - alert`
+  - `1 × + - text: Din roll låter dig inte se allt som kan vänta på dig.`
   - `1 × - - 'button "Uppgifter Oläst nu Follow up Kontakta oss: Ida Kihl Ida Kihl"'`
   - `1 × - - strong: "Follow up Kontakta oss: Ida Kihl"`
   - `1 × - - text: Ida Kihl`
@@ -388,14 +393,12 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `1 × - - text: Hanna Kvist`
   - `1 × - - text: Uppgifter`
   - `1 × + - button "Formulär"`
-  - `1 × + - button "Formulär Oläst nu Ida Kihl Kontakta oss"`
-  - `1 × + - text: Formulär`
   - and 19 more
 
 ## intake
 
 - [ ] The seller sees what a visitor has just written on the website
-  - `stuck: The website got 401.`
+  - `stuck: The website got 401: {"error":"The signature is not valid."}`
 
 ## kleer
 
@@ -406,14 +409,14 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
 
 - [ ] The seller reads the customer list
   - `- - in the inbox: 59`
-  - `- - button "Skapa Företag": Skapa`
   - `- - button "Kunder · 10"`
   - `- - text: Kunder · 10`
   - `- - textbox "Sök": stenvik`
   - `- - 'button "Vilket fält som helst: stenvik"'`
   - `- - text: "Vilket fält som helst: stenvik"`
   - `- - button "Lägg till filter"`
-  - and 88 more
+  - `- - button "Återställ"`
+  - and 85 more
 - [ ] The seller reads the customer list on a phone
   - `- - button "Skapa Företag"`
   - `- - button "Lägg till filter"`
@@ -423,30 +426,24 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `- - text: Intresseområden`
   - `- - text: Senaste faktura`
   - `+ - button "Skapa ny post"`
-  - and 11 more
-- [ ] 92 of 93 pages say something else, such as for the recruiter at /objects/companies?viewId=ae206d0b-5bc3-4092-be6e-64939e660f27
-  - `82 × + - button "Skapa ny post": Skapa`
-  - `73 × + - button "Lägg till kolumn"`
+  - and 8 more
+- [ ] 93 of 93 pages say something else, such as for the marketer at /objects/companies?viewId=ae206d0b-5bc3-4092-be6e-64939e660f27
   - `67 × - - button "Lägg till filter"`
-  - `38 × + - button "Beräkna"`
-  - `38 × + - text: Beräkna`
   - `32 × + - region "Aviseringar"`
-  - `27 × - - text: Personer`
-  - `27 × - - button "Skapa Person": Skapa`
-  - `26 × + - text: People`
   - `21 × - - text: Relationer`
   - `21 × + - text: Is about`
-  - `19 × - - button "Skapa Affär": Skapa`
+  - `17 × + - text: Namn`
   - `17 × - - text: Stängningsdatum`
-  - `15 × + - text: Namn`
+  - `15 × + - text: Fas`
+  - `15 × + - text: Closes`
   - `15 × + - 'button "Kind of deal: Consulting"'`
   - `15 × + - text: "Kind of deal: Consulting"`
-  - `14 × + - text: Fas`
-  - `14 × + - text: Closes`
+  - `14 × + - button "Välj"`
+  - `14 × + - text: Skapad`
   - `14 × - - 'button "Typ av affär: Consulting"'`
   - `14 × - - text: "Typ av affär: Consulting"`
   - `13 × - - text: Ägare`
-  - `13 × + - button "Välj"`
+  - `13 × - - text: Skapelsedatum`
   - `13 × - - text: Säljsteg`
   - `12 × - - text: Befattning`
   - `12 × - - text: E-post`
@@ -454,30 +451,65 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `12 × + - text: E-mail`
   - `12 × - - button "Namn · Förnamn"`
   - `12 × - - text: Namn · Förnamn`
-  - `12 × - - button "Skapa Uppgift": Skapa`
-  - and 1297 more
+  - `12 × - - text: Förfallodatum`
+  - `12 × + - text: Due`
+  - `12 × + - button`
+  - `12 × + - text: Säljare`
+  - `10 × - - text: Viktat belopp`
+  - `9 × - - button "Fler alternativ"`
+  - `9 × - - button "Lägg till ny"`
+  - and 1158 more
+
+## mailings
+
+- [ ] The marketer sends a mail to many, and each gets one
+  - `stuck: Only 0 letters came to the mail server.`
 
 ## many
 
 - [ ] The seller deletes a task by mistake and takes it back
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Fält').visible().first() to be visible`
+  - `- - in the inbox: 56`
+  - `- - text: Uppgifter / Skicka offert till Solgården Energi (23/173)`
+  - `- - button "Navigera till nästa Uppgift"`
+  - `- - button "Navigera till föregående Uppgift"`
+  - `- - button "Lägg till i favoriter"`
+  - `- - heading "Skicka offert till Solgården Energi" [level=3]`
+  - `- - text: Fält`
+  - `- - text: Förfallodatum 2026 dec. 22 09:00`
+  - and 23 more
 - [ ] The seller makes one of two people who are the same
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Slå ihop Personer' }).last()`
+  - `- - in the inbox: 56`
+  - `- - button "Mina kontakter · 728"`
+  - `- - text: Mina kontakter · 728`
+  - `- - text: Senaste aktivitet`
+  - `- - button "Lägg till filter"`
+  - `- - text: Senaste aktivitet`
+  - `- - text: Befattning`
+  - `- - text: E-post`
+  - and 25 more
 
 ## menu
 
 - [ ] The seller opens every folder of the menu
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
-  - `- - link "Mina kontakter · Personer"`
-  - `- - text: Mina kontakter · Personer`
-  - `- - link "Underkonsulter · Personer"`
-  - `- - text: Underkonsulter · Personer`
-  - `- - link "Personer"`
-  - `- - text: Personer`
-  - and 208 more
+  - `- - link "Mina kunder · Företag"`
+  - `- - /url: /objects/companies`
+  - `- - text: Mina kunder · Företag`
+  - `- - link "Consulting pipeline · Affärer"`
+  - `- - /url: /objects/deals`
+  - `- - text: Consulting pipeline · Affärer`
+  - and 190 more
 - [ ] The seller finds a person by name
-  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Nora Nykund').last()`
+  - `- - in the inbox: 56`
+  - `- - text: Personer / Ida Boström (313/2 313)`
+  - `- - button "Navigera till nästa Person"`
+  - `- - button "Navigera till föregående Person"`
+  - `- - button "Lägg till i favoriter"`
+  - `- - button "Mejl och webb"`
+  - `- - button "Ny affär"`
+  - `- - button "Skicka e-post"`
+  - and 140 more
 - [ ] The seller keeps a customer as a favourite
   - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Lägg till i favoriter', exact: true }).or(getByText('Lägg till i favoriter', { exact: true })).visible().last()`
 - [ ] The recruiter opens every folder of the menu
@@ -489,27 +521,27 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `- - link "Kunder · Företag"`
   - `- - text: Kunder · Företag`
   - `- - link "Mina kontakter · Personer"`
-  - and 385 more
+  - and 348 more
 - [ ] The marketer opens every folder of the menu
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
-  - `- - link "Mina kontakter · Personer"`
-  - `- - text: Mina kontakter · Personer`
-  - `- - link "Underkonsulter · Personer"`
-  - `- - text: Underkonsulter · Personer`
-  - `- - link "Personer"`
-  - `- - text: Personer`
-  - and 208 more
+  - `- - link "Mina kunder · Företag"`
+  - `- - /url: /objects/companies`
+  - `- - text: Mina kunder · Företag`
+  - `- - link "Consulting pipeline · Affärer"`
+  - `- - /url: /objects/deals`
+  - `- - text: Consulting pipeline · Affärer`
+  - and 190 more
 - [ ] The admin opens every folder of the menu
   - `- - button "Exempelbolaget"`
   - `- - text: Exempelbolaget`
-  - `- - link "Mina kontakter · Personer"`
-  - `- - text: Mina kontakter · Personer`
-  - `- - link "Underkonsulter · Personer"`
-  - `- - text: Underkonsulter · Personer`
-  - `- - link "Personer"`
-  - `- - text: Personer`
-  - and 208 more
+  - `- - link "Mina kunder · Företag"`
+  - `- - /url: /objects/companies`
+  - `- - text: Mina kunder · Företag`
+  - `- - link "Consulting pipeline · Affärer"`
+  - `- - /url: /objects/deals`
+  - `- - text: Consulting pipeline · Affärer`
+  - and 190 more
 - [ ] 8 of 8 pages say something else, such as for the recruiter at /page/8bd81c83-e247-45d1-95f7-267fced12507
   - `8 × There is no such page here.`
 
@@ -529,53 +561,52 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
 - [ ] The seller opens a customer on a phone and writes a note
   - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Anteckningar', exact: true }).last()`
 - [ ] 44 of 44 pages say something else, such as for the recruiter at /object/company/0a0b0c0d-0000-4000-800c-000000000003
-  - `32 × - - button "Lägg till i favoriter"`
-  - `32 × - - text: Fält`
-  - `32 × - - text: Skapad av oracle`
+  - `40 × - - button "Lägg till i favoriter"`
+  - `40 × - - text: Fält`
+  - `40 × + - button "Add to Favorites"`
+  - `40 × + - button "Föregående post"`
+  - `40 × + - button "Nästa post"`
+  - `40 × + - heading "Fält" [level=2]`
+  - `34 × + - button "Ta bort"`
+  - `33 × - - text: Skapad av oracle`
+  - `30 × - - text: Skapelsedatum nu`
   - `29 × - - link "Anteckningar"`
   - `29 × - - link "Uppgifter"`
   - `29 × - - link "Tidslinje"`
-  - `29 × - - link "Filer"`
-  - `29 × - - text: Skapelsedatum nu`
-  - `28 × + - heading "Fält" [level=2]`
-  - `27 × + - button "Ta bort"`
   - `26 × - - button "Expandera relation"`
-  - `25 × + - button "System" [expanded]`
-  - `24 × - - button "Lägg till relation": Lägg till`
-  - `23 × - - text: E-post`
+  - `26 × + - button "System" [expanded]`
+  - `25 × - - button "Lägg till relation": Lägg till`
+  - `24 × - - text: E-post`
+  - `22 × + - button "Fler (2)"`
+  - `22 × + - text: Fler (2)`
+  - `21 × + - button "Koppla befintlig"`
+  - `21 × - - link "Filer"`
   - `21 × - - button "Filtrera tidslinje"`
   - `21 × - - button "Skapa relaterad"`
+  - `21 × + - button "Lägg till fil"`
   - `21 × - - button "Skicka e-post"`
   - `20 × - - text: Intresseområden Intresseområden`
   - `20 × - - text: Affärer`
   - `20 × - - link "Visa alla affärsmöjligheter som är länkade till den här posten"`
   - `20 × - - text: Telefoner`
-  - `19 × + - button "Allmänt" [expanded]`
+  - `20 × + - button "Allmänt" [expanded]`
   - `18 × + - text: Webbadress`
-  - `18 × - - text: Tidslinje`
-  - `17 × + - button "Lägg till ny"`
-  - `17 × + - text: E-mail`
-  - `17 × + - text: Telefon`
-  - `17 × + - heading "Företag" [level=2]`
-  - `16 × - - button "Fler alternativ"`
-  - `15 × + - heading "Opportunities" [level=2]`
-  - and 790 more
+  - and 815 more
 
 ## recruitment
 
 - [ ] The recruiter reads jobs and applications
   - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('button', { name: 'Recruitment', exact: true }).or(getByText('Recruitment', { exact: true })).visible().last()`
 - [ ] The recruiter takes an applicant to the next interview
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Fält').visible().first() to be visible`
+  - `stuck: There is no field Stadium.`
 - [ ] The recruiter says no to an applicant
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Fält').visible().first() to be visible`
+  - `stuck: There is no field Stadium.`
 - [ ] The recruiter is refused an ordinary note about an applicant
-  - `stuck: waitFor: Timeout 15000ms exceeded. Call log:   - waiting for getByText('Fält').visible().first() to be visible`
-- [ ] 31 of 32 pages say something else, such as for the recruiter at /objects/recruitingJobs?viewId=dfe18310-5c08-4842-ba1a-3f4245d1141a
+  - `stuck: click: Timeout 15000ms exceeded. Call log:   - waiting for getByRole('link', { name: 'Anteckningar', exact: true }).last()`
+- [ ] 32 of 32 pages say something else, such as for the recruiter at /objects/recruitingJobs?viewId=dfe18310-5c08-4842-ba1a-3f4245d1141a
   - `19 × - - text: Applications`
-  - `18 × + - button "Skapa ny post": Skapa`
-  - `15 × - - button "Skapa Application": Skapa`
-  - `14 × + - text: Jobbansökningar`
+  - `16 × + - text: Jobbansökningar`
+  - `12 × + - text: Fas`
   - `12 × - - button "Lägg till i favoriter"`
   - `12 × - - link "Tidslinje"`
   - `12 × - - link "Uppgifter"`
@@ -589,20 +620,21 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `12 × - - button "Filtrera tidslinje"`
   - `12 × - - button "Skapa relaterad"`
   - `12 × - - text: Ingen aktivitet ännu Det finns ingen aktivitet kopplad till den här posten.`
+  - `12 × + - button "Add to Favorites"`
+  - `12 × + - button "Föregående post"`
+  - `12 × + - button "Nästa post"`
+  - `12 × + - heading "Fält" [level=2]`
   - `12 × + - button "Fler (2)"`
   - `12 × + - text: Fler (2)`
+  - `12 × + - text: Inga filer Det finns inga kopplade filer till den här posten.`
+  - `12 × + - button "Lägg till fil"`
   - `11 × - - button "Lägg till filter"`
   - `11 × - - text: Stadium`
   - `11 × - - text: Retention explanation`
   - `11 × - - text: Inga Application hittades Inga poster som matchar filterkriterierna hittades.`
   - `11 × - - button "Lägg till Application"`
-  - `11 × + - text: Fas`
-  - `11 × + - button "Lägg till kolumn"`
-  - `9 × + - button "Ta bort"`
-  - `8 × - - button "-"`
-  - `8 × - - button "Fler alternativ"`
-  - `8 × - - button "Lägg till ny"`
-  - and 353 more
+  - `9 × + - button "Välj"`
+  - and 272 more
 
 ## shape
 
@@ -647,7 +679,7 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `4 × + - button "Logga ut alla andra"`
   - `4 × + - text: Där du är inloggad`
   - `4 × + - text: Okänd enhet ::ffff:10.10.20.140 · 23 dec. 2026 23:06`
-  - and 634 more
+  - and 604 more
 
 ## signin
 
@@ -690,6 +722,6 @@ Written by `day.ts` on the main of 0146e19797, fix(front): look at a page as a c
   - `4 × + - link "Appinställningar"`
   - `4 × + - /url: /settings/app-preferences`
   - `4 × + - text: Appinställningar`
-  - `4 × + - listitem: Användare`
-  - `4 × + - text: Befattning`
-  - and 73 more
+  - `4 × + - link "Utskick"`
+  - `4 × + - /url: /settings/mailings`
+  - and 80 more

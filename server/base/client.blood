@@ -5,7 +5,7 @@ namespace scope
 priv fn doable(book: Book, by: Actor) -> Vec<Does> needs { Db } fails { Refusal } {
     let out: Vec<Does> = []
     for one in book.does {
-        if one.open is .Everybody || one.open is .Granted && may(by, one.name)? { out.push(one.clone()) }
+        if one.open is .Everybody | .Oneself || one.open is .Granted && may(by, one.name)? { out.push(one.clone()) }
     }
     out
 }
@@ -15,7 +15,7 @@ priv fn offered(book: Book, by: Actor) -> (Vec<Does>, Vec<Kind>) needs { Db } fa
     closed(try { opened(book, .Reads)?; (doable(book, by)?, shapes(by)?) }, false)?
 }
 
-priv fn line_of(does: Does) -> str { "  /** ${does.words} */\n  \"${does.name}\": ${does.types}\n" }
+priv fn line_of(does: Does) -> str { "  /** ${does.words}${if does.open is .Oneself { " Only a colleague does this, signed in as themselves: no agent and no key." } else { "" }} */\n  \"${does.name}\": ${does.types}\n" }
 
 priv fn kind_types(kind: Kind) -> str {
     let out = "  /** ${kind.words} */\n  ${kind.name}: {\n"
@@ -112,7 +112,7 @@ priv fn types_of(book: Book, by: Actor, names: Vec<str>) -> str needs { Db } fai
 /// A line for everything, for an agent that has not said what it is after.
 priv fn index(book: Book, by: Actor) -> str needs { Db } fails { Refusal } {
     let (all, every) = offered(book, by)?
-    let does = std.text.join(["${one.name}: ${one.words}" for one in all], "\n")
+    let does = std.text.join(["${one.name}: ${one.words}" for one in all if !(one.open is .Oneself) || by.in_person()], "\n")
     let kinds = std.text.join(["${one.name}: ${one.words}, with ${std.text.join([field.name.clone() for field in one.fields if !field.common], ", ")}" for one in every], "\n")
     "What can be done:\n$does\n\nKinds of record:\n$kinds\n"
 }

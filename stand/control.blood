@@ -39,7 +39,7 @@ priv struct TellQueue { queue: str, body: str }
 
 pub fn World.told(mut w: World, asked: Asked, now: i64) -> Answer {
     // A cookie goes to every port of its machine.
-    if asked.path == "/in" { return sends_to(asked.said("to")).with("Set-Cookie", "scope=${asked.said("pass")}; Path=/; HttpOnly; SameSite=Lax") }
+    if asked.path == "/in" { return sends_to(asked.said("to")).with("Set-Cookie", "twenty-session=${asked.said("pass")}; Path=/; HttpOnly; SameSite=Lax") }
     w.does(asked, now) catch {
         Wrong { why } => json(400, object([("stand", text(why))])),
         std.json.Bad { at, expected, .. } => json(400, object([("stand", text("The body cannot be read at $at, where $expected should stand."))])),

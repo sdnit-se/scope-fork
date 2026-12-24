@@ -119,18 +119,13 @@ priv fn named_caller(by: Actor) -> str { "${if by.member is .Some(id) { "$id" } 
 /// along whoever wrote the page.
 priv fn caller(book: Book, head: str, method: str) -> Actor needs { Db } fails { Refusal } {
     if (try (header_in(head, "authorization") ?? "").strip_prefix("Bearer ")).ok() is .Some(bearer) { return admitted(bearer.trim())? }
-    let .Some(token) = session_in(head) else { fail Refusal.new(.SignedOut, "Sign in to Scope, or send a key as a bearer token.") }
+    let .Some(token) = session_in(head, !book.address.starts_with("https://")) else { fail Refusal.new(.SignedOut, "Sign in to Scope, or send a key as a bearer token.") }
     let origin = header_in(head, "origin")
     if !(method is "GET" | "HEAD") && !book.address.is_empty() && origin != .Some(book.address.clone()) { fail Refusal.new(.Forbidden, "A session is accepted only from Scope's own pages.") }
     admitted(token)?
 }
 
-/// Over HTTPS the cookie has the prefix with which a browser promises that no other site has set it.
-priv fn session_in(head: str) -> Option<str> {
-    let all = header_in(head, "cookie") ?? ""
-    if http.Cookie.get(all, "__Host-scope") is .Some(one) { return .Some(one) }
-    http.Cookie.get(all, "scope")
-}
+priv fn session_in(head: str, plain: bool) -> Option<str> { cookie_in(head, SESSION, plain) }
 
 /// Whoever comes to a door may be somebody we know, and need not be.
 priv fn visitor(book: Book, head: str, method: str, does: str) -> Actor needs { Db } { caller(book, head, method) catch { Refusal { .. } => Actor.nobody(does) } }

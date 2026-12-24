@@ -100,6 +100,7 @@ test "a website form and its task are one thing, and one that nobody answers for
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let (sven, olga, tove) = (website()?, olga()?, hired("Tove", ["seller"])?)
+            let _ = as_scope([Change.to("rights", id_of("rights:seller.form"), [to("may", worded_list("see"))])])?
             let _ = visit_with(submission("visit-0001", "site:contact", r#"{"email":"asa@fjall.test","name":"Åsa"}"#))?
             let _ = visit_with(submission("visit-0002", "site:unknown", "{}"))?
             let _ = worked_off()?

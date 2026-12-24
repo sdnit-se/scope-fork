@@ -1,0 +1,61 @@
+namespace scope
+
+test "a role is given by somebody else, and whoever has waited for one that a colleague was faster with hears of it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (olga, ada, nils) = (olga()?, hired("Ada", ["admin"])?, hired("Nils", ["newcomer"])?)
+            assert refusal(ada, "change", these([Change.make("holds", new_id()?, [to("member", ada.member), to("role", "confidential")])])).starts_with("forbidden: Somebody else")
+            let own = uuid(Db.ask(sql"SELECT id FROM holds WHERE member = ${ada.member}")?)?
+            assert refusal(ada, "change", these([Change { kind: "holds", id: .Some(own), trash: .Some(true) }])).starts_with("forbidden: Somebody else")
+            // One role in the place of another, by two at once.
+            let old = uuid(Db.ask(sql"SELECT id FROM holds WHERE member = ${nils.member}")?)?
+            let first: Vec<Change> = [Change { kind: "holds", id: .Some(old), trash: .Some(true), from: .Some(decoded("{\"trashed_at\":null}")?) }, Change.make("holds", new_id()?, [to("member", nils.member), to("role", "seller")])]
+            let second: Vec<Change> = [Change { kind: "holds", id: .Some(old), trash: .Some(true), from: .Some(decoded("{\"trashed_at\":null}")?) }, Change.make("holds", new_id()?, [to("member", nils.member), to("role", "recruiter")])]
+            let _ = tried(ada, "change", these(first))?
+            assert refusal(olga, "change", these(second)).starts_with("moved") && Db.ask(sql"SELECT string_agg(role, ',') FROM holds WHERE member = ${nils.member} AND trashed_at IS NULL")? == "seller"
+        }
+    }
+}
+
+test "who gives access hears once of somebody new, at the company's own addresses" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            with_google()?
+            let _ = as_scope([Change.make("domain", new_id()?, [to("name", "example.test")]), Change.make("member", new_id()?, [to("given", "Odd"), to("email", "odd@else.test"), to("language", "en")])])?
+            let _ = as_scope([Change.to("domain", uuid(Db.ask(sql"SELECT id FROM domain")?)?, [to("proven_at", "2026-12-01T00:00:00Z")]), Change.make("holds", new_id()?, [to("member", Db.ask(sql"SELECT id FROM member WHERE given = 'Odd'")?), to("role", "admin")])])?
+            let _ = (hired("Ada", ["admin"])?, hired("Sven", ["seller"])?, hired("Bo", ["newcomer"])?)
+            assert count(sql"SELECT FROM letter")? == "0"
+            let _ = through_google("nils@example.test", "g-1")?
+            assert Db.ask(sql"SELECT string_agg(recipient, ' ' ORDER BY recipient) || ': ' || min(subject) FROM letter")? == "ada@example.test olga@example.test: Nils Ny har loggat in i Scope och väntar på en roll"
+            assert text_of(uuid(Db.ask(sql"SELECT id FROM letter LIMIT 1")?)?)?.contains("/access?person=${Db.ask(sql"SELECT id FROM member WHERE email = 'nils@example.test'")?}")
+            let _ = through_google("nils@example.test", "g-1")?
+            let _ = worked_off()?
+            assert count(sql"SELECT FROM letter")? == "2"
+        }
+    }
+}
+
+test "whoever leaves is out for good, somebody else has what was theirs to do, and nothing is lost" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            with_google()?
+            let (olga, sven, tove) = (olga()?, hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let session = session_from(through_google("sven@example.test", "g-1")?)
+            let all: Vec<Change> = []
+            for (kind, field, name) in [("company", "owner", "name"), ("deal", "owner", "name"), ("task", "owner", "title"), ("person", "picked", "given"), ("opening", "owner", "name"), ("application", "owner", "id")] {
+                let set: Vec<(str, std.json.Value)> = [to(field, sven.member)]
+                if name != "id" { set.push(to(name, "His $kind")) }
+                all.push(Change.make(kind, new_id()?, set))
+            }
+            let _ = tried(sven, "change", these(all))?
+            let lines = count(sql"SELECT FROM change WHERE by = ${sven.member}")?
+            assert refusal(tove, "member.leave", scope.colleagues.Leave { member: sven.member ?? new_id()?, to: tove.member ?? new_id()? }).starts_with("forbidden") && refusal(olga, "member.leave", scope.colleagues.Leave { member: olga.member ?? new_id()?, to: tove.member ?? new_id()? }).starts_with("forbidden")
+            let _ = tried(olga, "member.leave", scope.colleagues.Leave { member: sven.member ?? new_id()?, to: tove.member ?? new_id()? })?
+            for (kind, field) in [("company", "owner"), ("deal", "owner"), ("task", "owner"), ("person", "picked"), ("opening", "owner"), ("application", "owner")] { std.test.assert_msg(Db.ask(sql"SELECT string_agg(${sql.ident(field)}::text, ' ') FROM ${sql.ident(kind)}")? == whose(tove), "$kind.$field was not handed over") }
+            assert count(sql"SELECT FROM change WHERE by = ${sven.member}")? == lines && Db.ask(sql"SELECT made_by FROM company")? == whose(sven)
+            assert who_is(session)? == "nobody" && goes_to(through_google("sven@example.test", "g-1")?).contains("sorry") && refusal(olga, "member.leave", scope.colleagues.Leave { member: sven.member ?? new_id()?, to: tove.member ?? new_id()? }).starts_with("unknown")
+            let said = tried(olga, "roles", Nothing {})?
+            assert at(said, "roles.*.name") == "owner|admin|seller|recruiter|newcomer|confidential" && at(said, "roles.0.all") == "true" && !at(said, "roles.4.kinds").contains("company") && at(said, "roles.2.does").contains("merge")
+        }
+    }
+}

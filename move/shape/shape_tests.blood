@@ -42,12 +42,12 @@ test "a role may no more than its old one, and opens the closed fields that the 
                 INSERT INTO core."objectPermission" ("roleId", "objectMetadataId", "canReadObjectRecords", "canUpdateObjectRecords", "canSoftDeleteObjectRecords") VALUES (n(42), n(63), true, false, false), (n(43), n(62), true, true, false)
                 """)?
             let _ = laid_again()?
-            assert here("SELECT 'revenue' = ANY (opens) AS revenue, 'invoiced_this_year' = ANY (opens) AS invoiced, may FROM rights WHERE role = 'seller' AND kind = 'company'")? == "false|true|[\"see\",\"make\",\"change\",\"trash\"]"
-            assert here("SELECT kind, may FROM rights WHERE role IN ('seller', 'recruiter') AND kind IN ('deal', 'person', 'about') AND NOT (role = 'seller' AND kind <> 'deal') ORDER BY 1")? == "about|[\"see\",\"make\",\"change\"]\ndeal|[\"see\"]\nperson|[\"see\",\"make\",\"change\"]"
+            assert here("SELECT 'revenue' = ANY (opens) AS revenue, 'invoiced_this_year' = ANY (opens) AS invoiced, may FROM rights WHERE role = 'seller' AND kind = 'company'")? == "false|true|[\"see\",\"make\",\"change\",\"trash\",\"erase\"]"
+            assert here("SELECT kind, may FROM rights WHERE role IN ('seller', 'recruiter') AND kind IN ('deal', 'person', 'about') AND NOT (role = 'seller' AND kind <> 'deal') ORDER BY 1")? == "about|[\"see\",\"make\",\"change\",\"trash\",\"erase\"]\ndeal|[\"see\"]\nperson|[\"see\",\"make\",\"change\"]"
             // What was taken away there and given back is back here.
             there("DELETE FROM core.\"objectPermission\" WHERE \"objectMetadataId\" = n(63)")?
             let _ = laid_again()?
-            assert here("SELECT may FROM rights WHERE role = 'seller' AND kind = 'deal'")? == "[\"see\",\"make\",\"change\",\"trash\"]" && here("SELECT may FROM rights WHERE role = 'owner'")?.contains("erase")
+            assert here("SELECT may FROM rights WHERE role = 'seller' AND kind = 'deal'")? == "[\"see\",\"make\",\"change\",\"trash\",\"erase\"]" && here("SELECT may FROM rights WHERE role = 'owner'")?.contains("erase")
         }
     }
 }

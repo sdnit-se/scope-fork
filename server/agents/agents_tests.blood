@@ -1,0 +1,86 @@
+namespace scope
+
+/// An agent goes the whole way from nothing, and `by` presses yes. Gives its token.
+priv fn agent_in(by: Actor, looks: bool) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let agent: std.json.Value = decoded(browsed("POST", "/oauth/register", "", "", "{\"client_name\":\"Claude\",\"redirect_uris\":[\"http://localhost:4100/callback\"]}")?.content)?
+    let (client, proof) = (at(agent, "client_id"), "p".repeat(43))
+    let there = tried(by, "agent.let", scope.agents.AgentLet { client_id: client.clone(), redirect_uri: "http://localhost:5200/callback", code_challenge: std.enc.base64_str(std.crypto.sha256(proof), .UrlNoPad), code_challenge_method: "S256", state: .Some("s 1"), looks })?
+    assert at(there, "to").starts_with("http://localhost:5200/callback?code=") && asked_in(at(there, "to"), "state") == "s 1"
+    let form = "grant_type=authorization_code&code=${asked_in(at(there, "to"), "code")}&client_id=$client&redirect_uri=http%3A%2F%2Flocalhost%3A5200%2Fcallback&code_verifier=$proof"
+    for wrong in [form.replace("=ppp", "=qqq"), form.replace("5200", "5201"), form.replace("client_id=", "client_id=x"), form.replace("code=", "code=x")] { assert browsed("POST", "/oauth/token", "", "", wrong)?.status == 400 }
+    let given = browsed("POST", "/oauth/token", "", "", form)?
+    let secret = at(decoded(given.content)?, "access_token")
+    assert given.status == 200 && secret.starts_with("scope_") && !given.content.contains("expires")
+    // A code that comes twice was stolen by one of the two.
+    if looks {
+        let again = browsed("POST", "/oauth/token", "", "", form)?
+        assert again.status == 400 && again.content.contains("invalid_grant") && (try admitted(secret)).is_err()
+        return agent_in(by, false)?
+    }
+    secret
+}
+
+test "an agent is let in by a colleague, does what they may do in both their names, and is out when either ends it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let secret = agent_in(sven, true)?
+            let claude = admitted(secret)?
+            assert claude.member == sven.member && claude.via == .Some("Claude") && claude.narrow.is_none() && !claude.in_person()
+            let _ = tried(claude, "change", these([Change.make("company", new_id()?, [to("name", "Fjäll")])]))?
+            assert Db.ask(sql"SELECT made_via FROM company")? == "Claude" && Db.ask(sql"SELECT made_by FROM company")? == whose(sven)
+            // It is on his list, and nobody can let another in or make a key through it.
+            assert at(tried(sven, "ways", Nothing {})?, "ways.*.name") == "Claude"
+            assert refusal(claude, "ways", Nothing {}).starts_with("forbidden") && refusal(claude, "agent.let", scope.agents.AgentLet { client_id: "x", redirect_uri: "x", code_challenge: "x", code_challenge_method: "x" }).starts_with("forbidden")
+            assert browsed("POST", "/oauth/revoke", "", "", "token=nothing")?.status == 200 && (try admitted(secret)).is_ok() && browsed("POST", "/oauth/revoke", "", "", "token=$secret")?.status == 200 && (try admitted(secret)).is_err()
+            let another = agent_in(sven, false)?
+            let _ = as_scope([Change.to("member", sven.member ?? new_id()?, [to("left_at", "2026-01-01T00:00:00Z")])])?
+            assert (try admitted(another)).is_err()
+        }
+    }
+}
+
+test "an agent that may only look sees what its person sees and writes nothing" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let looker = Actor { via: .Some("Claude"), narrow: .Some("looks"), ..hired("Sven", ["seller"])? }
+            let _ = as_scope([Change.make("company", new_id()?, [to("name", "Fjäll")])])?
+            assert at(tried(looker, "find", asking("company", r#"{"fields":["name"]}"#))?, "rows.*.name") == "Fjäll" && refusal(looker, "find", asking("company", r#"{"fields":["unpaid"]}"#)) != "done"
+            for (does, input) in [("change", "{\"changes\":[{\"kind\":\"company\",\"id\":\"${new_id()?}\",\"make\":true,\"set\":{\"name\":\"x\"}}]}"), ("merge", "{\"keep\":\"${new_id()?}\",\"lose\":[]}"), ("undo", "{\"call\":\"${new_id()?}\"}")] { assert refusal(looker, does, decoded<std.json.Value>(input)?) != "done" }
+        }
+    }
+}
+
+test "an agent says where it wants its answer, and it is nowhere that a browser runs something" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            for good in ["https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:9999/x", "http://[::1]/x", "cursor://anysphere.cursor-mcp/oauth/callback"] { assert browsed("POST", "/oauth/register", "", "", "{\"redirect_uris\":[\"$good\"]}")?.status == 201 }
+            for bad in ["http://evil.test/x", "http://localhost.evil.test/x", "javascript://%0aalert(1)", "data://x", "//x", "", "https://x/#y"] { assert browsed("POST", "/oauth/register", "", "", "{\"redirect_uris\":[\"$bad\"]}")?.status == 400 }
+            let client = at(decoded(browsed("POST", "/oauth/register", "", "", "{\"client_name\":\"Robot\",\"redirect_uris\":[\"https://a.test/b\"]}")?.content)?, "client_id")
+            assert at(tried(sven, "agent.asks", scope.agents.AgentAsks { client_id: client.clone(), redirect_uri: "https://a.test/b" })?, "name") == "Robot"
+            for other in ["https://a.test/c", "https://evil.test/b", "http://localhost/b"] { assert refusal(sven, "agent.asks", scope.agents.AgentAsks { client_id: client.clone(), redirect_uri: other.clone() }).starts_with("invalid") }
+            assert refusal(sven, "agent.asks", scope.agents.AgentAsks { client_id: "${client}x", redirect_uri: "https://a.test/b" }).starts_with("unknown") && browsed("GET", "/mcp", "", "")?.status == 405
+            assert browsed("GET", "/.well-known/oauth-protected-resource", "", "")?.content.contains("\"authorization_servers\":[\"https://scope.example.test\"]") && browsed("GET", "/.well-known/oauth-authorization-server", "", "")?.content.contains("\"issuer\":\"https://scope.example.test\"")
+        }
+    }
+}
+
+test "a key opens what its role opens, never more than whoever makes it, and its secret never comes here" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (olga, ada, sven) = (olga()?, hired("Ada", ["admin"])?, hired("Sven", ["seller"])?)
+            let hash = Db.ask(sql"SELECT encode(sha256('scope_a key that nobody can guess'), 'hex')")?
+            let ask = scope.agents.KeyMake { id: new_id()?, name: "Kleer", role: "seller", hash }
+            assert refusal(sven, "key.make", ask).starts_with("forbidden") && refusal(Actor { via: .Some("Claude"), ..olga.clone() }, "key.make", ask).starts_with("forbidden") && refusal(ada, "key.make", scope.agents.KeyMake { role: "confidential", ..ask.clone() }).starts_with("invalid") && refusal(ada, "key.make", scope.agents.KeyMake { role: "scope", ..ask.clone() }).starts_with("invalid")
+            let _ = tried(ada, "key.make", ask)?
+            let key = admitted("scope_a key that nobody can guess")?
+            assert key.via == .Some("Kleer") && key.member.is_none() && key.roles.len() == 1 && key.roles[0] == "seller"
+            assert at(tried(ada, "find", asking("pass", r#"{"fields":["name","role"],"where":{"field":"member","empty":true}}"#))?, "rows.*.name") == "Kleer"
+            let _ = tried(ada, "key.role", scope.agents.KeyRole { key: ask.id, role: "recruiter" })?
+            assert admitted("scope_a key that nobody can guess")?.roles[0] == "recruiter"
+            let _ = tried(ada, "key.end", scope.agents.KeyEnd { key: ask.id })?
+            assert (try admitted("scope_a key that nobody can guess")).is_err() && refusal(ada, "key.end", scope.agents.KeyEnd { key: ask.id }).starts_with("unknown")
+        }
+    }
+}

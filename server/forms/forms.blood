@@ -6,7 +6,8 @@
 namespace scope.forms
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
-    for role in ["seller", "recruiter"] { b.right(role, "form", "see") }
+    b.right("seller", "form", "see make change trash erase")
+    b.right("recruiter", "form", "see")
     b.right("recruiter", "submission", "see")
     for does in ["form.assign", "form.deal"] { b.right("seller", does, "do") }
 

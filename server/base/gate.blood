@@ -135,7 +135,7 @@ priv fn left_until(deadline: u64) -> std.time.Duration needs { std.sys.Clock } {
 
 /// Stands for the key or session in a header, or is 0 when there is none.
 priv fn key_mark(head: str) -> u64 {
-    let key = header_in(head, "authorization") ?? session_in(head) ?? return 0
+    let key = header_in(head, "authorization") ?? session_in(head, false) ?? session_in(head, true) ?? return 0
     std.hash.fnv1a(key)
 }
 

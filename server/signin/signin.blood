@@ -1,7 +1,11 @@
-/// Getting in, and how each colleague wants it to look once they are.
+/// Getting in, staying in and getting out. Google says who somebody is. After that their browser holds a session, a cookie that no script can
+/// read, and `pass` has its hash. What stands between the two, the way through Google and the second factor, is sealed in a cookie of its own,
+/// so nothing is kept about somebody who never arrives, and nobody can finish in one browser what was begun in another.
 namespace scope.signin
 
-pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
+    b.setting("signin.second", "Whether everybody needs a second factor beside Google", .Flag)
+
     b.more("member")
     b.field("title", "Job title", .Text)
     // What is empty is as their computer has it.
@@ -13,4 +17,372 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("dates", "Dates", .Choice, choices: "day_first=Day first, month_first=Month first, year_first=Year first")
     b.field("times", "Times", .Choice, choices: "24=24 hours, 12=12 hours")
     b.field("numbers", "Numbers", .Choice, choices: "comma_dot=1,000.5, space_comma=1 000,5, dot_comma=1.000,5, apostrophe_dot=1'000.5")
+    // An address can be given to somebody else one day, and this cannot. It is learnt the first time they come in, and emptied when they come
+    // with another account.
+    b.field("google", "Google's number for them", .Text, one: true, closed: true)
+    b.field("second", "Has a second factor", .Flag, formula: "EXISTS (SELECT FROM second s WHERE s.member = t.id AND s.trashed_at IS NULL)", reads: "second.member")
+    b.rule("another-address-is-another-account", ["member"], ["email"], other_account)?
+
+    b.kind("second", "Second factors", single: "Second factor", label: "id", mine: "member")
+    b.field("member", "Colleague", .Link, to: "member", one: true, needed: true, fixed: true, program: true)
+    b.field("secret", "What their phone knows", .Secret, needed: true, fixed: true, program: true)
+    b.field("codes", "Codes given", .Data, program: true)
+    b.field("recovery", "Hash of a code for whoever has lost their phone", .Data, closed: true, program: true)
+    b.once("second.member", "ALTER TABLE second DROP CONSTRAINT second_member_fkey, ADD FOREIGN KEY (member) REFERENCES member ON DELETE CASCADE")
+
+    b.more("pass")
+    b.field("browser", "Browser", .Text, program: true)
+    b.field("address", "Came from", .Text, program: true)
+    b.field("why", "Why it ended", .Choice, choices: "out=Signed out, ended=Ended from another device, replaced=Replaced by a newer sign-in, second=The second factor was made anew", program: true)
+
+    b.kind("invitation", "Invitations", single: "Invitation", label: "email")
+    b.field("email", "E-mail", .Email, needed: true, fixed: true)
+    b.field("role", "Role", .Text, needed: true)
+    b.field("ends_at", "Ends", .Time)
+    b.field("came", "Who came", .Link, to: "member", program: true)
+    b.rule("an-invitation-is-mailed", ["invitation"], ["email", "role", "ends_at"], invited)?
+
+    // Whoever has an address there may come in without being asked, and sees nothing until somebody gives them a role.
+    b.kind("domain", "Domains of the company", single: "Domain")
+    b.field("name", "Domain", .Text, needed: true, fixed: true, one: true)
+    b.field("proven_at", "Proven", .Time, program: true)
+
+    b.door("GET", "/auth/google", "signin.begin")
+    b.reads("signin.begin", "Sends somebody to Google to choose an account.", begin, open: .Inside)?
+    b.door("GET", "/auth/google/redirect", "signin.google")
+    b.sends("signin.google", "Lets in whoever Google says it is.", back_from_google, ask_google, met, open: .Inside)?
+    b.door("POST", "/auth/second", "signin.second")
+    b.writes("signin.second", "Lets in whoever gives the code of their second factor.", second_given, open: .Inside)?
+    b.door("POST", "/auth/enrol", "signin.enrol")
+    b.writes("signin.enrol", "Has somebody who needs a second factor set one up before they are let in.", enrolled_first, open: .Inside)?
+    b.door("POST", "/auth/out", "signin.out")
+    b.writes("signin.out", "Ends the session of this browser.", out, open: .Inside)?
+
+    b.reads("ways", "How you are signed in, and which agents you have let in.", ways, open: .Oneself)?
+    b.writes("ways.end", "Ends some of your ways in.", ways_end, open: .Oneself)?
+    b.reads("profile", "What is known of you here, how you want things to look, and what the company is called.", profile, open: .Oneself)?
+    b.writes("profile.change", "Changes your own name and how you want things to look.", profile_change, open: .Oneself)?
+    b.writes("email.ask", "Sends a letter to your new address. It is yours once you have opened the link in it.", email_ask, open: .Oneself, untried: "It takes an address.")?
+    b.door("GET", "/auth/email", "email.prove")
+    b.writes("email.prove", "Gives somebody the address that they have shown is theirs.", email_prove, open: .Inside)?
+    b.writes("domain.ask", "Sends a letter to an address at a domain. The domain is the company's once somebody has opened the link in it.", domain_ask, open: .Granted, untried: "It takes an address at a domain.")?
+    b.door("GET", "/auth/domain", "domain.prove")
+    b.writes("domain.prove", "Takes a domain as the company's.", domain_prove, open: .Inside)?
+
+    b.reads("second.begin", "Makes a new secret for an authenticator app. It counts once `second.prove` has seen a code from it.", second_begin, open: .Oneself)?
+    b.writes("second.prove", "Sets up your second factor.", second_prove, open: .Oneself, untried: "It takes a secret that was just made.")?
+    b.writes("second.drop", "Takes your second factor away.", second_drop, open: .Oneself)?
+    b.writes("second.recover", "Lets a colleague who has lost their phone in once, with a code that you give them. Only its hash is sent here.", second_recover, open: .Granted, untried: "It takes a code.")?
+
+    b.writes("signin.tidy", "Forgets the sessions that ended a month ago.", tidy, open: .Inside, every: "03:50")?
+}
+
+// ── On the way in ──
+
+/// What a browser carries while somebody is on their way in, sealed.
+@derive(std.Json)
+priv struct Way {
+    until: i64, back: str,
+    /// Who it is, once Google has said so and only the second factor is missing.
+    member: Option<scope.Id> = .None,
+}
+
+priv const WAY: str = "scope-way"
+priv const MINUTES: i64 = 60
+
+/// Seconds since 1970.
+priv fn now() -> i64 needs { scope.Records } fails { scope.Refusal } {
+    let found: Vec<Now> = scope.known(sql"SELECT floor(extract(epoch FROM now()))::bigint AS now")?
+    found[0].now
+}
+
+@derive(Copy, std.Json)
+priv struct Now { now: i64 }
+
+priv fn sealed_way(way: Way) -> str needs { scope.Vault } { scope.Vault.seal(std.json.encode(way), WAY).text() }
+
+priv fn way_of(visit: scope.Visit) -> Option<Way> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let .Some(sealed) = visit.cookie(WAY) else { return .None }
+    let text = scope.Vault.open(scope.Secret.found(sealed, WAY)) catch { scope.Refusal { .. } => return .None }
+    let way: Way = scope.decoded(text)?
+    if way.until < now()? { .None } else { .Some(way) }
+}
+
+/// Something that only belongs to this way in, and that nobody can work out who has not the cookie and the word that all is sealed with.
+priv fn of_way(what: str, sealed: str) -> str needs { scope.Vault } { url_text(scope.Vault.name("$what $sealed")) }
+
+priv fn url_text(bytes: Vec<u8>) -> str { std.enc.base64_str(bytes, .UrlNoPad) }
+
+priv fn escaped(text: str) -> str {
+    let out: str = ""
+    std.enc.push_percent(mut out, text, .Component)
+    out
+}
+
+priv fn begin(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let client: str = scope.setting("google.client") catch { e => return sorry(e.sentence) }
+    let sealed = sealed_way(Way { until: now()? + 15 * MINUTES, back: safe(visit.asked("back") ?? "") })
+    let challenge = url_text(std.slice.to_vec(std.crypto.sha256(of_way("proof", sealed))))
+    // Google always asks which account. Those who have two at the company would else come in with the wrong one.
+    let asks = "client_id=${escaped(client)}&redirect_uri=${escaped(redirect())}&response_type=code&scope=openid%20email%20profile&prompt=select_account&state=${of_way("state", sealed)}&nonce=${of_way("nonce", sealed)}&code_challenge=$challenge&code_challenge_method=S256"
+    sent_to("${scope.outside("accounts.google.com/o/oauth2/v2/auth")?}?$asks", [scope.Header.cookie(WAY, sealed, 900)])
+}
+
+/// This very address is registered with Google.
+priv fn redirect() -> str needs { scope.Records } { "${scope.Records.address()}/auth/google/redirect" }
+
+/// A page of Scope's own, or the first one.
+priv fn safe(back: str) -> str { if back.starts_with("/") && !back.starts_with("//") && !std.bytes.of_str(back).any({ c => c <= ' ' || c == '\\' || c == 127 }) { back.clone() } else { "/" } }
+
+priv fn sent_to(address: str, head: Vec<scope.Header>) -> scope.Page {
+    let all: Vec<scope.Header> = [scope.Header { name: "location", value: address.clone() }]
+    all.append_cloned(head)
+    scope.Page { status: 302, head: all }
+}
+
+/// Back to the page where one signs in, with the reason.
+priv fn sorry(why: str) -> scope.Page needs { scope.Records } { sent_to("/welcome?sorry=${escaped(why)}", [scope.Header.cookie(WAY, "", 0)]) }
+
+priv const LOST: str = "It took too long, or it was begun in another browser. Sign in again."
+
+/// What Google is asked, or why it is not.
+@derive(std.Json)
+priv struct Asked { no: str = "", server: str = "", client: str = "", secret: Option<scope.Secret> = .None, code: str = "", redirect: str = "", proof: str = "", nonce: str = "", back: str = "", came: Came = Came {} }
+
+/// How somebody came, for the list of their devices.
+@derive(std.Json)
+priv struct Came { browser: str = "", address: str = "", language: str = "" }
+
+priv fn came_of(visit: scope.Visit) -> Came {
+    let through = (visit.header("x-forwarded-for") ?? "").split(",")
+    let wants = visit.header("accept-language") ?? ""
+    let browser = visit.header("user-agent") ?? ""
+    Came { browser: browser[..browser.floor_char_boundary(500)].clone(), address: through[through.len() - 1].trim().clone(), language: if wants.starts_with("sv") { "sv-SE" } else { "en" } }
+}
+
+priv fn back_from_google(visit: scope.Visit) -> Asked needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let (sealed, way) = (visit.cookie(WAY) ?? "", way_of(visit)?)
+    if way.is_none() || visit.asked("state") != .Some(of_way("state", sealed)) { return Asked { no: LOST } }
+    let .Some(code) = visit.asked("code") else { return Asked { no: "You chose no Google account." } }
+    Asked {
+        server: scope.outside("oauth2.googleapis.com/token")?, client: scope.setting("google.client")?, secret: .Some(scope.secret_of("google.client")?), code, redirect: redirect(),
+        proof: of_way("proof", sealed), nonce: of_way("nonce", sealed), back: (way ?? fail scope.Refusal.broken()).back, came: came_of(visit),
+    }
+}
+
+/// Who it is, or why nobody knows.
+@derive(std.Json)
+priv struct Told { no: str = "", sub: str = "", email: str = "", given: str = "", family: str = "" }
+
+@derive(std.Json)
+priv struct Tokens { id_token: str }
+
+/// What Google vouches for. It came straight from Google over TLS, so its signature says nothing more (OpenID Connect Core, 3.1.3.7).
+@derive(std.Json)
+priv struct Vouched { iss: str, aud: str, sub: str, email: str = "", email_verified: bool = false, given_name: str = "", family_name: str = "", nonce: str = "" }
+
+priv fn ask_google(one: Asked) -> Told needs { scope.Outside, scope.Vault } fails { scope.Refusal } {
+    let .Some(secret) = one.secret else { return Told { no: one.no.clone() } }
+    let form = "grant_type=authorization_code&code=${escaped(one.code)}&client_id=${escaped(one.client)}&client_secret=${escaped(scope.Vault.open(secret)?)}&redirect_uri=${escaped(one.redirect)}&code_verifier=${escaped(one.proof)}"
+    let got = scope.Outside.web(scope.Ask { seconds: 9, ..scope.Ask.post(one.server, "application/x-www-form-urlencoded", std.bytes.of_str(form)) }) catch { scope.Refusal { .. } => return Told { no: "Google does not answer just now. Try again in a moment." } }
+    if !got.good() { return Told { no: "Google would not say who you are. Sign in again." } }
+    let vouched: Vouched = try {
+        let tokens: Tokens = std.json.decode_bytes(got.body)?
+        std.json.decode_bytes(std.enc.base64_decode_vec(tokens.id_token.split(".")[1], .UrlNoPad)?)?
+    } catch { std.json.Bad { .. } | std.Malformed { .. } => return Told { no: "Google would not say who you are. Sign in again." } }
+    if !(vouched.iss is "https://accounts.google.com" | "accounts.google.com") || vouched.aud != one.client || vouched.nonce != one.nonce { return Told { no: "Google would not say who you are. Sign in again." } }
+    if !vouched.email_verified { return Told { no: "Google has not made sure that the address is yours. Do that at Google first." } }
+    Told { sub: vouched.sub, email: vouched.email.trim().lower(), given: vouched.given_name, family: vouched.family_name }
+}
+
+@derive(std.Json)
+priv struct Known { id: scope.Id, google: Option<str>, gone: bool, second: bool }
+
+@derive(std.Json)
+priv struct Asks { role: str, invitation: Option<scope.Id> }
+
+/// Whoever is a colleague comes in. So does somebody who was invited, with the role they were invited to, and somebody with an address at one
+/// of the company's domains, who then waits for a role. Nobody else.
+priv fn met(asked: Asked, told: Told) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    if !told.no.is_empty() { return sorry(told.no) }
+    let found: Option<Known> = scope.known_one(sql"""
+        SELECT id, google, left_at IS NOT NULL OR trashed_at IS NOT NULL AS gone, EXISTS (SELECT FROM second s WHERE s.member = m.id) AS second FROM member m WHERE google = ${told.sub} OR lower(email) = ${told.email} ORDER BY google = ${told.sub} DESC NULLS LAST LIMIT 1
+        """)?
+    scope.Records.acting("signed-in")?
+    let member = if found is .Some(one) {
+        if one.gone { return sorry("You no longer have access to Scope here. Ask somebody who gives access.") }
+        // The address belongs to somebody else at Google now.
+        if one.google is .Some(before) && before != told.sub { return sorry("Another Google account comes in with that address. Ask somebody who gives access.") }
+        if one.google.is_none() { let _ = scope.Records.put([scope.Change.to("member", one.id, [scope.to("google", told.sub)])])? }
+        one.clone()
+    } else {
+        let domain = told.email.split("@")
+        let asks: Option<Asks> = scope.known_one(sql"""
+            SELECT * FROM (SELECT role, id AS invitation, made_at FROM invitation WHERE lower(email) = ${told.email} AND came IS NULL AND ends_at > now() AND trashed_at IS NULL
+              UNION ALL SELECT 'newcomer', NULL, NULL FROM domain WHERE lower(name) = ${domain[domain.len() - 1]} AND proven_at IS NOT NULL AND trashed_at IS NULL) x ORDER BY made_at DESC NULLS LAST LIMIT 1
+            """)?
+        let .Some(way) = asks else { return sorry("That address does not have access to Scope here. Ask somebody who does to invite you.") }
+        let id = scope.Records.fresh()?
+        let changes: Vec<scope.Change> = [
+            scope.Change.make("member", id, [scope.to("given", told.given), scope.to("family", told.family), scope.to("email", told.email), scope.to("language", asked.came.language), scope.to("google", told.sub)]),
+            scope.Change.make("holds", scope.Records.fresh()?, [scope.to("member", id), scope.to("role", way.role)]),
+        ]
+        if way.invitation is .Some(invitation) { changes.push(scope.Change.to("invitation", invitation, [scope.to("came", id)])) }
+        let _ = scope.Records.put(changes)?
+        Known { id, google: .Some(told.sub.clone()), gone: false, second: false }
+    }
+    let needs = second_needed()
+    if !member.second && !needs { return sent_to(asked.back, session_for(member.id, asked.came)?) }
+    sent_to("/welcome?step=${if member.second { "second" } else { "enrol" }}", [scope.Header.cookie(WAY, sealed_way(Way { until: now()? + 15 * MINUTES, back: asked.back.clone(), member: .Some(member.id) }), 900)])
+}
+
+priv fn second_needed() -> bool needs { scope.Records } { scope.setting<bool>("signin.second") ?? false }
+
+// ── A session ──
+
+/// Half a year, unless it is not used for a month.
+priv const LASTS: u64 = 180 * 86_400
+
+@derive(std.Json)
+priv struct End { at: str }
+
+/// Opens a session in this browser, in place of the one it had. Gives the cookies for it.
+priv fn session_for(member: scope.Id, came: Came) -> Vec<scope.Header> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let token = "sess_${url_text(scope.Vault.random(32))}"
+    let found: Vec<Hashed> = scope.known(sql"SELECT encode(sha256(convert_to($token, 'UTF8')), 'hex') AS hash, now() + make_interval(secs => ${LASTS.to_i64()}::int) AS ends")?
+    if scope.Records.by().pass is .Some(before) { ended(sql"hash = $before AND member IS NOT NULL", "replaced")? }
+    let _ = scope.Records.put([scope.Change.make("pass", scope.Records.fresh()?, [scope.to("hash", found[0].hash), scope.to("member", member), scope.to("ends_at", found[0].ends), scope.to("used_at", scope.moment()?), scope.to("browser", came.browser), scope.to("address", came.address)])])?
+    [scope.Header.cookie(scope.SESSION, token, LASTS), scope.Header.cookie(WAY, "", 0)]
+}
+
+@derive(std.Json)
+priv struct Hashed { hash: str, ends: str }
+
+@derive(Copy, std.Json)
+priv struct This { id: scope.Id }
+
+/// Ends those ways in that fit and are still open.
+priv fn ended(which: sql.Query, why: str) needs { scope.Records } fails { scope.Refusal } {
+    let open: Vec<This> = scope.known(sql"SELECT id FROM pass WHERE ($which) AND coalesce(ends_at > now(), true) AND trashed_at IS NULL")?
+    let at = scope.moment()?
+    let _ = scope.Records.put([scope.Change.to("pass", one.id, [scope.to("ends_at", at), scope.to("why", why)]) for one in open])?
+}
+
+/// Which session a browser wants ended. It may say so later, when it could not be heard at once, and somebody may have come in since.
+@derive(Copy, std.Json)
+priv struct Out { @std.Json(omit_empty) pass: Option<scope.Id> = .None }
+
+/// Without a session of ours nothing is taken away, so another site cannot sign anybody out.
+priv fn out(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
+    let ask: Out = std.json.decode_bytes(visit.bytes()) catch { std.json.Bad { .. } => Out {} }
+    let .Some(hash) = scope.Records.by().pass else { return scope.Page.json(200, scope.Nothing {}) }
+    if ask.pass is .Some(id) && scope.known<This>(sql"SELECT id FROM pass WHERE hash = $hash AND id = $id")?.is_empty() { return scope.Page.json(200, scope.Nothing {}) }
+    scope.Records.acting("signed-out")?
+    ended(sql"hash = $hash AND member IS NOT NULL", "out")?
+    scope.Page { head: [scope.Header.cookie(scope.SESSION, "", 0)], ..scope.Page.json(200, scope.Nothing {}) }
+}
+
+/// A browser that somebody is signed in with, or an agent that they have let in.
+@derive(std.Json, scope.Ts)
+pub struct WayIn {
+    pub id: scope.Id,
+    /// What an agent calls itself. A browser has none.
+    pub name: Option<str>,
+    pub role: Option<str>,
+    pub browser: Option<str>,
+    pub address: Option<str>,
+    pub made_at: str,
+    pub used_at: Option<str>,
+    /// Whether it is the one that asks.
+    pub this: bool,
+}
+
+@derive(std.Json, scope.Ts)
+pub struct Ways { pub ways: Vec<WayIn>, pub rests: Vec<str> }
+
+priv fn ways(_ask: scope.Nothing) -> Ways needs { scope.Records } fails { scope.Refusal } {
+    let by = scope.Records.by()
+    Ways { rests: ["pass"], ways: scope.known(sql"""
+        SELECT id, name, role, browser, address, made_at, used_at, hash IS NOT DISTINCT FROM ${by.pass} AS this FROM pass WHERE member = ${by.member} AND trashed_at IS NULL AND coalesce(ends_at > now(), true)
+          AND coalesce(used_at, made_at) > now() - make_interval(days => CASE WHEN name IS NULL THEN 30 ELSE 60 END) ORDER BY coalesce(used_at, made_at) DESC, id
+        """)? }
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct EndWays { pub ways: Vec<scope.Id> }
+
+priv fn ways_end(ask: EndWays) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    scope.Records.acting("way-ended")?
+    ended(sql"member = ${scope.Records.by().member} AND id = ANY (${scope.listed(["$id" for id in ask.ways])}::uuid[])", "ended")?
+    scope.Nothing {}
+}
+
+priv fn tidy(_ask: scope.Nothing) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    let old: Vec<This> = scope.known(sql"SELECT id FROM pass WHERE member IS NOT NULL AND least(ends_at, coalesce(used_at, made_at) + make_interval(days => CASE WHEN name IS NULL THEN 30 ELSE 60 END)) < now() - interval '30 days'")?
+    for one in old { scope.Records.erase(one.id)? }
+    scope.Nothing {}
+}
+
+// ── One's own ──
+
+/// Yourself. It needs no role, so that somebody who has just come in is called by their name.
+@derive(std.Json, scope.Ts)
+pub struct Profile {
+    pub id: scope.Id,
+    /// The session that asks.
+    pub pass: Option<scope.Id>,
+    pub given: Option<str>, pub family: Option<str>, pub email: str, pub title: Option<str>, pub zone: Option<str>, pub language: Option<str>,
+    pub look: Option<str>, pub size: Option<str>, pub opens: Option<str>, pub week: Option<str>, pub dates: Option<str>, pub times: Option<str>, pub numbers: Option<str>,
+    /// Whether you still wait for somebody to give you a role.
+    pub waits: bool,
+    pub second: bool,
+    /// Whether everybody has to have a second factor.
+    pub second_needed: bool,
+    pub company: Option<str>,
+    /// When those who give access were told that you have come.
+    pub told: Option<str>,
+    pub rests: Vec<str>,
+}
+
+priv fn profile(_ask: scope.Nothing) -> Profile needs { scope.Records } fails { scope.Refusal } {
+    let by = scope.Records.by()
+    let found: Option<Profile> = scope.known_one(sql"""
+        SELECT m.id, (SELECT id FROM pass WHERE hash = ${by.pass}) AS pass, given, family, email, title, zone, language, look, size, opens, week, dates, times, numbers, NOT EXISTS (SELECT FROM holds h JOIN role r ON r.name = h.role WHERE h.member = m.id AND h.role <> 'newcomer' AND h.trashed_at IS NULL AND r.trashed_at IS NULL) AS waits,
+          EXISTS (SELECT FROM second s WHERE s.member = m.id AND s.trashed_at IS NULL) AS second,
+          coalesce((SELECT value = 'true' FROM setting WHERE name = 'signin.second'), false) AS second_needed, (SELECT value #>> '{}' FROM setting WHERE name = 'company') AS company,
+          NULL AS told, ARRAY['member', 'holds', 'role', 'setting', 'second', 'letter'] AS rests
+        FROM member m WHERE m.id = ${by.member}
+        """)?
+    let me = found ?? fail scope.Refusal.broken()
+    if me.waits { Profile { told: scope.colleagues.told_of(me.id)?, ..me } } else { me }
+}
+
+/// Your name, and how you want things to look. What is left out stays, and an empty text empties it.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct ProfileChange {
+    @std.Json(omit_empty) pub given: Option<str> = .None,
+    @std.Json(omit_empty) pub family: Option<str> = .None,
+    @std.Json(omit_empty) pub title: Option<str> = .None,
+    @std.Json(omit_empty) pub zone: Option<str> = .None,
+    @std.Json(omit_empty) pub language: Option<str> = .None,
+    @std.Json(omit_empty) pub look: Option<str> = .None,
+    @std.Json(omit_empty) pub size: Option<str> = .None,
+    @std.Json(omit_empty) pub opens: Option<str> = .None,
+    @std.Json(omit_empty) pub week: Option<str> = .None,
+    @std.Json(omit_empty) pub dates: Option<str> = .None,
+    @std.Json(omit_empty) pub times: Option<str> = .None,
+    @std.Json(omit_empty) pub numbers: Option<str> = .None,
+}
+
+priv fn profile_change(ask: ProfileChange) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
+    let set: std.json.Value = scope.decoded(std.json.encode(ask))?
+    if set is .Object { keys, .. } && keys.len() == 0 { return scope.Touched { touched: 0 } }
+    scope.Records.acting("profile")?
+    scope.Touched { touched: scope.Records.put([scope.Change { kind: "member", id: .Some(myself()?), set: .Some(set) }])? }
+}
+
+priv fn other_account(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for line in lines { if !line.is_new() { let _ = scope.Records.put([scope.Change.to("member", line.record, [scope.to("google", std.json.Value.Null)])])? } }
 }

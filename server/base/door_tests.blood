@@ -4,7 +4,8 @@ namespace scope
 test "a visit gives what came with it" {
     let visit = Visit { method: "GET", names: [], query: "code=a%2Fb&state=x", head: "Host: x\r\nX-Key:  k \r\n", content: "aGk=" }
     assert visit.header("x-key") == .Some("k") && visit.header("host") == .Some("x") && visit.header("y").is_none() && visit.asked("code") == .Some("a/b") && visit.asked("nothing").is_none() && visit.bytes() == b"hi"
-    assert session_in("Cookie: x=y; scope=a; __Host-scope=b\r\n") == .Some("b") && session_in("Cookie: x=y; scope=a\r\n") == .Some("a") && session_in("Cookie: xscope=a\r\n").is_none()
+    let both = "Cookie: x=y; twenty-session=a; __Host-twenty-session=b\r\n"
+    assert session_in(both, false) == .Some("b") && session_in(both, true) == .Some("a") && session_in("Cookie: twenty-session=a\r\n", false).is_none() && session_in("Cookie: xtwenty-session=a\r\n", true).is_none()
 }
 
 /// What an agent gets for a message, or the error in it.

@@ -137,7 +137,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
       newDraft(page, form);
       enqueueToast({ status: 'success', children: t`${single} created` });
     } else {
-      if (form.opens) open(kind.name, id);
+      open(kind.name, id, false, form.staysHere);
       removePageFromSidePanelHistory(page);
     }
   };

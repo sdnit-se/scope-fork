@@ -153,7 +153,6 @@ const Detach = ({ onDetach }: { onDetach?: () => unknown }) =>
 type CardProps = Pick<ListedProps, 'of' | 'columns' | 'place'> & {
   row: Row;
   head?: ReactNode;
-  isOpenAtFirst?: boolean;
   onDetach?: () => unknown;
 };
 
@@ -163,10 +162,9 @@ const Card = ({
   columns,
   place,
   head,
-  isOpenAtFirst = false,
   onDetach,
 }: CardProps) => {
-  const [isOpen, setIsOpen] = useState(isOpenAtFirst);
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
     <StyledCard>
@@ -345,7 +343,6 @@ export const LinkBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
       columns={columns}
       place={`${block.id}-${one.id}`}
       head={head}
-      isOpenAtFirst
     />
   ) : (
     head

@@ -58,6 +58,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.goes_by("application.stage", "hired lost", "A case that is hired or lost is closed, and its time begins to run.")
     b.once("candidate", CANDIDATE)
     b.once("a source makes no candidate", BY_WHAT_THEY_ARE)
+    b.once("latest", scope.customers.LATEST_KEPT)
 
     b.setting("recruitment.months", "How many months a closed case is kept, from 1 to 120, once somebody who knows the law has said so. Without it nothing is erased", .Number)
     b.rule("months-that-can-be", ["setting"], ["value"], months_fit, checks: true)?

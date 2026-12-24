@@ -593,7 +593,7 @@ priv const LINE: str = """
     """
 priv const WORTH: str = """
     NOT EXISTS (SELECT FROM change x WHERE x.record = l.record AND x.now ? 'erased') AND NOT (l.was IS NOT DISTINCT FROM '{}' AND l.now = '{}') AND NOT ((l.now ? 'erased') IS TRUE AND l.record IN $KEPT)
-      AND NOT EXISTS (SELECT FROM change x JOIN move.written w ON x.n > w.since AND x.n <= w.until WHERE x.record = l.record AND x.at = l.at AND x.now = l.now)
+      AND NOT EXISTS (SELECT FROM change x JOIN move.written w ON x.n > w.since AND x.n <= w.until WHERE x.record = l.record AND x.at = l.at AND x.now @> l.now)
     """
 priv const TOLD: str = """
     WITH $LINE,

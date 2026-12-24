@@ -329,6 +329,31 @@ test "a hold that was over, went back and holds again is not two when going back
     }
 }
 
+test "what has no place there stays here as people have arranged it, is named, and is in nobody's way the next time" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO core.view (id, name, "objectMetadataId") VALUES (n(701), 'Skippers', n(62)), (n(702), 'Boats', n(61)), (n(703), 'Old boats', n(61));
+                INSERT INTO company (id, name) VALUES (n(101), 'A')
+                """)?
+            let all: Vec<str> = ["shape", "customers", "kleer", "views", "activity"]
+            assert handing(all)? == "done"
+            done_here("""
+                UPDATE view SET name = 'My skippers' WHERE id = n(701); INSERT INTO view (id, name, looks, ask) VALUES (n(704), 'New', 'table', '{"kind":"company"}'); DELETE FROM record WHERE id = n(703);
+                INSERT INTO phrase (id, name) VALUES (n(711), 'Thanks'); INSERT INTO about (id, item, target) VALUES (n(201), n(101), n(101))
+                """)?
+            let said = giving(all)?
+            assert said.contains("1 of the kind phrase were written here") && said.contains("3 of the kind view were written here") && said.contains("about ${n(201)} has no place there, and is in the trash here.")
+            // Somebody arranges one of them there afterwards, and that one comes.
+            there("UPDATE core.view SET name = 'Boats there', \"updatedAt\" = now() WHERE id = n(702)")?
+            let _ = laid_again()?
+            assert here("SELECT name FROM view WHERE id BETWEEN n(700) AND n(710) ORDER BY id")? == "My skippers\nBoats there\nNew" && laid_again()? == "0 0 0 0"
+            assert compared_now([])? == "the same" && handing(all)? == "done"
+        }
+    }
+}
+
 test "an area does not change hands while something of it waits for a piece, or while nobody speaks for something" {
     provide { Trying } {
         let (old, new) = trial()?

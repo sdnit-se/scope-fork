@@ -79,7 +79,7 @@ test "a customer who is asked says yes, and then whoever wrote to them hears wha
             for record in [desk.kim, desk.company, note] {
                 let told = tried(desk.sven, "timeline", scope.activity.Timeline { record })?
                 let clicked = [value_at(told, "entries.$i") for i in 0..at(told, "entries.*.did").split("|").len()].filter({ one => at(one, "did") == "clicked" })
-                assert clicked.len() == 1 && at(clicked[0], "who") == "Kim Lund" && at(clicked[0], "fields.0.now") == "https://boats.test/offer?a=1&b=2" && at(clicked[0], "id") == "$note" && at(clicked[0], "name") == "Email: Båten"
+                assert clicked.len() == 1 && at(clicked[0], "who") == "Kim Lund" && at(clicked[0], "fields.0.now") == "https://boats.test/offer?a=1&b=2" && at(clicked[0], "id") == "$note" && at(clicked[0], "name") == "Båten"
             }
             let item = inbox_item(desk.sven, "Båten")?
             assert item.kind == "click" && item.about == "Kim Lund · Boats Ltd" && item.person == .Some(desk.kim) && whats(hired("Eva", ["seller"])?)? == ""

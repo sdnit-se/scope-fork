@@ -53,7 +53,8 @@ export const useCopy = () => {
       fields: ['name', 'description', 'view'],
       where: { field: 'id', is: from },
     });
-    const { name, description, view } = rows[0];
+    const { description, view } = rows[0];
+    const name = rows[0].name ?? '';
     const list = crypto.randomUUID();
     await scope.call([
       {
@@ -65,7 +66,7 @@ export const useCopy = () => {
               id: list,
               make: true,
               set: {
-                name: t`Copy of ${name ?? ''}`,
+                name: t`Copy of ${name}`,
                 description,
                 view: view?.id ?? null,
               },

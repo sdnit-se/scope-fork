@@ -15,6 +15,18 @@ test "the choices are the company's own, with their words, colours, order and wh
     }
 }
 
+test "two old choices that are one here have the words of the one that is called so" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO core.\"objectMetadata\" (id, \"nameSingular\", \"labelPlural\", \"isSystem\") VALUES (n(6900), 'messageCampaign', 'Campaigns', true)")?
+            there("INSERT INTO core.\"fieldMetadata\" (\"objectMetadataId\", type, name, label, options) SELECT n(6900), 'SELECT', 'status', 'Status', jsonb_agg(jsonb_build_object('value', v, 'label', l, 'color', 'red', 'position', nr) ORDER BY nr) FROM unnest(ARRAY['DRAFT', 'SENT_WITH_ERRORS', 'SENT', 'CANCELED'], ARRAY['Begun', 'Went badly', 'Went', 'Called off']) WITH ORDINALITY x (v, l, nr)")?
+            let _ = laid_again()?
+            assert here("SELECT string_agg(concat_ws(':', x ->> 'is', x ->> 'words'), ' ' ORDER BY nr) FROM field, jsonb_array_elements(choices) WITH ORDINALITY y (x, nr) WHERE kind = 'mailing' AND name = 'state'")? == "never:Begun sent:Went stopped:Called off scheduled:Waits for its time going:On its way"
+        }
+    }
+}
+
 test "only words that somebody has changed are laid, icons and formats always, and what is switched off lies in the trash" {
     provide { Trying } {
         let (old, new) = trial()?

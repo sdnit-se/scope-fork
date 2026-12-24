@@ -65,7 +65,7 @@ pub fn area(mut p: moving.Plan) {
     p.made("figures", "status sentCount deliveredCount failedCount bouncedCount complainedCount skippedCount sentAt", "jsonb_build_object('gone', t.\"sentCount\", 'delivered', t.\"deliveredCount\", 'bounced', t.\"bouncedCount\", 'complained', t.\"complainedCount\", 'failed', t.\"failedCount\", 'skipped', t.\"skippedCount\") || CASE WHEN t.status::text = 'CANCELED' THEN '{\"state\":\"stopped\"}' WHEN $WENT THEN '{}' ELSE '{\"state\":\"never\"}' END::jsonb")
     // What a list of them showed, by the name that it has here.
     for (field, column) in [("gone", "sentCount"), ("delivered", "deliveredCount"), ("bounced", "bouncedCount"), ("complained", "complainedCount")] { p.figure(field, column, "t.\"$column\"") }
-    p.figure("state", "status", "CASE WHEN t.status::text = 'CANCELED' THEN 'stopped' WHEN $WENT THEN 'sent' ELSE 'never' END", [], "CANCELED=stopped SENT=sent SENT_WITH_ERRORS=sent SENDING=sent SCHEDULED=never DRAFT=never")
+    p.figure("state", "status", "CASE WHEN t.status::text = 'CANCELED' THEN 'stopped' WHEN $WENT THEN 'sent' ELSE 'never' END", [], "CANCELED=stopped SENT=sent SENT_WITH_ERRORS=sent SENDING=going DRAFT=never")
     p.made("content", "bodyTemplate", "CASE WHEN btrim(t.\"bodyTemplate\") <> '' THEN jsonb_build_object('body', t.\"bodyTemplate\") END")
     p.leaves("position", "Lists have an order of their own")
     p.leaves("marketingImages", "Each picture is a file on the mailing, which `files` brings")

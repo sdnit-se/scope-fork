@@ -14,7 +14,7 @@ import {
   type FieldBlock,
   type FieldsBlock as Fields,
 } from '@/records/page/layout';
-import { LinkedBlock } from '@/records/page/LinkedBlock';
+import { LinkBlock, LinkedBlock } from '@/records/page/LinkedBlock';
 import { areas } from '~/areas/all';
 import { type BlockProps } from '~/areas/area';
 import { word } from '~/areas/word';
@@ -34,6 +34,8 @@ const OneField = ({ kind, row, block }: BlockProps) => {
 
   return field.type === 'links' ? (
     <LinkedBlock kind={kind} row={row} block={one} field={field} />
+  ) : one.looks === 'cards' && field.type === 'link' ? (
+    <LinkBlock kind={kind} row={row} block={one} field={field} />
   ) : one.looks === 'editor' ? (
     <ProseBlock kind={kind} row={row} block={one} />
   ) : (

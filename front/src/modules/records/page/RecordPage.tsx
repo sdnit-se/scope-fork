@@ -1,16 +1,13 @@
 import { styled } from '@linaria/react';
-import { useMemo } from 'react';
 import { type Kind } from 'scope';
-import { useAtomValue } from 'jotai';
 import { useIcons } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 
 import { MadeAt, Who } from '@/records/page/Who';
-import { kindsState } from '@/records/kinds';
 import { Block, useIsShown } from '@/records/page/Block';
-import { layoutOf, seenBy, type Tab, usual } from '@/records/page/layout';
-import { useRows } from '@/records/seen';
+import { seenBy, type Tab } from '@/records/page/layout';
+import { useLayout } from '@/records/page/pages';
 import { type Row } from '@/records/values';
 import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { TabList } from '@/ui/layout/tab-list/components/TabList';
@@ -126,34 +123,6 @@ const Blocks = ({ tab, kind, row, isNarrow }: BlocksProps) => (
   </StyledBlocks>
 );
 
-/** How the company has arranged the page of a kind, or how it is when nobody has. */
-export const useLayout = (kind: Kind) => {
-  const kinds = useAtomValue(kindsState);
-  const { rows, sorry } = useRows('page', {
-    fields: ['name', 'layout'],
-    where: {
-      all: [
-        { field: 'sort', is: 'record' },
-        { field: 'kind', is: kind.name },
-      ],
-    },
-    order: ['made_at'],
-    limit: 1,
-  });
-  const page = rows?.[0];
-  const isKnown =
-    page !== undefined || rows !== undefined || sorry !== undefined;
-
-  return {
-    page,
-    layout: useMemo(
-      () =>
-        isKnown ? (layoutOf(page?.layout) ?? usual(kind, kinds)) : undefined,
-      [isKnown, page?.layout, kind, kinds],
-    ),
-  };
-};
-
 type RecordPageProps = {
   kind: Kind;
   row: Row;
@@ -168,14 +137,13 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
   const isBeside = useWorkspaceSurface().type === 'side-panel';
   const isNarrow = isMobile || isBeside;
   const isShown = useIsShown(kind);
-  const { layout } = useLayout(kind);
+  const layout = useLayout(kind);
   const tabList = `record-page-${kind.name}-${row.id}${isBeside ? '-beside' : ''}`;
   const active = useAtomComponentStateValue(activeTabIdComponentState, tabList);
 
-  if (layout === undefined) return null;
   const { tabs, opens } = seenBy(layout, isShown);
   const [left, ...others] = tabs;
-  const hasLeft = !isNarrow && others.length > 0;
+  const hasLeft = !isNarrow && others.length > 0 && layout.left !== false;
   const listed = hasLeft ? others : tabs;
   const open =
     listed.find(({ id }) => id === active) ??

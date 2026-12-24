@@ -15,6 +15,7 @@ const person = kind('person', [
   field('more_emails', { type: 'emails' }),
   field('title'),
   field('city'),
+  field('c_shoe_size'),
   field('deals', { type: 'links', links: 'deal', reads: ['deal.contact'] }),
   field('made_at', { type: 'time', common: true }),
 ]);
@@ -29,11 +30,11 @@ it('puts fields that the page does not name where the page says', () => {
 
   expect(groupsOf(block({ groups }), person)).toEqual({
     groups: [{ title: 'Work', fields: ['title'] }],
-    more: ['email', 'city'],
+    more: ['email', 'city', 'c_shoe_size'],
   });
   expect(groupsOf(block({ groups, rest: 'shown' }), person)).toEqual({
-    groups: [{ title: 'Work', fields: ['title', 'email', 'city'] }],
-    more: [],
+    groups: [{ title: 'Work', fields: ['title', 'c_shoe_size'] }],
+    more: ['email', 'city'],
   });
   expect(
     groupsOf(block({ groups, more: ['city'], rest: 'none' }), person),
@@ -42,7 +43,9 @@ it('puts fields that the page does not name where the page says', () => {
 
 it('shows all fields of a kind that nobody has arranged, but not those edited with another', () => {
   expect(groupsOf(block({}), person)).toEqual({
-    groups: [{ title: undefined, fields: ['email', 'title', 'city'] }],
+    groups: [
+      { title: undefined, fields: ['email', 'title', 'city', 'c_shoe_size'] },
+    ],
     more: [],
   });
 });

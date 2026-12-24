@@ -13,11 +13,14 @@ import { useCallback } from 'react';
 type FieldInputEventContextProviderProps = {
   children: React.ReactNode;
   onClose: () => void;
+  /** Whether a click outside does what it was meant to as well, such as pressing the button that sends a form. */
+  letsThrough?: boolean;
 };
 
 export const FieldInputEventContextProvider = ({
   children,
   onClose,
+  letsThrough = false,
 }: FieldInputEventContextProviderProps) => {
   const store = useStore();
 
@@ -58,8 +61,10 @@ export const FieldInputEventContextProvider = ({
         return;
       }
 
-      event?.preventDefault();
-      event?.stopImmediatePropagation();
+      if (!letsThrough) {
+        event?.preventDefault();
+        event?.stopImmediatePropagation();
+      }
 
       if (skipPersist !== true) {
         persistFieldFromFieldInputContext(newValue);
@@ -67,7 +72,13 @@ export const FieldInputEventContextProvider = ({
 
       onClose();
     },
-    [onClose, instanceId, persistFieldFromFieldInputContext, store],
+    [
+      onClose,
+      instanceId,
+      letsThrough,
+      persistFieldFromFieldInputContext,
+      store,
+    ],
   );
 
   return (

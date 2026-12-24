@@ -1,0 +1,186 @@
+/// Handing a message to a mail server. Nothing has happened until the server has the whole message: then a lost answer
+/// leaves everybody unsure.
+namespace scope
+
+/// The connection, before and after it is sealed with TLS.
+priv linear enum Line { Plain(i32), Sealed(http.TlsStream) }
+
+priv struct MailServer { host: str, port: u16, user: str, sealed: bool, near: bool }
+
+priv const SECOND: u64 = 1_000_000_000
+
+/// `smtps://user@host:465`. An `@` in the user is written as `%40`.
+priv fn server_of(address: str) -> MailServer fails { Refusal } {
+    let bad = Refusal.new(.Invalid, "The mail server is written as smtps://user@host:465 or smtp://user@host:587.")
+    let two = address.split_once("://") catch { NotFound => fail bad }
+    let (name, rest) = if (try two.after.split_once("@")).ok() is .Some(at) { (at.before.clone(), at.after.clone()) } else { ("", two.after.clone()) }
+    let place = rest.split_once(":") catch { NotFound => fail bad }
+    let user = unescaped(name) ?? fail bad
+    let port = std.num.parse_u16(place.after) catch { _ => fail bad }
+    if !(two.before is "smtps" | "smtp") || place.before.is_empty() { fail bad }
+    MailServer { host: place.before.clone(), port, user, sealed: two.before == "smtps", near: place.before is "127.0.0.1" | "localhost" }
+}
+
+priv fn away() -> Refusal { Refusal.new(.Busy, "The mail server cannot be reached.") }
+
+priv fn posted(address: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str
+    needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Refusal }
+{
+    let server = server_of(address)?
+    for one in both_ends(from, to) { if std.bytes.of_str(one).any({ c => c <= ' ' || c == '<' || c == '>' || c == 127 }) { fail Refusal.new(.Invalid, "$one is not an e-mail address.") } }
+    let line = connected_line(server)?
+    defer hung_up(move line)
+    let offers = said_line(line, "EHLO scope", "250")?
+    if !server.user.is_empty() {
+        if line is .Plain(_) && !server.near { fail Refusal.new(.Invalid, "The mail server offers no TLS, so it does not get the password.") }
+        if !offers.contains("PLAIN") { fail Refusal.new(.Invalid, "The mail server does not take a user and password.") }
+        let _ = said_line(line, "AUTH PLAIN ${std.enc.base64_str("\0${server.user}\0$password", .Standard)}", "235") catch { _ => fail Refusal.new(.Invalid, "The mail server does not accept the user and password.") }
+    }
+    let _ = said_line(line, "MAIL FROM:<$from>", "250")?
+    for one in to { let _ = said_line(line, "RCPT TO:<$one>", "25")? }
+    let _ = said_line(line, "DATA", "354")?
+    let body = std.bytes.Bytes.new()
+    dotted(message, mut body)
+    // From here on the server may have it.
+    sent_line(line, body) catch { _ => fail Refusal.new(.Unsure, "The connection broke while the letter was handed over.") }
+    let said = reply_line(line) catch { _ => fail Refusal.new(.Unsure, "The mail server never said whether it took the letter.") }
+    if !said.starts_with("250") { fail refused_by(said) }
+    // It has the letter, so how it says goodbye makes no difference.
+    let _ = said_line(line, "QUIT", "221") ?? ""
+    said
+}
+
+priv fn both_ends(from: str, to: Vec<str>) -> Vec<str> {
+    let all = to.clone()
+    all.push(from.clone())
+    all
+}
+
+/// A line that is only a dot would end the message, so a dot that begins a line is doubled. Every line ends as mail wants it.
+priv fn dotted(message: [u8], mut out: std.bytes.Bytes) {
+    let fresh = true
+    for i in 0..message.len() {
+        let c = message[i]
+        if c == '\r' { continue }
+        if fresh && c == '.' { out.push_byte('.') }
+        if c == '\n' { out.push_str("\r\n") } else { out.push_byte(c) }
+        fresh = c == '\n'
+    }
+    out.push_str(if fresh { ".\r\n" } else { "\r\n.\r\n" })
+}
+
+priv fn refused_by(said: str) -> Refusal { Refusal.new(if said.starts_with("4") { .Busy } else { .Invalid }, "The mail server said no: ${shortly(said)}") }
+
+/// Connects, and does not go on without TLS except to a server on the same machine.
+priv fn connected_line(server: MailServer) -> Line needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Refusal } {
+    let places = http.HostLookup.resolve(server.host) catch { _ => fail away() }
+    let raw = dialled(places, server.port)?
+    if server.sealed {
+        let line = sealed_line(raw, server.host)?
+        let hello = try reply_line(line)
+        if !(hello is .Ok(said) && said.starts_with("220")) {
+            hung_up(move line)
+            fail away()
+        }
+        return line
+    }
+    let plain: Line = .Plain(raw)
+    let offers = try {
+        if !reply_line(plain)?.starts_with("220") { fail away() }
+        let offers = said_line(plain, "EHLO scope", "250")?
+        if offers.contains("STARTTLS") { let _ = said_line(plain, "STARTTLS", "220")? } else if !server.near { fail Refusal.new(.Invalid, "The mail server offers no TLS.") }
+        offers
+    }
+    match move plain {
+        .Plain(_) => (),
+        .Sealed(stream) => http.Tls.close(move stream),
+    }
+    match offers {
+        .Ok(said) => if said.contains("STARTTLS") { sealed_line(raw, server.host)? } else { .Plain(raw) },
+        .Err(e) => {
+            std.sys.Net.close_quiet(std.os.from_raw(raw))
+            fail e.clone()
+        },
+    }
+}
+
+/// The first of a server's addresses that answers.
+priv fn dialled(places: Vec<str>, port: u16) -> i32 needs { std.sys.Net } fails { Refusal } {
+    for one in places {
+        let place = std.sys.SocketAddr.parse_ip(one, port) catch { std.Malformed { .. } => continue }
+        let fd = std.sys.Net.connect(place, .Some(std.os.Timespec { sec: 10, nsec: 0 })) catch { std.sys.IoError { .. } => continue }
+        return std.os.into_raw(move fd)
+    }
+    fail away()
+}
+
+/// Seals a connection. It is closed when that fails, so nothing is ever said on it in the open.
+priv fn sealed_line(raw: i32, host: str) -> Line needs { http.Tls, std.sys.Net } fails { Refusal } {
+    let stream = http.Tls.connect_start(raw.to_u64(), http.TlsConnectConfig { server_name: host.clone(), alpn_h2: false }) catch { _ => {
+        std.sys.Net.close_quiet(std.os.from_raw(raw))
+        fail away()
+    } }
+    let shaken = try http.Tls.handshake_within(stream, .Some(10 * SECOND))
+    if shaken is .Ok(.Some(_)) { return .Sealed(move stream) }
+    http.Tls.close(move stream)
+    fail Refusal.new(.Invalid, "The mail server could not show that it is $host.")
+}
+
+priv fn hung_up(move line: Line) needs { http.Tls, std.sys.Net } {
+    match move line {
+        .Plain(raw) => std.sys.Net.close_quiet(std.os.from_raw(raw)),
+        .Sealed(stream) => http.Tls.close(move stream),
+    }
+}
+
+/// Says a line and gives the answer when it begins as it should.
+priv fn said_line(line: Line, text: str, good: str) -> str needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Refusal } {
+    let out = std.bytes.Bytes.new()
+    out.push_str(text)
+    out.push_str("\r\n")
+    sent_line(line, out)?
+    let said = reply_line(line)?
+    if !said.starts_with(good) { fail refused_by(said) }
+    said
+}
+
+priv fn sent_line(line: Line, bytes: std.bytes.Bytes) needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Refusal } {
+    let at: u64 = 0
+    while at < bytes.len() {
+        let went: Option<u64> = match line {
+            .Sealed(stream) => http.Tls.write_some_within(stream, bytes.view_of()[at..], .Some(30 * SECOND)) catch { _ => fail away() },
+            .Plain(raw) => {
+                let fd = std.os.from_raw(raw)
+                let sent: Option<u64> = if ready_by(raw, .Writable, .Some(std.sys.Clock.now() + 30 * SECOND)) { (try std.sys.Net.send_from(fd, bytes, at)).ok() } else { .None }
+                let _ = std.os.into_raw(move fd)
+                sent
+            },
+        }
+        at += went ?? fail away()
+    }
+}
+
+/// One whole answer. All its lines but the last have a dash after the number.
+priv fn reply_line(line: Line) -> str needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Refusal } {
+    let got = std.bytes.Bytes.new()
+    let until = std.sys.Clock.now() + 60 * SECOND
+    loop {
+        let so_far = std.text.from_utf8_lossy(got)
+        let lines = so_far.trim().split("\n")
+        let last = lines[lines.len() - 1]
+        if so_far.ends_with("\n") && last.len() >= 3 && !(last.len() > 3 && last.byte(3) == '-') { return so_far.trim() }
+        if got.len() > 65_536 || std.sys.Clock.now() > until { fail away() }
+        match line {
+            .Sealed(stream) => {
+                let part = http.Tls.read_within(stream, 4_096, .Some(30 * SECOND)) catch { _ => fail away() }
+                if part is .Some(bytes) && !bytes.is_empty() { got.push_bytes(bytes) } else { fail away() }
+            },
+            .Plain(raw) => {
+                let fd = std.os.from_raw(raw)
+                let read: Option<u64> = if ready_by(raw, .Readable, .Some(until)) { try std.sys.Net.recv_upto(fd, mut got, 4_096) } else { .None }
+                let _ = std.os.into_raw(move fd)
+                if (read ?? 0) == 0 { fail away() }
+            },
+        }
+    }
+}

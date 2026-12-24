@@ -1,0 +1,135 @@
+/// One child process: one database connection and one errand at a time, until the pipe closes. Whatever a caller sent is
+/// read here and in what this calls, never in the gate.
+namespace scope
+
+priv struct Stopped { exit: u8, why: str }
+
+/// The most a cell may hold.
+priv const MOST_MEMORY: u64 = 268_435_456
+priv const RLIMIT_DATA: i32 = 2
+priv const M_MMAP_THRESHOLD: i32 = -3
+
+pub extern service Limits {
+    fn set(resource: i32, @ptr limits: [u64]) -> i32 fails { std.os.Errno } = "setrlimit"
+    fn malloc(param: i32, value: i32) -> i32 = "mallopt"
+}
+
+priv fn cell() needs { std.sys.Host, std.Log, Limits, Crypto, Ssl } fails { Stopped } {
+    let _ = Limits.set(RLIMIT_DATA, [MOST_MEMORY, MOST_MEMORY]) catch { std.os.Errno { .. } => fail Stopped { exit: 1, why: "the memory limit was refused" } }
+    // OpenSSL writes to sockets itself, so a server that hangs up would otherwise end the cell.
+    let quiet = std.sys.ignore_sigpipe_scoped() catch { std.os.Errno { .. } => fail Stopped { exit: 1, why: "SIGPIPE cannot be ignored" } }
+    defer std.sys.SigpipeGuard.restore(move quiet)
+    let (config, home, word) = (database()?, address_here(), sealing_word()?)
+    provide { Vault.Live(word) } {
+        let book = whole_book(home) catch { e => fail Stopped { exit: 1, why: e.sentence.clone() } }
+        provide { Db.Session(config), OpenSsl, http.DnsLookup } { provide { Outside.Live } { errands(book)? } }
+    }
+}
+
+priv fn errands(book: Book) needs { Db, Vault, Outside, std.Log, std.sys.Clock, std.sys.Stdio } fails { Stopped } {
+    let got = std.bytes.Bytes.new()
+    loop {
+        let errand: Option<Errand> = unframed(got) catch { _ => fail Stopped { exit: 1, why: "the gate sent something unreadable" } }
+        let .Some(errand) = errand else {
+            if (std.sys.Stdio.read_in(mut got) ?? 0) == 0 { return }
+            continue
+        }
+        got.clear()
+        if !Db.alive() { fail Stopped { exit: STALE, why: "the database had closed the connection" } }
+        let reply = run(book, errand)
+        if reply.body.len() > LARGEST_REPLY { reply = refused_with(Refusal.new(.Invalid, "The answer is too large. Ask for fewer rows or fields.")) }
+        std.sys.Stdio.write_out(framed(reply)) catch { std.sys.IoError { .. } => return }
+        if !Db.alive() { return }
+    }
+}
+
+priv const JSON: str = "application/json"
+
+priv fn ok(text: str) -> Reply { Reply { status: 200, kind: JSON, head: [], body: std.bytes.of_str(text) } }
+
+priv fn refused_with(e: Refusal) -> Reply { Reply { status: e.status(), ..ok(std.json.encode(e)) } }
+
+priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std.Log, std.sys.Clock } {
+    let started = std.sys.Clock.now()
+    let (what, who, outcome): (str, str, str) = ("", "", "ok")
+    let reply = try {
+        match errand {
+            .Settle => {
+                settle(book)?
+                let out: Vec<u8> = []
+                book.doors.pack(mut out.items)
+                Reply { body: out, ..ok("") }
+            },
+            .Do { head, input } => {
+                what = "do"
+                let by = caller(book, head, "POST")?
+                who = named_caller(by)
+                let call: Call = std.json.decode_bytes(input) catch { e => fail Refusal.new(.Invalid, "The call cannot be read: ${e.format()}.") }
+                what = shortly(std.text.join([step.name.clone() for step in call.steps], " "))
+                ok(done(book, call, by)?)
+            },
+            .Agent { head, input } => {
+                what = "agent"
+                let by = caller(book, head, "POST")?
+                who = named_caller(by)
+                ok(spoken(book, by, input)?)
+            },
+            .Types { head } => Reply { kind: "text/typescript; charset=utf-8", ..ok(types(book, caller(book, head, "GET")?)?) },
+            .Listen { head } => { let _ = caller(book, head, "GET")?; ok("") },
+            .Visit { does, method, names, query, head, body } => {
+                what = does.clone()
+                let named: Vec<str> = []
+                for one in names { named.push(unescaped(one) ?? fail Refusal.new(.Unknown, "There is nothing at this address.")) }
+                let by = visitor(book, head, method, does)
+                who = named_caller(by)
+                visited(book, by, does, Visit { method: method.clone(), names: named, query: query.clone(), head: head.clone(), content: std.enc.base64_str(body, .Standard) })?
+            },
+            .Hear { after } => {
+                let out: Vec<u8> = []
+                heard(book, after)?.pack(mut out.items)
+                Reply { body: out, ..ok("") }
+            },
+            .Job { outside } => ok(if due_one(book, outside)? { "more" } else { "" }),
+        }
+    } catch {
+        e => {
+            outcome = std.text.show(e.code)
+            // An agent that is not let in yet finds out here where to ask for that.
+            let head: Vec<(str, str)> = if e.code is .SignedOut { [("www-authenticate", "Bearer resource_metadata=\"${book.address}/.well-known/oauth-protected-resource\"")] } else { [] }
+            Reply { head, ..refused_with(e) }
+        },
+    }
+    if !what.is_empty() { std.Log.info("done", [.Str("what", what), .Str("who", who), .Str("outcome", outcome), .Uint("us", (std.sys.Clock.now() - started) / 1_000)]) }
+    reply
+}
+
+/// Enough to find somebody in the log, and nothing about them.
+priv fn named_caller(by: Actor) -> str { "${if by.member is .Some(id) { "$id" } else { "" }}${if by.via is .Some(via) { " $via" } else { "" }}" }
+
+/// Who sent this. A bearer token counts wherever it comes from. A cookie counts only on our own pages, since a browser sends it
+/// along whoever wrote the page.
+priv fn caller(book: Book, head: str, method: str) -> Actor needs { Db } fails { Refusal } {
+    if (try (header_in(head, "authorization") ?? "").strip_prefix("Bearer ")).ok() is .Some(bearer) { return admitted(bearer.trim())? }
+    let .Some(token) = session_in(head) else { fail Refusal.new(.SignedOut, "Sign in to Scope, or send a key as a bearer token.") }
+    let origin = header_in(head, "origin")
+    if !(method is "GET" | "HEAD") && !book.address.is_empty() && origin != .Some(book.address.clone()) { fail Refusal.new(.Forbidden, "A session is accepted only from Scope's own pages.") }
+    admitted(token)?
+}
+
+/// Over HTTPS the cookie has the prefix with which a browser promises that no other site has set it.
+priv fn session_in(head: str) -> Option<str> {
+    let all = header_in(head, "cookie") ?? ""
+    if http.Cookie.get(all, "__Host-scope") is .Some(one) { return .Some(one) }
+    http.Cookie.get(all, "scope")
+}
+
+/// Whoever comes to a door may be somebody we know, and need not be.
+priv fn visitor(book: Book, head: str, method: str, does: str) -> Actor needs { Db } { caller(book, head, method) catch { Refusal { .. } => Actor.nobody(does) } }
+
+/// Has done what stands behind a door. The visit itself is not written down, since it can hold a password or a form.
+priv fn visited(book: Book, by: Actor, does: str, visit: Visit) -> Reply needs { Db, Vault, Outside } fails { Refusal } {
+    let answer = attended(book, by, does, std.json.encode(visit))?
+    let page: Page = std.json.decode(answer) catch { _ => fail Refusal.new(.Broken, "$does gave no page.") }
+    let body = if page.packed { std.enc.base64_decode_vec(page.content, .Standard) ?? [] } else { std.bytes.of_str(page.content) }
+    Reply { status: page.status.to_u16(), kind: page.kind.clone(), head: [(one.name.clone(), one.value.clone()) for one in page.head], body }
+}

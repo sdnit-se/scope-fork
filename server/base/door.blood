@@ -1,0 +1,54 @@
+/// Doors: addresses that somebody calls who does not speak in calls. A website sends a form, a mail provider tells what
+/// became of a letter, a browser comes back from signing in. What stands behind a door is an operation like any other.
+namespace scope
+
+/// What came to a door.
+@derive(std.Json, Ts)
+pub struct Visit {
+    pub method: str,
+    /// What stood where the door's address has names, without `%`.
+    pub names: Vec<str>,
+    pub query: str,
+    /// The header fields as they came, a line each.
+    pub head: str,
+    /// In base64, since it may be anything.
+    pub content: str,
+}
+
+/// What the visitor gets. `content` is in base64 when `packed` is set.
+@derive(std.Json, Ts)
+pub struct Page {
+    pub status: u64,
+    pub kind: str = "application/json",
+    pub content: str = "",
+    pub packed: bool = false,
+    /// Other header fields, such as `location` and `set-cookie`.
+    pub head: Vec<Header> = [],
+}
+
+@derive(std.Json, Ts)
+pub struct Header { pub name: str, pub value: str }
+
+pub fn Page.json<T: std.Json>(status: u64, value: T) -> Page { Page { status, content: std.json.encode(value) } }
+
+/// The exact bytes that came, which is what a signature is made of.
+pub fn Visit.bytes(v: Visit) -> Vec<u8> { std.enc.base64_decode_vec(v.content, .Standard) ?? [] }
+
+pub fn Visit.header(v: Visit, name: str) -> Option<str> { header_in(v.head, name) }
+
+/// A value from the address after `?`.
+pub fn Visit.asked(v: Visit, name: str) -> Option<str> { .Some(std.url.query_param(v.query, name) catch { NotFound | std.Malformed { .. } => return .None }) }
+
+priv fn header_in(head: str, name: str) -> Option<str> {
+    for line in head.split("\n") {
+        let pair = line.split_once(":") catch { NotFound => continue }
+        if pair.before.trim().eq_ignore_ascii_case(name) { return .Some(pair.after.trim().clone()) }
+    }
+    .None
+}
+
+priv fn unescaped(text: str) -> Option<str> {
+    let out: str = ""
+    let read = try std.url.decode_component(text, mut out)
+    if read.is_ok() && !out.contains("\0") { .Some(out) } else { .None }
+}

@@ -1,0 +1,18 @@
+/// Who works here and what they may see. The kinds `member`, `role`, `rights` and `holds` are in `base/ground.blood`, since nothing
+/// can be asked without them. What a role may do with the records of an area stands in that area.
+namespace scope.colleagues
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    b.bring("role", "owner", [scope.to("name", "owner"), scope.to("words", "Owner")])
+    b.bring("role", "admin", [scope.to("name", "admin"), scope.to("words", "Administrator")])
+    b.bring("role", "seller", [scope.to("name", "seller"), scope.to("words", "Seller")])
+    b.bring("role", "recruiter", [scope.to("name", "recruiter"), scope.to("words", "Recruiter")])
+    // Whoever has just come in, until somebody has given them a role that sees something.
+    b.bring("role", "newcomer", [scope.to("name", "newcomer"), scope.to("words", "Newcomer")])
+    // Given to people by name, beside their other role. The star of `owner` and `admin` covers operations too, so one that is for this
+    // role alone asks whether the caller holds it.
+    b.bring("role", "confidential", [scope.to("name", "confidential"), scope.to("words", "Confidential recruitment")])
+
+    for role in ["owner", "admin"] { b.right(role, "*", "see make change trash erase do", opens: "*") }
+    for role in ["seller", "recruiter"] { b.right(role, "member", "see") }
+}

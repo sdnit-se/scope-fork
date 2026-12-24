@@ -1,0 +1,201 @@
+/// How anything here is tried: against a real PostgreSQL, in a database of its own, the way it is asked in earnest but for HTTP.
+///
+///     test "what must hold" {
+///         provide { Trying } {
+///             provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+///                 let sven = hired("Sven", ["seller"])?
+///                 let _ = tried(sven, "change", these([Change.make("task", new_id()?, [to("title", "Call")])]))?
+///                 assert at(tried(sven, "find", asking("task", "{}"))?, "rows.0.title") == "Call"
+///             }
+///         }
+///     }
+namespace scope
+
+priv bundle Trying = { std.sys.Host, std.Log.Null, std.Log.Trouble, Crypto, Ssl }
+
+/// Says what went wrong, which only shows when a test fails.
+pub layer std.Log.Trouble: std.Log needs { std.Log } {
+    fn enabled(level: std.log.Level, _target: str) -> bool { level is .Error }
+    fn emit(_level: std.log.Level, _target: str, _ctx: Option<std.log.SpanContext>, msg: str, fields: [std.log.Field]) {
+        let text = "$msg:"
+        for field in fields { if field is .Str(_, value) { text.push(" "); text.push(value) } }
+        let _ = dbg(text)
+    }
+    ..
+}
+
+priv const WORD: str = "a word for trials that is long enough"
+
+/// A new database with the whole book in it. SCOPE_TRIAL_URL leads to a PostgreSQL that holds nothing else.
+priv fn trial() -> pg.Config needs { std.sys.Host, std.Log, Crypto } fails { Stopped, Refusal } {
+    trial_made() catch {
+        Refusal { code, sentence, .. } => { let _ = dbg(sentence.clone()); fail Refusal.new(code, sentence) },
+        Stopped { exit, why } => { let _ = dbg(why.clone()); fail Stopped { exit, why } },
+    }
+}
+
+priv fn trial_made() -> pg.Config needs { std.sys.Host, std.Log, Crypto } fails { Stopped, Refusal } {
+    let config = pg.Config.from_url(required("SCOPE_TRIAL_URL")?) catch { _ => fail Stopped { exit: 1, why: "SCOPE_TRIAL_URL is not a PostgreSQL URL" } }
+    provide { Vault.Live(WORD) } {
+        let book = whole_book()?
+        // The same book gives the same first database, which is then only copied.
+        let text = std.text.join(["${one.kind}${one.path}${one.set.text()}" for one in book.brings], "")
+        for one in book.onces { text.push(one.text) }
+        for one in book.does { text.push(one.name); text.push(one.every) }
+        let base = "base_${std.hash.fnv1a("$TABLES$FUNCTIONS$text")}"
+        let fresh: str = provide { Db.Session(config) } {
+            Db.say("SET lock_timeout = '60s'; SET statement_timeout = '60s'; SELECT pg_advisory_lock(7306)")?
+            if Db.ask(sql"SELECT 1 FROM pg_database WHERE datname = $base")?.is_empty() {
+                Db.say("DROP DATABASE IF EXISTS making")?
+                Db.say("CREATE DATABASE making")?
+                provide { Db.Session(pg.Config { database: "making", ..config.clone() }) } {
+                    settle(book)?
+                    // Somebody has to be able to change the rights, or nobody may be hired.
+                    Db.say(WRITE)?
+                    let first = new_id()?
+                    let w = Work { rule: .Some("trial"), acted: true, ..worked(book, Actor.scope(), .None)? }
+                    let _ = written(w, [Change.make("member", first, [to("given", "Olga"), to("email", "olga@example.test"), to("zone", "Europe/Stockholm")]), Change.make("holds", new_id()?, [to("member", first), to("role", "owner")])])?
+                    // No night begins while a test runs.
+                    Db.say("UPDATE call SET due = due + interval '10 years' WHERE timer IS NOT NULL; COMMIT")?
+                }
+                Db.say("ALTER DATABASE making RENAME TO $base")?
+            }
+            let old = Db.ask(sql"""
+                SELECT coalesce(string_agg(datname, ' '), '') FROM pg_database d WHERE datname LIKE 'trial\\_%' AND split_part(datname, '_', 2)::bigint < extract(epoch FROM now()) - 60
+                  AND NOT EXISTS (SELECT FROM pg_stat_activity a WHERE a.datname = d.datname)
+                """)?
+            for name in worded_list(old) { Db.say("DROP DATABASE IF EXISTS $name")? }
+            let name = Db.ask(sql"SELECT 'trial_' || floor(extract(epoch FROM now())) || '_' || replace(gen_random_uuid()::text, '-', '')")?
+            Db.say("CREATE DATABASE $name TEMPLATE $base")?
+            Db.say("SELECT pg_advisory_unlock(7306)")?
+            name
+        }
+        pg.Config { database: fresh, ..config.clone() }
+    }
+}
+
+priv fn new_id() -> Id needs { Db } fails { Refusal } { uuid(Db.ask(sql"SELECT gen_random_uuid()")?)? }
+
+/// The owner that every trial begins with.
+priv fn olga() -> Actor needs { Db } fails { Refusal } { colleague(uuid(Db.ask(sql"SELECT id FROM member WHERE given = 'Olga'")?)?, "")?.with_own_hands() }
+
+/// A new colleague with these roles, as they come from their own browser.
+priv fn hired(name: str, roles: Vec<str>) -> Actor needs { Db, Vault, Outside } fails { Refusal } {
+    let id = new_id()?
+    let changes: Vec<Change> = [Change.make("member", id, [to("given", name), to("email", "${name.lower()}@example.test"), to("zone", "Europe/Stockholm")])]
+    for role in roles {
+        if Db.ask(sql"SELECT 1 FROM role WHERE name = $role")?.is_empty() { changes.push(Change.make("role", new_id()?, [to("name", role), to("words", role)])) }
+        changes.push(Change.make("holds", new_id()?, [to("member", id), to("role", role)]))
+    }
+    let _ = as_scope(changes)?
+    colleague(id, "")?.with_own_hands()
+}
+
+pub fn Actor.with_own_hands(a: Actor) -> Actor { Actor { via: .None, ..a.clone() } }
+
+/// Writes something down with nobody's rights in the way.
+priv fn as_scope(changes: Vec<Change>) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } { tried(Actor.scope(), "change", Changes { changes: changes.clone() })? }
+
+/// Has one operation done, and gives the answer of it.
+priv fn tried<I: std.Json>(by: Actor, does: str, input: I) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } { value_at(called(by, does, input)?, "answers.0") }
+
+/// The same with the whole answer: what changed, what was left to be done, and what it `seen`s.
+priv fn called<I: std.Json>(by: Actor, does: str, input: I) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } { calls(by, Call { steps: [step(does, input)] })? }
+
+priv fn step<I: std.Json>(does: str, input: I) -> Step { Step { name: does.clone(), input: std.json.encode(input) } }
+
+priv fn calls(by: Actor, call: Call) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } {
+    // A refusal that a test did not expect ends it without a word, so it is said here.
+    decoded(done(whole_book()?, call, by) catch { e => { let _ = dbg(said_no(e)); fail e.clone() } })?
+}
+
+/// Why an operation is refused, as `code: sentence`, or `done` when it is not.
+priv fn refusal<I: std.Json>(by: Actor, does: str, input: I) -> str needs { Db, Vault, Outside } {
+    match (try called(by, does, input)) {
+        .Ok(_) => "done",
+        .Err(e) => said_no(e),
+    }
+}
+
+priv fn said_no(e: Refusal) -> str { "${std.json.encode(e.code).replace("\"", "")}: ${e.sentence}" }
+
+/// `with` for `find` and `total`, such as `asking("deal", r#"{"order":["-amount"]}"#)`.
+priv fn asking(kind: str, more: str) -> std.json.Value { std.json.decode("{\"kind\":\"$kind\"${if more == "{}" { "" } else { "," }}${more[1..]}") ?? .Null }
+
+priv fn these(changes: Vec<Change>) -> Changes { Changes { changes: changes.clone() } }
+
+/// Has everything done that is due, and what is left by it, and says how many jobs that were.
+priv fn worked_off() -> u64 needs { Db, Vault, Outside, std.Log } fails { Refusal } {
+    let book = whole_book()?
+    let count: u64 = 0
+    while count < 100 && (due_one(book, false)? || due_one(book, true)?) { count += 1 }
+    count
+}
+
+/// What stands at `path` in an answer, such as `rows.*.name`. Several values are joined by `|`.
+priv fn at(value: std.json.Value, path: str) -> str {
+    let found: Vec<str> = []
+    follow(value, path.split("."), mut found)
+    std.text.join(found, "|")
+}
+
+priv fn value_at(value: std.json.Value, path: str) -> std.json.Value { std.json.decode(at(value, path)) ?? .Null }
+
+priv fn follow(value: std.json.Value, path: [str], mut found: Vec<str>) {
+    if path.is_empty() {
+        found.push(if value is .Str(text) { text.clone() } else { std.json.encode(value) })
+    } else if path[0] == "*" {
+        if value is .List(items) { for i in 0..items.len() { follow(items[i], path[1..], mut found) } }
+    } else if value is .List(items) {
+        let i = std.num.parse_u64(path[0]) ?? items.len()
+        if i < items.len() { follow(items[i], path[1..], mut found) }
+    } else {
+        if value.get_view(path[0]) is .Some(inner) { follow(inner, path[1..], mut found) }
+    }
+}
+
+/// The world outside, which takes everything and remembers it, and answers what a test says.
+pub service Posted {
+    fn posted() -> Vec<str>;
+    /// How the next one goes.
+    fn next(way: Luck);
+    /// What the web answers to a question whose address has this in it, instead of 200 and nothing.
+    fn answers(part: str, status: u16, text: str);
+}
+
+@derive(Copy)
+pub enum Luck { Taken, Refused, Unsure }
+
+priv struct Answers { part: str, status: u16, text: str }
+
+pub layer Outside.Pretend: Outside, Posted {
+    let bag: std.sync.Mutex<Vec<str>> = std.sync.Mutex.new([])
+    let luck: std.sync.Mutex<Luck> = std.sync.Mutex.new(Luck.Taken)
+    let said: std.sync.Mutex<Vec<Answers>> = std.sync.Mutex.new([])
+
+    fn web(ask: Ask) -> Got fails { Refusal } {
+        thrown(bag, luck, "${http.method_name(ask.method)} ${ask.url} ${std.text.from_utf8_lossy(ask.body)}")?
+        let all = said.with({ s => s.clone() })
+        // The latest that fits.
+        for i in 0..all.len() {
+            let one: view Answers = all[all.len() - 1 - i]
+            if ask.url.contains(one.part) { return Got { status: one.status, body: std.bytes.of_str(one.text), headers: http.ClientHeaders.new() } }
+        }
+        Got { status: 200, body: [], headers: http.ClientHeaders.new() }
+    }
+    fn mail(_server: str, _password: str, _from: str, to: Vec<str>, message: Vec<u8>) -> str fails { Refusal } {
+        thrown(bag, luck, "mail to ${std.text.join(to, ",")}: ${std.text.from_utf8_lossy(message)}")?
+        "250 taken"
+    }
+    fn posted() -> Vec<str> { bag.with({ all => all.clone() }) }
+    fn next(way: Luck) { luck.with({ mut l => l = way }) }
+    fn answers(part: str, status: u16, text: str) { said.with({ mut all => all.push(Answers { part: part.clone(), status, text: text.clone() }) }) }
+}
+
+priv fn thrown(bag: std.sync.Mutex<Vec<str>>, luck: std.sync.Mutex<Luck>, what: str) fails { Refusal } {
+    let way = luck.with({ l => l })
+    luck.with({ mut l => l = Luck.Taken })
+    if way is .Refused { fail Refusal.new(.Busy, "Nobody is there.") }
+    bag.with({ mut all => all.push(what.clone()) })
+    if way is .Unsure { fail Refusal.new(.Unsure, "The line broke.") }
+}

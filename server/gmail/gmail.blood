@@ -1,0 +1,4 @@
+/// A colleague's own Gmail: connecting it, and asking it. Nothing is here yet.
+namespace scope.gmail
+
+pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}

@@ -1,0 +1,4 @@
+/// Agents and other programs that a colleague lets in, and the keys they come with. Nothing is here yet.
+namespace scope.agents
+
+pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}

@@ -1,0 +1,24 @@
+namespace scope
+
+test "each role sees its own part, and a newcomer nothing" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = as_scope([Change.make("company", new_id()?, [to("name", "Acme"), to("pays_after", 30u64)])])?
+            let seen: Vec<str> = []
+            for role in ["owner", "admin", "seller", "recruiter", "newcomer", "confidential"] {
+                let who = hired(role, [role.clone()])?
+                let kinds = at(tried(who, "kinds", Nothing {})?, "kinds.*.name").split("|")
+                let some = [kind.clone() for kind in ["company", "deal", "note", "application", "listed", "rights"] if kinds.contains(kind)]
+                seen.push("$role: ${std.text.join(some, " ")}${if refusal(who, "find", asking("company", r#"{"fields":["pays_after"]}"#)) == "done" { ", and figures" } else { "" }}${if refusal(who, "jobs", Nothing {}) == "done" { ", and jobs" } else { "" }}")
+            }
+            std.test.assert_msg(std.text.join(seen, "\n") == """
+                owner: company deal note application listed rights, and figures, and jobs
+                admin: company deal note application listed rights, and figures, and jobs
+                seller: company deal note listed
+                recruiter: company application
+                newcomer: 
+                confidential: 
+                """, std.text.join(seen, "\n"))
+        }
+    }
+}

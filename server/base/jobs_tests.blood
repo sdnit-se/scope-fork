@@ -1,0 +1,221 @@
+/// Work that nobody waits for, and dying in the middle of anything.
+namespace scope
+
+/// Leaves a job as an operation would, in a transaction of its own.
+priv fn leave<I: std.Json>(by: Actor, does: str, input: I, why: str, at: Option<str> = .None) needs { Db, Vault } fails { Refusal } {
+    let w = worked(whole_book()?, by, .None)?
+    closed(try {
+        Db.say(WRITE)?
+        provide { Working.Live(w), Records.Live } { later(does, input, why, at)? }
+    }, true)?
+}
+
+priv fn states() -> str needs { Db } fails { Refusal } {
+    Db.ask(sql"SELECT string_agg(CASE WHEN answer IS NOT NULL THEN 'done' WHEN began IS NOT NULL THEN 'unsure' WHEN due IS NULL THEN 'stopped' ELSE 'waiting' END || ' ' || tries, ', ' ORDER BY at, id) FROM call WHERE timer IS NULL AND (steps IS NOT NULL OR tries > 0)")?
+}
+
+test "a job is done once however often it is left, with the rights its person has when it is done" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            for _ in 0..3 { leave(sven, "change", these([Change.make("task", id_of("a task"), [to("title", "Call")])]), "the same cause")? }
+            assert worked_off()? == 1 && count(sql"SELECT FROM task")? == "1" && states()? == "done 1"
+            // Of a job that is done only the mark is left of what it was asked.
+            assert count(sql"SELECT FROM call WHERE answer IS NOT NULL AND steps IS NOT NULL")? == "0"
+            assert Db.ask(sql"SELECT made_by::text FROM task")? == "${sven.member ?? new_id()?}"
+            leave(sven, "change", these([Change.make("task", new_id()?, [to("title", "Later")])]), "later", .Some("2100-01-01T00:00:00Z"))?
+            assert worked_off()? == 0
+            // A key and an agent leave jobs with no more rights than they have themselves.
+            let made = these([Change.make("member", new_id()?, [to("given", "X"), to("email", "x@example.test")])])
+            leave(Actor { roles: ["seller"], ..Actor.nobody("Website key") }, "change", made, "by a key")?
+            leave(Actor { narrow: .Some("seller"), via: .Some("Claude"), ..olga()? }, "change", made, "by an agent")?
+            assert worked_off()? == 2 && Db.ask(sql"SELECT count(*) FROM call WHERE trouble = 'Your role may not make Colleagues.'")? == "2"
+            let _ = as_scope([Change.to("member", sven.member ?? new_id()?, [to("left_at", "2026-01-01T00:00:00Z")])])?
+            leave(sven, "change", these([Change.make("task", new_id()?, [to("title", "Gone too")])]), "a leaver")?
+            assert worked_off()? == 1 && Db.ask(sql"SELECT trouble FROM call WHERE id = ${id_of("a leaver")}")? == "The colleague who left this to be done is gone."
+        }
+    }
+}
+
+test "a job that fails is tried eight times with longer and longer pauses, and then waits for a person" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let task = new_id()?
+            leave(sven, "change", these([Change.to("task", task, [to("title", "x")])]), "too early")?
+            for i in 1..=8 {
+                assert worked_off()? == 1 && states()? == "${if i == 8 { "stopped" } else { "waiting" }} $i"
+                let _ = Db.ask(sql"UPDATE call SET due = now() WHERE due IS NOT NULL AND timer IS NULL")?
+            }
+            assert worked_off()? == 0
+            let listed = tried(olga, "jobs", Nothing {})?
+            assert at(listed, "jobs.0.why") == "That record is gone, in the trash, or closed to you." && at(listed, "jobs.0.does") == "change" && at(listed, "jobs.0.state") == "stopped"
+            assert refusal(sven, "jobs", Nothing {}) == "forbidden: Your role has not been given jobs." && refusal(olga, "calls.tidy", Nothing {}) == "forbidden: Only Scope itself does calls.tidy."
+            let _ = tried(sven, "change", these([Change.make("task", task, [to("title", "Now")])]))?
+            let _ = tried(olga, "job.again", ThisJob { job: id_of("too early") })?
+            assert worked_off()? == 1 && states()? == "done 1" && Db.ask(sql"SELECT title FROM task")? == "x"
+        }
+    }
+}
+
+test "repeated work has one round ahead of it, also after one that failed, and forgets what is old" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            assert Db.ask(sql"SELECT string_agg(timer || ' ' || to_char(due, 'HH24:MI'), ',') FROM call WHERE timer = 'calls.tidy'")? == "calls.tidy 03:40"
+            let _ = tried(sven, "change", these([Change.make("task", new_id()?, [to("title", "Old")])]))?
+            let _ = Db.ask(sql"UPDATE call SET at = at - interval '8 days'")?
+            let _ = Db.ask(sql"UPDATE call SET due = now(), id = gen_random_uuid() WHERE timer = 'calls.tidy'")?
+            assert worked_off()? == 1
+            assert count(sql"SELECT FROM call WHERE timer = 'calls.tidy' AND due > now()")? == "1" && count(sql"SELECT FROM call WHERE answer::text LIKE '%Old%'")? == "0"
+            // Each night at ten past three where the company is, on both sides of a change of the clock.
+            let _ = as_scope([Change.to("setting", id_of("setting:zone"), [to("value", "Europe/Stockholm")])])?
+            assert Db.ask(sql"SELECT to_char(${next("03:10")} AT TIME ZONE 'Europe/Stockholm', 'HH24:MI')")? == "03:10" && Db.ask(sql"SELECT ${next("03:10")} > now()")? == "t"
+            assert Db.ask(sql"SELECT extract(epoch FROM ${next("5 minutes")})::bigint % 300 = 0 AND ${next("5 minutes")} - now() <= interval '5 minutes'")? == "t"
+        }
+    }
+}
+
+/// A connection that breaks at one statement: just before it is done, or just after, when nobody hears that it was.
+pub layer Db.Mortal(dies_at: u64, after: bool): Db needs { Db } {
+    let said: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+
+    fn ask(query: sql.Query) -> str fails { Refusal } {
+        let n = said.fetch_add(1, .AcqRel)
+        if n > dies_at || n == dies_at && !after { fail broken_line() }
+        let answer = Db.ask(query)?
+        if n == dies_at { fail broken_line() }
+        answer
+    }
+    fn say(text: str) fails { Refusal } {
+        let n = said.fetch_add(1, .AcqRel)
+        if n > dies_at || n == dies_at && !after { fail broken_line() }
+        Db.say(text)?
+        if n == dies_at { fail broken_line() }
+    }
+    fn leave() {}
+    fn alive() -> bool { said.load(.Acquire) <= dies_at }
+    ..
+}
+
+priv fn broken_line() -> Refusal { Refusal.new(.Busy, "The line is broken.") }
+
+test "a cell may die at any statement: a call is then done whole or not at all, and is done once when it is sent again" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let book = whole_book()?
+            let (at_statement, half, lived): (u64, u64, bool) = (0, 0, false)
+            while !lived {
+                for after in [false, true] {
+                    let (company, deal) = deal_with_company(sven, "Mortal $at_statement $after")?
+                    let win = Call { id: .Some(new_id()?), steps: [step("change", these([Change.to("deal", deal, [to("stage", "won")]), Change.make("task", new_id()?, [to("title", "Welcome $deal")])]))] }
+                    let went = provide { Db.Mortal(at_statement, after) } { (try done(book, win, sven)).is_ok() }
+                    // PostgreSQL does this when the connection is gone.
+                    Db.say("ROLLBACK")?
+                    let there = Db.ask(sql"SELECT concat_ws(' ', (SELECT stage FROM deal WHERE id = $deal), (SELECT customer FROM company WHERE id = $company), (SELECT count(*) FROM task WHERE title = ${"Welcome $deal"}), (SELECT count(*) FROM call WHERE id = ${win.id}))")?
+                    if there == "won current 1 1" { half += 1 } else { assert there == "proposal desired 0 0" && !went }
+                    lived = went
+                    let _ = calls(sven, win)?
+                    let _ = calls(sven, win)?
+                    assert count(sql"SELECT FROM change WHERE record IN ($deal, $company) AND was IS NOT NULL")? == "2" && count(sql"SELECT FROM task WHERE title = ${"Welcome $deal"}")? == "1"
+                }
+                at_statement += 1
+            }
+            // Only the last statements can leave it done without an answer.
+            assert at_statement > 12 && half >= 2 && half <= 3
+        }
+    }
+}
+
+test "a job may die at any statement, and is done once all the same" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let book = whole_book()?
+            let (at_statement, lived): (u64, bool) = (0, false)
+            while !lived {
+                let task = new_id()?
+                leave(sven, "change", these([Change.make("task", task, [to("title", "$task")])]), "job $task")?
+                lived = provide { Db.Mortal(at_statement, at_statement % 2 == 0) } { (try due_one(book, false)).is_ok() && Db.alive() }
+                Db.say("ROLLBACK")?
+                let _ = Db.ask(sql"UPDATE call SET due = now() WHERE due IS NOT NULL AND timer IS NULL")?
+                let _ = worked_off()?
+                assert count(sql"SELECT FROM change WHERE record = $task")? == "1" && states()?.split(", ").all({ state => state.starts_with("done") })
+                at_statement += 1
+            }
+            assert at_statement > 12
+        }
+    }
+}
+
+test "a job that a cell has in hand is under way: nobody takes it, settles it or takes back what caused it" {
+    provide { Trying } {
+        let place = trial()?
+        provide { Db.Session(place), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga, book) = (hired("Sven", ["seller"])?, olga()?, whole_book()?)
+            let (letter, other) = (write_letter(sven, "Slow")?, write_letter(sven, "Waits")?)
+            let job = id_of("letter:$letter")
+            let there: str = provide { Db.Session(place) } {
+                // Another cell takes the first letter, and is still at it.
+                let taken = closed(try { opened(book, .Writes)?; due_taken(book, true)? }, true)?
+                Db.ask(sql"SELECT ${(taken ?? fail Refusal.broken()).id}::text")?
+            }
+            // That cell is gone, and its lock with it.
+            assert there == "$job" && at(tried(olga, "jobs", Nothing {})?, "jobs.0.state") == "waiting"
+            let _ = Db.ask(sql"UPDATE call SET due = now() - interval '1 hour' WHERE id = $job")?
+            provide { Db.Session(place) } {
+                let _ = closed(try { opened(book, .Writes)?; due_taken(book, true)? }, true)?
+                provide { Db.Session(place) } {
+                    due_now()?
+                    assert at(tried(olga, "jobs", Nothing {})?, "jobs.0.state") == "under way"
+                    // One of a kind at a time, so the other letter waits. What stays within Scope does not.
+                    assert !due_one(book, true)?
+                    leave(sven, "change", these([Change.make("task", new_id()?, [to("title", "Inside")])]), "inside")?
+                    assert due_one(book, false)? && !due_one(book, false)? && heard(book, 0)?.outside == false
+                    for said in [refusal(sven, "letter.settle", scope.letters.SettleLetter { letter, arrived: false }), refusal(olga, "job.again", ThisJob { job }), refusal(olga, "job.drop", ThisJob { job })] { assert said == "busy: It is under way right now. Look again in a moment." }
+                    assert refusal(sven, "undo", Undo { call: uuid(Db.ask(sql"SELECT call FROM change WHERE record = $letter LIMIT 1")?)? }).starts_with("moved: Something has been done")
+                }
+            }
+            due_now()?
+            assert worked_off()? == 2 && fate(letter)? == "done sent" && fate(other)? == "done sent" && Posted.posted().len() == 2
+        }
+    }
+}
+
+test "a server that is away for hours loses no letter, and whoever wrote one that fails for good hears of it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let letter = write_letter(sven, "Patient")?
+            for i in 1..=20 {
+                Posted.next(.Refused)
+                assert worked_off()? == 1 && fate(letter)? == "waiting not sent"
+                assert Db.ask(sql"SELECT due - now() BETWEEN interval '14 seconds' AND interval '61 minutes' FROM call WHERE id = ${id_of("letter:$letter")}")? == "t"
+                due_now()?
+            }
+            // Three days later it is given up.
+            let _ = Db.ask(sql"UPDATE call SET tries = 79 WHERE id = ${id_of("letter:$letter")}")?
+            Posted.next(.Refused)
+            assert worked_off()? == 1 && fate(letter)? == "stopped not sent"
+            assert at(tried(sven, "inbox", Nothing {})?, "items.*.title") == "letter.send: Nobody is there." && at(tried(hired("Tove", ["seller"])?, "inbox", Nothing {})?, "items.*.title") == ""
+        }
+    }
+}
+
+test "a round that fails is over when the next begins" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let book = whole_book()?
+            let does = book.operation("calls.tidy") ?? fail Refusal.broken()
+            for i in 0..3 {
+                // It was cut off, and nobody took it again before its time came round.
+                let _ = Db.ask(sql"UPDATE call SET due = now(), tries = ${i * 4}, id = gen_random_uuid() WHERE timer = 'calls.tidy' AND answer IS NULL")?
+                let _ = closed(try { opened(book, .Writes)?; due_taken(book, false)? }, true)?
+                let _ = Db.ask(sql"UPDATE call SET due = NULL WHERE due < now() + interval '1 hour' AND timer IS NOT NULL")?
+            }
+            closed(try { opened(book, .Writes)?; next_round(does)? }, true)?
+            assert count(sql"SELECT FROM job WHERE timer = 'calls.tidy'")? == "1"
+        }
+    }
+}

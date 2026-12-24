@@ -1,0 +1,4 @@
+/// The inbox that everybody shares. Nothing is here yet.
+namespace scope.mailbox
+
+pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}

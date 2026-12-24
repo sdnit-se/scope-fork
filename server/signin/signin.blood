@@ -1,0 +1,16 @@
+/// Getting in, and how each colleague wants it to look once they are.
+namespace scope.signin
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    b.more("member")
+    b.field("title", "Job title", .Text)
+    // What is empty is as their computer has it.
+    b.field("language", "Language", .Text)
+    b.field("look", "Look", .Choice, choices: "light=Light, dark=Dark")
+    b.field("size", "Text size", .Choice, choices: "smaller=Smaller, large=Large, larger=Larger")
+    b.field("opens", "Records open", .Choice, choices: "beside=Beside the list, page=On a page of their own")
+    b.field("week", "A week begins on", .Choice, choices: "monday=Monday, saturday=Saturday, sunday=Sunday")
+    b.field("dates", "Dates", .Choice, choices: "day_first=Day first, month_first=Month first, year_first=Year first")
+    b.field("times", "Times", .Choice, choices: "24=24 hours, 12=12 hours")
+    b.field("numbers", "Numbers", .Choice, choices: "comma_dot=1,000.5, space_comma=1 000,5, dot_comma=1.000,5, apostrophe_dot=1'000.5")
+}

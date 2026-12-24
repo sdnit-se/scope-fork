@@ -1,0 +1,251 @@
+/// The area that all others stand on: kinds and fields themselves, roles and rights, colleagues and their ways in, settings,
+/// what is linked to what, and the general operations that carry most of the product.
+namespace scope
+
+priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
+    b.kind("kind", "Kinds")
+    b.field("name", "Permanent name", .Text, needed: true, fixed: true)
+    b.field("words", "Name", .Text, needed: true)
+    b.field("label", "Named by", .Text, needed: true)
+    b.field("mine", "Rows belong to", .Text, program: true)
+    b.field("on", "Seen with", .Text, program: true)
+
+    b.kind("field", "Fields")
+    b.field("kind", "Kind", .Text, needed: true, fixed: true)
+    b.field("name", "Permanent name", .Text, needed: true, fixed: true)
+    b.field("words", "Name", .Text, needed: true)
+    b.field("type", "Holds", .Text, needed: true, fixed: true)
+    b.field("links", "Links to", .Text, fixed: true)
+    b.field("choices", "Choices", .Data)
+    b.field("formula", "Worked out from", .Text, program: true)
+    b.field("reads", "Fields it reads", .Choices, program: true)
+    b.field("one", "No two alike", .Flag)
+    b.field("closed", "Hidden until opened", .Flag)
+    b.field("needed", "Never empty", .Flag)
+    b.field("fixed", "Never rewritten", .Flag)
+    b.field("program", "Filled in by Scope", .Flag, program: true)
+    b.field("searched", "Found by search", .Flag)
+
+    b.kind("role", "Roles", label: "words")
+    b.field("name", "Permanent name", .Text, needed: true, fixed: true)
+    b.field("words", "Name", .Text, needed: true)
+    b.field("program", "Only for Scope", .Flag, program: true)
+
+    b.kind("rights", "Rights", label: "kind")
+    b.field("role", "Role", .Text, needed: true, fixed: true)
+    b.field("kind", "Kind or operation", .Text, needed: true, fixed: true)
+    b.field("may", "May", .Choices, choices: "see=See, make=Make, change=Change, trash=Throw away, erase=Erase for good, do=Have done", needed: true)
+    b.field("opens", "Closed fields it sees", .Choices)
+    b.rule("somebody-can-open-the-door", ["holds", "role", "rights", "member", "pass", "kind", "field"], [], still_run, checks: true)?
+
+    b.kind("member", "Colleagues")
+    b.field("given", "First name", .Text, needed: true, searched: true)
+    b.field("family", "Last name", .Text, searched: true)
+    b.field("name", "Name", .Text, formula: FULL_NAME, reads: "given family")
+    b.field("email", "E-mail", .Email, one: true, needed: true, searched: true)
+    b.field("zone", "Time zone", .Text)
+    b.field("left_at", "Left", .Time)
+    b.rule("a-zone-that-exists", ["member", "setting"], ["zone", "value"], zone_exists, checks: true)?
+    b.rule("a-setting-of-its-type", ["setting"], ["value"], setting_fits, checks: true)?
+
+    b.kind("holds", "Roles held", label: "role")
+    b.field("member", "Colleague", .Link, to: "member", needed: true, fixed: true)
+    b.field("role", "Role", .Text, needed: true, fixed: true)
+    b.once("holds.once", "ALTER TABLE holds ADD FOREIGN KEY (role) REFERENCES role (name); CREATE UNIQUE INDEX \"holds.once\" ON holds (member, role) WHERE trashed_at IS NULL; COMMENT ON INDEX \"holds.once\" IS 'They have that role already.'")
+
+    // A session, a key or an agent that was let in. Only the hash is kept. With a member it acts for them, and a role then narrows it.
+    b.kind("pass", "Ways in", mine: "member")
+    b.field("name", "Name", .Text)
+    b.field("hash", "Hash", .Text, closed: true, one: true, needed: true, fixed: true, program: true)
+    b.field("member", "Colleague", .Link, to: "member", fixed: true, program: true)
+    b.field("role", "Role", .Text, fixed: true, program: true)
+    b.field("ends_at", "Ends", .Time)
+    b.once("pass.member", "ALTER TABLE pass DROP CONSTRAINT pass_member_fkey, ADD FOREIGN KEY (member) REFERENCES member ON DELETE CASCADE, ADD FOREIGN KEY (role) REFERENCES role (name)")
+
+    // Everything that a company fills in and that belongs to no record of its own. A secret one is sealed. One that comes with a
+    // release says what it holds.
+    b.kind("setting", "Settings")
+    b.field("name", "Permanent name", .Text, one: true, needed: true, fixed: true)
+    b.field("words", "What it is", .Text)
+    b.field("type", "Holds", .Text, fixed: true, program: true)
+    b.field("value", "Value", .Data)
+    b.field("secret", "Secret value", .Secret)
+    b.bring("setting", "zone", [to("name", "zone"), to("words", "Where the company is, which decides when a night begins"), to("type", Holds.Text), to("value", "UTC")])
+
+    // What a note, a task or a file is about. A link is a record of its own, so nobody takes away one they cannot see. It can be
+    // led elsewhere, as when two companies turn out to be one.
+    b.kind("about", "What it is about", label: "id", on: "target")
+    b.field("item", "Item", .Any, needed: true)
+    b.field("target", "Is about", .Any, needed: true)
+    b.once("about.once", "CREATE UNIQUE INDEX \"about.once\" ON about (item, target) WHERE trashed_at IS NULL; COMMENT ON INDEX \"about.once\" IS 'That is linked already.'")
+
+    // The database itself will not let go of a record that is held.
+    b.kind("hold", "Legal holds", label: "why")
+    b.field("held", "Record", .Any, needed: true, fixed: true)
+    b.field("why", "Why", .Text, needed: true)
+    b.once("hold.stops", "ALTER TABLE hold DROP CONSTRAINT hold_held_fkey, ADD CONSTRAINT \"hold.stops\" FOREIGN KEY (held) REFERENCES record ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"hold.stops\" ON hold IS 'This is on legal hold and cannot be erased by anybody.'")
+
+    b.reads("find", "Rows of one kind that fit a test, in an order.", find)?
+    b.reads("total", "Counts and sums over the records that fit a test, whole or by the values of a field.", total)?
+    b.reads("search", "Finds records of every kind by words, or the beginnings of words.", search)?
+    b.reads("changes", "What has changed since a line of history, or the history of one record.", changes)?
+    b.reads("kinds", "The kinds of record and fields you may see.", kinds)?
+    b.reads("me", "Who you are here.", me)?
+    b.writes("change", "Makes records, changes them, and moves them into the trash and back. Kinds, fields, roles, rights and settings are records too.", change)?
+    // A role that is given `undo` by name also takes back what only Scope fills in, such as a night's figures.
+    b.writes("undo", "Takes back what one call or one import changed and what followed from it, unless somebody has changed it again.", undo, untried: "It takes the id of a call.")?
+    b.writes("erase", "Deletes a record for good, with its history.", erase)?
+
+    b.reads("jobs", "Work that nobody knows the end of, that has been given up, that is under way or that is waiting.", jobs_listed, open: .Granted)?
+    b.writes("job.again", "Has a job tried again, once somebody has looked.", job_again, open: .Granted, untried: "It takes the id of a job.")?
+    b.writes("job.drop", "Leaves a job as it is, for good.", job_drop, open: .Granted, untried: "It takes the id of a job.")?
+    b.writes("calls.tidy", "Forgets what old calls asked and answered, and makes one line of text that was saved many times. The ids of calls stay, so nothing is done twice.", tidy, open: .Inside, every: "03:40")?
+}
+
+/// The whole name of somebody whose record has a first and a last one, either of which may be missing.
+pub const FULL_NAME: str = "nullif(concat_ws(' ', t.given, t.family), '')"
+
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Changes { pub changes: Vec<Change> }
+
+/// How many records were touched.
+@derive(Copy, std.Json, Ts)
+pub struct Touched { pub touched: u64 }
+
+@derive(Copy, std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Undo { pub call: Id }
+
+@derive(Copy, std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Erase { pub id: Id }
+
+@derive(std.Json, Ts)
+pub struct Lines { pub changes: Vec<Told> }
+
+@derive(Copy, std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Nothing {}
+
+@derive(std.Json, Ts)
+pub struct Me { pub member: Option<Id>, pub via: Option<str>, pub roles: Vec<str>, pub zone: str }
+
+@derive(std.Json, Ts)
+pub struct Shapes { pub kinds: Vec<Kind> }
+
+priv fn find(ask: Find) -> Found needs { Records } fails { Refusal } { Records.find(ask)? }
+priv fn total(ask: Total) -> Totals needs { Records } fails { Refusal } { Records.total(ask)? }
+priv fn search(ask: Search) -> Hits needs { Records } fails { Refusal } { Records.search(ask)? }
+priv fn changes(ask: Since) -> Lines needs { Records } fails { Refusal } { Lines { changes: Records.told(ask)? } }
+priv fn change(ask: Changes) -> Touched needs { Records } fails { Refusal } { Touched { touched: Records.put(ask.changes)? } }
+priv fn undo(ask: Undo) -> Touched needs { Records } fails { Refusal } { Touched { touched: Records.undo(ask.call)? } }
+
+/// The SQL that the server goes by is nobody else's business.
+priv fn kinds(_ask: Nothing) -> Shapes needs { Records } fails { Refusal } {
+    let shown: Vec<Kind> = []
+    for kind in Records.kinds()? {
+        let fields = [Field { named: .None, formula: .None, ..field.clone() } for field in kind.fields]
+        shown.push(Kind { guarded: "", fields, ..kind.clone() })
+    }
+    Shapes { kinds: shown }
+}
+
+priv fn erase(ask: Erase) -> Touched needs { Records } fails { Refusal } {
+    Records.erase(ask.id)?
+    Touched { touched: 1 }
+}
+
+priv fn me(_ask: Nothing) -> Me needs { Records } {
+    let by = Records.by()
+    Me { member: by.member, via: by.via.clone(), roles: by.roles.clone(), zone: by.zone.clone() }
+}
+
+/// Somebody must be able to change the rights and what they are about, or nobody ever can again. It is asked the way that every
+/// call is, by what each colleague and each key sees and may do.
+priv fn still_run(_lines: Vec<Done>) needs { Records } fails { Refusal } {
+    let one: Vec<std.json.Value> = known(sql"""
+        WITH somebody AS (SELECT array(SELECT role FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL) AS roles FROM member m WHERE m.left_at IS NULL AND m.trashed_at IS NULL
+          UNION SELECT ARRAY[role] FROM pass WHERE member IS NULL AND trashed_at IS NULL AND coalesce(ends_at > now(), true))
+        SELECT 1 FROM somebody WHERE NOT EXISTS (SELECT FROM unnest('{kind,field,role,rights,holds}'::text[]) k LEFT JOIN sight(roles, NULL) s ON s.kind = k WHERE s.may @> '{see,make,change}' IS NOT TRUE
+          OR EXISTS (SELECT FROM field f WHERE f.kind = k AND f.formula IS NULL AND NOT f.program AND f.name NOT LIKE 'c\\_%' AND f.name <> ALL (s.sets))) LIMIT 1
+        """)?
+    // Before the first one comes, nobody can be locked out.
+    let anybody: Vec<std.json.Value> = known(sql"SELECT 1 FROM member UNION ALL SELECT 1 FROM pass WHERE member IS NULL LIMIT 1")?
+    if one.is_empty() && !anybody.is_empty() { fail Refusal.new(.Forbidden, "After this nobody could change the rights any more.") }
+}
+
+@derive(std.Json)
+priv struct Typed { type: Holds, value: std.json.Value }
+
+/// What was written is what the setting holds, or it would only be found out where it is used.
+priv fn setting_fits(lines: Vec<Done>) needs { Records } fails { Refusal } {
+    for line in lines {
+        let found: Option<Typed> = known_one(sql"SELECT type, value FROM setting WHERE id = ${line.record} AND type IS NOT NULL AND value IS NOT NULL")?
+        if found is .Some(one) { let _ = clean(Records.by(), Field.plain("value", "The value", one.type), one.value)? }
+    }
+}
+
+priv fn zone_exists(lines: Vec<Done>) needs { Records } fails { Refusal } {
+    let zones = known<std.json.Value>(sql"SELECT now() AT TIME ZONE zone FROM member WHERE zone IS NOT NULL UNION ALL SELECT now() AT TIME ZONE (value #>> '{}') FROM setting WHERE name = 'zone'") catch {
+        _ => fail Refusal.on(if lines[0].kind == "member" { "zone" } else { "value" }, "There is no such time zone. One is Europe/Stockholm."),
+    }
+    let _ = zones
+}
+
+/// What a company has filled in, or a refusal that says what is missing.
+pub fn setting<T: std.Json>(name: str) -> T needs { Records } fails { Refusal } {
+    let found: Option<Filled> = known_one(sql"SELECT id, words, value, secret FROM setting WHERE name = $name AND trashed_at IS NULL")?
+    if found is .Some(one) && one.value is .Some(value) { return decoded(std.json.encode(value))? }
+    fail Refusal.new(.Unset, "This is not set up yet: $name.")
+}
+
+/// A secret that a company has filled in, still sealed.
+pub fn secret_of(name: str) -> Secret needs { Records } fails { Refusal } {
+    let found: Option<Filled> = known_one(sql"SELECT id, words, value, secret FROM setting WHERE name = $name AND trashed_at IS NULL")?
+    if found is .Some(one) && one.secret is .Some(sealed) { return Secret { sealed: sealed.clone(), at: "setting.secret:${one.id}" } }
+    fail Refusal.new(.Unset, "This is not set up yet: $name.")
+}
+
+@derive(std.Json)
+priv struct Filled { id: Id, words: Option<str>, value: Option<std.json.Value>, secret: Option<str> }
+
+@derive(std.Json, Ts)
+pub struct Jobs { pub jobs: Vec<Job> }
+
+@derive(std.Json, Ts)
+pub struct Job {
+    pub id: Id,
+    pub does: str,
+    /// `waiting`, `under way`, `unsure` or `stopped`.
+    pub state: str,
+    pub why: Option<str>,
+    pub tries: u64,
+    pub due: Option<str>,
+    pub at: str,
+}
+
+priv fn jobs_listed(_ask: Nothing) -> Jobs needs { Records } fails { Refusal } {
+    Jobs { jobs: known(sql"""
+        SELECT id, does, state, trouble AS why, tries, due, at FROM job ORDER BY array_position('{unsure,stopped,under way,waiting}', state), at DESC LIMIT 500
+        """)? }
+}
+
+@derive(Copy, std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct ThisJob { pub job: Id }
+
+priv fn job_again(ask: ThisJob) -> Nothing needs { Records } fails { Refusal } {
+    Records.job(ask.job, true)?
+    Nothing {}
+}
+
+priv fn job_drop(ask: ThisJob) -> Nothing needs { Records } fails { Refusal } {
+    Records.job(ask.job, false)?
+    Nothing {}
+}
+
+priv fn tidy(_ask: Nothing) -> Nothing needs { Records } fails { Refusal } {
+    Records.forget()?
+    Nothing {}
+}

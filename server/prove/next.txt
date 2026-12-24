@@ -1,0 +1,40 @@
+/// A release that comes after this one, for the proof that people can go on working meanwhile. It has operations of every kind that
+/// reaches outside, so that those are proven too.
+namespace scope
+
+priv fn next_release(mut b: Book) needs { Records, Outside } fails { Refusal } {
+    b.kind("boat", "Boats")
+    b.field("name", "Name", .Text, searched: true)
+    b.field("owner", "Owner", .Link, to: "company")
+    b.field("trips", "Trips", .Number)
+    b.setting("pilot", "Nobody fills this in", .Text)
+    b.once("boat.named", "ALTER TABLE boat ADD CONSTRAINT \"boat.named\" CHECK (name <> 'Titanic'); SELECT pg_sleep(0)", breaks: false)
+    b.sends("boat.tell", "Tells the harbour something.", harbour_ask, harbour_told, harbour_kept)?
+    b.asks("boat.ask", "Asks the harbour something.", harbour_ask, harbour_asked, harbour_kept)?
+    b.sends("boat.trip", "Asks the harbour for a trip, for as long as it takes, and counts it.", harbour_ask, harbour_asked, trip_counted, open: .Granted, harmless: true, every: "1 day")?
+    b.sends("boat.pilot", "Asks the pilot, who is not there.", pilot_ask, harbour_asked, harbour_kept, harmless: true, every: "1 second")?
+}
+
+@derive(std.Json, Ts)
+@std.Json(deny_unknown_fields)
+pub struct Harbour { pub url: str = "", pub boat: Option<Id> = .None }
+
+@derive(std.Json, Ts)
+pub struct Heard2 { pub said: str }
+
+priv fn harbour_ask(ask: Harbour) -> Harbour { ask.clone() }
+priv fn pilot_ask(_ask: Nothing) -> Harbour needs { Records } fails { Refusal } { Harbour { url: setting("pilot")? } }
+priv fn harbour_told(ask: Harbour) -> Heard2 needs { Outside } fails { Refusal } { Heard2 { said: std.text.from_utf8_lossy(Outside.web(Ask.post(ask.url, "text/plain", std.bytes.of_str("x")))?.body) } }
+priv fn harbour_asked(ask: Harbour) -> Heard2 needs { Outside } fails { Refusal } { if ask.url.is_empty() { Heard2 { said: "" } } else { Heard2 { said: std.text.from_utf8_lossy(Outside.web(Ask { seconds: 60, ..Ask.get(ask.url) })?.body) } } }
+priv fn harbour_kept(_ask: Harbour, said: Heard2) -> Heard2 { said.clone() }
+
+@derive(std.Json)
+priv struct Trips { trips: Option<u64> }
+
+priv fn trip_counted(ask: Harbour, said: Heard2) -> Heard2 needs { Records } fails { Refusal } {
+    let .Some(id) = ask.boat else { return said.clone() }
+    let boat: Option<Trips> = known_one(sql"SELECT trips FROM boat WHERE id = $id")?
+    Records.acting("trip")?
+    let _ = Records.put([Change.to("boat", id, [to("trips", ((boat ?? fail Refusal.broken()).trips ?? 0) + 1)])])?
+    said.clone()
+}

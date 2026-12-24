@@ -1,0 +1,69 @@
+namespace scope
+
+priv const FORM_KEY: str = "sssssssssssssssssssssssssssssssssssssssssss"
+
+/// The signature that the website puts on what it sends.
+priv fn signature(at: str, body: str, key: str) -> str needs { Vault } { "t=$at,v1=${std.enc.hex_str(Vault.hmac(.Sha256, std.bytes.of_str(key), std.bytes.of_str("$at.$body")))}" }
+
+/// Sends a submission through the door, as the website does, and gives the status and the answer.
+priv fn visit_with(body: str, key: str = FORM_KEY, late: i64 = 0) -> str needs { Db, Vault, Outside, std.Log, std.sys.Clock } fails { Refusal } {
+    let at = Db.ask(sql"SELECT floor(extract(epoch FROM now()))::bigint + ${late}")?
+    let head = "Host: crm.example.test\r\nx-shebang-key: site-1\r\nx-shebang-signature: ${signature(at, body, key)}\r\n"
+    let reply = run(whole_book()?, .Visit { does: "form.take", method: "POST", names: [], query: "", head, body: std.bytes.of_str(body) })
+    "${reply.status} ${std.text.from_utf8_lossy(reply.body)}"
+}
+
+priv fn submission(id: str, source: str, fields: str) -> str { "{\"submissionId\":\"$id\",\"sourceFormId\":\"$source\",\"occurredAt\":\"2026-12-24T09:00:00+01:00\",\"pageUrl\":\"https://example.test/kontakt\",\"fields\":$fields}" }
+
+test "the signature is the one that the website makes" {
+    provide { Crypto } {
+        provide { Vault.Live(WORD) } { assert signature("1800000000", r#"{"submissionId":"test-0001"}"#, FORM_KEY) == "t=1800000000,v1=3b1d5b785cd79575d19a5e78b1bb54745f2eb46099252fff22ab68448d267103" }
+    }
+}
+
+test "what is not from the website, or not as agreed, is refused and not stored" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = website()?
+            let good = submission("visit-0001", "site:contact", "{}")
+            assert visit_with(good, "another key")?.starts_with("401") && visit_with(good, FORM_KEY, -301)?.starts_with("401") && visit_with(good, FORM_KEY, 302)?.starts_with("401")
+            let many = std.text.join(["\"f$i\":true" for i in 0..61], ",")
+            for bad in ["", "null", "[]", "{", good.replace("submissionId", "submission"), submission("short", "site:contact", "{}"), submission("visit-0001", "", "{}"), submission("visit-0001", "x", "{\"a\":1}"), submission("visit-0001", "x", "{$many}"),
+                submission("visit-0001", "x", "{\"a\":\"${"å".repeat(5_001)}\"}"), submission("visit-0001", "x", "{\"a\":[1]}"), good.replace("2026-12-24T09:00:00+01:00", "yesterday"), "${"[".repeat(3_000)}"] {
+                let said = visit_with(bad)?
+                std.test.assert_msg(said.starts_with("400 {\"error\":"), "${shortly(bad)}: ${shortly(said)}")
+            }
+            assert visit_with(submission("visit-0001", "x", "{\"a\":\"${"å".repeat(5_000)}\"}"))?.starts_with("202") && visit_with(" ".repeat(65_537))?.starts_with("413")
+            assert count(sql"SELECT FROM submission")? == "1"
+        }
+    }
+}
+
+test "a character that says nothing is left out, and an escape that only looks like it stays" {
+    for (sent, kept) in [(r#"{"a":"x\u0000y"}"#, r#"{"a":"xy"}"#), (r#"{"a":"\\u0000"}"#, r#"{"a":"\\u0000"}"#), (r#"\u0000\u0000"#, ""), ("abc\\", "abc\\"), (r#""\\\u0000""#, r#""\\""#)] {
+        std.test.assert_msg(scope.intake.without_nul(sent) == kept, sent)
+    }
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = website()?
+            assert visit_with(submission("visit-0001", "site:contact", r#"{"message":"a\u0000b"}"#))?.starts_with("202") && Db.ask(sql"SELECT body #>> '{fields,message}' FROM submission")? == "ab"
+        }
+    }
+}
+
+test "a stranger without the website's key is turned away while somebody else holds up all writing" {
+    provide { Trying } {
+        let place = trial()?
+        provide { Db.Session(place), Vault.Live(WORD), Outside.Pretend } {
+            let _ = website()?
+            Db.say(WRITE)?
+            let took: u64 = provide { Db.Session(place) } {
+                let start = std.sys.Clock.now()
+                assert visit_with(submission("visit-0001", "site:contact", "{}"), "another key")?.starts_with("401")
+                std.sys.Clock.now() - start
+            }
+            Db.say("ROLLBACK")?
+            assert took < 1_000 * MILLISECOND && visit_with(submission("visit-0001", "site:contact", "{}"))?.starts_with("202")
+        }
+    }
+}

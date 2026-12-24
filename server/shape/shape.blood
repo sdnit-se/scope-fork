@@ -1,0 +1,4 @@
+/// Fields, choices and kinds that a company adds. Nothing is here yet.
+namespace scope.shape
+
+pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}

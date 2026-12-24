@@ -1,0 +1,4 @@
+/// What is new here. Nothing is here yet.
+namespace scope.news
+
+pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}

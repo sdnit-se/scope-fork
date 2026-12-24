@@ -1,0 +1,4 @@
+/// Out to a file and in from one. Nothing is here yet.
+namespace scope.export
+
+pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}

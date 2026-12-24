@@ -1,0 +1,39 @@
+namespace scope
+
+test "a candidate is known by any sign of it, and an application counts in the trash too" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            let (applied, regrets) = (new_id()?, new_id()?)
+            let application = new_id()?
+            let _ = tried(olga, "change", these([
+                Change.make("person", new_id()?, [to("given", "Status"), to("candidate", "warm_up")]), Change.make("person", new_id()?, [to("given", "Kind"), to("known_as", worded_list("customer recruitment"))]), Change.make("person", new_id()?, [to("given", "Source"), to("came_from", "a friend")]),
+                Change.make("person", applied, [to("given", "Applied")]), Change.make("person", regrets, [to("given", "Regrets")]),
+                Change.make("person", new_id()?, [to("given", "Customer"), to("known_as", worded_list("customer"))]), Change.make("person", new_id()?, [to("given", "Nobody")]),
+                Change.make("application", new_id()?, [to("person", applied), to("stage", "lost")]), Change.make("application", application, [to("person", regrets), to("stage", "application")]),
+            ]))?
+            let _ = tried(olga, "change", these([Change { kind: "application", id: .Some(application), trash: .Some(true) }]))?
+            assert Db.ask(sql"SELECT string_agg(given, ' ' ORDER BY given) FROM person WHERE is_candidate(id)")? == "Applied Kind Regrets Source Status"
+            // One who is thrown away still is one, so what was written about them does not come out.
+            let _ = tried(olga, "change", these([Change { kind: "person", id: .Some(applied), trash: .Some(true) }]))?
+            assert Db.ask(sql"SELECT is_candidate($applied)")? == "t" && Db.ask(sql"SELECT is_candidate(gen_random_uuid())")? == "f"
+        }
+    }
+}
+
+test "the next review of an application is the day its task is due, until that is done" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let rut = hired("Rut", ["recruiter"])?
+            let (task, application) = (new_id()?, new_id()?)
+            let _ = as_scope([Change.make("task", task, [to("title", "Look at an application"), to("due", "2027-01-12T09:00:00Z")]), Change.make("application", application, [to("name", "Kim"), to("review_task", task)])])?
+            let reviews = asking("application", r#"{"fields":["review"],"where":{"field":"review","before":"2027-02-01"}}"#)
+            assert at(tried(rut, "find", reviews)?, "rows.0.review").starts_with("2027-01-12T09:00:00")
+            let _ = tried(rut, "change", these([Change.to("task", task, [to("due", "2027-01-20T09:00:00Z")])]))?
+            assert at(tried(rut, "find", reviews)?, "rows.0.review").starts_with("2027-01-20T09:00:00")
+            let _ = tried(rut, "change", these([Change.to("task", task, [to("state", "done")])]))?
+            assert at(tried(rut, "find", reviews)?, "rows") == "[]"
+            assert refusal(rut, "change", these([Change.to("application", application, [to("review", "2027-01-20T09:00:00Z")])])) == "forbidden: Next review is filled in by Scope or closed to your role."
+        }
+    }
+}

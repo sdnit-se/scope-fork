@@ -1,0 +1,228 @@
+/// The gate on a port of its own, with cells that answer when the test says so.
+namespace scope
+
+priv shareable service Held {
+    fn calls() -> u64;
+    fn release();
+}
+
+pub layer Cells.Held: Cells, Held needs { std.sys.Clock } {
+    let begun: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+    let released: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
+
+    fn send(_errand: Errand, _deadline: u64) -> Reply fails { Lost } {
+        let _ = begun.fetch_add(1, .AcqRel)
+        while !released.load(.Acquire) { std.sys.Clock.sleep(std.time.millis(5)) }
+        ok("")
+    }
+    fn calls() -> u64 { begun.load(.Acquire) }
+    fn release() { released.store(true, .Release) }
+}
+
+priv const VERSION_ASK: str = "GET /version HTTP/1.1\r\nHost: x\r\n\r\n"
+priv const CALL_ASK: str = "POST /do HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+
+/// Serves until the test shuts the gate down, and says whether it ended well.
+priv fn served(move server: http.BoundServer) -> bool
+    needs { http.WorkerLane, http.SseHub, Gone, Pulse, Parcels, std.Log, std.sys.Clock, std.sys.Net, std.sys.Poll }
+{
+    provide { http.Ticker.None, http.PipeLane.None, Front("", []) } {
+        let ended: Option<()> = try server.run()
+        ended.is_some()
+    }
+}
+
+priv fn sent_to(port: u16, bytes: str) -> std.os.Fd needs { std.sys.Net } fails { std.sys.IoError } {
+    let line = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)?
+    errdefer std.sys.Net.close_quiet(move line)
+    std.sys.Net.send(line, bytes)?
+    line
+}
+
+/// The status `bytes` are answered with, or nothing when the gate hangs up without an answer.
+priv fn answered(port: u16, bytes: str) -> str needs { std.sys.Net } {
+    let line = sent_to(port, bytes) catch { std.sys.IoError { .. } => return "" }
+    defer std.sys.Net.close_quiet(move line)
+    let got = std.bytes.Bytes.new()
+    while got.len() < 12 { if (std.sys.Net.recv(line, mut got) ?? 0) == 0 { return "" } }
+    std.text.from_utf8_lossy(got.view_of()[9..12])
+}
+
+priv fn until(reached: () -> bool) -> bool needs { std.sys.Clock } {
+    let end = std.sys.Clock.now() + 20_000 * MILLISECOND
+    while std.sys.Clock.now() < end {
+        if reached() { return true }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+    false
+}
+
+priv fn close_all(move lines: Vec<std.os.Fd>) needs { std.sys.Net } { for line in move lines { std.sys.Net.close_quiet(move line) } }
+
+test "strangers who stop in the middle of a body fill the gate for seconds, and nobody sends it more than an input" {
+    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, Parcels.Kept, http.SseHub.None, http.WorkerLane.None } {
+        let (server, handle) = http.BoundServer.bind(listening(http.LOOPBACK, 0))?
+        defer handle.release()
+        let port = server.port()
+        scope {
+            let asking = fork {
+                let mine = handle.share()
+                defer mine.release()
+                defer mine.shutdown()
+                for ask in ["POST /do", "PUT /do", "POST /x/y"] {
+                    assert answered(port, "$ask HTTP/1.1\r\nHost: x\r\nContent-Length: ${LARGEST_INPUT + 1}\r\n\r\n") == "413"
+                }
+                let pieces = "1\r\n \r\n".repeat(LARGEST_INPUT / 6 + 1)
+                assert answered(port, "POST /do HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n$pieces") == "413"
+                let strangers: Vec<std.os.Fd> = Vec.new_linear()
+                defer close_all(move strangers)
+                for _ in 0..CONNECTIONS { strangers.push_linear(sent_to(port, "POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{")?) }
+                assert answered(port, VERSION_ASK) == ""
+                assert until({ => answered(port, VERSION_ASK) == "200" })
+            }
+            let ended = served(move server)
+            assert asking.join().is_ok() && ended
+        }
+    }
+}
+
+priv fn somebody_left() -> bool needs { Gone } {
+    for request in 1u64..64 { if Gone.has(request) { return true } }
+    false
+}
+
+test "a call takes no turn once its caller has hung up, and one that is turned away leaves a line in the log" {
+    let lines = log.Ring.Buffer.new(8)
+    defer lines.close()
+    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, log.Ring(lines), Gone.Latest, Pulse.Heard, http.SseHub.None, Cells.Held, Turns.Fair, Parcels.Kept, Pass("", []) } {
+        let workers = http.WorkerPool.new(http.WorkerConfig { workers: 1, offload: http.OffloadOptions { max_in_flight: 2 } })?
+        defer workers.release()
+        let (server, handle) = http.BoundServer.bind(listening(http.LOOPBACK, 0))?
+        defer handle.release()
+        let port = server.port()
+        scope {
+            let working = fork { workers.run() }
+            defer working.join_ok()
+            defer workers.close()
+            let asking = fork {
+                let mine = handle.share()
+                defer mine.release()
+                defer mine.shutdown()
+                defer Held.release()
+                let first = sent_to(port, CALL_ASK)?
+                defer std.sys.Net.close_quiet(move first)
+                assert until({ => Held.calls() == 1 })
+                let second = sent_to(port, CALL_ASK)?
+                let refused = until({ => answered(port, CALL_ASK) == "503" })
+                assert refused && !somebody_left()
+                std.sys.Net.close_quiet(move second)
+                assert until({ => somebody_left() })
+                Held.release()
+                assert until({ => answered(port, CALL_ASK) == "200" })
+            }
+            let ended = provide { http.WorkerLane.FromPool(workers) } { served(move server) }
+            assert asking.join().is_ok() && ended
+        }
+        assert Held.calls() == 2 && lines.drain().any({ line => line.msg == "no answer" })
+    }
+}
+
+test "one caller has never more than some of the cells, a crowd of strangers is one caller, and nobody waits for them" {
+    provide { std.sys.Host, Turns.Fair } {
+        let (sven, tove): (str, str) = ("Authorization: Bearer sven\r\n", "Cookie: __Host-scope=tove\r\n")
+        assert Turns.caller("Host: x\r\n") == 0 && Turns.caller(sven) == 1 && Turns.caller(tove) == 1
+        Turns.met(sven, true)
+        Turns.met(tove, true)
+        let (his, hers) = (Turns.caller(sven), Turns.caller(tove))
+        assert his > 1 && hers > 1 && his != hers
+        for _ in 0..CELLS_EACH { assert Turns.take(0, std.sys.Clock.now() + SECOND) && Turns.take(his, std.sys.Clock.now() + SECOND) }
+        // They have all they may have, and one more of theirs waits in vain. Hers does not wait.
+        assert !Turns.take(0, std.sys.Clock.now() + 20 * MILLISECOND) && !Turns.take(his, std.sys.Clock.now() + 20 * MILLISECOND) && Turns.take(hers, std.sys.Clock.now())
+        Turns.give(his)
+        assert Turns.take(his, std.sys.Clock.now())
+        // A key that no longer works is a stranger's again.
+        Turns.met(sven, false)
+        assert Turns.caller(sven) == 1
+    }
+}
+
+test "large answers go out in parts, and one who does not read makes room for the next" {
+    provide { std.sys.Clock.Test, Parcels.Kept } {
+        let body: Vec<u8> = Vec.filled(PART * 2 + 5, 7)
+        assert Parcels.add(1, body.clone())
+        let out = std.bytes.Bytes.new()
+        assert Parcels.next(1, mut out) is .More && Parcels.next(1, mut out) is .More && Parcels.next(1, mut out) is .Done && out.len() == body.len()
+        Parcels.drop(1)
+        assert Parcels.next(1, mut out) is .Abort
+        let large: Vec<u8> = Vec.filled(KEPT / 2 + 1, 7)
+        assert Parcels.add(2, large.clone()) && !Parcels.add(3, large.clone())
+        std.sys.Clock.TestControl.advance(std.time.millis(6_000))
+        assert Parcels.add(3, large.clone()) && Parcels.next(2, mut out) is .Abort && Parcels.next(3, mut out) is .More
+    }
+}
+
+/// A cell that says what it was asked.
+priv layer Cells.Echo: Cells {
+    fn send(errand: Errand, _deadline: u64) -> Reply fails { Lost } {
+        match errand {
+            .Visit { does, method, names, query, .. } => ok("$does $method ${std.text.join(names, "|")} $query"),
+            _ => ok("x".repeat(LARGE + 1)),
+        }
+    }
+}
+
+/// The status and the body of a whole answer.
+priv fn asked_of(port: u16, ask: str) -> str needs { std.sys.Net } {
+    let line = sent_to(port, "$ask HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n") catch { std.sys.IoError { .. } => return "" }
+    defer std.sys.Net.close_quiet(move line)
+    let got = std.bytes.Bytes.new()
+    while (std.sys.Net.recv(line, mut got) ?? 0) > 0 {}
+    let text = std.text.from_utf8_lossy(got)
+    let parts = text.split_once("\r\n\r\n") catch { NotFound => return text }
+    "${parts.before[9..12]} ${parts.after}"
+}
+
+test "an address leads to its door with what stands at its names, or to a file of the front end, and nothing beside it" {
+    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, http.SseHub.None, Cells.Echo, Turns.Fair, Parcels.Kept } {
+        let folder = std.r#test.TempDir.with_prefix("scope")?
+        let place = folder.path().clone()
+        defer std.r#test.TempDir.close_quiet(move folder)
+        std.sys.Fs.make_dir_all("$place/front/assets")?
+        for (name, text) in [("front/index.html", "page"), ("front/assets/a-1.js", "code"), ("secret.txt", "secret"), ("front/.env", "secret")] { std.sys.write_text("$place/$name", text)? }
+        std.sys.write_text("$place/front/assets/large-1.js", "y".repeat(LARGE + 1))?
+        let doors: Vec<Door> = [Door { method: "GET", path: "/file/*rest", does: "file" }, Door { method: "GET", path: "/a/{x}/b/{y}", does: "two" }, Door { method: "POST", path: "/forms/{source}", does: "form" }]
+        let workers = http.WorkerPool.new(http.WorkerConfig { workers: 4, offload: http.OffloadOptions { max_in_flight: 4 } })?
+        defer workers.release()
+        let (server, handle) = http.BoundServer.bind(listening(http.LOOPBACK, 0))?
+        defer handle.release()
+        let port = server.port()
+        provide { Pass("$place/front", doors) } {
+            scope {
+                let working = fork { workers.run() }
+                defer working.join_ok()
+                defer workers.close()
+                let asking = fork {
+                    let mine = handle.share()
+                    defer mine.release()
+                    defer mine.shutdown()
+                    for (ask, answer) in [
+                        ("GET /file/a/b%20c", "200 file GET a/b%20c "), ("GET /a/1/b/2?q=3", "200 two GET 1|2 q=3"), ("HEAD /a/1/b/2", "200 "), ("POST /forms/shebang-site%3Acontact", "200 form POST shebang-site%3Acontact "),
+                        ("GET /", "200 page"), ("GET /object/person/1", "200 page"), ("GET /assets/a-1.js", "200 code"),
+                    ] {
+                        let got = asked_of(port, ask)
+                        std.test.assert_msg(got == answer, "$ask: $got")
+                    }
+                    for ask in ["GET /assets/b.js", "GET /../secret.txt", "GET /%2e%2e/secret.txt", "GET /assets/..%2f..%2f../secret.txt", "GET /.env", "GET /%2Eenv"] {
+                        let got = asked_of(port, ask)
+                        std.test.assert_msg(got.starts_with("40") && !got.contains("secret"), "$ask: $got")
+                    }
+                    // Both come in parts, and whole.
+                    assert asked_of(port, "GET /assets/large-1.js").replace("y", "").len() < 60 && asked_of(port, "GET /assets/large-1.js").split("y").len() == LARGE + 2
+                    assert asked_of(port, "GET /scope.ts").split("x").len() == LARGE + 2
+                }
+                let ended: Option<()> = provide { http.WorkerLane.FromPool(workers), http.Ticker.None, http.PipeLane.None, Front("", doors) } { try server.run() }
+                assert asking.join().is_ok() && ended.is_some()
+            }
+        }
+    }
+}

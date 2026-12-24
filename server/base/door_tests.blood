@@ -1,0 +1,44 @@
+/// Doors, and the one for agents.
+namespace scope
+
+test "a visit gives what came with it" {
+    let visit = Visit { method: "GET", names: [], query: "code=a%2Fb&state=x", head: "Host: x\r\nX-Key:  k \r\n", content: "aGk=" }
+    assert visit.header("x-key") == .Some("k") && visit.header("host") == .Some("x") && visit.header("y").is_none() && visit.asked("code") == .Some("a/b") && visit.asked("nothing").is_none() && visit.bytes() == b"hi"
+    assert session_in("Cookie: x=y; scope=a; __Host-scope=b\r\n") == .Some("b") && session_in("Cookie: x=y; scope=a\r\n") == .Some("a") && session_in("Cookie: xscope=a\r\n").is_none()
+}
+
+/// What an agent gets for a message, or the error in it.
+priv fn agent_says(by: Actor, method: str, params: str) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } {
+    decoded(spoken(whole_book()?, by, std.bytes.of_str("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$method\",\"params\":$params}"))?)?
+}
+
+test "an agent finds out what there is, reads the types of what it needs, and has it done as its person" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let claude = Actor { via: .Some("Claude"), ..hired("Sven", ["seller"])? }
+            assert at(agent_says(claude, "tools/list", "{}")?, "result.tools.*.name") == "scope_types|scope_do" && at(agent_says(claude, "nonsense", "{}")?, "error.code") == "-32601"
+            let index = at(agent_says(claude, "tools/call", r#"{"name":"scope_types","arguments":{}}"#)?, "result.content.0.text")
+            assert index.contains("find: Rows of one kind") && index.contains("deal: Deals, with name, company") && !index.contains("job.again") && !index.contains("calls.tidy") && !index.contains("revenue")
+            let some = at(agent_says(claude, "tools/call", r#"{"name":"scope_types","arguments":{"names":["total","deal"]}}"#)?, "result.content.0.text")
+            assert some.contains("export interface Total ") && some.contains("export interface Where ") && some.contains("weighted: number | null") && !some.contains("interface Since") && some.len() * 3 < types(whole_book()?, claude)?.len()
+            let id = new_id()?
+            let told = agent_says(claude, "tools/call", "{\"name\":\"scope_do\",\"arguments\":{\"steps\":[{\"do\":\"change\",\"with\":{\"changes\":[{\"kind\":\"deal\",\"id\":\"$id\",\"make\":true,\"set\":{\"name\":\"By Claude\"}}]}}]}}")?
+            assert at(told, "result.isError") == "false" && Db.ask(sql"SELECT made_via FROM deal")? == "Claude"
+            let wrong = agent_says(claude, "tools/call", r#"{"name":"scope_do","arguments":{"steps":[{"do":"find","with":{"kind":"deal","colour":"red"}}]}}"#)?
+            assert at(wrong, "result.isError") == "true" && at(wrong, "result.content.0.text").contains("colour")
+        }
+    }
+}
+
+test "everything in the types has a name of its own, or TypeScript would make one thing of two" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let names: Set<str> = Set.new()
+            for line in types(whole_book()?, olga()?)?.lines() {
+                let words = line.replace("<", " ").replace("(", " ").split(" ")
+                if words[0] == "export" { std.test.assert_msg(names.insert(words[2].clone()), "${words[2]} is there twice") }
+            }
+            assert names.contains("Kinds") && names.contains("Operations") && names.contains("ManyMerge")
+        }
+    }
+}

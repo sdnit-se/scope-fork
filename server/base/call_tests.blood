@@ -1,0 +1,149 @@
+/// Having things done: once, shown first, all or nothing, taken back, and what follows by rule and by job.
+namespace scope
+
+/// A company with a deal in it, sold by `by`.
+priv fn deal_with_company(by: Actor, name: str) -> (Id, Id) needs { Db, Vault, Outside } fails { Refusal } {
+    let (company, deal) = (new_id()?, new_id()?)
+    let _ = tried(by, "change", these([Change.make("company", company, [to("name", name), to("customer", "desired")]), Change.make("deal", deal, [to("name", "Deal with $name"), to("company", company), to("stage", "proposal")])]))?
+    (company, deal)
+}
+
+priv fn count(query: sql.Query) -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT count(*) FROM ($query) x")? }
+
+test "a preview shows what follows and changes nothing, and then exactly that is done, once" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (company, deal) = deal_with_company(sven, "Acme")?
+            let win = Call { id: .Some(new_id()?), steps: [step("change", these([Change.to("deal", deal, [to("stage", "won")])]))] }
+            let look = calls(sven, Call { preview: true, ..win.clone() })?
+            assert at(look, "changes.*.kind") == "deal|company" && at(look, "changes.1.rule") == "won-deal-makes-customer" && at(look, "changes.1.was.customer") == "desired"
+            assert Db.ask(sql"SELECT stage FROM deal WHERE id = $deal")? == "proposal"
+            let seen = Call { expect: .Some(at(look, "seen")), ..win.clone() }
+            let first = calls(sven, seen)?
+            assert std.json.encode(calls(sven, seen)?) == std.json.encode(first) && count(sql"SELECT FROM change WHERE record = $company")? == "2"
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["customer"]}"#))?, "rows.0.customer") == "current"
+            assert (try calls(sven, Call { steps: [step("me", Nothing {}), step("change", these([Change.to("deal", deal, [to("name", "x")])]))], ..win.clone() })) is .Err(e) && e.code is .Taken
+            assert (try calls(hired("Tove", ["seller"])?, seen)) is .Err(e) && e.code is .Taken
+        }
+    }
+}
+
+test "what somebody has changed since you looked is not written over" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let (_, deal) = deal_with_company(sven, "Acme")?
+            let mine = Call { id: .Some(new_id()?), steps: [step("change", these([Change.to("deal", deal, [to("stage", "won")])]))] }
+            let look = calls(sven, Call { preview: true, ..mine.clone() })?
+            let _ = tried(tove, "change", these([Change.to("deal", deal, [to("stage", "negotiation")])]))?
+            assert (try calls(sven, Call { expect: .Some(at(look, "seen")), ..mine.clone() })) is .Err(e) && e.code is .Moved
+            let saw = Change { from: .Some(objected([to("stage", "proposal")])), ..Change.to("deal", deal, [to("stage", "lost")]) }
+            assert refusal(sven, "change", these([saw])) == "moved: Somebody has changed Stage since you opened it."
+            let other = Change { from: .Some(objected([to("chance", std.json.Value.Null)])), ..Change.to("deal", deal, [to("chance", 0.5f64)]) }
+            assert refusal(sven, "change", these([other])) == "done"
+        }
+    }
+}
+
+test "all steps happen or none, and a rule that says no takes everything with it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let task = Change.make("task", new_id()?, [to("title", "Not alone")])
+            assert (try calls(sven, Call { steps: [step("change", these([task])), step("change", these([Change.to("task", new_id()?, [to("title", "x")])]))] })) is .Err(e) && e.code is .Unknown
+            assert count(sql"SELECT FROM task")? == "0"
+            let last = uuid(Db.ask(sql"SELECT id FROM holds WHERE role = 'owner'")?)?
+            assert refusal(olga, "change", these([Change { trash: .Some(true), ..Change.to("holds", last, []) }])) == "forbidden: After this nobody could change the rights any more."
+            assert refusal(olga, "change", these([Change.to("member", olga.member ?? last, [to("left_at", "2026-01-01T00:00:00Z")])])).starts_with("forbidden: After this")
+            // Not even by taking something back.
+            let second = new_id()?
+            let grant = called(olga, "change", these([Change.make("holds", second, [to("member", sven.member), to("role", "owner")])]))?
+            let _ = tried(olga, "change", these([Change { trash: .Some(true), ..Change.to("holds", last, []) }]))?
+            assert refusal(Actor { roles: ["owner"], ..sven.clone() }, "undo", Undo { call: uuid(at(grant, "id"))? }).starts_with("forbidden: After this")
+        }
+    }
+}
+
+test "a rule sees what each step has done once, and an operation can go on after a refusal that it expected" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (company, deal) = deal_with_company(sven, "Acme")?
+            // The deal is won in the first step. In the second Sven decides otherwise about the customer, and that stands.
+            let _ = calls(sven, Call { steps: [step("change", these([Change.to("deal", deal, [to("stage", "won")])])), step("change", these([Change.to("company", company, [to("customer", "former")])]))] })?
+            assert Db.ask(sql"SELECT customer FROM company WHERE id = $company")? == "former"
+            let (half, bad, good) = (new_id()?, new_id()?, new_id()?)
+            Db.say(WRITE)?
+            provide { Working.Live(worked(whole_book()?, sven, .None)?), Records.Live } {
+                assert (try Records.put([Change.make("task", half, [to("title", "Half")]), Change.make("task", bad, [to("title", "Bad"), to("due", "never")])])) is .Err(e) && e.record == .Some(bad)
+                assert (try known<std.json.Value>(sql"SELECT 1 / 0")).is_err()
+                let _ = Records.put([Change.make("task", good, [to("title", "Good")])])?
+            }
+            Db.say("COMMIT")?
+            assert Db.ask(sql"SELECT string_agg(title, ' ') FROM task")? == "Good"
+        }
+    }
+}
+
+test "undo puts back everything a call changed with what followed, and refuses when somebody has built on it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let (company, deal) = deal_with_company(sven, "Acme")?
+            let win = called(sven, "change", these([Change.to("deal", deal, [to("stage", "won"), to("name", "Won")])]))?
+            assert at(tried(sven, "undo", Undo { call: uuid(at(win, "id"))? })?, "touched") == "2"
+            assert Db.ask(sql"SELECT stage || ' ' || name || ' ' || customer FROM deal, (SELECT customer FROM company WHERE id = $company) c")? == "proposal Deal with Acme desired"
+            let again = called(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])]))?
+            let _ = tried(tove, "change", these([Change.to("company", company, [to("customer", "former")])]))?
+            assert refusal(sven, "undo", Undo { call: uuid(at(again, "id"))? }) == "moved: Somebody has changed customer since."
+            // Somebody who could not have done it cannot take it back.
+            let closed = as_scope([Change.to("company", company, [to("revenue", std.json.decode<std.json.Value>(r#"{"amount":1,"currency":"SEK"}"#)?)])])?
+            let _ = closed
+            let call = uuid(Db.ask(sql"SELECT call FROM change WHERE now ? 'revenue'")?)?
+            assert refusal(sven, "undo", Undo { call }).contains("no field called revenue")
+        }
+    }
+}
+
+test "the trash holds on to an address, and what is erased is nowhere" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let (asa, note, held) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("person", asa, [to("given", "Åsa Fjällqvist"), to("email", "asa@fjall.test")]), Change.make("person", held, [to("given", "Held")]),
+                Change.make("note", note, [to("body", "Called")]), Change.make("about", new_id()?, [to("item", note), to("target", asa)]),
+            ]))?
+            let _ = tried(sven, "change", these([Change { trash: .Some(true), ..Change.to("person", asa, []) }]))?
+            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("email", "ASA@fjall.test")])])) == "taken: A record in the trash already has that e-mail. Take it back instead."
+            // A searched field can also be emptied.
+            assert refusal(sven, "change", these([Change { trash: .Some(false), ..Change.to("person", asa, [to("given", std.json.Value.Null)]) }])) == "done"
+            let _ = tried(olga, "change", these([Change.make("hold", new_id()?, [to("held", held), to("why", "A case")])]))?
+            assert refusal(olga, "erase", Erase { id: held }).contains("This is on legal hold")
+            assert refusal(sven, "erase", Erase { id: asa }).starts_with("forbidden")
+            let _ = tried(olga, "erase", Erase { id: asa })?
+            for table in ["record", "person", "change", "call", "word", "about"] { assert Db.ask(sql"SELECT 1 FROM ${sql.ident(table)} t WHERE t::text ~* 'fjall|fjäll'")?.is_empty() }
+            assert Db.ask(sql"SELECT now::text FROM change WHERE record = $asa")? == "{\"erased\": true}" && count(sql"SELECT FROM about")? == "0"
+        }
+    }
+}
+
+test "somebody who has the database but not the way in gets nothing" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let hash = "encode(sha256('a session'), 'hex')"
+            Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); INSERT INTO pass (id, hash, member) SELECT gen_random_uuid(), $hash, id FROM member WHERE given = 'Sven'; COMMIT")?
+            assert admitted("a session")?.member == sven.member && admitted("a session")?.in_person()
+            for token in ["", "a sessio", Db.ask(sql"SELECT hash FROM pass")?] { assert (try admitted(token)) is .Err(e) && e.code is .SignedOut }
+            assert Db.ask(sql"SELECT 1 FROM change WHERE strpos(now::text, 'a session') > 0")?.is_empty()
+            let book = whole_book("https://crm.example.test")?
+            assert caller(book, "Cookie: x=y; __Host-scope=a session\r\nOrigin: https://crm.example.test", "POST")?.member == sven.member
+            assert (try caller(book, "Cookie: __Host-scope=a session\r\nOrigin: https://evil.test", "POST")) is .Err(e) && e.code is .Forbidden
+            assert (try caller(book, "Cookie: __Host-scope=a session", "POST")).is_err() && caller(book, "cookie: __Host-scope=a session", "GET")?.member == sven.member
+            let _ = as_scope([Change.to("member", sven.member ?? new_id()?, [to("left_at", "2026-01-01T00:00:00Z")])])?
+            assert (try admitted("a session")).is_err()
+        }
+    }
+}

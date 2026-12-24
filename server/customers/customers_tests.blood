@@ -1,0 +1,43 @@
+namespace scope
+
+test "a contact follows the owner of the account until somebody is picked, and an account counts the deals below it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let (top, middle, low, asa) = (new_id()?, new_id()?, new_id()?, new_id()?)
+            let (round, about) = (new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", top, [to("name", "Top"), to("owner", "me")]), Change.make("company", middle, [to("name", "Middle"), to("parent", top), to("owner", tove.member)]), Change.make("company", low, [to("name", "Low"), to("parent", middle)]),
+                Change.make("person", asa, [to("given", "Åsa"), to("company", low)]),
+                Change.make("deal", new_id()?, [to("name", "One"), to("company", top), to("stage", "lost")]), Change.make("deal", new_id()?, [to("name", "Two"), to("company", low)]),
+                Change { trash: .Some(true), ..Change.make("deal", new_id()?, [to("name", "Thrown away"), to("company", middle)]) },
+                // Two that belong to each other are a mistake, and each is an account of its own.
+                Change.make("company", round, [to("name", "Round")]), Change.make("company", about, [to("name", "About"), to("parent", round)]), Change.to("company", round, [to("parent", about)]),
+                Change.make("deal", new_id()?, [to("name", "Three"), to("company", round)]),
+            ]))?
+            let _ = tried(sven, "change", these([Change { kind: "deal", trash: .Some(true), fits: .Some(Where { field: .Some("name"), equals: .Some(std.json.Value.Str { value: "Thrown away" }) }) }]))?
+            let companies = tried(sven, "find", asking("company", r#"{"fields":["name","deals"],"order":["name"]}"#))?
+            assert at(companies, "rows.*.name") == "About|Low|Middle|Round|Top" && at(companies, "rows.*.deals") == "0|null|null|1|2" && at(companies, "rests.*").contains("deal")
+            let whose = asking("person", r#"{"fields":["account","responsible"]}"#)
+            assert at(tried(sven, "find", whose)?, "rows.0.account.name") == "Top" && at(tried(sven, "find", whose)?, "rows.0.responsible.name") == "Sven"
+            let _ = tried(sven, "change", these([Change.to("person", asa, [to("picked", tove.member)])]))?
+            assert at(tried(sven, "find", whose)?, "rows.0.responsible.name") == "Tove"
+            assert at(tried(sven, "find", asking("deal", r#"{"fields":["account"],"where":{"field":"name","is":"Two"}}"#))?, "rows.0.account.name") == "Top"
+        }
+    }
+}
+
+test "somebody with two names is found, sorted and shown by both, and either may be missing" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let _ = tried(sven, "change", these([
+                Change.make("person", new_id()?, [to("given", "Eva Maria"), to("family", "Öst"), to("more_emails", worded_list("eva@annan.test"))]), Change.make("person", new_id()?, [to("given", "Bo"), to("family", "Ek")]),
+                Change.make("person", new_id()?, [to("family", "Ahl")]), Change.make("person", new_id()?, [to("email", "nobody@example.test")]),
+            ]))?
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"order":["name"]}"#))?, "rows.*.name") == "Ahl|Bo Ek|Eva Maria Öst|null"
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"field":"name","has":"maria ö"}}"#))?, "rows.*.name") == "Eva Maria Öst"
+            for words in ["ost eva", "annan"] { assert at(tried(sven, "search", Search { words: words.clone() })?, "hits.*.name") == "Eva Maria Öst" }
+        }
+    }
+}

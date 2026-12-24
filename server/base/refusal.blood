@@ -1,0 +1,50 @@
+/// Why a caller did not get what they asked for, in words a person can act on.
+namespace scope
+
+@derive(Copy, Eq, Show, std.Json, Ts)
+pub enum Code {
+    @std.Json(rename: "invalid") Invalid,
+    @std.Json(rename: "signed-out") SignedOut,
+    @std.Json(rename: "forbidden") Forbidden,
+    @std.Json(rename: "unknown") Unknown,
+    @std.Json(rename: "taken") Taken,
+    @std.Json(rename: "moved") Moved,
+    @std.Json(rename: "unsure") Unsure,
+    @std.Json(rename: "busy") Busy,
+    @std.Json(rename: "unset") Unset,
+    @std.Json(rename: "broken") Broken,
+}
+
+/// The answer when the answer is no, and then nothing has happened. Some say more. `moved`: something changed since you
+/// looked, so look again. `busy`: ask again in a moment. `unset`: the company has not filled in a setting that it needs.
+/// `unsure`: it was started, and nobody knows how it ended.
+@derive(Eq, Show, std.Json, Ts)
+pub struct Refusal {
+    pub code: Code,
+    /// What to tell a person.
+    pub sentence: str,
+    /// The field it is about.
+    @std.Json(omit_empty) pub field: Option<str> = .None,
+    /// The record it is about, or the one in the way.
+    @std.Json(omit_empty) pub record: Option<Id> = .None,
+    /// The rule in the database that said no, until its own sentence is put in place.
+    @std.Json(omit_empty) pub constraint: Option<str> = .None,
+}
+
+pub fn Refusal.new(code: Code, sentence: str) -> Refusal { Refusal { code, sentence: sentence.clone() } }
+
+pub fn Refusal.on(field: str, sentence: str) -> Refusal { Refusal { code: .Invalid, sentence: sentence.clone(), field: .Some(field.clone()) } }
+
+pub fn Refusal.broken() -> Refusal { Refusal.new(.Broken, "Something went wrong on the server. It has been logged.") }
+
+pub fn Refusal.status(r: Refusal) -> u16 {
+    match r.code {
+        .Invalid | .Unset => 400,
+        .SignedOut => 401,
+        .Forbidden => 403,
+        .Unknown => 404,
+        .Taken | .Moved | .Unsure => 409,
+        .Broken => 500,
+        .Busy => 503,
+    }
+}

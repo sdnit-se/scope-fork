@@ -1,0 +1,89 @@
+/// Mail out. A letter is a record of exactly what goes, and to write one is to send it: a job hands it to the mail server.
+namespace scope.letters
+
+pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
+    b.setting("mail", "The mail server as smtps://user@host:465, with its password as the secret value", .Text)
+    b.setting("mail.from", "The address that letters come from", .Email)
+
+    b.kind("letter", "Letters", label: "subject")
+    b.field("subject", "Subject", .Text, needed: true, fixed: true, searched: true)
+    b.field("recipient", "To", .Email, needed: true, fixed: true)
+    b.field("body", "Text", .Prose, fixed: true)
+    b.field("sent_at", "Sent", .Time, program: true)
+    b.field("said", "What the mail server said", .Text, program: true)
+    b.right("seller", "letter", "see make")
+    b.right("seller", "letter.settle", "do")
+
+    b.rule("written-letter-goes", ["letter"], ["recipient"], letter_goes)?
+    b.sends("letter.send", "Sends a letter that is written.", take_letter, hand_over, letter_went, open: .Inside)?
+    b.writes("letter.settle", "Says how a letter ended that nobody knew the end of, once somebody has looked.", settle_letter, open: .Granted, untried: "It takes a letter that has a job.")?
+}
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct SendLetter { pub letter: scope.Id }
+
+priv fn letter_goes(letters: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for letter in letters { scope.later("letter.send", SendLetter { letter: letter.record }, letter_job(letter.record))? }
+}
+
+/// The cause that the job of a letter is known by.
+priv fn letter_job(letter: scope.Id) -> str { "letter:$letter" }
+
+/// A letter with everything that is needed to send it. The password is sealed still.
+@derive(std.Json)
+priv struct Envelope { letter: scope.Id, server: str, password: scope.Secret, from: str, recipient: str, subject: str, body: str, date: str }
+
+@derive(std.Json)
+priv struct Written { recipient: str, subject: str, body: str, date: str }
+
+@derive(std.Json)
+priv struct Receipt { said: str }
+
+/// Decides what goes. From here on the letter counts as begun.
+priv fn take_letter(ask: SendLetter) -> Envelope needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<Written> = scope.known_one(sql"""
+        SELECT recipient, subject, coalesce(body, '') AS body, to_char(now(), 'Dy, DD Mon YYYY HH24:MI:SS +0000') AS date FROM letter WHERE id = ${ask.letter} AND trashed_at IS NULL AND sent_at IS NULL
+        """)?
+    let one = found ?? fail scope.Refusal.new(.Unknown, "The letter is gone or has been sent.")
+    let (server, password): (str, scope.Secret) = (scope.setting("mail")?, scope.secret_of("mail")?)
+    let from = scope.mail_address(scope.setting("mail.from")?) ?? fail scope.Refusal.new(.Invalid, "What is set up as mail.from is not an e-mail address.")
+    Envelope { letter: ask.letter, server, password, from, recipient: one.recipient, subject: one.subject, body: one.body, date: one.date }
+}
+
+priv fn hand_over(one: Envelope) -> Receipt needs { scope.Outside, scope.Vault } fails { scope.Refusal } {
+    Receipt { said: scope.Outside.mail(one.server, scope.Vault.open(one.password)?, one.from, [one.recipient.clone()], message(one))? }
+}
+
+/// The letter as mail. Subject and text are in base64, so nothing in them can be read as a header.
+priv fn message(one: Envelope) -> Vec<u8> {
+    let lines: Vec<str> = [
+        "From: <${one.from}>", "To: <${one.recipient}>", "Subject: =?utf-8?B?${std.enc.base64_str(one.subject, .Standard)}?=", "Date: ${one.date}", "Message-ID: <${one.letter}@${one.from.split("@")[1]}>",
+        "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64", "",
+    ]
+    let text = std.enc.base64_str(one.body, .Standard)
+    for i in 0..text.len() / 76 + 1 { lines.push(text[i * 76..std.num.min((i + 1) * 76, text.len())].clone()) }
+    std.bytes.of_str(std.text.join(lines, "\n"))
+}
+
+priv fn letter_went(one: Envelope, receipt: Receipt) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
+    scope.Records.acting("letter-sent")?
+    scope.Touched { touched: scope.Records.put([scope.Change.to("letter", one.letter, [scope.to("sent_at", scope.moment()?), scope.to("said", receipt.said)])])? }
+}
+
+@derive(Copy, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct SettleLetter {
+    pub letter: scope.Id,
+    /// Whether it arrived. If not, it is sent again.
+    pub arrived: bool,
+}
+
+priv fn settle_letter(ask: SettleLetter) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
+    scope.Records.job(scope.Records.id_for(letter_job(ask.letter))?, !ask.arrived)?
+    if ask.arrived {
+        scope.Records.acting("letter-settled")?
+        let _ = scope.Records.put([scope.Change.to("letter", ask.letter, [scope.to("sent_at", scope.moment()?), scope.to("said", "Somebody has seen that it arrived.")])])?
+    }
+    scope.Nothing {}
+}

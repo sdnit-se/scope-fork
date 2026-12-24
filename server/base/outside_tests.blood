@@ -1,0 +1,167 @@
+/// The way outside, against servers that take what they get, refuse it, hang up in the middle or never answer. SSL_CERT_FILE is a
+/// certificate for `localhost` that these tests trust, with its key beside it in `.key`.
+namespace scope
+
+/// How a server on a port of its own speaks: in the open, sealed from the first byte, or sealed once it is asked with STARTTLS.
+@derive(Copy)
+priv enum Speaks { Plain, Sealed, Asked }
+
+/// What it does, step by step: `<` is what it waits for, `>` a line it says, and `!` hangs up.
+priv struct Played { port: u16, inner: u16, cert: str, speaks: Speaks, script: Vec<str> }
+
+priv fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
+    let one = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+    let port = std.sys.Net.local_port(one) ?? 0
+    std.sys.Net.close_quiet(move one)
+    port
+}
+
+/// Whether somebody listens there. To try the door would use up a server that serves one guest.
+priv fn listening_at(port: u16) -> bool needs { std.sys.Fs } {
+    let place = std.enc.hex_str([(port / 256).to_u8(), (port % 256).to_u8()]).upper()
+    (std.sys.Fs.read_text("/proc/net/tcp") ?? "").contains(":$place 00000000:0000 0A")
+}
+
+/// The next to connect, if somebody does within some seconds.
+priv fn guest(door: std.os.Fd) -> std.os.Fd needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    for _ in 0..300 {
+        if (try std.sys.Net.accept_nonblocking(door)) is .Ok(line) { return line }
+        std.sys.Clock.sleep(std.time.millis(10))
+    }
+    fail std.sys.io(.TimedOut, "")
+}
+
+priv fn heard_enough(got: std.bytes.Bytes, what: str) -> bool { std.text.from_utf8_lossy(got).contains(what) }
+
+/// Plays without TLS, and gives everything it heard.
+priv fn play_plain(port: u16, script: Vec<str>, then: u16 = 0) -> str needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    let door = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move door)
+    std.sys.Net.set_nonblocking(door, true)?
+    let line = guest(door)?
+    defer std.sys.Net.close_quiet(move line)
+    std.sys.Net.set_nonblocking(line, false)?
+    let got = std.bytes.Bytes.new()
+    for step in script {
+        if step == "!" { break }
+        if step.starts_with("<") {
+            while !heard_enough(got, step[1..]) { if std.sys.Net.recv(line, mut got)? == 0 { return std.text.from_utf8_lossy(got) } }
+        } else { std.sys.Net.send(line, "${step[1..]}\r\n")? }
+    }
+    if then > 0 { passed_on(line, then)? }
+    std.text.from_utf8_lossy(got)
+}
+
+/// Passes bytes both ways between a guest and a server behind, until one of them hangs up.
+priv fn passed_on(line: std.os.Fd, port: u16) needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    let behind = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)?
+    defer std.sys.Net.close_quiet(move behind)
+    std.sys.Net.set_nonblocking(line, true)?
+    std.sys.Net.set_nonblocking(behind, true)?
+    for _ in 0..2_000 {
+        for there in [true, false] {
+            let bytes = std.bytes.Bytes.new()
+            let read = try { if there { std.sys.Net.recv(line, mut bytes)? } else { std.sys.Net.recv(behind, mut bytes)? } }
+            if read is .Ok(0) { return }
+            if read.is_ok() { if there { std.sys.Net.send(behind, bytes)? } else { std.sys.Net.send(line, bytes)? } }
+        }
+        std.sys.Clock.sleep(std.time.millis(2))
+    }
+}
+
+/// Plays through OpenSSL's own server.
+priv fn play_sealed(port: u16, cert: str, script: Vec<str>) -> str needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let command = std.sys.command("openssl")
+    for arg in ["s_server", "-quiet", "-naccept", "1", "-accept", "127.0.0.1:$port", "-cert", cert.clone(), "-key", "$cert.key"] { command.args.push(arg.clone()) }
+    let child = std.sys.spawn_io(command, std.sys.SpawnOptions { stderr: .Null, ..std.sys.SpawnOptions.piped() })?
+    defer child.abort()
+    let got = std.bytes.Bytes.new()
+    for step in script {
+        if step == "!" { break }
+        if step.starts_with("<") {
+            while !heard_enough(got, step[1..]) { if (child.read_stdout_within(mut got, 5 * SECOND) ?? 0) == 0 { return std.text.from_utf8_lossy(got) } }
+        } else { child.write_all("${step[1..]}\r\n")? }
+    }
+    // The last words have to leave before the server is ended.
+    std.sys.Clock.sleep(std.time.millis(200))
+    std.text.from_utf8_lossy(got)
+}
+
+priv fn play(p: Played) -> str needs { std.sys.Net, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    if p.speaks is .Plain { play_plain(p.port, p.script)? } else { play_sealed(if p.speaks is .Sealed { p.port } else { p.inner }, p.cert, p.script)? }
+}
+
+/// What came of an errand against a server that plays `script`, and what the server heard.
+priv fn against(speaks: Speaks, script: Vec<str>, ask: Ask, letter: bool = false) -> (str, str) needs { std.sys.Host, std.Log, Ssl, std.tasks.Tasks } fails { std.sys.IoError } {
+    let p = Played { port: free_port()?, inner: free_port()?, cert: std.sys.Env.var("SSL_CERT_FILE") ?? "SSL_CERT_FILE", speaks, script: script.clone() }
+    provide { OpenSsl, http.DnsLookup } {
+        provide { Outside.Live } {
+            scope {
+                let server = fork { play(p) ?? "the server broke" }
+                let porch = fork { if speaks is .Asked { play_plain(p.port, [">220 hello", "<EHLO", ">250-here", ">250 STARTTLS", "<STARTTLS", ">220 go on"], p.inner) ?? "" } else { "" } }
+                while !listening_at(p.port) || speaks is .Asked && !listening_at(p.inner) { std.sys.Clock.sleep(std.time.millis(10)) }
+                let came = try {
+                    if letter {
+                        Outside.mail("${ask.url}:${p.port}", "a password", "from@example.test", ["to@example.test"], std.bytes.of_str("Subject: Hi\n\n.dot\nlast"))?
+                    } else {
+                        let got = Outside.web(Ask { url: ask.url.replace("PORT", "${p.port}"), ..ask.clone() })?
+                        "${got.status} ${std.text.from_utf8_lossy(got.body)}"
+                    }
+                } catch { e => said_no(e) }
+                let _ = porch.join_ok()
+                (came, server.join_ok())
+            }
+        }
+    }
+}
+
+test "a question over HTTPS is answered, a wrong certificate is refused before anything is said, and a lost answer is unsure" {
+    provide { Trying, std.tasks.PoolTasks } {
+        let (sealed, plain): (Speaks, Speaks) = (.Sealed, .Plain)
+        let hello = Ask.get("https://localhost:PORT/v1/x?y=1", [Header { name: "authorization", value: "Bearer abc" }])
+        let (came, heard) = against(sealed, ["<\r\n\r\n", ">HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"], hello)?
+        assert came == "200 hi" && heard.starts_with("GET /v1/x?y=1 HTTP/1.1") && heard.contains("Bearer abc")
+        // The same server under a name that its certificate does not have.
+        let (refused, unheard) = against(sealed, ["<GET"], Ask.get("https://other.localhost:PORT/"))?
+        assert refused == "busy: The other server cannot be reached." && !unheard.contains("GET")
+        let post = Ask.post("http://localhost:PORT/", "text/plain", std.bytes.of_str("pay"))
+        assert against(plain, ["<pay", "!"], post)?.0.starts_with("unsure") && against(plain, ["<pay", ">HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhi", "!"], post)?.0.starts_with("unsure")
+        assert against(plain, ["<GET", "!"], Ask.get("http://localhost:PORT/"))?.0.starts_with("busy")
+        let slow = Ask { seconds: 1, ..post.clone() }
+        assert against(plain, ["<pay", "<never", "!"], slow)?.0.starts_with("unsure")
+        // Nothing leaves this machine in the open.
+        assert against(plain, ["<GET"], Ask.get("http://example.com/"))?.0 == "invalid: Nothing leaves this machine without TLS."
+    }
+}
+
+priv const TAKES: Vec<str> = ["<EHLO", ">250-here", ">250 AUTH LOGIN PLAIN", "<AUTH PLAIN AHVAZXhhbXBsZS50ZXN0AGEgcGFzc3dvcmQ=", ">235 in", "<MAIL FROM:<from@example.test>", ">250 ok", "<RCPT TO:<to@example.test>", ">250 ok", "<DATA", ">354 go on"]
+
+test "a letter is handed over with TLS or not at all, and only a lost answer to the whole of it is unsure" {
+    provide { Trying, std.tasks.PoolTasks } {
+        let smtps = Ask.get("smtps://u%40example.test@localhost")
+        let smtp = Ask.get("smtp://u%40example.test@localhost")
+        let (taken, refused, lost, early): (Vec<str>, Vec<str>, Vec<str>, Vec<str>) = ([], [], [], [])
+        for one in TAKES { taken.push(one.clone()); refused.push(one.clone()); lost.push(one.clone()) }
+        for one in ["<\r\n.\r\n", ">250 taken as 42"] { taken.push(one.clone()) }
+        for one in ["<\r\n.\r\n", ">554 spam"] { refused.push(one.clone()) }
+        for one in ["<\r\n.\r\n", "!"] { lost.push(one.clone()) }
+        for one in ["<EHLO", ">250 AUTH PLAIN", "!"] { early.push(one.clone()) }
+        let hello: Vec<str> = [">220 hello"]
+        let (came, heard) = against(.Sealed, joined(hello, taken), smtps, true)?
+        assert came == "250 taken as 42" && heard.contains("Subject: Hi\r\n\r\n..dot\r\nlast\r\n.\r\n")
+        // With STARTTLS the server is greeted again once the line is sealed.
+        assert against(.Asked, taken, smtp, true)?.0 == "250 taken as 42"
+        assert against(.Sealed, joined(hello, refused), smtps, true)?.0 == "invalid: The mail server said no: 554 spam"
+        assert against(.Sealed, joined(hello, lost), smtps, true)?.0.starts_with("unsure")
+        assert against(.Sealed, joined(hello, early), smtps, true)?.0.starts_with("invalid: The mail server does not accept")
+        // A server elsewhere that offers no TLS hears nothing of the letter.
+        let (open, overheard) = against(.Plain, [">220 hello", "<EHLO", ">250 AUTH PLAIN", "<EHLO scope\r\nEHLO", ">250 AUTH PLAIN", "<MAIL FROM", ">250 ok", "<RCPT", ">250 ok"], Ask.get("smtp://other.localhost"), true)?
+        assert !open.starts_with("250") && !overheard.contains("MAIL FROM")
+    }
+}
+
+priv fn joined(some: Vec<str>, more: Vec<str>) -> Vec<str> {
+    let all = some.clone()
+    all.append_cloned(more)
+    all
+}

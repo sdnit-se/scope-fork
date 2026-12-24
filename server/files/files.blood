@@ -1,0 +1,4 @@
+/// Files on records. Nothing is here yet.
+namespace scope.files
+
+pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}

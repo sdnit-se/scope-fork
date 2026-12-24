@@ -1,0 +1,77 @@
+/// Who is asking: a colleague, an agent a colleague let in, a key of its own, or Scope itself. All of them are one thing.
+namespace scope
+
+@derive(std.Json)
+pub struct Actor {
+    /// The colleague it is, or acts for.
+    pub member: Option<Id>,
+    /// What stands between: the name of an agent or a key. A colleague's own sign-in has none.
+    pub via: Option<str>,
+    /// What it may do is what these add up to.
+    pub roles: Vec<str>,
+    /// Less than that, for an agent let in with a role of its own.
+    pub narrow: Option<str>,
+    /// Where they are, which decides when today begins.
+    pub zone: str,
+    /// The hash of the pass they came in with.
+    @std.Json(omit_empty) priv pass: Option<str> = .None,
+}
+
+pub fn Actor.scope() -> Actor { Actor { member: .None, via: .Some("Scope"), roles: ["scope"], narrow: .None, zone: "UTC" } }
+
+/// Somebody at a door who has not said who they are.
+pub fn Actor.nobody(via: str) -> Actor { Actor { via: .Some(via.clone()), roles: [], ..Actor.scope() } }
+
+/// Whether somebody did this with their own hands.
+pub fn Actor.in_person(a: Actor) -> bool { a.member.is_some() && a.via.is_none() }
+
+/// The one role that a job for this actor has to be told of: a key's own, or the one an agent was let in with.
+pub fn Actor.lesser(a: Actor) -> Option<str> {
+    if a.narrow.is_some() || a.member.is_some() || a.roles.is_empty() { return a.narrow.clone() }
+    .Some(a.roles[0].clone())
+}
+
+/// Which zone a colleague is in, or else the company.
+priv const ZONE: str = "coalesce(m.zone, (SELECT value #>> '{}' FROM setting WHERE name = 'zone'), 'UTC')"
+
+/// PostgreSQL does the hashing, with a library that is checked. A session is only its hash here, so a copy of the database
+/// lets nobody in.
+priv fn admitted(token: str) -> Actor needs { Db } fails { Refusal } { let_in(Db.ask(sql"SELECT encode(sha256(convert_to($token, 'UTF8')), 'hex')")?)? }
+
+priv fn let_in(hash: str) -> Actor needs { Db } fails { Refusal } {
+    let found: Option<Actor> = first(sql"""
+        SELECT p.member, p.name AS via, CASE WHEN p.member IS NULL THEN ARRAY[p.role] ELSE array(SELECT role FROM holds h WHERE h.member = p.member AND h.trashed_at IS NULL) END AS roles,
+          CASE WHEN p.member IS NOT NULL THEN p.role END AS narrow, ${sql.frag(ZONE)} AS zone, p.hash AS pass
+        FROM pass p LEFT JOIN member m ON m.id = p.member
+        WHERE p.hash = $hash AND p.trashed_at IS NULL AND coalesce(p.ends_at > now(), true) AND m.left_at IS NULL AND m.trashed_at IS NULL
+        """)?
+    found ?? fail Refusal.new(.SignedOut, "You are signed out. Sign in to Scope again.")
+}
+
+/// The colleague a job acts for, with the rights they have now and not when they left it.
+priv fn colleague(id: Id, via: str) -> Actor needs { Db } fails { Refusal } {
+    let found: Option<Actor> = first(sql"""
+        SELECT id AS member, $via AS via, array(SELECT role FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL) AS roles, NULL AS narrow, ${sql.frag(ZONE)} AS zone
+        FROM member m WHERE id = $id AND left_at IS NULL AND trashed_at IS NULL
+        """)?
+    found ?? fail Refusal.new(.Forbidden, "The colleague who left this to be done is gone.")
+}
+
+/// The same one as they are now. Whoever has waited for a turn to write may have been let go meanwhile.
+priv fn still(by: Actor, job: bool) -> Actor needs { Db } fails { Refusal } {
+    if by.pass is .Some(hash) { return let_in(hash)? }
+    if job && by.member is .Some(id) { return Actor { narrow: by.narrow.clone(), ..colleague(id, by.via ?? "")? } }
+    by.clone()
+}
+
+/// What this caller may see and do, kind by kind, as a table to read from.
+priv fn sight(by: Actor) -> sql.Query needs { Db } fails { Refusal } {
+    let text = remembered("sight ${std.json.encode(Seer { member: .None, ..Seer.of(by) })}", sql"SELECT * FROM sight(${listed(by.roles)}, ${by.narrow})")?
+    sql"(SELECT * FROM json_to_recordset($text::json) AS x (kind text, may text[], sees text[], sets text[]))"
+}
+
+/// All of a caller that decides what they may see.
+@derive(std.Json)
+priv struct Seer { member: Option<Id>, roles: Vec<str>, narrow: Option<str> }
+
+pub fn Seer.of(by: Actor) -> Seer { Seer { member: by.member, roles: by.roles.clone(), narrow: by.narrow.clone() } }

@@ -1,0 +1,112 @@
+/// Many records at once. Merging: records that turn out to be the same company or person become one. What was linked to the others is
+/// linked to the one that stays, and the others lie in the trash and lead there. It is one call, so it can be looked at first and taken
+/// back.
+namespace scope.many
+
+/// The kinds that can be merged.
+priv const MERGED: Vec<str> = ["company", "person"]
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for kind in MERGED {
+        b.more(kind)
+        b.field("merged_into", "Merged into", .Link, to: kind.clone(), program: true)
+    }
+    b.right("seller", "merge", "do")
+    b.writes("merge", "Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order.", merge, open: .Granted)?
+}
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Merge {
+    pub kind: str,
+    /// The one that stays.
+    pub into: scope.Id,
+    /// At most eight others.
+    pub from: Vec<scope.Id>,
+}
+
+@derive(Copy, std.Json)
+priv struct Row { id: scope.Id }
+
+@derive(std.Json)
+priv struct Whole { row: std.json.Value }
+
+@derive(std.Json)
+priv struct Stored { name: str, words: str, type: scope.Holds, one: bool }
+
+@derive(std.Json)
+priv struct Leads { kind: str, name: str }
+
+priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
+    if !MERGED.contains(ask.kind) { fail scope.Refusal.on("kind", "Records of the kind ${ask.kind} cannot be merged.") }
+    if ask.from.is_empty() || ask.from.len() > 8 || ask.from.contains(ask.into) { fail scope.Refusal.on("from", "Choose one to eight others.") }
+    let kinds = scope.Records.kinds()?.filter { kind => kind.name == ask.kind }
+    if kinds.is_empty() { fail scope.Refusal.new(.Unknown, "There is no kind called ${ask.kind} that you may see.") }
+    kinds[0].needs("change")?
+    kinds[0].needs("trash")?
+    let ids: Vec<scope.Id> = [ask.into]
+    ids.append_cloned(ask.from)
+    let seen: Vec<Row> = scope.Records.find(scope.Find { kind: ask.kind.clone(), fields: .Some([]), fits: .Some(scope.Where { field: .Some("id"), equals: .Some(std.json.decode(std.json.encode(ids)) ?? .Null) }) })?.each()?
+    if seen.len() != ids.len() { fail scope.Refusal.new(.Unknown, "One of them is gone, in the trash, or closed to you.") }
+
+    let table = sql.ident(ask.kind)
+    let all = scope.listed(["$id" for id in ids])
+    let rows: Vec<Whole> = scope.known(sql"SELECT to_jsonb(t) AS row FROM $table t WHERE t.id = ANY ($all::uuid[]) ORDER BY array_position($all::uuid[], t.id)")?
+    let fields: Vec<Stored> = scope.known(sql"SELECT name, words, type, one FROM field WHERE kind = ${ask.kind} AND formula IS NULL AND name <> 'merged_into'")?
+    let taken: Vec<(str, std.json.Value)> = []
+    let changes: Vec<scope.Change> = []
+    for field in fields {
+        let has = held_in(rows[0].row, field.name)
+        for i in 1..rows.len() {
+            let .Some(value) = held_in(rows[i].row, field.name) else { continue }
+            if !kinds[0].fields.any({ one => one.name == field.name }) { fail scope.Refusal.on(field.name, "One of them holds something in ${field.words} that you may not see, so it would vanish unseen.") }
+            if has.is_some() || field.type is .Secret { continue }
+            has = .Some(value.clone())
+            // A company may have belonged to the one that it now is.
+            if value is .Str(text) && ids.any({ id => "$id" == text }) { continue }
+            if field.one { changes.push(scope.Change.to(ask.kind, ids[i], [scope.to(field.name, std.json.Value.Null)])) }
+            taken.push((field.name.clone(), value.clone()))
+        }
+    }
+
+    scope.Records.acting("merge")?
+    let touched: u64 = 0
+    for link in scope.known<Leads>(sql"SELECT kind, name FROM field WHERE formula IS NULL AND NOT fixed AND (type = 'any' OR type = 'link' AND links = ${ask.kind}) ORDER BY kind, name")? { touched += led(link, ask, ids)? }
+    // A legal hold is evidence and stays where it is, so what is now one record gets another like it.
+    for hold in scope.known<Hold>(sql"SELECT DISTINCT why FROM hold WHERE held = ANY ($all::uuid[]) AND held <> ${ask.into} AND trashed_at IS NULL")? {
+        changes.push(scope.Change.make("hold", scope.Records.fresh()?, [scope.to("held", ask.into), scope.to("why", hold.why)]))
+    }
+    if !taken.is_empty() { changes.push(scope.Change.to(ask.kind, ask.into, taken)) }
+    for id in ask.from { changes.push(scope.Change { trash: .Some(true), ..scope.Change.to(ask.kind, id, [scope.to("merged_into", ask.into)]) }) }
+    scope.Touched { touched: touched + scope.Records.put(changes)? }
+}
+
+@derive(std.Json)
+priv struct Hold { why: str }
+
+/// Leads what a link of one kind led to the others to the one that stays.
+priv fn led(link: Leads, ask: Merge, ids: Vec<scope.Id>) -> u64 needs { scope.Records } fails { scope.Refusal } {
+    let others = scope.listed(["$id" for id in ask.from])
+    let (table, column) = (sql.ident(link.kind), sql.ident(link.name))
+    let found: Vec<Row> = scope.known(sql"SELECT id FROM $table WHERE $column = ANY ($others::uuid[])")?
+    let changes: Vec<scope.Change> = []
+    for one in found {
+        // The one that stays does not lead to itself.
+        let to: Option<scope.Id> = if ids.contains(one.id) { .None } else { .Some(ask.into) }
+        changes.push(scope.Change.to(link.kind, one.id, [scope.to(link.name, to)]))
+    }
+    let all = try scope.Records.put(changes)
+    if !(all is .Err(e) && e.code is .Taken) { return all? }
+    // Some were linked to both, and one link is enough.
+    let touched: u64 = 0
+    for change in changes {
+        let went = try scope.Records.put([change.clone()])
+        touched += if went is .Err(e) && e.code is .Taken { scope.Records.put([scope.Change { kind: change.kind.clone(), id: change.id, trash: .Some(true) }])? } else { went? }
+    }
+    touched
+}
+
+priv fn held_in(row: std.json.Value, field: str) -> Option<std.json.Value> {
+    let .Some(value) = row.get_view(field) else { return .None }
+    if value is .Null || value is .Str(text) && text.is_empty() { .None } else { .Some(value.to_owned()) }
+}

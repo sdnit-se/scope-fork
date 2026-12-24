@@ -1,0 +1,106 @@
+/// What must not be read by accident: a key, a token, a confidential note. It is sealed as it is written and travels sealed,
+/// so it can stand in a call, a line of history or an answer and say nothing. It is opened where it is used.
+namespace scope
+
+/// `at` is the field and record it belongs to. Moved to another place it does not open.
+@derive(Eq, std.Json)
+pub struct Secret { priv sealed: str, priv at: str }
+
+@derive(Copy)
+pub enum Digest { Sha1, Sha256 }
+
+pub shareable service Vault {
+    fn seal(text: str, at: str) -> Secret;
+    fn open(secret: Secret) -> str fails { Refusal };
+    fn hmac(digest: Digest, key: [u8], data: [u8]) -> Vec<u8>;
+    /// 32 bytes that stand for a text and that only this Scope can make.
+    fn name(text: str) -> Vec<u8>;
+    /// Bytes nobody can guess, for a key or a session.
+    fn random(length: u64) -> Vec<u8>;
+}
+
+/// OpenSSL, the library that the rest of the world has checked. Blood's own has not been audited.
+pub shareable extern service Crypto {
+    fn sha1() -> u64 = "EVP_sha1"
+    fn sha256() -> u64 = "EVP_sha256"
+    fn aes_256_gcm() -> u64 = "EVP_aes_256_gcm"
+    fn random(@ptr mut out: [u8], n: i32) -> i32 = "RAND_bytes"
+    fn hmac(md: u64, @ptr key: [u8], key_n: i32, @ptr data: [u8], n: u64, @ptr mut out: [u8], @ptr mut out_n: [u32]) -> u64 = "HMAC"
+    fn ctx_new() -> u64 = "EVP_CIPHER_CTX_new"
+    fn ctx_free(ctx: u64) = "EVP_CIPHER_CTX_free"
+    fn ctx_ctrl(ctx: u64, cmd: i32, n: i32, @ptr mut bytes: [u8]) -> i32 = "EVP_CIPHER_CTX_ctrl"
+    fn begin(ctx: u64, cipher: u64, engine: u64, @ptr key: [u8], @ptr nonce: [u8], seals: i32) -> i32 = "EVP_CipherInit_ex"
+    /// What only has to be the same again when it is opened.
+    fn bind(ctx: u64, out: u64, @ptr mut out_n: [i32], @ptr data: [u8], n: i32) -> i32 = "EVP_CipherUpdate"
+    fn update(ctx: u64, @ptr mut out: [u8], @ptr mut out_n: [i32], @ptr data: [u8], n: i32) -> i32 = "EVP_CipherUpdate"
+    fn finish(ctx: u64, @ptr mut out: [u8], @ptr mut out_n: [i32]) -> i32 = "EVP_CipherFinal_ex"
+}
+
+priv const GET_TAG: i32 = 0x10
+priv const SET_TAG: i32 = 0x11
+priv const NONCE: u64 = 12
+priv const TAG: u64 = 16
+
+pub layer Vault.Live(word: str): Vault needs { Crypto } {
+    let key: Vec<u8> = key_for(word, "scope: sealed fields")
+    let names: Vec<u8> = key_for(word, "scope: ids")
+
+    fn seal(text: str, at: str) -> Secret {
+        let nonce = drawn(NONCE)
+        let tag: Vec<u8> = Vec.filled(TAG, 0)
+        let sealed: Vec<u8> = nonce.clone()
+        sealed.append_copy(ciphered(key, nonce, at, text, mut tag, true) ?? [])
+        sealed.append_copy(tag)
+        Secret { sealed: std.enc.base64_str(sealed, .Standard), at: at.clone() }
+    }
+
+    fn open(secret: Secret) -> str fails { Refusal } {
+        let sorry = Refusal.new(.Broken, "${secret.at} was sealed with another key than SCOPE_SECRET.")
+        let all = std.enc.base64_decode_vec(secret.sealed, .Standard) catch { _ => fail sorry }
+        if all.len() < NONCE + TAG { fail sorry }
+        let bytes = all.view_of()
+        let end = bytes.len() - TAG
+        let tag = std.slice.to_vec(bytes[end..])
+        let text = ciphered(key, bytes[..NONCE], secret.at, bytes[NONCE..end], mut tag, false) ?? fail sorry
+        std.bytes.to_str(text) catch { _ => fail sorry }
+    }
+
+    fn hmac(digest: Digest, key: [u8], data: [u8]) -> Vec<u8> { authentic(if digest is .Sha1 { Crypto.sha1() } else { Crypto.sha256() }, key, data) }
+    fn name(text: str) -> Vec<u8> { authentic(Crypto.sha256(), names, text) }
+    fn random(length: u64) -> Vec<u8> { drawn(length) }
+}
+
+priv fn key_for(word: str, use: str) -> Vec<u8> needs { Crypto } { authentic(Crypto.sha256(), use, word) }
+
+priv fn authentic(md: u64, key: [u8], data: [u8]) -> Vec<u8> needs { Crypto } {
+    let out: Vec<u8> = Vec.filled(64, 0)
+    let n: [u32; 1] = [0]
+    let _ = Crypto.hmac(md, key, key.len().to_i32(), data, data.len(), mut out.items.slice_mut(0, 64), mut n)
+    out.truncate(n[0].to_u64())
+    out
+}
+
+priv fn drawn(length: u64) -> Vec<u8> needs { Crypto } {
+    let out: Vec<u8> = Vec.filled(length, 0)
+    // Without chance there are no secrets, so this ends the cell and not only the call.
+    assert Crypto.random(mut out.items.slice_mut(0, length), length.to_i32()) == 1
+    out
+}
+
+/// AES-256-GCM one way or the other. Nothing when the tag does not fit, which is when somebody has touched the text or its place.
+priv fn ciphered(key: [u8], nonce: [u8], at: str, data: [u8], mut tag: Vec<u8>, seals: bool) -> Option<Vec<u8>> needs { Crypto } {
+    let ctx = Crypto.ctx_new()
+    defer Crypto.ctx_free(ctx)
+    let n: [i32; 1] = [0]
+    let room = data.len() + TAG
+    let out: Vec<u8> = Vec.filled(room, 0)
+    let last: Vec<u8> = Vec.filled(TAG, 0)
+    if Crypto.begin(ctx, Crypto.aes_256_gcm(), 0, key, nonce, if seals { 1 } else { 0 }) != 1 { return .None }
+    if Crypto.bind(ctx, 0, mut n, at, at.len().to_i32()) != 1 { return .None }
+    if Crypto.update(ctx, mut out.items.slice_mut(0, room), mut n, data, data.len().to_i32()) != 1 { return .None }
+    if !seals && Crypto.ctx_ctrl(ctx, SET_TAG, TAG.to_i32(), mut tag.items.slice_mut(0, TAG)) != 1 { return .None }
+    if Crypto.finish(ctx, mut last.items.slice_mut(0, TAG), mut n) != 1 { return .None }
+    if seals && Crypto.ctx_ctrl(ctx, GET_TAG, TAG.to_i32(), mut tag.items.slice_mut(0, TAG)) != 1 { return .None }
+    out.truncate(data.len())
+    .Some(out)
+}

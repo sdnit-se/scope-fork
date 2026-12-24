@@ -1,0 +1,72 @@
+/// Cells that cannot start, die, hang, and frames that are cut off.
+namespace scope
+
+test "a program that cannot start, dies at once or has no time left is reported as what it is" {
+    provide { std.sys.Host, std.Log.Null } {
+        let soon = std.sys.Clock.now() + 5_000 * MILLISECOND
+        provide { Cells.Live("/nowhere") } { assert (try Cells.send(.Settle, soon)) is .Err(.Unavailable) }
+        provide { Cells.Live("/bin/false") } { assert (try Cells.send(.Settle, soon)) is .Err(.Crashed) }
+        provide { Cells.Live("/usr/bin/yes") } { assert (try Cells.send(.Settle, soon)) is .Err(.Crashed) }
+        provide { Cells.Live("/bin/false") } { assert (try Cells.send(.Settle, 0)) is .Err(.Late) }
+    }
+}
+
+/// A program that does this in place of a cell.
+priv fn program(folder: str, text: str) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let path = "$folder/cell"
+    std.sys.write_text(path, "#!/bin/sh\n$text\n")?
+    let chmod = std.sys.command("chmod")
+    chmod.args.push("+x")
+    chmod.args.push(path.clone())
+    let _ = std.sys.run_bytes(chmod, 0)?
+    path
+}
+
+test "an errand that a cell had started on goes to no other cell, and one that hangs is ended in time" {
+    provide { std.sys.Host, std.Log.Null } {
+        let folder = std.r#test.TempDir.with_prefix("scope")?
+        let place = folder.path().clone()
+        defer std.r#test.TempDir.close_quiet(move folder)
+        std.sys.Fs.write("$place/reply", framed(ok("")))?
+        let once = program(place, "cat $place/reply\nhead -c ${framed(Errand.Settle).len() + 1} >/dev/null")?
+        let soon = std.sys.Clock.now() + 5_000 * MILLISECOND
+        provide { Cells.Live(once) } {
+            assert Cells.send(.Settle, soon)?.status == 200
+            assert (try Cells.send(.Settle, soon)) is .Err(.Crashed)
+        }
+        let hangs = program(place, "exec sleep 60")?
+        let started = std.sys.Clock.now()
+        provide { Cells.Live(hangs) } { assert (try Cells.send(.Settle, started + 300 * MILLISECOND)) is .Err(.Late) }
+        assert std.sys.Clock.now() - started < 2_000 * MILLISECOND
+    }
+}
+
+test "while the database is down, cells are not started one after another" {
+    provide { std.sys.Host, std.Log.Null } {
+        let folder = std.r#test.TempDir.with_prefix("scope")?
+        let place = folder.path().clone()
+        defer std.r#test.TempDir.close_quiet(move folder)
+        let down = program(place, "echo x >> $place/starts\nexit $UNAVAILABLE")?
+        let soon = std.sys.Clock.now() + 5_000 * MILLISECOND
+        provide { Cells.Live(down) } { for _ in 0..50 { assert (try Cells.send(.Settle, soon)) is .Err(.Unavailable) } }
+        assert std.sys.Fs.read_text("$place/starts")?.len() == 2
+    }
+}
+
+test "a frame is whole, not yet whole or refused, and never read past its end" {
+    let frame = framed(Reply { body: b"abc", ..ok("") })
+    for end in 0..frame.len() {
+        let part: Option<Reply> = unframed(frame[..end])?
+        assert part is .None
+    }
+    let whole: Option<Reply> = unframed(frame)?
+    assert whole is .Some(reply) && reply.status == 200 && reply.body == b"abc"
+    let bads: Vec<Vec<u8>> = [[255, 255, 255, 255], [0, 0, 0, 1, 7], [0, 0, 0, 3, 1, 200, 200]]
+    for bad in bads {
+        let refused = try {
+            let _: Option<Reply> = unframed(bad)?
+            false
+        } catch { std.Malformed { .. } | bind.TooLarge { .. } => true }
+        assert refused
+    }
+}

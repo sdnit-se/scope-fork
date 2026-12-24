@@ -1,0 +1,40 @@
+namespace scope
+
+test "a merge moves everything that was linked, fills what was missing, can be shown first and is taken back by whoever made it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove, olga) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?, olga()?)
+            let (stays, goes, deal, note, shared, person) = (new_id()?, new_id()?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", goes, [to("name", "Acme"), to("domain", "acme.test"), to("city", "Lund")]), Change.make("company", stays, [to("name", "Acme AB"), to("parent", goes)]),
+                Change.make("deal", deal, [to("name", "Deal"), to("company", goes)]), Change.make("person", person, [to("given", "Åsa"), to("company", goes)]), Change.make("note", note, [to("body", "One")]), Change.make("note", shared, [to("body", "Both")]),
+                Change.make("about", new_id()?, [to("item", note), to("target", goes)]), Change.make("about", new_id()?, [to("item", shared), to("target", goes)]), Change.make("about", new_id()?, [to("item", shared), to("target", stays)]),
+            ]))?
+            let ask = scope.many.Merge { kind: "company", into: stays, from: [goes] }
+            let look = calls(sven, Call { steps: [step("merge", ask)], preview: true })?
+            assert at(look, "changes.*.kind").contains("about") && Db.ask(sql"SELECT count(*) FROM company WHERE trashed_at IS NULL")? == "2"
+            let merged = at(called(sven, "merge", ask)?, "id")
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["name","domain","city","parent"]}"#))?, "rows") == "[{\"id\":\"$stays\",\"name\":\"Acme AB\",\"domain\":\"acme.test\",\"city\":\"Lund\",\"parent\":null}]"
+            assert at(tried(sven, "find", asking("deal", r#"{"fields":["company"]}"#))?, "rows.0.company.name") == "Acme AB" && at(tried(sven, "find", asking("person", r#"{"fields":["company"]}"#))?, "rows.0.company.name") == "Acme AB"
+            assert at(tried(sven, "find", asking("about", "{\"fields\":[\"item\"],\"where\":{\"field\":\"target\",\"is\":\"$stays\"}}"))?, "rows.*.item.name").split("|").len() == 2
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["merged_into"],"trashed":true}"#))?, "rows.0.merged_into.name") == "Acme AB"
+            // What only Scope fills in is taken back by the one who had it done.
+            assert refusal(tove, "undo", Undo { call: uuid(merged)? }) == "forbidden: Merged into is filled in by Scope or closed to your role." && refusal(sven, "undo", Undo { call: uuid(merged)? }) == "done"
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["name","domain","parent"],"order":["name"]}"#))?, "rows.*.domain") == "acme.test|null" && at(tried(sven, "find", asking("deal", r#"{"fields":["company"]}"#))?, "rows.0.company.name") == "Acme"
+            // And once more, now that one of them is on legal hold.
+            let _ = as_scope([Change.make("hold", new_id()?, [to("held", goes), to("why", "A dispute")])])?
+            assert refusal(sven, "merge", ask) == "done" && refusal(olga, "erase", Erase { id: stays }) == "invalid: This is on legal hold and cannot be erased by anybody."
+        }
+    }
+}
+
+test "a seller cannot merge away what they may not see" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (stays, goes) = (new_id()?, new_id()?)
+            let _ = as_scope([Change.make("company", stays, [to("name", "A")]), Change.make("company", goes, [to("name", "B"), to("revenue", Money { amount: std.json.decode<std.json.Number>("5")?, currency: "SEK" })])])?
+            assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: stays, from: [goes] }).contains("that you may not see") && refusal(olga()?, "merge", scope.many.Merge { kind: "company", into: stays, from: [goes] }) == "done"
+        }
+    }
+}

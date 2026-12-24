@@ -1,0 +1,111 @@
+/// What a new kind or field does to the tables, in the same transaction and whoever added it: a release, an administrator
+/// or an agent. It belongs to the floor and not to the rules, so it has the database itself.
+namespace scope
+
+priv fn shape_follows(lines: Vec<Done>) needs { Db } fails { Refusal } { read_back(shaped(lines)?)? }
+
+/// Makes the tables and columns, and says which kinds were touched.
+priv fn shaped(lines: Vec<Done>) -> Vec<str> needs { Db } fails { Refusal } {
+    let touched: Vec<str> = []
+    for line in lines {
+        match line.kind {
+            _ if line.touched("erased") => continue,
+            "kind" => if line.is_new() { table_made(line)? },
+            "field" => if line.is_new() { column_made(line)? } else { column_changed(line)? },
+            _ => continue,
+        }
+        let kind = Db.ask(if line.kind == "kind" { sql"SELECT name FROM kind WHERE id = ${line.record}" } else { sql"SELECT kind FROM field WHERE id = ${line.record}" })?
+        if !touched.contains(kind) { touched.push(kind) }
+    }
+    touched
+}
+
+/// Every kind that was touched is read the way the next caller will, so a shape that cannot be read is refused here.
+priv fn read_back(touched: Vec<str>) needs { Db } fails { Refusal } {
+    for name in touched {
+        let read = try { rows_found(Actor.scope(), Actor.scope(), Find { kind: name.clone(), limit: .Some(1) })? }
+        if read is .Err(e) && !(e.code is .Unknown) { fail Refusal.new(.Invalid, "$name could not be read after this: ${e.sentence}") }
+    }
+}
+
+priv fn table_made(line: Done) needs { Db } fails { Refusal } {
+    let name = named(line, "name")?
+    Db.say("CREATE TABLE \"$name\" ($RECORD); ${wears(name)}")?
+}
+
+/// A permanent name, for a table or a column. A company's own begin with `c_`, so that no release can ever bring the same.
+priv fn named(line: Done, field: str) -> str fails { Refusal } {
+    let name = line.value(field)
+    let fine = name.len() > 0 && name.len() <= 50 && std.text.is_ascii_lower(name.byte(0)) && std.bytes.of_str(name).all({ c => std.text.is_ascii_lower(c) || std.text.is_ascii_digit(c) || c == '_' })
+    if !fine { fail Refusal.on(field, "A permanent name is 1 to 50 of a-z, 0-9 and _, and starts with a letter.") }
+    if line.rule != .Some(RELEASED) && field == "name" && !name.starts_with("c_") { fail Refusal.on(field, "Your own kinds and fields have names that begin with c_, such as c_$name.") }
+    name
+}
+
+/// Tables of this kind are read by others meanwhile. A change of shape waits for them and they for it, so it gives up early
+/// when somebody holds on to the table, such as a backup.
+priv fn patient(text: str) needs { Db } fails { Refusal } {
+    let _ = Db.ask(sql"SELECT set_config('lock_timeout', '1000ms', true)")?
+    Db.say(text)?
+    let _ = Db.ask(sql"SELECT set_config('lock_timeout', '5s', true)")?
+}
+
+priv fn column_made(line: Done) needs { Db } fails { Refusal } {
+    if !line.value("formula").is_empty() { return }
+    let (kind, name) = (Db.ask(sql"SELECT kind FROM field WHERE id = ${line.record}")?, named(line, "name")?)
+    if !Db.ask(sql"SELECT 1 FROM every_field WHERE kind = $kind AND name = $name AND common")?.is_empty() { fail Refusal.on("name", "Every kind has a $name already.") }
+    let holds: Holds = std.json.decode("\"${line.value("type")}\"") catch { _ => fail Refusal.on("type", "There is no type called ${line.value("type")}.") }
+    // What is needed cannot be made later without a value for the records that are there.
+    let needed = line.value("needed") == "true"
+    let strict = needed && Db.ask(sql"SELECT 1 FROM ${sql.ident(kind)} LIMIT 1")?.is_empty()
+    let leads = match holds {
+        .Link => " REFERENCES \"${named(line, "links")?}\"(id) ON DELETE ${if needed { "CASCADE" } else { "SET NULL" }}",
+        .Any => " REFERENCES record(id) ON DELETE CASCADE",
+        .Id => fail Refusal.on("type", "Only a record itself holds an id. Use link or any."),
+        _ => "",
+    }
+    patient("ALTER TABLE \"$kind\" ADD COLUMN IF NOT EXISTS \"$name\" ${holds.forms().0}${if strict { " NOT NULL" } else { "" }}$leads")?
+    if holds is .Link | .Any { Db.say("CREATE INDEX ON \"$kind\" (\"$name\")")? }
+    if line.value("one") == "true" { Db.say(unique(kind, name))? }
+}
+
+priv fn unique(kind: str, name: str) -> str { "CREATE UNIQUE INDEX IF NOT EXISTS \"$kind.$name\" ON \"$kind\" (lower(\"$name\"::text))" }
+
+/// Marks on a field that is there. Its type, kind and permanent name are `fixed`, so the database refuses to change those.
+priv fn column_changed(line: Done) needs { Db } fails { Refusal } {
+    let at = Db.ask(sql"SELECT kind || '.' || name FROM field WHERE id = ${line.record} AND formula IS NULL")?.split(".")
+    if at.len() != 2 { return }
+    let (kind, name) = (at[0].clone(), at[1].clone())
+    match line.value("one") {
+        "true" => patient(unique(kind, name))?,
+        "false" => patient("DROP INDEX IF EXISTS \"$kind.$name\"")?,
+        _ => (),
+    }
+    // Nobody can fill in a field that is in the trash, so it is not needed while it is there.
+    if line.touched("needed") || line.touched("trashed_at") {
+        let needed = Db.ask(sql"SELECT 1 FROM field WHERE id = ${line.record} AND needed AND trashed_at IS NULL")?
+        patient("ALTER TABLE \"$kind\" ALTER COLUMN \"$name\" ${if needed.is_empty() { "DROP" } else { "SET" }} NOT NULL")?
+    }
+    match line.value("searched") {
+        "true" => { let _ = Db.ask(sql"INSERT INTO word SELECT t.id, $name, $kind, words(t.${sql.ident(name)}::text) FROM ${sql.ident(kind)} t WHERE t.${sql.ident(name)} IS NOT NULL ON CONFLICT (record, field) DO UPDATE SET words = excluded.words")? },
+        "false" => { let _ = Db.ask(sql"DELETE FROM word WHERE kind = $kind AND field = $name")? },
+        _ => (),
+    }
+}
+
+/// Erasing a field that the company added takes its column along, and erasing a kind its records and its table. What comes with a
+/// release cannot go, since the program works on it.
+priv fn shape_goes(kind: str, id: Id) needs { Db } fails { Refusal } {
+    if !(kind is "kind" | "field") { return }
+    let (of, name) = (Db.ask(if kind == "kind" { sql"SELECT name FROM kind WHERE id = $id" } else { sql"SELECT kind FROM field WHERE id = $id" })?, Db.ask(sql"SELECT name FROM ${sql.ident(kind)} WHERE id = $id")?)
+    if !name.starts_with("c_") { fail Refusal.new(.Forbidden, "This came with Scope and cannot be erased. In the trash it is out of the way.") }
+    if kind == "field" {
+        let _ = Db.ask(sql"DELETE FROM word WHERE kind = $of AND field = $name")?
+        return patient("ALTER TABLE \"$of\" DROP COLUMN IF EXISTS \"$name\"")?
+    }
+    let leads = Db.ask(sql"SELECT kind || '.' || name FROM field WHERE links = $name AND kind <> $name LIMIT 1")?
+    if !leads.is_empty() { fail Refusal.new(.Invalid, "The field $leads leads to it. Erase that first.") }
+    let _ = Db.ask(sql"DELETE FROM record WHERE kind = $name")?
+    let _ = Db.ask(sql"DELETE FROM record WHERE id IN (SELECT id FROM field WHERE kind = $name)")?
+    patient("DROP TABLE \"$name\"")?
+}

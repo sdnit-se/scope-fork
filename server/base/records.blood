@@ -1,0 +1,201 @@
+/// What an operation holds. It can read what its caller may see, change what its caller may change, and look things up for
+/// itself where PostgreSQL refuses to write. It has no connection, so it cannot go round any of that, end the transaction or
+/// become somebody else.
+namespace scope
+
+pub service Records {
+    /// Rows the caller may see.
+    fn find(ask: Find) -> Found fails { Refusal };
+    fn total(ask: Total) -> Totals fails { Refusal };
+    fn search(ask: Search) -> Hits fails { Refusal };
+    /// History the caller may see.
+    fn told(ask: Since) -> Vec<Told> fails { Refusal };
+    fn kinds() -> Vec<Kind> fails { Refusal };
+
+    /// The only way to write. Says how many records it touched. Many at once cost little more than one.
+    fn put(changes: Vec<Change>) -> u64 fails { Refusal };
+    /// Deletes a record and all that was known about it.
+    fn erase(id: Id) fails { Refusal };
+    /// Puts back everything a call changed, and what followed from it.
+    fn undo(call: Id) -> u64 fails { Refusal };
+    /// The bytes of a file, in parts of about a megabyte. They have the rights of their record and go when it is erased.
+    fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal };
+    fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal };
+
+    /// What the program needs to know, whoever asks: every row of a question, as JSON. `known` and `known_one` read it.
+    /// It must not reach an answer unless the caller may see it. The test that looks for leaks calls every operation as every role.
+    fn know(query: sql.Query) -> str fails { Refusal };
+    /// From here on the operation writes as Scope, for a reason that history keeps. Only one that is not open to everybody may.
+    fn acting(why: str) fails { Refusal };
+    /// Leaves an operation to be done as soon as this is safe, or `at` a time. The same `why` never leaves it twice.
+    fn leave(does: str, input: str, why: str, when: Option<str>) fails { Refusal };
+    /// Has a job tried again, or given up. One that is under way is refused.
+    fn job(id: Id, again: bool) fails { Refusal };
+    /// Blanks what calls of more than a week ago asked and answered, since it can name people, and makes one line of text that was
+    /// saved many times within a minute.
+    fn forget() fails { Refusal };
+
+    fn by() -> Actor;
+    /// Where this Scope is, for a link in a letter.
+    fn address() -> str;
+    /// An id for a new record. It is the same when the same call is shown first or sent again.
+    fn fresh() -> Id fails { Refusal };
+    /// The id that belongs to a cause, such as a delivery from somebody who may deliver twice.
+    fn id_for(why: str) -> Id fails { Refusal };
+}
+
+/// Who is at work. Only the foundation can name it, so no operation takes a turn of its own.
+priv service Working {
+    fn now() -> Work;
+    /// The next to work: a rule by its name, or an operation, which may act as Scope if it is `free` to.
+    fn turn(rule: Option<str>, free: bool);
+    fn acting(why: str);
+    /// How many ids this call has made.
+    fn made() -> u64;
+}
+
+pub layer Working.Live(move work: Work): Working {
+    let held: std.sync.Mutex<Work> = std.sync.Mutex.new(move work)
+
+    fn now() -> Work { held.with({ w => w.clone() }) }
+    fn turn(rule: Option<str>, free: bool) { held.with({ mut w => { w.rule = rule.clone(); w.acted = false; w.free = free } }) }
+    fn acting(why: str) { held.with({ mut w => { w.acted = w.acted || w.rule.is_none(); w.rule = .Some(why.clone()) } }) }
+    fn made() -> u64 { held.with({ mut w => { w.made += 1; w.made } }) }
+}
+
+/// Every row the program needs to know, by the names of its columns.
+pub fn known<T: std.Json>(query: sql.Query) -> Vec<T> needs { Records } fails { Refusal } { decoded(Records.know(query)?)? }
+
+pub fn known_one<T: std.Json>(query: sql.Query) -> Option<T> needs { Records } fails { Refusal } {
+    let found: Vec<T> = known(query)?
+    (try found.swap_remove(0)).ok()
+}
+
+/// Leaves an operation to be done with this input.
+pub fn later<I: std.Json>(does: str, input: I, why: str, at: Option<str> = .None) needs { Records } fails { Refusal } { Records.leave(does, std.json.encode(input), why, at)? }
+
+/// The moment that this call happens, as a field of a time takes it.
+pub fn moment() -> str needs { Records } fails { Refusal } {
+    let found: Option<Moment> = known_one(sql"SELECT now() AS now")?
+    (found ?? fail Refusal.broken()).now
+}
+
+@derive(std.Json)
+pub struct Moment { pub now: str }
+
+/// One call at work: who asked, and why it writes as Scope when it does.
+priv struct Work {
+    by: Actor,
+    call: Id,
+    home: str,
+    rule: Option<str>,
+    /// Whether Scope does this for a reason of its own, and not because a rule follows from what somebody wrote.
+    acted: bool = false,
+    /// Whether what runs now may write as Scope.
+    free: bool = false,
+    made: u64 = 0,
+}
+
+/// Whose rights count for what is written now.
+priv fn hand(w: Work) -> Actor { if w.rule.is_some() { Actor.scope() } else { w.by.clone() } }
+
+priv fn worked(book: Book, by: Actor, id: Option<Id>) -> Work needs { Db } fails { Refusal } {
+    let call = id ?? uuid(Db.ask(sql"SELECT gen_random_uuid()")?)?
+    Work { by: by.clone(), call, home: book.address.clone(), rule: .None }
+}
+
+pub layer Records.Live: Records needs { Db, Vault, Working } {
+    fn find(ask: Find) -> Found fails { Refusal } { rows_found(hand(Working.now()), Working.now().by, ask)? }
+    fn total(ask: Total) -> Totals fails { Refusal } { added_up(hand(Working.now()), Working.now().by, ask)? }
+    fn search(ask: Search) -> Hits fails { Refusal } { searched(Working.now().by, ask)? }
+    fn told(ask: Since) -> Vec<Told> fails { Refusal } { recalled(Working.now().by, ask)? }
+    fn kinds() -> Vec<Kind> fails { Refusal } { shapes(Working.now().by)? }
+    fn put(changes: Vec<Change>) -> u64 fails { Refusal } { apart({ => try written(Working.now(), changes) })? }
+    fn erase(id: Id) fails { Refusal } { erased(Working.now(), id)? }
+    fn undo(call: Id) -> u64 fails { Refusal } { taken_back(Working.now(), call)? }
+    fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal } { part_kept(Working.now(), id, part, bytes)? }
+    fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal } { part_read(hand(Working.now()), id, part)? }
+    fn know(query: sql.Query) -> str fails { Refusal } { looked_up(query)? }
+    fn acting(why: str) fails { Refusal } {
+        if !Working.now().free { fail Refusal.new(.Broken, "An operation that is open to everybody cannot act as Scope.") }
+        Working.acting(why)
+    }
+    fn leave(does: str, input: str, why: str, when: Option<str>) fails { Refusal } { left(Working.now(), does, input, why, when)? }
+    fn job(id: Id, again: bool) fails { Refusal } { job_turned(id, again)? }
+    fn forget() fails { Refusal } { calls_forgotten()?; texts_joined()? }
+    fn by() -> Actor { Working.now().by }
+    fn address() -> str { Working.now().home }
+    fn fresh() -> Id fails { Refusal } { id_of("${Working.now().call}:${Working.made()}") }
+    fn id_for(why: str) -> Id fails { Refusal } { id_of(why) }
+}
+
+/// While something is on its way out there is no transaction, so nothing can be read or written, and no lock is held.
+pub layer Records.Shut: Records {
+    fn find(_ask: Find) -> Found fails { Refusal } { fail shut() }
+    fn total(_ask: Total) -> Totals fails { Refusal } { fail shut() }
+    fn search(_ask: Search) -> Hits fails { Refusal } { fail shut() }
+    fn told(_ask: Since) -> Vec<Told> fails { Refusal } { fail shut() }
+    fn kinds() -> Vec<Kind> fails { Refusal } { fail shut() }
+    fn put(_changes: Vec<Change>) -> u64 fails { Refusal } { fail shut() }
+    fn erase(_id: Id) fails { Refusal } { fail shut() }
+    fn undo(_call: Id) -> u64 fails { Refusal } { fail shut() }
+    fn store(_id: Id, _part: u64, _bytes: Vec<u8>) fails { Refusal } { fail shut() }
+    fn stored(_id: Id, _part: u64) -> Vec<u8> fails { Refusal } { fail shut() }
+    fn know(_query: sql.Query) -> str fails { Refusal } { fail shut() }
+    fn acting(_why: str) fails { Refusal } { fail shut() }
+    fn leave(_does: str, _input: str, _why: str, _when: Option<str>) fails { Refusal } { fail shut() }
+    fn job(_id: Id, _again: bool) fails { Refusal } { fail shut() }
+    fn forget() fails { Refusal } { fail shut() }
+    fn by() -> Actor { Actor.scope() }
+    fn address() -> str { "" }
+    fn fresh() -> Id fails { Refusal } { fail shut() }
+    fn id_for(_why: str) -> Id fails { Refusal } { fail shut() }
+}
+
+priv fn shut() -> Refusal { Refusal.new(.Broken, "An operation reads and writes before and after it reaches outside, never while it does.") }
+
+/// Does something whole or not at all, so that an operation may go on after a refusal that it expected.
+priv fn apart<T>(work: () -> Result<T, Refusal> from {}) -> T needs { Db } fails { Refusal } {
+    Db.say("SAVEPOINT apart")?
+    let done = work()
+    Db.say(if done.is_ok() { "RELEASE apart" } else { "ROLLBACK TO apart; RELEASE apart" })?
+    match move done {
+        .Ok(value) => value,
+        .Err(e) => fail e.clone(),
+    }
+}
+
+/// A look at the tables where PostgreSQL itself refuses to write, also from inside a function.
+priv fn looked_up(query: sql.Query) -> str needs { Db } fails { Refusal } {
+    apart({ => try {
+        Db.say("SET LOCAL transaction_read_only = on")?
+        Db.ask(sql"SELECT coalesce(json_agg(x), '[]') FROM ($query) x")?
+    } })?
+}
+
+@derive(std.Json)
+priv struct Who { call: Id, by: Option<Id>, via: Option<str>, rule: Option<str>, acted: bool }
+
+/// Tells the database who writes next.
+priv fn stand(w: Work) needs { Db } fails { Refusal } {
+    let who = std.json.encode(Who { call: w.call, by: w.by.member, via: w.by.via.clone(), rule: w.rule.clone(), acted: w.acted })
+    let _ = Db.ask(sql"SELECT set_config('scope.who', $who, true)")?
+}
+
+/// The kind of a record, when `by` may see that very record.
+priv fn kind_of(by: Actor, id: Id) -> Kind needs { Db } fails { Refusal } {
+    let kind = shape(by, Db.ask(sql"SELECT kind FROM record WHERE id = $id")?) catch { _ => fail Refusal.new(.Unknown, "That record is gone, or closed to you.") }
+    if Db.ask(sql"SELECT 1 FROM ${sql.ident(kind.name)} t WHERE t.id = $id AND ${kind.guard()}")?.is_empty() { fail Refusal.new(.Unknown, "That record is gone, or closed to you.") }
+    kind
+}
+
+priv fn part_kept(w: Work, id: Id, part: u64, bytes: Vec<u8>) needs { Db } fails { Refusal } {
+    kind_of(hand(w), id)?.needs("change")?
+    let _ = Db.ask(sql"INSERT INTO part (record, n, bytes) VALUES ($id, $part, decode(${std.enc.base64_str(bytes, .Standard)}, 'base64')) ON CONFLICT (record, n) DO UPDATE SET bytes = excluded.bytes")?
+}
+
+priv fn part_read(by: Actor, id: Id, part: u64) -> Vec<u8> needs { Db } fails { Refusal } {
+    let _ = kind_of(by, id)?
+    let text = Db.ask(sql"SELECT translate(encode(bytes, 'base64'), E'\\n', '') FROM part WHERE record = $id AND n = $part")?
+    std.enc.base64_decode_vec(text, .Standard) catch { _ => fail Refusal.broken() }
+}

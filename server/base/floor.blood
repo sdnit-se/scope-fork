@@ -1,0 +1,161 @@
+/// The floor: what PostgreSQL keeps whoever writes, this program, another release of it or a hand in `psql`. Every record
+/// has a row in `record`, every change has a line in `change` that says who, and nothing is written by nobody. All other
+/// tables are kinds and fields, which areas name in their lists.
+namespace scope
+
+/// What every record has, beside its own fields. `every_field` names the ones that can be read.
+priv const RECORD: str = "id uuid PRIMARY KEY REFERENCES record ON DELETE CASCADE, made_at timestamptz NOT NULL, made_by uuid, made_via text, changed_at timestamptz, changed_by uuid, changed_via text, trashed_at timestamptz"
+
+/// Made once, in an empty database. What a later release wants otherwise is a `once` in the area `ground`.
+priv const TABLES: str = """
+    CREATE TYPE price AS (amount numeric, currency text);
+    CREATE TABLE record (id uuid PRIMARY KEY, kind text NOT NULL);
+    -- The history. `rule` is why Scope wrote a line, and `acted` says that it did so for a reason of its own and not because a rule
+    -- follows from what somebody wrote.
+    CREATE TABLE change (n bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), call uuid, by uuid, via text, rule text, acted boolean NOT NULL DEFAULT false,
+      kind text NOT NULL, record uuid NOT NULL, was jsonb, now jsonb);
+    CREATE INDEX change_record ON change (record, n);
+    CREATE INDEX change_call ON change (call);
+    CREATE INDEX change_shape ON change (n) WHERE kind IN ('kind', 'field', 'role', 'rights');
+    -- Answers that were given, work that is due, and what has been begun outside. Of a call that is done only the mark of what it
+    -- asked is kept, since that can hold a secret, and what its operations answered. What it changed stands in `change`. `began` is what
+    -- was handed to somebody outside, and when that is done it is only `{}`. `away` says that the last try found nobody there.
+    CREATE TABLE call (id uuid PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), by uuid, via text, role text, cause uuid, timer text, steps json, asked text,
+      due timestamptz, tries int NOT NULL DEFAULT 0, away boolean NOT NULL DEFAULT false, began json, answer json, trouble text);
+    CREATE INDEX call_open ON call (due) WHERE steps IS NOT NULL;
+    CREATE INDEX call_cause ON call (cause) WHERE cause IS NOT NULL;
+    -- The words of each searched field, and the bytes of a file in parts.
+    CREATE TABLE word (record uuid REFERENCES record ON DELETE CASCADE, field text, kind text NOT NULL, words tsvector NOT NULL, PRIMARY KEY (record, field));
+    CREATE INDEX word_words ON word USING gin (words);
+    CREATE TABLE part (record uuid REFERENCES record ON DELETE CASCADE, n int, bytes bytea NOT NULL, PRIMARY KEY (record, n));
+    -- What has been done once in this database.
+    CREATE TABLE once (name text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), breaks boolean NOT NULL);
+
+    -- These four are needed before anything can be written the ordinary way. The area `ground` names their fields.
+    CREATE TABLE kind ($RECORD, name text NOT NULL UNIQUE, words text NOT NULL, label text NOT NULL, mine text, "on" text);
+    CREATE TABLE field ($RECORD, kind text NOT NULL REFERENCES kind(name), name text NOT NULL, words text NOT NULL, type text NOT NULL, links text REFERENCES kind(name),
+      choices jsonb, formula text, reads text[], one boolean NOT NULL DEFAULT false, closed boolean NOT NULL DEFAULT true, needed boolean NOT NULL DEFAULT false,
+      fixed boolean NOT NULL DEFAULT false, program boolean NOT NULL DEFAULT false, searched boolean NOT NULL DEFAULT false, UNIQUE (kind, name));
+    CREATE TABLE role ($RECORD, name text NOT NULL UNIQUE, words text NOT NULL, program boolean NOT NULL DEFAULT false);
+    CREATE TABLE rights ($RECORD, role text NOT NULL REFERENCES role(name), kind text NOT NULL, may text[] NOT NULL, opens text[] NOT NULL DEFAULT '{}', UNIQUE (role, kind));
+    COMMENT ON CONSTRAINT kind_name_key ON kind IS 'There is a kind called that already, maybe in the trash. Take it back or erase it.';
+    COMMENT ON CONSTRAINT field_kind_name_key ON field IS 'There is a field called that already, maybe in the trash. Take it back or erase it.';
+    COMMENT ON CONSTRAINT role_name_key ON role IS 'There is a role called that already, maybe in the trash. Take it back or erase it.';
+    COMMENT ON CONSTRAINT rights_role_kind_key ON rights IS 'That role has a line for that already, maybe in the trash. Change that one.';
+    """
+
+/// Put in place by the first release that has them so. An older program that starts later leaves them.
+priv const FUNCTIONS: str = r#"
+    CREATE OR REPLACE FUNCTION add_price(so_far jsonb, p price) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN (p).amount IS NULL THEN so_far
+      ELSE so_far || jsonb_build_object((p).currency, coalesce((so_far ->> (p).currency)::numeric, 0) + (p).amount) END $$;
+    CREATE OR REPLACE AGGREGATE sum(price) (SFUNC = add_price, STYPE = jsonb, INITCOND = '{}');
+    -- Small letters without accents, and nothing between words but a space.
+    CREATE OR REPLACE FUNCTION plain(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT regexp_replace(translate(lower(regexp_replace(
+      normalize(t, NFKD), U&'[\0300-\036F]', '', 'g')), 'øæłđß', 'oalds'), '[^[:alnum:]]+', ' ', 'g') $$;
+    -- Text over about a megabyte of words cannot be indexed, so the end of a very long note is not found by search.
+    CREATE OR REPLACE FUNCTION words(t text) RETURNS tsvector LANGUAGE sql IMMUTABLE AS $$ SELECT to_tsvector('simple', coalesce(plain(left(t, 200000)), '')) $$;
+
+    CREATE OR REPLACE FUNCTION keep() RETURNS trigger LANGUAGE plpgsql AS $$
+    DECLARE
+      who jsonb := nullif(current_setting('scope.who', true), '')::jsonb;
+      stamps text[] := '{id,made_at,made_by,made_via,changed_at,changed_by,changed_via}';
+      old_ jsonb := CASE WHEN TG_OP = 'UPDATE' THEN to_jsonb(OLD) - stamps ELSE '{}' END;
+      was_ jsonb; now_ jsonb; f record;
+    BEGIN
+      IF who IS NULL THEN RAISE insufficient_privilege USING MESSAGE = 'Nobody has said who is writing.'; END IF;
+      SELECT jsonb_object_agg(key, old_ -> key), jsonb_object_agg(key, value) INTO was_, now_
+        FROM jsonb_each(to_jsonb(NEW) - stamps) WHERE value <> coalesce(old_ -> key, 'null');
+      IF TG_OP = 'INSERT' THEN
+        INSERT INTO record (id, kind) VALUES (NEW.id, TG_TABLE_NAME);
+        NEW.made_at := clock_timestamp(); NEW.made_by := who ->> 'by'; NEW.made_via := coalesce(who ->> 'rule', who ->> 'via');
+        was_ := NULL;
+      ELSIF now_ IS NULL THEN RETURN NULL;
+      END IF;
+      FOR f IN SELECT name, words, type, fixed, searched FROM field WHERE kind = TG_TABLE_NAME AND now_ ? name AND (fixed OR searched OR type = 'secret') LOOP
+        -- Evidence is never rewritten. Only a link may empty itself, when what it led to is erased.
+        IF f.fixed AND was_ ->> f.name IS NOT NULL AND NOT (f.type IN ('link', 'any') AND now_ ->> f.name IS NULL) THEN
+          RAISE EXCEPTION USING ERRCODE = 'SCOPE', MESSAGE = f.words || ' is kept as it was first written.'; END IF;
+        IF f.type = 'secret' THEN
+          now_ := now_ || jsonb_build_object(f.name, now_ ->> f.name IS NOT NULL);
+          IF was_ IS NOT NULL THEN was_ := was_ || jsonb_build_object(f.name, was_ ->> f.name IS NOT NULL); END IF;
+        END IF;
+        IF f.searched THEN INSERT INTO word VALUES (NEW.id, f.name, TG_TABLE_NAME, words(now_ ->> f.name)) ON CONFLICT (record, field) DO UPDATE SET words = excluded.words; END IF;
+      END LOOP;
+      IF TG_OP = 'UPDATE' AND who ->> 'rule' IS NULL THEN NEW.changed_at := now(); NEW.changed_by := who ->> 'by'; NEW.changed_via := who ->> 'via'; END IF;
+      INSERT INTO change (call, by, via, rule, acted, kind, record, was, now)
+        VALUES ((who ->> 'call')::uuid, (who ->> 'by')::uuid, who ->> 'via', who ->> 'rule', coalesce((who ->> 'acted')::boolean, false), TG_TABLE_NAME, NEW.id, was_, coalesce(now_, '{}'));
+      PERFORM pg_notify('scope', '');
+      RETURN NEW;
+    END $$;
+
+    -- To erase is to delete the row in `record`. What was known goes with it, and one line stays: something was here.
+    CREATE OR REPLACE FUNCTION gone() RETURNS trigger LANGUAGE plpgsql AS $$
+    DECLARE who jsonb := nullif(current_setting('scope.who', true), '')::jsonb;
+    BEGIN
+      IF TG_TABLE_NAME <> 'record' THEN DELETE FROM record WHERE id = OLD.id; RETURN NULL; END IF;
+      IF who IS NULL THEN RAISE insufficient_privilege USING MESSAGE = 'Nobody has said who is erasing.'; END IF;
+      -- What was asked, sent and answered names it too, and what was still to be done about it is not done. The id of the call
+      -- stays, so nothing is done twice.
+      UPDATE call SET steps = NULL, answer = '{}', due = NULL, began = CASE WHEN began IS NOT NULL THEN '{}'::json END WHERE id IN (SELECT call FROM change WHERE record = OLD.id
+        UNION SELECT id FROM call WHERE steps IS NOT NULL AND strpos(concat(steps, began), OLD.id::text) > 0);
+      DELETE FROM change WHERE record = OLD.id;
+      INSERT INTO change (call, by, via, rule, kind, record, now) VALUES ((who ->> 'call')::uuid, (who ->> 'by')::uuid, who ->> 'via', who ->> 'rule', OLD.kind, OLD.id, '{"erased": true}');
+      PERFORM pg_notify('scope', '');
+      RETURN NULL;
+    END $$;
+
+    -- The fields of every kind, with the ones that all kinds have.
+    CREATE OR REPLACE VIEW every_field AS
+      SELECT kind, name, words, type, links, choices, formula, reads, one, closed, needed AND trashed_at IS NULL AS needed, fixed, program, false AS common, trashed_at IS NOT NULL AS trashed, made_at, id::text AS nr FROM field
+      UNION ALL SELECT k.name, c.name, c.words, c.type, c.links, NULL, NULL, NULL, false, false, false, false, true, true, false, NULL, c.name FROM kind k CROSS JOIN (VALUES
+        ('id', 'Id', 'id', NULL), ('made_at', 'Made', 'time', NULL), ('made_by', 'Made by', 'link', 'member'), ('made_via', 'Made through', 'text', NULL),
+        ('changed_at', 'Changed', 'time', NULL), ('changed_by', 'Changed by', 'link', 'member'), ('changed_via', 'Changed through', 'text', NULL),
+        ('trashed_at', 'In the trash since', 'time', NULL)) c (name, words, type, links);
+
+    -- What somebody may see and do, kind by kind. Several roles add up. A narrower one, for an agent let in with less than its
+    -- person has, takes away. A role's line for a kind goes before its line for every kind. What nobody has opened is closed,
+    -- and a figure is hidden with anything it is worked out from. A kind or field in the trash is there for Scope itself alone, so
+    -- what an administrator turns off keeps what comes in meanwhile.
+    CREATE OR REPLACE FUNCTION sight(roles text[], narrow text) RETURNS TABLE (kind text, may text[], sees text[], sets text[]) LANGUAGE sql STABLE AS $$
+      WITH own AS MATERIALIZED (SELECT EXISTS (SELECT FROM role WHERE name = ANY (roles) AND program) AS scope),
+      line AS MATERIALIZED (
+        SELECT DISTINCT ON (r.role, k.name) r.role, k.name AS kind, r.may, r.opens FROM rights r JOIN kind k ON r.kind IN (k.name, '*') CROSS JOIN own
+        WHERE r.role = ANY (roles || narrow) AND r.trashed_at IS NULL AND NOT EXISTS (SELECT FROM role x WHERE x.name = r.role AND x.trashed_at IS NOT NULL) AND (k.trashed_at IS NULL OR own.scope) ORDER BY r.role, k.name, r.kind = '*'),
+      seen AS MATERIALIZED (
+        SELECT f.kind, f.name, bool_or(f.formula IS NULL) AS stored, bool_or(f.program) AS program, min(f.reads) AS reads FROM line l JOIN every_field f ON f.kind = l.kind CROSS JOIN own
+        WHERE 'see' = ANY (l.may) AND (NOT f.closed OR l.opens && ARRAY['*', f.name]) AND (NOT f.trashed OR own.scope)
+        GROUP BY 1, 2 HAVING bool_or(l.role = ANY (roles)) AND (narrow IS NULL OR bool_or(l.role = narrow))),
+      fit AS (
+        SELECT s.kind, array_agg(s.name) AS sees, coalesce(array_agg(s.name) FILTER (WHERE s.stored AND (NOT s.program OR own.scope)), '{}') AS sets
+        FROM seen s CROSS JOIN own WHERE s.reads IS NULL OR NOT EXISTS (SELECT FROM unnest(s.reads) r WHERE NOT EXISTS (
+          SELECT FROM seen x WHERE x.kind = CASE WHEN strpos(r, '.') > 0 THEN split_part(r, '.', 1) ELSE s.kind END AND x.name = regexp_replace(r, '^.*\.', ''))) GROUP BY 1)
+      SELECT f.kind, m.may, f.sees, f.sets FROM fit f JOIN (SELECT x.kind, array_agg(x.m) AS may FROM (
+        SELECT l.kind, m FROM line l CROSS JOIN unnest(l.may) m GROUP BY 1, 2 HAVING bool_or(l.role = ANY (roles)) AND (narrow IS NULL OR bool_or(l.role = narrow))) x GROUP BY 1) m ON m.kind = f.kind $$;
+
+    -- Whether somebody has a right that is not about a kind, such as an operation that is given by name.
+    CREATE OR REPLACE FUNCTION granted(roles text[], narrow text, what text) RETURNS boolean LANGUAGE sql STABLE AS $$
+      WITH line AS (SELECT DISTINCT ON (r.role) r.role, r.may FROM rights r WHERE r.role = ANY (roles || narrow) AND r.kind IN (what, '*') AND r.trashed_at IS NULL
+        AND NOT EXISTS (SELECT FROM role x WHERE x.name = r.role AND x.trashed_at IS NOT NULL) ORDER BY r.role, r.kind = '*')
+      SELECT coalesce(bool_or(role = ANY (roles) AND 'do' = ANY (may)) AND (narrow IS NULL OR bool_or(role = narrow AND 'do' = ANY (may))), false) FROM line $$;
+
+    -- The test in SQL for the rows `t` of a kind that somebody may see at all: not those that belong to somebody else, nor
+    -- those on a record that is closed to them. Every reading and every writing carries it.
+    CREATE OR REPLACE FUNCTION guard(which text, roles text[], narrow text, me uuid) RETURNS text LANGUAGE sql STABLE AS $$
+      SELECT CASE WHEN EXISTS (SELECT FROM role WHERE name = ANY (roles) AND program) THEN 'true' ELSE coalesce(nullif(concat_ws(' AND ',
+        CASE WHEN k.mine IS NOT NULL THEN format('(t.%1$I IS NULL OR t.%1$I = %2$L)', k.mine, me) END,
+        CASE WHEN k."on" IS NOT NULL THEN format('(t.%1$I IS NULL AND t.made_by = %2$L OR (SELECT r.kind FROM record r WHERE r.id = t.%1$I) IN (SELECT kind FROM sight(%3$L, %4$L)))', k."on", me, roles, narrow) END,
+        CASE WHEN k."on" IS NOT NULL THEN (SELECT string_agg(format('NOT EXISTS (SELECT FROM %1$I x WHERE x.id = t.%2$I AND x.%3$I IS NOT NULL AND x.%3$I IS DISTINCT FROM %4$L)', p.name, k."on", p.mine, me), ' AND ')
+          FROM kind p WHERE p.mine IS NOT NULL) END), ''), 'true') END FROM kind k WHERE k.name = which $$;
+
+    -- Whether another cell has this job in hand. It holds a lock on it for as long, which goes with its connection when it dies.
+    CREATE OR REPLACE FUNCTION in_hand(job uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+      SELECT EXISTS (SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 7307 AND objid::bigint = hashtext(job::text)::bigint & 4294967295 AND granted AND pid <> pg_backend_pid()
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())) $$;
+    CREATE OR REPLACE VIEW job AS SELECT id, at, by, via, role, timer, steps, steps -> 0 ->> 'do' AS does, due, tries, trouble,
+      CASE WHEN in_hand(id) THEN 'under way' WHEN began IS NOT NULL THEN 'unsure' WHEN due IS NULL THEN 'stopped' ELSE 'waiting' END AS state FROM call WHERE answer IS NULL AND steps IS NOT NULL;
+    "#
+
+/// What makes a table keep its history.
+priv fn wears(table: str) -> str {
+    "CREATE TRIGGER keep BEFORE INSERT OR UPDATE ON \"$table\" FOR EACH ROW EXECUTE FUNCTION keep(); CREATE TRIGGER gone AFTER DELETE ON \"$table\" FOR EACH ROW EXECUTE FUNCTION gone();"
+}

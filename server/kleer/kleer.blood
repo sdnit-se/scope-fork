@@ -1,0 +1,34 @@
+/// Kleer: what the bookkeeping knows about a customer. These are the fields that it fills in, and nobody fills them in yet.
+namespace scope.kleer
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    b.more("company")
+    // Which customers in Kleer it is. One may have several numbers, and somebody can write them by hand.
+    b.field("kleer_numbers", "Customer numbers in Kleer", .Choices, closed: true)
+    // Kept because the kind of customer is written only when this changes, so that what a seller has chosen stands until then.
+    b.field("kleer_said", "What Kleer last said of the customer", .Text, closed: true, program: true)
+    b.field("invoiced_this_year", "Invoiced this year", .Money, closed: true, program: true)
+    b.field("invoiced_last_year", "Invoiced last year", .Money, closed: true, program: true)
+    b.field("invoiced_three_months", "Invoiced in three months", .Money, closed: true, program: true)
+    b.field("trend", "Trend", .Number, closed: true, program: true)
+    b.field("last_invoice", "Latest invoice", .Date, closed: true, program: true)
+    b.field("buys", "Buys", .Choices, closed: true, program: true)
+    b.field("invoiced_via", "Invoiced through", .Text, closed: true, program: true)
+    // The same money as on the customer it was for, so the two are never added together.
+    b.field("brokered_this_year", "Brokered this year", .Money, closed: true, program: true)
+    b.field("brokered_last_year", "Brokered last year", .Money, closed: true, program: true)
+    b.field("brokered_for", "Brokered for", .Text, closed: true, program: true)
+    b.field("unpaid", "Unpaid, with VAT", .Money, closed: true, program: true)
+    b.field("unpaid_count", "Unpaid invoices", .Number, closed: true, program: true)
+    b.field("overdue", "Overdue, with VAT", .Money, closed: true, program: true)
+    b.field("overdue_count", "Overdue invoices", .Number, closed: true, program: true)
+    b.field("overdue_since", "Overdue since", .Date, closed: true, program: true)
+    b.field("pays_after", "Pays after days", .Number, closed: true, program: true)
+
+    b.more("person")
+    b.field("last_ordered", "Last ordered", .Date, program: true)
+
+    b.more("deal")
+    b.field("invoiced_since_won", "Invoiced since it was won", .Money, closed: true, program: true)
+    b.field("months_since_won", "Months since it was won", .Number, closed: true, program: true)
+}

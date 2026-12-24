@@ -1,0 +1,147 @@
+/// Kinds of record and their fields, as one caller may see them. They are records too, so what Scope brings and what a
+/// company adds differ in nothing but who made them.
+namespace scope
+
+/// What a field holds.
+@derive(Copy, Eq, Show, std.Json, Ts)
+pub enum Holds {
+    @std.Json(rename: "text") Text,
+    /// Long text that people write in, and that saves itself.
+    @std.Json(rename: "prose") Prose,
+    @std.Json(rename: "email") Email,
+    @std.Json(rename: "money") Money,
+    @std.Json(rename: "number") Number,
+    @std.Json(rename: "flag") Flag,
+    @std.Json(rename: "date") Date,
+    @std.Json(rename: "time") Time,
+    @std.Json(rename: "choice") Choice,
+    @std.Json(rename: "choices") Choices,
+    @std.Json(rename: "link") Link,
+    /// A link to a record of any kind.
+    @std.Json(rename: "any") Any,
+    @std.Json(rename: "data") Data,
+    /// Sealed as it is written. An answer says whether there is something, and only the program can open it.
+    @std.Json(rename: "secret") Secret,
+    /// The record itself.
+    @std.Json(rename: "id") Id,
+}
+
+/// How PostgreSQL keeps it, and how a screen or an agent gets it.
+pub fn Holds.forms(h: Holds) -> (str, str) {
+    match h {
+        .Text | .Prose | .Email | .Choice => ("text", "string"),
+        .Money => ("price", "Money"),
+        .Number => ("numeric", "number"),
+        .Flag => ("boolean", "boolean"),
+        .Date => ("date", "string"),
+        .Time => ("timestamptz", "string"),
+        .Choices => ("text[]", "string[]"),
+        .Link | .Any => ("uuid", "Linked"),
+        .Data => ("jsonb", "unknown"),
+        .Secret => ("text", "boolean"),
+        .Id => ("uuid", "Id"),
+    }
+}
+
+/// One value a choice may have. `is` never changes; `words` may be reworded at any time.
+@derive(std.Json, Ts)
+pub struct Choice { @std.Json(rename: "is") pub value: str, @std.Json(omit_empty) pub words: Option<str> = .None, @std.Json(omit_empty) pub retired: Option<bool> = .None }
+
+/// `won=Won` as it stands in an area's list.
+pub fn Choice.of(text: str) -> Choice {
+    let pair = text.split_once("=") catch { NotFound => return Choice { value: text.clone() } }
+    Choice { value: pair.before.clone(), words: .Some(pair.after.clone()) }
+}
+
+@derive(std.Json, Ts)
+pub struct Field {
+    pub name: str,
+    pub words: str,
+    @std.Json(rename: "type") pub holds: Holds,
+    @std.Json(omit_empty) pub links: Option<str>,
+    @std.Json(omit_empty) pub choices: Option<Vec<Choice>>,
+    @std.Json(omit_empty) pub formula: Option<str>,
+    /// The fields a worked out value comes from.
+    @std.Json(omit_empty) pub reads: Option<Vec<str>>,
+    /// How the linked record is named in SQL, when the caller may see it.
+    @std.Json(omit_empty) pub named: Option<str>,
+    /// Whether two records may not share it.
+    pub one: bool,
+    pub needed: bool,
+    pub fixed: bool,
+    /// Whether every kind has it.
+    pub common: bool,
+    /// Whether the caller may write it.
+    pub sets: bool,
+}
+
+/// A field that only says what it holds.
+pub fn Field.plain(name: str, words: str, holds: Holds) -> Field {
+    Field { name: name.clone(), words: words.clone(), holds, links: .None, choices: .None, formula: .None, reads: .None, named: .None, one: false, needed: false, fixed: false, common: false, sets: true }
+}
+
+@derive(std.Json, Ts)
+pub struct Kind {
+    pub name: str,
+    pub words: str,
+    pub label: str,
+    pub may: Vec<str>,
+    /// Which rows the caller may see, in SQL.
+    @std.Json(omit_empty) pub guarded: str = "",
+    pub fields: Vec<Field>,
+}
+
+/// The kinds `by` may see, or the one named.
+priv fn shapes(by: Actor, name: str = "") -> Vec<Kind> needs { Db } fails { Refusal } {
+    decoded(remembered("kinds $name ${std.json.encode(Seer.of(by))}", sql"""
+        WITH s AS MATERIALIZED (SELECT * FROM ${sight(by)?}),
+          named AS MATERIALIZED (SELECT k.name, coalesce(l.formula, 't.' || quote_ident(l.name)) AS label, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guard
+            FROM s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
+        SELECT k.name, k.words, k.label, s.may, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guarded, (
+          SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'type', f.type, 'links', f.links, 'choices', f.choices, 'formula', f.formula, 'reads', f.reads,
+              'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE f.type
+              WHEN 'link' THEN (SELECT format('SELECT t.id, (%s)::text AS name FROM %I t WHERE t.trashed_at IS NULL AND %s', label, name, guard) FROM named WHERE name = f.links)
+              WHEN 'any' THEN (SELECT 'CASE r.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = r.id AND t.trashed_at IS NULL AND %s)', name, label, '', name, guard), ' ') || ' END' FROM named) END)
+            ORDER BY f.common, f.made_at, f.nr), '[]') FROM every_field f WHERE f.kind = k.name AND f.name = ANY (s.sees)) AS fields
+        FROM kind k JOIN s ON s.kind = k.name WHERE $name IN ('', k.name) ORDER BY k.made_at, k.name
+        """)?)?
+}
+
+priv fn shape(by: Actor, name: str) -> Kind needs { Db } fails { Refusal } {
+    let found = shapes(by, if name.is_empty() { "?" } else { name })?
+    found.swap_remove(0) catch { _ => fail Refusal.new(.Unknown, "There is no kind of record called $name that you may see.") }
+}
+
+pub fn Kind.needs(k: Kind, right: str) fails { Refusal } {
+    if !k.may.contains(right) { fail Refusal.new(.Forbidden, "Your role may not $right ${k.words}.") }
+}
+
+pub fn Kind.field(k: Kind, name: str) -> view Field fails { Refusal } {
+    let .Some(at) = k.fields.find_index({ field => field.name == name }) else {
+        fail Refusal.on(name, "${k.words} has no field called $name that you may see.")
+    }
+    k.fields[at]
+}
+
+/// The test for the rows `t` that the caller may see at all.
+pub fn Kind.guard(k: Kind) -> sql.Query { sql.frag(k.guarded) }
+
+/// The field's value in SQL, for a row called `t`.
+pub fn Field.at(f: Field) -> sql.Query { if f.formula is .Some(text) { sql"(${sql.frag(text)})" } else { sql"t.${sql.ident(f.name)}" } }
+
+/// The value as an answer carries it: a link with the name of what it leads to, if the caller may see that and it is not
+/// in the trash.
+pub fn Field.told(f: Field) -> sql.Query {
+    match f.holds {
+        .Secret => sql"${f.at()} IS NOT NULL",
+        .Link | .Any => {
+            let .Some(name) = f.named else { return sql"NULL::json" }
+            if f.holds is .Link { return sql"(SELECT json_build_object('id', x.id, 'name', x.name) FROM (${sql.frag(name)}) x WHERE x.id = ${f.at()})" }
+            sql"(SELECT json_build_object('id', x.id, 'kind', x.kind, 'name', x.name) FROM (SELECT r.id, r.kind, ${sql.frag(name)} AS name FROM record r WHERE r.id = ${f.at()}) x WHERE x.name IS NOT NULL)"
+        },
+        _ => f.at(),
+    }
+}
+
+/// The name of a linked record, for sorting.
+pub fn Field.name_of(f: Field) -> sql.Query { sql"(${f.told()} ->> 'name')" }

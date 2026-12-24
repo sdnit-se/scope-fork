@@ -1,0 +1,114 @@
+/// Types as TypeScript, made from the very types the server reads and writes, comments included.
+namespace scope
+
+@deriver(scope.derive_ts, attr_owner: std.Json, uses: [scope.Known.add])
+pub trait Ts {
+    /// How the type is written where it is used.
+    fn ts() -> str;
+    /// Adds the declarations the type needs.
+    fn declare(mut known: Known);
+    /// The smallest value that can be sent, in JSON, or with `full` one with everything that can be left out. `<deal>` stands for
+    /// the id that a field called `deal` wants, and `<kind>` for the name of a kind. The test that looks for leaks fills these in
+    /// and calls every operation there is.
+    fn example(field: str, full: bool) -> str;
+}
+
+/// Declarations in the order they were first needed.
+pub struct Known { pub names: Vec<str>, pub texts: Vec<str> }
+
+pub fn Known.new() -> Known { Known { names: [], texts: [] } }
+
+/// Adds a declaration unless it is there, and says whether it did.
+pub fn Known.add(mut k: Known, name: str, open: str, parts: Vec<str>, close: str) -> bool {
+    if k.names.contains(name) { return false }
+    k.names.push(name.clone())
+    k.texts.push("$open${std.text.join(parts, "")}$close")
+    true
+}
+
+impl Ts for str { fn ts() -> str { "string" }  fn declare(mut _known: Known) {}  fn example(field: str, _full: bool) -> str { if field == "kind" { "\"<kind>\"" } else { "\"mark\"" } } }
+impl Ts for bool { fn ts() -> str { "boolean" }  fn declare(mut _known: Known) {}  fn example(_field: str, _full: bool) -> str { "false" } }
+impl Ts for f64 { fn ts() -> str { "number" }  fn declare(mut _known: Known) {}  fn example(_field: str, _full: bool) -> str { "1" } }
+impl Ts for std.json.Number { fn ts() -> str { "number" }  fn declare(mut _known: Known) {}  fn example(_field: str, _full: bool) -> str { "1" } }
+impl Ts for u64 { fn ts() -> str { "number" }  fn declare(mut _known: Known) {}  fn example(_field: str, _full: bool) -> str { "1" } }
+impl Ts for std.json.Value { fn ts() -> str { "unknown" }  fn declare(mut _known: Known) {}  fn example(_field: str, _full: bool) -> str { "null" } }
+impl<T: Ts> Ts for Option<T> { fn ts() -> str { "${Ts.ts<T>()} | null" }  fn declare(mut known: Known) { Ts.declare<T>(mut known) }  fn example(field: str, full: bool) -> str { if full { Ts.example<T>(field, full) } else { "null" } } }
+impl<T: Ts> Ts for Vec<T> { fn ts() -> str { "Array<${Ts.ts<T>()}>" }  fn declare(mut known: Known) { Ts.declare<T>(mut known) }  fn example(field: str, full: bool) -> str { "[${Ts.example<T>(field, full)}]" } }
+
+priv fn note(doc: str, indent: str) -> str { if doc.is_empty() { "" } else { "$indent/** ${doc.replace("\n", " ")} */\n" } }
+
+/// The name of a type for the other side. Areas do not know each other's names, so a type of `scope.inbox` has `Inbox` before its own.
+priv fn ts_name(path: str) -> str {
+    let out: str = ""
+    for part in path.split(".").slice(1, path.split(".").len()) { out.push("${part[..1].upper()}${part[1..]}") }
+    out
+}
+
+/// Whether a field holds others of the type it stands in.
+priv fn leads_back(s: std.meta.Schema, ty: std.meta.Ty) -> bool {
+    if std.meta.is_target_ty(s, ty) { return true }
+    for around in ["std.Option", "std.Vec"] { if std.meta.instance_item(s, ty, around) is .Some(inner) { return leads_back(s, inner) } }
+    false
+}
+
+@budget(max_steps: 2000000)
+pub fn derive_ts(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let b = std.meta.builder(s)
+    let info = std.meta.def_info(s, s.target)
+    let known = std.meta.param(mut b, 0)
+    let full = std.meta.param(mut b, 1)
+    let parts: Vec<std.meta.Expr> = []
+    let more: Vec<std.meta.Expr> = []
+    let shown: Vec<std.meta.Expr> = []
+    let whole: Vec<std.meta.Expr> = []
+    let title = ts_name(info.path)
+    let (open, close) = match info.shape {
+        .Struct { fields, .. } => {
+            for f in fields {
+                let raw = std.meta.attr_bool(f.attrs, "raw")?
+                let spared = !(f.default is .Required) || std.meta.attr_bool(f.attrs, "default")? || std.meta.attr_bool(f.attrs, "omit_empty")?
+                let optional = spared || std.meta.instance_item(s, f.ty, "std.Option").is_some()
+                let name = std.meta.attr_str(f.attrs, "rename", f.name)?
+                parts.push(std.meta.str_lit(mut b, "${note(f.doc, "  ")}  $name${if optional { "?" } else { "" }}: "))
+                parts.push(if raw { std.meta.str_lit(mut b, "unknown") } else { quote { $(s.trait_def).ts::<$(f.ty)>() } })
+                parts.push(std.meta.str_lit(mut b, "\n"))
+                if !raw && !std.meta.is_target_ty(s, f.ty) { more.push(quote { $(s.trait_def).declare::<$(f.ty)>(mut $known) }) }
+                let field = std.meta.str_lit(mut b, name)
+                if !optional {
+                    shown.push(std.meta.str_lit(mut b, "${if shown.is_empty() { "" } else { "," }}\"$name\":"))
+                    shown.push(if raw { std.meta.str_lit(mut b, "null") } else { quote { $(s.trait_def).example::<$(f.ty)>($field, $full) } })
+                }
+                // One that holds others like itself would never end.
+                if leads_back(s, f.ty) { continue }
+                whole.push(std.meta.str_lit(mut b, "${if whole.is_empty() { "" } else { "," }}\"$name\":"))
+                whole.push(if raw { std.meta.str_lit(mut b, "null") } else { quote { $(s.trait_def).example::<$(f.ty)>($field, $full) } })
+            }
+            ("${note(info.doc, "")}export interface $title {\n", "}\n")
+        },
+        .Enum { variants, .. } => {
+            for v in variants {
+                let name = std.meta.attr_str(v.attrs, "rename", v.name)?
+                parts.push(std.meta.str_lit(mut b, " | \"$name\""))
+                if shown.is_empty() {
+                    shown.push(std.meta.str_lit(mut b, "\"$name\""))
+                    whole.push(std.meta.str_lit(mut b, "\"$name\""))
+                }
+            }
+            ("${note(info.doc, "")}export type $title =", "\n")
+        },
+        _ => fail std.meta.Refused { field: "", reason: "Ts needs a struct or an enum" },
+    }
+    let braces = info.shape is .Struct { .. }
+    let (left, right) = (std.meta.str_lit(mut b, if braces { "{" } else { "" }), std.meta.str_lit(mut b, if braces { "}" } else { "" }))
+    let name = std.meta.str_lit(mut b, title)
+    let (open, close) = (std.meta.str_lit(mut b, open), std.meta.str_lit(mut b, close))
+    let added = quote { $(std.meta.declared_use(s, "scope.Known.add")?)(mut $known, $name, $open, [..$parts], $close) }
+    let unit = std.meta.unit(mut b)
+    let rest = std.meta.block_tail(mut b, more, unit)
+    let nothing = std.meta.str_lit(mut b, "")
+    std.meta.emit(b, [
+        std.meta.ImplFn { name: "ts", overflow: .Default, body: name },
+        std.meta.ImplFn { name: "declare", overflow: .Default, body: quote { if $added { $rest } } },
+        std.meta.ImplFn { name: "example", overflow: .Default, body: quote { if $full { std.text.join([$left, ..$whole, $right], $nothing) } else { std.text.join([$left, ..$shown, $right], $nothing) } } },
+    ])
+}

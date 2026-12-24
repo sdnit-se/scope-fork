@@ -1,0 +1,122 @@
+/// What may be taken back, and by whom.
+namespace scope
+
+/// Somebody who may look at everything that is not closed, and change nothing.
+priv fn looker() -> Actor needs { Db, Vault, Outside } fails { Refusal } {
+    let rut = hired("Rut", ["looker"])?
+    let _ = as_scope([Change.make("rights", new_id()?, [to("role", "looker"), to("kind", "*"), to("may", worded_list("see"))])])?
+    rut
+}
+
+priv fn undone(by: Actor, call: str) -> str needs { Db, Vault, Outside } fails { Refusal } { refusal(by, "undo", Undo { call: uuid(call)? }) }
+
+/// The call that last wrote about a record.
+priv fn last_call(record: Id) -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT call FROM change WHERE record = $record ORDER BY n DESC LIMIT 1")? }
+
+test "whoever may only look takes nothing back: not a sorted form, a letter that has gone, a night's figures or a release" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, rut, olga) = (website()?, looker()?, olga()?)
+            let letter = write_letter(sven, "Hej")?
+            let _ = visit_with(submission("visit-0001", "site:contact", r#"{"email":"asa@fjall.test","name":"Åsa"}"#))?
+            assert worked_off()? == 2 && fate(letter)? == "done sent"
+            let form = uuid(Db.ask(sql"SELECT id FROM submission")?)?
+            for call in [last_call(letter)?, last_call(form)?, last_call(id_of("field:deal.name"))?, Db.ask(sql"SELECT call FROM change WHERE record = $form ORDER BY n LIMIT 1")?] {
+                std.test.assert_msg(undone(rut, call)? != "done", call)
+            }
+            // Nor what followed by rule, when what it followed from has been erased since.
+            let (_, gone) = deal_with_company(sven, "Gone")?
+            let win = at(called(sven, "change", these([Change.to("deal", gone, [to("stage", "won")])]))?, "id")
+            let _ = tried(olga, "erase", Erase { id: gone })?
+            assert undone(rut, win)?.starts_with("forbidden")
+            // Neither does one who may write what followed, but not what it followed from.
+            let (_, deal) = deal_with_company(sven, "Acme")?
+            let _ = tried(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])]))?
+            let _ = as_scope([Change.make("rights", new_id()?, [to("role", "looker"), to("kind", "company"), to("may", worded_list("see change trash"))])])?
+            assert undone(rut, last_call(deal)?)?.starts_with("forbidden")
+            // A seller may write all of a sorted form but what Scope fills in, so it stays sorted. An owner may do anything but undo a release.
+            assert undone(sven, last_call(form)?)?.contains("filled in by Scope") && Db.ask(sql"SELECT state FROM submission")? == "open"
+            assert undone(olga, last_call(form)?)? == "done" && undone(olga, last_call(id_of("field:deal.name"))?)?.contains("came with a release")
+            assert undone(olga, last_call(letter)?)? == "moved: This has left Scope, so it cannot be taken back."
+        }
+    }
+}
+
+test "what somebody had Scope do for them they take back themselves, and nobody by joining a call that is not theirs" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (website()?, hired("Tove", ["seller"])?)
+            let _ = visit_with(submission("visit-0001", "site:contact", r#"{"email":"asa@fjall.test"}"#))?
+            let form = uuid(Db.ask(sql"SELECT id FROM submission")?)?
+            let task = these([Change.make("task", new_id()?, [to("title", "Tove's own")])])
+            // Neither the call that a door made nor one of Sven's becomes hers.
+            let theirs = Call { id: .Some(uuid(last_call(form)?)?), steps: [step("change", task)] }
+            assert (try calls(tove, theirs)) is .Err(e) && e.code is .Taken
+            let (_, deal) = deal_with_company(sven, "Acme")?
+            let whole = uuid(last_call(deal)?)?
+            assert (try calls(tove, Call { part_of: .Some(whole), steps: [step("change", task)] })) is .Err(e) && e.sentence == "What this would be a part of is somebody else's."
+            let import = new_id()?
+            for i in 0..2 { let _ = calls(sven, Call { part_of: .Some(import), steps: [step("change", these([Change.make("task", new_id()?, [to("title", "Part $i")])]))] })? }
+            assert (try calls(tove, Call { part_of: .Some(import), steps: [step("change", task)] })).is_err()
+            assert (try calls(Actor { via: .Some("Claude"), ..tove.clone() }, Call { part_of: .Some(import), steps: [step("change", task)] })).is_err()
+            assert undone(sven, "$import")? == "done" && count(sql"SELECT FROM task WHERE trashed_at IS NULL")? == "0" && undone(sven, "$whole")? == "done"
+            // An id that will belong to a job cannot be worked out, so nobody takes it first.
+            assert Db.ask(sql"SELECT count(*) FROM call WHERE id = md5('calls.tidy at ' || due)::uuid")? == "0"
+        }
+    }
+}
+
+test "every saving of a text can be taken back for a week, and is then one line for each minute" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (one, two) = (new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("note", one, [to("body", "Before")]), Change.make("note", two, [to("body", "Other")])]))?
+            let saved: Vec<str> = []
+            for text in ["An hour of notes", "An hour of notes, and one more line", ""] { saved.push(at(called(sven, "change", these([Change.to("note", one, [to("body", text)])]))?, "id")) }
+            assert undone(sven, saved[2])? == "done" && Db.ask(sql"SELECT body FROM note WHERE id = $one")? == "An hour of notes, and one more line"
+            // An import wrote two notes, and one of them is written on: nothing is taken back, and it is said.
+            let both = at(called(sven, "change", these([Change.to("note", one, [to("body", "Imported")]), Change.to("note", two, [to("body", "Imported")])]))?, "id")
+            let on = at(called(sven, "change", these([Change.to("note", one, [to("body", "Imported, and written on")])]))?, "id")
+            assert undone(sven, both)? == "moved: Somebody has changed body since." && Db.ask(sql"SELECT string_agg(body, '|' ORDER BY body) FROM note")? == "Imported|Imported, and written on"
+            assert undone(sven, on)? == "done"
+            // All was written within a minute, more than a week ago. The import wrote two notes, so its line stays what it is.
+            let _ = Db.ask(sql"UPDATE change SET at = date_trunc('minute', now()) - interval '8 days'")?
+            texts_joined()?
+            assert Db.ask(sql"SELECT string_agg(coalesce(was ->> 'body', '-') || '>' || coalesce(now ->> 'body', '-'), '|' ORDER BY n) FROM change WHERE record = $one")? == "->Before|Before>An hour of notes, and one more line|An hour of notes, and one more line>Imported|Imported>Imported"
+            assert undone(sven, saved[0])?.starts_with("unknown: There is nothing to take back") && count(sql"SELECT FROM change WHERE record = $two")? == "2"
+        }
+    }
+}
+
+test "an answer that is forgotten is refused and not made up, and a call given twice at once is done once" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let call = Call { id: .Some(new_id()?), steps: [step("change", these([Change.make("task", new_id()?, [to("title", "Old")])]))] }
+            let first = std.json.encode(calls(sven, call)?)
+            assert std.json.encode(calls(sven, call)?) == first
+            // What it changed is kept in history, and not a second time.
+            assert Db.ask(sql"SELECT answer::text FROM call WHERE id = ${call.id}")?.contains("touched") && !Db.ask(sql"SELECT answer::text FROM call WHERE id = ${call.id}")?.contains("Old")
+            let _ = Db.ask(sql"UPDATE call SET at = at - interval '8 days'")?
+            calls_forgotten()?
+            assert (try calls(sven, call)) is .Err(e) && e.code is .Taken && e.sentence.contains("so long ago")
+        }
+    }
+}
+
+test "somebody who is let go while they wait for their turn writes nothing" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); INSERT INTO pass (id, hash, member) SELECT gen_random_uuid(), encode(sha256('a session'), 'hex'), id FROM member WHERE given = 'Sven'; COMMIT")?
+            let there = admitted("a session")?
+            let task = these([Change.make("task", new_id()?, [to("title", "After he left")])])
+            // He was let in, and then this happened.
+            let _ = as_scope([Change { kind: "holds", trash: .Some(true), fits: .Some(Where { field: .Some("role"), equals: .Some(std.json.Value.Str { value: "seller" }) }) }])?
+            assert refusal(there, "change", task).starts_with("unknown: There is no kind")
+            let _ = as_scope([Change.to("member", sven.member ?? new_id()?, [to("left_at", "2026-01-01T00:00:00Z")])])?
+            assert refusal(there, "change", task) == "signed-out: You are signed out. Sign in to Scope again." && count(sql"SELECT FROM task")? == "0"
+        }
+    }
+}

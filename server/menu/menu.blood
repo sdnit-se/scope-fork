@@ -1,0 +1,22 @@
+/// The menu: what everybody sees in it, and what each has put there, or taken away, for themselves.
+namespace scope.menu
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for role in ["seller", "recruiter"] { b.right(role, "entry", "see") }
+
+    b.kind("entry", "Menu", mine: "member")
+    // Empty when it is called what the thing it leads to is called.
+    b.field("name", "Name", .Text)
+    b.field("icon", "Icon", .Text)
+    b.field("color", "Colour", .Text)
+    // One of these three, or none for a folder: all records of a kind, one record such as a view or a page, or an address.
+    b.field("kind", "Leads to the kind", .Text)
+    b.field("target", "Leads to", .Any)
+    b.field("address", "Leads to the address", .Text)
+    b.field("folder", "In the folder", .Link, to: "entry")
+    b.field("place", "Place", .Number)
+    // A favourite, which nobody else sees. One that has nobody is everybody's.
+    b.field("member", "Only for", .Link, to: "member")
+    // One of their own that leads nowhere, and takes away one that is everybody's.
+    b.field("hides", "Takes away", .Link, to: "entry")
+}

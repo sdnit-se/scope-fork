@@ -1,0 +1,21 @@
+Package {
+    name: "scope"
+    version: "0.1.0"
+    toolchain: "0.0.21"
+    entry: "scope.main"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "log", source: .Blood, caps: [.Clock, .Env, .Fs, .Stdio] }
+        Dep { name: "pg", source: .Blood, caps: [.Clock, .Fs, .Net, .Random] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+    ffi: Ffi {
+        symbols: ["setrlimit", "mallopt", "SSL_*", "TLS_client_method", "X509_verify_cert_error_string", "ERR_clear_error", "EVP_*", "HMAC", "SHA256", "RAND_bytes"]
+        linux: Link { libs: ["ssl", "crypto"] }
+    }
+}

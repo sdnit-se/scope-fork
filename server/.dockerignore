@@ -1,0 +1,6 @@
+# Only what the program is built from.
+*
+!**/*.blood
+!package.lock
+**/*_tests.blood
+.blood

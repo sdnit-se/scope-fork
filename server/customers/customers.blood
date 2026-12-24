@@ -1,0 +1,117 @@
+/// Companies, people and deals: what a seller works with all day. Nearly all of it is done with `find`, `total` and `change`, so what
+/// stands here is the kinds, the figures and what follows from a change.
+namespace scope.customers
+
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for kind in ["company", "person", "deal"] { b.right("seller", kind, "see make change trash") }
+    b.right("recruiter", "company", "see")
+    b.right("recruiter", "person", "see make change")
+    b.once("account", ACCOUNT)
+
+    b.kind("company", "Companies")
+    b.field("name", "Name", .Text, searched: true)
+    b.field("domain", "Web address", .Text, one: true, searched: true)
+    b.field("street", "Street", .Text)
+    b.field("street2", "Street, second line", .Text)
+    b.field("postcode", "Postcode", .Text)
+    b.field("city", "City", .Text)
+    b.field("region", "Region", .Text)
+    b.field("country", "Country", .Text)
+    b.field("linkedin", "LinkedIn", .Text)
+    b.field("owner", "Account owner", .Link, to: "member")
+    b.field("sort", "Kind of company", .Choice, choices: "public=Public sector, private=Private, telecom=Telecom")
+    b.field("customer", "Customer", .Choice, choices: "desired=Desired, current=Current, former=Former")
+    b.field("parent", "Belongs to", .Link, to: "company")
+    b.field("revenue", "Revenue", .Money, closed: true)
+    // What a company sells is its own, so these three have no choices until somebody gives them some.
+    b.field("technologies", "Technologies", .Choices)
+    b.field("interests", "Wants to buy", .Choices)
+    b.field("talks", "Talking about now", .Choices)
+    b.field("deals", "Deals", .Number, formula: DEALS, reads: "parent deal.company deal.trashed_at")
+    b.field("latest", "Latest activity", .Time, formula: LATEST, reads: "note.happened note.made_at about.item about.target")
+    b.field("origin_owner", "Owner before the import", .Text, program: true)
+
+    b.kind("person", "People")
+    b.field("given", "First name", .Text, searched: true)
+    b.field("family", "Last name", .Text, searched: true)
+    b.field("name", "Name", .Text, formula: scope.FULL_NAME, reads: "given family")
+    b.field("email", "E-mail", .Email, one: true, searched: true)
+    // Somebody else may have one of these too.
+    b.field("more_emails", "More e-mail addresses", .Choices, searched: true)
+    b.field("phone", "Phone", .Text, searched: true)
+    b.field("more_phones", "More phone numbers", .Choices, searched: true)
+    b.field("title", "Job title", .Text, searched: true)
+    b.field("linkedin", "LinkedIn", .Text)
+    b.field("company", "Company", .Link, to: "company")
+    b.field("account", "Account", .Link, to: "company", formula: ITS_ACCOUNT, reads: "company company.parent")
+    // Empty means that the contact follows the account.
+    b.field("picked", "Picked seller", .Link, to: "member")
+    b.field("responsible", "Responsible", .Link, to: "member", formula: RESPONSIBLE, reads: "picked company company.parent company.owner")
+    b.field("known_as", "Known as", .Choices, choices: "customer=Customer, recruitment=Recruitment, broker=Consultant broker")
+    b.field("buys_as", "Role in buying", .Choice, choices: "it_manager=IT manager, ceo=CEO, cfo=CFO, cio=CIO, purchasing_manager=Purchasing manager, sales_manager=Sales manager, consultant=Consultant")
+    b.field("interests", "Interested in", .Choices)
+    b.field("subcontractor", "Subcontractor", .Flag)
+    b.field("skills", "Skills", .Choices)
+    b.field("competences", "Areas of competence", .Choices)
+    b.field("latest", "Latest activity", .Time, formula: LATEST, reads: "note.happened note.made_at about.item about.target")
+    b.field("origin_owner", "Owner before the import", .Text, program: true)
+
+    b.kind("deal", "Deals")
+    b.field("name", "Name", .Text, searched: true)
+    b.field("company", "Company", .Link, to: "company")
+    b.field("account", "Account", .Link, to: "company", formula: ITS_ACCOUNT, reads: "company company.parent")
+    b.field("contact", "Contact", .Link, to: "person")
+    b.field("owner", "Seller", .Link, to: "member")
+    b.field("sort", "Kind of deal", .Choice, choices: "consulting=Consulting, recruitment=Recruitment, other=Other")
+    b.field("stage", "Stage", .Choice, choices: "qualification=Qualification, meeting=Meeting, proposal=Proposal, negotiation=Negotiation, won=Won, lost=Lost")
+    b.field("amount", "Amount", .Money)
+    b.field("chance", "Chance", .Number)
+    b.field("closes", "Closes", .Date)
+    // Where it stands in its column on a board.
+    b.field("place", "Place", .Number)
+    b.field("weighted", "Weighted amount", .Number, formula: WEIGHTED, reads: "amount stage chance")
+    b.field("latest", "Latest activity", .Time, formula: LATEST, reads: "note.happened note.made_at about.item about.target")
+    b.field("origin_owner", "Owner before the import", .Text, program: true)
+    b.rule("won-deal-makes-customer", ["deal"], ["stage"], won)?
+}
+
+/// The seller's own chance, or the stage's. Won counts in full and lost as nothing, and other currencies are never converted.
+priv const WEIGHTED: str = """
+    CASE WHEN (t.amount).currency = 'SEK' THEN (t.amount).amount * CASE t.stage WHEN 'won' THEN 1 WHEN 'lost' THEN 0 ELSE
+      CASE WHEN t.chance IS NULL THEN CASE t.stage WHEN 'qualification' THEN 0.2 WHEN 'meeting' THEN 0.35 WHEN 'proposal' THEN 0.65 WHEN 'negotiation' THEN 0.8 END
+        WHEN t.chance BETWEEN 0 AND 1 THEN t.chance END END END
+    """
+/// The top of the companies that its own belongs to.
+priv const ITS_ACCOUNT: str = "account(t.company)"
+/// Whoever was picked, or else the owner of the account.
+priv const RESPONSIBLE: str = "coalesce(t.picked, (SELECT c.owner FROM company c WHERE c.id = account(t.company)))"
+/// Every deal of an account, with those of the companies below it, whatever became of them. A company that belongs to another has none.
+priv const DEALS: str = """
+    CASE WHEN account(t.id) = t.id THEN (WITH RECURSIVE below AS (SELECT t.id AS one, 0 AS n UNION SELECT c.id, n + 1 FROM below JOIN company c ON c.parent = one WHERE n < 5)
+      SELECT count(*) FROM deal d WHERE d.trashed_at IS NULL AND d.company IN (SELECT one FROM below) AND account(d.company) = t.id) END
+    """
+/// The latest that has happened with it, by when it happened. A meeting next week counts when it has been.
+priv const LATEST: str = "(SELECT max(coalesce(n.happened, n.made_at)) FROM about a JOIN note n ON n.id = a.item WHERE a.target = t.id AND a.trashed_at IS NULL AND n.trashed_at IS NULL AND coalesce(n.happened, n.made_at) <= now())"
+
+/// The top of the companies above one, at most five up. A loop or a longer chain is a company of its own.
+priv const ACCOUNT: str = """
+    CREATE FUNCTION account(one uuid) RETURNS uuid LANGUAGE sql STABLE AS $$$$
+      WITH RECURSIVE up AS (SELECT id, parent, 0 AS n FROM company WHERE id = one UNION ALL SELECT c.id, c.parent, n + 1 FROM up JOIN company c ON c.id = up.parent WHERE n < 5)
+      SELECT coalesce((SELECT id FROM up WHERE parent IS NULL), one) $$$$
+    """
+
+@derive(Copy, std.Json)
+priv struct Of { id: scope.Id }
+
+/// A deal that somebody wins with their own hands makes a customer of its company and of the account above it. An import, a
+/// key or a job does not, and neither does a recruitment.
+priv fn won(deals: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    if !scope.Records.by().in_person() { return }
+    let wins: Vec<str> = [std.text.show(deal.record) for deal in deals if deal.value("stage") == "won"]
+    if wins.is_empty() { return }
+    let companies: Vec<Of> = scope.known(sql"""
+        SELECT DISTINCT c.id FROM deal d JOIN company c ON c.id IN (d.company, account(d.company))
+        WHERE d.id = ANY (${scope.listed(wins)}::uuid[]) AND d.sort IS DISTINCT FROM 'recruitment' AND c.customer IS DISTINCT FROM 'current'
+        """)?
+    let _ = scope.Records.put([scope.Change.to("company", company.id, [scope.to("customer", "current")]) for company in companies])?
+}

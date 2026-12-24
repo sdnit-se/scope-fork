@@ -1,0 +1,510 @@
+// The whole program, tried from outside: killed at any moment, frozen, attacked, run twice on one database, and upgraded while it works.
+// `check.sh` starts it with a throwaway PostgreSQL and three builds: this release, the next one, and a next one that an older cannot work beside.
+import { $, SQL } from "bun"
+import { connect, Refused, type Id } from "../client/scope.ts"
+
+const admin = process.env.SCOPE_TRIAL_URL!, container = process.env.PG_CONTAINER!, dir = process.env.WORK!, only = process.argv[2]
+const [scope, next, breaking] = ["scope", "next", "breaking"].map((name) => `${dir}/${name}`)
+const url = (db: string) => admin.replace(/\/postgres\?/, `/${db}?`)
+const root = new SQL(admin, { max: 2 })
+const wait = (ms: number) => new Promise((go) => setTimeout(go, ms))
+const until = async (holds: () => Promise<boolean> | boolean, ms = 15_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(25)) if (await holds()) return true
+  return false
+}
+const id = () => crypto.randomUUID()
+
+let failed = 0, passed = 0
+const is = (what: string, holds: boolean, more: unknown = "") => {
+  holds ? passed++ : failed++
+  console.log(holds ? "ok  " : "FAIL", what, typeof more === "string" ? more : JSON.stringify(more))
+}
+const part = async (name: string, work: () => Promise<void>) => {
+  if (only && !name.includes(only)) return
+  console.log(`— ${name}`)
+  await work().catch((e) => is(name, false, String(e?.stack ?? e)))
+  for (const one of running) await one.end()
+}
+
+let port = 20_000 + Math.floor(Math.random() * 20_000)
+const running = new Set<Awaited<ReturnType<typeof serve>>>()
+const fresh = async () => {
+  const db = `prove_${id().replaceAll("-", "")}`
+  await root.unsafe(`CREATE DATABASE ${db}`)
+  return db
+}
+const env = (db: string, more = {}) => ({ ...process.env, SCOPE_DATABASE_URL: url(db), SCOPE_SECRET: "a sealing word that is long enough to be one", SCOPE_ADDRESS: "https://crm.example.test", ...more })
+
+/** A server on a port of its own, waited for unless `ready` is false. */
+async function serve(db: string, program = scope, ready = true) {
+  const at = ++port, base = `http://127.0.0.1:${at}`, log = `${dir}/logs/${at}.log`
+  const child = Bun.spawn([program, "serve"], { env: env(db, { SCOPE_LISTEN: `127.0.0.1:${at}` }), stdout: "ignore", stderr: Bun.file(log) })
+  const server = {
+    base, child, db,
+    log: () => Bun.file(log).text(),
+    cells: async () => (await $`pgrep -P ${child.pid}`.nothrow().quiet().text()).trim().split("\n").filter(Boolean),
+    ready: () => fetch(`${base}/readyz`, { signal: AbortSignal.timeout(3_000) }).then((r) => r.ok, () => false),
+    end: async (signal: NodeJS.Signals = "SIGTERM") => {
+      running.delete(server)
+      child.kill(signal)
+      const slow = setTimeout(() => child.kill("SIGKILL"), 20_000)
+      await child.exited
+      clearTimeout(slow)
+      return child.exitCode
+    },
+  }
+  running.add(server)
+  if (ready && !(await until(server.ready))) throw new Error(`it does not start: ${await server.log()}`)
+  return server
+}
+const key = async (db: string, name = "owner", role = "owner") => (await $`${scope} key ${name} ${role}`.env(env(db)).quiet().text()).trim()
+
+/** A database with a server, an owner's key and a way to look for oneself. */
+async function company(program = scope) {
+  const db = await fresh(), server = await serve(db, program), token = await key(db)
+  const c = { db, server, token, sql: new SQL(url(db), { max: 3 }), owner: connect(server.base, token) }
+  return { ...c, seller: connect(server.base, await key(db, "seller", "seller")) }
+}
+
+/** One call with no second try, and how long it took. */
+async function call(base: string, token: string, steps: unknown[], more = {}) {
+  const start = performance.now()
+  const got = await fetch(`${base}/do`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ steps, ...more }) }).then(async (r) => ({ status: r.status, text: await r.text() }), (e) => ({ status: 0, text: String(e) }))
+  return { ...got, ms: performance.now() - start }
+}
+
+/** Saves a task again and again, and says how that went. */
+async function saving(base: string, token: string, ms: number) {
+  const took: number[] = [], no: string[] = []
+  for (const end = Date.now() + ms; Date.now() < end; await wait(50)) {
+    const one = await call(base, token, [{ do: "change", with: { changes: [{ kind: "task", id: id(), make: true, set: { title: "x" } }] } }])
+    one.status === 200 ? took.push(one.ms) : no.push(one.text)
+  }
+  took.sort((a, b) => a - b)
+  return { good: took.length, no: no.length, slowest: took.at(-1) ?? 0, said: `${took.length} saved, ${no.length} refused, middle ${took[took.length >> 1]?.toFixed(0)} ms, slowest ${took.at(-1)?.toFixed(0)} ms ${no[0] ?? ""}` }
+}
+
+const setting = async (owner: ReturnType<typeof connect>, name: string, set: any) => owner.set("setting", (await owner.find("setting", { fields: ["name"], where: { field: "name", is: name } })).rows[0].id, set)
+const mailed = async (owner: ReturnType<typeof connect>, port: number) => { await setting(owner, "mail", { value: `smtps://u@localhost:${port}`, secret: "hush" }); await setting(owner, "mail.from", { value: "crm@example.test" }) }
+
+/** The website, and what a visitor sends through it. */
+const WEBSITE = "s".repeat(42)
+const website = (owner: ReturnType<typeof connect>) => owner.change([
+  { kind: "setting", id: id(), make: true, set: { name: "form.key.site-1", secret: WEBSITE } }, { kind: "form", id: id(), make: true, set: { name: "Kontakt", source: "site:contact", sort: "contact", state: "active", makes_people: true } },
+])
+async function visitor(base: string, visit: string, fields: unknown) {
+  const body = JSON.stringify({ submissionId: visit, sourceFormId: "site:contact", occurredAt: new Date().toISOString(), fields }), t = Math.floor(Date.now() / 1000)
+  const mark = new Bun.CryptoHasher("sha256", WEBSITE).update(`${t}.${body}`).digest("hex")
+  return (await fetch(`${base}/marketing/intake/v1/submissions`, { method: "POST", headers: { "x-shebang-key": "site-1", "x-shebang-signature": `t=${t},v1=${mark}` }, body })).status
+}
+
+/** Callers who each make three tasks a call, until they are told to stop. */
+function crowd(bases: string[], token: string, how = 8) {
+  const answered: string[] = [], refused: Record<string, number> = {}
+  let going = true
+  const all = Promise.all(Array.from({ length: how }, async (_, i) => {
+    const s = connect(bases[i % bases.length], token)
+    while (going) {
+      const call = id()
+      try {
+        await s.change([0, 1, 2].map((n) => ({ kind: "task", id: id(), make: true, set: { title: `${call} ${n}` } })), { id: call })
+        answered.push(call)
+      } catch (e) {
+        const why = e instanceof Refused ? e.refusal.sentence : String(e)
+        refused[why] = (refused[why] ?? 0) + 1
+        await wait(20)
+      }
+    }
+  }))
+  return {
+    stop: async () => { going = false; await all },
+    /** Nothing that was answered is missing, and nothing is half there or there twice. */
+    check: async (sql: SQL, what: string, most = Infinity) => {
+      const rows = await sql`SELECT split_part(title, ' ', 1) AS call, count(*) AS n FROM task GROUP BY 1`
+      const there = new Map(rows.map((r: any) => [r.call, Number(r.n)]))
+      const missing = answered.filter((call) => there.get(call) !== 3).length, half = rows.filter((r: any) => Number(r.n) !== 3).length
+      const no = Object.values(refused).reduce((a, b) => a + b, 0)
+      is(what, answered.length > 50 && missing === 0 && half === 0 && no <= most, `${answered.length} answered, ${no} refused, ${missing} missing, ${half} half there ${no ? JSON.stringify(refused) : ""}`)
+    },
+  }
+}
+
+await $`mkdir -p ${dir}/logs`
+
+await part("starting", async () => {
+  const db = await fresh()
+  const three = await Promise.all([serve(db), serve(db), serve(db)])
+  is("three programs that start at once on an empty database all come up", (await Promise.all(three.map((s) => s.ready()))).every(Boolean))
+  let came = 0
+  for (let i = 0; i < 15; i++) {
+    const cut = await fresh(), one = await serve(cut, scope, false)
+    await wait(20 + Math.random() * 450)
+    await one.end("SIGKILL")
+    const again = await serve(cut)
+    if (await again.ready()) came++
+    await again.end()
+    await root.unsafe(`DROP DATABASE ${cut} WITH (FORCE)`)
+  }
+  is("a first start that is killed at a random moment does not stand in the way of the second", came === 15, `${came} of 15`)
+  const bad = Bun.spawnSync([scope, "serve"], { env: { ...env(db), SCOPE_SECRET: "too short" } }), said = bad.stderr.toString()
+  is("a wrong environment stops the start with its name and never its value", bad.exitCode === 1 && said.includes("SCOPE_SECRET must be") && !said.includes("too short"))
+})
+
+await part("the client", async () => {
+  const { db, server, sql, owner, token } = await company()
+  const types = await (await fetch(`${server.base}/scope.ts`, { headers: { authorization: `Bearer ${token}` } })).text()
+  is("the types that the screens are built with are the ones that the server gives", types.trim() === (await Bun.file(`${import.meta.dir}/../client/scope.ts`).text()).trim())
+  const [deal, acme] = [id(), id()]
+  await owner.change([{ kind: "company", id: acme, make: true, set: { name: "Acme" } }, { kind: "deal", id: deal, make: true, set: { name: "First", company: acme } }])
+  let shown: any, at = 0
+  const stop = owner.watch(() => owner.find("deal", { fields: ["name", "company"] }), (now) => { shown = now; at = performance.now() })
+  await until(() => !!shown)
+  await wait(300)
+  const other = connect(server.base, await key(db, "other")), waits: number[] = []
+  for (let i = 0; i < 30; i++) {
+    const start = performance.now()
+    await other.set("deal", deal, { name: `Heard ${i}` })
+    await until(() => shown.rows[0].name === `Heard ${i}`, 3_000)
+    waits.push(at - start)
+    await wait(15)
+  }
+  waits.sort((a, b) => a - b)
+  is("a colleague's list shows a change", waits[29] < 1_000, `middle ${waits[15].toFixed(0)} ms, slowest ${waits[29].toFixed(0)} ms after the press`)
+  await other.set("company", acme, { name: "Acme AB" })
+  is("and the new name of what it links to", await until(() => shown.rows[0].company?.name === "Acme AB", 3_000))
+  await sql.begin(async (tx) => {
+    await tx`SELECT set_config('scope.who', '{"via":"Kim"}', true)`
+    await tx`UPDATE deal SET name = 'By hand'`
+  })
+  is("also when the change came past the program", await until(() => shown.rows[0].name === "By hand", 3_000))
+  stop()
+  const as = (origin: string) => fetch(`${server.base}/do`, { method: "POST", headers: { cookie: `scope=${token}`, "content-type": "application/json", origin }, body: '{"steps":[{"do":"me"}]}' }).then((r) => r.status)
+  is("a session counts on our own pages only", await as("https://evil.test") === 403 && await as("https://crm.example.test") === 200)
+})
+
+await part("killing cells", async () => {
+  const { server, sql, token } = await company(), many = crowd([server.base], token)
+  let kills = 0
+  for (let i = 0; i < 40; i++) {
+    await wait(100)
+    const cells = await server.cells()
+    if (cells.length) { await $`kill -9 ${cells[Math.floor(Math.random() * cells.length)]}`.nothrow().quiet(); kills++ }
+  }
+  await many.stop()
+  await many.check(sql, `${kills} cells are killed in four seconds, and the callers do not notice`, 3)
+  is("the gate is the same process", server.child.exitCode === null && await server.ready())
+})
+
+await part("killing the whole program", async () => {
+  const { db, server, sql, token } = await company(), many = crowd([server.base], token)
+  await wait(1_000)
+  await server.end("SIGKILL")
+  const left = async () => Number((await sql`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = ${db} AND application_name = 'scope'`)[0].n)
+  is("its cells end with it", await until(async () => await left() === 0, 5_000))
+  await many.stop()
+  await many.check(sql, "what was answered is there, and nothing is half there")
+  const again = await serve(db), more = crowd([again.base], token)
+  await wait(1_000)
+  const code = await again.end("SIGTERM")
+  await more.stop()
+  is("asked to stop, it finishes what is in hand and leaves with 0", code === 0, `it left with ${code}`)
+  await more.check(sql, "and nothing that it answered is missing")
+})
+
+await part("a frozen database", async () => {
+  const { server, sql, token } = await company(), many = crowd([server.base], token)
+  await wait(800)
+  await $`docker pause ${container}`.quiet()
+  const start = Date.now()
+  const said = await connect(server.base, token).act("me", {}).then(() => "answered", (e) => e.refusal?.code)
+  const took = Date.now() - start
+  const alive = await fetch(`${server.base}/healthz`, { signal: AbortSignal.timeout(1_000) }).then((r) => r.status, () => 0)
+  const ready = await fetch(`${server.base}/readyz`, { signal: AbortSignal.timeout(20_000) }).then((r) => r.status, () => 0)
+  await $`docker unpause ${container}`.quiet()
+  is("a caller gets a clear no in time", said === "busy" && took < 45_000, `${(took / 1000).toFixed(1)} s, with two more tries by the client`)
+  is("it is alive and not ready", alive === 200 && ready === 503)
+  const thaw = Date.now()
+  is("it works again by itself", await until(server.ready), `${Date.now() - thaw} ms after the thaw`)
+  await wait(1_000)
+  await many.stop()
+  await many.check(sql, "nothing that was answered is lost")
+  await $`docker restart -t 1 ${container}`.quiet()
+  const down = Date.now()
+  is("so it does when PostgreSQL is started again", await until(server.ready, 30_000), `${Date.now() - down} ms`)
+  await until(() => root`SELECT 1`.then(() => true, () => false))
+  const again = crowd([server.base], token)
+  await wait(800)
+  const [{ pid }] = await root`SELECT pid FROM pg_stat_activity WHERE datname = ${server.db} AND application_name = 'scope' LIMIT 1`
+  await $`docker exec ${container} sh -c ${`kill -9 ${pid}`}`.quiet()
+  await wait(3_000)
+  await again.stop()
+  await until(() => root`SELECT 1`.then(() => true, () => false))
+  await again.check(sql, "PostgreSQL crashes in the middle of it, and nothing that was answered is missing")
+})
+
+await part("hostile input", async () => {
+  const { server, sql, token, owner } = await company(), headers = { authorization: `Bearer ${token}`, "content-type": "application/json" }
+  const task = id()
+  await owner.make("task", { title: "Innocent" }, task)
+  const calm = (async () => {
+    let ok = 0
+    for (let i = 0; i < 100; i++) { await owner.find("task", { fields: ["title"] }).then(() => ok++, () => {}); await wait(20) }
+    return ok
+  })()
+  const does = (name: string, input: string) => `{"steps":[{"do":"${name}","with":${input}}]}`
+  const change = (set: string, kind = "task", one = task, make = false) => does("change", `{"changes":[{"kind":"${kind}","id":"${one}","make":${make},"set":${set}}]}`)
+  const bodies = [
+    "", "null", "[]", "{", '{"steps":null}', '{"steps":[{"do":1}]}', `{"steps":${"[".repeat(100_000)}`, does("find", '{"all":['.repeat(20_000)),
+    does("find", '{"kind":"task","where":{"field":"title","has":"\\u0000"}}'), does("find", '{"kind":"task\\" UNION SELECT","fields":["a"]}'), does("find", '{"kind":"task","fields":["title; DROP TABLE task"]}'),
+    does("find", `{"kind":"task","where":{"field":"title","is":"'; DROP TABLE task; --"}}`), does("find", '{"kind":"task","limit":18446744073709551615}'), does("find", '{"kind":"task","limit":-1}'),
+    does("find", '{"kind":"task","where":{"field":"due","from":"99999999999d"}}'), does("find", `{"kind":"task","after":"${id()}","order":["-title","title","-due"]}`), does("find", '{"kind":"deal","where":{"field":"chance","is":1e999}}'),
+    does("find", `{"kind":"task","where":${'{"all":['.repeat(400)}{"field":"title","is":"x"}${"]}".repeat(400)}}`), does("search", `{"words":"${"a & | ! ( ) :* ".repeat(500)}"}`), does("undo", `{"call":"${id()}"}`),
+    change('{"chance":1e99999}', "deal", id(), true), change(`{"chance":${"9".repeat(5_000)}}`, "deal", id(), true), change(`{"id":"${id()}"}`), change('{"made_at":"2020-01-01T00:00:00Z"}'), change('{"trashed_at":null}'),
+    change(`{"title":"${"x".repeat(20_000)}"}`), change('{"kind":"x"}', "record"), change('{"steps":"x"}', "call"), change("[]"), change('{"title":{"$gt":""}}'), change('{"title":"\\ud800"}', "task", id(), true),
+    '{"steps":[{"do":"calls.tidy"}]}', '{"steps":[{"do":"letter.send","with":{"letter":"x"}}]}', '{"steps":[{"do":"form.take","with":{}}]}', "ÿþ".repeat(100),
+  ]
+  const codes = await Promise.all(bodies.map((body) => fetch(`${server.base}/do`, { method: "POST", headers, body }).then(async (r) => ({ status: r.status, said: (await r.text()).slice(0, 80) }), (e) => ({ status: 0, said: String(e) }))))
+  const faults = codes.map((c, i) => ({ ...c, body: bodies[i].slice(0, 90) })).filter((c) => c.status === 0 || c.status >= 500)
+  is(`${bodies.length} calls that no screen would send get an answer and not a fault`, faults.length === 0, faults.length ? faults : "")
+  const raw = (text: string, hold = 1_500) => new Promise<string>((done) => {
+    let got = ""
+    const end = () => done(got)
+    Bun.connect({ hostname: "127.0.0.1", port: Number(new URL(server.base).port), socket: { open: (s) => { s.write(text); setTimeout(() => { s.end(); end() }, hold) }, data: (_, d) => { got += d.toString() }, close: end, error: end } }).catch(end)
+  })
+  const lines = await Promise.all([
+    "GET / HTTP/9.9\r\n\r\n", "\0\0\0\0", "POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: -5\r\n\r\n", "POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n", `GET /${"a".repeat(20_000)} HTTP/1.1\r\nHost: x\r\n\r\n`,
+    `GET / HTTP/1.1\r\nHost: x\r\n${Array.from({ length: 200 }, (_, i) => `x-${i}: y\r\n`).join("")}\r\n`, "GET /../../etc/passwd HTTP/1.1\r\nHost: x\r\n\r\n", "GET /%2e%2e/%2e%2e/etc/passwd HTTP/1.1\r\nHost: x\r\n\r\n", "POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: 99999999999\r\n\r\n",
+  ].map((text) => raw(text)))
+  is("broken HTTP is refused", lines.every((l) => l === "" || /^HTTP\/1\.1 (4|5)\d\d/.test(l)) && !lines.join("").includes("root:"), lines.map((l) => l.slice(9, 12) || "-").join(" "))
+  const slow = Array.from({ length: 200 }, () => raw("POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n{", 7_000))
+  await wait(500)
+  is("two hundred strangers who stop in the middle keep nobody out", await owner.act("me", {}).then(() => true, () => false))
+  await Promise.all(slow)
+  is("a colleague worked on all the while", await calm === 100)
+  const [{ title }] = await sql`SELECT title FROM task WHERE id = ${task}`, log = await server.log()
+  is("nothing was changed, the gate never stopped, and the log holds no key", title === "Innocent" && server.child.exitCode === null && !log.includes(token), `${(log.match(/a cell was lost/g) ?? []).length} cells lost`)
+})
+
+/** How the jobs have gone that were tried. */
+const jobs = async (sql: SQL) => (await sql`SELECT count(*) FILTER (WHERE answer IS NOT NULL) AS done, count(*) FILTER (WHERE answer IS NULL AND began IS NOT NULL) AS unsure FROM call WHERE timer IS NULL AND tries > 0`)[0]
+
+/** A mail server with TLS that takes everything, counts it, and is a little slow about it. One that is `silent` takes a guest and says nothing. */
+function post(slow = 5, silent = false) {
+  const got = new Map<string, number>()
+  const listener = Bun.listen<{ rest: string; body: boolean }>({
+    hostname: "127.0.0.1", port: 0, tls: { cert: Bun.file(process.env.SSL_CERT_FILE!), key: Bun.file(`${process.env.SSL_CERT_FILE}.key`) },
+    socket: {
+      open(s) { s.data = { rest: "", body: false }; if (!silent) s.write("220 hello\r\n") },
+      async data(s, bytes) {
+        if (silent) return
+        s.data.rest += bytes.toString()
+        if (s.data.body) {
+          if (!s.data.rest.endsWith("\r\n.\r\n")) return
+          const subject = Buffer.from(/=\?utf-8\?B\?(.*)\?=/.exec(s.data.rest)![1], "base64").toString()
+          got.set(subject, (got.get(subject) ?? 0) + 1)
+          s.data = { rest: "", body: false }
+          await wait(slow)
+          s.write("250 taken\r\n")
+          return
+        }
+        for (let end = s.data.rest.indexOf("\r\n"); end >= 0; end = s.data.rest.indexOf("\r\n")) {
+          const line = s.data.rest.slice(0, end)
+          s.data.rest = s.data.rest.slice(end + 2)
+          if (line === "DATA") { s.data.body = true; s.write("354 go on\r\n") } else if (line === "QUIT") { s.write("221 bye\r\n"); s.end() } else {
+            s.write(line.startsWith("EHLO") ? "250-here\r\n250 AUTH PLAIN\r\n" : line.startsWith("AUTH") ? "235 in\r\n" : "250 ok\r\n")
+          }
+        }
+      },
+    },
+  })
+  return { got, port: listener.port, stop: () => listener.stop(true) }
+}
+
+await part("two copies and their jobs", async () => {
+  const { db, server, sql, owner, token } = await company(), mail = post()
+  await mailed(owner, mail.port)
+  const second = await serve(db)
+  await owner.change(Array.from({ length: 300 }, (_, i) => ({ kind: "letter", id: id(), make: true, set: { subject: `Letter ${i}`, recipient: "kund@example.test", body: "Hej" } })))
+  let kills = 0
+  for (let i = 0; i < 12; i++) {
+    await wait(150)
+    const cells = [...await server.cells(), ...await second.cells()]
+    await $`kill -9 ${cells[Math.floor(Math.random() * cells.length)]}`.nothrow().quiet()
+    kills++
+  }
+  await second.end("SIGKILL")
+  const settled = await until(async () => {
+    await sql`UPDATE call SET due = now() WHERE due IS NOT NULL AND timer IS NULL AND began IS NULL`
+    const now = await jobs(sql)
+    return Number(now.done) + Number(now.unsure) >= 300
+  }, 90_000)
+  await wait(500)
+  const now = await jobs(sql), sent = Number((await sql`SELECT count(*) AS n FROM letter WHERE sent_at IS NOT NULL`)[0].n), twice = [...mail.got.values()].filter((n) => n > 1).length
+  is(`300 letters go out through two copies while ${kills} cells and one copy are killed: none twice`, settled && twice === 0, `${sent} marked sent, ${mail.got.size} arrived, ${now.unsure} that a person has to look at`)
+  is("each is marked sent or waits for a person, and none is forgotten", sent + Number(now.unsure) === 300 && sent <= mail.got.size)
+  const both = await serve(db), many = crowd([server.base, both.base], token)
+  await wait(2_000)
+  await many.stop()
+  await many.check(sql, "two copies take calls side by side", 0)
+  mail.stop()
+})
+
+await part("a lock that somebody holds", async () => {
+  const { server, sql, owner, token } = await company(), mail = post(), many = crowd([server.base], token, 3)
+  await mailed(owner, mail.port)
+  await owner.change(Array.from({ length: 60 }, (_, i) => ({ kind: "letter", id: id(), make: true, set: { subject: `Letter ${i}`, recipient: "kund@example.test" } })))
+  const lists: number[] = []
+  await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(7305)`
+    for (let i = 0; i < 40; i++) { const start = performance.now(); await owner.find("letter", { fields: ["subject"] }); lists.push(performance.now() - start); await wait(150) }
+  })
+  await wait(1_500)
+  await many.stop()
+  is("for six seconds nobody can write, and reading goes on", Math.max(...lists) < 500, `the slowest list took ${Math.max(...lists).toFixed(0)} ms`)
+  await many.check(sql, "writers wait, and lose nothing")
+  await until(async () => { await sql`UPDATE call SET due = now() WHERE due IS NOT NULL AND timer IS NULL AND began IS NULL`; return Number((await jobs(sql)).done) >= 60 }, 60_000)
+  const now = await jobs(sql)
+  is("a letter that had gone when the lock came is still marked sent", Number(now.done) === 60 && Number(now.unsure) === 0 && mail.got.size === 60, now)
+  mail.stop()
+})
+
+await part("a slow world", async () => {
+  const { server, sql, owner, seller, token } = await company(next), any = owner as any, heard: string[] = []
+  const harbour = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 60, async fetch(r) {
+    const path = new URL(r.url).pathname
+    heard.push(path)
+    await wait(path === "/slow" ? 18_000 : 200)
+    return new Response("ahoy")
+  } })
+  const url = `http://127.0.0.1:${harbour.port}`
+  const asked = await any.act("boat.ask", { url: `${url}/ask` })
+  is("a question that does no harm is answered while one waits", asked.answer.said === "ahoy")
+  const same = Array.from({ length: 20 }, (_, i) => ({ id: id(), path: `/tell${i}` }))
+  for (const one of same) await Promise.all([1, 2].map(() => call(server.base, token, [{ do: "boat.tell", with: { url: url + one.path } }], { id: one.id })))
+  await until(() => same.every((one) => heard.includes(one.path)))
+  await wait(500)
+  is("of 20 calls that came twice at the same moment, each reached the other side once", same.every((one) => heard.filter((path) => path === one.path).length === 1))
+  const boat = id(), start = Date.now()
+  await any.make("boat", { name: "Vera" }, boat)
+  const trip = await any.act("boat.trip", { url: `${url}/slow`, boat })
+  is("what takes long is left as a job, and says so at once", trip.answer === null && trip.later.length === 1 && Date.now() - start < 3_000)
+  await until(() => heard.includes("/slow"))
+  const under = (await owner.act("jobs", {})).answer.jobs.find((job) => job.does === "boat.trip" && job.state === "under way")
+  const dropped = await owner.act("job.drop", { job: under?.id ?? id() }).then(() => "dropped", (e) => e.refusal.code)
+  is("while it lasts it is under way and nobody can turn it", !!under && dropped === "busy", dropped)
+  await website(owner)
+  const silent = post(0, true)
+  await mailed(owner, silent.port)
+  await seller.change(Array.from({ length: 6 }, (_, i) => ({ kind: "letter", id: id(), make: true, set: { subject: `L${i}`, recipient: "kund@example.test" } })))
+  await wait(500)
+  const came = Date.now()
+  const said = await visitor(server.base, "visit-0001", { email: "asa@example.test", name: "Åsa", message: "a\u0000b" })
+  const sorted = await until(async () => (await sql`SELECT 1 FROM submission WHERE state = 'open'`).length === 1)
+  is("a mail server that says nothing and a harbour that takes long hold up no visitor", said === 202 && sorted && Date.now() - came < 3_000, `${Date.now() - came} ms`)
+  await until(async () => Number((await sql`SELECT trips FROM boat WHERE id = ${boat}`)[0].trips ?? 0) > 0, 30_000)
+  await wait(1_000)
+  is("what took longer than the first pause was asked once and counted once", heard.filter((path) => path === "/slow").length === 1 && Number((await sql`SELECT trips FROM boat WHERE id = ${boat}`)[0].trips) === 1)
+  is("a round that lacks a setting leaves nothing behind", (await sql`SELECT 1 FROM call WHERE timer = 'boat.pilot'`).length <= 2)
+  silent.stop()
+  const slow = post(4_000), letter = id()
+  await mailed(owner, slow.port)
+  await seller.make("letter", { subject: "Offer", recipient: "kund@example.test" }, letter)
+  await until(async () => { await sql`UPDATE call SET due = now() - interval '1 day' WHERE steps::text LIKE ${`%${letter}%`} AND due IS NOT NULL AND tries = 0`; return slow.got.has("Offer") }, 60_000)
+  const settle = await seller.act("letter.settle", { letter, arrived: false }).then(() => "settled", (e) => e.refusal.code)
+  await until(async () => (await sql`SELECT 1 FROM letter WHERE id = ${letter} AND sent_at IS NOT NULL`).length === 1)
+  is("a letter that is on its way cannot be settled and goes once", settle === "busy" && slow.got.get("Offer") === 1, settle)
+  slow.stop()
+  harbour.stop(true)
+})
+
+await part("nobody shuts the others out", async () => {
+  const { server, sql, owner, token } = await company(), sven = await key(server.db, "Sven", "seller"), tove = await key(server.db, "Tove", "seller")
+  await website(owner)
+  await sql.begin(async (tx) => {
+    await tx`SELECT set_config('scope.who', '{"via":"import"}', true)`
+    await tx`INSERT INTO note (id, heading, body) SELECT gen_random_uuid(), 'n' || n, repeat('lorem ipsum ', 200) FROM generate_series(1, 6500) n`
+  })
+  const quiet = await saving(server.base, sven, 2_000)
+  let going = true
+  const flood = (many: number, work: () => Promise<unknown>) => { going = true; return Promise.all(Array.from({ length: many }, async () => { while (going) await work().catch(() => wait(50)) })) }
+  const strangers = flood(120, () => fetch(`${server.base}/marketing/intake/v1/submissions`, { method: "POST", headers: { "x-shebang-key": "site-1", "x-shebang-signature": "t=1,v1=00" }, body: "{}" }).then((r) => r.arrayBuffer()))
+  await wait(500)
+  const meanwhile = await saving(server.base, sven, 5_000)
+  going = false
+  await strangers
+  is("120 strangers with unsigned forms refuse nobody a save", meanwhile.no === 0 && meanwhile.good > 20, `${meanwhile.said}; when it was quiet: ${quiet.said}`)
+  const heavy = (n: number) => ({ any: Array.from({ length: n }, (_, i) => ({ field: "body", has: `zz${i}` })) })
+  const asking = flood(80, () => call(server.base, tove, [{ do: "find", with: { kind: "note", fields: ["heading"], where: heavy(300) } }]))
+  await wait(1_000)
+  const answers = []
+  for (let i = 0; i < 15; i++) { answers.push(await call(server.base, sven, [{ do: "me" }])); await wait(200) }
+  going = false
+  is("nor does one key that asks 80 heavy questions at once", answers.every((a) => a.status === 200), `the slowest answer to somebody else took ${Math.max(...answers.map((a) => a.ms)).toFixed(0)} ms`)
+  await asking
+  const looking = flood(4, () => call(server.base, tove, [{ do: "change", with: { changes: [{ kind: "note", where: heavy(170), set: { heading: "x" } }] } }], { id: id(), preview: true }))
+  await wait(300)
+  const saved = await saving(server.base, sven, 15_000)
+  going = false
+  await looking
+  is("nor one that looks at a heavy change over and over", saved.no === 0 && saved.good >= 3, saved.said)
+  const memory = async () => Number((await Bun.file(`/proc/${server.child.pid}/status`).text()).match(/VmRSS:\s+(\d+)/)![1]) / 1024
+  for (let i = 0; i < 20; i++) await owner.make("note", { heading: `large ${i}`, body: "x".repeat(1_000_000) })
+  const large = (limit: number) => ({ do: "find", with: { kind: "note", fields: ["body"], order: ["-made_at"], limit } })
+  const whole = await call(server.base, token, [large(14)]), over = await call(server.base, token, [large(18)])
+  is("an answer of 14 MB comes whole, and a larger one is refused with a sentence", whole.status === 200 && JSON.parse(whole.text).answers[0].rows.length === 14 && over.status === 400 && over.text.includes("Ask for fewer rows"), over.text.slice(0, 120))
+  const body = JSON.stringify({ steps: [large(14)] }), net = await import("node:net"), before = await memory()
+  const slow = Array.from({ length: 60 }, () => { const s = net.connect(Number(new URL(server.base).port), "127.0.0.1", () => s.write(`POST /do HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${tove}\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n${body}`)); s.on("error", () => {}); s.pause(); return s })
+  let most = 0, small = 0
+  for (let i = 0; i < 60; i++) { most = Math.max(most, await memory()); if ((await call(server.base, sven, [{ do: "me" }])).status === 200) small++; await wait(200) }
+  slow.forEach((s) => s.destroy())
+  is("sixty readers who do not read cost the gate little, and others are answered", most < 420 && small === 60 && server.child.exitCode === null, `${before.toFixed(0)} MB before, ${most.toFixed(0)} MB at most`)
+})
+
+await part("an upgrade while people work", async () => {
+  const { db, server, sql, token, owner } = await company()
+  await owner.change(Array.from({ length: 300 }, (_, i) => ({ kind: "company", id: id(), make: true, set: { name: `Company ${i}` } })))
+  const field = (await sql`SELECT id FROM field WHERE kind = 'company' AND name = 'city'`)[0].id as Id
+  await owner.set("field", field, { words: "Ort" })
+  let lists = 0, no = 0, going = true
+  const readers = Promise.all(Array.from({ length: 4 }, async () => {
+    const s = connect(server.base, token)
+    while (going) await s.act("find", { kind: "company", order: ["name"] }).then(() => lists++, () => no++)
+  }))
+  const many = crowd([server.base], token, 4)
+  await wait(500)
+  const start = Date.now(), newer = await serve(db, next), took = Date.now() - start
+  await wait(1_000)
+  await many.stop()
+  going = false
+  await readers
+  await many.check(sql, "nobody who saves meets the upgrade", 0)
+  is("nor does anybody who reads", no === 0, `${lists} lists, ${no} refused, the new program was up after ${took} ms`)
+  const words = Object.fromEntries((await sql`SELECT name, words FROM field WHERE kind = 'company' AND name IN ('city', 'street')`).map((r: any) => [r.name, r.words]))
+  is("what somebody had reworded stays, and the rest is improved", words.city === "Ort" && words.street === "Street and number", words)
+  await (connect(newer.base, token) as any).make("boat", { name: "Vera" })
+  is("the older program sees the new kind at once", (await (owner as any).find("boat", { fields: ["name"] })).rows[0].name === "Vera")
+  const slow = await serve(db, breaking, false), began = Date.now()
+  is("a step that takes eleven seconds is done the first time", await until(slow.ready, 40_000) && !(await slow.log()).includes("waiting for the database"), `${Date.now() - began} ms`)
+  const said = await owner.act("me", {}).then(() => "answered", (e) => e.refusal.sentence)
+  is("one that the older cannot work beside makes it step aside", said === "A newer Scope is taking over. Try again in a moment.", said)
+  await sql`INSERT INTO call (id, steps, due) VALUES (${id()}, '[{"do":"calls.tidy"}]', now())`
+  is("and the newer does the jobs", await until(async () => Number((await sql`SELECT count(*) AS n FROM call WHERE timer IS NULL AND steps->0->>'do' = 'calls.tidy'`)[0].n) === 0))
+  const late = await serve(db, scope, false)
+  await wait(2_500)
+  is("an older one that is started now stops by itself and says why", late.child.exitCode === 1 && (await late.log()).includes("taken over by a newer Scope"))
+})
+
+await part("a backup", async () => {
+  const { db, owner, sql } = await company()
+  await owner.change(Array.from({ length: 50 }, (_, i) => ({ kind: "person", id: id(), make: true, set: { given: "Person", family: `${i}`, email: `p${i}@example.test` } })))
+  const copy = await fresh()
+  const done = await $`docker exec ${container} sh -c ${`pg_dump -U postgres ${db} | psql -U postgres -q -v ON_ERROR_STOP=1 ${copy}`}`.quiet().nothrow()
+  const other = await serve(copy), restored = connect(other.base, await key(copy))
+  const count = async (s: typeof owner) => ((await s.act("total", { kind: "person" })).answer.groups as any[])[0].count
+  is("a plain dump into an empty database is a whole Scope, beside the first", done.exitCode === 0 && await count(restored) === 50 && await count(owner) === 50, done.stderr.toString().slice(0, 200))
+  await restored.make("person", { given: "After the restore" })
+  is("and goes on from there", await count(restored) === 51 && Number((await sql`SELECT count(*) AS n FROM person`)[0].n) === 50)
+})
+
+console.log(failed ? `${failed} failed, ${passed} passed` : `all ${passed} passed`)
+process.exit(failed ? 1 : 0)

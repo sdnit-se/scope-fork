@@ -23,10 +23,12 @@ priv fn server_of(address: str) -> MailServer fails { Refusal } {
 
 priv fn away() -> Refusal { Refusal.new(.Busy, "The mail server cannot be reached.") }
 
-priv fn posted(address: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str
+/// `led` is that somebody has said in so many words that all mail goes to this server.
+priv fn posted(address: str, led: bool, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str
     needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Refusal }
 {
-    let server = server_of(address)?
+    let there = server_of(address)?
+    let server = MailServer { near: there.near || led, ..there }
     for one in both_ends(from, to) { if std.bytes.of_str(one).any({ c => c <= ' ' || c == '<' || c == '>' || c == 127 }) { fail Refusal.new(.Invalid, "$one is not an e-mail address.") } }
     let line = connected_line(server)?
     defer hung_up(move line)
@@ -34,7 +36,7 @@ priv fn posted(address: str, password: str, from: str, to: Vec<str>, message: Ve
     if !server.user.is_empty() {
         if line is .Plain(_) && !server.near { fail Refusal.new(.Invalid, "The mail server offers no TLS, so it does not get the password.") }
         if !offers.contains("PLAIN") { fail Refusal.new(.Invalid, "The mail server does not take a user and password.") }
-        let _ = said_line(line, "AUTH PLAIN ${std.enc.base64_str("\0${server.user}\0$password", .Standard)}", "235") catch { _ => fail Refusal.new(.Unset, "The mail server does not accept the user and password.") }
+        let _ = said_line(line, "AUTH PLAIN ${std.enc.base64_str("\0${server.user}\0$password", .Standard)}", "235") catch { e => fail if e.code is .Invalid { Refusal.new(.Unset, "The mail server does not accept the user and password.") } else { e.clone() } }
     }
     let _ = said_line(line, "MAIL FROM:<$from>", "250")?
     for one in to { let _ = said_line(line, "RCPT TO:<$one>", "25")? }
@@ -44,9 +46,10 @@ priv fn posted(address: str, password: str, from: str, to: Vec<str>, message: Ve
     // From here on the server may have it.
     sent_line(line, body) catch { _ => fail Refusal.new(.Unsure, "The connection broke while the letter was handed over.") }
     let said = reply_line(line) catch { _ => fail Refusal.new(.Unsure, "The mail server never said whether it took the letter.") }
-    if !said.starts_with("250") { fail refused_by(said) }
-    // It has the letter, so how it says goodbye makes no difference.
-    let _ = said_line(line, "QUIT", "221") ?? ""
+    if is_reply(said, '4') || is_reply(said, '5') { fail refused_by(said) }
+    if !is_reply(said, '2') { fail Refusal.new(.Unsure, "The mail server said something else than whether it took the letter: ${shortly(said)}") }
+    // It has the letter, so nobody waits to hear how it says goodbye.
+    sent_line(line, std.bytes.Bytes.from_vec(std.bytes.of_str("QUIT\r\n"))) ?? ()
     said
 }
 
@@ -69,7 +72,11 @@ priv fn dotted(message: [u8], mut out: std.bytes.Bytes) {
     out.push_str(if fresh { ".\r\n" } else { "\r\n.\r\n" })
 }
 
-priv fn refused_by(said: str) -> Refusal { Refusal.new(if said.starts_with("4") { .Busy } else { .Invalid }, "The mail server said no: ${shortly(said)}") }
+/// Whether an answer has a number of three digits that begins with this one. Something in between may say anything at all.
+priv fn is_reply(said: str, first: u8) -> bool { said.len() >= 3 && said.byte(0) == first && std.text.is_ascii_digit(said.byte(1)) && std.text.is_ascii_digit(said.byte(2)) }
+
+/// Only a 5 means that it will never do. Who says anything else may be somebody else tomorrow.
+priv fn refused_by(said: str) -> Refusal { Refusal.new(if is_reply(said, '5') { .Invalid } else { .Busy }, "The mail server said no: ${shortly(said)}") }
 
 /// Connects, and does not go on without TLS except to a server on the same machine.
 priv fn connected_line(server: MailServer) -> Line needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Refusal } {

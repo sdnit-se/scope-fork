@@ -1,185 +1,57 @@
-import { useCallback } from 'react';
+import { scope } from 'scope';
+import { CalendarStartDay } from 'twenty-shared/constants';
 
-import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { DateFormat } from '@/localization/constants/DateFormat';
 import { NumberFormat } from '@/localization/constants/NumberFormat';
 import { TimeFormat } from '@/localization/constants/TimeFormat';
 import {
-  workspaceMemberFormatPreferencesState,
   type WorkspaceMemberFormatPreferences,
+  workspaceMemberFormatPreferencesState,
 } from '@/localization/states/workspaceMemberFormatPreferencesState';
-import { detectCalendarStartDay } from '@/localization/utils/detection/detectCalendarStartDay';
-import { detectDateFormat } from '@/localization/utils/detection/detectDateFormat';
-import { detectNumberFormat } from '@/localization/utils/detection/detectNumberFormat';
-import { detectTimeFormat } from '@/localization/utils/detection/detectTimeFormat';
-import { detectTimeZone } from '@/localization/utils/detection/detectTimeZone';
-import { getFormatPreferencesFromWorkspaceMember } from '@/localization/utils/format-preferences/getFormatPreferencesFromWorkspaceMember';
-import { getWorkspaceMemberUpdateFromFormatPreferences } from '@/localization/utils/format-preferences/getWorkspaceMemberUpdateFromFormatPreferences';
-import { useUpdateWorkspaceMemberSettings } from '@/workspace-member/hooks/useUpdateWorkspaceMemberSettings';
-import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { CalendarStartDay } from 'twenty-shared/constants';
-import { logError } from '~/utils/logError';
+import { useDo } from '~/areas/rows';
 
-export type FormatPreferenceKey = keyof WorkspaceMemberFormatPreferences;
+const FIELDS = {
+  timeZone: 'zone',
+  dateFormat: 'dates',
+  timeFormat: 'times',
+  numberFormat: 'numbers',
+  calendarStartDay: 'week',
+} as const;
 
+const VALUES = new Map<unknown, string>([
+  [DateFormat.MONTH_FIRST, 'month_first'],
+  [DateFormat.DAY_FIRST, 'day_first'],
+  [DateFormat.YEAR_FIRST, 'year_first'],
+  [TimeFormat.HOUR_24, '24'],
+  [TimeFormat.HOUR_12, '12'],
+  [NumberFormat.COMMAS_AND_DOT, 'comma_dot'],
+  [NumberFormat.SPACES_AND_COMMA, 'space_comma'],
+  [NumberFormat.DOTS_AND_COMMA, 'dot_comma'],
+  [NumberFormat.APOSTROPHE_AND_DOT, 'apostrophe_dot'],
+  [CalendarStartDay.MONDAY, 'monday'],
+  [CalendarStartDay.SATURDAY, 'saturday'],
+  [CalendarStartDay.SUNDAY, 'sunday'],
+  // What follows the computer is empty at the server.
+  ['SYSTEM', ''],
+  ['system', ''],
+  [CalendarStartDay.SYSTEM, ''],
+]);
+
+/** How dates, times and numbers are written. What is chosen shows itself once the server knows it. */
 export const useFormatPreferences = () => {
-  const [
-    workspaceMemberFormatPreferences,
-    setWorkspaceMemberFormatPreferences,
-  ] = useAtomState(workspaceMemberFormatPreferencesState);
-  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
-
-  const { updateWorkspaceMemberSettings } = useUpdateWorkspaceMemberSettings();
-
-  const updateFormatPreference = useCallback(
-    async <K extends FormatPreferenceKey>(
-      key: K,
-      value: WorkspaceMemberFormatPreferences[K],
-    ) => {
-      if (!currentWorkspaceMember?.id) {
-        logError('User is not logged in');
-        return;
-      }
-
-      let resolvedValue = value;
-      if (
-        value === 'SYSTEM' ||
-        value === 'system' ||
-        value === CalendarStartDay.SYSTEM
-      ) {
-        switch (key) {
-          case 'timeZone':
-            resolvedValue =
-              detectTimeZone() as WorkspaceMemberFormatPreferences[K];
-            break;
-          case 'dateFormat':
-            resolvedValue = DateFormat[
-              detectDateFormat()
-            ] as WorkspaceMemberFormatPreferences[K];
-            break;
-          case 'timeFormat':
-            resolvedValue = TimeFormat[
-              detectTimeFormat()
-            ] as WorkspaceMemberFormatPreferences[K];
-            break;
-          case 'numberFormat':
-            resolvedValue = NumberFormat[
-              detectNumberFormat()
-            ] as WorkspaceMemberFormatPreferences[K];
-            break;
-          case 'calendarStartDay':
-            resolvedValue = CalendarStartDay[
-              detectCalendarStartDay()
-            ] as WorkspaceMemberFormatPreferences[K];
-            break;
-        }
-      }
-
-      setWorkspaceMemberFormatPreferences(
-        (prev: WorkspaceMemberFormatPreferences) => ({
-          ...prev,
-          [key]: resolvedValue,
-        }),
-      );
-
-      const workspaceMemberUpdate =
-        getWorkspaceMemberUpdateFromFormatPreferences({
-          [key]: value, // Use original value (including SYSTEM) for backend
-        });
-
-      try {
-        await updateWorkspaceMemberSettings({
-          workspaceMemberId: currentWorkspaceMember.id,
-          update: workspaceMemberUpdate,
-        });
-      } catch (error) {
-        logError(error);
-        throw error;
-      }
-    },
-    [
-      currentWorkspaceMember,
-      updateWorkspaceMemberSettings,
-      setWorkspaceMemberFormatPreferences,
-    ],
-  );
-
-  const updateMultipleFormatPreferences = useCallback(
-    async (updates: Partial<WorkspaceMemberFormatPreferences>) => {
-      if (!currentWorkspaceMember?.id) {
-        logError('User is not logged in');
-        return;
-      }
-
-      const resolvedUpdates = { ...updates };
-      Object.entries(updates).forEach(([key, value]) => {
-        if (
-          value === 'SYSTEM' ||
-          value === 'system' ||
-          value === CalendarStartDay.SYSTEM
-        ) {
-          switch (key) {
-            case 'timeZone':
-              resolvedUpdates.timeZone = detectTimeZone();
-              break;
-            case 'dateFormat':
-              resolvedUpdates.dateFormat = DateFormat[detectDateFormat()];
-              break;
-            case 'timeFormat':
-              resolvedUpdates.timeFormat = TimeFormat[detectTimeFormat()];
-              break;
-            case 'numberFormat':
-              resolvedUpdates.numberFormat = NumberFormat[detectNumberFormat()];
-              break;
-            case 'calendarStartDay':
-              resolvedUpdates.calendarStartDay =
-                CalendarStartDay[detectCalendarStartDay()];
-              break;
-          }
-        }
-      });
-
-      setWorkspaceMemberFormatPreferences((prev) => ({
-        ...prev,
-        ...resolvedUpdates,
-      }));
-
-      const workspaceMemberUpdate =
-        getWorkspaceMemberUpdateFromFormatPreferences(updates);
-
-      try {
-        await updateWorkspaceMemberSettings({
-          workspaceMemberId: currentWorkspaceMember.id,
-          update: workspaceMemberUpdate,
-        });
-      } catch (error) {
-        logError(error);
-        throw error;
-      }
-    },
-    [
-      currentWorkspaceMember,
-      updateWorkspaceMemberSettings,
-      setWorkspaceMemberFormatPreferences,
-    ],
-  );
-
-  const initializeFormatPreferences = useCallback(
-    (workspaceMember: typeof currentWorkspaceMember) => {
-      if (!workspaceMember) return;
-
-      const preferences =
-        getFormatPreferencesFromWorkspaceMember(workspaceMember);
-      setWorkspaceMemberFormatPreferences(preferences);
-    },
-    [setWorkspaceMemberFormatPreferences],
-  );
+  const { does } = useDo();
 
   return {
-    formatPreferences: workspaceMemberFormatPreferences,
-    updateFormatPreference,
-    updateMultipleFormatPreferences,
-    initializeFormatPreferences,
+    formatPreferences: useAtomStateValue(workspaceMemberFormatPreferencesState),
+    updateFormatPreference: <K extends keyof WorkspaceMemberFormatPreferences>(
+      key: K,
+      value: WorkspaceMemberFormatPreferences[K],
+    ) =>
+      does(() =>
+        scope.act('profile.change', {
+          [FIELDS[key]]: VALUES.get(value) ?? String(value),
+        }),
+      ),
   };
 };

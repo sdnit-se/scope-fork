@@ -90,6 +90,26 @@ test "a legal hold that was placed, ended or erased here is so there, by the sam
     }
 }
 
+test "each change of stage that was made here is there, by whom and when, and is told here once" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO \"_jobApplication\" (id, name, stage) VALUES (n(131), 'a', 'APPLICATION')")?
+            let all: Vec<str> = ["shape", "colleagues", "recruitment", "activity"]
+            assert handing(all)? == "done"
+            done_here("UPDATE application SET stage = 'interview' WHERE id = n(131); INSERT INTO application (id, name, stage) VALUES (n(132), 'b', 'offer')")?
+            done_here("UPDATE application SET stage = 'hired' WHERE id = n(131)")?
+            done_here("UPDATE application SET name = 'a again' WHERE id = n(131)")?
+            let lines = "SELECT record, was ->> 'stage' AS was, now ->> 'stage' AS now, by, at FROM change WHERE kind = 'application' AND now ? 'stage' ORDER BY at, record, now"
+            let before = here(lines)?
+            assert giving(all)? == "2 rows were written in the old Scope."
+            assert asked_there("SELECT \"jobApplicationId\" = n(131) AS a, \"fromStage\", \"toStage\", \"changedById\" = n(32) AS sven, \"createdByName\" FROM \"_applicationStageChange\" ORDER BY \"changedAt\", 1")? == "false|-|OFFER|true|Sven Seller\ntrue|APPLICATION|INTERVIEW|true|Sven Seller\ntrue|INTERVIEW|HIRED|true|Sven Seller"
+            let _ = laid_again()?
+            assert here(lines)? == before && compared_now([])? == "the same"
+        }
+    }
+}
+
 test "when a case was closed is known from the changes of its stage, whichever of the two places tells of them" {
     provide { Trying } {
         let (old, new) = trial()?

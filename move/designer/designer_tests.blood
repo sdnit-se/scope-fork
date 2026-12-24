@@ -1,0 +1,50 @@
+namespace moving
+
+/// A design that somebody has changed twice, a mail that follows it and goes to a list, one that lies in the archive, a kept section, the brand
+/// and a picture of more than one part.
+priv const DRAWN: str = """
+    INSERT INTO mail.designs (id, name, content, revision, created_by, created_at, updated_at, saved_by_member, saved_by_editor, saved_sequence, save_run_from) VALUES ('00000000-0000-4000-8000-000000000801', 'Letter', '{"v": 3}', 7, '00000000-0000-4000-8000-000000000032', '2026-11-14+00', '2026-12-01+00', '00000000-0000-4000-8000-000000000031', gen_random_uuid(), 4, 1);
+    INSERT INTO mail.design_history (design_id, revision, name, content, replaced_by, replaced_at) VALUES ('00000000-0000-4000-8000-000000000801', 0, 'Draft', '{"v": 1}', '00000000-0000-4000-8000-000000000032', '2026-11-20+00'), ('00000000-0000-4000-8000-000000000801', 4, 'Letter', '{"v": 2}', '00000000-0000-4000-8000-000000000031', '2026-12-01+00');
+    INSERT INTO mail.emails (id, design_id, name, content, created_by, created_at, updated_at, list_id, list_name, basis, archived_at) VALUES ('00000000-0000-4000-8000-000000000811', '00000000-0000-4000-8000-000000000801', 'November', '{"subject": "Hi"}', '00000000-0000-4000-8000-000000000032', '2026-11-15+00', '2026-11-16+00', '00000000-0000-4000-8000-000000000141', 'Customers', 'business', NULL),
+      ('00000000-0000-4000-8000-000000000812', NULL, 'Old', '{"subject": "Bye"}', '00000000-0000-4000-8000-000000000032', '2026-11-15+00', '2026-11-16+00', '00000000-0000-4000-8000-000000000199', 'Gone since', NULL, '2026-11-17+00');
+    INSERT INTO mail.saved_sections (id, name, section, created_by, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000821', 'Greeting', '{"id": "a"}', '00000000-0000-4000-8000-000000000032', '2026-11-15+00', '2026-11-15+00');
+    INSERT INTO mail.brand_kit (brand, revision, updated_by, updated_at) VALUES ('{"name": "Example"}', 1, '00000000-0000-4000-8000-000000000032', now());
+    INSERT INTO mail.assets (id, media_type, bytes, created_by, created_at, name) SELECT sha256(b), 'image/png', b, '00000000-0000-4000-8000-000000000032', '2026-11-14+00', 'Boat' FROM (SELECT convert_to(repeat('0123456789abcdef', 70000), 'UTF8') AS b) x
+    """
+
+test "designs come with what they were, mails with their design and list, and pictures with every byte" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            there("INSERT INTO \"messageList\" (id, name) VALUES (n(141), 'Customers')")?
+            Old.say(.Pages, DRAWN)?
+            let _ = laid_again()?
+            assert here("SELECT name, content ->> 'v' AS v, (SELECT given FROM member m WHERE m.id = d.changed_by) AS by FROM design d")? == "Letter|3|Olga"
+            assert here("SELECT was ->> 'name' AS was, was -> 'content' ->> 'v' AS v, now ->> 'name' AS now, now -> 'content' ->> 'v' AS then, at::date AS at, (SELECT given FROM member m WHERE m.id = c.by) AS by FROM change c WHERE kind = 'design' ORDER BY n")? == "Draft|1|Letter|2|2026-11-20|Sven\nLetter|2|Letter|3|2026-12-01|Olga"
+            assert here("SELECT name, design = n(801) AS follows, ground, list = n(141) AS list, trashed_at::date AS thrown FROM draft ORDER BY id")? == "November|true|business|true|-\nOld|-|-|-|2026-11-17"
+            assert here("SELECT name, content ->> 'id' AS id FROM section")? == "Greeting|a" && here("SELECT kit ->> 'name' AS name FROM brand")? == "Example"
+            assert here("SELECT p.name, p.type, p.size, count(*) AS parts, encode(sha256(string_agg(b.bytes, ''::bytea ORDER BY b.n)), 'hex') = p.sha AS same FROM picture p JOIN part b ON b.record = p.id GROUP BY p.id")? == "Boat|image/png|1120000|2|true"
+            assert compared_now(["designer"])? == "the same" && laid_again()? == "0 0 0 0"
+        }
+    }
+}
+
+test "what was written in mails and designs here goes back, with new pictures" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            there("INSERT INTO \"messageList\" (id, name) VALUES (n(141), 'Customers')")?
+            Old.say(.Pages, DRAWN)?
+            assert handing(["audience", "customers", "recruitment", "designer"])? == "done"
+            done_here("""
+                UPDATE draft SET content = '{"subject": "Hello"}', name = 'December' WHERE id = n(811); UPDATE draft SET trashed_at = NULL WHERE id = n(812); UPDATE design SET trashed_at = now() WHERE id = n(801); INSERT INTO design (id, name, content) VALUES (n(802), 'Card', '{"v": 1}'); INSERT INTO draft (id, name, design, content) VALUES (n(813), 'New', n(802), '{}');
+                INSERT INTO picture (id, sha, name, type, size) VALUES (left(encode(sha256('abc'), 'hex'), 32)::uuid, encode(sha256('abc'), 'hex'), 'Oar', 'image/png', 3); INSERT INTO part (record, n, bytes) SELECT left(encode(sha256('abc'), 'hex'), 32)::uuid, n, bytes FROM (VALUES (0, 'ab'::bytea), (1, 'c')) x (n, bytes)
+                """)?
+            assert giving(["audience", "customers", "recruitment", "designer"])? == "6 rows were written in the old Scope."
+            assert Old.ask(.Pages, seen("SELECT e.name, e.content ->> 'subject' AS subject, d.name AS design, e.archived_at IS NULL AS live FROM mail.emails e LEFT JOIN mail.designs d ON d.id = e.design_id ORDER BY e.id"), [])? == "December|Hello|Letter|true\nOld|Bye|-|true\nNew|-|Card|true" && Old.ask(.Pages, "SELECT string_agg(name, ' ') FROM mail.designs WHERE archived_at IS NOT NULL", [])? == "Letter"
+            assert Old.ask(.Pages, seen("SELECT name, convert_from(bytes, 'UTF8') AS bytes FROM mail.assets WHERE name = 'Oar'"), [])? == "Oar|abc"
+            let _ = laid_again()?
+            assert here("SELECT count(*) AS n FROM picture")? == "2" && compared_now(["designer"])? == "the same"
+        }
+    }
+}

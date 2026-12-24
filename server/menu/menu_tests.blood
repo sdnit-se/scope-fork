@@ -3,15 +3,53 @@ namespace scope
 test "the menu is everybody's, and a favourite only its owner's" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
-            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
-            let (folder, view) = (new_id()?, new_id()?)
-            let _ = as_scope([
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["recruiter"])?)
+            let (folder, view, mine) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(olga()?, "change", these([
                 Change.make("entry", folder, [to("name", "More"), to("place", 2u64)]), Change.make("entry", new_id()?, [to("kind", "task"), to("name", "Tasks"), to("folder", folder), to("place", 3u64)]),
-                Change.make("view", view, [to("name", "Customers"), to("looks", "table"), to("ask", asking("company", "{}"))]), Change.make("entry", new_id()?, [to("target", view), to("place", 1u64), to("member", sven.member)]),
-            ])?
-            let entries = asking("entry", r#"{"fields":["name","target","folder"],"order":["place"]}"#)
+                Change.make("view", view, [to("name", "Customers"), to("looks", "table"), to("ask", asking("company", "{}"))]),
+            ]))?
+            let _ = tried(sven, "change", these([Change.make("entry", mine, [to("target", view), to("place", 1u64), to("member", sven.member)])]))?
+            let entries = asking("entry", r#"{"fields":["name","target","folder","sort"],"order":["place"]}"#)
             assert at(tried(tove, "find", entries)?, "rows.*.name") == "More|Tasks" && at(tried(tove, "find", entries)?, "rows.1.folder.name") == "More"
-            assert at(tried(sven, "find", entries)?, "rows.0.target.name") == "Customers" && at(tried(sven, "find", entries)?, "rows.0.target.kind") == "view"
+            assert at(tried(sven, "find", entries)?, "rows.0.target.name") == "Customers" && at(tried(sven, "find", entries)?, "rows.*.sort") == "record|folder|kind"
+
+            // It leads nowhere while the view is in the trash, and is no folder for that. It comes back with it.
+            let _ = tried(olga()?, "change", these([Change { trash: .Some(true), ..Change.to("view", view, []) }]))?
+            assert at(tried(sven, "find", entries)?, "rows.0.target") == "null" && at(tried(sven, "find", entries)?, "rows.0.sort") == "record"
+            let _ = tried(olga()?, "change", these([Change { trash: .Some(false), ..Change.to("view", view, []) }]))?
+            assert at(tried(sven, "find", entries)?, "rows.0.target.name") == "Customers"
+
+            // What everybody sees is not a seller's to change, whichever way they go about it.
+            let no = "forbidden: Everybody sees that in the menu, and your role may only change your own favourites."
+            assert refusal(sven, "change", these([Change.make("entry", new_id()?, [to("kind", "deal")])])) == no
+            assert refusal(sven, "change", these([Change.to("entry", folder, [to("name", "Less")])])) == no
+            assert refusal(sven, "change", these([Change { trash: .Some(true), ..Change.to("entry", folder, []) }])) == no
+            assert refusal(sven, "change", these([Change.to("entry", mine, [to("member", Option<Id>.None)])])) == no
+            // They take it away for themselves instead.
+            let away: Vec<str> = [std.text.show(folder)]
+            assert refusal(sven, "change", these([Change.make("entry", new_id()?, [to("hides", away), to("member", sven.member)])])) == "done"
+            assert at(tried(tove, "find", entries)?, "rows.*.name") == "More|Tasks"
         }
     }
 }
+
+test "search everywhere finds a record by the beginnings of its words, and the best first" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let hull = new_id()?
+            let _ = tried(sven, "change", these([
+                Change.make("company", hull, [to("name", "Fjell Hull"), to("domain", "fjell.example")]), Change.make("person", new_id()?, [to("given", "Åsa"), to("family", "Öberg"), to("email", "asa@fjell.example"), to("company", hull)]),
+                Change.make("person", new_id()?, [to("given", "Asar"), to("family", "Ek")]), Change.make("task", new_id()?, [to("title", "Fjell")]), Change.make("task", new_id()?, [to("title", "Season 2024-2025")]),
+            ]))?
+            for words in ["1234", "+", "%", ""] { assert found_by_words(sven, words)? == "" }
+            for words in ["2024-2025", "2024 20", "2025"] { assert found_by_words(sven, words)? == "Season 2024-2025" }
+            // Whoever has all of the words comes before whoever has one of them.
+            assert found_by_words(sven, "ÅSA ÖB")? == "Åsa Öberg|Asar Ek"
+            assert at(tried(sven, "search", Search { words: "fjell", kinds: .Some(["person", "company"]) })?, "hits.*.kind").split("|").len() == 2
+        }
+    }
+}
+
+priv fn found_by_words(by: Actor, words: str) -> str needs { Db, Vault, Outside } fails { Refusal } { at(tried(by, "search", Search { words: words.clone() })?, "hits.*.name") }

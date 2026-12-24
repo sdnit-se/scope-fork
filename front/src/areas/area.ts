@@ -21,11 +21,20 @@ export type Area = {
   settings?: SettingsLine[];
   /** What shows a block on the page of a record, by the block's type, such as `notes`. Its title stands above it already. */
   blocks?: Record<string, ComponentType<BlockProps>>;
-  buttons?: Button[];
+  /** Tabs with one block each on the page of a kind that nobody has arranged one for, by the kind. */
+  tabs?: Record<string, { type: string; title: string; icon: string }[]>;
+  /** Asked for each time where they depend on something, such as the kinds of record that there are. */
+  buttons?: Button[] | (() => Button[]);
 };
 
 /** What a block is given: what the page keeps of it, and the record whose page it stands on. */
-export type BlockProps = { block: Block; kind: Kind; row: Row };
+export type BlockProps = {
+  block: Block;
+  kind: Kind;
+  row: Row;
+  /** Given while somebody arranges the page, to a block that is written in where it stands. */
+  onBlock?: (next: Partial<Block>) => void;
+};
 
 /** A page and where it is. It comes before an old page with the same address. */
 export type Address = {

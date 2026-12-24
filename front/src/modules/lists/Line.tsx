@@ -5,11 +5,12 @@ import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { RecordChip } from '@/object-record/components/RecordChip';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
-import { Shown, wordOf } from '@/records/Shown';
-import { type Row } from '@/records/values';
-import { cellClass, checkClass, ROW, rowClass, stuckClass, TRAIL } from '@/lists/styles';
+import { wordOf } from '@/records/Shown';
+import { fieldOf } from '@/records/kinds';
+import { isEmpty, type Row } from '@/records/values';
+import { type Draw } from '@/lists/cells';
+import { cellClass, checkClass, plainClass, ROW, rowClass, stuckClass, TRAIL } from '@/lists/styles';
 import { type Shown as Column } from '@/lists/view';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { word } from '~/areas/word';
@@ -62,20 +63,53 @@ type LineProps = {
   line: number;
   down: number;
   columns: Column[];
+  draw: Draw;
   isPicking: boolean;
   isPicked: boolean;
   /** The column that the keyboard is on, or nothing for the row as a whole. */
   spot?: string;
   words: string;
+  /** Whether it is one line with the name to the left and what else there is to the right, without columns. */
+  isPlain?: boolean;
   onClick: (event: MouseEvent<HTMLElement>, id: string, line: number) => void;
 };
 
 /** A record as a row. Until it has come there are bars where its values are going to stand. */
-export const Line = memo(({ kind, row, line, down, columns, isPicking, isPicked, spot, words, onClick }: LineProps) => {
+export const Line = memo(({ kind, row, line, down, columns, draw, isPicking, isPicked, spot, words, isPlain, onClick }: LineProps) => {
   // What somebody has just typed shows before the server has answered.
   const now = useAtomFamilyStateValue(recordStoreFamilyState, row?.id ?? '') as Row | null | undefined;
   const shown = row && (now ?? row);
   const found = shown && words !== '' ? foundIn(kind, shown, words) : undefined;
+
+  if (isPlain) {
+    return (
+      <div
+        className={`${rowClass} ${plainClass}`}
+        style={{ top: down }}
+        data-row={row?.id}
+        data-picked={isPicked || undefined}
+        data-spot={spot !== undefined ? '' : undefined}
+        onClick={(event) => row && onClick(event, row.id, line)}
+      >
+        {isPicking && (
+          <span data-check="">
+            <Checkbox hoverable checked={isPicked} />
+          </span>
+        )}
+        {shown ? draw(kind, fieldOf(kind, kind.label) ?? kind.fields[0], shown) : <Bar />}
+        <div>
+          {shown &&
+            columns
+              .filter(({ field }) => field.name !== kind.label && !isEmpty(field, shown))
+              .map(({ field }) => (
+                <span key={field.name} title={word(field.words)}>
+                  {draw(kind, field, shown)}
+                </span>
+              ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -99,16 +133,7 @@ export const Line = memo(({ kind, row, line, down, columns, isPicking, isPicked,
           data-cell={field.name}
           data-spot={spot === field.name ? '' : undefined}
         >
-          {!shown ? (
-            <Bar />
-          ) : field.name === kind.label ? (
-            <RecordChip objectNameSingular={kind.name} record={{ ...shown, __typename: kind.name }} maxWidth={width - 16} size="sm" />
-          ) : (field.name === 'made_by' || field.name === 'changed_by') && !shown[field.name] ? (
-            // Nobody did it by hand, so it says through what it came.
-            String(shown[field.name.replace('by', 'via')] ?? '')
-          ) : (
-            <Shown field={field} row={shown} lines={1} />
-          )}
+          {shown ? draw(kind, field, shown) : <Bar />}
           {n === 0 && found && (
             <Tooltip content={found.text}>
               <Found>{found.label}</Found>

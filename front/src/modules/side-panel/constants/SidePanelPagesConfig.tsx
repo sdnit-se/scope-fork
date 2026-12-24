@@ -1,20 +1,9 @@
 import { SidePanelCommandMenuItemDisplayPage } from '@/command-menu-item/display/components/SidePanelCommandMenuItemDisplayPage';
-import { SidePanelCommandMenuItemEditPage } from '@/command-menu-item/edit/components/SidePanelCommandMenuItemEditPage';
 import { SidePanelRoutedPage } from '@/side-panel/routing/components/SidePanelRoutedPage';
-import { SidePanelEmailBlockSettingsPage } from '@/side-panel/pages/email-block-settings/components/SidePanelEmailBlockSettingsPage';
-import { SidePanelEmailDesignPage } from '@/side-panel/pages/email-block-settings/components/SidePanelEmailDesignPage';
-import { SidePanelEmailPageStylePage } from '@/side-panel/pages/email-block-settings/components/SidePanelEmailPageStylePage';
-import { SidePanelAddToMessageListPage } from '@/side-panel/pages/add-to-message-list/components/SidePanelAddToMessageListPage';
 import { SidePanelComposeEmailPage } from '@/side-panel/pages/compose-email/components/SidePanelComposeEmailPage';
 import { SidePanelCreateRelatedRecordPage } from '@/side-panel/pages/create-related-record/components/SidePanelCreateRelatedRecordPage';
 import { NewRecord } from '@/records/form/NewRecord';
-import { SidePanelRecordCreationFormSettingsPage } from '@/side-panel/pages/record-creation-form-settings/components/SidePanelRecordCreationFormSettingsPage';
-import { SidePanelDashboardRecordTableSettings } from '@/side-panel/pages/page-layout/components/dashboard/SidePanelDashboardRecordTableSettings';
-import { SidePanelRecordPageFieldSettings } from '@/side-panel/pages/page-layout/components/record-page/SidePanelRecordPageFieldSettings';
-import { SidePanelRecordPageFieldsSettings } from '@/side-panel/pages/page-layout/components/record-page/SidePanelRecordPageFieldsSettings';
-import { SidePanelPageLayoutRecordPageWidgetTypeSelect } from '@/side-panel/pages/page-layout/components/SidePanelPageLayoutRecordPageWidgetTypeSelect';
-import { SidePanelPageLayoutTabSettings } from '@/side-panel/pages/page-layout/components/SidePanelPageLayoutTabSettings';
-import { SidePanelPageLayoutWidgetSettings } from '@/side-panel/pages/page-layout/components/SidePanelPageLayoutWidgetSettings';
+import { EditForm } from '@/records/form/EditForm';
 import { ChangeMany } from '@/lists/many/ChangeMany';
 import { Merge, MergeWith } from '@/lists/many/Merge';
 import { SidePanelEditRichTextPage } from '@/side-panel/pages/rich-text-page/components/SidePanelEditRichTextPage';
@@ -32,38 +21,9 @@ export const SIDE_PANEL_PAGES_CONFIG = new Map<
   [SidePanelPages.UpdateRecords, <ChangeMany />],
   [SidePanelPages.EditRichText, <SidePanelEditRichTextPage />],
   [SidePanelPages.SearchRecords, <SidePanelSearchRecordsPage />],
-  [SidePanelPages.PageLayoutTabSettings, <SidePanelPageLayoutTabSettings />],
-  [
-    SidePanelPages.PageLayoutWidgetSettings,
-    <SidePanelPageLayoutWidgetSettings />,
-  ],
-  [
-    SidePanelPages.DashboardRecordTableSettings,
-    <SidePanelDashboardRecordTableSettings />,
-  ],
-  [
-    SidePanelPages.RecordPageFieldsSettings,
-    <SidePanelRecordPageFieldsSettings />,
-  ],
-  [
-    SidePanelPages.RecordPageFieldSettings,
-    <SidePanelRecordPageFieldSettings />,
-  ],
-  [
-    SidePanelPages.PageLayoutRecordPageWidgetTypeSelect,
-    <SidePanelPageLayoutRecordPageWidgetTypeSelect />,
-  ],
-  [SidePanelPages.CommandMenuEdit, <SidePanelCommandMenuItemEditPage />],
   [SidePanelPages.ComposeEmail, <SidePanelComposeEmailPage />],
   [SidePanelPages.CreateRelatedRecord, <SidePanelCreateRelatedRecordPage />],
   [SidePanelPages.RecordCreationForm, <NewRecord />],
-  [
-    SidePanelPages.RecordCreationFormSettings,
-    <SidePanelRecordCreationFormSettingsPage />,
-  ],
-  [SidePanelPages.AddToMessageList, <SidePanelAddToMessageListPage />],
-  [SidePanelPages.EmailBlockSettings, <SidePanelEmailDesignPage />],
-  [SidePanelPages.EmailBlockStyle, <SidePanelEmailBlockSettingsPage />],
-  [SidePanelPages.EmailPageStyle, <SidePanelEmailPageStylePage />],
+  [SidePanelPages.RecordCreationFormSettings, <EditForm />],
   [SidePanelPages.RoutedPage, <SidePanelRoutedPage />],
 ]);

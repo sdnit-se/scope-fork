@@ -132,6 +132,11 @@ export const MailPanel = styled.section`
     padding-inline: 16px;
   }
 
+  button.primary:not(:disabled):hover {
+    background: ${theme.color.blue};
+    filter: brightness(1.08);
+  }
+
   button[aria-pressed='true'] {
     background: ${theme.background.tertiary};
     font-weight: 600;

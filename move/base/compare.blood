@@ -50,6 +50,11 @@ priv fn compared(r: Ready, live: Vec<str>, named: Vec<str>) -> Compared needs { 
         c.differs += off.len()
         for one in off { c.said.push(one.clone()) }
     }
+    if areas.contains("designer") {
+        let off = moving.designer.bytes_differ()?
+        c.differs += off.len()
+        for one in off { c.said.push(one.clone()) }
+    }
     lines_compared(r, live, areas, mut c)?
     for place in [Place.Records, Place.Marketing, Place.Pages] {
         if Old.has(place) { tables_spoken_for(r, place, areas, mut c)? } else if r.plan.stays.any({ one => one.place == place && areas.contains(one.piece) }) {
@@ -88,6 +93,11 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
     let strangers = if s.more.beside || s.more.adds { "" } else { " UNION SELECT t.id FROM $table t WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.id = t.id AND l.source IN (${std.text.join(same_kind, ", ")}))" }
     let extra: Vec<str> = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM (SELECT l.id FROM move.laid l WHERE l.source = $name AND NOT l.kept AND NOT EXISTS (SELECT FROM unnest($$1::uuid[]) o WHERE o = l.id)$strangers) x", [as_list(ids)])?)?
     for id in extra { off.push(Off { id: id.clone(), fields: ["it is not there"] }) }
+    // What was arranged here before it went back stays so.
+    if staying(r, s.kind) {
+        let ours: Vec<str> = read(New.ask("SELECT coalesce(json_agg(DISTINCT h.record), '[]') FROM change h JOIN move.written w ON h.n > w.since AND h.n <= w.until AND h.kind = ANY (w.kinds) WHERE h.kind = ${literal(s.kind)}", [])?)?
+        off = off.filter { one => !ours.contains(one.id) }
+    }
     let words = counted(New.ask("SELECT count(*) FROM $table t JOIN field f ON f.kind = ${literal(s.kind)} AND f.searched AND f.formula IS NULL LEFT JOIN word w ON w.record = t.id AND w.field = f.name WHERE w.words IS DISTINCT FROM CASE WHEN to_jsonb(t) ->> f.name IS NOT NULL THEN words(to_jsonb(t) ->> f.name) END", [])?)?
     let (aside, kept) = (counted(New.ask("SELECT count(*) FROM move.misfit WHERE source = $name", [])?)?, counted(New.ask("SELECT count(*) FROM move.laid l JOIN $table t USING (id) WHERE l.source = $name AND l.kept", [])?)?)
 

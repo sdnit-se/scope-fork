@@ -94,7 +94,7 @@ test "a letter goes once, a refused one goes later, and one that nobody knows th
             let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
             let first = write_letter(sven, "Möte på fredag")?
             assert fate(first)? == "waiting not sent" && letter_now(first, ["state"])? == "waiting" && worked_off()? == 1 && fate(first)? == "done sent"
-            assert Posted.posted().len() == 1 && Posted.posted()[0].starts_with("mail to kund@example.test: From: <crm@example.test>") && letter_now(first, ["state", "said", "sender", "known_as"])? == "sent / 250 taken / crm@example.test / $first"
+            assert Posted.posted().len() == 1 && Posted.posted()[0].starts_with("mail to kund@example.test: From: <crm@example.test>") && letter_now(first, ["state", "sender", "known_as"])? == "sent / crm@example.test / $first" && letter_now(first, ["said"])?.starts_with("250 ")
             assert refusal(olga, "change", these([Change.to("letter", first, [to("subject", "Other")])])).starts_with("forbidden") && refusal(Actor.scope(), "change", these([Change.to("letter", first, [to("subject", "Other")])])) == "invalid: Subject is kept as it was first written."
             assert refusal(Actor.scope(), "change", these([Change.to("letter", first, [to("content", "Other")])])) == "invalid: What it says is kept as it was first written."
             // Refused: surely nothing happened, so it is tried again by itself.

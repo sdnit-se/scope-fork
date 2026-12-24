@@ -10,7 +10,7 @@ import { Dialog } from 'twenty-ui/primitives/surfaces';
 import { fileAddress, type KeptFile } from '@/file/files';
 
 const DocumentViewer = lazy(() =>
-  import('@/activities/files/components/DocumentViewer').then((module) => ({
+  import('@/file/components/DocumentViewer').then((module) => ({
     default: module.DocumentViewer,
   })),
 );
@@ -74,50 +74,52 @@ export const FilePreviewDialog = ({
   const { t } = useLingui();
 
   return (
-  <DialogInstance
-    dialogId={dialogId}
-    dismissible
-    onClose={onClose}
-    renderInDocumentBody
-  >
-    {({ onKeyDown }) => (
-      <Dialog.Popup onKeyDown={onKeyDown} size="lg">
-        <StyledPreviewLayout>
-          <StyledHeader>
-            <Dialog.Title size="md" render={<StyledTitle />}>
-              {file.name}
-            </Dialog.Title>
-            <StyledActions>
-              <IconButton
-                aria-label={t`Download file`}
-                onClick={() => window.location.assign(fileAddress(file.id, true))}
-                size="sm"
-              >
-                <IconDownload />
-              </IconButton>
-              <IconButton
-                aria-label={t`Close preview`}
-                onClick={onClose}
-                size="sm"
-              >
-                <IconX />
-              </IconButton>
-            </StyledActions>
-          </StyledHeader>
-          <ScrollWrapper componentInstanceId={`preview-modal-${file.id}`}>
-            <StyledPreviewContent>
-              <Suspense
-                fallback={
-                  <StyledLoading>{t`Loading document viewer...`}</StyledLoading>
-                }
-              >
-                <DocumentViewer file={file} />
-              </Suspense>
-            </StyledPreviewContent>
-          </ScrollWrapper>
-        </StyledPreviewLayout>
-      </Dialog.Popup>
-    )}
-  </DialogInstance>
-);
+    <DialogInstance
+      dialogId={dialogId}
+      dismissible
+      onClose={onClose}
+      renderInDocumentBody
+    >
+      {({ onKeyDown }) => (
+        <Dialog.Popup onKeyDown={onKeyDown} size="lg">
+          <StyledPreviewLayout>
+            <StyledHeader>
+              <Dialog.Title size="md" render={<StyledTitle />}>
+                {file.name}
+              </Dialog.Title>
+              <StyledActions>
+                <IconButton
+                  aria-label={t`Download file`}
+                  onClick={() =>
+                    window.location.assign(fileAddress(file.id, true))
+                  }
+                  size="sm"
+                >
+                  <IconDownload />
+                </IconButton>
+                <IconButton
+                  aria-label={t`Close preview`}
+                  onClick={onClose}
+                  size="sm"
+                >
+                  <IconX />
+                </IconButton>
+              </StyledActions>
+            </StyledHeader>
+            <ScrollWrapper componentInstanceId={`preview-modal-${file.id}`}>
+              <StyledPreviewContent>
+                <Suspense
+                  fallback={
+                    <StyledLoading>{t`Loading document viewer...`}</StyledLoading>
+                  }
+                >
+                  <DocumentViewer file={file} />
+                </Suspense>
+              </StyledPreviewContent>
+            </ScrollWrapper>
+          </StyledPreviewLayout>
+        </Dialog.Popup>
+      )}
+    </DialogInstance>
+  );
 };

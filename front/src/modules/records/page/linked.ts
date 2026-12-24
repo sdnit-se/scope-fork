@@ -2,14 +2,26 @@ import { type Field, type Kind } from 'scope';
 
 import { fieldOf } from '@/records/kinds';
 
-/** Where the records are that a field of links lists: their kind, and the link of theirs that leads here. */
-export const comesFrom = (kind: Kind, field: Field) => {
-  const [of, by] = (field.reads?.[0] ?? '').split('.');
+type From = {
+  of: string;
+  /** The link of theirs that leads here. */
+  by?: string;
+  /** The record that stands between, with its link to this one and its link to the other. */
+  between?: { kind: string; here: string; there: string };
+};
 
-  return by === undefined
-    ? { of: kind.name, by: of }
-    : // Notes and tasks stand apart from what they are about, so what is listed is at the other end of `about`.
-      { of, by, other: field.reads?.[1]?.split('.')[1] };
+/** Where the records are that a field of links lists: their kind, and how they are linked to this one. */
+export const comesFrom = (kind: Kind, field: Field): From => {
+  const [here = '', there] = field.reads ?? [];
+  const [of, by] = here.split('.');
+  if (by === undefined) return { of: kind.name, by: of };
+
+  return there !== undefined && field.links
+    ? {
+        of: field.links,
+        between: { kind: of, here: by, there: there.split('.')[1] },
+      }
+    : { of, by };
 };
 
 /** The fields that a card or a table shows when nobody has chosen any. */

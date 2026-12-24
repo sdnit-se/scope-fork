@@ -47,7 +47,7 @@ priv fn admitted(token: str) -> Actor needs { Db } fails { Refusal } {
         Db.remember(key, "")
         let _ = (try closed(try {
             Db.say("BEGIN; SET LOCAL lock_timeout = '100ms'")?
-            stand(Work { by: Actor.scope(), call: uuid(Db.ask(sql"SELECT gen_random_uuid()")?)?, home: "", rule: .Some("used") })?
+            stand(Work { by: Actor.scope(), call: uuid(Db.ask(sql"SELECT gen_random_uuid()")?)?, home: "", reach: .Nowhere, rule: .Some("used") })?
             Db.ask(sql"UPDATE pass SET used_at = now() WHERE hash = ${by.pass}")?
         }, true)).is_err()
     }

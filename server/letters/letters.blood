@@ -20,7 +20,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.rule("mail-that-can-leave", ["setting"], ["value"], settings_fit, checks: true)?
 
     // All that a letter needs is filled in by Scope, so nobody else makes one.
-    b.kind("letter", "Letters", single: "Letter", label: "subject")
+    b.kind("letter", "Letters", single: "Letter", label: "subject", whose: "recipient")
     b.field("subject", "Subject", .Text, needed: true, fixed: true, program: true)
     b.field("recipient", "To", .Email, needed: true, fixed: true, program: true)
     b.field("copies", "Copies to", .Emails, fixed: true, program: true)

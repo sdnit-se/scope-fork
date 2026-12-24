@@ -90,7 +90,8 @@ priv fn host_of(address: str) -> str {
 
 priv fn on_this_machine(address: str) -> bool {
     let host = host_of(address)
-    ["localhost", "127.0.0.1", "[::1]"].any { one => host == one || host.starts_with("$one:") }
+    // Nothing but a port may follow: `localhost:1@example.com` is somebody else's machine.
+    ["localhost", "127.0.0.1", "[::1]"].any { one => host == one || host.starts_with("$one:") && std.bytes.of_str(host[one.len() + 1..]).all({ c => std.text.is_ascii_digit(c) }) }
 }
 
 /// The same address, or the same but for the port on the same machine, which a program gets anew each time it runs (RFC 8252, 7.3).
@@ -169,7 +170,8 @@ priv fn token(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vau
     let proof = std.enc.base64_str(std.crypto.sha256(said.asked("code_verifier") ?? ""), .UrlNoPad)
     if yes.until < now()? || said.asked("client_id") != .Some(yes.client.clone()) || (said.asked("redirect_uri") ?? yes.back.clone()) != yes.back || proof != yes.challenge { return wrong("invalid_grant", "That code is wrong or too old.") }
     scope.Records.acting("agent-let-in")?
-    let id = scope.Records.id_for("yes:$code")?
+    // By what is sealed in it, since the same code can be written in more ways than one.
+    let id = scope.Records.id_for("yes:${yes.chance}")?
     // Who comes with a code that was used has it from somebody else, or somebody else has it. Neither goes on.
     if !scope.known<Now>(sql"SELECT 1 AS now FROM record WHERE id = $id")?.is_empty() {
         end(id)?

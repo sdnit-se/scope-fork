@@ -40,6 +40,8 @@ priv struct Does {
     /// What can be sent to it: only what it needs, and all it takes.
     pub example: str, pub full: str,
     pub untried: str,
+    /// The area that it stands in.
+    pub area: str,
 }
 
 /// A record that comes with a release: a kind, a field, a role, a right, a setting, or anything else worth beginning with.
@@ -72,8 +74,12 @@ pub struct Book {
     /// The kind whose fields are being named, and whether another area has it.
     priv kind: str,
     priv adds: bool,
-    /// The public address of this Scope.
+    /// The area that is speaking, and those whose rules rest.
+    priv speaks: str,
+    priv rests: Vec<str>,
+    /// The public address of this Scope, and where it finds everything outside.
     priv address: str,
+    priv reach: Reach,
     priv answer: str,
     priv does: Vec<Does>,
     priv brings: Vec<Brought>,
@@ -85,13 +91,14 @@ pub struct Book {
 }
 
 pub fn Book.open(page: Walk, want: str = "", input: str = "", taken: str = "", news: Vec<Done> = []) -> Book {
-    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", adds: false, address: "", answer: "", does: [], brings: [], onces: [], doors: [], rules: [], goes_by: [], known: Known.new() }
+    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", adds: false, speaks: "", rests: [], address: "", reach: .World, answer: "", does: [], brings: [], onces: [], doors: [], rules: [], goes_by: [], known: Known.new() }
 }
 
 /// The whole book, read once when a cell starts.
-priv fn whole_book(address: str = "") -> Book needs { Vault } fails { Refusal } {
+priv fn whole_book(address: str = "", reach: Reach = .World) -> Book needs { Vault } fails { Refusal } {
     let book = Book.open(.List)
     book.address = address.clone()
+    book.reach = reach.clone()
     provide { Records.Shut, Outside.Shut } { areas(mut book)? }
     book.tell_choices()
     if fault_in(book) is .Some(fault) { fail Refusal.new(.Broken, "The book does not hold together: $fault.") }
@@ -129,7 +136,7 @@ priv fn fault_in(book: Book) -> Option<str> {
         }
         if one.kind == "kind" {
             // A record that is called by a field that is not there has no name in a link and is not found.
-            for what in ["label", "mine", "on"] { if one.set.value(what) is .Str(field) && !is_field(there, "${one.path}.$field") { return .Some("the kind ${one.path} has $field as its $what, which is no field") } }
+            for what in ["label", "mine", "on", "whose"] { if one.set.value(what) is .Str(fields) { for field in fields.split(" ") { if !(what == "whose" && field is "nobody" | "about") && !is_field(there, "${one.path}.$field") { return .Some("the kind ${one.path} has $field as its $what, which is no field") } } } }
         }
         if one.kind != "field" { continue }
         let kind = one.path.split(".")[0].clone()
@@ -158,12 +165,35 @@ priv fn fault_in(book: Book) -> Option<str> {
     .None
 }
 
+/// The kinds that somebody's words may stand in and that do not say whose. Whoever wants to be forgotten would not be found there.
+priv fn nobody_said_whose(book: Book) -> Vec<str> {
+    let out: Vec<str> = []
+    for kind in book.brings {
+        if kind.kind != "kind" || !(kind.set.value("whose") is .Null) || kind.set.value("on") is .Str(one) && !one.contains(" ") { continue }
+        let free: Vec<str> = []
+        for one in book.brings {
+            if one.kind != "field" || !one.path.starts_with("${kind.path}.") || !(one.set.value("formula") is .Null) { continue }
+            let holds: Option<Holds> = try std.json.decode<Holds>(std.json.encode(one.set.value("type")))
+            if holds is .Some(.Text | .Prose | .Data | .Secret | .Email | .Emails | .Phone | .Phones) || one.set.value("links") is .Str(to) && to == "person" { free.push(one.path.clone()) }
+        }
+        if !free.is_empty() { out.push("${kind.path}, which keeps ${std.text.join(free, ", ")}") }
+    }
+    out
+}
+
 /// What every record has beside its own fields.
 priv const COMMON: Vec<str> = ["id", "made_at", "made_by", "made_via", "changed_at", "changed_by", "changed_via", "trashed_at"]
 
 priv fn is_field(there: Set<str>, path: str) -> bool {
     let two = path.split(".")
     there.contains("field $path") || there.contains("kind ${two[0]}") && COMMON.contains(two[two.len() - 1])
+}
+
+/// One area says its part.
+pub fn Book.area(mut b: Book, name: str, says: (mut Book) -> () from {} fails E) fails { E } {
+    b.speaks = name.clone()
+    says(mut b)?
+    b.speaks = ""
 }
 
 // ── What is kept ──
@@ -175,8 +205,14 @@ pub struct AKind {
     pub label: str = "name",
     /// The link to the colleague whose a row is. Nobody else sees it.
     pub mine: str = "",
-    /// The link to the record that decides who sees a row, such as the person a file is about.
+    /// The link to the record that decides who sees a row, such as the person a file is about. When both ends of something decide, both.
     pub on: str = "",
+    /// Whose words it keeps, so that a person can be told all that is known about them and can be forgotten: the field that leads to somebody
+    /// or to what is theirs, or that has their address or its hash somewhere in it, `about` when records of that kind lead to them, `id` when it
+    /// is somebody itself, or `nobody` when no person stands in it. What is a person's goes when they are erased. A deal is its company's.
+    pub whose: str = "",
+    /// Why it stays all the same when they are erased.
+    pub stays: str = "",
     /// Its picture, by the name that the screens know it by, such as `IconUsers`.
     pub icon: str = "",
     /// Where a record opens: `beside` the list or on a `page` of its own. Without a word it is as each person has it.
@@ -188,7 +224,7 @@ pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
     if !(b.page is .List) { return }
     b.kind = name.clone()
     b.adds = false
-    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on), a_text("icon", more.icon), a_text("opens", more.opens)])
+    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on), a_text("whose", more.whose), a_text("stays", more.stays), a_text("icon", more.icon), a_text("opens", more.opens)])
 }
 
 /// The lines after this name fields of a kind that another area has, such as `b.more("company")`.
@@ -343,7 +379,7 @@ priv fn Book.in_parts<I: std.Json, M: std.Json, R: std.Json, O: std.Json>(mut b:
 /// named, once a step is done. So the order in which somebody wrote things does not matter. It writes as Scope, and it may refuse.
 pub fn Book.rule(mut b: Book, name: str, kinds: Vec<str>, fields: Vec<str>, work: Vec<Done> -> () from {} fails E, more: ARule = ARule {}) fails { E } {
     if b.page is .List { b.rules.push(Follows { name: name.clone(), kinds: kinds.clone(), fields: fields.clone() }) }
-    if !(b.page is .Follow) || b.undone && !more.checks || !b.want.is_empty() && b.want != name { return }
+    if !(b.page is .Follow) || b.rests.contains(b.speaks) || b.undone && !more.checks || !b.want.is_empty() && b.want != name { return }
     let lines = b.news.filter { line => kinds.contains(line.kind) && (fields.is_empty() || fields.any({ field => line.touched(field) })) }
     if lines.is_empty() { return }
     // The first walk with some news only asks which rules it concerns. Each has then a turn of its own.
@@ -369,7 +405,7 @@ priv fn Book.at<I: Ts, O: Ts>(mut b: Book, how: How, name: str, words: str, more
         Ts.declare<I>(mut b.known)
         Ts.declare<O>(mut b.known)
         let types = "{ with: ${Ts.ts<I>()}, gives: ${if how is .Sends { "null" } else { Ts.ts<O>() }}, writes: ${how is .Writes | .Sends} }"
-        b.does.push(Does { name: name.clone(), words: words.clone(), how, open: more.open, every: more.every.clone(), harmless: more.harmless, types, example: Ts.example<I>("", false), full: Ts.example<I>("", true), untried: more.untried.clone() })
+        b.does.push(Does { name: name.clone(), words: words.clone(), how, open: more.open, every: more.every.clone(), harmless: more.harmless, types, example: Ts.example<I>("", false), full: Ts.example<I>("", true), untried: more.untried.clone(), area: b.speaks.clone() })
     }
     b.page is .Run && b.want == name
 }

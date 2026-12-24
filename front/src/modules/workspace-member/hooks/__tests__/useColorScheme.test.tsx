@@ -5,15 +5,11 @@ import {
 import { useColorScheme } from '@/workspace-member/hooks/useColorScheme';
 import { persistedColorSchemeState } from '@/ui/theme/states/persistedColorSchemeState';
 import { resetJotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
-import { Refused } from 'scope';
 import { act, renderHook } from '@testing-library/react';
 import { Provider as JotaiProvider } from 'jotai';
+import { Refused, scope } from 'scope';
 
-const mockUpdateWorkspaceMemberSettings = jest.fn();
-
-jest.mock('@apollo/client/react', () => ({
-  useMutation: () => [mockUpdateWorkspaceMemberSettings],
-}));
+const acts = jest.spyOn(scope, 'act');
 
 const mockEnqueueToast = jest.fn();
 
@@ -48,9 +44,7 @@ const renderColorSchemeHook = () => {
 describe('useColorScheme', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUpdateWorkspaceMemberSettings.mockResolvedValue({
-      data: { updateWorkspaceMemberSettings: true },
-    });
+    acts.mockResolvedValue({ answer: { touched: 1 } } as never);
   });
 
   it('should update both color scheme preferences before saving completes', async () => {
@@ -69,26 +63,16 @@ describe('useColorScheme', () => {
 
     expect(result.current.colorScheme).toBe('Dark');
     expect(store.get(persistedColorSchemeState.atom)).toBe('Dark');
-    expect(mockUpdateWorkspaceMemberSettings).toHaveBeenCalledWith({
-      variables: {
-        input: {
-          workspaceMemberId: workspaceMember.id,
-          update: { colorScheme: 'Dark' },
-        },
-      },
-    });
+    expect(acts).toHaveBeenCalledWith('profile.change', { look: 'dark' });
     expect(mockEnqueueToast).not.toHaveBeenCalled();
   });
 
   it.each([false, true])(
     'should restore the previous preferences and report a failure (unmounted: %s)',
     async (shouldUnmount) => {
-      const error = new Refused({
-        code: 'forbidden',
-        sentence: 'You do not have permission to update this workspace member.',
-      });
-
-      mockUpdateWorkspaceMemberSettings.mockRejectedValueOnce(error);
+      acts.mockRejectedValueOnce(
+        new Refused({ code: 'forbidden', sentence: 'That is not for you.' }),
+      );
       const { result, store, unmount } = renderColorSchemeHook();
       store.set(persistedColorSchemeState.atom, 'Light');
 
@@ -113,13 +97,13 @@ describe('useColorScheme', () => {
       expect(store.get(persistedColorSchemeState.atom)).toBe('Light');
       expect(mockEnqueueToast).toHaveBeenCalledWith({
         status: 'error',
-        children: 'You do not have permission to update this workspace member.',
+        children: 'That is not for you.',
       });
     },
   );
 
   it('should preserve unrelated profile changes when rolling back', async () => {
-    mockUpdateWorkspaceMemberSettings.mockRejectedValueOnce(
+    acts.mockRejectedValueOnce(
       new Error('Profile update failed'),
     );
     const { result, store } = renderColorSchemeHook();
@@ -149,7 +133,7 @@ describe('useColorScheme', () => {
   ])(
     'should not roll back a changed workspace member or theme: %s',
     async (member) => {
-      mockUpdateWorkspaceMemberSettings.mockRejectedValueOnce(
+      acts.mockRejectedValueOnce(
         new Error('Profile update failed'),
       );
       const { result, store } = renderColorSchemeHook();
@@ -173,8 +157,8 @@ describe('useColorScheme', () => {
     },
   );
 
-  it('should forward a non-error rejection to the error toast', async () => {
-    mockUpdateWorkspaceMemberSettings.mockRejectedValueOnce(undefined);
+  it('should say so when the server does not answer', async () => {
+    acts.mockRejectedValueOnce(undefined);
     const { result } = renderColorSchemeHook();
 
     await act(async () => {
@@ -184,7 +168,7 @@ describe('useColorScheme', () => {
     expect(result.current.colorScheme).toBe('System');
     expect(mockEnqueueToast).toHaveBeenCalledWith({
       status: 'error',
-      children: 'An error occurred.',
+      children: 'Scope cannot be reached. Try again.',
     });
   });
 
@@ -198,7 +182,7 @@ describe('useColorScheme', () => {
       await result.current.setColorScheme('Dark');
     });
 
-    expect(mockUpdateWorkspaceMemberSettings).not.toHaveBeenCalled();
+    expect(acts).not.toHaveBeenCalled();
     expect(store.get(persistedColorSchemeState.atom)).toBe('System');
   });
 });

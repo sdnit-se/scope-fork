@@ -10,14 +10,8 @@ import { objects } from '@/start/kinds';
 import { ViewKey } from '@/views/types/ViewKey';
 import {
   type NavigationMenuItem,
-  type PageLayout,
-  PageLayoutTabLayoutMode,
-  type PageLayoutTab,
-  PageLayoutType,
-  type PageLayoutWidget,
   ViewSortDirection,
   ViewVisibility,
-  type WidgetType,
 } from '~/generated-metadata/graphql';
 
 export const VIEW = [
@@ -42,6 +36,7 @@ export const ENTRY = [
   'place',
   'member',
   'hides',
+  'sort',
 ] as const;
 
 export type View = Row<'view', (typeof VIEW)[number]>;
@@ -114,7 +109,7 @@ export const views = (kinds: Kind[], all: View[]) => {
       id: view.id,
       name: view.name ?? '',
       icon: view.icon ?? '',
-      key: view.id.startsWith('all.') ? ViewKey.INDEX : null,
+      key: isStandIn(view.id) ? ViewKey.INDEX : null,
       type: view.looks === 'board' ? ViewType.KANBAN : ViewType.TABLE,
       objectMetadataId: ask.kind,
       position: view.place ?? 0,
@@ -171,70 +166,6 @@ export const views = (kinds: Kind[], all: View[]) => {
   return { views: listed, viewFields, viewSorts, viewGroups };
 };
 
-type Block = {
-  type: string;
-  title?: string;
-  at?: { row: number; column: number; rows: number; columns: number };
-} & Record<string, unknown>;
-type Layout = {
-  tabs: { id?: Id; title: string; icon?: string; blocks: Block[] }[];
-};
-
-const SORTS = {
-  record: PageLayoutType.RECORD_PAGE,
-  form: PageLayoutType.RECORD_FORM,
-  dashboard: PageLayoutType.DASHBOARD,
-  own: PageLayoutType.STANDALONE_PAGE,
-};
-
-export const pages = (all: Page[]) => {
-  const pageLayouts: PageLayout[] = [];
-  const pageLayoutTabs: PageLayoutTab[] = [];
-  const pageLayoutWidgets: PageLayoutWidget[] = [];
-
-  for (const page of all) {
-    pageLayouts.push({
-      ...MADE,
-      id: page.id,
-      name: page.name ?? '',
-      type: SORTS[page.sort ?? 'own'],
-      objectMetadataId: page.kind,
-      isFirstTabPinned: false,
-    });
-    ((page.layout as Layout | null)?.tabs ?? []).forEach((tab, position) => {
-      const id = tab.id ?? `${page.id}.${position}`;
-      pageLayoutTabs.push({
-        ...MADE,
-        id,
-        pageLayoutId: page.id,
-        title: tab.title,
-        icon: tab.icon,
-        position,
-        layoutMode: PageLayoutTabLayoutMode.GRID,
-      });
-      tab.blocks.forEach(({ type, title, at, ...rest }, place) =>
-        pageLayoutWidgets.push({
-          ...MADE,
-          id: `${id}.${place}`,
-          pageLayoutTabId: id,
-          title: title ?? '',
-          type: type.toUpperCase() as WidgetType,
-          objectMetadataId: page.kind,
-          configuration: rest as PageLayoutWidget['configuration'],
-          gridPosition: {
-            row: at?.row ?? 0,
-            column: at?.column ?? 0,
-            rowSpan: at?.rows ?? 1,
-            columnSpan: at?.columns ?? 12,
-          },
-        }),
-      );
-    });
-  }
-
-  return { pageLayouts, pageLayoutTabs, pageLayoutWidgets };
-};
-
 const leadsTo = ({ kind, target, address }: Entry) => {
   if (kind)
     return {
@@ -244,6 +175,8 @@ const leadsTo = ({ kind, target, address }: Entry) => {
   if (address) return { type: NavigationMenuItemType.LINK, link: address };
   const to = target as Linked | null;
   if (!to) return { type: NavigationMenuItemType.FOLDER };
+  if (to.kind === 'page')
+    return { type: NavigationMenuItemType.PAGE_LAYOUT, pageLayoutId: to.id };
   if (to.kind === 'view')
     return { type: NavigationMenuItemType.VIEW, viewId: to.id };
   return {
@@ -252,6 +185,16 @@ const leadsTo = ({ kind, target, address }: Entry) => {
     targetRecordId: to.id,
     targetRecordIdentifier: { id: to.id, labelIdentifier: to.name ?? '' },
   };
+};
+
+/** Whether a view or a menu entry only stands in for one that nobody has made yet. */
+export const isStandIn = (id: string) => id.startsWith('all.');
+
+/** What somebody has taken away from the menu for themselves. */
+export const takenAway = (all: Entry[]) => {
+  const one = all.find(({ sort }) => sort === 'hides');
+
+  return { id: one?.id, ids: one?.hides ?? [] };
 };
 
 /** The menu. Until a company has arranged one it is the kinds there are. */
@@ -267,21 +210,27 @@ export const entries = (kinds: Kind[], all: Entry[]): NavigationMenuItem[] => {
             'id'
           >),
           id: `all.${id}`,
+          sort: 'kind',
           kind: id,
           place,
         }) satisfies Entry,
     );
-  return [...(arranged ? [] : own), ...all]
-    .filter(({ hides }) => !hides)
-    .map((entry) => ({
-      ...MADE,
-      id: entry.id,
-      name: entry.name,
-      icon: entry.icon,
-      color: entry.color,
-      folderId: entry.folder?.id,
-      position: entry.place ?? 0,
-      userWorkspaceId: entry.member?.id,
-      ...leadsTo(entry),
-    }));
+  return (
+    [...(arranged ? [] : own), ...all]
+      // One that leads to something closed or in the trash is not shown, until that is back.
+      .filter(
+        ({ sort, target }) => sort !== 'hides' && (sort !== 'record' || target),
+      )
+      .map((entry) => ({
+        ...MADE,
+        id: entry.id,
+        name: entry.name,
+        icon: entry.icon,
+        color: entry.color,
+        folderId: entry.folder?.id,
+        position: entry.place ?? 0,
+        userWorkspaceId: entry.member?.id,
+        ...leadsTo(entry),
+      }))
+  );
 };

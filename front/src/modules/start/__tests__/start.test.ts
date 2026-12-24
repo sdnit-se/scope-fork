@@ -44,6 +44,7 @@ const ENTRY: Entry = {
   place: 0,
   member: null,
   hides: null,
+  sort: 'folder',
 };
 
 beforeEach(() => void resetJotaiStore());
@@ -111,6 +112,7 @@ it('shows the kinds in the menu until somebody has arranged one', async () => {
   const mine: Entry = {
     ...ENTRY,
     id: 'f',
+    sort: 'record',
     member: { id: 'sven', name: 'Sven' },
     target: { id: 'v', kind: 'view', name: 'Mine' },
   };
@@ -120,7 +122,10 @@ it('shows the kinds in the menu until somebody has arranged one', async () => {
     ['OBJECT', undefined],
     ['VIEW', 'sven'],
   ]);
-  await fill({ ...KNOWN, entries: [mine, { ...ENTRY, address: '/inbox' }] });
+  await fill({
+    ...KNOWN,
+    entries: [mine, { ...ENTRY, sort: 'address', address: '/inbox' }],
+  });
   expect(types()).toEqual([
     ['VIEW', 'sven'],
     ['LINK', undefined],

@@ -19,21 +19,35 @@ export function timeless(screen: string, began: number) {
 }
 
 /** Differences that are meant, with the reason. Each fits a line as `screens` and `stored` write it. */
-export const MEANT: [line: RegExp, why: string][] = []
+export const MEANT: [line: RegExp, why: string][] = [
+  [/^\+ - (button|text:) "?(Lägg till kolumn|Beräkna)"?$/, "One list took the place of two, and does everywhere what one of them did"],
+  [/^[-+] - button "Skapa [^"]*": Skapa$/, "The button says Skapa on both, and only what is read aloud differs"],
+]
+/** Pages that the record says nothing of use about. */
+export const UNKNOWN: [page: RegExp, why: string][] = [[/at \/settings\/mail-sorting$/, "The old program's sorter was not set up where the record was made"]]
 const counts = (line: string) => !MEANT.some(([meant]) => meant.test(line))
 
-/** The menu stands beside every page. It counts where somebody reads it, and elsewhere only the number at the inbox does. */
-function without_menu(screen: string) {
-  const lines = screen.split("\n"), end = lines.findIndex((one) => one.includes("Ändra storlek på navigeringspanelen"))
-  return end < 0 ? screen : [...lines.slice(0, end).filter((one) => /link "Inkorg/.test(one)), ...lines.slice(end + 1)].join("\n")
+/** The menu stands beside every page and is looked at by itself, but for the number at the inbox where both show one. */
+const MENU_ENDS = "Ändra storlek på navigeringspanelen", waiting = (screen: string) => /link "Inkorg (\d+)"/.exec(screen)?.[1]
+function without_menu(all: string[]) {
+  const both = all.every(waiting)
+  return all.map((one) => { const lines = one.split("\n"), end = lines.findIndex((line) => line.includes(MENU_ENDS)); return [...(both ? [`- in the inbox: ${waiting(one)}`] : []), ...lines.slice(end + 1)].join("\n") })
 }
 
 /** What the new program calls the kinds of record in an address. The old names go on leading there. */
 const KINDS: Record<string, string> = { opportunity: "deal", opportunities: "deals", jobApplication: "application", jobApplications: "applications", recruitingJob: "opening", recruitingJobs: "openings", messageList: "list", messageLists: "lists", websiteForm: "form", websiteForms: "forms" }
 
+/** What the old program had an English word for, or one that said less than it could, and what people read here. */
+const RENAMED: [old: string, now: string][] = [
+  ["Affärsmöjligheter", "Affärer"], ["Affärsmöjlighet", "Affär"], ["Engagement type", "Typ av affär"], ["Win probability", "Sannolikhet"], ["Weighted amount (SEK)", "Viktat belopp"], ["Master account", "Huvudbolag"],
+  ["HubSpot owner", "Ägare före importen"], ["HubSpot ID", "Id före importen"], ["Activity type", "Typ"], ["Occurred at", "Inträffade"], ["Technologies", "Tekniker"], ["Skills (konsult)", "Färdigheter"], ["Kompetensområden (konsult)", "Kompetensområden"],
+  ["Roll (klassificering)", "Roll i köpet"],
+]
+
 /** A line as it counts. The letter in a round picture says nothing that the name beside it does not, and a record's address may say which list it
  * was opened from. */
-const plain = (line: string) => line.trim().replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "")
+const plain = (line: string) => line.trim().replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "").replace(/ : /g, ": ")
+export const renamed = (screen: string) => RENAMED.reduce((all, [old, now]) => all.replaceAll(old, now), screen)
 
 /** The rows of a list that are drawn beyond those in sight are as many as each program likes, so both end at the same row. */
 function as_long(all: string[][]) {
@@ -44,7 +58,9 @@ function as_long(all: string[][]) {
 
 /** The lines that only one of two screens has, as `- ` for the first and `+ ` for the second. Another order alone is one line. */
 export function screens(a: string, b: string, menu = false): string[] {
-  const [x, y] = as_long((menu ? [a, b] : [a, b].map(without_menu)).map((one) => one.split("\n").map(plain).filter((one) => one && !/^- (img|separator)$/.test(one))))
+  // Behind these stands an example that says nothing.
+  for (const [said, why] of [["Utanför den vältrampade stigen", "There is no such page here."], ["Tyvärr, något gick fel", "The page breaks down."]]) if (b.includes(said) && !a.includes(said)) return [why]
+  const [x, y] = as_long((menu ? [renamed(a), b] : without_menu([renamed(a), b])).map((one) => one.split("\n").map(plain).filter((one) => one && !/^- (img|separator|list|listitem|navigation|complementary|banner|region|group|iframe|paragraph|strong)$/.test(one))))
   const left = new Map<string, number[]>()
   y.forEach((one, i) => left.set(one, [...(left.get(one) ?? []), i]))
   // A button within a button is there once for whoever looks.

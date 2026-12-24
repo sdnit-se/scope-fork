@@ -67,6 +67,28 @@ test "a chart is one question: two groups, through a link, and each choice for i
     }
 }
 
+test "a row that is found by a text says in which of its fields it stood, with some words around it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (acme, asa, bo) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", acme, [to("name", "Fjordbyn"), to("city", "Lund"), to("sort", "public")]), Change.make("person", asa, [to("given", "Åsa"), to("title", "Captain of the fjord"), to("more_emails", worded_list("asa@skepp.test"))]),
+                Change.make("person", bo, [to("given", "Bo"), to("company", acme)]), Change.make("note", new_id()?, [to("body", "${"x ".repeat(60)}About the fjord and what comes after it${" y".repeat(60)}"), to("blocks", "[{\"text\":\"About the fjord\"}]")]),
+            ]))?
+            let found = tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"words":"FJORD"},"order":["name"]}"#))?
+            assert at(found, "rows.*.name") == "Bo|Åsa" && at(found, "rows.0.matched.*.field").contains("company") && at(found, "rows.0.matched.0.quote") == "Fjordbyn" && at(found, "rows.1.matched") == r#"[{"field":"title","quote":"Captain of the fjord"}]"#
+            let note = at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"all":[{"words":"the fjord"}]}}"#))?, "rows.0.matched")
+            // Once, in the text itself, and not as the editor keeps it nor in the title that is made of it.
+            assert at(std.json.decode(note)?, "*.field") == "body" && note.contains("About the fjord and what comes after") && at(tried(sven, "find", asking("company", r#"{"fields":["name"],"where":{"words":"public sec"}}"#))?, "rows.0.matched.0.field") == "sort"
+            // A question that looks for no text says nothing of it, and what somebody may not see is not quoted.
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"field":"title","has":"fjord"}}"#))?, "rows.0") == "{\"id\":\"$asa\",\"name\":\"Åsa\"}"
+            let _ = as_scope([Change.to("field", id_of("field:person.title"), [to("closed", true)])])?
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"words":"captain"}}"#))?, "rows") == "[]"
+        }
+    }
+}
+
 test "today begins where the caller is, and so does a month" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
@@ -347,7 +369,7 @@ test "nobody writes into a colleague's private rows, nor on a record that is clo
             let _ = as_scope([Change.make("person", person, [to("given", "Åsa")]), Change.make("company", company, [to("name", "Acme")])])?
             assert refusal(kim, "change", these([Change.make("note", note, [to("body", "x")]), Change.make("about", link, [to("item", note), to("target", person)])])).starts_with("forbidden: That would put")
             let _ = tried(kim, "change", these([Change.make("note", note, [to("body", "x")]), Change.make("about", link, [to("item", note), to("target", company)])]))?
-            assert refusal(kim, "change", these([Change.to("about", link, [to("target", person)])])).starts_with("forbidden: That would put")
+            assert refusal(kim, "change", these([Change.to("about", link, [to("target", person)])])).starts_with("unknown: What you chose for Is about is gone")
         }
     }
 }
@@ -388,7 +410,8 @@ test "a closed field answers no general question, however it is asked" {
                 for one in closed {
                     let asks: Vec<(str, str, str)> = []
                     for more in ["{\"fields\":[\"${one.name}\"]}", "{\"order\":[\"-${one.name}\"]}", "{\"where\":{\"any\":[{\"field\":\"${one.name}\",\"empty\":true}]}}"] { asks.push(("find", one.kind.clone(), more.clone())) }
-                    for more in ["{\"by\":\"${one.name}\"}", "{\"sum\":[\"${one.name}\"]}", "{\"where\":{\"field\":\"${one.name}\",\"empty\":false}}"] { asks.push(("total", one.kind.clone(), more.clone())) }
+                    for more in ["{\"by\":\"${one.name}\"}", "{\"by\":\"id\",\"then\":\"${one.name}\"}", "{\"sum\":[\"${one.name}\"]}", "{\"where\":{\"field\":\"${one.name}\",\"empty\":false}}"] { asks.push(("total", one.kind.clone(), more.clone())) }
+                    for works in ["average", "least", "most", "different", "filled", "yes"] { asks.push(("total", one.kind.clone(), "{\"figures\":[{\"works\":\"$works\",\"field\":\"${one.name}\"}]}")) }
                     for link in one.links { asks.push(("find", link.split(" ")[0].clone(), "{\"where\":{\"field\":\"${link.split(" ")[1]}.${one.name}\",\"empty\":false}}")) }
                     for (does, kind, more) in asks {
                         questions += 1

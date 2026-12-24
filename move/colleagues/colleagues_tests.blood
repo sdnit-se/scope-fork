@@ -81,6 +81,15 @@ test "whoever may come in is known at the next look, whatever it rests on, while
             there("DELETE FROM core.\"userWorkspace\" WHERE id = n(22)")?
             let _ = known_soon(r, mut since)?
             assert here("SELECT count(*) AS n FROM pass")? == "0"
+            // Whoever may erase for good there may here. The figures stay closed to a role that nobody has there.
+            let may = "SELECT may @> '{erase}' AS may FROM rights WHERE kind = 'company' AND role ="
+            let opens = "SELECT 'invoiced_this_year' = ANY (opens) AS opens FROM rights WHERE kind = 'company' AND role = 'recruiter'"
+            there("UPDATE core.role SET label = 'Member' WHERE id = n(42); UPDATE core.role SET \"canReadAllObjectRecords\" = true WHERE id = n(43)")?
+            let _ = pass(r, mut since, .Since)?
+            assert here("$may 'seller'")? == "true" && here("$may 'recruiter'")? == "false" && here(opens)? == "false"
+            there("UPDATE core.role SET \"canDestroyAllObjectRecords\" = false WHERE id = n(42); INSERT INTO core.\"roleTarget\" (id, \"workspaceId\", \"roleId\", \"userWorkspaceId\", \"universalIdentifier\", \"applicationId\") VALUES (n(59), n(1), n(43), n(23), n(59), n(2))")?
+            let _ = pass(r, mut since, .Since)?
+            assert here("$may 'seller'")? == "false" && here(opens)? == "true"
             // A release may take a right away, and somebody may say where the company is.
             New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"Scope\",\"rule\":\"release\"}', true); UPDATE rights SET may = '{see,make,change}' WHERE role = 'seller' AND kind = 'company'; COMMIT; BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"Etc/UTC\"' WHERE name = 'zone'; COMMIT")?
             there("UPDATE opportunity SET name = 'D again'")?

@@ -92,6 +92,14 @@ test "while reports cannot be fetched no mailing leaves, and when they can it be
             queue_holds([])?
             let _ = all_done()?
             assert copies(mailing)? == "anna:sent" && mails_sent() == 1
+            // One that the mail server refuses is not begun again every minute.
+            Posted.next(.Refused)
+            let _ = pressed(olga, mail_to(olga, list, "business")?)
+            let _ = all_done()?
+            let stands = sql"SELECT concat_ws(' ', tries, due > now()) FROM job WHERE does = 'mailing.send'"
+            let before = Db.ask(stands)?
+            queue_holds([])?
+            assert before == "1 t" && Db.ask(stands)? == before && mails_sent() == 1
         }
     }
 }

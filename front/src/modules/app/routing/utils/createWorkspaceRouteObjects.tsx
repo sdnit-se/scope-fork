@@ -7,8 +7,6 @@ import {
   settingsRoutes,
 } from '@/app/components/SettingsRoutes';
 import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObject';
-import { HostedPage } from '@/hosted-page/components/HostedPage';
-import { HOSTED_PAGE_ROUTE_PREFIX } from '@/hosted-page/constants/HostedPageRoutePrefix';
 import { areaRoutes } from '~/areas/routes';
 import { RecordIndexSkeletonLoader } from '@/object-record/record-index/components/RecordIndexSkeletonLoader';
 
@@ -27,12 +25,6 @@ const RecordIndexPage = lazy(() =>
 const RecordShowPage = lazy(() =>
   import('~/pages/object-record/RecordShowPage').then((module) => ({
     default: module.RecordShowPage,
-  })),
-);
-
-const StandalonePageLayoutPage = lazy(() =>
-  import('~/pages/page-layout/StandalonePageLayoutPage').then((module) => ({
-    default: module.StandalonePageLayoutPage,
   })),
 );
 
@@ -86,15 +78,6 @@ export const createWorkspaceRouteObjects = (): WorkspaceRouteObject[] => [
     ),
     handle: { workspaceSurfaces: MAIN_AND_SIDE_PANEL },
   },
-  {
-    path: AppPath.PageLayoutPage,
-    element: (
-      <LazyRoute>
-        <StandalonePageLayoutPage />
-      </LazyRoute>
-    ),
-  },
-  { path: `${HOSTED_PAGE_ROUTE_PREFIX}*`, element: <HostedPage /> },
   {
     path: AppPath.Home,
     element: (

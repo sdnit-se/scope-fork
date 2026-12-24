@@ -74,6 +74,11 @@ const usePressErase = () => {
   const { erase } = useMany();
   return (here: Here) => erase(targetOf(here));
 };
+/** What is kept about people beside their own records, such as letters and forms, is read before it goes. */
+const forPeople = ({ objectMetadataItem }: Here) =>
+  String(objectMetadataItem?.nameSingular) === 'person'
+    ? ` ${t`Letters, forms and notes about them stay. To erase those too, open the person and choose Everything about this person.`}`
+    : '';
 const erasedWords = (count: number) =>
   plural(count, {
     one: 'This record and its history will be gone for good. Nobody can bring it back.',
@@ -84,12 +89,12 @@ const erasedWords = (count: number) =>
 /** The only thing here that nobody can take back, so it is asked first. */
 export const useErase = {
   usePress: usePressErase,
-  asks: ({ targetedRecordsRule }: Here) => ({
+  asks: (here: Here) => ({
     title: t`Permanently delete`,
     text:
-      targetedRecordsRule.mode === 'selection'
-        ? erasedWords(targetedRecordsRule.selectedRecordIds.length)
-        : t`All the records that are picked, and their history, will be gone for good. Nobody can bring them back.`,
+      (here.targetedRecordsRule.mode === 'selection'
+        ? erasedWords(here.targetedRecordsRule.selectedRecordIds.length)
+        : t`All the records that are picked, and their history, will be gone for good. Nobody can bring them back.`) + forPeople(here),
     does: t`Permanently delete`,
   }),
 };

@@ -74,7 +74,7 @@ priv fn next_book(breaks: bool) -> Book needs { Vault } fails { Refusal } {
                 "form.sort.choices" => to("choices", chosen("contact=Contact us, *visit=Visit, newsletter=News, application=Application, call=Call")),
                 "task.state.choices" => to("choices", chosen("todo=To do, *doing=Under way, done=Done")),
                 "opening.state.choices" => to("choices", chosen("draft=Draft, open=Open now, *paused=Paused, closed=Closed")),
-                "person.phone.type" => to("type", Holds.Prose),
+                "person.linkedin.type" => to("type", Holds.Prose),
                 _ => (field.0.clone(), field.1.clone()),
             })
         }
@@ -102,15 +102,15 @@ test "a release brings choices one by one, and what somebody has made of them st
             // One reworded, coloured and made the usual one, one as it was, and one taken away. In another list only a word is hers.
             let hers: std.json.Value = std.json.decode(r#"[{"is":"application","words":"Ansökan","color":"blue","usual":true},{"is":"contact","words":"Contact"},{"is":"event","words":"Event"}]"#)?
             let _ = tried(olga, "change", these([Change.to("field", id_of("field:form.sort"), [to("choices", hers)]), Change.to("field", id_of("field:task.state"), [to("choices", chosen("*todo=To do, doing=At it, done=Done"))])]))?
-            for (book, form, opening, phone) in [
+            for (book, form, opening, linkedin) in [
                 (next_book(false)?, "*application=Ansökan blue, contact=Contact us, event=Event, visit=Visit, call=Call", "draft=Draft, open=Open now, *paused=Paused, closed=Closed", "prose"),
                 // The older program puts back its own words, and takes nothing away.
                 (whole_book()?, "*application=Ansökan blue, contact=Contact, event=Event, visit=Visit, call=Call", "draft=Draft, open=Open now, closed=Closed, *paused=Paused", "text"),
             ] {
                 settle(book)?
                 assert choices_of("form.sort")? == form && choices_of("opening.state")? == opening && choices_of("task.state")? == "*todo=To do, doing=At it, done=Done"
-                assert Db.ask(sql"SELECT type FROM field WHERE kind = 'person' AND name = 'phone'")? == phone
-                assert refusal(olga, "change", these([Change.make("form", new_id()?, [to("sort", "visit")]), Change.make("person", new_id()?, [to("phone", "070")])])) == "done"
+                assert Db.ask(sql"SELECT type FROM field WHERE kind = 'person' AND name = 'linkedin'")? == linkedin
+                assert refusal(olga, "change", these([Change.make("form", new_id()?, [to("sort", "visit")]), Change.make("person", new_id()?, [to("linkedin", "070")])])) == "done"
                 settle(book)?
             }
             assert count(sql"SELECT FROM change WHERE rule = 'release' AND record = ${id_of("field:form.sort")}")? == "3"
@@ -251,7 +251,7 @@ test "a company erases what it added, and turns off what it did not" {
             let _ = tried(olga, "change", these([Change.to("field", id_of("field:person.title"), [to("needed", true)]), Change { kind: "field", id: .Some(id_of("field:person.phone")), trash: .Some(true) }]))?
             assert refusal(sven, "find", asking("person", r#"{"fields":["phone"]}"#)).contains("no field called phone") && refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "x")])])) == "invalid: Job title is needed."
             let _ = tried(olga, "change", these([Change { kind: "field", id: .Some(id_of("field:person.title")), trash: .Some(true) }]))?
-            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "x")])])) == "done" && refusal(Actor.scope(), "change", these([Change.make("person", new_id()?, [to("phone", "070")])])) == "done"
+            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "x")])])) == "done" && refusal(Actor.scope(), "change", these([Change.make("person", new_id()?, [to("phone", "+46701234567")])])) == "done"
         }
     }
 }

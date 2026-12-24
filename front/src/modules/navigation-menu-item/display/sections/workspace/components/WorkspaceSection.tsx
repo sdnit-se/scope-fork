@@ -23,9 +23,7 @@ import { WorkspaceSectionContainer } from '@/navigation-menu-item/display/sectio
 import { useReadableNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useReadableNavigationMenuItems';
 import { getNavigationMenuItemComputedLink } from '@/navigation-menu-item/display/utils/getNavigationMenuItemComputedLink';
 import { CustomiseMenuDropdown } from '@/navigation-menu-item/menu-choice/components/CustomiseMenuDropdown';
-import { MenuChoiceLoadEffect } from '@/navigation-menu-item/menu-choice/components/MenuChoiceLoadEffect';
-import { useIsMenuChoiceAvailable } from '@/navigation-menu-item/menu-choice/hooks/useIsMenuChoiceAvailable';
-import { menuChoiceState } from '@/navigation-menu-item/menu-choice/states/menuChoiceState';
+import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
 import { filterHiddenNavigationMenuItems } from '@/navigation-menu-item/menu-choice/utils/filterHiddenNavigationMenuItems';
 import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
 import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
@@ -69,13 +67,7 @@ export const WorkspaceSection = () => {
   const { openNavigationSection } = useNavigationSection(
     doNotTranslate('Workspace'),
   );
-  const isMenuChoiceAvailable = useIsMenuChoiceAvailable();
-  const menuChoice = useAtomStateValue(menuChoiceState);
-  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
-  const currentMemberMenuChoice =
-    menuChoice?.workspaceMemberId === currentWorkspaceMember?.id
-      ? menuChoice
-      : null;
+  const takenAway = useAtomStateValue(takenAwayState);
   const folderChildrenById = new Map<string, NavigationMenuItem[]>();
   for (const item of items) {
     if (isDefined(item.folderId)) {
@@ -92,10 +84,7 @@ export const WorkspaceSection = () => {
 
   const shownItems = isLayoutCustomizationModeEnabled
     ? items
-    : filterHiddenNavigationMenuItems(
-        items,
-        currentMemberMenuChoice?.hiddenNavigationMenuItemIds ?? [],
-      );
+    : filterHiddenNavigationMenuItems(items, takenAway.ids);
 
   const { t } = useLingui();
 
@@ -135,7 +124,6 @@ export const WorkspaceSection = () => {
 
   return (
     <>
-      {isMenuChoiceAvailable && <MenuChoiceLoadEffect />}
       <WorkspaceSectionContainer
         sectionTitle={t`Workspace`}
         items={shownItems}
@@ -158,12 +146,9 @@ export const WorkspaceSection = () => {
                 </NavigationMenuItemAddDropdown>
               ) : (
                 <>
-                  {isMenuChoiceAvailable &&
-                    isDefined(currentMemberMenuChoice) && (
-                      <CustomiseMenuDropdown
-                        topLevelItems={filteredTopLevelItems}
-                      />
-                    )}
+                  <CustomiseMenuDropdown
+                    topLevelItems={filteredTopLevelItems}
+                  />
                   {hasLayoutsPermission && (
                     <div onMouseEnter={preloadNavigationMenuItemDndKit}>
                       <LightIconButton

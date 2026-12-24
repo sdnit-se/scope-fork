@@ -66,7 +66,7 @@ test "a newsletter goes to whoever said yes last, and business mail to whoever n
             assert says(sven, people[0], "anna@acme.example", false, "2126-01-01T00:00:00Z") == "invalid: That has not happened yet."
             assert says(sven, people[0], "anna@other.example", false, "2026-03-01T10:00:00Z").starts_with("moved: The person has another address now.")
             assert refusal(sven, "consent.record", scope.audience.RecordConsent { person: people[0], email: "anna@acme.example", yes: true, source: " ", happened: "2026-03-01T10:00:00Z" }) == "invalid: Say where it comes from."
-            assert says(hired("Rita", ["recruiter"])?, people[0], "anna@acme.example", true, "2026-03-01T10:00:00Z").starts_with("forbidden")
+            assert says(hired("Nils", ["newcomer"])?, people[0], "anna@acme.example", true, "2026-03-01T10:00:00Z").starts_with("forbidden")
             // It belongs to the address, so whoever takes over an address takes over what it has said, and what somebody leaves stays behind.
             let _ = tried(sven, "change", these([Change.to("person", people[0], [to("email", "anna@new.example")]), Change.to("person", people[5], [to("email", "Anna@Acme.example ")])]))?
             assert left_out(sven, list, "newsletter")? == "anna:no_consent bo:no_consent cia:gets it doris:no_consent eva:no_consent frans:gets it"
@@ -128,6 +128,21 @@ test "a colleague's block stands on every address, is lifted with a reason, and 
 }
 
 priv fn blocking(person: Id, why: str) -> Changes { these([Change.to("person", person, [to("blocked_at", "2026-06-01T08:00:00Z"), to("blocked_why", why)])]) }
+
+test "a block that came along with the person holds for whoever else has the address, and outlives them too" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let (list, people) = listed_people(sven, ["anna@acme.example", "bo@acme.example"])?
+            // `move` lays it past every rule, so nothing stands on the address yet.
+            Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE person SET blocked_at = now(), more_emails = '{bo@acme.example}' WHERE id = '${people[0]}'; COMMIT")?
+            assert count(sql"SELECT FROM address WHERE blocked")? == "0" && left_out(sven, list, "business")? == "anna:blocked bo:blocked"
+            let _ = tried(sven, "change", these([Change { kind: "person", id: .Some(people[0]), trash: .Some(true) }]))?
+            let _ = tried(olga, "erase", Erase { id: people[0] })?
+            assert left_out(sven, list, "business")? == "bo:blocked"
+        }
+    }
+}
 
 test "a list follows a view with the rights of whoever asks, and one that cannot be followed is refused by name" {
     provide { Trying } {

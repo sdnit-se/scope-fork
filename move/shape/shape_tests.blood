@@ -91,6 +91,8 @@ test "a new record has the choice that was usual there, and never one that is re
             assert handing(["shape", "customers", "kleer", "recruitment"])? == "done"
             done_here("INSERT INTO deal (id, name) VALUES (n(121), 'D'); INSERT INTO opening (id, name) VALUES (n(151), 'J')")?
             assert here("SELECT stage, state FROM deal, opening")? == "meeting|-"
+            // What a column has by itself stays, where there is nothing to choose between.
+            assert here("SELECT column_default IS NOT NULL AS stays FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'rights' AND column_name = 'opens'")? == "true"
         }
     }
 }

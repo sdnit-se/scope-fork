@@ -1,12 +1,11 @@
-import { commandMenuItemsSelector } from '@/command-menu-item/states/commandMenuItemsSelector';
 import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
-import { pageLayoutsWithRelationsSelector } from '@/page-layout/states/pageLayoutsWithRelationsSelector';
+import { pagesState } from '@/records/page/pages';
 import { SettingsStatsGrid } from '@/settings/components/SettingsStatsGrid';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { viewsSelector } from '@/views/states/selectors/viewsSelector';
 import { useLingui } from '@lingui/react/macro';
+import { useAtomValue } from 'jotai';
 import {
-  IconCommand,
   IconCompass,
   IconPerspective,
   IconTable,
@@ -15,22 +14,14 @@ import {
 export const SettingsLayoutItemsStats = () => {
   const { t } = useLingui();
 
-  const commandMenuItems = useAtomStateValue(commandMenuItemsSelector);
   const navigationMenuItems = useAtomStateValue(navigationMenuItemsSelector);
   const views = useAtomStateValue(viewsSelector);
-  const pageLayoutsWithRelations = useAtomStateValue(
-    pageLayoutsWithRelationsSelector,
-  );
+  const pages = useAtomValue(pagesState);
 
   return (
     <SettingsStatsGrid
       columns={[
         [
-          {
-            Icon: IconCommand,
-            label: t`Commands`,
-            value: commandMenuItems.length.toString(),
-          },
           {
             Icon: IconCompass,
             label: t`Sidebar items`,
@@ -46,7 +37,7 @@ export const SettingsLayoutItemsStats = () => {
           {
             Icon: IconPerspective,
             label: t`Pages`,
-            value: pageLayoutsWithRelations.length.toString(),
+            value: pages.length.toString(),
           },
         ],
         [

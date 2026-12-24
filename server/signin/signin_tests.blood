@@ -216,6 +216,10 @@ test "a colleague with a second factor lets one in who has lost their phone, onc
             let _ = tried(olga, "change", these([Change.to("setting", id_of("setting:signin.second"), [to("value", true)])]))?
             let way = put_in(through_google("sven@example.test", "g-1")?, "scope-way")
             assert browsed("POST", "/auth/second", "", way, "{\"code\":\"ABCD-2345-EFGX\"}")?.status == 400
+            // Whoever guesses is stopped, also when the next guess is right.
+            for n in 0u64..9 { assert browsed("POST", "/auth/second", "", way, "{\"code\":\"ABCD-2345-EFG$n\"}")?.status == 400 }
+            assert browsed("POST", "/auth/second", "", way, "{\"code\":\"abcd-2345-efgh\"}")?.status == 503
+            let _ = as_scope([Change { kind: "second", fits: .Some(Where { field: .Some("member.given"), equals: .Some(to("x", "Sven").1) }), set: .Some(decoded<std.json.Value>("{\"codes\":null}")?) }])?
             let used = browsed("POST", "/auth/second", "", way, "{\"code\":\"abcd-2345-efgh\"}")?
             assert used.content == "{\"back\":\"/welcome?step=enrol\"}" && session_from(used).is_empty() && who_is(first)? == "nobody" && browsed("POST", "/auth/second", "", way, "{\"code\":\"abcd-2345-efgh\"}")?.status != 200
             let new = decoded<std.json.Value>(browsed("POST", "/auth/enrol", "", way, "{}")?.content)?
@@ -242,7 +246,11 @@ test "somebody changes what is theirs, and an address or a domain once it has sh
             let body = text_of(uuid(Db.ask(sql"SELECT id FROM letter WHERE recipient = 'nisse@example.test'")?)?)?
             let proof = body.split("proof=")[1].split("\n")[0].clone()
             assert goes_to(browsed("GET", "/auth/email", "proof=${proof[..proof.len() - 8]}", "")?).contains("sorry") && goes_to(browsed("GET", "/auth/domain", "proof=$proof", "")?).contains("sorry")
-            assert goes_to(browsed("GET", "/auth/email", "proof=$proof", "")?) == "/settings/profile" && Db.ask(sql"SELECT email FROM member WHERE id = ${nils.member}")? == "nisse@example.test"
+            // It is for whoever asked for it, and not for whoever has that mail.
+            with_google()?
+            let session = session_from(through_google("nils@example.test", "g-1")?)
+            for other in ["", session_from(through_google("olga@example.test", "g-2")?)] { assert goes_to(browsed("GET", "/auth/email", "proof=$proof", other)?).contains("sorry=Sign%20in") }
+            assert goes_to(browsed("GET", "/auth/email", "proof=$proof", session)?) == "/settings/profile" && Db.ask(sql"SELECT email FROM member WHERE id = ${nils.member}")? == "nisse@example.test"
             assert refusal(nils, "domain.ask", scope.signin.AskDomain { name: "firm.test", email: "a@firm.test" }).starts_with("forbidden") && refusal(olga, "domain.ask", scope.signin.AskDomain { name: "gmail.com", email: "a@gmail.com" }).starts_with("invalid") && refusal(olga, "domain.ask", scope.signin.AskDomain { name: "firm.test", email: "a@else.test" }).starts_with("invalid")
             let _ = tried(olga, "domain.ask", scope.signin.AskDomain { name: "Firm.test", email: "a@firm.test" })?
             let letter = text_of(uuid(Db.ask(sql"SELECT id FROM letter WHERE recipient = 'a@firm.test'")?)?)?

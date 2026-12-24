@@ -201,8 +201,9 @@ pub fn Plan.same(mut p: Plan, field: str, column: str) { p.line(worked_out(field
 /// A value worked out from the columns in `reads`, and what becomes of them on the way back.
 pub fn Plan.made(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str, str)> = []) { p.line(worked_out(field, reads, says, back)) }
 
-/// Something the new Scope works out by itself, and what the old one had. On the way back the old one is given it.
-pub fn Plan.figure(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str, str)> = []) { p.line(Line { figure: true, ..worked_out(field, reads, says, back) }) }
+/// Something the new Scope works out by itself, and what the old one had. On the way back the old one is given it. `renamed` says what the
+/// choices of the old column are called here, for the views that test it.
+pub fn Plan.figure(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str, str)> = [], renamed: str = "") { p.line(Line { figure: true, chosen: !renamed.is_empty(), renamed: pairs_in(renamed), ..worked_out(field, reads, says, back) }) }
 
 /// The same of one of a list.
 pub fn Plan.figure_chosen(mut p: Plan, field: str, column: str, renamed: str) {
@@ -278,8 +279,8 @@ pub fn Plan.gives(mut p: Plan, column: str, says: str) { p.sources[p.at].gives.p
 pub fn Plan.knows(mut p: Plan, name: str, says: str) { p.sources[p.at].knows.push((name.clone(), says.clone())) }
 
 /// A statement for the old database on the way back, for what the next pass reads in another table than the row. `FROM one n` are the
-/// records that rows there were given, one for each, `n.touched` names their fields that were written here, and the rows are still as they
-/// were.
+/// records that rows there were given, one for each, `n.touched` names their fields that were written here, `n.lines` are the lines of history
+/// that did, as `at`, `by`, `via`, `was` and `now`, and the rows are still as they were.
 pub fn Plan.tells_back(mut p: Plan, statement: str) { p.sources[p.at].tells = statement.clone() }
 
 /// Reads something before anything else, for `{name}` in the plan. `asks` gives one value.

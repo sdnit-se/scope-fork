@@ -1,4 +1,3 @@
-
 import { fileAddress, type KeptFile } from '@/file/files';
 
 /** Draws a file in a box and gives what ends that. Each of them brings its program with it only when somebody opens such a file. */

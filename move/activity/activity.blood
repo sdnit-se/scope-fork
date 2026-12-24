@@ -12,6 +12,7 @@ pub fn area(mut p: moving.Plan) {
     p.same("origin", "sourceId")
     p.same("origin_owner", "originalAuthor")
     p.leaves("position", "Lists have an order of their own")
+    p.tells_back(DONE_HERE)
 
     p.lays("note", "note", told: "note")
     p.made("heading", "title bodyV2Markdown", "CASE WHEN btrim(t.title) IS DISTINCT FROM $FIRST_LINE THEN btrim(t.title) END")
@@ -41,7 +42,6 @@ pub fn area(mut p: moving.Plan) {
     p.silent("h.\"timelineActivityTypeSnapshot\" ->> 'name' IN ('attachmentLinked', 'attachmentUnlinked')", "The file says itself what it is on, since when and by whom")
     p.silent_yet("h.\"timelineActivityTypeSnapshot\" ->> 'name' = 'messageLinked'", "mailbox")
     p.silent_yet("h.\"targetDashboardId\" IS NOT NULL", "pages")
-    p.silent_yet("h.\"targetMessageCampaignId\" IS NOT NULL", "mailings")
     p.silent_yet("h.\"targetWebsiteFormId\" IS NOT NULL", "forms")
     p.silent("h.\"targetMenuChoiceId\" IS NOT NULL OR h.\"targetBackgroundLeaseId\" IS NOT NULL", "The old program kept its own things as records")
     p.silent("h.\"targetApplicationStageChangeId\" IS NOT NULL OR h.\"targetCandidateNoteId\" IS NOT NULL", "The change of stage is told for itself, and there was never a confidential note")
@@ -61,6 +61,14 @@ priv fn text(mut p: moving.Plan) {
 /// done if it had none. The rest counts from its last change.
 priv const FINISHED: str = r#"CASE WHEN t.status::text = 'DONE' THEN coalesce(
     (SELECT max(h."happensAt") FROM "timelineActivity" h WHERE h."targetTaskId" = t.id AND h.properties #>> '{diff,status,after}' = 'DONE'), CASE WHEN t."sourceId" <> '' THEN t."dueAt" ELSE t."updatedAt" END) END"#
+
+/// When somebody ticked it here stands in the timeline there too, or it would be when they last wrote in it.
+priv const DONE_HERE: str = r#"
+    INSERT INTO "timelineActivity" ("targetTaskId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties)
+      SELECT n.id, m.id, l.at, '{"universalIdentifier": "20202020-0d1a-4f0e-8a55-1c0a2f0a2c02", "name": "recordUpdated", "label": "updated", "action": "updated"}',
+        jsonb_build_object('diff', jsonb_build_object('status', jsonb_build_object('before', CASE l.was ->> 'state' WHEN 'todo' THEN 'TODO' WHEN 'doing' THEN 'IN_PROGRESS' END, 'after', 'DONE')) || CASE WHEN m.id IS NULL THEN jsonb_build_object('updatedBy', jsonb_build_object('after', jsonb_build_object('name', coalesce(l.via, 'Scope')))) ELSE '{}' END)
+      FROM one n CROSS JOIN LATERAL jsonb_to_recordset(n.lines) l (at timestamptz, by uuid, via text, was jsonb, now jsonb) LEFT JOIN "workspaceMember" m ON m.id = l.by WHERE l.now ->> 'state' = 'done' AND n.state = 'done'
+    "#
 
 /// The title that the old program gave a note by itself: its first line without marks, 80 characters at most. A note that has another has
 /// been given it by somebody.

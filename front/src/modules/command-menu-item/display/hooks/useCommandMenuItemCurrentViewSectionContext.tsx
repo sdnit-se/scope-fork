@@ -9,8 +9,7 @@ import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/use
 import { viewFromViewIdFamilySelector } from '@/views/states/selectors/viewFromViewIdFamilySelector';
 
 export const useCommandMenuItemCurrentViewSectionContext = ():
-  | CommandMenuItemSectionContext
-  | undefined => {
+  CommandMenuItemSectionContext | undefined => {
   const theme = useTheme();
   const { getIcon } = useIcons();
 

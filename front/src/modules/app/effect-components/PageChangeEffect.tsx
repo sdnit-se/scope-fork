@@ -1,42 +1,23 @@
 import { useExecuteTasksOnAnyLocationChange } from '@/app/hooks/useExecuteTasksOnAnyLocationChange';
 import { useWorkspaceRouteObjects } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
-import { isAppEffectRedirectEnabledState } from '@/auth/states/isAppEffectRedirectEnabledState';
-import { useReturnToPath } from '@/auth/hooks/useReturnToPath';
-import { useIsOnAuthOrOnboardingPage } from '@/auth/hooks/useIsOnAuthOrOnboardingPage';
-import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { SIDE_PANEL_PATH_SEARCH_PARAM } from '@/side-panel/routing/constants/SidePanelPathSearchParam';
 import { isWorkspaceLocationAvailableOnSurface } from '@/app/routing/utils/isWorkspaceLocationAvailableOnSurface';
 import { isSidePanelOpenedState } from '@/side-panel/states/isSidePanelOpenedState';
-import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
 import { sidePanelPageInfoSelector } from '@/side-panel/states/sidePanelPageInfoSelector';
-import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
-import { contextStoreCurrentViewIdComponentState } from '@/context-store/states/contextStoreCurrentViewIdComponentState';
-import { contextStoreCurrentViewTypeComponentState } from '@/context-store/states/contextStoreCurrentViewTypeComponentState';
-import { ContextStoreViewType } from '@/context-store/types/ContextStoreViewType';
-import { CoreObjectNamePlural } from '@/object-metadata/types/CoreObjectNamePlural';
-import { useActiveRecordBoardCard } from '@/object-record/record-board/hooks/useActiveRecordBoardCard';
-import { useFocusedRecordBoardCard } from '@/object-record/record-board/hooks/useFocusedRecordBoardCard';
 import { useResetFocusStackToRecordIndex } from '@/object-record/record-index/hooks/useResetFocusStackToRecordIndex';
-import { useResetRecordSelection } from '@/object-record/record-selection/hooks/useResetRecordSelection';
-import { useActiveRecordTableRow } from '@/object-record/record-table/hooks/useActiveRecordTableRow';
-import { useFocusedRecordTableRow } from '@/object-record/record-table/hooks/useFocusedRecordTableRow';
 import { useOpenNewRecordTitleCell } from '@/object-record/record-title-cell/hooks/useOpenNewRecordTitleCell';
 import { newRecordTitleCellToOpenState } from '@/object-record/record-title-cell/states/newRecordTitleCellToOpenState';
-import { getRecordIndexIdFromObjectNamePluralAndViewId } from '@/object-record/utils/getRecordIndexIdFromObjectNamePluralAndViewId';
 import { PageFocusId } from '@/types/PageFocusId';
 import { useResetFocusStackToFocusItem } from '@/ui/utilities/focus/hooks/useResetFocusStackToFocusItem';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
-import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { currentPageLayoutIdState } from '@/page-layout/states/currentPageLayoutIdState';
 import { useStore } from 'jotai';
 import { useEffect, useState } from 'react';
 import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { AppBasePath, AppPath, SidePanelPages } from 'twenty-shared/types';
 import { isDefined, isSafeInternalPath } from 'twenty-shared/utils';
 import { usePageChangeEffectNavigateLocation } from '@/app/hooks/usePageChangeEffectNavigateLocation';
-import { getPageLayoutIdForLocation } from '@/app/utils/getPageLayoutIdForLocation';
 import { isMatchingLocation } from '~/utils/isMatchingLocation';
 
 // TODO: break down into smaller functions and / or hooks
@@ -65,49 +46,10 @@ export const PageChangeEffect = () => {
   const pageChangeEffectNavigateLocation =
     usePageChangeEffectNavigateLocation();
 
-  // TODO: make useResetRecordSelection accept an empty recordIndexId, then drop CoreObjectNamePlural.Person
-  const objectNamePlural =
-    matchPath(AppPath.RecordIndexPage, location.pathname)?.params
-      .objectNamePlural ?? CoreObjectNamePlural.Person;
-
-  const contextStoreCurrentViewId = useAtomComponentStateValue(
-    contextStoreCurrentViewIdComponentState,
-    MAIN_CONTEXT_STORE_INSTANCE_ID,
-  );
-
-  const contextStoreCurrentViewType = useAtomComponentStateValue(
-    contextStoreCurrentViewTypeComponentState,
-    MAIN_CONTEXT_STORE_INSTANCE_ID,
-  );
-
-  const recordIndexId = getRecordIndexIdFromObjectNamePluralAndViewId(
-    objectNamePlural,
-    contextStoreCurrentViewId || '',
-  );
-
-  const [previousRecordIndexId, setPreviousRecordIndexId] =
-    useState(recordIndexId);
-  const { resetRecordSelection } = useResetRecordSelection(recordIndexId);
-  const { unfocusRecordTableRow } = useFocusedRecordTableRow(recordIndexId);
-  const { deactivateRecordTableRow } = useActiveRecordTableRow(recordIndexId);
-
-  const { deactivateBoardCard } = useActiveRecordBoardCard(recordIndexId);
-  const { unfocusBoardCard } = useFocusedRecordBoardCard(recordIndexId);
-
   const { executeTasksOnAnyLocationChange } =
     useExecuteTasksOnAnyLocationChange();
 
-  const isAppEffectRedirectEnabled = useAtomStateValue(
-    isAppEffectRedirectEnabledState,
-  );
-
   const { closeSidePanelMenu } = useSidePanelMenu();
-  const { removePageFromSidePanelHistory } = useSidePanelHistory();
-
-  const { saveReturnToPath, getReturnToPath, clearReturnToPath } =
-    useReturnToPath();
-
-  const isOnAuthOrOnboardingPage = useIsOnAuthOrOnboardingPage();
 
   const { resetFocusStackToFocusItem } = useResetFocusStackToFocusItem();
 
@@ -124,27 +66,11 @@ export const PageChangeEffect = () => {
 
         if (!shouldKeepSidePanelOpen) {
           closeSidePanelMenu();
-        } else {
-          // Leaving a page ends the layout edit it hosted, so its page layout
-          // pages must not be reachable again through the panel history
-          store
-            .get(sidePanelNavigationStackState.atom)
-            .filter((navigationItem) =>
-              isDefined(navigationItem.pageLayoutSidePanelTarget),
-            )
-            .forEach(({ pageId }) => removePageFromSidePanelHistory(pageId));
         }
       }
 
       setPreviousLocation(location.pathname);
       executeTasksOnAnyLocationChange();
-
-      const newPageLayoutId = getPageLayoutIdForLocation({
-        location,
-        store,
-      });
-
-      store.set(currentPageLayoutIdState.atom, newPageLayoutId);
     }
   }, [
     location,
@@ -153,65 +79,14 @@ export const PageChangeEffect = () => {
     store,
     hasRoutedSidePanelTarget,
     closeSidePanelMenu,
-    removePageFromSidePanelHistory,
   ]);
 
   useEffect(() => {
-    if (
-      isDefined(pageChangeEffectNavigateLocation) &&
-      isAppEffectRedirectEnabled
-    ) {
-      if (
-        pageChangeEffectNavigateLocation === AppPath.SignInUp &&
-        !isOnAuthOrOnboardingPage
-      ) {
-        saveReturnToPath(
-          `${window.location.pathname}${window.location.search}${window.location.hash}`,
-        );
-      }
-
-      const consumedReturnToPath =
-        getReturnToPath() === pageChangeEffectNavigateLocation;
-
+    if (isDefined(pageChangeEffectNavigateLocation))
       navigate(pageChangeEffectNavigateLocation);
-
-      if (consumedReturnToPath) {
-        clearReturnToPath();
-      }
-    }
-  }, [
-    navigate,
-    pageChangeEffectNavigateLocation,
-    isAppEffectRedirectEnabled,
-    isOnAuthOrOnboardingPage,
-    saveReturnToPath,
-    getReturnToPath,
-    clearReturnToPath,
-    store,
-  ]);
+  }, [navigate, pageChangeEffectNavigateLocation]);
 
   useEffect(() => {
-    const isLeavingRecordIndexPage =
-      (location.pathname !== previousLocation ||
-        previousRecordIndexId !== recordIndexId) &&
-      !!matchPath(AppPath.RecordIndexPage, previousLocation);
-    if (previousRecordIndexId !== recordIndexId) {
-      setPreviousRecordIndexId(recordIndexId);
-    }
-
-    if (isLeavingRecordIndexPage) {
-      resetRecordSelection();
-
-      if (contextStoreCurrentViewType === ContextStoreViewType.Table) {
-        unfocusRecordTableRow();
-        deactivateRecordTableRow();
-      }
-      if (contextStoreCurrentViewType === ContextStoreViewType.Kanban) {
-        deactivateBoardCard();
-        unfocusBoardCard();
-      }
-    }
-
     if (location.pathname === previousLocation) {
       return;
     }
@@ -259,13 +134,6 @@ export const PageChangeEffect = () => {
         }
         break;
       }
-      case isMatchingLocation(location, AppPath.PageLayoutPage):
-        focusPage(PageFocusId.PageLayoutPage, true);
-        break;
-      case isMatchingLocation(location, AppPath.SignInUp):
-      case isMatchingLocation(location, AppPath.Invite):
-        focusPage(PageFocusId.SignInUp, false);
-        break;
       case location.pathname.startsWith(AppBasePath.Settings):
         focusPage(PageFocusId.Settings, false);
         break;
@@ -273,14 +141,6 @@ export const PageChangeEffect = () => {
   }, [
     location,
     previousLocation,
-    previousRecordIndexId,
-    recordIndexId,
-    contextStoreCurrentViewType,
-    resetRecordSelection,
-    unfocusRecordTableRow,
-    deactivateRecordTableRow,
-    deactivateBoardCard,
-    unfocusBoardCard,
     resetFocusStackToRecordIndex,
     resetFocusStackToFocusItem,
     openNewRecordTitleCell,

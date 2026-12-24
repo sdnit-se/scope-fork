@@ -9,7 +9,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.right("recruiter", "task", "see make change")
     b.right("recruiter", "about", "see make change trash erase")
 
-    b.kind("task", "Tasks", single: "Task", label: "title")
+    b.kind("task", "Tasks", single: "Task", label: "title", whose: "about")
     b.field("title", "Title", .Text, searched: true)
     b.field("body", "Text", .Prose, searched: true)
     b.field("blocks", "Text as the editor keeps it", .Prose)
@@ -22,7 +22,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("origin", "Id before the import", .Text, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
-    b.kind("note", "Notes", single: "Note", label: "title")
+    b.kind("note", "Notes", single: "Note", label: "title", whose: "about")
     b.field("heading", "Title somebody wrote", .Text, searched: true)
     b.field("body", "Text", .Prose, searched: true)
     b.field("blocks", "Text as the editor keeps it", .Prose)

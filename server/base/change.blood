@@ -87,15 +87,15 @@ priv fn made(w: Work, kind: Kind, changes: [Change]) -> u64 needs { Db, Vault } 
     let columns = sql.join_queries(both([sql"id"], [sql.ident(name) for name in names]), ", ")
     let astray = Db.ask(sql"WITH done AS (INSERT INTO $table ($columns) SELECT $columns FROM jsonb_populate_recordset(NULL::$table, ${"[${std.text.join(made, ",")}]"}::jsonb) RETURNING *) SELECT count(*) FROM done t WHERE (${kind.guard()}) IS NOT TRUE")?
     if astray != "0" { fail not_yours(kind) }
-    for i in 0..names.len() { linked(w, kind.field(names[i])?, ones[i])? }
+    for i in 0..names.len() { linked(w, kind.field(names[i])?, ones[i], sql"true")? }
     changes.len()
 }
 
 /// Refuses a link that would show nothing: to what lies in the trash, as a company does that was merged into another while its page was open,
-/// or to what is closed to whoever makes it.
-priv fn linked(w: Work, field: Field, values: Vec<str>) needs { Db } fails { Refusal } {
+/// or to what is closed to whoever makes it. Only those that are `new`: whoever saves all of a record leaves such a link as it was.
+priv fn linked(w: Work, field: Field, values: Vec<str>, new: sql.Query) needs { Db } fails { Refusal } {
     if !(field.holds is .Link | .Any) || w.rule.is_some() { return }
-    let lost = Db.ask(sql"SELECT v.id FROM (SELECT DISTINCT (x #>> '{}')::uuid AS id FROM unnest(${listed(values)}::jsonb[]) x) v WHERE v.id IS NOT NULL AND ${Field { formula: .Some("v.id"), ..field.clone() }.told()} IS NULL LIMIT 1")?
+    let lost = Db.ask(sql"SELECT v.id FROM (SELECT DISTINCT (x #>> '{}')::uuid AS id FROM unnest(${listed(values)}::jsonb[]) x) v WHERE v.id IS NOT NULL AND ${Field { formula: .Some("v.id"), ..field.clone() }.told()} IS NULL AND $new LIMIT 1")?
     if !lost.is_empty() { fail Refusal { code: .Unknown, record: .Some(uuid(lost)?), ..Refusal.on(field.name, "What you chose for ${field.words} is gone, in the trash, or closed to you.") } }
 }
 
@@ -112,13 +112,13 @@ priv fn changed(w: Work, kind: Kind, ask: Change) -> u64 needs { Db, Vault } fai
     if ask.trash.is_none() && w.rule.is_none() { which.push(sql"t.trashed_at IS NULL") }
     let table = sql.ident(kind.name)
     let sets: Vec<sql.Query> = []
-    let set: Vec<(str, str)> = []
     if ask.set.is_some() {
         kind.needs("change")?
-        set = cleaned(w, kind, ask)?
+        let set = cleaned(w, kind, ask)?
         for one in set {
             let field = kind.field(one.0)?
             if field.one && ask.id is .Some(id) { alone(kind, field, [id], [one.1.clone()])? }
+            linked(w, field, [one.1.clone()], sql"EXISTS (SELECT FROM $table t WHERE ${sql.and_all(which)} AND t.${sql.ident(field.name)} IS DISTINCT FROM v.id)")?
         }
         if !set.is_empty() {
             let names: Vec<sql.Query> = [sql.ident(one.0) for one in set]
@@ -139,7 +139,6 @@ priv fn changed(w: Work, kind: Kind, ask: Change) -> u64 needs { Db, Vault } fai
         """)?)?
     if count.astray > 0 { fail not_yours(kind) }
     if count.found == 0 && ask.id.is_some() { fail Refusal.new(.Unknown, "That record is gone, in the trash, or closed to you.") }
-    for one in set { linked(w, kind.field(one.0)?, [one.1.clone()])? }
     count.done
 }
 
@@ -151,9 +150,8 @@ priv fn cleaned(w: Work, kind: Kind, ask: Change) -> Vec<(str, str)> needs { Vau
     for i in 0..keys.len() {
         let field = kind.field(keys.get(i))?
         if !field.sets { fail Refusal { code: .Forbidden, ..Refusal.on(field.name, "${field.words} is filled in by Scope or closed to your role.") } }
-        // Scope itself moves a choice that is no longer offered along with its record.
-        let offered = !(w.rule.is_some() && field.choices is .Some(all) && all.any({ one => one.retired ?? false }))
-        let value = (if offered { clean(w.by, field, values.get(i))? } else { clean(w.by, Field { choices: .None, ..field.to_owned() }, values.get(i))? }) ?? "null"
+        // Scope itself goes on with what it knows, as when two records become one that has such a choice.
+        let value = clean(w.by, field, values.get(i), w.rule.is_some())? ?? "null"
         if field.needed && value == "null" { fail Refusal.on(field.name, "${field.words} cannot be empty.") }
         if field.holds is .Secret && value != "null" {
             // It is sealed to its place, so there has to be one place.
@@ -186,7 +184,7 @@ priv fn unmoved(w: Work, kind: Kind, from: std.json.Value, which: Vec<sql.Query>
         let field = kind.field(keys.get(i))?
         if field.holds is .Secret { fail Refusal.on(field.name, "${field.words} is secret, so nobody has seen it.") }
         let raw = std.json.encode(values.get(i))
-        let kept = try clean(w.by, Field { choices: .None, ..field.to_owned() }, values.get(i))
+        let kept = try clean(w.by, field, values.get(i), true)
         let seen = once_each([if raw is "\"\"" | "[]" { "null" } else { raw.clone() }, if kept is .Ok(value) { (value ?? "null").clone() } else { raw.clone() }])
         let column = sql.ident(field.name)
         let others = [sql"CASE WHEN NOT ${hollow(field)} THEN ${field.at()} END IS DISTINCT FROM (SELECT $column FROM jsonb_populate_record(NULL::$table, ${"{${std.json.encode(field.name)}:$one}"}::jsonb))" for one in seen]
@@ -214,11 +212,31 @@ pub fn mail_address(text: str) -> Option<str> {
     if odd || pair.before.is_empty() || pair.before.len() > 64 || low.len() > 255 || pair.after.contains("@") || !pair.after.contains(".") { .None } else { .Some(low.clone()) }
 }
 
+/// The name on the web that an address leads to, in small letters and without `www.`, or nothing when it has none.
+pub fn web_address(text: str) -> Option<str> {
+    let low = text.trim().lower()
+    if (try low.split_once("://")).ok() is .Some(two) { low = two.after.clone() }
+    for end in ["/", "?", "#"] { low = low.split(end)[0].clone() }
+    if (try low.split_once("@")).ok() is .Some(two) { low = two.after.clone() }
+    low = low.split(":")[0].clone()
+    low = low.strip_suffix(".") ?? low
+    if (try low.strip_prefix("www.")).ok() is .Some(rest) && rest.contains(".") { low = rest.clone() }
+    let parts = low.split(".")
+    let odd = std.bytes.of_str(low).any({ c => c <= ' ' || c < 128 && !(std.text.is_ascii_lower(c) || std.text.is_ascii_digit(c) || c == '-' || c == '.') || c == 127 })
+    let last = parts[parts.len() - 1].clone()
+    if odd || low.len() > 253 || parts.len() < 2 || parts.any({ one => one.is_empty() || one.len() > 63 }) || std.bytes.of_str(last).all({ c => std.text.is_ascii_digit(c) }) { .None } else { .Some(low) }
+}
+
+priv fn no_number(field: Field, said: str) -> Refusal {
+    Refusal.on(field.name, "${shortly(said)} cannot be read as a phone number${if (field.country ?? "").is_empty() { "" } else { ", neither here nor abroad" }}. With the code of its country one is written as +46 70 123 45 67.")
+}
+
 /// The longest text in a field of one line. Prose may be as long as a call can carry.
 priv const LONGEST: u64 = 10_000
 
-/// The value in JSON as PostgreSQL reads it, checked against what the field holds. Empty text is no value.
-priv fn clean(by: Actor, field: Field, value: std.json.Value) -> Option<str> fails { Refusal } {
+/// The value in JSON as PostgreSQL reads it, checked against what the field holds. Empty text is no value. A person writes no choice
+/// that is `retired`, but may ask for one: there are records that have it, and lists that somebody saved go on asking.
+priv fn clean(by: Actor, field: Field, value: std.json.Value, retired: bool = false) -> Option<str> fails { Refusal } {
     let not = "${field.words} cannot hold ${shortly(std.json.encode(value))}."
     let text = match value {
         .Null => return .None,
@@ -227,7 +245,9 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value) -> Option<str> fai
             .Prose | .Secret => text.clone(),
             .Text => if text.len() <= LONGEST { text.clone() } else { fail Refusal.on(field.name, "${field.words} is too long.") },
             .Email => mail_address(text) ?? fail Refusal.on(field.name, "$text is not an e-mail address."),
-            .Choice => if chooses(field, text) { text.clone() } else { fail Refusal.on(field.name, not) },
+            .Phone => phone_number(text, field.country ?? "") ?? fail no_number(field, text),
+            .Web => web_address(text) ?? fail Refusal.on(field.name, "${shortly(text)} is not a web address."),
+            .Choice => if chooses(field, text, retired) { text.clone() } else { fail Refusal.on(field.name, not) },
             .Link if text == "me" => by.member.map({ move id => "$id" }) ?? fail Refusal.on(field.name, "`me` is a colleague, and you are not one here."),
             .Link | .Any | .Id => "${Id.parse(text) catch { _ => fail Refusal.on(field.name, not) }}",
             .Date => if (try std.time.parse_rfc3339("${text}T00:00:00Z")).is_ok() { text.clone() } else { fail Refusal.on(field.name, not) },
@@ -243,17 +263,17 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value) -> Option<str> fai
         },
         .Number { .. } if field.holds is .Number && plain_number(std.json.encode(value)) => return .Some(std.json.encode(value)),
         .Bool { .. } if field.holds is .Flag => return .Some(std.json.encode(value)),
-        .List { items } if field.holds is .Emails => {
+        .List { items } if field.holds is .Emails | .Phones => {
             let all: Vec<str> = []
             for i in 0..items.len() {
                 let said = if items.get(i) is .Str { value: text } { text.clone() } else { std.json.encode(items.get(i)) }
-                all.push(mail_address(said) ?? fail Refusal.on(field.name, "$said is not an e-mail address."))
+                all.push(if field.holds is .Phones { phone_number(said, field.country ?? "") ?? fail no_number(field, said) } else { mail_address(said) ?? fail Refusal.on(field.name, "$said is not an e-mail address.") })
             }
             return .Some(std.json.encode(once_each(all)))
         },
         .List { items } if field.holds is .Choices => {
             for i in 0..items.len() {
-                if !(items.get(i) is .Str { value: text } && chooses(field, text)) { fail Refusal.on(field.name, not) }
+                if !(items.get(i) is .Str { value: text } && chooses(field, text, retired)) { fail Refusal.on(field.name, not) }
             }
             return .Some(std.json.encode(value))
         },
@@ -273,7 +293,7 @@ priv fn plain_number(text: str) -> bool {
 }
 
 /// A retired choice stays on the records that have it, but nobody picks it any more. A field without a list takes any.
-priv fn chooses(field: Field, text: str) -> bool {
+priv fn chooses(field: Field, text: str, retired: bool) -> bool {
     let .Some(choices) = field.choices else { return text.len() <= LONGEST }
-    choices.any({ one => one.value == text && !(one.retired ?? false) })
+    choices.any({ one => one.value == text && (retired || !(one.retired ?? false)) })
 }

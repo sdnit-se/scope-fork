@@ -13,7 +13,6 @@ import { WorkspaceRouteObjectsContext } from '@/app/routing/components/Workspace
 import { WorkspaceRoutes } from '@/app/routing/components/WorkspaceRoutes';
 import { createWorkspaceRouteObjects } from '@/app/routing/utils/createWorkspaceRouteObjects';
 import { isWorkspaceLocationAvailableOnSurface } from '@/app/routing/utils/isWorkspaceLocationAvailableOnSurface';
-import { StandalonePageCommandMenu } from '@/command-menu-item/components/StandalonePageCommandMenu';
 import { EMPTY_COMMAND_MENU_CONTEXT_API } from '@/command-menu-item/constants/EmptyCommandMenuContextApi';
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
 import { CommandMenuContextProviderContent } from '@/command-menu-item/contexts/CommandMenuContextProviderContent';
@@ -65,8 +64,8 @@ export const opensBeside = (address: string) =>
     address,
   );
 
-/** Shows, in Swedish, everything an area can add: a page, the menu of Settings, a block, and the buttons, both those of
- * a list and those above a page that stands by itself. */
+/** Shows, in Swedish, everything an area can add: a page, the menu of Settings, a block, and the buttons, those of
+ * a list. */
 export const show = async ({
   address,
   admin = false,
@@ -107,9 +106,6 @@ export const show = async ({
                     <CommandMenuComponentInstanceContext.Provider value={here}>
                       <Guard />
                       <SettingsNavigationDrawerItems />
-                      <header>
-                        <StandalonePageCommandMenu />
-                      </header>
                       <Block
                         block={{
                           id: 'depth',

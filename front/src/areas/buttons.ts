@@ -14,17 +14,20 @@ const AVAILABILITY = {
   records: CommandMenuItemAvailabilityType.RECORD_SELECTION,
 };
 
-const all = areas.flatMap(({ buttons = [] }) => buttons);
+const all = () =>
+  areas.flatMap(({ buttons = [] }) =>
+    typeof buttons === 'function' ? buttons() : buttons,
+  );
 
 /** The area's button with that name. In the lists of buttons its name is its id. */
 export const areaButton = (name: string) =>
-  all.find((button) => button.name === name);
+  all().find((button) => button.name === name);
 
-/** The areas' buttons that belong where the person is, after those that the server lists. */
+/** The areas' buttons that belong where the person is. */
 export const areaButtons = (
   here: CommandMenuContextApi,
 ): CommandMenuItemFieldsFragment[] =>
-  all
+  all()
     .filter(
       ({ kind, when }) =>
         (kind === undefined || kind === here.objectMetadataItem.nameSingular) &&
@@ -36,7 +39,7 @@ export const areaButtons = (
       label: word(label),
       availabilityType: AVAILABILITY[place],
       isPinned: shown,
-      position: 1e9 + index,
+      position: index,
       isActive: true,
       engineComponentKey: EngineComponentKey.FRONT_COMPONENT_RENDERER,
       universalIdentifier: null,

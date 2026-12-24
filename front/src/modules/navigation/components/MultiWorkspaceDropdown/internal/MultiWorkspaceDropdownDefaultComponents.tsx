@@ -1,15 +1,10 @@
-import { useAuth } from '@/auth/hooks/useAuth';
-import { availableWorkspacesState } from '@/auth/states/availableWorkspacesState';
+import { signOut } from '~/areas/signin/doors';
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
-import { countAvailableWorkspaces } from '@/auth/utils/availableWorkspacesUtils';
-import { isMultiWorkspaceEnabledState } from '@/client-config/states/isMultiWorkspaceEnabledState';
 import { supportChatState } from '@/client-config/states/supportChatState';
-import { useRedirectToDefaultDomain } from '@/domain-manager/hooks/useRedirectToDefaultDomain';
 import { useOpenRecordInPreference } from '@/settings/experience/hooks/useOpenRecordInPreference';
 import { SelectOptionIcon } from '@/ui/input/components/SelectOptionIcon';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
-import { AvailableWorkspaceItem } from '@/navigation/components/MultiWorkspaceDropdown/internal/components/AvailableWorkspaceItem';
 import { DEFAULT_WORKSPACE_LOGO } from '@/ui/navigation/navigation-drawer/constants/DefaultWorkspaceLogo';
 import { OPEN_RECORD_IN_OPTIONS } from '@/navigation/constants/OpenRecordInOptions';
 import { useColorScheme } from '@/workspace-member/hooks/useColorScheme';
@@ -18,7 +13,7 @@ import { getWorkspaceAvatarColorSeed } from '@/workspace/utils/getWorkspaceAvata
 import { useLingui } from '@lingui/react/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { Link } from 'react-router-dom';
-import { AppPath, SettingsPath } from 'twenty-shared/types';
+import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
 import { LightIconButton } from 'twenty-ui/components/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
@@ -26,9 +21,7 @@ import {
   IconDotsVertical,
   IconLogout,
   IconMessage,
-  IconPlus,
   IconSettings,
-  IconSwitchHorizontal,
   IconUserPlus,
 } from 'twenty-ui/icon';
 import { Avatar } from 'twenty-ui/primitives/data-display';
@@ -38,15 +31,7 @@ import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 export const MultiWorkspaceDropdownDefaultComponents = () => {
   const currentWorkspace = useAtomStateValue(currentWorkspaceState);
-  const isMultiWorkspaceEnabled = useAtomStateValue(
-    isMultiWorkspaceEnabledState,
-  );
   const { t } = useLingui();
-  const availableWorkspaces = useAtomStateValue(availableWorkspacesState);
-  const availableWorkspacesCount =
-    countAvailableWorkspaces(availableWorkspaces);
-  const { redirectToDefaultDomain } = useRedirectToDefaultDomain();
-  const { signOut } = useAuth();
   const { colorScheme, colorSchemeList } = useColorScheme();
   const supportChat = useAtomStateValue(supportChatState);
   const isSupportChatConfigured =
@@ -63,13 +48,6 @@ export const MultiWorkspaceDropdownDefaultComponents = () => {
 
   const handleSupport = () => {
     window.FrontChat?.('show');
-  };
-
-  const createWorkspace = () => {
-    redirectToDefaultDomain({
-      pathname: AppPath.SignInUp,
-      searchParams: { action: 'create-new-workspace' },
-    });
   };
 
   return (
@@ -101,49 +79,13 @@ export const MultiWorkspaceDropdownDefaultComponents = () => {
           />
           <DropdownContent align="end">
             <Dropdown.Section>
-              {isMultiWorkspaceEnabled && (
-                <Dropdown.ActionItem
-                  startIcon={<IconPlus />}
-                  onClick={createWorkspace}
-                >
-                  {t`Create Workspace`}
-                </Dropdown.ActionItem>
-              )}
-              <Dropdown.ActionItem startIcon={<IconLogout />} onClick={signOut}>
+              <Dropdown.ActionItem startIcon={<IconLogout />} onClick={() => void signOut()}>
                 {t`Log out`}
               </Dropdown.ActionItem>
             </Dropdown.Section>
           </DropdownContent>
         </DropdownRoot>
       </Dropdown.Header>
-      {availableWorkspacesCount > 1 && (
-        <>
-          <Dropdown.Section>
-            {[
-              ...availableWorkspaces.availableWorkspacesForSignIn,
-              ...availableWorkspaces.availableWorkspacesForSignUp,
-            ]
-              .filter(({ id }) => id !== currentWorkspace?.id)
-              .slice(0, 3)
-              .map((availableWorkspace) => (
-                <AvailableWorkspaceItem
-                  key={availableWorkspace.id}
-                  availableWorkspace={availableWorkspace}
-                  isSelected={false}
-                />
-              ))}
-            {availableWorkspacesCount > 4 && (
-              <Dropdown.ActionItem
-                startIcon={<IconSwitchHorizontal />}
-                page="workspaces-list"
-              >
-                {t`Other workspaces`}
-              </Dropdown.ActionItem>
-            )}
-          </Dropdown.Section>
-          <Dropdown.Separator />
-        </>
-      )}
       <Dropdown.Section>
         {isMobile && (
           <Dropdown.ActionItem

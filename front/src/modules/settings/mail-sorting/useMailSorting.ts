@@ -210,8 +210,12 @@ export const useMailSorting = () => {
           sorts: connection?.sorts ?? false,
           checkedAt: connection?.checked_at,
           retrying: !!connection?.sorts && !!connection.failures,
-          stopped:
-            connection?.stopped ?? (connection?.ended_at ? 'access' : null),
+          // Once Google lets Scope in again, it only has to be turned on.
+          stopped: connection?.ended_at
+            ? 'access'
+            : connection?.stopped === 'access'
+              ? null
+              : connection?.stopped,
           labels,
           saved: rows.length > 0,
           entries: history.entries,

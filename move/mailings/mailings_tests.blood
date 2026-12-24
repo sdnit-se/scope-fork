@@ -1,0 +1,136 @@
+namespace moving
+
+/// A card with figures from before (701), one that was never sent (702) and one that the tool before the designer sent (703). Then what the
+/// designer sent: to a list (711), a test (712), and one that was stopped before anybody got it (713). Of 703 one letter arrived and another
+/// bounced, and in 711 somebody had said no in between.
+priv const CARDS: str = """
+    INSERT INTO "messageList" (id, name) VALUES (n(141), 'Customers');
+    INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail") VALUES (n(111), 'Anna', 'anna@acme.example'), (n(112), 'Bo', 'bo@acme.example');
+    INSERT INTO "messageCampaign" (id, name, subject, "bodyTemplate", "fromAddressPrimaryEmail", status, "sentAt", "sentCount", "deliveredCount", "bouncedCount", "listId", "createdAt", "marketingImages") VALUES (n(701), 'Spring', 'Hello spring', '{"type":"doc"}', 'Hello@Example.test', 'SENT', '2024-05-05+00', 120, 118, 2, n(141), '2026-09-25+00', jsonb_build_array(jsonb_build_object('fileId', n(761), 'label', 'spring.png'))),
+      (n(702), '', 'Half written', '', NULL, 'DRAFT', NULL, 0, 0, 0, NULL, '2026-10-01+00', NULL), (n(703), 'October', 'Old words', '', NULL, 'DRAFT', NULL, 0, 0, 0, NULL, '2026-10-02+00', NULL);
+    INSERT INTO core.file (id, path, size, "mimeType") VALUES (n(761), 'files-field/spring.png', 3, 'image/png');
+    INSERT INTO "timelineActivity" (id, "targetMessageCampaignId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(701), n(32), '2026-10-05+00', '{"action":"updated"}', '{"diff":{"name":{"before":"Sprin","after":"Spring"}}}')
+    """
+priv const RUNS: str = """
+    INSERT INTO contact (id, email, subscribed) VALUES ('00000000-0000-4000-8000-000000000601', 'anna@acme.example', false), ('00000000-0000-4000-8000-000000000602', 'bo@acme.example', false);
+    INSERT INTO campaign_run (id, campaign_id, member_id, payload, state, created_at, released_at, cancelled_at, cancelled_by) SELECT ('00000000-0000-4000-8000-000000000' || id)::uuid, ('00000000-0000-4000-8000-000000000' || card)::uuid, '00000000-0000-4000-8000-000000000032', payload::jsonb, state, at::timestamptz, at::timestamptz, stopped::timestamptz, CASE WHEN stopped IS NOT NULL THEN '00000000-0000-4000-8000-000000000031'::uuid END FROM (VALUES
+      (710, 703, '{"preview":{"subject":"October news","sender":"hello@example.test","senderName":"Example","selectedAudienceId":"00000000-0000-4000-8000-000000000141","eligible":[{},{}]}}', 'released', '2026-10-30 09:00+00', NULL),
+      (711, 721, '{"source":"scope","basis":"business","queued":2,"test":false,"email":{"id":"00000000-0000-4000-8000-000000000721","name":"November"}}', 'released', '2026-11-20 09:00+00', NULL),
+      (712, 721, '{"source":"scope","basis":"newsletter","queued":1,"test":true,"email":{"id":"00000000-0000-4000-8000-000000000721","name":"November"}}', 'released', '2026-11-19 09:00+00', NULL),
+      (713, 722, '{"source":"scope","basis":"newsletter","queued":1,"test":true,"email":{"id":"00000000-0000-4000-8000-000000000722","name":"December"}}', 'cancelled', '2026-12-01 09:00+00', '2026-12-01 10:00+00')) x (id, card, payload, state, at, stopped);
+    INSERT INTO campaign_content (run_id, payload) VALUES ('00000000-0000-4000-8000-000000000710', '{"html":"<img src=\\"cid:a@draft\\"><img src=\\"cid:b@draft\\">","text":"Hello","attachments":[{"cid":"a@draft","content":"QUE=","contentType":"image/png"},{"cid":"b@draft","content":"QkI="}]}');
+    INSERT INTO intent (id, contact_id, queue_name, payload, state, attempt_id, client_message_id, smtp_response, reason, created_at, updated_at) SELECT i, c, queue, jsonb_strip_nulls(jsonb_build_object('id', i, 'contactId', c, 'queue', queue, 'recipient', email, 'sender', 'hello@example.test', 'senderName', 'Example', 'requestedBy', '00000000-0000-4000-8000-000000000032', 'unsubscribeUrl', 'https://crm.example.test/marketing/newsletter/preferences/' || id,
+        'personId', person, 'runId', CASE WHEN run IS NOT NULL THEN ('00000000-0000-4000-8000-000000000' || run)::uuid END) || more::jsonb), state, CASE WHEN state = 'accepted' THEN i END, CASE WHEN state = 'accepted' THEN '<' || i || '@example.invalid>' END, CASE WHEN state = 'accepted' THEN '250 Ok amazon-' || id END, reason, '2026-10-30 09:00+00', '2026-10-30 09:01+00' FROM (VALUES
+      (731, 601, 710, 'accepted', NULL, '{"contentRef":"00000000-0000-4000-8000-000000000710","subject":"October news","contentVersion":1}'), (732, 602, 710, 'accepted', NULL, '{"contentRef":"00000000-0000-4000-8000-000000000710","subject":"October news"}'),
+      (733, 601, 711, 'accepted', NULL, '{"scope":{"subject":"Hi Anna","html":"<p>Hi Anna</p>","text":"Hi Anna"}}'), (734, 602, 711, 'suppressed', 'no-current-consent', '{"scope":{"subject":"Hi Bo","html":"<p>Hi Bo</p>","text":"Hi Bo"}}'),
+      (735, 601, 712, 'accepted', NULL, '{"scope":{"subject":"Try","html":"<p>Try <a href=\\"https://crm.example.test/marketing/newsletter/preferences/735\\">out</a></p>","text":"Try"}}'), (736, 601, 713, 'cancelled', NULL, '{"scope":{"subject":"No","html":"<p>No</p>","text":"No"}}'),
+      (737, 601, NULL, 'accepted', NULL, '{"subject":"A word to you","html":"<p>A word</p>","text":"A word"}')) x (id, of, run, state, reason, more)
+      CROSS JOIN LATERAL (SELECT ('00000000-0000-4000-8000-000000000' || id)::uuid AS i, ('00000000-0000-4000-8000-000000000' || of)::uuid AS c, coalesce('campaign-' || run, 'test-email') AS queue, (SELECT email FROM contact WHERE right(contact.id::text, 3) = of::text) AS email, ('00000000-0000-4000-8000-000000000' || of - 490)::uuid AS person) y;
+    INSERT INTO ses_message (provider_message_id, intent_id, attempt_id) SELECT 'amazon-' || right(id::text, 3), id, id FROM intent WHERE state = 'accepted';
+    INSERT INTO ses_feedback (event_key, provider_message_id, kind, recipient, occurred_at) VALUES (repeat('a', 64), 'amazon-731', 'delivery', 'anna@acme.example', '2026-10-30 09:02+00'), (repeat('b', 64), 'amazon-732', 'permanent_bounce', 'Bo@acme.example', '2026-10-30 09:03+00'), (repeat('c', 64), 'amazon-733', 'complaint', 'anna@acme.example', '2026-11-20 09:03+00');
+    INSERT INTO imported_delivery_warning (id, contact_id, email, detail, occurred_at, recorded_at) VALUES ('00000000-0000-4000-8000-000000000631', '00000000-0000-4000-8000-000000000602', 'bo@acme.example', 'Soft bounce', '2025-05-05+00', '2026-09-25+00');
+    INSERT INTO replacement_switch VALUES ('all', 'on', 'olga', now()), ('scope-email', 'test', 'olga', now())
+    """
+priv const SENDS: str = """
+    INSERT INTO mail.emails (id, name, content, created_by, created_at, updated_at) SELECT ('00000000-0000-4000-8000-000000000' || nr)::uuid, 'Mail', '{}', '00000000-0000-4000-8000-000000000032', now(), now() FROM unnest(ARRAY[721, 722]) nr;
+    INSERT INTO mail.sends (id, email_id, revision, sent_by, list_id, list_name, sender, goes_at, people, reached, ended, first_name, first_email, subject, html) VALUES ('00000000-0000-4000-8000-000000000711', '00000000-0000-4000-8000-000000000721', 3, '00000000-0000-4000-8000-000000000032', '00000000-0000-4000-8000-000000000141', 'Customers then', 'hello', now(), 2, 1, 'sent', 'Anna A', 'anna@acme.example', 'Hi', '<p>As it went</p>'),
+      ('00000000-0000-4000-8000-000000000713', '00000000-0000-4000-8000-000000000722', 1, '00000000-0000-4000-8000-000000000032', '00000000-0000-4000-8000-000000000199', 'Gone since', 'hello', now(), 1, 0, 'stopped', 'Anna A', 'anna@acme.example', 'No', '<p>Never went</p>')
+    """
+
+/// Everything that is handed over together with mailings.
+priv const WITH_MAILINGS: Vec<str> = ["customers", "audience", "recruitment", "designer", "mailings"]
+
+/// The figures of a mailing, as a list of them shows them.
+priv fn figures_of(which: str) -> str needs { New } fails { Trouble } {
+    let all = ["($formula) AS $name" for (name, formula) in formulas(["state", "gone", "delivered", "bounced", "complained"])?]
+    here("SELECT name, ${std.text.join(all, ", ")} FROM mailing t WHERE $which ORDER BY goes_at, id")?
+}
+
+@derive(std.Json)
+priv struct Formula { name: str, formula: str }
+
+priv fn formulas(names: Vec<str>) -> Vec<(str, str)> needs { New } fails { Trouble } {
+    let all: Vec<Formula> = read(New.ask("SELECT json_agg(json_build_object('name', name, 'formula', formula) ORDER BY array_position(${listed(names)}, name)) FROM every_field WHERE kind = 'mailing' AND name = ANY (${listed(names)})", [])?)?
+    [(one.name.clone(), one.formula.clone()) for one in all]
+}
+
+test "every old mailing stands here with its figures, its copies and what became of them, whichever tool sent it" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            there(CARDS)?
+            there_too(RUNS)?
+            Old.say(.Pages, SENDS)?
+            let _ = laid_again()?
+            assert figures_of("true")? == """
+                Spring|sent|120|118|2|0
+                Half written|never|0|0|0|0
+                October|sent|2|1|1|0
+                November|sent|1|0|0|0
+                November|sent|1|0|0|1
+                December|stopped|0|0|0|0
+                """.trim()
+            // The one that went from a card has taken its place, and only a test that nobody chose a list for is a test.
+            assert here("SELECT right(id::text, 3) AS id, subject, ground, test, ours, sender, list_name AS list, list IS NOT NULL AS there, people, goes_at::date AS on, (SELECT given FROM member m WHERE m.id = stopped_by) AS stopped, (SELECT given FROM member m WHERE m.id = mailing.made_by) AS by FROM mailing ORDER BY goes_at, id")? == """
+                701|Hello spring|-|false|false|hello@example.test|Customers|true|120|2024-05-05|-|-
+                702|Half written|-|false|false|-|-|false|-|2026-10-01|-|-
+                703|October news|newsletter|false|false|hello@example.test|Customers|true|2|2026-10-30|-|Sven
+                712|Try|newsletter|true|true|hello@example.test|-|false|1|2026-11-19|-|Sven
+                711|Hi Anna|business|false|false|hello@example.test|Customers then|true|2|2026-11-20|-|Sven
+                713|No|newsletter|false|true|hello@example.test|Gone since|false|1|2026-12-01|Olga|Sven
+                """.trim()
+            assert here("SELECT right(id::text, 3) AS id, coalesce(content ->> 'body', content ->> 'html') AS said, content ->> 'email' AS email FROM mailing WHERE content IS NOT NULL ORDER BY goes_at, id")? == """
+                701|{"type":"doc"}|-
+                703|<img src="data:image/png;base64,QUE="><img src="data:image/png;base64,QkI=">|anna@acme.example
+                712|<p>Try <a href="#">out</a></p>|anna@acme.example
+                711|<p>As it went</p>|anna@acme.example
+                713|<p>Never went</p>|anna@acme.example
+                """.trim()
+            assert here("SELECT right(c.letter::text, 3) AS letter, right(c.mailing::text, 3) AS mailing, p.family AS who, a.key = address_key(c.email) AS address, c.held, l.sent_at IS NOT NULL AS sent, l.known_as, l.goes_by FROM mailed c JOIN letter l ON l.id = c.letter JOIN address a ON a.id = c.address LEFT JOIN person p ON p.id = c.person ORDER BY 1")? == """
+                731|703|Anna|true|-|true|amazon-731|mailing.send
+                732|703|Bo|true|-|true|amazon-732|mailing.send
+                733|711|Anna|true|-|true|amazon-733|mailing.send
+                734|711|Bo|true|no_consent|false|-|mailing.send
+                735|712|Anna|true|-|true|amazon-735|mailing.send
+                736|713|Anna|true|ended|false|-|mailing.send
+                """.trim()
+            assert here("SELECT what, right(letter::text, 3) AS letter, (SELECT p.family FROM person p JOIN address a ON a.key = address_key(p.email) WHERE a.id = r.address) AS who, words, happened::date AS on FROM report r ORDER BY happened")? == "warning|-|Bo|Soft bounce|2025-05-05\ndelivered|731|Anna|-|2026-10-30\nbounced|732|Bo|-|2026-10-30\ncomplained|733|Anna|-|2026-11-20"
+            assert here("SELECT name, \"on\" = n(701) AS spring, picture FROM file")? == "spring.png|true|false"
+            // What stands in a letter holds links that work, so it is sealed here.
+            assert here("SELECT content NOT LIKE '%Hi Anna%' AS sealed, subject FROM letter WHERE id = n(733)")? == "true|Hi Anna"
+            assert here("SELECT stopped_why FROM address ORDER BY id")? == "complained\nbounced" && here("SELECT was, now FROM change WHERE kind = 'mailing'")? == "{\"name\": \"Sprin\"}|{\"name\": \"Spring\"}"
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"test\"' WHERE name = 'mailings'; COMMIT")?
+            assert compared_now(WITH_MAILINGS)? == "the same"
+            assert laid_again()? == "0 0 0 0"
+        }
+    }
+}
+
+test "mailings change hands when nothing waits there and the switch stands as it stood, and what went from here goes back" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            there("INSERT INTO \"messageList\" (id, name) VALUES (n(141), 'Customers'); INSERT INTO person (id, \"nameLastName\", \"emailsPrimaryEmail\") VALUES (n(111), 'Anna', 'anna@acme.example')")?
+            there_too("INSERT INTO contact (id, email) VALUES ('${n(601)}', 'anna@acme.example'); INSERT INTO ses_feedback_pending VALUES (repeat('a', 64)); INSERT INTO replacement_switch VALUES ('all', 'on', 'olga', now()), ('scope-email', 'on', 'olga', now()); INSERT INTO intent (id, contact_id, queue_name, payload) VALUES ('${n(739)}', '${n(601)}', 'test-email', jsonb_build_object('id', '${n(739)}', 'contactId', '${n(601)}', 'queue', 'test-email', 'recipient', 'anna@acme.example', 'subject', 'x'))")?
+            Old.say(.Pages, "INSERT INTO mail.emails (id, name, content, created_by, created_at, updated_at) VALUES ('${n(721)}', 'Mail', '{}', '${n(32)}', now(), now())")?
+            let said = handing(WITH_MAILINGS)?
+            assert said.contains("intent ${n(739)}: A copy of a mailing waits there") && said.contains("report aaaaaaaa: A report from Amazon waits there") && said.contains("on: So the old program's switch for mail to many stands")
+            there_too("ALTER TABLE intent DISABLE TRIGGER protect_intent; UPDATE intent SET state = 'cancelled'; ALTER TABLE intent ENABLE TRIGGER protect_intent; DELETE FROM ses_feedback_pending")?
+            New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE setting SET value = '\"on\"' WHERE name = 'mailings'; COMMIT")?
+            assert handing(WITH_MAILINGS)? == "done"
+            // The new Scope sends one. What it says is sealed there, as the server seals it.
+            let words = whole_plan()?.words
+            let content = sealed_here("{\"text\":\"Hi\",\"html\":\"<p>Hi</p>\",\"way_out\":\"https://crm.example.test/marketing/newsletter/preferences/x\"}", "letter.content:${n(751)}", words)
+            done_here("""
+                INSERT INTO mailing (id, name, draft, subject, ground, test, ours, sender, sender_name, list, list_name, people, goes_at) VALUES (n(741), 'January', n(721), 'Hi', 'business', false, false, 'hello@example.test', 'Example', n(141), 'Customers', 1, now());
+                INSERT INTO letter (id, subject, recipient, sender, sender_name, content, goes_by, handed_at, sent_at, said, known_as) VALUES (n(751), 'Hi', 'anna@acme.example', 'hello@example.test', 'Example', '$content', 'mailing.send', now(), now(), '250 Ok amazon-751', 'amazon-751');
+                INSERT INTO mailed (id, mailing, person, address, email, letter) VALUES (n(761), n(741), n(111), n(601), 'anna@acme.example', n(751));
+                INSERT INTO report (id, what, letter, address, happened) VALUES (n(771), 'delivered', n(751), n(601), now())
+                """)?
+            let back = giving(WITH_MAILINGS)?
+            let _ = dbg(back.clone())
+            assert Old.ask(.Marketing, seen("SELECT r.state, r.payload ->> 'basis' AS basis, i.state AS copy, i.payload ->> 'recipient' AS to, i.payload ->> 'html' AS html, i.payload ->> 'personId' = '${n(111)}' AS person, m.provider_message_id AS known, f.kind, f.recipient FROM marketing_delivery.campaign_run r JOIN marketing_delivery.intent i ON i.payload ->> 'runId' = r.id::text JOIN marketing_delivery.ses_message m ON m.intent_id = i.id JOIN marketing_delivery.ses_feedback f USING (provider_message_id)"), [])? == "released|business|accepted|anna@acme.example|<p>Hi</p>|true|amazon-751|delivery|anna@acme.example"
+            assert Old.ask(.Pages, seen("SELECT email_id = '${n(721)}' AS mail, list_name, people, reached, ended, first_name, first_email FROM mail.sends"), [])? == "true|Customers|1|1|sent|Anna|anna@acme.example"
+        }
+    }
+}

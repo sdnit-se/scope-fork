@@ -46,8 +46,8 @@ priv const NONCE: u64 = 12
 priv const TAG: u64 = 16
 
 pub layer Vault.Live(word: str): Vault needs { Crypto } {
-    let key: Vec<u8> = key_for(word, "scope: sealed fields")
-    let names: Vec<u8> = key_for(word, "scope: ids")
+    let key: Vec<u8> = key_for(word, SEALS)
+    let names: Vec<u8> = key_for(word, NAMES)
 
     fn seal(text: str, at: str) -> Secret {
         let nonce = drawn(NONCE)
@@ -58,20 +58,41 @@ pub layer Vault.Live(word: str): Vault needs { Crypto } {
         Secret { sealed: std.enc.base64_str(sealed, .Standard), at: at.clone() }
     }
 
-    fn open(secret: Secret) -> str fails { Refusal } {
-        let sorry = Refusal.new(.Broken, "${secret.at} was sealed with another key than SCOPE_SECRET.")
-        let all = std.enc.base64_decode_vec(secret.sealed, .Standard) catch { _ => fail sorry }
-        if all.len() < NONCE + TAG { fail sorry }
-        let bytes = all.view_of()
-        let end = bytes.len() - TAG
-        let tag = std.slice.to_vec(bytes[end..])
-        let text = ciphered(key, bytes[..NONCE], secret.at, bytes[NONCE..end], mut tag, false) ?? fail sorry
-        std.bytes.to_str(text) catch { _ => fail sorry }
-    }
+    fn open(secret: Secret) -> str fails { Refusal } { unsealed(key, secret) ?? fail Refusal.new(.Broken, "${secret.at} was sealed with another key than SCOPE_SECRET.") }
 
     fn hmac(digest: Digest, key: [u8], data: [u8]) -> Vec<u8> { authentic(if digest is .Sha1 { Crypto.sha1() } else { Crypto.sha256() }, key, data) }
     fn name(text: str) -> Vec<u8> { authentic(Crypto.sha256(), names, text) }
     fn random(length: u64) -> Vec<u8> { drawn(length) }
+}
+
+/// Opens as well what is still sealed with the word before. That is needed for as long as it takes to seal it again.
+pub layer Vault.Before(word: str): Vault needs { Vault, Crypto } {
+    fn open(secret: Secret) -> str fails { Refusal } {
+        let opened = try Vault.open(secret)
+        if opened is .Ok(_) || word.is_empty() { return opened? }
+        unsealed(key_for(word, SEALS), secret) ?? opened?
+    }
+    ..
+}
+
+/// Makes ids with a key of its own and not with one from the word, so that they stay the same when the word becomes another. Otherwise nobody
+/// would know a job, a delivery or a record of a release again, and it would be done or made a second time.
+pub layer Vault.Naming(key: str): Vault needs { Vault, Crypto } {
+    fn name(text: str) -> Vec<u8> { authentic(Crypto.sha256(), std.enc.hex_decode_vec(key) ?? [], text) }
+    ..
+}
+
+/// What the keys from the word are for.
+priv const SEALS: str = "scope: sealed fields"
+priv const NAMES: str = "scope: ids"
+
+priv fn unsealed(key: [u8], secret: Secret) -> Option<str> needs { Crypto } {
+    let .Some(all) = (try std.enc.base64_decode_vec(secret.sealed, .Standard)).ok() else { return .None }
+    if all.len() < NONCE + TAG { return .None }
+    let bytes = all.view_of()
+    let end = bytes.len() - TAG
+    let tag = std.slice.to_vec(bytes[end..])
+    (try std.bytes.to_str(ciphered(key, bytes[..NONCE], secret.at, bytes[NONCE..end], mut tag, false)?)).ok()
 }
 
 priv fn key_for(word: str, use: str) -> Vec<u8> needs { Crypto } { authentic(Crypto.sha256(), use, word) }

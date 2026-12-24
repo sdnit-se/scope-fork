@@ -3,14 +3,14 @@ import { Trans } from '@lingui/react/macro';
 import { type Kind } from 'scope';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
-import { Avatar } from 'twenty-ui/primitives/data-display';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { dateLocaleState } from '@/localization/states/dateLocaleState';
 import { RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
+import { Picture } from '@/records/page/Picture';
 import { Title } from '@/records/page/Title';
-import { mayEdit, nameOf, type Row, shapeOf } from '@/records/values';
+import { mayEdit, type Row } from '@/records/values';
 import { fieldOf } from '@/records/kinds';
 import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
 import { UndecoratedLink } from '@/ui/navigation/link/components/UndecoratedLink/UndecoratedLink';
@@ -67,12 +67,7 @@ export const Who = ({
 
   return (
     <StyledWho isBeside={isBeside}>
-      <Avatar
-        name={nameOf(kind, row)}
-        colorSeed={row.id}
-        size="md"
-        shape={shapeOf(kind.name)}
-      />
+      <Picture kind={kind} row={row} />
       {isBeside && !mayEdit(kind, fieldOf(kind, kind.label), row) ? (
         <UndecoratedLink
           to={getAppPath(AppPath.RecordShowPage, address)}

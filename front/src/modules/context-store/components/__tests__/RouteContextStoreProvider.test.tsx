@@ -110,7 +110,7 @@ const routeObjects: WorkspaceRouteObject[] = [
     element: null,
     handle: { workspaceSurfaces: MAIN_AND_SIDE_PANEL },
   },
-  { path: '/shebang/*', element: null },
+  { path: '/recruitment/moves', element: null },
   {
     path: `/${AppPath.Settings}`,
     element: <Outlet />,
@@ -201,8 +201,8 @@ describe('RouteContextStoreProvider', () => {
     );
   });
 
-  it('clears the object and the view on a hosted page', () => {
-    renderAt('/shebang/kontakter/7', <MainSurfaceRoutes />);
+  it('clears the object and the view on a page of an area', () => {
+    renderAt('/recruitment/moves', <MainSurfaceRoutes />);
 
     const routeContextStore = screen.getByTestId('route-context-store');
 

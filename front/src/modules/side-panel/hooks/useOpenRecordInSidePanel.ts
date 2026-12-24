@@ -5,7 +5,8 @@ import { objectMetadataItemFamilySelector } from '@/object-metadata/states/objec
 import { getLabelIdentifierFieldMetadataItem } from '@/object-metadata/utils/getLabelIdentifierFieldMetadataItem';
 import { useOpenNewRecordTitleCell } from '@/object-record/record-title-cell/hooks/useOpenNewRecordTitleCell';
 import { newRecordTitleCellToOpenState } from '@/object-record/record-title-cell/states/newRecordTitleCellToOpenState';
-import { setRecordPageActiveTabId } from '@/page-layout/utils/setRecordPageActiveTabId';
+import { tabsOf } from '@/records/page/pages';
+import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
 import { AppPath } from 'twenty-shared/types';
 
 import { t } from '@lingui/core/macro';
@@ -43,12 +44,12 @@ export const useOpenRecordInSidePanel = () => {
       if (isMobile) {
         // Mobile escapes the panel router and cannot hand its hash to the main navigator, so seed the main tab
         if (isDefined(tab)) {
-          setRecordPageActiveTabId({
-            recordId,
-            objectNameSingular,
-            tabId: tab,
-            store,
-          });
+          store.set(
+            activeTabIdComponentState.atomFamily({
+              instanceId: tabsOf(objectNameSingular, recordId),
+            }),
+            tab,
+          );
         }
 
         const objectMetadataItemForRecordPage = store.get(

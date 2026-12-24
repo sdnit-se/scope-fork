@@ -3,7 +3,7 @@
 namespace moving.pages
 
 pub fn area(mut p: moving.Plan) {
-    p.lays("page", "core.pageLayout", always: true, back: "false", only: "$PAGE AND $KIND IS NOT NULL AND NOT $OTHER AND $FULL")
+    p.lays("page", "core.pageLayout", always: true, back: "false", only: "$PAGE AND $KIND IS NOT NULL AND NOT $UNUSED AND NOT $OTHER AND $FULL")
     // Those that came with the old program are called `Default Company Layout` and `Creation Form`, which says nothing.
     p.made("name", "name", "CASE WHEN t.name !~ '^(Default .* Layout|Creation Form)$$' THEN t.name END")
     p.made("sort", "type", "CASE t.type::text WHEN 'RECORD_FORM' THEN 'form' ELSE 'record' END")
@@ -12,8 +12,9 @@ pub fn area(mut p: moving.Plan) {
     p.leaves("workspaceId applicationId universalIdentifier isSystemSideEffect", "How the old program told its own parts apart")
     p.passes("NOT $PAGE", "A dashboard comes with `dashboards`, and what was a page of its own is one of the program's pages now")
     p.passes("$PAGE AND $KIND IS NULL", "It is the page of a kind of record that Scope does not have")
-    p.passes("$PAGE AND $OTHER", "Somebody has made a form of their own for that kind, and nobody has seen this one since")
-    p.passes("$PAGE AND NOT $FULL", "Nothing stands on it")
+    p.passes("$PAGE AND $UNUSED", "The company has forms switched off, so a new record is made at once and opens with its name to write")
+    p.passes("$PAGE AND NOT $UNUSED AND $OTHER", "Somebody has made a form of their own for that kind, and nobody has seen this one since")
+    p.passes("$PAGE AND NOT $UNUSED AND NOT $FULL", "Nothing stands on it")
     p.stays("core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup", "They are parts of the pages")
     p.stays("crm.page_layouts", "What was on the pages before somebody arranged them, kept in case it had to be put back", .Pages)
 }
@@ -21,6 +22,7 @@ pub fn area(mut p: moving.Plan) {
 priv const PAGE: str = "t.type::text IN ('RECORD_PAGE', 'RECORD_FORM')"
 priv const KIND: str = "(${moving.views.KINDS} ->> t.\"objectMetadataId\"::text)"
 priv const OTHER: str = "(t.type::text = 'RECORD_FORM' AND t.\"isSystemSideEffect\" AND EXISTS (SELECT FROM core.\"pageLayout\" x WHERE x.type::text = 'RECORD_FORM' AND x.\"objectMetadataId\" = t.\"objectMetadataId\" AND NOT x.\"isSystemSideEffect\" AND x.\"deletedAt\" IS NULL))"
+priv const UNUSED: str = "(t.type::text = 'RECORD_FORM' AND NOT EXISTS (SELECT FROM core.\"featureFlag\" x WHERE x.key::text = 'IS_RECORD_CREATION_FORM_ENABLED' AND x.value))"
 priv const FULL: str = "EXISTS (SELECT FROM core.\"pageLayoutTab\" b JOIN core.\"pageLayoutWidget\" w ON w.\"pageLayoutTabId\" = b.id WHERE b.\"pageLayoutId\" = t.id AND b.\"deletedAt\" IS NULL AND w.\"deletedAt\" IS NULL)"
 
 /// What a row says once what somebody has changed on it is counted.

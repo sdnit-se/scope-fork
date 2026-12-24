@@ -34,10 +34,15 @@ pub service Records {
     /// Blanks what calls of more than a week ago asked and answered, since it can name people, and makes one line of text that was
     /// saved many times within a minute.
     fn forget() fails { Refusal };
+    /// Takes what these records said before out of their history, so that only what they say now is left, and blanks every call that asked
+    /// or answered something with one of these words in it.
+    fn unsay(ids: Vec<Id>, words: Vec<str>) fails { Refusal };
 
     fn by() -> Actor;
     /// Where this Scope is, for a link in a letter.
     fn address() -> str;
+    /// Where an address outside is found: there, or on the stand that this Scope was started with. `outside` asks it.
+    fn abroad(url: str) -> str;
     /// An id for a new record. It is the same when the same call is shown first or sent again.
     fn fresh() -> Id fails { Refusal };
     /// The id that belongs to a cause, such as a delivery from somebody who may deliver twice.
@@ -91,6 +96,7 @@ priv struct Work {
     by: Actor,
     call: Id,
     home: str,
+    reach: Reach,
     rule: Option<str>,
     /// Whether Scope does this for a reason of its own, and not because a rule follows from what somebody wrote.
     acted: bool = false,
@@ -104,7 +110,7 @@ priv fn hand(w: Work) -> Actor { if w.rule.is_some() { Actor.scope() } else { w.
 
 priv fn worked(book: Book, by: Actor, id: Option<Id>) -> Work needs { Db } fails { Refusal } {
     let call = id ?? uuid(Db.ask(sql"SELECT gen_random_uuid()")?)?
-    Work { by: by.clone(), call, home: book.address.clone(), rule: .None }
+    Work { by: by.clone(), call, home: book.address.clone(), reach: book.reach.clone(), rule: .None }
 }
 
 pub layer Records.Live: Records needs { Db, Vault, Working } {
@@ -126,8 +132,10 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
     fn leave(does: str, input: str, why: str, when: Option<str>) fails { Refusal } { left(Working.now(), does, input, why, when)? }
     fn job(id: Id, again: bool) fails { Refusal } { job_turned(id, again)? }
     fn forget() fails { Refusal } { calls_forgotten()?; texts_joined()? }
+    fn unsay(ids: Vec<Id>, words: Vec<str>) fails { Refusal } { unsaid(ids, words)? }
     fn by() -> Actor { Working.now().by }
     fn address() -> str { Working.now().home }
+    fn abroad(url: str) -> str { Working.now().reach.of(url) }
     fn fresh() -> Id fails { Refusal } { id_of("${Working.now().call}:${Working.made()}") }
     fn id_for(why: str) -> Id fails { Refusal } { id_of(why) }
 }
@@ -149,8 +157,10 @@ pub layer Records.Shut: Records {
     fn leave(_does: str, _input: str, _why: str, _when: Option<str>) fails { Refusal } { fail shut() }
     fn job(_id: Id, _again: bool) fails { Refusal } { fail shut() }
     fn forget() fails { Refusal } { fail shut() }
+    fn unsay(_ids: Vec<Id>, _words: Vec<str>) fails { Refusal } { fail shut() }
     fn by() -> Actor { Actor.scope() }
     fn address() -> str { "" }
+    fn abroad(_url: str) -> str { "" }
     fn fresh() -> Id fails { Refusal } { fail shut() }
     fn id_for(_why: str) -> Id fails { Refusal } { fail shut() }
 }
@@ -201,4 +211,15 @@ priv fn part_read(by: Actor, id: Id, part: u64) -> Vec<u8> needs { Db } fails { 
     let _ = kind_of(by, id)?
     let text = Db.ask(sql"SELECT translate(encode(bytes, 'base64'), E'\\n', '') FROM part WHERE record = $id AND n = $part")?
     std.enc.base64_decode_vec(text, .Standard) catch { _ => fail Refusal.broken() }
+}
+
+/// For a kind whose rows are somebody's own when `owner` says whose, and everybody's when it is empty: only those with `do` on the kind change
+/// what everybody sees, and who sees it.
+pub fn only_ones_own(kind: str, owner: str, lines: Vec<Done>, sentence: str) needs { Records } fails { Refusal } {
+    let by = Records.by()
+    let shared: Vec<std.json.Value> = known(sql"""
+        SELECT 1 FROM ${sql.ident(kind)} WHERE id = ANY (${listed([std.text.show(one.record) for one in lines])}::uuid[]) AND (${sql.ident(owner)} IS NULL OR id = ANY (${listed([std.text.show(one.record) for one in lines if !one.is_new() && one.touched(owner)])}::uuid[]))
+          AND NOT granted(${listed(by.roles)}, ${by.narrow}, $kind) AND NOT EXISTS (SELECT FROM role WHERE name = ANY (${listed(by.roles)}) AND program) LIMIT 1
+        """)?
+    if !shared.is_empty() { fail Refusal.new(.Forbidden, sentence) }
 }

@@ -1,0 +1,113 @@
+import { t } from '@lingui/core/macro';
+import { useStore } from 'jotai';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { type CommandMenuContextApi, AppPath } from 'twenty-shared/types';
+import { getAppPath } from 'twenty-shared/utils';
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconPencil,
+  IconPlus,
+} from 'twenty-ui/icon';
+
+import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
+import { useEnterLayoutCustomizationMode } from '@/layout-customization/hooks/useEnterLayoutCustomizationMode';
+import { kindsState } from '@/records/kinds';
+import { neighbours } from '@/records/neighbours';
+import { useBegin } from '@/records/useBegin';
+import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
+import { INNER } from '@/start/kinds';
+import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
+import { type Area, type Button } from '~/areas/area';
+import { word } from '~/areas/word';
+
+const useArrange = () => {
+  const { closeSidePanelMenu } = useSidePanelMenu();
+  const { enterLayoutCustomizationMode } = useEnterLayoutCustomizationMode();
+
+  return () => {
+    closeSidePanelMenu();
+    enterLayoutCustomizationMode();
+  };
+};
+
+/** Goes to the record beside this one in the list that the reader came from, on the same tab. */
+const useStep = (way: 'before' | 'after') => {
+  const store = useStore();
+  const { hash, search } = useLocation();
+  const navigate = useNavigate();
+
+  return async ({
+    objectMetadataItem,
+    selectedRecords: [one],
+  }: HeadlessCommandContextApi) => {
+    if (!objectMetadataItem || !one) return;
+    const kind = objectMetadataItem.nameSingular;
+    const { [way]: next } = await neighbours(store, kind, one.id);
+    if (next === undefined) return;
+    const address = getAppPath(AppPath.RecordShowPage, {
+      objectNameSingular: kind,
+      objectRecordId: next,
+    });
+    navigate(`${address}${search}${hash}`);
+  };
+};
+
+const useBefore = () => useStep('before');
+const useAfter = () => useStep('after');
+
+const isPage = (here: CommandMenuContextApi) =>
+  String(here.pageType) === 'RECORD_PAGE' && !here.isInSidePanel;
+
+/** One for each kind that somebody may make, so that a record can be begun from anywhere. */
+const makes = (): Button[] =>
+  jotaiStore
+    .get(kindsState)
+    .filter(({ name, may }) => may.includes('make') && !INNER.has(name))
+    .map((kind) => {
+      const single = word(kind.single ?? kind.words);
+
+      return {
+        name: `records.make.${kind.name}`,
+        label: t`Create ${single}`,
+        Icon: IconPlus,
+        place: 'everywhere',
+        usePress: () => {
+          const begin = useBegin();
+
+          return () => begin(kind.name);
+        },
+      };
+    });
+
+export default {
+  buttons: () => [
+    {
+      name: 'records.before',
+      label: 'Previous record',
+      Icon: IconChevronUp,
+      place: 'records',
+      shown: true,
+      usePress: useBefore,
+      when: isPage,
+    },
+    {
+      name: 'records.after',
+      label: 'Next record',
+      Icon: IconChevronDown,
+      place: 'records',
+      shown: true,
+      usePress: useAfter,
+      when: isPage,
+    },
+    {
+      name: 'records.arrange',
+      label: 'Edit layout',
+      Icon: IconPencil,
+      place: 'everywhere',
+      usePress: useArrange,
+      when: (here) => here.permissionFlags.LAYOUTS && !here.isInSidePanel,
+    },
+    ...makes(),
+  ],
+} satisfies Area;

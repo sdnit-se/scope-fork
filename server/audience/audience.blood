@@ -4,9 +4,9 @@ namespace scope.audience
 
 pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     addresses(mut b)?
-    for kind in ["list", "listed"] { b.right("seller", kind, "see make change trash erase") }
+    for role in ["seller", "recruiter"] { for kind in ["list", "listed"] { b.right(role, kind, "see make change trash erase") } }
 
-    b.kind("list", "Mailing lists", single: "Mailing list")
+    b.kind("list", "Mailing lists", single: "Mailing list", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
     b.field("description", "Description", .Text)
     // Then it holds whoever that view shows now. Those who were picked by hand stay, and count again when this is emptied.
@@ -14,7 +14,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("people", "People", .Links, to: "person", formula: scope.linking_by("listed", "list", "person"), reads: "listed.list listed.person")
     b.once("list.follows", "ALTER TABLE list DROP CONSTRAINT list_view_fkey, ADD CONSTRAINT \"list.follows\" FOREIGN KEY (view) REFERENCES view ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"list.follows\" ON list IS 'A mailing list follows this view, and would go to others without it. Say first whom that list is for.'")
 
-    b.kind("listed", "On a mailing list", single: "On a mailing list", label: "id")
+    b.kind("listed", "On a mailing list", single: "On a mailing list", label: "id", whose: "person")
     b.field("list", "Mailing list", .Link, to: "list", needed: true)
     b.field("person", "Person", .Link, to: "person", needed: true)
     b.once("listed.once", "CREATE UNIQUE INDEX \"listed.once\" ON listed (list, person) WHERE trashed_at IS NULL; COMMENT ON INDEX \"listed.once\" IS 'They are on that list already.'")
@@ -38,7 +38,7 @@ pub fn why_not(ground: str, email: str, person: str) -> str {
         "business" => "WHEN EXISTS (SELECT FROM consent c WHERE c.address = a.id AND c.about = 'newsletters' AND c.said = 'no') THEN 'said_no' WHEN is_private_mail($email) THEN 'private' WHEN is_candidate($person) THEN 'candidate'",
         _ => "",
     }
-    "(SELECT CASE WHEN a.stopped_at IS NOT NULL THEN 'stopped' WHEN a.blocked OR EXISTS (SELECT FROM person p WHERE p.id = $person AND p.blocked_at IS NOT NULL) THEN 'blocked' $own END FROM (SELECT) one LEFT JOIN address a ON a.key = address_key($email))"
+    "(SELECT CASE WHEN a.stopped_at IS NOT NULL THEN 'stopped' WHEN a.blocked OR EXISTS (SELECT FROM person p WHERE p.blocked_at IS NOT NULL AND (p.id = $person OR address_key($email) = ANY (array(SELECT address_key(e) FROM unnest(array_append(p.more_emails, p.email)) e)))) THEN 'blocked' $own END FROM (SELECT) one LEFT JOIN address a ON a.key = address_key($email))"
 }
 
 @derive(std.Json)

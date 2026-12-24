@@ -1,3 +1,4 @@
+import { Face } from '@/file/components/Face';
 import { type EmailRecipientResolution } from '@/activities/emails/recipients/hooks/useEmailRecipientsResolution';
 import { type EmailRecipient } from '@/activities/emails/recipients/types/EmailRecipient';
 import { useCreateOneRecord } from '@/object-record/hooks/useCreateOneRecord';
@@ -7,11 +8,9 @@ import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Dropdown } from 'twenty-ui/components/navigation';
-import { Avatar } from 'twenty-ui/primitives/data-display';
 import { ListItem } from 'twenty-ui/primitives/navigation';
 import { IconCopy, IconPencil, IconTrash, IconUserPlus } from 'twenty-ui/icon';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
-import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 type EmailRecipientChipMenuContentProps = {
   recipient: EmailRecipient;
@@ -76,8 +75,7 @@ export const EmailRecipientChipMenuContent = ({
             {isDefined(workspaceMember) ? (
               <ListItem
                 startIcon={
-                  <Avatar
-                    src={getAbsoluteImageUrl(workspaceMember.avatarUrl)}
+                  <Face
                     name={
                       isNonEmptyString(workspaceMemberFullName)
                         ? workspaceMemberFullName
@@ -97,8 +95,7 @@ export const EmailRecipientChipMenuContent = ({
             ) : isDefined(person) ? (
               <ListItem
                 startIcon={
-                  <Avatar
-                    src={getAbsoluteImageUrl(person.avatarUrl)}
+                  <Face
                     name={
                       isNonEmptyString(personFullName)
                         ? personFullName

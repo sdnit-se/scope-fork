@@ -82,7 +82,7 @@ jobs:
           ]
 
           # What has a check.sh of its own in its folder, and the paths that each is made from.
-          BLOOD = ("try", "start", "workspace.blood", "package.lock", "blood-lint.json")
+          BLOOD = ("try", "workspace.blood", "package.lock", "blood-lint.json")
           PROGRAMS = {
               "front": ("front/", "server/client/"),
               "move": ("move/base/", "move/prove/", "move/main.blood", "move/check.sh", "move/package.blood", *BLOOD),
@@ -90,7 +90,7 @@ jobs:
               "stand": ("stand/", *BLOOD),
           }
           # What a change beside these can break is seen by one part of their checks. On main all of `move` and the server is tried then too.
-          FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/")), "server": ("tests", ("server/",))}
+          FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/")), "server": ("tests", ("server/", "stand/"))}
           # A check that takes long is shared by several machines, and each is told which part is its own.
           PARTS = {"front": ["1/2", "2/2"]}
 
@@ -118,9 +118,16 @@ jobs:
               if os.environ["GIT_REF"] == "refs/heads/main":
                   # What lands on main can go live, so every image that it changes is built and signed.
                   apps.update(image["app"] for image in IMAGES if any(f"{path}/".startswith(f"{one}/") for one in image["paths"].split()))
-                  programs.update(name for name in ("move", "server") if path.startswith(FITS[name][1]))
               # And one that is packed or tried otherwise is tried before it lands.
               apps.update(image["app"] for image in IMAGES if path.startswith((f"{image['folder']}/Dockerfile", f"{image['folder']}/verify-image.sh")))
+              # A test is tried by the tests alone, and nothing here is made from `start`.
+              if path.endswith("_tests.blood") and path.startswith(FITS["move"][1]):
+                  fits.add(path.split("/")[0])
+                  continue
+              if path == "start":
+                  continue
+              if os.environ["GIT_REF"] == "refs/heads/main":
+                  programs.update(name for name in ("move", "server") if path.startswith(FITS[name][1]))
               touched = {name for name, made_from in PROGRAMS.items() if path.startswith(made_from)}
               fitted = {name for name, (_, beside) in FITS.items() if path.startswith(beside)}
               programs |= touched

@@ -4,9 +4,9 @@ import type { Page } from "playwright-core"
 import { again, APPLICATION, click, COMPANY, DEAL, field, folder, go, key, LIST, menu, open, PERSON, pick, press, rest, says, tab, TASK, then, type, write } from "./hands.ts"
 
 export type Who = "seller" | "colleague" | "recruiter" | "marketer" | "admin"
-/** `phone` is the same colleague on a telephone, 390 pixels wide, `visits` is a visitor who fills in the form on the website, and `world` asks
+/** `phone` is the same colleague on a telephone, 390 pixels wide, `stranger` is a browser that nobody has signed in to, `later` moves the clock on by so many milliseconds, `visits` is a visitor who fills in the form on the website, `asks` has an operation done as whoever it is, and `world` asks
  * and tells what stands at the top of stand/control.blood. */
-export interface Here { page: Page; as: (who: Who) => Promise<Page>; phone: () => Promise<Page>; old: boolean; visits: (body: object) => Promise<number>; world: (what: string, body?: unknown) => Promise<any> }
+export interface Here { page: Page; as: (who: Who) => Promise<Page>; phone: () => Promise<Page>; stranger: () => Promise<Page>; later: (ms: number) => Promise<void>; old: boolean; visits: (body: object) => Promise<void>; world: (what: string, body?: unknown) => Promise<any>; asks: (what: string, input?: unknown) => Promise<any> }
 /** What is looked at when it is done is the page of whoever did it, or the one that `how` gives back. */
 export type Step = [who: Who, what: string, part: string, how: (here: Here) => Promise<Page | void>]
 
@@ -42,7 +42,7 @@ export const steps: Step[] = [
   }],
   ["seller", "adds a contact to a customer", "customers", async ({ page }) => {
     await open(page, "company", COMPANY, 3)
-    await click(page, page.getByText("Lägg till ny"))
+    await click(page, page.getByText("Lägg till ny").filter({ visible: true }).first())
     await type(page, "Nora")
     await page.keyboard.press("Tab")
     await type(page, "Nykund")
@@ -55,7 +55,7 @@ export const steps: Step[] = [
   ["seller", "writes a note after a call", "activity", async ({ page }) => {
     await open(page, "company", COMPANY, 3)
     await tab(page, "Anteckningar")
-    await click(page, page.getByText("Samtal", { exact: true }))
+    await click(page, page.getByText("Samtal", { exact: true }).first())
     await click(page, page.getByText("Skriv en anteckning").or(page.getByPlaceholder("Skriv en anteckning")).first())
     await type(page, "Nora vill ha offert på nätverksdrift före jul.")
     await press(page, "Spara")
@@ -64,7 +64,7 @@ export const steps: Step[] = [
   ["seller", "makes a deal of it", "customers", async ({ page }) => {
     await open(page, "company", COMPANY, 3)
     await tab(page, "Affärer")
-    await click(page, page.getByText("Lägg till ny"))
+    await click(page, page.getByText("Lägg till ny").filter({ visible: true }).first())
     await type(page, "Nätverksdrift 2027")
     await key(page, "Enter")
     await write(page, "Belopp", "240000")
@@ -109,7 +109,7 @@ export const steps: Step[] = [
   ["seller", "deletes a task by mistake and takes it back", "many", async ({ page, old }) => {
     await open(page, "task", TASK, 9)
     await press(page, "Kommandomeny")
-    await click(page, page.getByText(/^Radera/).last())
+    await click(page, page.getByText(/^(Radera|Ta bort$)/).last())
     const back = page.getByText(/^Återställ/).last()
     // Now and then the old page goes on showing the task as if nothing had happened, until it is loaded again.
     await back.waitFor({ timeout: 8000 }).catch((e) => { if (!old) throw e; return again(page) })
@@ -148,13 +148,13 @@ export const steps: Step[] = [
     await menu(page, /^Mina uppgifter ·/)
     await key(page, "Control+k")
     const download = page.waitForEvent("download")
-    await click(page, page.getByText("Exportera vy"))
+    await click(page, page.getByText(/^Exportera( vy)?$/).last())
     await (await download).cancel()
   }],
   ["seller", "brings people in from a file", "import-export", async ({ page }) => {
     await go(page, "/objects/people")
     await press(page, "Kommandomeny")
-    await click(page, page.getByRole("button", { name: "Importera Personer" }).last())
+    await click(page, page.getByRole("button", { name: /^Importera( Personer)?$/ }).last())
     const chooser = page.waitForEvent("filechooser")
     await press(page, "Välj fil")
     const text = "Förnamn,Efternamn,E-post,Befattning\nDisa,Inläst,disa@inlast.example.test,Inköpare\nEgil,Inläst,egil@inlast.example.test,VD\n"
@@ -168,14 +168,18 @@ export const steps: Step[] = [
     await type(page, "Disa Inläst")
     await click(page, page.getByText("Disa Inläst").last())
   }],
-  ["seller", "makes one of two people who are the same", "many", async ({ page }) => {
+  ["seller", "makes one of two people who are the same", "many", async ({ page, old }) => {
     await go(page, "/objects/people")
     await press(page, "Välj")
     for (const name of ["Lars Backlund", "Sixten Björk"]) await click(page, page.locator(`xpath=(//a[contains(., "${name}")]/ancestor::*[.//*[@role="checkbox" or @type="checkbox"]])[last()]//*[@role="checkbox" or @type="checkbox"]`).first())
     await press(page, "Kommandomeny")
-    await click(page, page.getByRole("button", { name: "Slå ihop Personer" }).last())
-    await says(page, "Sammanfoga poster")
-    await press(page, "Sammanfoga")
+    await click(page, page.getByRole("button", { name: /^(Slå ihop Personer|Sammanfoga poster)$/ }).last())
+    if (old) await press(page, "Sammanfoga")
+    else {
+      await says(page, /^Vilken blir kvar/)
+      await click(page, page.getByRole("radio", { name: /Lars Backlund/ }).or(page.getByLabel(/Lars Backlund/)).last())
+      await click(page, page.getByRole("button", { name: /^(Slå samman|Sammanfoga)/ }).last())
+    }
     await go(page, "/objects/people")
     await says(page, "Lars Backlund")
   }],
@@ -214,11 +218,10 @@ export const steps: Step[] = [
     for (const name of ["Teamet", "Statistik", "Fakturering", "Senaste"]) await tab(page, name)
   }],
   ["seller", "sees what a visitor has just written on the website", "intake", async ({ page, visits }) => {
-    const said = await visits({
+    await visits({
       submissionId: "a-visit-today", occurredAt: new Date(Date.now() - 60_000).toISOString(), pageUrl: "https://www.scope.example.test/contact",
       fields: { email: "vera.visit@besok.example.test", firstname: "Vera", lastname: "Visit", company: "Besöket AB", message: "Kan ni ringa mig?" },
     })
-    if (said !== 202) throw new Error(`The website got ${said}.`)
     await menu(page, "Formulär")
     await says(page, "Vera Visit")
   }],
@@ -248,11 +251,11 @@ export const steps: Step[] = [
     await folder(page, "Email", /^All audiences/)
     await open(page, "messageList", LIST, 0)
   }],
-  ["marketer", "starts a list", "audience", async ({ page }) => {
+  ["marketer", "starts a list", "audience", async ({ page, old }) => {
     await folder(page, "Email", /^All audiences/)
     await click(page, page.getByRole("button", { name: /^Skapa/ }).last())
     await type(page, "Vårens frukostmöte")
-    await key(page, "Enter")
+    await (old ? key(page, "Enter") : press(page, "Skapa"))
     await says(page, "Vårens frukostmöte")
   }],
   ["marketer", "writes a newsletter", "designer", async ({ page, old }) => {

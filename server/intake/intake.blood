@@ -9,7 +9,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     // `forms` and `recruitment` to say.
     for role in ["owner", "admin"] { b.right(role, "submission", "see make change trash erase do") }
 
-    b.kind("submission", "What visitors sent", single: "What a visitor sent", label: "sender")
+    b.kind("submission", "What visitors sent", single: "What a visitor sent", label: "sender", whose: "person")
     b.field("key", "Signed with", .Text, needed: true, fixed: true, program: true)
     b.field("outside_id", "Id on the website", .Text, needed: true, fixed: true, program: true)
     b.field("source", "Form on the website", .Text, needed: true, fixed: true, program: true)
@@ -23,7 +23,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.door("POST", "/marketing/intake/v1/submissions", "form.take")
     b.writes("form.take", "Takes what a visitor wrote on the website.", take_form, open: .Inside)?
 
-    b.kind("delivery", "Deliveries", single: "Delivery", label: "outside_id")
+    b.kind("delivery", "Deliveries", single: "Delivery", label: "outside_id", whose: "body")
     b.field("outside_id", "Id with whoever delivered it", .Text, one: true, needed: true, fixed: true, program: true)
     b.field("body", "Everything that came", .Data, closed: true, needed: true, fixed: true, program: true)
     b.field("received", "Received", .Time, needed: true, fixed: true, program: true)

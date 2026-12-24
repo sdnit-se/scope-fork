@@ -16,13 +16,13 @@ import { RecordCard } from '@/object-record/record-card/components/RecordCard';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { fieldOf } from '@/records/kinds';
 import { see, seen, useRows } from '@/records/seen';
-import { Shown } from '@/records/Shown';
 import { useSave, useSorry } from '@/records/useSave';
 import { isEmpty, mayEdit, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { PageFocusId } from '@/types/PageFocusId';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
+import { type Draw, useCells } from '@/lists/cells';
 import { Edit } from '@/lists/Edit';
 import { FieldIcon } from '@/lists/Fields';
 import { Figure } from '@/lists/Foot';
@@ -138,6 +138,7 @@ type CardProps = {
   kind: Kind;
   id: string;
   columns: Column[];
+  draw: Draw;
   isCompact: boolean;
   isPicked: boolean;
   isHere: boolean;
@@ -145,7 +146,7 @@ type CardProps = {
   onEdit: (id: string, field: Field, element: HTMLElement) => void;
 };
 
-const Card = memo(({ kind, id, columns, isCompact, isPicked, isHere, onPick, onEdit }: CardProps) => {
+const Card = memo(({ kind, id, columns, draw, isCompact, isPicked, isHere, onPick, onEdit }: CardProps) => {
   const row = useAtomFamilyStateValue(recordStoreFamilyState, id) as Row | null | undefined;
   const [isOpen, setIsOpen] = useState(false);
   if (!row) return null;
@@ -181,7 +182,7 @@ const Card = memo(({ kind, id, columns, isCompact, isPicked, isHere, onPick, onE
                     <FieldIcon field={field} size={14} />
                   </span>
                 </Tooltip>
-                <Shown field={field} row={row} lines={1} />
+                {draw(kind, field, row)}
               </div>
             ))}
         </Values>
@@ -198,6 +199,7 @@ type LaneProps = {
   by: Field;
   groups: Groups;
   columns: Column[];
+  draw: Draw;
   moving?: Moving;
   dragged?: string[];
   here?: string;
@@ -206,7 +208,7 @@ type LaneProps = {
   onEdit: CardProps['onEdit'];
 };
 
-const OneLane = ({ part, by, groups, columns, moving, dragged, here, onDrag, onDrop, onEdit }: LaneProps) => {
+const OneLane = ({ part, by, groups, columns, draw, moving, dragged, here, onDrag, onDrop, onEdit }: LaneProps) => {
   const { i18n } = useLingui();
   const store = useStore();
   const { place, kind, view, where, order, trashed } = useList();
@@ -290,7 +292,7 @@ const OneLane = ({ part, by, groups, columns, moving, dragged, here, onDrag, onD
               }}
               onDragEnd={() => onDrag(undefined)}
             >
-              <Card kind={kind} id={id} columns={columns} isCompact={groups.compact ?? false} isPicked={picks.has(id)} isHere={here === id} onPick={pick} onEdit={onEdit} />
+              <Card kind={kind} id={id} columns={columns} draw={draw} isCompact={groups.compact ?? false} isPicked={picks.has(id)} isHere={here === id} onPick={pick} onEdit={onEdit} />
             </div>
           </div>
         ))}
@@ -325,6 +327,7 @@ export const Board = () => {
   const sorry = useSorry();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const { openCommandMenuDropdownAtCursor } = useOpenCommandMenuDropdownAtCursor();
+  const { draw, onMouseDown, onClick } = useCells();
   const [dragged, setDragged] = useState<string[]>();
   const [moving, setMoving] = useState<Moving>();
   const [edited, setEdited] = useState<{ row: Row; field: Field; element: HTMLElement }>();
@@ -409,9 +412,9 @@ export const Board = () => {
 
   if (!groups || !by) return null;
   return (
-    <All ref={all} onContextMenu={handleMenu}>
+    <All ref={all} onContextMenu={handleMenu} onMouseDown={onMouseDown} onClick={onClick}>
       {parts.map((part) => (
-        <OneLane key={String(part.key)} part={part} by={by} groups={groups} columns={columns} moving={moving} dragged={dragged} here={here} onDrag={setDragged} onDrop={(...all) => void drop(...all)} onEdit={edit} />
+        <OneLane key={String(part.key)} part={part} by={by} groups={groups} columns={columns} draw={draw} moving={moving} dragged={dragged} here={here} onDrag={setDragged} onDrop={(...all) => void drop(...all)} onEdit={edit} />
       ))}
       {edited && <Edit key={`${edited.row.id} ${edited.field.name}`} kind={kind} field={edited.field} row={edited.row} anchor={edited.element} onDone={() => setEdited(undefined)} />}
     </All>

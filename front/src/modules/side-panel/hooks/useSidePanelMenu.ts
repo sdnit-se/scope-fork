@@ -1,6 +1,3 @@
-import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
-import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
-import { useResetRecordIndexSelection } from '@/object-record/record-index/hooks/useResetRecordIndexSelection';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useNavigateSidePanel } from '@/side-panel/hooks/useNavigateSidePanel';
 import { isSidePanelClosingState } from '@/side-panel/states/isSidePanelClosingState';
@@ -21,9 +18,6 @@ export const useSidePanelMenu = () => {
   const store = useStore();
   const { navigateSidePanel } = useNavigateSidePanel();
   const { closeAnyOpenDropdown } = useCloseAnyOpenDropdown();
-  const { resetRecordIndexSelection } = useResetRecordIndexSelection(
-    MAIN_CONTEXT_STORE_INSTANCE_ID,
-  );
 
   const { removeFocusItemFromFocusStackById } =
     useRemoveFocusItemFromFocusStackById();
@@ -35,14 +29,6 @@ export const useSidePanelMenu = () => {
       return;
     }
 
-    const isLayoutCustomizationModeEnabled = store.get(
-      isLayoutCustomizationModeEnabledState.atom,
-    );
-
-    if (isLayoutCustomizationModeEnabled) {
-      resetRecordIndexSelection();
-    }
-
     store.set(isSidePanelOpenedState.atom, false);
     store.set(isSidePanelClosingState.atom, true);
     closeAnyOpenDropdown();
@@ -51,12 +37,7 @@ export const useSidePanelMenu = () => {
     });
 
     await waitForSidePanelClose();
-  }, [
-    closeAnyOpenDropdown,
-    removeFocusItemFromFocusStackById,
-    store,
-    resetRecordIndexSelection,
-  ]);
+  }, [closeAnyOpenDropdown, removeFocusItemFromFocusStackById, store]);
 
   const openSidePanelMenu = useCallback(() => {
     emitSidePanelOpenEvent();

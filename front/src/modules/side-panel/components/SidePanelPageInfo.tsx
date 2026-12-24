@@ -1,8 +1,6 @@
 import { isDefined } from 'twenty-shared/utils';
 
-import { SidePanelMultipleRecordsInfo } from '@/side-panel/components/SidePanelMultipleRecordsInfo';
 import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
-import { SidePanelPageLayoutInfo } from '@/side-panel/components/SidePanelPageLayoutInfo';
 import { SidePanelPages } from 'twenty-shared/types';
 import { useTheme } from 'twenty-ui/theme';
 
@@ -19,34 +17,12 @@ export const SidePanelPageInfo = ({ pageChip }: SidePanelPageInfoProps) => {
     return null;
   }
 
-  const pageLayoutSidePanelTarget = pageChip.page?.pageLayoutSidePanelTarget;
-
-  if (isDefined(pageLayoutSidePanelTarget)) {
-    return (
-      <SidePanelPageLayoutInfo
-        pageLayoutId={pageLayoutSidePanelTarget.pageLayoutId}
-      />
-    );
-  }
-
-  const isMultipleRecordsPage =
-    pageChip.page?.page === SidePanelPages.UpdateRecords;
-
-  if (isMultipleRecordsPage && isDefined(pageChip.page?.pageId)) {
-    return (
-      <SidePanelMultipleRecordsInfo
-        sidePanelPageInstanceId={pageChip.page.pageId}
-      />
-    );
-  }
-
   const shouldShowPageIcon = pageChip.page?.page
     ? [
-        SidePanelPages.EmailBlockSettings,
-        SidePanelPages.EmailPageStyle,
-        SidePanelPages.EmailBlockStyle,
-        SidePanelPages.AddToMessageList,
+        SidePanelPages.MergeRecords,
         SidePanelPages.MergeWithRecord,
+        SidePanelPages.RecordCreationFormSettings,
+        SidePanelPages.UpdateRecords,
       ].includes(pageChip.page.page)
     : false;
 

@@ -1,18 +1,53 @@
 // What the old program could not be asked on a machine of its own, since it reaches outside: here `stand` is Google, the mail server, Kleer and
 // the rest. There is nothing to hold these against, so each says itself what must be true when it is done.
-import { click, COMPANY, field, go, id, open, PERSON, press, rest, says, tab, then, type } from "./hands.ts"
+import { createHmac } from "node:crypto"
+import type { Page } from "playwright-core"
+import { click, COMPANY, field, go, id, open, PERSON, press, rest, says, tab, then, type, wait } from "./hands.ts"
 import type { Step } from "./steps.ts"
 
 const must = (holds: unknown, sentence: string) => { if (!holds) throw new Error(sentence) }
 
+/** What an authenticator app shows for a secret. */
+function digits(secret: string, now = Date.now()) {
+  const bits = [...secret.replace(/[\s=]/g, "").toUpperCase()].map((one) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(one).toString(2).padStart(5, "0")).join("")
+  const step = Buffer.alloc(8); step.writeBigUInt64BE(BigInt(Math.floor(now / 30_000)))
+  const mark = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((one) => parseInt(one, 2)))).update(step).digest(), at = mark[19] & 15
+  return String((mark.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0")
+}
+
+/** Google shows the choice of account, whoever was there last. */
+const chooses = async (page: Page, email: string) => { await page.waitForURL(/accounts\.google\.com/); await click(page, page.getByRole("button", { name: email }).or(page.getByText(email)).first()) }
+
 export const outside: Step[] = [
+  ["colleague", "signs in with Google, and from then on with a code from their phone", "signin", async ({ stranger }) => {
+    const page = await stranger(), secret = async () => page.evaluate(() => navigator.clipboard.readText())
+    await go(page, "/")
+    await click(page, page.getByRole("button", { name: /Google/ }))
+    await chooses(page, "colleague@scope.example.test")
+    await page.getByRole("link", { name: /^Inkorg/ }).waitFor()
+    await go(page, "/settings/profile")
+    await press(page, "Koppla en app")
+    await click(page, page.getByRole("button", { name: /Kopiera|Copy/ }).last())
+    const key = await secret()
+    must(/^[A-Z2-7 ]{16,}$/.test(key), "There is no key to copy.")
+    await type(page, digits(key))
+    await rest(page)
+    await go(page, "/settings/profile")
+    await press(page, "Logga ut")
+    await click(page, page.getByRole("button", { name: /Google/ }))
+    await chooses(page, "colleague@scope.example.test")
+    // Each code works once, so this is the one after.
+    await type(page, digits(key, Date.now() + 30_000))
+    await page.getByRole("link", { name: /^Inkorg/ }).waitFor()
+    return page
+  }],
   ["seller", "connects their own Gmail", "gmail", async ({ page }) => {
     for (const what of [/^Gmail \(läsa/, /^Gmail \(skicka/]) {
       await go(page, "/settings/app-preferences")
       const line = page.getByRole("group", { name: what }).or(page.getByRole("region", { name: what })).or(page.getByRole("article", { name: what }))
       await click(page, line.getByRole("button").first())
       // Google shows the choice of account, and what is asked for.
-      await click(page, page.getByRole("button", { name: /seller@scope\.example\.test/ }).or(page.getByText("seller@scope.example.test")).first())
+      await chooses(page, "seller@scope.example.test")
       await page.waitForURL(/\/settings\/app-preferences/)
       await rest(page)
     }
@@ -44,6 +79,19 @@ export const outside: Step[] = [
     await tab(page, "Anteckningar")
     await says(page, "The boat")
   }],
+  ["marketer", "sends a mail to many, and each gets one", "mailings", async ({ page, world, asks }) => {
+    await asks("mailings.turn", { to: "on" })
+    await go(page, "/shebang/mail")
+    await click(page, page.getByRole("listitem").filter({ hasText: "Nyhetsbrev i januari" }).getByRole("link").first())
+    await click(page, page.getByRole("button", { name: "Granska och skicka" }).or(page.getByRole("link", { name: "Granska och skicka" })).first())
+    await click(page, page.getByRole("button", { name: /^Skicka till/ }).last())
+    await press(page, "Ja, skicka nu")
+    let letters: { to: string[] }[] = []
+    for (const since = Date.now(); letters.length < 45 && Date.now() - since < 60_000; await wait(1_000)) letters = await world("letters")
+    const to = letters.map((one) => String(one.to))
+    must(to.length >= 40, `Only ${to.length} letters came to the mail server.`)
+    must(new Set(to).size === to.length, "Somebody got it twice.")
+  }],
   ["seller", "and a colleague change the same amount at the same time, and one is told", "front-records", async ({ page, as }) => {
     const colleague = await as("colleague"), deal = id("00d", 9)
     for (const one of [page, colleague]) { await go(one, `/object/opportunity/${deal}`); await says(one, "Fält"); await field(one, "Belopp"); await one.keyboard.press("Control+A") }
@@ -51,7 +99,17 @@ export const outside: Step[] = [
     await type(colleague, "420000")
     await then(page, () => page.keyboard.press("Enter"))
     await then(colleague, () => colleague.keyboard.press("Enter"))
+    await says(colleague, /ändra|hann före|någon annan|annan har/i)
     await says(colleague, "SEK 410k")
-    await says(colleague, /ändra|hann före|någon annan/i)
+    return colleague
+  }],
+  ["seller", "finds what was put off when its day has come", "inbox", async ({ as, later }) => {
+    // It was set aside until next Monday.
+    const now = new Date(), days = (8 - now.getDay()) % 7 || 7, monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 9)
+    await later(monday.getTime() - now.getTime())
+    const page = await as("seller")
+    await go(page, "/inbox")
+    await says(page, "Ring upp Norrsken Energi")
+    return page
   }],
 ]

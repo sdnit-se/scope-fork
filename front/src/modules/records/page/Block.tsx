@@ -3,11 +3,10 @@ import { ErrorBoundary } from 'react-error-boundary';
 import { type Kind } from 'scope';
 import { useIsMobile } from 'twenty-ui/utilities';
 
-import { PageLayoutWidgetInvalidConfigDisplay } from '@/page-layout/widgets/components/PageLayoutWidgetInvalidConfigDisplay';
-import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';
 import { Cell } from '@/records/Cell';
 import { fieldOf } from '@/records/kinds';
 import { BlockFrame } from '@/records/page/BlockFrame';
+import { Failed } from '@/records/page/Failed';
 import { FieldsBlock } from '@/records/page/FieldsBlock';
 import {
   type Block as Kept,
@@ -15,6 +14,7 @@ import {
   type FieldsBlock as Fields,
 } from '@/records/page/layout';
 import { LinkBlock, LinkedBlock } from '@/records/page/LinkedBlock';
+import { Waiting } from '@/records/page/Waiting';
 import { areas } from '~/areas/all';
 import { type BlockProps } from '~/areas/area';
 import { word } from '~/areas/word';
@@ -57,6 +57,8 @@ const OWN: Record<string, ComponentType<BlockProps>> = {
   field: OneField,
 };
 
+export const hasBlock = (type: string) => type in OWN || type in FROM_AREAS;
+
 /** Whether there is anything to show in a block, for this reader and on this screen. */
 export const useIsShown = (kind: Kind) => {
   const isMobile = useIsMobile();
@@ -65,7 +67,7 @@ export const useIsShown = (kind: Kind) => {
     (block.only === undefined || (block.only === 'phone') === isMobile) &&
     (block.type === 'field'
       ? fieldOf(kind, (block as FieldBlock).field) !== undefined
-      : block.type in OWN || block.type in FROM_AREAS);
+      : hasBlock(block.type));
 };
 
 type FramedProps = BlockProps & {
@@ -74,7 +76,7 @@ type FramedProps = BlockProps & {
 };
 
 /** A block of a page with its title. One that fails does not take the page with it. */
-export const Block = ({ block, kind, row, isAlone }: FramedProps) => {
+export const Block = ({ block, kind, row, isAlone, onBlock }: FramedProps) => {
   const Content = FROM_AREAS[block.type] ?? OWN[block.type];
   const isTitled = !isAlone && Boolean(block.title);
   if (Content === undefined) return null;
@@ -84,12 +86,9 @@ export const Block = ({ block, kind, row, isAlone }: FramedProps) => {
       name={block.type}
       title={isTitled ? word(block.title ?? '') : undefined}
     >
-      <ErrorBoundary
-        FallbackComponent={PageLayoutWidgetInvalidConfigDisplay}
-        resetKeys={[row.id, block]}
-      >
-        <Suspense fallback={<WidgetSkeletonLoader />}>
-          <Content block={block} kind={kind} row={row} />
+      <ErrorBoundary FallbackComponent={Failed} resetKeys={[row.id, block]}>
+        <Suspense fallback={<Waiting />}>
+          <Content block={block} kind={kind} row={row} onBlock={onBlock} />
         </Suspense>
       </ErrorBoundary>
     </BlockFrame>

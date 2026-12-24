@@ -206,8 +206,7 @@ test "evidence goes on coming after it is handed over, and fills what is empty a
 test "another old program with a database of its own is copied, handed over and given back beside the first" {
     provide { Trying } {
         let (old, new) = trial()?
-        let other = with_marketing(old)?[1].clone()
-        provide { Old.Session([Place.Records, Place.Marketing], [old, other]), New.Session(new) } {
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
             Old.say(.Marketing, "CREATE TABLE public.campaign (id uuid PRIMARY KEY, title text, \"createdAt\" timestamptz DEFAULT now(), \"updatedAt\" timestamptz DEFAULT now(), \"deletedAt\" timestamptz); INSERT INTO public.campaign (id, title) VALUES ('${n(501)}', 'Spring'), ('${n(502)}', 'Summer')")?
             let _ = whole_plan()?
             let plan = small_plan()

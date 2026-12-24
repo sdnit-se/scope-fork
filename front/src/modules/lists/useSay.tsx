@@ -5,18 +5,19 @@ import { Button } from 'twenty-ui/primitives/input';
 
 /** Says that something was done, with a button that takes it back. */
 export const useSay = () => {
-  const { enqueueToast } = useToast();
+  const { enqueueToast, closeToast } = useToast();
   return useCallback(
-    (text: string, takeBack?: () => unknown) =>
-      enqueueToast({
+    (text: string, takeBack?: () => unknown) => {
+      const id = enqueueToast({
         status: 'success',
         children: text,
         action: takeBack && (
-          <Button variant="ghost" size="sm" onClick={() => void takeBack()}>
+          <Button variant="ghost" size="sm" onClick={() => { closeToast(id); void takeBack(); }}>
             {t`Undo`}
           </Button>
         ),
-      }),
-    [enqueueToast],
+      });
+    },
+    [enqueueToast, closeToast],
   );
 };

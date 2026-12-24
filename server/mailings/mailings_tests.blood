@@ -122,9 +122,12 @@ test "off stops all of it, a test goes only to ourselves, and turning it up asks
             assert at(looked(olga, mail)?, "only_tests") == "1" && at(looked(olga, mail)?, "gets") == "1"
             let mailing = pressed(olga, mail, .Some("2126-01-01T00:00:00Z"))
             assert at(tried(sven, "find", asking("draft", r#"{"fields":["state"]}"#))?, "rows.0.state") == "scheduled" && all_done()? == 0
+            let stands = tried(sven, "mailings.standing", Nothing {})?
+            assert at(stands, "mode") == "test" && at(stands, "waiting") == "1" && at(stands, "tests") == "1" && at(stands, "may_turn_on") == "false" && at(tried(olga, "mailings.standing", Nothing {})?, "may_turn_on") == "true"
             // Sellers turn it down but not on, and nobody turns it up past what waits without saying so.
             assert refusal(sven, "mailings.turn", scope.mailings.Turn { to: "on", waiting: .None }).starts_with("forbidden") && refusal(olga, "mailings.turn", scope.mailings.Turn { to: "on", waiting: .None }).starts_with("moved: 1 copies wait")
             assert refusal(sven, "mailings.turn", scope.mailings.Turn { to: "off", waiting: .None }) == "done" && refusal(sven, "mailings.turn", scope.mailings.Turn { to: "up", waiting: .None }).starts_with("invalid")
+            assert at(tried(olga, "mailings.standing", Nothing {})?, "turned_by") == "Sven"
             let _ = tried(olga, "mailing.move", scope.mailings.MoveMailing { mailing: uuid(mailing)?, at: "2026-01-01T00:00:00Z" })?
             let _ = all_done()?
             assert copies(mailing)? == "test:off" && mails_sent() == 0
@@ -163,6 +166,12 @@ test "a test goes to oneself or an address for tests, needs nobody's yes, and ne
             assert mails_sent() == 3 && pressed(olga, mail).len() == 36
             let _ = all_done()?
             assert mails_sent() == 4
+            // A list of nobody but ourselves asks for no yes either, but it is a mailing like any other.
+            let (ourselves, _) = listed_people(olga, ["test@example.test"])?
+            let before = mails_sent()
+            let to_us = mail_to(olga, ourselves, "newsletter")?
+            assert at(looked(sven, to_us)?, "people.*.newsletter") == "" && at(looked(sven, to_us)?, "gets") == "1" && !pressed(sven, to_us).contains(":") && all_done()? > 0
+            assert at(tried(sven, "find", asking("draft", "{\"fields\":[\"state\"],\"where\":{\"field\":\"id\",\"is\":\"$to_us\"}}"))?, "rows.0.state") == "sent" && mails_sent() == before + 1
         }
     }
 }
@@ -261,6 +270,28 @@ test "a cell may die at any statement of a mailing, and nobody gets it twice" {
                 at_statement += 3
             }
             assert at_statement > 25
+        }
+    }
+}
+
+test "a mailing from before keeps its figures, says so when it never went, and is shown as it was" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (went, never, page) = (new_id()?, new_id()?, new_id()?)
+            // `move` lays them past every operation.
+            Db.say("""
+                BEGIN; SELECT set_config('scope.who', '{"via":"trial"}', true); INSERT INTO mailing (id, name, subject, test, ours, goes_at, figures, content) VALUES
+                  ('$went', 'Spring', 'Hello', false, false, '2024-05-05+00', '{"gone":120,"delivered":118,"bounced":2,"complained":0}', '{"body":"{\\"type\\":\\"doc\\"}"}'), ('$never', 'Summer', NULL, false, false, '2024-06-06+00', '{"gone":0,"state":"never"}', NULL),
+                  ('$page', 'Autumn', 'Hi', false, false, '2026-11-11+00', NULL, '{"html":"<p>Hi Anna</p><img src=\\"cid:ab\\">","name":"Anna","email":"anna@acme.example"}'); COMMIT
+                """)?
+            assert at(tried(sven, "find", asking("mailing", r#"{"fields":["name","state","gone","delivered","bounced"],"order":["goes_at"]}"#))?, "rows.*.state") == "sent|never|sent"
+            assert at(tried(sven, "find", asking("mailing", r#"{"fields":["delivered"],"where":{"field":"gone","from":1}}"#))?, "rows.*.delivered") == "118"
+            let shown = tried(sven, "mailing.shown", scope.mailings.Mailing { mailing: went })?
+            assert at(shown, "subject") == "Hello" && at(shown, "body") == "{\"type\":\"doc\"}" && at(shown, "html") == ""
+            let as_it_went = tried(sven, "mailing.shown", scope.mailings.Mailing { mailing: page })?
+            assert at(as_it_went, "name") == "Anna" && at(as_it_went, "html") == "<p>Hi Anna</p><img src=\"${scope.designer.PICTURES}/ab\">"
+            assert refusal(sven, "mailing.shown", scope.mailings.Mailing { mailing: never }) == "unknown: What that mailing said was not kept."
         }
     }
 }

@@ -112,6 +112,30 @@ export const severalIn = (text: string): string[] => {
     .filter((one) => one !== '');
 };
 
+const phoneIn = (text: string, country: CountryCode | undefined) => {
+  const phone = parsePhoneNumberFromString(text, country);
+
+  return phone?.isPossible() ? phone.number : undefined;
+};
+
+/** `acme.se` of `https://www.Acme.se/om`, as the server keeps a web address. */
+const hostIn = (text: string): string | undefined => {
+  const host = text
+    .toLowerCase()
+    .replace(/^.*?:\/\//, '')
+    .replace(/[/?#].*$/s, '')
+    .replace(/^.*?@/, '')
+    .replace(/:.*$/, '')
+    .replace(/\.$/, '')
+    .replace(/^www\.(?=.*\.)/, '');
+
+  return /^([a-z0-9\u0080-\uffff-]{1,63}\.)+(?!\d+$)[a-z0-9\u0080-\uffff-]{1,63}$/.test(
+    host,
+  )
+    ? host
+    : undefined;
+};
+
 export type Meant = {
   word: (english: string) => string;
   /** The country whose numbers are written without a code. */
@@ -165,6 +189,15 @@ export const read = (
           : undefined,
       );
     }
+    case 'phone':
+      return kept(phoneIn(text, country));
+    case 'phones': {
+      const all = severalIn(text).map((one) => phoneIn(one, country));
+
+      return kept(all.includes(undefined) ? undefined : all);
+    }
+    case 'web':
+      return kept(hostIn(text));
     case 'choice': {
       const { choices: there } = field;
       if (!there) return { value: text };
@@ -189,10 +222,10 @@ export const read = (
     }
     default: {
       const look = field.shown as { as?: string } | null | undefined;
-      if (look?.as !== 'phone') return { value: text };
-      const phone = parsePhoneNumberFromString(text, country);
 
-      return kept(phone?.isPossible() ? phone.number : undefined);
+      return look?.as === 'phone'
+        ? kept(phoneIn(text, country))
+        : { value: text };
     }
   }
 };

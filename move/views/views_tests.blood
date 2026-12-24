@@ -50,6 +50,8 @@ test "a view comes along as one record with its question, whatever kind of test 
             }
             laid_again()?
             for i in 0..said.len() { std.test.assert_msg(here("SELECT ask -> 'where' AS w FROM view WHERE id = '00000000-0000-4000-8000-000000000${800 + i}'")? == said[i].4, "${said[i].1} ${said[i].2}: ${here("SELECT ask FROM view WHERE id = '00000000-0000-4000-8000-000000000${800 + i}'")?}") }
+            // Nothing of it is left behind that nobody speaks for, also what somebody has written over what came with the program.
+            assert !told_by_comparison()?.contains("core.view.")
         }
     }
 }

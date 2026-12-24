@@ -13,13 +13,15 @@ import { word } from '~/areas/word';
 
 type Setting = Row<'setting', 'name' | 'words' | 'type' | 'value' | 'secret'>;
 
+const SEVERAL: (string | null)[] = ['choices', 'emails', 'phones'];
+
 /** What a value looks like while somebody writes it, and what the server is given of it. */
 export const written = (type: string | null, value: unknown) =>
   value === null || value === undefined
     ? ''
     : typeof value === 'string'
       ? value
-      : type === 'choices' || type === 'emails'
+      : SEVERAL.includes(type)
         ? (value as string[]).join(', ')
         : JSON.stringify(value);
 
@@ -28,7 +30,7 @@ export const meant = (type: string | null, text: string): unknown => {
 
   if (!trimmed) return null;
   if (type === 'number') return Number(trimmed.replace(',', '.'));
-  if (type === 'choices' || type === 'emails')
+  if (SEVERAL.includes(type))
     return trimmed.split(/\s*,\s*/).filter(Boolean);
   if (type === 'data' || type === 'money') return JSON.parse(trimmed);
 

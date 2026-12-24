@@ -5,11 +5,8 @@ import { isDefined } from 'twenty-shared/utils';
 import { v4 } from 'uuid';
 import { type NavigationMenuItem } from '~/generated-metadata/graphql';
 
-import { useCreateManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useCreateManyNavigationMenuItems';
-import { useDeleteManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useDeleteManyNavigationMenuItems';
-import { useUpdateManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useUpdateManyNavigationMenuItems';
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
-import { buildCreateNavigationMenuItemInput } from '@/navigation-menu-item/common/utils/buildCreateNavigationMenuItemInput';
 import { computeInsertIndexAndPosition } from '@/navigation-menu-item/common/utils/computeInsertIndexAndPosition';
 import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
@@ -48,9 +45,7 @@ export const useNavigationMenuItemEditController = (
   const setNavigationMenuItemsDraft = useSetAtomState(
     navigationMenuItemsDraftState,
   );
-  const { createManyNavigationMenuItems } = useCreateManyNavigationMenuItems();
-  const { updateManyNavigationMenuItems } = useUpdateManyNavigationMenuItems();
-  const { deleteManyNavigationMenuItems } = useDeleteManyNavigationMenuItems();
+  const changeMenu = useChangeMenu();
 
   const isDraftMode = section === 'workspace';
   const currentItems = isDraftMode
@@ -110,12 +105,9 @@ export const useNavigationMenuItemEditController = (
     }
 
     if (isDefined(targetUserWorkspaceId)) {
-      void createManyNavigationMenuItems([
-        {
-          ...buildCreateNavigationMenuItemInput(newItem, (value) => value),
-          userWorkspaceId: targetUserWorkspaceId,
-        },
-      ]).catch(() =>
+      void changeMenu({
+        make: [{ ...newItem, userWorkspaceId: targetUserWorkspaceId }],
+      }).catch(() =>
         enqueueToast({
           status: 'error',
           children: t`Couldn't add to favorites`,
@@ -147,7 +139,7 @@ export const useNavigationMenuItemEditController = (
     }
 
     try {
-      await updateManyNavigationMenuItems([{ id, update }]);
+      await changeMenu({ set: [{ ...update, id }] });
     } catch {
       enqueueToast({ status: 'error', children: t`Couldn't update favorite` });
     }
@@ -164,7 +156,7 @@ export const useNavigationMenuItemEditController = (
     }
 
     try {
-      await deleteManyNavigationMenuItems(ids);
+      await changeMenu({ gone: ids });
     } catch {
       enqueueToast({ status: 'error', children: t`Couldn't remove favorite` });
     }

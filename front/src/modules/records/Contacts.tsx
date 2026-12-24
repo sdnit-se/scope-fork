@@ -20,6 +20,8 @@ export type Way = 'mail' | 'phone' | 'web';
 
 export const wayOf = (field: Field): Way | undefined => {
   if (field.type === 'email' || field.type === 'emails') return 'mail';
+  if (field.type === 'phone' || field.type === 'phones') return 'phone';
+  if (field.type === 'web') return 'web';
   const { as } = lookOf(field);
 
   return as === 'phone' || as === 'web' ? as : undefined;

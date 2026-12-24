@@ -122,13 +122,6 @@ it('shows a button only where it belongs', async () => {
       .getAllByRole('group', { name: 'above the list' })
       .map(({ textContent }) => textContent),
   ).toEqual(['Fyll', '', '']);
-  // Above a page that stands by itself there is no kind and no record.
-  expect(
-    within(one.getByRole('banner'))
-      .getAllByRole('button')
-      .map(({ ariaLabel }) => ariaLabel)
-      .filter((label) => label !== everywhere),
-  ).toEqual([]);
 
   const two = await show({ address: '/ponds/7', selected: [POND, 'another'] });
   expect(buttons(two, 'above the list')).toEqual(withKind);
@@ -149,26 +142,7 @@ it('shows a button only where it belongs', async () => {
 it('is found by Vite', () => {
   const found = execFileSync(
     process.execPath,
-    [
-      '--input-type=module',
-      '--eval',
-      `import { readFileSync } from 'node:fs';
-       import { createServer } from 'vite';
-       const here = '/src/areas/__tests__/';
-       const vite = await createServer({
-         server: { middlewareMode: true, watch: null }, optimizeDeps: { noDiscovery: true, include: [] }, logLevel: 'error',
-         plugins: [{
-           name: 'invented-areas', enforce: 'pre',
-           resolveId: (id) => id.startsWith(here) ? process.cwd() + id : undefined,
-           load: (id) => /__tests__.(all|swedish).ts$/.test(id) ? readFileSync(id.replace('__tests__/', ''), 'utf8') : undefined,
-         }],
-       });
-       const { areas } = await vite.ssrLoadModule(here + 'all.ts');
-       const { swedish } = await vite.ssrLoadModule(here + 'swedish.ts');
-       const page = (await vite.transformRequest(here + 'ponds/Pond.tsx')).code;
-       process.stdout.write('\\n' + JSON.stringify({ areas, swedish: Object.values(swedish({})), page }));
-       await vite.close();`,
-    ],
+    [join(__dirname, 'found-by-vite.mjs')],
     {
       cwd: join(__dirname, '../../..'),
       encoding: 'utf8',

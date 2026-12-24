@@ -50,7 +50,7 @@ describe('workspace route objects', () => {
     );
   });
 
-  it('hosts a page in the main area only, sub-pages included', () => {
+  it('shows a page of an area beside a list only if the area says so', () => {
     const routeObjects = createWorkspaceRouteObjects();
     const matchedPath = (surface: 'main' | 'side-panel', pathname: string) =>
       matchRoutes(
@@ -58,8 +58,10 @@ describe('workspace route objects', () => {
         pathname,
       )?.at(-1)?.route.path;
 
-    expect(matchedPath('main', '/shebang/kontakter/7')).toBe('/shebang/*');
-    expect(matchedPath('side-panel', '/shebang/kontakter')).toBeUndefined();
+    expect(matchedPath('main', '/recruitment/moves')).toBe(
+      '/recruitment/moves',
+    );
+    expect(matchedPath('side-panel', '/recruitment/moves')).toBeUndefined();
   });
 
   it('preserves settings guards while recursively filtering their leaves', () => {
@@ -123,9 +125,6 @@ describe('workspace route objects', () => {
   it.each([
     '/objects/companies?viewId=companies-view',
     '/settings/objects',
-    '/settings/members',
-    '/settings/members#team',
-    '/settings/members#roles',
   ])('allows the stateless panel route %s to expand', (path) => {
     expect(
       isWorkspaceLocationExpandableFromSidePanel(

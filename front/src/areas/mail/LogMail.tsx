@@ -337,7 +337,10 @@ export default function LogMail() {
       )}
       {busy && <p role="status">{t`Working…`}</p>}
       {logged && (
-        <p role="status">
+        <p
+          role="status"
+          ref={(line) => line?.scrollIntoView?.({ block: 'nearest' })}
+        >
           {logged.kept > 0 && t`Kept ✓ New here: ${logged.kept}.`}{' '}
           {logged.again > 0 &&
             t`Here already: ${logged.again}, with ${logged.linked} new links.`}{' '}

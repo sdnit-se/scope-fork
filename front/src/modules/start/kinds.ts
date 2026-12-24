@@ -21,6 +21,9 @@ const TYPES: Record<Exclude<Holds, 'secret'>, FieldMetadataType> = {
   prose: FieldMetadataType.RICH_TEXT,
   email: FieldMetadataType.TEXT,
   emails: FieldMetadataType.ARRAY,
+  phone: FieldMetadataType.TEXT,
+  phones: FieldMetadataType.ARRAY,
+  web: FieldMetadataType.TEXT,
   money: FieldMetadataType.CURRENCY,
   number: FieldMetadataType.NUMBER,
   flag: FieldMetadataType.BOOLEAN,
@@ -37,10 +40,12 @@ const TYPES: Record<Exclude<Holds, 'secret'>, FieldMetadataType> = {
 
 /** Kinds that hold Scope itself together. Nobody has a list of them. */
 export const INNER = new Set(
-  'kind field role rights member holds pass setting about hold entry view page mark listed file letter connection label sorted sealed'.split(
+  'kind field role rights member holds pass setting about hold entry view page mark listed file letter connection label sorted sealed address consent brand design draft section picture mailed report'.split(
     ' ',
   ),
 );
+
+export const isInner = (kind: string) => INNER.has(kind);
 
 const MADE = {
   createdAt: '',
@@ -75,8 +80,8 @@ export const objects = (kinds: Kind[]): FlatObjectMetadataItem[] =>
     isAuditLogged: true,
     isLabelSyncedWithName: false,
     isRemote: false,
-    isSearchable: kind.fields.length > 0,
-    isSystem: INNER.has(kind.name),
+    isSearchable: !isInner(kind.name),
+    isSystem: isInner(kind.name),
     isUICreatable: kind.may.includes('make'),
     isUIEditable: kind.may.includes('change'),
     labelIdentifierFieldMetadataId: `${kind.name}.${kind.label}`,

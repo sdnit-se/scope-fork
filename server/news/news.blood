@@ -4,7 +4,7 @@ namespace scope.news
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for role in ["seller", "recruiter"] { b.right(role, "news", "see") }
 
-    b.kind("news", "News", single: "News", label: "title")
+    b.kind("news", "News", single: "News", label: "title", whose: "nobody")
     b.field("day", "Day", .Date, needed: true)
     b.field("title", "Title", .Text, needed: true, searched: true)
     b.field("body", "Text", .Prose, searched: true)

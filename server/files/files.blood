@@ -35,7 +35,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside } fails { sc
     b.door("GET", "/file/{file}", "file.get")
     b.reads("file.get", "Gives a file to whoever may see its record.", give, open: .Inside)?
     b.door("GET", "/logo", "logo.get")
-    b.writes("logo.get", "Gives the company's logo to anybody.", give_logo, open: .Inside)?
+    b.writes("logo.get", "Gives the company's logo to anybody, or Scope's own mark where there is none.", give_logo, open: .Inside)?
     b.writes("files.tidy", "Erases what somebody began to send more than a day ago and never finished.", tidy, open: .Inside, every: "03:50")?
     b.sends("logos.fetch", "Asks companies' own websites for their logos, a few at a time.", without_logo, fetch_logos, keep_logos, open: .Inside, harmless: true, every: "10 minutes")?
 }
@@ -245,7 +245,8 @@ priv fn give(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { s
         },
         _ => (),
     }
-    if visit.method == "HEAD" { return scope.Page { status, kind: file.type, head } }
+    // Whoever asks for the head alone still hears how much there would be.
+    if visit.method == "HEAD" { return scope.Page { status, kind: file.type, head, rest: .Some(scope.Rest { file: "$id", from, to }) } }
     let part = from / scope.PART_OF_FILE
     let bytes = if part == 0 { first } else { scope.Records.stored(id, part)? }
     let end = std.num.min(part * scope.PART_OF_FILE + bytes.len(), to)
@@ -261,10 +262,10 @@ priv fn escaped(text: str) -> str {
     out.replace("'", "%27").replace("(", "%28").replace(")", "%29").replace("*", "%2A")
 }
 
-/// It is small enough to be sent at once.
+/// It is small enough to be sent at once. Who has none is shown Scope's own mark.
 priv fn give_logo(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
     let found: Option<Logo> = scope.known_one(sql"SELECT f.id, f.type, f.size FROM file f JOIN setting s ON s.name = 'logo' AND s.trashed_at IS NULL AND s.value #>> '{}' = f.id::text WHERE f.type IS NOT NULL AND f.trashed_at IS NULL")?
-    let .Some(logo) = found else { return scope.Page { status: 404, kind: "text/plain", head: [one_line("cache-control", "no-cache")] } }
+    let .Some(logo) = found else { return scope.Page { status: 302, kind: "text/plain", head: [one_line("location", "/images/scope/mark.svg"), one_line("cache-control", "no-cache")] } }
     let head: Vec<scope.Header> = [one_line("etag", "\"${logo.id}\""), one_line("cache-control", "no-cache"), one_line("x-content-type-options", "nosniff"), one_line("content-security-policy", "sandbox; default-src 'none'")]
     if visit.header("if-none-match") == .Some("\"${logo.id}\"") { return scope.Page { status: 304, kind: logo.type, head } }
     scope.Records.acting("logo")?

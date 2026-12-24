@@ -143,6 +143,9 @@ test "somebody who has the database but not the way in gets nothing" {
             assert caller(book, "Cookie: x=y; __Host-twenty-session=a session\r\nOrigin: https://crm.example.test", "POST")?.member == sven.member
             assert (try caller(book, "Cookie: __Host-twenty-session=a session\r\nOrigin: https://evil.test", "POST")) is .Err(e) && e.code is .Forbidden
             assert (try caller(book, "Cookie: __Host-twenty-session=a session", "POST")).is_err() && caller(book, "cookie: __Host-twenty-session=a session", "GET")?.member == sven.member
+            // Without the prefix any site could have set it, and a session is no key.
+            assert (try caller(book, "Cookie: twenty-session=a session", "GET")) is .Err(e) && e.code is .SignedOut
+            assert (try caller(book, "Authorization: Bearer a session", "GET")) is .Err(e) && e.code is .SignedOut
             let _ = as_scope([Change.to("member", sven.member ?? new_id()?, [to("left_at", "2026-01-01T00:00:00Z")])])?
             assert (try admitted("a session")).is_err()
         }

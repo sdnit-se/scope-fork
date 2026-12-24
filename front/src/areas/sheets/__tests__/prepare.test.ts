@@ -110,9 +110,9 @@ it('sends rows whose answer was lost as the same call, so that none is told of a
     .spyOn(scope, 'change')
     .mockRejectedValueOnce(new Refused({ code: 'busy', sentence: '' }))
     .mockResolvedValue({} as never);
-  jest.spyOn(globalThis, 'setTimeout').mockImplementation(((
-    next: () => void,
-  ) => next()) as never);
+  jest
+    .spyOn(globalThis, 'setTimeout')
+    .mockImplementation(((next: () => void) => next()) as never);
   const kept = await save(
     [{ nr: 1, change: { kind: 'company', id: 'a', make: true } }],
     'whole',

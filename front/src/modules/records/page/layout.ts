@@ -2,6 +2,7 @@ import { type Field, type Kind } from 'scope';
 
 import { fieldOf, kindOf } from '@/records/kinds';
 import { isAbout, lookOf } from '@/records/values';
+import { areas } from '~/areas/all';
 
 /** What the page of a kind of record keeps in its field `layout`. */
 export type Layout = {
@@ -77,6 +78,8 @@ const isApart = (kind: Kind, name: string) => {
     field.common ||
     name === kind.label ||
     ['secret', 'data', 'prose'].includes(field.type) ||
+    // The picture stands beside the name.
+    (field.links === 'file' && !field.sets) ||
     (field.type === 'links' && !isAbout(field)) ||
     kind.fields.some(
       (other) =>
@@ -85,6 +88,15 @@ const isApart = (kind: Kind, name: string) => {
     )
   );
 };
+
+/** Every field that a page can show, with what every record has last. */
+export const fieldsFor = (kind: Kind) => [
+  ...kind.fields.map(({ name }) => name).filter((name) => !isApart(kind, name)),
+  ...EVERY.filter((name) => fieldOf(kind, name) !== undefined),
+];
+
+/** What Scope says of each record by itself. A page shows it where the company wants it, and not under "More" by itself. */
+export const EVERY = ['made_at', 'made_by', 'changed_at', 'changed_by'];
 
 /** Whether a new record can be given a value in a field, be it in the parts that a name is made of. */
 const isAsked = (kind: Kind, field: Field) =>
@@ -197,6 +209,11 @@ export const usual = (kind: Kind, kinds: Kind[]): Layout => {
             },
           ]
         : []),
+      ...areas.flatMap(({ tabs }) =>
+        (tabs?.[kind.name] ?? []).map(({ type, title, icon }) =>
+          one(type, title, icon),
+        ),
+      ),
       one('timeline', 'Timeline', 'IconTimelineEvent'),
       ...(has('about') && kind.name !== 'note' && kind.name !== 'task'
         ? [

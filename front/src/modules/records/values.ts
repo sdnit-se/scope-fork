@@ -25,7 +25,19 @@ export type Look = {
   copies?: boolean;
 };
 
-export const lookOf = (field: Field) => (field.shown ?? {}) as Look;
+/** What every record has: when as so long ago, and by whom with what did it where that was no colleague. */
+const COMMON: Record<string, Look> = {
+  made_at: { as: 'relative' },
+  changed_at: { as: 'relative' },
+  trashed_at: { as: 'relative' },
+  made_by: { more: 'made_via' },
+  changed_by: { more: 'changed_via' },
+};
+
+export const lookOf = (field: Field) =>
+  (field.shown ??
+    (field.common ? COMMON[field.name] : undefined) ??
+    {}) as Look;
 
 /** The fields that a field is shown and edited with, itself first. */
 export const partsOf = (field: Field): string[] => {
@@ -98,7 +110,7 @@ export const allAs = (field: Field, all: string[]): Values => {
       [more]: all.length > 1 ? all.slice(1) : null,
     };
   }
-  if (field.type === 'emails' || field.type === 'choices') {
+  if (['emails', 'phones', 'choices'].includes(field.type)) {
     return { [field.name]: isNonEmptyArray(all) ? all : null };
   }
 
@@ -114,6 +126,11 @@ export const nameOf = (
 
   return typeof name === 'string' ? name : '';
 };
+
+/** Whether records of a kind can have a picture, which is a file that they lead to. */
+export const hasPicture = (kind: Kind | undefined) =>
+  kind?.fields.some(({ type, links }) => type === 'link' && links === 'file') ??
+  false;
 
 /** The outline of the picture beside a record's name. */
 export const shapeOf = (kind: string) =>

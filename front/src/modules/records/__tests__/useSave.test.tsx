@@ -4,6 +4,7 @@ import { Refused, scope } from 'scope';
 
 import { around, field, kind } from '@/records/__tests__/cell';
 import { see, seen } from '@/records/seen';
+import { useMake } from '@/records/useMake';
 import { useInputSave, useSave } from '@/records/useSave';
 import { type Values } from '@/records/values';
 
@@ -159,4 +160,18 @@ it('keeps what was typed while the network is gone, and sends the same call when
   );
   await waitFor(() => expect(seen(store, '1')?.name).toBe('Åkdon'));
   expect(call.mock.calls[1]).toEqual(call.mock.calls[0]);
+});
+
+it('makes a record once when one presses again after an answer was lost', async () => {
+  const call = jest
+    .spyOn(scope, 'call')
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValue({ ...said });
+  const { World } = around([deal]);
+  const { result } = renderHook(useMake, { wrapper: World });
+  const boats = { kind: 'deal', id: 'd1', values: { name: 'Boats' } };
+  await act(async () => expect(await result.current(boats)).toBe(false));
+  await act(async () => expect(await result.current(boats)).toBe(true));
+  expect(call.mock.calls[1]).toEqual(call.mock.calls[0]);
+  expect(call.mock.calls[0][1]).toEqual({ id: 'd1' });
 });

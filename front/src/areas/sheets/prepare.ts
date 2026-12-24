@@ -281,11 +281,13 @@ export const save = async (
   for (const some of parts(changes, TOGETHER)) {
     let left = some;
     let waited = 0;
+    // The same until something else is sent, or rows that were saved while their answer was lost would be told of as refused.
+    let id = crypto.randomUUID();
     while (left.length > 0) {
       try {
         const { id } = await scope.change(
           left.map(({ change }) => change),
-          { part_of: whole, through: 'import' },
+          { id, part_of: whole, through: 'import' },
         );
         kept.saved += left.length;
         kept.parts.push({ call: id, rows: left.length });
@@ -313,6 +315,7 @@ export const save = async (
         const { nr } = left[Math.max(at, 0)];
         kept.refused.push({ nr, why: sentence(error.refusal) });
         left = left.filter((one) => one.nr !== nr);
+        id = crypto.randomUUID();
       }
     }
     if (!onKept({ ...kept })) break;

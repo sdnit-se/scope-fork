@@ -10,7 +10,7 @@ import { recordFieldInputLayoutDirectionComponentState } from '@/object-record/r
 import { recordFieldInputLayoutDirectionLoadingComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionLoadingComponentState';
 import { kindOf, kindsState } from '@/records/kinds';
 import { Picker } from '@/records/Picker';
-import { DraftContext, useSave } from '@/records/useSave';
+import { DraftContext, useInputSave } from '@/records/useSave';
 import { called, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { LegacyDropdownContent } from '@/ui/layout/dropdown/components/LegacyDropdownContent';
@@ -48,7 +48,7 @@ export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
   const isLoading = useAtomComponentStateValue(
     recordFieldInputLayoutDirectionLoadingComponentState,
   );
-  const save = useSave();
+  const save = useInputSave(kind.name, row?.id ?? '');
   const isDraft = useContext(DraftContext) !== undefined;
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const box = useRef<HTMLDivElement>(null);
@@ -100,8 +100,6 @@ export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
                 const values = called(kindOf(kinds, of) ?? kind, name);
                 onCancel?.();
                 const isSaved = await save(
-                  kind.name,
-                  row.id,
                   { [field.name]: { ...made, name } },
                   { ...made, values },
                 );

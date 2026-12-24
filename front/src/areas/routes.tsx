@@ -7,6 +7,7 @@ import { SettingsProtectedRouteWrapper } from '@/settings/components/SettingsPro
 import { permissionFlagMapSelector } from '@/settings/roles/states/permissionFlagMapSelector';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { areas } from '~/areas/all';
+import { word } from '~/areas/word';
 
 export const SETTINGS = `/${AppPath.Settings}/`;
 
@@ -49,9 +50,10 @@ export const areaRoutes = (amongSettings: boolean): WorkspaceRouteObject[] =>
               {page}
             </SettingsProtectedRouteWrapper>
           ),
-        ...(beside === true && {
+        ...(beside !== undefined && {
           handle: {
             workspaceSurfaces: ['main', 'side-panel'],
+            titleBeside: () => word(beside),
             isLocationExpandableFromSidePanel: widens === true,
           },
         }),

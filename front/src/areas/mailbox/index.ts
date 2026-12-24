@@ -15,9 +15,9 @@ export default {
       named: { label: 'Shared inbox', icon: 'IconMessageCircle' },
     },
     { address: '/mailbox/:threadId', page },
-    { address: '/object/thread/:threadId', page: thread, beside: true },
-    { address: '/object/message/:messageId', page: thread, beside: true },
-    { address: '/object/reply/:replyId', page: thread, beside: true },
+    { address: '/object/thread/:threadId', page: thread, beside: 'Conversation' },
+    { address: '/object/message/:messageId', page: thread, beside: 'Conversation' },
+    { address: '/object/reply/:replyId', page: thread, beside: 'Conversation' },
     {
       address: '/settings/communications',
       page: lazy(() => import('./MailboxSettings')),

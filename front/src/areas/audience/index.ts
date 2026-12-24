@@ -10,7 +10,8 @@ import {
 } from 'twenty-ui/icon';
 
 import { type Area } from '~/areas/area';
-import { useBeside, useBesideMany, useCopy } from '~/areas/audience/presses';
+import { useBesideMany, useCopy, useStop } from '~/areas/audience/presses';
+import { useBeside } from '~/areas/beside';
 
 const isOne = ({ numberOfSelectedRecords, isSelectAll }: CommandMenuContextApi) =>
   numberOfSelectedRecords === 1 && !isSelectAll;
@@ -20,27 +21,27 @@ export default {
     {
       address: '/audience/consent/:id',
       page: lazy(() => import('./Consent')),
-      beside: true,
+      beside: 'Newsletter consent',
     },
     {
-      address: '/audience/stop',
+      address: '/audience/stop/:id?',
       page: lazy(() => import('./Stop')),
-      beside: true,
+      beside: 'Automatic mailings',
     },
     {
       address: '/audience/members/:id',
       page: lazy(() => import('./Members')),
-      beside: true,
+      beside: 'Who is on the list',
     },
     {
       address: '/audience/source/:id',
       page: lazy(() => import('./Source')),
-      beside: true,
+      beside: 'Where the list gets its people',
     },
     {
       address: '/audience/add',
       page: lazy(() => import('./AddToList')),
-      beside: true,
+      beside: 'Add to a mailing list',
     },
   ],
   buttons: [
@@ -54,7 +55,7 @@ export default {
       shown: true,
       when: ({ objectPermissions, isSelectAll }) =>
         !isSelectAll && objectPermissions.canUpdateObjectRecords,
-      usePress: () => useBesideMany('/audience/stop', 'Automatic mailings'),
+      usePress: useStop,
     },
     {
       name: 'audience.consent',
@@ -63,7 +64,7 @@ export default {
       kind: 'person',
       place: 'records',
       when: isOne,
-      usePress: () => useBeside('/audience/consent', 'Newsletter consent'),
+      usePress: () => useBeside('/audience/consent'),
     },
     {
       name: 'audience.add',
@@ -71,7 +72,7 @@ export default {
       Icon: IconUserPlus,
       kind: 'person',
       place: 'records',
-      usePress: () => useBesideMany('/audience/add', 'Add to a mailing list'),
+      usePress: () => useBesideMany('/audience/add'),
     },
     {
       name: 'audience.add-all',
@@ -80,19 +81,18 @@ export default {
       kind: 'person',
       place: 'kind',
       group: 'view',
-      usePress: () =>
-        useBesideMany('/audience/add', 'Add to a mailing list', true),
+      usePress: () => useBesideMany('/audience/add', true),
     },
     {
       name: 'audience.members',
       label: 'Who is on the list',
-      text: 'People',
+      text: 'Members',
       Icon: IconUsers,
       kind: 'list',
       place: 'records',
       shown: true,
       when: isOne,
-      usePress: () => useBeside('/audience/members', 'Who is on the list'),
+      usePress: () => useBeside('/audience/members'),
     },
     {
       name: 'audience.source',
@@ -103,15 +103,16 @@ export default {
       place: 'records',
       shown: true,
       when: isOne,
-      usePress: () =>
-        useBeside('/audience/source', 'Where the list gets its people'),
+      usePress: () => useBeside('/audience/source'),
     },
     {
       name: 'audience.copy',
       label: 'Duplicate list',
+      text: 'Duplicate',
       Icon: IconCopy,
       kind: 'list',
       place: 'records',
+      shown: true,
       when: isOne,
       usePress: useCopy,
     },

@@ -45,8 +45,8 @@ export type Address = {
   may?: PermissionFlagType;
   /** What it is called, and the name of its icon, when people go to it by itself and may put it in the menu. */
   named?: { label: string; icon: string };
-  /** Whether the page can also be opened in the panel beside a list. */
-  beside?: boolean;
+  /** Its title in the panel beside a list or a record, for a page that can also be opened there. */
+  beside?: string;
   /** Whether it can be moved from that panel to the whole window, since it holds nothing half written that would be lost. */
   widens?: boolean;
 };

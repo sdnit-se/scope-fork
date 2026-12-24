@@ -54,8 +54,12 @@ priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails 
     b.door("GET", "/marketing/newsletter/preferences/{token}/tracking", "way_out.show")
     b.door("POST", "/marketing/newsletter/preferences/{token}", "way_out.press")
     b.door("POST", "/marketing/newsletter/preferences/{token}/tracking", "way_out.press")
+    // In a colleague's own mail the old program asked whether it might be measured. Nothing is any more, whatever they said.
+    b.door("GET", "/marketing/e/s/p/{choice}/{signature}", "way_out.unmeasured")
+    b.door("GET", "/marketing/e/s/p/{choice}/{signature}/{invitation}", "way_out.unmeasured")
     b.reads("way_out.show", "The page where whoever got a letter says no.", show_way_out, open: .Inside)?
     b.writes("way_out.press", "Says no for whoever got a letter.", press_way_out, open: .Inside)?
+    b.reads("way_out.unmeasured", "Tells whoever follows an old link that nobody is measured.", unmeasured, open: .Inside)?
 }
 
 priv const YES_OR_NO: str = "no=No, yes=Yes"
@@ -210,6 +214,11 @@ priv fn show_way_out(visit: scope.Visit) -> scope.Page needs { scope.Records } f
     paper(200, who, "$measured$ASK")
 }
 
+priv fn unmeasured(_visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
+    let who = scope.designer.html(scope.designer.brand_name()?)
+    paper(200, who, UNMEASURED.replace("{brand}", who))
+}
+
 /// Pressed again it says the same.
 priv fn press_way_out(visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
     let who = scope.designer.html(scope.designer.brand_name()?)
@@ -228,7 +237,7 @@ priv fn press_way_out(visit: scope.Visit) -> scope.Page needs { scope.Records } 
         ]))
     }
     if !made.is_empty() { let _ = scope.Records.put(made)? }
-    paper(200, who, if asked == "stop" { "<h1>Klart / Done</h1><p>$who mäter inte längre när du öppnar mejlen eller vilka länkar du klickar på. Du får mejlen som vanligt. / Opens and clicks are no longer measured. You still get the letters.</p>" } else { "<h1>Du är avregistrerad / You are unsubscribed</h1><p>Du får inga fler massutskick från $who. Ett utskick som redan skickas kan fortfarande komma fram. / You will no longer receive mass email from $who. Messages already being sent may still arrive.</p>" })
+    paper(200, who, if asked == "stop" { UNMEASURED.replace("{brand}", who) } else { "<h1>Du är avregistrerad / You are unsubscribed</h1><p>Du får inga fler massutskick från $who. Ett utskick som redan skickas kan fortfarande komma fram. / You will no longer receive mass email from $who. Messages already being sent may still arrive.</p>" })
 }
 
 /// What was pressed: `button` in a mail program, `page` on ours, `stop` for being measured, or nothing. A mail program may send its one press as a
@@ -253,6 +262,7 @@ priv fn said_in_form(sent: str, parts: bool, name: str) -> str {
 
 priv const ASK: str = "<h1>Dina e-postinställningar / Your email preferences</h1><p>Vill du sluta få nyhetsbrev och utskick? / Do you want to stop receiving newsletters and mailings?</p><form method=\"post\"><button name=\"action\" value=\"unsubscribe\">Avregistrera mig / Unsubscribe</button></form>"
 priv const GONE: str = "<h1>Länken fungerar inte / Link unavailable</h1><p>Den här avregistreringslänken är ogiltig. Svara på mejlet, så hjälper vi dig. / This link is not valid. Answer the letter and we will help you.</p>"
+priv const UNMEASURED: str = "<h1>Klart / Done</h1><p>{brand} mäter inte längre när du öppnar mejlen eller vilka länkar du klickar på. Du får mejlen som vanligt. / Opens and clicks are no longer measured. You still get the letters.</p>"
 /// The words that are kept with it when somebody takes their yes back.
 priv const MEASURED: str = "Du har sagt ja till att {brand} mäter när du öppnar utskicken och vilka länkar du klickar på. Tryck på Sluta mäta för att ta tillbaka det."
 

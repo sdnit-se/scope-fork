@@ -2,9 +2,8 @@ import { lazy } from 'react';
 import { AppPath } from 'twenty-shared/types';
 import { IconForms } from 'twenty-ui/icon';
 
-import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
 import { type Area } from '~/areas/area';
-import { word } from '~/areas/word';
+import { useBeside } from '~/areas/beside';
 
 const page = lazy(() =>
   import('@/website-forms/WebsiteFormsPage').then((module) => ({
@@ -23,7 +22,7 @@ export default {
     {
       address: '/forms/of/:id',
       page: lazy(() => import('./FormsOfPerson')),
-      beside: true,
+      beside: 'Forms from the website',
     },
   ],
   buttons: [
@@ -36,16 +35,7 @@ export default {
       place: 'records',
       shown: true,
       when: ({ numberOfSelectedRecords }) => numberOfSelectedRecords === 1,
-      usePress: () => {
-        const { openRoutedPageInSidePanel } = useOpenRoutedPageInSidePanel();
-
-        return ({ selectedRecords }) =>
-          openRoutedPageInSidePanel({
-            path: `/forms/of/${selectedRecords[0].id}`,
-            pageTitle: word('Forms from the website'),
-            resetNavigationStack: true,
-          });
-      },
+      usePress: () => useBeside('/forms/of'),
     },
   ],
 } satisfies Area;

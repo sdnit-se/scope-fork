@@ -236,6 +236,8 @@ test "somebody who has agreed to be measured takes that back on the same page an
             ])?
             assert at_way_out("GET", "token")?.contains("Sluta mäta") && at_way_out("POST", "token", "action=stop")?.contains("Klart") && !at_way_out("GET", "token")?.contains("Sluta mäta")
             assert left_out(sven, list, "newsletter")? == "anna:gets it" && Db.ask(sql"SELECT count(*) FROM consent WHERE about = 'measuring' AND said = 'no'")? == "1"
+            let old = run(whole_book()?, .Visit { does: "way_out.unmeasured", method: "GET", names: ["a-choice", "a-signature"], query: "", head: "Host: crm.example.test\r\n", body: [] })
+            assert old.status == 200 && std.text.from_utf8_lossy(old.body).contains("mäter inte längre")
         }
     }
 }

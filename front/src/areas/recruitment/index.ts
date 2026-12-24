@@ -2,22 +2,9 @@ import { lazy } from 'react';
 import { IconArchive, IconForms, IconLock } from 'twenty-ui/icon';
 
 import { kindOf, kindsState } from '@/records/kinds';
-import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type Area, type Button } from '~/areas/area';
-import { word } from '~/areas/word';
-
-/** Opens a panel beside the one record that is selected or open. */
-const usePanel = (address: string, title: string) => {
-  const { openRoutedPageInSidePanel } = useOpenRoutedPageInSidePanel();
-
-  return ({ selectedRecords }: { selectedRecords: { id: string }[] }) =>
-    openRoutedPageInSidePanel({
-      path: `${address}/${selectedRecords[0].id}`,
-      pageTitle: word(title),
-      resetNavigationStack: true,
-    });
-};
+import { useBeside } from '~/areas/beside';
 
 /** Only those who were given it by name know of the confidential notes, and what is beside them is for the same people. */
 export const mayReadConfidential = () =>
@@ -33,7 +20,7 @@ const notes = (kind: string): Button => ({
   shown: true,
   when: ({ numberOfSelectedRecords }) =>
     numberOfSelectedRecords === 1 && mayReadConfidential(),
-  usePress: () => usePanel('/recruitment/notes', 'Confidential notes'),
+  usePress: () => useBeside('/recruitment/notes'),
 });
 
 export default {
@@ -42,17 +29,17 @@ export default {
     {
       address: '/recruitment/notes/:id',
       page: lazy(() => import('./Notes')),
-      beside: true,
+      beside: 'Confidential notes',
     },
     {
       address: '/recruitment/case/:id',
       page: lazy(() => import('./Case')),
-      beside: true,
+      beside: 'How long the case is kept',
     },
     {
       address: '/recruitment/answers/:id',
       page: lazy(() => import('./Answers')),
-      beside: true,
+      beside: 'Website application',
     },
   ],
   buttons: [
@@ -68,7 +55,7 @@ export default {
       shown: true,
       when: ({ numberOfSelectedRecords }) =>
         numberOfSelectedRecords === 1 && mayReadConfidential(),
-      usePress: () => usePanel('/recruitment/answers', 'Website application'),
+      usePress: () => useBeside('/recruitment/answers'),
     },
     {
       name: 'recruitment.case',
@@ -77,7 +64,7 @@ export default {
       kind: 'application',
       place: 'records',
       when: ({ numberOfSelectedRecords }) => numberOfSelectedRecords === 1,
-      usePress: () => usePanel('/recruitment/case', 'How long the case is kept'),
+      usePress: () => useBeside('/recruitment/case'),
     },
   ],
 } satisfies Area;

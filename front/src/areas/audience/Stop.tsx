@@ -3,6 +3,7 @@ import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useAtomValue } from 'jotai';
 import { useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { type Id, scope, useAnswer } from 'scope';
 
 import { targetState } from '@/lists/many/target';
@@ -45,7 +46,12 @@ const standing = async (ids: Id[]) => {
 export default function Stop() {
   const { t } = useLingui();
   const target = useAtomValue(targetState);
-  const ids = target?.kind === 'person' ? (target.ids ?? []) : [];
+  const { id } = useParams();
+  const ids = id
+    ? [id]
+    : target?.kind === 'person'
+      ? (target.ids ?? [])
+      : [];
   const tooMany = ids.length > MOST;
   const { answer, sorry: unread } = useAnswer(
     () =>

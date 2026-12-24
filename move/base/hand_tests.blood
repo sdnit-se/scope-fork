@@ -283,6 +283,52 @@ test "a hold stands there as one that holds here says, and one that has no place
     }
 }
 
+test "a hold that has no place there is named each time that the area goes back, and by a comparison" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO \"_jobApplication\" (id, name) VALUES (n(131), 'a')")?
+            assert handing(["recruitment"])? == "done"
+            done_here("INSERT INTO hold (id, held, why) VALUES (n(56), n(131), 'First')")?
+            done_here("INSERT INTO hold (id, held, why) VALUES (n(57), n(131), 'Second')")?
+            let no = "hold ${n(56)} has no place there. It goes on here."
+            assert giving(["recruitment"])?.contains(no) && laid_again()? != "" && told_by_comparison()?.contains(no)
+            assert handing(["recruitment"])? == "done" && giving(["recruitment"])? == "0 rows were written in the old Scope.\n$no"
+            // It ends here, and nobody has to hear of it any more.
+            assert handing(["recruitment"])? == "done"
+            done_here("UPDATE hold SET trashed_at = now() WHERE id = n(56)")?
+            assert giving(["recruitment"])? == "1 rows were written in the old Scope." && laid_again()? != "" && here("SELECT why FROM hold WHERE trashed_at IS NULL")? == "Second"
+        }
+    }
+}
+
+test "a hold that was over, went back and holds again is not two when going back is cut off" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO \"_jobApplication\" (id, name) VALUES (n(131), 'a')")?
+            let all: Vec<str> = ["recruitment"]
+            assert handing(all)? == "done"
+            done_here("INSERT INTO hold (id, held, why) VALUES (n(56), n(131), 'A dispute')")?
+            done_here("UPDATE hold SET trashed_at = now() WHERE id = n(56)")?
+            let _ = giving(all)?
+            let _ = laid_again()?
+            assert handing(all)? == "done"
+            done_here("UPDATE hold SET trashed_at = NULL WHERE id = n(56)")?
+            // The old side is done, and the new one cannot commit.
+            New.say("CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$$$ BEGIN RAISE EXCEPTION 'gone away'; END $$$$; CREATE CONSTRAINT TRIGGER no AFTER DELETE ON move.handed DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION no()")?
+            assert (try given_back(whole_plan()?, all)) is .Err(e) && e.why == "gone away"
+            New.say("ROLLBACK; DROP TRIGGER no ON move.handed")?
+            let _ = giving(all)?
+            let _ = laid_again()?
+            assert asked_there("SELECT \"retentionHold\" FROM \"_jobApplication\"")? == "true" && here("SELECT count(*) AS n FROM hold WHERE trashed_at IS NULL")? == "1"
+            there("UPDATE \"_jobApplication\" SET \"retentionHold\" = false")?
+            let _ = laid_again()?
+            assert here("SELECT count(*) AS n FROM hold WHERE trashed_at IS NULL")? == "0"
+        }
+    }
+}
+
 test "an area does not change hands while something of it waits for a piece, or while nobody speaks for something" {
     provide { Trying } {
         let (old, new) = trial()?

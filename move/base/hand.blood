@@ -181,6 +181,7 @@ priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>) -
     // to be put away here.
     if shut == 0 && places.any({ place => !tables_closed(r, areas, place).is_empty() }) {
         for kind in kinds_of(r, areas) { stays.append_move(stranded(r, kind, all, true)?) }
+        for s in r.plan.sources { if areas.contains(s.area) && !s.more.into.is_empty() { stays.append_move(only_here(s)?) } }
         let said: Vec<str> = ["What was written here had gone back already."]
         said.append_cloned(stays)
         return return_from(said, stays.is_empty())
@@ -205,6 +206,7 @@ priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>) -
     // Held against each other as before, but now it is the old side that may lack something.
     for i in 0..all.len() { if r.plan.sources[i].more.into.is_empty() { for ids in all[i].changed { stays.append_move(not_back(r, i, ids)?) } } }
     for kind in kinds_of(r, areas) { stays.append_move(stranded(r, kind, all, false)?) }
+    for s in r.plan.sources { if areas.contains(s.area) && !s.more.into.is_empty() { stays.append_move(only_here(s)?) } }
     // The old program would tell of what was just written as if somebody had done it there, and it stands in the history here.
     if r.newer { Old.say(.Records, "DELETE FROM scope.event WHERE txid = pg_current_xact_id(); DELETE FROM scope.history WHERE txid = pg_current_xact_id()")? }
     let others = [one.kind.clone() for one in r.plan.betters if areas.contains(one.area)]
@@ -429,9 +431,9 @@ priv fn not_back(r: Ready, at: u64, ids: Vec<str>) -> Vec<str> needs { Old, New,
 }
 
 /// A record that did not go back at all goes into the trash here, with its history, or what is a copy again would hold more than there is. A
-/// hold on something that cannot be held there, or that another holds there, goes on holding here, and is named. When the old side was done
-/// `before`, whatever came from there and is gone has been erased there since. Of something that was made here nobody can tell, so what is
-/// about one person is left as it is and named.
+/// hold on something that cannot be held there, or that another holds there, goes on holding here. When the old side was done `before`,
+/// whatever came from there and is gone has been erased there since. Of something that was made here nobody can tell, so what is about one
+/// person is left as it is and named.
 priv fn stranded(r: Ready, kind: str, all: Vec<Touched>, before: bool) -> Vec<str> needs { Old, New } fails { Trouble } {
     let (there, ids, homeless, unsure): (Vec<str>, Vec<str>, Vec<str>, bool) = ([], [], [], false)
     for i in 0..all.len() {
@@ -453,7 +455,8 @@ priv fn stranded(r: Ready, kind: str, all: Vec<Touched>, before: bool) -> Vec<st
         }
     }
     let gone = ids.filter { id => !there.contains(id) }
-    if before { gone = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM unnest($1::uuid[]) id WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.id = id.id)", [as_list(gone)])?)? }
+    // What a pass has laid from there has a mark, or is not `kept`. The rest was put away by this, and may have been taken up again.
+    if before { gone = read(New.ask("SELECT coalesce(json_agg(id), '[]') FROM unnest($1::uuid[]) id WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.id = id.id AND (l.mark <> '' OR NOT l.kept))", [as_list(gone)])?)? }
     if gone.is_empty() { return [] }
     if unsure { return ["$kind $id is not there. It did not go back, or somebody has erased it there since." for id in gone] }
     let names = [s.name.clone() for s in r.plan.sources if s.kind == kind]
@@ -463,5 +466,12 @@ priv fn stranded(r: Ready, kind: str, all: Vec<Touched>, before: bool) -> Vec<st
         UPDATE move.laid SET kept = true WHERE source = ANY (${listed(names)}) AND id = ANY ('${as_list(gone)}');
         INSERT INTO move.laid SELECT ${literal(names[0])}, x.id, '', true FROM unnest('${as_list(gone)}'::uuid[]) x (id) WHERE NOT EXISTS (SELECT FROM move.laid l WHERE l.source = ANY (${listed(names)}) AND l.id = x.id)
         """)?
-    ["$kind $id has no place there. It goes on here." for id in homeless]
+    []
+}
+
+/// The records of a source that stand in the rows of others there, and that hold here while the old program knows nothing of them. They are
+/// named each time, since nobody there sees them.
+priv fn only_here(s: Source) -> Vec<str> needs { New } fails { Trouble } {
+    let ids: Vec<str> = read(New.ask("SELECT coalesce(json_agg(t.id ORDER BY t.id), '[]') FROM ${quoted(s.kind)} t JOIN move.laid l ON l.source = ${literal(s.name)} AND l.id = t.id AND l.kept WHERE t.trashed_at IS NULL", [])?)?
+    ["${s.kind} $id has no place there. It goes on here." for id in ids]
 }

@@ -1,6 +1,6 @@
 import { type NavigationMenuItemType } from 'twenty-shared/types';
 
-/** One line of the menu or of somebody's favourites, as the screens read it. */
+/** One line of the menu or of somebody's favourites, as it is kept. `shownAs` says what one sees of it. */
 export type NavigationMenuItem = {
   id: string;
   type: NavigationMenuItemType;
@@ -13,7 +13,7 @@ export type NavigationMenuItem = {
   userWorkspaceId?: string | null;
   link?: string | null;
   viewId?: string | null;
-  targetObjectMetadataId?: string | null;
-  targetRecordId?: string | null;
-  targetRecordIdentifier?: { id: string; labelIdentifier: string } | null;
+  /** The kind that it is the list of, or that the record is of. */
+  kind?: string | null;
+  record?: { id: string; name: string } | null;
 };

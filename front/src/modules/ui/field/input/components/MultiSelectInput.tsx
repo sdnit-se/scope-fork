@@ -1,7 +1,3 @@
-import { type FieldMultiSelectValue } from '@/object-record/record-field/ui/types/FieldMetadata';
-import { AddSelectOptionDropdownSection } from '@/ui/input/components/AddSelectOptionDropdownSection';
-import { filterSelectOptionsBySearch } from '@/ui/input/utils/filterSelectOptionsBySearch';
-import { isKeyboardEventComposing } from '@/ui/utilities/hotkey/utils/isKeyboardEventComposing';
 import { t } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { createElement, useState } from 'react';
@@ -10,12 +6,16 @@ import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { Tag } from 'twenty-ui/primitives/data-display';
 import { type SelectOption } from 'twenty-ui/primitives/input';
+
+import { AddSelectOptionDropdownSection } from '@/ui/input/components/AddSelectOptionDropdownSection';
+import { filterSelectOptionsBySearch } from '@/ui/input/utils/filterSelectOptionsBySearch';
+import { isKeyboardEventComposing } from '@/ui/utilities/hotkey/utils/isKeyboardEventComposing';
 import { turnIntoEmptyStringIfWhitespacesOnly } from '~/utils/string/turnIntoEmptyStringIfWhitespacesOnly';
 
 type MultiSelectInputProps = {
-  values: FieldMultiSelectValue;
+  values: string[] | null;
   options: SelectOption[];
-  onOptionSelected: (value: FieldMultiSelectValue) => void;
+  onOptionSelected: (value: string[] | null) => void;
   onEnter?: () => void;
   onAddSelectOption?: (optionName: string) => void;
 };

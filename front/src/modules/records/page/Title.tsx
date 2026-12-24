@@ -6,7 +6,6 @@ import { type RecordTitleCellContainerType } from '@/object-record/record-title-
 import { fieldOf } from '@/records/kinds';
 import { mayEdit, type Row } from '@/records/values';
 import { word } from '~/areas/word';
-import { FieldMetadataType } from '~/types/old';
 
 type TitleProps = {
   kind: Kind;
@@ -22,19 +21,11 @@ export const Title = ({ kind, row, size, place }: TitleProps) => {
   return (
     <FieldContext.Provider
       value={{
+        kind: kind.name,
         recordId: row.id,
-        isLabelIdentifier: false,
+        field: kind.label,
+        words: word(label?.words ?? ''),
         isRecordFieldReadOnly: !mayEdit(kind, label, row),
-        fieldDefinition: {
-          fieldMetadataId: `${kind.name}.${kind.label}`,
-          label: word(label?.words ?? ''),
-          iconName: '',
-          type: FieldMetadataType.TEXT,
-          metadata: {
-            fieldName: kind.label,
-            objectMetadataNameSingular: kind.name,
-          },
-        },
       }}
     >
       <RecordTitleCell key={row.id} sizeVariant={size} containerType={place} />

@@ -9,8 +9,7 @@ import {
   written,
 } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
-import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
-import { filterWorkspaceNavigationMenuItems } from '@/navigation-menu-item/common/utils/filterWorkspaceNavigationMenuItems';
+import { navigationMenuItemsState } from '@/navigation-menu-item/common/states/navigationMenuItemsState';
 import { isStandIn } from '@/start/arrangement';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
@@ -29,11 +28,13 @@ export const useSaveNavigationMenuItemsDraft = () => {
 
       // Until a company has arranged a menu, what shows is in no database. Then all that is left of it is new.
       const kept = new Map(
-        filterWorkspaceNavigationMenuItems(
+        (
           store.get(arrangedFromState)?.items ??
-            store.get(navigationMenuItemsSelector.atom),
+          store.get(navigationMenuItemsState.atom)
         )
-          .filter(({ id }) => !isStandIn(id))
+          .filter(
+            ({ id, userWorkspaceId }) => !userWorkspaceId && !isStandIn(id),
+          )
           .map((item) => [item.id, item]),
       );
       const left = new Set(draft.map(({ id }) => id));

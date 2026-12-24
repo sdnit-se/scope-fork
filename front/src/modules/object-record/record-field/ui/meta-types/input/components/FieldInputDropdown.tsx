@@ -1,13 +1,14 @@
-import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
-import { useFieldInputAnchorContextOrThrow } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
-import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
-import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
-import { preventDropdownDismissOnInputElement } from '@/ui/layout/dropdown/utils/preventDropdownDismissOnInputElement';
 import { type KeyboardEvent, type ReactNode, useContext } from 'react';
-import { type Values } from '@/records/values';
 import { Key } from 'ts-key-enum';
 import { isDefined } from 'twenty-shared/utils';
 import { Dropdown } from 'twenty-ui/components/navigation';
+
+import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
+import { useFieldInputAnchorContextOrThrow } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
+import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
+import { type Values } from '@/records/values';
+import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
+import { preventDropdownDismissOnInputElement } from '@/ui/layout/dropdown/utils/preventDropdownDismissOnInputElement';
 
 type FieldInputDropdownProps = {
   children: ReactNode;
@@ -31,7 +32,7 @@ export const FieldInputDropdown = ({
   shouldSkipPersist = false,
   shouldDismissOnOutsideInput = false,
 }: FieldInputDropdownProps) => {
-  const { fieldDefinition } = useContext(FieldContext);
+  const { words } = useContext(FieldContext);
   const { onTab, onShiftTab } = useContext(FieldInputEventContext);
   const { anchorRef, align, sideOffset, alignOffset, collisionPadding } =
     useFieldInputAnchorContextOrThrow();
@@ -85,7 +86,7 @@ export const FieldInputDropdown = ({
         alignOffset={alignOffset}
         collisionPadding={collisionPadding}
         width={width}
-        aria-label={fieldDefinition.label}
+        aria-label={words}
         finalFocus={false}
         onKeyDown={handleKeyDown}
       >

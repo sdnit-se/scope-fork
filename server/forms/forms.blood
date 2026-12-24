@@ -13,8 +13,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.kind("form", "Website forms", single: "Website form")
     b.field("name", "Name", .Text, searched: true)
     b.field("source", "What the website calls it", .Text, one: true)
-    b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, demo=Demo, download=Download, newsletter=Newsletter, event=Event, application=Job application, other=Other")
-    b.field("state", "State", .Choice, choices: "draft=Draft, active=Active, retired=Retired")
+    b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, demo=Demo, download=File to download, newsletter=Newsletter, event=Sign-up for an event, application=Job application, other=Other")
+    b.field("state", "Status", .Choice, choices: "draft=Draft, active=Active, retired=Retired")
     b.goes_by("form.sort", "contact", "What becomes of a form goes by it.")
     b.goes_by("form.state", "active", "Only a form that is active is made sense of.")
     b.field("owner", "Responsible", .Link, to: "member")
@@ -33,12 +33,12 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("person", "Person", .Link, to: "person")
     b.field("task", "Task", .Link, to: "task", program: true)
     b.field("deal", "Deal", .Link, to: "deal", program: true)
-    b.field("application", "Application", .Link, to: "application", program: true)
+    b.field("application", "Job application", .Link, to: "application", program: true)
     b.field("agreed", "Said yes to the newsletter", .Flag, program: true)
     b.field("why", "Why it needs review", .Text, program: true)
     b.once("submission.said", SAID)
     b.field("sender", "Sender", .Text, formula: SENDER, reads: SHOWN)
-    for (name, words) in [("email", "E-mail"), ("company", "Company"), ("phone", "Phone"), ("message", "Message"), ("event", "Event")] { b.field(name, words, .Text, formula: "nullif(btrim(said(t.body, t.form) ->> '$name'), '')", reads: SHOWN) }
+    for (name, words) in [("email", "E-mail"), ("company", "Company"), ("phone", "Phone"), ("message", "Message"), ("event", "Event it is about")] { b.field(name, words, .Text, formula: "nullif(btrim(said(t.body, t.form) ->> '$name'), '')", reads: SHOWN) }
     b.field("page", "Page on the website", .Text, formula: "CASE WHEN said(t.body, t.form) IS NOT NULL THEN t.body ->> 'pageUrl' END", reads: SHOWN)
     b.field("said", "What the visitor said", .Data, formula: "said(t.body, t.form)", reads: SHOWN)
     // The website hides a field that no person fills in.

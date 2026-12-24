@@ -7,7 +7,8 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.choice("came_from", "candidateSource")
     p.made("pool_consent", "talentPoolConsentAt", "(t.\"talentPoolConsentAt\" AT TIME ZONE {zone})::date", [("talentPoolConsentAt", "n.pool_consent::timestamp AT TIME ZONE {zone}")])
     p.same("pool_evidence", "talentPoolConsentEvidence")
-    p.leaves("talentPoolStatus talentPoolExpiresAt", "Worked out from the day somebody agreed")
+    p.figure_chosen("pool", "talentPoolStatus", "IN_POOL=in CONSENT_EXPIRED=expired PURPOSE_REVIEW=review")
+    p.figure("pool_until", "talentPoolExpiresAt", "(t.\"talentPoolExpiresAt\" AT TIME ZONE {zone})::date", [("talentPoolExpiresAt", "n.pool_until::timestamp AT TIME ZONE {zone}")])
 
     p.lays("opening", "_recruitingJob", told: "recruitingJob")
     p.same("name", "name")
@@ -31,7 +32,11 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.made("confirmed_at", "retentionVerified updatedBySource updatedByName updatedAt", "CASE WHEN t.\"retentionVerified\" AND t.\"updatedBySource\"::text = 'APPLICATION' AND t.\"updatedByName\" = (SELECT a.name FROM core.\"applicationVariable\" v JOIN core.application a ON a.id = v.\"applicationId\" WHERE v.key = 'RECRUITMENT_MEMBER_IDS') THEN t.\"updatedAt\" END", [("retentionVerified", "n.confirmed_at IS NOT NULL")])
     p.same("origin_owner", "sourceOwner")
     p.same("review", "nextReviewAt")
-    p.leaves("closedAt retentionStatus retentionReason retentionDeleteAfter", "Worked out from the stages and from how long a case is kept")
+    // The lists that people work from ask about these.
+    p.figure_chosen("keeping", "retentionStatus", "ACTIVE_CASE=open CLOSED_RETAINED=kept CLOSED_PERIOD_NOT_SET=unset LEGAL_HOLD=held NEEDS_REVIEW=check DELETION_DUE=over")
+    p.figure("closed_at", "closedAt", "t.\"closedAt\"", [("closedAt", "n.closed_at")])
+    p.figure("kept_until", "retentionDeleteAfter", "(t.\"retentionDeleteAfter\" AT TIME ZONE 'UTC')::date", [("retentionDeleteAfter", "n.kept_until::timestamp AT TIME ZONE 'UTC'")])
+    p.leaves("retentionReason", "A screen says it from the others, in the language of whoever reads")
 
     // When a case was closed is read from the changes of its stage. The old program kept them in a table of their own, and the timeline has
     // most of them too, but one line for all that somebody did within ten minutes. What it has is told from there.

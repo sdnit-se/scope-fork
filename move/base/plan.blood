@@ -196,6 +196,12 @@ pub fn Plan.made(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str,
 /// Something the new Scope works out by itself, and what the old one had. On the way back the old one is given it.
 pub fn Plan.figure(mut p: Plan, field: str, reads: str, says: str, back: Vec<(str, str)> = []) { p.line(Line { figure: true, ..worked_out(field, reads, says, back) }) }
 
+/// The same of one of a list.
+pub fn Plan.figure_chosen(mut p: Plan, field: str, column: str, renamed: str) {
+    let pairs = pairs_in(renamed)
+    p.line(Line { figure: true, chosen: true, renamed: pairs.clone(), ..worked_out(field, column, called("t.${quoted(column)}::text", pairs, "lower"), [(column.clone(), called("n.${quoted(field)}", turned(pairs), "upper"))]) })
+}
+
 /// One of a list. It is called here what it was called there in small letters, but for those in `renamed`: `"MEETING_BOOKED=meeting"`.
 pub fn Plan.choice(mut p: Plan, field: str, column: str, renamed: str = "") {
     let (pairs, (there, here)) = (pairs_in(renamed), ("t.${quoted(column)}::text", "n.${quoted(field)}"))

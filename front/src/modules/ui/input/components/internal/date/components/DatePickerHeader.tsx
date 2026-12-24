@@ -1,16 +1,15 @@
+import { useLingui } from '@lingui/react';
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 
 import { Select } from '@/ui/input/components/Select';
 
-import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { DatePickerInput } from '@/ui/input/components/internal/date/components/DatePickerInput';
 import { getDatePickerDropdownIds } from '@/ui/input/components/internal/date/utils/getDatePickerDropdownIds';
 import { DATE_PICKER_YEAR_SELECT_OPTIONS } from '@/ui/input/components/internal/date/constants/DatePickerYearSelectOptions';
 import { getMonthSelectOptions } from '@/ui/input/components/internal/date/utils/getMonthSelectOptions';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { Temporal } from 'temporal-polyfill';
-import { SOURCE_LOCALE } from 'twenty-shared/translations';
 import { isDefined } from 'twenty-shared/utils';
 import { LightIconButton } from 'twenty-ui/components/input';
 import { IconChevronLeft, IconChevronRight } from 'twenty-ui/icon';
@@ -54,8 +53,7 @@ export const DatePickerHeader = ({
   nextMonthButtonDisabled,
   hideInput = false,
 }: DatePickerHeaderProps) => {
-  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
-  const userLocale = currentWorkspaceMember?.locale ?? SOURCE_LOCALE;
+  const { i18n } = useLingui();
 
   const { monthSelectDropdownId, yearSelectDropdownId } =
     getDatePickerDropdownIds(instanceId);
@@ -71,7 +69,7 @@ export const DatePickerHeader = ({
       <StyledCustomDatePickerHeader>
         <Select
           dropdownId={monthSelectDropdownId}
-          options={getMonthSelectOptions(userLocale)}
+          options={getMonthSelectOptions(i18n.locale)}
           onChange={onChangeMonth}
           value={displayedMonth?.month}
           fullWidth

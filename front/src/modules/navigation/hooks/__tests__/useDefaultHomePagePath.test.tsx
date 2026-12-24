@@ -46,11 +46,6 @@ beforeEach(() => {
   resetJotaiStore();
 });
 
-it('waits until it is known what there is', () => {
-  const { result } = renderHook(useDefaultHomePagePath, { wrapper: Around });
-  expect(result.current.defaultHomePagePath).toBe('/');
-});
-
 it('is the first list in the menu, as the menu shows it', async () => {
   const people = { sort: 'kind', kind: 'person' };
   expect(

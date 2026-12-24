@@ -10,7 +10,6 @@ export const NavigationDrawerSubItem = ({
   to,
   onClick,
   active,
-  modifier,
   subItemState,
   rightOptions,
   isDragging,
@@ -28,7 +27,6 @@ export const NavigationDrawerSubItem = ({
       to={to}
       onClick={onClick}
       active={active}
-      modifier={modifier}
       rightOptions={rightOptions}
       isDragging={isDragging}
       isSelectedInEditMode={isSelectedInEditMode}

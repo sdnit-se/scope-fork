@@ -354,6 +354,9 @@ priv struct Stored { id: scope.Id, sha: str, type: str, size: u64 }
 
 priv fn stored(html: str) -> Vec<Stored> needs { scope.Records } fails { scope.Refusal } { scope.known(sql"SELECT id, sha, type, size FROM picture WHERE sha = ANY (${scope.listed(pictures_in(html))}) AND size IS NOT NULL ORDER BY sha")? }
 
+/// The pictures that a page shows by `cid:` and what their bytes are, as a letter takes them.
+pub fn pictures_of(html: str) -> Vec<scope.letters.Picture> needs { scope.Records } fails { scope.Refusal } { [scope.letters.Picture { of: it.id, cid: it.sha.clone(), kind: it.type.clone() } for it in stored(html)?] }
+
 priv fn weight_of(html: str) -> u64 needs { scope.Records } fails { scope.Refusal } {
     let sum: u64 = 0
     for one in stored(html)? { sum += one.size }
@@ -595,7 +598,7 @@ priv fn draw_copies(ask: DrawMailing) -> scope.Nothing needs { scope.Records, sc
         let way = ways[letters.len()].clone()
         // Nobody gets one that they cannot stop.
         if !made.html.contains("href=\"${scope.designer.WAY_OUT}\"") || !made.text.contains(scope.designer.WAY_OUT) { fail scope.Refusal.new(.Broken, "The mail has no way out in it, so it does not go.") }
-        if letters.is_empty() { pictures = [scope.letters.Picture { of: it.id, cid: it.sha.clone(), kind: it.type.clone() } for it in stored(made.html)?] }
+        if letters.is_empty() { pictures = pictures_of(made.html)? }
         let letter = scope.Records.id_for("mailed:${one.id}")?
         if measured {
             made.html = marks.links(letter, false, made.html).replace("</body>", "${marks.picture(letter, false)}</body>")

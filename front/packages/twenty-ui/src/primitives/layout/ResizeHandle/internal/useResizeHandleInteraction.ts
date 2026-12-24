@@ -1,4 +1,3 @@
-import { useDirection } from '@base-ui/react/direction-provider';
 import { clamp } from '@base-ui/utils/clamp';
 import { type KeyboardEvent } from 'react';
 
@@ -44,10 +43,7 @@ export const useResizeHandleInteraction = ({
   step,
   disabled,
 }: UseResizeHandleInteractionArgs) => {
-  const textDirection = useDirection();
-  const isReversed = isDefined(direction)
-    ? direction === 'reverse'
-    : axis === 'x' && textDirection === 'rtl';
+  const isReversed = direction === 'reverse';
   const { isPointerActive, ...pointerInteractionProps } =
     useResizeHandlePointerInteraction({
       axis,

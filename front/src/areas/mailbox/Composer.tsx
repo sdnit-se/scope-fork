@@ -6,10 +6,13 @@ import {
   scope,
   sentence,
   useAnswer,
+  useFind,
   type MailboxWrittenReply as WrittenReply,
 } from 'scope';
+import { IconPaperclip, IconX } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives';
 
+import { useAddFiles } from '~/areas/files/useAddFiles';
 import { type Other } from '~/areas/mailbox/Reader';
 import { written } from '~/areas/mailbox/mail';
 import { useDraft } from '~/areas/unsent';
@@ -46,6 +49,19 @@ export const Composer = ({
   }>(`reply of ${thread}`);
   const text = draft.text ?? '';
   const also = (draft.also ?? '').split(' ').filter(Boolean);
+  // What somebody has put on the conversation themselves waits there for their reply, and goes with it.
+  const files = useFind('file', {
+    fields: ['name'],
+    where: {
+      all: [
+        { field: 'on', is: thread },
+        { field: 'made_by', is: 'me' },
+        { field: 'type', empty: false },
+      ],
+    },
+    order: ['made_at'],
+  });
+  const addFiles = useAddFiles(thread);
   const [open, setOpen] = useState(text !== '');
   const [look, setLook] = useState<{
     id: Id;
@@ -54,14 +70,19 @@ export const Composer = ({
   }>();
   const [working, setWorking] = useState(false);
   const [sorry, setSorry] = useState<string>();
-  const [narrow, setNarrow] = useState(false);
   const field = useId();
   const from =
     (senders.find(({ address }) => address === draft.from) ?? senders[0])
       ?.address ?? '';
   useEffect(() => setLook(undefined), [thread]);
 
-  const ask = { thread, from, text, also };
+  const ask = {
+    thread,
+    from,
+    text,
+    also,
+    files: files?.map(({ id }) => id) ?? [],
+  };
   const attempt = async (what: () => Promise<void>) => {
     setWorking(true);
     setSorry(undefined);
@@ -139,20 +160,17 @@ export const Composer = ({
           )}
           <dt>{t`Subject`}</dt>
           <dd>{look.shown.subject}</dd>
+          {look.shown.files.length > 0 && (
+            <>
+              <dt>{t`Files`}</dt>
+              <dd>{look.shown.files.join(', ')}</dd>
+            </>
+          )}
         </dl>
-        <select
-          aria-label={t`Preview width`}
-          value={narrow ? 'phone' : 'desktop'}
-          onChange={(event) => setNarrow(event.target.value === 'phone')}
-        >
-          <option value="desktop">{t`Desktop`}</option>
-          <option value="phone">{t`Phone`}</option>
-        </select>
         <iframe
           title={t`The reply as it is sent`}
           sandbox=""
           srcDoc={look.shown.html}
-          data-narrow={narrow}
         />
         {sorry && <p role="alert">{sorry}</p>}
         <div>
@@ -221,6 +239,35 @@ export const Composer = ({
         value={text}
         onChange={(event) => write({ text: event.target.value })}
       />
+      {files?.map(({ id, name }) => (
+        <span key={id}>
+          <IconPaperclip size={14} /> {name}{' '}
+          <button
+            type="button"
+            aria-label={t`Take ${name ?? ''} away`}
+            onClick={() =>
+              void attempt(async () => {
+                await scope.change([{ kind: 'file', id, trash: true }]);
+              })
+            }
+          >
+            <IconX size={14} />
+          </button>
+        </span>
+      ))}
+      <label>
+        <IconPaperclip size={14} /> {t`Attach files`}
+        <input
+          type="file"
+          multiple
+          disabled={working}
+          onChange={({ target }) => {
+            const chosen = [...(target.files ?? [])];
+            target.value = '';
+            void attempt(() => addFiles(chosen));
+          }}
+        />
+      </label>
       {sorry && <p role="alert">{sorry}</p>}
       <div>
         <Button

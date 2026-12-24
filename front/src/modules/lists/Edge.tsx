@@ -1,7 +1,5 @@
 import { styled } from '@linaria/react';
-import { useLingui } from '@lingui/react';
 import { useState } from 'react';
-import { getLocaleTextDirection } from 'twenty-shared/translations';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 
@@ -32,12 +30,9 @@ type EdgeProps = {
 
 /** The edge of a column, which one drags to make it wider. */
 export const Edge = ({ width, least, most = Infinity, onHold, onDone }: EdgeProps) => {
-  const { i18n } = useLingui();
   const isMobile = useIsMobile();
   const [held, setHeld] = useState<{ x: number; zoom: number; width: number }>();
-  // Where one reads from the right a column grows to the left.
-  const way = getLocaleTextDirection(i18n.locale) === 'rtl' ? -1 : 1;
-  const at = (x: number) => (held ? Math.min(most, Math.max(least, Math.round(held.width + (way * (x - held.x)) / held.zoom))) : width);
+  const at = (x: number) => (held ? Math.min(most, Math.max(least, Math.round(held.width + (x - held.x) / held.zoom))) : width);
 
   if (isMobile) return null;
   return (

@@ -1,24 +1,24 @@
-import { useFieldIcon } from '@/lists/Fields';
+import { styled } from '@linaria/react';
+import { useState } from 'react';
 import { type Hit } from 'scope';
+import { isDefined } from 'twenty-shared/utils';
+import { SKELETON_HEIGHT_SIZES } from 'twenty-ui/primitives/feedback';
+import { themeCssVariables } from 'twenty-ui/theme';
 import { useDebounce } from 'use-debounce';
+
+import { useFieldIcon } from '@/lists/Fields';
+import { FieldWidgetShowMoreButton } from '@/page-layout/widgets/field/components/FieldWidgetShowMoreButton';
 import { fieldOf, useKind } from '@/records/kinds';
 import { useRow } from '@/records/seen';
 import { Shown } from '@/records/Shown';
 import { shapeOf } from '@/records/values';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { viewsSelector } from '@/views/states/selectors/viewsSelector';
-import { isDefined } from 'twenty-shared/utils';
-import { word } from '~/areas/word';
-import { SkeletonLine } from '@/ui/feedback/skeleton/components/SkeletonLine';
-import { recordStoreIdentifierFamilySelector } from '@/object-record/record-store/states/selectors/recordStoreIdentifierFamilySelector';
-import { FieldWidgetShowMoreButton } from '@/page-layout/widgets/field/components/FieldWidgetShowMoreButton';
-import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
 import { SIDE_PANEL_SEARCH_RECORD_PREVIEW_MAX_COLLAPSED_FIELDS } from '@/side-panel/pages/search/constants/SidePanelSearchRecordPreviewMaxCollapsedFields';
 import { SIDE_PANEL_SEARCH_RECORD_PREVIEW_WIDTH } from '@/side-panel/pages/search/constants/SidePanelSearchRecordPreviewWidth';
-import { styled } from '@linaria/react';
-import { useState } from 'react';
-import { SKELETON_HEIGHT_SIZES } from 'twenty-ui/primitives/feedback';
-import { themeCssVariables } from 'twenty-ui/theme';
+import { SkeletonLine } from '@/ui/feedback/skeleton/components/SkeletonLine';
+import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { viewsState } from '@/views/states/viewsState';
+import { word } from '~/areas/word';
 
 const SKELETON_HEIGHT = SKELETON_HEIGHT_SIZES.s;
 
@@ -106,8 +106,9 @@ export const SidePanelSearchRecordPreviewCard = ({ hit }: { hit: Hit }) => {
   const kind = useKind(hit.kind);
   const iconOf = useFieldIcon();
   const [areAllShown, setAreAllShown] = useState(false);
-  const columns = useAtomStateValue(viewsSelector)
-    .find(({ objectMetadataId }) => objectMetadataId === hit.kind)?.columns;
+  const columns = useAtomStateValue(viewsState).find(
+    ({ kind }) => kind === hit.kind,
+  )?.columns;
   const fields = (columns ?? [])
     .filter((name) => name !== kind?.label)
     .map((name) => fieldOf(kind, name))

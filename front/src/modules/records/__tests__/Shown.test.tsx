@@ -37,12 +37,12 @@ it.each([
     { amount: 150000, currency: 'SEK' },
     'SEK 150,000',
   ],
-  ['a date', field('x', { type: 'date' }), '2026-12-24', '2026 Dec 24'],
+  ['a date', field('x', { type: 'date' }), '2026-12-24', '2026 dec. 24'],
   [
     'a time, where the reader is',
     field('x', { type: 'time' }),
     '2026-12-24T23:30:00+00:00',
-    /^2026 Dec 25 00:30/,
+    /^2026 dec. 25 00:30/,
   ],
   [
     'a choice in its words',
@@ -92,7 +92,7 @@ it('tells what every record has as somebody would: so long ago, and by whom or b
   const ago = show(common('made_at', { type: 'time' }), {
     made_at: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(),
   });
-  expect(text()).toMatch(/2 (dagar|days)/);
+  expect(text()).toMatch(/två dagar/);
   ago.unmount();
 
   const by = common('made_by', { type: 'link', links: 'member' });

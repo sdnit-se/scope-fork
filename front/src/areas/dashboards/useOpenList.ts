@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { type Where } from 'scope';
 
-import { many } from '@/start/kinds';
+import { many } from '@/records/kinds';
 
 /** Opens the list of a kind with exactly the records that pass a test. */
 export const useOpenList = () => {

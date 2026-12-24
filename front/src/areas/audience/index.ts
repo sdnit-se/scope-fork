@@ -1,5 +1,4 @@
 import { lazy } from 'react';
-import { type CommandMenuContextApi } from 'twenty-shared/types';
 import {
   IconCopy,
   IconFilter,
@@ -9,12 +8,15 @@ import {
   IconUsers,
 } from 'twenty-ui/icon';
 
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { type Area } from '~/areas/area';
 import { useBesideMany, useCopy, useStop } from '~/areas/audience/presses';
 import { useBeside } from '~/areas/beside';
 
-const isOne = ({ numberOfSelectedRecords, isSelectAll }: CommandMenuContextApi) =>
-  numberOfSelectedRecords === 1 && !isSelectAll;
+const isOne = ({
+  numberOfSelectedRecords,
+  isSelectAll,
+}: CommandMenuContextApi) => numberOfSelectedRecords === 1 && !isSelectAll;
 
 export default {
   addresses: [
@@ -53,8 +55,8 @@ export default {
       kind: 'person',
       place: 'records',
       shown: true,
-      when: ({ objectPermissions, isSelectAll }) =>
-        !isSelectAll && objectPermissions.canUpdateObjectRecords,
+      when: ({ kind, isSelectAll }) =>
+        !isSelectAll && kind?.may.includes('change') === true,
       usePress: useStop,
     },
     {

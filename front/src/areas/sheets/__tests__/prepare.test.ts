@@ -1,6 +1,6 @@
-import { type Kind } from 'scope';
+import { type Kind, Refused, scope } from 'scope';
 
-import { changeOf, type Line, readRows } from '~/areas/sheets/prepare';
+import { changeOf, type Line, readRows, save } from '~/areas/sheets/prepare';
 import { placesIn } from '~/areas/sheets/read';
 
 const plain = {
@@ -103,4 +103,23 @@ describe('an import', () => {
       ),
     ).toEqual({ kind: 'company', id: 'old', set: { name: 'X' }, trash: false });
   });
+});
+
+it('sends rows whose answer was lost as the same call, so that none is told of as refused', async () => {
+  const change = jest
+    .spyOn(scope, 'change')
+    .mockRejectedValueOnce(new Refused({ code: 'busy', sentence: '' }))
+    .mockResolvedValue({} as never);
+  jest.spyOn(globalThis, 'setTimeout').mockImplementation(((
+    next: () => void,
+  ) => next()) as never);
+  const kept = await save(
+    [{ nr: 1, change: { kind: 'company', id: 'a', make: true } }],
+    'whole',
+    () => true,
+    ({ sentence }) => sentence,
+  );
+  jest.restoreAllMocks();
+  expect(kept).toEqual({ saved: 1, refused: [] });
+  expect(change.mock.calls[0]).toEqual(change.mock.calls[1]);
 });

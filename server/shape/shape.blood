@@ -174,8 +174,25 @@ priv fn choices_stay(lines: Vec<scope.Done>) needs { scope.Records } fails { sco
             WHERE f.id = ${line.record} AND NOT EXISTS (SELECT FROM jsonb_array_elements(f.choices) c WHERE c ->> 'is' = k.key AND c ->> 'retired' IS DISTINCT FROM 'true') LIMIT 1
             """)?
         if lost is .Some(one) { fail scope.Refusal { record: .Some(line.record), ..scope.Refusal.on("choices", "${one.words} needs the choice ${one.choice}. ${one.why} You can give it another name.") } }
+        let shrunk: Option<Shrunk> = scope.known_one(sql"""
+            SELECT kind, name, words, type, (SELECT coalesce(json_agg(c), '[]') FROM jsonb_array_elements(${std.json.encode(line.was)}::jsonb -> 'choices') c WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(choices) n WHERE n -> 'is' = c -> 'is')) AS gone
+            FROM field WHERE id = ${line.record} AND jsonb_typeof(choices) = 'array' AND jsonb_typeof(${std.json.encode(line.was)}::jsonb -> 'choices') = 'array'
+            """)?
+        let .Some(field) = shrunk else { continue }
+        for gone in field.gone {
+            let have: Option<Many> = scope.known_one(sql"SELECT count(*) AS many FROM ${sql.ident(field.kind)} WHERE ${has(field.name, field.type, gone.value)}")?
+            if have is .Some(some) && some.many > 0 {
+                fail scope.Refusal { record: .Some(line.record), ..scope.Refusal.on("choices", "${field.words} is ${gone.words ?? gone.value} on ${some.many} records. Retire it, or take it away with choice.drop, which gives them something else.") }
+            }
+        }
     }
 }
+
+@derive(std.Json)
+priv struct Shrunk { kind: str, name: str, words: str, type: scope.Holds, gone: Vec<scope.Choice> }
+
+/// The test for the records that have a choice.
+priv fn has(field: str, holds: scope.Holds, value: str) -> sql.Query { if holds is .Choices { sql"$value = ANY (${sql.ident(field)})" } else { sql"${sql.ident(field)} = $value" } }
 
 @derive(std.Json, scope.Ts)
 @std.Json(deny_unknown_fields)
@@ -211,7 +228,7 @@ priv fn drop_choice(ask: DropChoice) -> Dropped needs { scope.Records } fails { 
     if !choices.any({ one => one.value == ask.value }) { fail scope.Refusal.on("is", "${field.words} has no choice called ${ask.value}.") }
     if ask.becomes is .Some(other) && (other == ask.value || !choices.any({ one => one.value == other && !(one.retired ?? false) })) { fail scope.Refusal.on("becomes", "${field.words} has no other choice called $other.") }
     let (table, column) = (sql.ident(kind.name), sql.ident(field.name))
-    let has = if field.type is .Choices { sql"${ask.value} = ANY ($column)" } else { sql"$column = ${ask.value}" }
+    let has = has(field.name, field.type, ask.value)
     let found: Option<Many> = scope.known_one(sql"SELECT count(*) AS many FROM $table WHERE $has")?
     let records = (found ?? fail scope.Refusal.broken()).many
     if records > 0 && field.needed && field.type is .Choice && ask.becomes.is_none() { fail scope.Refusal.on("becomes", "${field.words} cannot be empty, and $records records have this. Say what they get instead.") }

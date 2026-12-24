@@ -137,7 +137,7 @@ test "a call takes no turn once its caller has hung up, and one that is turned a
 
 test "one caller has never more than some of the cells, a crowd of strangers is one caller, and nobody waits for them" {
     provide { std.sys.Host, Turns.Fair } {
-        let (sven, tove): (str, str) = ("Authorization: Bearer sven\r\n", "Cookie: __Host-scope=tove\r\n")
+        let (sven, tove): (str, str) = ("Authorization: Bearer sven\r\n", "Cookie: __Host-twenty-session=tove\r\n")
         assert Turns.caller("Host: x\r\n") == 0 && Turns.caller(sven) == 1 && Turns.caller(tove) == 1
         Turns.met(sven, true)
         Turns.met(tove, true)

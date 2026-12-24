@@ -14,7 +14,9 @@ pub struct Actor {
     /// Where they are, which decides when today begins.
     pub zone: str,
     /// The hash of the pass they came in with.
-    @std.Json(omit_empty) priv pass: Option<str> = .None,
+    @std.Json(omit_empty) pub pass: Option<str> = .None,
+    /// Which five minutes of all time these are, when nobody has written down yet that it is used in them.
+    priv unsaid: Option<u64> = .None,
 }
 
 pub fn Actor.scope() -> Actor { Actor { member: .None, via: .Some("Scope"), roles: ["scope"], narrow: .None, zone: "UTC" } }
@@ -36,14 +38,29 @@ priv const ZONE: str = "coalesce(m.zone, (SELECT value #>> '{}' FROM setting WHE
 
 /// PostgreSQL does the hashing, with a library that is checked. A session is only its hash here, so a copy of the database
 /// lets nobody in.
-priv fn admitted(token: str) -> Actor needs { Db } fails { Refusal } { let_in(Db.ask(sql"SELECT encode(sha256(convert_to($token, 'UTF8')), 'hex')")?)? }
+priv fn admitted(token: str) -> Actor needs { Db } fails { Refusal } {
+    let by = let_in(Db.ask(sql"SELECT encode(sha256(convert_to($token, 'UTF8')), 'hex')")?)?
+    if by.unsaid is .Some(now) {
+        // This cell tries it once. Where it cannot be written, as while the session is a copy, that would else be asked of every call.
+        let key = "used $now ${by.pass ?? ""}"
+        if Db.recall(key).is_some() { return by }
+        Db.remember(key, "")
+        let _ = (try closed(try {
+            Db.say("BEGIN; SET LOCAL lock_timeout = '100ms'")?
+            stand(Work { by: Actor.scope(), call: uuid(Db.ask(sql"SELECT gen_random_uuid()")?)?, home: "", rule: .Some("used") })?
+            Db.ask(sql"UPDATE pass SET used_at = now() WHERE hash = ${by.pass}")?
+        }, true)).is_err()
+    }
+    by
+}
 
 priv fn let_in(hash: str) -> Actor needs { Db } fails { Refusal } {
     let found: Option<Actor> = first(sql"""
         SELECT p.member, p.name AS via, CASE WHEN p.member IS NULL THEN ARRAY[p.role] ELSE array(SELECT role FROM holds h WHERE h.member = p.member AND h.trashed_at IS NULL) END AS roles,
-          CASE WHEN p.member IS NOT NULL THEN p.role END AS narrow, ${sql.frag(ZONE)} AS zone, p.hash AS pass
+          CASE WHEN p.member IS NOT NULL THEN p.role END AS narrow, ${sql.frag(ZONE)} AS zone, p.hash AS pass,
+          CASE WHEN coalesce(p.used_at < now() - interval '5 minutes', true) THEN floor(extract(epoch FROM now()) / 300)::bigint END AS unsaid
         FROM pass p LEFT JOIN member m ON m.id = p.member
-        WHERE p.hash = $hash AND p.trashed_at IS NULL AND coalesce(p.ends_at > now(), true) AND m.left_at IS NULL AND m.trashed_at IS NULL
+        WHERE p.hash = $hash AND p.trashed_at IS NULL AND coalesce(p.ends_at > now(), true) AND (p.member IS NULL OR coalesce(p.used_at, p.made_at) > now() - make_interval(days => CASE WHEN p.name IS NULL THEN 30 ELSE 60 END)) AND m.left_at IS NULL AND m.trashed_at IS NULL
         """)?
     found ?? fail Refusal.new(.SignedOut, "You are signed out. Sign in to Scope again.")
 }

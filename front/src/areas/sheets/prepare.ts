@@ -251,14 +251,24 @@ export const changeOf = (
       };
 };
 
-export type Kept = { saved: number; refused: { nr: number; why: string }[] };
+/** A call that saved some of the rows, and how many. */
+export type Part = { call: string; rows: number };
+
+export type Kept = {
+  saved: number;
+  refused: { nr: number; why: string }[];
+  parts: Part[];
+};
+
+const pause = (waited: number) =>
+  new Promise((next) => setTimeout(next, 1000 * (waited + 1)));
 
 /** As many rows as go in one call. */
 const TOGETHER = 500;
 
 /**
- * Saves the rows, some hundreds at a time, all as parts of one thing that `undo` can take back. A row that the server refuses is
- * left out and told of, and the others go on.
+ * Saves the rows, some hundreds at a time, all as parts of one thing. A row that the server refuses is left out and told of, and the
+ * others go on.
  */
 export const save = async (
   changes: { nr: number; change: Change }[],
@@ -267,24 +277,26 @@ export const save = async (
   onKept: (kept: Kept) => boolean,
   sentence: (refusal: Refusal) => string,
 ): Promise<Kept> => {
-  const kept: Kept = { saved: 0, refused: [] };
+  const kept: Kept = { saved: 0, refused: [], parts: [] };
   for (const some of parts(changes, TOGETHER)) {
     let left = some;
     let waited = 0;
+    // The same until something else is sent, or rows that were saved while their answer was lost would be told of as refused.
+    let id = crypto.randomUUID();
     while (left.length > 0) {
       try {
-        await scope.change(
+        const { id } = await scope.change(
           left.map(({ change }) => change),
-          { part_of: whole, through: 'import' },
+          { id, part_of: whole, through: 'import' },
         );
         kept.saved += left.length;
+        kept.parts.push({ call: id, rows: left.length });
         left = [];
       } catch (error) {
         if (!(error instanceof Refused)) throw error;
         const { code, record } = error.refusal;
         if (code === 'busy' && waited < 5) {
-          waited += 1;
-          await new Promise((next) => setTimeout(next, 1000 * waited));
+          await pause(waited++);
           continue;
         }
         const at = left.findIndex(({ change }) => change.id === record);
@@ -296,16 +308,50 @@ export const save = async (
             under.push(await save(one, whole, () => true, sentence));
           kept.saved += under[0].saved + under[1].saved;
           kept.refused.push(...under[0].refused, ...under[1].refused);
+          kept.parts.push(...under[0].parts, ...under[1].parts);
           left = [];
           continue;
         }
         const { nr } = left[Math.max(at, 0)];
         kept.refused.push({ nr, why: sentence(error.refusal) });
         left = left.filter((one) => one.nr !== nr);
+        id = crypto.randomUUID();
       }
     }
     if (!onKept({ ...kept })) break;
   }
 
   return kept;
+};
+
+/**
+ * Takes back what an import has saved, the last part first, since all of a large one is too much for one call. It gives the parts that
+ * stay, such as one in which somebody has changed a record since, and why.
+ */
+export const takeBack = async (
+  parts: Part[],
+  onBack: (left: Part[]) => void,
+): Promise<{ left: Part[]; why?: Refusal }> => {
+  let left = parts;
+  let why: Refusal | undefined;
+  for (const part of parts.toReversed()) {
+    for (let waited = 0; ; waited++) {
+      try {
+        await scope.act('undo', { call: part.call });
+        left = left.filter((one) => one !== part);
+        onBack(left);
+        break;
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        if (error.refusal.code === 'busy' && waited < 5) {
+          await pause(waited);
+          continue;
+        }
+        why = error.refusal;
+        break;
+      }
+    }
+  }
+
+  return { left, why };
 };

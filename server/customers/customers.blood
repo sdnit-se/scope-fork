@@ -92,13 +92,13 @@ priv const WEIGHTED: str = """
         WHEN t.chance BETWEEN 0 AND 1 THEN t.chance END END END
     """
 /// The top of the companies that its own belongs to.
-priv const ITS_ACCOUNT: str = "account(t.company)"
+priv const ITS_ACCOUNT: str = "(SELECT CASE WHEN c.parent IS NULL THEN c.id ELSE account(c.id) END FROM company c WHERE c.id = t.company)"
 /// Whoever was picked, or else the owner of the account.
-priv const RESPONSIBLE: str = "coalesce(t.picked, (SELECT c.owner FROM company c WHERE c.id = account(t.company)))"
+priv const RESPONSIBLE: str = "coalesce(t.picked, (SELECT CASE WHEN c.parent IS NULL THEN c.owner ELSE (SELECT a.owner FROM company a WHERE a.id = account(c.id)) END FROM company c WHERE c.id = t.company))"
 /// Every deal of an account, with those of the companies below it, whatever became of them. A company that belongs to another has none.
 priv const DEALS: str = """
     CASE WHEN t.parent IS NULL AND NOT EXISTS (SELECT FROM company c WHERE c.parent = t.id) THEN (SELECT count(*) FROM deal d WHERE d.trashed_at IS NULL AND d.company = t.id)
-      WHEN account(t.id) = t.id THEN (WITH RECURSIVE below AS (SELECT t.id AS one, 0 AS n UNION SELECT c.id, n + 1 FROM below JOIN company c ON c.parent = one WHERE n < 5)
+      WHEN t.parent IS NULL OR account(t.id) = t.id THEN (WITH RECURSIVE below AS (SELECT t.id AS one, 0 AS n UNION SELECT c.id, n + 1 FROM below JOIN company c ON c.parent = one WHERE n < 5)
         SELECT count(*) FROM deal d WHERE d.trashed_at IS NULL AND d.company IN (SELECT one FROM below) AND account(d.company) = t.id) END
     """
 /// The latest that has happened with somebody, by when it happened, so a meeting next week counts when it has been. What concerns

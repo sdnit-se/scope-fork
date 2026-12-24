@@ -1,0 +1,20 @@
+seller mailing: see
+seller mailed: see
+seller mailed, not: email values
+seller mailing, not: content
+seller mailing.write: do
+seller mailing.test: do
+seller mailing.move: do
+seller mailing.stop: do
+seller mailings.turn: do
+recruiter mailing: see
+recruiter mailing, not: content
+recruiter mailed: see
+recruiter mailed, not: email values
+recruiter mailing.test: do
+recruiter mailing.stop: do
+recruiter mailings.turn: do
+seller report: see
+seller report, not: body
+recruiter report: see
+recruiter report, not: body

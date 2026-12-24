@@ -82,7 +82,7 @@ test "somebody who has just signed in to the old program waits for a moment, and
             let (old, start) = ("Cookie: __Host-twenty-session=sess_new", std.sys.Clock.now())
             assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .SignedOut
             rest("colleagues")?
-            assert (try signed_in(book, "Cookie: __Host-scope=sess_new", "GET")) is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() - start < SECOND
+            assert (try signed_in(book, "Cookie: x=y", "GET")) is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() - start < SECOND
             // It never comes, or `move` is not at work, and then nobody can say.
             assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() - start > 2 * SECOND
             let _ = Db.ask(sql"UPDATE resting SET copied_at = now() - interval '1 hour'")?

@@ -28,20 +28,36 @@ function without_menu(screen: string) {
   return end < 0 ? screen : [...lines.slice(0, end).filter((one) => /link "Inkorg/.test(one)), ...lines.slice(end + 1)].join("\n")
 }
 
+/** What the new program calls the kinds of record in an address. The old names go on leading there. */
+const KINDS: Record<string, string> = { opportunity: "deal", opportunities: "deals", jobApplication: "application", jobApplications: "applications", recruitingJob: "opening", recruitingJobs: "openings", messageList: "list", messageLists: "lists", websiteForm: "form", websiteForms: "forms" }
+
+/** A line as it counts. The letter in a round picture says nothing that the name beside it does not, and a record's address may say which list it
+ * was opened from. */
+const plain = (line: string) => line.trim().replace(ID, "id").replace(/\?viewId=id$/, "").replace(/(\/objects?\/)(\w+)/, (_, at, kind) => at + (KINDS[kind] ?? kind)).replace(/(^|["\s])[A-ZÅÄÖ] (?=[A-ZÅÄÖ\d])/g, "$1").replace(/:$/, "")
+
+/** The rows of a list that are drawn beyond those in sight are as many as each program likes, so both end at the same row. */
+function as_long(all: string[][]) {
+  const rows = all.map((lines) => { const first = lines.find((one) => /^- \/url: \/object\/\w+\/id$/.test(one)); return lines.flatMap((one, i) => (one === first ? [i] : [])) })
+  const least = Math.min(...rows.map((one) => one.length))
+  return least > 5 ? all.map((lines, i) => (rows[i].length > least ? lines.slice(0, rows[i][least] - 1) : lines)) : all
+}
+
 /** The lines that only one of two screens has, as `- ` for the first and `+ ` for the second. Another order alone is one line. */
 export function screens(a: string, b: string, menu = false): string[] {
-  const line = (text: string) => text.trim().replace(ID, "id"), [x, y] = (menu ? [a, b] : [a, b].map(without_menu)).map((one) => one.split("\n").map(line).filter((one) => one && !/^- (img|separator)$/.test(one)))
+  const [x, y] = as_long((menu ? [a, b] : [a, b].map(without_menu)).map((one) => one.split("\n").map(plain).filter((one) => one && !/^- (img|separator)$/.test(one))))
   const left = new Map<string, number[]>()
   y.forEach((one, i) => left.set(one, [...(left.get(one) ?? []), i]))
+  // A button within a button is there once for whoever looks.
+  const again = (one: string, there: string[]) => /^- '?button/.test(one) && there.includes(one)
   const out: string[] = []
   let last = -1, moved = false
   for (const one of x) {
     const at = left.get(one)?.shift()
-    if (at === undefined) { out.push(`- ${one}`); continue }
+    if (at === undefined) { if (!again(one, y)) out.push(`- ${one}`); continue }
     if (at < last) moved = true
     last = at
   }
-  const all = [...out, ...[...left.values()].flat().sort((m, n) => m - n).map((i) => `+ ${y[i]}`)]
+  const all = [...out, ...[...left.values()].flat().sort((m, n) => m - n).filter((i) => !again(y[i], x)).map((i) => `+ ${y[i]}`)]
   return all.length ? all.filter(counts) : moved ? ["the same lines in another order"] : []
 }
 

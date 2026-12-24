@@ -21,6 +21,9 @@ pub enum How {
 pub enum Open {
     /// Everybody who is signed in. It sees and changes what its caller may, and it cannot act as Scope.
     Everybody,
+    /// A colleague with their own hands, about what is theirs alone, such as how they sign in. No agent and no key, or they could give
+    /// away more than they were given. It may act as Scope.
+    Oneself,
     /// A role that has a line in `rights` with the name of the operation and `do`.
     Granted,
     /// Only Scope itself: a job, a rule or a door.

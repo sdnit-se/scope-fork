@@ -117,8 +117,18 @@ priv fn taken_back(w: Work, ids: Vec<Id>) -> u64 needs { Db } fails { Refusal } 
         let set = if first.made { sql"trashed_at = now()" } else { sql"($columns) = (SELECT $columns FROM jsonb_populate_record(NULL::$table, o.was))" }
         let _ = Db.ask(sql"UPDATE $table t SET $set FROM jsonb_to_recordset($all::jsonb) o (id uuid, was jsonb) WHERE t.id = o.id")?
     }
+    // Only now, since the choice may have come back with the records that had it.
+    let gone: Option<Unoffered> = first(sql"""
+        SELECT c.record, f.name, f.words, v AS choice FROM change c JOIN field f ON f.kind = c.kind AND f.type IN ('choice', 'choices') AND jsonb_typeof(f.choices) = 'array' AND c.was -> f.name <> 'null'
+          CROSS JOIN LATERAL jsonb_array_elements_text(CASE jsonb_typeof(c.was -> f.name) WHEN 'array' THEN c.was -> f.name ELSE jsonb_build_array(c.was -> f.name) END) v
+        WHERE c.call = ANY ($calls) AND NOT EXISTS (SELECT FROM jsonb_array_elements(f.choices) o WHERE o ->> 'is' = v) LIMIT 1
+        """)?
+    if gone is .Some(one) { fail Refusal { code: .Moved, record: .Some(one.record), ..Refusal.on(one.name, "${one.words} was ${one.choice}, which is no longer among its choices.") } }
     back.len()
 }
+
+@derive(std.Json)
+priv struct Unoffered { record: Id, name: str, words: str, choice: str }
 
 /// Whether `by` could have made this change, so that they may take it back, as far as its fields say. It gives the place of its kind in
 /// `shapes`, since the records are looked at together.

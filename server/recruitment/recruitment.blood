@@ -10,6 +10,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
         b.right("recruiter", kind, "see make change")
         b.right("seller", kind, "see make change trash erase")
     }
+    // Whoever may change an application may keep it from being erased.
     for role in ["seller", "recruiter"] { b.right(role, "hold", "see make change trash") }
 
     b.kind("opening", "Openings", single: "Opening", whose: "nobody")

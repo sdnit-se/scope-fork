@@ -127,32 +127,20 @@ priv fn caller(book: Book, head: str, method: str) -> Actor needs { Db } fails {
         let by = admitted(bearer.trim())?
         return if by.in_person() { fail Refusal.new(.SignedOut, "A session counts only as a cookie. Send a key as a bearer token.") } else { by }
     }
-    let tokens = sessions_in(head, book.address.starts_with("https://"))
-    if tokens.is_empty() { fail Refusal.new(.SignedOut, "Sign in to Scope, or send a key as a bearer token.") }
+    let .Some(token) = session_in(head, !book.address.starts_with("https://")) else { fail Refusal.new(.SignedOut, "Sign in to Scope, or send a key as a bearer token.") }
     let origin = header_in(head, "origin")
     if !(method is "GET" | "HEAD") && !book.address.is_empty() && origin != .Some(book.address.clone()) { fail Refusal.new(.Forbidden, "A session is accepted only from Scope's own pages.") }
-    for i in 0..tokens.len() {
-        let found = try admitted(tokens[i])
-        if !(found is .Err(e) && e.code is .SignedOut) || i + 1 == tokens.len() { return found? }
-    }
-    fail Refusal.broken()
+    admitted(token)?
 }
 
-/// The sessions that a browser sends along, ours first. Over HTTPS only a name counts that has the prefix with which a browser promises that
-/// no other site has set it. Whoever is signed in to the old program is signed in here, so its names count too.
-priv fn sessions_in(head: str, sealed: bool = false) -> Vec<str> {
-    let (all, out): (str, Vec<str>) = (header_in(head, "cookie") ?? "", [])
-    for name in ["__Host-scope", OLD_COOKIE, "scope", "twenty-session"] { if (!sealed || name.starts_with("__Host-")) && http.Cookie.get(all, name) is .Some(one) { out.push(one) } }
-    out
-}
-
-priv const OLD_COOKIE: str = "__Host-twenty-session"
+/// The session that a browser sends along. Whoever is signed in to the old program is signed in here, since it goes by the same name.
+priv fn session_in(head: str, plain: bool) -> Option<str> { cookie_in(head, SESSION, plain) }
 
 /// The same for somebody who is sent to sign in when they are not known. Who has signed in to the old program this very moment is not known
 /// here yet, and would go round in a circle. `move` brings them within a second, so for a little longer than that they wait.
 priv fn signed_in(book: Book, head: str, method: str) -> Actor needs { Db, std.sys.Clock } fails { Refusal } {
     let found = try caller(book, head, method)
-    let .Some(token) = http.Cookie.get(header_in(head, "cookie") ?? "", OLD_COOKIE) else { return found? }
+    let .Some(token) = session_in(head, !book.address.starts_with("https://")) else { return found? }
     let until = std.sys.Clock.now() + 2_500 * MILLISECOND
     while found is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() < until {
         // Asked before the next look, so that one who comes in between is seen by it. The area `colleagues` of `move` lays the sessions, and says

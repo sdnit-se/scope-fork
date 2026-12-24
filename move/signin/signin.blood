@@ -1,4 +1,5 @@
-/// How each colleague wants it to look. It is laid with the rest of the colleague. What follows their computer is empty here.
+/// How each colleague wants it to look, which is laid with the rest of the colleague, and what they come in with. What follows their computer is
+/// empty here.
 namespace moving.signin
 
 pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
@@ -12,8 +13,33 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     chosen(mut p, "times", "timeFormat", ["SYSTEM", "HOUR_24=24", "HOUR_12=12"])
     chosen(mut p, "numbers", "numberFormat", ["SYSTEM", "COMMAS_AND_DOT=comma_dot", "SPACES_AND_COMMA=space_comma", "DOTS_AND_COMMA=dot_comma", "APOSTROPHE_AND_DOT=apostrophe_dot"])
     chosen(mut p, "week", "calendarStartDay", ["7", "0=sunday", "1=monday", "6=saturday"])
-    p.awaits("core.twoFactorAuthenticationMethod core.approvedAccessDomain")
+
+    p.more("pass")?
+    p.made("used_at", "lastActiveAt", "t.\"lastActiveAt\"", [("lastActiveAt", "coalesce(n.used_at, n.made_at)")])
+    p.same("browser", "userAgent")
+    p.same("address", "ipAddress")
+    p.made("why", "revokedReason", "CASE t.\"revokedReason\" ${ENDS}", [("revokedReason", "CASE n.why WHEN 'out' THEN 'USER_SIGN_OUT' WHEN 'ended' THEN 'USER_REVOKED' WHEN 'replaced' THEN 'SUPERSEDED' WHEN 'second' THEN 'TWO_FACTOR_AUTHENTICATION_RESET' END")])
+
+    // The phone goes on giving the right codes.
+    p.lays("second", "core.twoFactorAuthenticationMethod", always: true, only: "t.status::text = 'VERIFIED' AND t.\"deletedAt\" IS NULL AND (${moving.colleagues.MEMBER}) IS NOT NULL")
+    p.made("member", "userWorkspaceId", moving.colleagues.MEMBER, [("userWorkspaceId", MEMBERSHIP)])
+    p.secret("secret", "secret", .Company)
+    p.passes("true", "Nobody ever showed a code from it, or it is nobody's who works here")
+    p.leaves("status strategy", "Only those that work are laid, and there is one sort")
+    p.leaves("workspaceId", "How the old program told its own parts apart")
+    p.gives("workspaceId", moving.colleagues.COMPANY)
+    p.gives("status", "'VERIFIED'::text")
+    p.gives("strategy", "'TOTP'::text")
+
+    p.lays("domain", "core.approvedAccessDomain", always: true)
+    p.same("name", "domain")
+    p.made("proven_at", "isValidated updatedAt", "CASE WHEN t.\"isValidated\" THEN t.\"updatedAt\" END", [("isValidated", "n.proven_at IS NOT NULL")])
+    p.leaves("workspaceId", "How the old program told its own parts apart")
+    p.gives("workspaceId", moving.colleagues.COMPANY)
 }
+
+priv const ENDS: str = "WHEN 'USER_SIGN_OUT' THEN 'out' WHEN 'USER_REVOKED' THEN 'ended' WHEN 'SUPERSEDED' THEN 'replaced' WHEN 'TWO_FACTOR_AUTHENTICATION_RESET' THEN 'second' END"
+priv const MEMBERSHIP: str = "SELECT w.id FROM core.\"userWorkspace\" w JOIN \"workspaceMember\" m ON m.\"userId\" = w.\"userId\" WHERE m.id = n.member"
 
 /// A choice that has a value there also where nobody has chosen, which is the first of `values`. The others stand as `there=here`.
 priv fn chosen(mut p: moving.Plan, field: str, column: str, values: Vec<str>) {

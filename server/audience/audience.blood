@@ -50,6 +50,12 @@ pub fn stopped(email: str) -> Option<str> needs { scope.Records } fails { scope.
     if found is .Some(one) { one.why.clone() } else { .None }
 }
 
+/// Ends all mail to an address, for good. Only Scope writes it, so whoever calls this is acting.
+pub fn stop(address: scope.Id, why: str, since: str) needs { scope.Records } fails { scope.Refusal } {
+    let before: Option<Why> = scope.known_one(sql"SELECT stopped_why AS why FROM address WHERE id = $address AND stopped_at IS NOT NULL")?
+    if before.is_none() { let _ = scope.Records.put([scope.Change.to("address", address, [scope.to("stopped_at", since), scope.to("stopped_why", why)])])? }
+}
+
 /// Addresses that people have for themselves and not at a company.
 priv const PRIVATE: str = r#"
     CREATE FUNCTION is_private_mail(email text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT domain ~ '^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|aol|gmx|protonmail|yandex)\.[a-z]{2,3}(\.[a-z]{2})?$'
@@ -95,6 +101,8 @@ priv struct Link { id: scope.Id, name: Option<str> }
 @derive(std.Json)
 pub struct Somebody { pub id: scope.Id, pub name: Option<str> = .None, pub given: Option<str> = .None, pub email: Option<str> = .None, pub title: Option<str> = .None, priv company: Option<Link> = .None, priv responsible: Option<Link> = .None }
 
+/// An address and nothing else, for a test.
+pub fn Somebody.only(id: scope.Id, email: str) -> Somebody { Somebody { id, email: .Some(email.clone()) } }
 pub fn Somebody.company_name(s: Somebody) -> Option<str> { if s.company is .Some(one) { one.name.clone() } else { .None } }
 pub fn Somebody.seller(s: Somebody) -> Option<str> { if s.responsible is .Some(one) { one.name.clone() } else { .None } }
 
@@ -134,7 +142,7 @@ priv fn in_view(view: scope.Id) -> Vec<Somebody> needs { scope.Records } fails {
     people_in(fits, ask.order ?? [])?
 }
 
-priv fn too_many() -> scope.Refusal { scope.Refusal.new(.Invalid, "There are more than $MOST people on that list, and a mailing goes to $MOST at most. Choose a smaller list, or split this one.") }
+priv fn too_many() -> scope.Refusal { scope.Refusal.on("people", "There are more than $MOST people on that list, and a mailing goes to $MOST at most. Choose a smaller list, or split this one.") }
 
 priv fn people_in(fits: scope.Where, order: Vec<str>) -> Vec<Somebody> needs { scope.Records } fails { scope.Refusal } {
     let kinds = scope.Records.kinds()?.filter { kind => kind.name == "person" }
@@ -147,38 +155,39 @@ priv fn people_in(fits: scope.Where, order: Vec<str>) -> Vec<Somebody> needs { s
 priv fn by_id(ids: Vec<str>) -> scope.Where { scope.Where { field: .Some("id"), equals: .Some(scope.to("id", ids).1) } }
 
 @derive(std.Json)
-priv struct Both { newsletter: Option<str>, business: Option<str>, email: str }
+priv struct Reason { why: Option<str>, email: str }
 
-/// Why each of these does not get a mailing of either kind, in their order.
-pub fn reasons(people: Vec<Somebody>) -> Vec<(Option<str>, Option<str>)> needs { scope.Records } fails { scope.Refusal } {
-    let ids = ["${one.id}" for one in people]
-    let all: Vec<Both> = scope.known(sql"""
-        SELECT ${sql.frag(why_not("newsletter", "u.email", "u.id"))} AS newsletter, ${sql.frag(why_not("business", "u.email", "u.id"))} AS business, coalesce(u.email, '') AS email FROM unnest(${scope.listed(ids)}::uuid[], ${scope.listed([(one.email ?? "").clone() for one in people])}) WITH ORDINALITY u (id, email, nr) ORDER BY nr
+/// Why each of these does not get a mailing with this ground, in their order.
+pub fn reasons_for(ground: str, people: Vec<Somebody>) -> Vec<Option<str>> needs { scope.Records } fails { scope.Refusal } {
+    let all: Vec<Reason> = scope.known(sql"""
+        SELECT ${sql.frag(why_not(ground, "u.email", "u.id"))} AS why, coalesce(u.email, '') AS email FROM unnest(${scope.listed(["${one.id}" for one in people])}::uuid[], ${scope.listed([(one.email ?? "").clone() for one in people])}) WITH ORDINALITY u (id, email, nr) ORDER BY nr
         """)?
     // Whether somebody is a candidate is only said to whoever may see that.
     let kinds = scope.Records.kinds()?
     let tells = kinds.any({ kind => kind.name == "application" }) && kinds.any({ kind => kind.name == "person" && kind.fields.any({ field => field.name == "candidate" }) })
     let seen: Set<str> = Set.new()
-    let out: Vec<(Option<str>, Option<str>)> = []
+    let out: Vec<Option<str>> = []
     for one in all {
-        let both: Option<str> = if one.email.is_empty() { .Some("no_address") } else if !seen.insert(one.email.clone()) { .Some("twice") } else { .None }
-        if both.is_some() { out.push((both.clone(), both.clone())); continue }
-        out.push((one.newsletter.clone(), if one.business == .Some("candidate") && !tells { .Some("closed") } else { one.business.clone() }))
+        out.push(if one.email.is_empty() { .Some("no_address") } else if !seen.insert(one.email.clone()) { .Some("twice") } else if one.why == .Some("candidate") && !tells { .Some("closed") } else { one.why.clone() })
     }
     out
 }
 
-priv fn audience(ask: AskAudience) -> Audience needs { scope.Records } fails { scope.Refusal } {
-    let listed = on_list(ask.list)?
-    let whys = reasons(listed.people)?
+/// Everybody on a list with why they get no mailing of either kind.
+pub fn reached(listed: Listed) -> Vec<Reached> needs { scope.Records } fails { scope.Refusal } {
+    let (newsletter, business) = (reasons_for("newsletter", listed.people)?, reasons_for("business", listed.people)?)
     let people: Vec<Reached> = []
     for i in 0..listed.people.len() {
         let one: view Somebody = listed.people[i]
-        let (newsletter, business) = whys[i].clone()
-        people.push(Reached { id: .Some(one.id), name: one.name.clone(), email: one.email.clone(), company: one.company_name(), newsletter, business })
+        people.push(Reached { id: .Some(one.id), name: one.name.clone(), email: one.email.clone(), company: one.company_name(), newsletter: newsletter[i].clone(), business: business[i].clone() })
     }
     for _ in 0..listed.closed { people.push(Reached { newsletter: .Some("closed"), business: .Some("closed") }) }
-    Audience { name: listed.name.clone(), people, rests: ["list", "listed", "person", "view", "address", "consent", "application", "company"] }
+    people
+}
+
+priv fn audience(ask: AskAudience) -> Audience needs { scope.Records } fails { scope.Refusal } {
+    let listed = on_list(ask.list)?
+    Audience { name: listed.name.clone(), people: reached(listed)?, rests: ["list", "listed", "person", "view", "address", "consent", "application", "company"] }
 }
 
 // ── Putting people on a list ──

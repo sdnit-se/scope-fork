@@ -4,7 +4,7 @@ namespace scope.views
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     // Everybody may keep views of their own. `do` is for those that everybody sees.
-    b.right("seller", "view", "see make change trash do")
+    b.right("seller", "view", "see make change trash erase do")
     b.right("recruiter", "view", "see make change trash")
 
     b.kind("view", "Views", single: "View", mine: "owner", whose: "nobody")

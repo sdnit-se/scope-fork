@@ -1,0 +1,420 @@
+/// Whether anything that somebody has written can be lost, written over or told wrongly.
+namespace scope
+
+/// `change` of one field as a screen sends it, with the value it saw.
+priv fn over(kind: str, id: Id, field: str, from: std.json.Value, now: std.json.Value) -> Changes {
+    these([Change { from: .Some(objected([(field.clone(), from.clone())])), ..Change.to(kind, id, [(field.clone(), now.clone())]) }])
+}
+
+test "whoever has a retired choice before them can pick another" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let company = new_id()?
+            let _ = tried(sven, "change", these([Change.make("company", company, [to("name", "Acme"), to("sort", "telecom")])]))?
+            let field = uuid(Db.ask(sql"SELECT id FROM field WHERE kind = 'company' AND name = 'sort'")?)?
+            let now: std.json.Value = decoded(Db.ask(sql"SELECT jsonb_agg(CASE WHEN c ->> 'is' = 'telecom' THEN c || '{\"retired\": true}' ELSE c END) FROM field, jsonb_array_elements(choices) c WHERE id = $field")?)?
+            let _ = tried(olga, "change", these([Change.to("field", field, [to("choices", now)])]))?
+            assert refusal(sven, "change", over("company", company, "sort", to("", "telecom").1, to("", "public").1)) == "done"
+            // Nor does it matter how an address was typed, or whether nothing is said as empty text.
+            let person = new_id()?
+            let _ = tried(sven, "change", these([Change.make("person", person, [to("email", "Asa@Example.test")])]))?
+            assert refusal(sven, "change", over("person", person, "email", to("", "Asa@Example.test").1, to("", "").1)) == "done" && refusal(sven, "change", over("person", person, "email", to("", "").1, to("", "b@example.test").1)) == "done"
+        }
+    }
+}
+
+test "a night's round that was missed while Scope was down is done when it comes up" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = Db.ask(sql"UPDATE call SET due = now() - interval '2 minutes', id = gen_random_uuid() WHERE timer = 'calls.tidy'")?
+            settle(whole_book()?)?
+            assert worked_off()? == 1
+        }
+    }
+}
+
+test "a choice that records have does not vanish from under them" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let field = uuid(Db.ask(sql"SELECT id FROM field WHERE kind = 'company' AND name = 'sort'")?)?
+            let more: std.json.Value = decoded(Db.ask(sql"SELECT choices || '[{\"is\": \"boats\", \"words\": \"Boats\"}]' FROM field WHERE id = $field")?)?
+            let added = called(olga, "change", these([Change.to("field", field, [to("choices", more)])]))?
+            let _ = tried(sven, "change", these([Change.make("company", new_id()?, [to("name", "Acme"), to("sort", "boats")])]))?
+            let no = "invalid: Kind of company is Boats on 1 records. Retire it, or take it away with choice.drop, which gives them something else."
+            assert refusal(olga, "undo", Undo { call: uuid(at(added, "id"))? }) == no && refusal(olga, "change", these([Change.to("field", field, [to("choices", json_of("[]"))])])) == no
+            // Neither does what was taken away come back with an undo.
+            let other = called(sven, "change", these([Change { kind: "company", fits: .Some(Where { all: .Some([]) }), set: .Some(json_of(r#"{"sort":"public"}"#)) }]))?
+            let _ = tried(olga, "choice.drop", scope.shape.DropChoice { kind: "company", field: "sort", value: "boats" })?
+            assert refusal(sven, "undo", Undo { call: uuid(at(other, "id"))? }) == "moved: Kind of company was boats, which is no longer among its choices."
+        }
+    }
+}
+
+test "a link leads to what is there, and one that leads into the trash is as empty as it looks" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (acme, nord, asa) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("company", acme, [to("name", "Acme"), to("sort", "public")]), Change.make("company", nord, [to("name", "Nord")]), Change.make("person", asa, [to("given", "Åsa"), to("company", acme)]), Change.make("person", new_id()?, [to("given", "Bo")]), Change { trash: .Some(true), ..Change.to("company", acme, []) }]))?
+            // It shows no company, and so it is found, counted and changed as one without.
+            for test_of_it in [r#"{"field":"company","empty":true}"#, r#"{"field":"company.sort","empty":true}"#, r#"{"field":"company.sort","not":"public"}"#] {
+                assert at(tried(sven, "total", asking("person", "{\"by\":\"company\",\"where\":$test_of_it}"))?, "groups") == r#"[{"key":null,"count":2}]"#
+            }
+            assert refusal(sven, "change", over("person", asa, "company", std.json.Value.Null, to("", nord).1)) == "done" && refusal(sven, "change", over("person", asa, "company", std.json.Value.Null, to("", nord).1)).starts_with("moved")
+            assert refusal(sven, "change", these([Change.to("person", asa, [to("company", acme)])])) == "unknown: What you chose for Company is gone, in the trash, or closed to you."
+        }
+    }
+}
+
+test "what somebody left to be done and then left the company comes to whoever runs Scope" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove, olga) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?, olga()?)
+            leave(sven, "change", these([Change.make("task", new_id()?, [to("title", "Call")])]), "later")?
+            let _ = tried(olga, "change", these([Change.to("member", sven.member ?? new_id()?, [to("left_at", "2026-01-01T00:00:00Z")])]))?
+            let _ = Db.ask(sql"UPDATE call SET tries = 7 WHERE id = ${id_of("later")}")?
+            let _ = worked_off()?
+            assert at(tried(olga, "inbox", Nothing {})?, "items.*.kind") == "job" && at(tried(tove, "inbox", Nothing {})?, "items.*.kind") == ""
+        }
+    }
+}
+
+test "a card can be put between two others very often" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            for (place, said) in [("9.5367431640625e-7", "done"), ("1e-40", "invalid"), ("1e300", "invalid")] {
+                assert refusal(olga()?, "change", these([Change { set: .Some(json_of("{\"place\":$place}")), ..Change.make("deal", new_id()?, []) }])).split(":")[0] == said
+            }
+        }
+    }
+}
+
+// ── Random work ──
+
+/// Chance that is the same for the same number.
+@derive(Copy)
+priv struct Dice { seed: u64, thrown: u64 = 0 }
+
+priv fn Dice.throw(mut d: Dice, sides: u64) -> u64 {
+    d.thrown += 1
+    std.hash.fnv1a("${d.seed}:${d.thrown}:") / 8191 % sides
+}
+
+/// Some people at work, the records there are, and what each of them has on their screen, which may be old.
+priv struct Office {
+    book: Book,
+    dice: Dice,
+    people: Vec<Actor>,
+    records: Vec<(str, Id)> = [],
+    seen: Map<str, std.json.Value> = Map.new(),
+    /// Questions that stand on somebody's screen, with the answer that is shown.
+    shown: Vec<OnScreen> = [],
+    /// What has been done, and by whom.
+    done: Vec<(u64, Call)> = [],
+    /// How many of those were so long ago that their answers are gone.
+    forgot: u64 = 0,
+    /// How often each thing went how.
+    went: Map<str, u64> = Map.new(),
+}
+
+/// The answer of one operation.
+priv fn Office.asks<I: std.Json>(o: Office, by: Actor, does: str, input: I) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } { value_at(decoded(done(o.book, Call { steps: [step(does, input)] }, by)?)?, "answers.0") }
+
+priv struct OnScreen { who: u64, step: Step, answer: std.json.Value }
+
+/// What Scope itself goes by. All other kinds are worked on here, also those that come after this was written.
+priv const SET_UP: Vec<str> = ["kind", "field", "role", "rights", "member", "holds", "pass", "setting"]
+
+/// The kinds that somebody sees, and those that are worked on more often twice.
+priv fn Office.kinds(o: Office, by: Actor) -> Vec<Kind> needs { Db, Vault, Outside } fails { Refusal } {
+    let kinds: Vec<Kind> = decoded<Shapes>(std.json.encode(o.asks(by, "kinds", Nothing {})?))?.kinds.filter { one => !SET_UP.contains(one.name) && !settable(one).is_empty() }
+    for name in ["company", "person", "deal", "task", "note", "about"] { for _ in 0..4 { if kinds.find_index({ one => one.name == name }) is .Some(at) { kinds.push(kinds[at].clone()) } } }
+    kinds
+}
+
+priv fn Office.pick(mut o: Office, kind: str) -> Option<Id> {
+    let some: Vec<Id> = [one.1 for one in o.records if kind.is_empty() || one.0 == kind]
+    if some.is_empty() { .None } else { .Some(some[o.dice.throw(some.len())]) }
+}
+
+priv fn Office.note(mut o: Office, what: str) { o.went.insert(what.clone(), (o.went.lookup(what) ?? 0) + 1) }
+
+/// Something that fits in a field, or nearly.
+priv fn Office.value(mut o: Office, field: Field) -> std.json.Value {
+    if o.dice.throw(5) == 0 { return .Null }
+    let n = o.dice.throw(4)
+    let offered = field.choices ?? []
+    let one = if offered.is_empty() { "" } else { std.json.encode(offered[o.dice.throw(offered.len())].value) }
+    let of: Vec<str> = match field.holds {
+        .Text | .Prose if field.one => ["\"one.test\"", "\"Two.test\"", "\"three.test\"", "\"\""],
+        .Text | .Prose => ["\"Åsa  B\"", "\" b\\nc\"", "\"\"", "\"100%_'\\\"\\\\\""],
+        .Email => ["\"a@example.test\"", "\"B@Example.test\"", "\"c@example.test\"", "\"\""],
+        .Emails => ["[\"a@example.test\",\"B@example.test\"]", "[]", "[\"d@example.test\"]", "[\"a@example.test\"]"],
+        .Money => ["{\"amount\":100.50,\"currency\":\"SEK\"}", "{\"amount\":0,\"currency\":\"SEK\"}", "{\"amount\":7,\"currency\":\"EUR\"}", "{\"amount\":-3.333,\"currency\":\"EUR\"}"],
+        .Number => ["0", "0.5", "-2", "1000000.25"],
+        .Flag => ["true", "false", "true", "false"],
+        .Date => ["\"2026-12-24\"", "\"2027-01-01\"", "\"2024-02-29\"", "\"2026-12-31\""],
+        .Time => ["\"2025-12-24T23:30:00Z\"", "\"2097-01-01T00:30:00.123456+01:00\"", "\"2025-12-24T23:30:00.5Z\"", "\"2025-03-30T01:59:59Z\""],
+        .Choice if !one.is_empty() => [one.clone(), one.clone(), one.clone(), one.clone()],
+        .Choices if !one.is_empty() => ["[$one]", "[$one,$one]", "[]", "[$one]"],
+        .Choice => ["\"x\"", "\"y\"", "\"x\"", "\"\""],
+        .Choices => ["[\"x\"]", "[\"x\",\"y\"]", "[]", "[\"Y\"]"],
+        .Link | .Any => { let id = o.pick(field.links ?? ""); if id is .Some(one) { ["\"$one\"", "\"$one\"", "\"$one\"", "\"$one\""] } else { ["null", "null", "null", "null"] } },
+        _ => ["null", "null", "null", "null"],
+    }
+    std.json.decode(of[n]) ?? .Null
+}
+
+priv fn settable(kind: Kind) -> Vec<Field> { [one.clone() for one in kind.fields if one.sets && !(one.holds is .Secret | .Data)] }
+
+/// A record as a screen gets it, also from the trash.
+priv fn Office.looks_at(o: Office, by: Actor, kind: Kind, id: Id) -> Option<std.json.Value> needs { Db, Vault, Outside } fails { Refusal } {
+    for trashed in [false, true] {
+        let row = at(o.asks(by, "find", Find { kind: kind.name.clone(), fields: .Some([one.name.clone() for one in settable(kind)]), fits: .Some(Where { field: .Some("id"), equals: .Some(to("", id).1) }), trashed })?, "rows.0")
+        if !row.is_empty() { return .Some(decoded(row)?) }
+    }
+    .None
+}
+
+/// A value as a screen sends it back: a link by its id.
+priv fn sent_back(row: std.json.Value, field: str) -> std.json.Value {
+    let .Some(value) = row.get_view(field) else { return .Null }
+    if value.get_view("id") is .Some(id) { id.to_owned() } else if std.json.encode(value) is "\"\"" | "[]" { .Null } else { value.to_owned() }
+}
+
+/// Has it done and says how that went. What went well can be sent again or taken back later.
+priv fn Office.does(mut o: Office, who: u64, does: str, step: Step) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let call = Call { id: .Some(new_id()?), steps: [step.clone()] }
+    let went = try done(o.book, call, o.people[who])
+    if went.is_ok() { o.done.push((who, call.clone())) }
+    let said = if went is .Err(e) { said_no(e) } else { "done" }
+    o.note("$does ${said.split(":")[0]}")
+    if said.starts_with("broken") || said.starts_with("busy") { let _ = dbg(said.clone()); let _ = dbg(std.json.encode(call)) }
+    assert !said.starts_with("broken") && !said.starts_with("busy")
+    said
+}
+
+/// One thing that somebody does.
+priv fn Office.goes_on(mut o: Office) needs { Db, Vault, Outside, std.Log } fails { Refusal } {
+    let who = o.dice.throw(o.people.len())
+    let by = o.people[who].clone()
+    let what = o.dice.throw(20)
+    let kinds = o.kinds(by)?
+    if what < 11 || o.records.len() < 12 {
+        let kind = kinds[o.dice.throw(kinds.len())].clone()
+        let fields = settable(kind)
+        let record: Option<Id> = if what < 3 || o.records.len() < 12 { .None } else { o.pick(kind.name) }
+        let set: Vec<(str, std.json.Value)> = []
+        for _ in 0..1 + o.dice.throw(4) {
+            let field = fields[o.dice.throw(fields.len())].clone()
+            if !set.any({ one => one.0 == field.name }) { set.push((field.name.clone(), o.value(field))) }
+        }
+        let .Some(id) = record else {
+            let id = new_id()?
+            for field in fields { if field.needed && !set.any({ one => one.0 == field.name }) { set.push((field.name.clone(), o.value(field))) } }
+            if o.does(who, "make", step("change", these([Change.make(kind.name, id, set)])))? == "done" { o.records.push((kind.name.clone(), id)) }
+            return
+        }
+        let screen = "$who $id"
+        let now = o.looks_at(by, kind, id)? ?? return
+        let seen = if o.dice.throw(3) == 0 { o.seen.lookup(screen) ?? now.clone() } else { now.clone() }
+        let from = [(one.0.clone(), sent_back(seen, one.0)) for one in set]
+        let stale = from.any({ one => one.1.clone() != sent_back(now, one.0) })
+        o.seen.insert(screen.clone(), now)
+        let said = o.does(who, "change", step("change", these([Change { from: .Some(objected(from)), ..Change.to(kind.name, id, set) }])))?
+        if said == "done" && stale || said.starts_with("moved") && !stale { let _ = dbg("$said $stale ${kind.name} ${std.json.encode(objected(from))} ${std.json.encode(objected(set))}") }
+        assert !(said == "done" && stale) && !(said.starts_with("moved") && !stale)
+        return
+    }
+    if what < 13 {
+        let one = o.records[o.dice.throw(o.records.len())].clone()
+        let _ = o.does(who, "trash", step("change", these([Change { trash: .Some(o.dice.throw(3) > 0), ..Change { kind: one.0.clone(), id: .Some(one.1) } }])))?
+    } else if what < 17 {
+        // What was done lately is taken back more often, since less has been built on it.
+        let back = std.num.min(o.dice.throw(o.done.len()), o.dice.throw(o.done.len()))
+        let (_, call) = o.done[o.done.len() - 1 - back].clone()
+        let id = call.id ?? fail Refusal.broken()
+        let built_on = Db.ask(sql"SELECT 1 FROM change c, jsonb_object_keys(c.now) k JOIN change x ON x.now ? k WHERE c.call = $id AND x.record = c.record AND x.n > c.n AND x.call IS DISTINCT FROM $id LIMIT 1")? == "1"
+        let said = o.does(who, "undo", step("undo", Undo { call: id }))?
+        if said == "done" {
+            // Everything that it touched is as it was before.
+            let left = Db.ask(sql"""
+                WITH before AS (SELECT record, k, (array_agg(coalesce(was -> k, 'null') ORDER BY n))[1] AS value FROM change, jsonb_object_keys(now) k WHERE call = $id AND was IS NOT NULL AND record NOT IN (SELECT record FROM change WHERE call = $id AND was IS NULL) GROUP BY 1, 2),
+                  last AS (SELECT record, k, (array_agg(now -> k ORDER BY n DESC))[1] AS value FROM change, jsonb_object_keys(now) k GROUP BY 1, 2)
+                SELECT string_agg(concat_ws(' ', record, k, b.value, l.value), E'\n') FROM before b JOIN last l USING (record, k) WHERE b.value <> l.value
+                """)?
+            if !left.is_empty() { let _ = dbg(left.clone()) }
+            assert left.is_empty() && !built_on
+        }
+    } else if what == 17 {
+        let kind = ["company", "person", "deal", "task", "note"][o.dice.throw(5)].clone()
+        let (into, from) = (o.pick(kind) ?? return, o.pick(kind) ?? return)
+        let _ = o.does(who, "merge", step("merge", scope.many.Merge { kind, into, from: [from] }))?
+    } else if what == 18 {
+        // An answer that was lost on the way, so it is sent again.
+        if o.done.len() == o.forgot { return }
+        let (whose, call) = o.done[o.forgot + o.dice.throw(o.done.len() - o.forgot)].clone()
+        let before = Db.ask(sql"SELECT max(n) FROM change")?
+        let again = try done(o.book, call, o.people[whose])
+        assert again.is_ok() && Db.ask(sql"SELECT max(n) FROM change")? == before
+    } else {
+        // The owner takes choices away, retires them and makes new ones, while others have them before them.
+        let kind = kinds[o.dice.throw(kinds.len())].clone()
+        let fields = settable(kind).filter { one => (one.choices ?? []).len() > 0 }
+        if fields.is_empty() { return }
+        let field = fields[o.dice.throw(fields.len())].clone()
+        let choices = field.choices ?? []
+        let one = choices[o.dice.throw(choices.len())].value.clone()
+        let id = uuid(Db.ask(sql"SELECT id FROM field WHERE kind = ${kind.name} AND name = ${field.name}")?)?
+        match o.dice.throw(4) {
+            0 => { let _ = o.does(0, "drop", step("choice.drop", scope.shape.DropChoice { kind: kind.name.clone(), field: field.name.clone(), value: one, becomes: if o.dice.throw(2) == 0 { .None } else { .Some(choices[0].value.clone()) } }))? },
+            1 => { let _ = o.does(0, "take", step("change", these([Change.to("field", id, [to("choices", choices.filter { each => each.value != one })])])))? },
+            2 => { let _ = o.does(0, "retire", step("change", these([Change.to("field", id, [to("choices", [Choice { retired: if each.value == one { .Some(true) } else { each.retired }, ..each.clone() } for each in choices])])])))? },
+            _ => { choices.push(Choice { value: "c${choices.len()}", words: .Some("New") }); let _ = o.does(0, "add", step("change", these([Change.to("field", id, [to("choices", choices)])])))? },
+        }
+    }
+}
+
+/// History, the tables and the words that are searched say the same, and each line of history begins where the one before it ended.
+priv fn history_holds() needs { Db } fails { Refusal } {
+    let tables = sql.frag(Db.ask(sql"SELECT string_agg(format('SELECT id AS record, %L AS kind, to_jsonb(t) - ''{id,made_at,made_by,made_via,changed_at,changed_by,changed_via}''::text[] AS row FROM %I t', name, name), ' UNION ALL ') FROM kind")?)
+    let wrong = Db.ask(sql"""
+        WITH told AS (SELECT record, kind, key, (array_agg(value ORDER BY n DESC))[1] AS value FROM change, jsonb_each(now) WHERE key <> 'erased' GROUP BY 1, 2, 3),
+          there AS (SELECT record, kind, key, value FROM ($tables) x, jsonb_each(row))
+        SELECT concat_ws(' ', coalesce(a.kind, b.kind), record, key, 'told', a.value, 'there', b.value) FROM told a FULL JOIN there b USING (record, kind, key) LEFT JOIN field s ON s.kind = coalesce(a.kind, b.kind) AND s.name = coalesce(a.key, b.key) AND s.type = 'secret'
+        WHERE CASE WHEN s.id IS NULL THEN coalesce(a.value, 'null') <> coalesce(b.value, 'null') ELSE coalesce(a.value, 'false') <> to_jsonb(coalesce(b.value, 'null') <> 'null') END LIMIT 1
+        """)?
+    let words = Db.ask(sql"""
+        SELECT concat_ws(' ', f.kind, f.name, t.record) FROM ($tables) t JOIN field f ON f.kind = t.kind AND f.searched LEFT JOIN word w ON w.record = t.record AND w.field = f.name WHERE coalesce(w.words, '') <> words(t.row ->> f.name) LIMIT 1
+        """)?
+    let broken = Db.ask(sql"""
+        SELECT concat_ws(' ', kind, record, key, n) FROM (SELECT n, kind, record, key, was -> key AS was, lag(value) OVER (PARTITION BY record, key ORDER BY n) AS before FROM change, jsonb_each(now) WHERE key <> 'erased') x
+        WHERE coalesce(was, 'null') <> coalesce(before, 'null') LIMIT 1
+        """)?
+    // No record has a choice that its field does not know.
+    let odd = Db.ask(sql"""
+        SELECT concat_ws(' ', t.kind, f.name, t.record, v) FROM ($tables) t JOIN field f ON f.kind = t.kind AND f.type IN ('choice', 'choices') AND jsonb_typeof(f.choices) = 'array'
+          CROSS JOIN LATERAL jsonb_array_elements_text(CASE jsonb_typeof(t.row -> f.name) WHEN 'array' THEN t.row -> f.name WHEN 'string' THEN jsonb_build_array(t.row -> f.name) ELSE '[]' END) v
+        WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(f.choices) o WHERE o ->> 'is' = v) LIMIT 1
+        """)?
+    for (what, found) in [("history and the table differ", wrong), ("words to search", words), ("a line of history does not go on from the one before", broken), ("a choice that is not there", odd)] {
+        if !found.is_empty() { let _ = dbg("$what: $found") }
+        assert found.is_empty()
+    }
+}
+
+/// The test that exactly the records in a group pass, as the screens make it.
+priv fn group_test(path: str, key: std.json.Value) -> Where {
+    if key is .Null { return Where { field: .Some(path.clone()), empty: .Some(true) } }
+    Where { field: .Some(path.clone()), equals: .Some(if key.get_view("id") is .Some(id) { id.to_owned() } else { key.clone() }) }
+}
+
+/// A list, its parts, its pages and its totals tell the same story.
+priv fn Office.totals_hold(mut o: Office) needs { Db, Vault, Outside } fails { Refusal } {
+    let by = o.people[o.dice.throw(o.people.len())].clone()
+    let kinds = o.kinds(by)?
+    for _ in 0..12 {
+        let kind = kinds[o.dice.throw(kinds.len())].clone()
+        let fields = kind.fields.filter { one => !(one.holds is .Secret | .Data | .Links | .Id | .Time) }
+        let field = fields[o.dice.throw(fields.len())].clone()
+        let path = field.name.clone()
+        if field.holds is .Link && kinds.find_index({ one => field.links == .Some(one.name.clone()) }) is .Some(to_kind) && o.dice.throw(2) == 0 {
+            let there = kinds[to_kind].fields.filter { one => !(one.holds is .Secret | .Data | .Links | .Id | .Time) }
+            path = "$path.${there[o.dice.throw(there.len())].name}"
+        }
+        let trashed = o.dice.throw(4) == 0
+        let groups: std.json.Value = value_at(o.asks(by, "total", Total { kind: kind.name.clone(), by: .Some(path.clone()), trashed })?, "groups")
+        let .List { items } = groups else { fail Refusal.broken() }
+        for i in 0..items.len() {
+            let key = items.get(i).get("key") ?? .Null
+            let rows = at(o.asks(by, "find", Find { kind: kind.name.clone(), fields: .Some([]), fits: .Some(group_test(path, key)), trashed, limit: .Some(2_000) })?, "rows.*.id")
+            let there = if rows.is_empty() { 0 } else { rows.split("|").len() }
+            if "$there" != at(items.get(i), "count") { let _ = dbg("${kind.name} by $path, $trashed: ${std.json.encode(items.get(i))}, but a list has $there") }
+            assert "$there" == at(items.get(i), "count")
+        }
+        // The pages of a list are the list.
+        let sorts = kind.fields.filter { one => !(one.holds is .Data | .Secret | .Choices | .Emails | .Any | .Links) }
+        let order: Vec<str> = ["${if o.dice.throw(2) == 0 { "-" } else { "" }}${sorts[o.dice.throw(sorts.len())].name}", "${if o.dice.throw(2) == 0 { "-" } else { "" }}${sorts[o.dice.throw(sorts.len())].name}"]
+        let whole = at(o.asks(by, "find", Find { kind: kind.name.clone(), fields: .Some([]), order: .Some(order.clone()), limit: .Some(2_000) })?, "rows.*.id")
+        let (pages, after): (Vec<str>, Option<Id>) = ([], .None)
+        loop {
+            let page = at(o.asks(by, "find", Find { kind: kind.name.clone(), fields: .Some([]), order: .Some(order.clone()), limit: .Some(5), after })?, "rows.*.id")
+            if page.is_empty() { break }
+            pages.append_move(page.split("|"))
+            after = .Some(uuid(pages[pages.len() - 1])?)
+        }
+        if std.text.join(pages, "|") != whole { let _ = dbg("${kind.name} sorted by ${std.text.join(order, " ")}: ${pages.len()} on the pages, ${whole.split("|").len()} in the list") }
+        assert std.text.join(pages, "|") == whole
+    }
+}
+
+/// A week goes by, and the night after it makes one line of text that was saved many times.
+priv fn Office.sleeps(mut o: Office) needs { Db, Vault, Outside, std.Log } fails { Refusal } {
+    o.forgot = o.done.len()
+    // When something was is told on the screens too, and here that is changed by hand.
+    o.shown = []
+    let _ = Db.ask(sql"UPDATE change SET at = at - interval '8 days'")?
+    let _ = Db.ask(sql"UPDATE call SET at = at - interval '8 days', due = CASE WHEN timer = 'calls.tidy' THEN now() ELSE due END, id = CASE WHEN timer = 'calls.tidy' THEN gen_random_uuid() ELSE id END")?
+    assert due_one(o.book, false)?
+    history_holds()?
+}
+
+/// Somebody opens a list or a chart.
+priv fn Office.opens(mut o: Office) needs { Db, Vault, Outside } fails { Refusal } {
+    let who = o.dice.throw(o.people.len())
+    let kinds = o.kinds(o.people[who])?
+    let kind = kinds[o.dice.throw(kinds.len())].clone()
+    let of = kind.fields.filter { one => !(one.holds is .Secret | .Data | .Links | .Id) }
+    let field = of[o.dice.throw(of.len())].clone()
+    let path = field.name.clone()
+    if field.holds is .Link && kinds.find_index({ one => field.links == .Some(one.name.clone()) }) is .Some(there) { path = "$path.${kinds[there].fields[o.dice.throw(kinds[there].fields.len())].name}" }
+    let empty = Where { field: .Some(path.clone()), empty: .Some(o.dice.throw(2) == 0) }
+    let step = match o.dice.throw(6) {
+        0 | 1 => step("find", Find { kind: kind.name.clone(), fields: .Some([kind.fields[o.dice.throw(kind.fields.len())].name.clone()]), fits: .Some(empty), limit: .Some(2_000) }),
+        2 | 3 => step("total", Total { kind: kind.name.clone(), by: .Some(field.name.clone()), fits: .Some(empty) }),
+        4 => step("timeline", scope.activity.Timeline { record: o.pick("") ?? return }),
+        _ => step("inbox", Nothing {}),
+    }
+    let answer = value_at(decoded(done(o.book, Call { steps: [step.clone()] }, o.people[who])?)?, "answers.0")
+    if o.shown.len() > 5 { let _ = try o.shown.swap_remove(0) }
+    o.shown.push(OnScreen { who, step, answer })
+}
+
+/// Every answer that is another one now rests on something that has changed since line `after`, so its screen has heard of it.
+priv fn Office.screens_hold(mut o: Office, after: str) needs { Db, Vault, Outside } fails { Refusal } {
+    let kinds = Db.ask(sql"SELECT string_agg(DISTINCT kind, ' ') FROM change WHERE n > $after::bigint")?.split(" ")
+    if kinds.contains("field") { o.shown = []; return }
+    for i in 0..o.shown.len() {
+        let now = value_at(decoded(done(o.book, Call { steps: [o.shown[i].step.clone()] }, o.people[o.shown[i].who])?)?, "answers.0")
+        let rests = at(o.shown[i].answer, "rests.*").split("|")
+        if now != o.shown[i].answer && !rests.contains("*") && !rests.any({ one => kinds.contains(one) }) {
+            let _ = dbg("${o.shown[i].step.input} rests on ${std.text.join(rests, " ")}, and changed with ${std.text.join(kinds, " ")}: ${std.json.encode(o.shown[i].answer)} ${std.json.encode(now)}")
+            assert false
+        }
+        o.shown[i].answer = now
+    }
+}
+
+test "whatever several people do in any order, history, tables, lists and totals agree, nothing is written over unseen, and what is taken back is as it was" {
+    // `SEEDS="2 3 4" STEPS=500 ./try server/base/saving_tests.blood --timeout 1000` looks further.
+    let (seeds, steps): (Vec<str>, u64) = provide { Trying } { ((std.sys.Env.var_non_empty("SEEDS") ?? "1").split(" "), std.num.parse_u64(std.sys.Env.var_non_empty("STEPS") ?? "60")?) }
+    for text in seeds {
+        let seed = std.num.parse_u64(text)?
+        provide { Trying } {
+            provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+                let o = Office { book: whole_book()?, dice: Dice { seed }, people: [olga()?, hired("Sven", ["seller"])?, hired("Tove", ["seller"])?] }
+                for i in 1..=steps {
+                    if i == steps / 2 { o.sleeps()? }
+                    if i % 3 == 0 { o.opens()? }
+                    let after = Db.ask(sql"SELECT max(n) FROM change")?
+                    o.goes_on() catch { e => { let _ = dbg("seed $seed, step $i: ${said_no(e)}"); fail e } }
+                    o.screens_hold(after)?
+                    if i % 30 == 0 { history_holds()?; o.totals_hold()? }
+                }
+                let _ = dbg("seed $seed: ${std.text.join(["$what $n" for (what, n) in o.went.entries()], ", ")}")
+            }
+        }
+    }
+}

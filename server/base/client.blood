@@ -5,7 +5,7 @@ namespace scope
 priv fn doable(book: Book, by: Actor) -> Vec<Does> needs { Db } fails { Refusal } {
     let out: Vec<Does> = []
     for one in book.does {
-        if one.open is .Everybody || one.open is .Granted && may(by, one.name)? { out.push(one.clone()) }
+        if one.open is .Everybody | .Oneself || one.open is .Granted && may(by, one.name)? { out.push(one.clone()) }
     }
     out
 }
@@ -15,7 +15,7 @@ priv fn offered(book: Book, by: Actor) -> (Vec<Does>, Vec<Kind>) needs { Db } fa
     closed(try { opened(book, .Reads)?; (doable(book, by)?, shapes(by)?) }, false)?
 }
 
-priv fn line_of(does: Does) -> str { "  /** ${does.words} */\n  \"${does.name}\": ${does.types}\n" }
+priv fn line_of(does: Does) -> str { "  /** ${does.words}${if does.open is .Oneself { " Only a colleague does this, signed in as themselves: no agent and no key." } else { "" }} */\n  \"${does.name}\": ${does.types}\n" }
 
 priv fn kind_types(kind: Kind) -> str {
     let out = "  /** ${kind.words} */\n  ${kind.name}: {\n"
@@ -112,7 +112,7 @@ priv fn types_of(book: Book, by: Actor, names: Vec<str>) -> str needs { Db } fai
 /// A line for everything, for an agent that has not said what it is after.
 priv fn index(book: Book, by: Actor) -> str needs { Db } fails { Refusal } {
     let (all, every) = offered(book, by)?
-    let does = std.text.join(["${one.name}: ${one.words}" for one in all], "\n")
+    let does = std.text.join(["${one.name}: ${one.words}" for one in all if !(one.open is .Oneself) || by.in_person()], "\n")
     let kinds = std.text.join(["${one.name}: ${one.words}, with ${std.text.join([field.name.clone() for field in one.fields if !field.common], ", ")}" for one in every], "\n")
     "What can be done:\n$does\n\nKinds of record:\n$kinds\n"
 }
@@ -172,7 +172,10 @@ priv const CLIENT: str = """
             tell(["*"]) // whatever happened while nobody listened, and whoever has been signed out is told so
             if (!answer.ok) { await new Promise((next) => setTimeout(next, 5_000)); throw answer.status }
             const reader = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
-            for (let rest = "", part = await reader.read(); !part.done && open.size; part = await reader.read()) {
+            for (let rest = "", day = new Date().toDateString(), part = await reader.read(); !part.done && open.size; part = await reader.read()) {
+              const today = new Date().toDateString()
+              if (day !== today) tell(["*"]) // what is late or due today has changed, and nobody did it
+              day = today
               clearTimeout(silence)
               silence = setTimeout(() => stop.abort(), 45_000)
               const lines = (rest + part.value).split("\\n")
@@ -199,7 +202,11 @@ priv const CLIENT: str = """
               entry.rests = answer.rests
               const text = JSON.stringify(answer)
               if (open.has(entry) && text !== last) { last = text; show(answer) }
-            } catch (e) { sorry(e) }
+            } catch (e) {
+              sorry(e)
+              // What is shown may be old by now, and no other change may come to tell of it.
+              if (!(e instanceof Refused) || e.refusal.code === "busy") setTimeout(() => open.has(entry) && void entry.ask(), 5_000)
+            }
           } while (again)
           busy = false
         } }
@@ -210,7 +217,8 @@ priv const CLIENT: str = """
       }
       return {
         call, act, find, change, watch,
-        make: <K extends keyof Kinds & string>(kind: K, set: Values<K>, id: Id = crypto.randomUUID(), how?: How) => change([{ kind, id, make: true, set }], how),
+        /** With the same `id` once more it is the same record, so it can be sent again when nobody knows whether it came. */
+        make: <K extends keyof Kinds & string>(kind: K, set: Values<K>, id: Id = crypto.randomUUID(), how?: How) => change([{ kind, id, make: true, set }], { id, ...how }),
         /** `from` holds the values you saw. The change is refused if somebody has changed one of them. */
         set: <K extends keyof Kinds & string>(kind: K, id: Id, set: Values<K>, from?: Values<K>, how?: How) => change([{ kind, id, set, from }], how),
       }

@@ -46,6 +46,21 @@ pub fn Visit.header(v: Visit, name: str) -> Option<str> { header_in(v.head, name
 /// A value from the address after `?`.
 pub fn Visit.asked(v: Visit, name: str) -> Option<str> { .Some(std.url.query_param(v.query, name) catch { NotFound | std.Malformed { .. } => return .None }) }
 
+/// The program before this one knows its sessions by this name. For as long as one may go back to it they keep it, or everybody would have to
+/// sign in again.
+pub const SESSION: str = "twenty-session"
+
+/// A cookie that no script can read and that comes back to Scope alone, for so many seconds. An empty one takes it away.
+pub fn Header.cookie(name: str, value: str, seconds: u64) -> Header needs { Records } {
+    let secure = Records.address().starts_with("https://")
+    Header { name: "set-cookie", value: "${if secure { "__Host-" } else { "" }}$name=$value; Path=/; Max-Age=${if value.is_empty() { 0 } else { seconds }}; HttpOnly; SameSite=Lax${if secure { "; Secure" } else { "" }}" }
+}
+
+pub fn Visit.cookie(v: Visit, name: str) -> Option<str> needs { Records } { cookie_in(v.head, name, !Records.address().starts_with("https://")) }
+
+/// Over HTTPS a cookie has the prefix with which a browser promises that no other site has set it, and one without it does not count.
+priv fn cookie_in(head: str, name: str, plain: bool) -> Option<str> { http.Cookie.get(header_in(head, "cookie") ?? "", if plain { name } else { "__Host-$name" }) }
+
 priv fn header_in(head: str, name: str) -> Option<str> {
     for line in head.split("\n") {
         let pair = line.split_once(":") catch { NotFound => continue }

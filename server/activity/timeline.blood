@@ -49,6 +49,9 @@ pub struct Field { pub name: str, pub was: std.json.Value, pub now: std.json.Val
 @derive(std.Json)
 priv struct Linked { id: scope.Id, item: scope.Id, kind: str }
 
+@derive(std.Json)
+priv struct Kinds { kind: str }
+
 /// Changes that one person makes to one record within ten minutes are one.
 priv const TOGETHER: i64 = 600_000_000_000
 
@@ -83,7 +86,9 @@ priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { sc
         entries.push(Entry { at: line.at.clone(), did, kind, id, name: .None, sort: .None, who: line.who.clone(), via: line.via.clone(), rule: line.rule.clone(), calls: if line.call is .Some(call) { [call] } else { [] }, fields })
     }
     entries.retain { one => !(one.did is .Changed) || !one.fields.is_empty() }
+    // Also what is not there yet: the first change of the record itself, or its first file.
     let rests: Vec<str> = ["about", "member"]
+    rests.append_move([one.kind.clone() for one in scope.known<Kinds>(sql"SELECT kind FROM record WHERE id = ${ask.record} UNION SELECT name FROM kind WHERE \"on\" IS NOT NULL")?])
     named(mut entries, mut rests)?
     entries.sort_by_key { one => 0 - moment_of(one.at) }
     Happenings { entries, more: if told.len() == 1_000 { .Some(told[told.len() - 1].n) } else { .None }, rests: scope.once_each(rests) }

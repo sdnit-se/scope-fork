@@ -169,9 +169,16 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
         let link = kind.field(step.before)?
         rested(mut rests, link)
         if link.holds is .Any || link.links.is_none() { fail Refusal.on(path, "${link.words} leads to many kinds, so a test cannot look through it.") }
+        // Where nothing is linked there is nothing, so it is empty and it is none of these.
+        if fits.empty == .Some(true) { parts.push(sql"(${tested(hand, by, kind, Where { field: .Some(path.clone()), empty: .Some(false) }, mut rests)?}) IS NOT TRUE") }
+        if fits.differs.is_some() { parts.push(sql"(${tested(hand, by, kind, Where { field: .Some(path.clone()), equals: fits.differs.clone() }, mut rests)?}) IS NOT TRUE") }
+        let more = fits.equals.is_some() || fits.has.is_some() || fits.from.is_some() || fits.before.is_some() || fits.to.is_some() || fits.empty == .Some(false)
+        if !more && (fits.differs.is_some() || fits.empty.is_some()) { return sql.and_all(parts) }
         let there = shape(hand, link.links ?? "")?
-        let inner = Where { field: .Some(step.after.clone()), all: .None, any: .None, none: .None, words: .None, ..fits.clone() }
-        parts.push(sql"EXISTS (SELECT FROM (SELECT ${if link.holds is .Links { sql"unnest(${link.at()})" } else { link.at() }} AS to_id) o JOIN ${sql.ident(there.name)} t ON t.id = o.to_id WHERE ${there.guard()} AND ${tested(hand, by, there, inner, mut rests)?})")
+        let inner = Where { field: .Some(step.after.clone()), all: .None, any: .None, none: .None, words: .None, differs: .None, empty: if fits.empty == .Some(true) { .None } else { fits.empty }, ..fits.clone() }
+        // What lies in the trash is not shown in a link, so nothing is found by it either, unless somebody asks whether it lies there.
+        let alive = if step.after == "trashed_at" { sql"true" } else { sql"t.trashed_at IS NULL" }
+        parts.push(sql"EXISTS (SELECT FROM (SELECT ${if link.holds is .Links { sql"unnest(${link.at()})" } else { link.at() }} AS to_id) o JOIN ${sql.ident(there.name)} t ON t.id = o.to_id WHERE $alive AND ${there.guard()} AND ${tested(hand, by, there, inner, mut rests)?})")
         return sql.and_all(parts)
     }
     let field = kind.field(path)?
@@ -203,9 +210,10 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
     sql.and_all(parts)
 }
 
-/// Whether there is nothing in it.
+/// Whether there is nothing in it, as an answer shows it: a link to what lies in the trash is empty.
 priv fn hollow(field: Field) -> sql.Query {
     match field.holds {
+        .Link | .Any => sql"(${field.told()} IS NULL)",
         .Text | .Prose | .Email | .Phone | .Web => sql"(coalesce(${field.at()}, '') = '')",
         .Choices | .Emails | .Phones | .Links => sql"(coalesce(${field.at()}, '{}') = '{}')",
         _ => sql"(${field.at()} IS NULL)",
@@ -511,8 +519,9 @@ pub struct Hit { pub id: Id, pub kind: str, pub name: str }
 pub struct Hits { pub hits: Vec<Hit> }
 
 /// Every word must begin a word in a field that the caller may see, so nobody finds a person by an address hidden from them. A number is
-/// looked for as it stands and as somebody in the company's own country may have meant it.
-/// `OFFSET 0` makes PostgreSQL look each word up by itself. Without it, it takes them for many and reads every word there is.
+/// looked for as it stands and as somebody in the company's own country may have meant it. Of a single letter, which half of everything has,
+/// only the best two thousand are looked at any closer. `OFFSET 0` makes PostgreSQL look each word up by itself. Without it, it takes them
+/// for many and reads every word there is.
 priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } {
     let names = Db.ask(sql"""
         SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, coalesce(l.formula, 't.' || quote_ident(l.name)), '', k.name,
@@ -525,7 +534,7 @@ priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } 
         WITH s AS MATERIALIZED (SELECT kind, sees FROM ${sight(by)?} WHERE ${if ask.kinds is .Some(kinds) { sql"kind = ANY (${listed(kinds)})" } else { sql"true" }}), asked AS (SELECT word::tsquery AS word FROM unnest(${listed(sought)}) word),
           h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, a.word)) AS rank FROM asked a CROSS JOIN LATERAL (SELECT * FROM word WHERE words @@ a.word OFFSET 0) w
             JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) GROUP BY 1, 2 HAVING count(DISTINCT a.word) = (SELECT count(*) FROM asked))
-        SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank FROM h) x WHERE name IS NOT NULL ORDER BY rank DESC, name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
+        SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank FROM (SELECT * FROM h ORDER BY rank DESC, record LIMIT 2000) h) x WHERE name IS NOT NULL ORDER BY rank DESC, name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
         """)? }
 }
 

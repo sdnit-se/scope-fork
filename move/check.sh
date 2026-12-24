@@ -18,8 +18,10 @@ if [ "${1:-}" != tests ]; then ./try blood build moving.main -o "$WORK/move"; fi
 ./try blood build scope.main -o "$WORK/scope"
 
 # An old database as the old program would have left it, and a new one as the server makes it, where somebody has said where the company is.
-sql postgres -c 'CREATE DATABASE move_old' -c 'CREATE DATABASE move_new'
+sql postgres -c 'CREATE DATABASE move_old' -c 'CREATE DATABASE move_marketing' -c 'CREATE DATABASE move_new'
 sql move_old < move/trial/old.sql
+sql move_marketing < move/trial/marketing.sql
+sql postgres -c 'CREATE DATABASE move_silent TEMPLATE move_marketing' # where nobody has written anything, and which all may look in
 export SCOPE_SECRET="a word that is long enough for this one" SCOPE_ADDRESS=https://crm.example.test SCOPE_LISTEN="127.0.0.1:$((port + 1))"
 scope() { SCOPE_DATABASE_URL="${MOVE_TRIAL_URL%/*}/$1?sslmode=disable" "$WORK/scope" "${@:2}" 2>"$WORK/scope.log" || { cat "$WORK/scope.log"; return 1; }; }
 scope move_new types >/dev/null

@@ -89,3 +89,31 @@ test "a legal hold that was placed, ended or erased here is so there, by the sam
         }
     }
 }
+
+test "when a case was closed is known from the changes of its stage, whichever of the two places tells of them" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO core."applicationVariable" (key, value, "applicationId") VALUES ('RECRUITMENT_CLOSED_CASE_RETENTION_MONTHS', '${sealed_there("6", .Company, Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() })?}', n(2));
+                INSERT INTO "_jobApplication" (id, name, stage) VALUES (n(131), 'table', 'LOST'), (n(132), 'both', 'HIRED'), (n(133), 'import', 'LOST'), (n(134), 'gap', 'LOST');
+                INSERT INTO "_applicationStageChange" (id, "jobApplicationId", "fromStage", "toStage", "changedAt", "changedById") VALUES (n(201), n(131), NULL, 'APPLICATION', '2026-10-01+00', n(32)), (n(202), n(131), 'APPLICATION', 'LOST', '2026-11-01+00', n(33)),
+                  (n(203), n(132), 'OFFER', 'HIRED', '2026-11-05 10:00:05+00', n(32)), (n(204), n(133), NULL, 'LOST', '2026-11-02+00', NULL), (n(205), n(134), NULL, 'APPLICATION', '2026-10-01+00', NULL), (n(206), n(134), 'OFFER', 'LOST', '2026-11-03+00', NULL);
+                INSERT INTO "timelineActivity" (id, "createdAt", "updatedAt", "targetJobApplicationId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), '2026-11-05 10:00:06+00', '2026-11-05 10:00:06+00', n(132), n(32), '2026-11-05 10:00:05+00', '{"action":"updated"}', '{"diff":{"stage":{"before":"OFFER","after":"HIRED"}}}');
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT a.name, case_closed(a.id, a.stage, a.closed_on)::date AS closed, (case_state(a.id, a.stage, a.closed_on, a.confirmed_at)).state AS keeping, (SELECT count(*) FROM change WHERE record = a.id AND now ? 'stage') AS lines FROM application a ORDER BY id")?
+                == "table|2026-11-01|confirm|2\nboth|2026-11-05|confirm|1\nimport|-|confirm|1\ngap|-|confirm|2"
+            assert here("SELECT (SELECT given FROM member m WHERE m.id = c.by) AS by, was, now FROM change c WHERE record = n(131) ORDER BY n")? == "Sven|{\"stage\": null}|{\"stage\": \"application\"}\nTove|{\"stage\": \"application\"}|{\"stage\": \"lost\"}"
+            assert handing(["recruitment"])?.contains("6: So many months the old program keeps a closed case")
+            done_here("UPDATE setting SET value = '6' WHERE name = 'recruitment.months'")?
+            assert handing(["recruitment"])? == "done"
+            // A move that is made here is written down there, by whoever made it.
+            done_here("UPDATE application SET stage = 'reference' WHERE id = n(131)")?
+            assert giving(["recruitment"])? == "1 rows were written in the old Scope."
+            assert asked_there("SELECT \"fromStage\", \"toStage\", \"changedById\" = n(32) AS sven, \"changedAt\" > now() - interval '1 hour' AS now FROM \"_applicationStageChange\" WHERE \"jobApplicationId\" = n(131) ORDER BY \"changedAt\" DESC LIMIT 1")? == "LOST|REFERENCE|true|true"
+            there("INSERT INTO \"_candidateNote\" (\"of\") VALUES ('x')")?
+            assert handing(["recruitment"])?.contains("A confidential note was written there")
+        }
+    }
+}

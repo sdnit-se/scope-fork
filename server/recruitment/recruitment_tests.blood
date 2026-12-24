@@ -81,6 +81,7 @@ test "how long a case is kept follows from its stages, its day, its hold and wha
             let months = id_of("setting:recruitment.months")
             for wrong in ["0", "121", "1.5", "\"6\"", "-3"] { assert refusal(olga, "change", these([Change.to("setting", months, [to("value", decoded<std.json.Value>(wrong)?)])])).starts_with("invalid") }
             let _ = tried(olga, "change", these([Change.to("setting", months, [to("value", 6u64)])]))?
+            Db.say("UPDATE change SET at = '2026-01-01T12:00:00Z' WHERE now ->> 'stage' = 'application'")?
             // The last day of a month that is shorter counts as the same day.
             Db.say("UPDATE change SET at = '2026-08-31T12:00:00Z' WHERE now ->> 'stage' = 'lost'")?
             assert case_says(rut, "application", one, "closed_at")?.starts_with("2026-08-31T12:00") && case_says(rut, "application", one, "kept_until")? == "2027-02-28"

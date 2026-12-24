@@ -128,6 +128,7 @@ priv fn fill(mut plan: Plan, known: Vec<(str, str)>) {
         for line in mut source.lines {
             line.says = filled(line.says, known)
             for pair in mut line.back { pair.1 = filled(pair.1, known) }
+            for pair in mut line.meant { pair.0 = filled(pair.0, known) }
         }
         for pair in mut source.passes { pair.0 = filled(pair.0, known) }
         for pair in mut source.odd { pair.0 = filled(pair.0, known) }

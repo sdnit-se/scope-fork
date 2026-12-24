@@ -9,7 +9,14 @@ const WATCHED = `(() => {
   window.still = () => performance.now() - last
 })()`
 
-const QUIET = 300, PATIENCE = 30_000
+/** Has it be another time in a page, or here. Chromium itself cannot be told so: with a library between it and its clock it waits in circles. */
+export const shifted = (ms: number) => `globalThis.Date = new Proxy(Date, {
+  construct: (real, given, as) => Reflect.construct(real, given.length ? given : [real.now() + ${ms}], as),
+  apply: (real) => new real(real.now() + ${ms}).toString(),
+  get: (real, name) => (name === "now" ? () => real.now() + ${ms} : Reflect.get(real, name)),
+})`
+
+const QUIET = 300, PATIENCE = 90_000
 export const took = new WeakMap<Page, number>()
 const asked = new WeakMap<Page, Set<Request>>()
 
@@ -52,8 +59,8 @@ export const click = (page: Page, one: Locator) => then(page, () => one.click())
 const ready = (page: Page) => page.waitForFunction(`(() => { const on = document.activeElement; return on && (on.matches("input, textarea") || on.isContentEditable || on.tagName === "IFRAME") })()`, undefined, { timeout: 5_000 }).catch(() => {})
 export const type = (page: Page, text: string) => then(page, async () => { await ready(page); await page.keyboard.type(text, { delay: 5 }) })
 export const key = (page: Page, name: string) => then(page, () => page.keyboard.press(name))
-export const go = (page: Page, path: string) => then(page, () => page.goto(path, { timeout: 90_000 }))
-export const again = (page: Page) => then(page, () => page.reload())
+export const go = (page: Page, path: string) => then(page, () => page.goto(path, { waitUntil: "commit", timeout: 90_000 }))
+export const again = (page: Page) => then(page, () => page.reload({ waitUntil: "commit", timeout: 90_000 }))
 export const menu = (page: Page, name: string | RegExp) => then(page, () => page.getByRole("link", { name, exact: typeof name === "string" }).first().click())
 export const folder = async (page: Page, name: string, item: string | RegExp) => {
   if (!(await page.getByRole("link", { name: item }).first().isVisible())) await press(page, name)

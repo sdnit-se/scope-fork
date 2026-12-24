@@ -16,7 +16,7 @@ import { createHmac } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import type { Page } from "playwright-core"
 import { changes, screens, stored, timeless, type Change, type Rows } from "./compare.ts"
-import { again, APPLICATION, COMPANY, DEAL, go, id, LIST, PERSON, press, rest, TASK, took, wait, watch } from "./hands.ts"
+import { again, APPLICATION, COMPANY, DEAL, go, id, LIST, PERSON, press, rest, shifted, TASK, took, wait, watch } from "./hands.ts"
 import { outside } from "./outside.ts"
 import { steps, type Who } from "./steps.ts"
 
@@ -48,22 +48,18 @@ const side: Side = file ? read(file) : {
 
 if (!process.env.IN_DAY) {
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
-  const clock = process.env.FAKETIME_TIMESTAMP_FILE, env = ["IN_DAY=1", "FAKETIME_TIMESTAMP_FILE="]
-  if (other && clock) {
-    // Scope reads its clock from a file, and Chromium's processes may read none.
-    const back = `-${Math.floor((Date.now() - other.began) / 1000)}`
-    writeFileSync(clock, back)
-    await wait(1_500)
-    env.push(`LD_PRELOAD=${root}/.blood/start/faketime.so`, `FAKETIME=${back}`)
-  }
+  const clock = process.env.FAKETIME_TIMESTAMP_FILE, back = other && clock ? Math.floor((Date.now() - other.began) / 1000) : 0
+  if (clock) writeFileSync(clock, `-${back}`)
+  await wait(1_500)
   // Chromium drops what it is loading whenever a network comes or goes, as with each container that somebody starts. So where there is
   // `pasta` it gets a network of its own, with only these ports in it.
   const ports = [...new Set([...`${JSON.stringify(side)} ${process.env.SCOPE_ADDRESS} ${process.env.CONTROL} ${process.env.OUTSIDE}`.matchAll(/(?:localhost|127\.0\.0\.1):(\d+)/g)].map((one) => one[1]))]
-  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--"] : []), "env", ...env, process.execPath, ...process.argv.slice(1)], { stdio: ["ignore", "inherit", "inherit"] })
+  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--"] : []), process.execPath, ...process.argv.slice(1)], { env: { ...process.env, IN_DAY: String(-back * 1000) }, stdio: ["ignore", "inherit", "inherit"] })
   await child.exited
   if (clock) writeFileSync(clock, "+0")
   process.exit(child.exitCode ?? 1)
 }
+;(0, eval)(shifted(Number(process.env.IN_DAY)))
 mkdirSync(out, { recursive: true })
 const day: Day = { began: Date.now(), steps: [] }
 
@@ -94,6 +90,7 @@ async function signIn(who: At): Promise<Page> {
   await context.route((url) => url.protocol.startsWith("http") && url.origin !== side.origin && (side.old || !["localhost", "127.0.0.1"].includes(url.hostname)), (route) => route.abort())
   if (person.session) await context.addCookies([{ name: "scope", value: person.session, url: side.origin }])
   const page = await context.newPage(), since = performance.now()
+  await page.addInitScript(shifted(Number(process.env.IN_DAY)))
   await watch(page)
   pages.set(who, page)
   // Whoever comes first to a front end that is being written waits until all of it has been read.

@@ -53,6 +53,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.made("picture", "id", "$WHOSE IS NOT NULL")
     p.passes("t.path LIKE 'core-picture/%' OR t.path LIKE 'files-field/%'", "The attachment that holds it brings it")
     p.passes("NOT (t.path LIKE 'core-picture/%' OR t.path LIKE 'files-field/%')", "The programs that were inside the old program, and lists that somebody took out")
+    p.sets("company", "SELECT to_json(btrim(\"displayName\")) FROM core.workspace WHERE \"deletedAt\" IS NULL AND btrim(\"displayName\") <> ''")
     p.sets("logo", "SELECT to_json(\"logoFileId\") FROM core.workspace WHERE \"deletedAt\" IS NULL AND \"logoFileId\" IS NOT NULL")
     p.odd("$WHOSE IS NULL AND $KEPT_WITH IS NULL AND t.id NOT IN (SELECT \"logoFileId\" FROM core.workspace WHERE \"logoFileId\" IS NOT NULL)", "Somebody sent it and never put it on anything. It comes along, and nobody but whoever looks in the database sees it")
     p.leaves("workspaceId applicationId isStaticAsset settings status applicationRegistrationId contentSha256", "How the old program kept its files")

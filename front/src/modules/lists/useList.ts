@@ -10,7 +10,8 @@ import { useRows } from '@/records/seen';
 import { useSave } from '@/records/useSave';
 import { type Row } from '@/records/values';
 import { testsIn } from '@/lists/tests';
-import { both, isKept, orderOf, type View, VIEW_FIELDS, viewOf, wholeKind } from '@/lists/view';
+import { both, isKept, orderOf, type View, viewOf, wholeKind } from '@/lists/view';
+import { VIEWS } from '@/start/arrangement';
 
 /** What somebody has made of a list for themselves. It stays as they left it in this browser, and nobody else sees it. */
 export type Tried = Partial<Pick<View, 'columns' | 'groups' | 'looks'>> & {
@@ -94,10 +95,9 @@ export const useNow = (ids: string[]) => {
 
 /** The views of a kind that somebody may see: everybody's, then their own. */
 export const useViews = (kind: Kind | undefined) => {
-  const { rows } = useRows(
-    'view',
-    kind && { fields: VIEW_FIELDS, where: { field: 'kind', is: kind.name }, order: ['place', 'name'], limit: 2000 },
-  );
+  // The question that a page begins with, so its answer is there already.
+  const all = useRows('view', kind && VIEWS).rows;
+  const rows = useMemo(() => all?.filter(({ ask }) => (ask as View['ask']).kind === kind?.name), [all, kind?.name]);
   const now = useNow(rows?.map(({ id }) => id) ?? []);
   return useMemo(() => {
     if (!kind || rows === undefined) return undefined;

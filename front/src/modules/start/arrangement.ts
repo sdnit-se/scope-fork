@@ -16,6 +16,12 @@ export const VIEW = [
   'place',
   'owner',
 ] as const;
+/** The question for all views that somebody may see. */
+export const VIEWS = {
+  fields: [...VIEW],
+  order: ['place', 'name'],
+  limit: 2000,
+};
 export const PAGE = ['name', 'sort', 'kind', 'layout'] as const;
 export const ENTRY = [
   'name',

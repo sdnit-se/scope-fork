@@ -44,7 +44,7 @@ const useStep = (way: 'before' | 'after') => {
     if (!at || !one) return;
     const kind = at.name;
     const { [way]: next } = await neighbours(store, kind, one.id);
-    if (next === undefined) return;
+    if (!next) return;
     const address = getAppPath(AppPath.RecordShowPage, {
       objectNameSingular: kind,
       objectRecordId: next,

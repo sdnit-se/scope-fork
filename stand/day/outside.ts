@@ -115,8 +115,10 @@ export const outside: Step[] = [
     const invoiced = async () => (await asks("find", { kind: "company", fields: ["invoiced_this_year", "last_invoice"], where: { field: "id", is: id(COMPANY, 3) } })).rows[0]?.invoiced_this_year?.amount
     for (const since = Date.now(); Date.now() - since < 60_000 && Number(await invoiced()) !== 37_500; ) await wait(2_000)
     must(Number(await invoiced()) === 37_500, `The customer has ${await invoiced()} invoiced this year, and not 37500.`)
-    const page = await as("admin")
+    // The administrator has signed out by now, and it is the seller who wants to know.
+    const page = await as("seller")
     await open(page, "company", COMPANY, 3)
+    await says(page, "SEK 37.5k")
     return page
   }],
   ["seller", "finds what was put off when its day has come", "inbox", async ({ as, later }) => {

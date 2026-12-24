@@ -312,6 +312,7 @@ export const steps: Step[] = [
   ["admin", "makes a key for a program", "agents", async ({ page, old }) => {
     await go(page, old ? "/settings/developers/apis/new" : "/settings/developers")
     if (old) return void (await page.getByPlaceholder("T.ex. bakre kontor integration").fill("Bokföringen"), await press(page, "Spara"))
+    await press(page, "API-nycklar")
     await page.getByLabel("Vad den är till för").fill("Bokföringen")
     await page.getByLabel("Roll", { exact: true }).last().selectOption({ label: "Admin" })
     await press(page, "Skapa API-nyckel")

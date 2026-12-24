@@ -218,7 +218,7 @@ export const mailbox = css`
       border-top: 1px solid ${hairline};
       padding: 12px 0;
       /* So that what is done with it is seen too. */
-      scroll-margin-bottom: 80px;
+      scroll-margin-bottom: 100px;
     }
     & li[data-ours='true'] {
       box-shadow: inset 2px 0 0 ${line};

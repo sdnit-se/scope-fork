@@ -12,6 +12,7 @@ export default {
     {
       address: '/mailbox',
       page,
+      sees: 'thread',
       named: { label: 'Shared inbox', icon: 'IconMessageCircle' },
     },
     { address: '/mailbox/:threadId', page },

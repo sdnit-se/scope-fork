@@ -57,6 +57,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.goes_by("person.known_as", "recruitment", "It is what makes somebody a candidate, whom no mailing is sold to.")
     b.goes_by("application.stage", "hired lost", "A case that is hired or lost is closed, and its time begins to run.")
     b.once("candidate", CANDIDATE)
+    b.once("a source makes no candidate", BY_WHAT_THEY_ARE)
     b.once("latest", scope.customers.LATEST_KEPT)
 
     b.setting("recruitment.months", "How many months a closed case is kept, from 1 to 120, once somebody who knows the law has said so. Without it nothing is erased", .Number)
@@ -107,18 +108,24 @@ priv const CASE: str = """
     """
 
 /// Who is a candidate, for everybody who has to know, such as `WHERE NOT is_candidate(p.id)`: what is written about one never comes to a
-/// company, and no mailing is sold to them. Any of these is enough, and an application counts in the trash too. A note or task is `apart`
-/// when it is linked to a candidate, to a deal about recruitment, or to anything else than people, companies and deals.
+/// company, and no mailing is sold to them. Any of these is enough but for `came_from`, and an application counts in the trash too. A note or
+/// task is `apart` when it is linked to a candidate, to a deal about recruitment, or to anything else than people, companies and deals.
 priv const CANDIDATE: str = """
     CREATE VIEW candidate AS SELECT id FROM person WHERE candidate IS NOT NULL OR came_from IS NOT NULL OR 'recruitment' = ANY (known_as) UNION ALL SELECT person FROM application WHERE person IS NOT NULL;
     CREATE FUNCTION is_candidate(one uuid) RETURNS boolean LANGUAGE sql STABLE AS $$$$ SELECT EXISTS (SELECT FROM candidate WHERE id = one) $$$$;
     CREATE VIEW apart AS SELECT a.item FROM about a JOIN record r ON r.id = a.target WHERE a.trashed_at IS NULL AND CASE r.kind WHEN 'company' THEN false
       WHEN 'person' THEN EXISTS (SELECT FROM candidate c WHERE c.id = r.id) WHEN 'deal' THEN EXISTS (SELECT FROM deal d WHERE d.id = r.id AND d.sort = 'recruitment') ELSE true END
     """
-/// A yes holds for a year. Without one there has to be a case that is still kept, or there is no reason to know a candidate.
+/// How somebody came in does not make them a candidate. Customers and brokers were found on LinkedIn too, and what a seller writes about one
+/// belongs to their company.
+priv const BY_WHAT_THEY_ARE: str = """
+    CREATE OR REPLACE VIEW candidate AS SELECT id FROM person WHERE candidate IS NOT NULL OR 'recruitment' = ANY (known_as) UNION ALL SELECT person FROM application WHERE person IS NOT NULL
+    """
+/// A yes holds for a year. Without one there has to be a case that is still kept, or there is no reason to know a candidate, or somebody of
+/// whom it is written how they came in as one.
 priv const POOL: str = """
     CASE WHEN t.pool_consent <= current_date THEN CASE WHEN t.pool_consent + interval '1 year' > now() THEN 'in' ELSE 'expired' END
-      WHEN t.pool_consent IS NOT NULL OR is_candidate(t.id) AND NOT EXISTS (SELECT FROM application a WHERE a.person = t.id AND a.trashed_at IS NULL AND (case_state(a.id, a.stage, a.closed_on, a.confirmed_at)).state <> 'over') THEN 'review' END
+      WHEN t.pool_consent IS NOT NULL OR (t.came_from IS NOT NULL OR is_candidate(t.id)) AND NOT EXISTS (SELECT FROM application a WHERE a.person = t.id AND a.trashed_at IS NULL AND (case_state(a.id, a.stage, a.closed_on, a.confirmed_at)).state <> 'over') THEN 'review' END
     """
 
 @derive(Copy, std.Json)

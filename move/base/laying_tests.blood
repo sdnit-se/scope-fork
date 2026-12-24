@@ -80,7 +80,7 @@ test "whoever listens in the new Scope hears which kinds were copied, though no 
     }
 }
 
-test "what a row rests on elsewhere is noticed when its source has its turn, and an area says when all of it was gone through" {
+test "what a row rests on elsewhere is noticed when its source has its turn, and each turn says that somebody is at work" {
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
@@ -88,16 +88,16 @@ test "what a row rests on elsewhere is noticed when its source has its turn, and
             let (r, since): (Ready, Vec<Since>) = (whole_plan()?, [])
             let _ = pass(r, mut since, .All)?
             there("INSERT INTO \"timelineActivity\" (id, \"targetTaskId\", \"happensAt\", \"timelineActivityTypeSnapshot\", properties) VALUES (n(301), n(2), '2026-12-05+00', '{\"action\":\"updated\"}', '{\"diff\":{\"status\":{\"before\":\"TODO\",\"after\":\"DONE\"}}}')")?
-            New.say("UPDATE resting SET copied_at = NULL")?
             // As if all of that had been written long ago.
             since = [Since { place: .Records, from: asked_there("SELECT pg_snapshot_xmax(pg_current_snapshot())::text AS at")?, to: "" }]
             assert in_words(pass(r, mut since, .Since)?) == "0 0 0 0" && here("SELECT finished_at::date AS at FROM task")? == "2026-12-20"
             // One that has nothing to do with it, its own, and the history, which comes last.
             for turn in [0u64, r.plan.sources.find_index({ s => s.kind == "task" }) ?? 0, r.plan.sources.len()] {
-                assert here("SELECT count(copied_at) AS n FROM resting")? == "0"
+                New.say("UPDATE resting SET copied_at = NULL")?
                 let _ = pass(r, mut since, .Turn(turn))?
+                assert here("SELECT count(*) AS n FROM resting WHERE copied_at IS NULL")? == "0"
             }
-            assert here("SELECT finished_at::date AS at FROM task")? == "2026-12-05" && here("SELECT count(*) AS n FROM change WHERE call = n(301)")? == "1" && here("SELECT count(*) AS n FROM resting WHERE copied_at IS NULL")? == "0"
+            assert here("SELECT finished_at::date AS at FROM task")? == "2026-12-05" && here("SELECT count(*) AS n FROM change WHERE call = n(301)")? == "1"
         }
     }
 }

@@ -1,7 +1,8 @@
 namespace scope
 
 /// Nights that were invented and played through the program that this one takes the place of: what Kleer answered, what was here before, and
-/// what the old program made of it. Where Kleer shares a row out between two areas it gave all of it to the first, and here stands what is right.
+/// what the old program made of it. It gave all of a row that is shared out between two areas to the first, and said nothing of an invoice to a
+/// number that is in no list. Here stands what is right.
 @derive(std.Json)
 priv struct KleerPlayed { name: str, day: str, sets_customer: bool, makes_tasks: bool, member: Option<str>, kleer: std.json.Value, before: std.json.Value, after: std.json.Value }
 
@@ -279,6 +280,12 @@ test "a customer is the company with its number, or else with its name, and one 
             assert kleer_night("2026-12-24")? == "" && kleer_on(other, "last_invoice")? == "2026-11-30" && kleer_on(one, "last_invoice")?.is_empty()
             let _ = tried(olga, "change", these([Change { kind: "company", id: .Some(other), trash: .Some(true) }, Change { kind: "company", id: .Some(one), trash: .Some(true) }]))?
             assert kleer_night("2026-12-24")? == "" && Db.ask(unpaired)? == "Kvåst & Co AB 0"
+            // One that is gone from Kleer's list keeps what it was invoiced by its number. When nobody has the number, that is told by it.
+            let _ = tried(olga, "change", these([Change { kind: "company", id: .Some(other), trash: .Some(false) }]))?
+            Posted.answers("/4711/client?", 200, quoted("{'clients':[{'id':12,'name':'Another'}]}"))
+            assert kleer_night("2026-12-24")? == "" && kleer_on(other, "last_invoice")? == "2026-11-30" && Db.ask(unpaired)? == "" && kleer_night("2026-12-25")? == "" && kleer_last("changed")? == "0"
+            let _ = tried(olga, "change", these([Change { kind: "company", id: .Some(other), trash: .Some(true) }]))?
+            assert kleer_night("2026-12-25")? == "" && Db.ask(unpaired)? == "7 0"
             // A name that says only what kind of company it is is no name.
             Posted.answers("/4711/client?", 200, quoted("{'clients':[{'id':7,'name':'AB (publ)'}]}"))
             let nameless = new_id()?

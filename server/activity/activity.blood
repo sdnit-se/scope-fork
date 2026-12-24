@@ -41,7 +41,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.once("dated", DATED)
     b.rule("a-link-needs-the-right-to-change", ["about"], [], may_be_linked)?
     b.rule("on-the-account", ["about"], [], on_the_account)?
-    b.rule("recruitment-stays-off-accounts", ["about", "person", "deal", "application"], ["item", "target", "trashed_at", "candidate", "came_from", "known_as", "sort", "person"], off_the_accounts)?
+    b.rule("recruitment-stays-off-accounts", ["about", "person", "deal", "application"], ["item", "target", "trashed_at", "candidate", "known_as", "sort", "person"], off_the_accounts)?
     b.rule("done-when-it-is-ticked", ["task"], ["state"], ticked)?
     b.rule("the-editor-starts-from-the-text", ["note", "task"], ["body"], written_as_text)?
     b.once("whoever makes a task has it", "ALTER TABLE task ALTER owner SET DEFAULT in_person()")

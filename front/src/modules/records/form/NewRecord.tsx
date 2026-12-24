@@ -4,6 +4,7 @@ import { useStore } from 'jotai';
 import {
   type KeyboardEvent,
   useContext,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -26,7 +27,13 @@ import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { BoxedCell } from '@/records/Cell';
-import { type Form, formState, useNewDraft } from '@/records/form/form';
+import {
+  type Form,
+  formState,
+  useForgetForm,
+  useKeepForm,
+  useNewDraft,
+} from '@/records/form/form';
 import { fieldOf, useKind } from '@/records/kinds';
 import { askedBy } from '@/records/page/layout';
 import { useLayout } from '@/records/page/pages';
@@ -69,6 +76,14 @@ const StyledFields = styled.div`
   }
 `;
 
+const StyledLeft = styled.div`
+  align-items: center;
+  color: ${themeCssVariables.font.color.secondary};
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${themeCssVariables.spacing[1]};
+`;
+
 const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
 
 /** Leaves the input that is open, with what is typed in it saved on the draft. */
@@ -93,6 +108,9 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const make = useMake();
   const open = useOpen(true);
   const newDraft = useNewDraft();
+  const keep = useKeepForm();
+  const forget = useForgetForm();
+  const isMade = useRef(false);
   const layout = useLayout(kind, 'form');
   const mayArrange = useKind('page')?.may.includes('change') === true;
   const row = (useAtomFamilyStateValue(recordStoreFamilyState, form.id) ?? {
@@ -117,6 +135,20 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const single = word(kind.single ?? kind.words);
   const Icon = getIcon(kind.icon ?? undefined);
 
+  useEffect(() => {
+    if (!isMade.current) keep(form);
+  }, [keep, form, row]);
+  useEffect(() => {
+    const leaving = () => {
+      const { activeElement } = document;
+      if (activeElement?.matches('input, textarea')) leaveInput(activeElement);
+      if (!isMade.current) keep(form);
+    };
+    window.addEventListener('pagehide', leaving);
+
+    return () => window.removeEventListener('pagehide', leaving);
+  }, [keep, form]);
+
   const create = async (another = false) => {
     if (isBusy) return;
     setIsBusy(true);
@@ -125,13 +157,14 @@ const Fields = ({ form, kind, page }: FormProps) => {
       Object.entries(typed).filter(([, value]) => value != null),
     );
     const linked = Object.values(values).map((value) => (value as Linked).id);
-    const isMade = await make(
+    isMade.current = await make(
       // Those that were made for a link that leads elsewhere by now are not needed.
       ...form.made.filter((one) => linked.includes(one.id)),
       { kind: kind.name, id, values },
     );
     setIsBusy(false);
-    if (!isMade) return;
+    if (!isMade.current) return;
+    forget(kind.name);
 
     if (another) {
       newDraft(page, form);
@@ -198,6 +231,17 @@ const Fields = ({ form, kind, page }: FormProps) => {
               (target as Element).closest('[tabindex="0"]') ?? last.current;
           }}
         >
+          {form.isLeft && (
+            <StyledLeft>
+              {t`You wrote this before, and never created it.`}
+              <LightButton
+                onClick={() => {
+                  forget(kind.name);
+                  newDraft(page, form);
+                }}
+              >{t`Start over`}</LightButton>
+            </StyledLeft>
+          )}
           {fields.map((field, at) => (
             <BoxedCell
               key={`${form.id}-${field.name}`}

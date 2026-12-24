@@ -136,6 +136,9 @@ test "people and companies that may be the same are named with the reason, and t
             assert at(tried(sven, "alike", scope.many.Alike { kind: "company", id: .Some(acme) })?, "pairs") == "[]"
             let _ = as_scope([Change.to("field", id_of("field:person.phone"), [to("closed", true)])])?
             assert at(tried(sven, "alike", scope.many.Alike { kind: "person" })?, "pairs.*.why") == "[\"name\"]"
+            // Whoever knows that they are two says so once, whichever they name first.
+            let _ = tried(sven, "change", these([Change.make("unlike", new_id()?, [to("one", at(people, "pairs.0.other")), to("other", at(people, "pairs.0.one"))])]))?
+            assert at(tried(sven, "alike", scope.many.Alike { kind: "person" })?, "pairs") == "[]"
         }
     }
 }

@@ -7,6 +7,7 @@ export default {
     {
       address: '/shebang/news',
       page: lazy(() => import('./NewsPage')),
+      sees: 'news',
       named: { label: 'News', icon: 'IconNews' },
     },
   ],

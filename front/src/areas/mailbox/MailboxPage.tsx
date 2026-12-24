@@ -21,9 +21,10 @@ const MailboxPage = () => {
   const { threadId } = useParams<{ threadId: string }>();
   const [params, setParams] = useSearchParams();
   const asked = params.get('view');
-  const view = isView(asked) ? asked : 'needs_reply';
   const [words, setWords] = useState('');
   const [query] = useDebounce(words.trim(), 250);
+  // Whoever looks for something does not know how it stands with it.
+  const view = query ? 'all' : isView(asked) ? asked : 'needs_reply';
   const [limit, setLimit] = useState(PAGE);
 
   const tests: Where[] = [];
@@ -88,6 +89,7 @@ const MailboxPage = () => {
                   aria-selected={one === view}
                   onClick={() => {
                     setParams({ view: one }, { replace: true });
+                    setWords('');
                     setLimit(PAGE);
                   }}
                 >

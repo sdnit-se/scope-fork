@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { type Id, scope, useAnswer } from 'scope';
 
+import { through } from '~/areas/word';
 import { MailPanel, useOneAtATime } from '~/areas/mail/MailPanel';
 import { toldBy, whyStopped } from '~/areas/audience/why';
 
@@ -276,7 +277,9 @@ export default function Consent() {
           <ul>
             {answer.said.slice(0, MOST).map((one) => {
               const by = toldBy(
-                one.told_by || one.made_by?.name || one.made_via || 'Scope',
+                through(
+                  one.told_by || one.made_by?.name || one.made_via || 'Scope',
+                ),
               );
 
               return (

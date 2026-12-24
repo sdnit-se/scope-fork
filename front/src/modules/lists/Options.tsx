@@ -112,7 +112,7 @@ const GroupsPage = ({ go }: { go: Go }) => {
   const change = (more: Partial<Groups>) => groups && set({ groups: { ...groups, ...more } });
   const every = by ? everyGroup(by) : [];
   const shown = groups?.shown ?? every;
-  const nameOf = (key: string | null) => (key === null ? t`No Value` : by?.type === 'flag' ? (key === 'true' ? t`True` : t`False`) : wordOf(by?.choices?.find(({ is }) => is === key) ?? { is: key }));
+  const nameOf = (key: string | null) => (key === null ? t`No Value` : by?.type === 'flag' ? (key === 'true' ? t`Yes` : t`No`) : wordOf(by?.choices?.find(({ is }) => is === key) ?? { is: key }));
   const total = groups?.total && fieldOf(kind, groups.total.field ?? '');
 
   return (

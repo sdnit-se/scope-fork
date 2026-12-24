@@ -24,4 +24,9 @@ test('a text is shown by its words, line by line, whoever wrote the marks', () =
     'code',
   ]);
   expect(plain(null)).toEqual([]);
+  expect(
+    plain(
+      '**From:** a@x.example\\\n**Logged from:** Gmail\n\n---\n\nHi Kim\\\nIs it ready?\n\n---\n\nSven',
+    ),
+  ).toEqual(['Hi Kim', 'Is it ready?', 'Sven']);
 });

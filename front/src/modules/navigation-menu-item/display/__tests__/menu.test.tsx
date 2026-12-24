@@ -17,8 +17,9 @@ import {
   jotaiStore,
   resetJotaiStore,
 } from '@/ui/utilities/state/jotai/jotaiStore';
+import { namedPages } from '~/areas/routes';
 import { Around } from '~/testing/Around';
-import { KNOWN } from '~/testing/known';
+import { KNOWN, mayChange } from '~/testing/known';
 
 const entry = (id: string, more: Partial<Entry>): Entry => ({
   ...(Object.fromEntries(ENTRY.map((field) => [field, null])) as Omit<
@@ -65,7 +66,7 @@ const shown = (id: string) => {
 beforeEach(async () => {
   resetJotaiStore();
   await fill({
-    ...KNOWN,
+    ...mayChange('news'),
     views: [view('v2', 2), view('v1', 1)],
     entries: [
       entry('people', { sort: 'kind', kind: 'person', place: 9 }),
@@ -87,6 +88,14 @@ beforeEach(async () => {
         place: 1,
       }),
       entry('closed', { sort: 'kind', kind: 'deal' }),
+      // They may see no forms, and give no access.
+      entry('forms', { sort: 'address', address: '/forms?tab=all' }),
+      entry('access', { sort: 'address', address: '/shebang/access' }),
+      entry('elsewhere', {
+        sort: 'address',
+        address: 'https://example.test/forms',
+        place: 10,
+      }),
       entry('loved', {
         sort: 'record',
         member: { id: 'sven', name: 'Sven' },
@@ -119,6 +128,19 @@ it('says what a line is called, where it leads and its colour', () => {
   });
   expect(shown('closed')).toBeUndefined();
   expect(shown('gone')).toBeUndefined();
+  expect(shown('forms')).toBeUndefined();
+  expect(shown('access')).toBeUndefined();
+});
+
+it('leads to a page once somebody may see what it shows', async () => {
+  const entries = [entry('forms', { sort: 'address', address: '/forms' })];
+  const named = () => namedPages().map(({ address }) => address);
+  await fill({ ...KNOWN, entries });
+  expect(shown('forms')).toBeUndefined();
+  expect(named()).not.toContain('/forms');
+  await fill({ ...mayChange('form'), entries });
+  expect(shown('forms')).toBeDefined();
+  expect(named()).toContain('/forms');
 });
 
 it('leads a kind to the view that was open last, while there is one', () => {
@@ -137,6 +159,7 @@ it('stands in order, each folder with what is in it, and without what cannot be 
     'news',
     'view',
     'people',
+    'elsewhere',
   ]);
 });
 

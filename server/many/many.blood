@@ -22,6 +22,11 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.right("seller", "merge", "do")
     b.writes("merge", "Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order, and what can hold several holds all of them. A yes of any is a yes.", merge, open: .Granted)?
     b.reads("alike", "Records of a kind that may be the same: people by name, address, phone or LinkedIn, companies by name or LinkedIn. Companies that belong to each other are different ones.", alike)?
+    // What somebody has said of two that only seem to be the same, so that they are not named again.
+    b.kind("unlike", "Pairs that are not the same", single: "Pair that is not the same", label: "id", whose: "nobody")
+    b.field("one", "One of them", .Any, needed: true)
+    b.field("other", "The other", .Any, needed: true)
+    b.right("seller", "unlike", "see make trash")
     about_one(mut b)?
 }
 
@@ -191,10 +196,10 @@ priv fn alike(ask: Alike) -> Pairs needs { scope.Records } fails { scope.Refusal
     let each = sql.join_queries([sql"SELECT t.id, ${sign.1} AS sign, btrim(s.v) AS v FROM $table t CROSS JOIN LATERAL (SELECT ${sql.frag(sign.2)}) s (v) WHERE t.trashed_at IS NULL" for sign in signs], " UNION ")
     let apart = if ask.kind == "company" { sql"NOT EXISTS (SELECT FROM company a, company b WHERE a.id = x.id AND b.id = y.id AND (a.parent = b.id OR b.parent = a.id OR a.parent = b.parent))" } else { sql"true" }
     let name = sql.frag(if ask.kind == "person" { "concat_ws(' ', t.given, t.family)" } else { "coalesce(t.name, '')" })
-    Pairs { rests: [ask.kind.clone()], pairs: scope.known(sql"""
+    Pairs { rests: [ask.kind.clone(), "unlike"], pairs: scope.known(sql"""
         WITH s AS MATERIALIZED (SELECT id, sign, v FROM (SELECT *, count(*) OVER (PARTITION BY sign, v) AS shared FROM ($each) s WHERE v <> '') s WHERE shared <= 4)
         SELECT x.id AS one, y.id AS other, ARRAY[(SELECT $name FROM $table t WHERE t.id = x.id), (SELECT $name FROM $table t WHERE t.id = y.id)] AS names, array_agg(DISTINCT x.sign) AS why
-        FROM s x JOIN s y ON y.sign = x.sign AND y.v = x.v AND y.id > x.id WHERE $apart AND coalesce(${ask.id} IN (x.id, y.id), true)
+        FROM s x JOIN s y ON y.sign = x.sign AND y.v = x.v AND y.id > x.id WHERE $apart AND NOT EXISTS (SELECT FROM unlike a WHERE a.trashed_at IS NULL AND (a.one, a.other) IN ((x.id, y.id), (y.id, x.id))) AND coalesce(${ask.id} IN (x.id, y.id), true)
         GROUP BY 1, 2 ORDER BY count(DISTINCT x.sign) DESC, 3 LIMIT 200
         """)? }
 }

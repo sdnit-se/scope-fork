@@ -29,7 +29,7 @@ export const steps: Step[] = [
     await press(page, "Avfärda som spam")
   }],
   ["seller", "reads the customer list", "lists", async ({ page }) => {
-    await menu(page, /^Kunder ·/)
+    await menu(page, /^Kunder( ·|$)/)
     await says(page, "Björkudden Bygg AB")
     await page.mouse.move(700, 500)
     await then(page, () => page.mouse.wheel(0, 3000))
@@ -71,7 +71,7 @@ export const steps: Step[] = [
     await says(page, old ? "$240k" : "SEK 240k")
   }],
   ["seller", "moves a deal on the board", "boards", async ({ page }) => {
-    await menu(page, /^Affärer ·/)
+    await menu(page, /^Affärer( ·|$)/)
     const card = page.getByText("Molnflytt Stenvik").first()
     await card.waitFor()
     const from = (await card.boundingBox())!, to = (await page.getByText("Offert", { exact: true }).first().boundingBox())!
@@ -94,7 +94,7 @@ export const steps: Step[] = [
     await says(page, "SEK 777k")
   }],
   ["seller", "plans a task", "activity", async ({ page }) => {
-    await menu(page, /^Mina uppgifter ·/)
+    await menu(page, /^Mina uppgifter( ·|$)/)
     await click(page, page.getByRole("button", { name: /^Skapa/ }).last())
     await type(page, "Skicka offerten till Nora")
     await key(page, "Enter")
@@ -145,7 +145,7 @@ export const steps: Step[] = [
     await says(page, "Avtal")
   }],
   ["seller", "takes a list home as a file", "import-export", async ({ page }) => {
-    await menu(page, /^Mina uppgifter ·/)
+    await menu(page, /^Mina uppgifter( ·|$)/)
     await key(page, "Control+k")
     const download = page.waitForEvent("download")
     await click(page, page.getByText(/^Exportera( vy)?$/).last())
@@ -222,7 +222,7 @@ export const steps: Step[] = [
     return page
   }],
   ["seller", "reads the overview", "dashboards", async ({ page }) => {
-    await menu(page, /^Översikt ·/)
+    await menu(page, /^Översikt( ·|$)/)
     for (const name of ["Teamet", "Statistik", "Fakturering", "Senaste"]) await tab(page, name)
   }],
   ["seller", "sees what a visitor has just written on the website", "intake", async ({ page, visits }) => {
@@ -312,6 +312,7 @@ export const steps: Step[] = [
   ["admin", "makes a key for a program", "agents", async ({ page, old }) => {
     await go(page, old ? "/settings/developers/apis/new" : "/settings/developers")
     if (old) return void (await page.getByPlaceholder("T.ex. bakre kontor integration").fill("Bokföringen"), await press(page, "Spara"))
+    await press(page, "API-nycklar")
     await page.getByLabel("Vad den är till för").fill("Bokföringen")
     await page.getByLabel("Roll", { exact: true }).last().selectOption({ label: "Admin" })
     await press(page, "Skapa API-nyckel")

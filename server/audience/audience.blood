@@ -20,7 +20,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.once("listed.once", "CREATE UNIQUE INDEX \"listed.once\" ON listed (list, person) WHERE trashed_at IS NULL; COMMENT ON INDEX \"listed.once\" IS 'They are on that list already.'")
 
     b.more("person")
-    b.field("lists", "Mailing lists", .Links, to: "list", formula: scope.linking_by("listed", "person", "list"), reads: "listed.list listed.person")
+    b.field("lists", "Mailing lists", .Links, to: "list", formula: scope.linking_by("listed", "person", "list"), reads: "listed.person listed.list")
 
     b.reads("audience", "Who is on a mailing list now, who of them a mailing may go to, and why it may not go to the others.", audience)?
     b.writes("list.add", "Puts people on a mailing list that is picked by hand: those that fit a test, or those of another list. Whoever is on it already stays.", add_to_list, untried: "It takes a list and who is to be on it.")?

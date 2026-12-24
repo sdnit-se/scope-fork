@@ -358,7 +358,8 @@ priv fn log(ask: Log) -> Logged needs { scope.Records } fails { scope.Refusal } 
 priv fn kept_text(mail: Message, found_in: str) -> str needs { scope.Records } fails { scope.Refusal } {
     let lines: Vec<str> = ["**From:** ${if mail.from is .Some(from) { called(from) } else { "Unknown" }}", "**To:** ${all_called(mail.to)}"]
     if !mail.cc.is_empty() { lines.push("**Cc:** ${all_called(mail.cc)}") }
-    lines.push("**Sent:** ${mail.at ?? "Unknown"}")
+    let clock: Option<At> = scope.known_one(sql"SELECT to_char(${mail.at}::timestamptz AT TIME ZONE ${scope.Records.by().zone}, 'YYYY-MM-DD HH24:MI') AS at WHERE ${mail.at}::text IS NOT NULL")?
+    lines.push("**Sent:** ${if clock is .Some(it) { it.at.clone() } else { "Unknown" }}")
     if !mail.files.is_empty() { lines.push("**Attachments (not stored):** ${std.text.join([plain("${one.name} (${size(one.bytes)})") for one in mail.files], ", ")}") }
     lines.push("**Logged from:** ${plain(scope.shortly(found_in))}")
     let text = without_own_links(mail.text)?

@@ -50,7 +50,10 @@ jobs:
         with:
           version: 2026.10.23
           install: false
-      - run: mise run secrets:check
+      # What main already has was looked at when it came.
+      - run: mise run secrets:check "$SINCE"
+        env:
+          SINCE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || github.event.before }}
 
   upgrade-step-alone:
     if: github.repository == 'sdnit-se/scope' && github.ref != 'refs/heads/main'
@@ -103,6 +106,7 @@ jobs:
 
           RUST = ("crates/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml")
           SCOPE_TYPES = ("packages/twenty-front/src/generated/scope.ts", "packages/twenty-front/scripts/scope-types.mjs")
+          OLD = ("packages/", "patches/", ".github/actions/", "bun.lock", "bunfig.toml", "jest.preset.js", "mise.toml", "nx.json", "tsconfig.base.json")
           LOOK = ("packages/twenty-front/src/modules/scope-list/", "packages/twenty-front/scripts/scope-list-look/", "crates/")
 
           # The folder holds the image's Dockerfile and verify-image.sh. The build sees nothing outside the paths.
@@ -157,9 +161,6 @@ jobs:
                   touched = [name for name, made_from in PROGRAMS.items() if path.startswith(made_from)]
                   if touched:
                       programs.update(touched)
-                  elif path == ".github/workflows/scope-ci.yaml":
-                      # The old program's checks take 20 minutes and two hours of machines. They run when the old program changes.
-                      programs.update(PROGRAMS)
                   elif path == "package.json" or path.endswith("/package.json"):
                       shared = front = server = True
                       apps.add("crm")
@@ -176,11 +177,12 @@ jobs:
                       apps.add("crm")
                   elif path.startswith("blood/"):
                       apps.update(image["app"] for image in IMAGES if path.startswith(tuple(image["paths"].split())))
-                  elif path.endswith((".md", ".gitignore")) or path.startswith("docs/"):
-                      pass
-                  else:
+                  elif path.startswith(OLD):
+                      # What all of the old program is built with. Its checks take 20 minutes and two hours of machines.
                       shared = front = server = rust = True
                       apps.update(image["app"] for image in IMAGES)
+                  elif not (path.endswith((".md", ".gitignore")) or path.startswith("docs/")):
+                      programs.update(PROGRAMS)
 
           emit(shared, front, server, rust, look, programs, [image for image in IMAGES if image["app"] in apps])
           PY

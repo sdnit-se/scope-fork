@@ -1,15 +1,10 @@
 Package {
     name: "move"
     version: "0.1.0"
-    toolchain: "0.0.21"
     entry: "moving.main"
     deps: [
         Dep { name: "log", source: .Blood, caps: [.Clock, .Env, .Fs, .Stdio] }
         Dep { name: "pg", source: .Blood, caps: [.Clock, .Fs, .Net, .Random] }
-    ]
-    grants: [
-        Grant { via: ["pg", "tls"], caps: [.Fs] }
-        Grant { via: ["pg", "tls.io"], caps: [.Fs, .Net] }
     ]
     ffi: Ffi {
         symbols: ["EVP_*", "HMAC", "RAND_bytes"]

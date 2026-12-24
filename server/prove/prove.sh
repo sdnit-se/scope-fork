@@ -7,7 +7,7 @@ export WORK SSL_CERT_FILE; WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT; trap '
 ./try postgres
 ./try blood build scope.main -o "$WORK/scope"
 # The next release, and one that this one cannot work beside: a new kind, better words for a field, and a step in SQL that takes long.
-mkdir "$WORK/later"; cp -r --reflink=auto .blood workspace.blood package.lock server stand "$WORK/later"
+mkdir "$WORK/later"; cp -r --reflink=auto .blood workspace.blood package.lock move server stand "$WORK/later"
 ( cd "$WORK/later"; export BLOOD_OBJ_CACHE=0; rm -rf .blood/store-main/k2-objects; cp server/prove/next.txt server/next.blood
   sed -i 's|^    ground(mut b)?|&\n    next_release(mut b)?|' server/main.blood
   sed -i 's|"Street", .Text|"Street and number", .Text|' server/customers/customers.blood

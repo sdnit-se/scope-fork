@@ -122,9 +122,13 @@ pub struct Changes { pub changes: Vec<Change> }
 @derive(Copy, std.Json, Ts)
 pub struct Touched { pub touched: u64 }
 
-@derive(Copy, std.Json, Ts)
+@derive(std.Json, Ts)
 @std.Json(deny_unknown_fields)
-pub struct Undo { pub call: Id }
+pub struct Undo {
+    pub call: Id,
+    /// Others that are taken back with it, such as two changes of the same field, the one after the other.
+    pub also: Vec<Id> = [],
+}
 
 @derive(Copy, std.Json, Ts)
 @std.Json(deny_unknown_fields)
@@ -148,7 +152,11 @@ priv fn total(ask: Total) -> Totals needs { Records } fails { Refusal } { Record
 priv fn search(ask: Search) -> Hits needs { Records } fails { Refusal } { Records.search(ask)? }
 priv fn changes(ask: Since) -> Lines needs { Records } fails { Refusal } { Lines { changes: Records.told(ask)? } }
 priv fn change(ask: Changes) -> Touched needs { Records } fails { Refusal } { Touched { touched: Records.put(ask.changes)? } }
-priv fn undo(ask: Undo) -> Touched needs { Records } fails { Refusal } { Touched { touched: Records.undo(ask.call)? } }
+priv fn undo(ask: Undo) -> Touched needs { Records } fails { Refusal } {
+    let calls: Vec<Id> = [ask.call]
+    calls.append_cloned(ask.also)
+    Touched { touched: Records.undo(calls)? }
+}
 
 /// The SQL that the server goes by is nobody else's business.
 priv fn kinds(_ask: Nothing) -> Shapes needs { Records } fails { Refusal } {

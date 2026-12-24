@@ -47,7 +47,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.made("key", "kleerKey", LETTERS.replace("{key}", "t.\"kleerKey\""), [("kleerKey", "n.key")])
     p.leaves("position", "Lists have an order of their own")
     // The old program looks for the task itself, so one that has been made here has to be there too, where nobody sees it.
-    p.tells_back("INSERT INTO task (id, title, \"deletedAt\") SELECT public.uuid_generate_v5('$EVENTS', 'may-have-ended ' || n.key || ' ' || to_char(n.last, 'YYYY-MM')), n.name, now() FROM one n WHERE n.state = 'may_have_ended' ON CONFLICT DO NOTHING")
+    p.tells_back("INSERT INTO task (id, title, \"deletedAt\") SELECT public.uuid_generate_v5('$EVENTS', 'may-have-ended ' || n.key || ' ' || to_char(n.last, 'YYYY-MM')), n.name, now() FROM one n WHERE n.state = 'may_have_ended' AND n.key IS NOT NULL AND n.last IS NOT NULL ON CONFLICT DO NOTHING")
 
     p.remembers(ASKED)
     p.unsettled("the bookkeeping has asked about something with this task, and nobody can tell what, so it may be asked again", "SELECT coalesce(json_agg(t.id), '[]') FROM task t WHERE $FROM_EVENT AND t.\"createdBySource\" = 'API' AND t.\"createdByName\" IN (SELECT \"createdByName\" FROM \"_kleerMonth\" UNION SELECT \"createdByName\" FROM \"_kleerAssignment\") AND NOT EXISTS (SELECT FROM ($EVENTS_FOUND) e WHERE e.id = t.id)", "SELECT coalesce(json_agg('task ' || x), '[]') FROM json_array_elements_text($$1::json) x")

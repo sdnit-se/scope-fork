@@ -53,8 +53,13 @@ test "after a backup is put back, who was erased since is erased again and nothi
             let (gone, stays, held) = (new_id()?, new_id()?, new_id()?)
             let _ = tried(sven, "change", these([Change.make("task", gone, [to("title", "Gone")]), Change.make("task", stays, [to("title", "Stays")]), Change.make("task", held, [to("title", "Held")])]))?
             let _ = as_scope([Change.make("hold", new_id()?, [to("held", held), to("why", "A dispute")])])?
+            for (token, name, ends) in [("sess_1", Option<str>.None, Option<str>.Some(hours(5)?)), ("scope_1", Option<str>.Some("Claude"), Option<str>.None)] {
+                let _ = as_scope([Change.make("pass", new_id()?, [to("hash", Db.ask(sql"SELECT encode(sha256(convert_to($token, 'UTF8')), 'hex')")?), to("name", name), to("member", sven.member), to("ends_at", ends)])])?
+                assert admitted(token)?.member == sven.member
+            }
             let said = restored("$gone\n\n${new_id()?}\n$held\n")?
-            assert said.starts_with("1 were erased again, and 1 things that were due to leave wait for somebody to look.\n$held is still there: ")
+            assert said.starts_with("1 were erased again, and 1 things that were due to leave wait for somebody to look.\nEverybody signs in again.") && said.contains("\n$held is still there: ")
+            for token in ["sess_1", "scope_1"] { assert (try admitted(token)).is_err() }
             assert Db.ask(sql"SELECT string_agg(title, ' ' ORDER BY title) FROM task")? == "Held Stays"
             due_now()?
             let _ = worked_off()?

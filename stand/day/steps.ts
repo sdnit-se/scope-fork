@@ -61,14 +61,14 @@ export const steps: Step[] = [
     await press(page, "Spara")
     await says(page, "Nora vill ha offert på nätverksdrift före jul.")
   }],
-  ["seller", "makes a deal of it", "customers", async ({ page }) => {
+  ["seller", "makes a deal of it", "customers", async ({ page, old }) => {
     await open(page, "company", COMPANY, 3)
     await tab(page, "Affärer")
     await click(page, page.getByText("Lägg till ny").filter({ visible: true }).first())
     await type(page, "Nätverksdrift 2027")
     await key(page, "Enter")
     await write(page, "Belopp", "240000")
-    await says(page, /(\$|SEK )240k/)
+    await says(page, old ? "$240k" : "SEK 240k")
   }],
   ["seller", "moves a deal on the board", "boards", async ({ page }) => {
     await menu(page, /^Affärer ·/)

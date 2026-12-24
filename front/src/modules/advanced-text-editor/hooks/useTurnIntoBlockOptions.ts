@@ -55,7 +55,8 @@ export const useTurnIntoBlockOptions = (editor: Editor) => {
       isInBlockquote ? chain.lift(TIPTAP_NODE_TYPES.BLOCKQUOTE) : chain;
 
     const configuredHeadingLevels: number[] =
-      currentEditor.extensionManager.extensions.find(
+      // A destroyed editor has no extension manager any more.
+      currentEditor.extensionManager?.extensions.find(
         ({ name }) => name === TIPTAP_NODE_TYPES.HEADING,
       )?.options.levels ?? [];
 

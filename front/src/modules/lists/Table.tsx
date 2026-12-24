@@ -94,7 +94,7 @@ export const Table = () => {
   const { i18n } = useLingui();
   const store = useStore();
   const list = useList();
-  const { place, kind, view, where, order, trashed, words } = list;
+  const { place, kind, view, where, order, trashed, words, limit = Infinity } = list;
   const picks = usePicks(place);
   const save = useSave();
   const { formatNumber } = useNumberFormat();
@@ -132,7 +132,7 @@ export const Table = () => {
   const guessed = useRef<Record<string, number>>({});
   const placed: Placed[] = useMemo(() => {
     if (!groups || !by) {
-      const count = isCounted ? (total?.count ?? 0) : (guessed.current[''] ?? PAGE);
+      const count = Math.min(limit, isCounted ? (total?.count ?? 0) : (guessed.current[''] ?? PAGE));
       return [{ key: null, group: total, part: '', from: 0, count, isOpen: true, foot: false }];
     }
     let from = 0;
@@ -145,7 +145,7 @@ export const Table = () => {
       from += 1 + (isOpen ? count : 0) + (it.foot ? 1 : 0);
       return it;
     });
-  }, [groups, by, counted, isCounted, total, closed, view.columns]);
+  }, [groups, by, counted, isCounted, total, closed, view.columns, limit]);
 
   const last = placed.at(-1);
   const lines = last ? last.from + (groups ? 1 : 0) + (last.isOpen ? last.count : 0) + (last.foot ? 1 : 0) : 0;
@@ -408,12 +408,14 @@ export const Table = () => {
     }
   }
   const isEmpty = isCounted && lines === 0;
+  // A few rows on a page have nothing below them unless the view says so.
+  const hasFoot = !isEmpty && !groups && (limit === Infinity || view.columns.some((column) => column.total));
 
   return (
     <Scroller ref={setScroller} onScroll={handleScroll} onContextMenu={handleMenu}>
       <Whole
         style={{
-          height: isEmpty ? '100%' : ROW * (lines + 1) + (groups ? 0 : ROW),
+          height: isEmpty ? '100%' : ROW * (lines + 1) + (hasFoot ? ROW : 0),
           userSelect: picks.isOpen ? 'none' : undefined,
           width,
         }}
@@ -427,7 +429,7 @@ export const Table = () => {
         ) : (
           shown
         )}
-        {!isEmpty && !groups && <Foot columns={columns} group={total} isPicking={picks.isOpen} isLast style={{ bottom: 0, marginTop: 'auto', position: 'sticky', zIndex: 2 }} />}
+        {hasFoot && <Foot columns={columns} group={total} isPicking={picks.isOpen} isLast style={{ bottom: 0, marginTop: 'auto', position: 'sticky', zIndex: 2 }} />}
       </Whole>
       {edited && (
         <Edit

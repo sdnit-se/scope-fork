@@ -234,8 +234,8 @@ export const steps: Step[] = [
     await says(page, "Vera Visit")
   }],
   ["recruiter", "reads jobs and applications", "recruitment", async ({ page }) => {
-    await folder(page, "Recruitment", "Jobs")
-    await folder(page, "Recruitment", "Applications")
+    await folder(page, "Recruitment", /^(Jobs|Tjänster)$/)
+    await folder(page, "Recruitment", /^(Applications|Jobbansökningar)$/)
   }],
   ["recruiter", "takes an applicant to the next interview", "recruitment", async ({ page }) => {
     await open(page, "jobApplication", APPLICATION, 1)
@@ -248,11 +248,12 @@ export const steps: Step[] = [
     await pick(page, "Varför nej?", "Passar inte")
     await says(page, "Passar inte")
   }],
-  ["recruiter", "is refused an ordinary note about an applicant", "recruitment", async ({ page }) => {
+  ["recruiter", "is refused an ordinary note about an applicant", "recruitment", async ({ page, old }) => {
     await open(page, "jobApplication", APPLICATION, 1)
     await tab(page, "Anteckningar")
-    await press(page, "Ny anteckning")
-    await says(page, "Användaren har inte behörighet.")
+    await says(page, "Inga anteckningar")
+    // The old program lets them press, and refuses then.
+    if (old) await press(page, "Ny anteckning"), await says(page, "Användaren har inte behörighet.")
   }],
   ["recruiter", "is refused the deals", "colleagues", async ({ page }) => { await go(page, "/objects/opportunities") }],
   ["marketer", "reads a list", "audience", async ({ page }) => {
@@ -293,7 +294,7 @@ export const steps: Step[] = [
   }],
   ["marketer", "reads the news", "news", async ({ page, old }) => {
     await menu(page, "Nyheter")
-    await (old ? page.frameLocator("iframe") : page).getByRole("heading").first().waitFor()
+    await (old ? page.frameLocator("iframe").getByRole("heading") : page.getByText("Inget är nytt ännu.").or(page.locator("section > time"))).first().waitFor()
   }],
   ["admin", "reads who works here", "colleagues", async ({ page }) => {
     await go(page, "/settings/members")
@@ -308,10 +309,13 @@ export const steps: Step[] = [
     await page.waitForURL(/objects\/companies(#.*)?$/)
     await rest(page)
   }],
-  ["admin", "makes a key for a program", "agents", async ({ page }) => {
-    await go(page, "/settings/developers/apis/new")
-    await page.getByPlaceholder("T.ex. bakre kontor integration").fill("Bokföringen")
-    await press(page, "Spara")
+  ["admin", "makes a key for a program", "agents", async ({ page, old }) => {
+    await go(page, old ? "/settings/developers/apis/new" : "/settings/developers")
+    if (old) return void (await page.getByPlaceholder("T.ex. bakre kontor integration").fill("Bokföringen"), await press(page, "Spara"))
+    await page.getByLabel("Vad den är till för").fill("Bokföringen")
+    await page.getByLabel("Roll", { exact: true }).last().selectOption({ label: "Admin" })
+    await press(page, "Skapa API-nyckel")
+    await says(page, /^Nyckeln för Bokföringen/)
   }],
   ["admin", "reads who may do what", "colleagues", async ({ page, old }) => {
     await go(page, "/")

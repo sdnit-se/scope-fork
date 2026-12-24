@@ -299,7 +299,7 @@ jobs:
       BLOOD: https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-linux-x86_64.tar.gz
       BLOOD_SHA256: f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The old program is large, and none of these is made from it.
@@ -307,16 +307,16 @@ jobs:
           sparse-checkout: |
             /*
             !/packages/
-      - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.10.23
+          version: 2026.12.14
       - run: |
           curl -fsSL -o "$RUNNER_TEMP/blood.tar.gz" "$BLOOD"
           echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c -
           mkdir "$RUNNER_TEMP/blood" && tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
           echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
       # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept.
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &kept |
             .blood
@@ -326,7 +326,7 @@ jobs:
           restore-keys: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-
       - run: ${{ matrix.program }}/check.sh
       - if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *kept
           key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ github.run_id }}

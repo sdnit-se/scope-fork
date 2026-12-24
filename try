@@ -56,7 +56,7 @@ if [ -z "${IN_TRY:-}" ]; then mkdir -p .blood; exec 9>.blood/try.lock; flock 9; 
 kept=${XDG_CACHE_HOME:-$HOME/.cache}/scope-try version=$(blood --version); mkdir -p "$kept"
 follows_exchanges || { export BLOOD_OBJ_CACHE=0 BLOOD_NO_VERDICT_CACHE=1; rm -rf .blood/store-main/k2-objects; }
 # Blood goes on from the last whole that it has checked. Another check of the whole would make the next tests start over.
-[ -e .blood/checked ] || { blood check; touch .blood/checked; }
+[ -e .blood/checked ] || { blood pkg fetch; blood check; touch .blood/checked; }
 case "${1:-}" in
   "") for one in */package.blood; do once "${one%/*}" -- program "${one%/*}"; done ;;
   once) "$@" ;;

@@ -15,15 +15,26 @@ published() {
   done
 }
 published & fetched=$!
-./try blood build scope.main -o "$WORK/scope"
+# On main it is built as it goes out, and elsewhere in a sixth of the time. What has been built of the same files is kept for a day.
+how=--dev; if [ "${GITHUB_REF:-}" = refs/heads/main ]; then how=--release; fi
+made_of() { { echo $how; blood --version; git ls-files -z --cached --others --exclude-standard -- server move stand workspace.blood package.lock ':!*_tests.blood' ':!server/prove/*.ts' | xargs -0 sha256sum 2>&1; } | sha256sum | cut -c1-16; }
+all=${XDG_CACHE_HOME:-$HOME/.cache}/scope-prove files=$(made_of); mkdir -p "$all/$files"; find "$all" -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf {} +
+have() { ln -s "$all/$files/$1" "$WORK/$1"; [ -e "$WORK/$1" ] || { rm "$WORK/$1"; false; }; }
+keep() { if [ "$files" = "$(made_of)" ]; then cp "$WORK/$1" "$all/$files/$1.$$"; mv "$all/$files/$1.$$" "$all/$files/$1"; fi; } # Somebody may have gone on writing meanwhile.
+have scope || { ./try blood build $how scope.main -o "$WORK/scope"; keep scope; }
 # The next release, and one that this one cannot work beside: a new kind, better words for a field, and a step in SQL that takes long.
-mkdir "$WORK/later"; cp -r --reflink=auto .blood workspace.blood package.lock move server stand "$WORK/later"
-( cd "$WORK/later"; export BLOOD_OBJ_CACHE=0; rm -rf .blood/store-main/k2-objects; cp server/prove/next.txt server/next.blood
-  sed -i 's|^    b.area("ground", ground)?|&\n    b.area("next", next_release)?|' server/main.blood
-  sed -i 's|"Street", .Text|"Street and number", .Text|' server/customers/customers.blood
-  blood build --dev scope.main -o "$WORK/next"
-  sed -i 's|breaks: false|breaks: true|; s|"boat.named|"boat.named.again|g; s|pg_sleep(0)|pg_sleep(11)|' server/next.blood
-  blood build --dev scope.main -o "$WORK/breaking" )
+later() {
+  mkdir "$WORK/later"; cp -R --reflink=auto .blood try blood-lint.json workspace.blood package.lock move server stand "$WORK/later"
+  ( cd "$WORK/later"; cp server/prove/next.txt server/next.blood
+    sed -i 's|^    b.area("ground", ground)?|&\n    b.area("next", next_release)?|' server/main.blood
+    sed -i 's|"Street", .Text|"Street and number", .Text|' server/customers/customers.blood
+    ./try blood build --dev scope.main -o "$WORK/next"
+    sed -i 's|breaks: false|breaks: true|; s|"boat.named|"boat.named.again|g; s|pg_sleep(0)|pg_sleep(11)|' server/next.blood
+    ./try blood build --dev scope.main -o "$WORK/breaking" )
+  keep next; keep breaking
+}
+# Only two parts want these.
+case "a slow world, an upgrade while people work" in *"${1:-}"*) { have next && have breaking; } || later ;; esac
 # The screens, and what tries the program, are written against the types that the server gives.
 ./try types "$WORK/scope"
 cd server

@@ -2,17 +2,15 @@ import { useLingui } from '@lingui/react/macro';
 import { LightIconButton } from 'twenty-ui/components/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconLayoutSidebar, IconRestore } from 'twenty-ui/icon';
-import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
-import { getNavigationMenuItemLabel } from '@/navigation-menu-item/display/utils/getNavigationMenuItemLabel';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import { useShown } from '@/navigation-menu-item/display/shown';
 import { useTakeAway } from '@/navigation-menu-item/menu-choice/hooks/useTakeAway';
 import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { viewsSelector } from '@/views/states/selectors/viewsSelector';
 
 type CustomiseMenuDropdownProps = {
   topLevelItems: NavigationMenuItem[];
@@ -22,8 +20,7 @@ export const CustomiseMenuDropdown = ({
   topLevelItems,
 }: CustomiseMenuDropdownProps) => {
   const { t } = useLingui();
-  const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
-  const views = useAtomStateValue(viewsSelector);
+  const shown = useShown();
   const { ids: hiddenNavigationMenuItemIds } =
     useAtomStateValue(takenAwayState);
   const takeAway = useTakeAway();
@@ -68,7 +65,7 @@ export const CustomiseMenuDropdown = ({
           <Dropdown.Section scrollable>
             {topLevelItems.map((item) => (
               <Dropdown.OptionItem key={item.id} value={item.id}>
-                {getNavigationMenuItemLabel(item, objectMetadataItems, views)}
+                {shown(item)?.label}
               </Dropdown.OptionItem>
             ))}
           </Dropdown.Section>

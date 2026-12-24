@@ -1,49 +1,13 @@
-import { createContext, type MouseEvent } from 'react';
+import { createContext } from 'react';
 
-import { type FieldDefinition } from '@/object-record/record-field/ui/types/FieldDefinition';
-import { type FieldMetadata } from '@/object-record/record-field/ui/types/FieldMetadata';
-import { type TriggerEventType } from '@/ui/navigation/types/TriggerEventType';
-
-export type RecordUpdateHookParams = {
-  variables: {
-    where: Record<string, unknown>;
-    updateOneRecordInput: Record<string, unknown>;
-  };
-};
-
-export type RecordUpdateHookReturn = {
-  loading?: boolean;
-};
-
-export type RecordUpdateHook = () => [
-  (params: RecordUpdateHookParams) => void,
-  RecordUpdateHookReturn,
-];
-
-export type GenericFieldContextType = {
-  fieldMetadataItemId?: string;
+/** What a cell tells its input: which field of which record it is about, by their names. */
+export type FieldContextType = {
+  kind: string;
   recordId: string;
-  fieldDefinition: FieldDefinition<FieldMetadata>;
-  useUpdateRecord?: RecordUpdateHook;
-  isLabelIdentifier: boolean;
-  clearable?: boolean;
-  maxWidth?: number;
-  isCentered?: boolean;
-  overridenIsFieldEmpty?: boolean;
-  displayedMaxRows?: number;
-  isDisplayModeFixHeight?: boolean;
+  field: string;
+  /** What the field is called, for whoever hears the page. */
+  words: string;
   isRecordFieldReadOnly: boolean;
-  disableChipClick?: boolean;
-  onRecordChipClick?: (event: MouseEvent) => void;
-  onOpenEditMode?: () => void;
-  onCloseEditMode?: () => void;
-  onMouseEnter?: () => void;
-  onMouseLeave?: () => void;
-  triggerEvent?: TriggerEventType;
-  isForbidden?: boolean;
-  anchorId?: string;
 };
 
-export const FieldContext = createContext<GenericFieldContextType>(
-  {} as GenericFieldContextType,
-);
+export const FieldContext = createContext({} as FieldContextType);

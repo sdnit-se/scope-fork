@@ -1,11 +1,8 @@
 import { useStore } from 'jotai';
 import { useCallback, useState } from 'react';
-import { NavigationMenuItemType } from 'twenty-shared/types';
 
 import { useExitLayoutCustomizationMode } from '@/layout-customization/hooks/useExitLayoutCustomizationMode';
 import { arrangedFromState } from '@/layout-customization/states/arrangedFromState';
-import { objectColorsDraftState } from '@/layout-customization/states/objectColorsDraftState';
-import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
 import { useSaveNavigationMenuItemsDraft } from '@/navigation-menu-item/edit/hooks/useSaveNavigationMenuItemsDraft';
 import { kindsState } from '@/records/kinds';
 import { draftsState, pageChanges, pagesState } from '@/records/page/pages';
@@ -25,18 +22,6 @@ export const useSaveLayoutCustomization = () => {
   const save = useCallback(async () => {
     setIsSaving(true);
     try {
-      const colors = store.get(objectColorsDraftState.atom);
-      store.set(
-        navigationMenuItemsDraftState.atom,
-        (draft) =>
-          draft?.map((item) => {
-            const color = colors[item.targetObjectMetadataId ?? ''];
-
-            return item.type === NavigationMenuItemType.OBJECT && color
-              ? { ...item, color }
-              : item;
-          }) ?? null,
-      );
       await saveDraft(
         pageChanges(
           store.get(draftsState),

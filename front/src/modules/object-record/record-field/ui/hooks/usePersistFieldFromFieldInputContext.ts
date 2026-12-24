@@ -6,11 +6,8 @@ import { type Values } from '@/records/values';
 
 /** Saves what an input gave on the record of its cell. */
 export const usePersistFieldFromFieldInputContext = () => {
-  const { fieldDefinition, recordId } = useContext(FieldContext);
-  const save = useInputSave(
-    fieldDefinition.metadata.objectMetadataNameSingular,
-    recordId,
-  );
+  const { kind, recordId } = useContext(FieldContext);
+  const save = useInputSave(kind, recordId);
 
   const persistFieldFromFieldInputContext = useCallback(
     (values: Values | undefined) => {

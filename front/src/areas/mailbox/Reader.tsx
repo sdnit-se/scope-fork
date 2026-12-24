@@ -116,13 +116,18 @@ type Reply = Row<
 export type Other = { address: string; name: string };
 const othersIn = ({ others }: Mail) => (others ?? []) as Other[];
 
-const Message = ({
-  one,
-  files,
-}: {
-  one: Mail;
-  files: Row<'file', 'name' | 'type'>[];
-}) => {
+type Kept = Row<'file', 'name' | 'type'>[];
+
+const Files = ({ files }: { files: Kept }) =>
+  files
+    .filter(({ type }) => type !== ORIGINAL)
+    .map(({ id, name }) => (
+      <a key={id} href={`/file/${id}`} target="_blank" rel="noreferrer">
+        <IconPaperclip size={14} /> {name}
+      </a>
+    ));
+
+const Message = ({ one, files }: { one: Mail; files: Kept }) => {
   const [whole, setWhole] = useState(false);
   const me = useAtomStateValue(currentWorkspaceMemberState)?.userEmail;
   const ours = one.direction === 'sent' || !!one.reply;
@@ -183,13 +188,7 @@ const Message = ({
           {whole && <blockquote>{one.quoted}</blockquote>}
         </>
       )}
-      {files
-        .filter(({ type }) => type !== ORIGINAL)
-        .map(({ id, name }) => (
-          <a key={id} href={`/file/${id}`} target="_blank" rel="noreferrer">
-            <IconPaperclip size={14} /> {name}
-          </a>
-        ))}
+      <Files files={files} />
       {!!one.left_out?.length && (
         <small>{t`Too large to be kept here: ${one.left_out.join(', ')}. The original in Gmail has all of it.`}</small>
       )}
@@ -197,7 +196,7 @@ const Message = ({
   );
 };
 
-const Written = ({ one }: { one: Reply }) => {
+const Written = ({ one, files }: { one: Reply; files: Kept }) => {
   const [sorry, setSorry] = useState<string>();
   const to = [one.recipient, ...(one.copies ?? [])].join(', ');
   const settle = (arrived: boolean) =>
@@ -226,6 +225,7 @@ const Written = ({ one }: { one: Reply }) => {
         </span>
       </header>
       <p>{one.body}</p>
+      <Files files={files} />
       <small role="status">{said[one.state ?? ''] ?? one.state}</small>
       {one.state === 'unsure' && (
         <div>
@@ -301,7 +301,10 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
   });
   const files = useFind('file', {
     fields: ['name', 'type', 'on'],
-    where: { field: 'on', is: messages?.map((one) => one.id) ?? [] },
+    where: {
+      field: 'on',
+      is: [...(messages ?? []), ...(replies ?? [])].map((one) => one.id),
+    },
     order: ['made_at', 'name'],
     limit: 2000,
   });
@@ -309,23 +312,18 @@ export const Reader = ({ id, onBack }: { id: Id; onBack: () => void }) => {
   if (!answer || !messages || !replies) return null;
   if (!thread) return <p>{t`This conversation is gone.`}</p>;
 
+  const filesOn = (id: Id) => files?.filter(({ on }) => on?.id === id) ?? [];
   // The copy of a reply says the same as the reply, which also says how it went.
   const all = [
     ...messages
       .filter(({ reply }) => !reply)
       .map((one) => ({
         at: one.made_at ?? '',
-        shown: (
-          <Message
-            key={one.id}
-            one={one}
-            files={files?.filter(({ on }) => on?.id === one.id) ?? []}
-          />
-        ),
+        shown: <Message key={one.id} one={one} files={filesOn(one.id)} />,
       })),
     ...replies.map((one) => ({
       at: one.made_at ?? '',
-      shown: <Written key={one.id} one={one} />,
+      shown: <Written key={one.id} one={one} files={filesOn(one.id)} />,
     })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const answered = messages.findLast(

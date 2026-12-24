@@ -5,8 +5,8 @@ import { isDefined } from 'twenty-shared/utils';
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
 import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context-store/states/contextStoreCurrentObjectMetadataItemIdComponentState';
 import { contextStoreTargetedRecordsRuleComponentState } from '@/context-store/states/contextStoreTargetedRecordsRuleComponentState';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
+import { kindOf, kindsState } from '@/records/kinds';
 
 /** The buttons that are at work, by their names. Each rests until it is done. */
 export const pressedState = atom<Map<string, HeadlessCommandContextApi>>(
@@ -32,10 +32,7 @@ export const usePressed = () => {
           : [];
       const here: HeadlessCommandContextApi = {
         contextStoreInstanceId,
-        objectMetadataItem:
-          store
-            .get(objectMetadataItemsSelector.atom)
-            .find(({ id }) => id === kind) ?? null,
+        kind: kindOf(store.get(kindsState), kind),
         targetedRecordsRule,
         selectedRecords: ids
           .map((id) => store.get(recordStoreFamilyState.atomFamily(id)))

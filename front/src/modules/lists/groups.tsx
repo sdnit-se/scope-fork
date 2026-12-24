@@ -66,7 +66,7 @@ export const partWords = ({ field, groups, part: { key, group }, locale }: Named
   if (field.type === 'choice') return wordOf(field.choices?.find(({ is }) => is === key) ?? { is: key });
   if (field.type === 'date' || field.type === 'time') return monthOf(key, groups.per, locale);
   if (field.type === 'link') return (group?.key as Linked | undefined)?.name ?? '';
-  return key === 'true' ? t`True` : key === 'false' ? t`False` : key;
+  return key === 'true' ? t`Yes` : key === 'false' ? t`No` : key;
 };
 
 /** The name of a group above its records. */

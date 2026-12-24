@@ -17,7 +17,7 @@ test "what was invoiced and who works where come along, and what has been asked 
                 INSERT INTO "timelineActivity" (id, "targetKleerAssignmentId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(411), '2026-12-02+00', '{"action":"updated"}', '{"diff":{"state":{"before":"ONGOING","after":"MAY_HAVE_ENDED"},"updatedBy":{"after":{"name":"Kleer"}}}}')
                 """)?
             there(asked_about("new-customer 42", "Kleer har fakturerat Bageriet 1912. - Skriv 42 i dess Kleer-kund-id."))?
-            there("INSERT INTO task (id, title, \"createdBySource\", \"createdByName\", \"createdAt\") SELECT uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'may-have-ended ' || \"kleerKey\" || ' 2026-10'), 'Asked', 'API', 'Fakturering', '2026-12-02+00' FROM \"_kleerAssignment\" WHERE id = n(411)")?
+            there("INSERT INTO task (id, title, \"createdBySource\", \"createdByName\", \"createdAt\") SELECT uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'may-have-ended ' || \"kleerKey\" || ' 2026-10'), 'Asked', 'APPLICATION', 'Fakturering', '2026-12-02+00' FROM \"_kleerAssignment\" WHERE id = n(411)")?
             let _ = laid_again()?
             assert here("SELECT name, month::text, area, amount, recent, made_via FROM (SELECT *, to_char(month, 'YYYY-MM') AS name, month > date_trunc('month', now()) - interval '12 months' AS recent FROM month) m WHERE id = n(402)")? == "2025-01|2025-01-01|-|{\"amount\":0,\"currency\":\"SEK\"}|false|Fakturering"
             // The job reads numbers there, and here they are text.
@@ -31,7 +31,10 @@ test "what was invoiced and who works where come along, and what has been asked 
             // The server that made this database has made the ids of its settings in the same way, with its own word.
             assert here("SELECT id FROM setting WHERE name = 'zone'")? == id_here("setting:zone", Words { new: "a word that is long enough for this one", ..words })
             assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
-            // One that nobody can tell what it was about is named.
+            // One that nobody can tell what it was about is named, but not what the application made for another reason.
+            there("INSERT INTO task (id, title, \"createdBySource\", \"createdByName\", \"createdAt\") VALUES (uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'a form'), 'A form', 'APPLICATION', 'Fakturering', '2026-12-02+00')")?
+            let _ = laid_again()?
+            assert !told_by_comparison()?.contains("nobody can tell what")
             there(asked_about("new-customer 43", "Somebody has written something else here."))?
             assert told_by_comparison()?.contains("nobody can tell what, so it may be asked again")
         }

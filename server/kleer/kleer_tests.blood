@@ -1,7 +1,7 @@
 namespace scope
 
 /// Nights that were invented and played through the program that this one takes the place of: what Kleer answered, what was here before, and
-/// what the old program made of it.
+/// what the old program made of it. Where Kleer shares a row out between two areas it gave all of it to the first, and here stands what is right.
 @derive(std.Json)
 priv struct KleerPlayed { name: str, day: str, sets_customer: bool, makes_tasks: bool, member: Option<str>, kleer: std.json.Value, before: std.json.Value, after: std.json.Value }
 
@@ -173,6 +173,13 @@ test "a night that Kleer refuses, cuts short or answers in another way changes n
                 assert kleer_now()? == before && count(sql"SELECT FROM night")? == "1"
                 let _ = Db.ask(sql"DELETE FROM call WHERE timer IS NULL AND answer IS NULL")?
             }
+            // A list that nothing stands in is left out: the entries of a dimension, the tags of a row, and the rows of an invoice over nothing.
+            Posted.answers("/4711/dimension?", 200, quoted("{'dimensions':[{'id':3,'name':'Trade'}]}"))
+            Posted.answers("/4711/dimension/3/entry?", 200, quoted("{'dimension-entry':[]}"))
+            assert kleer_night("2026-12-24")?.starts_with("$unread dimension/3/entry: ") && kleer_now()? == before
+            Posted.answers("/4711/dimension/3/entry?", 200, "{}")
+            Posted.answers("/4711/client/invoice?", 200, quoted("{'client-invoices':[${invoice.replace("'product'", "'dimensions':{},'product'")},{'invoice-date':'2026-12-02','amount':0,'client-ref':{'id':7},'rows':{}}]}"))
+            assert kleer_night("2026-12-24")? == "" && kleer_on(company, "last_invoice")? == "2026-12-02" && kleer_last("invoices")? == "2"
             // More than a thousand come in parts, and every part has to come.
             let many = std.text.join([invoice.clone() for _ in 0..1_000], ",")
             for size in [",'size':1001", ""] {

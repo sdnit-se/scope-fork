@@ -1,20 +1,18 @@
-import { enUS } from 'date-fns/locale';
 import { type Kind, Refused, scope, sentence } from 'scope';
-import { SOURCE_LOCALE } from 'twenty-shared/translations';
-import { isValidLocale, normalizeLocale } from 'twenty-shared/utils';
 
+import { begin } from '@/activities/words';
 import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
 import { currentWorkspaceDeletedMembersState } from '@/auth/states/currentWorkspaceDeletedMembersState';
 import { currentWorkspaceMembersState } from '@/auth/states/currentWorkspaceMembersState';
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
-import { dateLocaleState } from '@/localization/states/dateLocaleState';
+import { languageOf, speak } from '@/localization/language';
 import { workspaceMemberFormatPreferencesState } from '@/localization/states/workspaceMemberFormatPreferencesState';
 import { getFormatPreferencesFromWorkspaceMember } from '@/localization/utils/format-preferences/getFormatPreferencesFromWorkspaceMember';
-import {
-  type MetadataEntityKey,
-  metadataStoreState,
-} from '@/metadata-store/states/metadataStoreState';
+import { navigationMenuItemsState } from '@/navigation-menu-item/common/states/navigationMenuItemsState';
+import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
+import { kindsState } from '@/records/kinds';
+import { pagesState } from '@/records/page/pages';
 import {
   entries,
   ENTRY,
@@ -26,12 +24,7 @@ import {
   type View,
   views,
 } from '@/start/arrangement';
-import { begin } from '@/activities/words';
-import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
-import { kindsState } from '@/records/kinds';
-import { pagesState } from '@/records/page/pages';
 import { forgetBefore, takeTab } from '@/start/before';
-import { fields, objects } from '@/start/kinds';
 import {
   colleague,
   company,
@@ -40,15 +33,14 @@ import {
   member,
   rights,
 } from '@/start/people';
+import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
+import { type State } from '@/ui/utilities/state/jotai/types/State';
+import { viewsState } from '@/views/states/viewsState';
 import {
   type Myself,
   profileState,
   standingState,
 } from '~/areas/signin/standing';
-import { getDateFnsLocale } from '@/ui/field/display/utils/getDateFnsLocale';
-import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
-import { type State } from '@/ui/utilities/state/jotai/types/State';
-import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
 /** Everything that a page needs to know before it can show anything. */
@@ -67,29 +59,11 @@ const show = <T>(state: State<T>, value: T) => {
   jotaiStore.set(state.atom, isDeeplyEqual(was, value) ? was : value);
 };
 
-const keep = (key: MetadataEntityKey, current: object[]) => {
-  const atom = metadataStoreState.atomFamily(key);
-  const was = jotaiStore.get(atom);
-  if (was.status !== 'up-to-date' || !isDeeplyEqual(was.current, current))
-    jotaiStore.set(atom, { current, draft: [], status: 'up-to-date' });
-};
-
-const speak = async (language: string) => {
-  const locale = normalizeLocale(language);
-  const known = isValidLocale(locale) ? locale : SOURCE_LOCALE;
-  if (jotaiStore.get(dateLocaleState.atom).locale === known) return;
-  await dynamicActivate(known);
-  jotaiStore.set(dateLocaleState.atom, {
-    locale: known,
-    localeCatalog: (await getDateFnsLocale(known)) ?? enUS,
-  });
-};
-
 /** Lays what the server said in the stores that the screens read. */
 export const fill = async (known: Known) => {
   const { me } = known;
   const mine = member(me);
-  await speak(mine.locale ?? SOURCE_LOCALE);
+  await speak(languageOf(mine.locale ?? ''));
 
   show(currentWorkspaceMemberState, mine);
   show(
@@ -111,10 +85,8 @@ export const fill = async (known: Known) => {
     jotaiStore.set(kindsState, known.kinds);
   if (!isDeeplyEqual(jotaiStore.get(pagesState), known.pages))
     jotaiStore.set(pagesState, known.pages);
-  keep('objectMetadataItems', objects(known.kinds));
-  keep('fieldMetadataItems', fields(known.kinds));
-  keep('views', views(known.kinds, known.views));
-  keep('navigationMenuItems', entries(known.kinds, known.entries));
+  show(viewsState, views(known.kinds, known.views));
+  show(navigationMenuItemsState, entries(known.kinds, known.entries));
   show(takenAwayState, takenAway(known.entries));
 
   show(profileState, me);
@@ -141,7 +113,11 @@ export const start = () => {
   const stops: (() => void)[] = [];
   const learn = (news: Partial<Known>) => {
     // Another person has signed in, in another tab or in this one. What stands on the page is not theirs.
-    if (news.me && news.me.id !== known.me?.id && (takeTab(news.me.id) || known.me))
+    if (
+      news.me &&
+      news.me.id !== known.me?.id &&
+      (takeTab(news.me.id) || known.me)
+    )
       return window.location.reload();
     Object.assign(known, news);
     if (Object.keys(known).length === 6) void fill(known as Known);

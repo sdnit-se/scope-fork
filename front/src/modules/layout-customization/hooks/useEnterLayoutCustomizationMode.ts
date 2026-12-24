@@ -4,11 +4,9 @@ import { useCallback } from 'react';
 import { arrangedFromState } from '@/layout-customization/states/arrangedFromState';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
-import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
-import { filterWorkspaceNavigationMenuItems } from '@/navigation-menu-item/common/utils/filterWorkspaceNavigationMenuItems';
+import { navigationMenuItemsState } from '@/navigation-menu-item/common/states/navigationMenuItemsState';
 import { pagesState } from '@/records/page/pages';
 import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
-
 import { PermissionFlagType } from '~/types/old';
 
 export const useEnterLayoutCustomizationMode = () => {
@@ -28,12 +26,9 @@ export const useEnterLayoutCustomizationMode = () => {
       return true;
     }
 
-    const prefetchNavigationMenuItems = store.get(
-      navigationMenuItemsSelector.atom,
-    );
-    const workspaceNavigationMenuItems = filterWorkspaceNavigationMenuItems(
-      prefetchNavigationMenuItems,
-    );
+    const workspaceNavigationMenuItems = store
+      .get(navigationMenuItemsState.atom)
+      .filter(({ userWorkspaceId }) => !userWorkspaceId);
     store.set(navigationMenuItemsDraftState.atom, workspaceNavigationMenuItems);
     store.set(arrangedFromState, {
       items: workspaceNavigationMenuItems,

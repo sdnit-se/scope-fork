@@ -6,13 +6,16 @@ import {
   scope,
   sentence,
   useAnswer,
+  useFind,
   type MailboxWrittenReply as WrittenReply,
 } from 'scope';
+import { IconPaperclip, IconX } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives';
 
+import { useAddFiles } from '~/areas/files/useAddFiles';
 import { type Other } from '~/areas/mailbox/Reader';
 import { written } from '~/areas/mailbox/mail';
-import { useUnsent } from '~/areas/unsent';
+import { useDraft } from '~/areas/unsent';
 
 type ComposerProps = {
   thread: Id;
@@ -39,10 +42,27 @@ export const Composer = ({
     'senders',
   );
   const senders = answer?.senders ?? [];
-  const [text, setText] = useUnsent(`reply ${thread}`);
+  const [draft, write, letGo] = useDraft<{
+    text: string;
+    from: string;
+    also: string;
+  }>(`reply of ${thread}`);
+  const text = draft.text ?? '';
+  const also = (draft.also ?? '').split(' ').filter(Boolean);
+  // What somebody has put on the conversation themselves waits there for their reply, and goes with it.
+  const files = useFind('file', {
+    fields: ['name'],
+    where: {
+      all: [
+        { field: 'on', is: thread },
+        { field: 'made_by', is: 'me' },
+        { field: 'type', empty: false },
+      ],
+    },
+    order: ['made_at'],
+  });
+  const addFiles = useAddFiles(thread);
   const [open, setOpen] = useState(text !== '');
-  const [as, setAs] = useState<string>();
-  const [also, setAlso] = useState<string[]>([]);
   const [look, setLook] = useState<{
     id: Id;
     seen: string;
@@ -50,12 +70,19 @@ export const Composer = ({
   }>();
   const [working, setWorking] = useState(false);
   const [sorry, setSorry] = useState<string>();
-  const [narrow, setNarrow] = useState(false);
   const field = useId();
-  const from = as ?? senders[0]?.address ?? '';
+  const from =
+    (senders.find(({ address }) => address === draft.from) ?? senders[0])
+      ?.address ?? '';
   useEffect(() => setLook(undefined), [thread]);
 
-  const ask = { thread, from, text, also };
+  const ask = {
+    thread,
+    from,
+    text,
+    also,
+    files: files?.map(({ id }) => id) ?? [],
+  };
   const attempt = async (what: () => Promise<void>) => {
     setWorking(true);
     setSorry(undefined);
@@ -81,8 +108,7 @@ export const Composer = ({
       if (!look) return;
       await scope.act('reply.write', ask, { id: look.id, expect: look.seen });
       setLook(undefined);
-      setText('');
-      setAlso([]);
+      letGo();
       setOpen(false);
     });
 
@@ -90,12 +116,23 @@ export const Composer = ({
     return (
       <div>
         {senders.length > 0 ? (
-          <Button
-            color="accent"
-            variant="solid"
-            disabled={busy}
-            onClick={() => setOpen(true)}
-          >{t`Reply`}</Button>
+          <>
+            <Button
+              color="accent"
+              variant="solid"
+              disabled={busy}
+              onClick={() => setOpen(true)}
+            >{t`Reply`}</Button>
+            {others.length > 0 && (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  write({ also: others.map(({ address }) => address).join(' ') });
+                  setOpen(true);
+                }}
+              >{t`Reply to all`}</Button>
+            )}
+          </>
         ) : (
           answer && <span>{t`Mail from Scope is not set up yet.`}</span>
         )}
@@ -123,20 +160,17 @@ export const Composer = ({
           )}
           <dt>{t`Subject`}</dt>
           <dd>{look.shown.subject}</dd>
+          {look.shown.files.length > 0 && (
+            <>
+              <dt>{t`Files`}</dt>
+              <dd>{look.shown.files.join(', ')}</dd>
+            </>
+          )}
         </dl>
-        <select
-          aria-label={t`Preview width`}
-          value={narrow ? 'phone' : 'desktop'}
-          onChange={(event) => setNarrow(event.target.value === 'phone')}
-        >
-          <option value="desktop">{t`Desktop`}</option>
-          <option value="phone">{t`Phone`}</option>
-        </select>
         <iframe
           title={t`The reply as it is sent`}
           sandbox=""
           srcDoc={look.shown.html}
-          data-narrow={narrow}
         />
         {sorry && <p role="alert">{sorry}</p>}
         <div>
@@ -162,7 +196,7 @@ export const Composer = ({
       <select
         id={`${field}from`}
         value={from}
-        onChange={(event) => setAs(event.target.value)}
+        onChange={(event) => write({ from: event.target.value })}
       >
         {senders.map(({ address, name, own }) => (
           <option key={address} value={address}>
@@ -183,11 +217,12 @@ export const Composer = ({
                 type="checkbox"
                 checked={also.includes(address)}
                 onChange={() =>
-                  setAlso(
-                    also.includes(address)
+                  write({
+                    also: (also.includes(address)
                       ? also.filter((one) => one !== address)
-                      : [...also, address],
-                  )
+                      : [...also, address]
+                    ).join(' '),
+                  })
                 }
               />
               {written(address, name)}
@@ -199,9 +234,40 @@ export const Composer = ({
       <textarea
         id={`${field}text`}
         rows={8}
+        // Whoever presses Reply writes next.
+        autoFocus
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => write({ text: event.target.value })}
       />
+      {files?.map(({ id, name }) => (
+        <span key={id}>
+          <IconPaperclip size={14} /> {name}{' '}
+          <button
+            type="button"
+            aria-label={t`Take ${name ?? ''} away`}
+            onClick={() =>
+              void attempt(async () => {
+                await scope.change([{ kind: 'file', id, trash: true }]);
+              })
+            }
+          >
+            <IconX size={14} />
+          </button>
+        </span>
+      ))}
+      <label>
+        <IconPaperclip size={14} /> {t`Attach files`}
+        <input
+          type="file"
+          multiple
+          disabled={working}
+          onChange={({ target }) => {
+            const chosen = [...(target.files ?? [])];
+            target.value = '';
+            void attempt(() => addFiles(chosen));
+          }}
+        />
+      </label>
       {sorry && <p role="alert">{sorry}</p>}
       <div>
         <Button

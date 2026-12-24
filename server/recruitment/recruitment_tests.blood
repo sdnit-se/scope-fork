@@ -229,6 +229,9 @@ test "when the time is over what is confidential goes, and somebody is told of t
             // Whoever is erased takes along the other case and what they sent.
             let _ = tried(olga, "erase", Erase { id: kim })?
             assert count(sql"SELECT FROM application")? == "0" && count(sql"SELECT FROM submission")? == "0"
+            for place in ["note WHERE concat(heading, body)", "task WHERE concat(title, body)", "letter WHERE to_jsonb(letter)::text", "change WHERE concat(was, now)", "word WHERE words::text"] {
+                std.test.assert_msg(Db.ask(sql"SELECT count(*) FROM ${sql.frag(place)} ILIKE '%kim%'")? == "0", place)
+            }
             assert Db.ask(sql"SELECT count(*) FROM change WHERE record IN ($one, $two, $kim) AND NOT now ? 'erased'")? == "0"
         }
     }

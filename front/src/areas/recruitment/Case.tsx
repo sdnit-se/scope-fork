@@ -112,6 +112,9 @@ const CaseOf = ({ id }: { id: Id }) => {
       )}
       {sorry && <p role="alert">{sorry}</p>}
       <h3>{t`Changes of stage`}</h3>
+      {answer?.changes.length === 0 && (
+        <p className="muted">{t`Nothing is known of any change.`}</p>
+      )}
       <ol>
         {answer?.changes.map(({ n, at, who, via, was, now }) => (
           <li key={n}>

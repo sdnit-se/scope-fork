@@ -14,3 +14,77 @@ test "a colleague's word about somebody's mail comes with the person, and goes w
         }
     }
 }
+
+/// Addresses: 1 said yes, 2 yes and then no, 3 no and then yes but it bounced, 4 was stopped for a reason of its own, and 5 has said nothing.
+priv const HEARD: str = """
+    INSERT INTO contact (id, email, subscribed, blocked, suppression_reason) SELECT ('00000000-0000-4000-8000-000000000' || 600 + nr)::uuid, email, yes, why IS NOT NULL, why FROM (VALUES (1, 'Anna@Acme.example', true, NULL), (2, 'bo@acme.example', false, NULL), (3, 'cia@acme.example', true, 'ses-permanent_bounce'), (4, 'doris@acme.example', false, 'It came along as wrong'), (5, 'eva@acme.example', false, NULL)) x (nr, email, yes, why);
+    INSERT INTO consent_evidence (id, contact_id, email, action, actor, provenance, occurred_at, recorded_at) SELECT ('00000000-0000-4000-8000-000000000' || id)::uuid, ('00000000-0000-4000-8000-000000000' || of)::uuid, (SELECT email FROM contact c WHERE right(c.id::text, 3) = of::text), action, actor, words, at::timestamptz, '2026-12-08 10:00+00' FROM (VALUES
+      (611, 601, 'granted', '00000000-0000-4000-8000-000000000032', 'Said so at the fair', '2026-11-01+00'), (612, 602, 'granted', 'website', 'Yes, send me news', '2026-11-01+00'), (613, 602, 'withdrawn', 'recipient', 'Unsubscribe', '2026-11-02+00'), (614, 603, 'withdrawn', 'import', 'It was so before', '2025-01-01+00'), (615, 603, 'granted', 'website', 'Yes, send me news', '2026-11-03+00')) x (id, of, action, actor, words, at);
+    INSERT INTO tracking_consent (id, contact_id, email, action, source, wording, occurred_at) VALUES ('00000000-0000-4000-8000-000000000621', '00000000-0000-4000-8000-000000000601', 'Anna@Acme.example', 'granted', 'website-form', 'You may count', '2026-12-03+00');
+    INSERT INTO preferences_token (token_hash, contact_id, email, purpose) VALUES (encode(sha256('one'), 'hex'), '00000000-0000-4000-8000-000000000601', 'Anna@Acme.example', 'unsubscribe'), (encode(sha256('two'), 'hex'), '00000000-0000-4000-8000-000000000602', 'other@acme.example', 'unsubscribe');
+    INSERT INTO imported_delivery_warning (id, contact_id, email, detail, occurred_at, recorded_at) VALUES ('00000000-0000-4000-8000-000000000631', '00000000-0000-4000-8000-000000000604', 'doris@acme.example', 'Soft bounce', '2025-05-05+00', '2026-09-25+00')
+    """
+
+/// Whether a mailing of each kind may go to each of them, as the new Scope says it with `latest` and what stops an address.
+priv fn may_go() -> str needs { New } fails { Trouble } {
+    here("SELECT right(a.id::text, 1) AS nr, (SELECT c.said FROM consent c WHERE c.address = a.id AND c.about = 'newsletters' ORDER BY c.happened DESC, c.said LIMIT 1) AS news, EXISTS (SELECT FROM consent c WHERE c.address = a.id AND c.about = 'newsletters' AND c.said = 'no') AS ever_no, stopped_why AS why, stopped_at::date AS since, cardinality(ways_out) AS ways FROM address a ORDER BY 1")?
+}
+
+test "every yes and no comes with its proof, and what an address was stopped for" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
+            there_too(HEARD)?
+            let _ = laid_again()?
+            assert may_go()? == """
+                1|yes|false|-|-|1
+                2|no|true|-|-|-
+                3|yes|true|bounced|2026-12-08|-
+                4|-|false|It came along as wrong|2026-09-25|-
+                5|-|false|-|-|-
+                """.trim()
+            assert here("SELECT right(c.address::text, 1) AS nr, about, said, source, told_by, (SELECT given FROM member m WHERE m.id = c.made_by) AS by, happened::date AS on, made_at::date AS written FROM consent c ORDER BY c.id")? == """
+                1|newsletters|yes|Said so at the fair|-|Sven|2026-11-01|2026-12-08
+                2|newsletters|yes|Yes, send me news|website|-|2026-11-01|2026-12-08
+                2|newsletters|no|Unsubscribe|recipient|-|2026-11-02|2026-12-08
+                3|newsletters|no|It was so before|import|-|2025-01-01|2026-12-08
+                3|newsletters|yes|Yes, send me news|website|-|2026-11-03|2026-12-08
+                1|measuring|yes|You may count|website-form|-|2026-12-03|2026-12-03
+                """.trim()
+            // Nobody can read the address in it, and the one who has it is found by it.
+            assert here("SELECT key = address_key('anna@acme.example ') AS hers, ways_out[1] = encode(sha256('one'), 'hex') AS link FROM address WHERE id = n(601)")? == "true|true"
+            assert compared_now(["audience"])? == "the same" && laid_again()? == "0 0 0 0"
+        }
+    }
+}
+
+test "a no that is said there after everything has gone over is heard here, and one that is said here goes back first of all" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
+            there("INSERT INTO person (id, \"nameLastName\", \"emailsPrimaryEmail\") VALUES (n(111), 'P', 'new@acme.example')")?
+            there_too(HEARD)?
+            assert handing(["customers", "audience", "recruitment"])? == "done"
+            there_too("INSERT INTO consent_evidence (id, contact_id, email, action, actor, provenance, occurred_at) VALUES ('00000000-0000-4000-8000-000000000616', '00000000-0000-4000-8000-000000000601', 'Anna@Acme.example', 'withdrawn', 'recipient', 'Unsubscribe', '2026-12-20+00'); UPDATE contact SET subscribed = false WHERE id = '00000000-0000-4000-8000-000000000601'")?
+            let _ = laid_again()?
+            assert may_go()?.starts_with("1|no|true|")
+            done_here("""
+                INSERT INTO address (id, key, ways_out) VALUES (n(606), address_key('new@acme.example'), ARRAY[encode(sha256('three'), 'hex')]); UPDATE address SET stopped_at = '2026-12-28+00', stopped_why = 'complained' WHERE id = n(605);
+                INSERT INTO consent (id, address, about, said, source, told_by, happened) VALUES (n(617), n(606), 'newsletters', 'yes', 'Said so', NULL, now()), (n(618), n(603), 'newsletters', 'no', 'Unsubscribe', 'The page that the letter leads to', now()), (n(619), n(601), 'measuring', 'no', 'Stop', 'The page that the letter leads to', now())
+                """)?
+            let said = giving(["customers", "audience", "recruitment"])?
+            std.test.assert_msg(!said.contains("\n") || said.contains("told_by"), said)
+            assert Old.ask(.Marketing, seen("SELECT right(id::text, 1) AS nr, email, subscribed, suppression_reason AS why FROM marketing_delivery.contact ORDER BY 1"), [])? == """
+                1|Anna@Acme.example|false|-
+                2|bo@acme.example|false|-
+                3|cia@acme.example|false|ses-permanent_bounce
+                4|doris@acme.example|false|It came along as wrong
+                5|eva@acme.example|false|ses-complaint
+                6|new@acme.example|true|-
+                """.trim()
+            assert Old.ask(.Marketing, seen("SELECT action, actor = '${n(32)}' AS sven, provenance, (SELECT count(*) FROM marketing_delivery.preferences_token k WHERE k.contact_id = e.contact_id) AS links FROM marketing_delivery.consent_evidence e WHERE id IN ('${n(617)}', '${n(618)}') ORDER BY id"), [])? == "granted|true|Said so|1\nwithdrawn|false|Unsubscribe|0"
+            assert Old.ask(.Marketing, "SELECT action || ' ' || source FROM marketing_delivery.tracking_consent WHERE id = '${n(619)}'", [])? == "withdrawn preferences"
+            assert (try Old.say(.Marketing, "DELETE FROM marketing_delivery.consent_evidence")) is .Err(e) && e.why.contains("Immutable")
+        }
+    }
+}

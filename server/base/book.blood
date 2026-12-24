@@ -1,6 +1,6 @@
 /// The book: everything Scope keeps and does, written down once. Each area has a function that says its part, and the list
-/// of areas in `main.blood` is all of Scope. One walk through the book writes the list down, looks something up in it, or runs
-/// one thing from it, so names, checks, types, rights and documentation cannot drift apart.
+/// of areas in `main.blood` is all of Scope. One walk through the book writes the list down, and one through the area where something
+/// stands runs it, so names, checks, types, rights and documentation cannot drift apart.
 ///
 /// An area is a namespace of its own, such as `scope.letters`. It is given what is `pub` here. The rest, the database among it,
 /// it cannot name.
@@ -60,23 +60,24 @@ priv struct Door { pub method: str, pub path: str, pub does: str }
 /// A choice that the program goes by, such as the stage of a deal that is won.
 priv struct GoesBy { pub field: str, pub value: str, pub why: str }
 
-priv struct Follows { pub name: str, pub kinds: Vec<str>, pub fields: Vec<str> }
+priv struct Follows { pub name: str, pub kinds: Vec<str>, pub fields: Vec<str>, pub area: str = "", pub checks: bool = false }
+
+/// Whether a rule waits for what a line of history says.
+priv fn heeds(f: Follows, line: Done) -> bool { f.kinds.contains(line.kind) && (f.fields.is_empty() || f.fields.any({ field => line.touched(field) })) }
 
 pub struct Book {
     priv page: Walk,
-    /// The operation or the rule to run now.
+    /// The operation or the rule to run now, and the area that it stands in, which is the only one that speaks then.
     priv want: str,
+    priv of: str,
     priv input: str,
     priv taken: str,
     priv news: Vec<Done>,
-    /// Whether the news is something taken back.
-    priv undone: bool,
     /// The kind whose fields are being named, and whether another area has it.
     priv kind: str,
     priv adds: bool,
-    /// The area that is speaking, and those whose rules rest.
+    /// The area that is speaking.
     priv speaks: str,
-    priv rests: Vec<str>,
     /// The public address of this Scope, and where it finds everything outside.
     priv address: str,
     priv reach: Reach,
@@ -92,8 +93,8 @@ pub struct Book {
     priv known: Known,
 }
 
-pub fn Book.open(page: Walk, want: str = "", input: str = "", taken: str = "", news: Vec<Done> = []) -> Book {
-    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", adds: false, speaks: "", rests: [], address: "", reach: .World, word: "", answer: "", does: [], brings: [], onces: [], doors: [], rules: [], goes_by: [], known: Known.new() }
+pub fn Book.open(page: Walk, of: str = "", want: str = "", input: str = "", taken: str = "", news: Vec<Done> = []) -> Book {
+    Book { page, want: want.clone(), of: of.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), kind: "", adds: false, speaks: "", address: "", reach: .World, word: "", answer: "", does: [], brings: [], onces: [], doors: [], rules: [], goes_by: [], known: Known.new() }
 }
 
 /// The whole book, read once when a cell starts.
@@ -110,19 +111,29 @@ priv fn whole_book(address: str = "", reach: Reach = .World) -> Book needs { Vau
 
 /// Writes on each field which of its choices the program goes by, with the reason. What stands in a figure is found here.
 priv fn Book.tell_choices(mut b: Book) {
-    let figures = [one.clone() for one in b.brings if one.set.value("formula") is .Str]
+    let figures: Vec<WorkedOut> = []
+    for one in b.brings {
+        if one.set.value("formula") is .Str(sql) && one.set.value("words") is .Str(words) {
+            let kind = one.path.split(".")[0].clone()
+            let reads: Vec<str> = std.json.decode(std.json.encode(one.set.value("reads"))) ?? []
+            figures.push(WorkedOut { sql: sql.clone(), words: words.clone(), reads: [if read.contains(".") { read.clone() } else { "$kind.$read" } for read in reads] })
+        }
+    }
     for one in mut b.brings {
         if one.kind != "field" { continue }
         let choices: Vec<Choice> = std.json.decode(std.json.encode(one.set.value("choices"))) ?? []
         let why = std.json.object()
         for choice in choices {
-            let figure = figures.find_index({ f => f.set.value("formula") is .Str(sql) && sql.contains("'${choice.value}'") && (std.json.decode<Vec<str>>(std.json.encode(f.set.value("reads"))) ?? []).any({ read => one.path == read || one.path == "${f.path.split(".")[0]}.$read" }) })
+            let figure = figures.find_index({ f => f.reads.contains(one.path) && f.sql.contains("'${choice.value}'") })
             let said = b.goes_by.find_index({ g => g.field == one.path && g.value == choice.value })
-            if said is .Some(at) { why.push(choice.value, .Str { value: b.goes_by[at].why.clone() }) } else if figure is .Some(at) && figures[at].set.value("words") is .Str(words) { why.push(choice.value, .Str { value: "$words is worked out from it." }) }
+            if said is .Some(at) { why.push(choice.value, .Str { value: b.goes_by[at].why.clone() }) } else if figure is .Some(at) { why.push(choice.value, .Str { value: "${figures[at].words} is worked out from it." }) }
         }
         if why.keys.len() > 0 { one.set.fields.push(("goes_by", why.finish())) }
     }
 }
+
+/// A figure with every field that it is worked out from, those of its own kind as `deal.stage` too.
+priv struct WorkedOut { sql: str, words: str, reads: Vec<str> }
 
 /// The names in the book are only text to the compiler. One that is written wrong, or that another area has changed, is found
 /// here: by every test, and before the program lets anybody in.
@@ -196,8 +207,9 @@ priv fn is_field(there: Set<str>, path: str) -> bool {
     there.contains("field $path") || there.contains("kind ${two[0]}") && COMMON.contains(two[two.len() - 1])
 }
 
-/// One area says its part.
+/// One area says its part, when all do or when what is to be run stands in it.
 pub fn Book.area(mut b: Book, name: str, says: (mut Book) -> () from {} fails E) fails { E } {
+    if !(b.page is .List) && b.of != name { return }
     b.speaks = name.clone()
     says(mut b)?
     b.speaks = ""
@@ -395,12 +407,8 @@ priv fn Book.in_parts<I: std.Json, M: std.Json, R: std.Json, O: std.Json>(mut b:
 /// a job. It is given every line of history about one of `kinds` that touches one of `fields`, or any field when none is
 /// named, once a step is done. So the order in which somebody wrote things does not matter. It writes as Scope, and it may refuse.
 pub fn Book.rule(mut b: Book, name: str, kinds: Vec<str>, fields: Vec<str>, work: Vec<Done> -> () from {} fails E, more: ARule = ARule {}) fails { E } {
-    if b.page is .List { b.rules.push(Follows { name: name.clone(), kinds: kinds.clone(), fields: fields.clone() }) }
-    if !(b.page is .Follow) || b.rests.contains(b.speaks) || b.undone && !more.checks || !b.want.is_empty() && b.want != name { return }
-    let lines = b.news.filter { line => kinds.contains(line.kind) && (fields.is_empty() || fields.any({ field => line.touched(field) })) }
-    if lines.is_empty() { return }
-    // The first walk with some news only asks which rules it concerns. Each has then a turn of its own.
-    if b.want.is_empty() { b.rules.push(Follows { name: name.clone(), kinds: [], fields: [] }) } else { work(lines)? }
+    if b.page is .List { b.rules.push(Follows { name: name.clone(), kinds: kinds.clone(), fields: fields.clone(), area: b.speaks.clone(), checks: more.checks }) }
+    if b.page is .Follow && b.want == name { work(b.news)? }
 }
 
 @derive(Copy)

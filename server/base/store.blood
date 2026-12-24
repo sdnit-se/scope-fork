@@ -7,7 +7,7 @@ priv service Db {
     /// Statements that carry nothing from outside, such as BEGIN.
     fn say(text: str) fails { Refusal };
     /// Whether what this transaction asks has to be done soon, since others wait for it.
-    fn hurry(soon: bool) fails { Refusal };
+    fn hurry(soon: bool);
     /// Whether something was not written since the last time this was asked, because PostgreSQL was only to look.
     fn withheld() -> bool;
     /// Gives the connection up, when a transaction on it will not end. Its lock goes with it.
@@ -87,10 +87,9 @@ pub layer Db.Session(config: pg.Config): Db
         if std.sys.Clock.now() > memory.with({ k => k.until }) { fail Refusal.new(.Busy, "That is too much for one call, and others wait. Send it in parts.") }
         asked(conn, memory, query)?
     }
-    fn hurry(soon: bool) fails { Refusal } {
+    fn hurry(soon: bool) {
         let until = if soon { std.sys.Clock.now() + SOON_IN_ALL } else { std.u64.MAX }
         memory.with({ mut k => k.until = until })
-        if soon { said(conn, SOON) catch { e => fail refused(e) } }
     }
     fn withheld() -> bool { memory.with({ mut k => { let was = k.withheld; k.withheld = false; was } }) }
     fn say(text: str) fails { Refusal } { said(conn, text) catch { e => fail refused(e) } }

@@ -219,9 +219,9 @@ priv fn whole_or_nothing(r: Ready, since: Vec<Since>, look: Look) -> Passed need
 /// When no source has a turn of its own, since each is gone through.
 priv const EVERYTHING: u64 = std.u64.MAX
 
-/// Only one `move` works at a time, whatever it does. Whoever writes in the new Scope waits for another lock, which is taken when there
-/// is something to write.
-priv const OURS: str = "SELECT pg_advisory_xact_lock(7308)"
+/// Only one `move` works at a time, whatever it does, and the others wait for as long as that takes: a comparison goes on for minutes beside
+/// the one that lays. Whoever writes in the new Scope waits for another lock, which is taken when there is something to write.
+priv const OURS: str = "SET LOCAL lock_timeout = 0; SELECT pg_advisory_xact_lock(7308); SET LOCAL lock_timeout = '20s'"
 priv const WRITES: str = """
     SELECT pg_advisory_xact_lock(7305); SELECT set_config('scope.who', '{"via":"the old Scope","rule":"move","acted":true}', true);
     TRUNCATE came, late, seen, led, gone

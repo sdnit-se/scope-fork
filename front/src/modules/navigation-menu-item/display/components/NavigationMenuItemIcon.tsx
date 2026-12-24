@@ -1,3 +1,4 @@
+import { Face } from '@/file/components/Face';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { NavigationMenuItemIconWithOverlay } from '@/navigation-menu-item/display/components/NavigationMenuItemIconWithOverlay';
 import { ColoredIcon } from '@/ui/icon/components/ColoredIcon';
@@ -21,7 +22,6 @@ import { useGetStandardObjectIcon } from '@/object-metadata/hooks/useGetStandard
 import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { viewsSelector } from '@/views/states/selectors/viewsSelector';
-import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 export const NavigationMenuItemIcon = ({
   navigationMenuItem,
@@ -127,7 +127,6 @@ export const NavigationMenuItemIcon = ({
 
     return (
       <LinkIconWithLinkOverlay
-        link={computedLink}
         LinkIcon={IconLink}
         DefaultIcon={IconWorld}
         color={getNavigationMenuItemColor(navigationMenuItem)}
@@ -156,7 +155,7 @@ export const NavigationMenuItemIcon = ({
       : null;
 
   return (
-    <Avatar
+    <Face
       size="md"
       shape={recordIdentifier?.avatarShape ?? 'rounded-square'}
       icon={
@@ -166,7 +165,6 @@ export const NavigationMenuItemIcon = ({
           />
         ) : undefined
       }
-      src={getAbsoluteImageUrl(recordIdentifier?.avatarUrl ?? '')}
       name={labelIdentifier}
       colorSeed={navigationMenuItem.targetRecordId ?? undefined}
     />

@@ -88,7 +88,7 @@ priv fn written_down(place: Place) needs { Old } fails { Trouble } {
 }
 
 /// Does something in the old program's database, as the old program would.
-priv fn there(text: str) needs { Old } fails { Trouble } { Old.say(.Records, "SET search_path = workspace_trial, core, public; $text") catch { e => fail loud(e) } }
+priv fn there(text: str) needs { Old } fails { Trouble } { Old.say(.Records, "SET search_path = workspace_trial, core, public; SET trial.by = 'System'; $text; RESET trial.by") catch { e => fail loud(e) } }
 
 /// The same with what it answers: the columns of a row with `|` between them, and a line for each row.
 priv fn asked_there(text: str) -> str needs { Old } fails { Trouble } { Old.ask(.Records, seen(text), []) catch { e => fail loud(e) } }

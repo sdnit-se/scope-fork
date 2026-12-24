@@ -87,6 +87,11 @@ test "what is sent and erased here is so in the uploads after it has gone back" 
             let place = "${n(1)}/${asked_there("SELECT \"universalIdentifier\" AS u FROM core.application WHERE id = n(2)")?}"
             assert Old.file("$place/files-field/${n(651)}.txt") == .Some(b"New") && Old.file("$place/core-picture/${n(652)}.png") == .Some(b"Me")
             assert asked_there("SELECT \"avatarUrl\" AS a FROM \"workspaceMember\" WHERE id = n(32)")?.contains("${n(652)}")
+            // One that cannot be there is in the trash here, and nobody misses its bytes there.
+            let _ = laid_again()?
+            assert handing(all)? == "done"
+            done_here("INSERT INTO file (id, name, \"on\", size) VALUES (n(653), 'half.txt', n(101), 3)")?
+            assert giving(all)?.contains("file ${n(653)} has no place there, and is in the trash here.") && laid_again()? != "" && compared_now([])? == "the same"
         }
     }
 }

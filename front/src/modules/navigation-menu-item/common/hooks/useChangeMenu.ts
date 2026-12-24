@@ -56,10 +56,13 @@ export const useChangeMenu = () => {
       make = [],
       set = [],
       gone: named = [],
+      also = [],
     }: {
       make?: Item[];
       set?: Item[];
       gone?: string[];
+      /** Something else that is saved with it or not at all, such as the pages that were arranged meanwhile. */
+      also?: Change[];
     }) => {
       const atom = metadataStoreState.atomFamily('navigationMenuItems');
       const before = store.get(atom);
@@ -83,6 +86,7 @@ export const useChangeMenu = () => {
           set: written(item),
         })),
         ...gone.map((id) => ({ kind: 'entry', id, trash: true })),
+        ...also,
       ];
       if (changes.length === 0) return;
 

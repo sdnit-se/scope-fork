@@ -17,7 +17,6 @@ import { DialogComponentInstanceContext } from '@/ui/feedback/dialog-manager/con
 import { AppToaster } from '@/ui/feedback/toast/components/AppToaster';
 import { UserThemeProviderEffect } from '@/workspace-member/effect-components/UserThemeProviderEffect';
 import { UserUiScaleProviderEffect } from '@/workspace-member/effect-components/UserUiScaleProviderEffect';
-import { PageFavicon } from '@/app/components/PageFavicon';
 import { UserContextProvider } from '@/users/components/UserContextProvider';
 
 export const WorkspaceAppProviders = () => {
@@ -39,7 +38,6 @@ export const WorkspaceAppProviders = () => {
                 <PromiseRejectionEffect />
                 <GotoHotkeysEffectsProvider />
                 <WorkspaceAppPageTitle />
-                <PageFavicon />
                 <Outlet />
                 <CommandMenuConfirmationModalManager />
                 <CommandRunner />

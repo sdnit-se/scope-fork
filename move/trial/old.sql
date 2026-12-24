@@ -9,10 +9,12 @@ CREATE SCHEMA workspace_trial;
 SET search_path = workspace_trial, core, public;
 
 CREATE TYPE actor AS ENUM ('EMAIL', 'CALENDAR', 'WORKFLOW', 'AGENT', 'API', 'IMPORT', 'MANUAL', 'SYSTEM', 'WEBHOOK', 'APPLICATION');
+-- What the company's own tables are not told is refused there, such as by whom a row was made. A test need not say it, for as long as it has
+-- set `trial.by`.
 CREATE FUNCTION pg_temp.records(name text, columns text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN
-  EXECUTE format('CREATE TABLE %I (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), "createdAt" timestamptz NOT NULL DEFAULT now(), "updatedAt" timestamptz NOT NULL DEFAULT now(), "deletedAt" timestamptz, position double precision NOT NULL DEFAULT 0,
+  EXECUTE replace(format('CREATE TABLE %I (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), "createdAt" timestamptz NOT NULL DEFAULT now(), "updatedAt" timestamptz NOT NULL DEFAULT now(), "deletedAt" timestamptz, position double precision NOT NULL DEFAULT 0,
     "createdBySource" actor NOT NULL DEFAULT ''MANUAL'', "createdByWorkspaceMemberId" uuid, "createdByName" text NOT NULL DEFAULT ''System'', "createdByContext" jsonb,
-    "updatedBySource" actor NOT NULL DEFAULT ''MANUAL'', "updatedByWorkspaceMemberId" uuid, "updatedByName" text NOT NULL DEFAULT ''System'', "updatedByContext" jsonb, %s)', name, columns);
+    "updatedBySource" actor NOT NULL DEFAULT ''MANUAL'', "updatedByWorkspaceMemberId" uuid, "updatedByName" text NOT NULL DEFAULT ''System'', "updatedByContext" jsonb, %s)', name, columns), '''System''', CASE WHEN name LIKE '\_%' THEN 'nullif(current_setting(''trial.by'', true), '''')' ELSE '''System''' END);
 END $$;
 CREATE FUNCTION pg_temp.choices(name text, list text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN
   EXECUTE format('CREATE TYPE %I AS ENUM (%s)', name, (SELECT string_agg(quote_literal(x), ',') FROM unnest(string_to_array(list, ' ')) x));

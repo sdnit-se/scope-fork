@@ -272,8 +272,8 @@ pub fn Plan.gives(mut p: Plan, column: str, says: str) { p.sources[p.at].gives.p
 pub fn Plan.knows(mut p: Plan, name: str, says: str) { p.sources[p.at].knows.push((name.clone(), says.clone())) }
 
 /// A statement for the old database on the way back, for what the next pass reads in another table than the row. `FROM one n` are the
-/// records that rows there were given, one for each, `n.touched` names their fields that were written here, and the rows are still as they
-/// were.
+/// records that rows there were given, one for each, `n.touched` names their fields that were written here, `n.lines` are the lines of history
+/// that did, as `at`, `by`, `via`, `was` and `now`, and the rows are still as they were.
 pub fn Plan.tells_back(mut p: Plan, statement: str) { p.sources[p.at].tells = statement.clone() }
 
 /// Reads something before anything else, for `{name}` in the plan. `asks` gives one value.

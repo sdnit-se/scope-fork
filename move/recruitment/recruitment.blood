@@ -46,11 +46,13 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
         was: "jsonb_build_object('stage', lower(h.\"fromStage\"::text))", now: "jsonb_build_object('stage', lower(h.\"toStage\"::text))",
     })
     p.silent("h.\"jobApplicationId\" IS NULL OR h.\"deletedAt\" IS NOT NULL OR ($IN_THE_TIMELINE)", "The timeline says the same, or its application is gone", "_applicationStageChange")
-    // The old program writes down a change of stage only when somebody makes it there.
+    // The old program writes down a change of stage only when somebody makes it there. Each of them is evidence.
     p.tells_back("""
-        INSERT INTO "_applicationStageChange" (name, "jobApplicationId", "fromStage", "toStage", "changedById", "changedAt")
-          SELECT concat_ws(' → ', coalesce(t.stage::text, '-'), coalesce(upper(n.stage), '-')), n.id, t.stage::text::"_applicationStageChange_fromStage_enum", upper(n.stage)::"_applicationStageChange_toStage_enum", (SELECT m.id FROM "workspaceMember" m WHERE m.id = n.changed_by), coalesce(n.changed_at, now())
-          FROM one n JOIN "_jobApplication" t ON t.id = n.id WHERE 'stage' = ANY (n.touched) AND t.stage::text IS DISTINCT FROM upper(n.stage)
+        INSERT INTO "_applicationStageChange" (name, "jobApplicationId", "fromStage", "toStage", "changedById", "changedAt", "createdByWorkspaceMemberId", "createdByName", "updatedByWorkspaceMemberId", "updatedByName")
+          SELECT concat_ws(' → ', coalesce(x.was, '-'), coalesce(x.now, '-')), n.id, x.was::"_applicationStageChange_fromStage_enum", x.now::"_applicationStageChange_toStage_enum", m.id, l.at, m.id, who, m.id, who
+          FROM one n CROSS JOIN LATERAL jsonb_to_recordset(n.lines) l (at timestamptz, by uuid, via text, was jsonb, now jsonb) CROSS JOIN LATERAL (SELECT upper(l.was ->> 'stage') AS was, upper(l.now ->> 'stage') AS now) x
+            LEFT JOIN "workspaceMember" m ON m.id = l.by CROSS JOIN LATERAL (SELECT coalesce(nullif(concat_ws(' ', m."nameFirstName", m."nameLastName"), ''), l.via, 'Scope') AS who) y
+          WHERE l.now ? 'stage' AND x.was IS DISTINCT FROM x.now
         """)
     p.unsettled("A confidential note was written there, and it is sealed with a key that this knows nothing of. Have whoever may read it write it here.", "SELECT coalesce(json_agg('candidateNote ' || id), '[]') FROM \"_candidateNote\"", "SELECT $1::json")
     // How long a closed case is kept was a sealed setting. Without it nothing is erased, there and here.

@@ -58,3 +58,19 @@ test "both tables of links become one kind, and a link that the program made say
         }
     }
 }
+
+test "when a task was finished here is known there, whatever is written in it later" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO task (id, title, status) VALUES (n(1), 'T', 'IN_PROGRESS')")?
+            assert handing(["shape", "activity"])? == "done"
+            done_here("UPDATE task SET state = 'done', finished_at = now() WHERE id = n(1)")?
+            done_here("UPDATE task SET title = 'T again' WHERE id = n(1)")?
+            let at = here("SELECT finished_at FROM task")?
+            assert giving(["shape", "activity"])? == "1 rows were written in the old Scope."
+            let _ = laid_again()?
+            assert here("SELECT finished_at FROM task")? == at && here("SELECT count(*) AS n FROM change WHERE now ->> 'state' = 'done'")? == "1" && compared_now([])? == "the same"
+        }
+    }
+}

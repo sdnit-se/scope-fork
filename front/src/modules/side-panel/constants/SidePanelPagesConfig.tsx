@@ -1,5 +1,4 @@
 import { SidePanelCommandMenuItemDisplayPage } from '@/command-menu-item/display/components/SidePanelCommandMenuItemDisplayPage';
-import { SidePanelCommandMenuItemEditPage } from '@/command-menu-item/edit/components/SidePanelCommandMenuItemEditPage';
 import { SidePanelRoutedPage } from '@/side-panel/routing/components/SidePanelRoutedPage';
 import { SidePanelEmailBlockSettingsPage } from '@/side-panel/pages/email-block-settings/components/SidePanelEmailBlockSettingsPage';
 import { SidePanelEmailDesignPage } from '@/side-panel/pages/email-block-settings/components/SidePanelEmailDesignPage';
@@ -26,7 +25,6 @@ export const SIDE_PANEL_PAGES_CONFIG = new Map<
   [SidePanelPages.UpdateRecords, <ChangeMany />],
   [SidePanelPages.EditRichText, <SidePanelEditRichTextPage />],
   [SidePanelPages.SearchRecords, <SidePanelSearchRecordsPage />],
-  [SidePanelPages.CommandMenuEdit, <SidePanelCommandMenuItemEditPage />],
   [SidePanelPages.ComposeEmail, <SidePanelComposeEmailPage />],
   [SidePanelPages.CreateRelatedRecord, <SidePanelCreateRelatedRecordPage />],
   [SidePanelPages.RecordCreationForm, <NewRecord />],

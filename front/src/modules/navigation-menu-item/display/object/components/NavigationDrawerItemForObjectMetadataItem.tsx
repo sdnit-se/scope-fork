@@ -1,3 +1,4 @@
+import { Face } from '@/file/components/Face';
 import { t } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { Fragment, type ReactNode } from 'react';
@@ -26,11 +27,9 @@ import {
   NavigationMenuItemType,
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { Avatar } from 'twenty-ui/primitives/data-display';
 import { IconLock, useIcons } from 'twenty-ui/icon';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
 import { type NavigationMenuItem } from '~/generated-metadata/graphql';
-import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 export type NavigationDrawerItemForObjectMetadataItemProps = {
   objectMetadataItem: EnrichedObjectMetadataItem;
@@ -137,13 +136,12 @@ export const NavigationDrawerItemForObjectMetadataItem = ({
 
   const Icon = isRecord
     ? () => (
-        <Avatar
+        <Face
           shape={
             objectMetadataItem.nameSingular === CoreObjectNameSingular.Company
               ? 'square'
               : 'circle'
           }
-          src={getAbsoluteImageUrl(recordIdentifier?.avatarUrl)}
           colorSeed={navigationMenuItem!.targetRecordId ?? undefined}
           name={itemLabel}
         />

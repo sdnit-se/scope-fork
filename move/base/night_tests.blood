@@ -67,7 +67,7 @@ priv fn tried(r: Ready, scenario: u64, order: str, looks: str) -> (str, str) nee
         if i > 0 && i < 5 {
             let step = order[i - 1..i]
             if step == "B" {
-                Old.say(.Trash, "SET trial.at = '$time'")?
+                Old.say(.Trash, "SET trial.at = '$time'; SET trial.by = 'System'")?
                 for one in done { Old.say(.Trash, one)? }
                 made_on(time)?
                 backup = true
@@ -202,7 +202,7 @@ test "an application and a place on a list that somebody erased stay away, also 
         provide { Old.Session(WITH_BACKUP, beside(old, backup)), New.Session(new) } {
             for place in [Place.Records, Place.Trash] {
                 Old.say(place, """
-                    SET search_path = workspace_trial, core, public; INSERT INTO person (id, "nameLastName", "deletedAt") VALUES (n(111), 'P', '2026-12-12+00'), (n(112), 'Q', '2026-12-10+00'); INSERT INTO "messageList" (id, name) VALUES (n(141), 'L');
+                    SET search_path = workspace_trial, core, public; SET trial.by = 'System'; INSERT INTO person (id, "nameLastName", "deletedAt") VALUES (n(111), 'P', '2026-12-12+00'), (n(112), 'Q', '2026-12-10+00'); INSERT INTO "messageList" (id, name) VALUES (n(141), 'L');
                     INSERT INTO "_jobApplication" (id, name, "personId") VALUES (n(131), 'P, sailor', n(111)); INSERT INTO "messageListMember" (id, "listId", "personId") VALUES (n(211), n(141), n(111))
                     """)?
             }

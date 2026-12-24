@@ -92,6 +92,8 @@ priv fn free(email: str) needs { scope.Records } fails { scope.Refusal } {
 priv fn email_prove(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let .Some(one) = proven(visit, "email")? else { return sorry(OLD_LINK) }
     let .Some(member) = one.member else { return sorry(OLD_LINK) }
+    // Whoever got the letter by mistake would come in as somebody else, and some mail programs open every link by themselves.
+    if scope.Records.by().member != .Some(member) { return sorry("Sign in to Scope in this browser first, and then open the link in the letter once more.") }
     if (try free(one.email)).is_err() { return sent_to("/settings/profile", []) }
     scope.Records.acting("email")?
     let _ = scope.Records.put([scope.Change.to("member", member, [scope.to("email", one.email)])])?

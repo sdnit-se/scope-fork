@@ -86,7 +86,8 @@ test "a row that is found by a text says in which of its fields it stood, with s
             for (ask, told) in [
                 (r#"{"words":"fjordbyn"}"#, r#"[{"field":"about","quote":"Fjordbyn"}]"#), (r#"{"any":[{"words":"fjordbyn"},{"words":"nobody"}]}"#, r#"[{"field":"about","quote":"Fjordbyn"}]"#), (r#"{"any":[{"field":"body","empty":false},{"words":"nobody"}]}"#, "[]"),
             ] { assert at(tried(sven, "find", asking("note", "{\"fields\":[],\"where\":$ask}"))?, "rows.0.matched") == told }
-            // The search of everything also finds what has only one of the words. A list does not, through a link either.
+            // The search of everything also finds what has only one of the words, unless it is asked for all. A list does not, through a link either.
+            assert at(tried(sven, "search", Search { words: "captain nobody" })?, "hits.*.name") == "Åsa" && at(tried(sven, "search", Search { words: "captain nobody", whole: .Some(true) })?, "hits") == "[]"
             assert at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"words":"fjordbyn nobody"}}"#))?, "rows") == "[]"
             assert at(tried(sven, "find", asking("person", r#"{"fields":[],"where":{"all":[{"words":"captain"},{"words":"skepp"}]}}"#))?, "rows.0.matched.*.field") == "title|more_emails"
             // A question that looks for no text says nothing of it, and what somebody may not see is not quoted.

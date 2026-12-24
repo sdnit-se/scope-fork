@@ -98,7 +98,7 @@ jobs:
           # would be the first to.
           FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/")), "server": ("tests", ("server/", "stand/"))}
           # A check that takes long is shared by several machines, and each is told which part is its own.
-          PARTS = {"front": ["1/2", "2/2"], "move": ["tests", "trials"], "server": ["tests", "trials"]}
+          PARTS = {"move": ["tests", "trials"], "server": ["tests", "trials"]}
 
           def emit(shared=True, front=True, server=True, rust=True, look=True, programs=PROGRAMS, images=IMAGES, fits=()):
               for k, v in [("shared", shared), ("front", front), ("server", server), ("rust", rust), ("look", look)]:
@@ -357,7 +357,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/scope-try/*-*
-          key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}-${{ matrix.part }}
+          key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}
       # What Blood has worked out, what it has compiled, and which tests and trials held. All go on from what `main` has kept, and it keeps a new
       # one every twenty minutes, since an older one saves little on a busy day. Of more than 10 GB GitHub throws away what has not been asked for
       # longest. The front end makes those types with the server's.

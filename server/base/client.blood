@@ -134,12 +134,15 @@ priv const CLIENT: str = """
     export class Refused extends Error {
       constructor(readonly refusal: Refusal) { super(refusal.sentence) }
     }
+    /** The last calls that came to nothing, for whoever says that something is wrong. The server's log has each of them under its id. */
+    export const lost: { at: string; call: Id; does: string; code: string }[] = []
 
     export function connect(base = "", key?: string) {
       const headers: Record<string, string> = { "content-type": "application/json", ...(key ? { authorization: "Bearer " + key } : {}) }
       /** Several steps as one: all of them happen or none. An answer that was lost on the way is asked for again, which is safe since the id stays the same. */
       async function call(steps: Step[], how: How = {}): Promise<Omit<Answer, "answers"> & { answers: any[] }> {
-        const body = JSON.stringify({ id: crypto.randomUUID(), ...how, steps })
+        const id = how.id ?? crypto.randomUUID()
+        const body = JSON.stringify({ ...how, id, steps })
         const send = () => fetch(base + "/do", { method: "POST", headers, body })
         let response = await send().catch(() => undefined)
         for (const wait of [300, 1500]) {
@@ -148,8 +151,11 @@ priv const CLIENT: str = """
           response = await send().catch(() => response)
         }
         if (response?.ok) return response.json()
-        const lost: Refusal = { code: "busy", sentence: "Scope cannot be reached. Try again." }
-        throw new Refused(response ? await response.json().catch(() => lost) : lost)
+        const away: Refusal = { code: "busy", sentence: "Scope cannot be reached. Try again." }
+        const refusal: Refusal = response ? await response.json().catch(() => away) : away
+        lost.splice(0, lost.length - 4)
+        lost.push({ at: new Date().toISOString(), call: id, does: steps.map((step) => step.do).join(" "), code: refusal.code })
+        throw new Refused(refusal)
       }
       async function act<N extends keyof Operations>(name: N, input: Operations[N]["with"], how?: How) {
         const { answers, ...rest } = await call([{ do: name, with: input }], how)

@@ -8,6 +8,7 @@ import { SettingsNavigationDrawerContent } from '@/navigation/components/Setting
 import { NavigationDrawer } from '@/ui/navigation/navigation-drawer/components/NavigationDrawer';
 import { NavigationDrawerFixedContent } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerFixedContent';
 import { useIsMobile } from 'twenty-ui/utilities';
+import { SomethingWrong } from '~/areas/production/wrong';
 
 export type AppNavigationDrawerProps = {
   className?: string;
@@ -40,6 +41,9 @@ export const AppNavigationDrawer = ({
           <MainNavigationDrawerContent />
         )}
       </NavigationDrawerModeTransition>
+      <NavigationDrawerFixedContent>
+        <SomethingWrong />
+      </NavigationDrawerFixedContent>
     </NavigationDrawer>
   );
 };

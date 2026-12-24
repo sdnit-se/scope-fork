@@ -186,13 +186,18 @@ it('sends the same reply again, and not a second one, when nobody knows whether 
   expect(again).toEqual(lost);
 });
 
-it('keeps what is written while another page is looked at, and lets go of it when it is sent', async () => {
+it('keeps what is written, from whom and to whom while another page is looked at, and lets go of it when it is sent', async () => {
   const { user, unmount } = opened();
-  await press(user, 'Reply');
+  await press(user, 'Reply to all');
   await user.type(screen.getByLabelText('Message'), 'On Friday');
+  await user.selectOptions(screen.getByLabelText('From'), 'hello@boats.test');
   unmount();
   const back = opened();
   expect(await screen.findByLabelText('Message')).toHaveValue('On Friday');
+  expect(screen.getByLabelText('Bo <bo@kund.test>')).toBeChecked();
+  await waitFor(() =>
+    expect(screen.getByLabelText('From')).toHaveValue('hello@boats.test'),
+  );
   await press(back.user, 'Review reply');
   await press(back.user, 'Send reply');
   await screen.findByRole('button', { name: 'Reply' });

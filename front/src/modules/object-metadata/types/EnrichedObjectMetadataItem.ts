@@ -1,29 +1,24 @@
-import { type Object as GeneratedObject } from '~/types/old';
+import { type FieldMetadataItem } from '@/object-metadata/types/FieldMetadataItem';
+import { type ObjectOpenRecordIn } from '~/types/old';
 
-import { type IndexMetadataItem } from '@/object-metadata/types/IndexMetadataItem';
-import { type SearchFieldMetadataItem } from '@/object-metadata/types/SearchFieldMetadataItem';
-import { type FieldMetadataItem } from './FieldMetadataItem';
-
-export type EnrichedObjectMetadataItem = Omit<
-  GeneratedObject,
-  | '__typename'
-  | 'applicationId'
-  | 'fields'
-  | 'indexMetadatas'
-  | 'labelIdentifierFieldMetadataId'
-  | 'fieldsList'
-  | 'indexMetadataList'
-  | 'searchFieldMetadataList'
-  | 'readabilityParentFieldUniversalIdentifiers'
-  // Deprecated GraphQL field kept server-side for one release; no longer queried
-  | 'isUIReadOnly'
-> & {
-  __typename?: string;
-  applicationId?: string;
+/** A kind of record, as the screens from before know it. */
+export type EnrichedObjectMetadataItem = {
+  /** Its name, as everywhere on the server. */
+  id: string;
+  nameSingular: string;
+  namePlural: string;
+  labelSingular: string;
+  labelPlural: string;
+  icon?: string | null;
+  description?: string | null;
+  color?: string | null;
+  isActive: boolean;
+  isSystem: boolean;
+  isUICreatable: boolean;
+  isUIEditable: boolean;
+  labelIdentifierFieldMetadataId: string;
+  openRecordIn: ObjectOpenRecordIn;
   fields: FieldMetadataItem[];
   readableFields: FieldMetadataItem[];
   updatableFields: FieldMetadataItem[];
-  labelIdentifierFieldMetadataId: string;
-  indexMetadatas: IndexMetadataItem[];
-  searchFieldMetadatas: SearchFieldMetadataItem[];
 };

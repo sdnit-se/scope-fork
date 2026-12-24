@@ -1,12 +1,10 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
+import { Outlet } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 
 import { LazyRoute } from '@/app/components/LazyRoute';
-import {
-  SettingsRouteOutlet,
-  settingsRoutes,
-} from '@/app/components/SettingsRoutes';
 import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObject';
+import { SettingsSkeletonLoader } from '@/settings/components/SettingsSkeletonLoader';
 import { areaRoutes } from '~/areas/routes';
 import { RecordIndexSkeletonLoader } from '@/object-record/record-index/components/RecordIndexSkeletonLoader';
 
@@ -74,8 +72,12 @@ export const createWorkspaceRouteObjects = (): WorkspaceRouteObject[] => [
   },
   {
     path: SETTINGS_ROOT_PATH,
-    element: <SettingsRouteOutlet />,
-    children: [...areaRoutes(true), ...settingsRoutes],
+    element: (
+      <Suspense fallback={<SettingsSkeletonLoader />}>
+        <Outlet />
+      </Suspense>
+    ),
+    children: areaRoutes(true),
   },
   {
     path: AppPath.NotFoundWildcard,

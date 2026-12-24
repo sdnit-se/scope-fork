@@ -107,9 +107,7 @@ export const SidePanelSearchRecordPreviewCard = ({ hit }: { hit: Hit }) => {
   const iconOf = useFieldIcon();
   const [areAllShown, setAreAllShown] = useState(false);
   const columns = useAtomStateValue(viewsSelector)
-    .find(({ objectMetadataId }) => objectMetadataId === hit.kind)
-    ?.viewFields.toSorted((a, b) => a.position - b.position)
-    .map(({ fieldMetadataId }) => fieldMetadataId.slice(hit.kind.length + 1));
+    .find(({ objectMetadataId }) => objectMetadataId === hit.kind)?.columns;
   const fields = (columns ?? [])
     .filter((name) => name !== kind?.label)
     .map((name) => fieldOf(kind, name))

@@ -3,14 +3,12 @@ import {
   type IdentifierChipGeneratorPerObject,
 } from '@/object-metadata/contexts/PreComputedChipGeneratorsContext';
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
-import { getAvatarShape } from '@/object-metadata/utils/getAvatarShape';
-import { getAvatarUrl } from '@/object-metadata/utils/getAvatarUrl';
-import { getImageIdentifierFieldMetadataItem } from '@/object-metadata/utils/getImageIdentifierFieldMetadataItem';
 import { getLabelIdentifierFieldMetadataItem } from '@/object-metadata/utils/getLabelIdentifierFieldMetadataItem';
 import { getLabelIdentifierFieldValue } from '@/object-metadata/utils/getLabelIdentifierFieldValue';
 import { isLabelIdentifierField } from '@/object-metadata/utils/isLabelIdentifierField';
 import { isFieldIdentifierDisplay } from '@/object-record/record-field/ui/meta-types/display/utils/isFieldIdentifierDisplay';
 import { type RecordChipData } from '@/object-record/record-field/ui/types/RecordChipData';
+import { shapeOf } from '@/records/values';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { isDefined } from 'twenty-shared/utils';
 import { FieldMetadataType } from '~/types/old';
@@ -71,11 +69,6 @@ export const getRecordChipGenerators = (
           const labelIdentifierFieldMetadataItemToUse =
             getLabelIdentifierFieldMetadataItem(objectMetadataItemToUse);
 
-          const imageIdentifierFieldMetadataToUse =
-            getImageIdentifierFieldMetadataItem(objectMetadataItemToUse);
-
-          const avatarShape = getAvatarShape(objectMetadataItemToUse);
-
           return [
             fieldMetadataItem.name,
             (record: ObjectRecord) =>
@@ -85,12 +78,8 @@ export const getRecordChipGenerators = (
                   record,
                   labelIdentifierFieldMetadataItemToUse,
                 ),
-                avatarUrl: getAvatarUrl(
-                  objectMetadataItemToUse.nameSingular,
-                  record,
-                  imageIdentifierFieldMetadataToUse,
-                ),
-                avatarShape,
+                avatarUrl: '',
+                avatarShape: shapeOf(objectNameSingularToFind),
                 isLabelIdentifier,
                 objectNameSingular: objectNameSingularToFind,
               }) satisfies RecordChipData,

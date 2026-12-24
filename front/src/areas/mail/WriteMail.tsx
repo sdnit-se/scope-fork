@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { type Operations, scope, useFind } from 'scope';
 
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
@@ -32,7 +32,8 @@ export default function WriteMail() {
   const { busy, sorry, run } = useOneAtATime();
   const [begun, setBegun] = useState<Begun>();
   const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [asked] = useSearchParams();
+  const [to, setTo] = useState(asked.get('to') ?? '');
   const [cc, setCc] = useState('');
   const [keptSubject, keepSubject] = useUnsent(`mail ${id} subject`);
   const [keptText, keepText] = useUnsent(`mail ${id}`);

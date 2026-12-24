@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
-import { createElement } from 'react';
+import { createElement, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AppPath,
@@ -36,6 +36,7 @@ import { sidePanelSearchState } from '@/side-panel/states/sidePanelSearchState';
 import { isInner, many } from '@/start/kinds';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type Area, type Button } from '~/areas/area';
+import { PermissionFlagType } from '~/types/old';
 import { namedPages, SETTINGS } from '~/areas/routes';
 import { word } from '~/areas/word';
 
@@ -207,6 +208,13 @@ const useSearch = () => {
 };
 
 export default {
+  addresses: [
+    {
+      address: '/settings/layout',
+      page: lazy(() => import('./Layout')),
+      may: PermissionFlagType.LAYOUTS,
+    },
+  ],
   buttons: () => [
     {
       name: 'menu.favourite',

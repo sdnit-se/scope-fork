@@ -1,7 +1,5 @@
 import type { JSONContent } from '@tiptap/react';
 
-import { type SearchRecord } from '~/types/old';
-
 export const getMentionTagContent = ({
   recordId,
   objectNameSingular,
@@ -9,10 +7,11 @@ export const getMentionTagContent = ({
   imageUrl,
   isConversationTarget = false,
   shouldAddAsParticipant = false,
-}: Pick<
-  SearchRecord,
-  'recordId' | 'objectNameSingular' | 'label' | 'imageUrl'
-> & {
+}: {
+  recordId: string;
+  objectNameSingular: string;
+  label: string;
+  imageUrl?: string | null;
   isConversationTarget?: boolean;
   shouldAddAsParticipant?: boolean;
 }): JSONContent[] => [

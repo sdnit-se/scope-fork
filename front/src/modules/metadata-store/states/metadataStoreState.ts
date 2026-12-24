@@ -6,14 +6,7 @@ export type MetadataEntityStoreStatus =
 export const ALL_METADATA_ENTITY_KEYS = [
   'objectMetadataItems',
   'fieldMetadataItems',
-  'indexMetadataItems',
   'views',
-  'viewFields',
-  'viewFilters',
-  'viewSorts',
-  'viewGroups',
-  'viewFilterGroups',
-  'viewFieldGroups',
   'navigationMenuItems',
 ] as const;
 

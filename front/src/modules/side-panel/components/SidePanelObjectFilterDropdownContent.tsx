@@ -1,14 +1,10 @@
 import { ObjectMetadataIcon } from '@/object-metadata/components/ObjectMetadataIcon';
 import { useReadableObjectMetadataItems } from '@/object-metadata/hooks/useReadableObjectMetadataItems';
-import { sidePanelShowHiddenObjectsState } from '@/side-panel/states/sidePanelShowHiddenObjectsState';
-import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useState } from 'react';
-import { OBJECTS_WITH_CHANNEL_VISIBILITY_CONSTRAINTS } from 'twenty-shared/constants';
 import { TintedIconTile } from 'twenty-ui/components/data-display';
 import { Dropdown } from 'twenty-ui/components/navigation';
-import { SettingsRow } from 'twenty-ui/components/settings';
 import { IconCube } from 'twenty-ui/icon';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
@@ -32,27 +28,15 @@ export const SidePanelObjectFilterDropdownContent = ({
   const { t } = useLingui();
   const theme = useTheme();
   const [filterSearch, setFilterSearch] = useState('');
-  const [sidePanelShowHiddenObjects, setSidePanelShowHiddenObjects] =
-    useAtomState(sidePanelShowHiddenObjectsState);
   const { readableObjectMetadataItems } = useReadableObjectMetadataItems();
 
   const searchFilter = filterSearch.toLowerCase();
 
-  const displayedObjects = readableObjectMetadataItems.filter((item) => {
-    if (
-      OBJECTS_WITH_CHANNEL_VISIBILITY_CONSTRAINTS.includes(
-        item.nameSingular as (typeof OBJECTS_WITH_CHANNEL_VISIBILITY_CONSTRAINTS)[number],
-      )
-    ) {
-      return false;
-    }
-
-    if (!sidePanelShowHiddenObjects && !item.isSearchable) {
-      return false;
-    }
-
-    return item.labelPlural.toLowerCase().includes(searchFilter);
-  });
+  // Those that hold Scope itself together are not searched.
+  const displayedObjects = readableObjectMetadataItems.filter(
+    ({ isSystem, labelPlural }) =>
+      !isSystem && labelPlural.toLowerCase().includes(searchFilter),
+  );
 
   const allObjectsLabel = t`All objects`;
 
@@ -96,16 +80,6 @@ export const SidePanelObjectFilterDropdownContent = ({
             {objectMetadataItem.labelPlural}
           </Dropdown.OptionItem>
         ))}
-      </Dropdown.Section>
-      <Dropdown.Separator />
-      <Dropdown.Section>
-        <SettingsRow
-          startElement={<IconCube />}
-          onCheckedChange={() =>
-            setSidePanelShowHiddenObjects(!sidePanelShowHiddenObjects)
-          }
-          checked={sidePanelShowHiddenObjects}
-        >{t`Show hidden objects`}</SettingsRow>
       </Dropdown.Section>
     </>
   );

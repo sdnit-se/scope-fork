@@ -87,11 +87,9 @@ export const RouteContextStoreProvider = () => {
       view.objectMetadataId === objectMetadataItem?.id,
   );
 
-  const viewIdQueryParam =
-    isDefined(viewIdQueryParamView) &&
-    viewIdQueryParamView.type !== ViewType.FIELDS_WIDGET
-      ? viewIdQueryParamRaw
-      : null;
+  const viewIdQueryParam = isDefined(viewIdQueryParamView)
+    ? viewIdQueryParamRaw
+    : null;
 
   const lastVisitedViewIdRaw = getLastVisitedViewIdFromObjectNamePlural(
     objectMetadataItem?.namePlural ?? '',

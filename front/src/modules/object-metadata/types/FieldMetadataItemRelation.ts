@@ -1,17 +1,12 @@
-import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
+import { type RelationType } from '~/types/old';
 
-import { type Field, type RelationType } from '~/types/old';
+type OfField = { id: string; name: string };
+type OfObject = { id: string; nameSingular: string; namePlural: string };
 
 export type FieldMetadataItemRelation = {
   type: RelationType;
-  sourceFieldMetadata: Pick<Field, 'id' | 'name'>;
-  targetFieldMetadata: Pick<Field, 'id' | 'name'>;
-  sourceObjectMetadata: Pick<
-    EnrichedObjectMetadataItem,
-    'id' | 'nameSingular' | 'namePlural'
-  >;
-  targetObjectMetadata: Pick<
-    EnrichedObjectMetadataItem,
-    'id' | 'nameSingular' | 'namePlural'
-  >;
+  sourceFieldMetadata: OfField;
+  targetFieldMetadata: OfField;
+  sourceObjectMetadata: OfObject;
+  targetObjectMetadata: OfObject;
 };

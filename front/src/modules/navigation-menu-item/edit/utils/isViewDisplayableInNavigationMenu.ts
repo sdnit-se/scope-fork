@@ -1,7 +1,6 @@
-import { isWidgetViewType } from 'twenty-shared/utils';
-
 import { type View } from '@/views/types/View';
 import { ViewVisibility } from '~/types/old';
 
+/** Everybody sees the menu, so a view that is somebody's own does not go there. */
 export const isViewDisplayableInNavigationMenu = (view: View): boolean =>
-  !isWidgetViewType(view.type) && view.visibility === ViewVisibility.WORKSPACE;
+  view.visibility === ViewVisibility.WORKSPACE;

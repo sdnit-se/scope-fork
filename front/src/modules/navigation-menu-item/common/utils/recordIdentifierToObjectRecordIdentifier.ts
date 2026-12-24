@@ -1,14 +1,13 @@
 import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
-import { getAvatarShape } from '@/object-metadata/utils/getAvatarShape';
 import { getBasePathToShowPage } from '@/object-metadata/utils/getBasePathToShowPage';
+import { shapeOf } from '@/records/values';
 import { type ObjectRecordIdentifier } from '@/object-record/types/ObjectRecordIdentifier';
 import { isDefined } from 'twenty-shared/utils';
 
 type RecordIdentifierDTO = {
   id: string;
   labelIdentifier: string;
-  imageIdentifier?: string | null;
 };
 
 export const recordIdentifierToObjectRecordIdentifier = ({
@@ -18,8 +17,6 @@ export const recordIdentifierToObjectRecordIdentifier = ({
   recordIdentifier: RecordIdentifierDTO;
   objectMetadataItem: EnrichedObjectMetadataItem;
 }): ObjectRecordIdentifier => {
-  const avatarShape = getAvatarShape(objectMetadataItem);
-
   const basePathToShowPage = getBasePathToShowPage({
     objectNameSingular: objectMetadataItem.nameSingular,
   });
@@ -44,8 +41,7 @@ export const recordIdentifierToObjectRecordIdentifier = ({
   return {
     id: recordIdentifier.id,
     name: recordIdentifier.labelIdentifier,
-    avatarUrl: recordIdentifier.imageIdentifier ?? undefined,
-    avatarShape,
+    avatarShape: shapeOf(objectMetadataItem.nameSingular),
     linkToShowPage,
   };
 };

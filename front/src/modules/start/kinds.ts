@@ -9,10 +9,7 @@ import { isWritten } from '@/records/values';
 import { word } from '~/areas/word';
 import {
   FieldMetadataType,
-  MetadataReadability,
-  MetadataWritability,
   ObjectOpenRecordIn,
-  ObjectSharingReach,
   RelationType,
 } from '~/types/old';
 
@@ -49,8 +46,6 @@ export const INNER = new Set(
 export const isInner = (kind: string) => INNER.has(kind);
 
 const MADE = {
-  createdAt: '',
-  updatedAt: '',
   isActive: true,
   isUIEditable: true,
 };
@@ -71,17 +66,12 @@ export const objects = (kinds: Kind[]): FlatObjectMetadataItem[] =>
   kinds.map((kind) => ({
     ...MADE,
     id: kind.name,
-    universalIdentifier: kind.name,
     nameSingular: kind.name,
     namePlural: many(kind.name),
     labelSingular: word(kind.single ?? kind.words),
     labelPlural: word(kind.words),
     icon: kind.icon,
     description: kind.description ? word(kind.description) : undefined,
-    isAuditLogged: true,
-    isLabelSyncedWithName: false,
-    isRemote: false,
-    isSearchable: !isInner(kind.name),
     isSystem: isInner(kind.name),
     isUICreatable: kind.may.includes('make'),
     isUIEditable: kind.may.includes('change'),
@@ -92,10 +82,6 @@ export const objects = (kinds: Kind[]): FlatObjectMetadataItem[] =>
         : kind.opens === 'beside'
           ? ObjectOpenRecordIn.SIDE_PANEL
           : ObjectOpenRecordIn.USER_CHOICE,
-    readability: MetadataReadability.OPEN,
-    writability: MetadataWritability.OPEN,
-    sharingReach: ObjectSharingReach.WORKSPACE,
-    searchFieldMetadatas: [],
   }));
 
 const end = (kind: string, field: string) => ({
@@ -142,7 +128,6 @@ export const fields = (kinds: Kind[]): FlatFieldMetadataItem[] =>
         {
           ...MADE,
           id,
-          universalIdentifier: id,
           objectMetadataId: kind.name,
           name: field.name,
           label: word(field.words),
@@ -153,9 +138,6 @@ export const fields = (kinds: Kind[]): FlatFieldMetadataItem[] =>
           isUnique: field.one,
           isSystem: field.common,
           isUIEditable: isWritten(kind, field),
-          writability: isWritten(kind, field)
-            ? MetadataWritability.OPEN
-            : MetadataWritability.SYSTEM,
           defaultValue:
             field.type === 'choices'
               ? usual?.map(({ is }) => is)

@@ -7,30 +7,8 @@
  *                              |___/
  */
 
-export type { IconProps } from './components/Icon';
-export { Icon } from './components/Icon';
 export { IconAddressBook } from './components/IconAddressBook';
-export { IconBrandAnthropic } from './components/IconBrandAnthropic';
-export { IconBrandGemini } from './components/IconBrandGemini';
-export { IconBrandGroq } from './components/IconBrandGroq';
-export { IconBrandMistral } from './components/IconBrandMistral';
-export { IconBrandTypesafeAi } from './components/IconBrandTypesafeAi';
-export { IconBrandXai } from './components/IconBrandXai';
-export { IconChartBarHorizontal } from './components/IconChartBarHorizontal';
-export { IconGmail } from './components/IconGmail';
 export { IconGoogle } from './components/IconGoogle';
-export { IconGoogleCalendar } from './components/IconGoogleCalendar';
-export { IconLockCustom } from './components/IconLock';
-export { IconMicrosoft } from './components/IconMicrosoft';
-export { IconMicrosoftCalendar } from './components/IconMicrosoftCalendar';
-export { IconMicrosoftOutlook } from './components/IconMicrosoftOutlook';
-export { IconModelClaude } from './components/IconModelClaude';
-export { IconProviderOpenai } from './components/IconProviderOpenai';
-export { IconRelationManyToOne } from './components/IconRelationManyToOne';
-export { IconSparkle2 } from './components/IconSparkle2';
-export { IconTrashXOff } from './components/IconTrashXOff';
-export { IconTwentyStar } from './components/IconTwentyStar';
-export { IconTwentyStarFilled } from './components/IconTwentyStarFilled';
 export { IllustrationIconArray } from './components/IllustrationIconArray';
 export { IllustrationIconCalendarEvent } from './components/IllustrationIconCalendarEvent';
 export { IllustrationIconCalendarTime } from './components/IllustrationIconCalendarTime';
@@ -39,11 +17,9 @@ export { IllustrationIconFile } from './components/IllustrationIconFile';
 export { IllustrationIconJson } from './components/IllustrationIconJson';
 export { IllustrationIconLink } from './components/IllustrationIconLink';
 export { IllustrationIconMail } from './components/IllustrationIconMail';
-export { IllustrationIconManyToMany } from './components/IllustrationIconManyToMany';
 export { IllustrationIconMap } from './components/IllustrationIconMap';
 export { IllustrationIconNumbers } from './components/IllustrationIconNumbers';
 export { IllustrationIconOneToMany } from './components/IllustrationIconOneToMany';
-export { IllustrationIconOneToOne } from './components/IllustrationIconOneToOne';
 export { IllustrationIconPhone } from './components/IllustrationIconPhone';
 export { IllustrationIconSetting } from './components/IllustrationIconSetting';
 export { IllustrationIconStar } from './components/IllustrationIconStar';
@@ -519,7 +495,6 @@ export {
   IconZzz,
   IconZzzOff,
 } from './components/TablerIcons';
-export { ThinkingOrbitLoaderIcon } from './components/ThinkingOrbitLoaderIcon';
 export { useIcons } from './hooks/useIcons';
 export { IconsProvider } from './providers/IconsProvider';
 export type { IconComponentProps, IconComponent } from './types/IconComponent';

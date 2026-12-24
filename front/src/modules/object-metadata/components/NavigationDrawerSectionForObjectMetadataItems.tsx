@@ -80,12 +80,7 @@ export const NavigationDrawerSectionForObjectMetadataItems = ({
         !ORDERED_FIRST_STANDARD_OBJECTS.includes(item.nameSingular) &&
         !ORDERED_LAST_STANDARD_OBJECTS.includes(item.nameSingular),
     )
-    .sort((objectMetadataItemA, objectMetadataItemB) => {
-      return new Date(objectMetadataItemA.createdAt) <
-        new Date(objectMetadataItemB.createdAt)
-        ? 1
-        : -1;
-    });
+    .sort((a, b) => a.labelPlural.localeCompare(b.labelPlural));
 
   const sortedLastStandardObjectMetadataItems =
     ORDERED_LAST_STANDARD_OBJECTS.map((nameSingular) => {

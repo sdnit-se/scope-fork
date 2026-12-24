@@ -1,11 +1,9 @@
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
-import { getImageIdentifierFieldMetadataItem } from '@/object-metadata/utils/getImageIdentifierFieldMetadataItem';
 import { getLabelIdentifierFieldMetadataItem } from '@/object-metadata/utils/getLabelIdentifierFieldMetadataItem';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { type ObjectRecordIdentifier } from '@/object-record/types/ObjectRecordIdentifier';
+import { shapeOf } from '@/records/values';
 
-import { getAvatarShape } from './getAvatarShape';
-import { getAvatarUrl } from './getAvatarUrl';
 import { getLabelIdentifierFieldValue } from './getLabelIdentifierFieldValue';
 import { getLinkToShowPage } from './getLinkToShowPage';
 
@@ -15,42 +13,15 @@ export const getObjectRecordIdentifier = ({
 }: {
   objectMetadataItem: Pick<
     EnrichedObjectMetadataItem,
-    | 'fields'
-    | 'labelIdentifierFieldMetadataId'
-    | 'nameSingular'
-    | 'imageIdentifierFieldMetadataId'
+    'fields' | 'labelIdentifierFieldMetadataId' | 'nameSingular'
   >;
   record: ObjectRecord;
-}): ObjectRecordIdentifier => {
-  const labelIdentifierFieldMetadataItem =
-    getLabelIdentifierFieldMetadataItem(objectMetadataItem);
-
-  const labelIdentifierFieldValue = getLabelIdentifierFieldValue(
+}): ObjectRecordIdentifier => ({
+  id: record.id,
+  name: `${getLabelIdentifierFieldValue(
     record,
-    labelIdentifierFieldMetadataItem,
-  );
-
-  const imageIdentifierFieldMetadata =
-    getImageIdentifierFieldMetadataItem(objectMetadataItem);
-
-  const avatarShape = getAvatarShape(objectMetadataItem);
-
-  const avatarUrl = getAvatarUrl(
-    objectMetadataItem.nameSingular,
-    record,
-    imageIdentifierFieldMetadata,
-  );
-
-  const linkToShowPage = getLinkToShowPage(
-    objectMetadataItem.nameSingular,
-    record,
-  );
-
-  return {
-    id: record.id,
-    name: `${labelIdentifierFieldValue}`,
-    avatarUrl,
-    avatarShape,
-    linkToShowPage,
-  };
-};
+    getLabelIdentifierFieldMetadataItem(objectMetadataItem),
+  )}`,
+  avatarShape: shapeOf(objectMetadataItem.nameSingular),
+  linkToShowPage: getLinkToShowPage(objectMetadataItem.nameSingular, record),
+});

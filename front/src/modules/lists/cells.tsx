@@ -22,6 +22,7 @@ import { useUserTimezone } from '@/ui/input/components/internal/date/hooks/useUs
 import { LINK_CHIP_CLICK_OUTSIDE_ID } from '@/ui/navigation/link/constants/LinkChipClickOutsideId';
 import { isNavigationModifierPressed } from '@/ui/navigation/utils/isNavigationModifierPressed';
 import { word } from '~/areas/word';
+import { useWriteTo } from '~/areas/mail/useWriteTo';
 
 const textClass = css`
   min-width: 0;
@@ -181,6 +182,7 @@ const Soft = ({ text }: { text: string }) => (
 export const useCells = () => {
   const written = useWritten();
   const { isSystemTimezone } = useUserTimezone();
+  const writeTo = useWriteTo();
   const copy = useCopy();
   const openRecord = useOpen();
 
@@ -278,7 +280,8 @@ export const useCells = () => {
       if (event.detail === 0) openRecord(kind, id);
     } else if (way && text && copies) {
       event.preventDefault();
-      void copy(way as Way, text);
+      if (copies) void copy(way as Way, text);
+      else void writeTo(text);
     }
   });
 

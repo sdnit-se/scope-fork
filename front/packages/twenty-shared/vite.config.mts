@@ -1,7 +1,6 @@
 import path from 'path';
 import { defineConfig } from 'vite';
 import packageJson from './package.json' with { type: 'json' };
-import { createBundledSourcePlugin } from './vite.bundled-source-plugin.mts';
 
 const moduleEntries = Object.keys((packageJson as any).exports || {})
   .filter(
@@ -36,7 +35,7 @@ export default defineConfig(() => {
   return {
     root: import.meta.dirname,
     cacheDir: '../../node_modules/.vite/packages/twenty-shared',
-    plugins: [createBundledSourcePlugin()],
+    plugins: [],
     resolve: {
       tsconfigPaths: true,
       alias: {
@@ -50,11 +49,6 @@ export default defineConfig(() => {
       rollupOptions: {
         external: [
           ...Object.keys((packageJson as any).dependencies || {}),
-          'typescript',
-          'node:fs/promises',
-          'node:path',
-          // TODO: i18n now hashes with @noble/hashes, so this node:crypto external looks removable.
-          'node:crypto',
         ],
         output: [
           {

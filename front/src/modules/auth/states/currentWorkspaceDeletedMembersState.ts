@@ -1,8 +1,8 @@
 import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomState';
-import { type DeletedWorkspaceMember } from '~/types/old';
+import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
 
 export const currentWorkspaceDeletedMembersState = createAtomState<
-  DeletedWorkspaceMember[]
+  PartialWorkspaceMember[]
 >({
   key: 'currentWorkspaceDeletedMembersState',
   defaultValue: [],

@@ -19,7 +19,7 @@ published & fetched=$!
 # The next release, and one that this one cannot work beside: a new kind, better words for a field, and a step in SQL that takes long.
 mkdir "$WORK/later"; cp -r --reflink=auto .blood workspace.blood package.lock move server stand "$WORK/later"
 ( cd "$WORK/later"; export BLOOD_OBJ_CACHE=0; rm -rf .blood/store-main/k2-objects; cp server/prove/next.txt server/next.blood
-  sed -i 's|^    ground(mut b)?|&\n    next_release(mut b)?|' server/main.blood
+  sed -i 's|^    b.area("ground", ground)?|&\n    b.area("next", next_release)?|' server/main.blood
   sed -i 's|"Street", .Text|"Street and number", .Text|' server/customers/customers.blood
   blood build --dev scope.main -o "$WORK/next"
   sed -i 's|breaks: false|breaks: true|; s|"boat.named|"boat.named.again|g; s|pg_sleep(0)|pg_sleep(11)|' server/next.blood

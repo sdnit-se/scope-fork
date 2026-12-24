@@ -35,8 +35,7 @@ test "a round that comes while its area rests is passed over, and is not made up
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let book = whole_book()?
-            for does in mut book.does { if does.name == "calls.tidy" { does.area = "trial" } }
-            rest("trial")?
+            rest("ground")?
             let _ = Db.ask(sql"UPDATE call SET due = now(), id = gen_random_uuid() WHERE timer = 'calls.tidy'")?
             assert heard(book, 1, "")?.inside && !due_one(book, false)?
             // Nothing of it was done, and one round is ahead.
@@ -109,7 +108,7 @@ test "somebody who has just signed in to the old program may still come, and nob
             assert comes(book, "__Host-$SESSION") == "busy"
             rest("colleagues")?
             // One that comes between the first look and the second is in.
-            provide { Db.Copied(2) } { assert comes(book, "__Host-$SESSION") == "in" }
+            provide { Db.Copied(1) } { assert comes(book, "__Host-$SESSION") == "in" }
             assert comes(book, "__Host-$SESSION") == "in"
             // One that has ended is known, so there is nothing to wait for.
             Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE pass SET ends_at = now(); COMMIT")?

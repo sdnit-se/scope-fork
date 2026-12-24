@@ -39,7 +39,7 @@ priv const ZONE: str = "coalesce(m.zone, (SELECT value #>> '{}' FROM setting WHE
 /// PostgreSQL does the hashing, with a library that is checked. A session is only its hash here, so a copy of the database
 /// lets nobody in.
 priv fn admitted(token: str) -> Actor needs { Db } fails { Refusal } {
-    let by = let_in(Db.ask(sql"SELECT encode(sha256(convert_to($token, 'UTF8')), 'hex')")?)?
+    let by = let_in(sql"encode(sha256(convert_to($token, 'UTF8')), 'hex')")?
     if by.unsaid is .Some(now) {
         // This cell tries it once. Where it cannot be written, as while the session is a copy, that would else be asked of every call.
         let key = "used $now ${by.pass ?? ""}"
@@ -54,7 +54,7 @@ priv fn admitted(token: str) -> Actor needs { Db } fails { Refusal } {
     by
 }
 
-priv fn let_in(hash: str) -> Actor needs { Db } fails { Refusal } {
+priv fn let_in(hash: sql.Query) -> Actor needs { Db } fails { Refusal } {
     let found: Option<Actor> = first(sql"""
         SELECT p.member, p.name AS via, CASE WHEN p.member IS NULL THEN ARRAY[p.role] ELSE array(SELECT role FROM holds h WHERE h.member = p.member AND h.trashed_at IS NULL) END AS roles,
           CASE WHEN p.member IS NOT NULL THEN p.role END AS narrow, ${sql.frag(ZONE)} AS zone, p.hash AS pass,
@@ -76,7 +76,7 @@ priv fn colleague(id: Id, via: str) -> Actor needs { Db } fails { Refusal } {
 
 /// The same one as they are now. Whoever has waited for a turn to write may have been let go meanwhile.
 priv fn still(by: Actor, job: bool) -> Actor needs { Db } fails { Refusal } {
-    if by.pass is .Some(hash) { return let_in(hash)? }
+    if by.pass is .Some(hash) { return let_in(sql"$hash")? }
     if job && by.member is .Some(id) { return Actor { narrow: by.narrow.clone(), ..colleague(id, by.via ?? "")? } }
     by.clone()
 }

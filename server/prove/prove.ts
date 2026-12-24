@@ -117,8 +117,8 @@ const setting = async (owner: ReturnType<typeof connect>, name: string, set: any
 const mailed = async (owner: ReturnType<typeof connect>, port: number) => { await setting(owner, "mail", { value: `smtps://u@localhost:${port}`, secret: "hush" }); await setting(owner, "mail.from", { value: "crm@example.test" }); await setting(owner, "mail.pause", { value: 0 }) }
 
 /** Writes letters as Scope does, since no role may. */
-const letters = (subjects: string[], ids: Id[]) => subjects.map((subject, i) => ({ kind: "letter", id: ids[i], make: true, set: { subject, recipient: "kund@example.test", content: JSON.stringify({ text: "Hej" }), goes_by: "letter.send" } as any }))
-const write = async (server: { db: string; base: string }, subjects: string[], ids = subjects.map(id)) => connect(server.base, await key(server.db, "inside", "scope")).change(letters(subjects, ids))
+const write = async (server: { db: string; base: string }, subjects: string[], ids = subjects.map(id), token?: string) => connect(server.base, token ?? await key(server.db, "inside", "scope")).change(subjects.map((subject, i) => (
+  { kind: "letter", id: ids[i], make: true, set: { subject, recipient: "kund@example.test", content: JSON.stringify({ text: "Hej" }), goes_by: "letter.send" } as any })))
 
 /** The website, and what a visitor sends through it. */
 const WEBSITE = "s".repeat(42)
@@ -440,8 +440,8 @@ function post(slow = 5, silent = false) {
 await part("a new word", 5, async () => {
   const { db, server, sql, owner } = await company(), mail = post(), old = env(db).SCOPE_SECRET, now = "the word that comes after it, just as long"
   await mailed(owner, mail.port)
-  const inside = await key(db, "inside", "scope"), sends = async (server: { base: string }, subject: string) => {
-    await connect(server.base, inside).change(letters([subject], [id()]))
+  const inside = await key(db, "inside", "scope"), sends = async (one: Parameters<typeof write>[0], subject: string) => {
+    await write(one, [subject], [id()], inside)
     return until(() => mail.got.has(subject), 3_000)
   }
   const token = await key(db), secret = (base: string, text: string) => call(base, token, [{ do: "change", with: { changes: [{ kind: "setting", id: id(), make: true, set: { name: id(), secret: text } }] } }])

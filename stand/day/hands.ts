@@ -1,6 +1,7 @@
 // What a person does with a page, for the steps of the day. After each of these the page is given the time it takes until nothing on it moves
 // any more, and that time is what the step took. So a slow page makes a step slower, and never wrong.
 import type { Locator, Page, Request } from "playwright-core"
+import { renamed } from "./compare.ts"
 
 /** Runs in every page before anything else, and knows when something on it last changed. */
 const WATCHED = `(() => {
@@ -80,7 +81,7 @@ export const open = async (page: Page, kind: string, of: string, n: number) => {
 /** Opens a field by the value beside its name: in the side panel if there is one, or else on the page. */
 export async function field(page: Page, label: string) {
   const wide = page.viewportSize()!.width, panel = new URL(page.url()).searchParams.has("panel")
-  for (const name of await page.getByText(label, { exact: true }).all()) {
+  for (const name of await page.getByText(label, { exact: true }).or(page.getByText(renamed(label), { exact: true })).all()) {
     await name.scrollIntoViewIfNeeded().catch(() => {})
     const box = await name.boundingBox()
     if (!box || (panel ? box.x < wide - 400 : box.x > 400)) continue

@@ -1,6 +1,9 @@
 import { styled } from '@linaria/react';
 import { type ReactNode } from 'react';
-import { type Kind } from 'scope';
+import { Navigate } from 'react-router-dom';
+import { type Kind, type Linked } from 'scope';
+import { AppPath } from 'twenty-shared/types';
+import { getAppPath } from 'twenty-shared/utils';
 
 import { RecordPageSidePanelCommandMenu } from '@/command-menu-item/components/RecordPageSidePanelCommandMenu';
 import { RecordPageSidePanelPinnedCommandMenuItems } from '@/command-menu-item/components/RecordPageSidePanelPinnedCommandMenuItems';
@@ -114,6 +117,22 @@ export const RecordFrame = ({ kindName, id, ...own }: RecordFrameProps) => {
 
   if (kind === undefined || row === null || (row === undefined && sorry)) {
     return <WorkspaceRouteUnavailable />;
+  }
+
+  // An address in a mail or in Slack leads to what the record is now.
+  const merged = row?.trashed_at
+    ? (row.merged_into as Linked | null | undefined)
+    : undefined;
+  if (merged) {
+    return (
+      <Navigate
+        replace
+        to={getAppPath(AppPath.RecordShowPage, {
+          objectNameSingular: kindName,
+          objectRecordId: merged.id,
+        })}
+      />
+    );
   }
 
   return row && <Frame key={id} kind={kind} row={row} {...own} />;

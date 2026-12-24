@@ -1,10 +1,12 @@
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
 
+import { arrangedFromState } from '@/layout-customization/states/arrangedFromState';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
 import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
 import { filterWorkspaceNavigationMenuItems } from '@/navigation-menu-item/common/utils/filterWorkspaceNavigationMenuItems';
+import { pagesState } from '@/records/page/pages';
 import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 
 import { PermissionFlagType } from '~/generated-metadata/graphql';
@@ -33,6 +35,10 @@ export const useEnterLayoutCustomizationMode = () => {
       prefetchNavigationMenuItems,
     );
     store.set(navigationMenuItemsDraftState.atom, workspaceNavigationMenuItems);
+    store.set(arrangedFromState, {
+      items: workspaceNavigationMenuItems,
+      pages: store.get(pagesState),
+    });
 
     store.set(isLayoutCustomizationModeEnabledState.atom, true);
 

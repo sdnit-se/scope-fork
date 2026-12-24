@@ -21,7 +21,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("applications", "Job applications", .Links, to: "application", formula: scope.linking("application", "opening"), reads: "application.opening")
     b.field("place", "Place", .Number)
 
-    b.kind("application", "Job applications", single: "Job application")
+    b.kind("application", "Job applications", single: "Job application", whose: "person")
     b.field("name", "Name", .Text)
     b.field("person", "Person", .Link, to: "person")
     b.field("opening", "Opening", .Link, to: "opening")

@@ -21,6 +21,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("mine", "Rows belong to", .Text, program: true)
     b.field("on", "Seen with", .Text, program: true)
     b.field("whose", "Whose it is", .Text, program: true)
+    b.field("stays", "Why it stays when they are erased", .Text, program: true)
 
     // Where a person stands in what is kept.
     b.once("personal", PERSONAL)
@@ -60,7 +61,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("opens", "Closed fields it sees", .Choices)
     b.rule("somebody-can-open-the-door", ["holds", "role", "rights", "member", "pass", "kind", "field"], [], still_run, checks: true)?
 
-    b.kind("member", "Colleagues", single: "Colleague")
+    b.kind("member", "Colleagues", single: "Colleague", whose: "id")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
     b.field("name", "Name", .Text, formula: FULL_NAME, reads: "given family", shown: "as=name")
@@ -107,7 +108,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.once("about.once", "CREATE UNIQUE INDEX \"about.once\" ON about (item, target) WHERE trashed_at IS NULL; COMMENT ON INDEX \"about.once\" IS 'That is linked already.'")
 
     // The database itself will not let go of a record that is held.
-    b.kind("hold", "Legal holds", single: "Legal hold", label: "why", on: "held", whose: "held")
+    b.kind("hold", "Legal holds", single: "Legal hold", label: "why", on: "held", whose: "held", stays: "It holds until somebody lifts it, and nothing that it holds can be erased.")
     b.field("held", "Record", .Any, needed: true, fixed: true)
     b.field("why", "Why", .Text, needed: true)
     b.once("hold.stops", "ALTER TABLE hold DROP CONSTRAINT hold_held_fkey, ADD CONSTRAINT \"hold.stops\" FOREIGN KEY (held) REFERENCES record ON DELETE RESTRICT; COMMENT ON CONSTRAINT \"hold.stops\" ON hold IS 'This is on legal hold and cannot be erased by anybody.'")

@@ -11,7 +11,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.rule("mailings-are-off-or-on", ["setting"], ["value"], switch_fits, checks: true)?
 
     for role in ["seller", "recruiter"] { for kind in ["mailing", "mailed"] { b.right(role, kind, "see") } }
-    b.kind("mailing", "Mailings", single: "Mailing")
+    b.kind("mailing", "Mailings", single: "Mailing", whose: "nobody")
     b.field("name", "Name", .Text, needed: true, fixed: true, program: true, searched: true)
     b.field("draft", "Mail", .Link, to: "draft", program: true)
     b.field("subject", "Subject", .Text, fixed: true, program: true)
@@ -40,7 +40,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("left", "Said no afterwards", .Number, formula: counted("left", "EXISTS (SELECT FROM consent c WHERE c.address = m.address AND c.about = 'newsletters' AND c.said = 'no' AND c.happened >= l.sent_at)"), reads: "figures")
 
     // One of those a mailing goes to. It goes when the person is erased, with the letter that they got.
-    b.kind("mailed", "Copies of mailings", single: "Copy of a mailing", label: "id")
+    b.kind("mailed", "Copies of mailings", single: "Copy of a mailing", label: "id", whose: "person")
     b.field("mailing", "Mailing", .Link, to: "mailing", needed: true, fixed: true, program: true)
     b.field("person", "Person", .Link, to: "person", program: true)
     b.field("address", "Mail address", .Link, to: "address", needed: true, fixed: true, program: true)

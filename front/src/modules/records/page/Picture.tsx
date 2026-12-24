@@ -45,7 +45,10 @@ export const Picture = ({ kind, row }: { kind: Kind; row: Row }) => {
             target.value = '';
             if (!file) return;
             setPicture(row.id, file).catch((error) =>
-              enqueueToast({ status: 'error', children: word(sentence(error)) }),
+              enqueueToast({
+                status: 'error',
+                children: word(sentence(error)),
+              }),
             );
           }}
         />

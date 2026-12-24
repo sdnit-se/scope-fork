@@ -124,3 +124,24 @@ export const useDo = () => {
 
   return { busy, does };
 };
+
+/**
+ * What is typed in a box that saves when one leaves it. Until somebody types it follows what a colleague writes. `was` is what they began
+ * from, which goes along as `from`, and `done` is told whether it was saved.
+ */
+export const useTyped = (there: string) => {
+  const [was, begin] = useState(there);
+  const [typed, type] = useState(there);
+  const follow = (text: string) => {
+    begin(text);
+    type(text);
+  };
+  if (there !== was && typed === was) follow(there);
+
+  return {
+    typed,
+    type,
+    was,
+    done: (went: boolean) => follow(went ? typed : there),
+  };
+};

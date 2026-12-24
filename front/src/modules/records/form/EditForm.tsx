@@ -36,7 +36,8 @@ const StyledFields = styled.div`
 
 const Fields = ({ kind }: { kind: Kind }) => {
   const kinds = useAtomValue(kindsState);
-  const pages = useAtomValue(pagesState);
+  // As they were when somebody began.
+  const [pages] = useState(useAtomValue(pagesState));
   const sorry = useSorry();
   const { goBackFromSidePanel } = useSidePanelHistory();
   const { shown, others } = askedBy(useLayout(kind, 'form'), kind);

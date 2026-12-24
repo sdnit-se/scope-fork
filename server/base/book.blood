@@ -172,15 +172,14 @@ priv fn fault_in(book: Book) -> Option<str> {
 priv fn nobody_said_whose(book: Book) -> Vec<str> {
     let out: Vec<str> = []
     for kind in book.brings {
-        if kind.kind != "kind" || !(kind.set.value("whose") is .Null) || !(kind.set.value("on") is .Null) { continue }
-        let (free, leads): (Vec<str>, bool) = ([], false)
+        if kind.kind != "kind" || !(kind.set.value("whose") is .Null) || kind.set.value("on") is .Str(one) && !one.contains(" ") { continue }
+        let free: Vec<str> = []
         for one in book.brings {
             if one.kind != "field" || !one.path.starts_with("${kind.path}.") || !(one.set.value("formula") is .Null) { continue }
             let holds: Option<Holds> = try std.json.decode<Holds>(std.json.encode(one.set.value("type")))
-            if holds is .Some(.Email | .Emails | .Phone | .Phones) || one.set.value("links") is .Str(to) && to == "person" { leads = true }
-            if holds is .Some(.Text | .Prose | .Data | .Secret) { free.push(one.path.clone()) }
+            if holds is .Some(.Text | .Prose | .Data | .Secret | .Email | .Emails | .Phone | .Phones) || one.set.value("links") is .Str(to) && to == "person" { free.push(one.path.clone()) }
         }
-        if !leads && !free.is_empty() { out.push("${kind.path}, which keeps ${std.text.join(free, ", ")}") }
+        if !free.is_empty() { out.push("${kind.path}, which keeps ${std.text.join(free, ", ")}") }
     }
     out
 }
@@ -211,10 +210,12 @@ pub struct AKind {
     pub mine: str = "",
     /// The link to the record that decides who sees a row, such as the person a file is about. When both ends of something decide, both.
     pub on: str = "",
-    /// Whose words it keeps, so that a person can be told all that is known about them and can be forgotten. An address or a link to a person
-    /// says so by itself. Else it is the field that leads to somebody or to what is theirs or that has their address somewhere in it, `about`
-    /// when records of that kind lead to them, or `nobody` when no person stands in it.
+    /// Whose words it keeps, so that a person can be told all that is known about them and can be forgotten: the field that leads to somebody
+    /// or to what is theirs, or that has their address or its hash somewhere in it, `about` when records of that kind lead to them, `id` when it
+    /// is somebody itself, or `nobody` when no person stands in it. What is a person's goes when they are erased. A deal is its company's.
     pub whose: str = "",
+    /// Why it stays all the same when they are erased.
+    pub stays: str = "",
     /// Its picture, by the name that the screens know it by, such as `IconUsers`.
     pub icon: str = "",
     /// Where a record opens: `beside` the list or on a `page` of its own. Without a word it is as each person has it.
@@ -226,7 +227,7 @@ pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
     if !(b.page is .List) { return }
     b.kind = name.clone()
     b.adds = false
-    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on), a_text("whose", more.whose), a_text("icon", more.icon), a_text("opens", more.opens)])
+    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on), a_text("whose", more.whose), a_text("stays", more.stays), a_text("icon", more.icon), a_text("opens", more.opens)])
 }
 
 /// The lines after this name fields of a kind that another area has, such as `b.more("company")`.

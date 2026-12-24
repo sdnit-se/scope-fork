@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react/macro';
-import { useState } from 'react';
 import { scope, useFind } from 'scope';
 import { Section } from 'twenty-ui/components/layout';
 import { Switch } from 'twenty-ui/primitives/input';
@@ -8,14 +7,15 @@ import { PictureInput } from '@/file/components/PictureInput';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
-import { Line, Row, Rows, useDo } from '~/areas/rows';
+import { Line, Row, Rows, useDo, useTyped } from '~/areas/rows';
 
 type Setting = { id: string; value: unknown };
 
 const Text = ({ label, one }: { label: string; one: Setting }) => {
   const { does } = useDo();
-  const was = typeof one.value === 'string' ? one.value : '';
-  const [typed, type] = useState(was);
+  const { typed, type, was, done } = useTyped(
+    typeof one.value === 'string' ? one.value : '',
+  );
 
   return (
     <SettingsTextInput
@@ -26,8 +26,13 @@ const Text = ({ label, one }: { label: string; one: Setting }) => {
       onBlur={() =>
         typed !== was &&
         void does(() =>
-          scope.set('setting', one.id, { value: typed || null }),
-        ).then((went) => went || type(was))
+          scope.set(
+            'setting',
+            one.id,
+            { value: typed || null },
+            { value: was || null },
+          ),
+        ).then(done)
       }
       fullWidth
     />

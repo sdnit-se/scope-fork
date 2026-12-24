@@ -14,7 +14,7 @@ priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails 
     b.once("address_key", KEY)
     b.once("is_private_mail", PRIVATE)
 
-    b.kind("address", "Mail addresses", single: "Mail address", label: "key", whose: "key")
+    b.kind("address", "Mail addresses", single: "Mail address", label: "key", whose: "key", stays: "A yes can have to be proven and a no has to be respected. All that is left of the address is its hash.")
     b.field("key", "Hash of the address", .Text, one: true, needed: true, fixed: true, program: true)
     // What nobody lifts by saying yes: it bounced, somebody complained, or a reason that came along from another system.
     b.field("stopped_at", "Nothing is sent there since", .Time, program: true)
@@ -28,7 +28,7 @@ priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails 
     b.field("ways_out", "Links to say no", .Choices, closed: true, program: true)
     b.once("address.ways_out", "CREATE INDEX address_ways_out ON address USING gin (ways_out)")
 
-    b.kind("consent", "What people have said to mail", single: "A yes or a no", label: "source", whose: "address")
+    b.kind("consent", "What people have said to mail", single: "A yes or a no", label: "source", whose: "address", stays: "A yes can have to be proven and a no has to be respected. All that is left of the address is its hash.")
     b.field("address", "Mail address", .Link, to: "address", needed: true, fixed: true, program: true)
     b.field("about", "About", .Choice, choices: "newsletters=Mailings, measuring=Opens and clicks", needed: true, fixed: true, program: true)
     b.field("said", "Said", .Choice, choices: "no=No, yes=Yes", needed: true, fixed: true, program: true)

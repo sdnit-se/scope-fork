@@ -89,7 +89,10 @@ export const Role = () => {
 
     void does(() =>
       line
-        ? scope.set('rights', line.id, set)
+        ? scope.set('rights', line.id, set, {
+            ...(set.may && { may: line.may }),
+            ...(set.opens && { opens: line.opens }),
+          })
         : scope.make('rights', { role, kind, may: ['see'], ...set }),
     );
   };

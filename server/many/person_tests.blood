@@ -1,0 +1,155 @@
+namespace scope
+
+/// A record of a kind, with the name of Åsa Zorn in every field that takes one unless it is nobody's or stays, and with whatever it cannot be
+/// without. Its `leads` lead to her, or to what is hers.
+priv fn one_of(name: str, shapes: Vec<Kind>, mut made: Map<str, Id>) -> Id needs { Db } fails { Refusal, NotFound } {
+    if made.lookup(name) is .Some(id) { return id }
+    let of: Vec<Leading> = rows(sql"SELECT coalesce(whose, \"on\", '') AS leads, stays IS NOT NULL OR coalesce(whose = 'nobody', false) AS still FROM kind WHERE name = $name")?
+    let (kind, id, parts): (Kind, Id, Vec<str>) = (shapes[shapes.find_index({ shape => shape.name == name }) ?? 0].clone(), new_id()?, [])
+    for field in kind.fields {
+        if field.common || field.formula.is_some() { continue }
+        let leads = field.name == of[0].leads
+        let value = match field.holds {
+            .Email => if leads { "\"asa@zorn.test\"" } else { "\"kept@home.test\"" },
+            .Any => "\"${made.get("application")?}\"",
+            .Link if leads || field.needed || field.links == .Some("person") => "\"${one_of(field.links ?? "", shapes, mut made)?}\"",
+            .Data => if leads { "{\"from\":\"Åsa <ASA@zorn.test>\"}" } else if of[0].still { "{}" } else { "{\"zorn\":1}" },
+            .Text if leads => "\"${Db.ask(sql"SELECT encode(sha256('asa@zorn.test'), 'hex')")?}\"",
+            .Text | .Prose | .Secret => if of[0].still { "\"kept\"" } else { "\"Åsa Zorn, ${field.name}\"" },
+            .Choice => std.json.encode(if field.choices is .Some(all) { all[0].value.clone() } else { "kept" }),
+            .Time => "\"2026-01-02T03:04:05Z\"",
+            _ => continue,
+        }
+        parts.push("${std.json.encode(field.name)}:$value")
+    }
+    let (table, row) = (sql.ident(name), "{\"id\":\"$id\"${std.text.join([",$one" for one in parts], "")}}")
+    let names = Db.ask(sql"SELECT string_agg(quote_ident(k), ', ') FROM jsonb_object_keys($row::jsonb) k")?
+    let _ = Db.ask(sql"INSERT INTO $table (${sql.frag(names)}) SELECT ${sql.frag(names)} FROM jsonb_populate_record(NULL::$table, $row::jsonb)") catch { e => { let _ = dbg("$name: ${said_no(e)}"); fail e.clone() } }
+    if of[0].leads == "about" { let _ = Db.ask(sql"INSERT INTO about (id, item, target) SELECT gen_random_uuid(), $id::uuid, ${made.get("person")?}::uuid")? }
+    if name == "file" { let _ = Db.ask(sql"INSERT INTO part (record, n, bytes) VALUES ($id, 0, convert_to('zorn', 'UTF8'))")? }
+    made.insert(name.clone(), id)
+    id
+}
+
+@derive(std.Json)
+priv struct Leading { leads: str, still: bool }
+
+/// A person with something of every kind that can be a person's, and the names of those kinds. What an area brings one day is in it too.
+priv fn known_well(person: Id) -> Vec<str> needs { Db, Vault, Outside } fails { Refusal, NotFound } {
+    let (shapes, application) = (shapes(Actor.scope())?, new_id()?)
+    let _ = as_scope([
+        Change.make("person", person, [to("given", "Åsa"), to("family", "Zorn"), to("email", "asa@zorn.test"), to("more_emails", worded_list("asa.zorn@hemma.test")), to("phone", "+46 70 765 43 21"), to("pool_evidence", "zorn said yes")]),
+        Change.make("application", application, [to("person", person), to("name", "Zorn")]),
+    ])?
+    let made: Map<str, Id> = Map.new()
+    for (kind, id) in [("person", person), ("application", application), ("member", olga()?.member ?? person)] { made.insert(kind.clone(), id) }
+    // Those of colleagues are not a person's, and a legal hold stops everything.
+    let kinds = Db.ask(sql"""
+        SELECT string_agg(k.name, ' ' ORDER BY k.name) FROM kind k LEFT JOIN field f ON f.kind = k.name AND f.name = coalesce(k.whose, k."on") WHERE k.whose IS DISTINCT FROM 'nobody' AND k.name NOT IN ('about', 'hold', 'member') AND f.links IS DISTINCT FROM 'member'
+        """)?.split(" ")
+    Db.say("BEGIN")?
+    let _ = Db.ask(sql"SELECT set_config('scope.who', '{\"rule\":\"trial\"}', true)")?
+    for kind in kinds { let _ = one_of(kind, shapes, mut made)? }
+    Db.say("COMMIT")?
+    kinds
+}
+
+/// Every table that has a word in it, however it is written there, with how many rows have it.
+priv fn tables_with(words: str) -> str needs { Db } fails { Refusal } {
+    let out: Vec<str> = []
+    for table in Db.ask(sql"SELECT string_agg(relname, ' ') FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace")?.split(" ") {
+        let count = Db.ask(sql"SELECT count(*) FROM ${sql.ident(table)} t WHERE t::text ~* $words")?
+        if count != "0" { out.push("$table $count") }
+    }
+    out.sort()
+    std.text.join(out, ", ")
+}
+
+test "somebody who is forgotten stands nowhere any more, whatever kinds there are" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (olga, person) = (olga()?, new_id()?)
+            let put = known_well(person)?
+            for kind in ["submission", "delivery", "letter", "note", "task", "file", "sealed", "listed", "deal", "consent", "mailed", "report"] { assert put.contains(kind) }
+            // Whoever asks is told of every one of them, but for what is confidential. A call that has not been done yet names them too.
+            let _ = Db.ask(sql"INSERT INTO call (id, steps, due) VALUES (gen_random_uuid(), '[{\"do\":\"nothing\",\"with\":{\"to\":\"ASA@zorn.test\"}}]', now() + interval '9 years')")?
+            let all = tried(olga, "person.all", scope.many.AllAbout { person })?
+            let told = at(all, "parts.*.kind").split("|")
+            for kind in put { std.test.assert_msg(told.contains(kind) || kind == "sealed", "$kind is not told") }
+            assert at(all, "history.0.now.email") == "asa@zorn.test"
+            let deal = Db.ask(sql"SELECT id FROM deal")?
+            let forget = scope.many.Forget { person, erase: [], keep: [] }
+            assert refusal(olga, "person.erase", forget) == "moved: 1 records are about others too, or only name them. Say of each whether it goes or stays."
+            let _ = tried(olga, "person.erase", scope.many.Forget { erase: [uuid(deal)?], ..forget })?
+            std.test.assert_msg(tables_with("zorn|hemma|7a6f726e|$person")? == "change 1", "They stand in ${tables_with("zorn|hemma|7a6f726e|$person")?}")
+            // The no is still there, for whoever asks with the address.
+            assert Db.ask(sql"SELECT string_agg(a.key || c.about, '') = encode(sha256('asa@zorn.test'), 'hex') || 'newsletters' FROM address a JOIN consent c ON c.address = a.id")? == "t"
+            assert Db.ask(sql"SELECT now::text FROM change WHERE record = $person")? == "{\"erased\": true}" && Db.ask(sql"SELECT count(*) FROM company")? == "1"
+        }
+    }
+}
+
+test "what is about others too, or only names somebody, goes or stays as somebody says, and what stays forgets what it said" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, asa, twin, bo, acme) = (hired("Sven", ["seller"])?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let (theirs, shared, off, named, deal, letter) = (new_id()?, new_id()?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = as_scope([
+                Change.make("company", acme, [to("name", "Acme")]), Change.make("person", bo, [to("given", "Bo"), to("email", "info@acme.test")]),
+                Change.make("person", asa, [to("given", "Åsa"), to("family", "Berg"), to("email", "asa@acme.test"), to("phone", "+46701234567")]), Change.make("person", twin, [to("given", "Åsa"), to("family", "Bergh"), to("email", "old@acme.test")]),
+                Change.make("note", theirs, [to("body", "Only about her")]), Change.make("note", shared, [to("body", "Bo likes it. Åsa Berg is sickly")]), Change.make("note", off, [to("body", "Was hers once")]), Change.make("note", named, [to("body", "Call 070-123 45 67")]),
+                Change.make("deal", deal, [to("name", "Deal"), to("company", acme), to("contact", asa)]), Change.make("letter", letter, [to("subject", "Hello"), to("recipient", "old@acme.test"), to("content", "Hello"), to("goes_by", "letter.send")]),
+            ])?
+            let links: Vec<Change> = []
+            for (item, target) in [(theirs, twin), (shared, asa), (shared, bo), (off, asa)] { links.push(Change.make("about", new_id()?, [to("item", item), to("target", target)])) }
+            let _ = as_scope(links)?
+            let _ = as_scope([Change { kind: "about", fits: .Some(Where { field: .Some("item"), equals: .Some(to("", off).1) }), trash: .Some(true) }])?
+            // Whoever was merged into her is her, and what an address of hers got is hers although it is somebody else's name now.
+            let _ = tried(sven, "merge", scope.many.Merge { kind: "person", into: asa, from: [twin] })?
+            let all = tried(sven, "person.all", scope.many.AllAbout { person: asa })?
+            let ends: Vec<str> = []
+            for i in 0u64..at(all, "parts.*.ends").split("|").len() { ends.push("${at(all, "parts.$i.kind")} ${at(all, "parts.$i.ends")} ${at(all, "parts.$i.rows.*.id").split("|").len()}") }
+            std.test.assert_msg(std.text.join(ends, ", ") == "person goes 2, note goes 1, note shared 2, note named 1, deal loses 1", std.text.join(ends, ", "))
+            let ask = scope.many.Forget { person: asa, erase: [off], keep: [named] }
+            assert refusal(sven, "person.erase", ask) == "moved: 1 records are about others too, or only name them. Say of each whether it goes or stays."
+            assert refusal(sven, "person.erase", scope.many.Forget { erase: [off, bo], keep: [named, shared], ..ask }) == "moved: One of those that you say should go does not name them any more. Look again."
+            // What stays is cut by hand first.
+            let _ = tried(sven, "change", these([Change.to("note", shared, [to("body", "Bo likes it.")]), Change.to("note", named, [to("body", "Call")])]))?
+            let call = at(called(sven, "person.erase", scope.many.Forget { erase: [off], keep: [shared, named], ..ask })?, "id")
+            assert Db.ask(sql"SELECT string_agg(body, ' ' ORDER BY body) FROM note")? == "Bo likes it. Call" && Db.ask(sql"SELECT string_agg(given, ' ') FROM person")? == "Bo" && Db.ask(sql"SELECT count(*) FROM deal WHERE contact IS NULL")? == "1"
+            std.test.assert_msg(tables_with("Berg|asa@|old@|sickly|123 ?45")? == "", tables_with("Berg|asa@|old@|sickly|123 ?45")?)
+            assert refusal(sven, "undo", Undo { call: uuid(call)? }).contains("cannot be brought back")
+        }
+    }
+}
+
+test "somebody with nothing but a first name is told and forgotten, and nobody of that name goes with them" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, eva) = (hired("Sven", ["seller"])?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("person", eva, [to("given", "Eva")]), Change.make("person", new_id()?, [to("given", "Eva")]), Change.make("note", new_id()?, [to("body", "Eva")])]))?
+            assert at(tried(sven, "person.all", scope.many.AllAbout { person: eva })?, "parts.*.kind") == "person"
+            assert refusal(sven, "person.erase", scope.many.Forget { person: eva, erase: [], keep: [] }) == "done"
+            assert Db.ask(sql"SELECT (SELECT count(*) FROM person) || ' ' || (SELECT count(*) FROM note)")? == "1 1"
+            assert refusal(sven, "person.all", scope.many.AllAbout { person: eva }) == "unknown: That person is gone, or closed to you."
+        }
+    }
+}
+
+test "a legal hold on anything of theirs stops all of it, and so does what only others may see" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, rita, asa, application, hold, note) = (hired("Sven", ["seller"])?, hired("Rita", ["recruiter"])?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = as_scope([Change.make("person", asa, [to("given", "Åsa"), to("family", "Berg"), to("email", "asa@acme.test")]), Change.make("application", application, [to("person", asa), to("stage", "lost")]), Change.make("hold", hold, [to("held", application), to("why", "A dispute")])])?
+            let forget = scope.many.Forget { person: asa, erase: [], keep: [] }
+            assert refusal(sven, "person.erase", forget) == "invalid: This is on legal hold and cannot be erased by anybody." && Db.ask(sql"SELECT count(*) FROM person")? == "1"
+            assert at(tried(sven, "person.all", scope.many.AllAbout { person: asa })?, "parts.2.why") == "It holds until somebody lifts it, and nothing that it holds can be erased."
+            let _ = as_scope([Change { kind: "hold", id: .Some(hold), trash: .Some(true) }, Change.make("note", note, [to("body", "asa@acme.test wrote")])])?
+            // Recruiters are told and do not erase.
+            assert refusal(rita, "person.all", scope.many.AllAbout { person: asa }) == "done" && refusal(rita, "person.erase", forget) == "forbidden: Your role has not been given person.erase."
+            let _ = as_scope([Change.to("rights", id_of("rights:seller.note"), [to("may", worded_list(""))])])?
+            assert refusal(sven, "person.erase", forget) == "forbidden: Something that names them is closed to you, so somebody who may see that has to do this."
+            assert refusal(olga()?, "person.erase", scope.many.Forget { keep: [note], ..forget }) == "done" && Db.ask(sql"SELECT count(*) FROM person")? == "0"
+        }
+    }
+}

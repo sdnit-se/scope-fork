@@ -54,7 +54,7 @@ priv fn database() -> pg.Config needs { std.sys.Env } fails { Stopped } {
 
 /// What secrets are sealed with. A database is worth nothing to a thief without it, and neither is it to us. When it has leaked, start Scope with
 /// a new one, and with the old one as SCOPE_SECRET_BEFORE: then everything is sealed again before anybody is let in, and a program that has
-/// only the old one steps aside. After that nothing needs the old one any more.
+/// only the old one steps aside. After that only a backup from before needs the old one.
 priv fn sealing_word() -> str needs { std.sys.Env } fails { Stopped } {
     let word = required("SCOPE_SECRET")?
     if word.len() < 32 { fail Stopped { exit: 1, why: "SCOPE_SECRET must be 32 characters or more, such as the output of openssl rand -hex 32" } }

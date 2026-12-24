@@ -42,7 +42,7 @@ export const steps: Step[] = [
   }],
   ["seller", "adds a contact to a customer", "customers", async ({ page }) => {
     await open(page, "company", COMPANY, 3)
-    await click(page, page.getByText("Lägg till ny"))
+    await click(page, page.getByText("Lägg till ny").filter({ visible: true }).first())
     await type(page, "Nora")
     await page.keyboard.press("Tab")
     await type(page, "Nykund")
@@ -55,7 +55,7 @@ export const steps: Step[] = [
   ["seller", "writes a note after a call", "activity", async ({ page }) => {
     await open(page, "company", COMPANY, 3)
     await tab(page, "Anteckningar")
-    await click(page, page.getByText("Samtal", { exact: true }))
+    await click(page, page.getByText("Samtal", { exact: true }).first())
     await click(page, page.getByText("Skriv en anteckning").or(page.getByPlaceholder("Skriv en anteckning")).first())
     await type(page, "Nora vill ha offert på nätverksdrift före jul.")
     await press(page, "Spara")
@@ -64,7 +64,7 @@ export const steps: Step[] = [
   ["seller", "makes a deal of it", "customers", async ({ page }) => {
     await open(page, "company", COMPANY, 3)
     await tab(page, "Affärer")
-    await click(page, page.getByText("Lägg till ny"))
+    await click(page, page.getByText("Lägg till ny").filter({ visible: true }).first())
     await type(page, "Nätverksdrift 2027")
     await key(page, "Enter")
     await write(page, "Belopp", "240000")

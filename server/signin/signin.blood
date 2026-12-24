@@ -35,7 +35,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("address", "Came from", .Text, program: true)
     b.field("why", "Why it ended", .Choice, choices: "out=Signed out, ended=Ended from another device, replaced=Replaced by a newer sign-in, second=The second factor was made anew", program: true)
 
-    b.kind("invitation", "Invitations", single: "Invitation", label: "email")
+    b.kind("invitation", "Invitations", single: "Invitation", label: "email", whose: "email")
     b.field("email", "E-mail", .Email, needed: true, fixed: true)
     b.field("role", "Role", .Text, needed: true)
     b.field("ends_at", "Ends", .Time)

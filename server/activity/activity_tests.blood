@@ -61,12 +61,16 @@ test "what is written about a contact, a deal or a company below stands on the a
             // She changes employer and leaves the notes behind. What is new comes to the new one, and the old is not made again.
             let _ = tried(sven, "change", these([Change.to("person", g.asa, [to("company", g.elsewhere)]), Change.to("person", alone, [to("company", g.low)])]))?
             assert subjects(sven, note)? == "Åsa|Boats|Top"
-            // A link that somebody takes off is off, and the note comes back with what it had when it was thrown away.
+            // A link that somebody takes off is off for good, and the note comes back with what it had when it was thrown away.
             let _ = tried(sven, "change", these([Change { kind: "about", trash: .Some(true), fits: .Some(Where { all: .Some([Where { field: .Some("item"), equals: .Some(to("", note).1) }, Where { field: .Some("target"), equals: .Some(to("", g.top).1) }]) }) }]))?
             for trash in [true, false] { let _ = tried(sven, "change", these([Change { kind: "note", id: .Some(note), trash: .Some(trash) }]))? }
             assert subjects(sven, note)? == "Åsa|Boats"
             let _ = tried(sven, "change", these([about_it(note, alone)?]))?
-            assert subjects(sven, note)? == "Åsa|Boats|Bo|Top"
+            assert subjects(sven, note)? == "Åsa|Boats|Bo"
+            // The program before this one makes the same id of the same two, so it knows the link too when things go back.
+            let (known, top, low) = (uuid("0a0b0c0d-0000-4000-8000-000000000001")?, uuid("0a0b0c0d-0000-4000-8000-000000000002")?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("company", top, [to("name", "Top")]), Change.make("company", low, [to("name", "Low"), to("parent", top)]), Change.make("note", known, [to("body", "Met")]), about_it(known, low)?]))?
+            assert Db.ask(sql"SELECT id FROM about WHERE item = $known AND target = $top")? == "d9096753-44ab-569c-bde0-cad1b423b757"
         }
     }
 }
@@ -102,6 +106,15 @@ test "what concerns recruitment is on no account that nobody put it on, in whate
                 std.test.assert_msg(latest == "null|null", "$how: $latest")
                 // To take back what made it so brings the link again.
                 if steps.len() == 2 && how != "an application that is thrown away" { let _ = tried(sven, "undo", Undo { call: uuid(last)? })?; assert subjects(sven, note)? == "Åsa|Boats|Top" }
+                // Nor does it come back by itself when she is no candidate any more, but it does with the next link.
+                if how == "is one" {
+                    let _ = tried(sven, "change", these([Change.to("person", g.asa, [to("candidate", "not_ready")])]))?
+                    let _ = tried(sven, "change", these([Change.to("person", g.asa, [to("candidate", "")])]))?
+                    assert !subjects(sven, note)?.contains("Top")
+                    let bo = new_id()?
+                    let _ = tried(sven, "change", these([Change.make("person", bo, [to("given", "Bo"), to("company", g.low)]), about_it(note, bo)?]))?
+                    assert subjects(sven, note)?.contains("Top")
+                }
             }
         }
     }

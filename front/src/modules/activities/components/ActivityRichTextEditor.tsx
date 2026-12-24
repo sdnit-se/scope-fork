@@ -1,136 +1,245 @@
-import { useStore } from 'jotai';
-import { useCallback, useRef } from 'react';
+import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
+import { type Editor } from '@tiptap/core';
+import { useAtomValue, useStore } from 'jotai';
+import { useEffect, useRef, useState } from 'react';
+import { type Id, sentence } from 'scope';
+import { Key } from 'ts-key-enum';
+import { tipTapDocumentToMarkdown } from 'twenty-shared/utils';
+import { useToast } from 'twenty-ui/components/feedback';
+import { useDebouncedCallback } from 'use-debounce';
 
-import { useUpsertActivity } from '@/activities/hooks/useUpsertActivity';
-import { canCreateActivityState } from '@/activities/states/canCreateActivityState';
-import { type Note } from '@/activities/types/Note';
-import { type Task } from '@/activities/types/Task';
-import { useLabelIdentifierFieldMetadataItem } from '@/object-metadata/hooks/useLabelIdentifierFieldMetadataItem';
-import { RichTextFieldEditor } from '@/object-record/record-field/ui/meta-types/input/components/RichTextFieldEditor';
+import {
+  forget,
+  plainOf,
+  useWords,
+  wordsOf,
+  write,
+} from '@/activities/words';
+import { AdvancedTextEditor } from '@/advanced-text-editor/components/AdvancedTextEditor';
+import { AdvancedTextEditorBlockHandle } from '@/advanced-text-editor/components/AdvancedTextEditorBlockHandle';
+import { useAdvancedTextEditor } from '@/advanced-text-editor/hooks/useAdvancedTextEditor';
+import { getStorableEditorDocument } from '@/advanced-text-editor/utils/getStorableEditorDocument';
+import { serializeJsonContentAsAdvancedTextEditorDocument } from '@/advanced-text-editor/utils/serializeJsonContentAsAdvancedTextEditorDocument';
+import { fileAddress, keepWithText, sendFile } from '@/file/files';
+import { useMentionSearch } from '@/mention/hooks/useMentionSearch';
 import { RICH_TEXT_FIELD_EDITOR_GLOBAL_HOTKEYS_CONFIG } from '@/object-record/record-field/ui/meta-types/input/constants/RichTextFieldEditorGlobalHotkeysConfig';
-import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
+import { RICH_TEXT_FIELD_EDITOR_PROFILE } from '@/object-record/record-field/ui/meta-types/input/constants/RichTextFieldEditorProfile';
 import { isTitleCellInEditModeComponentState } from '@/object-record/record-title-cell/states/isTitleCellInEditModeComponentState';
 import { RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
+import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { useRow } from '@/records/seen';
+import { mayEdit, type Row } from '@/records/values';
+import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
-import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
-import { type Editor } from '@tiptap/core';
-import { type CoreObjectNameSingular } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 
-type ActivityRichTextEditorProps = {
-  activityId: string;
-  activityObjectNameSingular:
-    | CoreObjectNameSingular.Task
-    | CoreObjectNameSingular.Note;
-};
+const StyledEditor = styled.div`
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  position: relative;
+  width: 100%;
+`;
 
-export const ActivityRichTextEditor = ({
-  activityId,
-  activityObjectNameSingular,
-}: ActivityRichTextEditorProps) => {
+/** How long after a key the words may wait before the browser keeps them. */
+const KEPT_AFTER = 250;
+
+/** The text the way the editor keeps it, or as plain text with marks when nothing but that was written. */
+const textOf = (one: { blocks?: string; body?: string } | Row) =>
+  String(one.blocks || one.body || '');
+
+type WritingProps = { kind: 'note' | 'task'; row: Row };
+
+const Writing = ({ kind: name, row }: WritingProps) => {
+  const { id } = row;
   const store = useStore();
-
-  const editorRef = useRef<Editor | null>(null);
-
-  const { upsertActivity } = useUpsertActivity({
-    activityObjectNameSingular,
-  });
-
-  const [canCreateActivity, setCanCreateActivity] = useAtomState(
-    canCreateActivityState,
-  );
-
+  const kinds = useAtomValue(kindsState);
+  const kind = kindOf(kinds, name);
+  const isReadOnly = !mayEdit(kind, fieldOf(kind, 'body'), row);
+  const { enqueueToast } = useToast();
+  const { openRecordInSidePanel } = useOpenRecordInSidePanel();
+  const { searchMentionRecords } = useMentionSearch();
   const { pushFocusItemToFocusStack } = usePushFocusItemToFocusStack();
   const { removeFocusItemFromFocusStackById } =
     useRemoveFocusItemFromFocusStackById();
 
-  const { labelIdentifierFieldMetadataItem } =
-    useLabelIdentifierFieldMetadataItem({
-      objectNameSingular: activityObjectNameSingular,
+  const state = useWords(id);
+  const isUnsent = state !== undefined && !state.words.sent;
+  const there = textOf(row);
+  const [shown, setShown] = useState(() => ({
+    text: isUnsent ? textOf(state.words) : there,
+    n: 0,
+  }));
+  /** What stood here last, and all that this page has written since the server last agreed with it. */
+  const last = useRef(shown.text);
+  const written = useRef(new Set([shown.text, there]));
+  /** What the server had when what is typed next was begun. */
+  const from = useRef(plainOf(row.body));
+
+  useEffect(() => {
+    if (there === last.current) {
+      written.current = new Set([there]);
+      from.current = plainOf(row.body);
+    }
+    if (written.current.has(there) || isUnsent) return;
+    // Somebody else has written, and nothing that is typed here is in the way.
+    last.current = there;
+    written.current = new Set([there]);
+    from.current = plainOf(row.body);
+    forget(id);
+    setShown(({ n }) => ({ text: there, n: n + 1 }));
+  }, [there, isUnsent, row, id]);
+
+  const now = state?.words.id ?? id;
+  useEffect(() => {
+    if (now === id) return;
+    enqueueToast({
+      status: 'info',
+      children: t`Somebody threw this away or changed it while you were writing. What you wrote is in a new one.`,
     });
+    openRecordInSidePanel({ recordId: now, objectNameSingular: name });
+    // It is said once, when the words have moved.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [now]);
 
-  const recordTitleCellId = getRecordFieldInputInstanceId({
-    recordId: activityId,
-    fieldName: labelIdentifierFieldMetadataItem?.name,
-    prefix: RecordTitleCellContainerType.ShowPage,
-  });
+  const sorry = state?.sorry;
+  useEffect(() => {
+    if (sorry !== undefined) enqueueToast({ status: 'error', children: sorry });
+  }, [sorry, enqueueToast]);
 
-  const handlePersistBody = useCallback(
-    (tiptap: string) => {
-      if (!canCreateActivity) {
-        setCanCreateActivity(true);
-      }
-
-      const activity = store.get(
-        recordStoreFamilyState.atomFamily(activityId),
-      ) as Task | Note | null;
-
-      if (isDefined(activity)) {
-        upsertActivity({
-          activity,
-          input: {
-            bodyV2: { blocknote: null, markdown: null, tiptap },
-          },
-        });
-      }
+  const keep = useDebouncedCallback(
+    (editor: Editor) => {
+      const blocks = serializeJsonContentAsAdvancedTextEditorDocument(
+        getStorableEditorDocument(editor),
+      );
+      if (blocks === last.current) return;
+      // The words are safe without this, and a file that stays is only one too many in the list.
+      keepWithText(last.current, blocks).catch(() => undefined);
+      last.current = blocks;
+      written.current.add(blocks);
+      const words = wordsOf(id)?.words;
+      write({
+        from: from.current,
+        ...words,
+        id: words?.id ?? id,
+        kind: name,
+        body: tipTapDocumentToMarkdown(blocks),
+        blocks,
+        made: true,
+      });
     },
-    [
-      canCreateActivity,
-      setCanCreateActivity,
-      store,
-      activityId,
-      upsertActivity,
-    ],
+    KEPT_AFTER,
+    { maxWait: KEPT_AFTER },
+  );
+  useEffect(() => {
+    const flush = () => void keep.flush();
+    document.addEventListener('visibilitychange', flush);
+
+    return () => {
+      document.removeEventListener('visibilitychange', flush);
+      flush();
+    };
+  }, [keep]);
+
+  const isTitleOpen = () =>
+    store.get(
+      isTitleCellInEditModeComponentState.atomFamily({
+        instanceId: getRecordFieldInputInstanceId({
+          recordId: id,
+          fieldName: kind?.label,
+          prefix: RecordTitleCellContainerType.ShowPage,
+        }),
+      }),
+    );
+
+  const upload = async (file: File) => ({
+    url: fileAddress(await sendFile(file, id)),
+  });
+  const uploadFailed = ({ error }: { error?: unknown }) =>
+    enqueueToast({ status: 'error', children: sentence(error) });
+
+  const editor = useAdvancedTextEditor(
+    {
+      profile: RICH_TEXT_FIELD_EDITOR_PROFILE,
+      placeholder: t`Type '/' for commands, '@' for mentions`,
+      readonly: isReadOnly,
+      defaultValue: shown.text,
+      onUpdate: keep,
+      onFocus: (one) => {
+        if (isTitleOpen()) {
+          one.commands.blur();
+
+          return;
+        }
+        pushFocusItemToFocusStack({
+          component: {
+            instanceId: id,
+            type: FocusComponentType.ACTIVITY_RICH_TEXT_EDITOR,
+          },
+          focusId: id,
+          globalHotkeysConfig: RICH_TEXT_FIELD_EDITOR_GLOBAL_HOTKEYS_CONFIG,
+        });
+      },
+      onBlur: () => {
+        keep.flush();
+        if (!isTitleOpen()) removeFocusItemFromFocusStackById({ focusId: id });
+      },
+      onImageUpload: upload,
+      onImageUploadError: uploadFailed,
+      onFileUpload: upload,
+      onFileUploadError: uploadFailed,
+    },
+    [id, isReadOnly, shown.n],
   );
 
-  const handleFocus = useCallback(() => {
-    const isRecordTitleCellOpen = store.get(
-      isTitleCellInEditModeComponentState.atomFamily({
-        instanceId: recordTitleCellId,
-      }),
-    );
+  useHotkeysOnFocusedElement({
+    keys: Key.Escape,
+    callback: () => {
+      editor?.commands.blur();
+    },
+    focusId: id,
+    dependencies: [editor],
+  });
 
-    if (isRecordTitleCellOpen) {
-      editorRef.current?.commands.blur();
-      return;
-    }
-
-    pushFocusItemToFocusStack({
-      component: {
-        instanceId: activityId,
-        type: FocusComponentType.ACTIVITY_RICH_TEXT_EDITOR,
-      },
-      focusId: activityId,
-      globalHotkeysConfig: RICH_TEXT_FIELD_EDITOR_GLOBAL_HOTKEYS_CONFIG,
-    });
-  }, [recordTitleCellId, activityId, pushFocusItemToFocusStack, store]);
-
-  const handleBlur = useCallback(() => {
-    const isRecordTitleCellOpen = store.get(
-      isTitleCellInEditModeComponentState.atomFamily({
-        instanceId: recordTitleCellId,
-      }),
-    );
-
-    if (isRecordTitleCellOpen) {
-      return;
-    }
-
-    removeFocusItemFromFocusStackById({ focusId: activityId });
-  }, [activityId, recordTitleCellId, removeFocusItemFromFocusStackById, store]);
+  if (editor === null) return null;
+  editor.extensionStorage['mention-suggestion'].searchMentionRecords =
+    searchMentionRecords;
 
   return (
-    <RichTextFieldEditor
-      recordId={activityId}
-      objectNameSingular={activityObjectNameSingular}
-      fieldName="bodyV2"
-      onPersistBody={handlePersistBody}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
-      editorRef={editorRef}
-    />
+    <StyledEditor>
+      <AdvancedTextEditor
+        editor={editor}
+        readonly={isReadOnly}
+        minHeight={RICH_TEXT_FIELD_EDITOR_PROFILE.minHeight}
+        variant={RICH_TEXT_FIELD_EDITOR_PROFILE.variant}
+      />
+      {!isReadOnly && <AdvancedTextEditorBlockHandle editor={editor} />}
+    </StyledEditor>
+  );
+};
+
+type ActivityRichTextEditorProps = {
+  activityId: Id;
+  activityObjectNameSingular: 'note' | 'task';
+};
+
+/** The whole text of a note or a task. It saves itself while somebody writes, and shows what a colleague writes meanwhile. */
+export const ActivityRichTextEditor = ({
+  activityId,
+  activityObjectNameSingular,
+}: ActivityRichTextEditorProps) => {
+  const { row, sorry } = useRow(activityObjectNameSingular, activityId, [
+    'body',
+    'blocks',
+  ]);
+
+  return row ? (
+    <Writing key={activityId} kind={activityObjectNameSingular} row={row} />
+  ) : (
+    (sorry ?? null)
   );
 };

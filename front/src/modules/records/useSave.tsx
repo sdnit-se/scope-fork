@@ -9,7 +9,8 @@ import { Button } from 'twenty-ui/primitives/input';
 import { v4 } from 'uuid';
 
 import { edit, see, seen } from '@/records/seen';
-import { type Values } from '@/records/values';
+import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { lookOf, type Values } from '@/records/values';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 import { word } from '~/areas/word';
 
@@ -87,6 +88,21 @@ export const useSorry = () => {
       });
     },
     [enqueueToast, closeToast],
+  );
+};
+
+type Store = ReturnType<typeof useStore>;
+
+/** A name that is worked out until somebody writes one is written in a field of its own. */
+const through = (store: Store, name: string, values: Values): Values => {
+  const kind = kindOf(store.get(kindsState), name);
+
+  return Object.fromEntries(
+    Object.entries(values).map(([field, value]) => {
+      const one = fieldOf(kind, field);
+
+      return [(one && lookOf(one).through) ?? field, value];
+    }),
   );
 };
 
@@ -179,12 +195,13 @@ const useSaving = () => {
  * saved.
  */
 export const useSave = () => {
+  const store = useStore();
   const save = useSaving();
 
   return useCallback(
     (kind: string, id: string, values: Values, ...made: Made[]) =>
-      save({ kind, id, values, made }),
-    [save],
+      save({ kind, id, values: through(store, kind, values), made }),
+    [store, save],
   );
 };
 
@@ -198,13 +215,14 @@ export const useInputSave = (kind: string | undefined, id: string) => {
   const saw = useRef<Values>(seen(store, id) ?? {});
 
   return useCallback(
-    async (values: Values, ...made: Made[]) => {
+    async (given: Values, ...made: Made[]) => {
       if (kind === undefined) return false;
+      const values = through(store, kind, given);
       const before = saw.current;
       saw.current = { ...before, ...values };
 
       return save({ kind, id, values, made, saw: before });
     },
-    [kind, id, save],
+    [store, kind, id, save],
   );
 };

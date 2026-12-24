@@ -1,0 +1,93 @@
+namespace moving
+
+test "old history is there in the order of things, in the words of the new fields, by whoever did it" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name, "createdByName") VALUES (n(101), 'Kvastbinderiet', 'Kim Who Left'), (n(102), 'Other', 'x'); INSERT INTO note (id, title) VALUES (n(1), 'N'); INSERT INTO opportunity (id, name) VALUES (n(121), 'D');
+                INSERT INTO "noteTarget" (id, "noteId", "targetCompanyId") VALUES (n(201), n(1), n(101));
+                INSERT INTO "timelineActivity" (id, "targetCompanyId", "workspaceMemberId", "happensAt", "timelineActivityTypeSnapshot", properties, "linkedRecordId") VALUES
+                  (n(302), n(101), n(32), '2026-02-02 02:02:02.000002+00', '{"name":"recordUpdated","action":"updated"}', '{"diff":{"name":{"before":"Nord","after":"Kvastbinderiet"},"address":{"before":{"addressCity":"Lund","addressStreet1":""},"after":{"addressCity":"Malmö","addressStreet1":""}},"accountOwner":{"before":{"id":null},"after":{"id":"${n(32)}"}},"annualRevenue":{"before":{"amountMicros":null,"currencyCode":null},"after":{"amountMicros":5000000,"currencyCode":"SEK"}}}}', NULL),
+                  (n(301), n(101), NULL, '2026-01-01+00', '{"name":"recordCreated","action":"created"}', '{}', NULL),
+                  (n(303), n(101), NULL, '2026-03-03+00', '{"name":"recordUpdated","action":"updated"}', '{"diff":{"customerRelationship":{"before":"LONG_GONE_CHOICE","after":"CURRENT"},"updatedBy":{"before":{"name":"x"},"after":{"name":"Night job","source":"API"}}}}', NULL),
+                  (n(304), n(101), n(33), '2026-04-04+00', '{"name":"recordDeleted","action":"deleted"}', '{}', NULL), (n(305), n(101), n(33), '2026-04-05+00', '{"name":"recordRestored","action":"restored"}', '{}', NULL),
+                  (n(306), n(101), n(32), '2026-05-05+00', '{"name":"noteLinked","action":"linked"}', '{}', n(1)), (n(307), n(101), n(32), '2026-05-06+00', '{"name":"noteUnlinked","action":"unlinked"}', '{}', n(9)),
+                  (n(308), n(101), n(32), '2026-05-07+00', '{"name":"noteUpdated","action":"updated"}', '{"diff":{"title":{"before":"a","after":"b"}}}', n(1)),
+                  (n(309), n(101), NULL, '2026-05-08+00', '{"name":"recordUpdated","action":"updated"}', '{"diff":{"lastActivityAt":{"before":null,"after":"2026-05-07"}}}', NULL);
+                INSERT INTO "timelineActivity" (id, "happensAt", "timelineActivityTypeSnapshot", properties, "workspaceMemberId", "linkedRecordId", "linkedObjectMetadataId") VALUES (n(310), '2025-01-01+00', '{"name":"recordCreated","action":"created"}', '{}', n(32), NULL, NULL), (n(311), '2025-01-02+00', '{"name":"noteLinked","action":"linked"}', '{}', n(32), n(8), n(64));
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT at::date AS at, by, via, kind, record = n(101) AS it, was, now FROM change WHERE rule IS NULL AND kind = 'company' ORDER BY n")? == """
+                2026-01-01|-|Kim Who Left|company|true|-|{}
+                2026-02-02|${n(32)}|-|company|true|{"city": "Lund", "name": "Nord", "owner": null, "revenue": null}|{"city": "Malmö", "name": "Kvastbinderiet", "owner": "${n(32)}", "revenue": {"amount": 5, "currency": "SEK"}}
+                2026-03-03|-|Night job|company|true|{"customer": "long_gone_choice"}|{"customer": "current"}
+                2026-04-04|${n(33)}|-|company|true|{"trashed_at": null}|{"trashed_at": "2026-04-04T00:00:00+00:00"}
+                2026-04-05|${n(33)}|-|company|true|{"trashed_at": "2026-04-05T00:00:00+00:00"}|{"trashed_at": null}
+                """
+            // What was linked is a record of its own, also when it is gone. A line whose record is gone comes along under what is left.
+            assert here("SELECT record = n(201) AS it, was, now FROM change WHERE kind = 'about' ORDER BY n")? == "true|-|{\"item\": \"${n(1)}\", \"target\": \"${n(101)}\"}\nfalse|{\"trashed_at\": null}|{\"trashed_at\": \"2026-05-06T00:00:00+00:00\"}"
+            assert here("SELECT kind, record FROM change WHERE at < '2026-01-01' ORDER BY n")? == "|${n(310)}\nnote|${n(8)}"
+            assert compared_now([])? == "the same"
+
+            // The old program adds to a line for ten minutes, and tells of more.
+            there("UPDATE \"timelineActivity\" SET properties = jsonb_set(properties, '{diff,name,after}', '\"Kvastbinderiet AB\"') WHERE id = n(302); INSERT INTO \"timelineActivity\" (id, \"targetOpportunityId\", \"workspaceMemberId\", \"timelineActivityTypeSnapshot\", properties) VALUES (n(312), n(121), n(32), '{\"action\":\"updated\"}', '{\"diff\":{\"salesStage\":{\"before\":\"PROPOSAL\",\"after\":\"CLOSED_WON\"}}}')")?
+            assert laid_again()? == "0 0 2 0" && here("SELECT now ->> 'name' AS name FROM change WHERE call = n(302)")? == "Kvastbinderiet AB" && here("SELECT was, now FROM change WHERE call = n(312)")? == "{\"stage\": \"proposal\"}|{\"stage\": \"won\"}"
+        }
+    }
+}
+
+test "the newer history of the old program is told where the timeline says nothing, and after it has had time to" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO person (id, "nameLastName") VALUES (n(111), 'P');
+                INSERT INTO scope.history (at, object, record_id, action, via, actor_member, actor_name, before, after) VALUES
+                  (now() - interval '1 day', 'person', n(111), 'updated', 'scope', n(32), 'Sven Seller', '{"jobTitle":"Mate"}', '{"jobTitle":"Captain"}'), (now() - interval '2 days', 'person', n(111), 'created', 'twenty', NULL, 'Import', NULL, '{"nameLastName":"P","nameFirstName":null}'),
+                  (now() - interval '3 days', 'person', n(119), 'destroyed', 'database', NULL, NULL, NULL, NULL), (now() - interval '1 minute', 'person', n(111), 'updated', 'scope', n(32), 'Sven Seller', '{"jobTitle":"Captain"}', '{"jobTitle":"Admiral"}'),
+                  (now() - interval '5 hours', 'person', n(111), 'updated', 'twenty', n(32), 'Sven Seller', '{"jobTitle":"A"}', '{"jobTitle":"B"}');
+                INSERT INTO "timelineActivity" (id, "targetPersonId", "workspaceMemberId", "happensAt", "createdAt", "updatedAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(111), n(32), now() - interval '5 hours', now() - interval '299 minutes', now() - interval '299 minutes', '{"action":"updated"}', '{"diff":{"jobTitle":{"before":"A","after":"B"}}}');
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT by = n(32) AS sven, via, was, now FROM change WHERE kind = 'person' ORDER BY n")? == "-|-|-|{\"erased\": true}\n-|Import|-|{\"family\": \"P\"}\ntrue|-|{\"title\": \"Mate\"}|{\"title\": \"Captain\"}\ntrue|-|{\"title\": \"A\"}|{\"title\": \"B\"}"
+            assert compared_now([])? == "the same"
+        }
+    }
+}
+
+test "what the old program still tells of a note that was erased there is told here as it would be to somebody who comes new" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO note (id, title) VALUES (n(1), 'N'); INSERT INTO "noteTarget" (id, "noteId", "targetCompanyId") VALUES (n(201), n(1), n(101));
+                INSERT INTO "timelineActivity" (id, "targetNoteId", "targetCompanyId", "linkedRecordId", "workspaceMemberId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(1), NULL, NULL, n(32), '{"name":"recordCreated","action":"created"}', '{}'), (n(302), NULL, n(101), n(1), n(32), '{"name":"noteLinked","action":"linked"}', '{}');
+                """)?
+            let _ = laid_again()?
+            there("DELETE FROM note")?
+            let _ = laid_again()?
+            assert here("SELECT kind, record = n(301) AS itself, now ? 'erased' AS erased FROM change WHERE kind IN ('note', 'about', '') ORDER BY kind, n")? == "|true|false\nabout|false|true\nabout|false|false\nnote|false|true"
+            assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "a line that cannot be read is set aside and the rest are told, and it is told when it is mended" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO opportunity (id, name) VALUES (n(121), 'D');
+                INSERT INTO "timelineActivity" (id, "targetOpportunityId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(121), '2026-01-01+00', '{"action":"created"}', '{}'),
+                  (n(302), n(121), '2026-02-02+00', '{"action":"updated"}', '{"diff":{"amount":{"before":null,"after":{"amountMicros":"a lot","currencyCode":"SEK"}}}}'), (n(303), n(121), '2026-03-03+00', '{"action":"updated"}', '{"diff":{"name":{"before":"C","after":"D"}}}');
+                """)?
+            assert laid_again()?.contains(" 0 2 ") && here("SELECT id, why FROM move.misfit WHERE source = 'history'")? == "${n(302)}|invalid input syntax for type numeric: \"a lot\""
+            assert laid_again()? == "0 0 0 0" && handing(["customers", "activity"])?.contains("--aside=1")
+            there("INSERT INTO \"timelineActivity\" (id, \"targetOpportunityId\", \"timelineActivityTypeSnapshot\", properties) SELECT n(304), n(121), \"timelineActivityTypeSnapshot\", properties FROM \"timelineActivity\" WHERE id = n(302); DELETE FROM \"timelineActivity\" WHERE id = n(302)")?
+            assert laid_again()? == "0 0 0 0" && here("SELECT id FROM move.misfit")? == n(304)
+            there("UPDATE \"timelineActivity\" SET properties = '{\"diff\":{\"amount\":{\"before\":null,\"after\":{\"amountMicros\":7000000,\"currencyCode\":\"SEK\"}}}}' WHERE id = n(304)")?
+            assert laid_again()? == "0 0 1 0" && here("SELECT now FROM change WHERE call = n(304)")? == "{\"amount\": {\"amount\": 7, \"currency\": \"SEK\"}}" && compared_now([])? == "the same"
+        }
+    }
+}

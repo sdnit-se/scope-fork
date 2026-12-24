@@ -1,0 +1,94 @@
+/// How anything here is tried: on an old database and a new one of its own, both real. `check.sh` makes the two that these are copied from,
+/// the old one from `trial/old.sql` and the new one with the server itself.
+///
+///     test "what must hold" {
+///         provide { Trying } {
+///             let (old, new) = trial()?
+///             provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+///                 there("INSERT INTO company (id, name) VALUES (n(101), 'Kvastbinderiet')")?
+///                 laid_again()?
+///                 assert here("SELECT name FROM company")? == "Kvastbinderiet"
+///             }
+///         }
+///     }
+namespace moving
+
+priv bundle Trying = { std.sys.Host, std.Log.Null, Crypto }
+
+priv const OLD_WORD: str = "the word of an old program that is no more"
+priv const NEW_WORD: str = "a word for trials that is long enough"
+
+/// A new pair of databases. MOVE_TRIAL_URL leads to a PostgreSQL that holds nothing else.
+priv fn trial() -> (pg.Config, pg.Config) needs { std.sys.Host } fails { Trouble } {
+    let config = addressed("MOVE_TRIAL_URL")?
+    let name = provide { New.Session(config) } {
+        let name = New.ask("SELECT 'trial_' || replace(gen_random_uuid()::text, '-', '')", [])?
+        New.say("CREATE DATABASE ${name}_old TEMPLATE move_old")?
+        New.say("CREATE DATABASE ${name}_new TEMPLATE move_new")?
+        name
+    }
+    (pg.Config { database: "${name}_old", ..config.clone() }, pg.Config { database: "${name}_new", ..config.clone() })
+}
+
+/// Does something in the old program's database, as the old program would.
+priv fn there(text: str) needs { Old } fails { Trouble } { Old.say(.Records, "SET search_path = workspace_trial, core, public; $text") catch { e => fail loud(e) } }
+
+/// The same with what it answers: the columns of a row with `|` between them, and a line for each row.
+priv fn asked_there(text: str) -> str needs { Old } fails { Trouble } { Old.ask(.Records, seen(text), []) catch { e => fail loud(e) } }
+
+priv fn here(text: str) -> str needs { New } fails { Trouble } { New.ask(seen(text), []) catch { e => fail loud(e) } }
+
+priv fn seen(text: str) -> str { "SELECT coalesce(string_agg((SELECT string_agg(coalesce(value, '-'), '|') FROM json_each_text(row_to_json(x))), E'\\n'), '') FROM ($text) x" }
+
+/// Does something in the new database as the server does it, for a colleague. `n(32)` is Sven.
+priv fn done_here(text: str) needs { New } fails { Trouble } {
+    New.say("BEGIN; SELECT set_config('scope.who', json_build_object('call', gen_random_uuid(), 'by', n(32))::text, true); $text; COMMIT") catch { e => {
+        New.say("ROLLBACK")?
+        fail e
+    } }
+}
+
+/// What a refusal said, or `done`.
+priv fn refused_here(text: str) -> str needs { New } { if (try done_here(text)) is .Err(e) { e.why.clone() } else { "done" } }
+priv fn refused_there(text: str) -> str needs { Old } { if (try Old.say(.Records, "BEGIN; $text; COMMIT")) is .Err(e) { let _ = try Old.say(.Records, "ROLLBACK"); e.why.clone() } else { "done" } }
+
+/// Everything that is moved, with both sides ready.
+priv fn whole_plan() -> Ready needs { Old, New, Crypto } fails { Trouble } {
+    New.say("CREATE OR REPLACE FUNCTION n(nr int) RETURNS uuid LANGUAGE sql AS $$$$ SELECT ('00000000-0000-4000-8000-' || lpad(nr::text, 12, '0'))::uuid $$$$")?
+    ready(everything()?, [OLD_WORD.clone()], NEW_WORD) catch { e => fail loud(e) }
+}
+
+/// One whole pass, and what it did as `laid erased lines bettered`.
+priv fn laid_again() -> str needs { Old, New, Crypto } fails { Trouble } { in_words(pass(whole_plan()?, mut Vec.new<Since>(), .All) catch { e => fail loud(e) }) }
+
+priv fn in_words(p: Passed) -> str { "${p.laid} ${p.erased} ${p.lines} ${p.bettered}" }
+
+/// `the same` when nothing differs but figures, and else what a comparison said.
+priv fn compared_now(areas: Vec<str>) -> str needs { Old, New, Crypto } fails { Trouble } {
+    let c = looked_over(whole_plan()?, areas) catch { e => fail loud(e) }
+    if c.differs + c.waits + c.aside == 0 { return "the same" }
+    let said = std.text.join(c.said, "\n")
+    let _ = dbg(said.clone())
+    said
+}
+
+/// All that a comparison said, also of what is as it should be.
+priv fn told_by_comparison() -> str needs { Old, New, Crypto } fails { Trouble } { std.text.join((looked_over(whole_plan()?, []) catch { e => fail loud(e) }).said, "\n") }
+
+/// Hands areas over and says the last line of what came of it, or why not.
+priv fn handing(areas: Vec<str>, aside: u64 = 0) -> str needs { Old, New, Crypto } fails { Trouble } {
+    let (done, said) = handed_over(whole_plan()?, areas, aside, 0) catch { e => fail loud(e) }
+    if done { return "done" }
+    let all = std.text.join(said, "\n")
+    let _ = dbg(all.clone())
+    all
+}
+
+/// Says why a test has stopped where nothing should have gone wrong.
+priv fn loud(e: Trouble) -> Trouble {
+    let _ = dbg(e.why.clone())
+    e.clone()
+}
+
+/// The id with this number, as `n(3)` is in SQL on both sides.
+priv fn n(nr: u64) -> str { "00000000-0000-4000-8000-${"${1_000_000_000_000 + nr}"[1..]}" }

@@ -1,0 +1,55 @@
+namespace moving
+
+test "colleagues come with their roles, their sessions and who has left" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO core."user" (id, email, disabled) VALUES (n(14), 'nina@skeppet.example.test', false), (n(15), 'kim@skeppet.example.test', true); INSERT INTO core."userWorkspace" (id, "userId", "workspaceId") VALUES (n(24), n(14), n(1)), (n(25), n(15), n(1));
+                INSERT INTO "workspaceMember" (id, "nameFirstName", "userEmail", "userId", "deletedAt", "calendarStartDay", "openRecordIn", "dateFormat") VALUES (n(34), 'Nina', NULL, n(14), '2026-11-11+00', 1, 'RECORD_PAGE', 'YEAR_FIRST'), (n(35), 'Kim', 'kim@skeppet.example.test', n(15), NULL, 7, 'SIDE_PANEL', 'SYSTEM');
+                INSERT INTO core."roleTarget" (id, "workspaceId", "roleId", "userWorkspaceId", "apiKeyId", "universalIdentifier", "applicationId") VALUES (n(53), n(1), n(43), n(23), NULL, n(53), n(2)), (n(54), n(1), n(44), NULL, n(9), n(54), n(2)), (n(55), n(1), n(44), n(24), NULL, n(55), n(2));
+                INSERT INTO core."userSession" (id, "tokenHash", "userId", "authProvider", "expiresAt", "lastActiveAt", "revokedAt", "isImpersonating") VALUES (n(71), 'h1', n(12), 'google', '2027-01-05+00', '2026-12-24+00', NULL, false), (n(72), 'h2', n(12), 'google', '2027-06-01+00', '2026-12-24+00', NULL, false),
+                  (n(73), 'h3', n(12), 'google', '2027-06-01+00', '2026-12-20+00', '2026-12-21+00', false), (n(74), 'h4', n(12), 'google', '2027-06-01+00', '2026-12-24+00', NULL, true);
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT given, email, zone, left_at::date AS left_at, look, week, opens, dates, trashed_at FROM member ORDER BY id")? == """
+                Olga|olga@skeppet.example.test|Europe/Stockholm|-|dark|-|beside|-|-
+                Sven|sven@skeppet.example.test|-|-|-|-|beside|-|-
+                Tove|tove@skeppet.example.test|-|-|-|-|beside|-|-
+                Nina|nina@skeppet.example.test|-|2026-11-11|-|monday|page|year_first|-
+                Kim|kim@skeppet.example.test|-|${here("SELECT now()::date AS d")?}|-|-|beside|-|-
+                """
+            assert here("SELECT m.given, h.role FROM holds h JOIN member m ON m.id = h.member ORDER BY h.id")? == "Olga|owner\nSven|seller\nTove|recruiter" && here("SELECT why FROM move.misfit WHERE source = 'holds'")?.contains("\"role\"")
+            // Whichever comes first: its own end, a month after it was used, or when it was ended. One where somebody is somebody else is not one.
+            assert here("SELECT hash, ends_at::date AS ends_at FROM pass ORDER BY hash")? == "h1|2027-01-05\nh2|2027-01-23\nh3|2026-12-21"
+        }
+    }
+}
+
+test "a colleague who is removed there has left here, and everything they did goes on saying so" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("INSERT INTO company (id, name, \"createdByWorkspaceMemberId\", \"createdByName\") VALUES (n(101), 'A', n(33), 'Tove Trainee'); INSERT INTO \"timelineActivity\" (id, \"targetCompanyId\", \"workspaceMemberId\", \"timelineActivityTypeSnapshot\", properties) VALUES (n(301), n(101), n(33), '{\"action\":\"updated\"}', '{\"diff\":{\"name\":{\"before\":\"a\",\"after\":\"A\"}}}')")?
+            let _ = laid_again()?
+            there("DELETE FROM \"workspaceMember\" WHERE id = n(33); DELETE FROM core.\"user\" WHERE id = n(13)")?
+            let _ = laid_again()?
+            assert here("SELECT given, left_at IS NOT NULL AS gone FROM member WHERE id = n(33)")? == "Tove|true" && here("SELECT by = n(33) AS tove, was FROM change WHERE record = n(101)")? == "true|{\"name\": \"a\"}"
+            assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "who may read what is confidential comes from a sealed list, and one bad entry shuts everybody out" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            let words = Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() }
+            for (list, who) in [("${n(32)}, ${n(33).upper()}", "2"), ("${n(32)} ${n(33)} nonsense", "0"), ("", "0"), ("${n(31)}", "1")] {
+                there("DELETE FROM core.\"applicationVariable\"; INSERT INTO core.\"applicationVariable\" (key, value) VALUES ('RECRUITMENT_MEMBER_IDS', '${sealed_there(list, .Company, words)?}')")?
+                let _ = laid_again()?
+                assert here("SELECT count(*) AS n FROM holds WHERE role = 'confidential'")? == who
+            }
+        }
+    }
+}

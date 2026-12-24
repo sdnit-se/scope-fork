@@ -1,0 +1,28 @@
+/// What nobody has a folder for: the old tables that stay behind for good, and those that wait for the piece that lays them, which takes them
+/// from here when it comes. `compare` stops at a table that holds something and is spoken of nowhere.
+namespace moving
+
+priv fn behind(mut p: Plan) {
+    p.stays("core.application core.applicationRegistration core.applicationRegistrationVersion core.logicFunction core.frontComponent core.skill core.agent core.agentChatChannel core.workflow core.workflowVersion core.commandMenuItem", "Programs inside the old program")
+    p.stays("core.workspace core.user core.userWorkspace core.role core.objectPermission core.fieldPermission core.permissionFlag core.rolePermissionFlag core.objectMetadata core.fieldMetadata core.searchFieldMetadata core.timelineActivityType", "Read for what is laid, and nothing by themselves")
+    p.stays("core.indexMetadata core.indexFieldMetadata core.featureFlag core.appToken core.upgradeMigration core._typeorm_migrations scope.event", "How the old program worked")
+    p.stays("recordShare", "Nobody ever shared a single record with a single person")
+    p.stays("_backgroundLease", "It held separate programs together")
+
+    p.awaits("core.twoFactorAuthenticationMethod core.approvedAccessDomain", "signin")
+    p.awaits("core.apiKey", "agents")
+    p.awaits("core.applicationVariable core.keyValuePair", "production")
+    p.awaits("core.connectedAccount core.connectionProvider core.applicationRegistrationVariable", "gmail")
+    p.awaits("scope.sortera scope.sortera_label scope.sortera_activity", "sorting")
+    p.awaits("core.view core.viewField core.viewFilter core.viewFilterGroup core.viewGroup core.viewSort", "lists")
+    p.awaits("core.pageLayout core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup", "record-page")
+    p.awaits("dashboard", "dashboards")
+    p.awaits("core.navigationMenuItem _menuChoice", "menu")
+    p.awaits("core.file attachment core.signingKey", "files")
+    p.awaits("_kleerMonth _kleerAssignment", "kleer")
+    p.awaits("_applicationStageChange _candidateNote", "recruitment")
+    p.awaits("_websiteForm", "forms")
+    p.awaits("messageCampaign", "mailings")
+    p.awaits("core.messageChannel core.emailingDomain message messageThread messageThreadTarget messageParticipant messageChannelMessageAssociation", "mailbox")
+    p.awaits("scope.inbox_state", "inbox")
+}

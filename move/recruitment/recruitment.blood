@@ -1,0 +1,43 @@
+/// Openings and applications, and what makes somebody a candidate. The latter is laid with the rest of the person.
+namespace moving.recruitment
+
+pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
+    p.more("person")?
+    p.choice("candidate", "candidateStatus")
+    p.choice("came_from", "candidateSource")
+    p.made("pool_consent", "talentPoolConsentAt", "(t.\"talentPoolConsentAt\" AT TIME ZONE {zone})::date", [("talentPoolConsentAt", "n.pool_consent::timestamp AT TIME ZONE {zone}")])
+    p.same("pool_evidence", "talentPoolConsentEvidence")
+    p.leaves("talentPoolStatus talentPoolExpiresAt", "Worked out from the day somebody agreed")
+
+    p.lays("opening", "_recruitingJob", told: "recruitingJob")
+    p.same("name", "name")
+    p.same("company", "companyId")
+    p.same("owner", "ownerId")
+    p.choice("state", "status")
+    p.same("place", "position")
+
+    p.lays("application", "_jobApplication", told: "jobApplication")
+    p.same("name", "name")
+    p.same("person", "personId")
+    p.same("opening", "recruitingJobId")
+    p.choice("stage", "stage")
+    p.same("place", "position")
+    p.same("owner", "ownerId")
+    p.same("review_task", "followUpTaskId")
+    p.choice("why_not", "lostReason")
+    p.made("closed_on", "reviewedClosedAt", "(t.\"reviewedClosedAt\" AT TIME ZONE {zone})::date", [("reviewedClosedAt", "n.closed_on::timestamp AT TIME ZONE {zone}")])
+    // Somebody's word that the stages are right holds only while the program itself was the last to write.
+    p.made("confirmed_at", "retentionVerified updatedBySource updatedAt", "CASE WHEN t.\"retentionVerified\" AND t.\"updatedBySource\"::text = 'APPLICATION' THEN t.\"updatedAt\" END", [("retentionVerified", "n.confirmed_at IS NOT NULL")])
+    p.same("origin_owner", "sourceOwner")
+    p.figure("review", "nextReviewAt", "t.\"nextReviewAt\"", [("nextReviewAt", "n.review")])
+    p.leaves("closedAt retentionStatus retentionReason retentionDeleteAfter", "Worked out from the stages and from how long a case is kept")
+    p.leaves("retentionHold retentionHoldReason", "It is a legal hold of its own here")
+
+    p.lays("hold", "_jobApplication", only: "t.\"retentionHold\"", id: HOLD, into: "n.held")
+    p.made("held", "id", "t.id", [("retentionHold", "n.trashed_at IS NULL")])
+    p.made("why", "retentionHoldReason", "coalesce(nullif(btrim(t.\"retentionHoldReason\"), ''), 'Held in the old Scope, without a reason')", [("retentionHoldReason", "CASE WHEN n.trashed_at IS NULL THEN n.why END")])
+    p.passes("NOT t.\"retentionHold\"", "The case is not on hold")
+}
+
+/// A hold had no id of its own.
+priv const HOLD: str = "md5('hold ' || t.id::text)::uuid"

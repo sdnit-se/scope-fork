@@ -1,0 +1,32 @@
+namespace moving
+
+test "an application comes with its stage, its review, its hold and the word that its stages are right" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO person (id, "nameLastName", "candidateStatus", "candidateSource", "talentPoolConsentAt", "talentPoolStatus") VALUES (n(111), 'P', 'HOT_LEAD', 'FRIEND', '2026-05-05 12:00+00', 'IN_POOL'); INSERT INTO "_recruitingJob" (id, name, status, position) VALUES (n(151), 'Mate', 'OPEN', 3);
+                INSERT INTO task (id, title, "dueAt") VALUES (n(2), 'Review', '2027-01-10 08:00+00');
+                INSERT INTO "_jobApplication" (id, name, stage, "personId", "recruitingJobId", "followUpTaskId", "nextReviewAt", "lostReason", "reviewedClosedAt", "retentionHold", "retentionHoldReason", "retentionVerified", "updatedBySource", "updatedAt") VALUES
+                  (n(131), 'a', 'SECOND_INTERVIEW', n(111), n(151), n(2), '2027-01-10 08:00+00', NULL, NULL, true, 'A dispute', false, 'MANUAL', now()), (n(132), 'b', 'LOST', n(111), NULL, NULL, NULL, 'NOT_NOW', '2026-03-03 12:00+00', false, NULL, true, 'APPLICATION', '2026-04-04+00'), (n(133), 'c', 'LOST', NULL, NULL, NULL, NULL, NULL, NULL, true, ' ', true, 'MANUAL', now());
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT name, stage, opening = n(151) AS opening, review_task = n(2) AS task, why_not, closed_on, confirmed_at::date AS confirmed_at FROM application ORDER BY 1")? == "a|second_interview|true|true|-|-|-\nb|lost|-|-|not_now|2026-03-03|2026-04-04\nc|lost|-|-|-|-|-"
+            assert here("SELECT held, why FROM hold ORDER BY 1")? == "${n(131)}|A dispute\n${n(133)}|Held in the old Scope, without a reason" && here("SELECT candidate, came_from, pool_consent, is_candidate(id) AS is FROM person")? == "hot_lead|friend|2026-05-05|true" && here("SELECT state, place FROM opening")? == "open|3"
+            assert told_by_comparison()?.contains("application: 3 there, 0 differ\n") && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "somebody who is on legal hold here stays, whatever is erased there" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("INSERT INTO person (id, \"nameLastName\") VALUES (n(111), 'held'), (n(112), 'free')")?
+            assert handing(["recruitment"])? == "done"
+            done_here("INSERT INTO hold (id, held, why) VALUES (n(56), n(111), 'A dispute')")?
+            there("DELETE FROM person")?
+            assert laid_again()? == "0 1 0 0" && here("SELECT family FROM person")? == "held" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+        }
+    }
+}

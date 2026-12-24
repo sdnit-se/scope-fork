@@ -1,0 +1,53 @@
+namespace moving
+
+test "the choices are the company's own, with their words, colours, order and which is usual, and the server's others last" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("UPDATE core.\"fieldMetadata\" SET \"defaultValue\" = '\"''MEETING_SCHEDULED''\"' WHERE name = 'salesStage'")?
+            let _ = laid_again()?
+            assert here("SELECT x ->> 'is' AS name, x ->> 'words' AS words, x ->> 'color' AS color, x -> 'usual' AS usual FROM field, jsonb_array_elements(choices) WITH ORDINALITY y (x, nr) WHERE kind = 'deal' AND name = 'stage' ORDER BY nr")?
+                == "qualification|First look|sky|-\nmeeting|On board|blue|true\nwon|Won|green|-\nlost|Lost|red|-\nproposal|Proposal|-|-\nnegotiation|Negotiation|-|-"
+            assert here("SELECT choices FROM field WHERE kind = 'company' AND name = 'technologies'")? == "[{\"is\": \"sails\", \"color\": \"blue\", \"words\": \"Sails\"}, {\"is\": \"oars\", \"color\": \"red\", \"words\": \"Oars\"}]"
+            // A release that comes later improves none of it, since history says that somebody has had a hand in it.
+            assert here("SELECT rule, now ? 'choices' AS choices FROM change WHERE record = (SELECT id FROM field WHERE kind = 'deal' AND name = 'stage') ORDER BY n DESC LIMIT 1")? == "move|true" && laid_again()? == "0 0 0 0"
+        }
+    }
+}
+
+test "only words that somebody has changed are laid, icons and formats always, and what is switched off lies in the trash" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, icon, settings) VALUES (n(63), 'NUMBER', 'winProbability', 'Win', 'IconDice', '{"type": "percentage", "decimals": 1, "dataType": "float"}'), (n(63), 'NUMBER', 'monthsSinceWon', 'Months', NULL, '{}');
+                INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label, overrides, "isActive", "updatedAt") VALUES (n(62), 'FULL_NAME', 'name', 'Name', '{"x": {"label": "Called", "icon": "IconX"}}', true, now()), (n(62), 'TEXT', 'jobTitle', 'Job Title', '{"x": {"label": "Does", "icon": "IconHammer"}}', true, now()), (n(62), 'TEXT', 'sourceOwner', 'Before', NULL, false, '2026-10-10+00');
+                UPDATE core."objectMetadata" SET overrides = '{"x": {"labelPlural": "Boats", "labelSingular": "Boat"}}', icon = 'IconBoat', description = 'The old one', "openRecordIn" = 'RECORD_PAGE' WHERE "nameSingular" = 'opportunity'
+                """)?
+            let _ = laid_again()?
+            // A name in one field there is two fields here, and its words fit neither.
+            assert here("SELECT name, words, icon, trashed_at FROM field WHERE kind = 'person' AND name IN ('given', 'title', 'origin_owner', 'company') ORDER BY name")? == "company|Company|-|-\ngiven|First name|-|-\norigin_owner|Owner before the import|-|2026-10-10T00:00:00+00:00\ntitle|Does|IconHammer|-"
+            assert here("SELECT words, single, icon, description, opens FROM kind WHERE name IN ('deal', 'company') ORDER BY name")? == "Companies|Company|-|-|-\nBoats|Boat|IconBoat|-|page"
+            assert here("SELECT words, icon, shown FROM field WHERE kind = 'deal' AND name IN ('chance', 'months_since_won') ORDER BY name")? == "Chance|IconDice|{\"as\": \"percent\", \"decimals\": 1}\nMonths since it was won|-|-"
+        }
+    }
+}
+
+test "a role may no more than its old one, and opens the closed fields that the old one could read" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO core."fieldPermission" ("roleId", "objectMetadataId", "fieldMetadataId", "canReadFieldValue") SELECT n(42), n(61), id, false FROM core."fieldMetadata" WHERE name IN ('annualRevenue');
+                INSERT INTO core."objectPermission" ("roleId", "objectMetadataId", "canReadObjectRecords", "canUpdateObjectRecords", "canSoftDeleteObjectRecords") VALUES (n(42), n(63), true, false, false), (n(43), n(62), true, true, false)
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT 'revenue' = ANY (opens) AS revenue, 'invoiced_this_year' = ANY (opens) AS invoiced, may FROM rights WHERE role = 'seller' AND kind = 'company'")? == "false|true|[\"see\",\"make\",\"change\",\"trash\"]"
+            assert here("SELECT kind, may FROM rights WHERE role IN ('seller', 'recruiter') AND kind IN ('deal', 'person', 'about') AND NOT (role = 'seller' AND kind <> 'deal') ORDER BY 1")? == "about|[\"see\",\"make\",\"change\"]\ndeal|[\"see\"]\nperson|[\"see\",\"make\",\"change\"]"
+            // What was taken away there and given back is back here.
+            there("DELETE FROM core.\"objectPermission\" WHERE \"objectMetadataId\" = n(63)")?
+            let _ = laid_again()?
+            assert here("SELECT may FROM rights WHERE role = 'seller' AND kind = 'deal'")? == "[\"see\",\"make\",\"change\",\"trash\"]" && here("SELECT may FROM rights WHERE role = 'owner'")?.contains("erase")
+        }
+    }
+}

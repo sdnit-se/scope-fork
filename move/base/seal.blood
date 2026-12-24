@@ -1,0 +1,109 @@
+/// What is sealed, opened with the old program's key and sealed with the new Scope's word. The form of the new is that of `vault.blood` in
+/// the server, and a test holds the two against each other.
+namespace moving
+
+pub shareable extern service Crypto {
+    fn sha256() -> u64 = "EVP_sha256"
+    fn aes_256_gcm() -> u64 = "EVP_aes_256_gcm"
+    fn random(@ptr mut out: [u8], n: i32) -> i32 = "RAND_bytes"
+    fn hmac(md: u64, @ptr key: [u8], key_n: i32, @ptr data: [u8], n: u64, @ptr mut out: [u8], @ptr mut out_n: [u32]) -> u64 = "HMAC"
+    fn ctx_new() -> u64 = "EVP_CIPHER_CTX_new"
+    fn ctx_free(ctx: u64) = "EVP_CIPHER_CTX_free"
+    fn ctx_ctrl(ctx: u64, cmd: i32, n: i32, @ptr mut bytes: [u8]) -> i32 = "EVP_CIPHER_CTX_ctrl"
+    fn begin(ctx: u64, cipher: u64, engine: u64, @ptr key: [u8], @ptr nonce: [u8], seals: i32) -> i32 = "EVP_CipherInit_ex"
+    /// What only has to be the same again when it is opened.
+    fn bind(ctx: u64, out: u64, @ptr mut out_n: [i32], @ptr data: [u8], n: i32) -> i32 = "EVP_CipherUpdate"
+    fn update(ctx: u64, @ptr mut out: [u8], @ptr mut out_n: [i32], @ptr data: [u8], n: i32) -> i32 = "EVP_CipherUpdate"
+    fn finish(ctx: u64, @ptr mut out: [u8], @ptr mut out_n: [i32]) -> i32 = "EVP_CipherFinal_ex"
+}
+
+priv const GET_TAG: i32 = 0x10
+priv const SET_TAG: i32 = 0x11
+priv const NONCE: u64 = 12
+priv const TAG: u64 = 16
+
+/// The word that the old program sealed with, the one before it if there is one, the company that is part of its key, and the word of the
+/// new Scope.
+priv struct Words { old: Vec<str>, company: str, new: str }
+
+/// What the old program sealed as `enc:v2:{key id}:{base64}`: the nonce, the text and the tag.
+priv fn opened(sealed: str, how: Sealed, words: Words) -> str needs { Crypto } fails { Trouble } {
+    let parts = sealed.split(":")
+    if parts.len() != 4 || parts[0] != "enc" || parts[1] != "v2" { fail trouble("Something that should be sealed is not in the form that the old program seals in.") }
+    let .Some(word) = words.old.find_index({ one => key_id(one) == parts[2] }) else { fail trouble("Something is sealed with the key ${parts[2]}, which was not given. Set OLD_SECRET, or OLD_SECRET_BEFORE for the one before it.") }
+    unsealed(old_key(words.old[word], how, words.company), parts[3], "") ?? fail trouble("Something sealed with the key ${parts[2]} does not open.")
+}
+
+/// The same on the way back.
+priv fn sealed_there(text: str, how: Sealed, words: Words) -> str needs { Crypto } fails { Trouble } {
+    if words.old.is_empty() { fail trouble("OLD_SECRET is needed to seal what goes back.") }
+    "enc:v2:${key_id(words.old[0])}:${sealed_with(old_key(words.old[0], how, words.company), text, "")}"
+}
+
+/// As the new Scope seals a field, bound to its place, which is `kind.field:id`.
+priv fn sealed_here(text: str, at: str, words: Words) -> str needs { Crypto } { sealed_with(new_key(words.new), text, at) }
+
+priv fn opened_here(sealed: str, at: str, words: Words) -> str needs { Crypto } fails { Trouble } { unsealed(new_key(words.new), sealed, at) ?? fail trouble("$at was sealed with another word than SCOPE_SECRET.") }
+
+/// The old program names its key by the beginning of its hash.
+priv fn key_id(word: str) -> str {
+    let hash = std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(word)))
+    hash[..8].clone()
+}
+
+/// HKDF with nothing for salt, in one round.
+priv fn old_key(word: str, how: Sealed, company: str) -> Vec<u8> needs { Crypto } {
+    let salt: Vec<u8> = Vec.filled(32, 0)
+    let about = std.bytes.of_str("twenty:enc:v2:${if how is .Company { company } else { "instance" }}")
+    about.push(1)
+    authentic(authentic(salt, word), about)
+}
+
+priv fn new_key(word: str) -> Vec<u8> needs { Crypto } { authentic("scope: sealed fields", word) }
+
+priv fn authentic(key: [u8], data: [u8]) -> Vec<u8> needs { Crypto } {
+    let out: Vec<u8> = Vec.filled(64, 0)
+    let n: [u32; 1] = [0]
+    let _ = Crypto.hmac(Crypto.sha256(), key, key.len().to_i32(), data, data.len(), mut out.items.slice_mut(0, 64), mut n)
+    out.truncate(n[0].to_u64())
+    out
+}
+
+priv fn sealed_with(key: [u8], text: str, at: str) -> str needs { Crypto } {
+    let nonce: Vec<u8> = Vec.filled(NONCE, 0)
+    // Without chance there are no secrets.
+    assert Crypto.random(mut nonce.items.slice_mut(0, NONCE), NONCE.to_i32()) == 1
+    let tag: Vec<u8> = Vec.filled(TAG, 0)
+    let all: Vec<u8> = nonce.clone()
+    all.append_copy(ciphered(key, nonce, at, text, mut tag, true) ?? [])
+    all.append_copy(tag)
+    std.enc.base64_str(all, .Standard)
+}
+
+priv fn unsealed(key: [u8], sealed: str, at: str) -> Option<str> needs { Crypto } {
+    let all = std.enc.base64_decode_vec(sealed, .Standard) catch { std.Malformed { .. } => return .None }
+    if all.len() < NONCE + TAG { return .None }
+    let bytes = all.view_of()
+    let end = bytes.len() - TAG
+    let tag = std.slice.to_vec(bytes[end..])
+    let .Some(text) = ciphered(key, bytes[..NONCE], at, bytes[NONCE..end], mut tag, false) else { return .None }
+    (try std.bytes.to_str(text)).ok()
+}
+
+/// AES-256-GCM one way or the other. Nothing when the tag does not fit, which is when somebody has touched the text or its place.
+priv fn ciphered(key: [u8], nonce: [u8], at: str, data: [u8], mut tag: Vec<u8>, seals: bool) -> Option<Vec<u8>> needs { Crypto } {
+    let ctx = Crypto.ctx_new()
+    defer Crypto.ctx_free(ctx)
+    let n: [i32; 1] = [0]
+    let room = data.len() + TAG
+    let out: Vec<u8> = Vec.filled(room, 0)
+    let last: Vec<u8> = Vec.filled(TAG, 0)
+    if Crypto.begin(ctx, Crypto.aes_256_gcm(), 0, key, nonce, if seals { 1 } else { 0 }) != 1 { return .None }
+    if !at.is_empty() && Crypto.bind(ctx, 0, mut n, at, at.len().to_i32()) != 1 { return .None }
+    if Crypto.update(ctx, mut out.items.slice_mut(0, room), mut n, data, data.len().to_i32()) != 1 { return .None }
+    if !seals && Crypto.ctx_ctrl(ctx, SET_TAG, TAG.to_i32(), mut tag.items.slice_mut(0, TAG)) != 1 { return .None }
+    if Crypto.finish(ctx, mut last.items.slice_mut(0, TAG), mut n) != 1 { return .None }
+    if seals && Crypto.ctx_ctrl(ctx, GET_TAG, TAG.to_i32(), mut tag.items.slice_mut(0, TAG)) != 1 { return .None }
+    out.truncate(data.len())
+    .Some(out)
+}

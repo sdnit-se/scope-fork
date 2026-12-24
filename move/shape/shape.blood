@@ -1,0 +1,34 @@
+/// What people have made of the kinds and fields that came with a release: other words, choices of their own with their order and colours,
+/// icons, how a number is written, and what they have switched off. The words that came with the old program stay behind, since this one has
+/// its own. Its icons and formats come along, since this one has none and a page should look as it did.
+namespace moving.shape
+
+pub fn area(mut p: moving.Plan) {
+    p.betters("kind", "words single icon description opens trashed_at", KINDS)
+    p.betters("field", "words icon description choices shown trashed_at", FIELDS)
+}
+
+/// What somebody has written over the program's own stands under the name of whoever it was written for.
+priv const OVER: str = "SELECT v ->> '{key}' FROM jsonb_each(o_.overrides) e (k, v) WHERE v ->> '{key}' <> '' LIMIT 1"
+priv fn over(row: str, key: str) -> str { "(${OVER.replace("{key}", key).replace("o_", row)})" }
+
+priv const KINDS: str = """
+    WITH old AS (SELECT DISTINCT ON (o.id) x ->> 'kind' AS kind, o.* FROM jsonb_array_elements({fields}::jsonb) x JOIN core."objectMetadata" o ON o."nameSingular" = ltrim(x ->> 'table', '_')),
+      better AS (SELECT kind AS key, jsonb_strip_nulls(jsonb_build_object('words', ${over("old", "labelPlural")}, 'single', ${over("old", "labelSingular")}, 'description', ${over("old", "description")}, 'icon', coalesce(${over("old", "icon")}, icon),
+        'opens', CASE coalesce(${over("old", "openRecordIn")}, "openRecordIn"::text) WHEN 'SIDE_PANEL' THEN 'beside' WHEN 'RECORD_PAGE' THEN 'page' END, 'trashed_at', CASE WHEN NOT coalesce(${over("old", "isActive")}::boolean, "isActive") THEN "updatedAt" END)) AS set FROM old)
+    SELECT key, set FROM better WHERE set <> '{}'
+    """
+
+/// The choices are always those of the company, down to their words. One old field that has become several here has given none of them its
+/// name. Where two old tables have become one kind the first of them counts.
+priv const FIELDS: str = """
+    WITH old AS (SELECT x ->> 'kind' AS kind, x ->> 'field' AS field, x ->> 'table' AS said, (x ->> 'chosen')::boolean AS chosen, x -> 'renamed' AS renamed, count(*) OVER (PARTITION BY f.id) = 1 AS alone, f.*
+      FROM jsonb_array_elements({fields}::jsonb) x JOIN core."objectMetadata" o ON o."nameSingular" = ltrim(x ->> 'table', '_') JOIN core."fieldMetadata" f ON f."objectMetadataId" = o.id
+        AND NOT EXISTS (SELECT FROM jsonb_array_elements_text(x -> 'reads') one WHERE one !~ ('^' || f.name || '([A-Z].*)?$$'))),
+      better AS (SELECT kind || '.' || field AS key, said, jsonb_strip_nulls(jsonb_build_object(
+        'choices', CASE WHEN chosen THEN (SELECT jsonb_agg(jsonb_build_object('is', coalesce(renamed ->> (c ->> 'value'), lower(c ->> 'value')), 'words', c ->> 'label', 'color', c ->> 'color',
+          'usual', CASE WHEN "defaultValue" #>> '{}' = '''' || (c ->> 'value') || '''' THEN true END) ORDER BY (c ->> 'position')::numeric, nr) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(options) = 'array' THEN options END) WITH ORDINALITY y (c, nr)) END)
+        || CASE WHEN alone THEN jsonb_build_object('words', ${over("old", "label")}, 'description', ${over("old", "description")}, 'icon', coalesce(${over("old", "icon")}, icon), 'trashed_at', CASE WHEN NOT coalesce(${over("old", "isActive")}::boolean, "isActive") THEN "updatedAt" END,
+          'shown', CASE WHEN type = 'NUMBER' AND jsonb_typeof(settings) = 'object' THEN nullif(jsonb_strip_nulls(jsonb_build_object('decimals', settings -> 'decimals', 'as', CASE settings ->> 'type' WHEN 'percentage' THEN 'percent' END)), '{}') END) ELSE '{}' END) AS set FROM old)
+    SELECT DISTINCT ON (key) key, set FROM better WHERE set <> '{}' ORDER BY key, said
+    """

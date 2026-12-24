@@ -1,0 +1,27 @@
+/// What the bookkeeping has said of a customer. It is laid with the rest of the company, person or deal.
+namespace moving.kleer
+
+pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
+    p.more("company")?
+    p.made("kleer_numbers", "kleerClientIds", "(SELECT jsonb_agg(x ORDER BY nr) FROM regexp_split_to_table(t.\"kleerClientIds\", '[^0-9]+') WITH ORDINALITY y (x, nr) WHERE x <> '')", [("kleerClientIds", "array_to_string(n.kleer_numbers, ', ')")])
+    p.same("kleer_said", "kleerCustomerState")
+    p.money("invoiced_this_year", "invoicedThisYear")
+    p.money("invoiced_last_year", "invoicedLastYear")
+    p.money("invoiced_three_months", "invoicedLastThreeMonths")
+    p.money("brokered_this_year", "brokeredThisYear")
+    p.money("brokered_last_year", "brokeredLastYear")
+    p.same("trend", "invoiceTrend")
+    p.same("last_invoice", "lastInvoiceAt")
+    p.choices("buys", "buys")
+    p.same("invoiced_via", "invoicedVia")
+    p.same("brokered_for", "brokeredFor")
+    p.same("pays_after", "paysAfterDays")
+    p.leaves("unpaid overdue", "They are sentences there and numbers here, and the next night writes them")
+
+    p.more("person")?
+    p.same("last_ordered", "lastOrderedAt")
+
+    p.more("deal")?
+    p.money("invoiced_since_won", "invoicedSinceWon")
+    p.same("months_since_won", "monthsSinceWon")
+}

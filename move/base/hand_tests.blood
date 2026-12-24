@@ -1,0 +1,205 @@
+namespace moving
+
+priv const LISTS: str = """
+    INSERT INTO person (id, "nameLastName") VALUES (n(111), 'stays'), (n(112), 'becomes one with them'), (n(113), 'is erased'), (n(114), 'is on both lists'); INSERT INTO "messageList" (id, name) VALUES (n(141), 'L'), (n(142), 'M');
+    INSERT INTO "messageListMember" (id, "listId", "personId") VALUES (n(211), n(141), n(111)), (n(212), n(141), n(112)), (n(213), n(142), n(112)), (n(214), n(141), n(113)), (n(215), n(141), n(114))
+    """
+
+test "an area changes hands: the old tables refuse a hand, the new ones open, and it waits no more" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there(LISTS)?
+            let _ = laid_again()?
+            assert here("SELECT area FROM resting WHERE area IN ('audience', 'letters') ORDER BY 1")? == "audience\nletters"
+            // What was written there a moment before comes along.
+            there("UPDATE \"messageList\" SET name = 'L at last' WHERE id = n(141)")?
+            assert handing(["audience"])? == "done" && here("SELECT name FROM list ORDER BY id")? == "L at last\nM"
+            assert here("SELECT area FROM resting WHERE area IN ('audience', 'letters') ORDER BY 1")? == "letters" && here("SELECT area FROM move.handed")? == "audience"
+            let no = "This has moved to the new Scope, so it is not saved here. Load the page again."
+            for text in ["INSERT INTO \"messageListMember\" (\"listId\", \"personId\") VALUES (n(142), n(111))", "UPDATE \"messageList\" SET name = 'x'", "UPDATE \"messageListMember\" SET \"deletedAt\" = now() WHERE id = n(211)", "DELETE FROM \"messageListMember\" WHERE id = n(211)"] { assert refused_there(text) == no }
+            assert refused_here("UPDATE list SET name = 'N' WHERE id = n(142)") == "done" && refused_here("UPDATE person SET family = 'x'").starts_with("This is still kept in the old Scope.")
+            // Nothing that the new Scope does with them is undone by the next pass.
+            assert laid_again()? == "0 0 0 0" && here("SELECT name FROM list WHERE id = n(142)")? == "N" && compared_now([])? == "the same"
+            assert refused_there("UPDATE person SET \"jobTitle\" = 'Mate' WHERE id = n(111)") == "done" && laid_again()? == "1 0 0 0"
+        }
+    }
+}
+
+test "what two who become one, and one who is erased, leave on a list that has been handed over is led on or goes" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there(LISTS)?
+            let _ = handing(["audience"])?
+            // Lists that the old program knows nothing of.
+            done_here("INSERT INTO list (id, name) VALUES (n(143), 'new'); INSERT INTO listed (id, list, person) VALUES (n(221), n(143), n(112)), (n(222), n(143), n(113)), (n(223), n(142), n(111))")?
+            // As the old program makes one of two: who is on a list twice is thrown off it once, and the rest is led on.
+            assert refused_there("""
+                UPDATE "messageListMember" SET "deletedAt" = now() WHERE id = n(212); UPDATE "messageListMember" SET "personId" = n(111) WHERE id = n(213); DELETE FROM person WHERE id = n(112)
+                """) == "done"
+            assert refused_there("DELETE FROM person WHERE id = n(113)") == "done" && asked_there("SELECT count(*) AS n FROM person")? == "2"
+            let _ = laid_again()?
+            assert here("SELECT (SELECT name FROM list WHERE id = list) AS list, person = n(111) AS the_one, person = n(114) AS other FROM listed ORDER BY 1, 2")? == "L|false|true\nL|true|false\nM|true|false\nnew|true|false"
+            assert here("SELECT count(*) AS n FROM change WHERE kind = 'listed' AND by IS NOT NULL AND n > (SELECT max(n) FROM change WHERE record = n(223))")? == "0"
+            // The row that was thrown off is no more there, and the next pass has nothing to do about it.
+            let r = whole_plan()?
+            let at = r.plan.sources.find_index({ s => s.name == "listed" }) ?? 0
+            assert due(r.plan.sources[at], [], true)?.gone.is_empty()
+            assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "nothing changes hands while something differs, does not fit or is half of a kind" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there(LISTS)?
+            there("INSERT INTO \"messageListMember\" (id, \"listId\", \"personId\") VALUES (n(216), n(141), NULL); INSERT INTO \"messageList\" (id, name, \"sourceViewId\") VALUES (n(143), 'follows', n(999))")?
+            let _ = laid_again()?
+            assert handing(["audience"])?.contains("1 values do not fit, and 0 wait") && asked_there("SELECT count(*) AS n FROM pg_trigger WHERE tgname = 'closed'")? == "0"
+            assert refused_there("UPDATE \"messageList\" SET name = 'open' WHERE id = n(142)") == "done" && refused_here("UPDATE list SET name = 'x'").starts_with("This is still kept") && here("SELECT count(*) AS n FROM move.handed")? == "0"
+            // Somebody knows of the one, and it is not a different one.
+            assert handing(["audience"], 2)?.contains("do not fit") && handing(["audience"], 1)? == "done"
+            let twice = try handing(["audience"])
+            assert twice is .Err(e) && e.why == "audience has been handed over already."
+            let none = try handing(["boats"])
+            assert none is .Err(e) && e.why.starts_with("There is no area called boats.")
+        }
+    }
+}
+
+test "what was written here goes back: what is new, changed, thrown away and erased, and only the columns that were touched" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name, "accountOwnerId", "domainNamePrimaryLinkUrl") VALUES (n(101), 'A', n(33), 'https://www.A.example/start'), (n(102), 'B', NULL, NULL);
+                INSERT INTO person (id, "nameLastName", "companyId", "responsibleId", "responsibleFromAccountId", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode") VALUES (n(111), 'P', n(101), n(33), n(33), '701', '+46'), (n(112), 'Q', n(101), NULL, NULL, NULL, NULL), (n(113), 'R', NULL, NULL, NULL, NULL, NULL);
+                INSERT INTO opportunity (id, name, "companyId", "salesStage", "amountAmountMicros", "amountCurrencyCode") VALUES (n(121), 'D', n(101), 'PROPOSAL', 100000000, 'SEK'); INSERT INTO note (id, title, "bodyV2Markdown") VALUES (n(1), 'N', 'N'); INSERT INTO "noteTarget" (id, "noteId", "targetPersonId") VALUES (n(201), n(1), n(112));
+                """)?
+            let all: Vec<str> = ["shape", "colleagues", "signin", "customers", "kleer", "recruitment", "audience", "activity", "mail"]
+            assert handing(all)? == "done"
+            done_here("""
+                UPDATE company SET city = 'Lund', technologies = '{oars}' WHERE id = n(101); UPDATE person SET picked = n(32), title = 'Mate', blocked_at = '2026-12-24 08:00+00', blocked_why = 'Asked' WHERE id = n(111); UPDATE deal SET stage = 'won' WHERE id = n(121); UPDATE person SET trashed_at = now() WHERE id = n(113);
+                INSERT INTO company (id, name, parent) VALUES (n(104), 'Below', NULL), (n(103), 'New', NULL); UPDATE company SET parent = n(103) WHERE id = n(104); INSERT INTO person (id, given, family, email, company, more_emails, more_phones) VALUES (n(114), 'Nils', 'New', 'n@x.example', n(104), '{m@x.example,o@x.example}', '{+46701234567}');
+                INSERT INTO task (id, title, state, due, owner) VALUES (n(2), 'Call', 'doing', '2027-01-04 08:00+00', n(32)); INSERT INTO about (id, item, target) VALUES (n(202), n(2), n(114)), (n(203), n(1), n(103));
+                UPDATE note SET heading = NULL, body = E'First line\\nmore' WHERE id = n(1); INSERT INTO list (id, name) VALUES (n(141), 'L'); INSERT INTO listed (id, list, person) VALUES (n(211), n(141), n(114));
+                INSERT INTO pass (id, hash, member, ends_at) VALUES (n(71), 'h1', n(32), now() + interval '20 days'); INSERT INTO holds (id, member, role) VALUES (n(53), n(33), 'recruiter')
+                """)?
+            done_here("DELETE FROM record WHERE id = n(112)")?
+            let said = given_back(whole_plan()?, all)?
+            assert std.text.join(said, "\n") == "17 rows were written in the old Scope."
+            assert asked_there("SELECT \"addressAddressCity\", technologies, \"domainNamePrimaryLinkUrl\", \"updatedByName\", \"updatedBySource\" FROM company WHERE id = n(101)")? == "Lund|[\"OARS\"]|https://www.A.example/start|Sven Seller|MANUAL"
+            assert asked_there("SELECT \"responsibleId\" = n(32) AS sven, \"responsibleFromAccountId\", \"jobTitle\", \"automatedEmailBlock\", \"automatedEmailBlockReason\", \"phonesPrimaryPhoneNumber\", \"phonesPrimaryPhoneCallingCode\" FROM person WHERE id = n(111)")? == "true|928e0425-338d-53a5-9e67-e41bd2736b2c|Mate|BLOCKED|Asked|701|+46"
+            assert asked_there("SELECT \"salesStage\", trim_scale(\"weightedAmountSekAmountMicros\" / 1000000) AS weighted, \"accountId\" = n(101) AS account FROM opportunity")? == "CLOSED_WON|100|true"
+            assert asked_there("SELECT name, \"masterAccountId\" = n(103) AS below, \"createdByWorkspaceMemberId\" = n(32) AS sven, \"createdByName\" FROM company WHERE id IN (n(103), n(104)) ORDER BY id")? == "New|-|true|Sven Seller\nBelow|true|true|Sven Seller"
+            assert asked_there("SELECT \"nameFirstName\", \"nameLastName\", \"emailsPrimaryEmail\", \"accountId\" = n(103) AS account, \"deletedAt\" IS NOT NULL AS trashed FROM person WHERE id <> n(111) ORDER BY id")? == "-|R|-|-|true\nNils|New|n@x.example|true|false"
+            assert asked_there("SELECT \"emailsAdditionalEmails\", \"phonesAdditionalPhones\" -> 0 ->> 'number' AS phone FROM person WHERE id = n(114)")? == "[\"m@x.example\", \"o@x.example\"]|+46701234567"
+            assert asked_there("SELECT title, \"bodyV2Markdown\" FROM note")? == "First line|First line\nmore" && asked_there("SELECT status, \"assigneeId\" = n(32) AS sven FROM task")? == "IN_PROGRESS|true"
+            assert asked_there("SELECT \"targetPersonId\" = n(114) AS nils FROM \"taskTarget\"")? == "true" && asked_there("SELECT \"targetCompanyId\" = n(103) AS new FROM \"noteTarget\"")? == "true" && asked_there("SELECT \"personId\" = n(114) AS nils FROM \"messageListMember\"")? == "true"
+            assert asked_there("SELECT \"tokenHash\", \"userId\" = n(12) AS sven, \"userWorkspaceId\" = n(22) AS his FROM core.\"userSession\"")? == "h1|true|true" && asked_there("SELECT \"roleId\" = n(43) AS recruiter FROM core.\"roleTarget\" WHERE \"userWorkspaceId\" = n(23)")? == "true"
+            // The old program writes again, nobody else here does, and both hold the same. Then it can be done once more.
+            assert refused_there("UPDATE company SET name = 'A again' WHERE id = n(101)") == "done" && refused_here("UPDATE company SET name = 'x'").starts_with("This is still kept")
+            let _ = laid_again()?
+            assert here("SELECT name FROM company WHERE id = n(101)")? == "A again" && compared_now([])? == "the same" && handing(all)? == "done"
+        }
+    }
+}
+
+test "what the old program has no place for is named, and stays in the history here" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO opportunity (id, name) VALUES (n(121), 'D')")?
+            let all: Vec<str> = ["shape", "colleagues", "customers", "recruitment", "activity"]
+            assert handing(all)? == "done"
+            done_here("UPDATE field SET choices = choices || '[{\"is\":\"ropes\",\"words\":\"Ropes\"}]' WHERE kind = 'company' AND name = 'technologies'; UPDATE company SET technologies = '{sails,ropes}'; INSERT INTO holds (id, member, role) VALUES (n(53), n(32), 'recruiter')")?
+            let said = std.text.join(given_back(whole_plan()?, all)?, "\n")
+            assert said.contains("holds ${n(53)} did not go back: duplicate key") && said.contains("company ${n(101)} holds something here that has no place there: technologies") && said.contains("1 of the kind field were changed here")
+            assert asked_there("SELECT technologies FROM company")? == "[\"SAILS\"]" && here("SELECT now ->> 'technologies' AS were FROM change WHERE record = n(101)")? == "[\"sails\", \"ropes\"]"
+            // It is a copy again, so one who could not hold two roles there does not here, and the trash says who had it.
+            let _ = laid_again()?
+            assert here("SELECT role, trashed_at IS NOT NULL AS trashed FROM holds WHERE member = n(32) ORDER BY role")? == "recruiter|true\nseller|false" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "going back that is cut off between the two sides ends well when it is done again" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there(LISTS)?
+            assert handing(["audience"])? == "done"
+            done_here("UPDATE list SET name = 'here' WHERE id = n(141)")?
+            // Cut off after the first of its three steps: nobody writes on either side, and a pass touches nothing.
+            New.say("UPDATE move.handed SET back = true")?
+            assert laid_again()? == "0 0 0 0" && here("SELECT name FROM list WHERE id = n(141)")? == "here"
+            assert given_back(whole_plan()?, ["audience"])?[0] == "1 rows were written in the old Scope." && asked_there("SELECT name FROM \"messageList\" WHERE id = n(141)")? == "here"
+            // Cut off after the second: the old program has it, and what was written there since is not written over.
+            New.say("INSERT INTO move.handed (area, line, back) SELECT 'audience', since, true FROM move.written; TRUNCATE move.written")?
+            there("UPDATE \"messageList\" SET name = 'there' WHERE id = n(141)")?
+            assert given_back(whole_plan()?, ["audience"])?[0] == "What was written here had gone back already." && asked_there("SELECT name FROM \"messageList\" WHERE id = n(141)")? == "there"
+            let _ = laid_again()?
+            assert here("SELECT name FROM list WHERE id = n(141)")? == "there" && compared_now([])? == "the same"
+        }
+    }
+}
+
+test "a hand-over that is cut off after the old side has closed is done again and goes on from there" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there(LISTS)?
+            assert handing(["audience"])? == "done"
+            New.say("DELETE FROM move.handed; ALTER TABLE list ENABLE TRIGGER copied")?
+            assert handing(["audience"])? == "done" && refused_here("UPDATE list SET name = 'x' WHERE id = n(141)") == "done" && refused_there("DELETE FROM \"messageList\"").starts_with("This has moved")
+        }
+    }
+}
+
+test "a role that takes the place of another, a legal hold and the right to what is confidential go back" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("INSERT INTO \"_jobApplication\" (id, name, \"retentionHold\", \"retentionHoldReason\") VALUES (n(131), 'a', true, 'A dispute'), (n(132), 'b', false, NULL); INSERT INTO core.\"applicationVariable\" (key) VALUES ('RECRUITMENT_MEMBER_IDS')")?
+            let all: Vec<str> = ["shape", "colleagues", "recruitment"]
+            assert handing(all)? == "done"
+            done_here("""
+                UPDATE holds SET trashed_at = now() WHERE member = n(32); INSERT INTO holds (id, member, role) VALUES (n(53), n(32), 'recruiter'), (n(54), n(33), 'confidential'), (n(55), n(31), 'confidential');
+                UPDATE hold SET trashed_at = now() WHERE held = n(131); INSERT INTO hold (id, held, why) VALUES (n(56), n(132), 'A new one')
+                """)?
+            let said = std.text.join(given_back(whole_plan()?, all)?, "\n")
+            assert !said.contains("did not go back") && asked_there("SELECT (SELECT label FROM core.role r WHERE r.id = \"roleId\") AS role FROM core.\"roleTarget\" WHERE \"userWorkspaceId\" = n(22)")? == "Recruitment operator"
+            assert asked_there("SELECT name, \"retentionHold\", \"retentionHoldReason\" FROM \"_jobApplication\" ORDER BY 1")? == "a|false|-\nb|true|A new one"
+            let words = Words { old: [OLD_WORD.clone()], company: n(1), new: NEW_WORD.clone() }
+            assert opened(asked_there("SELECT value FROM core.\"applicationVariable\"")?, .Company, words)? == "${n(31)} ${n(33)}"
+            // Here it is a copy again, and what was taken away still says that it was there.
+            let _ = laid_again()?
+            assert here("SELECT m.given, h.role, h.trashed_at IS NOT NULL AS trashed FROM holds h JOIN member m ON m.id = h.member WHERE m.given = 'Sven' ORDER BY 2")? == "Sven|recruiter|false\nSven|seller|true"
+            assert here("SELECT held = n(132) AS b, why FROM hold WHERE trashed_at IS NULL")? == "true|A new one" && laid_again()? == "0 0 0 0" && compared_now(all)? == "the same" && handing(all)? == "done"
+        }
+    }
+}
+
+test "a company that was erased here takes nobody along there" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session([Place.Records], [old]), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name) VALUES (n(101), 'Top'); INSERT INTO company (id, name, "masterAccountId") VALUES (n(102), 'Below', n(101)); INSERT INTO person (id, "nameLastName", "companyId", "accountId") VALUES (n(111), 'P', n(102), n(101)), (n(112), 'Q', n(101), n(101)); INSERT INTO opportunity (id, name, "companyId", "accountId") VALUES (n(121), 'D', n(102), n(101));
+                INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(301), n(101), '{"action":"created"}', '{}')
+                """)?
+            let all: Vec<str> = ["customers", "activity"]
+            assert handing(all)? == "done"
+            done_here("DELETE FROM record WHERE id = n(101)")?
+            // What the old program still tells of it is not told here again.
+            assert laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
+            let _ = given_back(whole_plan()?, all)?
+            assert asked_there("SELECT name, \"masterAccountId\" FROM company")? == "Below|-" && asked_there("SELECT \"nameLastName\", \"companyId\" = n(102) AS below, \"accountId\" FROM person ORDER BY 1")? == "P|true|-\nQ|-|-" && asked_there("SELECT count(*) AS n FROM opportunity")? == "1" && asked_there("SELECT count(*) AS n FROM \"timelineActivity\"")? == "0"
+            let _ = laid_again()?
+            assert compared_now([])? == "the same"
+        }
+    }
+}

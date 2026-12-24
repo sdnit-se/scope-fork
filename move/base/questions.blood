@@ -1,0 +1,212 @@
+/// What `move` asks the old database. It is made from the plan and from what the old tables look like there.
+namespace moving
+
+/// A column of an old table.
+@derive(std.Json)
+pub struct Column {
+    table: str,
+    name: str,
+    /// The type as SQL names it, and with a choice that the old program knows as plain text.
+    type: str,
+    loose: str,
+    chosen: bool,
+    many: bool,
+    /// It cannot be empty, and what it gets by itself when it can get anything.
+    needed: bool,
+    usual: Option<str>,
+    /// Worked out by PostgreSQL.
+    made: bool,
+    /// The table that it leads to, and its own, both with their schema.
+    leads: Option<str>,
+    whole: str,
+    /// A row goes with the one that it leads to.
+    takes: bool,
+}
+
+/// Where the records are in the old database: a schema with a name of its own for the company.
+priv fn stood(place: Place) needs { Old } fails { Trouble } {
+    if place is .Records | .Trash {
+        let schemas: Vec<str> = read(Old.ask(place, "SELECT json_agg(\"databaseSchema\") FROM core.workspace WHERE \"deletedAt\" IS NULL AND \"databaseSchema\" <> ''", [])?)?
+        if schemas.len() != 1 { fail trouble("The old database holds ${schemas.len()} companies, and only one can be moved.") }
+        Old.say(place, "SET search_path = ${quoted(schemas[0])}, core, public")?
+    }
+}
+
+/// Every table that the plan lays rows of, column by column. A table is called what the plan calls it.
+priv fn columns_there(plan: Plan) -> Vec<Column> needs { Old } fails { Trouble } {
+    let all: Vec<Column> = []
+    for place in [Place.Records, Place.Marketing, Place.Pages] {
+        let tables: Vec<str> = []
+        for one in plan.sources { if one.more.place == place && !tables.contains(one.table) { tables.push(one.table.clone()) } }
+        if tables.is_empty() { continue }
+        let found: Vec<Column> = read(Old.ask(place, """
+            SELECT coalesce(json_agg(json_build_object('table', x.said, 'name', a.attname, 'whole', (SELECT format('%I.%I', s.nspname, l.relname) FROM pg_class l JOIN pg_namespace s ON s.oid = l.relnamespace WHERE l.oid = a.attrelid), 'type', format_type(a.atttypid, a.atttypmod), 'chosen', coalesce(e.typtype, y.typtype) = 'e', 'many', e.oid IS NOT NULL,
+              'loose', CASE WHEN coalesce(e.typtype, y.typtype) <> 'e' AND y.typname <> 'citext' THEN format_type(a.atttypid, a.atttypmod) WHEN e.oid IS NULL THEN 'text' ELSE 'text[]' END,
+              'needed', a.attnotnull, 'usual', pg_get_expr(d.adbin, d.adrelid), 'made', a.attgenerated <> '',
+              'takes', EXISTS (SELECT FROM pg_constraint c WHERE c.contype = 'f' AND c.conrelid = a.attrelid AND c.conkey = ARRAY[a.attnum] AND c.confdeltype = 'c'),
+              'leads', (SELECT min(format('%I.%I', s.nspname, l.relname)) FROM pg_constraint c JOIN pg_class l ON l.oid = c.confrelid JOIN pg_namespace s ON s.oid = l.relnamespace WHERE c.contype = 'f' AND c.conrelid = a.attrelid AND c.conkey = ARRAY[a.attnum]))), '[]')
+            FROM unnest(${listed(tables)}, ${listed([table_named(one) for one in tables])}) x (said, named) JOIN pg_attribute a ON a.attrelid = to_regclass(x.named) AND a.attnum > 0 AND NOT a.attisdropped
+              JOIN pg_type y ON y.oid = a.atttypid LEFT JOIN pg_type e ON e.oid = y.typelem AND y.typcategory = 'A' LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+            """, [])?)?
+        for table in tables { if !found.any({ one => one.table == table }) { fail trouble("The old database has no table called $table.") } }
+        all.append_move(move found)
+    }
+    all
+}
+
+/// Who and when, which nearly every old table keeps in the same columns. A colleague is a link, and anybody else is kept as text: a key, an
+/// import, or somebody who has left.
+priv fn stamped(s: Source, columns: Vec<Column>) -> Vec<Line> {
+    let has = [one.name.clone() for one in columns if one.table == s.table]
+    let lines: Vec<Line> = []
+    let said = [line.field.clone() for line in s.lines]
+    for (field, column) in [("made_at", "createdAt"), ("changed_at", "updatedAt"), ("trashed_at", "deletedAt")] {
+        if has.contains(column) && !said.contains(field) {
+            let back = if field == "changed_at" { "coalesce(n.changed_at, n.made_at)" } else { "n.$field" }
+            lines.push(Line { stamp: true, area: s.area.clone(), ..worked_out(field, column, "t.${quoted(column)}", [(column.clone(), back)]) })
+        }
+    }
+    for (by, via, who) in [("made_by", "made_via", "created"), ("changed_by", "changed_via", "updated")] {
+        if !has.contains("${who}ByName") { continue }
+        let ruled = by == "made_by" && !s.more.ruled.is_empty()
+        let (source, member, name) = ("${who}BySource", "${who}ByWorkspaceMemberId", "${who}ByName")
+        let colleague = "SELECT FROM \"workspaceMember\" m WHERE m.id = t.${quoted(member)}"
+        let known = "coalesce(nullif(t.${quoted(name)}, ''), lower(t.${quoted(source)}::text))"
+        lines.push(Line { stamp: true, area: s.area.clone(), ..worked_out(by, member, "(SELECT m.id FROM \"workspaceMember\" m WHERE m.id = t.${quoted(member)}${if ruled { " AND (${s.more.ruled}) IS NOT TRUE" } else { "" }})", [(member.clone(), if by == "made_by" { "n.made_by" } else { "CASE WHEN n.changed_at IS NULL THEN n.made_by ELSE n.changed_by END" })]) })
+        let (hand, through) = if by == "made_by" { ("n.made_by", "n.made_via") } else { ("CASE WHEN n.changed_at IS NULL THEN n.made_by ELSE n.changed_by END", "CASE WHEN n.changed_at IS NULL THEN n.made_via ELSE n.changed_via END") }
+        lines.push(Line { stamp: true, area: s.area.clone(), ..worked_out(via, "$source $name",
+            "CASE ${if ruled { "WHEN ${s.more.ruled} THEN ${literal(s.more.rule)} " } else { "" }}WHEN NOT EXISTS ($colleague) THEN $known WHEN t.${quoted(source)}::text <> 'MANUAL' THEN coalesce(nullif($known, (SELECT concat_ws(' ', m.\"nameFirstName\", m.\"nameLastName\") FROM \"workspaceMember\" m WHERE m.id = t.${quoted(member)})), lower(t.${quoted(source)}::text)) END",
+            [(source, "CASE WHEN ($through) IS NULL AND ($hand) IS NOT NULL THEN 'MANUAL' WHEN ($hand) IS NOT NULL THEN 'AGENT' ELSE 'API' END"),
+             (name, "coalesce($through, (SELECT concat_ws(' ', m.\"nameFirstName\", m.\"nameLastName\") FROM \"workspaceMember\" m WHERE m.id = ($hand)), 'Scope')")]) })
+    }
+    lines
+}
+
+/// An old value as JSON. Empty text and an empty list are no value, and zero is one.
+priv fn as_json(says: str) -> str { "nullif(nullif(to_jsonb(($says)), '\"\"'), '[]')" }
+
+/// What stands for each field of a source, over an old row `t`.
+priv fn worked(lines: Vec<Line>) -> str { std.text.join(["${as_json(line.says)} AS ${quoted(line.field)}" for line in lines], ", ") }
+
+/// Every row of a source with its record in JSON, as `id` and `row`.
+priv fn rows_there(s: Source, figures: bool = false) -> str {
+    let lines = [line.clone() for line in s.lines if line.figure == figures]
+    "SELECT ${s.more.id} AS id, to_jsonb(x) AS row FROM ${table_named(s.table)} t CROSS JOIN LATERAL (SELECT ${worked(lines)}) x WHERE (${s.more.only})"
+}
+
+/// Of the old timeline, what it says about the records of one source themselves. A change is written there under the names of the old
+/// fields, a value in several parts whole, so it is first put in the form of the old columns.
+priv fn told_there(s: Source, columns: Vec<Column>) -> Tells {
+    let target = "h.${quoted("target${capital(s.more.told)}Id")}"
+    let read_from: Vec<str> = []
+    for line in s.lines { if !line.figure && !line.stamp { read_from.append_cloned(line.reads) } }
+    let action = "h.\"timelineActivityTypeSnapshot\" ->> 'action'"
+    let diff = "CASE WHEN jsonb_typeof(h.properties -> 'diff') = 'object' THEN h.properties -> 'diff' END"
+    let (was, now) = was_and_now(action, "h.\"happensAt\"")
+    Tells {
+        table: "timelineActivity",
+        from: "\"timelineActivity\" h",
+        joins: """
+            LEFT JOIN ${table_named(s.table)} cur ON cur.id = $target
+              LEFT JOIN LATERAL (
+                SELECT jsonb_object_agg(c.name, c.was) AS was, jsonb_object_agg(c.name, c.now) AS now, array_agg(c.name) AS names FROM jsonb_each($diff) d
+                  CROSS JOIN LATERAL (SELECT d.key AS name, d.value -> 'before' AS was, d.value -> 'after' AS now WHERE 'object' NOT IN (coalesce(jsonb_typeof(d.value -> 'before'), ''), coalesce(jsonb_typeof(d.value -> 'after'), ''))
+                    UNION ALL SELECT d.key || CASE WHEN p.key = 'id' THEN 'Id' ELSE upper(left(p.key, 1)) || substr(p.key, 2) END, d.value -> 'before' -> p.key, d.value -> 'after' -> p.key
+                      FROM (SELECT DISTINCT k AS key FROM unnest(ARRAY[d.value -> 'before', d.value -> 'after']) side, jsonb_object_keys(CASE WHEN jsonb_typeof(side) = 'object' THEN side END) k) p) c) diff ON true
+              ${said_of(s, columns, "diff.was", "diff.now", "diff.names")}
+            """,
+        // What only says that something was worked out again says nothing here, where it is not kept.
+        only: "$target IS NOT NULL AND h.\"linkedRecordId\" IS NULL AND ($action IN ('created', 'deleted', 'restored') OR EXISTS (SELECT FROM jsonb_object_keys($diff) k JOIN unnest(${listed(read_from)}) c ON c ~ ('^' || k || '([A-Z].*)?$')))",
+        mark: LINE_MARK.clone(),
+        id: "h.id",
+        at: "h.\"happensAt\"",
+        by: LINE_BY.clone(),
+        // A line about something new gives no name, but the record does.
+        via: if columns.any({ one => one.table == s.table && one.name == "createdByName" }) { "coalesce($LINE_VIA, CASE WHEN $action = 'created' AND h.\"workspaceMemberId\" IS NULL THEN nullif(cur.\"createdByName\", '') END)" } else { LINE_VIA.clone() },
+        kind: literal(s.kind),
+        record: target,
+        was, now,
+    }
+}
+
+/// The newer history that the old program had begun to keep, under the names of the columns. Most of it stands in the timeline too, which
+/// is written a moment later, so a line is told only when it has had the time for that and is not there.
+priv fn told_newly(s: Source, columns: Vec<Column>) -> Tells {
+    let (was, now) = was_and_now("h.action", "h.at")
+    let target = "x.${quoted("target${capital(s.more.told)}Id")}"
+    Tells {
+        table: "scope.history",
+        from: "scope.history h",
+        joins: "${said_of(s, columns, "coalesce(h.before, '{}')", "coalesce(h.after, '{}')", "array(SELECT jsonb_object_keys(jsonb_strip_nulls(coalesce(h.after, '{}')) || coalesce(h.before, '{}')))")}",
+        only: "h.object = ${literal(s.table)} AND h.at < now() - interval '5 minutes' AND NOT EXISTS (SELECT FROM \"timelineActivity\" x WHERE $target = h.record_id AND x.\"timelineActivityTypeSnapshot\" ->> 'action' = h.action AND h.at BETWEEN x.\"createdAt\" - interval '1 minute' AND x.\"updatedAt\" + interval '1 minute')",
+        mark: "h.id::text",
+        id: "md5('scope.history ' || h.id)::uuid",
+        at: "h.at",
+        by: "(SELECT m.id FROM \"workspaceMember\" m WHERE m.id = h.actor_member)",
+        via: "CASE WHEN NOT EXISTS (SELECT FROM \"workspaceMember\" m WHERE m.id = h.actor_member) THEN h.actor_name END",
+        kind: literal(s.kind),
+        record: "h.record_id",
+        was, now: "CASE WHEN h.action = 'created' THEN coalesce(said.now, '{}') WHEN h.action = 'destroyed' THEN '{\"erased\": true}' ELSE $now END",
+    }
+}
+
+/// Both read what a line says of an old row, before and after, in the way that every row is read, and keep the fields that rest on it. Nothing
+/// but the line itself is asked, so it says the same on any day.
+priv fn said_of(s: Source, columns: Vec<Column>, was: str, now: str, names: str) -> str {
+    let lines = [line.clone() for line in s.lines if !line.figure && !line.stamp && line.sealed.is_none()]
+    let shape = std.text.join(["${quoted(one.name)} ${one.loose}" for one in columns if one.table == s.table && !one.made], ", ")
+    let seen = std.text.join(["(${literal(line.field)}, ${listed(line.reads)})" for line in lines], ", ")
+    """
+    LEFT JOIN LATERAL (
+      SELECT jsonb_object_agg(f.name, coalesce(b.row -> f.name, 'null')) AS was, jsonb_object_agg(f.name, coalesce(a.row -> f.name, 'null')) AS now
+        FROM (SELECT to_jsonb(x) AS row FROM jsonb_to_record($was) t ($shape) CROSS JOIN LATERAL (SELECT ${worked(lines)}) x) b
+          CROSS JOIN (SELECT to_jsonb(x) AS row FROM jsonb_to_record($now) t ($shape) CROSS JOIN LATERAL (SELECT ${worked(lines)}) x) a
+          CROSS JOIN (VALUES $seen) f (name, reads)
+        WHERE f.reads && $names AND b.row -> f.name IS DISTINCT FROM a.row -> f.name) said ON $names IS NOT NULL
+    """
+}
+
+priv fn was_and_now(action: str, at: str) -> (str, str) {
+    ("CASE $action WHEN 'created' THEN NULL WHEN 'destroyed' THEN NULL WHEN 'deleted' THEN '{\"trashed_at\": null}' WHEN 'restored' THEN jsonb_build_object('trashed_at', $at) ELSE coalesce(said.was, '{}') END",
+     "CASE $action WHEN 'created' THEN '{}' WHEN 'deleted' THEN jsonb_build_object('trashed_at', $at) WHEN 'restored' THEN '{\"trashed_at\": null}' ELSE coalesce(said.now, '{}') END")
+}
+
+/// What a line of the old timeline rests on. The old program adds to a line for ten minutes.
+pub const LINE_MARK: str = "concat_ws('|', h.\"happensAt\", h.\"workspaceMemberId\", h.properties)"
+/// The colleague, or else the name of the program or key that the line itself gives.
+pub const LINE_BY: str = "(SELECT m.id FROM \"workspaceMember\" m WHERE m.id = h.\"workspaceMemberId\")"
+pub const LINE_VIA: str = "CASE WHEN NOT EXISTS (SELECT FROM \"workspaceMember\" m WHERE m.id = h.\"workspaceMemberId\") THEN nullif(h.properties #>> '{diff,updatedBy,after,name}', '') END"
+
+priv fn capital(text: str) -> str { if text.is_empty() { "" } else { "${text[..1].upper()}${text[1..]}" } }
+
+/// A line is another when what it is about is, such as when that is gone and the line is left.
+priv fn marked(one: Tells) -> str { "md5(concat_ws('|', ${one.record}, ${one.mark}))" }
+
+/// The lines of history that the old program has, with what changes when one does, in the order in which things happened.
+priv fn lines_marked(r: Ready, written: str) -> str {
+    std.text.join(["SELECT ${one.id} AS id, ${one.at} AS at, ${marked(one)} AS mark FROM ${one.from} WHERE (${one.only})${if written.is_empty() { "" } else { " AND age(${one.row}.xmin) <= $written" }}" for one in r.tells()], " UNION ALL ")
+}
+
+/// Some of them whole.
+priv fn lines_whole(r: Ready) -> str {
+    std.text.join(["SELECT ${one.id} AS id, ${one.at} AS at, ${marked(one)} AS mark, jsonb_build_object('at', ${one.at}, 'by', ${one.by}, 'via', ${one.via}, 'kind', ${one.kind}, 'record', ${one.record}, 'was', ${one.was}, 'now', ${one.now}) AS row FROM ${one.from} ${one.joins} WHERE (${one.only}) AND ${one.id} = ANY ($$1::uuid[])" for one in r.tells()], " UNION ALL ")
+}
+
+/// Everything that becomes history: what the timeline says about the records that are laid, and what areas tell besides.
+pub fn Ready.tells(r: Ready) -> Vec<Tells> {
+    let all = [told_there(s, r.columns) for s in r.plan.sources if !s.more.told.is_empty()]
+    if r.newer { for s in r.plan.sources { if !s.more.told.is_empty() { all.push(told_newly(s, r.columns)) } } }
+    all.append_cloned(r.plan.tells)
+    all
+}
+
+/// Which field of a kind was which in the old program, for an area that has to look words up.
+priv fn correspondence(plan: Plan) -> str {
+    let all: Vec<str> = []
+    for s in plan.sources { for line in s.lines {
+        if line.stamp { continue }
+        let renamed = std.text.join(["${std.json.encode(pair.0)}:${std.json.encode(pair.1)}" for pair in line.renamed], ",")
+        all.push("{\"kind\":${std.json.encode(s.kind)},\"field\":${std.json.encode(line.field)},\"table\":${std.json.encode(s.table)},\"reads\":${std.json.encode(line.reads)},\"chosen\":${line.chosen},\"renamed\":{$renamed}}")
+    } }
+    "[${std.text.join(all, ",")}]"
+}

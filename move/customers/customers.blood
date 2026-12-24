@@ -1,0 +1,87 @@
+/// Companies, people and deals.
+namespace moving.customers
+
+pub fn area(mut p: moving.Plan) {
+    p.lays("company", "company", told: "company")
+    p.same("name", "name")
+    p.made("domain", "domainNamePrimaryLinkUrl", HOST, [("domainNamePrimaryLinkUrl", "n.domain")])
+    p.same("street", "addressAddressStreet1")
+    p.same("street2", "addressAddressStreet2")
+    p.same("postcode", "addressAddressPostcode")
+    p.same("city", "addressAddressCity")
+    p.same("region", "addressAddressState")
+    p.same("country", "addressAddressCountry")
+    p.same("linkedin", "linkedinLinkPrimaryLinkUrl")
+    p.same("owner", "accountOwnerId")
+    p.choice("sort", "companyType")
+    p.choice("customer", "customerRelationship")
+    p.same("parent", "masterAccountId")
+    p.money("revenue", "annualRevenue")
+    p.choices("technologies", "technologies")
+    p.choices("interests", "interestAreas")
+    p.choices("talks", "ongoingDiscussions")
+    p.same("origin_owner", "sourceOwner")
+    p.figure("deals", "accountDealCount", "t.\"accountDealCount\"", [("accountDealCount", "n.deals")])
+    p.figure("latest", "lastActivityAt", "t.\"lastActivityAt\"", [("lastActivityAt", "n.latest")])
+    p.leaves("position", "Lists have an order of their own, and nobody has dragged a company")
+
+    p.lays("person", "person", told: "person")
+    p.same("given", "nameFirstName")
+    p.same("family", "nameLastName")
+    p.made("email", "emailsPrimaryEmail", "lower(btrim(t.\"emailsPrimaryEmail\"))", [("emailsPrimaryEmail", "n.email")])
+    p.made("more_emails", "emailsAdditionalEmails", "CASE WHEN jsonb_typeof(t.\"emailsAdditionalEmails\") = 'array' THEN (SELECT jsonb_agg(lower(btrim(x))) FROM jsonb_array_elements_text(t.\"emailsAdditionalEmails\") x) END", [("emailsAdditionalEmails", "to_jsonb(n.more_emails)")])
+    p.made("phone", "phonesPrimaryPhoneNumber phonesPrimaryPhoneCallingCode", NUMBER.replace("{number}", "t.\"phonesPrimaryPhoneNumber\"").replace("{code}", "t.\"phonesPrimaryPhoneCallingCode\""),
+        // The code of the country stays in front, where the old program reads it too.
+        [("phonesPrimaryPhoneNumber", "n.phone"), ("phonesPrimaryPhoneCallingCode", "''::text")])
+    p.made("more_phones", "phonesAdditionalPhones", "CASE WHEN jsonb_typeof(t.\"phonesAdditionalPhones\") = 'array' THEN (SELECT jsonb_agg(${NUMBER.replace("{number}", "(x ->> 'number')").replace("{code}", "(x ->> 'callingCode')")}) FROM jsonb_array_elements(t.\"phonesAdditionalPhones\") x) END",
+        [("phonesAdditionalPhones", "(SELECT jsonb_agg(jsonb_build_object('number', x, 'callingCode', '', 'countryCode', '')) FROM unnest(n.more_phones) x)")])
+    p.same("title", "jobTitle")
+    p.same("linkedin", "linkedinLinkPrimaryLinkUrl")
+    p.same("company", "companyId")
+    p.made("picked", "responsibleId responsibleFromAccountId", PICKED)
+    p.choices("known_as", "contactTypes", "CONSULTANT_BROKER=broker")
+    p.choice("buys_as", "businessRole")
+    p.choices("interests", "interestAreas")
+    // The tick box, or else the older choice that it took the place of.
+    p.made("subcontractor", "isSubcontractor subcontractor", "t.\"isSubcontractor\" OR t.subcontractor::text IS NOT DISTINCT FROM 'YES'", [("isSubcontractor", "coalesce(n.subcontractor, false)"), ("subcontractor", "NULL::text")])
+    p.choices("skills", "consultantSkills")
+    p.choices("competences", "consultantCompetencies")
+    p.same("origin_owner", "sourceOwner")
+    p.figure("account", "accountId", "t.\"accountId\"", [("accountId", "n.account")])
+    // Whoever is picked is written with a mark of its own beside it, and whoever is not stands in both columns.
+    p.figure("responsible", "responsibleId", "t.\"responsibleId\"", [("responsibleId", "n.responsible"), ("responsibleFromAccountId", "CASE WHEN n.picked IS NOT NULL THEN '$BY_HAND'::uuid ELSE n.responsible END")])
+    p.figure("latest", "lastActivityAt", "t.\"lastActivityAt\"", [("lastActivityAt", "n.latest")])
+    p.leaves("position", "Lists have an order of their own")
+    p.leaves("phonesPrimaryPhoneCountryCode", "The number begins with the code of its country")
+    p.waits("avatarUrl avatarFile", "files")
+
+    p.lays("deal", "opportunity", told: "opportunity")
+    p.same("name", "name")
+    p.same("company", "companyId")
+    p.same("contact", "pointOfContactId")
+    p.same("owner", "ownerId")
+    p.choice("sort", "engagementType")
+    p.choice("stage", "salesStage", "MEETING_SCHEDULED=meeting CLOSED_WON=won CLOSED_LOST=lost")
+    p.money("amount", "amount")
+    p.same("chance", "winProbability")
+    p.made("closes", "closeDate", "(t.\"closeDate\" AT TIME ZONE {zone})::date", [("closeDate", "n.closes::timestamp AT TIME ZONE {zone}")])
+    p.same("place", "position")
+    p.same("origin_owner", "sourceOwner")
+    p.figure("account", "accountId", "t.\"accountId\"", [("accountId", "n.account")])
+    p.figure("weighted", "weightedAmountSekAmountMicros weightedAmountSekCurrencyCode", "t.\"weightedAmountSekAmountMicros\" / 1000000",
+        [("weightedAmountSekAmountMicros", "n.weighted * 1000000"), ("weightedAmountSekCurrencyCode", "CASE WHEN n.weighted IS NOT NULL THEN 'SEK' END")])
+    p.figure("latest", "lastActivityAt", "t.\"lastActivityAt\"", [("lastActivityAt", "n.latest")])
+    p.leaves("stage", "The stage that the old program came with. People have only seen the other one")
+}
+
+/// `https://www.Kvastbinderiet.example/about` is `kvastbinderiet.example`.
+priv const HOST: str = r#"substring(lower(btrim(t."domainNamePrimaryLinkUrl")) FROM '^(?:[a-z][a-z0-9+.-]*://)?(?:www\.)?([^/?#]*)')"#
+
+/// A number with the code of its country, as `+46701234567`. One that nobody could dial is kept as it was written.
+priv const NUMBER: str = r#"CASE WHEN {number} !~ '[0-9]' OR left(btrim({number}), 1) = '+' OR coalesce({code}, '') = '' THEN btrim({number}) ELSE {code} || regexp_replace(regexp_replace({number}, '[^0-9]', '', 'g'), '^0', '') END"#
+
+/// The old program's mark, beside the seller, for one whom somebody chose by hand.
+priv const BY_HAND: str = "928e0425-338d-53a5-9e67-e41bd2736b2c"
+
+/// Nobody there: it follows the account. The same one in both columns: it follows. Anything else beside the seller, or nothing: picked.
+priv const PICKED: str = r#"CASE WHEN t."responsibleId" IS DISTINCT FROM t."responsibleFromAccountId" THEN (SELECT m.id FROM "workspaceMember" m WHERE m.id = t."responsibleId") END"#

@@ -67,11 +67,19 @@ export type Button = {
   place: 'everywhere' | 'kind' | 'records';
   /** The only kind of record it is for, such as `company`. */
   kind?: string;
+  /** Under which words it stands in the list that Ctrl+K opens, when not under those of its place: with what is done to the whole list when
+   * nothing is selected in it, what finds, what makes, or what leads somewhere. */
+  group?: 'view' | 'find' | 'make' | 'go';
+  /** The keys that press it, one after the other, each with those held down with it: `[['G'], ['P']]` or `[['⇧', 'F']]`. The first kind
+   * works everywhere and the second where the button is in sight. */
+  keys?: string[][];
   when?: (here: CommandMenuContextApi) => boolean;
   /** Whether it stands above the page and not only in the menu. */
   shown?: boolean;
   /** The text on it there, such as `Fill`. Without one it is only its icon. */
   text?: string;
+  /** Whether it opens something further in the list, which an arrow tells. */
+  opens?: boolean;
   /** Asked before it is done, for what cannot be taken back. */
   asks?: (here: HeadlessCommandContextApi) => {
     title: string;

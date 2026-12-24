@@ -61,7 +61,7 @@ const Operations = () => {
       .act(does, { job })
       .then(() => setTurn((before) => before + 1))
       .catch((error) =>
-        enqueueToast({ status: 'error', children: sentence(error) }),
+        enqueueToast({ status: 'error', children: word(sentence(error)) }),
       );
 
   const now = standing.answer;

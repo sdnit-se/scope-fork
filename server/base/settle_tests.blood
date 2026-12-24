@@ -1,17 +1,6 @@
 /// Bringing a database to a release, again, over what people have changed, and from any point where it was cut off.
 namespace scope
 
-/// A database with nothing in it.
-priv fn empty_one() -> pg.Config needs { std.sys.Host, std.Log, Crypto } fails { Stopped, Refusal } {
-    let config = pg.Config.from_url(required("SCOPE_TRIAL_URL")?) catch { _ => fail Stopped { exit: 1, why: "SCOPE_TRIAL_URL is not a PostgreSQL URL" } }
-    let name: str = provide { Db.Session(config) } {
-        let name = Db.ask(sql"SELECT 'trial_' || floor(extract(epoch FROM now())) || '_' || replace(gen_random_uuid()::text, '-', '')")?
-        Db.say("CREATE DATABASE $name")?
-        name
-    }
-    pg.Config { database: name, ..config.clone() }
-}
-
 /// Everything there is, but for the moments and the order in which it was made.
 priv fn all_there() -> str needs { Db } fails { Refusal } {
     let text = Db.ask(sql"SELECT count(*) || ' ' || md5(string_agg(table_name || column_name || data_type, ' ' ORDER BY table_name, column_name)) FROM information_schema.columns WHERE table_schema = 'public'")?
@@ -22,35 +11,53 @@ priv fn all_there() -> str needs { Db } fails { Refusal } {
     text
 }
 
-/// Counts what is said to the database.
-pub layer Db.Counted(said: std.sync.Atomic<u64>): Db needs { Db } {
-    fn ask(query: sql.Query) -> str fails { Refusal } { let _ = said.fetch_add(1, .AcqRel); Db.ask(query)? }
-    fn say(text: str) fails { Refusal } { let _ = said.fetch_add(1, .AcqRel); Db.say(text)? }
+/// Looks from beside after everything that is said to the database: how much that was, and how often there was something to see.
+pub layer Db.Watched(place: pg.Config, said: std.sync.Atomic<u64>, seen: std.sync.Atomic<u64>): Db needs { Db, std.sys.Host } fails { Stopped } {
+    let beside: std.sync.Mutex<pg.Conn> = connected(place)?
+    defer hang_up(move beside)
+    fn ask(query: sql.Query) -> str fails { Refusal } {
+        let answer = Db.ask(query)?
+        look(beside, said, seen)?
+        answer
+    }
+    fn say(text: str) fails { Refusal } {
+        Db.say(text)?
+        look(beside, said, seen)?
+    }
     ..
 }
 
-priv fn settle_counted(book: Book, said: view std.sync.Atomic<u64>) needs { Db, Vault, std.Log } fails { Refusal } { provide { Db.Counted(said) } { settle(book)? } }
+priv fn look(beside: std.sync.Mutex<pg.Conn>, said: std.sync.Atomic<u64>, seen: std.sync.Atomic<u64>) needs { std.sys.Net, std.sys.Poll } fails { Refusal } {
+    let _ = said.fetch_add(1, .AcqRel)
+    let there = queried(beside, SOMETHING, []) catch { _ => fail Refusal.broken() }
+    if !there.rows.is_empty() { let _ = seen.fetch_add(1, .AcqRel) }
+}
+
+priv fn settle_watched(book: Book, place: pg.Config, said: view std.sync.Atomic<u64>, seen: view std.sync.Atomic<u64>) needs { Db, Vault, std.sys.Host, std.Log } fails { Refusal, Stopped } { provide { Db.Watched(place, said, seen) } { settle(book)? } }
+
+priv const SOMETHING: str = "SELECT 1 FROM pg_class WHERE relnamespace = 'public'::regnamespace LIMIT 1"
 
 test "a first start that is cut off at any statement leaves nothing, and a second one brings all" {
     provide { Trying } {
-        // However much there is to bring, it is cut off at each of the first and the last statements and at forty places between them.
-        let said: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
-        provide { Db.Session(empty_one()?), Vault.Live(WORD) } { settle_counted(whole_book()?, said)? }
-        let all = said.load(.Acquire)
-        provide { Db.Session(empty_one()?), Vault.Live(WORD) } {
+        let place = empty_one()?
+        provide { Db.Session(place), Vault.Live(WORD) } {
             let book = whole_book()?
-            let at_statement: u64 = 0
-            while at_statement < all {
-                let last = at_statement + 1 == all
-                assert !provide { Db.Mortal(at_statement, last || at_statement % 3 == 0) } { (try settle(book)).is_ok() }
-                Db.say("ROLLBACK")?
-                // Only when the very last answer is lost is it all there without anybody knowing.
-                assert (Db.ask(sql"SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace")? != "0") == last
-                at_statement += if at_statement < 5 || at_statement + 6 > all { 1 } else { std.num.min(all / 40, all - 5 - at_statement) }
+            let (said, seen): (std.sync.Atomic<u64>, std.sync.Atomic<u64>) = (std.sync.Atomic.new(0), std.sync.Atomic.new(0))
+            settle_watched(book, place, said, seen)?
+            // Nobody sees anything of it before its very last word, so wherever it is cut off nothing is left.
+            let (all, whole) = (said.load(.Acquire), all_there()?)
+            assert all > 300 && seen.load(.Acquire) == 1
+            provide { Db.Session(empty_one()?) } {
+                let cuts: Vec<(u64, bool)> = [(0, true), (all / 2, false), (all - 1, false), (all - 1, true)]
+                for (at_statement, after) in cuts {
+                    assert !provide { Db.Mortal(at_statement, after) } { (try settle(book)).is_ok() }
+                    Db.say("ROLLBACK")?
+                    // Only when the very last answer is lost is it all there without anybody knowing.
+                    assert Db.ask(sql.frag(SOMETHING))?.is_empty() == !(after && at_statement + 1 == all)
+                }
+                settle(book)?
+                assert all_there()? == whole && count(sql"SELECT FROM change WHERE rule = 'release' AND was IS NOT NULL")? == "0"
             }
-            let first = all_there()?
-            settle(book)?
-            assert all_there()? == first && count(sql"SELECT FROM change WHERE rule = 'release' AND was IS NOT NULL")? == "0"
         }
     }
 }

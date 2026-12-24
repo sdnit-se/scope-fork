@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Tries what has changed, and starts by itself whatever that needs. All it asks for is Docker, OpenSSL and Blood.
+#
+#     ./try                                   lint and tests of every program that is not as it was when it last held, here or in another worktree
+#     ./try server                            of this one
+#     ./try server/forms                      the tests of these files and of whoever calls them, or any targets and flags of `blood test`
+#     ./try blood build scope.main -o scope   whatever else Blood does
+#     ./try once PATHS -- COMMAND             a command, unless it has gone well before with these files as they are
+#     ./try postgres                          the PostgreSQL that the tests of all worktrees share. A test that finds none starts it, and it ends
+#                                             when nobody has used it for ten minutes. All of it is in memory.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+postgres() {
+  local name=scope-trials-19 image=docker.io/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+  exec 8>"${XDG_RUNTIME_DIR:-/tmp}/$name.lock"; flock 8
+  [ -n "$(docker ps --quiet --filter "name=^$name\$")" ] || docker run --detach --rm --name $name --publish 127.0.0.1:29019:5432 --memory 1g --tmpfs /var/lib/postgresql --env POSTGRES_HOST_AUTH_METHOD=trust $image bash -c '
+    docker-entrypoint.sh postgres -c fsync=off -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=128MB -c autovacuum=off -c max_connections=300 -c plan_cache_mode=force_generic_plan &
+    before=0; while sleep 600 && read -r here came <<< "$(psql -U postgres -At -F " " -c "SELECT (SELECT count(*) FROM pg_stat_activity WHERE backend_type = '"'client backend'"'), sum(sessions) FROM pg_stat_database")" &&
+      [ "$here $came" != "1 $((before + 1))" ]; do before=$came; done
+    kill -INT %1; wait' >/dev/null
+  until docker exec $name pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.05; done
+}
+
+# Up to 0.0.22 Blood takes old machine code for new when two names in one function change places (anomalyco/blood#2519). Whether this one does
+# is tried once. If so nothing is compiled by halves, which takes some seconds more. This can go when `toolchain` in workspace.blood is right.
+follows_exchanges() {
+  local found; found=$kept/$(tr -dc a-z0-9 <<< "$version")
+  [ -s "$found" ] || (
+    dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+    grep toolchain: workspace.blood | sed 's/^/Package { name: "swap", /; s/$/ }/' > "$dir/package.blood"; cd "$dir"; export XDG_CACHE_HOME=$dir
+    exchanged() { printf 'namespace swap\nfn dbl(x: u64) -> u64 { x * 2 }\nfn inc(x: u64) -> u64 { x + 5 }\nfn both(n: u64) -> u64 { let a = %s(n); %s(a) }\ntest "doubles first" { assert both(4) == 13 }\n' "$@" > swap.blood; }
+    exchanged dbl inc; blood test &>/dev/null; exchanged inc dbl; if blood test &>/dev/null; then echo no; else echo yes; fi > "$found" )
+  grep -q yes "$found"
+}
+
+made_of() { { echo "$version"; git ls-files -z --cached --others --exclude-standard -- "$@" try workspace.blood package.lock blood-lint.json | xargs -0 sha256sum 2>&1; } | sha256sum | cut -c1-40; }
+
+once() {
+  local paths=() key; while [ "$1" != -- ]; do paths+=("$1"); shift; done; shift
+  key=$(sha1sum <<< "$*" | cut -c1-8)-$(made_of "${paths[@]}")
+  if [ -e "$kept/$key" ]; then echo "ok: held already: $*"; return; fi
+  "$@"
+  # Somebody may have gone on writing meanwhile.
+  if [[ $key = *-$(made_of "${paths[@]}") ]]; then touch "$kept/$key"; fi
+}
+
+program() {
+  local bad=0
+  blood lint "$1" & # That also checks what no test reaches, such as `main`.
+  blood test --timeout 60 "$1" || bad=1
+  wait $! || bad=1
+  return $bad
+}
+
+if [ "${1:-}" = postgres ]; then postgres; exit; fi
+if [ -z "${IN_TRY:-}" ]; then mkdir -p .blood; exec 9>.blood/try.lock; flock 9; export IN_TRY=1; fi
+kept=${XDG_CACHE_HOME:-$HOME/.cache}/scope-try version=$(blood --version); mkdir -p "$kept"
+follows_exchanges || { export BLOOD_OBJ_CACHE=0 BLOOD_NO_VERDICT_CACHE=1; rm -rf .blood/store-main/k2-objects; }
+# Blood goes on from the last whole that it has checked. Another check of the whole would make the next tests start over.
+if ! cat package.lock - <<< "$version" | cmp --quiet - .blood/checked; then blood pkg fetch; blood check; cat package.lock - <<< "$version" > .blood/checked; fi
+case "${1:-}" in
+  "") for one in */package.blood; do once "${one%/*}" -- program "${one%/*}"; done ;;
+  once) "$@" ;;
+  blood) exec "$@" ;;
+  *) if [ $# = 1 ] && [ -e "$1/package.blood" ]; then once "$1" -- program "$1"; else exec blood test "$@"; fi ;;
+esac

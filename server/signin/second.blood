@@ -42,12 +42,15 @@ priv fn step_of(secret: str, code: str, moment: i64) -> Option<i64> needs { scop
 /// Digits and letters alone, however somebody has written them.
 priv fn bare(code: str) -> str { code.replace(" ", "").replace("-", "").upper() }
 
+/// How many wrong codes somebody may give in a quarter of an hour.
+priv const WRONG_CODES: u64 = 10
+
 /// Whether the code is good, and writes down that it was given. A wrong one is no refusal, or that would not be written down.
 priv fn passes(member: scope.Id, given: str) -> Option<scope.Refusal> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let .Some(phone) = phone_of(member)? else { return .Some(scope.Refusal.new(.Unknown, "There is no second factor.")) }
     let (moment, codes) = (now()?, phone.codes ?? Codes {})
     codes.wrong.retain({ at => at > moment - 15 * MINUTES })
-    if codes.wrong.len() >= 10 { return .Some(scope.Refusal.new(.Busy, "That was one wrong code too many. Wait a quarter of an hour.")) }
+    if codes.wrong.len() >= WRONG_CODES { return .Some(scope.Refusal.new(.Busy, "That was one wrong code too many. Wait a quarter of an hour.")) }
     let step = step_of(scope.Vault.open(scope.Secret.found(phone.secret, "second.secret:${phone.id}"))?, bare(given), moment)
     let good = step is .Some(at) && at > codes.last
     if step is .Some(at) && good { codes.last = at } else { codes.wrong.push(moment) }
@@ -77,7 +80,10 @@ priv fn second_given(visit: scope.Visit) -> scope.Page needs { scope.Records, sc
     scope.Records.acting("signed-in")?
     if bare(given.code).len() <= 6 { return if passes(member, given.code)? is .Some(e) { no(e) } else { entered(visit, way, member)? } }
     let .Some(phone) = phone_of(member)? else { return no(scope.Refusal.new(.SignedOut, LOST)) }
-    let good = phone.recovery is .Some(one) && one.until > now()? && !scope.known<This>(sql"SELECT id FROM second WHERE id = ${phone.id} AND ${one.hash} = encode(sha256(convert_to(${bare(given.code)}, 'UTF8')), 'hex')")?.is_empty()
+    // Whoever guesses at this one waits as they do for guessing at the others.
+    let since = now()? - 15 * MINUTES
+    let guessed = (phone.codes ?? Codes {}).wrong.filter({ at => at > since }).len() >= WRONG_CODES
+    let good = !guessed && phone.recovery is .Some(one) && one.until > now()? && !scope.known<This>(sql"SELECT id FROM second WHERE id = ${phone.id} AND ${one.hash} = encode(sha256(convert_to(${bare(given.code)}, 'UTF8')), 'hex')")?.is_empty()
     if !good { return no(passes(member, given.code)? ?? scope.Refusal.on("code", "That code is wrong, or has been used.")) }
     scope.Records.erase(phone.id)?
     ended(sql"member = $member", "second")?

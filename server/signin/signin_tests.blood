@@ -216,6 +216,10 @@ test "a colleague with a second factor lets one in who has lost their phone, onc
             let _ = tried(olga, "change", these([Change.to("setting", id_of("setting:signin.second"), [to("value", true)])]))?
             let way = put_in(through_google("sven@example.test", "g-1")?, "scope-way")
             assert browsed("POST", "/auth/second", "", way, "{\"code\":\"ABCD-2345-EFGX\"}")?.status == 400
+            // Whoever guesses is stopped, also when the next guess is right.
+            for n in 0u64..9 { assert browsed("POST", "/auth/second", "", way, "{\"code\":\"ABCD-2345-EFG$n\"}")?.status == 400 }
+            assert browsed("POST", "/auth/second", "", way, "{\"code\":\"abcd-2345-efgh\"}")?.status == 503
+            let _ = as_scope([Change { kind: "second", fits: .Some(Where { field: .Some("member.given"), equals: .Some(to("x", "Sven").1) }), set: .Some(decoded<std.json.Value>("{\"codes\":null}")?) }])?
             let used = browsed("POST", "/auth/second", "", way, "{\"code\":\"abcd-2345-efgh\"}")?
             assert used.content == "{\"back\":\"/welcome?step=enrol\"}" && session_from(used).is_empty() && who_is(first)? == "nobody" && browsed("POST", "/auth/second", "", way, "{\"code\":\"abcd-2345-efgh\"}")?.status != 200
             let new = decoded<std.json.Value>(browsed("POST", "/auth/enrol", "", way, "{}")?.content)?

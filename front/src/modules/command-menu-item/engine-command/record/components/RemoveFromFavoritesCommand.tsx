@@ -3,7 +3,7 @@ import { doNotTranslate } from 'twenty-shared/i18n';
 
 import { HeadlessEngineCommandWrapperEffect } from '@/command-menu-item/engine-command/components/HeadlessEngineCommandWrapperEffect';
 import { useHeadlessCommandContextApi } from '@/command-menu-item/engine-command/hooks/useHeadlessCommandContextApi';
-import { useDeleteManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useDeleteManyNavigationMenuItems';
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
 
 export const RemoveFromFavoritesCommand = () => {
@@ -19,7 +19,7 @@ export const RemoveFromFavoritesCommand = () => {
   const { navigationMenuItems, workspaceNavigationMenuItems } =
     useNavigationMenuItemsData();
 
-  const { deleteManyNavigationMenuItems } = useDeleteManyNavigationMenuItems();
+  const changeMenu = useChangeMenu();
 
   const handleExecute = () => {
     const navigationMenuItemIdsToDelete = selectedRecords
@@ -37,7 +37,7 @@ export const RemoveFromFavoritesCommand = () => {
       return;
     }
 
-    deleteManyNavigationMenuItems(navigationMenuItemIdsToDelete);
+    return changeMenu({ gone: navigationMenuItemIdsToDelete });
   };
 
   return <HeadlessEngineCommandWrapperEffect execute={handleExecute} />;

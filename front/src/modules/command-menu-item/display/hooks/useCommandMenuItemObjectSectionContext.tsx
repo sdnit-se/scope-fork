@@ -6,8 +6,7 @@ import { useContextStoreObjectMetadataItem } from '@/context-store/hooks/useCont
 import { ObjectMetadataIcon } from '@/object-metadata/components/ObjectMetadataIcon';
 
 export const useCommandMenuItemObjectSectionContext = ():
-  | CommandMenuItemSectionContext
-  | undefined => {
+  CommandMenuItemSectionContext | undefined => {
   const theme = useTheme();
   const { objectMetadataItem } = useContextStoreObjectMetadataItem();
 

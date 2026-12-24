@@ -202,3 +202,14 @@ priv fn part_read(by: Actor, id: Id, part: u64) -> Vec<u8> needs { Db } fails { 
     let text = Db.ask(sql"SELECT translate(encode(bytes, 'base64'), E'\\n', '') FROM part WHERE record = $id AND n = $part")?
     std.enc.base64_decode_vec(text, .Standard) catch { _ => fail Refusal.broken() }
 }
+
+/// For a kind whose rows are somebody's own when `owner` says whose, and everybody's when it is empty: only those with `do` on the kind change
+/// what everybody sees, and who sees it.
+pub fn only_ones_own(kind: str, owner: str, lines: Vec<Done>, sentence: str) needs { Records } fails { Refusal } {
+    let by = Records.by()
+    let shared: Vec<std.json.Value> = known(sql"""
+        SELECT 1 FROM ${sql.ident(kind)} WHERE id = ANY (${listed([std.text.show(one.record) for one in lines])}::uuid[]) AND (${sql.ident(owner)} IS NULL OR id = ANY (${listed([std.text.show(one.record) for one in lines if !one.is_new() && one.touched(owner)])}::uuid[]))
+          AND NOT granted(${listed(by.roles)}, ${by.narrow}, $kind) AND NOT EXISTS (SELECT FROM role WHERE name = ANY (${listed(by.roles)}) AND program) LIMIT 1
+        """)?
+    if !shared.is_empty() { fail Refusal.new(.Forbidden, sentence) }
+}

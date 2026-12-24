@@ -3,15 +3,33 @@ namespace scope
 test "the menu is everybody's, and a favourite only its owner's" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
-            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
-            let (folder, view) = (new_id()?, new_id()?)
-            let _ = as_scope([
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["recruiter"])?)
+            let (folder, view, mine) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(olga()?, "change", these([
                 Change.make("entry", folder, [to("name", "More"), to("place", 2u64)]), Change.make("entry", new_id()?, [to("kind", "task"), to("name", "Tasks"), to("folder", folder), to("place", 3u64)]),
-                Change.make("view", view, [to("name", "Customers"), to("looks", "table"), to("ask", asking("company", "{}"))]), Change.make("entry", new_id()?, [to("target", view), to("place", 1u64), to("member", sven.member)]),
-            ])?
-            let entries = asking("entry", r#"{"fields":["name","target","folder"],"order":["place"]}"#)
+                Change.make("view", view, [to("name", "Customers"), to("looks", "table"), to("ask", asking("company", "{}"))]),
+            ]))?
+            let _ = tried(sven, "change", these([Change.make("entry", mine, [to("target", view), to("place", 1u64), to("member", sven.member)])]))?
+            let entries = asking("entry", r#"{"fields":["name","target","folder","sort"],"order":["place"]}"#)
             assert at(tried(tove, "find", entries)?, "rows.*.name") == "More|Tasks" && at(tried(tove, "find", entries)?, "rows.1.folder.name") == "More"
-            assert at(tried(sven, "find", entries)?, "rows.0.target.name") == "Customers" && at(tried(sven, "find", entries)?, "rows.0.target.kind") == "view"
+            assert at(tried(sven, "find", entries)?, "rows.0.target.name") == "Customers" && at(tried(sven, "find", entries)?, "rows.*.sort") == "record|folder|kind"
+
+            // It leads nowhere while the view is in the trash, and is no folder for that. It comes back with it.
+            let _ = tried(olga()?, "change", these([Change { trash: .Some(true), ..Change.to("view", view, []) }]))?
+            assert at(tried(sven, "find", entries)?, "rows.0.target") == "null" && at(tried(sven, "find", entries)?, "rows.0.sort") == "record"
+            let _ = tried(olga()?, "change", these([Change { trash: .Some(false), ..Change.to("view", view, []) }]))?
+            assert at(tried(sven, "find", entries)?, "rows.0.target.name") == "Customers"
+
+            // What everybody sees is not a seller's to change, whichever way they go about it.
+            let no = "forbidden: Everybody sees that in the menu, and your role may only change your own favourites."
+            assert refusal(sven, "change", these([Change.make("entry", new_id()?, [to("kind", "deal")])])) == no
+            assert refusal(sven, "change", these([Change.to("entry", folder, [to("name", "Less")])])) == no
+            assert refusal(sven, "change", these([Change { trash: .Some(true), ..Change.to("entry", folder, []) }])) == no
+            assert refusal(sven, "change", these([Change.to("entry", mine, [to("member", Option<Id>.None)])])) == no
+            // They take it away for themselves instead.
+            let away: Vec<str> = [std.text.show(folder)]
+            assert refusal(sven, "change", these([Change.make("entry", new_id()?, [to("hides", away), to("member", sven.member)])])) == "done"
+            assert at(tried(tove, "find", entries)?, "rows.*.name") == "More|Tasks"
         }
     }
 }

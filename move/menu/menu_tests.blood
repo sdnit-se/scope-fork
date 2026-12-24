@@ -1,0 +1,28 @@
+namespace moving
+
+test "the menu comes along with its folders, each colleague's favourites and what they have taken away" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO core.view (id, name, "objectMetadataId") VALUES (n(721), 'Our customers', n(61));
+                INSERT INTO company (id, name) VALUES (n(101), 'A');
+                INSERT INTO core."navigationMenuItem" (id, type, name, icon, link, "targetObjectMetadataId", "viewId", "targetRecordId", "folderId", position, "userWorkspaceId") VALUES
+                  (n(801), 'FOLDER', 'More', 'IconFolder', NULL, NULL, NULL, NULL, NULL, 2, NULL), (n(802), 'OBJECT', 'never shown', NULL, NULL, n(63), NULL, NULL, n(801), 0, NULL), (n(803), 'VIEW', NULL, NULL, NULL, NULL, n(721), NULL, NULL, 1, NULL),
+                  (n(804), 'LINK', 'Inkorg', 'IconInbox', '/inbox', NULL, NULL, NULL, NULL, 0, NULL), (n(805), 'RECORD', NULL, NULL, NULL, n(61), NULL, n(101), NULL, 0, n(22));
+                UPDATE core."objectMetadata" SET color = 'sky' WHERE id = n(63);
+                INSERT INTO "_menuChoice" (id, "workspaceMemberId", "hiddenNavigationMenuItemIds") VALUES (n(811), n(32)::text, ARRAY[n(801)::text]), (n(812), n(33)::text, '{}');
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT name, sort_of.kind, color, address, (SELECT name FROM entry f WHERE f.id = e.folder) AS folder, (SELECT given FROM member m WHERE m.id = e.member) AS whose, (SELECT kind FROM record r WHERE r.id = e.target) AS leads, hides FROM entry e, LATERAL (SELECT e.kind) sort_of ORDER BY e.id")? == """
+                More|-|-|-|-|-|-|-
+                -|deal|sky|-|More|-|-|-
+                -|-|-|-|-|-|view|-
+                Inkorg|-|-|/inbox|-|-|-|-
+                -|-|-|-|-|Sven|company|-
+                -|-|-|-|-|Sven|-|["00000000-0000-4000-8000-000000000801"]
+                """.trim()
+            assert compared_now(["menu"])? == "the same"
+        }
+    }
+}

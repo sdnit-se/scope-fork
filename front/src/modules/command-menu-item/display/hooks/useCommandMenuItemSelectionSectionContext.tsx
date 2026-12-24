@@ -24,8 +24,7 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 const MAX_STACKED_RECORDS = 3;
 
 export const useCommandMenuItemSelectionSectionContext = ():
-  | CommandMenuItemSectionContext
-  | undefined => {
+  CommandMenuItemSectionContext | undefined => {
   const { commandMenuContextApi } = useContext(CommandMenuContext);
   const { objectMetadataItem } = useContextStoreObjectMetadataItem();
   const { identifierChipGeneratorPerObject } = useContext(

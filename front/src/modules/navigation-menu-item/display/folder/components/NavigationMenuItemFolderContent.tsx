@@ -5,7 +5,7 @@ import { IconHeartOff } from 'twenty-ui/icon';
 import { type NavigationMenuItem } from '~/generated-metadata/graphql';
 
 import { NavigationMenuItemDroppableIds } from '@/navigation-menu-item/common/constants/NavigationMenuItemDroppableIds';
-import { useDeleteManyNavigationMenuItems } from '@/navigation-menu-item/common/hooks/useDeleteManyNavigationMenuItems';
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';
 import { NavigationMenuItemSortableItem } from '@/navigation-menu-item/display/dnd/components/NavigationMenuItemSortableItem';
 import { getNavigationMenuItemObjectNameSingular } from '@/navigation-menu-item/display/object/utils/getNavigationMenuItemObjectNameSingular';
@@ -35,7 +35,7 @@ export const NavigationMenuItemFolderContent = ({
   const lastVisitedViewPerObjectMetadataItem = useAtomStateValue(
     lastVisitedViewPerObjectMetadataItemState,
   );
-  const { deleteManyNavigationMenuItems } = useDeleteManyNavigationMenuItems();
+  const changeMenu = useChangeMenu();
 
   const folderDroppableId = `${NavigationMenuItemDroppableIds.FAVORITE_FOLDER_PREFIX}${folderId}`;
 
@@ -83,7 +83,7 @@ export const NavigationMenuItemFolderContent = ({
                 <LightIconButton
                   onClick={(e) => {
                     e.stopPropagation();
-                    deleteManyNavigationMenuItems([navigationMenuItem.id]);
+                    void changeMenu({ gone: [navigationMenuItem.id] });
                   }}
                   emphasis="subtle"
                   aria-label={t`Remove from favorites`}

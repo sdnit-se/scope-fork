@@ -48,16 +48,19 @@ export interface Found {
 export interface Total {
   kind: string
   where?: Where | null
-  /** One answer for each value of this field. */
+  /** One answer for each value of this field, or of a field of the record it links to, such as `company.sort`. A record that has several choices counts for each of them. */
   by?: string | null
   /** For a date or a time: one answer for each stretch, named by its first day where you are. */
   per?: Per | null
+  /** Within each of those, one for each value of this field too. The answer calls it `then`. */
+  then?: string | null
+  then_per?: Per | null
   /** Fields to add up. Money comes as one sum for each currency. */
   sum?: Array<string> | null
 }
 
 /** How long a stretch of time is, when an answer is given for each. */
-export type Per = | "day" | "week" | "month" | "quarter" | "year"
+export type Per = | "day" | "week" | "month" | "quarter" | "year" | "weekday" | "month_of_year" | "quarter_of_year"
 
 export interface Totals {
   groups: unknown

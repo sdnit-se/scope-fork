@@ -236,6 +236,10 @@ pub enum Per {
     @std.Json(rename: "month") Month,
     @std.Json(rename: "quarter") Quarter,
     @std.Json(rename: "year") Year,
+    /// All Mondays together, and so on: the number of the day in the week, of the month in the year, or of the quarter.
+    @std.Json(rename: "weekday") Weekday,
+    @std.Json(rename: "month_of_year") MonthOfYear,
+    @std.Json(rename: "quarter_of_year") QuarterOfYear,
 }
 
 /// What to work out over the records that fit.
@@ -244,10 +248,14 @@ pub enum Per {
 pub struct Total {
     pub kind: str,
     @std.Json(rename: "where", omit_empty) pub fits: Option<Where> = .None,
-    /// One answer for each value of this field.
+    /// One answer for each value of this field, or of a field of the record it links to, such as `company.sort`. A record that has several
+    /// choices counts for each of them.
     @std.Json(omit_empty) pub by: Option<str> = .None,
     /// For a date or a time: one answer for each stretch, named by its first day where you are.
     @std.Json(omit_empty) pub per: Option<Per> = .None,
+    /// Within each of those, one for each value of this field too. The answer calls it `then`.
+    @std.Json(omit_empty) pub then: Option<str> = .None,
+    @std.Json(omit_empty) pub then_per: Option<Per> = .None,
     /// Fields to add up. Money comes as one sum for each currency.
     @std.Json(omit_empty) pub sum: Option<Vec<str>> = .None,
 }
@@ -258,9 +266,10 @@ pub struct Totals { @std.Json(raw) pub groups: str, pub rests: Vec<str> }
 priv fn added_up(hand: Actor, by: Actor, ask: Total) -> Totals needs { Db } fails { Refusal } {
     let kind = shape(hand, ask.kind)?
     let rests: Vec<str> = [kind.name.clone()]
-    let key = if ask.by is .Some(name) { grouped(by, kind.field(name)?, ask.per)? } else { sql"NULL::text" }
-    if ask.by is .Some(name) { rested(mut rests, kind.field(name)?) }
-    let parts: Vec<sql.Query> = [sql"$key AS key", sql"count(*) AS count"]
+    let nothing = sql"NULL::text"
+    let first = if ask.by is .Some(path) { grouped(hand, by, kind, path, ask.per, mut rests)? } else { nothing.clone() }
+    let parts: Vec<sql.Query> = [sql"a.key AS key", sql"count(*) AS count"]
+    let second = if ask.then is .Some(path) { parts.push(sql"b.key AS \"then\""); grouped(hand, by, kind, path, ask.then_per, mut rests)? } else { nothing }
     for name in ask.sum ?? [] {
         let field = kind.field(name)?
         if !(field.holds is .Money | .Number) { fail Refusal.on(name, "${field.words} cannot be added up.") }
@@ -269,23 +278,42 @@ priv fn added_up(hand: Actor, by: Actor, ask: Total) -> Totals needs { Db } fail
     }
     let tests: Vec<sql.Query> = [kind.guard(), sql"t.trashed_at IS NULL"]
     if ask.fits is .Some(fits) { tests.push(tested(hand, by, kind, fits, mut rests)?) }
-    let groups = Db.ask(sql"SELECT coalesce(json_agg(x), '[]') FROM (SELECT ${sql.join_queries(parts, ", ")} FROM ${sql.ident(kind.name)} t WHERE ${sql.and_all(tests)} GROUP BY 1 ORDER BY 1) x")?
+    let groups = Db.ask(sql"""
+        SELECT coalesce(json_agg(x), '[]') FROM (SELECT ${sql.join_queries(parts, ", ")} FROM ${sql.ident(kind.name)} t CROSS JOIN LATERAL (SELECT $first AS key) a CROSS JOIN LATERAL (SELECT $second AS key) b
+          WHERE ${sql.and_all(tests)} GROUP BY a.key, b.key ORDER BY a.key, b.key) x
+        """)?
     Totals { groups, rests: once_each(rests) }
 }
 
-priv fn grouped(by: Actor, field: Field, per: Option<Per>) -> sql.Query fails { Refusal } {
+/// What a group is known by: a value, or the first day of a stretch of time.
+priv fn grouped(hand: Actor, by: Actor, kind: Kind, path: str, per: Option<Per>, mut rests: Vec<str>) -> sql.Query needs { Db } fails { Refusal } {
+    if (try path.split_once(".")).ok() is .Some(step) {
+        let link = kind.field(step.before)?
+        rested(mut rests, link)
+        if !(link.holds is .Link) { fail Refusal.on(path, "${link.words} leads to no one kind, so nothing can be grouped through it.") }
+        let there = shape(hand, link.links ?? "")?
+        return sql"(SELECT ${grouped(hand, by, there, step.after, per, mut rests)?} FROM (SELECT ${link.at()} AS to_id) o JOIN ${sql.ident(there.name)} t ON t.id = o.to_id WHERE t.trashed_at IS NULL AND ${there.guard()})"
+    }
+    let field = kind.field(path)?
+    rested(mut rests, field)
     let .Some(span) = per else {
         return match field.holds {
             .Link | .Any => sql"(${field.told()})::jsonb",
+            .Choices | .Emails => sql"unnest(CASE WHEN coalesce(${field.at()}, '{}') = '{}' THEN '{NULL}' ELSE ${field.at()} END)",
             .Secret => fail Refusal.on(field.name, "${field.words} is secret."),
             _ => field.at(),
         }
     }
-    let word = std.json.encode(span).replace("\"", "")
-    match field.holds {
-        .Date => sql"date_trunc($word, ${field.at()}::timestamp)::date",
-        .Time => sql"date_trunc($word, ${field.at()} AT TIME ZONE ${by.zone})::date",
+    let day = match field.holds {
+        .Date => sql"${field.at()}::timestamp",
+        .Time => sql"(${field.at()} AT TIME ZONE ${by.zone})",
         _ => fail Refusal.on(field.name, "`per` is for dates and times, and ${field.words} is neither."),
+    }
+    match span {
+        .Weekday => sql"extract(isodow FROM $day)::int",
+        .MonthOfYear => sql"extract(month FROM $day)::int",
+        .QuarterOfYear => sql"extract(quarter FROM $day)::int",
+        _ => sql"date_trunc(${std.json.encode(span).replace("\"", "")}, $day)::date",
     }
 }
 

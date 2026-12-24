@@ -38,6 +38,32 @@ test "two currencies are never added together, and money keeps every decimal" {
     }
 }
 
+priv fn cash(amount: str, currency: str) -> Money fails { std.json.Bad } { Money { amount: std.json.decode<std.json.Number>(amount)?, currency: currency.clone() } }
+
+test "a chart is one question: two groups, through a link, and each choice for itself" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (acme, bolt) = (new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", acme, [to("name", "Acme"), to("sort", "public"), to("interests", worded_list("cloud data"))]), Change.make("company", bolt, [to("name", "Bolt"), to("interests", worded_list("cloud"))]),
+                Change.make("company", new_id()?, [to("name", "Cirrus"), to("sort", "public")]),
+                Change.make("deal", new_id()?, [to("company", acme), to("stage", "won"), to("closes", "2027-01-04"), to("amount", cash("10", "SEK")?)]),
+                Change.make("deal", new_id()?, [to("company", acme), to("stage", "lost"), to("closes", "2027-01-11"), to("amount", cash("30", "SEK")?)]),
+                Change.make("deal", new_id()?, [to("company", bolt), to("stage", "won"), to("closes", "2027-02-02"), to("amount", cash("5", "EUR")?)]),
+                Change.make("deal", new_id()?, [to("stage", "won")]),
+            ]))?
+            let two = tried(sven, "total", asking("deal", r#"{"by":"closes","per":"month","then":"stage","sum":["amount"]}"#))?
+            assert at(two, "groups.*.key") == "2027-01-01|2027-01-01|2027-02-01|null" && at(two, "groups.*.then") == "lost|won|won|won" && at(two, "groups.1.amount") == "{\"SEK\":10}"
+            assert at(tried(sven, "total", asking("deal", r#"{"by":"closes","per":"weekday"}"#))?, "groups.*.key") == "1|2|null"
+            let through = tried(sven, "total", asking("deal", r#"{"by":"company.sort"}"#))?
+            assert at(through, "groups.*.key") == "public|null" && at(through, "groups.*.count") == "2|2" && at(through, "rests") == "[\"deal\",\"company\"]"
+            assert at(tried(sven, "total", asking("company", r#"{"by":"interests"}"#))?, "groups.*.key") == "cloud|data|null"
+            assert refusal(sven, "total", asking("deal", r#"{"by":"company.revenue"}"#)).contains("no field called revenue") && refusal(sven, "total", asking("deal", r#"{"then":"name.sort"}"#)).contains("leads to no one kind")
+        }
+    }
+}
+
 test "today begins where the caller is, and so does a month" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

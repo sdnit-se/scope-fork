@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ToastProvider } from 'twenty-ui/components/feedback';
 
 import MailboxPage from '~/areas/mailbox/MailboxPage';
 
@@ -119,7 +120,11 @@ const opened = (path = '/mailbox/t1') => {
       </Routes>
     </MemoryRouter>,
     {
-      wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+      wrapper: ({ children }) => (
+        <Provider store={store}>
+          <ToastProvider>{children}</ToastProvider>
+        </Provider>
+      ),
     },
   );
   return { user: userEvent.setup(), unmount };

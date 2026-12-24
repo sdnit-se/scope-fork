@@ -274,6 +274,7 @@ export const mailbox = css`
       border-top: 1px solid ${hairline};
       display: grid;
       gap: 8px;
+      grid-template-columns: minmax(0, 1fr);
       justify-items: start;
       padding-top: 12px;
     }
@@ -331,9 +332,6 @@ export const mailbox = css`
       height: 420px;
       padding: 12px;
       width: 100%;
-    }
-    & iframe[data-narrow='true'] {
-      width: min(375px, 100%);
     }
   }
 

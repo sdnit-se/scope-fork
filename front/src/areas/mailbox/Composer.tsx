@@ -70,7 +70,6 @@ export const Composer = ({
   }>();
   const [working, setWorking] = useState(false);
   const [sorry, setSorry] = useState<string>();
-  const [narrow, setNarrow] = useState(false);
   const field = useId();
   const from =
     (senders.find(({ address }) => address === draft.from) ?? senders[0])
@@ -168,19 +167,10 @@ export const Composer = ({
             </>
           )}
         </dl>
-        <select
-          aria-label={t`Preview width`}
-          value={narrow ? 'phone' : 'desktop'}
-          onChange={(event) => setNarrow(event.target.value === 'phone')}
-        >
-          <option value="desktop">{t`Desktop`}</option>
-          <option value="phone">{t`Phone`}</option>
-        </select>
         <iframe
           title={t`The reply as it is sent`}
           sandbox=""
           srcDoc={look.shown.html}
-          data-narrow={narrow}
         />
         {sorry && <p role="alert">{sorry}</p>}
         <div>
@@ -254,7 +244,7 @@ export const Composer = ({
           <IconPaperclip size={14} /> {name}{' '}
           <button
             type="button"
-            aria-label={t`Take ${name} away`}
+            aria-label={t`Take ${name ?? ''} away`}
             onClick={() =>
               void attempt(async () => {
                 await scope.change([{ kind: 'file', id, trash: true }]);

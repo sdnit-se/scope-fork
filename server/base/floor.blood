@@ -152,12 +152,13 @@ priv const FUNCTIONS: str = r#"
         CASE WHEN k."on" IS NOT NULL THEN (SELECT string_agg(format('NOT EXISTS (SELECT FROM %1$I x WHERE x.id = t.%2$I AND x.%3$I IS NOT NULL AND x.%3$I IS DISTINCT FROM %4$L)', p.name, k."on", p.mine, me), ' AND ')
           FROM kind p WHERE p.mine IS NOT NULL) END), ''), 'true') END FROM kind k WHERE k.name = which $$;
 
-    -- Whether another cell has this job in hand. It holds a lock on it for as long, which goes with its connection when it dies.
-    CREATE OR REPLACE FUNCTION in_hand(job uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
-      SELECT EXISTS (SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 7307 AND objid::bigint = hashtext(job::text)::bigint & 4294967295 AND granted AND pid <> pg_backend_pid()
-        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())) $$;
+    -- The jobs that other cells have in hand, each as a number made of its id. A cell holds a lock on its job for as long, which goes with
+    -- its connection when it dies.
+    CREATE OR REPLACE VIEW hand AS SELECT objid::bigint AS job FROM pg_locks WHERE locktype = 'advisory' AND classid = 7307 AND granted AND pid <> pg_backend_pid() AND database = (SELECT oid FROM pg_database WHERE datname = current_database());
+    CREATE OR REPLACE FUNCTION in_hand(job uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT hashtext(job::text)::bigint & 4294967295 IN (SELECT h.job FROM hand h) $$;
+    -- The hands are looked at once and not for each job, or two thousand letters that wait would hold up everybody.
     CREATE OR REPLACE VIEW job AS SELECT id, at, by, via, role, timer, steps, steps -> 0 ->> 'do' AS does, due, tries, trouble,
-      CASE WHEN in_hand(id) THEN 'under way' WHEN began IS NOT NULL THEN 'unsure' WHEN due IS NULL THEN 'stopped' ELSE 'waiting' END AS state FROM call WHERE answer IS NULL AND steps IS NOT NULL;
+      CASE WHEN hashtext(id::text)::bigint & 4294967295 = ANY (array(SELECT h.job FROM hand h)) THEN 'under way' WHEN began IS NOT NULL THEN 'unsure' WHEN due IS NULL THEN 'stopped' ELSE 'waiting' END AS state FROM call WHERE answer IS NULL AND steps IS NOT NULL;
     "#
 
 /// What makes a table keep its history.

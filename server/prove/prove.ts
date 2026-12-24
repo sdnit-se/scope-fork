@@ -229,6 +229,37 @@ await part("killing cells", 5, async () => {
   is("the gate is the same process", server.child.exitCode === null && await server.ready())
 })
 
+await part("many who write in the same fields", 6, async () => {
+  const { server, sql, token } = await company(), deals = [id(), id(), id()], people = Array.from({ length: 6 }, () => connect(server.base, token))
+  await people[0].change(deals.map((one) => ({ kind: "deal", id: one, make: true, set: { name: "Everybody's", place: 0 } })))
+  const added = Object.fromEntries(deals.map((one) => [one, 0]))
+  let going = true, moved = 0, kills = 0
+  const all = people.map(async (me) => {
+    while (going) {
+      const deal = deals[Math.floor(Math.random() * deals.length)], call = id()
+      const saw = await me.find("deal", { fields: ["place"], where: { field: "id", is: deal } }).then(({ rows }) => rows[0]?.place, () => undefined)
+      if (typeof saw !== "number") continue
+      // Until it is known how it ended, and sometimes twice at once.
+      for (let known = false; !known; ) {
+        const add = () => me.set("deal", deal, { place: saw + 1 }, { place: saw }, { id: call }).then(() => "done", (e) => (e as Refused).refusal?.code)
+        const said = await Promise.all(Math.random() < 0.3 ? [add(), add()] : [add()])
+        known = said.includes("done") || said.includes("moved")
+        if (said.includes("done")) added[deal]++
+        else if (known) moved++
+      }
+    }
+  })
+  for (; kills < 25; kills++) {
+    await wait(120)
+    const cells = await server.cells()
+    if (cells.length) await $`kill -9 ${cells[Math.floor(Math.random() * cells.length)]}`.nothrow().quiet()
+  }
+  going = false
+  await Promise.all(all)
+  const there = await sql`SELECT d.id, place::int AS place, (SELECT count(*)::int FROM change c WHERE c.record = d.id AND c.was IS NOT NULL) AS lines FROM deal d`
+  is("nobody writes over what they have not seen, and each change is done once", there.every((one: any) => one.place === added[one.id] && one.lines === added[one.id]) && moved > 0, `${Object.values(added).join(" + ")} changes, ${moved} times somebody else was first, ${kills} cells killed`)
+})
+
 await part("killing the whole program", 6, async () => {
   const { db, server, sql, token } = await company(), many = crowd([server.base], token)
   await many.busy()

@@ -14,7 +14,7 @@ import { moved, withTab } from '@/records/arrange/changes';
 import { MadeAt, Who } from '@/records/page/Who';
 import { Block, hasBlock, useIsShown } from '@/records/page/Block';
 import { type Layout, seenBy, type Tab } from '@/records/page/layout';
-import { draftsState, pageKey, useLayout } from '@/records/page/pages';
+import { draftsState, pageKey, tabsOf, useLayout } from '@/records/page/pages';
 import { type Row } from '@/records/values';
 import { DraggableItem } from '@/ui/layout/draggable-list/components/DraggableItem';
 import { DraggableList } from '@/ui/layout/draggable-list/components/DraggableList';
@@ -234,7 +234,7 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
     useAtomStateValue(isLayoutCustomizationModeEnabledState) && !isNarrow;
   const layout = useLayout(kind);
   const [picked, setPicked] = useState<Picked>();
-  const tabList = `record-page-${kind.name}-${row.id}${isBeside ? '-beside' : ''}`;
+  const tabList = tabsOf(kind.name, row.id, isBeside);
   const [active, setActive] = useAtomComponentState(
     activeTabIdComponentState,
     tabList,

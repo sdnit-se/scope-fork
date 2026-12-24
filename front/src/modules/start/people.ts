@@ -169,10 +169,7 @@ export const rights = (kinds: Kind[]): CurrentUserWorkspace => ({
   ],
 });
 
-export const company = (
-  me: Myself,
-  members: Member[],
-): CurrentWorkspace => ({
+export const company = (me: Myself, members: Member[]): CurrentWorkspace => ({
   id: 'scope',
   displayName: me.company ?? 'Scope',
   activationStatus: WorkspaceActivationStatus.ACTIVE,

@@ -69,7 +69,7 @@ async function pair(many = false, from = "move_old") {
 
 /** The real server on a new database. */
 async function served(env: Record<string, string | undefined>) {
-  const port = 20_000 + Math.floor(Math.random() * 20_000), base = `http://127.0.0.1:${port}`
+  const port = 20_000 + Math.floor(Math.random() * 12_000), base = `http://127.0.0.1:${port}`
   children.add(Bun.spawn([`${dir}/scope`, "serve"], { env: { ...env, SCOPE_LISTEN: `127.0.0.1:${port}` }, stdout: "ignore", stderr: "ignore" }))
   await until(() => fetch(`${base}/readyz`).then((r) => r.ok, () => false))
   return async (token: string, name: string, input: unknown) => {

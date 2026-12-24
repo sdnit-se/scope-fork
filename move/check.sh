@@ -9,7 +9,7 @@ SERVER="$(cd "${SERVER:-../server}" && pwd)"
 pg=move-check-$$
 trap 'docker rm --force --volumes "$pg" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 trap 'exit 1' INT TERM
-port=$((20000 + RANDOM % 20000))
+port=$((20000 + RANDOM % 12000))
 docker run --detach --name "$pg" --env POSTGRES_PASSWORD=admin --publish "127.0.0.1:$port:5432" --shm-size 256m docker.io/library/postgres:16 -c fsync=off -c full_page_writes=off -c max_connections=300 >/dev/null
 export MOVE_TRIAL_URL="postgres://postgres:admin@127.0.0.1:$port/postgres?sslmode=disable"
 until docker exec "$pg" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.2; done

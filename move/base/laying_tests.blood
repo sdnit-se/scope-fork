@@ -178,3 +178,31 @@ test "evidence goes on coming after it is handed over, and fills what is empty a
         }
     }
 }
+
+test "another old program with a database of its own is copied, handed over and given back beside the first" {
+    provide { Trying } {
+        let ((old, new), (other, _)) = (trial()?, trial()?)
+        provide { Old.Session([Place.Records, Place.Marketing], [old, other]), New.Session(new) } {
+            Old.say(.Marketing, "CREATE TABLE public.campaign (id uuid PRIMARY KEY, title text, \"createdAt\" timestamptz DEFAULT now(), \"updatedAt\" timestamptz DEFAULT now(), \"deletedAt\" timestamptz); INSERT INTO public.campaign (id, title) VALUES ('${n(501)}', 'Spring'), ('${n(502)}', 'Summer')")?
+            let _ = whole_plan()?
+            let plan = Plan.new()
+            plan.says("trial")
+            plan.lays("list", "public.campaign", place: .Marketing)
+            plan.same("name", "title")
+            let r = ready(plan, [], NEW_WORD) catch { e => fail loud(e) }
+            let since: Vec<Since> = []
+            assert in_words(pass(r, mut since, .All)?) == "2 0 0 0" && in_words(pass(r, mut since, .Since)?) == "0 0 0 0"
+            Old.say(.Marketing, "UPDATE public.campaign SET title = 'Autumn' WHERE id = '${n(502)}'; DELETE FROM public.campaign WHERE id = '${n(501)}'")?
+            assert in_words(pass(r, mut since, .Since)?) == "1 1 0 0" && here("SELECT name FROM list")? == "Autumn"
+            let all: Vec<str> = ["trial"]
+            let (done, said) = handed_over(r, all, 0, 0) catch { e => fail loud(e) }
+            std.test.assert_msg(done, std.text.join(said, "\n"))
+            assert (try Old.say(.Marketing, "UPDATE public.campaign SET title = 'x'")) is .Err(e) && e.why.starts_with("This has moved to the new Scope")
+            done_here("UPDATE list SET name = 'Winter'")?
+            let _ = given_back(r, all) catch { e => fail loud(e) }
+            assert Old.ask(.Marketing, "SELECT title FROM public.campaign", [])? == "Winter"
+            Old.say(.Marketing, "UPDATE public.campaign SET title = 'Spring again'")?
+            assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT name FROM list")? == "Spring again"
+        }
+    }
+}

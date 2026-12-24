@@ -285,12 +285,12 @@ export const save = async (
     let id = crypto.randomUUID();
     while (left.length > 0) {
       try {
-        const { id } = await scope.change(
+        const { id: call } = await scope.change(
           left.map(({ change }) => change),
           { id, part_of: whole, through: 'import' },
         );
         kept.saved += left.length;
-        kept.parts.push({ call: id, rows: left.length });
+        kept.parts.push({ call, rows: left.length });
         left = [];
       } catch (error) {
         if (!(error instanceof Refused)) throw error;

@@ -1,2 +1,0 @@
-seller letter: see make
-seller letter.settle: do

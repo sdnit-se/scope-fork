@@ -66,6 +66,12 @@ const Row = styled.div`
   display: flex;
   gap: ${themeCssVariables.spacing[1]};
   padding: ${themeCssVariables.spacing[1]};
+
+  & > :has(input) {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+  }
 `;
 
 const Uses = styled.div`
@@ -138,7 +144,7 @@ const New = ({ onDone }: { onDone: () => void }) => {
   const { kind, view } = list;
   const actions = useViewActions(list);
   const [name, setName] = useState('');
-  const [icon, setIcon] = useState<string | null>(view.icon);
+  const [icon, setIcon] = useState<string | null>(null);
   const [looks, setLooks] = useState<Looks>(view.looks);
   const [by, setBy] = useState<string | undefined>(view.groups?.by);
   const [isShared, setIsShared] = useState(list.mayKeep || !isKept(view));
@@ -201,7 +207,7 @@ export const Views = ({ count, isNew, onNew }: { count?: number; isNew: boolean;
   const { closeDropdown } = useCloseDropdown();
   const id = `${place}-views`;
   const isOpen = useAtomComponentStateValue(isDropdownOpenComponentState, id);
-  const Icon = view.icon ? getIcon(view.icon) : IconList;
+  const Icon = view.icon ? getIcon(view.icon) : LOOKS[view.looks];
   const done = () => {
     setEdited(undefined);
     onNew(false);

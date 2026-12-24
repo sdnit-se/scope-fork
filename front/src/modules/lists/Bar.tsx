@@ -176,6 +176,7 @@ const SortButton = ({ list }: { list: List }) => {
         </Dropdown.Section>
         <Dropdown.Separator />
         <FieldChoices
+          closes
           kind={kind}
           fields={kind.fields.filter(maySort)}
           first={view.columns.map(({ field }) => field)}
@@ -225,11 +226,13 @@ export const Bar = ({ count }: { count?: number }) => {
               {order.map((one, n) => {
                 const { field, down } = sortOf(one);
                 const words = fieldOf(kind, field)?.words;
+                // A view may be sorted by what is closed to whoever looks at it, and then it is sorted without that.
+                if (!words) return null;
                 return (
                   <Chip
                     key={field}
                     Icon={down ? IconArrowDown : IconArrowUp}
-                    name={words ? word(words) : field}
+                    name={word(words)}
                     value=""
                     onClick={() => tryOut({ order: order.with(n, down ? field : `-${field}`) })}
                     onRemove={() => tryOut({ order: order.toSpliced(n, 1) })}

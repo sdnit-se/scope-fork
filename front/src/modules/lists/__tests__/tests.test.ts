@@ -5,6 +5,7 @@ import { partsOf, withinGroup } from '@/lists/groups';
 import { type Test, testOf, testsIn, whereOf } from '@/lists/tests';
 import { figureOf } from '@/lists/totals';
 import { valuesFor } from '@/lists/useNew';
+import { orderOf } from '@/lists/view';
 
 const field = (name: string, type: string, more = {}) => ({ name, words: name, type, one: false, needed: false, fixed: false, common: false, sets: true, ...more });
 const kind = {
@@ -81,4 +82,9 @@ it('works out shares and counts from what the server gives', () => {
   const all = (field: string, total: string) => figureOf(group, { field, total });
   expect([all('closes', 'empty'), all('closes', 'empty_share'), all('closes', 'filled'), all('won', 'no'), all('name', 'count')]).toEqual([{ count: 2 }, { share: 0.25 }, { count: 6 }, { count: 3 }, { count: 8 }]);
   expect([all('amount', 'sum'), all('amount', 'average')]).toEqual([{ value: { SEK: 5 } }, { value: { SEK: 2 } }]);
+});
+
+it('sorts without what is closed to whoever looks', () => {
+  expect(orderOf(kind, ['-hidden', 'name'])).toEqual(['name']);
+  expect(orderOf(kind, ['-hidden'])).toEqual(['-made_at']);
 });

@@ -6,6 +6,7 @@ test "the menu comes along with its folders, each colleague's favourites and wha
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO core.view (id, name, "objectMetadataId") VALUES (n(721), 'Our customers', n(61));
+                INSERT INTO core."objectMetadata" (id, "nameSingular", "labelPlural") VALUES (n(69), 'menuChoice', 'Menu choices');
                 INSERT INTO company (id, name) VALUES (n(101), 'A');
                 INSERT INTO core."pageLayout" (id, name, type, "universalIdentifier") VALUES (n(731), 'The switch', 'STANDALONE_PAGE', 'a0acaf9f-3eb6-43e8-a026-202568c41295');
                 INSERT INTO core."navigationMenuItem" (id, type, name, "pageLayoutId", position) VALUES (n(800), 'PAGE_LAYOUT', 'Switch', n(731), 9);
@@ -26,6 +27,8 @@ test "the menu comes along with its folders, each colleague's favourites and wha
                 -|-|-|-|-|Sven|-|["00000000-0000-4000-8000-000000000801"]
                 """.trim()
             assert compared_now(["menu"])? == "the same"
+            // A role that could read no record of what somebody had taken away had the menu there all the same.
+            assert here("SELECT string_agg(DISTINCT may::text, ' ') AS may FROM rights WHERE kind = 'entry' AND role IN ('seller', 'recruiter')")? == "{see,make,change,trash}"
         }
     }
 }

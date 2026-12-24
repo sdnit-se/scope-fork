@@ -1,0 +1,100 @@
+import { t } from '@lingui/core/macro';
+import { type Field, type Figure, type Total, useAnswer, scope, type Where } from 'scope';
+
+import { type Column } from '@/lists/view';
+
+/** What can stand below a column. */
+export const totalsOf = ({ type }: Field): string[] => [
+  'count',
+  ...(type === 'secret' ? [] : ['empty', 'filled', 'different', 'empty_share', 'filled_share']),
+  ...(type === 'flag' ? ['yes', 'no'] : []),
+  ...(type === 'number' || type === 'money' ? ['sum', 'average', 'least', 'most'] : []),
+  ...(type === 'date' || type === 'time' ? ['least', 'most'] : []),
+];
+
+export const totalWords = (total: string, { type }: Pick<Field, 'type'>): string => {
+  const isTime = type === 'date' || type === 'time';
+  switch (total) {
+    case 'count':
+      return t`Count all`;
+    case 'empty':
+      return t`Count empty`;
+    case 'filled':
+      return t`Count not empty`;
+    case 'different':
+      return t`Count unique values`;
+    case 'empty_share':
+      return t`Percent empty`;
+    case 'filled_share':
+      return t`Percent not empty`;
+    case 'yes':
+      return t`Count true`;
+    case 'no':
+      return t`Count false`;
+    case 'sum':
+      return t`Sum`;
+    case 'average':
+      return t`Average`;
+    case 'least':
+      return isTime ? t`Earliest date` : t`Min`;
+    case 'most':
+      return isTime ? t`Latest date` : t`Max`;
+    default:
+      return total;
+  }
+};
+
+const FROM: Record<string, Figure['works']> = {
+  empty: 'filled', filled: 'filled', empty_share: 'filled', filled_share: 'filled',
+  different: 'different', yes: 'yes', no: 'yes', average: 'average', least: 'least', most: 'most',
+};
+
+export type Group = { key: unknown; count: number } & Record<string, unknown>;
+
+/** What is asked of the server for these columns to have something below them. */
+const figuresOf = (columns: Column[]) => ({
+  sum: columns.filter(({ total }) => total === 'sum').map(({ field }) => field),
+  figures: columns.flatMap(({ field, total }) => [
+    ...(total && FROM[total] ? [{ works: FROM[total], field }] : []),
+    ...(total === 'no' ? [{ works: 'filled' as const, field }] : []),
+  ]),
+});
+
+/** A total as it is shown: a number, a share, or something of the field's own sort. */
+export const figureOf = (group: Group | undefined, { field, total }: Column): { share?: number; count?: number; value?: unknown } => {
+  if (!group || !total) return {};
+  const filled = Number(group[`filled_${field}`] ?? 0);
+  switch (total) {
+    case 'count':
+      return { count: group.count };
+    case 'empty':
+      return { count: group.count - filled };
+    case 'filled':
+      return { count: filled };
+    case 'empty_share':
+      return { share: group.count === 0 ? 0 : 1 - filled / group.count };
+    case 'filled_share':
+      return { share: group.count === 0 ? 0 : filled / group.count };
+    case 'different':
+    case 'yes':
+      return { count: Number(group[`${total}_${field}`] ?? 0) };
+    case 'no':
+      return { count: filled - Number(group[`yes_${field}`] ?? 0) };
+    case 'sum':
+      return { value: group[field] };
+    default:
+      return { value: group[`${total}_${field}`] };
+  }
+};
+
+type Asked = { kind: string; where?: Where; trashed: boolean; columns: Column[]; by?: string; per?: Total['per'] };
+
+/** How many records there are, as one or for each group, with what stands below the columns. */
+export const useTotals = ({ kind, where, trashed, columns, by, per }: Asked | { kind?: undefined } & Partial<Asked>) => {
+  const ask = kind === undefined ? undefined : { kind, where, trashed, by, per, ...figuresOf(columns ?? []) };
+  const { answer } = useAnswer(
+    async () => (ask ? scope.act('total', ask).then((one) => one.answer) : { groups: [], rests: [] }),
+    JSON.stringify(ask ?? null),
+  );
+  return ask === undefined ? undefined : (answer?.groups as Group[] | undefined);
+};

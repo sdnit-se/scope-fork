@@ -1,0 +1,96 @@
+import { type Field, type Kind, type Linked, type Where } from 'scope';
+
+import { fieldOf } from '@/records/kinds';
+import { type Row } from '@/records/values';
+
+/** A column of a table, and what stands below it. */
+export type Column = { field: string; width?: number; total?: string };
+
+/** The columns of a board, the groups of a table, or the days of a calendar and how much of it shows. */
+export type Groups = {
+  by: string;
+  per?: 'day' | 'week' | 'month' | 'quarter' | 'year';
+  /** The ones that show, in their order. Without it all do. */
+  shown?: (string | null)[];
+  total?: { field?: string; total: string };
+  hide_empty?: boolean;
+  compact?: boolean;
+  width?: number;
+};
+
+export type Looks = 'table' | 'board' | 'calendar' | 'list';
+
+/** A list or a board that somebody has given a name, with the question that it asks. */
+export type View = {
+  id: string;
+  name: string | null;
+  icon: string | null;
+  looks: Looks;
+  ask: { kind: string; where?: Where; order?: string[] };
+  columns: Column[];
+  groups: Groups | null;
+  owner: Linked | null;
+};
+
+export const VIEW_FIELDS = ['name', 'icon', 'looks', 'ask', 'kind', 'columns', 'groups', 'place', 'owner'];
+
+export const viewOf = (row: Row): View => ({
+  ...(row as unknown as View),
+  columns: (row.columns ?? []) as Column[],
+  groups: (row.groups ?? null) as Groups | null,
+});
+
+/** Fields that somebody can have a column of. */
+export const shownFields = (kind: Kind) =>
+  kind.fields.filter(({ name, type }) => type !== 'secret' && type !== 'data' && name !== 'id' && name !== 'place');
+
+/** All records of a kind, for one that has no view that everybody sees. */
+export const wholeKind = (kind: Kind): View => {
+  const own = shownFields(kind).filter(({ common, name }) => !common && name !== kind.label);
+  const label = fieldOf(kind, kind.label);
+  return {
+    id: `all.${kind.name}`,
+    name: null,
+    icon: null,
+    looks: 'table',
+    ask: { kind: kind.name },
+    columns: [...(label ? [label] : []), ...own.slice(0, 7)].map(({ name }) => ({ field: name })),
+    groups: null,
+    owner: null,
+  };
+};
+
+/** Whether the view is a record of its own, or only what a kind without one is shown as. */
+export const isKept = (view: View) => !view.id.startsWith('all.');
+
+export const DEFAULT_WIDTH = 150;
+export const LEAST_WIDTH = 104;
+
+/** The columns with their fields. What somebody may not see, or what is gone, is not there. */
+export const columnsOf = (kind: Kind, view: View) =>
+  view.columns.flatMap((column) => {
+    const field = fieldOf(kind, column.field);
+    return field && field.type !== 'secret'
+      ? [{ ...column, field, width: Math.max(column.width ?? DEFAULT_WIDTH, LEAST_WIDTH) }]
+      : [];
+  });
+export type Shown = ReturnType<typeof columnsOf>[number];
+
+/** What a list is sorted by when nobody has said: the order somebody gave the records by hand, or the newest first. */
+export const orderOf = (kind: Kind, order: string[] | undefined) =>
+  order?.length ? order : fieldOf(kind, 'place') ? ['place'] : ['-made_at'];
+
+export const sortOf = (order: string) => ({ field: order.replace(/^-/, ''), down: order.startsWith('-') });
+
+export const maySort = ({ type }: Field) =>
+  !['data', 'secret', 'choices', 'emails', 'any', 'links', 'id'].includes(type);
+
+/** Whether records can stand in columns by it. */
+export const mayGroup = ({ type, choices }: Field) =>
+  type === 'link' || type === 'flag' || type === 'date' || type === 'time' || (type === 'choice' && choices !== null);
+
+/** Several tests at once. Nothing is asked for what is no test. */
+export const both = (...tests: (Where | null | undefined | false)[]): Where | undefined => {
+  const all = tests.filter((one): one is Where => Boolean(one) && Object.keys(one as Where).length > 0);
+  return all.length > 1 ? { all } : all[0];
+};

@@ -1,0 +1,336 @@
+import { t } from '@lingui/core/macro';
+import { useAtomValue } from 'jotai';
+import { type ReactNode, useMemo, useState } from 'react';
+import { type Field, type Kind, type Where } from 'scope';
+import { Dropdown } from 'twenty-ui/components/navigation';
+import { IconChevronRight, IconPlus, IconTrash, IconUserCircle } from 'twenty-ui/icon';
+
+import { ChoiceTag, wordOf } from '@/records/Shown';
+import { fieldOf, kindOf, kindsState, useKind } from '@/records/kinds';
+import { numberFrom } from '@/records/numbers';
+import { useFound } from '@/records/Picker';
+import { useRows } from '@/records/seen';
+import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
+import { Select } from '@/ui/input/components/Select';
+import { FieldChoices, useFieldIcon } from '@/lists/Fields';
+import { type Asks, asksOf, isWhole, type Stretch, stretchWords, type Test, testOf, testsIn, type Unit, whereOf, wordsOf } from '@/lists/tests';
+import { word } from '~/areas/word';
+
+/** The field that a test is on, also when it is one of a record that this kind links to, such as `company.city`. */
+export const useFieldAt = (kind: Kind) => {
+  const kinds = useAtomValue(kindsState);
+  return (path: string): { field: Field; words: string } | undefined => {
+    const [name, ...rest] = path.split('.');
+    const link = fieldOf(kind, name);
+    if (rest.length === 0) return link && { field: link, words: word(link.words) };
+    const field = fieldOf(kindOf(kinds, link?.links), rest.join('.'));
+    return link && field && { field, words: `${word(link.words)} / ${word(field.words)}` };
+  };
+};
+
+const listed = (value: unknown): string[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]).map(String);
+
+/** The names of records that a test is about. */
+const useNames = (field: Field | undefined, value: unknown) => {
+  const there = useKind(field?.links);
+  const ids = field?.type === 'link' || field?.type === 'links' ? listed(value).filter((id) => id !== 'me') : [];
+  const { rows } = useRows(there?.name ?? '', there && ids.length > 0 ? { fields: [there.label], where: { field: 'id', is: ids }, limit: 200 } : undefined);
+  return (id: string) => (id === 'me' ? t`Me` : String(rows?.find((row) => row.id === id)?.[there?.label ?? ''] ?? '…'));
+};
+
+/** What a test says after the name of its field, such as `: Lund` or `≥ 100`. */
+export const useSaid = (field: Field | undefined, test: Test | undefined): string => {
+  const nameOf = useNames(field, test?.value);
+  if (!field || !test) return '';
+  const { asks, value } = test;
+  if (isWhole(asks)) return `: ${wordsOf(asks, field).toLocaleLowerCase()}`;
+  const said =
+    asks === 'near'
+      ? stretchWords(value as Stretch)
+      : listed(value)
+          .map((one) => (field.choices ? wordOf(field.choices.find(({ is }) => is === one) ?? { is: one }) : field.links ? nameOf(one) : field.type === 'flag' ? (one === 'true' ? t`True` : t`False`) : one))
+          .join(', ');
+  const sign = asks === 'not' || asks === 'hasnt' ? `: ${t`Not`} ` : asks === 'from' ? ' ≥ ' : asks === 'to' ? ' ≤ ' : asks === 'before' ? ' < ' : ': ';
+  return `${sign}${said}`;
+};
+
+type ValueProps = { field: Field; test: Test; onChange: (value: unknown) => void };
+
+const UNITS: Unit[] = ['day', 'week', 'month', 'quarter', 'year'];
+
+const StretchValue = ({ test, onChange }: Omit<ValueProps, 'field'>) => {
+  const now = (test.value ?? { way: 'past', many: 7, unit: 'day' }) as Stretch;
+  const units = { day: t`days`, week: t`weeks`, month: t`months`, quarter: t`quarters`, year: t`years` };
+  return (
+    <div style={{ display: 'flex', gap: 4, padding: 8 }}>
+      <Select
+        dropdownId="stretch-way"
+        value={now.way}
+        options={[
+          { value: 'past' as const, label: t`Past` },
+          { value: 'this' as const, label: t`This` },
+          { value: 'next' as const, label: t`Next` },
+        ]}
+        onChange={(way) => onChange({ ...now, way, many: way === 'this' ? 1 : now.many })}
+      />
+      {now.way !== 'this' && (
+        <input
+          type="number"
+          min={1}
+          aria-label={t`Amount`}
+          value={now.many}
+          onChange={({ target }) => Number(target.value) >= 1 && onChange({ ...now, many: Math.floor(Number(target.value)) })}
+          style={{ background: 'none', border: '1px solid var(--t-border-color-medium)', borderRadius: 4, color: 'inherit', font: 'inherit', padding: '0 8px', width: 48 }}
+        />
+      )}
+      <Select dropdownId="stretch-unit" value={now.unit} options={UNITS.map((unit) => ({ value: unit, label: units[unit] }))} onChange={(unit) => onChange({ ...now, unit })} />
+    </div>
+  );
+};
+
+const LinkValue = ({ field, test, onChange }: ValueProps) => {
+  const [words, setWords] = useState('');
+  const kinds = useAtomValue(kindsState);
+  // What may be of any kind is mostly one of these.
+  const { hits } = useFound(field.links ? [field.links] : ['company', 'person', 'deal'].filter((name) => kindOf(kinds, name)), words);
+  const picked = listed(test.value);
+  const nameOf = useNames(field, picked);
+  const toggle = (id: string) => onChange(picked.includes(id) ? picked.filter((one) => one !== id) : [...picked, id]);
+  const line = (id: string, name: string, icon?: ReactNode) => (
+    <Dropdown.OptionItem key={id} selected={picked.includes(id)} indicator="checkbox" closeOnSelect={false} onSelect={() => toggle(id)} startIcon={icon}>
+      {name}
+    </Dropdown.OptionItem>
+  );
+  return (
+    <>
+      <Dropdown.Search value={words} placeholder={t`Search`} aria-label={t`Search`} onValueChange={setWords} />
+      <Dropdown.Separator />
+      <Dropdown.Section>
+        {field.links === 'member' && words === '' && line('me', t`Me`, <IconUserCircle />)}
+        {words === '' && picked.filter((id) => id !== 'me').map((id) => line(id, nameOf(id)))}
+        {hits.filter(({ id }) => words !== '' || !picked.includes(id)).map(({ id, name }) => line(id, name || t`Untitled`))}
+      </Dropdown.Section>
+    </>
+  );
+};
+
+const Value = ({ field, test, onChange }: ValueProps) => {
+  const [typed, setTyped] = useState(test.value === undefined ? '' : String(test.value));
+  const picked = listed(test.value);
+  if (test.asks === 'near') return <StretchValue test={test} onChange={onChange} />;
+  if (field.type === 'link' || field.type === 'links' || field.type === 'any') return <LinkValue field={field} test={test} onChange={onChange} />;
+  if (field.type === 'flag') {
+    return (
+      <Dropdown.Section>
+        {[true, false].map((one) => (
+          <Dropdown.OptionItem key={String(one)} selected={test.value === one} onSelect={() => onChange(one)}>
+            {one ? t`True` : t`False`}
+          </Dropdown.OptionItem>
+        ))}
+      </Dropdown.Section>
+    );
+  }
+  if (field.choices) {
+    return (
+      <Dropdown.Section>
+        {field.choices.map((choice) => (
+          <Dropdown.OptionItem
+            key={choice.is}
+            selected={picked.includes(choice.is)}
+            indicator="checkbox"
+            closeOnSelect={false}
+            onSelect={() => onChange(picked.includes(choice.is) ? picked.filter((one) => one !== choice.is) : [...picked, choice.is])}
+          >
+            <ChoiceTag choice={choice} />
+          </Dropdown.OptionItem>
+        ))}
+      </Dropdown.Section>
+    );
+  }
+  if (field.type === 'date' || field.type === 'time') {
+    return <DatePicker instanceId="list-test-date" plainDateString={typed.slice(0, 10) || null} hideHeaderInput clearable={false} onChange={(day) => { setTyped(day ?? ''); onChange(day ?? undefined); }} />;
+  }
+  const isNumber = field.type === 'number' || field.type === 'money';
+  return (
+    <Dropdown.Search
+      autoFocus
+      value={typed}
+      placeholder={word(field.words)}
+      aria-label={word(field.words)}
+      onValueChange={(text) => {
+        setTyped(text);
+        if (!isNumber) onChange(field.type === 'choices' ? (text === '' ? undefined : [text]) : text);
+        else if (numberFrom(text) !== undefined) onChange(numberFrom(text) ?? undefined);
+      }}
+    />
+  );
+};
+
+type TestMenuProps = {
+  kind: Kind;
+  where?: Where;
+  /** The fields that show, which come first among those to choose from. */
+  first?: string[];
+  children?: ReactNode;
+  onChange: (where: Where | undefined) => void;
+};
+
+/** Sets one test: on which field, what is asked of it, and with what value. It counts as soon as it says something. */
+export const TestMenu = ({ kind, where, first, children, onChange }: TestMenuProps) => {
+  const kinds = useAtomValue(kindsState);
+  const fieldAt = useFieldAt(kind);
+  const [test, setTest] = useState<Test | undefined>(() => where && testOf(where));
+  const [within, setWithin] = useState<Field>();
+  const [isAsking, setIsAsking] = useState(false);
+  const there = kindOf(kinds, within?.links);
+  const at = test && fieldAt(test.field);
+
+  const begin = (path: string, field: Field) => {
+    setWithin(undefined);
+    change({ field: path, asks: asksOf(field)[0] }, field);
+  };
+  const change = (next: Test, field: Field) => {
+    // What was chosen goes along as far as it still says something.
+    setTest(next);
+    onChange(whereOf(next, field.type));
+  };
+
+  if (!test || !at) {
+    const from = there ?? kind;
+    return (
+      <>
+        {there && within && (
+          <Dropdown.Header>
+            <Dropdown.Title>{word(within.words)}</Dropdown.Title>
+          </Dropdown.Header>
+        )}
+        <FieldChoices
+          key={from.name}
+          kind={from}
+          first={there ? undefined : first}
+          fields={from.fields.filter(({ type, name }) => type !== 'secret' && name !== 'id')}
+          onPick={(field) => begin(there && within ? `${within.name}.${field.name}` : field.name, field)}
+        >
+          {children}
+        </FieldChoices>
+      </>
+    );
+  }
+
+  const { field, words } = at;
+  const link = !test.field.includes('.') && field.links && kindOf(kinds, field.links);
+  return (
+    <>
+      <Dropdown.Header>
+        <Dropdown.Title>{words}</Dropdown.Title>
+      </Dropdown.Header>
+      <Dropdown.Section>
+        <Dropdown.ActionItem closeOnClick={false} onClick={() => setIsAsking(!isAsking)} endIcon={<IconChevronRight style={{ transform: isAsking ? 'rotate(90deg)' : undefined }} />}>
+          {wordsOf(test.asks, field)}
+        </Dropdown.ActionItem>
+        {isAsking &&
+          asksOf(field).map((asks: Asks) => (
+            <Dropdown.OptionItem
+              key={asks}
+              selected={asks === test.asks}
+              closeOnSelect={false}
+              onSelect={() => {
+                setIsAsking(false);
+                const isSameSort = (asks === 'near') === (test.asks === 'near') && !isWhole(asks) && !isWhole(test.asks);
+                change({ field: test.field, asks, value: asks === 'near' ? { way: 'past', many: 7, unit: 'day' } : isSameSort ? test.value : undefined }, field);
+              }}
+            >
+              {wordsOf(asks, field)}
+            </Dropdown.OptionItem>
+          ))}
+        {isAsking && link && (
+          <Dropdown.ActionItem closeOnClick={false} hasSubmenu onClick={() => { setTest(undefined); setWithin(field); setIsAsking(false); }}>
+            {t`A field of its own`}
+          </Dropdown.ActionItem>
+        )}
+      </Dropdown.Section>
+      {!isWhole(test.asks) && !isAsking && (
+        <>
+          <Dropdown.Separator />
+          <Value key={`${test.field} ${test.asks}`} field={field} test={test} onChange={(value) => change({ ...test, value }, field)} />
+        </>
+      )}
+    </>
+  );
+};
+
+const TestLine = ({ kind, where, onOpen, onRemove }: { kind: Kind; where: Where; onOpen: () => void; onRemove: () => void }) => {
+  const test = testOf(where);
+  const at = useFieldAt(kind)(test?.field ?? '');
+  const said = useSaid(at?.field, test);
+  const iconOf = useFieldIcon();
+  const Icon = at && iconOf(at.field);
+  const inside = testsIn(where.any ? { all: where.any } : where.none ? { all: where.none } : where).length;
+  return (
+    <Dropdown.ActionItem
+      closeOnClick={false}
+      onClick={onOpen}
+      startIcon={Icon && <Icon />}
+      hasSubmenu
+      actions={<IconTrash size={14} onClick={(event) => { event.stopPropagation(); onRemove(); }} />}
+    >
+      {at ? `${at.words}${said}` : `${where.any ? t`Any of` : where.none ? t`None of` : t`All of`} ${inside}`}
+    </Dropdown.ActionItem>
+  );
+};
+
+type GroupMenuProps = { kind: Kind; where: Where; onChange: (where: Where | undefined) => void; onBack?: () => void };
+
+/** Sets several tests that belong together, of which all, any or none have to fit. One of them may be such a group itself. */
+export const GroupMenu = ({ kind, where, onChange, onBack }: GroupMenuProps) => {
+  const [open, setOpen] = useState<number>();
+  const way = where.any ? 'any' : where.none ? 'none' : 'all';
+  const tests = useMemo(() => where[way] ?? testsIn(where), [where, way]);
+  const put = (all: Where[], as: 'all' | 'any' | 'none' = way) => onChange(all.length > 0 ? { [as]: all } : undefined);
+  const inside = open === undefined ? undefined : tests[open];
+  const back = () => setOpen(undefined);
+  const change = (n: number) => (next: Where | undefined) => {
+    if (next === undefined) return;
+    put(n < tests.length ? tests.with(n, next) : [...tests, next]);
+  };
+
+  if (open !== undefined) {
+    return inside && !testOf(inside) ? (
+      <GroupMenu kind={kind} where={inside} onChange={(next) => (next ? change(open)(next) : put(tests.toSpliced(open, 1)))} onBack={back} />
+    ) : (
+      <>
+        <Dropdown.ActionItem closeOnClick={false} onClick={back}>{t`Back`}</Dropdown.ActionItem>
+        <TestMenu kind={kind} where={inside} onChange={change(open)} />
+      </>
+    );
+  }
+  return (
+    <>
+      {onBack && <Dropdown.ActionItem closeOnClick={false} onClick={onBack}>{t`Back`}</Dropdown.ActionItem>}
+      <Dropdown.Section>
+        {(['all', 'any', 'none'] as const).map((one) => (
+          <Dropdown.OptionItem key={one} selected={one === way} closeOnSelect={false} onSelect={() => put(tests, one)}>
+            {one === 'all' ? t`All of` : one === 'any' ? t`Any of` : t`None of`}
+          </Dropdown.OptionItem>
+        ))}
+      </Dropdown.Section>
+      <Dropdown.Separator />
+      <Dropdown.Section>
+        {tests.map((one, n) => (
+          <TestLine key={`${n} ${JSON.stringify(one)}`} kind={kind} where={one} onOpen={() => setOpen(n)} onRemove={() => put(tests.toSpliced(n, 1))} />
+        ))}
+        <Dropdown.ActionItem closeOnClick={false} startIcon={<IconPlus />} onClick={() => setOpen(tests.length)}>{t`Add rule`}</Dropdown.ActionItem>
+        {!onBack && (
+          <Dropdown.ActionItem
+            closeOnClick={false}
+            startIcon={<IconPlus />}
+            onClick={() => {
+              put([...tests, { [way === 'any' ? 'all' : 'any']: [] }]);
+              setOpen(tests.length);
+            }}
+          >{t`Add rule group`}</Dropdown.ActionItem>
+        )}
+      </Dropdown.Section>
+    </>
+  );
+};

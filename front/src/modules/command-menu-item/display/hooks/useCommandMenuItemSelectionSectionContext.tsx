@@ -8,26 +8,22 @@ import {
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
 import { CommandMenuItemSelectionRecordStack } from '@/command-menu-item/display/components/CommandMenuItemSelectionRecordStack';
 import { type CommandMenuItemSectionContext } from '@/command-menu-item/types/CommandMenuItemSectionContext';
-import { getSelectedRecordsCountLabel } from '@/command-menu-item/utils/getSelectedRecordsCountLabel';
-import { useContextStoreObjectMetadataItem } from '@/context-store/hooks/useContextStoreObjectMetadataItem';
-import { PreComputedChipGeneratorsContext } from '@/object-metadata/contexts/PreComputedChipGeneratorsContext';
+import { useContextStoreKind } from '@/context-store/hooks/useContextStoreKind';
 import { contextStoreRecordIdsInSelectionOrderComponentState } from '@/context-store/states/contextStoreRecordIdsInSelectionOrderComponentState';
 import { contextStoreTargetedRecordsRuleComponentState } from '@/context-store/states/contextStoreTargetedRecordsRuleComponentState';
 import { orderRecordIdsBySelection } from '@/context-store/utils/orderRecordIdsBySelection';
-import { getObjectRecordIdentifier } from '@/object-metadata/utils/getObjectRecordIdentifier';
 import { recordStoreRecordsSelector } from '@/object-record/record-store/states/selectors/recordStoreRecordsSelector';
+import { nameOf } from '@/records/values';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
+import { word } from '~/areas/word';
 
 const MAX_STACKED_RECORDS = 3;
 
 export const useCommandMenuItemSelectionSectionContext = ():
   CommandMenuItemSectionContext | undefined => {
   const { commandMenuContextApi } = useContext(CommandMenuContext);
-  const { objectMetadataItem } = useContextStoreObjectMetadataItem();
-  const { identifierChipGeneratorPerObject } = useContext(
-    PreComputedChipGeneratorsContext,
-  );
+  const kind = useContextStoreKind();
 
   const contextStoreTargetedRecordsRule = useAtomComponentStateValue(
     contextStoreTargetedRecordsRuleComponentState,
@@ -59,7 +55,7 @@ export const useCommandMenuItemSelectionSectionContext = ():
 
   const { numberOfSelectedRecords } = commandMenuContextApi;
 
-  if (!isDefined(objectMetadataItem) || numberOfSelectedRecords === 0) {
+  if (!isDefined(kind) || numberOfSelectedRecords === 0) {
     return undefined;
   }
 
@@ -67,33 +63,16 @@ export const useCommandMenuItemSelectionSectionContext = ():
 
   const singleRecordName =
     numberOfSelectedRecords === 1 && isDefined(firstRecord)
-      ? getObjectRecordIdentifier({
-          objectMetadataItem,
-          record: firstRecord,
-        }).name
+      ? nameOf(kind, firstRecord)
       : undefined;
 
   const label = isNonEmptyString(singleRecordName)
     ? singleRecordName
-    : getSelectedRecordsCountLabel({
-        objectMetadataItem,
-        numberOfSelectedRecords,
-      });
-
-  // Record avatars come from the object's identifier chip, which objects
-  // without a label identifier field do not have.
-  const canShowRecordAvatars =
-    isNonEmptyArray(records) &&
-    isDefined(
-      identifierChipGeneratorPerObject[objectMetadataItem.nameSingular],
-    );
+    : `${numberOfSelectedRecords} ${word(numberOfSelectedRecords === 1 ? (kind.single ?? kind.words) : kind.words)}`;
 
   return {
-    icon: canShowRecordAvatars ? (
-      <CommandMenuItemSelectionRecordStack
-        objectMetadataItem={objectMetadataItem}
-        records={records}
-      />
+    icon: isNonEmptyArray(records) ? (
+      <CommandMenuItemSelectionRecordStack kind={kind} records={records} />
     ) : undefined,
     label,
   };

@@ -1,9 +1,10 @@
-import { NavigationMenuItemEditable } from '@/navigation-menu-item/edit/components/NavigationMenuItemEditable';
 import { NavigationMenuItemType } from 'twenty-shared/types';
+
 import { NavigationMenuItemFolder } from '@/navigation-menu-item/display/folder/components/NavigationMenuItemFolder';
 import { NavigationMenuItemLinkDisplay } from '@/navigation-menu-item/display/link/components/NavigationMenuItemLinkDisplay';
 import { NavigationMenuItemObjectDisplay } from '@/navigation-menu-item/display/object/components/NavigationMenuItemObjectDisplay';
 import type { NavigationMenuItemSectionContentProps } from '@/navigation-menu-item/display/sections/types/NavigationMenuItemSectionContentProps';
+import { NavigationMenuItemEditable } from '@/navigation-menu-item/edit/components/NavigationMenuItemEditable';
 
 type NavigationMenuItemDisplayProps = NavigationMenuItemSectionContentProps;
 
@@ -16,7 +17,6 @@ export const NavigationMenuItemDisplay = ({
   folderCount,
   rightOptions,
   onNavigationMenuItemClick,
-  onActiveObjectMetadataItemClick,
   readOnly,
   orphanIndex,
 }: NavigationMenuItemDisplayProps) => {
@@ -47,7 +47,6 @@ export const NavigationMenuItemDisplay = ({
             folderCount={folderCount}
             rightOptions={rightOptions}
             onNavigationMenuItemClick={onNavigationMenuItemClick}
-            onActiveObjectMetadataItemClick={onActiveObjectMetadataItemClick}
             readOnly={readOnly}
           />
         </NavigationMenuItemEditable>
@@ -64,7 +63,6 @@ export const NavigationMenuItemDisplay = ({
             folderCount={folderCount}
             rightOptions={rightOptions}
             onNavigationMenuItemClick={onNavigationMenuItemClick}
-            onActiveObjectMetadataItemClick={onActiveObjectMetadataItemClick}
             readOnly={readOnly}
           />
         </NavigationMenuItemEditable>

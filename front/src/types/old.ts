@@ -18,58 +18,10 @@ export enum PermissionFlagType {
   WORKSPACE_MEMBERS = 'WORKSPACE_MEMBERS',
 }
 
-export enum FieldMetadataType {
-  ACTOR = 'ACTOR',
-  ADDRESS = 'ADDRESS',
-  ARRAY = 'ARRAY',
-  BOOLEAN = 'BOOLEAN',
-  CURRENCY = 'CURRENCY',
-  DATE = 'DATE',
-  DATE_TIME = 'DATE_TIME',
-  EMAILS = 'EMAILS',
-  FILES = 'FILES',
-  FULL_NAME = 'FULL_NAME',
-  LINKS = 'LINKS',
-  MORPH_RELATION = 'MORPH_RELATION',
-  MULTI_SELECT = 'MULTI_SELECT',
-  NUMBER = 'NUMBER',
-  NUMERIC = 'NUMERIC',
-  PHONES = 'PHONES',
-  POSITION = 'POSITION',
-  RATING = 'RATING',
-  RAW_JSON = 'RAW_JSON',
-  RELATION = 'RELATION',
-  RICH_TEXT = 'RICH_TEXT',
-  SELECT = 'SELECT',
-  TEXT = 'TEXT',
-  TS_VECTOR = 'TS_VECTOR',
-  UUID = 'UUID',
-}
-
-export enum RelationType {
-  MANY_TO_ONE = 'MANY_TO_ONE',
-  ONE_TO_MANY = 'ONE_TO_MANY',
-}
-
-export enum ObjectOpenRecordIn {
-  RECORD_PAGE = 'RECORD_PAGE',
-  SIDE_PANEL = 'SIDE_PANEL',
-  USER_CHOICE = 'USER_CHOICE',
-}
-
 export enum ViewType {
   CALENDAR = 'CALENDAR',
   KANBAN = 'KANBAN',
   TABLE = 'TABLE',
-}
-
-export enum ViewKey {
-  INDEX = 'INDEX',
-}
-
-export enum ViewVisibility {
-  UNLISTED = 'UNLISTED',
-  WORKSPACE = 'WORKSPACE',
 }
 
 export enum WorkspaceMemberDateFormatEnum {

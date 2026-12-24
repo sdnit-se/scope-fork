@@ -1,96 +1,33 @@
-import { WorkspaceRouteObjectsContext } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
-import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObject';
-import { getWorkspaceRouteObjectsForSurface } from '@/app/routing/utils/getWorkspaceRouteObjectsForSurface';
-import { RouteContextStoreProvider } from '@/context-store/components/RouteContextStoreProvider';
 import { render, screen } from '@testing-library/react';
+import { Provider } from 'jotai';
 import { type ReactNode } from 'react';
 import { MemoryRouter, Outlet, useRoutes } from 'react-router-dom';
 import { AppPath, SettingsPath } from 'twenty-shared/types';
 
-jest.mock('@/navigation/hooks/useLastVisitedView', () => ({
-  useLastVisitedView: () => ({
-    getLastVisitedViewIdFromObjectNamePlural: () => undefined,
-  }),
-}));
-
-jest.mock('@/object-metadata/states/objectMetadataItemsSelector', () => ({
-  objectMetadataItemsSelector: { key: 'object-metadata-items' },
-}));
-
-jest.mock('@/views/states/selectors/viewsSelector', () => ({
-  viewsSelector: { key: 'views' },
-}));
-
-jest.mock('@/ui/utilities/state/jotai/hooks/useAtomStateValue', () => ({
-  useAtomStateValue: ({ key }: { key: string }) =>
-    key === 'object-metadata-items'
-      ? [
-          {
-            id: 'company-object',
-            namePlural: 'companies',
-            nameSingular: 'company',
-          },
-          {
-            id: 'person-object',
-            namePlural: 'people',
-            nameSingular: 'person',
-          },
-          {
-            id: 'new-object',
-            namePlural: 'new',
-            nameSingular: 'new',
-          },
-          {
-            id: 'workflow-object',
-            namePlural: 'workflows',
-            nameSingular: 'workflow',
-          },
-          {
-            id: 'chat-object',
-            namePlural: 'agentChatThreads',
-            nameSingular: 'agentChatThread',
-          },
-        ]
-      : [
-          {
-            id: 'company-view',
-            objectMetadataId: 'company-object',
-            type: 'TABLE',
-          },
-          {
-            id: 'company-index-view',
-            objectMetadataId: 'company-object',
-            type: 'TABLE',
-            key: 'INDEX',
-          },
-          {
-            id: 'person-view',
-            objectMetadataId: 'person-object',
-            type: 'TABLE',
-          },
-        ],
-}));
-
-jest.mock('@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue', () => ({
-  useAtomFamilyStateValue: () => ({ status: 'up-to-date' }),
-}));
+import { WorkspaceRouteObjectsContext } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
+import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObject';
+import { getWorkspaceRouteObjectsForSurface } from '@/app/routing/utils/getWorkspaceRouteObjectsForSurface';
+import { RouteContextStoreProvider } from '@/context-store/components/RouteContextStoreProvider';
+import { type RouteContextStoreProviderEffect } from '@/context-store/components/RouteContextStoreProviderEffect';
+import { type View } from '@/start/arrangement';
+import { fill } from '@/start/start';
+import {
+  jotaiStore,
+  resetJotaiStore,
+} from '@/ui/utilities/state/jotai/jotaiStore';
+import { KNOWN } from '~/testing/known';
 
 jest.mock('@/context-store/components/RouteContextStoreProviderEffect', () => ({
   RouteContextStoreProviderEffect: ({
-    viewId,
-    objectMetadataItem,
+    view,
+    kind,
     isRecordIndexPage,
     isRecordShowPage,
-  }: {
-    viewId?: string;
-    objectMetadataItem?: { id: string };
-    isRecordIndexPage: boolean;
-    isRecordShowPage: boolean;
-  }) => (
+  }: Parameters<typeof RouteContextStoreProviderEffect>[0]) => (
     <div
       data-testid="route-context-store"
-      data-view-id={viewId}
-      data-object-metadata-id={objectMetadataItem?.id}
+      data-view-id={view?.id}
+      data-kind={kind}
       data-is-record-index-page={isRecordIndexPage}
       data-is-record-show-page={isRecordShowPage}
     />
@@ -157,10 +94,32 @@ const SidePanelHostRoutes = () =>
 
 const renderAt = (initialEntry: string, children: ReactNode) =>
   render(
-    <WorkspaceRouteObjectsContext.Provider value={routeObjects}>
-      <MemoryRouter initialEntries={[initialEntry]}>{children}</MemoryRouter>
-    </WorkspaceRouteObjectsContext.Provider>,
+    <Provider store={jotaiStore}>
+      <WorkspaceRouteObjectsContext.Provider value={routeObjects}>
+        <MemoryRouter initialEntries={[initialEntry]}>{children}</MemoryRouter>
+      </WorkspaceRouteObjectsContext.Provider>
+    </Provider>,
   );
+
+const view = (id: string, kind: string): View => ({
+  id,
+  name: id,
+  icon: null,
+  looks: 'table',
+  ask: { kind },
+  columns: [],
+  groups: null,
+  place: 0,
+  owner: null,
+});
+
+beforeEach(async () => {
+  resetJotaiStore();
+  await fill({
+    ...KNOWN,
+    views: [view('company-view', 'company'), view('person-view', 'person')],
+  });
+});
 
 describe('RouteContextStoreProvider', () => {
   it('accepts a query-param view owned by the route object', () => {
@@ -188,8 +147,8 @@ describe('RouteContextStoreProvider', () => {
     );
 
     expect(screen.getByTestId('route-context-store')).toHaveAttribute(
-      'data-object-metadata-id',
-      'company-object',
+      'data-kind',
+      'company',
     );
   });
 
@@ -197,7 +156,7 @@ describe('RouteContextStoreProvider', () => {
     renderAt('/settings/objects/new', <MainSurfaceRoutes />);
 
     expect(screen.getByTestId('route-context-store')).not.toHaveAttribute(
-      'data-object-metadata-id',
+      'data-kind',
     );
   });
 
@@ -207,15 +166,15 @@ describe('RouteContextStoreProvider', () => {
     const routeContextStore = screen.getByTestId('route-context-store');
 
     expect(routeContextStore).not.toHaveAttribute('data-view-id');
-    expect(routeContextStore).not.toHaveAttribute('data-object-metadata-id');
+    expect(routeContextStore).not.toHaveAttribute('data-kind');
   });
 
   it('resolves the side panel object from the panel location rather than the main surface route params', () => {
     renderAt('/objects/companies', <SidePanelHostRoutes />);
 
     expect(screen.getByTestId('route-context-store')).toHaveAttribute(
-      'data-object-metadata-id',
-      'person-object',
+      'data-kind',
+      'person',
     );
   });
 });

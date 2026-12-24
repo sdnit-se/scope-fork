@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
+import { type ReactNode } from 'react';
 
-import type { NavigationMenuItemClickParams } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemSectionItems';
-import type { EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
-import type { EditModeProps } from '@/object-metadata/components/EditModeProps';
+/** What a line does while the menu is arranged. */
+export type EditModeProps = {
+  isSelectedInEditMode: boolean;
+  onEditModeClick?: () => void;
+};
 
 export type NavigationMenuItemSectionContentProps = {
   item: NavigationMenuItem;
@@ -14,11 +16,7 @@ export type NavigationMenuItemSectionContentProps = {
   folderChildrenById: Map<string, NavigationMenuItem[]>;
   folderCount: number;
   rightOptions?: ReactNode;
-  onNavigationMenuItemClick?: (params: NavigationMenuItemClickParams) => void;
-  onActiveObjectMetadataItemClick?: (
-    objectMetadataItem: EnrichedObjectMetadataItem,
-    navigationMenuItemId: string,
-  ) => void;
+  onNavigationMenuItemClick?: (item: NavigationMenuItem) => void;
   readOnly?: boolean;
   orphanIndex?: number;
 };

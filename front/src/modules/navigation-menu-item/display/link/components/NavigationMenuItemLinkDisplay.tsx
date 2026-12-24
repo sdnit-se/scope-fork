@@ -1,6 +1,4 @@
 import { AppPath } from 'twenty-shared/types';
-import { badge } from '~/areas/inbox/inboxStyles';
-import { useInboxUnreadCount } from '~/areas/inbox/useInbox';
 import { isSafeInternalPath } from 'twenty-shared/utils';
 import { IconArrowUpRight } from 'twenty-ui/icon';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
@@ -8,11 +6,12 @@ import { useTheme, themeCssVariables } from 'twenty-ui/theme';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';
 import { useIdentifyActiveNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useIdentifyActiveNavigationMenuItems';
-import { getLinkNavigationMenuItemComputedLink } from '@/navigation-menu-item/common/utils/getLinkNavigationMenuItemComputedLink';
-import { getLinkNavigationMenuItemLabel } from '@/navigation-menu-item/display/link/utils/getLinkNavigationMenuItemLabel';
 import type { NavigationMenuItemSectionContentProps } from '@/navigation-menu-item/display/sections/types/NavigationMenuItemSectionContentProps';
+import { useShown } from '@/navigation-menu-item/display/shown';
 import { NavigationDrawerItem } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerItem';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { badge } from '~/areas/inbox/inboxStyles';
+import { useInboxUnreadCount } from '~/areas/inbox/useInbox';
 
 type NavigationMenuItemLinkDisplayProps = NavigationMenuItemSectionContentProps;
 
@@ -37,8 +36,9 @@ export const NavigationMenuItemLinkDisplay = ({
   const { activeNavigationMenuItemIds } =
     useIdentifyActiveNavigationMenuItems();
 
-  const label = getLinkNavigationMenuItemLabel(item);
-  const computedLink = getLinkNavigationMenuItemComputedLink(item);
+  const shown = useShown()(item);
+  if (!shown) return null;
+  const computedLink = shown.to;
   const isInternalLink = isSafeInternalPath(computedLink);
 
   const showInboxBadge =
@@ -54,7 +54,7 @@ export const NavigationMenuItemLinkDisplay = ({
 
   return (
     <NavigationDrawerItem
-      label={label}
+      label={shown.label}
       to={
         isLayoutCustomizationModeEnabled || isDragging
           ? undefined
@@ -65,7 +65,7 @@ export const NavigationMenuItemLinkDisplay = ({
           ? editModeProps?.onEditModeClick
           : undefined
       }
-      Icon={() => <NavigationMenuItemIcon navigationMenuItem={item} />}
+      Icon={() => <NavigationMenuItemIcon item={item} shown={shown} />}
       active={activeNavigationMenuItemIds.includes(item.id)}
       isSelectedInEditMode={editModeProps?.isSelectedInEditMode}
       isDragging={isDragging}

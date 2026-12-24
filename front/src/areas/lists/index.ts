@@ -1,4 +1,4 @@
-import { type CommandMenuContextApi } from 'twenty-shared/types';
+import { type Kind } from 'scope';
 import {
   IconArrowMerge,
   IconEdit,
@@ -8,6 +8,7 @@ import {
   IconTrashX,
 } from 'twenty-ui/icon';
 
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { isTrashHere } from '@/lists/many/target';
 import { type Area } from '~/areas/area';
 import {
@@ -41,13 +42,12 @@ const isTrashed = (here: CommandMenuContextApi) =>
     ? isTrashHere()
     : here.selectedRecords.length > 0 &&
       here.selectedRecords.every(({ trashed_at }) => Boolean(trashed_at));
-const mayMerge = ({
-  objectMetadataItem,
-  objectPermissions,
-}: CommandMenuContextApi) =>
-  MERGED.includes(String(objectMetadataItem.nameSingular)) &&
-  objectPermissions.canUpdateObjectRecords &&
-  objectPermissions.canSoftDeleteObjectRecords;
+const may = ({ kind }: CommandMenuContextApi, what: Kind['may'][number]) =>
+  kind?.may.includes(what) ?? false;
+const mayMerge = (here: CommandMenuContextApi) =>
+  MERGED.includes(here.kind?.name ?? '') &&
+  may(here, 'change') &&
+  may(here, 'trash');
 
 export default {
   buttons: [
@@ -59,10 +59,7 @@ export default {
       shown: true,
       text: 'Create',
       usePress: useMake,
-      when: (here) =>
-        isList(here) &&
-        Boolean(here.objectMetadataItem.isUICreatable) &&
-        !isTrashHere(),
+      when: (here) => isList(here) && may(here, 'make') && !isTrashHere(),
     },
     {
       name: 'list.change',
@@ -74,7 +71,7 @@ export default {
       usePress: useUpdate,
       when: (here) =>
         here.numberOfSelectedRecords >= 2 &&
-        here.objectPermissions.canUpdateObjectRecords &&
+        may(here, 'change') &&
         !isTrashed(here),
     },
     {
@@ -114,7 +111,7 @@ export default {
       usePress: useTrash,
       when: (here) =>
         here.numberOfSelectedRecords > 0 &&
-        here.objectPermissions.canSoftDeleteObjectRecords &&
+        may(here, 'trash') &&
         !isTrashed(here),
     },
     {
@@ -127,7 +124,7 @@ export default {
       usePress: useRestore,
       when: (here) =>
         here.numberOfSelectedRecords > 0 &&
-        here.objectPermissions.canSoftDeleteObjectRecords &&
+        may(here, 'trash') &&
         isTrashed(here),
     },
     {
@@ -140,7 +137,7 @@ export default {
       ...useErase,
       when: (here) =>
         here.numberOfSelectedRecords > 0 &&
-        here.objectPermissions.canDestroyObjectRecords &&
+        may(here, 'erase') &&
         isTrashed(here),
     },
     {

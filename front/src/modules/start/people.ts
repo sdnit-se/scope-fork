@@ -5,10 +5,9 @@ import { OpenRecordIn } from 'twenty-shared/types';
 import { type CurrentUserWorkspace } from '@/auth/states/currentUserWorkspaceState';
 import { type CurrentWorkspaceMember } from '@/auth/states/currentWorkspaceMemberState';
 import { type CurrentWorkspace } from '@/auth/states/currentWorkspaceState';
-import { type Myself } from '~/areas/signin/standing';
-import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
 import { DEFAULT_OPEN_RECORD_IN_PREFERENCE } from '@/object-record/record-index/constants/DefaultOpenRecordInPreference';
-import { permissions } from '@/start/kinds';
+import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
+import { type Myself } from '~/areas/signin/standing';
 import {
   PermissionFlagType,
   WorkspaceMemberDateFormatEnum,
@@ -138,7 +137,6 @@ export const member = (me: Myself): CurrentWorkspaceMember => ({
 
 /** What they may do. */
 export const rights = (kinds: Kind[]): CurrentUserWorkspace => ({
-  objectsPermissions: permissions(kinds),
   permissionFlags: [
     ...ANYBODY,
     ...Object.entries(RIGHTS).flatMap(([flag, [kind, may]]) =>

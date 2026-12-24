@@ -1,22 +1,20 @@
 import { useStore } from 'jotai';
-import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
-import { isDefined } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
-
-import type { NavigationMenuItemDropResult } from '@/navigation-menu-item/common/types/NavigationMenuItemDropResult';
+import { isDefined } from 'twenty-shared/utils';
 
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
-import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { NAVIGATION_MENU_ITEM_SECTION_DROPPABLE_CONFIG } from '@/navigation-menu-item/common/constants/NavigationMenuItemSectionDroppableConfig';
+import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
 import { openNavigationMenuItemFolderIdsState } from '@/navigation-menu-item/common/states/openNavigationMenuItemFolderIdsState';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import type { NavigationMenuItemDropResult } from '@/navigation-menu-item/common/types/NavigationMenuItemDropResult';
 import type { NavigationMenuItemSection } from '@/navigation-menu-item/common/types/NavigationMenuItemSection';
 import { canNavigationMenuItemBeDroppedIn } from '@/navigation-menu-item/common/utils/canNavigationMenuItemBeDroppedIn';
 import { computeDndReorderPosition } from '@/navigation-menu-item/common/utils/computeDndReorderPosition';
 import { extractFolderIdFromDroppableId } from '@/navigation-menu-item/common/utils/extractFolderIdFromDroppableId';
 import { isNavigationMenuItemFolder } from '@/navigation-menu-item/common/utils/isNavigationMenuItemFolder';
-import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
-import { useSortedNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useSortedNavigationMenuItems';
+import { useNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useNavigationMenuItems';
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
 
 const matchesFolderId = (
@@ -28,9 +26,7 @@ export const useHandleNavigationMenuItemDragAndDrop = (
   section: NavigationMenuItemSection,
 ) => {
   const store = useStore();
-  const { navigationMenuItems, workspaceNavigationMenuItems } =
-    useNavigationMenuItemsData();
-  const { navigationMenuItemsSorted } = useSortedNavigationMenuItems();
+  const { items: allItems, inOrder } = useNavigationMenuItems(section);
   const changeMenu = useChangeMenu();
   const setNavigationMenuItemsDraft = useSetAtomState(
     navigationMenuItemsDraftState,
@@ -41,9 +37,6 @@ export const useHandleNavigationMenuItemDragAndDrop = (
 
   const isDraftMode = section === 'workspace';
   const config = NAVIGATION_MENU_ITEM_SECTION_DROPPABLE_CONFIG[section];
-  const allItems = isDraftMode
-    ? workspaceNavigationMenuItems
-    : navigationMenuItems;
 
   const getSortedItems = (): Array<{
     id: string;
@@ -51,10 +44,10 @@ export const useHandleNavigationMenuItemDragAndDrop = (
     folderId?: string | null;
   }> =>
     isDraftMode
-      ? (store.get(navigationMenuItemsDraftState.atom) ?? []).sort(
+      ? (store.get(navigationMenuItemsDraftState.atom) ?? []).toSorted(
           (a, b) => a.position - b.position,
         )
-      : navigationMenuItemsSorted;
+      : inOrder.toSorted((a, b) => a.position - b.position);
 
   const applyReorder = async (
     draggableId: string,

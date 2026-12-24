@@ -80,10 +80,10 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
         from += some.len()
         come(fetched(r, s, some, s.more.place)?)?
         let found: Vec<Off> = read(New.ask("""
-            WITH o AS MATERIALIZED (SELECT c.id, to_jsonb(n) AS row FROM came c CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, c.row) n WHERE NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = c.id AND m.field = '')),
-              h AS MATERIALIZED (SELECT t.id, to_jsonb(t) AS row FROM $table t JOIN came USING (id)),
-              -- Most are the same whole, and only the others are held against each other field by field.
-              x AS MATERIALIZED (SELECT o.id, o.row AS there, h.row AS here FROM o LEFT JOIN h USING (id) WHERE o.row IS DISTINCT FROM h.row)
+            WITH made AS (SELECT coalesce(array_agg(attname::text), '{}') AS names FROM pg_attribute WHERE attrelid = ${literal(table)}::regclass AND attgenerated <> ''),
+              -- Most are the same whole but for what is worked out here, and only the others are held against each other field by field.
+              x AS MATERIALIZED (SELECT * FROM (SELECT c.id, to_jsonb(n) - names AS there, (SELECT to_jsonb(t) - names FROM $table t WHERE t.id = c.id) AS here
+                FROM made, came c CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, c.row) n WHERE NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = c.id AND m.field = '') OFFSET 0) y WHERE there IS DISTINCT FROM here)
             SELECT coalesce(json_agg(json_build_object('id', id, 'fields', fields)), '[]') FROM (SELECT x.id, CASE WHEN bool_or(x.here IS NULL) THEN '["it is not here"]'::json ELSE json_agg(f) END AS fields FROM x CROSS JOIN unnest(${listed(fields)}) f
               WHERE x.there -> f IS DISTINCT FROM x.here -> f AND NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = x.id AND m.field = f) GROUP BY x.id) y
             """, [])?)?

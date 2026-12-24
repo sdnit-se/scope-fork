@@ -474,9 +474,9 @@ pub struct Hits { pub hits: Vec<Hit> }
 /// Every word must begin a word in a field that the caller may see, so nobody finds a person by an address hidden from them. Of a single
 /// letter, which half of everything has, only the best two thousand are looked at any closer.
 priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } {
-    let names = Db.ask(sql"""
+    let names = remembered_text("names ${std.json.encode(Seer.of(by))}", sql"""
         SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, coalesce(l.formula, 't.' || quote_ident(l.name)), '', k.name,
-          guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member})), ' ') || ' END'
+          guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member})), ' ') || ' END' AS said
         FROM ${sight(by)?} s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees)
         """)?
     if names.is_empty() { return Hits { hits: [] } }

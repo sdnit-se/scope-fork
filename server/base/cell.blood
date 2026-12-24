@@ -116,9 +116,12 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
 priv fn named_caller(by: Actor) -> str { "${if by.member is .Some(id) { "$id" } else { "" }}${if by.via is .Some(via) { " $via" } else { "" }}" }
 
 /// Who sent this. A bearer token counts wherever it comes from. A cookie counts only on our own pages, since a browser sends it
-/// along whoever wrote the page.
+/// along whoever wrote the page. A session is for that cookie alone: nothing that has got hold of one can use it in another way.
 priv fn caller(book: Book, head: str, method: str) -> Actor needs { Db } fails { Refusal } {
-    if (try (header_in(head, "authorization") ?? "").strip_prefix("Bearer ")).ok() is .Some(bearer) { return admitted(bearer.trim())? }
+    if (try (header_in(head, "authorization") ?? "").strip_prefix("Bearer ")).ok() is .Some(bearer) {
+        let by = admitted(bearer.trim())?
+        return if by.in_person() { fail Refusal.new(.SignedOut, "A session is not a key. Make a key, or let an agent in.") } else { by }
+    }
     let .Some(token) = session_in(head, !book.address.starts_with("https://")) else { fail Refusal.new(.SignedOut, "Sign in to Scope, or send a key as a bearer token.") }
     let origin = header_in(head, "origin")
     if !(method is "GET" | "HEAD") && !book.address.is_empty() && origin != .Some(book.address.clone()) { fail Refusal.new(.Forbidden, "A session is accepted only from Scope's own pages.") }

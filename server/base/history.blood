@@ -23,8 +23,8 @@ pub struct Told {
 /// History, without the fields `by` may not see, the lines that then say nothing, and the records that are closed to them.
 /// Previews, answers and the history of a record all read it here.
 priv fn lines(by: Actor, which: sql.Query, limit: u64 = 1_000, newest: bool = false) -> Vec<Told> needs { Db } fails { Refusal } {
-    let guards = Db.ask(sql"""
-        SELECT coalesce('CASE c.kind ' || string_agg(format('WHEN %L THEN EXISTS (SELECT FROM %I t WHERE t.id = c.record AND %s)', name, name, guard), ' ') || ' ELSE true END', 'true')
+    let guards = remembered_text("lines ${std.json.encode(Seer.of(by))}", sql"""
+        SELECT coalesce('CASE c.kind ' || string_agg(format('WHEN %L THEN EXISTS (SELECT FROM %I t WHERE t.id = c.record AND %s)', name, name, guard), ' ') || ' ELSE true END', 'true') AS said
         FROM (SELECT k.name, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guard FROM kind k WHERE k.mine IS NOT NULL OR k."on" IS NOT NULL) x WHERE guard <> 'true'
         """)?
     rows(sql"""
@@ -48,8 +48,11 @@ priv fn recalled(by: Actor, ask: Since) -> Vec<Told> needs { Db } fails { Refusa
     let which: Vec<sql.Query> = [sql"c.n > ${ask.after ?? 0}"]
     if ask.before is .Some(n) { which.push(sql"c.n < $n") }
     if ask.record is .Some(id) {
+        // Only through links that they see, or somebody could ask round a record that is closed to them.
+        let about = shapes(by, "about")?
+        let through = if about.is_empty() { sql"false" } else { about[0].guard() }
         // What concerns recruitment and was therefore taken off a customer is not told there either.
-        which.push(if ask.around { sql"c.record = ANY (array(SELECT $id::uuid UNION ALL SELECT unnest(ARRAY[a.id, a.item]) FROM about a WHERE a.target = $id AND (a.trashed_at IS NULL OR NOT EXISTS (SELECT FROM apart x WHERE x.item = a.item)) ${sql.frag(Db.ask(ON_IT)?.replace("{id}", "'$id'"))}))" } else { sql"c.record = $id" })
+        which.push(if ask.around { sql"c.record = ANY (array(SELECT $id::uuid UNION ALL SELECT unnest(ARRAY[t.id, t.item]) FROM about t WHERE t.target = $id AND $through AND (t.trashed_at IS NULL OR NOT EXISTS (SELECT FROM apart x WHERE x.item = t.item)) ${sql.frag(Db.ask(ON_IT)?.replace("{id}", "'$id'"))}))" } else { sql"c.record = $id" })
     }
     lines(by, sql.and_all(which), 1_000, ask.before.is_some())?
 }

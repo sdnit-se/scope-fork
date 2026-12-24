@@ -40,6 +40,8 @@ export const partsOf = (groups: Groups, field: Field, found: Group[] | undefined
   const isOpen = field.type !== 'choice' && field.type !== 'flag';
   // Whom something belongs to, or when it is, cannot be listed beforehand. Neither can a choice that is no longer offered.
   const others = [...there.keys()].filter((key) => !known.includes(key) && key !== null && (isOpen || groups.shown === undefined));
+  const nameOf = (key: string | null) => (there.get(key)?.key as Linked).name ?? '';
+  if (field.type === 'link') others.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'sv'));
   const none = !known.includes(null) && groups.shown === undefined && there.has(null) ? [null] : [];
   return [...known, ...others, ...none]
     .map((key) => ({ key, group: there.get(key) }))

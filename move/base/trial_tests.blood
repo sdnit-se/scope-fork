@@ -87,9 +87,11 @@ priv fn refused_here(text: str) -> str needs { New } { if (try done_here(text)) 
 priv fn refused_there(text: str) -> str needs { Old } { if (try Old.say(.Records, "BEGIN; $text; COMMIT")) is .Err(e) { let _ = try Old.say(.Records, "ROLLBACK"); e.why.clone() } else { "done" } }
 
 /// Everything that is moved, with both sides ready.
-priv fn whole_plan() -> Ready needs { Old, New, Crypto } fails { Trouble } {
+priv fn whole_plan() -> Ready needs { Old, New, Crypto } fails { Trouble } { made_ready(everything()?)? }
+
+priv fn made_ready(plan: Plan) -> Ready needs { Old, New, Crypto } fails { Trouble } {
     New.say("CREATE OR REPLACE FUNCTION n(nr int) RETURNS uuid LANGUAGE sql AS $$$$ SELECT ('00000000-0000-4000-8000-' || lpad(nr::text, 12, '0'))::uuid $$$$")?
-    ready(everything()?, [OLD_WORD.clone()], NEW_WORD) catch { e => fail loud(e) }
+    ready(plan, [OLD_WORD.clone()], NEW_WORD) catch { e => fail loud(e) }
 }
 
 /// The next that somebody hears who listens in the new Scope, within two seconds.

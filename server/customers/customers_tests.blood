@@ -79,6 +79,8 @@ test "somebody without a name is called by their address, but not to whoever may
 
 /// The days of the latest activity with Elsewhere, Low, Top, Åsa and the deal of a group.
 priv fn latest_days(by: Actor, g: Group) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    // What is kept is what is found when all of it is looked at anew.
+    assert count(sql"SELECT FROM record r LEFT JOIN lately l USING (id) WHERE r.kind IN ('person', 'company', 'deal') AND (l.at, coalesce(l.candidate, false)) IS DISTINCT FROM (latest_with(r.id, now()), l.id IS NOT NULL AND is_candidate(r.id))")? == "0"
     let days: Vec<str> = []
     for (kind, id) in [("company", g.elsewhere), ("company", g.low), ("company", g.top), ("person", g.asa), ("deal", g.deal)] {
         let day = at(tried(by, "find", asking(kind, "{\"fields\":[\"latest\"],\"where\":{\"field\":\"id\",\"is\":\"$id\"}}"))?, "rows.0.latest")
@@ -132,6 +134,16 @@ test "the latest that has happened with a company is also that of its people and
             let _ = met(sven, "2026-07-05", [kim, recruiting, g.low, g.asa, g.deal])?
             assert latest_days(sven, g)? == "02-01 - 03-05 - 03-05"
             assert at(tried(sven, "find", asking("person", r#"{"fields":["latest"],"where":{"field":"given","is":"Kim"}}"#))?, "rows.0.latest").starts_with("2026-07-05") && at(tried(sven, "find", asking("deal", r#"{"fields":["latest"],"where":{"field":"sort","is":"recruitment"}}"#))?, "rows.0.latest").starts_with("2026-07-05")
+            // Whoever is a candidate no more lets it date the others again, until an application says the same.
+            let _ = as_scope([Change.to("person", kim, [to("candidate", std.json.Value.Null)]), Change.to("deal", recruiting, [to("sort", "consulting")])])?
+            assert latest_days(sven, g)? == "07-05 07-05 07-05 07-05 07-05"
+            let applied = new_id()?
+            let _ = as_scope([Change.make("application", applied, [to("person", kim)])])?
+            assert latest_days(sven, g)? == "02-01 - 03-05 - 03-05"
+            let _ = tried(sven, "erase", Erase { id: applied })?
+            assert latest_days(sven, g)? == "07-05 07-05 07-05 07-05 07-05"
+            let _ = tried(sven, "erase", Erase { id: kim })?
+            assert latest_days(sven, g)? == "07-05 07-05 07-05 07-05 07-05"
         }
     }
 }

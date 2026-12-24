@@ -124,6 +124,8 @@ const Form = ({
     : (SORTS.find(({ is }) => is === params.get('type')) ?? SORTS[0]);
   const isText = ['text', 'prose', 'email', 'emails'].includes(sort.type);
   const isChoice = sort.type === 'choice' || sort.type === 'choices';
+  // What stood there when somebody began, which may not be what stands there when they save.
+  const [was] = useState(field);
   const [draft, setDraft] = useState<Draft>(() => {
     const was = field && draftOf(field);
     const start: Draft = was ?? {
@@ -187,7 +189,7 @@ const Form = ({
         searched: draft.searched,
         ...(isChoice && { choices: kept(draft.choices) }),
       };
-      if (!field) {
+      if (!field || !was) {
         await scope.make(
           'field',
           {
@@ -207,34 +209,41 @@ const Form = ({
         );
         return back();
       }
-      const was = { ...field, shown: field.shown ?? null };
       const keys = (Object.keys(next) as (keyof typeof next)[]).filter(
         (key) =>
           JSON.stringify(next[key] ?? null) !==
-          JSON.stringify(was[key] ?? (typeof next[key] === 'boolean' ? false : null)),
+          JSON.stringify(
+            was[key] ?? (typeof next[key] === 'boolean' ? false : null),
+          ),
       );
       const gone = isChoice
-        ? (field.choices ?? []).filter(
+        ? (was.choices ?? []).filter(
             ({ is }) => !draft.choices.some((one) => one.is === is),
           )
         : [];
+      const { choices, ...others } = Object.fromEntries(
+        keys.map((key) => [key, next[key]]),
+      );
+      const change = (set: object, from?: object): Step => ({
+        do: 'change',
+        with: { changes: [{ kind: 'field', id, set, from }] },
+      });
+      const first = Object.keys(others).length > 0 ? others : { words: was.words };
       const steps: Step[] = [
+        // What a colleague has changed since is found out before anything is taken away.
+        change(
+          first,
+          Object.fromEntries(
+            [...new Set([...keys, ...(Object.keys(first) as typeof keys)])].map(
+              (key) => [key, was[key] ?? null],
+            ),
+          ),
+        ),
         ...gone.map(({ is }) => ({
           do: 'choice.drop',
           with: { kind: kind.name, field: field.name, is },
         })),
-        {
-          do: 'change',
-          with: {
-            changes: [
-              {
-                kind: 'field',
-                id,
-                set: Object.fromEntries(keys.map((key) => [key, next[key]])),
-              },
-            ],
-          },
-        },
+        ...(choices === undefined ? [] : [change({ choices })]),
       ];
       if (keys.length === 0) return back();
       const call = crypto.randomUUID();
@@ -245,7 +254,7 @@ const Form = ({
           preview: true,
         });
         const drops: { records: number; changed: string[]; private: number }[] =
-          answers.slice(0, gone.length);
+          answers.slice(1, gone.length + 1);
         const records = drops.reduce((sum, one) => sum + one.records, 0);
         const changes = [...new Set(drops.flatMap((one) => one.changed))];
         const hidden = drops.reduce((sum, one) => sum + one.private, 0);

@@ -107,13 +107,13 @@ priv const DEALS: str = """
     """
 /// The latest that has happened with somebody, by when it happened, so a meeting next week counts when it has been. What concerns
 /// recruitment dates only the candidates and the recruitment deals it is about, or a colleague could tell from a customer that it is there.
-priv const LATEST_WITH_PERSON: str = "(SELECT at FROM (SELECT * FROM dated WHERE target = t.id ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= now() AND (is_candidate(t.id) OR NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item)) LIMIT 1)"
-priv const LATEST_WITH_DEAL: str = "(SELECT at FROM (SELECT * FROM dated WHERE target = t.id ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= now() AND (t.sort IS NOT DISTINCT FROM 'recruitment' OR NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item)) LIMIT 1)"
+priv const LATEST_WITH_PERSON: str = "(SELECT at FROM (SELECT * FROM dated WHERE target = t.id ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= now() AND (NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item) OR is_candidate(t.id)) LIMIT 1)"
+priv const LATEST_WITH_DEAL: str = "(SELECT at FROM (SELECT * FROM dated WHERE target = t.id ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= now() AND (NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item) OR t.sort = 'recruitment') LIMIT 1)"
 /// A company's is also that of its people, but for candidates, and of the companies below it. A deal does not date the company it is with.
 priv const LATEST_WITHIN: str = """
     (SELECT at FROM (SELECT * FROM dated WHERE target = ANY (array(
         WITH RECURSIVE below AS (SELECT t.id AS one, 0 AS n UNION SELECT c.id, n + 1 FROM below JOIN company c ON c.parent = one AND c.trashed_at IS NULL WHERE n < 5)
-        SELECT one FROM below UNION ALL SELECT p.id FROM person p WHERE p.company = ANY (array(SELECT one FROM below)) AND p.trashed_at IS NULL AND NOT is_candidate(p.id)))
+        SELECT one FROM below UNION ALL SELECT p.id FROM person p WHERE p.company = ANY (array(SELECT one FROM below)) AND p.trashed_at IS NULL AND CASE WHEN EXISTS (SELECT FROM candidate c WHERE c.id = p.id) THEN false ELSE true END))
       ORDER BY at DESC NULLS LAST OFFSET 0) d WHERE at <= now() AND NOT EXISTS (SELECT FROM apart a WHERE a.item = d.item) LIMIT 1)
     """
 priv const LATEST_READS: str = "note.happened note.made_at note.went task.state task.finished_at about.item about.target person.company person.candidate person.came_from person.known_as company.parent deal.sort application.person"

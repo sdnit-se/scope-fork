@@ -129,7 +129,7 @@ if [ ! -e "$at/made" ]; then
     done
     export OLD_DATABASE_URL OLD_MARKETING_URL OLD_PAGES_URL OLD_SECRET
     OLD_DATABASE_URL=$(database old_default) OLD_MARKETING_URL=$(database old_marketing_authoring) OLD_PAGES_URL=$(database old_platform) OLD_SECRET=$(< "$from/word")
-    "$place/scope" settle >/dev/null
+    "$place/scope" settle &> "$at/log" || { cat "$at/log"; exit 1; }
     sql scope -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"start\"}', true); UPDATE setting SET value = '\"Europe/Stockholm\"' WHERE name = 'zone'; COMMIT" >/dev/null
     areas=$("$place/move" hand 2>&1 | sed 's/.*There are: //; s/\..*//; s/,//g' || true) # it names them when it is told of none
     # What does not fit yet is said, and does not stand in the way here. How much that is it asks to be told, and it is mostly as much as last time.

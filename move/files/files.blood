@@ -1,0 +1,6 @@
+/// Files, and what they hang on. Nothing of it is laid yet.
+namespace moving.files
+
+pub fn area(mut p: moving.Plan) {
+    p.awaits("core.file attachment core.signingKey")
+}

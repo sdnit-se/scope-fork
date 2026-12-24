@@ -12,6 +12,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     chosen(mut p, "times", "timeFormat", ["SYSTEM", "HOUR_24=24", "HOUR_12=12"])
     chosen(mut p, "numbers", "numberFormat", ["SYSTEM", "COMMAS_AND_DOT=comma_dot", "SPACES_AND_COMMA=space_comma", "DOTS_AND_COMMA=dot_comma", "APOSTROPHE_AND_DOT=apostrophe_dot"])
     chosen(mut p, "week", "calendarStartDay", ["7", "0=sunday", "1=monday", "6=saturday"])
+    p.awaits("core.twoFactorAuthenticationMethod core.approvedAccessDomain")
 }
 
 /// A choice that has a value there also where nobody has chosen, which is the first of `values`. The others stand as `there=here`.

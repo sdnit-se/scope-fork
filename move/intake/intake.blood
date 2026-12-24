@@ -39,6 +39,7 @@ pub fn area(mut p: moving.Plan) {
     p.unsettled("The website signs with a key that is not set up here, so every form that it sends would be turned away. Write the key as the secret value of the setting that is named.",
         "SELECT coalesce(json_agg(DISTINCT 'form.key.' || key_id), '[]') FROM marketing_delivery.intake_submission WHERE received_at > now() - interval '60 days'",
         "SELECT coalesce(json_agg(x), '[]') FROM jsonb_array_elements_text($1::jsonb) x WHERE NOT EXISTS (SELECT FROM setting WHERE name = x AND secret IS NOT NULL AND trashed_at IS NULL)", .Marketing)
+    p.stays("marketing_delivery.intake_processing marketing_delivery.intake_owner_notice", "Read for what is laid, and nothing by themselves", .Marketing)
 }
 
 priv const BECAME: str = "FROM marketing_delivery.intake_processing x WHERE x.submission = t.id"

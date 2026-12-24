@@ -71,7 +71,7 @@ test "the plan names nothing that is not there" {
             plan.same("city", "addressCity")
             let off = try ready(plan, [], NEW_WORD)
             assert off is .Err(e) && e.why == "The plan names what is not there: company.nme, company.addressCity."
-            plan.awaits("something", "boats")
+            plan.silent_yet("something", "boats")
             assert (try ready(plan, [], NEW_WORD)) is .Err(e) && e.why == "Something waits for boats, and there is no such area."
             let other = Plan.new()
             other.says("trial")

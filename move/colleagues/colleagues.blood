@@ -60,6 +60,10 @@ pub fn area(mut p: moving.Plan) {
     p.betters("rights", "may opens", RIGHTS)
     p.unsettled("The old role may not see it or not change it, and the new one may. Whoever sees a field here may change it, so hide it from that role there, or let it be so.", DENIED,
         "SELECT coalesce(json_agg(DISTINCT x ->> 'role' || ' ' || (x ->> 'kind') || '.' || (x ->> 'field')), '[]') FROM jsonb_array_elements($1::jsonb) x JOIN LATERAL sight(ARRAY[x ->> 'role'], NULL) s ON s.kind = x ->> 'kind' WHERE (x ->> 'unseen')::boolean AND x ->> 'field' = ANY (s.sees) OR (x ->> 'unchanged')::boolean AND x ->> 'field' = ANY (s.sets)")
+    // Which of its tools a role may use there. A role is given an operation here by name, so this waits until there are such operations.
+    p.awaits("core.rolePermissionFlag")
+    // Whom the administrators have been told of. The new Scope tells nobody yet when somebody comes.
+    p.awaits("crm.access_notice crm.access_notice_start crm.access_change", .Pages)
 }
 
 priv const COMPANY: str = r#"SELECT w.id FROM core.workspace w WHERE w."deletedAt" IS NULL AND w."databaseSchema" = current_schema()"#

@@ -28,6 +28,7 @@ priv struct Words { old: Vec<str>, company: str, new: str }
 
 /// What the old program sealed as `enc:v2:{key id}:{base64}`: the nonce, the text and the tag.
 priv fn opened(sealed: str, how: Sealed, words: Words) -> str needs { Crypto } fails { Trouble } {
+    if how is .Open { return sealed.clone() }
     let parts = sealed.split(":")
     if parts.len() != 4 || parts[0] != "enc" || parts[1] != "v2" { fail trouble("Something that should be sealed is not in the form that the old program seals in.") }
     let .Some(word) = words.old.find_index({ one => key_id(one) == parts[2] }) else { fail trouble("Something is sealed with the key ${parts[2]}, which was not given. Set OLD_SECRET, or OLD_SECRET_BEFORE for the one before it.") }
@@ -36,6 +37,7 @@ priv fn opened(sealed: str, how: Sealed, words: Words) -> str needs { Crypto } f
 
 /// The same on the way back.
 priv fn sealed_there(text: str, how: Sealed, words: Words) -> str needs { Crypto } fails { Trouble } {
+    if how is .Open { return text.clone() }
     if words.old.is_empty() { fail trouble("OLD_SECRET is needed to seal what goes back.") }
     "enc:v2:${key_id(words.old[0])}:${sealed_with(old_key(words.old[0], how, words.company), text, "")}"
 }

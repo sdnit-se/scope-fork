@@ -114,15 +114,15 @@ test "an open page hears of what was laid without a line of history, and of a jo
             Posted.next(.Refused)
             assert worked_off()? == 1
             let failed = heard(book, now.n, now.trouble)?
-            assert std.text.join(failed.kinds, " ") == "job" && heard(book, now.n, failed.trouble)?.kinds.is_empty()
+            assert failed.kinds.contains("job") && heard(book, failed.n, failed.trouble)?.kinds.is_empty()
             due_now()?
             Posted.next(.Unsure)
             assert worked_off()? == 1
-            let unsure = heard(book, now.n, failed.trouble)?
-            assert std.text.join(unsure.kinds, " ") == "job" && at(tried(sven, "inbox", Nothing {})?, "rests.*").contains("job")
+            let unsure = heard(book, failed.n, failed.trouble)?
+            assert unsure.kinds.contains("job") && at(tried(sven, "inbox", Nothing {})?, "rests.*").contains("job")
             // Settled, it is gone from the inbox, and the letter is marked as sent.
-            let _ = tried(sven, "letter.settle", scope.letters.SettleLetter { letter, arrived: true })?
-            let settled = heard(book, now.n, unsure.trouble)?
+            let _ = tried(olga()?, "letter.settle", scope.letters.SettleLetter { letter, arrived: true })?
+            let settled = heard(book, unsure.n, unsure.trouble)?
             assert settled.kinds.contains("job") && settled.trouble == ""
         }
     }

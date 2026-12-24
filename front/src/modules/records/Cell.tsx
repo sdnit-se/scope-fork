@@ -1,5 +1,11 @@
 import { styled } from '@linaria/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { type Field, type Kind } from 'scope';
 import { useIcons } from 'twenty-ui/icon';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
@@ -68,6 +74,28 @@ const StyledValue = styled.div<{ mayEdit: boolean }>`
   width: 100%;
 `;
 
+const StyledTitle = styled.div`
+  color: ${themeCssVariables.font.color.light};
+  font-size: ${themeCssVariables.font.size.xs};
+  font-weight: ${themeCssVariables.font.weight.semiBold};
+`;
+
+const StyledBox = styled.div`
+  background: ${themeCssVariables.background.transparent.lighter};
+  border: 1px solid ${themeCssVariables.border.color.medium};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  box-sizing: border-box;
+  cursor: pointer;
+  min-height: ${themeCssVariables.spacing[8]};
+  padding: 3px ${themeCssVariables.spacing[1]};
+  width: 100%;
+
+  &:focus {
+    border-color: ${themeCssVariables.color.blue};
+    outline: none;
+  }
+`;
+
 const StyledShown = styled.div<{ isHovered: boolean; mayEdit: boolean }>`
   align-items: center;
   background-color: ${({ isHovered, mayEdit }) =>
@@ -90,6 +118,7 @@ const StyledShown = styled.div<{ isHovered: boolean; mayEdit: boolean }>`
 
 const StyledNothing = styled.div`
   color: ${themeCssVariables.font.color.light};
+  min-width: ${themeCssVariables.spacing[4]};
 `;
 
 const Buttons = ({ onEdit }: { onEdit?: () => void }) => {
@@ -121,29 +150,34 @@ type CellProps = {
   place: string;
   /** Whether the field's words stand before it. Without them they stand in it while it is empty. */
   isNamed?: boolean;
+  /** Whether it stays empty while it is, as in a table that has the words above it. */
+  isBlank?: boolean;
   lines?: number;
 };
 
-/** A field of a record on its page or on a card. A click edits it where it stands, for whoever may. */
-export const Cell = ({
-  kind,
-  field,
-  row,
-  place,
-  isNamed,
-  lines,
-}: CellProps) => {
-  const theme = useTheme();
-  const { getIcon } = useIcons();
+type BoxProps = Pick<CellProps, 'kind' | 'field' | 'row' | 'place'> & {
+  /** Whether it waits for what is typed from the start. */
+  isOpenAtFirst?: boolean;
+};
+
+/** What a cell needs in any form: whether it may be edited and is, and what stands around it for the buttons and the input. */
+const useCell = (
+  {
+    kind,
+    field,
+    row,
+    place,
+  }: Pick<CellProps, 'kind' | 'field' | 'row' | 'place'>,
+  isOpenAtFirst = false,
+) => {
   const save = useSave();
   const { openFieldInput, closeFieldInput } = useOpenFieldInputEditMode();
   const [isHovered, setIsHovered] = useState(false);
-  const [isOpened, setIsOpened] = useState(false);
+  const [isOpened, setIsOpened] = useState(isOpenAtFirst);
 
   const words = word(field.words);
   const may = mayEdit(kind, field, row);
   const isOpen = isOpened && may;
-  const Icon = field.icon ? getIcon(field.icon) : undefined;
   const id = getRecordFieldInputInstanceId({
     recordId: row.id,
     fieldName: field.name,
@@ -192,69 +226,135 @@ export const Cell = ({
     } else setIsOpened(true);
   };
 
-  return (
-    <FieldContext.Provider value={context}>
-      <RecordFieldComponentInstanceContext.Provider value={{ instanceId: id }}>
-        <FieldFocusContext.Provider
-          value={{ isFocused: isHovered, setIsFocused: setIsHovered }}
+  return {
+    id,
+    words,
+    may,
+    isOpen,
+    isHovered,
+    setIsHovered,
+    press,
+    close,
+    around: (children: ReactNode) => (
+      <FieldContext.Provider value={context}>
+        <RecordFieldComponentInstanceContext.Provider
+          value={{ instanceId: id }}
         >
-          <StyledCell
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
+          <FieldFocusContext.Provider
+            value={{ isFocused: isHovered, setIsFocused: setIsHovered }}
           >
-            {isNamed && (
-              <StyledLabel>
-                <StyledIcon>
-                  {Icon !== undefined && (
-                    <Icon
-                      size={theme.icon.size.md}
-                      stroke={theme.icon.stroke.sm}
-                    />
-                  )}
-                </StyledIcon>
-                <StyledWords>
-                  <FieldDescriptionTooltip
-                    label={words}
-                    description={field.description}
-                    fallback={
-                      <OverflowingTextWithTooltip text={words} lineClamp={1} />
-                    }
-                  />
-                </StyledWords>
-              </StyledLabel>
+            {children}
+          </FieldFocusContext.Provider>
+        </RecordFieldComponentInstanceContext.Provider>
+      </FieldContext.Provider>
+    ),
+  };
+};
+
+/** A field of a record on its page or on a card. A click edits it where it stands, for whoever may. */
+export const Cell = (props: CellProps) => {
+  const { kind, field, row, isNamed, isBlank, lines } = props;
+  const theme = useTheme();
+  const { getIcon } = useIcons();
+  const { around, close, id, isHovered, isOpen, may, press, ...cell } =
+    useCell(props);
+  const { words, setIsHovered } = cell;
+  const Icon = field.icon ? getIcon(field.icon) : undefined;
+
+  return around(
+    <StyledCell
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      {isNamed && (
+        <StyledLabel>
+          <StyledIcon>
+            {Icon !== undefined && (
+              <Icon size={theme.icon.size.md} stroke={theme.icon.stroke.sm} />
             )}
-            <StyledValue mayEdit={may} id={id}>
-              <StyledShown
-                isHovered={isHovered}
-                mayEdit={may}
-                onClick={press}
-                data-field={field.name}
-              >
-                {isEmpty(field, row) ? (
-                  <StyledNothing>{words}</StyledNothing>
-                ) : (
-                  <Shown
-                    field={field}
-                    row={row}
-                    lines={lines}
-                    focused={isHovered}
-                  />
-                )}
-              </StyledShown>
-              {isHovered && !isOpen && !isEmpty(field, row) && (
-                <Buttons onEdit={may ? press : undefined} />
-              )}
-              {isOpen && (
-                <FieldInputEventContextProvider onClose={close}>
-                  <RecordInlineCellEditMode>
-                    <Input kind={kind} field={field} row={row} />
-                  </RecordInlineCellEditMode>
-                </FieldInputEventContextProvider>
-              )}
-            </StyledValue>
-          </StyledCell>
-        </FieldFocusContext.Provider>
-      </RecordFieldComponentInstanceContext.Provider>
-    </FieldContext.Provider>
+          </StyledIcon>
+          <StyledWords>
+            <FieldDescriptionTooltip
+              label={words}
+              description={field.description}
+              fallback={
+                <OverflowingTextWithTooltip text={words} lineClamp={1} />
+              }
+            />
+          </StyledWords>
+        </StyledLabel>
+      )}
+      <StyledValue mayEdit={may} id={id}>
+        <StyledShown
+          isHovered={isHovered}
+          mayEdit={may}
+          onClick={press}
+          data-field={field.name}
+        >
+          {isEmpty(field, row) ? (
+            <StyledNothing>{isBlank ? null : words}</StyledNothing>
+          ) : (
+            <Shown field={field} row={row} lines={lines} focused={isHovered} />
+          )}
+        </StyledShown>
+        {isHovered && !isOpen && !isEmpty(field, row) && (
+          <Buttons onEdit={may ? press : undefined} />
+        )}
+        {isOpen && (
+          <FieldInputEventContextProvider onClose={close}>
+            <RecordInlineCellEditMode>
+              <Input kind={kind} field={field} row={row} />
+            </RecordInlineCellEditMode>
+          </FieldInputEventContextProvider>
+        )}
+      </StyledValue>
+    </StyledCell>,
+  );
+};
+
+/** A field in a form: its words over a box, which opens where it stands when it is clicked or reached with the keyboard. */
+export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
+  const { kind, field, row } = props;
+  const { around, close, id, isOpen, press, words } = useCell(
+    props,
+    isOpenAtFirst,
+  );
+
+  return around(
+    <div>
+      <StyledTitle>{words}</StyledTitle>
+      <StyledBox
+        tabIndex={0}
+        aria-label={words}
+        data-field={field.name}
+        onClick={isOpen ? undefined : press}
+        onFocus={(event) => {
+          // A click opens it by itself, and what stands in the box has a focus of its own.
+          if (
+            event.target === event.currentTarget &&
+            event.target.matches(':focus-visible') &&
+            field.type !== 'flag'
+          )
+            press();
+        }}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget || isOpen) return;
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          press();
+        }}
+      >
+        <StyledValue mayEdit id={id}>
+          {!isEmpty(field, row) && <Shown field={field} row={row} lines={5} />}
+          {isOpen && (
+            <FieldInputEventContextProvider onClose={close} letsThrough>
+              <RecordInlineCellEditMode>
+                <Input kind={kind} field={field} row={row} />
+              </RecordInlineCellEditMode>
+            </FieldInputEventContextProvider>
+          )}
+        </StyledValue>
+      </StyledBox>
+    </div>,
   );
 };

@@ -55,7 +55,7 @@ program() {
   if [ "$1" = move ]; then move/check.sh tests; return; fi # It is tried against two databases of its own.
   local bad=0
   blood lint "$1" & # That also checks what no test reaches, such as `main`.
-  blood test --timeout 60 "$1" || bad=1
+  blood test --timeout 60 --slowest 6 "$1" || bad=1
   wait $! || bad=1
   return $bad
 }

@@ -96,14 +96,14 @@ priv fn writes_there(p: stand.Ports, mut wrong: Amiss) needs { Outside, std.sys.
             wrong.came("$how, $to", letter_there(sealed), "busy: ")
         }
     }
-    wrong.came("another password", letter_there(sealed, "another"), "invalid: The mail server does not accept the user and password.")
+    wrong.came("another password", letter_there(sealed, "another"), "unset: The mail server does not accept the user and password.")
 }
 
 /// Everything goes to the stand: the web by the name of the server that was meant, and mail with the user that was.
 priv fn led_there(mut wrong: Amiss) needs { Outside } {
     wrong.came("the web", asked_there(Ask.get("https://api.kleer.se/v1/company/4711/client?limit=1", [Header { name: "x-token", value: "kleer-key" }, Header { name: "content-type", value: "application/json" }])), "200 {\"clients\":[{\"id\":10")
     wrong.came("mail", letter_there("smtps://u%40example.test@mail.example.com:465"), "250 ")
-    wrong.came("another user", letter_there("smtps://nobody@mail.example.com:465"), "invalid: The mail server does not accept")
+    wrong.came("another user", letter_there("smtps://nobody@mail.example.com:465"), "unset: The mail server does not accept")
 }
 
 test "a question over HTTPS is answered, a wrong certificate is refused before anything is said, and a lost answer is unsure" {

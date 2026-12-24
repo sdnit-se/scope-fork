@@ -16,7 +16,7 @@ import { createHmac } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import type { Page } from "playwright-core"
 import { changes, screens, stored, timeless, type Change, type Rows } from "./compare.ts"
-import { again, APPLICATION, COMPANY, DEAL, go, id, LIST, PERSON, press, rest, TASK, took, wait, watch } from "./hands.ts"
+import { again, APPLICATION, COMPANY, DEAL, go, id, LIST, PERSON, press, rest, shifted, TASK, took, wait, watch } from "./hands.ts"
 import { outside } from "./outside.ts"
 import { steps, type Who } from "./steps.ts"
 
@@ -38,32 +38,30 @@ const root = `${import.meta.dir}/../..`, company = process.env.COMPANY ?? `${pro
 const said = (name: string) => args.find((one) => one.startsWith(`--${name}=`))?.slice(name.length + 3), read = (path: string) => JSON.parse(readFileSync(path, "utf8"))
 const file = args.find((one) => !one.startsWith("--")), out = said("out") ?? `${root}/.look/day`, only = said("only")
 const walks = args.includes("--walk"), kept = walks ? "walk.json" : "day.json"
-const against = said("against") ?? (file ? undefined : `${company}/day/${kept}`), other: Day | undefined = against && read(against)
+const against = said("against") ?? (!file && existsSync(`${company}/day/${kept}`) ? `${company}/day/${kept}` : undefined), other: Day | undefined = against && read(against)
+/** What the website calls its form for questions, and the folders of the menu, in this company. */
+const { form, folders }: { form: string; folders: string[] } = existsSync(`${company}/site.json`) ? read(`${company}/site.json`) : { form: "website:contact", folders: [] }
 /** Where the menu is what somebody looks at. */
 const menu = (step: string) => /signs in$|folder of the menu$|at \/settings\/profile$/.test(step)
 const side: Side = file ? read(file) : {
-  origin: process.env.SCREENS!, database: process.env.SCOPE_DATABASE_URL, site: { headers: "x-scope", key: "website", secret: "start-website", form: read(`${company}/site.json`).form },
+  origin: process.env.SCREENS!, database: process.env.SCOPE_DATABASE_URL, site: { headers: "x-scope", key: "website", secret: "start-website", form },
   people: ["seller", "colleague", "recruiter", "marketer", "admin"].map((who) => ({ who, session: `start-${who}` })),
 }
 
 if (!process.env.IN_DAY) {
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
-  const clock = process.env.FAKETIME_TIMESTAMP_FILE, env = ["IN_DAY=1", "FAKETIME_TIMESTAMP_FILE="]
-  if (other && clock) {
-    // Scope reads its clock from a file, and Chromium's processes may read none.
-    const back = `-${Math.floor((Date.now() - other.began) / 1000)}`
-    writeFileSync(clock, back)
-    await wait(1_500)
-    env.push(`LD_PRELOAD=${root}/.blood/start/faketime.so`, `FAKETIME=${back}`)
-  }
+  const clock = process.env.FAKETIME_TIMESTAMP_FILE, back = other && clock ? Math.floor((Date.now() - other.began) / 1000) : 0
+  if (clock) writeFileSync(clock, `-${back}`)
+  await wait(1_500)
   // Chromium drops what it is loading whenever a network comes or goes, as with each container that somebody starts. So where there is
   // `pasta` it gets a network of its own, with only these ports in it.
   const ports = [...new Set([...`${JSON.stringify(side)} ${process.env.SCOPE_ADDRESS} ${process.env.CONTROL} ${process.env.OUTSIDE}`.matchAll(/(?:localhost|127\.0\.0\.1):(\d+)/g)].map((one) => one[1]))]
-  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--"] : []), "env", ...env, process.execPath, ...process.argv.slice(1)], { stdio: ["ignore", "inherit", "inherit"] })
+  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--"] : []), process.execPath, ...process.argv.slice(1)], { env: { ...process.env, IN_DAY: String(-back * 1000) }, stdio: ["ignore", "inherit", "inherit"] })
   await child.exited
   if (clock) writeFileSync(clock, "+0")
   process.exit(child.exitCode ?? 1)
 }
+;(0, eval)(shifted(Number(process.env.IN_DAY)))
 mkdirSync(out, { recursive: true })
 const day: Day = { began: Date.now(), steps: [] }
 
@@ -94,10 +92,11 @@ async function signIn(who: At): Promise<Page> {
   await context.route((url) => url.protocol.startsWith("http") && url.origin !== side.origin && (side.old || !["localhost", "127.0.0.1"].includes(url.hostname)), (route) => route.abort())
   if (person.session) await context.addCookies([{ name: "scope", value: person.session, url: side.origin }])
   const page = await context.newPage(), since = performance.now()
+  await page.addInitScript(shifted(Number(process.env.IN_DAY)))
   await watch(page)
   pages.set(who, page)
   // Whoever comes first to a front end that is being written waits until all of it has been read.
-  await page.goto("/", { timeout: 300_000 })
+  await page.goto("/", { waitUntil: "commit", timeout: 300_000 })
   if (person.password) {
     await page.getByPlaceholder("E-post").fill(person.email!)
     await page.keyboard.press("Enter")
@@ -105,7 +104,7 @@ async function signIn(who: At): Promise<Page> {
     await page.keyboard.press("Enter")
   }
   if (phone) await page.waitForURL((url) => url.pathname.length > 1 && !url.pathname.startsWith("/welcome"))
-  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: 90_000 })
+  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: 300_000 })
   await rest(page, since)
   return page
 }
@@ -163,7 +162,7 @@ async function does(step: string, part: string, who: Who, how: () => Promise<Pag
     if (!it.stuck && !then.stuck) {
       differs.live = screens(then.screen, it.screen, menu(step))
       // What is right only when the page has been loaded again was not heard of live.
-      if (differs.live.length) { await again(page!); differs.screen = screens(then.screen, await look(page!), menu(step)) }
+      if (differs.live.length) { await again(page!).catch(() => {}); differs.screen = screens(then.screen, await look(page!), menu(step)) }
     }
     it.differs = differs
   }
@@ -207,7 +206,7 @@ function open(): string {
 /** Every address that the menus lead somebody to in the old program, and one record of each kind. */
 async function ways(page: Page): Promise<string[]> {
   const links = async () => (await page.locator("a[href^='/']").evaluateAll((all) => all.map((one) => one.getAttribute("href")!))).filter((one) => !/^\/object\/|\/settings\/objects\/.*\/./.test(one))
-  for (const name of read(`${company}/site.json`).folders) await press(page, name).catch(() => {})
+  for (const name of folders) await press(page, name).catch(() => {})
   const all = await links()
   await go(page, "/settings/profile")
   for (let from = 0; from < 2; from++) all.push(...(await links()))
@@ -247,7 +246,7 @@ for (const [who, what, part, how] of walks ? [] : side.old ? steps : [...steps, 
   if (!met.has(who)) {
     met.add(who)
     await does(`${who} signs in`, "front-start", who, () => as(who))
-    await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of read(`${company}/site.json`).folders) if (await page.getByText(name, { exact: true }).first().isVisible()) await press(page, name) })
+    await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of folders) if (await page.getByText(name, { exact: true }).first().isVisible()) await press(page, name) })
   }
   await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), old: !!side.old, visits, world }))
 }

@@ -1,14 +1,13 @@
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  AppPath,
-  type WebsiteSubmission,
-  type WebsiteSubmissionsPage,
-} from 'twenty-shared/types';
+import { type Id, scope, sentence, useFind, useTotal } from 'scope';
+import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
 import { IconTargetArrow } from 'twenty-ui/icon';
 import { Button, Tag } from 'twenty-ui/primitives';
+
+import { word } from '~/areas/word';
 import {
   formName,
   MemberSelect,
@@ -16,252 +15,336 @@ import {
   senderName,
   SubmissionStatus,
 } from './SubmissionParts';
-import { websiteFormsApi } from './websiteFormsApi';
-import { detail, actions, context, warning } from './websiteFormsStyles';
+import { type Submission, useSubmission } from './useSubmissions';
+import { actions, context, detail, warning } from './websiteFormsStyles';
 
-const record = (objectNameSingular: string, objectRecordId: string) =>
+const record = (objectNameSingular: string, objectRecordId: Id) =>
   getAppPath(AppPath.RecordShowPage, { objectNameSingular, objectRecordId });
 
-const heldReason = (reason: string | null) => {
-  if (reason?.startsWith('invalid-fields'))
-    return t`Some answers are missing or invalid. Check the submitted fields.`;
-  switch (reason) {
-    case 'form-not-active':
-      return t`The form is inactive. Activate it before retrying.`;
-    case 'unknown-form':
-      return t`No matching form was found. Check the form ID.`;
-    case 'ambiguous-form-configuration':
-      return t`Several forms share this ID. Check the form settings.`;
-    case 'sales-stage-missing-or-not-open':
-      return t`Choose an open sales stage in the form settings.`;
-    default:
-      return t`Check the form settings before trying again.`;
-  }
+/** What has a place of its own on the page. */
+const PLACED =
+  /^(name|firstname|lastname|email|company|phone|event|message|newsletterOptIn)$/i;
+
+const written = (value: unknown): string => {
+  if (typeof value === 'boolean') return value ? t`Yes` : t`No`;
+  if (Array.isArray(value)) return value.map(written).join(', ');
+  return typeof value === 'string' ? value : JSON.stringify(value);
 };
 
-const yesNo = (value: boolean) => (value ? t`Yes` : t`No`);
-const SubmittedFields = ({ item }: { item: WebsiteSubmission }) => {
-  const page = item.pageUrl;
-  const extra = item.fields.filter(
-    (field) =>
-      !/^(name|firstname|lastname|email|company|phone|event|message|newsletterOptIn)$/i.test(
-        field.name,
-      ),
-  );
+const SubmittedFields = ({ item }: { item: Submission }) => {
+  const said = Object.entries((item.said ?? {}) as Record<string, unknown>);
+  const lines: [string, string | null][] = [
+    [t`Phone`, item.phone],
+    [t`Company`, item.company],
+    [t({ message: 'Event', context: 'Website forms' }), item.event],
+  ];
   return (
     <dl>
-      {item.phone && (
-        <>
-          <dt>{t`Phone`}</dt>
-          <dd>{item.phone}</dd>
-        </>
+      {lines.map(
+        ([label, value]) =>
+          value && (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ),
       )}
-      {item.company && (
-        <>
-          <dt>{t`Company`}</dt>
-          <dd>{item.company}</dd>
-        </>
-      )}
-      {item.eventName && (
-        <>
-          <dt>{t({ message: 'Event', context: 'Website forms' })}</dt>
-          <dd>{item.eventName}</dd>
-        </>
-      )}
-      {page && (
+      {item.page && (
         <>
           <dt>{t`Source page`}</dt>
           <dd>
-            {/^https?:\/\//i.test(page) ? (
-              <a href={page} target="_blank" rel="noreferrer">
-                {page}
+            {/^https?:\/\//i.test(item.page) ? (
+              <a href={item.page} target="_blank" rel="noreferrer">
+                {item.page}
               </a>
             ) : (
-              page
+              item.page
             )}
           </dd>
         </>
       )}
       <dt>{t`Newsletter opt-in`}</dt>
-      <dd>{yesNo(item.newsletterOptIn)}</dd>
-      {extra.map(({ name, value }) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>
-            {typeof value === 'boolean'
-              ? yesNo(value)
-              : Array.isArray(value)
-                ? value.join(', ')
-                : value}
-          </dd>
-        </div>
-      ))}
+      <dd>{written(item.agreed ?? false)}</dd>
+      {said
+        .filter(([name]) => !PLACED.test(name))
+        .map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{written(value)}</dd>
+          </div>
+        ))}
     </dl>
   );
 };
 
+type Does = (work: () => Promise<unknown>) => void;
+
+/** Who it is from, and a company to connect them with when they wrote one that is here. */
+const Contact = ({ item, id, does }: { item: Submission; id: Id; does: Does }) => {
+  const person = useFind('person', {
+    fields: ['known_as', 'company', 'made_at'],
+    where: { field: 'id', is: id },
+  })?.[0];
+  const deals = useTotal({
+    kind: 'deal',
+    where: {
+      all: [
+        { field: 'contact', is: id },
+        { field: 'stage', not: ['won', 'lost'] },
+      ],
+    },
+  });
+  const typed = person && !person.company ? item.company : null;
+  const companies = useFind('company', {
+    fields: ['name'],
+    where: typed ? { field: 'name', has: typed } : { field: 'id', is: [] },
+    limit: 3,
+  });
+  if (!person) return null;
+  return (
+    <>
+      <strong>
+        {person.known_as?.includes('customer')
+          ? t`Customer`
+          : (person.made_at ?? '') >= (item.received ?? '')
+            ? t`New contact`
+            : t`Existing contact`}
+      </strong>
+      {person.company && (
+        <Link to={record('company', person.company.id)}>
+          {person.company.name}
+        </Link>
+      )}
+      {companies?.map((company) => {
+        const name = company.name;
+        return (
+          <Button
+            key={company.id}
+            size="sm"
+            onClick={() =>
+              does(() =>
+                scope.set(
+                  'person',
+                  id,
+                  { company: company.id },
+                  { company: null },
+                ),
+              )
+            }
+          >
+            {name !== null && t`Works at ${name}`}
+          </Button>
+        );
+      })}
+      {deals && (
+        <span>
+          {t`Open deals`} · {Number(deals[0]?.count ?? 0)}
+        </span>
+      )}
+    </>
+  );
+};
+
+/** Several share the address, or nobody has it, so somebody says who it is. */
+const WhoIsIt = ({ item, does }: { item: Submission; does: Does }) => {
+  const people = useFind('person', {
+    fields: ['name', 'company'],
+    where: item.email
+      ? {
+          any: [
+            { field: 'email', is: item.email },
+            { field: 'more_emails', is: [item.email] },
+          ],
+        }
+      : { field: 'id', is: [] },
+    limit: 10,
+  });
+  const choose = (person: Id) =>
+    scope.set('submission', item.id, { person }, { person: null });
+  const make = async () => {
+    const person = crypto.randomUUID();
+    const [given, ...rest] = (item.sender ?? '').split(' ');
+    const named = !(item.sender ?? '@').includes('@');
+    await scope.change([
+      {
+        kind: 'person',
+        id: person,
+        make: true,
+        set: {
+          email: item.email,
+          phone: item.phone,
+          ...(named && { given, family: rest.join(' ') || null }),
+        },
+      },
+      {
+        kind: 'submission',
+        id: item.id,
+        set: { person },
+        from: { person: null },
+      },
+    ]);
+  };
+  if (!people || !item.email) return <strong>{t`New contact`}</strong>;
+  return (
+    <>
+      <strong>{people.length ? t`Who is it?` : t`New contact`}</strong>
+      {people.map(({ id, name, company }) => (
+        <Button key={id} size="sm" onClick={() => does(() => choose(id))}>
+          {[name, company?.name].filter(Boolean).join(' · ')}
+        </Button>
+      ))}
+      {!people.length && (
+        <Button size="sm" onClick={() => does(make)}>{t`Make a contact`}</Button>
+      )}
+    </>
+  );
+};
+
+/** One that somebody has only the id of. */
+export const SubmissionById = ({
+  id,
+  onDone,
+}: {
+  id: Id;
+  onDone?: () => void;
+}) => {
+  const submission = useSubmission(id);
+  return (
+    submission && (
+      <SubmissionDetailPanel submission={submission} onDone={onDone} />
+    )
+  );
+};
+
 export type SubmissionDetailPanelProps = {
-  submission: WebsiteSubmission;
-  members: WebsiteSubmissionsPage['members'];
-  onChange: (submission: WebsiteSubmission) => void;
-  onRequeue: (submission: WebsiteSubmission) => void;
-  onError?: (submission: WebsiteSubmission, message?: string) => void;
+  submission: Submission;
+  /** Called with the submission once something was done with it. */
+  onDone?: () => void;
 };
 
 export const SubmissionDetailPanel = ({
   submission: item,
-  members,
-  onChange,
-  onRequeue,
-  onError,
+  onDone,
 }: SubmissionDetailPanelProps) => {
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const { person, task, opportunity } = item;
-  const spam = item.triageState === 'spam';
-  const pending = item.state === 'pending';
-  const handled = item.triageState === 'handled';
-  const owner =
-    task?.assigneeName ||
-    members.find((member) => member.id === item.form?.followUpOwnerId)?.name;
+  const [sorry, setSorry] = useState('');
+  const { person, deal, state } = item;
+  const task = useFind('task', {
+    fields: ['owner'],
+    where: { field: 'id', is: item.task?.id ?? [] },
+  })?.[0];
+  const form = useFind('form', {
+    fields: ['owner'],
+    where: { field: 'id', is: item.form?.id ?? [] },
+  })?.[0];
+  const owner = task?.owner?.name || form?.owner?.name;
+  const spam = state === 'spam';
+  const sorting = state === 'new';
 
-  const run = async (
-    action: 'triage' | 'assign' | 'deal' | 'requeue',
-    body: object = {},
-  ) => {
+  const does: Does = (work) => {
     if (busy) return;
     setBusy(true);
-    setFailed(false);
-    try {
-      if (action === 'requeue') {
-        await websiteFormsApi.requeue(item.id);
-        onRequeue(item);
-      } else {
-        const result = await websiteFormsApi.change(item.id, action, body);
-        onChange(result.submission);
-      }
-    } catch {
-      if (onError) onError(item);
-      else setFailed(true);
-    } finally {
-      setBusy(false);
-    }
+    setSorry('');
+    void work()
+      .then(onDone, (error: unknown) => setSorry(word(sentence(error))))
+      .finally(() => setBusy(false));
   };
+  /** Back to new it is made sense of once more, or only opened when that has been done. */
+  const put = (next: 'new' | 'done' | 'spam') => () =>
+    does(() => scope.set('submission', item.id, { state: next }, { state }));
 
   return (
-    <article className={detail} aria-busy={busy}>
+    <article className={detail} aria-busy={busy || sorting}>
       <header>
         <div>
           <Tag color="gray">{formName(item)}</Tag>
-          <SubmissionStatus item={item} />
+          <SubmissionStatus state={state} />
         </div>
         <h2>{senderName(item)}</h2>
         <div>
-          {item.name && item.email && <span>{item.email}</span>}
+          {item.email !== item.sender && item.email && (
+            <span>{item.email}</span>
+          )}
           {item.company && <span>{item.company}</span>}
         </div>
-        <ReceivedTime value={item.receivedAt} exact />
+        <ReceivedTime value={item.received ?? ''} exact />
       </header>
       <div className={context}>
         {person ? (
-          <>
-            <strong>
-              {person.contactTypes.includes('CUSTOMER')
-                ? t`Customer`
-                : item.resolution === 'created'
-                  ? t`New contact`
-                  : t`Existing contact`}
-            </strong>
-            {person.companyId && (
-              <Link to={record('company', person.companyId)}>
-                {person.companyName}
-              </Link>
-            )}
-            {person.openOpportunityCount !== null && (
-              <span>
-                {t`Open deals`} · {person.openOpportunityCount}
-              </span>
-            )}
-          </>
+          <Contact item={item} id={person.id} does={does} />
         ) : (
-          !item.personId && <strong>{t`New contact`}</strong>
+          <WhoIsIt item={item} does={does} />
         )}
         {owner && (
           <span>
             {t`Follow-up owner`} · {owner}
           </span>
         )}
-        {opportunity && (
-          <Link to={record('opportunity', opportunity.id)}>
-            {opportunity.name}
-          </Link>
-        )}
+        {deal && <Link to={record('deal', deal.id)}>{deal.name}</Link>}
       </div>
-      {item.state === 'held' && !spam && (
+      {state === 'held' && (
         <div className={warning}>
-          {heldReason(item.reason)}
+          {word(item.why ?? '')}
           <Button
             size="sm"
             disabled={busy}
-            onClick={() => void run('requeue')}
+            onClick={put('new')}
           >{t`Try again`}</Button>
         </div>
       )}
       {item.message && <p>{item.message}</p>}
-      <SubmittedFields item={item} />
-      {failed && (
-        <div
-          role="alert"
-          className={warning}
-        >{t`Could not save your change. Check your permissions and try again.`}</div>
+      {item.said !== null && <SubmittedFields item={item} />}
+      {sorry && (
+        <div role="alert" className={warning}>
+          {sorry}
+        </div>
       )}
       <div className={actions}>
         {!spam && (
           <>
             <label>
-              {task?.assigneeId && t`Assign`}
+              {task?.owner && t`Assign`}
               <MemberSelect
-                members={members}
                 label={t`Assign`}
-                value={task?.assigneeId ?? null}
-                disabled={busy || pending || !members.length}
-                onSelect={(assigneeId) => void run('assign', { assigneeId })}
+                value={task?.owner?.id ?? null}
+                disabled={busy || sorting}
+                onSelect={(to) =>
+                  does(() =>
+                    scope.act('form.assign', { submission: item.id, to }),
+                  )
+                }
               />
             </label>
-            {!item.opportunityId && (
+            {!deal && (
               <Button
                 startIcon={<IconTargetArrow />}
-                disabled={busy || pending || !person}
-                onClick={() => void run('deal')}
+                disabled={busy || sorting || !person}
+                onClick={() =>
+                  does(() => scope.act('form.deal', { submission: item.id }))
+                }
               >{t`Create deal`}</Button>
             )}
             <Button
               color="accent"
               variant="solid"
-              disabled={busy}
-              onClick={() =>
-                void run('triage', {
-                  triageState: handled ? 'open' : 'handled',
-                })
-              }
+              disabled={busy || sorting}
+              onClick={put(state === 'done' ? 'new' : 'done')}
             >
-              {handled ? t`Reopen` : t`Mark done`}
+              {state === 'done' ? t`Reopen` : t`Mark done`}
             </Button>
           </>
         )}
-        {opportunity && (
-          <Link to={record('opportunity', opportunity.id)}>{t`Open deal`}</Link>
+        {deal && (
+          <Link to={record('deal', deal.id)}>{t`Open deal`}</Link>
         )}
         {person && (
           <Link to={record('person', person.id)}>{t`Open contact`}</Link>
         )}
-        {item.state !== 'spam' && (
+        {!item.caught && (
           <Button
             variant="ghost"
-            disabled={busy}
-            onClick={() =>
-              void run('triage', { triageState: spam ? 'open' : 'spam' })
-            }
+            disabled={busy || sorting}
+            onClick={put(spam ? 'new' : 'spam')}
           >
             {spam ? t`Restore` : t`Dismiss as spam`}
           </Button>

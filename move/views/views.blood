@@ -37,7 +37,7 @@ priv fn told(column: str) -> str { of("t", column) }
 
 /// Each old field with the one that it has become here and how its choices are called now, worked out once for all views. An address is
 /// several fields now, and the city stood for it in a list.
-priv const FIELDS: str = """
+pub const FIELDS: str = """
     (SELECT jsonb_object_agg(id, jsonb_strip_nulls(jsonb_build_object('was', name, 'type', type, 'parts', parts, 'renamed', CASE name
         -- One of them has become two.
         WHEN 'talentPoolStatus' THEN '{"IN_POOL": "in", "CONSENT_EXPIRED": "expired", "PURPOSE_REVIEW": "review"}'
@@ -54,7 +54,7 @@ priv const FIELDS: str = """
         SELECT x, nr, r, object FROM $HERE h CROSS JOIN jsonb_array_elements_text(x -> 'reads') r) m
         ON m.object = o."nameSingular" AND m.r ~ ('^' || f.name || '([A-Z].*)?$$') GROUP BY f.id OFFSET 0) z)
     """
-priv const KINDS: str = "(SELECT jsonb_object_agg(o.id, h.x ->> 'kind') FROM $HERE h JOIN core.\"objectMetadata\" o ON o.\"nameSingular\" = h.object)"
+pub const KINDS: str = "(SELECT jsonb_object_agg(o.id, h.x ->> 'kind') FROM $HERE h JOIN core.\"objectMetadata\" o ON o.\"nameSingular\" = h.object)"
 /// What each old column has become, for the kind that a table's rows are. Something beside it, such as the legal holds that were a part of an
 /// application, comes after it in the plan.
 priv const HERE: str = "(SELECT x, nr, object FROM (SELECT x, nr, ltrim(x ->> 'table', '_') AS object, first_value(x ->> 'kind') OVER (PARTITION BY x ->> 'table' ORDER BY nr) AS main FROM jsonb_array_elements({fields}::jsonb) WITH ORDINALITY y (x, nr)) z WHERE x ->> 'kind' = main)"

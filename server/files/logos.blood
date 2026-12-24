@@ -24,6 +24,7 @@ priv fn fetch_logos(ask: Without) -> Fetched needs { scope.Outside } {
 }
 
 priv const LARGEST_LOGO: u64 = 262_144
+priv const LONGEST_TAG: u64 = 4_096
 
 priv fn logo_of(company: Company) -> Fetch needs { scope.Outside } {
     let none = Fetch { company: company.id, domain: company.domain.clone(), type: "", picture: "" }
@@ -69,9 +70,12 @@ priv fn led_to(page: str, address: str) -> str {
 /// The pictures that a page calls its icon, the best one first: the one for phones is large and has no transparent edge. Where every
 /// browser looks comes last.
 priv fn icons_in(page: str, html: str) -> Vec<str> {
-    let found: Vec<(u64, str)> = []
-    for tag in html.split("<").slice(1, html.split("<").len()) {
-        if tag.len() < 5 || !tag[..tag.floor_char_boundary(5)].eq_ignore_ascii_case("link ") { continue }
+    let (found, at): (Vec<(u64, str)>, u64) = ([], 0)
+    // Bit by bit, since a page that has been made to be large would be too much for a cell all in pieces.
+    while (try html.find_from("<", at)).ok() is .Some(start) {
+        at = start + 1
+        if !html[at..html.floor_char_boundary(std.num.min(at + 5, html.len()))].eq_ignore_ascii_case("link ") { continue }
+        let tag = html[at..html.floor_char_boundary(std.num.min(at + LONGEST_TAG, html.len()))].clone().split("<")[0].clone()
         let (sort, address) = (said_by(tag, "rel").lower(), said_by(tag, "href"))
         if address.is_empty() || !sort.split(" ").any({ one => one is "icon" | "apple-touch-icon" | "apple-touch-icon-precomposed" }) { continue }
         let size = std.num.parse_u64(said_by(tag, "sizes").lower().split("x")[0]) ?? 16
@@ -85,10 +89,7 @@ priv fn icons_in(page: str, html: str) -> Vec<str> {
 
 /// What a tag says after `name=`, with quotes around it or without.
 priv fn said_by(tag: str, name: str) -> str {
-    let low = tag.lower()
-    // Letters may take other room when they are made small.
-    if low.len() != tag.len() { return "" }
-    let at = low.find(" $name=") ?? return ""
+    let at = std.text.ascii_lower_str(tag).find(" $name=") ?? return ""
     let rest = tag[at + name.len() + 2..].clone()
     if rest.is_empty() { return "" }
     let mark = rest.byte(0)

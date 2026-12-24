@@ -31,6 +31,8 @@ pub fn Got.good(g: Got) -> bool { g.status >= 200 && g.status < 300 }
 
 pub service Outside {
     fn web(ask: Ask) -> Got fails { Refusal };
+    /// Waits so many milliseconds for somebody who takes only so much in a second. No transaction is open here, so nobody else waits for it.
+    fn rest(_milliseconds: i64) {}
     /// Hands one message to a mail server, `smtps://user@host:465` or `smtp://host:587`, which must then offer TLS. Gives
     /// what the server said when it took it.
     fn mail(server: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str fails { Refusal };
@@ -85,6 +87,8 @@ pub layer Outside.Live(reach: Reach): Outside needs { http.Tls, http.HostLookup,
         let body = stream.read_all_bytes() catch { e => fail unreached(e, ask.harmless) }
         Got { status: stream.status(), body, headers: stream.headers() }
     }
+
+    fn rest(milliseconds: i64) { std.sys.Clock.sleep(std.time.millis(milliseconds)) }
 
     fn mail(server: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str fails { Refusal } {
         if reach is .Nowhere { fail nowhere() }

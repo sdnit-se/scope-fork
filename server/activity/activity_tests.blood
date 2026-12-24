@@ -16,10 +16,10 @@ test "a new task is to be done unless somebody says otherwise, and what becomes 
             assert at(tried(sven, "find", asking("deal", r#"{"fields":["stage"],"order":["name"]}"#))?, "rows.*.stage") == "qualification|null|meeting"
             // A retired one is given to nobody, though it is still marked.
             let retired: std.json.Value = std.json.decode(r#"[{"is":"draft","usual":true,"retired":true},{"is":"open"}]"#)?
-            for (needed, said) in [(true, "invalid: State is needed."), (false, "done")] {
+            for (needed, said) in [(true, "invalid: Status is needed."), (false, "done")] {
                 let _ = tried(olga, "change", these([Change.to("field", id_of("field:opening.state"), [to("choices", retired), to("needed", needed)])]))?
                 // To name it and leave it empty is no way round.
-                if needed { for empty in [std.json.Value.Null, std.json.Value.Str { value: "" }] { assert refusal(sven, "change", these([Change.make("opening", new_id()?, [to("name", "Joiner"), to("state", empty)])])) == "invalid: State cannot be empty." } }
+                if needed { for empty in [std.json.Value.Null, std.json.Value.Str { value: "" }] { assert refusal(sven, "change", these([Change.make("opening", new_id()?, [to("name", "Joiner"), to("state", empty)])])) == "invalid: Status cannot be empty." } }
                 assert refusal(sven, "change", these([Change.make("opening", new_id()?, [to("name", "Carpenter")])])) == said
             }
             assert at(tried(sven, "find", asking("opening", r#"{"fields":["state"]}"#))?, "rows.*.state") == "null"

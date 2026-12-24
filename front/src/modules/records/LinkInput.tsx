@@ -10,7 +10,7 @@ import { recordFieldInputLayoutDirectionComponentState } from '@/object-record/r
 import { recordFieldInputLayoutDirectionLoadingComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionLoadingComponentState';
 import { kindOf, kindsState } from '@/records/kinds';
 import { Picker } from '@/records/Picker';
-import { useSave } from '@/records/useSave';
+import { DraftContext, useSave } from '@/records/useSave';
 import { called, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { LegacyDropdownContent } from '@/ui/layout/dropdown/components/LegacyDropdownContent';
@@ -49,6 +49,7 @@ export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
     recordFieldInputLayoutDirectionLoadingComponentState,
   );
   const save = useSave();
+  const isDraft = useContext(DraftContext) !== undefined;
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const box = useRef<HTMLDivElement>(null);
   const now = row?.[field.name] as Linked | null | undefined;
@@ -104,7 +105,7 @@ export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
                   { [field.name]: { ...made, name } },
                   { ...made, values },
                 );
-                if (isSaved) {
+                if (isSaved && !isDraft) {
                   openRecordInSidePanel({
                     recordId: made.id,
                     objectNameSingular: of,

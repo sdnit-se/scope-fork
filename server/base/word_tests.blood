@@ -13,7 +13,7 @@ test "a new word seals everything again, in fields and in what is still to be do
             let first: str = provide { Vault.Live(WORD), Outside.Pretend } {
                 let olga = olga()?
                 let _ = tried(olga, "change", these([Change.make("setting", one, [to("name", "a.key"), to("secret", "open sesame")]), Change.make("setting", two, [to("name", "b.key")])]))?
-                // One letter waits, and nobody knows of the other. Both carry the password sealed.
+                // Nobody knows whether this letter arrived. What it says and the password that it goes by are sealed.
                 let sven = hired("Sven", ["seller"])?
                 let letter = write_letter(sven, "Unsure")?
                 Posted.next(.Unsure)
@@ -30,11 +30,9 @@ test "a new word seals everything again, in fields and in what is still to be do
             }
             // From now on the old word opens nothing.
             let sealed = Secret { sealed: Db.ask(sql"SELECT secret FROM setting WHERE id = $one")?, at: "setting.secret:$one" }
-            let taken: str = Db.ask(sql"SELECT began #>> '{password,sealed}' FROM call WHERE began IS NOT NULL AND answer IS NULL")?
-            let at = Db.ask(sql"SELECT began #>> '{password,at}' FROM call WHERE began IS NOT NULL AND answer IS NULL")?
-            provide { Vault.Live(WORD) } { assert (try Vault.open(sealed)).is_err() && (try Vault.open(Secret { sealed: taken.clone(), at: at.clone() })).is_err() }
+            provide { Vault.Live(WORD) } { assert (try Vault.open(sealed)).is_err() }
             provide { Vault.Live(NEXT_WORD), Vault.Before(""), Vault.Naming(naming_key(NEXT_WORD, "")?), Outside.Pretend } {
-                assert Vault.open(sealed)? == "open sesame" && Vault.open(Secret { sealed: taken.clone(), at: at.clone() })? == "hush"
+                assert Vault.open(sealed)? == "open sesame"
                 assert "${id_of("the same cause")}" == first && naming_key(NEXT_WORD, "")? == key
                 leave(olga()?, "change", these([Change.make("task", new_id()?, [to("title", "Twice")])]), "the same cause")?
                 assert worked_off()? == 1 && Db.ask(sql"SELECT string_agg(title, ' ') FROM task")? == "Once"

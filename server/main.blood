@@ -17,7 +17,6 @@ priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
     b.area("customers", scope.customers.area)?
     b.area("dashboards", scope.dashboards.area)?
     b.area("designer", scope.designer.area)?
-    b.area("export", scope.export.area)?
     b.area("files", scope.files.area)?
     b.area("forms", scope.forms.area)?
     b.area("gmail", scope.gmail.area)?

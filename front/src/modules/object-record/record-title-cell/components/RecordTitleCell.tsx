@@ -12,7 +12,7 @@ import { isTitleCellInEditModeComponentState } from '@/object-record/record-titl
 import { type RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { useFieldHere } from '@/records/useFieldHere';
-import { useSave } from '@/records/useSave';
+import { useInputSave } from '@/records/useSave';
 import { lookOf, nameOf, partsOf, type Row } from '@/records/values';
 import { fieldOf } from '@/records/kinds';
 import { TextInput } from '@/ui/input/components/TextInput';
@@ -65,7 +65,7 @@ type BoxesProps = {
 };
 
 const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
-  const save = useSave();
+  const save = useInputSave(kind.name, row.id);
   const box = useRef<HTMLDivElement>(null);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(parts.map((part) => [part, String(row[part] ?? '')])),
@@ -75,8 +75,6 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
   const [was] = useState(values);
   const leave = (values: Record<string, string>) => {
     void save(
-      kind.name,
-      row.id,
       Object.fromEntries(
         parts
           .filter((part) => values[part] !== was[part])

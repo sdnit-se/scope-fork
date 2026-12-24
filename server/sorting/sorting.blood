@@ -169,17 +169,22 @@ priv fn bench(member: scope.Id, labels: Vec<Label>) -> Bench needs { scope.Recor
     Bench { way: scope.gmail.way_for(.Some(member), "sort")?, model: scope.outside("api.cloudflare.com/client/v4/accounts/${scope.setting<str>("sorting")?}/ai/run/@cf/cloudflare/clef")?, token: scope.secret_of("sorting")?, known: acquaintances(member)?, labels: labels.clone() }
 }
 
-/// What the model is asked, and its answer to each, or nothing when it gave none that can be read.
+/// What the model is asked, and its answer to each, or nothing when it gave none that can be read. The answer is empty when it does not take the
+/// question, however often it is asked.
 priv fn asked(one: Bench, questions: Vec<str>) -> Vec<Option<std.json.Value>> needs { scope.Outside, scope.Vault } fails { scope.Refusal } {
     if questions.is_empty() { return [] }
     let key = scope.Header { name: "authorization", value: "Bearer ${scope.Vault.open(one.token)?}" }
-    let out: Vec<Option<std.json.Value>> = []
+    let (out, silent): (Vec<Option<std.json.Value>>, u64) = ([], 0)
     for question in questions {
+        // What says nothing to three of them says nothing to fifty, and this has to come to an end.
+        if silent == 3 { out.push(.None); continue }
         let got = try scope.Outside.web(scope.Ask { harmless: true, seconds: 20, ..scope.Ask.post(one.model, "application/json", std.bytes.of_str(question), [key.clone()]) })
-        let .Ok(answer) = got else { out.push(.None); continue }
+        let .Ok(answer) = got else { out.push(.None); silent += 1; continue }
+        silent = if answer.status >= 500 { silent + 1 } else { 0 }
         // A wrong token or an account that has used up its day answers the same to all of them.
         if answer.status is 401 | 403 | 404 { fail scope.Refusal.new(.Unset, "The model that judges mail does not know the account that is set up for it.") }
         if answer.status == 429 && std.text.from_utf8_lossy(answer.body).contains("4006") { fail scope.Refusal.new(.Busy, "The model that judges mail has done all it may today.") }
+        if answer.status is 400 | 413 | 422 { out.push(.Some(.Null)); continue }
         let whole: std.json.Value = std.json.decode_bytes(answer.body) ?? .Null
         let result = whole.get_view("result")
         if answer.good() && result is .Some(inner) && inner.get_view("answers") is .Some(answers) { out.push(.Some(answers.to_owned())) } else { out.push(.None) }
@@ -187,21 +192,21 @@ priv fn asked(one: Bench, questions: Vec<str>) -> Vec<Option<std.json.Value>> ne
     out
 }
 
-/// Mail that was judged, and how many of those asked for could not be.
+/// Mail that was judged, how many of those asked for could not be, and how many of these the model does not take.
 @derive(std.Json)
-priv struct Judged { mails: Vec<Evidence>, unread: u64 }
+priv struct Judged { mails: Vec<Evidence>, unread: u64, refused: u64 = 0 }
 
 /// Reads these messages in Gmail and finds out about each what a decision takes. One that is gone is passed over.
 priv fn evidence(one: Bench, gmail: scope.gmail.Gmail, ids: Vec<str>, own: Vec<str>, seen: Vec<Pick> = []) -> Judged needs { scope.Outside, scope.Vault } fails { scope.Refusal } {
     let heads = std.text.join(["&metadataHeaders=$name" for name in HEADS], "")
-    let (mails, unread): (Vec<Evidence>, u64) = ([], 0)
+    let (mails, unread, refused): (Vec<Evidence>, u64, u64) = ([], 0, 0)
     let ranks: Map<str, u64> = Map.new()
     for each in one.known { ranks.insert(each.address.clone(), each.rank) }
     let open: Vec<Envelope> = []
     for id in ids {
         match (try gmail.get<scope.mail.GmailMessage>("messages/$id?format=metadata$heads")) {
             .Ok(message) => if envelope_of(message, own) is .Some(mail) { open.push(mail) } else { unread += 1 },
-            .Err(e) => if scope.gmail.is_shut(e) { fail e.clone() } else if !(e.code is .Unknown) { unread += 1 },
+            .Err(e) => if scope.gmail.is_shut(e) { fail e.clone() } else if !(e.code is .Unknown) { unread += 1; if unread == 3 { fail e.clone() } },
         }
     }
     let (questions, asking): (Vec<str>, Vec<u64>) = ([], [])
@@ -217,13 +222,13 @@ priv fn evidence(one: Bench, gmail: scope.gmail.Gmail, ids: Vec<str>, own: Vec<s
         senders.push(sender)
     }
     let answers = asked(one, questions)?
-    for n in 0..asking.len() { if answers[n] is .Some(answer) { found[asking[n]] = seen_in(answer, open[asking[n]], senders[asking[n]]) } }
+    for n in 0..asking.len() { if answers[n] is .Some(answer) { if answer is .Null { refused += 1 }; found[asking[n]] = seen_in(answer, open[asking[n]], senders[asking[n]]) } }
     for i in 0..open.len() {
         let .Some(judged) = found[i] else { unread += 1; continue }
         let before = seen.find_index { pick => pick.message == open[i].id }
         mails.push(Evidence { mail: open[i].clone(), sender: senders[i].clone(), seen: judged.clone(), scores: if before is .Some(at) { seen[at].scores.clone() } else { [] } })
     }
-    Judged { mails: scored(one, written_to(gmail, mails)?)?, unread }
+    Judged { mails: scored(one, written_to(gmail, mails)?)?, unread, refused }
 }
 
 /// Mail from somebody whom the reader has written to never leaves by itself. Only Gmail knows that, so it is asked about those that would.
@@ -511,8 +516,9 @@ priv fn read(one: Reading) -> Found needs { scope.Outside, scope.Vault } {
         let ids: Vec<str> = []
         for turn in changes.history { for added in turn.added { if !ids.contains(added.message.id) { ids.push(added.message.id.clone()) } } }
         let found = if ids.is_empty() { Judged { mails: [], unread: 0 } } else { evidence(bench, gmail, ids, own_in(gmail, bench.way.account))? }
-        // One that could not be judged is tried again with all the others, or it would never be sorted and nobody would know.
-        if found.unread > 0 { return Found { outcome: "failed" } }
+        // One that could not be judged is tried again with all the others, or it would never be sorted and nobody would know. But one that the
+        // model never takes would keep all the others waiting, so after half an hour it stays in the inbox as it is.
+        if found.unread > (if box.failures < PATIENT { 0 } else { found.refused }) { return Found { outcome: "failed" } }
         Found { outcome: "read", place, mails: found.mails }
     } catch { e => Found { outcome: if scope.gmail.is_shut(e) { "shut" } else { "failed" } } }
 }
@@ -528,6 +534,7 @@ priv fn own_in(gmail: scope.gmail.Gmail, account: str) -> Vec<str> needs { scope
 
 /// After so many failures in a row it stops, and says so.
 priv const MOST_FAILURES: u64 = 12
+priv const PATIENT: u64 = 6
 
 priv fn write_down(one: Reading, found: Found) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
     let .Some(before) = one.box else { return scope.Nothing {} }

@@ -1,7 +1,7 @@
 import { i18n } from '@lingui/core';
 import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 
-import { learn, word } from '~/areas/word';
+import { learn, through, word } from '~/areas/word';
 import '~/utils/i18n/dynamicActivate';
 
 const SWEDISH = {
@@ -39,4 +39,10 @@ it('says in Swedish what the server says, also when it has something of its own 
   expect(word('There are 26 mails (or more) in it.')).toBe(
     'There are 26 mails (or more) in it.',
   );
+});
+
+it('says Scope for a rule that made something, and leaves the names of agents and keys as they are', () => {
+  expect(
+    ['review-has-its-task', 'person.erase', 'Claude', 'our site'].map(through),
+  ).toEqual(['Scope', 'Scope', 'Claude', 'our site']);
 });

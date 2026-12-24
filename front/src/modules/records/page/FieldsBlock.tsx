@@ -92,16 +92,25 @@ type FieldsBlockProps = { block: Block; kind: Kind; row: Row };
 
 /** The fields of a record in the groups that the company has put them in. */
 export const FieldsBlock = ({ block, kind, row }: FieldsBlockProps) => {
-  const { groups, more } = groupsOf(block, kind);
+  const all = groupsOf(block, kind);
+  // What nobody writes here says nothing while it is empty, and neither does a heading with only that below it.
+  const shown = (names: string[]) =>
+    names.filter((name) => {
+      const field = fieldOf(kind, name);
+
+      return field && (isWritten(kind, field) || !isEmpty(field, row));
+    });
+  const more = shown(all.more);
+  const groups = all.groups
+    .map(({ title, fields }) => ({ title, fields: shown(fields) }))
+    .filter(({ fields }) => fields.length > 0);
   const cells = (names: string[]) => (
     <StyledGroup>
       {names.map((name) => {
         const field = fieldOf(kind, name);
 
         return (
-          field &&
-          // What nobody writes here says nothing while it is empty.
-          (isWritten(kind, field) || !isEmpty(field, row)) && (
+          field && (
             <Cell
               key={`${row.id}.${name}`}
               kind={kind}

@@ -126,5 +126,15 @@
   "make": "skapa",
   "change": "ändra",
   "trash": "ta bort",
-  "erase": "radera"
+  "erase": "radera",
+  "Scope": "Scope",
+  "kleer": "Kleer",
+  "delivery": "Webbformulär",
+  "merge": "Sammanslagning",
+  "mailing": "Utskick",
+  "consent": "Scope",
+  "tidied": "Scope",
+  "logo": "Scope",
+  "retention": "Scope",
+  "reports": "Scope"
 }

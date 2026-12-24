@@ -35,7 +35,7 @@ const known = (english: string) =>
 export const through = (name: string) => {
   const said = word(name);
 
-  return said === name && /^[a-z]+(-[a-z]+)+$/.test(name) ? 'Scope' : said;
+  return said === name && /^[a-z]+([-.][a-z]+)+$/.test(name) ? 'Scope' : said;
 };
 
 /** What stands inside another text, such as the name of a field, which may begin with a small letter there. */

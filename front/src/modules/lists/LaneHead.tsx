@@ -7,7 +7,7 @@ import { LightIconButton } from 'twenty-ui/components/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconArrowLeft, IconArrowRight, IconDotsVertical, IconEyeOff, IconPlus, IconSettings } from 'twenty-ui/icon';
 
-import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { fieldOf, kindOf, kindsState, many } from '@/records/kinds';
 import { lookOf } from '@/records/values';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
@@ -18,7 +18,6 @@ import { GroupTotals } from '@/lists/Options';
 import { useList } from '@/lists/useList';
 import { type Groups } from '@/lists/view';
 import { useMenuOpen } from '@/lists/Views';
-import { many } from '@/start/kinds';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
 /** What a column is carried as when it is dragged by its name to another place. */

@@ -1,11 +1,10 @@
 import { type Id, type Kind, type Linked, type Row } from 'scope';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 
-import { objects } from '@/start/kinds';
-import { type View as Listed } from '@/views/types/View';
-import { ViewKey } from '@/views/types/ViewKey';
-import { ViewType, ViewVisibility } from '~/types/old';
 import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import { fieldOf, isInner, kindOf } from '@/records/kinds';
+import { type View as Listed } from '@/views/types/View';
+import { ViewType } from '~/types/old';
 
 export const VIEW = [
   'name',
@@ -36,33 +35,28 @@ export type View = Row<'view', (typeof VIEW)[number]>;
 export type Page = Row<'page', (typeof PAGE)[number]>;
 export type Entry = Row<'entry', (typeof ENTRY)[number]>;
 
-const MADE = {
-  createdAt: '',
-  updatedAt: '',
-  applicationId: '',
-  universalIdentifier: '',
-  isActive: true,
-  isSystemSideEffect: false,
-};
-
 type Ask = { kind: string };
+
+/** Whether a view or a menu entry only stands in for one that nobody has made yet. */
+export const isStandIn = (id: string) => id.startsWith('all.');
+
+/** The kinds that people have lists of. */
+const listed = (kinds: Kind[]) => kinds.filter(({ name }) => !isInner(name));
 
 /** The views that somebody can go to. A kind without one has a list of its first fields. */
 export const views = (kinds: Kind[], all: View[]): Listed[] => {
-  const known = new Map(kinds.map((kind) => [kind.name, kind]));
-  const own = objects(kinds)
+  const own = listed(kinds)
     .filter(
-      ({ id, isSystem }) =>
-        !isSystem &&
-        !all.some(({ ask, owner }) => !owner && (ask as Ask).kind === id),
+      ({ name }) =>
+        !all.some(({ ask, owner }) => !owner && (ask as Ask).kind === name),
     )
-    .map(({ id, labelPlural }): View => ({
-      id: `all.${id}`,
-      name: labelPlural,
+    .map(({ name, words, fields }): View => ({
+      id: `all.${name}`,
+      name: words,
       icon: null,
       looks: 'table',
-      ask: { kind: id },
-      columns: (known.get(id)?.fields ?? [])
+      ask: { kind: name },
+      columns: fields
         .filter(({ common, type }) => !common && type !== 'secret')
         .slice(0, 8)
         .map(({ name }) => ({ field: name })),
@@ -73,48 +67,38 @@ export const views = (kinds: Kind[], all: View[]): Listed[] => {
 
   // What somebody may not see, or what is gone, is not among them.
   return [...own, ...all].flatMap((view) => {
-    const kind = known.get((view.ask as Ask).kind);
+    const kind = kindOf(kinds, (view.ask as Ask).kind);
     if (!kind) return [];
 
     return {
       id: view.id,
       name: view.name ?? '',
       icon: view.icon ?? '',
-      key: isStandIn(view.id) ? ViewKey.INDEX : null,
       type: view.looks === 'board' ? ViewType.KANBAN : ViewType.TABLE,
-      objectMetadataId: kind.name,
+      kind: kind.name,
       position: view.place ?? 0,
-      visibility: view.owner
-        ? ViewVisibility.UNLISTED
-        : ViewVisibility.WORKSPACE,
+      isOwn: Boolean(view.owner),
       columns: ((view.columns ?? []) as { field: string }[])
         .map(({ field }) => field)
-        .filter((name) => kind.fields.some((one) => one.name === name)),
+        .filter((name) => fieldOf(kind, name)),
     };
   });
 };
 
 const leadsTo = ({ kind, target, address }: Entry) => {
-  if (kind)
-    return {
-      type: NavigationMenuItemType.OBJECT,
-      targetObjectMetadataId: kind,
-    };
+  if (kind) return { type: NavigationMenuItemType.OBJECT, kind };
   if (address) return { type: NavigationMenuItemType.LINK, link: address };
   const to = target as Linked | null;
   if (!to) return { type: NavigationMenuItemType.FOLDER };
   if (to.kind === 'view')
     return { type: NavigationMenuItemType.VIEW, viewId: to.id };
+
   return {
     type: NavigationMenuItemType.RECORD,
-    targetObjectMetadataId: to.kind,
-    targetRecordId: to.id,
-    targetRecordIdentifier: { id: to.id, labelIdentifier: to.name ?? '' },
+    kind: to.kind,
+    record: { id: to.id, name: to.name ?? '' },
   };
 };
-
-/** Whether a view or a menu entry only stands in for one that nobody has made yet. */
-export const isStandIn = (id: string) => id.startsWith('all.');
 
 /** What somebody has taken away from the menu for themselves. */
 export const takenAway = (all: Entry[]) => {
@@ -124,39 +108,28 @@ export const takenAway = (all: Entry[]) => {
 };
 
 /** The menu. Until a company has arranged one it is the kinds there are. */
-export const entries = (kinds: Kind[], all: Entry[]): NavigationMenuItem[] => {
-  const arranged = all.some(({ member }) => !member);
-  const own = objects(kinds)
-    .filter(({ isSystem }) => !isSystem)
-    .map(
-      ({ id }, place) =>
-        ({
-          ...(Object.fromEntries(ENTRY.map((field) => [field, null])) as Omit<
-            Entry,
-            'id'
-          >),
-          id: `all.${id}`,
-          sort: 'kind',
-          kind: id,
-          place,
-        }) satisfies Entry,
-    );
-  return (
-    [...(arranged ? [] : own), ...all]
-      // One that leads to something closed or in the trash is not shown, until that is back.
-      .filter(
-        ({ sort, target }) => sort !== 'hides' && (sort !== 'record' || target),
-      )
-      .map((entry) => ({
-        ...MADE,
-        id: entry.id,
-        name: entry.name,
-        icon: entry.icon,
-        color: entry.color,
-        folderId: entry.folder?.id,
-        position: entry.place ?? 0,
-        userWorkspaceId: entry.member?.id,
-        ...leadsTo(entry),
-      }))
-  );
-};
+export const entries = (kinds: Kind[], all: Entry[]): NavigationMenuItem[] => [
+  ...(all.some(({ member }) => !member)
+    ? []
+    : listed(kinds).map(({ name }, position) => ({
+        id: `all.${name}`,
+        type: NavigationMenuItemType.OBJECT,
+        kind: name,
+        position,
+      }))),
+  ...all
+    // One that leads to something closed or in the trash is not shown, until that is back.
+    .filter(
+      ({ sort, target }) => sort !== 'hides' && (sort !== 'record' || target),
+    )
+    .map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      icon: entry.icon,
+      color: entry.color,
+      folderId: entry.folder?.id,
+      position: entry.place ?? 0,
+      userWorkspaceId: entry.member?.id,
+      ...leadsTo(entry),
+    })),
+];

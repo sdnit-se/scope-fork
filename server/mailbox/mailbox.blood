@@ -299,7 +299,8 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
     if !one.spam { stands_on([thread])? }
     if reply is .Some(id) { came_back(id, mail.id)? }
     let called = if mail.subject.is_empty() { "mail" } else { scope.shortly(mail.subject).replace("/", "-") }
-    if full || !came.left_out.is_empty() { return scope.Touched { touched } }
+    // What a reply of ours had with it stands on the reply.
+    if full || !came.left_out.is_empty() || reply.is_some() { return scope.Touched { touched } }
     let apart: Vec<(u64, u64)> = []
     let _ = keep_files(whole, ask.mail, message, 1, mut apart)?
     // The mail itself with what its page looked like, and without the files that are kept beside it.

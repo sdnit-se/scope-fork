@@ -2,10 +2,9 @@ import { useStore } from 'jotai';
 import { useCallback } from 'react';
 import { type Change, scope } from 'scope';
 
-import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
-import { getLinkNavigationMenuItemComputedLink } from '@/navigation-menu-item/common/utils/getLinkNavigationMenuItemComputedLink';
+import { navigationMenuItemsState } from '@/navigation-menu-item/common/states/navigationMenuItemsState';
 import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
-import { NavigationMenuItemType } from 'twenty-shared/types';
+import { getLinkNavigationMenuItemComputedLink } from '@/navigation-menu-item/common/utils/getLinkNavigationMenuItemComputedLink';
 
 type Item = Partial<NavigationMenuItem> & { id: string };
 
@@ -17,8 +16,6 @@ const FIELDS = {
   position: 'place',
   folderId: 'folder',
   userWorkspaceId: 'member',
-  viewId: 'target',
-  targetRecordId: 'target',
 } as const;
 
 /** A menu entry, or what is new in one, as the server keeps it. */
@@ -27,18 +24,16 @@ export const written = (item: Partial<NavigationMenuItem>) => ({
     Object.entries(FIELDS).flatMap(([from, to]) => {
       const value = item[from as keyof typeof FIELDS];
 
-      // Of the two that can lead somewhere only one does.
-      return value === undefined || (value === null && to === 'target')
-        ? []
-        : [[to, value]];
+      return value === undefined ? [] : [[to, value]];
     }),
   ),
   ...(item.link !== undefined && {
     address: getLinkNavigationMenuItemComputedLink({ link: item.link }) || null,
   }),
-  ...(item.type === NavigationMenuItemType.OBJECT && {
-    kind: item.targetObjectMetadataId,
-  }),
+  // It leads to a view, a record or a list.
+  ...(item.viewId || item.record
+    ? { target: item.viewId ?? item.record?.id }
+    : item.kind && { kind: item.kind }),
 });
 
 /** What is other in an entry than it was, and that. An address is written in more ways than one, so it is not compared. */
@@ -74,7 +69,7 @@ export const useChangeMenu = () => {
       gone: named = [],
       also = [],
     }: {
-      make?: Item[];
+      make?: NavigationMenuItem[];
       set?: Item[];
       /** Those that are set as they were when somebody began, when that was a while ago. */
       was?: Map<string, Item>;
@@ -82,9 +77,8 @@ export const useChangeMenu = () => {
       /** Something else that is saved with it or not at all, such as the pages that were arranged meanwhile. */
       also?: Change[];
     }) => {
-      const atom = metadataStoreState.atomFamily('navigationMenuItems');
-      const before = store.get(atom);
-      const all = before.current as NavigationMenuItem[];
+      const { atom } = navigationMenuItemsState;
+      const all = store.get(atom);
       const gone = all
         .filter(
           ({ id, folderId }) =>
@@ -113,20 +107,17 @@ export const useChangeMenu = () => {
       if (changes.length === 0) return;
 
       const news = new Map(set.map((item) => [item.id, item]));
-      store.set(atom, {
-        ...before,
-        current: [
-          ...all
-            .filter(({ id }) => !gone.includes(id))
-            .map((item) => ({ ...item, ...news.get(item.id) })),
-          ...make,
-        ],
-      });
+      store.set(atom, [
+        ...all
+          .filter(({ id }) => !gone.includes(id))
+          .map((item) => ({ ...item, ...news.get(item.id) })),
+        ...make,
+      ]);
 
       try {
         await scope.change(changes);
       } catch (error) {
-        store.set(atom, before);
+        store.set(atom, all);
         throw error;
       }
     },

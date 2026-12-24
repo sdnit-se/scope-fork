@@ -1,10 +1,9 @@
-import { NavigationDrawerOpenedSection } from '@/navigation-menu-item/display/sections/components/NavigationDrawerOpenedSection';
-import { NavigationDrawerWorkspaceSectionSkeletonLoader } from '@/object-metadata/components/NavigationDrawerWorkspaceSectionSkeletonLoader';
-
 import { styled } from '@linaria/react';
 import { lazy, Suspense } from 'react';
-
 import { themeCssVariables } from 'twenty-ui/theme';
+
+import { NavigationDrawerOpenedSection } from '@/navigation-menu-item/display/sections/components/NavigationDrawerOpenedSection';
+import { NavigationDrawerWorkspaceSectionSkeletonLoader } from '@/navigation-menu-item/display/sections/workspace/components/NavigationDrawerWorkspaceSectionSkeletonLoader';
 
 const FavoritesSectionDispatcher = lazy(() =>
   import('@/navigation-menu-item/display/sections/favorites/components/FavoritesSectionDispatcher').then(
@@ -14,10 +13,10 @@ const FavoritesSectionDispatcher = lazy(() =>
   ),
 );
 
-const WorkspaceSectionDispatcher = lazy(() =>
-  import('@/navigation-menu-item/display/sections/workspace/components/WorkspaceSectionDispatcher').then(
+const WorkspaceSection = lazy(() =>
+  import('@/navigation-menu-item/display/sections/workspace/components/WorkspaceSection').then(
     (module) => ({
-      default: module.WorkspaceSectionDispatcher,
+      default: module.WorkspaceSection,
     }),
   ),
 );
@@ -34,7 +33,7 @@ export const MainNavigationDrawerScrollableItems = () => {
       <NavigationDrawerOpenedSection />
       <Suspense fallback={<NavigationDrawerWorkspaceSectionSkeletonLoader />}>
         <FavoritesSectionDispatcher />
-        <WorkspaceSectionDispatcher />
+        <WorkspaceSection />
       </Suspense>
     </StyledScrollableItemsContainer>
   );

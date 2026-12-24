@@ -1,9 +1,9 @@
 import { type ComponentType } from 'react';
 import { type Kind } from 'scope';
-import { type CommandMenuContextApi } from 'twenty-shared/types';
 import { type IconComponent } from 'twenty-ui/icon';
 
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
+import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { type Block } from '@/records/page/layout';
 import { type Row } from '@/records/values';
 import { type PermissionFlagType } from '~/types/old';

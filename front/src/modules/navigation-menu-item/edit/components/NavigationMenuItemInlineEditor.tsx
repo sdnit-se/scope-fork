@@ -1,26 +1,27 @@
-import { navigationMenuItemIdToRenameState } from '@/navigation-menu-item/common/states/navigationMenuItemIdToRenameState';
-import { getLinkNavigationMenuItemLabel } from '@/navigation-menu-item/display/link/utils/getLinkNavigationMenuItemLabel';
-import { ColoredIcon } from '@/ui/icon/components/ColoredIcon';
-import { useIcons } from 'twenty-ui/icon';
-import { NavigationMenuItemNameInputFocusEffect } from '@/navigation-menu-item/edit/effect-components/NavigationMenuItemNameInputFocusEffect';
-import { useState, type ReactNode } from 'react';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
+import { useState, type ReactNode } from 'react';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { useIcons } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { parseThemeColor } from 'twenty-ui/utilities';
-import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
-import { TextInput } from '@/ui/field/input/components/TextInput';
-import { IconPicker } from '@/ui/input/components/IconPicker';
-import { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';
-import { useNavigationMenuItemEditController } from '@/navigation-menu-item/edit/hooks/useNavigationMenuItemEditController';
-import { DEFAULT_NAVIGATION_MENU_ITEM_COLOR_FOLDER } from '@/navigation-menu-item/common/constants/NavigationMenuItemDefaultColorFolder';
+
 import { FOLDER_ICON_DEFAULT } from '@/navigation-menu-item/common/constants/FolderIconDefault';
-import { NavigationDrawerItemEditingContext } from '@/ui/navigation/navigation-drawer/contexts/NavigationDrawerItemEditingContext';
+import { DEFAULT_NAVIGATION_MENU_ITEM_COLOR_FOLDER } from '@/navigation-menu-item/common/constants/NavigationMenuItemDefaultColorFolder';
+import { navigationMenuItemIdToRenameState } from '@/navigation-menu-item/common/states/navigationMenuItemIdToRenameState';
 import { selectedNavigationMenuItemIdInEditModeState } from '@/navigation-menu-item/common/states/selectedNavigationMenuItemIdInEditModeState';
-import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';
+import { useShown } from '@/navigation-menu-item/display/shown';
+import { NavigationMenuItemNameInputFocusEffect } from '@/navigation-menu-item/edit/effect-components/NavigationMenuItemNameInputFocusEffect';
+import { useNavigationMenuItemEditController } from '@/navigation-menu-item/edit/hooks/useNavigationMenuItemEditController';
+import { TextInput } from '@/ui/field/input/components/TextInput';
+import { ColoredIcon } from '@/ui/icon/components/ColoredIcon';
+import { IconPicker } from '@/ui/input/components/IconPicker';
+import { NavigationDrawerItemEditingContext } from '@/ui/navigation/navigation-drawer/contexts/NavigationDrawerItemEditingContext';
 import { useIsNavigationDrawerContentExpanded } from '@/ui/navigation/navigation-drawer/hooks/useIsNavigationDrawerContentExpanded';
+import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 
 const StyledEditor = styled.div`
   display: contents;
@@ -85,6 +86,7 @@ export const NavigationMenuItemInlineEditor = ({
 }: NavigationMenuItemInlineEditorProps) => {
   const { t } = useLingui();
   const { getIcon } = useIcons();
+  const shown = useShown()(item);
   const { updateItem } = useNavigationMenuItemEditController(
     isDefined(item.userWorkspaceId) ? 'favorite' : 'workspace',
   );
@@ -150,7 +152,7 @@ export const NavigationMenuItemInlineEditor = ({
     />
   ) : (
     <StyledButton type="button" aria-label={t`Edit link`} onClick={onEditLink}>
-      <NavigationMenuItemIcon navigationMenuItem={item} />
+      {shown && <NavigationMenuItemIcon item={item} shown={shown} />}
     </StyledButton>
   );
   const label =
@@ -198,7 +200,7 @@ export const NavigationMenuItemInlineEditor = ({
           }
         }}
       >
-        {isFolder ? item.name : getLinkNavigationMenuItemLabel(item)}
+        {shown?.label}
       </StyledLabelButton>
     );
   return (

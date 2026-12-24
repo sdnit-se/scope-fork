@@ -28,13 +28,13 @@ import { Button } from 'twenty-ui/primitives/input';
 import { Card } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { INNER } from '@/records/kinds';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SaveAndCancelButtons } from '@/settings/components/SaveAndCancelButtons/SaveAndCancelButtons';
 import { SettingsOptionCardContentCounter } from '@/settings/components/SettingsOptions/SettingsOptionCardContentCounter';
 import { SettingsOptionCardContentSelect } from '@/settings/components/SettingsOptions/SettingsOptionCardContentSelect';
 import { SettingsOptionCardContentSwitch } from '@/settings/components/SettingsOptions/SettingsOptionCardContentSwitch';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
-import { INNER } from '@/start/kinds';
 import { IconPicker } from '@/ui/input/components/IconPicker';
 import { Select } from '@/ui/input/components/Select';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
@@ -43,7 +43,6 @@ import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDi
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { word } from '~/areas/word';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
-
 import { Choices, kept, type Written, written } from './Choices';
 import {
   type FieldRow,
@@ -182,7 +181,8 @@ const Form = ({
       const next = {
         icon: draft.icon,
         // Words that came in English and are shown in Swedish stay as they are until somebody writes others.
-        words: field?.words && word(field.words) === words ? field.words : words,
+        words:
+          field?.words && word(field.words) === words ? field.words : words,
         description: draft.description?.trim() || null,
         shown: Object.keys(draft.shown).length > 0 ? draft.shown : null,
         one: draft.one,
@@ -228,7 +228,8 @@ const Form = ({
         do: 'change',
         with: { changes: [{ kind: 'field', id, set, from }] },
       });
-      const first = Object.keys(others).length > 0 ? others : { words: was.words };
+      const first =
+        Object.keys(others).length > 0 ? others : { words: was.words };
       const steps: Step[] = [
         // What a colleague has changed since is found out before anything is taken away.
         change(
@@ -403,7 +404,8 @@ const Form = ({
                         options={shape.kinds
                           .filter(
                             ({ name, off }) =>
-                              !off && (!INNER.has(name ?? '') || name === 'member'),
+                              !off &&
+                              (!INNER.has(name ?? '') || name === 'member'),
                           )
                           .map((one) => ({
                             value: one.name ?? '',
@@ -574,12 +576,7 @@ const FieldPage = () => {
     shape &&
     kind &&
     (field || !name) && (
-      <Form
-        key={field?.id ?? 'new'}
-        kind={kind}
-        shape={shape}
-        field={field}
-      />
+      <Form key={field?.id ?? 'new'} kind={kind} shape={shape} field={field} />
     )
   );
 };

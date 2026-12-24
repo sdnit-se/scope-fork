@@ -1,0 +1,12 @@
+SET search_path = marketing_delivery;
+-- Who may be written to, and what they have said.
+CREATE TABLE contact (id uuid PRIMARY KEY, email text NOT NULL UNIQUE CHECK (email ~ '^[^[:space:]<> ,;]+@[^[:space:]<> ,;]+$'), subscribed boolean NOT NULL DEFAULT false, blocked boolean NOT NULL DEFAULT false, suppression_reason text, CHECK (NOT blocked OR suppression_reason IS NOT NULL));
+CREATE TABLE person_contact (person_id uuid PRIMARY KEY, contact_id uuid NOT NULL REFERENCES contact (id));
+CREATE TABLE consent_evidence (id uuid PRIMARY KEY, contact_id uuid NOT NULL REFERENCES contact (id), email text NOT NULL, action text NOT NULL CHECK (action IN ('granted', 'withdrawn')), actor text NOT NULL CHECK (length(btrim(actor)) > 0), provenance text NOT NULL CHECK (length(btrim(provenance)) > 0), occurred_at timestamptz NOT NULL, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE TABLE tracking_consent (id uuid PRIMARY KEY, contact_id uuid NOT NULL REFERENCES contact (id), email text NOT NULL, action text NOT NULL CHECK (action IN ('granted', 'withdrawn')), source text NOT NULL CHECK (source IN ('confirmation', 'preferences', 'website-form', 'stop-link', 'import')), wording text NOT NULL CHECK (length(btrim(wording)) > 0), occurred_at timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE TABLE imported_delivery_warning (id uuid PRIMARY KEY, contact_id uuid NOT NULL REFERENCES contact (id), email text NOT NULL, detail text NOT NULL CHECK (length(btrim(detail)) BETWEEN 1 AND 100), occurred_at timestamptz NOT NULL, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE TABLE preferences_token (token_hash text PRIMARY KEY CHECK (token_hash ~ '^[a-f0-9]{64}$'), contact_id uuid NOT NULL REFERENCES contact (id), email text NOT NULL, purpose text NOT NULL CHECK (purpose = 'unsubscribe'), created_at timestamptz NOT NULL DEFAULT clock_timestamp(), expires_at timestamptz);
+CREATE FUNCTION protect_consent_evidence() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Immutable consent evidence'; END $$;
+CREATE TRIGGER protect_consent_evidence BEFORE UPDATE OR DELETE ON consent_evidence FOR EACH ROW EXECUTE FUNCTION protect_consent_evidence();
+CREATE TRIGGER protect_tracking_consent BEFORE UPDATE OR DELETE ON tracking_consent FOR EACH ROW EXECUTE FUNCTION protect_consent_evidence();
+CREATE TRIGGER protect_imported_delivery_warning BEFORE UPDATE OR DELETE ON imported_delivery_warning FOR EACH ROW EXECUTE FUNCTION protect_consent_evidence();

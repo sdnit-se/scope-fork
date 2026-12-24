@@ -1,4 +1,4 @@
-/// Mailing lists, who is on them, and what a colleague has said about somebody's mail.
+/// Mailing lists and who is on them, what a colleague has said about somebody's mail, and every yes and no with its proof.
 namespace moving.audience
 
 pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
@@ -20,5 +20,57 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.same("person", "personId")
     p.passes("t.\"listId\" IS NULL OR t.\"personId\" IS NULL", "It puts nobody on a list, or on no list")
     p.leaves("position", "Nobody orders them")
-    p.awaits("marketing_delivery.contact marketing_delivery.person_contact marketing_delivery.consent_evidence marketing_delivery.preferences_token marketing_delivery.imported_delivery_warning marketing_delivery.tracking_consent", .Marketing)
+
+    // Whoever says no there after everything has gone over is heard here too, for as long as somebody lays.
+    // An address is kept by the hash of it. On the way back it is needed in letters again, and then somebody who has it says it.
+    p.lays("address", "marketing_delivery.contact", place: .Marketing, always: true, adds: true, open: true)
+    p.made("key", "email", "encode(sha256(convert_to(lower(btrim(t.email)), 'UTF8')), 'hex')", [("email", "n.email")])
+    p.knows("email", "coalesce((SELECT p.email FROM person p WHERE address_key(p.email) = t.key LIMIT 1), (SELECT e FROM person p, unnest(p.more_emails) e WHERE address_key(e) = t.key LIMIT 1), (SELECT l.recipient FROM letter l WHERE address_key(l.recipient) = t.key LIMIT 1))")
+    p.made("stopped_at", "blocked", "CASE WHEN t.blocked OR $BOUNCED IS NOT NULL THEN coalesce((SELECT min(f.occurred_at) $REPORTED), $FIRST_KNOWN) END", [("blocked", "n.stopped_at IS NOT NULL")])
+    p.made("stopped_why", "suppression_reason", "CASE WHEN t.blocked OR $BOUNCED IS NOT NULL THEN CASE WHEN t.suppression_reason IS NULL OR t.suppression_reason LIKE 'ses-%' THEN coalesce($BOUNCED, CASE t.suppression_reason WHEN 'ses-complaint' THEN 'complained' ELSE 'bounced' END) ELSE t.suppression_reason END END",
+        [("suppression_reason", "CASE WHEN n.stopped_at IS NOT NULL THEN CASE n.stopped_why WHEN 'bounced' THEN 'ses-permanent_bounce' WHEN 'complained' THEN 'ses-complaint' ELSE coalesce(n.stopped_why, 'stopped') END END")])
+    // Nobody wrote down there when an address came.
+    p.made("made_at", "id", "coalesce($FIRST_KNOWN)")
+    // The link in a letter stops working there when the address is written in another way than it was then.
+    p.made("ways_out", "id", "(SELECT array_agg(k.token_hash ORDER BY k.created_at, k.token_hash) FROM marketing_delivery.preferences_token k WHERE k.contact_id = t.id AND k.email = t.email)")
+    p.figure("newsletters", "subscribed", "CASE WHEN t.subscribed THEN 'yes' WHEN EXISTS (SELECT $SAID) THEN 'no' END", [("subscribed", "coalesce(n.newsletters = 'yes', false)")])
+    p.figure("ever_no", "id", "EXISTS (SELECT $SAID AND e.action = 'withdrawn')")
+    p.figure("measuring", "id", "(SELECT CASE k.action WHEN 'granted' THEN 'yes' ELSE 'no' END FROM marketing_delivery.tracking_consent k WHERE k.contact_id = t.id ORDER BY k.occurred_at DESC, k.action = 'withdrawn' DESC LIMIT 1)")
+    p.tells_back("INSERT INTO marketing_delivery.preferences_token (token_hash, contact_id, email, purpose) SELECT h, c.id, c.email, 'unsubscribe' FROM one n JOIN marketing_delivery.contact c ON c.id = n.id CROSS JOIN unnest(n.ways_out) h ON CONFLICT DO NOTHING")
+
+    p.lays("consent", "marketing_delivery.consent_evidence", place: .Marketing, adds: true, open: true, locked: "protect_consent_evidence", back: "n.about = 'newsletters'")
+    said(mut p, "provenance")
+    p.made("about", "id", "'newsletters'::text")
+    // A colleague stands there by id, and whoever else wrote it down by a name.
+    p.made("told_by", "actor", "CASE WHEN NOT ($COLLEAGUE) THEN t.actor END", [("actor", "coalesce(nullif(n.told_by, ''), n.made_by::text, 'Scope')")])
+    p.made("made_by", "actor", "CASE WHEN $COLLEAGUE THEN t.actor::uuid END")
+    p.made("made_at", "recorded_at", "t.recorded_at", [("recorded_at", "n.made_at")])
+    p.tells_back("UPDATE marketing_delivery.contact c SET subscribed = (SELECT e.action = 'granted' FROM marketing_delivery.consent_evidence e WHERE e.contact_id = c.id ORDER BY e.occurred_at DESC, e.action = 'withdrawn' DESC LIMIT 1) FROM (SELECT DISTINCT address FROM one) n WHERE c.id = n.address")
+
+    p.lays("consent", "marketing_delivery.tracking_consent", place: .Marketing, adds: true, open: true, locked: "protect_tracking_consent", back: "n.about = 'measuring'")
+    said(mut p, "wording")
+    p.made("about", "id", "'measuring'::text")
+    p.made("told_by", "source", "t.source", [("source", "CASE WHEN n.told_by IN ('confirmation', 'preferences', 'website-form', 'stop-link', 'import') THEN n.told_by ELSE 'preferences' END")])
+    p.made("made_at", "occurred_at", "t.occurred_at")
+    p.stays("marketing_delivery.preferences_token", "Read for each address, and nothing by itself", .Marketing)
+    p.stays("marketing_delivery.person_contact", "Which address somebody had when a colleague wrote down what they said. It is found by the address itself", .Marketing)
 }
+
+/// What both tables of what people have said have alike. One that was written down for another address than the one it stands on belongs to
+/// that one.
+priv fn said(mut p: moving.Plan, words: str) {
+    p.made("address", "contact_id email", "coalesce((SELECT c.id FROM marketing_delivery.contact c WHERE lower(btrim(c.email)) = lower(btrim(t.email)) ORDER BY c.id = t.contact_id DESC LIMIT 1), t.contact_id)",
+        [("contact_id", "n.address"), ("email", "(SELECT c.email FROM marketing_delivery.contact c WHERE c.id = n.address)")])
+    p.made("said", "action", "CASE t.action WHEN 'granted' THEN 'yes' ELSE 'no' END", [("action", "CASE n.said WHEN 'yes' THEN 'granted' ELSE 'withdrawn' END")])
+    p.same("source", words)
+    p.same("happened", "occurred_at")
+}
+
+/// The first that is known of an address `t`, or else of any.
+priv const FIRST_KNOWN: str = "(SELECT min(w.recorded_at) FROM marketing_delivery.imported_delivery_warning w WHERE w.contact_id = t.id), (SELECT min(e.recorded_at) $SAID), (SELECT min(e.recorded_at) FROM marketing_delivery.consent_evidence e), 'epoch'"
+priv const COLLEAGUE: str = "t.actor ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$$'"
+/// What somebody with the address `t` has said to newsletters.
+priv const SAID: str = "FROM marketing_delivery.consent_evidence e WHERE e.contact_id = t.id"
+/// What Amazon has reported of the address `t` that ends all mail there, and the worst of that.
+priv const REPORTED: str = "FROM marketing_delivery.ses_feedback f WHERE lower(btrim(f.recipient)) = lower(btrim(t.email)) AND f.kind IN ('permanent_bounce', 'complaint')"
+priv const BOUNCED: str = "(SELECT CASE min(f.kind) WHEN 'complaint' THEN 'complained' ELSE 'bounced' END $REPORTED HAVING count(*) > 0)"

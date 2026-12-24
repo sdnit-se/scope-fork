@@ -5,7 +5,7 @@ import { partsOf, withinGroup } from '@/lists/groups';
 import { type Test, testOf, testsIn, whereOf } from '@/lists/tests';
 import { figureOf } from '@/lists/totals';
 import { valuesFor } from '@/lists/useNew';
-import { orderOf } from '@/lists/view';
+import { columnsOf, orderOf, viewOf } from '@/lists/view';
 
 const field = (name: string, type: string, more = {}) => ({ name, words: name, type, one: false, needed: false, fixed: false, common: false, sets: true, ...more });
 const kind = {
@@ -87,4 +87,12 @@ it('works out shares and counts from what the server gives', () => {
 it('sorts without what is closed to whoever looks', () => {
   expect(orderOf(kind, ['-hidden', 'name'])).toEqual(['name']);
   expect(orderOf(kind, ['-hidden'])).toEqual(['-made_at']);
+});
+
+it('gives a table for which nobody has chosen columns the usual ones', () => {
+  const view = { id: 'v', name: 'Old', looks: 'table', ask: { kind: 'deal' }, columns: null };
+  const names = (row: object) => columnsOf(kind, viewOf(row as Parameters<typeof viewOf>[0])).map(({ field: { name } }) => name);
+  expect(names(view).slice(0, 2)).toEqual(['name', 'amount']);
+  expect(names({ ...view, columns: [{ field: 'stage' }] })).toEqual(['stage']);
+  expect(names({ ...view, looks: 'board' })).toEqual([]);
 });

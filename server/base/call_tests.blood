@@ -151,3 +151,16 @@ test "somebody who has the database but not the way in gets nothing" {
         }
     }
 }
+
+test "however many have asked, the next one sees as much as the first" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            Db.shaped("trial")
+            for _ in 0..70 {
+                let one = Actor { member: .Some(new_id()?), ..olga.clone() }
+                assert shape(one, "task")?.name == "task" && shape(one, "company")?.name == "company"
+            }
+        }
+    }
+}

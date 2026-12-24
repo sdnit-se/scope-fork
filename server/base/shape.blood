@@ -129,13 +129,19 @@ priv struct Shaped { name: str, @std.Json(raw) kind: str }
 
 /// The kinds `by` may see, or the one named. What takes long is to find out what they may see at all, so all of it is remembered at once.
 priv fn shapes(by: Actor, name: str = "") -> Vec<Kind> needs { Db } fails { Refusal } {
-    let who = std.json.encode(Seer.of(by))
+    let who = seen_by(by)
     if Db.recall("kinds $who") is .Some(names) { return [decoded(Db.recall("kind $one $who") ?? fail Refusal.broken())? for one in worded_list(names) if name is "" || one == name] }
-    let all: Vec<Shaped> = rows(shaping(by, if Db.remembers() { "" } else { name })?)?
-    for one in all { Db.remember("kind ${one.name} $who", one.kind) }
-    Db.remember("kinds $who", std.text.join([one.name.clone() for one in all], " "))
+    let kept = Db.makes_room()
+    let all: Vec<Shaped> = rows(shaping(by, if kept { "" } else { name })?)?
+    if kept {
+        for one in all { Db.remember("kind ${one.name} $who", one.kind) }
+        Db.remember("kinds $who", std.text.join([one.name.clone() for one in all], " "))
+    }
     [decoded(one.kind)? for one in all if name is "" || one.name == name]
 }
+
+/// All of a caller that decides what they see.
+priv fn seen_by(by: Actor) -> str { std.json.encode(Seer.of(by)) }
 
 priv fn shaping(by: Actor, name: str) -> sql.Query needs { Db } fails { Refusal } {
     sql"""

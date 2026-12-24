@@ -2,7 +2,7 @@ import { useLingui } from '@lingui/react/macro';
 import { scope } from 'scope';
 
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
-import { useLocaleOptions } from '@/localization/hooks/useLocaleOptions';
+import { LANGUAGES } from '@/localization/language';
 import { Select } from '@/ui/input/components/Select';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useDo } from '~/areas/rows';
@@ -12,7 +12,6 @@ export const LocalePicker = () => {
   const { t } = useLingui();
   const { does } = useDo();
   const me = useAtomStateValue(currentWorkspaceMemberState);
-  const options = useLocaleOptions();
 
   return (
     me && (
@@ -21,9 +20,11 @@ export const LocalePicker = () => {
         label={t`Language`}
         dropdownWidthAuto
         fullWidth
-        withSearchInput
         value={me.locale}
-        options={options}
+        options={Object.entries(LANGUAGES).map(([value, label]) => ({
+          value,
+          label,
+        }))}
         onChange={(language) =>
           void does(() => scope.act('profile.change', { language }))
         }

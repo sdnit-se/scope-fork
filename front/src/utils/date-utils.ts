@@ -1,12 +1,7 @@
 import { isDate, isNumber, isString } from '@sniptt/guards';
 import {
   differenceInCalendarDays,
-  differenceInDays,
-  differenceInYears,
-  format,
-  formatDistance,
   formatDistanceToNow,
-  isToday,
   isValid,
   parseISO,
   type Locale,
@@ -14,11 +9,11 @@ import {
 
 import { DateFormat } from '@/localization/constants/DateFormat';
 import { TimeFormat } from '@/localization/constants/TimeFormat';
-import { CustomError, isDefined } from 'twenty-shared/utils';
+import { CustomError } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
 
 import { i18n } from '@lingui/core';
-import { plural, t } from '@lingui/core/macro';
+import { t } from '@lingui/core/macro';
 import { logError } from './logError';
 
 // TODO: review all of this with Temporal
@@ -58,39 +53,6 @@ export const parseDate = (dateToParse: Date | string | number): Date => {
   return formattedDate;
 };
 
-export const formatDate = (
-  dateToFormat: Date | string | number,
-  formatString: string,
-) => {
-  try {
-    const parsedDate = parseDate(dateToFormat);
-    return format(parsedDate, formatString);
-  } catch (error) {
-    logError(error);
-    return '';
-  }
-};
-
-export const beautifyExactDateTime = (
-  dateToBeautify: Date | string | number,
-) => {
-  const parsedDate = parseDate(dateToBeautify);
-  const isTodayDate = isToday(parsedDate);
-  const dateFormat = doNotTranslate(
-    isTodayDate ? 'HH:mm' : 'MMM d, yyyy · HH:mm',
-  );
-  return formatDate(dateToBeautify, dateFormat);
-};
-
-export const beautifyExactDate = (dateToBeautify: Date | string | number) => {
-  const parsedDate = parseDate(dateToBeautify);
-  const isTodayDate = isToday(parsedDate);
-  if (isTodayDate) {
-    return t`Today`;
-  }
-  return formatDate(dateToBeautify, doNotTranslate('MMM d, yyyy'));
-};
-
 export const beautifyPastDateRelativeToNow = (
   pastDate: Date | string | number,
   locale?: Locale,
@@ -117,43 +79,6 @@ export const beautifyPastDateRelativeToNow = (
   }
 };
 
-export const beautifyPastDateRelativeToNowShort = (
-  pastDate: Date | string | number,
-) => {
-  try {
-    const parsedDate = parseDate(pastDate);
-    const now = new Date();
-    const diffInSeconds = Math.abs(
-      (now.getTime() - parsedDate.getTime()) / 1000,
-    );
-
-    if (diffInSeconds < 60) return t`now`;
-
-    const diffInMinutes = Math.floor(diffInSeconds / 60);
-    if (diffInMinutes < 60) return `${diffInMinutes}m`;
-
-    const diffInHours = Math.floor(diffInMinutes / 60);
-    if (diffInHours < 24) return `${diffInHours}h`;
-
-    const diffInDays = Math.floor(diffInHours / 24);
-    if (diffInDays < 7) return `${diffInDays}d`;
-
-    const diffInWeeks = Math.floor(diffInDays / 7);
-    if (diffInWeeks < 5) return `${diffInWeeks}w`;
-
-    const diffInMonths = Math.floor(diffInDays / 30);
-    if (diffInMonths < 12) return `${diffInMonths}mo`;
-
-    const diffInYears = Math.floor(diffInDays / 365);
-
-    return `${diffInYears}y`;
-  } catch (error) {
-    logError(error);
-
-    return '';
-  }
-};
-
 export const hasDatePassed = (date: Date | string | number) => {
   try {
     const parsedDate = parseDate(date);
@@ -163,54 +88,6 @@ export const hasDatePassed = (date: Date | string | number) => {
     logError(error);
     return false;
   }
-};
-
-export const beautifyDateDiff = (
-  date: string,
-  dateToCompareWith?: string,
-  short = false,
-  locale?: Locale,
-) => {
-  if (!short && isDefined(locale)) {
-    const fromDate = new Date(date);
-    const toDate = dateToCompareWith ? new Date(dateToCompareWith) : new Date();
-    return formatDistance(fromDate, toDate, { locale });
-  }
-
-  const fromDate = parseISO(date);
-  const toDate = dateToCompareWith ? parseISO(dateToCompareWith) : new Date();
-
-  const years = differenceInYears(fromDate, toDate);
-  const startDateForDayCalculation = new Date(toDate);
-  startDateForDayCalculation.setFullYear(
-    startDateForDayCalculation.getFullYear() + years,
-  );
-  const days = differenceInDays(fromDate, startDateForDayCalculation);
-
-  let result = '';
-
-  if (years !== 0) {
-    result = plural(Math.abs(years), {
-      one: `${years} year`,
-      other: `${years} years`,
-    });
-
-    if (short) return result;
-  }
-
-  if (years !== 0 && days !== 0) {
-    result += ` ${t`and`} `;
-  }
-
-  if (days !== 0) {
-    const daysPart = plural(Math.abs(days), {
-      one: `${days} day`,
-      other: `${days} days`,
-    });
-    result += daysPart;
-  }
-
-  return result;
 };
 
 export const formatToHumanReadableDate = (date: Date | string) => {

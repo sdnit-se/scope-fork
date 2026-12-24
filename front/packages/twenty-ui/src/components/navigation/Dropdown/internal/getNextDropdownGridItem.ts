@@ -33,13 +33,11 @@ export const getNextDropdownGridItem = ({
   items,
   currentItem,
   search,
-  isRightToLeft,
 }: {
   key: string;
   items: HTMLElement[];
   currentItem: HTMLElement | undefined;
   search: HTMLInputElement | null;
-  isRightToLeft: boolean;
 }): HTMLElement | undefined => {
   const section = currentItem?.closest<HTMLElement>('[data-dropdown-columns]');
   const columns = Number(section?.dataset.dropdownColumns);
@@ -73,8 +71,7 @@ export const getNextDropdownGridItem = ({
   const currentRow = Math.floor(currentIndex / columns);
   const currentColumn = currentIndex % columns;
   const isVertical = key === 'ArrowUp' || key === 'ArrowDown';
-  const forwardKey = doNotTranslate(isRightToLeft ? 'ArrowLeft' : 'ArrowRight');
-  const step = key === 'ArrowDown' || key === forwardKey ? 1 : -1;
+  const step = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1;
   const rowCount = Math.ceil(cells.length / columns);
   const enabledItems = new Set(items);
   const isEnabledCell = (cell: HTMLElement | undefined): cell is HTMLElement =>

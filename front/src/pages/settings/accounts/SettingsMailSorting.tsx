@@ -128,7 +128,7 @@ export default function SettingsMailSorting() {
                     value="preview"
                     disabled={controls.running === 'save'}
                   >
-                    {t({ message: 'Preview', context: 'Mail sorting tab' })}
+                    {t`Preview`}
                   </Tabs.Tab>
                   <Tabs.Indicator />
                 </Tabs.List>

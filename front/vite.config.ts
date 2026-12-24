@@ -1,4 +1,3 @@
-import { lingui } from '@lingui/vite-plugin';
 import { isNonEmptyString } from '@sniptt/guards';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import react from '@vitejs/plugin-react-swc';
@@ -153,9 +152,6 @@ export default defineConfig(({ mode }) => {
       ...['cmaps', 'standard_fonts', 'wasm', 'iccs'].map((folder) =>
         packageFiles(`/pdf/${folder}`, path.join(pdf, folder)),
       ),
-      lingui({
-        configPath: path.resolve(import.meta.dirname, './lingui.config.ts'),
-      }),
       {
         // Before the code is compiled, because it looks for the styles in the source.
         ...wyw({

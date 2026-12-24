@@ -25,7 +25,7 @@ import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePush
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { UserContext } from '@/users/contexts/UserContext';
 import { FieldMetadataType } from '~/types/old';
-import { messages } from '~/locales/generated/sv-SE';
+import { words } from '~/areas/swedish';
 
 export const field = (name: string, more: Partial<Field> = {}): Field => ({
   name,
@@ -50,8 +50,7 @@ export const kind = (name: string, fields: Field[]): Kind => ({
 
 /** Everything around a screen that shows records, read in Swedish. */
 export const around = (kinds: Kind[]) => {
-  i18n.load({ 'sv-SE': messages });
-  i18n.activate('sv-SE');
+  i18n.loadAndActivate({ locale: 'sv-SE', messages: words });
   const store = createStore();
   store.set(kindsState, kinds);
   for (const [name, current] of [

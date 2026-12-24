@@ -23,7 +23,12 @@ const text = () =>
 
 it.each([
   ['a text', field('x'), 'Åsa', 'Åsa'],
-  ['long text', field('x', { type: 'prose' }), '\nFirst\nSecond', 'First'],
+  [
+    'long text',
+    field('x', { type: 'prose' }),
+    '\n**First**\n- `Second`',
+    'First Second',
+  ],
   ['a number', field('x', { type: 'number' }), 1200, '1,200'],
   [
     'a share',

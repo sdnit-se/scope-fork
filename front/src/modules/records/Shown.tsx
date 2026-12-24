@@ -13,6 +13,7 @@ import { Chip, Tag } from 'twenty-ui/primitives/data-display';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { type ThemeColor } from 'twenty-ui/theme';
 
+import { plain } from '@/activities/plain';
 import { getCurrencyLabel } from '@/localization/utils/getCurrencyLabel';
 import { getCurrencyPrefix } from '@/localization/utils/getCurrencyPrefix';
 import { RecordChip } from '@/object-record/components/RecordChip';
@@ -136,14 +137,9 @@ export const Shown = ({
         />
       );
     case 'prose':
+      // More than this no cell has room for.
       return (
-        <TextDisplay
-          text={
-            String(value)
-              .split('\n')
-              .find((line) => line.trim() !== '') ?? ''
-          }
-        />
+        <TextDisplay text={plain(String(value).slice(0, 2000)).join(' ')} />
       );
     case 'money':
       return <Amount field={field} money={value as Money} />;

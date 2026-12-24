@@ -23,7 +23,7 @@ pub fn area(mut p: moving.Plan) {
     p.passes("$KIND IS NULL", "It shows a kind of record that Scope does not have")
     p.passes("${told("type")} IN ('FIELDS_WIDGET', 'TABLE_WIDGET')", "It is a part of a page, and comes with that")
     p.odd("EXISTS (SELECT FROM core.\"viewFilter\" x WHERE x.\"viewId\" = t.id AND x.\"deletedAt\" IS NULL AND ${field_of("x")} IS NULL)", "It has a test on a field that Scope does not have, so it is refused until somebody takes the test away")
-    p.odd("EXISTS (SELECT FROM core.\"viewField\" x WHERE x.\"viewId\" = t.id AND x.\"deletedAt\" IS NULL AND ${of("x", "isVisible")} = 'true' AND ${field_of("x")} IS NULL)", "It shows a column that Scope does not have")
+    p.odd("EXISTS (SELECT FROM core.\"viewField\" x WHERE x.\"viewId\" = t.id AND x.\"deletedAt\" IS NULL AND ${moving.as_changed("x", "isVisible")} = 'true' AND ${field_of("x")} IS NULL)", "It shows a column that Scope does not have")
     p.stays("core.viewField core.viewFilter core.viewFilterGroup core.viewGroup core.viewSort", "They are parts of the views")
     p.stays("crm.list_choices", "What two people last chose above lists that have been gone since November", .Pages)
 }
@@ -31,9 +31,7 @@ pub fn area(mut p: moving.Plan) {
 // `OFFSET 0` has PostgreSQL work a thing out once. Without it the planner writes it out again wherever it is used, and one use in another
 // in another took it minutes.
 
-/// What a row says once those changes are counted.
-priv fn of(row: str, column: str) -> str { "coalesce($row.overrides ->> '$column', $row.\"$column\"::text)" }
-priv fn told(column: str) -> str { of("t", column) }
+priv fn told(column: str) -> str { moving.as_changed("t", column) }
 
 /// Each old field with the one that it has become here and how its choices are called now, worked out once for all views. An address is
 /// several fields now, and the city stood for it in a list.
@@ -46,7 +44,7 @@ pub const FIELDS: str = """
           WHEN 'jobApplications' THEN 'applications' WHEN 'applications' THEN 'applications' WHEN 'recruitingJobs' THEN 'openings' WHEN 'websiteForms' THEN 'forms' WHEN 'accountEntities' THEN 'below'
           WHEN 'kleerAssignments' THEN 'assignments' WHEN 'kleerMonths' THEN 'months'
           -- What the old program had worked out and kept is worked out anew each time here, so nothing lays it.
-          WHEN 'talentPoolStatus' THEN 'pool' WHEN 'talentPoolExpiresAt' THEN 'pool_until' WHEN 'retentionStatus' THEN 'keeping' WHEN 'retentionDeleteAfter' THEN 'kept_until' WHEN 'closedAt' THEN 'closed_at' ELSE CASE type WHEN 'FULL_NAME' THEN 'name' WHEN 'ADDRESS' THEN 'city' END END, one)))) FROM (
+          WHEN 'unpaid' THEN 'unpaid' WHEN 'overdue' THEN 'overdue' WHEN 'talentPoolStatus' THEN 'pool' WHEN 'talentPoolExpiresAt' THEN 'pool_until' WHEN 'retentionStatus' THEN 'keeping' WHEN 'retentionDeleteAfter' THEN 'kept_until' WHEN 'closedAt' THEN 'closed_at' ELSE CASE type WHEN 'FULL_NAME' THEN 'name' WHEN 'ADDRESS' THEN 'city' END END, one)))) FROM (
       SELECT f.id, f.name, f.type, (array_agg(m.x ->> 'field' ORDER BY m.r <> f.name, m.r <> f.name || 'Id', m.r !~ 'Primary', jsonb_array_length(m.x -> 'reads'), m.nr) FILTER (WHERE m.x IS NOT NULL))[1] AS one,
         jsonb_object_agg(lower(substr(m.r, length(f.name) + 1, 1)) || substr(m.r, length(f.name) + 2), m.x ->> 'field') FILTER (WHERE m.x IS NOT NULL) AS parts,
         jsonb_object_agg('', m.x -> 'renamed') FILTER (WHERE (m.x ->> 'chosen')::boolean) -> '' AS renamed
@@ -70,8 +68,8 @@ priv const TOTALS: str = "'{\"SUM\":\"sum\",\"AVG\":\"average\",\"MIN\":\"least\
 
 priv const COLUMNS: str = """
     (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('field', field, 'width', width, 'total', total)) ORDER BY place, id) FROM (
-      SELECT DISTINCT ON (field) * FROM (SELECT x.id, ${field_of("x")} AS field, (${of("x", "size")})::numeric AS width, (${of("x", "position")})::numeric AS place, $TOTALS ->> ${of("x", "aggregateOperation")} AS total
-        FROM core."viewField" x WHERE x."viewId" = t.id AND x."deletedAt" IS NULL AND ${of("x", "isVisible")} = 'true' OFFSET 0) y WHERE field IS NOT NULL ORDER BY field, place, id) z)
+      SELECT DISTINCT ON (field) * FROM (SELECT x.id, ${field_of("x")} AS field, (${moving.as_changed("x", "size")})::numeric AS width, (${moving.as_changed("x", "position")})::numeric AS place, $TOTALS ->> ${moving.as_changed("x", "aggregateOperation")} AS total
+        FROM core."viewField" x WHERE x."viewId" = t.id AND x."deletedAt" IS NULL AND ${moving.as_changed("x", "isVisible")} = 'true' OFFSET 0) y WHERE field IS NOT NULL ORDER BY field, place, id) z)
     """
 
 priv const ORDER: str = """

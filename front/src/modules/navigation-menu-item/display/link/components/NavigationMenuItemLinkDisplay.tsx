@@ -1,6 +1,6 @@
 import { AppPath } from 'twenty-shared/types';
-import { badge } from '@/inbox/inboxStyles';
-import { useInboxUnreadCount } from '@/inbox/useInboxUnreadCount';
+import { badge } from '~/areas/inbox/inboxStyles';
+import { useInboxUnreadCount } from '~/areas/inbox/useInbox';
 import { isSafeInternalPath } from 'twenty-shared/utils';
 import { IconArrowUpRight } from 'twenty-ui/icon';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';

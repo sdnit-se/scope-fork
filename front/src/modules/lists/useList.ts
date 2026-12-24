@@ -9,6 +9,7 @@ import { kindOf, kindsState } from '@/records/kinds';
 import { useRows } from '@/records/seen';
 import { useSave } from '@/records/useSave';
 import { type Row } from '@/records/values';
+import { testsIn } from '@/lists/tests';
 import { both, isKept, orderOf, type View, VIEW_FIELDS, viewOf, wholeKind } from '@/lists/view';
 
 /** What somebody has made of a list for themselves. It stays as they left it in this browser, and nobody else sees it. */
@@ -19,6 +20,8 @@ export type Tried = Partial<Pick<View, 'columns' | 'groups' | 'looks'>> & {
   trashed?: boolean;
   /** Whether a link brought them here. What it asks for is shown once, and what they had left stays for the next time. */
   passing?: boolean;
+  /** Whether they look among all, without the tests that the view has of its own, for as long as they look for something. */
+  wide?: boolean;
 };
 
 /** The records that somebody has picked: these, or all that fit but these. */
@@ -51,7 +54,7 @@ const left = (name: string): Tried => {
     return {};
   }
 };
-const leave = (name: string, { words: _, trashed: __, passing, ...tried }: Tried) => {
+const leave = (name: string, { words: _, trashed: __, wide: ___, passing, ...tried }: Tried) => {
   // A block on a page has no buttons that would tell of it.
   if (passing || name.startsWith('block-')) return;
   try {
@@ -117,6 +120,8 @@ export type List = {
   trashed: boolean;
   /** The whole question, with the words that somebody looks for. */
   where?: Where;
+  /** The same without the tests that the view has of its own, when somebody looks for something and it has any. */
+  wider?: Where;
   order: string[];
   /** So many rows and no more, for a list that is a block on a page. */
   limit?: number;
@@ -153,11 +158,18 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
   const may = kindOf(kinds, 'view')?.may ?? [];
 
   return useMemo(() => {
-    const { where = kept.ask.where, order = kept.ask.order, words = '', trashed = false, ...shown } = tried;
+    const { where: all = kept.ask.where, order = kept.ask.order, words = '', trashed = false, wide, passing: _, ...shown } = tried;
+    const [tests, usual] = [testsIn(all ?? undefined), testsIn(kept.ask.where)];
+    const more = tests.filter((one) => !usual.some((other) => same(one, other)));
+    const isNarrow = more.length < tests.length && (more.length > 0 || words.trim() !== '');
+    const isWide = wide && isNarrow;
+    const where = isWide ? both(...more) : all;
+    const said = words.trim() !== '' && { words: words.trim() };
     const view: View = { ...kept, ...shown, ask: { kind: kind.name, where: where ?? undefined, order } };
     const mayKeep = isKept(kept) && may.includes('change') && (kept.owner !== null || may.includes('do'));
-    const tryOut = (more: Tried) => setTried((was) => ({ ...was, ...more }));
-    const asked = { ...view.ask, where: both(view.ask.where, words.trim() !== '' && { words: words.trim() }) };
+    const tryOut = (next: Tried) =>
+      setTried((was) => ({ ...was, ...next, ...(next.words?.trim() === '' && { wide: undefined }), ...(isWide && next.where !== undefined && { where: both(...usual, next.where) ?? null }) }));
+    const asked = { ...view.ask, where: both(view.ask.where, said) };
     const isOwn = kept.owner !== null;
     const isTried = !same(asked.where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
 
@@ -170,6 +182,7 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
       words,
       trashed,
       where: both(base, asked.where),
+      wider: isNarrow && !isWide ? both(base, ...more, said) : undefined,
       asked,
       order: orderOf(kind, order),
       isTried,

@@ -156,21 +156,12 @@ export const NavigationDrawerItemForObjectMetadataItem = ({
         )
       : () => <ObjectMetadataIcon objectMetadataItem={objectMetadataItem} />;
 
-  const objectSecondaryLabel = isViewWithResolvedView
-    ? objectMetadataItem.labelPlural
-    : isRecord
-      ? objectMetadataItem.labelSingular
-      : undefined;
-
-  const secondaryLabel = objectSecondaryLabel;
-
   const showInaccessibleLock =
     isLayoutCustomizationModeEnabled && !canReadObjectRecords;
 
   return (
     <NavigationDrawerItem
       label={label}
-      secondaryLabel={secondaryLabel}
       to={
         isLayoutCustomizationModeEnabled || isDragging
           ? undefined

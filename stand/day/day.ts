@@ -38,11 +38,13 @@ const root = `${import.meta.dir}/../..`, company = process.env.COMPANY ?? `${pro
 const said = (name: string) => args.find((one) => one.startsWith(`--${name}=`))?.slice(name.length + 3), read = (path: string) => JSON.parse(readFileSync(path, "utf8"))
 const file = args.find((one) => !one.startsWith("--")), out = said("out") ?? `${root}/.look/day`, only = said("only")
 const walks = args.includes("--walk"), kept = walks ? "walk.json" : "day.json"
-const against = said("against") ?? (file ? undefined : `${company}/day/${kept}`), other: Day | undefined = against && read(against)
+const against = said("against") ?? (!file && existsSync(`${company}/day/${kept}`) ? `${company}/day/${kept}` : undefined), other: Day | undefined = against && read(against)
+/** What the website calls its form for questions, and the folders of the menu, in this company. */
+const { form, folders }: { form: string; folders: string[] } = existsSync(`${company}/site.json`) ? read(`${company}/site.json`) : { form: "website:contact", folders: [] }
 /** Where the menu is what somebody looks at. */
 const menu = (step: string) => /signs in$|folder of the menu$|at \/settings\/profile$/.test(step)
 const side: Side = file ? read(file) : {
-  origin: process.env.SCREENS!, database: process.env.SCOPE_DATABASE_URL, site: { headers: "x-scope", key: "website", secret: "start-website", form: read(`${company}/site.json`).form },
+  origin: process.env.SCREENS!, database: process.env.SCOPE_DATABASE_URL, site: { headers: "x-scope", key: "website", secret: "start-website", form },
   people: ["seller", "colleague", "recruiter", "marketer", "admin"].map((who) => ({ who, session: `start-${who}` })),
 }
 
@@ -204,7 +206,7 @@ function open(): string {
 /** Every address that the menus lead somebody to in the old program, and one record of each kind. */
 async function ways(page: Page): Promise<string[]> {
   const links = async () => (await page.locator("a[href^='/']").evaluateAll((all) => all.map((one) => one.getAttribute("href")!))).filter((one) => !/^\/object\/|\/settings\/objects\/.*\/./.test(one))
-  for (const name of read(`${company}/site.json`).folders) await press(page, name).catch(() => {})
+  for (const name of folders) await press(page, name).catch(() => {})
   const all = await links()
   await go(page, "/settings/profile")
   for (let from = 0; from < 2; from++) all.push(...(await links()))
@@ -244,7 +246,7 @@ for (const [who, what, part, how] of walks ? [] : side.old ? steps : [...steps, 
   if (!met.has(who)) {
     met.add(who)
     await does(`${who} signs in`, "front-start", who, () => as(who))
-    await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of read(`${company}/site.json`).folders) if (await page.getByText(name, { exact: true }).first().isVisible()) await press(page, name) })
+    await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of folders) if (await page.getByText(name, { exact: true }).first().isVisible()) await press(page, name) })
   }
   await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), old: !!side.old, visits, world }))
 }

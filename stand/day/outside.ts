@@ -38,7 +38,6 @@ export const outside: Step[] = [
     await page.getByPlaceholder(/newer_than/).fill("boat")
     await press(page, "Sök")
     await click(page, page.getByRole("button", { name: /^Välj mejlet: The boat/ }).first())
-    await press(page, "Läs mejlet")
     await press(page, "Spara mejlet")
     await says(page, /^Sparat ✓/)
     await open(page, "company", COMPANY, 3)

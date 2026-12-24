@@ -119,6 +119,7 @@ program() {
 store() {
   export BLOOD_DB=$PWD/.blood/stores/$1; mkdir -p .blood/stores
   exec 9>"$BLOOD_DB.lock"; flock -n 9 || { echo "The same is under way in this worktree already ($1), and this waits for it." >&2; flock 9; }
+  [ -n "$(find .blood/store-main -mmin -720 -print -quit 2>/dev/null)" ] || rm -rf .blood/store-main # the one for all from before
   blood pkg fetch > /dev/null
 }
 
@@ -140,7 +141,6 @@ checked_store() {
   rm -rf "$BLOOD_DB"; cp -r $all/whole "$BLOOD_DB"; cp -p $all/whole.began "$BLOOD_DB.began"; exec 8>&-
   # Each is some hundred megabytes, so only those stay that were asked for last.
   ls -t $all/*.lock | tail -n +9 | while read -r one; do rm -rf "${one%.lock}"*; done
-  [ -n "$(find .blood/store-main -mmin -720 -print -quit 2>/dev/null)" ] || rm -rf .blood/store-main
 }
 
 if [ "${1:-}" = postgres ]; then postgres "${2:-19}"; exit; fi

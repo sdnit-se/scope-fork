@@ -1,11 +1,9 @@
-import { type CurrentUserWorkspaceObjectPermissions } from '@/auth/types/CurrentUserWorkspaceObjectPermissions';
 import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomState';
 import { type PermissionFlagType } from '~/types/old';
 
 /** What whoever is signed in may do. */
 export type CurrentUserWorkspace = {
   permissionFlags: PermissionFlagType[];
-  objectsPermissions: CurrentUserWorkspaceObjectPermissions[];
 };
 
 export const currentUserWorkspaceState =

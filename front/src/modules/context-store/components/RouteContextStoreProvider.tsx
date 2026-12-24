@@ -1,137 +1,64 @@
-import { useWorkspaceRouteObjects } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
-import { RouteContextStoreProviderEffect } from '@/context-store/components/RouteContextStoreProviderEffect';
-import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
-import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
-import { useLastVisitedView } from '@/navigation/hooks/useLastVisitedView';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
-import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { viewsSelector } from '@/views/states/selectors/viewsSelector';
-import { computeObjectViewTargetIds } from '@/views/utils/computeObjectViewTargetIds';
-import { isUsableLastVisitedView } from '@/views/utils/isUsableLastVisitedView';
+import { useAtomValue } from 'jotai';
 import { matchRoutes, useLocation, useSearchParams } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+
+import { useWorkspaceRouteObjects } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
+import { RouteContextStoreProviderEffect } from '@/context-store/components/RouteContextStoreProviderEffect';
+import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
+import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
+import { kindsState, many } from '@/records/kinds';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { viewsState } from '@/views/states/viewsState';
+import { firstView } from '@/views/utils/firstView';
 import { isAreaPage } from '~/areas/routes';
-import { ViewType } from '~/types/old';
 import { isMatchingLocation } from '~/utils/isMatchingLocation';
 
-const getViewId = ({
-  viewIdFromQueryParams,
-  indexViewId,
-  lastVisitedViewId,
-  firstSelectableViewId,
-}: {
-  viewIdFromQueryParams: string | null;
-  indexViewId?: string;
-  lastVisitedViewId?: string;
-  firstSelectableViewId?: string;
-}) => {
-  if (isDefined(viewIdFromQueryParams)) {
-    return viewIdFromQueryParams;
-  }
-
-  if (isDefined(lastVisitedViewId)) {
-    return lastVisitedViewId;
-  }
-
-  if (isDefined(firstSelectableViewId)) {
-    return firstSelectableViewId;
-  }
-
-  if (isDefined(indexViewId)) {
-    return indexViewId;
-  }
-
-  return undefined;
-};
-
+/** Tells the buttons and the menu where one is: at which kind, and at which view of it. */
 export const RouteContextStoreProvider = () => {
   const location = useLocation();
-  const routeObjects = useWorkspaceRouteObjects();
+  const params = matchRoutes(useWorkspaceRouteObjects(), location)?.at(
+    -1,
+  )?.params;
+  const [search] = useSearchParams();
+  const kinds = useAtomValue(kindsState);
+  const all = useAtomStateValue(viewsState);
+  const last = useAtomStateValue(lastVisitedViewPerObjectMetadataItemState);
+
+  const isSettingsPage = useIsSettingsPage();
   const isRecordIndexPage = isMatchingLocation(
     location,
     AppPath.RecordIndexPage,
   );
-  const routeParams = matchRoutes(routeObjects, location)?.at(-1)?.params;
   const isRecordShowPage = isMatchingLocation(location, AppPath.RecordShowPage);
-  const isSettingsPage = useIsSettingsPage();
   const isStandalonePage =
     isMatchingLocation(location, AppPath.PageLayoutPage) ||
     (!isRecordIndexPage &&
       !isRecordShowPage &&
       !isSettingsPage &&
       isAreaPage(location.pathname));
-
-  const objectNamePlural = routeParams?.objectNamePlural;
-  const objectNameSingular = routeParams?.objectNameSingular;
-
-  const [searchParams] = useSearchParams();
-  const viewIdQueryParamRaw = searchParams.get('viewId');
-
-  const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
-  const metadataStore = useAtomFamilyStateValue(metadataStoreState, 'views');
-  const views = useAtomStateValue(viewsSelector);
-
-  const objectMetadataItem = objectMetadataItems.find(
-    (objectMetadataItem) =>
-      objectMetadataItem.namePlural === objectNamePlural ||
-      objectMetadataItem.nameSingular === objectNameSingular,
-  );
-
-  const { getLastVisitedViewIdFromObjectNamePlural } = useLastVisitedView();
-
-  const viewIdQueryParamView = views.find(
-    (view) =>
-      view.id === viewIdQueryParamRaw &&
-      view.objectMetadataId === objectMetadataItem?.id,
-  );
-
-  const viewIdQueryParam = isDefined(viewIdQueryParamView)
-    ? viewIdQueryParamRaw
-    : null;
-
-  const lastVisitedViewIdRaw = getLastVisitedViewIdFromObjectNamePlural(
-    objectMetadataItem?.namePlural ?? '',
-  );
-
-  const lastVisitedView = views.find(
-    (view) => view.id === lastVisitedViewIdRaw,
-  );
-
-  const lastVisitedViewId = isUsableLastVisitedView({
-    lastVisitedView,
-  })
-    ? lastVisitedViewIdRaw
-    : undefined;
-
-  const { firstSelectableViewId, indexViewId } = computeObjectViewTargetIds({
-    views,
-    objectMetadataId: objectMetadataItem?.id,
-  });
-
-  const viewId = getViewId({
-    viewIdFromQueryParams: viewIdQueryParam,
-    indexViewId,
-    lastVisitedViewId,
-    firstSelectableViewId,
-  });
-
-  const shouldComputeContextStore =
-    (isRecordIndexPage ||
-      isRecordShowPage ||
-      isStandalonePage ||
-      isSettingsPage) &&
-    metadataStore.status === 'up-to-date';
-
-  if (!shouldComputeContextStore) {
+  if (
+    !isRecordIndexPage &&
+    !isRecordShowPage &&
+    !isStandalonePage &&
+    !isSettingsPage
+  )
     return null;
-  }
+
+  const kind = kinds.find(
+    ({ name }) =>
+      name === params?.objectNameSingular ||
+      many(name) === params?.objectNamePlural,
+  )?.name;
+  const views = all.filter((view) => view.kind === kind);
+  const view =
+    views.find(({ id }) => id === search.get('viewId')) ??
+    views.find(({ id }) => id === last?.[kind ?? '']) ??
+    firstView(views, kind);
 
   return (
     <RouteContextStoreProviderEffect
-      viewId={viewId}
-      objectMetadataItem={objectMetadataItem}
+      view={view}
+      kind={kind}
       isRecordIndexPage={isRecordIndexPage}
       isRecordShowPage={isRecordShowPage}
       isStandalonePage={isStandalonePage}

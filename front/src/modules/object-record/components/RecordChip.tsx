@@ -1,16 +1,17 @@
-import { getChipLabel } from '@/ui/field/display/utils/getChipLabel';
-import { getLinkToShowPage } from '@/object-metadata/utils/getLinkToShowPage';
-import { useRecordChipData } from '@/object-record/hooks/useRecordChipData';
-import { useResolveOpenRecordIn } from '@/object-record/record-index/hooks/useResolveOpenRecordIn';
-import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
-import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
-import { AvatarOrIcon } from '@/ui/field/display/components/internal/AvatarOrIcon/AvatarOrIcon';
-import { LinkChip } from '@/ui/navigation/link/components/LinkChip/LinkChip';
-import { type TriggerEventType } from '@/ui/navigation/types/TriggerEventType';
 import { type MouseEvent } from 'react';
 import { OpenRecordIn } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { Chip, type ChipSize } from 'twenty-ui/primitives/data-display';
+
+import { useRecordChipData } from '@/object-record/hooks/useRecordChipData';
+import { useResolveOpenRecordIn } from '@/object-record/record-index/hooks/useResolveOpenRecordIn';
+import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
+import { pageOf } from '@/records/kinds';
+import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
+import { AvatarOrIcon } from '@/ui/field/display/components/internal/AvatarOrIcon/AvatarOrIcon';
+import { getChipLabel } from '@/ui/field/display/utils/getChipLabel';
+import { LinkChip } from '@/ui/navigation/link/components/LinkChip/LinkChip';
+import { type TriggerEventType } from '@/ui/navigation/types/TriggerEventType';
 import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 type RecordChipProps = {
@@ -106,7 +107,7 @@ export const RecordChip = ({
       }
       variant={variant === 'ghost' ? 'plain' : (variant ?? 'soft')}
       clickable={variant !== 'ghost'}
-      to={to ?? getLinkToShowPage(objectNameSingular, record)}
+      to={to ?? pageOf(objectNameSingular, record.id)}
       onClick={handleCustomClick}
       triggerEvent={triggerEvent}
     >

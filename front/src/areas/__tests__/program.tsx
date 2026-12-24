@@ -25,6 +25,7 @@ import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context
 import { contextStoreTargetedRecordsRuleComponentState } from '@/context-store/states/contextStoreTargetedRecordsRuleComponentState';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { speak } from '@/localization/language';
+import { kindOf, kindsState } from '@/records/kinds';
 import { Block } from '@/records/page/Block';
 import { SettingsNavigationDrawerItems } from '@/settings/components/SettingsNavigationDrawerItems';
 import { fill } from '@/start/start';
@@ -124,7 +125,7 @@ export const show = async ({
                         }
                         commandMenuContextApi={{
                           ...EMPTY_COMMAND_MENU_CONTEXT_API,
-                          objectMetadataItem: { nameSingular: kind },
+                          kind: kindOf(jotaiStore.get(kindsState), kind),
                           numberOfSelectedRecords: records.length,
                           selectedRecords: records,
                         }}

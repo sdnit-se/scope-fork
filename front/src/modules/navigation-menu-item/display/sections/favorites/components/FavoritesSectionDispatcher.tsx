@@ -1,7 +1,7 @@
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { NavigationSections } from '@/navigation-menu-item/common/constants/NavigationSections';
 import { NavigationMenuItemDndKitProvider } from '@/navigation-menu-item/display/dnd/providers/NavigationMenuItemDndKitProvider';
-import { useSortedNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useSortedNavigationMenuItems';
+import { useNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useNavigationMenuItems';
 import { FavoritesSection } from '@/navigation-menu-item/display/sections/favorites/components/FavoritesSection';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
@@ -9,11 +9,9 @@ export const FavoritesSectionDispatcher = () => {
   const isLayoutCustomizationModeEnabled = useAtomStateValue(
     isLayoutCustomizationModeEnabledState,
   );
-  const { navigationMenuItemsSorted } = useSortedNavigationMenuItems();
+  const { topLevelItems } = useNavigationMenuItems('favorite');
 
-  const hasFavorites = navigationMenuItemsSorted.some((item) => !item.folderId);
-
-  if (!hasFavorites || isLayoutCustomizationModeEnabled) {
+  if (topLevelItems.length === 0 || isLayoutCustomizationModeEnabled) {
     return null;
   }
 

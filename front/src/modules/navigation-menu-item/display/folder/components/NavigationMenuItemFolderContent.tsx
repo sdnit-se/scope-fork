@@ -1,21 +1,15 @@
 import { t } from '@lingui/core/macro';
-import { NavigationMenuItemType } from 'twenty-shared/types';
 import { LightIconButton } from 'twenty-ui/components/input';
 import { IconHeartOff } from 'twenty-ui/icon';
-import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 import { NavigationMenuItemDroppableIds } from '@/navigation-menu-item/common/constants/NavigationMenuItemDroppableIds';
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 import { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';
 import { NavigationMenuItemSortableItem } from '@/navigation-menu-item/display/dnd/components/NavigationMenuItemSortableItem';
-import { getNavigationMenuItemComputedLink } from '@/navigation-menu-item/display/utils/getNavigationMenuItemComputedLink';
-import { getNavigationMenuItemLabel } from '@/navigation-menu-item/display/utils/getNavigationMenuItemLabel';
+import { useShown } from '@/navigation-menu-item/display/shown';
 import { NavigationMenuItemBackButton } from '@/navigation-menu-item/edit/components/NavigationMenuItemBackButton';
-import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
 import { NavigationDrawerItem } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerItem';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { viewsSelector } from '@/views/states/selectors/viewsSelector';
 
 type NavigationMenuItemFolderContentProps = {
   folderId: string;
@@ -28,11 +22,7 @@ export const NavigationMenuItemFolderContent = ({
   folderId,
   navigationMenuItems,
 }: NavigationMenuItemFolderContentProps) => {
-  const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
-  const views = useAtomStateValue(viewsSelector);
-  const lastVisitedViewPerObjectMetadataItem = useAtomStateValue(
-    lastVisitedViewPerObjectMetadataItemState,
-  );
+  const shown = useShown();
   const changeMenu = useChangeMenu();
 
   const folderDroppableId = `${NavigationMenuItemDroppableIds.FAVORITE_FOLDER_PREFIX}${folderId}`;
@@ -41,17 +31,8 @@ export const NavigationMenuItemFolderContent = ({
     <>
       <NavigationMenuItemBackButton folderName={folderName} />
       {navigationMenuItems.map((navigationMenuItem, index) => {
-        const label = getNavigationMenuItemLabel(
-          navigationMenuItem,
-          objectMetadataItems,
-          views,
-        );
-        const computedLink = getNavigationMenuItemComputedLink({
-          item: navigationMenuItem,
-          objectMetadataItems,
-          views,
-          lastVisitedViewPerObjectMetadataItem,
-        });
+        const line = shown(navigationMenuItem);
+        if (!line) return null;
 
         return (
           <NavigationMenuItemSortableItem
@@ -61,10 +42,11 @@ export const NavigationMenuItemFolderContent = ({
             group={folderDroppableId}
           >
             <NavigationDrawerItem
-              label={label}
+              label={line.label}
               Icon={() => (
                 <NavigationMenuItemIcon
-                  navigationMenuItem={navigationMenuItem}
+                  item={navigationMenuItem}
+                  shown={line}
                 />
               )}
               rightOptions={
@@ -80,7 +62,7 @@ export const NavigationMenuItemFolderContent = ({
                 </LightIconButton>
               }
               triggerEvent="CLICK"
-              to={computedLink}
+              to={line.to}
             />
           </NavigationMenuItemSortableItem>
         );

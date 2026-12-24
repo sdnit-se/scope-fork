@@ -1,21 +1,23 @@
+import { useEffect } from 'react';
+
 import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
+import { useContextStoreInstanceId } from '@/context-store/hooks/useContextStoreInstanceId';
 import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context-store/states/contextStoreCurrentObjectMetadataItemIdComponentState';
 import { contextStoreCurrentPageTypeComponentState } from '@/context-store/states/contextStoreCurrentPageTypeComponentState';
 import { contextStoreCurrentViewIdComponentState } from '@/context-store/states/contextStoreCurrentViewIdComponentState';
 import { contextStoreCurrentViewTypeComponentState } from '@/context-store/states/contextStoreCurrentViewTypeComponentState';
-import { useContextStoreInstanceId } from '@/context-store/hooks/useContextStoreInstanceId';
 import { getPageType } from '@/context-store/utils/getPageType';
 import { getViewType } from '@/context-store/utils/getViewType';
-import { useSetLastVisitedViewForObjectMetadataNamePlural } from '@/navigation/hooks/useSetLastVisitedViewForObjectMetadataNamePlural';
-import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
+import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
+import { isStandIn } from '@/start/arrangement';
 import { useAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentState';
-import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
-import { viewFromViewIdFamilySelector } from '@/views/states/selectors/viewFromViewIdFamilySelector';
-import { useEffect } from 'react';
+import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
+import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
+import { type View } from '@/views/types/View';
 
 type RouteContextStoreProviderEffectProps = {
-  viewId?: string;
-  objectMetadataItem?: EnrichedObjectMetadataItem;
+  view?: View;
+  kind?: string;
   isRecordIndexPage: boolean;
   isRecordShowPage: boolean;
   isStandalonePage: boolean;
@@ -23,8 +25,8 @@ type RouteContextStoreProviderEffectProps = {
 };
 
 export const RouteContextStoreProviderEffect = ({
-  viewId,
-  objectMetadataItem,
+  view,
+  kind,
   isRecordIndexPage,
   isRecordShowPage,
   isStandalonePage,
@@ -33,8 +35,10 @@ export const RouteContextStoreProviderEffect = ({
   const isMainSurface =
     useContextStoreInstanceId() === MAIN_CONTEXT_STORE_INSTANCE_ID;
 
-  const { setLastVisitedViewForObjectMetadataNamePlural } =
-    useSetLastVisitedViewForObjectMetadataNamePlural();
+  const viewId = view?.id;
+  const setLastVisitedView = useSetAtomState(
+    lastVisitedViewPerObjectMetadataItemState,
+  );
 
   const [contextStoreCurrentViewId, setContextStoreCurrentViewId] =
     useAtomComponentState(contextStoreCurrentViewIdComponentState);
@@ -45,43 +49,21 @@ export const RouteContextStoreProviderEffect = ({
   const [contextStoreCurrentPageType, setContextStoreCurrentPageType] =
     useAtomComponentState(contextStoreCurrentPageTypeComponentState);
 
-  const [
-    contextStoreCurrentObjectMetadataItemId,
-    setContextStoreCurrentObjectMetadataItemId,
-  ] = useAtomComponentState(
+  const setContextStoreCurrentObjectMetadataItemId = useSetAtomComponentState(
     contextStoreCurrentObjectMetadataItemIdComponentState,
   );
 
-  const view = useAtomFamilySelectorValue(viewFromViewIdFamilySelector, {
-    viewId: viewId ?? '',
-  });
+  useEffect(() => {
+    setContextStoreCurrentObjectMetadataItemId(kind);
+  }, [kind, setContextStoreCurrentObjectMetadataItemId]);
 
   useEffect(() => {
-    if (contextStoreCurrentObjectMetadataItemId !== objectMetadataItem?.id) {
-      setContextStoreCurrentObjectMetadataItemId(objectMetadataItem?.id);
-    }
-
-    if (!objectMetadataItem) {
-      return;
-    }
-
-    // The sidebar links each object to its last opened view; the side panel must not move it.
-    if (!isMainSurface) {
-      return;
-    }
-
-    setLastVisitedViewForObjectMetadataNamePlural({
-      objectNamePlural: objectMetadataItem.namePlural,
-      viewId: viewId ?? '',
-    });
-  }, [
-    contextStoreCurrentObjectMetadataItemId,
-    isMainSurface,
-    objectMetadataItem,
-    setContextStoreCurrentObjectMetadataItemId,
-    setLastVisitedViewForObjectMetadataNamePlural,
-    viewId,
-  ]);
+    // The menu leads each kind to the view that was open last. One in the side panel does not count.
+    if (!isMainSurface || !kind || !viewId || isStandIn(viewId)) return;
+    setLastVisitedView((last) =>
+      last?.[kind] === viewId ? last : { ...last, [kind]: viewId },
+    );
+  }, [isMainSurface, kind, viewId, setLastVisitedView]);
 
   useEffect(() => {
     if (isSettingsPage) {

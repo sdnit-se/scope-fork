@@ -1,4 +1,4 @@
-import { type JSX, createContext } from 'react';
+import { type ReactNode, createContext } from 'react';
 
 import { UI_SCALE_MULTIPLIERS } from '@/ui/theme/constants/UiScaleMultipliers';
 import { useSystemColorScheme } from '@/ui/theme/hooks/useSystemColorScheme';
@@ -10,7 +10,7 @@ import { ThemeProvider } from 'twenty-ui/theme';
 import { type ColorScheme } from '@/ui/theme/types/ColorScheme';
 
 type BaseThemeProviderProps = {
-  children: JSX.Element | JSX.Element[];
+  children: ReactNode;
 };
 
 export const ThemeSchemeContext = createContext<(theme: ColorScheme) => void>(

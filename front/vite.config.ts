@@ -15,10 +15,7 @@ import {
 } from 'vite';
 import svgr from 'vite-plugin-svgr';
 
-import {
-  API_PROXY_PATHS,
-  buildApiProxyMatcher,
-} from './src/config/apiProxyPrefixes.ts';
+import { SERVER_PATHS } from './src/config/serverPaths.ts';
 
 const EMOJIBASE_DATA_FILE_NAMES = ['data.json', 'messages.json'];
 
@@ -97,16 +94,15 @@ export default defineConfig(({ mode }) => {
     ? parseInt(REACT_APP_PORT)
     : 3001;
 
-  const apiProxyTarget = isNonEmptyString(REACT_APP_SERVER_BASE_URL)
+  // Everything that is not a file here is the server's to answer. A session is accepted only from Scope's own pages, so it hears its own
+  // address as theirs.
+  const server = isNonEmptyString(REACT_APP_SERVER_BASE_URL)
     ? REACT_APP_SERVER_BASE_URL
-    : 'http://localhost:3000';
+    : 'http://localhost:8791';
 
-  const apiProxy = Object.fromEntries(
-    API_PROXY_PATHS.map((apiPath) => [
-      buildApiProxyMatcher(apiPath),
-      { target: apiProxyTarget },
-    ]),
-  );
+  const proxy = {
+    [SERVER_PATHS]: { target: server, headers: { origin: server } },
+  };
 
   if (VITE_BUILD_SOURCEMAP === 'true') {
     console.log(`VITE_BUILD_SOURCEMAP: ${VITE_BUILD_SOURCEMAP}`);
@@ -117,7 +113,7 @@ export default defineConfig(({ mode }) => {
 
     server: {
       port: port,
-      proxy: apiProxy,
+      proxy,
       ...(VITE_HOST ? { host: VITE_HOST } : {}),
       ...(SSL_KEY_PATH && SSL_CERT_PATH
         ? {

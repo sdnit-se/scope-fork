@@ -42,8 +42,9 @@ priv fn by_hand(does: str, input: str) -> str needs { Db, Vault, Outside } fails
     done(whole_book()?, Call { steps: [Step { name: does.clone(), input: input.clone() }] }, Actor { via: .Some("by hand"), ..Actor.scope() }, true)?
 }
 
-/// After a backup has been put back, and before anybody is let in. Whoever was erased since is erased again, by the ids that are given. And
-/// what was due to leave waits until somebody has looked, since it may have left after the backup was made.
+/// After a backup has been put back, and before anybody is let in. Whoever was erased since is erased again, by the ids that are given. What
+/// was due to leave waits until somebody has looked, since it may have left after the backup was made. And everybody signs in anew and lets
+/// their agents in again, since a session or an agent that was ended after it would be good again.
 priv fn restored(ids: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let (erased, kept): (u64, Vec<str>) = (0, [])
     for id in there_again(ids)? {
@@ -61,7 +62,8 @@ priv fn restored(ids: str) -> str needs { Db, Vault, Outside } fails { Refusal }
         WITH held AS (UPDATE call SET due = NULL, trouble = 'A backup was put back, and this may have gone since it was made. Look before it goes again.' WHERE id IN (SELECT id FROM job WHERE does = ANY (${listed(leaves)}) AND state = 'waiting') RETURNING 1)
         SELECT count(*) FROM held
         """)?
-    let said: Vec<str> = ["$erased were erased again, and $held things that were due to leave wait for somebody to look."]
+    let _ = by_hand("change", r#"{"changes":[{"kind":"pass","where":{"all":[{"field":"member","empty":false},{"any":[{"field":"ends_at","empty":true},{"field":"ends_at","from":"now"}]}]},"set":{"ends_at":"NOW"}}]}"#.replace("NOW", Db.ask(sql"SELECT to_json(now()) #>> '{}'")?))?
+    let said: Vec<str> = ["$erased were erased again, and $held things that were due to leave wait for somebody to look.", "Everybody signs in again. Who has left and which keys have ended is as it was when the backup was made, so look at both before you let anybody in."]
     said.append_move(move kept)
     std.text.join(said, "\n")
 }

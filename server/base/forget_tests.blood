@@ -58,7 +58,7 @@ test "what was erased is erased once more in a backup that is put back, with its
             let _ = tried(olga, "change", these([made[5].clone()]))?
             let _ = tried(olga, "change", these([made[6].clone()]))?
             // The backup is from now, and after that these are erased. Put back, all of it is there again.
-            assert restored("$kind\n$asa\n\n$field\n$hold\n${new_id()?}\n")? == "4 were erased again, and 0 things that were due to leave wait for somebody to look."
+            assert restored("$kind\n$asa\n\n$field\n$hold\n${new_id()?}\n")?.starts_with("4 were erased again, and 0 things that were due to leave wait for somebody to look.\n")
             assert Db.ask(sql"SELECT string_agg(given, ' ') FROM person")? == "Bo" && Db.ask(sql"SELECT count(*) FROM pg_attribute WHERE attrelid = 'person'::regclass AND attname = 'c_boat'")? == "0" && Db.ask(sql"SELECT to_regclass('c_boat')")?.is_empty() && count(sql"SELECT FROM about")? == "0"
             for table in ["person", "change", "call", "word"] { assert Db.ask(sql"SELECT 1 FROM ${sql.ident(table)} t WHERE t::text ~* 'fjall'")?.is_empty() }
             // They are on the list of this database too, with whatever went along, and doing it again finds nothing.

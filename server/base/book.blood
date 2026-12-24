@@ -112,7 +112,7 @@ priv fn fault_in(book: Book) -> Option<str> {
         }
         if one.kind == "kind" {
             // A record that is called by a field that is not there has no name in a link and is not found.
-            for what in ["label", "mine", "on"] { if one.set.value(what) is .Str(field) && !is_field(there, "${one.path}.$field") { return .Some("the kind ${one.path} has $field as its $what, which is no field") } }
+            for what in ["label", "mine", "on", "whose"] { if one.set.value(what) is .Str(field) && !(what == "whose" && field is "nobody" | "about") && !is_field(there, "${one.path}.$field") { return .Some("the kind ${one.path} has $field as its $what, which is no field") } }
         }
         if one.kind != "field" { continue }
         let kind = one.path.split(".")[0].clone()
@@ -135,6 +135,23 @@ priv fn fault_in(book: Book) -> Option<str> {
     for one in book.does { if !there.insert("operation ${one.name}") { return .Some("the operation ${one.name} is in it twice") } }
     for door in book.doors { if book.operation(door.does).is_none() { return .Some("the door ${door.path} leads to ${door.does}, which is not there") } }
     .None
+}
+
+/// The kinds that somebody's words may stand in and that do not say whose. Whoever wants to be forgotten would not be found there.
+priv fn nobody_said_whose(book: Book) -> Vec<str> {
+    let out: Vec<str> = []
+    for kind in book.brings {
+        if kind.kind != "kind" || !(kind.set.value("whose") is .Null) || !(kind.set.value("on") is .Null) { continue }
+        let (free, leads): (Vec<str>, bool) = ([], false)
+        for one in book.brings {
+            if one.kind != "field" || !one.path.starts_with("${kind.path}.") || !(one.set.value("formula") is .Null) { continue }
+            let holds: Option<Holds> = try std.json.decode<Holds>(std.json.encode(one.set.value("type")))
+            if holds is .Some(.Email | .Emails | .Phone | .Phones) || one.set.value("links") is .Str(to) && to == "person" { leads = true }
+            if holds is .Some(.Text | .Prose | .Data | .Secret) { free.push(one.path.clone()) }
+        }
+        if !leads && !free.is_empty() { out.push("${kind.path}, which keeps ${std.text.join(free, ", ")}") }
+    }
+    out
 }
 
 /// What every record has beside its own fields.
@@ -163,6 +180,10 @@ pub struct AKind {
     pub mine: str = "",
     /// The link to the record that decides who sees a row, such as the person a file is about.
     pub on: str = "",
+    /// Whose words it keeps, so that a person can be told all that is known about them and can be forgotten. An address or a link to a person
+    /// says so by itself. Else it is the field that leads to somebody or to what is theirs, `about` when records of that kind do, or
+    /// `nobody` when no person stands in it.
+    pub whose: str = "",
 }
 
 /// A kind of record. It becomes a table, and the lines after it name its fields.
@@ -170,7 +191,7 @@ pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
     if !(b.page is .List) { return }
     b.kind = name.clone()
     b.adds = false
-    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on)])
+    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on), a_text("whose", more.whose)])
 }
 
 /// The lines after this name fields of a kind that another area has, such as `b.more("company")`.

@@ -623,6 +623,14 @@ await part("a backup", 2, async () => {
   is("a plain dump into an empty database is a whole Scope, beside the first", done.exitCode === 0 && await count(restored) === 50 && await count(owner) === 50, done.stderr.toString().slice(0, 200))
   await restored.make("person", { given: "After the restore" })
   is("and goes on from there", await count(restored) === 51 && Number((await sql`SELECT count(*) AS n FROM person`)[0].n) === 50)
+  await other.end()
+  // Since the backup somebody has asked to be forgotten. Its list of ids lies beside the backups, and is applied before anybody comes in.
+  const [gone] = await sql`SELECT id FROM person WHERE email = 'p7@example.test'`
+  await owner.act("erase", { id: gone.id })
+  const list = await $`${scope} erased`.env(env(db)).quiet().text(), said = await $`${scope} forget < ${new Response(list)}`.env(env(copy)).quiet().nothrow()
+  const there = new SQL(url(copy)), left = await there`SELECT (SELECT count(*) FROM person) AS people, (SELECT count(*) FROM change c WHERE c::text LIKE '%p7@example.test%') AS lines`
+  is("whoever was erased since is erased there too", list.trim() === gone.id && said.stdout.toString().trim() === "1 are erased" && Number(left[0].people) === 50 && Number(left[0].lines) === 0, said.stderr.toString().slice(-200))
+  await there.end()
 })
 
 if (alone !== undefined) process.exit(failed || !passed ? 1 : 0)

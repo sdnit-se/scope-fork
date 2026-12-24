@@ -8,7 +8,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
         b.right("seller", kind, "see make change trash")
     }
 
-    b.kind("opening", "Openings", single: "Opening")
+    b.kind("opening", "Openings", single: "Opening", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
     b.field("company", "Company", .Link, to: "company")
     b.field("owner", "Owner", .Link, to: "member")

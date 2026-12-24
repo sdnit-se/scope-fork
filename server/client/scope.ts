@@ -434,6 +434,8 @@ export interface Kinds {
     readonly mine: string | null
     /** Seen with */
     readonly on: string | null
+    /** Whose it is */
+    readonly whose: string | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */

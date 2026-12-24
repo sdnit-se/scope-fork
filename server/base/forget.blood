@@ -1,0 +1,29 @@
+/// What was erased for good stays so, also when a backup from before is put back.
+namespace scope
+
+/// The ids of all that was ever erased, a line for each.
+priv fn erased_ids() -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT string_agg(DISTINCT record::text, E'\\n') FROM change WHERE now ? 'erased'")? }
+
+/// Erases once more whatever of these is there, and says how much that was. A legal hold that is among them has been lifted since, so it goes
+/// first.
+priv fn forgotten_again(book: Book, list: str) -> u64 needs { Db, Vault } fails { Refusal } {
+    let ids: Vec<str> = []
+    for line in list.lines() { if !line.trim().is_empty() { ids.push("${uuid(line.trim().split(" ")[0])?}") } }
+    let w = Work { rule: .Some("erased before"), acted: true, ..worked(book, Actor.scope(), .None)? }
+    closed(try {
+        opened(book, .Writes)?
+        Db.say("SET LOCAL statement_timeout = 0")?
+        Db.shaped("")
+        stand(w)?
+        let there: u64 = decoded(Db.ask(sql"SELECT count(*) FROM record WHERE id = ANY (${listed(ids)}::uuid[])")?)?
+        // A field and a kind take their column or their table along, and one can stand in the way of another.
+        for _ in 0..3 {
+            for one in rows<OneId>(sql"SELECT id FROM record WHERE id = ANY (${listed(ids)}::uuid[]) AND kind IN ('field', 'kind') ORDER BY kind")? { let _ = apart({ => try erased(w, one.id) }) ?? () }
+        }
+        for which in ["kind = 'hold'", "true"] { let _ = Db.ask(sql"WITH gone AS (DELETE FROM record WHERE id = ANY (${listed(ids)}::uuid[]) AND ${sql.frag(which)} RETURNING 1) SELECT count(*) FROM gone")? }
+        there
+    }, true)?
+}
+
+@derive(Copy, std.Json)
+priv struct OneId { id: Id }

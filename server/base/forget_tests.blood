@@ -1,0 +1,64 @@
+/// Being forgotten: everything that a person may stand in says so, and what was erased stays erased.
+namespace scope
+
+test "every kind that somebody's words may stand in says whose they are, or they could not be found for the one who asks" {
+    provide { Crypto } { provide { Vault.Live(WORD) } {
+        let forgot = nobody_said_whose(whole_book()?)
+        std.test.assert_msg(forgot.is_empty(), "These do not say `whose` they are where their kind is declared: ${std.text.join(forgot, "; ")}")
+        // The test has teeth only if it finds one that has forgotten.
+        let book = whole_book()?
+        book.kind("diary", "Diaries")
+        book.field("name", "Name", .Text)
+        book.field("page", "Page", .Prose)
+        assert nobody_said_whose(book) == ["diary, which keeps diary.name, diary.page"]
+        book.field("writer", "Writer", .Link, to: "person")
+        assert nobody_said_whose(book).is_empty()
+    } }
+}
+
+test "where a person stands is known for every kind that is somebody's, and for the fields that a company adds" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = tried(olga()?, "change", these([Change.make("field", new_id()?, [to("kind", "person"), to("name", "c_habits"), to("words", "Habits"), to("type", "text")]), Change.make("field", new_id()?, [to("kind", "company"), to("name", "c_motto"), to("words", "Motto"), to("type", "text")])]))?
+            let holds = Db.ask(sql"SELECT string_agg(kind || '.' || field || ' ' || holds, ', ' ORDER BY kind, field) FROM personal WHERE kind || '.' || field IN ('person.email', 'person.more_phones', 'person.c_habits', 'company.c_motto', 'company.name', 'application.person', 'submission.body', 'note.body', 'task.state')")?
+            assert holds == "application.person link, note.body words, person.c_habits words, person.email address, person.more_phones address, submission.body words"
+            assert Db.ask(sql"SELECT whose FROM kind WHERE name = 'note'")? == "about"
+        }
+    }
+}
+
+test "a database from before a kind had to say whose it is gets that with the release" {
+    provide { Trying } {
+        provide { Db.Session(empty_one()?), Vault.Live(WORD), Outside.Pretend } {
+            let old = whole_book()?
+            old.brings = [Brought { set: Values.of([one.clone() for one in brought.set.fields if one.0 != "whose"]), ..brought.clone() } for brought in old.brings if brought.path != "kind.whose"]
+            settle(old)?
+            Db.say("DROP VIEW personal; ALTER TABLE kind DROP COLUMN whose; DELETE FROM once WHERE name = 'personal'")?
+            settle(whole_book()?)?
+            assert Db.ask(sql"SELECT string_agg(name || ' ' || whose, ', ' ORDER BY name) FROM kind WHERE name IN ('note', 'list')")? == "list nobody, note about"
+        }
+    }
+}
+
+test "what was erased is erased once more in a backup that is put back, with its column, and also when it was on hold then" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let olga = olga()?
+            let (asa, bo, hold, field, note) = (new_id()?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let made: Vec<Change> = [
+                Change.make("person", asa, [to("given", "Åsa"), to("email", "asa@fjall.test")]), Change.make("person", bo, [to("given", "Bo")]), Change.make("hold", hold, [to("held", asa), to("why", "A case")]), Change.make("note", note, [to("body", "Called")]),
+                Change.make("about", new_id()?, [to("item", note), to("target", asa)]), Change.make("field", field, [to("kind", "person"), to("name", "c_habits"), to("words", "Habits"), to("type", "text")]),
+            ]
+            let _ = tried(olga, "change", these(made))?
+            // The backup is from now, and after that these are erased. Put back, all of it is there again.
+            let list = "$hold\n$asa hold\n\n$field\n${new_id()?}\n"
+            assert forgotten_again(whole_book()?, list)? == 3
+            assert Db.ask(sql"SELECT string_agg(given, ' ') FROM person")? == "Bo" && Db.ask(sql"SELECT count(*) FROM pg_attribute WHERE attrelid = 'person'::regclass AND attname = 'c_habits'")? == "0" && count(sql"SELECT FROM about")? == "0"
+            for table in ["person", "change", "call", "word"] { assert Db.ask(sql"SELECT 1 FROM ${sql.ident(table)} t WHERE t::text ~* 'fjall'")?.is_empty() }
+            // They are on the list of this database too, with whatever went along, and doing it again finds nothing.
+            let all = erased_ids()?
+            for id in [asa, hold, field] { assert all.contains("$id") }
+            assert forgotten_again(whole_book()?, all)? == 0 && all.lines().len() == 4 && (try forgotten_again(whole_book()?, "nonsense")).is_err()
+        }
+    }
+}

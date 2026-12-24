@@ -1,5 +1,6 @@
 /// `scope serve` is the whole program. It starts itself again as `cell`, and nobody else should. `scope key NAME ROLE` lets somebody in,
-/// and `scope types` prints what the front end is built with.
+/// and `scope types` prints what the front end is built with. `scope erased` prints the ids of all that was erased for good, to be kept
+/// beside the backups. `scope forget` reads them and erases them once more, in a backup that was put back and before anybody is let in.
 namespace scope
 
 /// Everything Scope is made of. An area is a function like these, in a folder of its own with its tests beside it, and a namespace of its
@@ -119,12 +120,30 @@ priv fn all_types(key: str, before: str) -> str needs { Db, Vault, std.Log } fai
     types(book, Actor { roles: ["owner"], ..Actor.scope() })?
 }
 
+priv fn read_in() -> str needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let got = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut got)? > 0 {}
+    std.text.from_utf8_lossy(got)
+}
+
 priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { Stopped } {
     let (config, word, before) = (database()?, sealing_word()?, word_before()?)
     provide { Db.Session(config), Outside.Shut } {
         try {
             let names = naming_key(word, before)?
-            provide { Vault.Live(word), Vault.Before(before), Vault.Naming(names) } { std.sys.Stdio.write_out("${if what[0] == "key" { key(what[1], what[2])? } else { all_types(names, before)? }}\n")? }
+            provide { Vault.Live(word), Vault.Before(before), Vault.Naming(names) } {
+                let text = match what[0] {
+                    "key" => key(what[1], what[2])?,
+                    "erased" => erased_ids()?,
+                    "forget" => {
+                        let book = whole_book()?
+                        settled_with(book, names, before)?
+                        "${forgotten_again(book, read_in()?)?} are erased"
+                    },
+                    _ => all_types(names, before)?,
+                }
+                std.sys.Stdio.write_out("$text\n")?
+            }
         } catch {
             Refusal { sentence, .. } => fail Stopped { exit: 1, why: sentence.clone() },
             std.sys.IoError { .. } => fail Stopped { exit: 1, why: "it could not be printed" },
@@ -139,9 +158,9 @@ pub fn main() -> u8 {
             match args.get(0) ?? "" {
                 "serve" => serve()?,
                 "cell" => cell()?,
-                "types" if args.len() == 1 => printed(args)?,
+                "types" | "erased" | "forget" if args.len() == 1 => printed(args)?,
                 "key" if args.len() == 3 => printed(args)?,
-                _ => fail Stopped { exit: 2, why: "usage: scope serve, scope key NAME ROLE, or scope types" },
+                _ => fail Stopped { exit: 2, why: "usage: scope serve, scope key NAME ROLE, scope types, scope erased, or scope forget < IDS" },
             }
             0
         } catch {

@@ -4,7 +4,7 @@ namespace scope.audience
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     for kind in ["list", "listed"] { b.right("seller", kind, "see make change trash") }
 
-    b.kind("list", "Mailing lists", single: "Mailing list")
+    b.kind("list", "Mailing lists", single: "Mailing list", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
     b.field("description", "Description", .Text)
     // Then it holds whoever that view shows now. Those who were picked by hand stay, and count again when this is emptied.

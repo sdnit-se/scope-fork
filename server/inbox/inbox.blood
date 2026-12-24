@@ -3,7 +3,7 @@
 namespace scope.inbox
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
-    b.kind("mark", "Marks in the inbox", single: "Mark in the inbox", label: "what", mine: "member")
+    b.kind("mark", "Marks in the inbox", single: "Mark in the inbox", label: "what", mine: "member", whose: "nobody")
     b.field("member", "Whose", .Link, to: "member", needed: true, fixed: true)
     b.field("what", "Item", .Text, needed: true, fixed: true)
     b.field("read_at", "Read", .Time)

@@ -3,6 +3,25 @@ import metadata from 'libphonenumber-js/metadata.max.json';
 
 type Country = [code: string, abroad: string, own: string, lengths: number[]];
 
+/** Whether something that fits the pattern may begin with a zero. */
+const mayBeginWithZero = (pattern: string) => {
+  const around: boolean[] = [];
+  let first = true;
+  for (const [one] of pattern.matchAll(
+    /\(\?:|[)|]|\[[^\]]*\]|\\d|\{[^}]*\}|./g,
+  )) {
+    if (one === '(?:') around.push(first);
+    else if (one === '|') first = around.at(-1) ?? true;
+    else {
+      if (one === ')') around.pop();
+      else if (first && /^(0|\\d|\[.*0)/.test(one)) return true;
+      first = false;
+    }
+  }
+
+  return false;
+};
+
 const spans = (lengths: number[]) =>
   lengths
     .toSorted((a, b) => a - b)
@@ -17,11 +36,13 @@ const spans = (lengths: number[]) =>
     .join(',');
 
 const line = (letters: string, country: unknown[]) => {
-  const [code, abroad, , lengths] = country as Country;
+  const [code, abroad, own, lengths] = country as Country;
   // Where there is more than one way to call abroad, everybody is taken to dial 00.
   const out = letters !== '-' && /^\d+$/.test(abroad) && abroad !== '00';
 
-  return `${letters}+${code} ${country[5] || '-'} ${spans(lengths)}${out ? ` ${abroad}` : ''};`;
+  const home = country[5] || (mayBeginWithZero(own) ? '=' : '-');
+
+  return `${letters}+${code} ${home} ${spans(lengths)}${out ? ` ${abroad}` : ''};`;
 };
 
 /** The countries as server/base/phone.blood has them, with so many on a line as there is room for. */

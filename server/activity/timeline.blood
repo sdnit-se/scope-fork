@@ -81,6 +81,8 @@ priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { sc
             if links.any({ one => one.item == line.id }) { continue }
             (line.kind.clone(), line.id, .Linked)
         } else { (line.kind.clone(), line.id, if made { .Made } else if gone is .Str { .. } { .Trashed } else if said(line.was, "trashed_at") is .Str { .. } { .Restored } else { .Changed }) }
+        // Nor is it any news about the record what Scope itself writes on a mail beside it, such as that it has been sent.
+        if did is .Changed && line.id != ask.record && line.rule.is_some() { continue }
         let fields: Vec<Field> = if did is .Changed { told_fields(line, figures) } else { [] }
         if did is .Changed && fields.is_empty() { continue }
         let at = entries.len()

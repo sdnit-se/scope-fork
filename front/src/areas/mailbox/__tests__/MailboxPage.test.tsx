@@ -264,7 +264,7 @@ it('shows a mail as words, and what it quotes when asked', async () => {
 });
 
 it('looks for every word in the whole of each conversation', async () => {
-  const user = show('/mailbox?view=all');
+  const user = show('/mailbox');
   await user.type(await screen.findByRole('searchbox'), 'boat kim');
   await waitFor(() =>
     expect(did('find').at(-1)?.steps[0].with.where).toEqual({

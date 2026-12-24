@@ -33,7 +33,7 @@ priv fn kind_types(kind: Kind) -> str {
 
 priv fn whole_types(book: Book, does: Vec<Does>, kinds: Vec<Kind>, known: str) -> str {
     let _ = book
-    "$known\n/** What only looks. */\nconst LOOKS = new Set<string>(${std.json.encode([one.name.clone() for one in does if one.how is .Reads])})\n\n/** Everything there is to do. */\nexport interface Operations {\n${std.text.join([line_of(one) for one in does], "")}}\n\n/** The kinds of record you may see, with the fields a company added. */\nexport interface Kinds {\n${std.text.join([kind_types(kind) for kind in kinds], "")}}\n"
+    "$known\n/** What only looks. */\nconst LOOKS = new Set<string>([\n${std.text.join(["  \"${one.name}\",\n" for one in does if one.how is .Reads], "")}])\n\n/** Everything there is to do. */\nexport interface Operations {\n${std.text.join([line_of(one) for one in does], "")}}\n\n/** The kinds of record you may see, with the fields a company added. */\nexport interface Kinds {\n${std.text.join([kind_types(kind) for kind in kinds], "")}}\n"
 }
 
 /// The types that a call and its answer are written in, beside those of the operations.

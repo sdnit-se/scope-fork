@@ -1,0 +1,145 @@
+import {
+  autoUpdate,
+  flip,
+  FloatingPortal,
+  offset,
+  useFloating,
+} from '@floating-ui/react';
+import { useStore } from 'jotai';
+import { useEffect, useMemo } from 'react';
+import { type Field, type Kind } from 'scope';
+
+import { FieldInputAnchorContextProvider } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
+import {
+  type FieldInputEvent,
+  FieldInputEventContext,
+} from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
+import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
+import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
+import { recordFieldInputLayoutDirectionComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionComponentState';
+import { recordFieldInputLayoutDirectionLoadingComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionLoadingComponentState';
+import { getFieldInputAnchorPosition } from '@/object-record/record-field/ui/utils/getFieldInputAnchorPosition';
+import { Input } from '@/records/Input';
+import { useSave } from '@/records/useSave';
+import { opensList, type Row, type Values } from '@/records/values';
+import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
+import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
+import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
+import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
+import { OverlayContainer } from '@/ui/layout/overlay/components/OverlayContainer';
+import { StyledOverlayPortalLayer } from '@/ui/layout/overlay/components/StyledOverlayPortalLayer';
+import { getFloatingReferenceScale } from '@/ui/layout/overlay/utils/getFloatingReferenceScale';
+import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+
+export type Way = 'down' | 'left' | 'right';
+
+type EditProps = {
+  kind: Kind;
+  field: Field;
+  row: Row;
+  /** The cell that the box stands over. */
+  anchor: HTMLElement;
+  /** What somebody typed on the cell to open it. */
+  typed?: string;
+  /** What to do with what was typed, for a place that does not save it at once. */
+  onSave?: (values: Values) => void;
+  /** Called once, when the box has closed, and with where the keyboard goes next. */
+  onDone: (way?: Way) => void;
+};
+
+/** Edits a cell in a box over it. What is typed is saved on the record that the box was opened for, whatever has become of the list. */
+export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditProps) => {
+  const save = useSave();
+  const store = useStore();
+  const instanceId = `list-${row.id}-${field.name}`;
+  const { pushFocusItemToFocusStack } = usePushFocusItemToFocusStack();
+  const { removeFocusItemFromFocusStackById } = useRemoveFocusItemFromFocusStackById();
+  const isWrong = useAtomComponentStateValue(recordFieldInputIsFieldInErrorComponentState, instanceId);
+
+  useEffect(() => {
+    pushFocusItemToFocusStack({
+      focusId: instanceId,
+      component: { type: FocusComponentType.OPENED_FIELD_INPUT, instanceId },
+      globalHotkeysConfig: { enableGlobalHotkeysConflictingWithKeyboard: false },
+    });
+    return () => removeFocusItemFromFocusStackById({ focusId: instanceId });
+  }, [instanceId, pushFocusItemToFocusStack, removeFocusItemFromFocusStackById]);
+
+  const { refs, floatingStyles } = useFloating({
+    placement: 'bottom-start',
+    strategy: 'fixed',
+    elements: { reference: anchor },
+    middleware: [
+      flip(),
+      offset((state) => {
+        const scale = getFloatingReferenceScale(state);
+        return { mainAxis: -33 * scale, crossAxis: -3 * scale };
+      }),
+      {
+        name: 'direction',
+        fn: ({ placement }) => {
+          store.set(
+            recordFieldInputLayoutDirectionComponentState.atomFamily({ instanceId }),
+            placement.startsWith('bottom') ? 'downward' : 'upward',
+          );
+          store.set(recordFieldInputLayoutDirectionLoadingComponentState.atomFamily({ instanceId }), false);
+          return {};
+        },
+      },
+    ],
+    whileElementsMounted: autoUpdate,
+  });
+
+  const events = useMemo(() => {
+    const leave =
+      (way?: Way): FieldInputEvent =>
+      ({ newValue, skipPersist, skipClose }) => {
+        if (!skipPersist && newValue) void (onSave ? onSave(newValue) : save(kind.name, row.id, newValue));
+        if (!skipClose) onDone(way);
+      };
+    return {
+      onCancel: () => onDone(),
+      onEscape: () => onDone(),
+      onSubmit: leave(),
+      onEnter: leave('down'),
+      onTab: leave('right'),
+      onShiftTab: leave('left'),
+      onClickOutside: ({ event, ...rest }: Parameters<FieldInputEvent>[0] & { event?: MouseEvent | TouchEvent }) => {
+        // Something that opened from the box has the keyboard now, and a click there is no click outside.
+        if (store.get(currentFocusIdSelector.atom) !== instanceId) return;
+        event?.preventDefault();
+        event?.stopImmediatePropagation();
+        leave()(rest);
+      },
+    };
+  }, [instanceId, kind.name, onDone, onSave, row.id, save, store]);
+
+  const input = <Input kind={kind} field={field} row={row} typed={typed} />;
+
+  return (
+    <RecordFieldComponentInstanceContext.Provider value={{ instanceId }}>
+      <FieldInputEventContext.Provider value={events}>
+        {opensList(field) ? (
+          <FieldInputAnchorContextProvider
+            value={getFieldInputAnchorPosition({
+              anchorRef: { current: anchor },
+              sideOffset: -33,
+              alignOffset: -3,
+              collisionPadding: 0,
+            })}
+          >
+            {input}
+          </FieldInputAnchorContextProvider>
+        ) : (
+          <FloatingPortal>
+            <StyledOverlayPortalLayer data-floating-ui-viewport ref={refs.setFloating} style={floatingStyles}>
+              <OverlayContainer borderRadius="sm" hasDangerBorder={isWrong}>
+                {input}
+              </OverlayContainer>
+            </StyledOverlayPortalLayer>
+          </FloatingPortal>
+        )}
+      </FieldInputEventContext.Provider>
+    </RecordFieldComponentInstanceContext.Provider>
+  );
+};

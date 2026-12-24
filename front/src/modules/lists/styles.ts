@@ -1,0 +1,146 @@
+import { css } from '@linaria/core';
+import { themeCssVariables } from 'twenty-ui/theme';
+
+export const ROW = 33;
+export const GUTTER = 12;
+export const CHECK = 28;
+export const TRAIL = 32;
+
+export const rowClass = css`
+  contain: strict;
+  cursor: pointer;
+  display: flex;
+  height: ${ROW}px;
+  left: 0;
+  position: absolute;
+  width: 100%;
+
+  &:hover > * {
+    background: ${themeCssVariables.background.transparent.lighter};
+  }
+
+  &[data-spot] > * {
+    background: ${themeCssVariables.accent.quaternary};
+    border-color: ${themeCssVariables.border.color.medium};
+  }
+
+  &[data-picked] > * {
+    background: ${themeCssVariables.accent.quaternary};
+  }
+`;
+
+export const cellClass = css`
+  align-items: center;
+  background: ${themeCssVariables.background.primary};
+  border-bottom: 1px solid ${themeCssVariables.border.color.light};
+  border-right: 1px solid ${themeCssVariables.border.color.light};
+  box-sizing: border-box;
+  color: ${themeCssVariables.font.color.primary};
+  display: flex;
+  flex-shrink: 0;
+  height: ${ROW}px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 ${themeCssVariables.spacing[2]};
+  position: relative;
+  white-space: nowrap;
+
+  &[data-spot]::after {
+    border-radius: ${themeCssVariables.border.radius.sm};
+    content: '';
+    inset: 0;
+    outline: 1px solid ${themeCssVariables.color.blue8};
+    outline-offset: -1px;
+    pointer-events: none;
+    position: absolute;
+  }
+`;
+
+/** The first column stays where it is when one scrolls sideways. */
+export const stuckClass = css`
+  left: 0;
+  position: sticky;
+  z-index: 1;
+
+  &:not(:first-child) {
+    left: ${CHECK}px;
+  }
+`;
+
+export const headClass = css`
+  align-items: center;
+  background: ${themeCssVariables.background.primary};
+  border-bottom: 1px solid ${themeCssVariables.border.color.light};
+  border-right: 1px solid ${themeCssVariables.border.color.light};
+  box-sizing: border-box;
+  color: ${themeCssVariables.font.color.tertiary};
+  cursor: pointer;
+  display: flex;
+  flex-shrink: 0;
+  font-weight: ${themeCssVariables.font.weight.medium};
+  gap: ${themeCssVariables.spacing[1]};
+  height: ${ROW - 1}px;
+  padding: 0 ${themeCssVariables.spacing[2]};
+  position: relative;
+  user-select: none;
+
+  &:hover {
+    background: ${themeCssVariables.background.secondary};
+  }
+
+  &[data-over] {
+    box-shadow: inset 2px 0 0 ${themeCssVariables.color.blue};
+  }
+
+  & > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+`;
+
+export const footClass = css`
+  align-items: center;
+  background: ${themeCssVariables.background.primary};
+  box-sizing: border-box;
+  color: ${themeCssVariables.font.color.tertiary};
+  cursor: pointer;
+  display: flex;
+  flex-shrink: 0;
+  font-weight: ${themeCssVariables.font.weight.medium};
+  gap: ${themeCssVariables.spacing[1]};
+  height: ${ROW - 1}px;
+  overflow: hidden;
+  padding: 0 ${themeCssVariables.spacing[2]};
+  white-space: nowrap;
+
+  & > b {
+    color: ${themeCssVariables.font.color.primary};
+    flex-shrink: 0;
+    font-weight: ${themeCssVariables.font.weight.medium};
+  }
+
+  & > i {
+    display: none;
+    font-style: normal;
+  }
+
+  &:hover > i {
+    display: inline;
+  }
+`;
+
+export const checkClass = css`
+  align-items: center;
+  background: ${themeCssVariables.background.primary};
+  border-bottom: 1px solid ${themeCssVariables.border.color.light};
+  box-sizing: border-box;
+  cursor: pointer;
+  display: flex;
+  flex: 0 0 ${CHECK}px;
+  height: ${ROW}px;
+  justify-content: center;
+  left: 0;
+  position: sticky;
+  z-index: 1;
+`;

@@ -55,6 +55,8 @@ export type Button = {
   shown?: boolean;
   /** The text on it there, such as `Fill`. Without one it is only its icon. */
   text?: string;
+  /** Asked before it is done, for what cannot be taken back. */
+  asks?: (here: HeadlessCommandContextApi) => { title: string; text: string; does: string };
   /** A hook that gives what pressing does. The button rests until that is over, and an error is told to the person. */
   usePress: () => (here: HeadlessCommandContextApi) => unknown;
 };

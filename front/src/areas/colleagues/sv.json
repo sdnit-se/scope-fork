@@ -47,7 +47,7 @@
   "Withdraw": "Ta tillbaka",
   "Whoever has an address there may sign in without being invited, and sees nothing until somebody gives them a role": "Den som har en adress där får logga in utan att bli inbjuden, och ser ingenting förrän någon ger dem en roll",
   "Waiting for its letter": "Väntar på sitt mejl",
-  "Open the link in the letter to {proof}, and it counts.": "Öppna länken i mejlet till {proof}, så gäller den.",
+  "Open the link in the letter to {proof} where you are signed in, and it counts.": "Öppna länken i mejlet till {proof} där du är inloggad, så gäller den.",
   "An address there that gets a letter": "En adress där som får ett mejl",
   "What each role may see and do. Who has which is chosen under Access": "Vad varje roll får se och göra. Vem som har vilken väljer du under Åtkomst",
   "{0} have it": "{0} har den",

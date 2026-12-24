@@ -266,7 +266,7 @@ const Invite = () => {
             event.preventDefault();
             void does(
               () => scope.act('domain.ask', { name: domain, email: proof }),
-              t`Open the link in the letter to ${proof}, and it counts.`,
+              t`Open the link in the letter to ${proof} where you are signed in, and it counts.`,
             ).then((went) => {
               if (!went) return;
               name('');

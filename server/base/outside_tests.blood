@@ -172,7 +172,7 @@ test "a letter is handed over with TLS or not at all, and only a lost answer to 
         assert against(cert, .Asked, taken, smtp, true)?.0 == "250 taken as 42"
         assert against(cert, .Sealed, joined(hello, refused), smtps, true)?.0 == "invalid: The mail server said no: 554 spam"
         assert against(cert, .Sealed, joined(hello, lost), smtps, true)?.0.starts_with("unsure")
-        assert against(cert, .Sealed, joined(hello, early), smtps, true)?.0.starts_with("invalid: The mail server does not accept")
+        assert against(cert, .Sealed, joined(hello, early), smtps, true)?.0.starts_with("unset: The mail server does not accept")
         // A server elsewhere that offers no TLS hears nothing of the letter.
         let (open, overheard) = against(cert, .Plain, [">220 hello", "<EHLO", ">250 AUTH PLAIN", "<EHLO scope\r\nEHLO", ">250 AUTH PLAIN", "<MAIL FROM", ">250 ok", "<RCPT", ">250 ok"], Ask.get("smtp://other.localhost"), true)?
         assert !open.starts_with("250") && !overheard.contains("MAIL FROM")

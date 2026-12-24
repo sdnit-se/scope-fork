@@ -210,7 +210,7 @@ priv fn mark(w: Work, asked: str) -> sql.Query { sql"encode(sha256(convert_to(${
 priv fn remember(w: Work, whole: Option<Id>, asked: str, kept: Kept) needs { Db } fails { Refusal } {
     let _ = Db.ask(sql"""
         INSERT INTO call (id, by, via, cause, asked, answer) VALUES (${w.call}, ${w.by.member}, ${w.by.via}, $whole, ${mark(w, asked)}, ${std.json.encode(kept)}::json)
-        ON CONFLICT (id) DO UPDATE SET answer = excluded.answer, asked = excluded.asked, steps = NULL, began = CASE WHEN call.began IS NOT NULL THEN '{}'::json END, due = NULL, trouble = NULL
+        ON CONFLICT (id) DO UPDATE SET answer = excluded.answer, asked = excluded.asked, steps = NULL, due = NULL, trouble = NULL
         """)?
 }
 
@@ -222,7 +222,8 @@ priv fn sent(book: Book, asker: Work, step: Step, marks: bool) -> str needs { Db
         opened(book, .Writes)?
         w.by = still(asker.by, true)?
         let taken = part_done(book, w, Book.open(.Take, step.name, step.input), true)?
-        if marks { let _ = Db.ask(sql"UPDATE call SET began = $taken::json WHERE id = ${w.call}")? }
+        // Only that it was begun. What goes can be a letter with all of its pictures, for each of two thousand people.
+        if marks { let _ = Db.ask(sql"UPDATE call SET began = '{}' WHERE id = ${w.call}")? }
         taken
     }, true)?
     let send = Book.open(.Send, step.name, "", taken)

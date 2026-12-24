@@ -305,6 +305,9 @@ priv const YES_OR_NO: Vec<(str, str, str, str)> = [
         "It is from or about an applicant, a candidate or an offered consultant, also when a recruitment system sends it or a colleague forwards it.", "Anything else, also a customer or a broker asking us for consultants."),
 ]
 
+/// Whoever writes a mail may write as much as they like in its head, and the model takes only so much.
+priv fn short(text: str) -> str { text[..text.floor_char_boundary(std.num.min(1_000, text.len()))].clone() }
+
 /// The question about one mail, in the form that the model takes.
 pub fn question(mail: Envelope, sender: str) -> str {
     let (who, what) = settled(mail, sender)
@@ -315,14 +318,14 @@ pub fn question(mail: Envelope, sender: str) -> str {
     for (name, about, yes, no) in YES_OR_NO { asked.push("\"$name\":${yes_or_no(about, yes, no)}") }
     let headers = mail.says
     let crm = "{\"sender\":${std.json.encode(sender)}}"
-    let state = "{\"from\":{\"name\":${std.json.encode(mail.from.name)},\"address\":${std.json.encode(mail.from.address)}},\"to_me\":${std.json.encode(mail.to_me)},\"recipients\":${mail.recipients.len()},\"subject\":${std.json.encode(mail.subject)},\"date\":${std.json.encode(mail.date)},\"is_reply\":$written_reply,\"headers_say\":${std.json.encode(headers)},\"gmail_category\":${std.json.encode(mail.category)},\"crm\":$crm,\"text\":${std.json.encode(mail.begins)}}"
+    let state = "{\"from\":{\"name\":${std.json.encode(short(mail.from.name))},\"address\":${std.json.encode(mail.from.address)}},\"to_me\":${std.json.encode(mail.to_me)},\"recipients\":${mail.recipients.len()},\"subject\":${std.json.encode(short(mail.subject))},\"date\":${std.json.encode(short(mail.date))},\"is_reply\":$written_reply,\"headers_say\":${std.json.encode(headers)},\"gmail_category\":${std.json.encode(mail.category)},\"crm\":$crm,\"text\":${std.json.encode(mail.begins)}}"
     "{\"model\":\"clef\",\"state\":$state,\"questions\":{${std.text.join(asked, ",")}}}"
 }
 
 /// Whether it fits what the reader has written of some labels, seven at most.
 pub fn description_question(mail: Envelope, asks: Vec<str>) -> str {
     let asked = ["\"label$i\":${yes_or_no("Does this mail match the reader's description?", asks[i], "The mail is about something else. Similar words or a passing mention alone are not enough.")}" for i in 0..asks.len()]
-    "{\"model\":\"clef\",\"state\":{\"from\":{\"name\":${std.json.encode(mail.from.name)},\"address\":${std.json.encode(mail.from.address)}},\"subject\":${std.json.encode(mail.subject)},\"date\":${std.json.encode(mail.date)},\"text\":${std.json.encode(mail.begins)}},\"questions\":{${std.text.join(asked, ",")}}}"
+    "{\"model\":\"clef\",\"state\":{\"from\":{\"name\":${std.json.encode(short(mail.from.name))},\"address\":${std.json.encode(mail.from.address)}},\"subject\":${std.json.encode(short(mail.subject))},\"date\":${std.json.encode(short(mail.date))},\"text\":${std.json.encode(mail.begins)}},\"questions\":{${std.text.join(asked, ",")}}}"
 }
 
 priv fn choice(about: str, among: Vec<(str, str)>) -> str {

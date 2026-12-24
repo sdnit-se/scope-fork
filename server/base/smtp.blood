@@ -34,7 +34,7 @@ priv fn posted(address: str, password: str, from: str, to: Vec<str>, message: Ve
     if !server.user.is_empty() {
         if line is .Plain(_) && !server.near { fail Refusal.new(.Invalid, "The mail server offers no TLS, so it does not get the password.") }
         if !offers.contains("PLAIN") { fail Refusal.new(.Invalid, "The mail server does not take a user and password.") }
-        let _ = said_line(line, "AUTH PLAIN ${std.enc.base64_str("\0${server.user}\0$password", .Standard)}", "235") catch { _ => fail Refusal.new(.Invalid, "The mail server does not accept the user and password.") }
+        let _ = said_line(line, "AUTH PLAIN ${std.enc.base64_str("\0${server.user}\0$password", .Standard)}", "235") catch { _ => fail Refusal.new(.Unset, "The mail server does not accept the user and password.") }
     }
     let _ = said_line(line, "MAIL FROM:<$from>", "250")?
     for one in to { let _ = said_line(line, "RCPT TO:<$one>", "25")? }

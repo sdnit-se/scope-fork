@@ -218,7 +218,9 @@ pub fn message_of(whole: Part, came: str = "") -> Option<Message> {
     if from.is_none() && own.is_empty() { return .None }
     let subject = readable(head_in(whole.heads, "subject")).trim().clone()
     let said = moment_in(head_in(whole.heads, "date"))
-    let at = if said.is_some() { said } else { came_at(came) }
+    // A clock that is wrong would put it above everything that happens until then.
+    let here = came_at(came)
+    let at = if here.is_none() || said is .Some(one) && here is .Some(other) && one < other { said } else { here }
     let text = text_in(whole).trim().clone()
     let files: Vec<Enclosed> = []
     enclosed(whole, mut files)

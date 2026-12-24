@@ -71,22 +71,24 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
     let ids: Vec<str> = if !filled { [] } else { read(Old.ask(s.more.place, "SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM (${rows_there(s)}) x", [])?)? }
     let fields = [line.field.clone() for line in s.lines if !line.figure && line.sealed.is_none()]
     let off: Vec<Off> = []
-    let figures: Map<str, u64> = Map.new()
+    let figures: Map<str, Vec<str>> = Map.new()
     let from: u64 = 0
     while from < ids.len() {
         let some = ids.slice(from, std.num.min(from + 500, ids.len()))
         from += some.len()
         come(fetched(r, s, some, s.more.place)?)?
         let found: Vec<Off> = read(New.ask("""
-            WITH o AS (SELECT c.id, to_jsonb(n) AS row FROM came c CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, c.row) n WHERE NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = c.id AND m.field = '')),
-              h AS (SELECT t.id, to_jsonb(t) AS row FROM $table t JOIN came USING (id))
-            SELECT coalesce(json_agg(json_build_object('id', id, 'fields', fields)), '[]') FROM (SELECT o.id, CASE WHEN bool_or(h.id IS NULL) THEN '["it is not here"]'::json ELSE json_agg(f) END AS fields FROM o LEFT JOIN h USING (id) CROSS JOIN unnest(${listed(fields)}) f
-              WHERE o.row -> f IS DISTINCT FROM h.row -> f AND NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = o.id AND m.field = f) GROUP BY o.id) x
+            WITH o AS MATERIALIZED (SELECT c.id, to_jsonb(n) AS row FROM came c CROSS JOIN LATERAL jsonb_populate_record(NULL::$table, c.row) n WHERE NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = c.id AND m.field = '')),
+              h AS MATERIALIZED (SELECT t.id, to_jsonb(t) AS row FROM $table t JOIN came USING (id)),
+              -- Most are the same whole, and only the others are held against each other field by field.
+              x AS MATERIALIZED (SELECT o.id, o.row AS there, h.row AS here FROM o LEFT JOIN h USING (id) WHERE o.row IS DISTINCT FROM h.row)
+            SELECT coalesce(json_agg(json_build_object('id', id, 'fields', fields)), '[]') FROM (SELECT x.id, CASE WHEN bool_or(x.here IS NULL) THEN '["it is not here"]'::json ELSE json_agg(f) END AS fields FROM x CROSS JOIN unnest(${listed(fields)}) f
+              WHERE x.there -> f IS DISTINCT FROM x.here -> f AND NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = $name AND m.id = x.id AND m.field = f) GROUP BY x.id) y
             """, [])?)?
         off.append_move(move found)
         New.say("TRUNCATE came")?
         off.append_move(sealed_compared(r, s, some)?)
-        for one in figures_compared(r, at, some)? { figures.insert(one.why.clone(), (figures.lookup(one.why) ?? 0) + one.many) }
+        for one in figures_compared(r, at, some)? { for id in one.fields { figures.push_entry(one.id.clone(), id.clone()) } }
     }
     // Nobody else makes records of a copied kind.
     let same_kind = [literal(one.name) for one in r.plan.sources if one.kind == s.kind]
@@ -118,8 +120,8 @@ priv fn records_compared(r: Ready, at: u64, filled: bool, mut c: Compared) needs
     }
     for i in 0..figures.len() {
         let one = figures.entries()[i]
-        c.figures += one.1
-        c.said.push("  the figure ${one.0} is another on ${one.1}")
+        c.figures += one.1.len()
+        c.said.push("  the figure ${one.0} is another on ${one.1.len()}: ${std.text.join(one.1.slice(0, std.num.min(one.1.len(), 5)), " ")}")
     }
     rows_spoken_for(s, mut c)?
 }
@@ -156,8 +158,8 @@ priv fn sealed_compared(r: Ready, s: Source, ids: Vec<str>) -> Vec<Off> needs { 
 @derive(std.Json)
 priv struct Kept { id: str, value: Option<str> }
 
-/// How many of some records have another figure here than there, by the name of the figure.
-priv fn figures_compared(r: Ready, at: u64, ids: Vec<str>) -> Vec<Many> needs { Old, New } fails { Trouble } {
+/// Which of some records have another figure here than there, by the name of the figure.
+priv fn figures_compared(r: Ready, at: u64, ids: Vec<str>) -> Vec<Off> needs { Old, New } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
     let pairs: Vec<str> = []
     for line in s.lines {
@@ -172,7 +174,7 @@ priv fn figures_compared(r: Ready, at: u64, ids: Vec<str>) -> Vec<Many> needs { 
     if pairs.is_empty() { return [] }
     let rows = Old.ask(s.more.place, "SELECT coalesce(json_agg(json_build_object('id', id, 'row', row)), '[]') FROM (${rows_there(s, true)}) x WHERE id = ANY ($$1::uuid[])", [as_list(ids)])?
     read(New.ask("""
-        SELECT coalesce(json_agg(x), '[]') FROM (SELECT f.name AS why, count(*) AS many FROM (SELECT (x ->> 'id')::uuid AS id, x -> 'row' AS row FROM jsonb_array_elements($$1::jsonb) x) c JOIN ${quoted(s.kind)} t USING (id)
+        SELECT coalesce(json_agg(x), '[]') FROM (SELECT f.name AS id, json_agg(t.id ORDER BY t.id) AS fields FROM (SELECT (x ->> 'id')::uuid AS id, x -> 'row' AS row FROM jsonb_array_elements($$1::jsonb) x) c JOIN ${quoted(s.kind)} t USING (id)
           CROSS JOIN LATERAL (VALUES ${std.text.join(pairs, ", ")}) f (name, here, there) WHERE f.here IS DISTINCT FROM f.there GROUP BY 1) x
         """, [rows])?)?
 }
@@ -231,6 +233,7 @@ priv fn columns_spoken_for(r: Ready, table: str, place: Place, whole: bool, area
     }
 }
 
+/// `waits` says that it is not in anybody's way for now.
 @derive(std.Json)
 priv struct Unsaid { why: str, many: u64, waits: bool }
 
@@ -259,7 +262,7 @@ priv fn lines_compared(r: Ready, live: Vec<str>, areas: Vec<str>, mut c: Compare
     if !unread.is_empty() { ids = ids.filter { id => !unread.contains(id) } }
     let (off, from): (u64, u64) = (0, 0)
     while from < ids.len() {
-        let some = ids.slice(from, std.num.min(from + 500, ids.len()))
+        let some = ids.slice(from, std.num.min(from + LINES, ids.len()))
         from += some.len()
         come(Old.ask(.Records, "SELECT coalesce(json_agg(json_build_object('id', id, 'mark', mark, 'at', at, 'row', row)), '[]') FROM (${lines_whole(r)}) x", [as_list(some)])?)?
         off += counted(New.ask("WITH $LINE SELECT count(*) FROM line l WHERE $WORTH AND NOT EXISTS (SELECT FROM change h WHERE h.call = l.id AND (h.record IN $KEPT OR (h.at, h.by, h.via, h.kind, h.record, h.was, h.now) IS NOT DISTINCT FROM (l.at, l.by, l.via, l.kind, l.record, l.was, l.now)))", [])?)?
@@ -294,7 +297,7 @@ priv fn lines_compared(r: Ready, live: Vec<str>, areas: Vec<str>, mut c: Compare
 }
 
 /// The old timeline calls a value by the name of its field. Each of those is read, or something says why it is not, also where the rest of
-/// the line is told.
+/// the line is told. What tells of a field that the old program has no more shows nowhere there either, so it is said and stands in nobody's way.
 priv fn names_spoken_for(r: Ready, s: Source, areas: Vec<str>, mut c: Compared) needs { Old } fails { Trouble } {
     let known: Vec<str> = []
     let waiting: Vec<(str, str)> = []
@@ -304,10 +307,11 @@ priv fn names_spoken_for(r: Ready, s: Source, areas: Vec<str>, mut c: Compared) 
         for leaf in other.leaves { if leaf.piece.is_empty() { known.push(leaf.column.clone()) } else { waiting.push((leaf.column.clone(), leaf.piece.clone())) } }
     }
     let found: Vec<Unsaid> = read(Old.ask(.Records, """
-        SELECT coalesce(json_agg(x), '[]') FROM (SELECT k AS why, count(*) AS many, false AS waits FROM "timelineActivity" h CROSS JOIN LATERAL jsonb_object_keys(CASE WHEN jsonb_typeof(h.properties -> 'diff') = 'object' THEN h.properties -> 'diff' END) k
+        SELECT coalesce(json_agg(x), '[]') FROM (SELECT k AS why, count(*) AS many, NOT EXISTS (SELECT FROM core."fieldMetadata" f JOIN core."objectMetadata" o ON o.id = f."objectMetadataId" WHERE f.name = k AND o."nameSingular" = ${literal(s.more.told)}) AS waits FROM "timelineActivity" h CROSS JOIN LATERAL jsonb_object_keys(CASE WHEN jsonb_typeof(h.properties -> 'diff') = 'object' THEN h.properties -> 'diff' END) k
           WHERE h.${quoted("target${capital(s.more.told)}Id")} IS NOT NULL AND h."linkedRecordId" IS NULL AND h."timelineActivityTypeSnapshot" ->> 'action' = 'updated' AND NOT EXISTS (SELECT FROM unnest(${listed(known)}) one WHERE one ~ ('^' || k || '([A-Z].*)?$')) GROUP BY k) x
         """, [])?)?
     for one in found {
+        if one.waits { c.said.push("  ${one.many} lines tell of ${s.table}.${one.why}, which the old program has no more"); continue }
         let piece = if waiting.find_index({ two => two.0.starts_with(one.why) }) is .Some(at) { waiting[at].1.clone() } else { "" }
         if piece.is_empty() { c.differs += one.many } else if areas.contains(piece) { c.waits += one.many } else { continue }
         c.said.push("  ${one.many} lines tell of ${s.table}.${one.why}, ${if piece.is_empty() { "and nothing says what becomes of it" } else { "which $piece brings, and does not yet" }}")

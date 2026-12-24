@@ -407,3 +407,46 @@ test "the old side closes before the new one opens, and opens again after the ne
         }
     }
 }
+
+/// A value of its own for each field `f` of a kind `k`, by what it holds. A link leads to a record that stood there before.
+priv const FILLED: str = r#"
+    CASE WHEN f.name IN ('sha', 'key') THEN to_jsonb(repeat(md5(k.name), 2)) WHEN f.name = 'role' THEN CASE WHEN k.name = 'holds' THEN '"recruiter"'::jsonb END ELSE CASE f.type WHEN 'number' THEN '7' WHEN 'flag' THEN 'true' WHEN 'date' THEN '"2026-12-19"' WHEN 'time' THEN '"2026-12-19T22:59:59.123456+00:00"'
+      WHEN 'money' THEN '{"amount": 1234.56, "currency": "SEK"}' WHEN 'email' THEN to_jsonb(k.name || '.' || f.name || '@x.example') WHEN 'emails' THEN '["one@x.example", "two@x.example"]' WHEN 'choice' THEN f.choices -> 0 -> 'is'
+      WHEN 'choices' THEN CASE WHEN f.choices IS NULL THEN '["12", "13"]' ELSE jsonb_build_array(f.choices -> 0 -> 'is') END WHEN 'link' THEN (SELECT to_jsonb(r.id) FROM record r WHERE r.kind = f.links ORDER BY r.id DESC LIMIT 1)
+      WHEN 'any' THEN (SELECT to_jsonb(r.id) FROM record r WHERE r.kind = CASE f.name WHEN 'item' THEN 'note' ELSE 'company' END ORDER BY r.id LIMIT 1) WHEN 'data' THEN '{"type": "doc", "content": []}' WHEN 'text' THEN to_jsonb('Ny ' || k.name || ' ' || f.name) WHEN 'prose' THEN to_jsonb('Ny ' || k.name || E'\nrad två') END END
+    "#
+
+test "whatever is written here is there after it went back, field by field, or it is named" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            there("""
+                INSERT INTO company (id, name) VALUES (n(9001), 'c'); INSERT INTO person (id, "nameLastName") VALUES (n(9002), 'p'); INSERT INTO opportunity (id, name) VALUES (n(9003), 'd'); INSERT INTO task (id, title) VALUES (n(9004), 't'); INSERT INTO note (id, title) VALUES (n(9005), 'n');
+                INSERT INTO "messageList" (id, name) VALUES (n(9006), 'l'); INSERT INTO "_recruitingJob" (id, name) VALUES (n(9007), 'o'); INSERT INTO "_jobApplication" (id, name) VALUES (n(9008), 'a')
+                """)?
+            let r = whole_plan()?
+            let all = [one.clone() for one in r.plan.areas]
+            assert handing(all)? == "done"
+            // Those that go back and have nothing sealed in them, each with one new record in which every field is filled in.
+            let (kinds, before): (Vec<str>, Vec<str>) = ([], [])
+            for s in r.plan.sources { if s.more.back != "false" && s.more.into.is_empty() && s.kind != "letter" && !s.lines.any({ line => line.sealed.is_some() }) && !kinds.contains(s.kind) { kinds.push(s.kind.clone()) } }
+            for i in 0..kinds.len() {
+                let kind = quoted(kinds[i])
+                let of_it = "FROM kind k JOIN field f ON f.kind = k.name AND f.formula IS NULL AND f.type <> 'secret' WHERE k.name = '${kinds[i]}'"
+                let names = here("SELECT string_agg(quote_ident(f.name), ', ' ORDER BY f.name) AS all $of_it")?
+                let why = refused_here("INSERT INTO $kind (id, $names) SELECT n(${9100 + i}), $names FROM jsonb_populate_record(NULL::$kind, (SELECT jsonb_object_agg(f.name, $FILLED) $of_it))")
+                std.test.assert_msg(why == "done", "a new $kind: $why")
+                before.push(here("SELECT to_jsonb(t) AS row FROM $kind t WHERE id = n(${9100 + i})")?)
+            }
+            let said = giving(all)?
+            let _ = laid_again()?
+            let lost: Vec<str> = []
+            for i in 0..kinds.len() {
+                let off: Vec<str> = read(New.ask("SELECT coalesce(json_agg(e.key), '[]') FROM jsonb_each($1::jsonb) e LEFT JOIN ${quoted(kinds[i])} t ON t.id = n(${9100 + i}) WHERE e.value IS DISTINCT FROM to_jsonb(t) -> e.key AND e.value <> 'null' AND e.key NOT IN ('changed_at', 'changed_by', 'changed_via')", [before[i].clone()])?)?
+                // What a visitor sent was made there when it was received.
+                for field in off { if !(kinds[i] == "submission" && field == "made_at") && !said.split("\n").any({ line => line.contains(n(9100 + i)) && (line.contains(field) || line.contains("no place there") || line.contains("did not go back:")) }) { lost.push("${kinds[i]}.$field") } }
+            }
+            std.test.assert_msg(lost.is_empty(), "${std.text.join(lost, " ")}\n$said")
+        }
+    }
+}

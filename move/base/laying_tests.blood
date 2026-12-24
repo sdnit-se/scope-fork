@@ -92,7 +92,8 @@ test "what a row rests on elsewhere is noticed when its source has its turn, and
             // As if all of that had been written long ago.
             since = [Since { place: .Records, from: asked_there("SELECT pg_snapshot_xmax(pg_current_snapshot())::text AS at")?, to: "" }]
             assert in_words(pass(r, mut since, .Since)?) == "0 0 0 0" && here("SELECT finished_at::date AS at FROM task")? == "2026-12-20"
-            for turn in 0..r.plan.sources.len() + 1 {
+            // One that has nothing to do with it, its own, and the history, which comes last.
+            for turn in [0u64, r.plan.sources.find_index({ s => s.kind == "task" }) ?? 0, r.plan.sources.len()] {
                 assert here("SELECT count(copied_at) AS n FROM resting")? == "0"
                 let _ = pass(r, mut since, .Turn(turn))?
             }

@@ -298,6 +298,8 @@ priv fn due(s: Source, since: Vec<Since>, all: bool) -> Due needs { Old, New } f
 
 /// Ids in parts of a size that one question can carry, in their order.
 priv const PARTED: str = "(SELECT coalesce(json_agg(ids ORDER BY nr), '[]') FROM (SELECT json_agg(id ORDER BY nr) AS ids, min(nr) AS nr FROM (SELECT id, nr, (row_number() OVER (ORDER BY nr) - 1) / 500 AS part FROM changed) x GROUP BY part) y)"
+/// Lines of history are short, and each question about some of them goes through all that are here.
+priv const LINES: u64 = 5000
 
 /// Turns off what stands in everybody else's way while `move` writes, and on again. Whoever reads these tables does not wait for it.
 priv fn guards(r: Ready, kinds: Vec<str>, live: Vec<str>, turn: str) needs { New } fails { Trouble } {
@@ -565,7 +567,7 @@ priv fn lines_due(r: Ready, from: Place, since: Vec<Since>, all: bool) -> Vec<Ve
           changed AS (SELECT c.id, c.nr FROM came c LEFT JOIN move.laid l ON l.source = 'history' AND l.id = c.id
             WHERE ${if from is .Trash { "c.record IN $KEPT AND NOT EXISTS (SELECT FROM change h WHERE h.call = c.id AND h.record = c.record)" } else { "l.mark IS DISTINCT FROM c.mark" }}),
           mended AS (DELETE FROM move.misfit m WHERE m.source = 'history' AND ${if written.is_empty() && !(from is .Trash) { "NOT EXISTS (SELECT FROM came c WHERE c.id = m.id)" } else { "false" }})
-        SELECT $PARTED
+        SELECT ${PARTED.replace("/ 500", "/ $LINES")}
         """, [marks])?)?
 }
 

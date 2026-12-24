@@ -95,14 +95,15 @@ test "a comparison counts what differs, what waits, other figures and what does 
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
                 INSERT INTO company (id, name, "accountDealCount") VALUES (n(101), 'A', 7); INSERT INTO "messageListMember" (id) VALUES (n(211)); CREATE TABLE boat (id int); INSERT INTO boat VALUES (1); INSERT INTO person (id, "nameLastName", "avatarUrl", "phonesPrimaryPhoneNumber", "phonesPrimaryPhoneCallingCode") VALUES (n(111), 'P', 'x', '46701234567', '+46');
-                INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(302), n(101), '{"action":"updated"}', '{"diff":{"name":{"before":"B","after":"A"},"favouriteColour":{"before":"red","after":"blue"}}}'), (n(303), n(101), '{"action":"updated"}', '{"diff":{"favouriteColour":{"before":"blue","after":"red"}}}'),
+                INSERT INTO core."fieldMetadata" ("objectMetadataId", type, name, label) VALUES (n(61), 'TEXT', 'favouriteColour', 'Colour');
+                INSERT INTO "timelineActivity" (id, "targetCompanyId", "timelineActivityTypeSnapshot", properties) VALUES (n(302), n(101), '{"action":"updated"}', '{"diff":{"name":{"before":"B","after":"A"},"favouriteColour":{"before":"red","after":"blue"},"shoeSize":{"before":"1","after":"2"}}}'), (n(303), n(101), '{"action":"updated"}', '{"diff":{"favouriteColour":{"before":"blue","after":"red"}}}'),
                   (n(304), n(101), '{"action":"updated"}', '{"diff":{"position":{"before":1,"after":2}}}');
                 INSERT INTO "timelineActivity" (id, "targetPersonId", "timelineActivityTypeSnapshot", properties) VALUES (n(305), n(111), '{"action":"updated"}', '{"diff":{"avatarFile":{"before":null,"after":"x"}}}')
                 """)?
             let (new, c) = looked_over(plan_with_a_harbour()?, [])?
             let said = std.text.join(c.said, "\n")
             assert new > 0 && "${c.differs} ${c.waits} ${c.figures} ${c.aside}" == "2 1 1 1"
-            assert said.contains("2 lines tell of company.favouriteColour, and nothing says what becomes of it") && !said.contains("avatarFile") && said.contains("the figure deals is another on 1") && said.contains("1 are laid, but look at them: A phone number does not fit the country")
+            assert said.contains("2 lines tell of company.favouriteColour, and nothing says what becomes of it") && said.contains("1 lines tell of company.shoeSize, which the old program has no more") && !said.contains("avatarFile") && said.contains("the figure deals is another on 1") && said.contains("1 are laid, but look at them: A phone number does not fit the country")
             assert looked_over(plan_with_a_harbour()?, [])?.0 == 0
         }
     }

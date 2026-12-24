@@ -19,7 +19,10 @@ export function timeless(screen: string, began: number) {
 }
 
 /** Differences that are meant, with the reason. Each fits a line as `screens` and `stored` write it. */
-export const MEANT: [line: RegExp, why: string][] = []
+export const MEANT: [line: RegExp, why: string][] = [
+  [/^\+ - (button|text:) "?(Lägg till kolumn|Beräkna)"?$/, "One list took the place of two, and does everywhere what one of them did"],
+  [/^[-+] - button "Skapa [^"]*": Skapa$/, "The button says Skapa on both, and only what is read aloud differs"],
+]
 /** Pages that the record says nothing of use about. */
 export const UNKNOWN: [page: RegExp, why: string][] = [[/at \/settings\/mail-sorting$/, "The old program's sorter was not set up where the record was made"]]
 const counts = (line: string) => !MEANT.some(([meant]) => meant.test(line))

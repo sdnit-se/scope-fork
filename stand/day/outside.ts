@@ -90,4 +90,13 @@ export const outside: Step[] = [
     await says(colleague, "SEK 410k")
     return colleague
   }],
+  ["seller", "finds what was put off when its day has come", "inbox", async ({ as, later }) => {
+    // It was set aside until next Monday.
+    const now = new Date(), days = (8 - now.getDay()) % 7 || 7, monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 9)
+    await later(monday.getTime() - now.getTime())
+    const page = await as("seller")
+    await go(page, "/inbox")
+    await says(page, "Ring upp Norrsken Energi")
+    return page
+  }],
 ]

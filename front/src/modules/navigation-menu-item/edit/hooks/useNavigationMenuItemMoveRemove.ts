@@ -1,17 +1,17 @@
-import { type NavigationMenuItemSection } from '@/navigation-menu-item/common/types/NavigationMenuItemSection';
 import { isDefined } from 'twenty-shared/utils';
 
+import { type NavigationMenuItemSection } from '@/navigation-menu-item/common/types/NavigationMenuItemSection';
 import { getPositionBetween } from '@/navigation-menu-item/common/utils/getPositionBetween';
 import { isNavigationMenuItemFolder } from '@/navigation-menu-item/common/utils/isNavigationMenuItemFolder';
+import { useNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useNavigationMenuItems';
 import { useNavigationMenuItemEditController } from '@/navigation-menu-item/edit/hooks/useNavigationMenuItemEditController';
-import { useNavigationMenuItemEditSectionItems } from '@/navigation-menu-item/edit/hooks/useNavigationMenuItemEditSectionItems';
 
 export const useNavigationMenuItemMoveRemove = (
   section: NavigationMenuItemSection,
 ) => {
   const { currentItems, updateItem, deleteItems } =
     useNavigationMenuItemEditController(section);
-  const items = useNavigationMenuItemEditSectionItems(section);
+  const { inOrder: items } = useNavigationMenuItems(section);
   const visibleItemIds = new Set(items.map((item) => item.id));
 
   const getSortedSiblings = (navigationMenuItemId: string) => {

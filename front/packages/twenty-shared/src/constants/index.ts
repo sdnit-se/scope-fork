@@ -13,8 +13,6 @@ export { CurrencyCode } from './CurrencyCode';
 export { CURRENCY_CODE_LABELS } from './CurrencyCodeLabels';
 export { DATE_TYPE_FORMAT } from './DateTypeFormat';
 export { EMAIL_IMAGE_MIME_TYPES } from './EmailImageMimeTypes';
-export { FIELD_RESTRICTED_ADDITIONAL_PERMISSIONS_REQUIRED } from './FieldRestrictedAdditionalPermissionsRequired';
-export { FIELD_TYPE_DEFAULT_ICONS } from './FieldTypeDefaultIcons';
 export { IANA_TIME_ZONES } from './IanaTimeZones';
 export { SUBDOMAIN_PATTERN } from './SubdomainPattern';
 export { TAG_COLORS } from './TagColors';

@@ -1,22 +1,22 @@
+import { styled } from '@linaria/react';
+import { useContext } from 'react';
+import { NavigationMenuItemType } from 'twenty-shared/types';
+import { themeCssVariables } from 'twenty-ui/theme';
+
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { NavigationMenuItemDroppableIds } from '@/navigation-menu-item/common/constants/NavigationMenuItemDroppableIds';
+import { NavigationMenuItemDragContext } from '@/navigation-menu-item/common/contexts/NavigationMenuItemDragContext';
+import { NavigationMenuItemDisplay } from '@/navigation-menu-item/display/components/NavigationMenuItemDisplay';
 import {
   FOLDER_HEADER_SLOT_COLLISION_PRIORITY,
   NavigationMenuItemDroppableSlot,
 } from '@/navigation-menu-item/display/dnd/components/NavigationMenuItemDroppableSlot';
 import { NavigationMenuItemSortableItem } from '@/navigation-menu-item/display/dnd/components/NavigationMenuItemSortableItem';
 import { useIsDropDisabledForSection } from '@/navigation-menu-item/display/dnd/hooks/useIsDropDisabledForSection';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { styled } from '@linaria/react';
-import { useContext } from 'react';
-import { NavigationMenuItemType } from 'twenty-shared/types';
-import { themeCssVariables } from 'twenty-ui/theme';
-
-import { NavigationMenuItemDragContext } from '@/navigation-menu-item/common/contexts/NavigationMenuItemDragContext';
-import { NavigationMenuItemDisplay } from '@/navigation-menu-item/display/components/NavigationMenuItemDisplay';
 import { NavigationMenuItemOrphanDropTarget } from '@/navigation-menu-item/display/sections/components/NavigationMenuItemOrphanDropTarget';
 import type { NavigationMenuItemSectionListDndKitProps } from '@/navigation-menu-item/display/sections/types/NavigationMenuItemSectionListDndKitProps';
 import { WorkspaceSectionAddMenuItemButton } from '@/navigation-menu-item/edit/components/WorkspaceSectionAddMenuItemButton';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
 type WorkspaceSectionListDndKitProps = NavigationMenuItemSectionListDndKitProps;
 
@@ -38,7 +38,6 @@ export const WorkspaceSectionListDndKit = ({
   getEditModeProps,
   folderChildrenById,
   onNavigationMenuItemClick,
-  onActiveObjectMetadataItemClick,
 }: WorkspaceSectionListDndKitProps) => {
   const isLayoutCustomizationModeEnabled = useAtomStateValue(
     isLayoutCustomizationModeEnabledState,
@@ -72,7 +71,6 @@ export const WorkspaceSectionListDndKit = ({
               folderChildrenById={folderChildrenById}
               folderCount={folderCount}
               onNavigationMenuItemClick={onNavigationMenuItemClick}
-              onActiveObjectMetadataItemClick={onActiveObjectMetadataItemClick}
               orphanIndex={index}
             />
           </NavigationMenuItemSortableItem>

@@ -8,11 +8,10 @@ import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAto
 
 /** The kind, the field and the record that a cell is about. */
 export const useFieldHere = () => {
-  const { fieldDefinition, recordId } = useContext(FieldContext);
-  const { objectMetadataNameSingular, fieldName } = fieldDefinition.metadata;
-  const kind = useKind(objectMetadataNameSingular);
+  const { kind: name, field, recordId } = useContext(FieldContext);
+  const kind = useKind(name);
   const row = useAtomFamilyStateValue(recordStoreFamilyState, recordId) as
     Row | null | undefined;
 
-  return { kind, field: fieldOf(kind, fieldName), row };
+  return { kind, field: fieldOf(kind, field), row };
 };

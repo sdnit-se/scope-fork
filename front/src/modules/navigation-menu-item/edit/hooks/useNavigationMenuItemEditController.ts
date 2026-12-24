@@ -1,28 +1,23 @@
-import { type NavigationMenuItemSection } from '@/navigation-menu-item/common/types/NavigationMenuItemSection';
 import { useLingui } from '@lingui/react/macro';
 import { type NavigationMenuItemType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { useToast } from 'twenty-ui/components/feedback';
 import { v4 } from 'uuid';
-import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
+import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import { type NavigationMenuItemSection } from '@/navigation-menu-item/common/types/NavigationMenuItemSection';
 import { computeInsertIndexAndPosition } from '@/navigation-menu-item/common/utils/computeInsertIndexAndPosition';
-import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
+import { useNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useNavigationMenuItems';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
-import { useToast } from 'twenty-ui/components/feedback';
 
-export type NewNavigationMenuItemInput = {
-  type: NavigationMenuItemType;
-  targetObjectMetadataId?: string | null;
-  viewId?: string | null;
-  icon?: string | null;
-  targetRecordId?: string | null;
-  targetRecordIdentifier?: NavigationMenuItem['targetRecordIdentifier'];
-  name?: string | null;
-  link?: string | null;
-  color?: string | null;
-};
+export type NewNavigationMenuItemInput = Omit<
+  NavigationMenuItem,
+  'id' | 'position' | 'folderId' | 'userWorkspaceId'
+>;
 
 type CreateItemOptions = {
   targetFolderId?: string | null;
@@ -36,23 +31,15 @@ export const useNavigationMenuItemEditController = (
 ) => {
   const { t } = useLingui();
   const { enqueueToast } = useToast();
-  const {
-    navigationMenuItems,
-    workspaceNavigationMenuItems,
-    currentUserWorkspaceId,
-  } = useNavigationMenuItemsData();
+  const { items: currentItems } = useNavigationMenuItems(section);
+  const me = useAtomStateValue(currentWorkspaceMemberState);
   const setNavigationMenuItemsDraft = useSetAtomState(
     navigationMenuItemsDraftState,
   );
   const changeMenu = useChangeMenu();
 
   const isDraftMode = section === 'workspace';
-  const currentItems = isDraftMode
-    ? workspaceNavigationMenuItems
-    : navigationMenuItems;
-  const targetUserWorkspaceId = isDraftMode
-    ? undefined
-    : currentUserWorkspaceId;
+  const targetUserWorkspaceId = isDraftMode ? undefined : me?.id;
 
   const createItem = (
     input: NewNavigationMenuItemInput,
@@ -71,19 +58,11 @@ export const useNavigationMenuItemEditController = (
 
     const id = v4();
     const newItem: NavigationMenuItem = {
+      ...input,
       id,
-      type: input.type,
       position,
+      folderId,
       userWorkspaceId: targetUserWorkspaceId,
-      folderId: folderId ?? undefined,
-      targetObjectMetadataId: input.targetObjectMetadataId ?? undefined,
-      targetRecordId: input.targetRecordId ?? undefined,
-      targetRecordIdentifier: input.targetRecordIdentifier,
-      viewId: input.viewId ?? undefined,
-      icon: input.icon ?? undefined,
-      name: input.name ?? undefined,
-      link: input.link ?? undefined,
-      color: input.color ?? undefined,
     };
 
     if (isDraftMode) {
@@ -100,7 +79,7 @@ export const useNavigationMenuItemEditController = (
 
     if (isDefined(targetUserWorkspaceId)) {
       void changeMenu({
-        make: [{ ...newItem, userWorkspaceId: targetUserWorkspaceId }],
+        make: [newItem],
       }).catch(() =>
         enqueueToast({
           status: 'error',

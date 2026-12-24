@@ -89,6 +89,10 @@ priv const FUNCTIONS: str = r#"
       RETURN NEW;
     END $$;
 
+    -- The colleague who writes this with their own hands. A new record is theirs where a column has it as its default and they say nothing
+    -- else, and an agent, a key or an import says it itself.
+    CREATE OR REPLACE FUNCTION in_person() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT (who ->> 'by')::uuid FROM (SELECT nullif(current_setting('scope.who', true), '')::jsonb AS who) x WHERE who ->> 'via' IS NULL AND who ->> 'rule' IS NULL $$;
+
     -- To erase is to delete the row in `record`. What was known goes with it, and one line stays: something was here.
     CREATE OR REPLACE FUNCTION gone() RETURNS trigger LANGUAGE plpgsql AS $$
     DECLARE who jsonb := nullif(current_setting('scope.who', true), '')::jsonb;

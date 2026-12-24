@@ -21,6 +21,9 @@ priv const KINDS: str = """
     SELECT key, set FROM better WHERE set <> '{}'
     """
 
+/// The old screens gave a new deal the first kind and the first stage, though neither field says so.
+priv const FIRST: str = "(kind = 'deal' AND field IN ('sort', 'stage') AND \"defaultValue\" #>> '{}' IS NULL AND (c ->> 'position')::numeric = (SELECT min((i ->> 'position')::numeric) FROM jsonb_array_elements(options) i))"
+
 /// The choices are always those of the company, down to their words. One old field that has become several here has given none of them its
 /// name. Where two old tables have become one kind the first of them counts.
 priv const FIELDS: str = """
@@ -29,7 +32,7 @@ priv const FIELDS: str = """
         AND NOT EXISTS (SELECT FROM jsonb_array_elements_text(x -> 'reads') one WHERE one !~ ('^' || f.name || '([A-Z].*)?$$'))),
       better AS (SELECT kind || '.' || field AS key, said, jsonb_strip_nulls(jsonb_build_object(
         'choices', CASE WHEN chosen THEN (SELECT jsonb_agg(jsonb_build_object('is', coalesce(renamed ->> (c ->> 'value'), lower(c ->> 'value')), 'words', c ->> 'label', 'color', c ->> 'color',
-          'usual', CASE WHEN "defaultValue" #>> '{}' = '''' || (c ->> 'value') || '''' THEN true END) ORDER BY (c ->> 'position')::numeric, nr) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(options) = 'array' THEN options END) WITH ORDINALITY y (c, nr)) END)
+          'usual', CASE WHEN "defaultValue" #>> '{}' = '''' || (c ->> 'value') || '''' OR $FIRST THEN true END) ORDER BY (c ->> 'position')::numeric, nr) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(options) = 'array' THEN options END) WITH ORDINALITY y (c, nr)) END)
         || CASE WHEN alone THEN jsonb_build_object('words', ${over("old", "label")}, 'description', ${over("old", "description")}, 'icon', coalesce(${over("old", "icon")}, icon), 'trashed_at', CASE WHEN NOT coalesce(${over("old", "isActive")}::boolean, "isActive") THEN "updatedAt" END,
           'shown', CASE WHEN type = 'NUMBER' AND jsonb_typeof(settings) = 'object' THEN nullif(jsonb_strip_nulls(jsonb_build_object('decimals', settings -> 'decimals', 'as', CASE settings ->> 'type' WHEN 'percentage' THEN 'percent' END)), '{}') END) ELSE '{}' END) AS set FROM old)
     SELECT DISTINCT ON (key) key, set FROM better WHERE set <> '{}' ORDER BY key, said

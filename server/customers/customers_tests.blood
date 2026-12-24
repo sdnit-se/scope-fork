@@ -52,3 +52,79 @@ test "somebody with two names is found, sorted and shown by both, and either may
         }
     }
 }
+
+/// The days of the latest activity with Elsewhere, Low, Top, Åsa and the deal of a group.
+priv fn latest_days(by: Actor, g: Group) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let days: Vec<str> = []
+    for (kind, id) in [("company", g.elsewhere), ("company", g.low), ("company", g.top), ("person", g.asa), ("deal", g.deal)] {
+        let day = at(tried(by, "find", asking(kind, "{\"fields\":[\"latest\"],\"where\":{\"field\":\"id\",\"is\":\"$id\"}}"))?, "rows.0.latest")
+        days.push(if day == "null" { "-" } else { day[5..10].clone() })
+    }
+    std.text.join(days, " ")
+}
+
+/// A note about somebody, of the day it happened.
+priv fn met(by: Actor, on: str, whom: Vec<Id>) -> Id needs { Db, Vault, Outside } fails { Refusal } {
+    let note = new_id()?
+    let changes: Vec<Change> = [Change.make("note", note, [to("body", "Met"), to("happened", "${on}T10:00:00Z")])]
+    for id in whom { changes.push(about_it(note, id)?) }
+    let _ = tried(by, "change", these(changes))?
+    note
+}
+
+test "the latest that has happened with a company is also that of its people and of the companies below, and a deal dates itself and its account" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let g = a_group(sven)?
+            assert latest_days(sven, g)? == "- - - - -"
+            let _ = met(sven, "2026-03-05", [g.deal])?
+            assert latest_days(sven, g)? == "- - 03-05 - 03-05"
+            let first = met(sven, "2026-04-05", [g.asa])?
+            assert latest_days(sven, g)? == "- 04-05 04-05 04-05 03-05"
+            // Neither what is to come nor a task that is still to be done has happened.
+            let _ = met(sven, "2099-01-01", [g.asa, g.deal, g.elsewhere])?
+            let (task, link) = (new_id()?, about_it(first, g.elsewhere)?)
+            let _ = tried(sven, "change", these([Change.make("task", task, [to("title", "Call")]), about_it(task, g.elsewhere)?]))?
+            assert latest_days(sven, g)? == "- 04-05 04-05 04-05 03-05"
+            let _ = tried(sven, "change", these([link.clone()]))?
+            assert latest_days(sven, g)? == "04-05 04-05 04-05 04-05 03-05"
+            let _ = tried(sven, "change", these([Change { kind: "about", id: link.id, trash: .Some(true) }, Change.to("task", task, [to("state", "done")])]))?
+            assert latest_days(sven, g)?.starts_with(Db.ask(sql"SELECT to_char(now() AT TIME ZONE 'UTC', 'MM-DD')")?)
+            let _ = as_scope([Change.to("task", task, [to("finished_at", "2026-02-01T10:00:00Z")]), Change.to("note", first, [to("happened", "2026-05-05T10:00:00Z")])])?
+            assert latest_days(sven, g)? == "02-01 05-05 05-05 05-05 03-05"
+            // She takes her own along to where she goes, and what was said to her stays on the account that it was put on.
+            let _ = tried(sven, "change", these([Change.to("person", g.asa, [to("company", g.elsewhere)])]))?
+            assert latest_days(sven, g)? == "05-05 - 05-05 05-05 03-05"
+            // A mail that never left did not happen, and neither did what is in the trash.
+            let mail = met(sven, "2026-06-05", [g.asa])?
+            let _ = as_scope([Change.to("note", mail, [to("went", "not_sent")])])?
+            assert latest_days(sven, g)? == "05-05 - 05-05 05-05 03-05"
+            let _ = tried(sven, "change", these([Change { kind: "note", id: .Some(first), trash: .Some(true) }]))?
+            assert latest_days(sven, g)? == "02-01 - 03-05 - 03-05"
+            // What concerns recruitment dates whom it is about and nobody else, whoever put it there.
+            let (kim, recruiting) = (new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("person", kim, [to("given", "Kim"), to("candidate", "warm_up"), to("company", g.low)]), Change.make("deal", recruiting, [to("name", "Find a joiner"), to("sort", "recruitment"), to("company", g.low)])]))?
+            let _ = met(sven, "2026-07-05", [kim, recruiting, g.low, g.asa, g.deal])?
+            assert latest_days(sven, g)? == "02-01 - 03-05 - 03-05"
+            assert at(tried(sven, "find", asking("person", r#"{"fields":["latest"],"where":{"field":"given","is":"Kim"}}"#))?, "rows.0.latest").starts_with("2026-07-05") && at(tried(sven, "find", asking("deal", r#"{"fields":["latest"],"where":{"field":"sort","is":"recruitment"}}"#))?, "rows.0.latest").starts_with("2026-07-05")
+        }
+    }
+}
+
+test "what somebody makes with their own hands is theirs, a deal is with the company of its contact, and an agent says it itself" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
+            let g = a_group(sven)?
+            let deals = asking("deal", r#"{"fields":["owner","company","stage","sort"],"order":["name"],"where":{"field":"name","not":"Boats"}}"#)
+            let _ = tried(sven, "change", these([
+                Change.make("deal", new_id()?, [to("name", "1"), to("contact", g.asa)]), Change.make("deal", new_id()?, [to("name", "2"), to("contact", g.asa), to("company", g.top), to("owner", tove.member), to("stage", "meeting"), to("sort", "other")]),
+            ]))?
+            let _ = tried(Actor { via: .Some("Claude"), ..sven.clone() }, "change", these([Change.make("deal", new_id()?, [to("name", "3"), to("contact", g.asa)]), Change.make("company", new_id()?, [to("name", "Agents")])]))?
+            assert at(tried(sven, "find", deals)?, "rows.*.owner.name") == "Sven|Tove" && at(tried(sven, "find", deals)?, "rows.*.company.name") == "Low|Top"
+            assert at(tried(sven, "find", deals)?, "rows.*.stage") == "qualification|meeting|qualification" && at(tried(sven, "find", deals)?, "rows.*.sort") == "consulting|other|consulting"
+            assert at(tried(sven, "find", asking("company", r#"{"fields":["owner"],"order":["name"]}"#))?, "rows.*.owner.name") == "Sven|Sven|Sven" && at(tried(sven, "find", asking("company", r#"{"fields":["owner"],"order":["name"]}"#))?, "rows.0.owner") == "null"
+        }
+    }
+}

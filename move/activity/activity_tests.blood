@@ -20,16 +20,16 @@ test "a note keeps its text, and a title only where somebody wrote one" {
     }
 }
 
-test "when a task was finished is what the timeline says, or the day it was due if it was brought in, or its last change" {
+test "when a task was finished is what the timeline says, or the day it was due if it was brought in, or else its last change" {
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
             there("""
-                INSERT INTO task (id, title, status, "updatedAt", "dueAt", "sourceId") VALUES (n(1), 'told', 'DONE', '2026-12-20+00', '2026-12-01+00', NULL), (n(2), 'brought', 'DONE', '2026-12-20+00', '2026-10-01+00', 'elsewhere:7'), (n(3), 'last change', 'DONE', '2026-12-20+00', '2026-12-01+00', NULL), (n(4), 'open', 'IN_PROGRESS', '2026-12-20+00', NULL, NULL);
+                INSERT INTO task (id, title, status, "updatedAt", "dueAt", "sourceId") VALUES (n(1), 'told', 'DONE', '2026-12-20+00', '2026-12-01+00', NULL), (n(2), 'brought', 'DONE', '2026-12-20+00', '2026-10-01+00', 'elsewhere:7'), (n(3), 'last change', 'DONE', '2026-12-20+00', '2026-12-01+00', NULL), (n(4), 'open', 'IN_PROGRESS', '2026-12-20+00', NULL, NULL), (n(5), 'brought, and nobody knows', 'DONE', '2026-12-20+00', NULL, 'elsewhere:8');
                 INSERT INTO "timelineActivity" ("targetTaskId", "happensAt", "timelineActivityTypeSnapshot", properties) VALUES (n(1), '2026-12-05 09:00+00', '{"action":"updated"}', '{"diff":{"status":{"before":"TODO","after":"DONE"}}}');
                 """)?
             let _ = laid_again()?
-            assert here("SELECT title, state, finished_at FROM task ORDER BY id")? == "told|done|2026-12-05T09:00:00+00:00\nbrought|done|2026-10-01T00:00:00+00:00\nlast change|done|2026-12-20T00:00:00+00:00\nopen|doing|-"
+            assert here("SELECT title, state, finished_at FROM task ORDER BY id")? == "told|done|2026-12-05T09:00:00+00:00\nbrought|done|2026-10-01T00:00:00+00:00\nlast change|done|2026-12-20T00:00:00+00:00\nopen|doing|-\nbrought, and nobody knows|done|-"
         }
     }
 }

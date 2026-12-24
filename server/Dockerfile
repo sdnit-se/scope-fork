@@ -16,11 +16,10 @@ COPY workspace.blood package.lock ./
 COPY server server
 COPY move move
 COPY stand stand
-RUN blood pkg fetch && blood build --dev scope.main -o /tmp/scope \
-    && mkdir /out && /tmp/scope types > /out/scope.ts
+RUN mkdir /out && blood pkg fetch && blood build scope.main --symbols -o /out/scope && /out/scope types > /out/scope.ts
 
 FROM blood AS build
-RUN blood build scope.main --symbols -o /out/scope && blood build moving.main --symbols -o /out/move && blood build stand.main --symbols -o /out/stand
+RUN blood build moving.main --symbols -o /out/move && blood build stand.main --symbols -o /out/stand
 
 FROM docker.io/library/node:26.12.1-trixie-slim@sha256:94816674c62774da0d099a947bf4613b9e1972a2733abd0d0cd80e795f8411d0 AS front
 COPY --from=docker.io/oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d /usr/local/bin/bun /usr/local/bin/bun

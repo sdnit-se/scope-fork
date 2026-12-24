@@ -8,7 +8,11 @@
 #     ./start company -- front/look.ts /objects/companies     has a command done while it runs. This one says what a page looks like. When it
 #                                                              runs already, in another window, the command is done with that one, in seconds
 #
-# The screens are the ones in front/ as they are now, and they change while you write.
+#     ./start company watch   with screens that change while you write, for somebody who sits before them. It takes ten times the memory
+#     ./start company -- sql scope -c "SELECT count(*) FROM deal"     asks its database, and `ask '{"steps":[...]}'` its server, as the owner
+#
+# The screens are the ones in front/ as they are now, and are built when something there has changed, in half a minute. When the server has
+# changed, the one that runs starts again before the next command is done with it.
 #
 # The clock of all of it is moved with, for example, `echo +3d > .blood/start/clock` or `echo @2027-01-31 23:59:30 > .blood/start/clock`.
 # Where the folder COMPANY is there, with the old program's three databases as `pg_dump | zstd` writes them and the word it sealed with, `move`
@@ -19,27 +23,50 @@ set -euo pipefail
 cd "$(dirname "$0")"
 command=(); for ((i = 1; i <= $#; i++)); do if [ "${!i}" = -- ]; then command=("${@:i+1}"); set -- "${@:1:i-1}"; fi; done
 what=${1:-nobody} place=$PWD/.blood/start; at=$place/$what
-from=${COMPANY:-$HOME/work/company} mark=$(sha1sum <<< "$at" | cut -c1-12); name=scope-start-$mark
+from=${COMPANY:-$HOME/work/company} mark=$(sha1sum <<< "$at" | cut -c1-12); name=scope-start-$(basename "$PWD")-$what
 # Ports of its own for each worktree, or two that start at once would take the same.
 port=${START_PORT:-$((10000 + 16#${mark::6} % 4000 * 2))}
-if [ "${2:-}" = anew ]; then rm -rf "$at"; fi
-mkdir -p "$at/data"; [ -s "$place/clock" ] || echo +0 > "$place/clock"
-exec 7> "$at/lock"
-if ! flock --nonblock 7; then
+watch=; if [ "${2:-}" = watch ]; then watch=yes; fi
+# The front end as it is now, for the server to give out. It is known by its files, since a copy of a worktree keeps their older dates.
+screened() (
+  if [ -n "$watch${BUILT:-}" ]; then return; fi
+  exec 6> "$place/front.lock"; flock 6
+  ./try types "$place/scope"
+  made=$({ git ls-files -z --cached --others --exclude-standard front | xargs -0 sha1sum 2>&1; cat server/client/*.ts; } | sha1sum)
+  if [ "$made" = "$(cat "$place/front/.made" 2>/dev/null)" ]; then return; fi
+  echo "The front end has changed and is built, which takes half a minute." >&2
+  (cd front && bun install --silent --frozen-lockfile && bun run build --outDir "$place/front.new" --emptyOutDir) &> "$place/building" 6>&- || { tail -40 "$place/building"; exit 1; }
+  echo "$made" > "$place/front.new/.made"; rm -rf "$place/front"; mv "$place/front.new" "$place/front"
+)
+mkdir -p "$at"; if [ -z "${HELD:-}" ]; then exec 7> "$at/lock"; fi; unset HELD
+told=; until flock --nonblock 7; do
+  if [ "${2:-}" = anew ]; then kill "$(< "$at/pid")" 2>/dev/null || true
   # The day needs a clock of its own.
-  if [ ${#command[@]} = 0 ] || [ "${command[0]}" = stand/day/day.ts ]; then echo "It has been started already."; exit 1; fi
-  until [ -s "$at/up" ]; do if flock --nonblock 7; then exec 7>&-; exec "$0" "$what" -- "${command[@]}"; fi; sleep 0.2; done
-  # shellcheck disable=SC1091
-  source "$at/up"; exec "${command[@]}"
-fi
-rm -f "$at/up"
+  elif [ ${#command[@]} = 0 ] || [ "${command[0]}" = stand/day/day.ts ]; then echo "It has been started already."; exit 1
+  elif [ -s "$at/up" ]; then
+    if [ -n "${BUILT:-}" ] || [ -z "$(find server stand move -name '*.blood' ! -name '*_tests.blood' -cnewer "$at/pid" -print -quit)" ]; then
+      # shellcheck disable=SC1091
+      source "$at/up"; screened; "${command[@]}"; exit
+    fi
+    # What runs is of the server as it was. It starts again by itself, for the first who finds that.
+    echo "The server has changed, so the one that runs starts again." >&2
+    if mv "$at/up" "$at/was" 2>/dev/null; then kill -USR1 "$(< "$at/pid")" 2>/dev/null || true; fi
+  fi
+  if [ -z "$told" ] && [ $SECONDS -gt 2 ]; then told=yes; echo "This waits for the one that runs here, as its process $(cat "$at/pid" 2>/dev/null || echo "that nobody knows")." >&2; fi
+  sleep 0.2
+done
+if [ "${2:-}" = anew ]; then find "$at" -mindepth 1 -maxdepth 1 ! -name lock -exec rm -rf {} +; fi
+mkdir -p "$at/data"; [ -s "$place/clock" ] || echo +0 > "$place/clock"
+rm -f "$at/up"; echo $$ > "$at/pid"
 # While the database is made ready its clock is right, or it would take that for having waited for hours.
 time=$(< "$place/clock"); echo +0 > "$place/clock"
-programs=(stand scope); if [ "$what" = company ] && [ -d "$from" ]; then programs+=(move); fi
+programs=(stand scope); if [ "$what" = company ] && [ -d "$from" ] && [ ! -e "$at/made" ]; then programs+=(move); fi
 if [ -n "${BUILT:-}" ]; then
   export SCOPE_FRONT=$BUILT/front; for one in "${programs[@]}"; do cp --remove-destination "$BUILT/$one" "$place/$one"; done
 else
   for one in "${programs[@]}"; do ./try blood build --dev "${one/move/moving}.main" -o "$place/$one"; done
+  [ -n "$watch" ] || export SCOPE_FRONT=$place/front
+  screened 7>&- & screened=$!
 fi
 [ -e "$place/cert.pem" ] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=localhost -addext subjectAltName=DNS:localhost -out "$place/cert.pem" -keyout "$place/cert.pem.key" 2>/dev/null
 
@@ -49,12 +76,13 @@ docker image inspect $image &>/dev/null || docker build --quiet --tag $image - >
 FROM docker.io/library/postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
 RUN apt-get update && apt-get install --yes --no-install-recommends faketime && ln -s /usr/lib/*/faketime/libfaketime.so.1 /faketime.so && echo /faketime.so > /etc/ld.so.preload
 END
-trap 'kill $(jobs -p) 2>/dev/null || true; docker rm --force "$name" &>/dev/null || true; wait' EXIT; trap 'exit 1' INT TERM
+ended() { rm -f "$at/up"; kill $(jobs -p) 2>/dev/null || true; docker rm --force "$name" &>/dev/null || true; wait; }
+trap ended EXIT; trap 'exit 1' INT TERM
 docker rm --force "$name" &>/dev/null || true
 export FAKETIME_TIMESTAMP_FILE=$place/clock FAKETIME_DONT_FAKE_MONOTONIC=1 FAKETIME_CACHE_DURATION=1
 docker run --detach --rm --name "$name" --user "$(id -u):$(id -g)" --publish 127.0.0.1::5432 --shm-size 256m --volume "$at/data:/var/lib/postgresql" --volume "$place:$place" \
   --env FAKETIME_TIMESTAMP_FILE --env FAKETIME_DONT_FAKE_MONOTONIC --env FAKETIME_CACHE_DURATION --env POSTGRES_HOST_AUTH_METHOD=trust \
-  $image -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=200 >/dev/null
+  $image -c shared_preload_libraries=pg_stat_statements -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=200 >/dev/null
 [ -e "$place/faketime.so" ] || docker exec "$name" cat /faketime.so > "$place/faketime.so"
 until docker exec "$name" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.1; done
 sql() { docker exec --interactive "$name" psql --quiet --no-psqlrc --username postgres --set ON_ERROR_STOP=1 --dbname "$@"; }
@@ -69,18 +97,18 @@ port=$(free "$port") server=http://localhost:$port
 # Those that a machine gives away by itself begin at 32768.
 screens=$(free $((18500 + 16#${mark::3} % 1400)))
 # A front end that is built comes from the server itself.
-if [ -n "${BUILT:-}" ]; then screens=$port; fi
+if [ -z "$watch" ]; then screens=$port; fi
 # People, letters and whoever sends somebody back all come to the screens, which pass on what is the server's.
 export SCREENS="http://localhost:$screens"
 export SCOPE_DATABASE_URL SCOPE_SECRET="a word that keeps nothing secret here" SCOPE_ADDRESS="$SCREENS" SCOPE_LISTEN="127.0.0.1:$port" SSL_CERT_FILE="$place/cert.pem"
-if [ -z "${BUILT:-}" ]; then
+if [ -n "$watch" ]; then
   # At once, so that nobody else takes the port.
   (cd front && bun install --silent --frozen-lockfile)
-  (cd front && VITE_HOST=127.0.0.1 REACT_APP_SERVER_BASE_URL=$server REACT_APP_PORT=$screens exec bun run start) > "$at/screens" 2>&1 & front=$!
+  (cd front && VITE_HOST=127.0.0.1 REACT_APP_SERVER_BASE_URL=$server REACT_APP_PORT=$screens exec bun run start) > "$at/screens" 2>&1 7>&- & front=$!
 fi
 SCOPE_DATABASE_URL=$(database scope)
 if [ ! -e "$at/made" ]; then
-  sql postgres 2>/dev/null -c 'DROP DATABASE IF EXISTS scope' -c 'CREATE DATABASE scope'
+  sql postgres 2>/dev/null -c 'DROP DATABASE IF EXISTS scope' -c 'CREATE DATABASE scope'; sql scope -c 'CREATE EXTENSION pg_stat_statements'
   if [ "$what" = company ] && [ -d "$from" ]; then
     for one in default marketing_authoring platform; do
       sql postgres 2>/dev/null -c "DROP DATABASE IF EXISTS old_$one" -c "CREATE DATABASE old_$one"
@@ -96,8 +124,6 @@ if [ ! -e "$at/made" ]; then
   fi
 fi
 
-[ -n "${BUILT:-}" ] || ./try types "$place/scope"
-
 # The day is held against the one that was recorded in the old program, so it is as many days ago as that was. The hours are left as they are,
 # since PostgreSQL now and then takes a clock that is behind for one that has run far ahead, and hangs up.
 if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then
@@ -106,16 +132,16 @@ fi
 if [ "$time" != +0 ]; then echo "$time" > "$place/clock"; sleep 1.5; fi
 sed "s/localhost:8791/localhost:$screens/; s|\"tells\": \"\"|\"tells\": \"$server/webhooks/messaging/resend\"|" stand/world.json > "$at/world.json"
 rm -f "$at/stand"
-STAND_CERT="$place/cert.pem" moved "$place/stand" "$at/world.json" > "$at/stand" &
+STAND_CERT="$place/cert.pem" moved "$place/stand" "$at/world.json" > "$at/stand" 7>&- &
 until [ -s "$at/stand" ]; do kill -0 $!; sleep 0.05; done
 # Whatever Scope asks or sends goes there.
 SCOPE_OUTSIDE=$(grep -o '"\(http\|smtp\)":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/' | xargs); export SCOPE_OUTSIDE
-moved "$place/scope" serve 2> "$at/log" & scope=$!
+moved "$place/scope" serve 2> "$at/log" 7>&- & scope=$!
 until curl --silent --fail --output /dev/null "$server/readyz"; do
   if ! kill -0 $scope 2>/dev/null; then
     if [ ! -e "$at/made" ] || ! grep -q 'cannot be brought to this release' "$at/log"; then cat "$at/log"; exit 1; fi
     echo "What was kept is from a program that nobody has released, and this one cannot go on from it. It is made anew." >&2
-    exec 7>&-; if [ ${#command[@]} = 0 ]; then "$0" "$what" anew; else "$0" "$what" anew -- "${command[@]}"; fi; exit
+    exec 7>&-; if [ ${#command[@]} = 0 ]; then ./start "$what" anew; else ./start "$what" anew -- "${command[@]}"; fi; exit
   fi
   sleep 0.05
 done
@@ -140,15 +166,22 @@ said=$(curl --silent --fail-with-body "$server/do" -H "authorization: Bearer $ow
   $(is mail "$(grep -o 'smtps://[^"]*' "$at/stand" | sed 's/smtps:../&AKIAEXAMPLESMTP@/')" smtp-secret),$(is mail.from crm@scope.example.test),$(is mail.senders '["scope.example.test"]'),$(is mail.set letters),
   $(is reports.queue '["https://sqs.eu-north-1.amazonaws.com/111122223333/letters-events","https://sqs.eu-north-1.amazonaws.com/111122223333/mailings-events"]'),$(is reports.key AKIAEXAMPLEQUEUE queue-secret),
   $(is mailings.domains '["scope.example.test"]'),$(is resend stand re_example),$(is resend.domain in.example.test),$(is delivery.key stand whsec_c2VjcmV0),$(is kleer 4711 kleer-key)]}}]}") || { echo "$said"; exit 1; }
+[ -z "${screened:-}" ] || wait "$screened"
 until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 "${front:-$scope}" || { cat "$at/screens"; exit 1; }; sleep 0.1; done
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')
 # What is done while it runs finds the stand by these: its doors, and the one where it is told what to do.
 export CONTROL=$control OUTSIDE; OUTSIDE=$(< "$at/stand")
 if [ -d "$HOME/work/browsers" ]; then export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/work/browsers}; fi
-declare -px | grep -E '^declare -x (CONTROL|OUTSIDE|PLAYWRIGHT_BROWSERS_PATH|SCREENS|SCOPE_[A-Z_]+|SSL_CERT_FILE)=' > "$at/up.new"; mv "$at/up.new" "$at/up"
-if [ ${#command[@]} != 0 ]; then "${command[@]}"; exit; fi
+declare -px | grep -E '^declare -x (CONTROL|OUTSIDE|PLAYWRIGHT_BROWSERS_PATH|SCREENS|SCOPE_[A-Z_]+|SSL_CERT_FILE)=' > "$at/up.new"
+ask() { curl --silent --fail-with-body --show-error "$server/do" -H "authorization: Bearer $owner" -H 'content-type: application/json' --data "$1"; }
+# While something is done with this one it does not start again, or that would lose it.
+again=; if [ ${#command[@]} = 0 ]; then trap 'again=yes' USR1; else trap '' USR1; fi
+{ declare -p watch name server owner ${BUILT:+BUILT}; declare -f sql ask; } >> "$at/up.new"; mv "$at/up.new" "$at/up"
+if [ ${#command[@]} != 0 ]; then "${command[@]}" <&0 & wait $!; exit; fi
 cat "$at/stand"
 printf '\n%s   the server: %s   owner: %s\n' "$SCREENS" "$server" "$owner"
 [ "$what" = nobody ] || sql scope --tuples-only --no-align -c "SELECT format('$control/in?pass=start-%s&to=$SCREENS   %s, %s', lower(split_part(email, '@', 1)), name, (SELECT string_agg(role, ' ') FROM holds h WHERE h.member = m.id AND h.trashed_at IS NULL)) FROM (SELECT *, concat_ws(' ', given, family) AS name FROM member) m WHERE left_at IS NULL AND trashed_at IS NULL ORDER BY made_at"
 echo
-wait $scope
+wait $scope || [ -n "$again" ] || exit 1
+trap - EXIT; ended
+HELD=yes exec ./start "$what" ${watch:+watch}

@@ -95,7 +95,7 @@ async function later(ms: number) {
 /** A browser of its own, where nobody is signed in. */
 async function browse(phone = false): Promise<Page> {
   const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) })
-  context.setDefaultTimeout(process.env.BUILT ? 15_000 : 60_000) // A front end that is being written takes its time.
+  context.setDefaultTimeout(15_000)
   // The old front end asks other companies for logos. Nothing in this world is theirs to know.
   await context.route((url) => url.protocol.startsWith("http") && url.origin !== side.origin && (side.old || !["localhost", "127.0.0.1"].includes(url.hostname)), (route) => route.abort())
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
@@ -108,8 +108,7 @@ async function browse(phone = false): Promise<Page> {
 async function signIn(who: At): Promise<Page> {
   const person = side.people.find((one) => who.startsWith(one.who))!, phone = who.endsWith("phone"), page = await browse(phone), since = performance.now()
   pages.set(who, page)
-  // Whoever comes first to a front end that is being written waits until all of it has been read.
-  await page.goto(person.session ? `${process.env.CONTROL}/in?pass=${person.session}&to=${encodeURIComponent(side.origin)}` : "/", { waitUntil: "commit", timeout: 300_000 })
+  await page.goto(person.session ? `${process.env.CONTROL}/in?pass=${person.session}&to=${encodeURIComponent(side.origin)}` : "/", { waitUntil: "commit", timeout: 60_000 })
   if (person.password) {
     await page.getByPlaceholder("E-post").fill(person.email!)
     await page.keyboard.press("Enter")
@@ -117,7 +116,7 @@ async function signIn(who: At): Promise<Page> {
     await page.keyboard.press("Enter")
   }
   if (phone) await page.waitForURL((url) => url.pathname.length > 1 && !url.pathname.startsWith("/welcome"))
-  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: process.env.BUILT ? 30_000 : 300_000 })
+  else await page.locator("a[href^='/objects/']").first().waitFor({ timeout: 60_000 })
   await rest(page, since)
   return page
 }

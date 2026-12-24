@@ -11,7 +11,7 @@
 ///     }
 namespace scope
 
-priv bundle Trying = { std.sys.Host, std.Log.Null, std.Log.Trouble, Crypto, Ssl }
+priv bundle Trying = { std.sys.Host, std.Log.Null, std.Log.Trouble, Crypto, Ssl, Trials.Dropped }
 
 /// Says what went wrong, which only shows when a test fails.
 pub layer std.Log.Trouble: std.Log needs { std.Log } {
@@ -26,52 +26,106 @@ pub layer std.Log.Trouble: std.Log needs { std.Log } {
 
 priv const WORD: str = "a word for trials that is long enough"
 
-/// A new database with the whole book in it. SCOPE_TRIAL_URL leads to a PostgreSQL that holds nothing else.
-priv fn trial() -> pg.Config needs { std.sys.Host, std.Log, Crypto } fails { Stopped, Refusal } {
-    trial_made() catch {
-        Refusal { code, sentence, .. } => { let _ = dbg(sentence.clone()); fail Refusal.new(code, sentence) },
-        Stopped { exit, why } => { let _ = dbg(why.clone()); fail Stopped { exit, why } },
+/// The databases of one test, which end with it.
+priv service Trials { fn made(name: str); }
+
+pub layer Trials.Dropped: Trials needs { std.sys.Host, std.Log } {
+    let names: std.sync.Mutex<Vec<str>> = std.sync.Mutex.new([])
+    defer drop_trials(move names)
+    fn made(name: str) { names.with({ mut all => all.push(name.clone()) }) }
+}
+
+priv fn drop_trials(move names: std.sync.Mutex<Vec<str>>) needs { std.sys.Host, std.Log } {
+    let all = names.into_inner()
+    if all.is_empty() { return }
+    try { provide { Db.Session(trials_at()?) } { for name in all { Db.say("DROP DATABASE $name WITH (FORCE)")? } } } catch {
+        Stopped { why, .. } => { let _ = dbg(why) },
+        Refusal { sentence, .. } => { let _ = dbg(sentence) },
     }
 }
 
-priv fn trial_made() -> pg.Config needs { std.sys.Host, std.Log, Crypto } fails { Stopped, Refusal } {
-    let config = pg.Config.from_url(required("SCOPE_TRIAL_URL")?) catch { _ => fail Stopped { exit: 1, why: "SCOPE_TRIAL_URL is not a PostgreSQL URL" } }
-    provide { Vault.Live(WORD) } {
-        let book = whole_book()?
-        // The same book gives the same first database, which is then only copied.
-        let text = std.text.join(["${one.kind}${one.path}${one.set.text()}" for one in book.brings], "")
-        for one in book.onces { text.push(one.text) }
-        for one in book.does { text.push(one.name); text.push(one.every) }
-        let base = "base_${std.hash.fnv1a("$TABLES$FUNCTIONS$text")}"
-        let fresh: str = provide { Db.Session(config) } {
-            Db.say("SET lock_timeout = '60s'; SET statement_timeout = '60s'; SELECT pg_advisory_lock(7306)")?
-            if Db.ask(sql"SELECT 1 FROM pg_database WHERE datname = $base")?.is_empty() {
-                Db.say("DROP DATABASE IF EXISTS making")?
-                Db.say("CREATE DATABASE making")?
-                provide { Db.Session(pg.Config { database: "making", ..config.clone() }) } {
-                    settle(book)?
-                    // Somebody has to be able to change the rights, or nobody may be hired.
-                    Db.say(WRITE)?
-                    let first = new_id()?
-                    let w = Work { rule: .Some("trial"), acted: true, ..worked(book, Actor.scope(), .None)? }
-                    let _ = written(w, [Change.make("member", first, [to("given", "Olga"), to("email", "olga@example.test"), to("zone", "Europe/Stockholm")]), Change.make("holds", new_id()?, [to("member", first), to("role", "owner")])])?
-                    // No night begins while a test runs.
-                    Db.say("UPDATE call SET due = due + interval '10 years' WHERE timer IS NOT NULL; COMMIT")?
-                }
-                Db.say("ALTER DATABASE making RENAME TO $base")?
-            }
-            let old = Db.ask(sql"""
-                SELECT coalesce(string_agg(datname, ' '), '') FROM pg_database d WHERE datname LIKE 'trial\\_%' AND split_part(datname, '_', 2)::bigint < extract(epoch FROM now()) - 60
-                  AND NOT EXISTS (SELECT FROM pg_stat_activity a WHERE a.datname = d.datname)
-                """)?
-            for name in worded_list(old) { Db.say("DROP DATABASE IF EXISTS $name")? }
-            let name = Db.ask(sql"SELECT 'trial_' || floor(extract(epoch FROM now())) || '_' || replace(gen_random_uuid()::text, '-', '')")?
-            Db.say("CREATE DATABASE $name TEMPLATE $base")?
-            Db.say("SELECT pg_advisory_unlock(7306)")?
-            name
-        }
-        pg.Config { database: fresh, ..config.clone() }
+/// The PostgreSQL that the trials of all programs share. SCOPE_TRIAL_URL may lead to another one that holds nothing else.
+priv fn trials_at() -> pg.Config needs { std.sys.Env } fails { Stopped } {
+    pg.Config.from_url(std.sys.Env.var_non_empty("SCOPE_TRIAL_URL") ?? "postgres://postgres@127.0.0.1:29019/postgres?sslmode=disable") catch { _ => fail Stopped { exit: 1, why: "SCOPE_TRIAL_URL is not a PostgreSQL URL" } }
+}
+
+/// A new database with the whole book in it.
+priv fn trial() -> pg.Config needs { std.sys.Host, std.Log, Crypto, Trials } fails { Stopped, Refusal } { new_trial(true)? }
+
+/// A new database with nothing in it.
+priv fn empty_one() -> pg.Config needs { std.sys.Host, std.Log, Crypto, Trials } fails { Stopped, Refusal } { new_trial(false)? }
+
+priv fn new_trial(whole: bool) -> pg.Config needs { std.sys.Host, std.Log, Crypto, Trials } fails { Stopped, Refusal } {
+    let config = trials_at()?
+    let name = made_there(config, whole) catch {
+        Stopped { exit, .. } if exit == UNAVAILABLE => {
+            // Nobody has tried anything for a while. `try` stands at the top of the repository.
+            let command = std.sys.Command { args: ["-c", "until [ -x try ] || [ \"$$PWD\" = / ]; do cd ..; done; exec ./try postgres"], ..std.sys.command("bash") }
+            let started = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, .. } => fail Stopped { exit: 1, why: "bash cannot be run: ${kind.message()}" } }
+            if !(started.status is .Code(0)) { let _ = dbg("no PostgreSQL to try with: ${started.stderr}") }
+            made_there(config, whole)?
+        },
+        Stopped { exit, why } => { let _ = dbg(why.clone()); fail Stopped { exit, why } },
+        e => fail e,
     }
+    Trials.made(name)
+    pg.Config { database: name, ..config }
+}
+
+/// A copy of the first database, which the first test of a run makes. It is named after the program that makes it, which is this one and
+/// stands in a place of its own in every run.
+priv fn made_there(config: pg.Config, whole: bool) -> str needs { std.sys.Host, std.Log, Crypto } fails { Stopped, Refusal } {
+    provide { Db.Session(config) } {
+        let from = "template1"
+        if whole {
+            from = "base_${std.hash.fnv1a(std.sys.Process.self_path() ?? "")}"
+            if !is_there(from)? {
+                Db.say("SET lock_timeout = '60s'; SET statement_timeout = '60s'; SELECT pg_advisory_lock(7306)")?
+                if !is_there(from)? {
+                    // What one test could not make the others need not try.
+                    Db.say("CREATE TABLE IF NOT EXISTS unmade (name text, why text)")?
+                    let why = Db.ask(sql"SELECT why FROM unmade WHERE name = $from")?
+                    if why.is_empty() && (try first_database(config, from)) is .Err(e) {
+                        why = e.sentence.clone()
+                        let _ = Db.ask(sql"INSERT INTO unmade VALUES ($from, $why)")?
+                    }
+                    if !why.is_empty() { fail Stopped { exit: 1, why: "the first database cannot be made: $why" } }
+                }
+                Db.say("SELECT pg_advisory_unlock(7306)")?
+            }
+        }
+        let name = Db.ask(sql"SELECT 'trial_' || floor(extract(epoch FROM now())) || '_' || replace(gen_random_uuid()::text, '-', '')")?
+        Db.say("CREATE DATABASE $name TEMPLATE $from STRATEGY file_copy")?
+        name
+    }
+}
+
+priv fn is_there(database: str) -> bool needs { Db } fails { Refusal } { !Db.ask(sql"SELECT 1 FROM pg_database WHERE datname = $database")?.is_empty() }
+
+priv fn first_database(config: pg.Config, name: str) needs { std.sys.Host, std.Log, Crypto, Db } fails { Refusal } {
+    // Those before the latest have been copied long ago, and a test that was killed has left its own behind.
+    let old = Db.ask(sql"""
+        SELECT string_agg(datname, ' ') FROM (SELECT datname, row_number() OVER (PARTITION BY left(datname, 4) ORDER BY oid DESC) AS nr FROM pg_database d WHERE datname ~ '^(base|trial)_' AND NOT EXISTS (SELECT FROM pg_stat_activity a WHERE a.datname = d.datname)) x
+        WHERE CASE WHEN datname LIKE 'trial\\_%' THEN split_part(datname, '_', 2)::bigint < extract(epoch FROM now()) - 60 ELSE nr > 8 END
+        """)?
+    for one in worded_list(old) { Db.say("DROP DATABASE IF EXISTS $one")? }
+    Db.say("DROP DATABASE IF EXISTS making")?
+    Db.say("CREATE DATABASE making STRATEGY file_copy")?
+    try { provide { Db.Session(pg.Config { database: "making", ..config.clone() }), Vault.Live(WORD) } {
+        let book = whole_book()?
+        settle(book)?
+        // Somebody has to be able to change the rights, or nobody may be hired.
+        Db.say(WRITE)?
+        let first = new_id()?
+        let w = Work { rule: .Some("trial"), acted: true, ..worked(book, Actor.scope(), .None)? }
+        let _ = written(w, [Change.make("member", first, [to("given", "Olga"), to("email", "olga@example.test"), to("zone", "Europe/Stockholm")]), Change.make("holds", new_id()?, [to("member", first), to("role", "owner")])])?
+        // No night begins while a test runs.
+        Db.say("UPDATE call SET due = due + interval '10 years' WHERE timer IS NOT NULL; COMMIT")?
+    } } catch {
+        Stopped { why, .. } => fail Refusal.new(.Broken, why),
+        e => fail e,
+    }
+    Db.say("ALTER DATABASE making RENAME TO $name")?
 }
 
 priv fn new_id() -> Id needs { Db } fails { Refusal } { uuid(Db.ask(sql"SELECT gen_random_uuid()")?)? }

@@ -61,7 +61,12 @@ priv fn close_all(move lines: Vec<std.os.Fd>) needs { std.sys.Net } { for line i
 
 test "strangers who stop in the middle of a body fill the gate for seconds, and nobody sends it more than an input" {
     provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, Parcels.Kept, http.SseHub.None, http.WorkerLane.None } {
-        let (server, handle) = http.BoundServer.bind(listening(http.LOOPBACK, 0))?
+        // They are given some seconds, but not here.
+        let config = listening(http.LOOPBACK, 0)
+        assert config.config.read_progress_ms >= 2_000 && config.config.read_progress_ms <= 10_000
+        config.config.read_progress_ms = 700
+        config.config.linger_ms = 100
+        let (server, handle) = http.BoundServer.bind(config)?
         defer handle.release()
         let port = server.port()
         scope {
@@ -76,8 +81,11 @@ test "strangers who stop in the middle of a body fill the gate for seconds, and 
                 assert answered(port, "POST /do HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n$pieces") == "413"
                 let strangers: Vec<std.os.Fd> = Vec.new_linear()
                 defer close_all(move strangers)
-                for _ in 0..CONNECTIONS { strangers.push_linear(sent_to(port, "POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{")?) }
-                assert answered(port, VERSION_ASK) == ""
+                // On a busy machine the first may have been let go before the last has come, so more come until it is full.
+                assert until({ => {
+                    for _ in 0..CONNECTIONS { if (try sent_to(port, "POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{")) is .Ok(line) { strangers.push_linear(line) } }
+                    answered(port, VERSION_ASK) == ""
+                } })
                 assert until({ => answered(port, VERSION_ASK) == "200" })
             }
             let ended = served(move server)

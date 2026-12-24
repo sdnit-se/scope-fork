@@ -126,10 +126,10 @@ priv const FUNCTIONS: str = r#"
         SELECT f.kind, f.name, bool_or(f.formula IS NULL) AS stored, bool_or(f.program) AS program, min(f.reads) AS reads FROM line l JOIN every_field f ON f.kind = l.kind CROSS JOIN own
         WHERE 'see' = ANY (l.may) AND (NOT f.closed OR l.opens && ARRAY['*', f.name]) AND (NOT f.trashed OR own.scope)
         GROUP BY 1, 2 HAVING bool_or(l.role = ANY (roles)) AND (narrow IS NULL OR bool_or(l.role = narrow))),
+      paths AS MATERIALIZED (SELECT array_agg(kind || '.' || name) AS seen FROM seen),
       fit AS (
         SELECT s.kind, array_agg(s.name) AS sees, coalesce(array_agg(s.name) FILTER (WHERE s.stored AND (NOT s.program OR own.scope)), '{}') AS sets
-        FROM seen s CROSS JOIN own WHERE s.reads IS NULL OR NOT EXISTS (SELECT FROM unnest(s.reads) r WHERE NOT EXISTS (
-          SELECT FROM seen x WHERE x.kind = CASE WHEN strpos(r, '.') > 0 THEN split_part(r, '.', 1) ELSE s.kind END AND x.name = regexp_replace(r, '^.*\.', ''))) GROUP BY 1)
+        FROM seen s CROSS JOIN own CROSS JOIN paths p WHERE s.reads IS NULL OR NOT EXISTS (SELECT FROM unnest(s.reads) r WHERE CASE WHEN strpos(r, '.') > 0 THEN r ELSE s.kind || '.' || r END <> ALL (p.seen)) GROUP BY 1)
       SELECT f.kind, m.may, f.sees, f.sets FROM fit f JOIN (SELECT x.kind, array_agg(x.m) AS may FROM (
         SELECT l.kind, m FROM line l CROSS JOIN unnest(l.may) m GROUP BY 1, 2 HAVING bool_or(l.role = ANY (roles)) AND (narrow IS NULL OR bool_or(l.role = narrow))) x GROUP BY 1) m ON m.kind = f.kind $$;
 

@@ -156,7 +156,7 @@ pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
     if !(b.page is .List) { return }
     b.kind = name.clone()
     b.adds = false
-    b.bring("kind", name, [to("name", name), to("words", words), to("single", filled(more.single)), to("label", more.label), to("mine", filled(more.mine)), to("on", filled(more.on))])
+    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on)])
 }
 
 /// The lines after this name fields of a kind that another area has, such as `b.more("company")`.
@@ -194,8 +194,8 @@ pub fn Book.field(mut b: Book, name: str, words: str, holds: Holds, more: AField
     let reads: Option<Vec<str>> = if more.reads.is_empty() { .None } else { .Some(more.reads.split(" ")) }
     let choices: Option<Vec<Choice>> = if more.choices.is_empty() { .None } else { .Some([Choice.of(one) for one in more.choices.split(", ")]) }
     b.brings.push(Brought { kind: "field", path, added: b.adds, set: Values.of([
-        to("kind", kind), to("name", name), to("words", words), to("type", holds), to("links", filled(more.to)), to("choices", choices), to("formula", filled(more.formula)), to("reads", reads),
-        to("closed", more.closed), to("one", more.one), to("needed", more.needed), to("fixed", more.fixed), to("program", more.program), to("searched", more.searched),
+        a_text("kind", kind), a_text("name", name), a_text("words", words), to("type", holds), a_text("links", more.to), to("choices", choices), a_text("formula", more.formula), to("reads", reads),
+        a_flag("closed", more.closed), a_flag("one", more.one), a_flag("needed", more.needed), a_flag("fixed", more.fixed), a_flag("program", more.program), a_flag("searched", more.searched),
     ]) })
 }
 
@@ -330,8 +330,6 @@ pub fn Book.operation(b: Book, name: str) -> Option<view Does> {
     b.does.get_view(at)
 }
 
-priv fn filled(text: str) -> Option<str> { if text.is_empty() { .None } else { .Some(text.clone()) } }
-
 priv fn worded_list(text: str) -> Vec<str> { if text.is_empty() { [] } else { text.split(" ") } }
 
 // ── Fields and their values ──
@@ -350,6 +348,10 @@ pub fn Values.text(s: Values) -> str {
     let parts = ["${std.json.encode(one.0)}:${std.json.encode(one.1)}" for one in s.fields]
     "{${std.text.join(parts, ",")}}"
 }
+
+priv fn a_text(field: str, text: str) -> (str, std.json.Value) { (field.clone(), if text.is_empty() { .Null } else { .Str { value: text.clone() } }) }
+
+priv fn a_flag(field: str, yes: bool) -> (str, std.json.Value) { (field.clone(), .Bool { value: yes }) }
 
 /// One field and its value.
 pub fn to<T: std.Json>(field: str, value: T) -> (str, std.json.Value) { (field.clone(), std.json.decode(std.json.encode(value)) ?? .Null) }

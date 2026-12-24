@@ -1,12 +1,14 @@
 // The whole program, tried from outside: killed at any moment, frozen, attacked, run twice on one database, and upgraded while it works.
-// `check.sh` starts it with a throwaway PostgreSQL and three builds: this release, the next one, and a next one that an older cannot work beside.
+// `check.sh` starts it with three builds: this release, the next one, and a next one that an older cannot work beside. Each part is a program
+// of its own, and four go at a time, the longest first.
 import { $, SQL } from "bun"
 import { connect, Refused, type Id } from "../client/scope.ts"
 
-const admin = process.env.SCOPE_TRIAL_URL!, container = process.env.PG_CONTAINER!, dir = process.env.WORK!, only = process.argv[2]
+const container = "scope-trials-19", dir = process.env.WORK!, only = process.argv[2], alone = process.env.PART
+let admin = "postgres://postgres@127.0.0.1:29019/postgres?sslmode=disable"
 const [scope, next, breaking] = ["scope", "next", "breaking"].map((name) => `${dir}/${name}`)
 const url = (db: string) => admin.replace(/\/postgres\?/, `/${db}?`)
-const root = new SQL(admin, { max: 2 })
+let root = new SQL(admin, { max: 2 })
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms))
 const until = async (holds: () => Promise<boolean> | boolean, ms = 15_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await wait(25)) if (await holds()) return true
@@ -19,11 +21,15 @@ const is = (what: string, holds: boolean, more: unknown = "") => {
   holds ? passed++ : failed++
   console.log(holds ? "ok  " : "FAIL", what, typeof more === "string" ? more : JSON.stringify(more))
 }
-const part = async (name: string, work: () => Promise<void>) => {
-  if (only && !name.includes(only)) return
-  console.log(`— ${name}`)
+const parts: { name: string; seconds: number }[] = []
+/** `seconds` is about how long it takes. */
+const part = async (name: string, seconds: number, work: () => Promise<void>) => {
+  if (alone === undefined) { if (!only || name.includes(only)) parts.push({ name, seconds }); return }
+  if (name !== alone) return
+  const start = Date.now()
   await work().catch((e) => is(name, false, String(e?.stack ?? e)))
   for (const one of running) await one.end()
+  console.log(`— ${name}: ${((Date.now() - start) / 1000).toFixed(0)} s`)
 }
 
 /** A port that nobody else on this machine is using, below those that the system hands out by itself. */
@@ -40,6 +46,19 @@ const fresh = async () => {
   return db
 }
 const env = (db: string, more = {}) => ({ ...process.env, SCOPE_DATABASE_URL: url(db), SCOPE_SECRET: "a sealing word that is long enough to be one", SCOPE_ADDRESS: "https://crm.example.test", ...more })
+
+/** A PostgreSQL for this part alone, beside the one that everybody shares and in the same container. */
+async function alone_with_postgres() {
+  const place = `/var/lib/postgresql/${id()}`, port = 20_000 + Math.floor(Math.random() * 10_000)
+  const said = (script: string) => $`docker exec --user postgres ${container} bash -ec ${script}`.quiet()
+  const all = `$(head -1 ${place}/postmaster.pid)`
+  await said(`initdb --auth trust ${place}; echo host all all all trust >> ${place}/pg_hba.conf; pg_ctl start -w -D ${place} -l ${place}/log -o "-p ${port} -c listen_addresses=* -c fsync=off -c max_connections=300"`)
+  const host = (await $`docker inspect --format {{.NetworkSettings.Networks.bridge.IPAddress}} ${container}`.text()).trim()
+  admin = `postgres://postgres@${host}:${port}/postgres?sslmode=disable`
+  root = new SQL(admin, { max: 2 })
+  const signal = (name: string) => said(`main=${all}; ${name === "STOP" ? "kill -STOP $main; " : ""}kill -${name} $main $(cat /proc/$main/task/$main/children)`)
+  return { freeze: () => signal("STOP"), thaw: () => signal("CONT"), restart: () => said(`pg_ctl restart -w -m fast -D ${place} -l ${place}/log`), kill: (pid: number) => said(`kill -9 ${pid}`), end: () => said(`pg_ctl stop -m immediate -D ${place}; rm -r ${place}`) }
+}
 
 /** A server on a port of its own, waited for unless `ready` is false. */
 async function serve(db: string, program = scope, ready = true) {
@@ -137,7 +156,7 @@ function crowd(bases: string[], token: string, how = 8) {
 
 await $`mkdir -p ${dir}/logs`
 
-await part("starting", async () => {
+await part("starting", 22, async () => {
   const db = await fresh()
   const three = await Promise.all([serve(db), serve(db), serve(db)])
   is("three programs that start at once on an empty database all come up", (await Promise.all(three.map((s) => s.ready()))).every(Boolean))
@@ -156,7 +175,7 @@ await part("starting", async () => {
   is("a wrong environment stops the start with its name and never its value", bad.exitCode === 1 && said.includes("SCOPE_SECRET must be") && !said.includes("too short"))
 })
 
-await part("the client", async () => {
+await part("the client", 3, async () => {
   const { db, server, sql, owner, token } = await company()
   const types = await (await fetch(`${server.base}/scope.ts`, { headers: { authorization: `Bearer ${token}` } })).text()
   is("the types that the screens are built with are the ones that the server gives", types.trim() === (await Bun.file(`${import.meta.dir}/../client/scope.ts`).text()).trim())
@@ -188,7 +207,7 @@ await part("the client", async () => {
   is("a session counts on our own pages only", await as("https://evil.test") === 403 && await as("https://crm.example.test") === 200)
 })
 
-await part("killing cells", async () => {
+await part("killing cells", 5, async () => {
   const { server, sql, token } = await company(), many = crowd([server.base], token)
   let kills = 0
   for (let i = 0; i < 40; i++) {
@@ -201,7 +220,7 @@ await part("killing cells", async () => {
   is("the gate is the same process", server.child.exitCode === null && await server.ready())
 })
 
-await part("killing the whole program", async () => {
+await part("killing the whole program", 6, async () => {
   const { db, server, sql, token } = await company(), many = crowd([server.base], token)
   await wait(1_000)
   await server.end("SIGKILL")
@@ -217,16 +236,17 @@ await part("killing the whole program", async () => {
   await more.check(sql, "and nothing that it answered is missing")
 })
 
-await part("a frozen database", async () => {
+await part("a frozen database", 28, async () => {
+  const postgres = await alone_with_postgres()
   const { server, sql, token } = await company(), many = crowd([server.base], token)
   await wait(800)
-  await $`docker pause ${container}`.quiet()
+  await postgres.freeze()
   const start = Date.now()
   const said = await connect(server.base, token).act("me", {}).then(() => "answered", (e) => e.refusal?.code)
   const took = Date.now() - start
   const alive = await fetch(`${server.base}/healthz`, { signal: AbortSignal.timeout(1_000) }).then((r) => r.status, () => 0)
   const ready = await fetch(`${server.base}/readyz`, { signal: AbortSignal.timeout(20_000) }).then((r) => r.status, () => 0)
-  await $`docker unpause ${container}`.quiet()
+  await postgres.thaw()
   is("a caller gets a clear no in time", said === "busy" && took < 45_000, `${(took / 1000).toFixed(1)} s, with two more tries by the client`)
   is("it is alive and not ready", alive === 200 && ready === 503)
   const thaw = Date.now()
@@ -234,21 +254,22 @@ await part("a frozen database", async () => {
   await wait(1_000)
   await many.stop()
   await many.check(sql, "nothing that was answered is lost")
-  await $`docker restart -t 1 ${container}`.quiet()
+  await postgres.restart()
   const down = Date.now()
   is("so it does when PostgreSQL is started again", await until(server.ready, 30_000), `${Date.now() - down} ms`)
   await until(() => root`SELECT 1`.then(() => true, () => false))
   const again = crowd([server.base], token)
   await wait(800)
   const [{ pid }] = await root`SELECT pid FROM pg_stat_activity WHERE datname = ${server.db} AND application_name = 'scope' LIMIT 1`
-  await $`docker exec ${container} sh -c ${`kill -9 ${pid}`}`.quiet()
+  await postgres.kill(pid)
   await wait(3_000)
   await again.stop()
   await until(() => root`SELECT 1`.then(() => true, () => false))
   await again.check(sql, "PostgreSQL crashes in the middle of it, and nothing that was answered is missing")
+  await postgres.end()
 })
 
-await part("hostile input", async () => {
+await part("hostile input", 8, async () => {
   const { server, sql, token, owner } = await company(), headers = { authorization: `Bearer ${token}`, "content-type": "application/json" }
   const task = id()
   await owner.make("task", { title: "Innocent" }, task)
@@ -326,7 +347,7 @@ function post(slow = 5, silent = false) {
   return { got, port: listener.port, stop: () => listener.stop(true) }
 }
 
-await part("two copies and their jobs", async () => {
+await part("two copies and their jobs", 11, async () => {
   const { db, server, sql, owner, token } = await company(), mail = post()
   await mailed(owner, mail.port)
   const second = await serve(db)
@@ -355,7 +376,7 @@ await part("two copies and their jobs", async () => {
   mail.stop()
 })
 
-await part("a lock that somebody holds", async () => {
+await part("a lock that somebody holds", 9, async () => {
   const { server, sql, owner, token } = await company(), mail = post(), many = crowd([server.base], token, 3)
   await mailed(owner, mail.port)
   await owner.change(Array.from({ length: 60 }, (_, i) => ({ kind: "letter", id: id(), make: true, set: { subject: `Letter ${i}`, recipient: "kund@example.test" } })))
@@ -374,7 +395,7 @@ await part("a lock that somebody holds", async () => {
   mail.stop()
 })
 
-await part("a slow world", async () => {
+await part("a slow world", 32, async () => {
   const { server, sql, owner, seller, token } = await company(next), any = owner as any, heard: string[] = []
   const harbour = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 60, async fetch(r) {
     const path = new URL(r.url).pathname
@@ -423,7 +444,7 @@ await part("a slow world", async () => {
   harbour.stop(true)
 })
 
-await part("nobody shuts the others out", async () => {
+await part("nobody shuts the others out", 40, async () => {
   const { server, sql, owner, token } = await company(), sven = await key(server.db, "Sven", "seller"), tove = await key(server.db, "Tove", "seller")
   await website(owner)
   await sql.begin(async (tx) => {
@@ -449,10 +470,14 @@ await part("nobody shuts the others out", async () => {
   await asking
   const looking = flood(4, () => call(server.base, tove, [{ do: "change", with: { changes: [{ kind: "note", where: heavy(170), set: { heading: "x" } }] } }], { id: id(), preview: true }))
   await wait(300)
-  const saved = await saving(server.base, sven, 15_000)
+  const saved = await saving(server.base, sven, 10_000)
   going = false
   await looking
   is("nor one that looks at a heavy change over and over", saved.no === 0 && saved.good >= 3, saved.said)
+})
+
+await part("large answers and slow readers", 17, async () => {
+  const { server, owner, token } = await company(), sven = await key(server.db, "Sven", "seller"), tove = await key(server.db, "Tove", "seller")
   const memory = async () => Number((await Bun.file(`/proc/${server.child.pid}/status`).text()).match(/VmRSS:\s+(\d+)/)![1]) / 1024
   for (let i = 0; i < 20; i++) await owner.make("note", { heading: `large ${i}`, body: "x".repeat(1_000_000) })
   const large = (limit: number) => ({ do: "find", with: { kind: "note", fields: ["body"], order: ["-made_at"], limit } })
@@ -466,7 +491,7 @@ await part("nobody shuts the others out", async () => {
   is("sixty readers who do not read cost the gate little, and others are answered", most < 420 && small === 60 && server.child.exitCode === null, `${before.toFixed(0)} MB before, ${most.toFixed(0)} MB at most`)
 })
 
-await part("an upgrade while people work", async () => {
+await part("an upgrade while people work", 20, async () => {
   const { db, server, sql, token, owner } = await company()
   await owner.change(Array.from({ length: 300 }, (_, i) => ({ kind: "company", id: id(), make: true, set: { name: `Company ${i}` } })))
   const field = (await sql`SELECT id FROM field WHERE kind = 'company' AND name = 'city'`)[0].id as Id
@@ -500,7 +525,7 @@ await part("an upgrade while people work", async () => {
   is("an older one that is started now stops by itself and says why", late.child.exitCode === 1 && (await late.log()).includes("taken over by a newer Scope"))
 })
 
-await part("a backup", async () => {
+await part("a backup", 2, async () => {
   const { db, owner, sql } = await company()
   await owner.change(Array.from({ length: 50 }, (_, i) => ({ kind: "person", id: id(), make: true, set: { given: "Person", family: `${i}`, email: `p${i}@example.test` } })))
   const copy = await fresh()
@@ -512,5 +537,15 @@ await part("a backup", async () => {
   is("and goes on from there", await count(restored) === 51 && Number((await sql`SELECT count(*) AS n FROM person`)[0].n) === 50)
 })
 
-console.log(failed ? `${failed} failed, ${passed} passed` : `all ${passed} passed`)
-process.exit(failed ? 1 : 0)
+if (alone !== undefined) process.exit(failed || !passed ? 1 : 0)
+parts.sort((a, b) => b.seconds - a.seconds)
+const lost: string[] = [], lane = async () => {
+  for (let one = parts.shift(); one; one = parts.shift()) {
+    const child = Bun.spawn(["bun", import.meta.path], { env: { ...process.env, PART: one.name }, stdout: "pipe", stderr: "inherit" })
+    console.log((await new Response(child.stdout).text()).trimEnd())
+    if (await child.exited) lost.push(one.name)
+  }
+}
+await Promise.all([lane(), lane(), lane(), lane()])
+console.log(lost.length ? `failed: ${lost.join(", ")}` : "ok: the whole program holds")
+process.exit(lost.length ? 1 : 0)

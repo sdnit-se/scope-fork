@@ -120,9 +120,13 @@ test "no operation gives away what is closed to whoever asks" {
                 }
                 for does in book.does {
                     if does.open is .Inside { continue }
+                    // One that says nothing of a kind is the same call for all of them.
+                    let inputs: Set<str> = Set.new()
                     for kind in ids.keys() {
                         for example in [does.example.clone(), does.full.clone()] {
-                            let call = Call { steps: [Step { name: does.name.clone(), input: filled_in(example, kind, ids) }], preview: !(does.how is .Reads) }
+                            let input = filled_in(example, kind, ids)
+                            if !inputs.insert(input.clone()) { continue }
+                            let call = Call { steps: [Step { name: does.name.clone(), input }], preview: !(does.how is .Reads) }
                             asked += 1
                             let answer: str = done(book, call, by) catch { e => std.json.encode(e) }
                             if answer.contains("\"answers\"") {

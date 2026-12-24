@@ -1,6 +1,7 @@
 # Only what the program is built from.
 *
-!**/*.blood
+!workspace.blood
 !package.lock
+!server/**/*.blood
 **/*_tests.blood
-.blood
+**/.blood

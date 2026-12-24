@@ -14,7 +14,7 @@ priv fn shaped(lines: Vec<Done>) -> Vec<str> needs { Db } fails { Refusal } {
             "field" => if line.is_new() { column_made(line)? } else { column_changed(line)? },
             _ => continue,
         }
-        let kind = Db.ask(if line.kind == "kind" { sql"SELECT name FROM kind WHERE id = ${line.record}" } else { sql"SELECT kind FROM field WHERE id = ${line.record}" })?
+        let kind = if line.is_new() { line.value(if line.kind == "kind" { "name" } else { "kind" }) } else { Db.ask(if line.kind == "kind" { sql"SELECT name FROM kind WHERE id = ${line.record}" } else { sql"SELECT kind FROM field WHERE id = ${line.record}" })? }
         if !touched.contains(kind) { touched.push(kind) }
     }
     touched
@@ -22,6 +22,10 @@ priv fn shaped(lines: Vec<Done>) -> Vec<str> needs { Db } fails { Refusal } {
 
 /// Every kind that was touched is read the way the next caller will, so a shape that cannot be read is refused here.
 priv fn read_back(touched: Vec<str>) needs { Db } fails { Refusal } {
+    if touched.is_empty() { return }
+    // Nothing changes shape meanwhile, so what is worked out for one need not be for the next.
+    Db.shaped("read back")
+    defer Db.shaped("")
     for name in touched {
         let read = try { rows_found(Actor.scope(), Actor.scope(), Find { kind: name.clone(), limit: .Some(1) })? }
         if read is .Err(e) && !(e.code is .Unknown) { fail Refusal.new(.Invalid, "$name could not be read after this: ${e.sentence}") }
@@ -45,15 +49,13 @@ priv fn named(line: Done, field: str) -> str fails { Refusal } {
 /// Tables of this kind are read by others meanwhile. A change of shape waits for them and they for it, so it gives up early
 /// when somebody holds on to the table, such as a backup.
 priv fn patient(text: str) needs { Db } fails { Refusal } {
-    let _ = Db.ask(sql"SELECT set_config('lock_timeout', '1000ms', true)")?
-    Db.say(text)?
-    let _ = Db.ask(sql"SELECT set_config('lock_timeout', '5s', true)")?
+    Db.say("SET LOCAL lock_timeout = '1000ms'; $text\n; SET LOCAL lock_timeout = '5s'")?
 }
 
 priv fn column_made(line: Done) needs { Db } fails { Refusal } {
     if !line.value("formula").is_empty() { return }
-    let (kind, name) = (Db.ask(sql"SELECT kind FROM field WHERE id = ${line.record}")?, named(line, "name")?)
-    if !Db.ask(sql"SELECT 1 FROM every_field WHERE kind = $kind AND name = $name AND common")?.is_empty() { fail Refusal.on("name", "Every kind has a $name already.") }
+    let (kind, name) = (line.value("kind"), named(line, "name")?)
+    if COMMON.contains(name) { fail Refusal.on("name", "Every kind has a $name already.") }
     let holds: Holds = std.json.decode("\"${line.value("type")}\"") catch { _ => fail Refusal.on("type", "There is no type called ${line.value("type")}.") }
     // What is needed cannot be made later without a value for the records that are there.
     let needed = line.value("needed") == "true"

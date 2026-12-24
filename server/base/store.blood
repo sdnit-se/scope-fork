@@ -148,7 +148,7 @@ priv fn refused(e: pg.Error) -> Refusal needs { std.Log } {
     let .Server(why) = e else { return logged("the database cannot be used", reason(e)) }
     match why.code {
         // The sentence for a rule that the database keeps stands beside the rule, and `worded` fetches it.
-        "23505" | "23514" | "23503" => Refusal { code: if why.code == "23505" { .Taken } else { .Invalid }, sentence: why.message.clone(), constraint: .Some(why.constraint.clone()) },
+        "23505" | "23514" | "23503" | "23001" => Refusal { code: if why.code == "23505" { .Taken } else { .Invalid }, sentence: why.message.clone(), constraint: .Some(why.constraint.clone()) },
         // Said by `keep` itself, to a person.
         "SCOPE" => Refusal.new(.Invalid, why.message),
         "23502" => Refusal.on(why.column, "${why.column} cannot be empty."),

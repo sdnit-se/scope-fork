@@ -1,13 +1,12 @@
 #!/bin/bash
-# Checks, lints, tests and builds the stand, and starts it once the way a person does. It needs Blood, OpenSSL, curl, jq and
-# Python, and leaves nothing behind.
+# Checks all of the stand: lint and tests, and then a build that is started the way a person does. It needs curl, jq and Python beside what
+# `try` needs, and leaves nothing behind.
 set -euo pipefail
-cd "$(dirname "$0")"
-export BLOOD_QUERY_V2_COLD=1 BLOOD_JOBS="${BLOOD_JOBS:-4}" WORK; WORK="$(mktemp -d)"
-trap 'kill "${STAND:-}" 2>/dev/null || true; rm -rf "$WORK"' EXIT
-trap 'exit 1' INT TERM
-blood check; blood lint; blood test --timeout 120
-blood build -o "$WORK/stand"
+cd "$(dirname "$0")/.."
+WORK=$(mktemp -d); trap 'kill "${STAND:-}" 2>/dev/null || true; rm -rf "$WORK"' EXIT; trap 'exit 1' INT TERM
+./try stand
+./try blood build stand.main -o "$WORK/stand"
+cd stand
 
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost -out "$WORK/cert.pem" -keyout "$WORK/cert.pem.key" 2>/dev/null
 fails() { if "$@" >"$WORK/out" 2>"$WORK/err"; then echo "it should have refused: $*"; exit 1; fi; grep -q "$WANT" "$WORK/err" || { cat "$WORK/err"; exit 1; }; }

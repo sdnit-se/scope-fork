@@ -1,0 +1,56 @@
+namespace moving
+
+/// A chart on the only tab of the dashboard n(500), and what the new Scope made of it.
+priv fn drawn(kind: str, says: str) -> str needs { Old, New, Crypto, std.sys.Host } fails { Trouble } {
+    there("""
+        DELETE FROM core."pageLayoutWidget"; DELETE FROM core."pageLayoutTab"; DELETE FROM dashboard;
+        INSERT INTO dashboard (id, title, "pageLayoutId") VALUES (n(500), 'Now', n(501)); INSERT INTO core."pageLayoutTab" (id, title, icon, "pageLayoutId") VALUES (n(502), 'Today', 'IconClock', n(501));
+        INSERT INTO core."pageLayoutWidget" (id, "pageLayoutTabId", title, "objectMetadataId", "gridPosition", configuration) VALUES (n(503), n(502), 'It', n($kind), '{"row": 1, "column": 2, "rowSpan": 3, "columnSpan": 4}', ${literal(says)}::jsonb);
+        """)?
+    let _ = laid_again()?
+    here("SELECT (layout #> '{tabs,0,blocks,0}') - 'id' - 'at' - 'title' FROM dashboard")?
+}
+
+/// The id of an old field, as the configuration of a chart names it.
+priv const OLD_FIELDS: str = """
+    INSERT INTO core."fieldMetadata" (id, "objectMetadataId", type, name, label, "relationTargetObjectMetadataId") VALUES (n(511), n(63), 'DATE_TIME', 'closeDate', 'Closes', NULL), (n(512), n(63), 'RELATION', 'company', 'Company', n(61)), (n(513), n(63), 'ACTOR', 'createdBy', 'Made by', NULL),
+      (n(514), n(63), 'CURRENCY', 'amount', 'Amount', NULL), (n(515), n(61), 'ADDRESS', 'address', 'Address', NULL), (n(516), n(65), 'SELECT', 'status', 'State', NULL), (n(517), n(65), 'RELATION', 'assignee', 'Who', NULL), (n(518), n(65), 'DATE_TIME', 'dueAt', 'Due', NULL),
+      (n(519), n(62), 'FULL_NAME', 'name', 'Name', NULL), (n(520), n(65), 'DATE_TIME', 'updatedAt', 'Changed', NULL);
+    UPDATE core."fieldMetadata" SET id = n(521) WHERE name = 'salesStage'
+    """
+
+test "a dashboard comes with its tabs, and each chart as the question that it asks here" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there(OLD_FIELDS)?
+            let bars = drawn("63", """
+                {"configurationType": "BAR_CHART", "layout": "VERTICAL", "groupMode": "STACKED", "aggregateOperation": "SUM", "aggregateFieldMetadataId": "${n(514)}", "displayDataLabel": true, "omitNullValues": true, "color": "auto", "axisNameDisplay": "BOTH",
+                 "primaryAxisGroupByFieldMetadataId": "${n(511)}", "primaryAxisDateGranularity": "MONTH", "primaryAxisOrderBy": "FIELD_ASC", "secondaryAxisGroupByFieldMetadataId": "${n(521)}", "secondaryAxisOrderBy": "MANUAL", "secondaryAxisManualSortOrder": ["CLOSED_WON", "QUALIFICATION"],
+                 "filter": {"recordFilters": [{"operand": "IS_RELATIVE", "value": "PAST_2_QUARTER;;Europe/Stockholm;;MONDAY;;", "fieldMetadataId": "${n(511)}"}, {"operand": "IS", "value": "[\\"MANUAL\\"]", "subFieldName": "source", "fieldMetadataId": "${n(513)}"}, {"operand": "IS_NOT", "value": "[\\"CLOSED_LOST\\"]", "fieldMetadataId": "${n(521)}"}]}}
+                """)?
+            assert bars == "{\"ask\": {\"by\": \"closes\", \"per\": \"month\", \"sum\": [\"amount\"], \"kind\": \"deal\", \"then\": \"stage\", \"where\": {\"all\": [{\"from\": \"quarter-6m\", \"field\": \"closes\", \"before\": \"quarter\"}, {\"empty\": true, \"field\": \"made_via\"}, {\"not\": [\"lost\"], \"field\": \"stage\"}]}}, \"axes\": \"both\", \"type\": \"chart\", \"looks\": \"bars\", \"order\": \"key\", \"values\": true, \"stacked\": true, \"skip_empty\": true, \"then_order\": [\"won\", \"qualification\"]}"
+            let share = drawn("65", """
+                {"configurationType": "AGGREGATE_CHART", "aggregateOperation": "PERCENTAGE_EMPTY", "aggregateFieldMetadataId": "${n(518)}", "suffix": " of all", "filter": {"recordFilterGroups": [{"id": "a", "logicalOperator": "OR"}, {"id": "b", "logicalOperator": "AND", "parentRecordFilterGroupId": "a"}], "recordFilters": [
+                  {"operand": "IS", "value": "{\\"isCurrentWorkspaceMemberSelected\\": true, \\"selectedRecordIds\\": [\\"${n(32)}\\"]}", "fieldMetadataId": "${n(517)}", "recordFilterGroupId": "a"}, {"operand": "IS_IN_PAST", "value": "", "fieldMetadataId": "${n(518)}", "recordFilterGroupId": "b"}, {"operand": "IS_NOT_EMPTY", "value": "", "fieldMetadataId": "${n(517)}", "recordFilterGroupId": "b"}]}}
+                """)?
+            assert share == "{\"ask\": {\"kind\": \"task\", \"where\": {\"any\": [{\"is\": [\"me\", \"${n(32)}\"], \"field\": \"owner\"}, {\"all\": [{\"field\": \"due\", \"before\": \"now\"}, {\"empty\": false, \"field\": \"owner\"}]}]}}, \"type\": \"chart\", \"after\": \" of all\", \"looks\": \"number\", \"share\": {\"empty\": true, \"field\": \"due\"}}"
+            let pie = drawn("63", "{\"configurationType\": \"PIE_CHART\", \"aggregateOperation\": \"COUNT\", \"aggregateFieldMetadataId\": \"${n(512)}\", \"groupByFieldMetadataId\": \"${n(512)}\", \"groupBySubFieldName\": \"address.addressCity\", \"orderBy\": \"VALUE_DESC\", \"displayLegend\": false, \"hideEmptyCategory\": true}")?
+            assert pie == "{\"ask\": {\"by\": \"company.city\", \"kind\": \"deal\"}, \"type\": \"chart\", \"looks\": \"pie\", \"order\": \"-value\", \"whole\": true, \"no_legend\": true, \"skip_empty\": true}"
+            assert drawn("65", "{\"configurationType\": \"RECORD_TABLE\", \"viewId\": \"${n(9)}\", \"recordLimit\": 30}")? == "{\"type\": \"table\", \"view\": \"${n(9)}\", \"limit\": 30}"
+            assert here("SELECT name, layout #>> '{tabs,0,title}' AS tab, layout #>> '{tabs,0,icon}' AS icon, layout #>> '{tabs,0,blocks,0,at}' AS at, layout #>> '{tabs,0,blocks,0,title}' AS title FROM dashboard")? == "Now|Today|IconClock|{\"row\": 1, \"rows\": 3, \"column\": 2, \"columns\": 4}|It"
+            assert told_by_comparison()?.contains("dashboard: 1 there, 0 differ\n")
+        }
+    }
+}
+
+test "a chart that the new Scope has no words for says so, and somebody has to look at it" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there(OLD_FIELDS)?
+            let odd = drawn("63", "{\"configurationType\": \"AGGREGATE_CHART\", \"aggregateOperation\": \"COUNT\", \"filter\": {\"recordFilters\": [{\"operand\": \"VECTOR_SEARCH\", \"value\": \"x\", \"fieldMetadataId\": \"${n(512)}\"}]}}")?
+            assert odd.contains("asked in the old Scope") && told_by_comparison()?.contains("no word for")
+        }
+    }
+}

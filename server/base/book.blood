@@ -181,9 +181,13 @@ pub struct AKind {
     /// The link to the record that decides who sees a row, such as the person a file is about.
     pub on: str = "",
     /// Whose words it keeps, so that a person can be told all that is known about them and can be forgotten. An address or a link to a person
-    /// says so by itself. Else it is the field that leads to somebody or to what is theirs, `about` when records of that kind do, or
-    /// `nobody` when no person stands in it.
+    /// says so by itself. Else it is the field that leads to somebody or to what is theirs or that has their address somewhere in it, `about`
+    /// when records of that kind lead to them, or `nobody` when no person stands in it.
     pub whose: str = "",
+    /// Its picture, by the name that the screens know it by, such as `IconUsers`.
+    pub icon: str = "",
+    /// Where a record opens: `beside` the list or on a `page` of its own. Without a word it is as each person has it.
+    pub opens: str = "",
 }
 
 /// A kind of record. It becomes a table, and the lines after it name its fields.
@@ -191,7 +195,7 @@ pub fn Book.kind(mut b: Book, name: str, words: str, more: AKind = AKind {}) {
     if !(b.page is .List) { return }
     b.kind = name.clone()
     b.adds = false
-    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on), a_text("whose", more.whose)])
+    b.bring("kind", name, [a_text("name", name), a_text("words", words), a_text("single", more.single), a_text("label", more.label), a_text("mine", more.mine), a_text("on", more.on), a_text("whose", more.whose), a_text("icon", more.icon), a_text("opens", more.opens)])
 }
 
 /// The lines after this name fields of a kind that another area has, such as `b.more("company")`.
@@ -220,6 +224,21 @@ pub struct AField {
     /// Filled in by Scope alone.
     pub program: bool = false,
     pub searched: bool = false,
+    /// How a screen writes it, beside what it holds: `as=phone`, `as=web`, `as=percent decimals=1`, or `as=name` for one that is written in the
+    /// fields it reads. With `more=more_emails` the two are shown and edited as one.
+    pub shown: str = "",
+}
+
+/// `as=phone more=more_phones` as an object.
+priv fn shown_as(text: str) -> std.json.Value {
+    if text.is_empty() { return .Null }
+    let parts: Vec<str> = []
+    for one in text.split(" ") {
+        let pair = one.split_once("=") catch { NotFound => continue }
+        let number: Option<u64> = try std.num.parse_u64(pair.after)
+        parts.push("${std.json.encode(pair.before)}:${if number.is_some() { pair.after.clone() } else { std.json.encode(pair.after) }}")
+    }
+    std.json.decode("{${std.text.join(parts, ",")}}") ?? .Null
 }
 
 /// A field, which becomes a column.
@@ -230,7 +249,7 @@ pub fn Book.field(mut b: Book, name: str, words: str, holds: Holds, more: AField
     let choices: Option<Vec<Choice>> = if more.choices.is_empty() { .None } else { .Some([Choice.of(one) for one in more.choices.split(", ")]) }
     b.brings.push(Brought { kind: "field", path, added: b.adds, set: Values.of([
         a_text("kind", kind), a_text("name", name), a_text("words", words), to("type", holds), a_text("links", more.to), to("choices", choices), a_text("formula", more.formula), to("reads", reads),
-        a_flag("closed", more.closed), a_flag("one", more.one), a_flag("needed", more.needed), a_flag("fixed", more.fixed), a_flag("program", more.program), a_flag("searched", more.searched),
+        a_flag("closed", more.closed), a_flag("one", more.one), a_flag("needed", more.needed), a_flag("fixed", more.fixed), a_flag("program", more.program), a_flag("searched", more.searched), ("shown", shown_as(more.shown)),
     ]) })
 }
 

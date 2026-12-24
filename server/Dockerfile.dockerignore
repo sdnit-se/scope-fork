@@ -1,7 +1,15 @@
-# Only what the program is built from.
+# Only what it is built from.
 *
 !workspace.blood
 !package.lock
 !server/**/*.blood
+!server/client
+!move/**/*.blood
+!stand/**/*.blood
+!stand/world.json
+!front
 **/*_tests.blood
 **/.blood
+**/node_modules
+front/build
+front/packages/*/dist

@@ -44,21 +44,23 @@ test "what was erased is erased once more in a backup that is put back, with its
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let olga = olga()?
-            let (asa, bo, hold, field, note) = (new_id()?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let (asa, bo, hold, field, kind, note) = (new_id()?, new_id()?, new_id()?, new_id()?, new_id()?, new_id()?)
             let made: Vec<Change> = [
                 Change.make("person", asa, [to("given", "Åsa"), to("email", "asa@fjall.test")]), Change.make("person", bo, [to("given", "Bo")]), Change.make("hold", hold, [to("held", asa), to("why", "A case")]), Change.make("note", note, [to("body", "Called")]),
-                Change.make("about", new_id()?, [to("item", note), to("target", asa)]), Change.make("field", field, [to("kind", "person"), to("name", "c_habits"), to("words", "Habits"), to("type", "text")]),
+                Change.make("about", new_id()?, [to("item", note), to("target", asa)]), Change.make("kind", kind, [to("name", "c_boat"), to("words", "Boats"), to("label", "id")]),
+                Change.make("field", field, [to("kind", "person"), to("name", "c_boat"), to("words", "Boat"), to("type", "link"), to("links", "c_boat")]),
             ]
-            let _ = tried(olga, "change", these(made))?
+            let _ = tried(olga, "change", these(made.slice(0, 5)))?
+            let _ = tried(olga, "change", these([made[5].clone()]))?
+            let _ = tried(olga, "change", these([made[6].clone()]))?
             // The backup is from now, and after that these are erased. Put back, all of it is there again.
-            let list = "$hold\n$asa hold\n\n$field\n${new_id()?}\n"
-            assert forgotten_again(whole_book()?, list)? == 3
-            assert Db.ask(sql"SELECT string_agg(given, ' ') FROM person")? == "Bo" && Db.ask(sql"SELECT count(*) FROM pg_attribute WHERE attrelid = 'person'::regclass AND attname = 'c_habits'")? == "0" && count(sql"SELECT FROM about")? == "0"
+            assert restored("$kind\n$asa\n\n$field\n$hold\n${new_id()?}\n")? == "4 were erased again, and 0 things that were due to leave wait for somebody to look."
+            assert Db.ask(sql"SELECT string_agg(given, ' ') FROM person")? == "Bo" && Db.ask(sql"SELECT count(*) FROM pg_attribute WHERE attrelid = 'person'::regclass AND attname = 'c_boat'")? == "0" && Db.ask(sql"SELECT to_regclass('c_boat')")?.is_empty() && count(sql"SELECT FROM about")? == "0"
             for table in ["person", "change", "call", "word"] { assert Db.ask(sql"SELECT 1 FROM ${sql.ident(table)} t WHERE t::text ~* 'fjall'")?.is_empty() }
             // They are on the list of this database too, with whatever went along, and doing it again finds nothing.
             let all = erased_ids()?
-            for id in [asa, hold, field] { assert all.contains("$id") }
-            assert forgotten_again(whole_book()?, all)? == 0 && all.lines().len() == 4 && (try forgotten_again(whole_book()?, "nonsense")).is_err()
+            for id in [asa, hold, field, kind] { assert all.contains("$id") }
+            assert restored(all)?.starts_with("0 were erased again") && (try restored("nonsense")).is_err()
         }
     }
 }

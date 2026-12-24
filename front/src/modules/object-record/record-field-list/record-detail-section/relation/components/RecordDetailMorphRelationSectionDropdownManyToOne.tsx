@@ -91,14 +91,16 @@ export const RecordDetailMorphRelationSectionDropdownManyToOne = ({
     closeDropdown(dropdownId);
 
     if (!isDefined(selectedMorphItem)) {
-      onSubmit?.({ newValue: null });
+      onSubmit?.({ newValue: { [fieldDefinition.metadata.fieldName]: null } });
       return;
     }
 
     onSubmit?.({
       newValue: {
-        id: selectedMorphItem.recordId,
-        objectMetadataId: selectedMorphItem.objectMetadataId,
+        [fieldDefinition.metadata.fieldName]: {
+          id: selectedMorphItem.recordId,
+          kind: selectedMorphItem.objectMetadataId,
+        },
       },
     });
   };

@@ -1,0 +1,92 @@
+// What counts as a difference between two programs that somebody did the same thing in: what the page says, and what is stored. Ids and moments
+// that came during the run differ by themselves and do not count, as long as they are used in the same way.
+
+const SPAN = String.raw`(?:(?:ungefär|nästan|över|mindre än) )*\S+ (?:sekund|minut|timm|dag|veck|månad|år)\S*`
+const FROM_NOW = new RegExp(String.raw`(?<=^|[\s"])(?:(?:för )?${SPAN} sedan|om ${SPAN}|i (?:förrgår|går|dag|morgon|övermorgon))(?=$|[\s",])`, "gim")
+const ZONE = "Europe/Stockholm"
+const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
+/** The page's words without how long ago something was, and without the time of the run. */
+export function timeless(screen: string, began: number) {
+  let text = screen.replace(FROM_NOW, "nu")
+    // Lists that the old program drew before the Swedish words had loaded have their months in English.
+    .replace(/(\d{4}) ([A-Z][a-z]{2}) (?=\d)/g, (_, year, month) => `${year} ${new Date(`${month} 1 2026`).toLocaleString("sv-SE", { month: "short" })} `)
+  for (let t = began - 60_000; t < Date.now() + 60_000; t += 60_000) {
+    const at = new Date(t), [day, clock] = at.toLocaleString("sv-SE", { timeZone: ZONE }).split(" "), month = at.toLocaleString("sv-SE", { timeZone: ZONE, month: "short" })
+    text = text.replace(new RegExp(`${day} ${clock.slice(0, 5)}(:\\d\\d)?`, "g"), "nu").replaceAll(`${day.slice(0, 4)} ${month} ${Number(day.slice(8))} ${clock.slice(0, 5)}`, "nu")
+  }
+  return text
+}
+
+/** Differences that are meant, with the reason. Each fits a line as `screens` and `stored` write it. */
+export const MEANT: [line: RegExp, why: string][] = []
+const counts = (line: string) => !MEANT.some(([meant]) => meant.test(line))
+
+/** The lines that only one of two screens has, as `- ` for the first and `+ ` for the second. Another order alone is one line. */
+export function screens(a: string, b: string): string[] {
+  const line = (text: string) => text.trim().replace(ID, "id"), [x, y] = [a, b].map((one) => one.split("\n").map(line).filter(Boolean))
+  const left = new Map<string, number[]>()
+  y.forEach((one, i) => left.set(one, [...(left.get(one) ?? []), i]))
+  const out: string[] = []
+  let last = -1, moved = false
+  for (const one of x) {
+    const at = left.get(one)?.shift()
+    if (at === undefined) { out.push(`- ${one}`); continue }
+    if (at < last) moved = true
+    last = at
+  }
+  const all = [...out, ...[...left.values()].flat().sort((m, n) => m - n).map((i) => `+ ${y[i]}`)]
+  return all.length ? all.filter(counts) : moved ? ["the same lines in another order"] : []
+}
+
+/** Every record of a database: kind, id, and its fields. */
+export type Rows = Map<string, { kind: string; row: Record<string, unknown> }>
+export interface Change { kind: string; id: string; before?: Record<string, unknown>; after?: Record<string, unknown> }
+
+export function changes(before: Rows, after: Rows): Change[] {
+  const out: Change[] = []
+  for (const [id, { kind, row }] of after) {
+    const was = before.get(id)?.row
+    if (!was) out.push({ kind, id, after: row })
+    else if (JSON.stringify(was) !== JSON.stringify(row)) out.push({ kind, id, before: was, after: row })
+  }
+  for (const [id, { kind, row }] of before) if (!after.has(id)) out.push({ kind, id, before: row })
+  return out
+}
+
+/** Who wrote a record last and when follows from the rest, and each side has its own idea of how. */
+const ASIDE = new Set(["id", "made_via", "changed_via", "changed_at", "changed_by"])
+
+/** Holds what one step did to two databases against each other. `names` leads from the ids that came on the first side to those of the second. */
+export function stored(a: Change[], b: Change[], names: Map<string, string>, began: number): string[] {
+  const plain = (value: unknown): string => {
+    const text = JSON.stringify(value ?? null).replace(ID, (id) => names.get(id) ?? id)
+    return text.replace(/"\d{4}-\d\d-\d\dT[\d:.+Z-]+"/g, (at) => (Date.parse(JSON.parse(at)) >= began - 1000 ? '"nu"' : JSON.stringify(new Date(JSON.parse(at)).toISOString())))
+  }
+  const fields = (one: Change) => {
+    const all = new Set([...Object.keys(one.before ?? {}), ...Object.keys(one.after ?? {})]), out: Record<string, string> = {}
+    for (const name of all) if (!ASIDE.has(name) && plain(one.before?.[name]) !== plain(one.after?.[name])) out[name] = plain(one.after?.[name])
+    return out
+  }
+  const [x, y] = [a, b].map((all) => all.map((one) => ({ ...one, how: !one.before ? "made" : !one.after ? "gone" : "changed", now: fields(one) })))
+  const pairs: [typeof x[0], typeof y[0]][] = [], left = new Set(y)
+  for (const one of x) {
+    const same = [...left].find((other) => other.id === (names.get(one.id) ?? one.id))
+    if (same) { pairs.push([one, same]); left.delete(same) }
+  }
+  // What came new has another id on each side, so the two that are most alike belong together.
+  const alike = (m: typeof x[0], n: typeof y[0]) => Object.entries(m.now).filter(([name, value]) => n.now[name] === value).length
+  for (const one of x.filter((one) => one.how === "made" && !pairs.some(([m]) => m === one))) {
+    const [best] = [...left].filter((other) => other.how === "made" && other.kind === one.kind).sort((m, n) => alike(one, n) - alike(one, m))
+    if (best) { names.set(one.id, best.id); pairs.push([one, best]); left.delete(best) }
+  }
+  const out: string[] = [], called = (one: typeof x[0]) => `${one.kind} ${JSON.stringify(one.after?.name ?? one.after?.title ?? one.before?.name ?? one.before?.title ?? one.id)}`
+  const short = (text: string | undefined) => (text === undefined ? "as it was" : text.length > 160 ? `${text.slice(0, 160)}…` : text)
+  for (const one of x) if (!pairs.some(([m]) => m === one) && Object.keys(one.now).length) out.push(`- ${called(one)} ${one.how}: ${short(JSON.stringify(one.now))}`)
+  for (const [m, n] of pairs) {
+    const [was, is] = [fields(m), fields(n)]
+    for (const name of new Set([...Object.keys(was), ...Object.keys(is)])) if (was[name] !== is[name]) out.push(`${called(n)} ${name}: - ${short(was[name])} + ${short(is[name])}`)
+  }
+  for (const one of left) if (Object.keys(one.now).length) out.push(`+ ${called(one)} ${one.how}: ${short(JSON.stringify(one.now))}`)
+  return out.filter(counts)
+}

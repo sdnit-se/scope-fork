@@ -21,19 +21,237 @@ test "a candidate is known by any sign of it, and an application counts in the t
     }
 }
 
-test "the next review of an application is the day its task is due, until that is done" {
+/// Rut's application, with these fields.
+priv fn applied(by: Actor, set: Vec<(str, std.json.Value)>) -> Id needs { Db, Vault, Outside } fails { Refusal } {
+    let id = new_id()?
+    let _ = tried(by, "change", these([Change.make("application", id, set)]))?
+    id
+}
+
+priv fn case_set(by: Actor, id: Id, field: str, value: std.json.Value) needs { Db, Vault, Outside } fails { Refusal } { let _ = tried(by, "change", these([Change.to("application", id, [to(field, value)])]))? }
+
+/// What a field of a record says to `by`.
+priv fn case_says(by: Actor, kind: str, id: Id, field: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    at(tried(by, "find", asking(kind, "{\"fields\":[\"$field\"],\"where\":{\"field\":\"id\",\"is\":\"$id\"}}"))?, "rows.0.$field")
+}
+
+test "the next review of an application and its task are one thing, whichever of them somebody changes" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (rut, eva) = (hired("Rut", ["recruiter"])?, hired("Eva", ["recruiter"])?)
+            let kim = new_id()?
+            let _ = tried(rut, "change", these([Change.make("person", kim, [to("given", "Kim")])]))?
+            let one = applied(rut, [to("name", "Kim Berg"), to("person", kim), to("stage", "application"), to("owner", rut.member), to("review", "2027-01-12T09:00:00Z")])?
+            let now = "SELECT concat_ws(' ', to_char(a.review, 'MM-DD'), k.title, k.state, to_char(k.due, 'MM-DD'), m.given, (SELECT count(*) FROM about WHERE item = k.id), (SELECT count(*) FROM task)) FROM application a JOIN task k ON k.id = a.review_task LEFT JOIN member m ON m.id = k.owner"
+            let is_now = "01-12 Follow up an application todo 01-12 Rut 2 1"
+            assert Db.ask(sql.frag(now))? == is_now
+            let task = uuid(Db.ask(sql"SELECT id FROM task")?)?
+            let set = [("a new day moves the task", "application", to("review", "2027-01-20T09:00:00Z"), "01-20 Follow up an application todo 01-20 Rut 2 1"), ("and the task moves the day", "task", to("due", "2027-02-03T09:00:00Z"), "02-03 Follow up an application todo 02-03 Rut 2 1"),
+                ("a task that is ticked off empties it", "task", to("state", "done"), "Follow up an application done 02-03 Rut 2 1"), ("and one that is unticked fills it", "task", to("state", "todo"), "02-03 Follow up an application todo 02-03 Rut 2 1"),
+                ("a day that is taken away finishes the task", "application", to("review", std.json.Value.Null), "Follow up an application done 02-03 Rut 2 1"), ("the same day once more opens the same task", "application", to("review", "2027-02-03T09:00:00Z"), "02-03 Follow up an application todo 02-03 Rut 2 1"),
+                ("given to somebody by hand it stays theirs", "task", to("owner", eva.member), "02-03 Follow up an application todo 02-03 Eva 2 1"), ("also when the day moves", "application", to("review", "2027-02-04T09:00:00Z"), "02-04 Follow up an application todo 02-04 Eva 2 1"),
+                ("until the application has a new owner", "application", to("owner", std.json.Value.Null), "02-04 Follow up an application todo 02-04 2 1"), ("who gets it", "application", to("owner", rut.member), "02-04 Follow up an application todo 02-04 Rut 2 1"),
+                ("taking the day from the task alone does nothing", "task", to("due", std.json.Value.Null), "02-04 Follow up an application todo Rut 2 1"), ("and neither does a closed case", "application", to("stage", "lost"), "02-04 Follow up an application todo Rut 2 1")]
+            for (what, kind, field, after) in set {
+                let _ = tried(rut, "change", these([Change.to(kind, if kind == "task" { task } else { one }, [(field.0.clone(), field.1.clone())])]))?
+                let said = Db.ask(sql.frag(now))?
+                std.test.assert_msg(said == after, "$what: $said")
+            }
+            // A task that is thrown away reminds nobody of that day. Another day does.
+            let _ = tried(olga()?, "change", these([Change.to("task", task, [to("due", "2027-02-04T09:00:00Z")]), Change { kind: "task", id: .Some(task), trash: .Some(true) }]))?
+            case_set(rut, one, "owner", to("x", eva.member).1)?
+            assert Db.ask(sql"SELECT concat_ws(' ', count(*), (SELECT to_char(review, 'MM-DD') FROM application)) FROM task")? == "1 02-04"
+            case_set(rut, one, "review", to("x", "2027-03-01T09:00:00Z").1)?
+            assert Db.ask(sql"SELECT string_agg(concat_ws(' ', to_char(due, 'MM-DD'), state, trashed_at IS NULL), '|' ORDER BY due) FROM task")? == "02-04 todo f|03-01 todo t"
+            // The task is seen by more people than the application, so it names nobody.
+            assert Db.ask(sql"SELECT count(*) FROM task WHERE concat(title, body) LIKE '%Kim%'")? == "0"
+            assert at(tried(rut, "find", asking("application", r#"{"fields":["name"],"where":{"all":[{"field":"review","before":"2027-03-02"},{"field":"review_task.owner","is":"me"}]}}"#))?, "rows") == "[]"
+        }
+    }
+}
+
+test "how long a case is kept follows from its stages, its day, its hold and what the company has said" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (rut, olga) = (hired("Rut", ["recruiter"])?, olga()?)
+            let one = applied(rut, [to("name", "Kim"), to("stage", "application")])?
+            assert case_says(rut, "application", one, "keeping")? == "open" && case_says(rut, "application", one, "closed_at")? == "null"
+            case_set(rut, one, "stage", to("x", "lost").1)?
+            assert case_says(rut, "application", one, "keeping")? == "unset" && case_says(rut, "application", one, "closed_at")? != "null" && case_says(rut, "application", one, "kept_until")? == "null"
+            let months = id_of("setting:recruitment.months")
+            for wrong in ["0", "121", "1.5", "\"6\"", "-3"] { assert refusal(olga, "change", these([Change.to("setting", months, [to("value", decoded<std.json.Value>(wrong)?)])])).starts_with("invalid") }
+            let _ = tried(olga, "change", these([Change.to("setting", months, [to("value", 6u64)])]))?
+            Db.say("UPDATE change SET at = '2026-01-01T12:00:00Z' WHERE now ->> 'stage' = 'application'")?
+            // The last day of a month that is shorter counts as the same day.
+            Db.say("UPDATE change SET at = '2026-08-31T12:00:00Z' WHERE now ->> 'stage' = 'lost'")?
+            assert case_says(rut, "application", one, "closed_at")?.starts_with("2026-08-31T12:00") && case_says(rut, "application", one, "kept_until")? == "2027-02-28"
+            Db.say("UPDATE change SET at = now() - interval '6 months' + interval '1 hour' WHERE now ->> 'stage' = 'lost'")?
+            assert case_says(rut, "application", one, "keeping")? == "kept"
+            Db.say("UPDATE change SET at = now() - interval '6 months' - interval '1 hour' WHERE now ->> 'stage' = 'lost'")?
+            assert case_says(rut, "application", one, "keeping")? == "over"
+            // Hired after lost is still the same closing, one that is opened starts over, and a hold goes before all of it.
+            case_set(rut, one, "stage", to("x", "hired").1)?
+            assert case_says(rut, "application", one, "keeping")? == "over"
+            case_set(rut, one, "stage", to("x", "on_hold").1)?
+            assert case_says(rut, "application", one, "keeping")? == "open"
+            case_set(rut, one, "stage", to("x", "lost").1)?
+            assert case_says(rut, "application", one, "keeping")? == "kept"
+            let hold = new_id()?
+            let _ = tried(rut, "change", these([Change.make("hold", hold, [to("held", one), to("why", "A dispute, says the lawyer")])]))?
+            assert case_says(rut, "application", one, "keeping")? == "held" && refusal(olga, "erase", Erase { id: one }).contains("legal hold")
+            let _ = tried(rut, "change", these([Change { kind: "hold", id: .Some(hold), trash: .Some(true) }]))?
+            assert case_says(rut, "application", one, "keeping")? == "kept"
+            let _ = tried(olga, "erase", Erase { id: one })?
+            // One that was closed when it came has no day until somebody writes it. The day it came here is never used.
+            let two = applied(rut, [to("name", "Lo"), to("stage", "lost")])?
+            assert case_says(rut, "application", two, "keeping")? == "date"
+            case_set(rut, two, "closed_on", to("x", "2020-05-05").1)?
+            assert case_says(rut, "application", two, "keeping")? == "over" && case_says(rut, "application", two, "kept_until")? == "2020-11-05"
+        }
+    }
+}
+
+test "a case from the old program is kept until somebody who may has said that its stages are right" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (rut, greta) = (hired("Rut", ["recruiter"])?, hired("Greta", ["recruiter", "confidential"])?)
+            let _ = tried(olga()?, "change", these([Change.to("setting", id_of("setting:recruitment.months"), [to("value", 1u64)])]))?
+            let one = applied(rut, [to("name", "Kim"), to("stage", "application")])?
+            case_set(rut, one, "stage", to("x", "lost").1)?
+            Db.say("BEGIN; ALTER TABLE application DISABLE TRIGGER keep; UPDATE application SET confirmed_at = NULL; ALTER TABLE application ENABLE TRIGGER keep; UPDATE change SET at = at - interval '1 year'; COMMIT")?
+            assert case_says(rut, "application", one, "keeping")? == "confirm" && refusal(rut, "case.confirm", scope.recruitment.ThisCase { application: one }).starts_with("forbidden") && refusal(olga()?, "case.confirm", scope.recruitment.ThisCase { application: one }).starts_with("forbidden")
+            let _ = tried(greta, "case.confirm", scope.recruitment.ThisCase { application: one })?
+            assert case_says(rut, "application", one, "keeping")? == "over"
+            // A line that is missing in between means that nobody knows when it was closed.
+            Db.say("UPDATE change SET was = '{\"stage\":\"offer\"}' WHERE now ->> 'stage' = 'lost'")?
+            assert case_says(rut, "application", one, "keeping")? == "date"
+            // Closed again here, its history is known from then on.
+            Db.say("BEGIN; ALTER TABLE application DISABLE TRIGGER keep; UPDATE application SET confirmed_at = NULL; ALTER TABLE application ENABLE TRIGGER keep; UPDATE change SET was = '{\"stage\":\"application\"}' WHERE now ->> 'stage' = 'lost'; COMMIT")?
+            case_set(rut, one, "stage", to("x", "offer").1)?
+            assert case_says(rut, "application", one, "keeping")? == "open"
+            case_set(rut, one, "stage", to("x", "hired").1)?
+            assert case_says(rut, "application", one, "keeping")? == "kept"
+        }
+    }
+}
+
+/// The confidential notes about a record, as `by` reads them.
+priv fn notes_about(by: Actor, record: Id) -> str needs { Db, Vault, Outside } fails { Refusal } { at(tried(by, "sealed.read", scope.recruitment.ReadSealed { about: record })?, "notes.*.text") }
+
+test "a confidential note is read by those who hold the role and may open what it is about, and stands nowhere else" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (olga, sven, greta) = (olga()?, hired("Sven", ["seller"])?, hired("Greta", ["recruiter", "confidential"])?)
+            let gun = hired("Gun", ["confidential"])?
+            let kim = new_id()?
+            let _ = tried(greta, "change", these([Change.make("person", kim, [to("given", "Kim")])]))?
+            let one = applied(greta, [to("name", "Kim"), to("person", kim), to("stage", "interview")])?
+            let write: Vec<Change> = [Change.make("sealed", new_id()?, [to("about", one), to("text", "Kvastskaft i ansökan"), to("written", "2019-03-04T00:00:00Z")]), Change.make("sealed", new_id()?, [to("about", kim), to("text", "Kvastskaft om Kim")])]
+            for (who, code) in [(sven.clone(), "unknown"), (olga.clone(), "unknown"), (gun.clone(), "forbidden")] { assert refusal(who, "change", these(write)).starts_with(code) }
+            let _ = tried(greta, "change", these(write))?
+            assert notes_about(greta, one)? == "Kvastskaft i ansökan" && notes_about(greta, kim)? == "Kvastskaft om Kim" && at(tried(greta, "sealed.read", scope.recruitment.ReadSealed { about: one })?, "notes.0.by") == "Greta" && at(tried(greta, "sealed.read", scope.recruitment.ReadSealed { about: one })?, "notes.0.written").starts_with("2019-03-04")
+            assert refusal(sven, "sealed.read", scope.recruitment.ReadSealed { about: one }).starts_with("forbidden") && refusal(olga, "sealed.read", scope.recruitment.ReadSealed { about: one }).starts_with("forbidden") && notes_about(gun, one)? == ""
+            // Through an agent that was let in with less, nobody reads more than it may.
+            assert refusal(Actor { via: .Some("Claude"), narrow: .Some("recruiter"), ..greta.clone() }, "sealed.read", scope.recruitment.ReadSealed { about: one }).starts_with("forbidden")
+            for who in [olga.clone(), sven, greta.clone(), gun] {
+                for kind in at(tried(who, "kinds", Nothing {})?, "kinds.*.name").split("|") { assert !std.json.encode(tried(who, "find", asking(kind, "{}"))?).contains("Kvastskaft") }
+                assert at(tried(who, "search", Search { words: "Kvastskaft" })?, "hits") == "[]" && !std.json.encode(tried(who, "changes", Since {})?).contains("Kvastskaft")
+            }
+            assert Db.ask(sql"SELECT (SELECT count(*) FROM call WHERE strpos(concat(steps, answer, trouble), 'Kvastskaft') > 0) + (SELECT count(*) FROM change WHERE strpos(concat(was, now), 'Kvastskaft') > 0) + (SELECT count(*) FROM sealed WHERE strpos(text, 'Kvastskaft') > 0)")? == "0"
+            for (set, why) in [(to("about", greta.member), "about an application or a person"), (to("written", "2099-01-01T00:00:00Z"), "a day that has been")] {
+                let note: Vec<(str, std.json.Value)> = [to("text", "x"), (set.0.clone(), set.1.clone())]
+                if set.0 == "written" { note.push(to("about", one)) }
+                assert refusal(greta, "change", these([Change.make("sealed", new_id()?, note)])).contains(why)
+            }
+            // Nobody else than those erases one, and nobody during a hold.
+            let note = uuid(Db.ask(sql"SELECT id FROM sealed WHERE about = $one")?)?
+            assert refusal(olga, "erase", Erase { id: note }).starts_with("unknown") && refusal(greta, "erase", Erase { id: note }).starts_with("forbidden") && refusal(olga, "sealed.erase", scope.recruitment.EraseNote { note }).starts_with("forbidden")
+            let hold = new_id()?
+            let _ = tried(greta, "change", these([Change.make("hold", hold, [to("held", one), to("why", "A dispute")])]))?
+            for id in [note, uuid(Db.ask(sql"SELECT id FROM sealed WHERE about = $kim")?)?] { assert refusal(greta, "sealed.erase", scope.recruitment.EraseNote { note: id }).contains("legal hold") }
+            assert refusal(olga, "erase", Erase { id: kim }).contains("legal hold") && refusal(greta, "change", these([Change.to("application", one, [to("person", std.json.Value.Null)])])).contains("legal hold")
+            let _ = tried(greta, "change", these([Change { kind: "hold", id: .Some(hold), trash: .Some(true) }]))?
+            let _ = tried(greta, "sealed.erase", scope.recruitment.EraseNote { note })?
+            assert notes_about(greta, one)? == "" && count(sql"SELECT FROM sealed")? == "1"
+            // They go with what they are about.
+            let _ = tried(olga, "erase", Erase { id: kim })?
+            assert count(sql"SELECT FROM sealed")? == "0"
+        }
+    }
+}
+
+/// Has the night's work done.
+priv fn cases_night() needs { Db, Vault, Outside, std.Log } fails { Refusal } {
+    let _ = decoded<std.json.Value>(done(whole_book()?, Call { steps: [Step { name: "cases.over", input: "" }] }, Actor.scope(), true)?)?
+}
+
+test "when the time is over what is confidential goes, and somebody is told of the rest" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let _ = website()?
+            let (olga, greta) = (olga()?, hired("Greta", ["recruiter", "confidential"])?)
+            let _ = tried(olga, "change", these([Change.make("form", new_id()?, [to("name", "Jobb"), to("source", "site:job"), to("sort", "application"), to("state", "active"), to("owner", greta.member), to("days", 7u64), to("makes_people", true)])]))?
+            form_sent("visit-0001", "site:job", r#"{"email":"kim@example.test","name":"Kim Berg"}"#)?
+            let (one, kim) = (uuid(Db.ask(sql"SELECT id FROM application")?)?, uuid(Db.ask(sql"SELECT id FROM person")?)?)
+            let two = applied(greta, [to("name", "Kim igen"), to("person", kim), to("stage", "application")])?
+            let _ = tried(greta, "change", these([Change.make("sealed", new_id()?, [to("about", one), to("text", "one")]), Change.make("sealed", new_id()?, [to("about", two), to("text", "two")]), Change.make("sealed", new_id()?, [to("about", kim), to("text", "kim")])]))?
+            let left = "SELECT concat_ws(' ', (SELECT count(*) FROM sealed WHERE about = '$one'), (SELECT count(*) FROM sealed WHERE about = '$two'), (SELECT count(*) FROM sealed WHERE about = '$kim'), (SELECT count(*) FROM submission), (SELECT count(*) FROM task WHERE title LIKE 'Erase%'))"
+            case_set(greta, one, "stage", to("x", "lost").1)?
+            Db.say("UPDATE change SET at = at - interval '2 years'")?
+            // Nobody has said how long.
+            cases_night()?
+            assert Db.ask(sql.frag(left))? == "1 1 1 1 0"
+            let _ = tried(olga, "change", these([Change.to("setting", id_of("setting:recruitment.months"), [to("value", 12u64)])]))?
+            let hold = new_id()?
+            let _ = tried(greta, "change", these([Change.make("hold", hold, [to("held", one), to("why", "A dispute")])]))?
+            cases_night()?
+            assert Db.ask(sql.frag(left))? == "1 1 1 1 0"
+            // What is about the person stays while another case of theirs goes on.
+            let _ = tried(greta, "change", these([Change { kind: "hold", id: .Some(hold), trash: .Some(true) }]))?
+            cases_night()?
+            cases_night()?
+            assert Db.ask(sql.frag(left))? == "0 1 1 0 1" && Db.ask(sql"SELECT concat_ws(' ', k.title, m.given, (SELECT target = $one FROM about WHERE item = k.id)) FROM task k JOIN member m ON m.id = k.owner WHERE k.title LIKE 'Erase%'")? == "Erase an application whose time is over Greta t"
+            assert Db.ask(sql"SELECT count(*) FROM change WHERE strpos(concat(was, now), 'Kim Berg') > 0 AND kind = 'submission'")? == "0"
+            // An old case on hold protects what is about the person, though a later one is over.
+            assert refusal(greta, "change", these([Change.make("sealed", new_id()?, [to("about", one), to("text", "late")])])).contains("time that this case is kept is over")
+            case_set(greta, two, "stage", to("x", "hired").1)?
+            let _ = tried(greta, "change", these([Change.make("hold", new_id()?, [to("held", one), to("why", "A dispute")])]))?
+            Db.say("UPDATE change SET at = at - interval '2 years' WHERE record = '$two'")?
+            cases_night()?
+            assert Db.ask(sql.frag(left))? == "0 0 1 0 2"
+            let _ = tried(greta, "change", these([Change { kind: "hold", fits: .Some(Where { field: .Some("held"), equals: .Some(decoded<std.json.Value>("\"$one\"")?) }), trash: .Some(true) }]))?
+            cases_night()?
+            assert Db.ask(sql.frag(left))? == "0 0 0 0 2"
+            // Then the rest can be erased, and nothing of it stays.
+            for id in [one, two, kim] { let _ = tried(olga, "erase", Erase { id })? }
+            assert Db.ask(sql"SELECT count(*) FROM change WHERE record IN ($one, $two, $kim) AND NOT now ? 'erased'")? == "0"
+        }
+    }
+}
+
+test "a yes to the talent pool holds for a year, and a candidate without one needs a case" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let rut = hired("Rut", ["recruiter"])?
-            let (task, application) = (new_id()?, new_id()?)
-            let _ = as_scope([Change.make("task", task, [to("title", "Look at an application"), to("due", "2027-01-12T09:00:00Z")]), Change.make("application", application, [to("name", "Kim"), to("review_task", task)])])?
-            let reviews = asking("application", r#"{"fields":["review"],"where":{"field":"review","before":"2027-02-01"}}"#)
-            assert at(tried(rut, "find", reviews)?, "rows.0.review").starts_with("2027-01-12T09:00:00")
-            let _ = tried(rut, "change", these([Change.to("task", task, [to("due", "2027-01-20T09:00:00Z")])]))?
-            assert at(tried(rut, "find", reviews)?, "rows.0.review").starts_with("2027-01-20T09:00:00")
-            let _ = tried(rut, "change", these([Change.to("task", task, [to("state", "done")])]))?
-            assert at(tried(rut, "find", reviews)?, "rows") == "[]"
-            assert refusal(rut, "change", these([Change.to("application", application, [to("review", "2027-01-20T09:00:00Z")])])) == "forbidden: Next review is filled in by Scope or closed to your role."
+            let _ = as_scope([Change.to("setting", id_of("setting:recruitment.months"), [to("value", 1u64)])])?
+            let kim = new_id()?
+            let _ = tried(rut, "change", these([Change.make("person", kim, [to("given", "Kim")])]))?
+            assert case_says(rut, "person", kim, "pool")? == "null"
+            let _ = tried(rut, "change", these([Change.to("person", kim, [to("candidate", "warm_up")])]))?
+            assert case_says(rut, "person", kim, "pool")? == "review"
+            let one = applied(rut, [to("name", "Kim"), to("person", kim), to("stage", "application")])?
+            assert case_says(rut, "person", kim, "pool")? == "null"
+            case_set(rut, one, "stage", to("x", "lost").1)?
+            assert case_says(rut, "person", kim, "pool")? == "null"
+            Db.say("UPDATE change SET at = at - interval '1 year'")?
+            assert case_says(rut, "person", kim, "pool")? == "review"
+            for (days, pool) in [("0", "in"), ("364", "in"), ("367", "expired"), ("-3", "review")] {
+                let date = Db.ask(sql"SELECT current_date - ${std.num.parse_i64(days) ?? 0}::int")?
+                let _ = tried(rut, "change", these([Change.to("person", kim, [to("pool_consent", date)])]))?
+                std.test.assert_msg(case_says(rut, "person", kim, "pool")? == pool, "$days: ${case_says(rut, "person", kim, "pool")?}")
+            }
+            let _ = tried(rut, "change", these([Change.to("person", kim, [to("pool_consent", "2024-02-29")])]))?
+            assert case_says(rut, "person", kim, "pool_until")? == "2025-02-28"
         }
     }
 }

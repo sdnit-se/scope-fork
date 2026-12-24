@@ -49,17 +49,6 @@ priv const FUNCTIONS: str = r#"
     CREATE OR REPLACE FUNCTION add_price(so_far jsonb, p price) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN (p).amount IS NULL THEN so_far
       ELSE so_far || jsonb_build_object((p).currency, coalesce((so_far ->> (p).currency)::numeric, 0) + (p).amount) END $$;
     CREATE OR REPLACE AGGREGATE sum(price) (SFUNC = add_price, STYPE = jsonb, INITCOND = '{}');
-    CREATE OR REPLACE FUNCTION least_price(so_far jsonb, p price) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN (p).amount IS NULL THEN so_far
-      ELSE so_far || jsonb_build_object((p).currency, least((so_far ->> (p).currency)::numeric, (p).amount)) END $$;
-    CREATE OR REPLACE AGGREGATE min(price) (SFUNC = least_price, STYPE = jsonb, INITCOND = '{}');
-    CREATE OR REPLACE FUNCTION greatest_price(so_far jsonb, p price) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN (p).amount IS NULL THEN so_far
-      ELSE so_far || jsonb_build_object((p).currency, greatest((so_far ->> (p).currency)::numeric, (p).amount)) END $$;
-    CREATE OR REPLACE AGGREGATE max(price) (SFUNC = greatest_price, STYPE = jsonb, INITCOND = '{}');
-    -- With each sum goes how many there were.
-    CREATE OR REPLACE FUNCTION count_price(so_far jsonb, p price) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN (p).amount IS NULL THEN so_far
-      ELSE so_far || jsonb_build_object((p).currency, jsonb_build_array(coalesce((so_far -> (p).currency ->> 0)::numeric, 0) + (p).amount, coalesce((so_far -> (p).currency ->> 1)::numeric, 0) + 1)) END $$;
-    CREATE OR REPLACE FUNCTION mean_price(all_of_it jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT coalesce(jsonb_object_agg(key, (value ->> 0)::numeric / (value ->> 1)::numeric), '{}') FROM jsonb_each(all_of_it) $$;
-    CREATE OR REPLACE AGGREGATE avg(price) (SFUNC = count_price, STYPE = jsonb, INITCOND = '{}', FINALFUNC = mean_price);
     -- Small letters without accents, and nothing between words but a space.
     CREATE OR REPLACE FUNCTION plain(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT regexp_replace(translate(lower(regexp_replace(
       normalize(t, NFKD), U&'[\0300-\036F]', '', 'g')), 'øæłđß', 'oalds'), '[^[:alnum:]]+', ' ', 'g') $$;
@@ -104,6 +93,10 @@ priv const FUNCTIONS: str = r#"
       PERFORM pg_notify('scope', '');
       RETURN NEW;
     END $$;
+
+    -- The colleague who writes this with their own hands. A new record is theirs where a column has it as its default and they say nothing
+    -- else, and an agent, a key or an import says it itself.
+    CREATE OR REPLACE FUNCTION in_person() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT (who ->> 'by')::uuid FROM (SELECT nullif(current_setting('scope.who', true), '')::jsonb AS who) x WHERE who ->> 'via' IS NULL AND who ->> 'rule' IS NULL $$;
 
     -- To erase is to delete the row in `record`. What was known goes with it, and one line stays: something was here.
     CREATE OR REPLACE FUNCTION gone() RETURNS trigger LANGUAGE plpgsql AS $$

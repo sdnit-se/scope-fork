@@ -46,6 +46,7 @@ pub enum Reach {
 /// Where a browser or this program finds an address outside.
 pub fn Reach.of(r: Reach, url: str) -> str {
     let .Stand { web, .. } = r else { return url.clone() }
+    if url.starts_with("$web/") { return url.clone() }
     let two = url.split_once("://") catch { NotFound => return url.clone() }
     "$web/${two.after}"
 }

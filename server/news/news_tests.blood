@@ -1,0 +1,15 @@
+namespace scope
+
+priv fn news(id: Id, link: str) -> Changes { these([Change.make("news", id, [to("day", "2026-12-21"), to("title", "Inkorg"), to("link", link)])]) }
+
+test "everybody reads the news, those who run Scope write them, and they lead nowhere else" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga, id) = (hired("Sven", ["seller"])?, olga()?, new_id()?)
+            assert refusal(sven, "change", news(id, "/inbox")).starts_with("forbidden")
+            for elsewhere in ["https://example.test", "//example.test", "/\\example.test", "inbox"] { assert refusal(olga, "change", news(id, elsewhere)) == "invalid: News lead to somewhere in Scope, with an address such as /inbox." }
+            let _ = tried(olga, "change", news(id, "/inbox?view=dismissed"))?
+            assert at(tried(sven, "find", asking("news", r#"{"fields":["title","link"]}"#))?, "rows.*.link") == "/inbox?view=dismissed"
+        }
+    }
+}

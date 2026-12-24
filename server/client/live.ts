@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react"
 import { connect, Refused, type Find, type Id, type Kinds, type Total, type Values } from "./scope.ts"
 
+export * from "./scope.ts"
 export const scope = connect()
 export const sentence = (e: unknown) => (e instanceof Refused ? e.refusal.sentence : "Scope cannot be reached. Try again.")
 

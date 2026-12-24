@@ -12,12 +12,14 @@ export type BooleanFieldInputProps = {
 export const BooleanFieldInput = ({ testId }: BooleanFieldInputProps) => {
   const { fieldValue } = useBooleanField();
 
-  const { isRecordFieldReadOnly } = useContext(FieldContext);
+  const { fieldDefinition, isRecordFieldReadOnly } = useContext(FieldContext);
 
   const { onSubmit } = useContext(FieldInputEventContext);
 
   const handleToggle = (newValue: boolean) => {
-    onSubmit?.({ newValue });
+    onSubmit?.({
+      newValue: { [fieldDefinition.metadata.fieldName]: newValue },
+    });
   };
 
   return (

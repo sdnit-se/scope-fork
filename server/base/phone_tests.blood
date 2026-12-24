@@ -38,6 +38,7 @@ test "a person is found by their number however it is written, and two companies
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
             // Until somebody says where the company is, a number needs its country.
+            let _ = tried(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", std.json.Value.Null)])]))?
             assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "Åsa"), to("phone", "070-123 45 67")])])) == "invalid: 070-123 45 67 cannot be read as a phone number. With the code of its country one is written as +46 70 123 45 67."
             assert refusal(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", "XX")])])) == "invalid: There is no country XX. Sweden is SE."
             let _ = tried(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", "SE")])]))?
@@ -49,10 +50,10 @@ test "a person is found by their number however it is written, and two companies
             for words in ["0701234567", "070-123 45 67", "+46 70 123", "701", "+4670", "0046701", "åsa 0701", "08 123", "+4722"] { std.test.assert_msg(hits(sven, words)? == "Åsa", "$words finds ${hits(sven, words)?}") }
             for words in ["1234", "0702", "bo 0701", "+4770"] { std.test.assert_msg(hits(sven, words)? == "", "$words finds ${hits(sven, words)?}") }
             // So it is in a list, in one field and in all of them.
-            for ask in [r#"{"field":"phone","has":"0701 23"}"#, r#"{"field":"phone","is":"070 123 45 67"}"#, r#"{"field":"more_phones","is":["08-12345678"]}"#, r#"{"field":"more_phones","has":"+47"}"#, r#"{"has":"0701"}"#] {
+            for ask in [r#"{"field":"phone","has":"0701 23"}"#, r#"{"field":"phone","is":"070 123 45 67"}"#, r#"{"field":"more_phones","is":["08-12345678"]}"#, r#"{"field":"more_phones","has":"+47"}"#, r#"{"words":"0701"}"#] {
                 std.test.assert_msg(at(tried(sven, "find", asking("person", "{\"fields\":[\"given\"],\"where\":$ask}"))?, "rows.*.given") == "Åsa", ask)
             }
-            assert at(tried(sven, "find", asking("person", r#"{"fields":[],"where":{"has":"0701"}}"#))?, "rows.0.matched") == r#"[{"field":"phone","quote":"+46701234567"}]"# && at(tried(sven, "find", asking("person", r#"{"fields":["given"],"where":{"field":"phone","lacks":"0701"}}"#))?, "rows.*.given") == "Bo"
+            assert at(tried(sven, "find", asking("person", r#"{"fields":[],"where":{"words":"0701"}}"#))?, "rows.0.matched") == r#"[{"field":"phone","quote":"+46701234567"}]"# && at(tried(sven, "find", asking("person", r#"{"fields":["given"],"where":{"none":[{"field":"phone","has":"0701"}]}}"#))?, "rows.*.given") == "Bo"
             let _ = tried(sven, "change", these([Change.make("company", new_id()?, [to("name", "Nordkraft"), to("domain", "https://www.Nordkraft.se/om")])]))?
             assert refusal(sven, "change", these([Change.make("company", new_id()?, [to("name", "Other"), to("domain", "nordkraft.se")])])) == "taken: Another record already has that web address." && at(tried(sven, "find", asking("company", r#"{"fields":["domain"],"where":{"field":"domain","is":"http://nordkraft.se/"}}"#))?, "rows.0.domain") == "nordkraft.se"
             assert refusal(sven, "change", these([Change.make("company", new_id()?, [to("domain", "nowhere")])])) == "invalid: nowhere is not a web address."

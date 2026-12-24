@@ -1,0 +1,63 @@
+/// What somebody with a terminal does to a whole Scope: fills in its settings, and gets it ready after a backup has been put back.
+namespace scope
+
+/// A file for each setting, with the setting's permanent name. What it holds is the value, or the secret when the name ends in `.secret`, such
+/// as `mail` and `mail.secret`. What the files say goes before what somebody has filled in on the screen. A name that is not there yet is made,
+/// since a company has settings of its own, and is said, since it can be a mistake.
+priv fn filled(folder: str) -> str needs { Db, Vault, Outside, std.sys.Fs } fails { Refusal } {
+    let there: Vec<Set_up> = rows(sql"SELECT id, name, type, value, secret FROM setting")?
+    let (changes, made): (Vec<Change>, Vec<str>) = ([], [])
+    let files = std.sys.Fs.list(folder) catch { std.sys.IoError { .. } => fail Refusal.new(.Unknown, "The folder $folder cannot be read.") }
+    for file in files {
+        // What Kubernetes keeps beside them, and what an editor does, begins with a point.
+        if file.name.starts_with(".") { continue }
+        let secret = file.name.ends_with(".secret")
+        let name = if secret { file.name[..file.name.len() - 7].clone() } else { file.name.clone() }
+        let text = (std.sys.Fs.read_text("$folder/${file.name}") catch { _ => fail Refusal.new(.Invalid, "$folder/${file.name} cannot be read as text.") }).trim().clone()
+        let .Some(at) = there.find_index({ one => one.name == name }) else {
+            let id = id_of("setting:$name")
+            if !made.contains(name) { changes.push(Change.make("setting", id, [to("name", name)])); made.push(name.clone()) }
+            changes.push(Change.to("setting", id, [if secret { to("secret", text) } else { to("value", text) }]))
+            continue
+        }
+        let one = there[at].clone()
+        if secret {
+            let before: Option<str> = if one.secret is .Some(sealed) { (try Vault.open(Secret { sealed: sealed.clone(), at: "setting.secret:${one.id}" })).ok() } else { .None }
+            if before != .Some(text.clone()) { changes.push(Change.to("setting", one.id, [to("secret", text)])) }
+            continue
+        }
+        let value: std.json.Value = if one.type is .Some(.Text | .Prose | .Email | .Choice | .Date | .Time) | .None { .Str { value: text.clone() } } else { std.json.decode(text) catch { _ => fail Refusal.new(.Invalid, "${file.name} has to hold JSON.") } }
+        if one.value != .Some(value.clone()) { changes.push(Change.to("setting", one.id, [to("value", value)])) }
+    }
+    let said = "${changes.len() - made.len()} settings were filled in.${if made.is_empty() { "" } else { " Scope itself asks for none that is called ${std.text.join(made, ", ")}." }}"
+    if !changes.is_empty() { let _ = by_hand("change", std.json.encode(Changes { changes }))? }
+    said
+}
+
+@derive(std.Json)
+priv struct Set_up { id: Id, name: str, type: Option<Holds>, value: Option<std.json.Value>, secret: Option<str> }
+
+/// Has something done as Scope itself, with its rules and its history, for whoever sits at the terminal.
+priv fn by_hand(does: str, input: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    done(whole_book()?, Call { steps: [Step { name: does.clone(), input: input.clone() }] }, Actor { via: .Some("by hand"), ..Actor.scope() }, true)?
+}
+
+/// After a backup has been put back, and before anybody is let in. Whoever was erased since is erased again, by the ids that are given. And
+/// what was due to leave waits until somebody has looked, since it may have left after the backup was made.
+priv fn restored(ids: str) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let (erased, kept): (u64, Vec<str>) = (0, [])
+    for id in there_again(ids)? {
+        // It may have gone with another.
+        if Db.ask(sql"SELECT 1 FROM record WHERE id = $id")?.is_empty() { erased += 1; continue }
+        let went = try by_hand("erase", std.json.encode(Erase { id }))
+        if went is .Err(e) { kept.push("$id is still there: ${e.sentence}") } else { erased += 1 }
+    }
+    let leaves = [one.name.clone() for one in whole_book()?.does if one.how is .Sends && !one.harmless]
+    let held = Db.ask(sql"""
+        WITH held AS (UPDATE call SET due = NULL, trouble = 'A backup was put back, and this may have gone since it was made. Look before it goes again.' WHERE id IN (SELECT id FROM job WHERE does = ANY (${listed(leaves)}) AND state = 'waiting') RETURNING 1)
+        SELECT count(*) FROM held
+        """)?
+    let said: Vec<str> = ["$erased were erased again, and $held things that were due to leave wait for somebody to look."]
+    said.append_move(move kept)
+    std.text.join(said, "\n")
+}

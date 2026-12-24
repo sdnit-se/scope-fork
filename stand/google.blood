@@ -256,5 +256,6 @@ priv fn whole_scopes(asked: str) -> Vec<str> {
 }
 
 priv fn known_scope(scope: str) -> bool {
-    scope is "openid" | "https://www.googleapis.com/auth/userinfo.email" | "https://www.googleapis.com/auth/userinfo.profile" | "https://mail.google.com/" || scope.starts_with("https://www.googleapis.com/auth/gmail.")
+    scope is "openid" | "https://www.googleapis.com/auth/userinfo.email" | "https://www.googleapis.com/auth/userinfo.profile" | "https://mail.google.com/" || scope.starts_with("https://www.googleapis.com/auth/gmail.") ||
+        scope is "https://www.googleapis.com/auth/calendar.events" | "https://www.googleapis.com/auth/profile.emails.read"
 }

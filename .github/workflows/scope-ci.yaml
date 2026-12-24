@@ -114,6 +114,8 @@ jobs:
               {"app": "crm", "folder": "packages/twenty-docker/twenty", "target": "twenty",
                "paths": "package.json bun.lock bunfig.toml patches tsconfig.base.json nx.json rust-toolchain.toml Cargo.toml Cargo.lock crates packages"},
               {"app": "kleer", "folder": "blood/kleer", "paths": "blood/kleer"},
+              # Scope whole: the server, the front end that it serves, `move` and `stand`.
+              {"app": "scope", "folder": "server", "paths": "workspace.blood package.lock server move stand front"},
           ]
 
           # What has a check.sh of its own in its folder, and the paths that each is made from.
@@ -161,6 +163,8 @@ jobs:
                   if os.environ["GIT_REF"] == "refs/heads/main":
                       # What lands on main can go live, so every image that it changes is built and signed.
                       apps.update(image["app"] for image in IMAGES if any(f"{path}/".startswith(f"{one}/") for one in image["paths"].split()))
+                  # And one that is packed or tried otherwise is tried before it lands.
+                  apps.update(image["app"] for image in IMAGES if path.startswith((f"{image['folder']}/Dockerfile", f"{image['folder']}/verify-image.sh")))
                   touched = [name for name, made_from in PROGRAMS.items() if path.startswith(made_from)]
                   if touched:
                       programs.update(touched)
@@ -323,21 +327,23 @@ jobs:
           echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c -
           mkdir "$RUNNER_TEMP/blood" && tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
           echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
-      # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept.
+      # What Blood has worked out, what it has compiled, and which tests and trials held. Branches go on from what `main` has kept, and
+      # it keeps a new one every fourth hour, since GitHub throws the oldest away at 10 GB.
+      - run: echo "FOURTH_HOUR=$(date -u +%F)-$(( 10#$(date -u +%H) / 4 ))" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &kept |
             .blood
             ~/.cache/blood
             ~/.cache/scope-try
-          key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ github.run_id }}
+          key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.FOURTH_HOUR }}
           restore-keys: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-
       - run: ${{ matrix.program }}/check.sh ${{ matrix.part }}
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *kept
-          key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ github.run_id }}
+          key: ${{ matrix.program }}-${{ env.BLOOD_SHA256 }}-${{ env.FOURTH_HOUR }}
 
   look-scope-list:
     if: github.repository == 'sdnit-se/scope' && needs.changes.outputs.look == 'true'

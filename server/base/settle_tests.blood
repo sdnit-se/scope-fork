@@ -71,7 +71,7 @@ priv fn next_book(breaks: bool) -> Book needs { Vault } fails { Refusal } {
         for field in one.set.fields {
             set.push(match "${one.path}.${field.0}" {
                 "company.city.words" | "deal.amount.words" => to("words", "Better words"),
-                "form.sort.choices" => to("choices", chosen("contact=Contact us, *event=Event, newsletter=News, application=Application, download=Download")),
+                "form.sort.choices" => to("choices", chosen("contact=Contact us, *visit=Visit, newsletter=News, application=Application, call=Call")),
                 "task.state.choices" => to("choices", chosen("todo=To do, *doing=Under way, done=Done")),
                 "opening.state.choices" => to("choices", chosen("draft=Draft, open=Open now, *paused=Paused, closed=Closed")),
                 "person.linkedin.type" => to("type", Holds.Prose),
@@ -103,14 +103,14 @@ test "a release brings choices one by one, and what somebody has made of them st
             let hers: std.json.Value = std.json.decode(r#"[{"is":"application","words":"Ansökan","color":"blue","usual":true},{"is":"contact","words":"Contact"}]"#)?
             let _ = tried(olga, "change", these([Change.to("field", id_of("field:form.sort"), [to("choices", hers)]), Change.to("field", id_of("field:task.state"), [to("choices", chosen("*todo=To do, doing=At it, done=Done"))])]))?
             for (book, form, opening, linkedin) in [
-                (next_book(false)?, "*application=Ansökan blue, contact=Contact us, event=Event, download=Download", "draft=Draft, open=Open now, *paused=Paused, closed=Closed", "prose"),
+                (next_book(false)?, "*application=Ansökan blue, contact=Contact us, visit=Visit, call=Call", "draft=Draft, open=Open now, *paused=Paused, closed=Closed", "prose"),
                 // The older program puts back its own words, and takes nothing away.
-                (whole_book()?, "*application=Ansökan blue, contact=Contact, event=Event, download=Download", "draft=Draft, open=Open, closed=Closed, *paused=Paused", "text"),
+                (whole_book()?, "*application=Ansökan blue, contact=Contact, visit=Visit, call=Call", "draft=Draft, open=Open, closed=Closed, *paused=Paused", "text"),
             ] {
                 settle(book)?
                 assert choices_of("form.sort")? == form && choices_of("opening.state")? == opening && choices_of("task.state")? == "*todo=To do, doing=At it, done=Done"
                 assert Db.ask(sql"SELECT type FROM field WHERE kind = 'person' AND name = 'linkedin'")? == linkedin
-                assert refusal(olga, "change", these([Change.make("form", new_id()?, [to("sort", "event")]), Change.make("person", new_id()?, [to("linkedin", "070")])])) == "done"
+                assert refusal(olga, "change", these([Change.make("form", new_id()?, [to("sort", "visit")]), Change.make("person", new_id()?, [to("linkedin", "070")])])) == "done"
                 settle(book)?
             }
             assert count(sql"SELECT FROM change WHERE rule = 'release' AND record = ${id_of("field:form.sort")}")? == "3"

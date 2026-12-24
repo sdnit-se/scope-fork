@@ -15,6 +15,8 @@ pub struct Call {
     /// What this call is a part of, such as an import in many calls: a UUID you choose, the same in all of them. `undo` can take
     /// back all the parts by it.
     @std.Json(omit_empty) pub part_of: Option<Id> = .None,
+    /// What it comes through when it is not your own hands, such as `import`. History says so, and rules treat it so.
+    @std.Json(omit_empty) pub through: Option<str> = .None,
     /// Show what would change, and change nothing.
     pub preview: bool = false,
     /// The `seen` of a preview with the same `id`. Refused as `moved` if anything else would happen now.
@@ -119,6 +121,8 @@ priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool
     let (asked, w) = (std.json.encode(call.steps), asker.clone())
     if writes {
         w.by = still(asker.by, inside)?
+        // An agent or a key is always called what it is.
+        if w.by.via.is_none() && call.through is .Some(name) { w.by.via = .Some(shortly(name)) }
         if !inside && !call.preview && earlier(w, asked)? is .Some(before) { return answer(w, before.answers, before.seen)? }
         if call.part_of is .Some(whole) { own(w, whole)? }
     }

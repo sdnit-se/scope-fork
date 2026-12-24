@@ -1,0 +1,367 @@
+import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
+import {
+  type ClipboardEvent,
+  lazy,
+  Suspense,
+  useContext,
+  useState,
+} from 'react';
+import { createPath, useLocation } from 'react-router-dom';
+import { type Choice, type Field, type Kind, type Money } from 'scope';
+import { Temporal } from 'temporal-polyfill';
+import { SettingsPath } from 'twenty-shared/types';
+import { type SelectOption } from 'twenty-ui/primitives/input';
+
+import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
+import { FieldInputDropdown } from '@/object-record/record-field/ui/meta-types/input/components/FieldInputDropdown';
+import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
+import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
+import { useKind } from '@/records/kinds';
+import { LinkInput } from '@/records/LinkInput';
+import { NameInput } from '@/records/NameInput';
+import { numberFrom, shareFrom } from '@/records/numbers';
+import { Several } from '@/records/Several';
+import { wordOf } from '@/records/Shown';
+import { lookOf, type Row } from '@/records/values';
+import { wayOf } from '@/records/Contacts';
+import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
+import { CurrencyInput } from '@/ui/field/input/components/CurrencyInput';
+import { DateInput } from '@/ui/field/input/components/DateInput';
+import { DateTimeInput } from '@/ui/field/input/components/DateTimeInput';
+import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
+import { MultiSelectInput } from '@/ui/field/input/components/MultiSelectInput';
+import { StyledFieldInputSuffix } from '@/ui/field/input/components/StyledFieldInputSuffix';
+import { TextAreaInput } from '@/ui/field/input/components/TextAreaInput';
+import { TextInput } from '@/ui/field/input/components/TextInput';
+import { SelectInput } from '@/ui/input/components/SelectInput';
+import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
+import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
+import { word } from '~/areas/word';
+import { useNavigateSettings } from '~/hooks/useNavigateSettings';
+
+const DataInput = lazy(() => import('@/records/DataInput'));
+const ProseInput = lazy(() => import('@/records/ProseInput'));
+
+type InputProps = {
+  kind: Kind;
+  field: Field;
+  row: Row | null | undefined;
+  /** What somebody typed on the cell to open it, which takes the place of what stood there. */
+  typed?: string;
+};
+
+type Out = MouseEvent | TouchEvent;
+
+const useInstance = () =>
+  useAvailableComponentInstanceIdOrThrow(RecordFieldComponentInstanceContext);
+
+/** What a box does when somebody leaves it, by whatever way. `read` makes what is to be saved of the text, or nothing if it is no such thing. */
+const useLeaving = <T,>(field: Field, read: (from: T) => unknown) => {
+  const { onEnter, onEscape, onTab, onShiftTab, onClickOutside, onSubmit } =
+    useContext(FieldInputEventContext);
+  const out = (from: T) => {
+    const value = read(from);
+
+    return value === undefined
+      ? { skipPersist: true }
+      : { newValue: { [field.name]: value } };
+  };
+
+  return {
+    onEnter: (from: T) => onEnter?.(out(from)),
+    onEscape: (from: T) => onEscape?.(out(from)),
+    onTab: (from: T) => onTab?.(out(from)),
+    onShiftTab: (from: T) => onShiftTab?.(out(from)),
+    onSubmit: (from: T) => onSubmit?.(out(from)),
+    onClickOutside: (event: Out, from: T) =>
+      onClickOutside?.({ ...out(from), event }),
+  };
+};
+
+const Text = ({ field, row, typed }: InputProps) => {
+  const [was] = useState(String(row?.[field.name] ?? ''));
+
+  return (
+    <FieldInputContainer>
+      <TextAreaInput
+        instanceId={useInstance()}
+        autoFocus
+        placeholder={word(field.words)}
+        value={typed ?? was}
+        {...useLeaving(field, (text: string) =>
+          // Spaces that somebody wrote around it stay until the text is changed.
+          text === was ? undefined : text.trim() || null,
+        )}
+      />
+    </FieldInputContainer>
+  );
+};
+
+const Number = ({ field, row, typed }: InputProps) => {
+  const isShare = lookOf(field).as === 'percent';
+  const value = row?.[field.name];
+  const read = isShare ? shareFrom : numberFrom;
+  const setWrong = useSetAtomComponentState(
+    recordFieldInputIsFieldInErrorComponentState,
+  );
+
+  return (
+    <FieldInputContainer>
+      <TextInput
+        instanceId={useInstance()}
+        autoFocus
+        shouldTrim={false}
+        placeholder={word(field.words)}
+        value={
+          typed ??
+          (typeof value === 'number'
+            ? String(isShare ? +(value * 100).toPrecision(15) : value)
+            : '')
+        }
+        onChange={(text) => setWrong(read(text) === undefined)}
+        copyButton={!isShare}
+        {...useLeaving(field, read)}
+      />
+      {isShare && (
+        <StyledFieldInputSuffix
+          data-globally-prevent-click-outside="true"
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          %
+        </StyledFieldInputSuffix>
+      )}
+    </FieldInputContainer>
+  );
+};
+
+const StyledMoney = styled.div`
+  width: 100%;
+`;
+
+const Amount = ({ field, row, typed }: InputProps) => {
+  const now = row?.[field.name] as Money | null | undefined;
+  const [currency, setCurrency] = useState(
+    now?.currency ?? lookOf(field).currency ?? 'SEK',
+  );
+  const [text, setText] = useState(
+    typed === undefined
+      ? String(now?.amount ?? '')
+      : String(numberFrom(typed) ?? ''),
+  );
+  const leaving = useLeaving(field, (text: string) => {
+    const amount = numberFrom(text.replace('.', ','));
+
+    return typeof amount === 'number' ? { amount, currency } : amount;
+  });
+
+  return (
+    // The box itself reads a pasted `1.200,50` as it reads what is typed, one key at a time, and makes something else of it.
+    <StyledMoney
+      onPasteCapture={(event: ClipboardEvent) => {
+        const amount = numberFrom(event.clipboardData.getData('text'));
+        if (typeof amount !== 'number') return;
+        event.preventDefault();
+        event.stopPropagation();
+        setText(String(amount));
+      }}
+    >
+      <CurrencyInput
+        instanceId={useInstance()}
+        autoFocus
+        placeholder={word(field.words)}
+        value={text}
+        currencyCode={currency}
+        onChange={setText}
+        onSelect={setCurrency}
+        {...leaving}
+      />
+    </StyledMoney>
+  );
+};
+
+const Day = ({ field, row }: InputProps) => {
+  const leaving = useLeaving(
+    field,
+    (day: string | null | undefined) => day || null,
+  );
+
+  return (
+    <DateInput
+      instanceId={useInstance()}
+      value={(row?.[field.name] as string | null | undefined) ?? null}
+      clearable
+      onClear={() => leaving.onSubmit(null)}
+      {...leaving}
+    />
+  );
+};
+
+const Moment = ({ field, row }: InputProps) => {
+  const leaving = useLeaving(
+    field,
+    (at: Temporal.Instant | null | undefined) => at?.toString() ?? null,
+  );
+  const value = row?.[field.name];
+
+  return (
+    <DateTimeInput
+      instanceId={useInstance()}
+      value={typeof value === 'string' ? Temporal.Instant.from(value) : null}
+      clearable
+      onClear={() => leaving.onSubmit(null)}
+      {...leaving}
+    />
+  );
+};
+
+const Yes = ({ field, row }: InputProps) => {
+  const { onSubmit } = useContext(FieldInputEventContext);
+
+  return (
+    <BooleanInput
+      value={row?.[field.name] === true}
+      onToggle={(value) => onSubmit?.({ newValue: { [field.name]: value } })}
+    />
+  );
+};
+
+/** The choices to pick from: those that are not retired, and those that the record has. */
+export const optionsOf = (choices: Choice[], has: unknown): SelectOption[] =>
+  choices
+    .filter(
+      ({ is, retired }) =>
+        !retired || (Array.isArray(has) ? has.includes(is) : has === is),
+    )
+    .map((choice) => ({
+      value: choice.is,
+      label: wordOf(choice),
+      color: (choice.color as SelectOption['color']) ?? 'transparent',
+    }));
+
+/** Leads to the field's settings with a new choice filled in, for whoever may change what there is to choose from. */
+const useAddChoice = (kind: Kind, field: Field) => {
+  const goTo = useNavigateSettings();
+  const here = useLocation();
+  if (!useKind('field')?.may.includes('change')) return undefined;
+
+  return (newOption: string) =>
+    goTo(
+      SettingsPath.ObjectFieldEdit,
+      { objectNamePlural: kind.name, fieldName: field.name },
+      { newOption },
+      { state: { returnTo: createPath(here) } },
+    );
+};
+
+const One = ({ kind, field, row }: InputProps) => {
+  const { onSubmit, onCancel } = useContext(FieldInputEventContext);
+  const value = (row?.[field.name] ?? null) as string | null;
+  const pick = (value: string | null) =>
+    onSubmit?.({ newValue: { [field.name]: value } });
+
+  return (
+    <FieldInputDropdown
+      value={{ [field.name]: value }}
+      onDismiss={() => onCancel?.()}
+    >
+      <SelectInput
+        options={optionsOf(field.choices ?? [], value)}
+        value={value}
+        onOptionSelected={({ value }) => pick(value)}
+        onClear={field.needed ? undefined : () => pick(null)}
+        clearLabel={word(field.words)}
+        onAddSelectOption={useAddChoice(kind, field)}
+      />
+    </FieldInputDropdown>
+  );
+};
+
+const Many = ({ kind, field, row }: InputProps) => {
+  const { onSubmit, onEnter, onEscape } = useContext(FieldInputEventContext);
+  const [all, setAll] = useState((row?.[field.name] ?? []) as string[]);
+  const newValue = { [field.name]: all.length > 0 ? all : null };
+
+  return (
+    <FieldInputDropdown
+      multiple
+      value={newValue}
+      onDismiss={() => onSubmit?.({ newValue })}
+      onEscape={onEscape && (() => onEscape({ newValue }))}
+    >
+      <MultiSelectInput
+        options={optionsOf(field.choices ?? [], all)}
+        values={all}
+        onOptionSelected={(all) => setAll(all ?? [])}
+        onEnter={() => (onEnter ?? onSubmit)?.({ newValue })}
+        onAddSelectOption={useAddChoice(kind, field)}
+      />
+    </FieldInputDropdown>
+  );
+};
+
+const Secret = ({ field }: InputProps) => (
+  <FieldInputContainer>
+    <TextInput
+      instanceId={useInstance()}
+      autoFocus
+      copyButton={false}
+      placeholder={t`Write a new one`}
+      value=""
+      {...useLeaving(field, (text: string) => text || undefined)}
+    />
+  </FieldInputContainer>
+);
+
+/**
+ * Edits what a record has in a field. It stands in a cell that says who has the keyboard and what happens when somebody
+ * leaves it, and what it gives that is `Values`: the fields to save.
+ */
+export const Input = (props: InputProps) => {
+  const { field } = props;
+
+  if (wayOf(field) !== undefined) return <Several {...props} />;
+  if (lookOf(field).as === 'name') return <NameInput {...props} />;
+
+  switch (field.type) {
+    case 'text':
+    case 'email':
+    case 'phone':
+    case 'web':
+    case 'id':
+      return <Text {...props} />;
+    case 'number':
+      return <Number {...props} />;
+    case 'money':
+      return <Amount {...props} />;
+    case 'flag':
+      return <Yes {...props} />;
+    case 'date':
+      return <Day {...props} />;
+    case 'time':
+      return <Moment {...props} />;
+    case 'choice':
+      return field.choices ? <One {...props} /> : <Text {...props} />;
+    case 'choices':
+    case 'emails':
+    case 'phones':
+      return field.choices ? <Many {...props} /> : <Several {...props} />;
+    case 'link':
+    case 'any':
+      return <LinkInput {...props} />;
+    case 'secret':
+      return <Secret {...props} />;
+    case 'prose':
+      return (
+        <Suspense>
+          <ProseInput {...props} />
+        </Suspense>
+      );
+    case 'data':
+      return (
+        <Suspense>
+          <DataInput {...props} />
+        </Suspense>
+      );
+  }
+};

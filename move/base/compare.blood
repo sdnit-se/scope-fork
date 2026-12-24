@@ -41,7 +41,7 @@ priv fn compared(r: Ready, live: Vec<str>, named: Vec<str>) -> Compared needs { 
     }
     for one in r.plan.unsettled {
         if live.contains(one.area) || !areas.contains(one.area) { continue }
-        let found: Vec<str> = read(New.ask(one.here, [Old.ask(.Records, one.there, [])?])?)?
+        let found: Vec<str> = read(New.ask(one.here, [Old.ask(one.place, one.there, [])?])?)?
         c.aside += found.len()
         for what in found { c.said.push("$what: ${one.why}") }
     }
@@ -136,7 +136,11 @@ priv fn figures_compared(r: Ready, at: u64, ids: Vec<str>) -> Vec<Many> needs { 
     let pairs: Vec<str> = []
     for line in s.lines {
         if line.figure && r.field(s.kind, line.field) is .Some(held) && held.formula is .Some(formula) {
-            pairs.push("(${literal(line.field)}, to_jsonb(($formula)::${typed(held.to_owned())}), to_jsonb((c.row ->> ${literal(line.field)})::${typed(held.to_owned())}))")
+            let type = typed(held.to_owned())
+            let (here, there) = ("($formula)::$type", "(c.row ->> ${literal(line.field)})::$type")
+            // The old program worked times out to the millisecond.
+            let shown = if type == "timestamptz" { "date_trunc('milliseconds', {})" } else { "{}" }
+            pairs.push("(${literal(line.field)}, to_jsonb(${shown.replace("{}", here)}), to_jsonb(${shown.replace("{}", there)}))")
         }
     }
     if pairs.is_empty() { return [] }

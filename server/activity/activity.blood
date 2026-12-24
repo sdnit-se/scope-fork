@@ -1,8 +1,11 @@
 /// Notes and tasks: what has happened with a customer, and what is to be done. What each is about is a record of the kind `about`.
+///
+/// The words in one are kept twice. `blocks` is exactly what the editor writes, and `body` is the same as plain text with marks, which is
+/// what is searched, what gives a note its title and what agents read and write.
 namespace scope.activity
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
-    for kind in ["task", "note", "about"] { b.right("seller", kind, "see make change trash") }
+    for kind in ["task", "note", "about"] { b.right("seller", kind, "see make change trash erase") }
     b.right("recruiter", "task", "see make change")
     b.right("recruiter", "about", "see make change")
 
@@ -14,6 +17,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("due", "Due", .Time)
     b.field("state", "State", .Choice, choices: "*todo=To do, doing=In progress, done=Done")
     b.field("finished_at", "Finished", .Time, program: true)
+    b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     b.field("origin", "Id before the import", .Text, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
@@ -24,9 +28,95 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("title", "Title", .Text, formula: TITLE, reads: "heading body")
     b.field("sort", "Kind of note", .Choice, choices: "note=Note, call=Call, meeting=Meeting, email=E-mail")
     b.field("happened", "Happened", .Time)
+    b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     b.field("origin", "Id before the import", .Text, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
+
+    b.once("first line", FIRST_LINE)
+    b.once("dated", DATED)
+    b.rule("a-link-needs-the-right-to-change", ["about"], [], may_be_linked)?
+    b.rule("on-the-account", ["about"], [], on_the_account)?
+    b.rule("recruitment-stays-off-accounts", ["about", "person", "deal", "application"], ["item", "target", "trashed_at", "candidate", "came_from", "known_as", "sort", "person"], off_the_accounts)?
+    b.rule("done-when-it-is-ticked", ["task"], ["state"], ticked)?
+    b.rule("the-editor-starts-from-the-text", ["note", "task"], ["body"], written_as_text)?
+    b.once("whoever makes a task has it", "ALTER TABLE task ALTER owner SET DEFAULT in_person()")
 }
 
 /// What somebody wrote, or else the first line.
-priv const TITLE: str = "coalesce(t.heading, left(split_part(btrim(t.body, E' \\n#'), E'\\n', 1), 80))"
+priv const TITLE: str = "coalesce(nullif(btrim(t.heading), ''), first_line(t.body))"
+/// The first line with words in it, without marks and 80 characters at most.
+priv const FIRST_LINE: str = r#"
+    CREATE FUNCTION first_line(body text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+      SELECT CASE WHEN length(line) > 80 THEN left(line, 79) || '…' ELSE line END FROM (
+        SELECT nr, btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(ltrim(x), '^(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)', ''), '!?\[([^\]]*)\]\([^)]*\)', '\1', 'g'), '(\*\*|__|`)', '', 'g'), '\\([\\`*_{}\[\]()#+.!>|~-])', '\1', 'g')) AS line
+          FROM regexp_split_to_table(left(body, 5000), '\n') WITH ORDINALITY y (x, nr)) z WHERE line <> '' ORDER BY nr LIMIT 1 $$
+    "#
+/// When what a link leads to happened, or nothing: a note when it was, or else when it was written, and a task when it was done. A mail that
+/// never left did not happen.
+priv const DATED: str = """
+    CREATE VIEW dated AS SELECT target, item, coalesce((SELECT coalesce(n.happened, n.made_at) FROM note n WHERE n.id = item AND n.trashed_at IS NULL AND n.went IS DISTINCT FROM 'not_sent'),
+      (SELECT k.finished_at FROM task k WHERE k.id = item AND k.trashed_at IS NULL AND k.state = 'done')) AS at FROM about WHERE trashed_at IS NULL
+    """
+
+priv fn ids(lines: Vec<scope.Done>) -> sql.Query { sql"${scope.listed([std.text.show(line.record) for line in lines])}::uuid[]" }
+
+@derive(std.Json)
+priv struct Leads { kind: str }
+
+/// Whoever may not change a customer adds nothing to them either.
+priv fn may_be_linked(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let new = lines.filter { line => line.is_new() && line.rule.is_none() }
+    if new.is_empty() { return }
+    let kinds = scope.Records.kinds()?
+    for one in scope.known<Leads>(sql"SELECT DISTINCT r.kind FROM about a JOIN record r ON r.id = a.target WHERE a.id = ANY (${ids(new)})")? {
+        for kind in kinds { if kind.name == one.kind { kind.needs("change")? } }
+    }
+}
+
+@derive(Copy, std.Json)
+priv struct Link { item: scope.Id, target: scope.Id }
+
+/// What is written about a contact, a deal or a company below stands on their account too. The link is made with the other one and then
+/// stays: a contact who changes employer leaves the notes behind, and what is written before somebody has a company stays theirs alone.
+priv fn on_the_account(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let new = lines.filter { line => line.is_new() }
+    if new.is_empty() { return }
+    let links: Vec<Link> = scope.known(sql"""
+        SELECT DISTINCT a.item, account(w.company) AS target FROM about a JOIN record i ON i.id = a.item AND i.kind IN ('note', 'task')
+          JOIN (SELECT id, company FROM person UNION ALL SELECT id, company FROM deal UNION ALL SELECT id, id FROM company) w ON w.id = a.target AND w.company IS NOT NULL
+        WHERE a.id = ANY (${ids(new)}) AND a.trashed_at IS NULL AND NOT EXISTS (SELECT FROM apart x WHERE x.item = a.item)
+          AND NOT EXISTS (SELECT FROM about o WHERE o.item = a.item AND o.target = account(w.company) AND o.trashed_at IS NULL)
+        """)?
+    let changes: Vec<scope.Change> = []
+    for one in links { changes.push(scope.Change.make("about", scope.Records.fresh()?, [scope.to("item", one.item), scope.to("target", one.target)])) }
+    let _ = scope.Records.put(changes)?
+}
+
+@derive(Copy, std.Json)
+priv struct Of { id: scope.Id }
+
+/// As soon as a note or a task concerns recruitment, what it says is nobody's business at the customer. It works backwards too: a contact who
+/// becomes a candidate takes earlier notes off the accounts. Only links that Scope made go, and they do not come again by themselves.
+priv fn off_the_accounts(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let links: Vec<Of> = scope.known(sql"""
+        WITH changed AS (SELECT unnest(${ids(lines)}) AS id), item AS (SELECT item FROM about WHERE id IN (SELECT id FROM changed) OR target IN (SELECT id FROM changed) OR target IN (SELECT person FROM application WHERE id IN (SELECT id FROM changed)))
+        SELECT a.id FROM about a JOIN company c ON c.id = a.target WHERE a.item IN (SELECT item FROM item) AND a.made_via = 'on-the-account' AND a.trashed_at IS NULL AND EXISTS (SELECT FROM apart x WHERE x.item = a.item)
+        """)?
+    let _ = scope.Records.put([scope.Change { kind: "about", id: .Some(link.id), trash: .Some(true) } for link in links])?
+}
+
+/// When a task was finished is when somebody ticked it, whatever is corrected in it afterwards.
+priv fn ticked(tasks: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let now = scope.moment()?
+    let changes: Vec<scope.Change> = []
+    for task in tasks {
+        let done = task.value("state") == "done"
+        if done != (task.before("state") == "done") { changes.push(scope.Change.to("task", task.record, [scope.to("finished_at", if done { now } else { "" })])) }
+    }
+    let _ = scope.Records.put(changes)?
+}
+
+/// Whoever writes only the text, such as an agent, replaces what the editor kept.
+priv fn written_as_text(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let _ = scope.Records.put([scope.Change.to(line.kind, line.record, [scope.to("blocks", "")]) for line in lines if !line.is_new() && !line.touched("blocks")])?
+}

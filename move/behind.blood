@@ -17,13 +17,11 @@ priv fn behind(mut p: Plan) {
     p.awaits("core.applicationVariable core.keyValuePair", "production")
     p.awaits("core.connectedAccount core.connectionProvider core.applicationRegistrationVariable", "gmail")
     p.awaits("scope.sortera scope.sortera_label scope.sortera_activity", "sorting")
-    p.awaits("core.view core.viewField core.viewFilter core.viewFilterGroup core.viewGroup core.viewSort", "views")
-    p.awaits("core.pageLayout core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup dashboard", "pages")
+    p.awaits("core.pageLayout core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup", "pages")
     p.awaits("core.navigationMenuItem _menuChoice", "menu")
     p.awaits("core.file attachment core.signingKey", "files")
     p.awaits("_kleerMonth _kleerAssignment", "kleer")
-    p.awaits("_applicationStageChange _candidateNote", "recruitment")
-    p.awaits("_websiteForm", "forms")
+    p.stays("_candidateNote", "Confidential notes are sealed with a key of their own there, and `recruitment` says when there is one")
     p.awaits("messageCampaign", "mailings")
     p.awaits("core.messageChannel core.emailingDomain message messageThread messageThreadTarget messageParticipant messageChannelMessageAssociation", "mailbox")
     p.awaits("scope.inbox_state", "inbox")
@@ -31,7 +29,7 @@ priv fn behind(mut p: Plan) {
     let old = Place.Marketing
     p.awaits("marketing_delivery.contact marketing_delivery.person_contact marketing_delivery.consent_evidence marketing_delivery.preferences_token marketing_delivery.imported_delivery_warning marketing_delivery.tracking_consent", "audience", old)
     p.awaits("marketing_delivery.campaign_run marketing_delivery.campaign_content marketing_delivery.campaign_preview marketing_delivery.intent marketing_delivery.ses_message marketing_delivery.ses_feedback marketing_delivery.ses_feedback_pending marketing_delivery.replacement_switch marketing_delivery.replacement_switch_change", "mailings", old)
-    p.awaits("marketing_delivery.intake_submission marketing_delivery.intake_processing", "intake", old)
+    p.stays("marketing_delivery.intake_processing marketing_delivery.intake_owner_notice", "Read for what is laid, and nothing by themselves", old)
     p.awaits("marketing_draft marketing_asset", "designer", old)
     p.stays("marketing_delivery.consent_request marketing_delivery.tracking_confirmation marketing_delivery.campaign_tracking marketing_delivery.campaign_copy_tracking marketing_delivery.engagement_interaction marketing_delivery.engagement_projection", "Nobody is followed any more when they open or click", old)
     p.stays("marketing_delivery.staff_block marketing_delivery.staff_block_full_read", "A copy of what stands on the people", old)
@@ -43,7 +41,6 @@ priv fn behind(mut p: Plan) {
     p.awaits("mail.sends", "mailings", pages)
     // Whom the administrators have been told of. The new Scope tells nobody yet when somebody comes.
     p.awaits("crm.access_notice crm.access_notice_start crm.access_change", "colleagues", pages)
-    p.awaits("crm.list_choices", "views", pages)
     p.awaits("crm.page_layouts", "pages", pages)
     p.stays("migrations._sqlx_migrations", "How the old program worked", pages)
 }

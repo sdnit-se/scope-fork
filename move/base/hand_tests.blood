@@ -287,13 +287,13 @@ test "an area does not change hands while something of it waits for a piece, or 
     provide { Trying } {
         let (old, new) = trial()?
         provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
-            there("INSERT INTO \"_websiteForm\" (\"of\") VALUES ('x'); INSERT INTO \"_kleerMonth\" (\"of\") VALUES ('x'); INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO \"timelineActivity\" (id, \"targetWebsiteFormId\", \"timelineActivityTypeSnapshot\", properties) VALUES (n(301), n(9), '{\"action\":\"created\"}', '{}'); UPDATE person SET \"avatarUrl\" = 'x'")?
+            there("CREATE TABLE \"messageCampaign\" (id int); INSERT INTO \"messageCampaign\" VALUES (1); INSERT INTO \"_kleerMonth\" (\"of\") VALUES ('x'); INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO \"timelineActivity\" (id, \"targetMessageCampaignId\", \"timelineActivityTypeSnapshot\", properties) VALUES (n(301), n(9), '{\"action\":\"created\"}', '{}'); UPDATE person SET \"avatarUrl\" = 'x'")?
             there("INSERT INTO person (id, \"nameLastName\", \"avatarUrl\") VALUES (n(111), 'P', 'x')")?
             let _ = laid_again()?
-            let forms = handing(["forms"])?
-            assert forms.contains("the table _websiteForm: forms lays it") && forms.contains("0 values do not fit, and 2 wait for a piece") && !forms.contains("_kleerMonth") && here("SELECT count(*) AS n FROM move.handed")? == "0"
+            let mailings = handing(["mailings"])?
+            assert mailings.contains("the table messageCampaign: mailings lays it") && mailings.contains("0 values do not fit, and 2 wait for a piece") && !mailings.contains("_kleerMonth") && here("SELECT count(*) AS n FROM move.handed")? == "0"
             assert handing(["files"])?.contains("person.avatarUrl: files brings it") && handing(["news"])? == "done"
-            assert handing(["forms"], 0, 1)?.contains("--waits=2") && handing(["forms"], 0, 2)? == "done"
+            assert handing(["mailings"], 0, 1)?.contains("--waits=2") && handing(["mailings"], 0, 2)? == "done"
             // It belongs to nobody, so it is in everybody's way.
             there("CREATE TABLE \"somethingNew\" (id int); INSERT INTO \"somethingNew\" VALUES (1)")?
             assert handing(["menu"])?.contains("Nothing has changed hands: 1 differences.") && refused_there("INSERT INTO \"messageList\" (name) VALUES ('open')") == "done"

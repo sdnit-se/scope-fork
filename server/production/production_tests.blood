@@ -1,0 +1,67 @@
+namespace scope
+
+test "a pause is told to everybody, ends after it begins, and is planned by whoever runs Scope" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, pause) = (hired("Sven", ["newcomer"])?, new_id()?)
+            let plan = Change.make("pause", pause, [to("starts_at", "2026-12-28T18:00:00Z"), to("ends_at", "2026-12-28T19:00:00Z"), to("link", "https://status.example.test")])
+            assert refusal(sven, "change", these([plan.clone()])).starts_with("forbidden") && refusal(olga()?, "change", these([plan])) == "done"
+            assert at(tried(sven, "find", asking("pause", r#"{"fields":["starts_at","link"]}"#))?, "rows.0.link") == "https://status.example.test"
+            assert refusal(olga()?, "change", these([Change.to("pause", pause, [to("ends_at", "2026-12-28T17:00:00Z")])])) == "invalid: The pause has to end after it has begun."
+            assert refusal(olga()?, "change", these([Change.to("pause", pause, [to("link", "javascript:alert(1)")])])) == "invalid: The link has to begin with https://."
+        }
+    }
+}
+
+test "how Scope stands is for whoever runs it, and says when the last backup was made" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let boss = olga()?
+            assert at(tried(boss, "production.look", Nothing {})?, "backup") == "null" && refusal(hired("Sven", ["seller"])?, "production.look", Nothing {}).starts_with("forbidden")
+            Db.say("INSERT INTO backup (at, bytes) VALUES ('2026-12-24 10:17+00', 7), ('2026-12-24 11:17+00', 8); INSERT INTO resting VALUES ('letters', '2026-12-24 11:20+00'), ('customers', '2026-12-24 11:21+00')")?
+            let now = tried(boss, "production.look", Nothing {})?
+            assert at(now, "backup").starts_with("2026-12-24T11:17") && at(now, "backup_bytes") == "8" && at(now, "rests") == r#"["customers","letters"]"# && at(now, "copied").starts_with("2026-12-24T11:20")
+        }
+    }
+}
+
+test "settings are filled in from files, and what holds already is left as it is" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let place = std.r#test.TempDir.with_prefix("fill")?
+            defer std.r#test.TempDir.close_quiet(move place)
+            let folder = place.path()
+            for (name, text) in [("zone", "Europe/Stockholm\n"), ("mail", "smtps://u@mail.example.test:465"), ("mail.secret", "hush\n"), ("..data", "of Kubernetes")] { std.sys.write_text("$folder/$name", text)? }
+            assert filled(folder)? == "3 settings were filled in."
+            let secret: Vec<Secret> = rows(sql"SELECT secret AS sealed, 'setting.secret:' || id AS at FROM setting WHERE name = 'mail'")?
+            assert Db.ask(sql"SELECT value #>> '{}' FROM setting WHERE name = 'zone'")? == "Europe/Stockholm" && Vault.open(secret[0])? == "hush"
+            // Nothing is written twice, and a secret that was sealed with another word gives way.
+            assert filled(folder)? == "0 settings were filled in."
+            provide { Vault.Live("another word that is just as long as it") } { assert filled(folder)? == "1 settings were filled in." }
+            // A name that no area asks for may be the company's own, or a mistake, so it is said.
+            for (name, text) in [("key.of-ours", "one"), ("key.of-ours.secret", "two")] { std.sys.write_text("$folder/$name", text)? }
+            assert filled(folder)? == "3 settings were filled in. Scope itself asks for none that is called key.of-ours."
+            assert Db.ask(sql"SELECT value #>> '{}' FROM setting WHERE name = 'key.of-ours' AND secret IS NOT NULL")? == "one" && filled(folder)? == "0 settings were filled in."
+        }
+    }
+}
+
+test "after a backup is put back, who was erased since is erased again and nothing leaves until somebody has looked" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, letter) = (hired("Sven", ["seller"])?, write_letter(hired("Siv", ["seller"])?, "Due")?)
+            let (gone, stays, held) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("task", gone, [to("title", "Gone")]), Change.make("task", stays, [to("title", "Stays")]), Change.make("task", held, [to("title", "Held")])]))?
+            let _ = as_scope([Change.make("hold", new_id()?, [to("held", held), to("why", "A dispute")])])?
+            let said = restored("$gone\n\n${new_id()?}\n$held\n")?
+            assert said.starts_with("1 were erased again, and 1 things that were due to leave wait for somebody to look.\n$held is still there: ")
+            assert Db.ask(sql"SELECT string_agg(title, ' ' ORDER BY title) FROM task")? == "Held Stays"
+            due_now()?
+            let _ = worked_off()?
+            assert Posted.posted().is_empty() && fate(letter)? == "stopped not sent"
+            // Somebody has seen that it never went.
+            let _ = tried(olga()?, "job.again", ThisJob { job: id_of("letter:$letter") })?
+            assert worked_off()? == 1 && fate(letter)? == "done sent"
+        }
+    }
+}

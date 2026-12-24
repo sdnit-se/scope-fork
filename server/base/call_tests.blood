@@ -121,7 +121,7 @@ test "the trash holds on to an address, and what is erased is nowhere" {
             assert refusal(sven, "change", these([Change { trash: .Some(false), ..Change.to("person", asa, [to("given", std.json.Value.Null)]) }])) == "done"
             let _ = tried(olga, "change", these([Change.make("hold", new_id()?, [to("held", held), to("why", "A case")])]))?
             assert refusal(olga, "erase", Erase { id: held }).contains("This is on legal hold")
-            assert refusal(sven, "erase", Erase { id: asa }).starts_with("forbidden")
+            assert refusal(hired("Rut", ["recruiter"])?, "erase", Erase { id: asa }).starts_with("forbidden")
             let _ = tried(olga, "erase", Erase { id: asa })?
             for table in ["record", "person", "change", "call", "word", "about"] { assert Db.ask(sql"SELECT 1 FROM ${sql.ident(table)} t WHERE t::text ~* 'fjall|fjäll'")?.is_empty() }
             assert Db.ask(sql"SELECT now::text FROM change WHERE record = $asa")? == "{\"erased\": true}" && count(sql"SELECT FROM about")? == "0"

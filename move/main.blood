@@ -18,12 +18,20 @@ priv fn areas(mut p: Plan) fails { Trouble } {
     moving.kleer.area(mut p)?
     p.says("recruitment")
     moving.recruitment.area(mut p)?
+    p.says("forms")
+    moving.forms.area(mut p)
     p.says("audience")
     moving.audience.area(mut p)?
+    p.says("views")
+    moving.views.area(mut p)
     p.says("activity")
     moving.activity.area(mut p)
+    p.says("intake")
+    moving.intake.area(mut p)
     p.says("mail")
     moving.mail.area(mut p)?
+    p.says("dashboards")
+    moving.dashboards.area(mut p)
 }
 
 priv fn addressed(name: str) -> pg.Config needs { std.sys.Env } fails { Trouble } {

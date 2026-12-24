@@ -13,7 +13,7 @@ test "a new task is to be done unless somebody says otherwise, and what becomes 
                 let _ = tried(olga, "change", these([Change.to("field", id_of("field:deal.stage"), [to("needed", false), to("choices", chosen("qualification=First look, ${usual}meeting=On board, won=Won"))])]))?
                 let _ = tried(sven, "change", these([Change.make("deal", if usual == "*" { after } else { new_id()? }, [to("name", "Later $usual")])]))?
             }
-            assert at(tried(sven, "find", asking("deal", r#"{"fields":["stage"],"order":["name"]}"#))?, "rows.*.stage") == "null|null|meeting"
+            assert at(tried(sven, "find", asking("deal", r#"{"fields":["stage"],"order":["name"]}"#))?, "rows.*.stage") == "qualification|null|meeting"
             // A retired one is given to nobody, though it is still marked.
             let retired: std.json.Value = std.json.decode(r#"[{"is":"draft","usual":true,"retired":true},{"is":"open"}]"#)?
             for (needed, said) in [(true, "invalid: State is needed."), (false, "done")] {
@@ -23,6 +23,136 @@ test "a new task is to be done unless somebody says otherwise, and what becomes 
                 assert refusal(sven, "change", these([Change.make("opening", new_id()?, [to("name", "Carpenter")])])) == said
             }
             assert at(tried(sven, "find", asking("opening", r#"{"fields":["state"]}"#))?, "rows.*.state") == "null"
+        }
+    }
+}
+
+/// A link between a note or task and what it is about.
+priv fn about_it(item: Id, target: Id) -> Change needs { Db } fails { Refusal } { Change.make("about", new_id()?, [to("item", item), to("target", target)]) }
+
+/// What a note or a task is about, by name, as somebody sees it.
+priv fn subjects(by: Actor, item: Id) -> str needs { Db, Vault, Outside } fails { Refusal } {
+    at(tried(by, "find", asking("about", "{\"fields\":[\"target\"],\"order\":[\"made_at\"],\"where\":{\"field\":\"item\",\"is\":\"$item\"}}"))?, "rows.*.target.name")
+}
+
+/// A group of companies: `Low` below `Top`, with Åsa and a deal at the lower one, and `Elsewhere`.
+priv struct Group { top: Id, low: Id, elsewhere: Id, asa: Id, deal: Id }
+
+priv fn a_group(by: Actor) -> Group needs { Db, Vault, Outside } fails { Refusal } {
+    let g = Group { top: new_id()?, low: new_id()?, elsewhere: new_id()?, asa: new_id()?, deal: new_id()? }
+    let _ = tried(by, "change", these([
+        Change.make("company", g.top, [to("name", "Top")]), Change.make("company", g.low, [to("name", "Low"), to("parent", g.top)]), Change.make("company", g.elsewhere, [to("name", "Elsewhere")]),
+        Change.make("person", g.asa, [to("given", "Åsa"), to("company", g.low)]), Change.make("deal", g.deal, [to("name", "Boats"), to("company", g.low)]),
+    ]))?
+    g
+}
+
+test "what is written about a contact, a deal or a company below stands on the account too, once, and stays there" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let g = a_group(sven)?
+            let (note, task, below, alone) = (new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("note", note, [to("body", "Met")]), about_it(note, g.asa)?, about_it(note, g.deal)?, Change.make("task", task, [to("title", "Call")]), about_it(task, g.deal)?,
+                Change.make("note", below, [to("body", "Moved")]), about_it(below, g.low)?, Change.make("person", alone, [to("given", "Bo")]),
+            ]))?
+            assert subjects(sven, note)? == "Åsa|Boats|Top" && subjects(sven, task)? == "Boats|Top" && subjects(sven, below)? == "Low|Top"
+            // She changes employer and leaves the notes behind. What is new comes to the new one, and the old is not made again.
+            let _ = tried(sven, "change", these([Change.to("person", g.asa, [to("company", g.elsewhere)]), Change.to("person", alone, [to("company", g.low)])]))?
+            assert subjects(sven, note)? == "Åsa|Boats|Top"
+            // A link that somebody takes off is off, and the note comes back with what it had when it was thrown away.
+            let _ = tried(sven, "change", these([Change { kind: "about", trash: .Some(true), fits: .Some(Where { all: .Some([Where { field: .Some("item"), equals: .Some(to("", note).1) }, Where { field: .Some("target"), equals: .Some(to("", g.top).1) }]) }) }]))?
+            for trash in [true, false] { let _ = tried(sven, "change", these([Change { kind: "note", id: .Some(note), trash: .Some(trash) }]))? }
+            assert subjects(sven, note)? == "Åsa|Boats"
+            let _ = tried(sven, "change", these([about_it(note, alone)?]))?
+            assert subjects(sven, note)? == "Åsa|Boats|Bo|Top"
+        }
+    }
+}
+
+test "what concerns recruitment is on no account that nobody put it on, in whatever order it came to concern it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (kim, job, recruiting) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("person", kim, [to("given", "Kim"), to("candidate", "warm_up")]), Change.make("opening", job, [to("name", "Joiner")]), Change.make("deal", recruiting, [to("name", "Find a joiner"), to("sort", "recruitment")])]))?
+            for how in ["linked", "is one", "is known as one", "applies", "an application that is thrown away", "a deal", "an opening", "all at once"] {
+                let g = a_group(sven)?
+                let (note, by_hand, application) = (new_id()?, new_id()?, new_id()?)
+                let writing: Vec<Change> = [Change.make("note", note, [to("body", "Met")]), about_it(note, g.asa)?, about_it(note, g.deal)?, Change.make("task", by_hand, [to("title", "Call")]), about_it(by_hand, g.asa)?, about_it(by_hand, g.top)?]
+                let then: Vec<Change> = match how {
+                    "is one" => [Change.to("person", g.asa, [to("candidate", "not_ready")])],
+                    "is known as one" => [Change.to("person", g.asa, [to("known_as", worded_list("customer recruitment"))])],
+                    "applies" | "an application that is thrown away" => [Change.make("application", application, [to("person", g.asa), to("stage", "application")])],
+                    "a deal" => [about_it(note, recruiting)?, about_it(by_hand, recruiting)?],
+                    "an opening" => [about_it(note, job)?, about_it(by_hand, job)?],
+                    _ => [about_it(note, kim)?, about_it(by_hand, kim)?],
+                }
+                let steps: Vec<Vec<Change>> = [writing.clone(), then.clone()]
+                if how == "all at once" { writing.append_cloned(then); steps = [writing.clone()] }
+                let last = ""
+                for changes in steps { last = at(called(sven, "change", these(changes))?, "id") }
+                if how == "an application that is thrown away" { let _ = tried(sven, "change", these([Change { kind: "application", id: .Some(application), trash: .Some(true) }]))? }
+                std.test.assert_msg(!subjects(sven, note)?.contains("Top") && subjects(sven, by_hand)?.contains("Top"), "$how: ${subjects(sven, note)?}, ${subjects(sven, by_hand)?}")
+                // It dates her when she is the candidate herself, and otherwise nobody at the customer.
+                let dates = Db.ask(sql"SELECT count(*) FROM about a JOIN dated d USING (item, target) WHERE a.item = $note AND a.trashed_at IS NULL")?
+                assert dates != "0"
+                let latest = at(tried(sven, "find", asking("company", "{\"fields\":[\"latest\"],\"where\":{\"field\":\"id\",\"is\":[\"${g.top}\",\"${g.low}\"]}}"))?, "rows.*.latest")
+                std.test.assert_msg(latest == "null|null", "$how: $latest")
+                // To take back what made it so brings the link again.
+                if steps.len() == 2 && how != "an application that is thrown away" { let _ = tried(sven, "undo", Undo { call: uuid(last)? })?; assert subjects(sven, note)? == "Åsa|Boats|Top" }
+            }
+        }
+    }
+}
+
+test "a note is called by its first line until somebody names it, and what is written as text takes the place of what the editor kept" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let id = new_id()?
+            for (body, title) in [("\n\n## Called *Åsa*  \nand more", "Called *Åsa*"), ("- [ ] **Send** the \\[offer\\]", "Send the [offer]"), ("![](https://x.example/a.png)\nA boat", "A boat"), ("x".repeat(81), "${"x".repeat(79)}…"), ("å".repeat(80), "å".repeat(80)), ("", "null")] {
+                let note = new_id()?
+                let _ = tried(sven, "change", these([Change.make("note", note, [to("body", body)])]))?
+                assert at(tried(sven, "find", asking("note", "{\"fields\":[\"title\"],\"where\":{\"field\":\"id\",\"is\":\"$note\"}}"))?, "rows.0.title") == title
+            }
+            let kept = "{\"type\":\"doc\"}"
+            let _ = tried(sven, "change", these([Change.make("note", id, [to("body", "She wants two"), to("blocks", kept), to("heading", "The boats")])]))?
+            let it = asking("note", "{\"fields\":[\"title\",\"body\",\"blocks\"],\"where\":{\"field\":\"id\",\"is\":\"$id\"}}")
+            assert at(tried(sven, "find", it)?, "rows.0.title") == "The boats" && at(tried(sven, "find", it)?, "rows.0.blocks") == kept
+            let _ = tried(sven, "change", these([Change.to("note", id, [to("body", "She wants three"), to("blocks", "{\"type\":\"doc\",\"content\":[]}")])]))?
+            assert at(tried(sven, "find", it)?, "rows.0.blocks").contains("content")
+            let text = at(called(sven, "change", these([Change.to("note", id, [to("body", "She wants four")])]))?, "id")
+            assert at(tried(sven, "find", it)?, "rows.0.blocks") == "null" && at(tried(sven, "find", it)?, "rows.0.body") == "She wants four"
+            let _ = tried(sven, "undo", Undo { call: uuid(text)? })?
+            assert at(tried(sven, "find", it)?, "rows.0.blocks").contains("content") && at(tried(sven, "find", it)?, "rows.0.body") == "She wants three"
+        }
+    }
+}
+
+test "a task is for whoever makes it and finished when it was ticked, and nobody writes on a customer they may not change" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove, rut) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?, hired("Rut", ["recruiter"])?)
+            let (mine, hers, agents, acme) = (new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("task", mine, [to("title", "1")]), Change.make("task", hers, [to("title", "2"), to("owner", tove.member), to("state", "done")])]))?
+            let _ = tried(Actor { via: .Some("Claude"), ..sven.clone() }, "change", these([Change.make("task", agents, [to("title", "3")])]))?
+            let tasks = asking("task", r#"{"fields":["owner","finished_at"],"order":["title"]}"#)
+            assert at(tried(sven, "find", tasks)?, "rows.*.owner") == "{\"id\":\"${sven.member ?? mine}\",\"name\":\"Sven\"}|{\"id\":\"${tove.member ?? mine}\",\"name\":\"Tove\"}|null"
+            let when = at(tried(sven, "find", tasks)?, "rows.1.finished_at")
+            assert when.starts_with("20") && at(tried(sven, "find", tasks)?, "rows.0.finished_at") == "null"
+            let _ = tried(sven, "change", these([Change.to("task", hers, [to("title", "2, corrected"), to("state", "done")]), Change.to("task", mine, [to("state", "doing")])]))?
+            assert at(tried(sven, "find", tasks)?, "rows.*.finished_at") == "null|$when|null"
+            let _ = tried(sven, "change", these([Change.to("task", hers, [to("state", "todo")])]))?
+            assert at(tried(sven, "find", tasks)?, "rows.*.finished_at") == "null|null|null"
+            let _ = tried(sven, "change", these([Change.make("company", acme, [to("name", "Acme")]), Change.make("person", new_id()?, [to("given", "Åsa"), to("company", acme)])]))?
+            assert refusal(rut, "change", these([Change.make("task", new_id()?, [to("title", "4")]), about_it(mine, acme)?])) == "forbidden: Your role may not change Companies."
+            // The account is not theirs to change either, and all the same it hears of what they do with its people.
+            let task = new_id()?
+            let person = uuid(Db.ask(sql"SELECT id FROM person WHERE given = 'Åsa'")?)?
+            let _ = tried(rut, "change", these([Change.make("task", task, [to("title", "5")]), about_it(task, person)?]))?
+            assert subjects(rut, task)? == "Åsa|Acme"
         }
     }
 }

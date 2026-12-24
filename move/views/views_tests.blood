@@ -1,0 +1,51 @@
+namespace moving
+
+test "a view comes along as one record with its question, whatever kind of test it had" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO core."fieldMetadata" (id, "objectMetadataId", type, name, label, options) VALUES
+                  (n(701), n(63), 'TEXT', 'name', 'Name', NULL), (n(702), n(63), 'RELATION', 'owner', 'Owner', NULL), (n(703), n(63), 'DATE_TIME', 'closeDate', 'Closes', NULL), (n(704), n(63), 'CURRENCY', 'amount', 'Amount', NULL), (n(705), n(63), 'RELATION', 'company', 'Company', NULL),
+                  (n(706), n(61), 'ADDRESS', 'address', 'Address', NULL), (n(707), n(63), 'DATE_TIME', 'createdAt', 'Made', NULL), (n(708), n(63), 'ACTOR', 'createdBy', 'Made by', NULL), (n(709), n(63), 'TEXT', 'shoeSize', 'Shoe size', NULL), (n(711), n(62), 'FULL_NAME', 'name', 'Name', NULL),
+                  (n(712), n(62), 'EMAILS', 'emails', 'E-mail', NULL), (n(713), n(62), 'ADDRESS', 'address', 'Address', NULL), (n(714), n(61), 'MULTI_SELECT', 'interestAreas', 'Interests', NULL);
+                INSERT INTO core.view (id, name, "objectMetadataId", type, icon, position, "mainGroupByFieldMetadataId", "kanbanAggregateOperation", "kanbanAggregateOperationFieldMetadataId", "shouldHideEmptyGroups", overrides) SELECT n(721), 'Pipeline', n(63), 'KANBAN', 'IconSail', 3, f.id, 'SUM', n(704), true, '{"name": "Our pipeline"}' FROM core."fieldMetadata" f WHERE f.name = 'salesStage';
+                INSERT INTO core.view (id, name, "objectMetadataId", type, "calendarFieldMetadataId", "calendarLayout", visibility, "createdByUserWorkspaceId", "deletedAt") VALUES (n(722), 'All {objectLabelPlural}', n(62), 'TABLE', NULL, NULL, 'WORKSPACE', NULL, NULL), (n(723), 'Closing', n(63), 'CALENDAR', n(703), 'MONTH', 'UNLISTED', n(22), NULL),
+                  (n(724), 'Part of a page', n(63), 'TABLE_WIDGET', NULL, NULL, 'WORKSPACE', NULL, NULL), (n(725), 'Old one', n(61), 'TABLE', NULL, NULL, 'WORKSPACE', NULL, '2026-11-01+00');
+                INSERT INTO core."viewField" ("viewId", "fieldMetadataId", "isVisible", size, position, "aggregateOperation") VALUES (n(721), n(701), true, 210, 0, NULL), (n(721), n(704), true, 120, 2, 'PERCENTAGE_EMPTY'), (n(721), n(705), true, 150, 1, NULL), (n(721), n(702), false, 150, 3, NULL), (n(721), n(709), true, 90, 4, NULL), (n(722), n(711), true, 180, 0, 'COUNT');
+                INSERT INTO core."viewGroup" ("viewId", "fieldValue", position, "isVisible") VALUES (n(721), 'MEETING_SCHEDULED', 1, true), (n(721), 'QUALIFICATION', 0, true), (n(721), '', 2, true), (n(721), 'CLOSED_LOST', 3, false);
+                INSERT INTO core."viewSort" ("viewId", "fieldMetadataId", direction) VALUES (n(721), n(704), 'DESC'), (n(721), n(701), 'ASC');
+                INSERT INTO core."viewFilterGroup" (id, "viewId", "parentViewFilterGroupId", "logicalOperator", "positionInViewFilterGroup") VALUES (n(731), n(722), NULL, 'AND', 0), (n(732), n(722), n(731), 'OR', 1);
+                INSERT INTO core."viewFilter" ("viewId", "fieldMetadataId", operand, value, "subFieldName", "viewFilterGroupId", "relationTargetFieldMetadataId") VALUES
+                  (n(722), n(711), 'CONTAINS', '"Åsa"', NULL, n(731), NULL), (n(722), n(712), 'CONTAINS', '"@example"', NULL, n(732), NULL), (n(722), n(711), 'IS_EMPTY', '""', NULL, n(732), NULL), (n(722), n(711), 'CONTAINS', '""', NULL, n(732), NULL);
+                """)?
+            laid_again()?
+            assert here("SELECT name, icon, looks, place, columns, groups FROM view WHERE id = '00000000-0000-4000-8000-000000000721'")? == """
+                Our pipeline|IconSail|board|3|[{"field": "name", "width": 210}, {"field": "company", "width": 150}, {"field": "amount", "total": "empty_share", "width": 120}]|{"by": "stage", "shown": ["qualification", "meeting", null], "total": {"field": "amount", "total": "sum"}, "hide_empty": true}
+                """.trim()
+            assert here("SELECT ask FROM view WHERE id = '00000000-0000-4000-8000-000000000721'")? == r#"{"kind": "deal", "order": ["-amount", "name"]}"#
+            assert here("SELECT ask, name IS NULL AS unnamed, columns FROM view WHERE id = '00000000-0000-4000-8000-000000000722'")? == """
+                {"kind": "person", "where": {"all": [{"has": "Åsa", "field": "name"}, {"any": [{"any": [{"has": "@example", "field": "email"}, {"has": "@example", "field": "more_emails"}]}, {"empty": true, "field": "name"}]}]}}|true|[{"field": "name", "total": "count", "width": 180}]
+                """.trim()
+            assert here("SELECT groups, owner = '00000000-0000-4000-8000-000000000032' AS svens FROM view WHERE looks = 'calendar'")? == r#"{"by": "closes", "per": "month"}|true"# && here("SELECT string_agg(name, ' ' ORDER BY name) AS n FROM view WHERE trashed_at IS NOT NULL")? == "Old one"
+            // One test of each sort, in a view of its own.
+            let sven = "{\"isCurrentWorkspaceMemberSelected\":true,\"selectedRecordIds\":[\"00000000-0000-4000-8000-000000000033\"]}"
+            let said: Vec<(str, str, str, str, str)> = [
+                ("702", "IS", to_text(sven), "", r#"{"is": ["00000000-0000-4000-8000-000000000033", "me"], "field": "owner"}"#), ("702", "IS_NOT", sven, "", r#"{"not": ["00000000-0000-4000-8000-000000000033", "me"], "field": "owner"}"#),
+                ("703", "IS_RELATIVE", to_text("PAST_7_DAY;;Europe/Stockholm;;MONDAY;;"), "", r#"{"from": "today-7d", "field": "closes", "before": "today"}"#), ("703", "IS_RELATIVE", to_text("NEXT_2_QUARTER"), "", r#"{"from": "quarter+3m", "field": "closes", "before": "quarter+9m"}"#),
+                ("703", "IS_RELATIVE", to_text("THIS_1_MONTH"), "", r#"{"from": "month", "field": "closes", "before": "month+1m"}"#), ("703", "IS_IN_PAST", "\"\"", "", r#"{"field": "closes", "before": "now"}"#), ("703", "IS", to_text("2026-12-24T10:00:00Z"), "", r#"{"from": "2026-12-24", "field": "closes", "before": "2026-12-25"}"#),
+                ("704", "LESS_THAN_OR_EQUAL", to_text("1500"), "", r#"{"to": 1500, "field": "amount"}"#), ("704", "IS", to_text("[\"SEK\"]"), "currencyCode", r#"{"any": [{"has": "SEK", "field": "amount"}]}"#), ("701", "DOES_NOT_CONTAIN", to_text("x"), "", r#"{"none": [{"has": "x", "field": "name"}]}"#),
+                ("708", "IS", "[\"MANUAL\"]", "source", r#"{"empty": true, "field": "made_via"}"#), ("709", "IS_NOT_EMPTY", "\"\"", "", r#"{"empty": false, "field": "shoeSize"}"#), ("705", "CONTAINS", to_text("Lund"), "706", r#"{"has": "Lund", "field": "company.city"}"#), ("701", "CONTAINS", "\"\"", "", "-"),
+            ]
+            there("INSERT INTO core.view (id, name, \"objectMetadataId\", position) SELECT n(800 + x), 'one', n(63), x FROM generate_series(0, ${said.len() - 1}) x")?
+            for i in 0..said.len() {
+                let (field, operand, value, part, _) = said[i].clone()
+                there("INSERT INTO core.\"viewFilter\" (\"viewId\", \"fieldMetadataId\", operand, value, \"subFieldName\", \"relationTargetFieldMetadataId\") VALUES (n(${800 + i}), n($field), '$operand', '$value', ${if part.is_empty() || part == "706" { "NULL" } else { "'$part'" }}, ${if part == "706" { "n(706)" } else { "NULL" }})")?
+            }
+            laid_again()?
+            for i in 0..said.len() { std.test.assert_msg(here("SELECT ask -> 'where' AS w FROM view WHERE id = '00000000-0000-4000-8000-000000000${800 + i}'")? == said[i].4, "${said[i].1} ${said[i].2}: ${here("SELECT ask FROM view WHERE id = '00000000-0000-4000-8000-000000000${800 + i}'")?}") }
+        }
+    }
+}
+
+priv fn to_text(value: str) -> str { std.json.encode(value) }

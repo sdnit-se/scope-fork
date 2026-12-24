@@ -38,7 +38,7 @@ pub service Records {
     fn by() -> Actor;
     /// Where this Scope is, for a link in a letter.
     fn address() -> str;
-    /// Where a browser finds an address outside: there, or on the stand that this Scope was started with.
+    /// Where an address outside is found: there, or on the stand that this Scope was started with. `outside` asks it.
     fn abroad(url: str) -> str;
     /// An id for a new record. It is the same when the same call is shown first or sent again.
     fn fresh() -> Id fails { Refusal };

@@ -1,40 +1,43 @@
-/// What comes from outside is stored first, exactly as it came, and answered. The website keeps no copy of what a visitor wrote, so its door
-/// only checks that it is ours. Whoever makes sense of it does so afterwards.
+/// What comes from outside is stored first, exactly as it came, and answered. The website keeps no copy of what a visitor wrote, and nobody
+/// delivers twice what we have said that we got. So these doors only check who it comes from, and whoever makes sense of it does so
+/// afterwards. What the website has signed is stored even when it is not as agreed, or the words of a visitor would be lost.
 namespace scope.intake
 
 pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     b.right("seller", "submission", "see change")
+    // It may be a job application, so all of what came is closed to those who otherwise see everything too. What of it can be shown is for
+    // `forms` and `recruitment` to say.
+    for role in ["owner", "admin"] { b.right(role, "submission", "see make change trash erase do") }
 
     b.kind("submission", "What visitors sent", single: "What a visitor sent", label: "sender")
     b.field("key", "Signed with", .Text, needed: true, fixed: true, program: true)
     b.field("outside_id", "Id on the website", .Text, needed: true, fixed: true, program: true)
     b.field("source", "Form on the website", .Text, needed: true, fixed: true, program: true)
-    // All that came. It may be a job application, so nobody sees it unless a role opens it.
     b.field("body", "Everything that was sent", .Data, closed: true, needed: true, fixed: true, program: true)
     b.field("received", "Received", .Time, needed: true, fixed: true, program: true)
-    // `new` until somebody has made sense of it.
+    // `new` until somebody has made sense of it, and again to have it done once more.
     b.field("state", "State", .Choice, choices: "new=New, open=To handle, held=Needs review, done=Done, spam=Spam")
     b.once("submission.once", "ALTER TABLE submission ADD CONSTRAINT \"submission.once\" UNIQUE (key, outside_id)")
-
-    // The website says which key it signs with in `x-scope-key`, and the signature stands in `x-scope-signature`.
-    b.setting("form.headers", "Another beginning of the two headers that the website signs with, such as x-acme", .Text)
+    b.once("submission.found", "CREATE INDEX submission_received ON submission (received); $SAME")
     b.door("POST", "/marketing/intake/v1/submissions", "form.take")
     b.writes("form.take", "Takes what a visitor wrote on the website.", take_form, open: .Inside)?
+
+    b.kind("delivery", "Deliveries", single: "Delivery", label: "outside_id", whose: "body")
+    b.field("outside_id", "Id with whoever delivered it", .Text, one: true, needed: true, fixed: true, program: true)
+    b.field("body", "Everything that came", .Data, closed: true, needed: true, fixed: true, program: true)
+    b.field("received", "Received", .Time, needed: true, fixed: true, program: true)
+    b.setting("delivery.key", "What the mail service signs its deliveries with, as the secret value", .Text)
+    b.door("POST", "/webhooks/messaging/resend", "delivery.take")
+    b.writes("delivery.take", "Takes what the mail service tells, such as that a mail has come.", take_delivery, open: .Inside)?
 }
 
-/// What the website sends. Unknown names are refused.
-@derive(std.Json)
-@std.Json(deny_unknown_fields, rename_all: "camelCase")
-pub struct Submitted {
-    pub submission_id: str,
-    pub source_form_id: str,
-    pub occurred_at: str,
-    @std.Json(omit_empty) pub page_url: Option<str> = .None,
-    @std.Json(omit_empty) pub visitor_id: Option<str> = .None,
-    @std.Json(omit_empty) pub fields: Option<std.json.Value> = .None,
-    @std.Json(omit_empty) pub trap: Option<str> = .None,
-    @std.Json(omit_empty) pub historical: Option<std.json.Value> = .None,
-}
+/// Whether two submissions say the same, however the time is written and whether what is empty is there.
+priv const SAME: str = """
+    CREATE FUNCTION same_submission(one jsonb, other jsonb) RETURNS boolean LANGUAGE sql STABLE AS $$$$
+      WITH said AS (SELECT jsonb_strip_nulls(b) - '{occurredAt,trap}'::text[] AS rest, coalesce(b ->> 'trap', '') AS trap,
+        CASE WHEN pg_input_is_valid(b ->> 'occurredAt', 'timestamptz') THEN (b ->> 'occurredAt')::timestamptz::text ELSE b ->> 'occurredAt' END AS at FROM unnest(ARRAY[one, other]) b)
+      SELECT count(DISTINCT (rest, trap, at)) = 1 FROM said $$$$
+    """
 
 @derive(Copy, std.Json)
 @std.Json(rename_all: "camelCase")
@@ -45,53 +48,25 @@ priv struct Sorry { error: str }
 
 priv fn sorry(status: u64, error: str) -> scope.Page { scope.Page.json(status, Sorry { error: error.clone() }) }
 
-@derive(Copy, std.Json)
-priv struct Before { same: bool }
+/// What a submission has to say to be told from others.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Named { submission_id: str, source_form_id: str, @std.Json(omit_empty) trap: Option<std.json.Value> = .None }
 
 @derive(Copy, std.Json)
-priv struct Many { many: u64, moment: u64 }
+priv struct Before { id: scope.Id, same: bool }
+
+@derive(Copy, std.Json)
+priv struct Many { of_key: u64, of_address: u64 }
 
 /// The answer says that it is safely stored, and the same one sent again gets the same receipt.
 priv fn take_form(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let body = visit.bytes()
     if body.len() > 65_536 { return sorry(413, "The submission is too large.") }
-    let (key, signature) = signed_with(visit)?
-    let counted: Option<Many> = scope.known_one(sql"SELECT count(*) AS many, floor(extract(epoch FROM now())) AS moment FROM submission WHERE key = $key AND received > now() - interval '1 minute'")?
-    let recent = counted ?? fail scope.Refusal.broken()
-    if !signed_by_website(key, signature, body, recent.moment)? { return sorry(401, "The signature is not valid.") }
-    // PostgreSQL cannot keep a character that says nothing, and the website keeps no copy.
-    let sent: Submitted = std.json.decode(without_nul(std.text.from_utf8_lossy(body))) catch { e => return sorry(400, "The submission cannot be read: ${e.format()}.") }
-    if fault_in(sent) is .Some(why) { return sorry(400, why) }
-    let id = scope.Records.id_for("submission:$key:${sent.submission_id}")?
-    let whole = std.json.encode(sent)
-    let before: Option<Before> = scope.known_one(sql"SELECT body = $whole::jsonb AS same FROM submission WHERE id = $id")?
-    if before is .Some(one) { return if one.same { scope.Page.json(200, Taken { receipt_id: id, duplicate: true }) } else { sorry(409, "That id was used for something else.") } }
-    if recent.many >= 120 { return sorry(429, "Too many at once. Try again in a minute.") }
-    scope.Records.acting("website-form")?
-    let caught = !(sent.trap ?? "").trim().is_empty()
-    let _ = scope.Records.put([scope.Change.make("submission", id, [
-        scope.to("key", key), scope.to("outside_id", sent.submission_id), scope.to("source", sent.source_form_id), scope.to("body", std.json.decode<std.json.Value>(whole) ?? .Null), scope.to("received", scope.moment()?),
-        scope.to("state", if caught { "spam" } else { "new" }),
-    ])])?
-    scope.Page.json(202, Taken { receipt_id: id, duplicate: false })
-}
-
-/// The name of the key and the signature. A website that was there before this program may call its headers something else.
-priv fn signed_with(visit: scope.Visit) -> (str, str) needs { scope.Records } fails { scope.Refusal } {
-    let named = if visit.header("x-scope-key").is_some() { "x-scope" } else {
-        scope.setting<str>("form.headers") catch {
-            scope.Refusal { code: .Unset, .. } => "x-scope",
-            _ => ?,
-        }
-    }
-    (visit.header("$named-key") ?? "", visit.header("$named-signature") ?? "")
-}
-
-/// Whether `t={seconds},v1={hex}` is what the key makes of the time and the body, within five minutes of now. Several keys can
-/// hold at once, each a setting of its own, so one can be replaced without a gap.
-priv fn signed_by_website(key: str, signature: str, body: Vec<u8>, now: u64) -> bool needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let (key, signature) = signed_with(visit.head)
     let secret = scope.secret_of("form.key.$key") catch {
-        scope.Refusal { code: .Unset, .. } => return false,
+        // Before anything is set up nobody is refused for good, so the website goes on trying.
+        scope.Refusal { code: .Unset, .. } => return if scope.known<Before>(sql"SELECT id, false AS same FROM setting WHERE name LIKE 'form.key.%' AND secret IS NOT NULL AND trashed_at IS NULL")?.is_empty() { sorry(503, "No key that a website signs with is set up yet.") } else { sorry(401, "The signature is not valid.") },
         _ => ?,
     }
     let (time, mark) = ("", "")
@@ -100,49 +75,109 @@ priv fn signed_by_website(key: str, signature: str, body: Vec<u8>, now: u64) -> 
         if pair.before == "t" { time = pair.after.clone() }
         if pair.before == "v1" { mark = pair.after.clone() }
     }
-    let at = std.num.parse_u64(time) ?? 0
-    if at + 300 < now || at > now + 300 { return false }
     let said = std.bytes.of_str("$time.")
     said.append_copy(body)
-    std.crypto.ct_eq(std.bytes.of_str(std.enc.hex_str(scope.Vault.hmac(.Sha256, std.bytes.of_str(scope.Vault.open(secret)?), said))), std.bytes.of_str(mark))
+    if !lately(time)? || !same(std.enc.hex_str(scope.Vault.hmac(.Sha256, std.bytes.of_str(scope.Vault.open(secret)?), said)), mark) { return sorry(401, "The signature is not valid.") }
+
+    let whole = keepable(std.text.from_utf8_lossy(body))
+    let sent: Named = std.json.decode(whole) catch { e => return sorry(400, "The submission cannot be read: ${e.format()}.") }
+    for (name, id) in [("submissionId", sent.submission_id.clone()), ("sourceFormId", sent.source_form_id.clone())] { if id.trim().is_empty() || id.len() > 200 { return sorry(400, "$name is empty or too long.") } }
+    let before: Option<Before> = scope.known_one(sql"SELECT id, same_submission(body, $whole::jsonb) AS same FROM submission WHERE key = $key AND outside_id = ${sent.submission_id}")?
+    if before is .Some(one) { return if one.same { scope.Page.json(200, Taken { receipt_id: one.id, duplicate: true }) } else { sorry(409, "That id was used for something else.") } }
+    let many: Option<Many> = scope.known_one(sql"""
+        SELECT count(*) FILTER (WHERE key = $key AND received > now() - interval '1 minute') AS of_key, count(*) FILTER (WHERE lower(btrim(body #>> '{fields,email}')) = lower(btrim($whole::jsonb #>> '{fields,email}'))) AS of_address
+        FROM submission WHERE received > now() - interval '1 hour'
+        """)?
+    if many is .Some(one) && (one.of_key >= 120 || one.of_address >= 10) { return sorry(429, "Too many at once. Try again later.") }
+
+    scope.Records.acting("website-form")?
+    let id = scope.Records.id_for("submission:$key:${sent.submission_id}")?
+    let caught = !(sent.trap is .None | .Some(.Null)) && !(sent.trap is .Some(.Str { value }) && value.trim().is_empty())
+    let _ = scope.Records.put([scope.Change.make("submission", id, [
+        scope.to("key", key), scope.to("outside_id", sent.submission_id), scope.to("source", sent.source_form_id.trim()), scope.to("body", std.json.decode<std.json.Value>(whole) ?? .Null), scope.to("received", scope.moment()?),
+        scope.to("state", if caught { "spam" } else { "new" }),
+    ])])?
+    scope.Page.json(202, Taken { receipt_id: id, duplicate: false })
 }
 
-/// The JSON without the character `\\u0000`. An escape is passed over whole, so one that only looks like it stays.
-pub fn without_nul(text: str) -> str {
+/// The name of the key and the signature, `t={seconds},v1={hex}` over the time and the body. Each website begins the names of these two
+/// headers in its own way, such as `x-acme-key` and `x-acme-signature`.
+priv fn signed_with(head: str) -> (str, str) {
+    let lines: Vec<(str, str)> = []
+    for line in head.split("\n") {
+        let pair = line.split_once(":") catch { NotFound => continue }
+        lines.push((pair.before.trim().lower(), pair.after.trim().clone()))
+    }
+    for (name, signature) in lines {
+        let begins = name.strip_suffix("-signature") catch { NotFound => continue }
+        if !signature.contains("v1=") { continue }
+        for (other, key) in lines { if other == "$begins-key" { return (key.clone(), signature.clone()) } }
+    }
+    ("", "")
+}
+
+/// What the mail service sends once more for days, until it is told that it has arrived. It signs its own id, the time and the body.
+priv fn take_delivery(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    let (id, time, body) = (visit.header("svix-id") ?? "", visit.header("svix-timestamp") ?? "", visit.bytes())
+    let secret = scope.secret_of("delivery.key") catch {
+        scope.Refusal { code: .Unset, .. } => return sorry(503, "The key that deliveries are signed with is not set up yet."),
+        _ => ?,
+    }
+    let word = scope.Vault.open(secret)?
+    let key = std.enc.base64_decode_vec(word.strip_prefix("whsec_") ?? word, .Standard) catch { _ => fail scope.Refusal.new(.Broken, "The setting delivery.key holds no key that deliveries are signed with.") }
+    let said = std.bytes.of_str("$id.$time.")
+    said.append_copy(body)
+    let mark = "v1,${std.enc.base64_str(scope.Vault.hmac(.Sha256, key, said), .Standard)}"
+    if id.is_empty() || !lately(time)? || !(visit.header("svix-signature") ?? "").split(" ").any({ one => same(mark, one) }) { return sorry(401, "The signature is not valid.") }
+
+    let whole: std.json.Value = std.json.decode(keepable(std.text.from_utf8_lossy(body))) catch { e => return sorry(400, "The delivery cannot be read: ${e.format()}.") }
+    let record = scope.Records.id_for("delivery:$id")?
+    if !scope.known<Before>(sql"SELECT id, true AS same FROM delivery WHERE id = $record")?.is_empty() { return scope.Page.json(200, Taken { receipt_id: record, duplicate: true }) }
+    scope.Records.acting("delivery")?
+    let _ = scope.Records.put([scope.Change.make("delivery", record, [scope.to("outside_id", id), scope.to("body", whole), scope.to("received", scope.moment()?)])])?
+    scope.Page.json(200, Taken { receipt_id: record, duplicate: false })
+}
+
+@derive(Copy, std.Json)
+priv struct Now { now: u64 }
+
+/// Whether a time in seconds is within five minutes of now.
+priv fn lately(time: str) -> bool needs { scope.Records } fails { scope.Refusal } {
+    let at = std.num.parse_u64(time) ?? 0
+    let found: Option<Now> = scope.known_one(sql"SELECT floor(extract(epoch FROM now())) AS now")?
+    found is .Some(it) && at <= it.now + 300 && at >= it.now - 300
+}
+
+priv fn same(one: str, other: str) -> bool { std.crypto.ct_eq(std.bytes.of_str(one), std.bytes.of_str(other)) }
+
+/// The JSON without what PostgreSQL cannot keep: the character `\u0000`, and half of a character, which is what is left of an emoji that
+/// was cut off at the end of a field. An escape is passed over whole, so one that only looks like it stays.
+pub fn keepable(text: str) -> str {
     let out = std.bytes.Bytes.new()
     let (from, at): (u64, u64) = (0, 0)
     while at < text.len() {
         if text.byte(at) != '\\' { at += 1; continue }
-        if text[at..].starts_with("\\u0000") {
+        let (one, next) = (unit(text, at), unit(text, at + 6))
+        let whole = one >= 0xD800 && one < 0xDC00 && next >= 0xDC00 && next < 0xE000
+        if one == 0 || one >= 0xD800 && one < 0xE000 && !whole {
             out.push_str(text[from..at])
-            from = at + 6
-            at = from
-        } else { at += 2 }
+            if one != 0 { out.push_str("\\ufffd") }
+            at += 6
+            from = at
+        } else { at += if whole { 12 } else { 2 } }
     }
     out.push_str(text[std.num.min(from, text.len())..])
     out.to_str() ?? text.clone()
 }
 
-/// What the website has agreed not to send.
-priv fn fault_in(sent: Submitted) -> Option<str> {
-    let id = std.bytes.of_str(sent.submission_id)
-    if id.len() < 8 || id.len() > 200 || !id.all({ c => std.text.is_ascii_alnum(c) || c == '.' || c == '_' || c == ':' || c == '-' }) { return .Some("submissionId is not one.") }
-    if sent.source_form_id.is_empty() || sent.source_form_id.len() > 200 { return .Some("sourceFormId is empty or too long.") }
-    if (try std.time.parse_rfc3339(sent.occurred_at)).is_err() { return .Some("occurredAt is not a time with a zone.") }
-    if (sent.page_url ?? "").len() > 2_048 || (sent.trap ?? "").len() > 500 || (sent.visitor_id ?? "").len() > 64 { return .Some("A value is too long.") }
-    let .Some(fields) = sent.fields else { return .None }
-    let .Object { keys, values } = fields else { return .Some("fields is not an object.") }
-    if keys.len() > 60 { return .Some("There are more than 60 fields.") }
-    for i in 0..keys.len() {
-        let fine = match values.get(i) {
-            .Str { value } => value.char_count() <= 5_000,
-            .Bool { .. } => true,
-            .List { .. } => (try texts_in(values.get(i))) is .Ok(texts) && texts.len() <= 50 && texts.all({ text => text.char_count() <= 500 }),
-            _ => false,
-        }
-        if !fine || keys.get(i).len() > 100 { return .Some("The field ${scope.shortly(keys.get(i))} holds something it may not.") }
+/// What an escape such as `\u00e5` stands for, or more than any does when there is none.
+priv fn unit(text: str, at: u64) -> u64 {
+    let none: u64 = 0x10000
+    if at + 6 > text.len() || text.byte(at) != '\\' || text.byte(at + 1) != 'u' { return none }
+    let value: u64 = 0
+    for i in at + 2..at + 6 {
+        let .Some(digit) = std.enc.hex_nibble(text.byte(i)) else { return none }
+        value = value * 16 + digit.to_u64()
     }
-    .None
+    value
 }
-
-priv fn texts_in(list: std.json.Value) -> Vec<str> fails { std.json.Bad } { std.json.decode(std.json.encode(list))? }

@@ -1,0 +1,23 @@
+/// The forms on the website, and what each of them does.
+namespace moving.forms
+
+pub fn area(mut p: moving.Plan) {
+    p.lays("form", "_websiteForm", told: "websiteForm")
+    p.same("name", "name")
+    p.made("source", "sourceFormId", "nullif(btrim(t.\"sourceFormId\"), '')", [("sourceFormId", "n.source")])
+    p.choice("sort", "kind", "CONTACT_REQUEST=contact DEMO_REQUEST=demo NEWSLETTER_SIGNUP=newsletter EVENT_REGISTRATION=event RECRUITMENT=application")
+    p.choice("state", "status")
+    p.same("owner", "followUpOwnerId")
+    p.same("days", "followUpDueDays")
+    p.made("makes_people", "allowPersonCreation", "coalesce(t.\"allowPersonCreation\", false)", [("allowPersonCreation", "n.makes_people")])
+    p.made("deal_stage", "createOpportunity salesStage", "CASE WHEN t.\"createOpportunity\" THEN CASE t.\"salesStage\"::text WHEN 'MEETING_SCHEDULED' THEN 'meeting' WHEN 'QUALIFICATION' THEN 'qualification' WHEN 'PROPOSAL' THEN 'proposal' WHEN 'NEGOTIATION' THEN 'negotiation' END END",
+        [("createOpportunity", "n.deal_stage IS NOT NULL"), ("salesStage", "CASE n.deal_stage WHEN 'meeting' THEN 'MEETING_SCHEDULED' ELSE upper(n.deal_stage) END")])
+    p.choice("stage", "applicationStage")
+    p.same("opening", "recruitingJobId")
+    p.same("yes_field", "newsletterConsentField")
+    p.same("yes_words", "consentStatement")
+    p.choice("made_in", "definitionSource")
+    p.odd("t.status::text = 'ACTIVE' AND t.\"createOpportunity\" AND coalesce(t.\"salesStage\"::text, '') NOT IN ('QUALIFICATION', 'MEETING_SCHEDULED', 'PROPOSAL', 'NEGOTIATION')", "What comes by it is held there until somebody says at which stage a deal begins. Here it comes through and makes no deal")
+    p.leaves("position", "Lists have an order of their own")
+    p.leaves("replyCampaignId reminderCampaignId cancellationCampaignId replySender replySenderName replyTo replyRepeat replyPurpose replyExclusionListIds eventStartsAt eventReminderAt repeatRegistration", "Nothing read it there either")
+}

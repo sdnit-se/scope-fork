@@ -1,4 +1,47 @@
-/// What whoever runs Scope needs: what is set, what waits, what has failed. Nothing is here yet.
+/// What whoever runs Scope needs: how it stands, and a pause that everybody hears of beforehand. What waits and what has failed is asked with
+/// `jobs`, and what is set up are records of the kind `setting`.
 namespace scope.production
 
-pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for role in ["seller", "recruiter", "newcomer"] { b.right(role, "pause", "see") }
+
+    b.kind("pause", "Planned pauses", single: "Planned pause", label: "starts_at", whose: "nobody")
+    b.field("starts_at", "Begins", .Time, needed: true)
+    b.field("ends_at", "Ends", .Time, needed: true)
+    b.field("link", "Read more at", .Text)
+    b.rule("a-pause-ends-after-it-begins", ["pause"], ["starts_at", "ends_at", "link"], pause_holds, checks: true)?
+
+    // Whoever takes the backups writes a line when one is whole and has been read again.
+    b.once("backup", "CREATE TABLE backup (at timestamptz PRIMARY KEY DEFAULT now(), bytes bigint); CREATE TABLE IF NOT EXISTS resting (area text PRIMARY KEY, copied_at timestamptz)")
+    b.reads("production.look", "How Scope itself stands: its last backup, how much there is, and whether an old program still does some of its work.", look, open: .Granted)?
+}
+
+priv fn pause_holds(pauses: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for pause in pauses {
+        let link = pause.value("link")
+        if !link.is_empty() && !link.starts_with("https://") { fail scope.Refusal.on("link", "The link has to begin with https://.") }
+        let wrong: Vec<std.json.Value> = scope.known(sql"SELECT 1 FROM pause WHERE id = ${pause.record} AND ends_at <= starts_at")?
+        if !wrong.is_empty() { fail scope.Refusal.on("ends_at", "The pause has to end after it has begun.") }
+    }
+}
+
+@derive(std.Json, scope.Ts)
+pub struct Standing {
+    /// When the last whole backup was made, if anybody has told of one.
+    pub backup: Option<str>,
+    /// How much the last one held, and how much there is in the database now.
+    pub backup_bytes: Option<u64>,
+    pub bytes: u64,
+    pub records: u64,
+    /// The areas that rest while the old program does their work, and when they were last copied from there.
+    pub rests: Vec<str>,
+    pub copied: Option<str>,
+}
+
+priv fn look(_ask: scope.Nothing) -> Standing needs { scope.Records } fails { scope.Refusal } {
+    let found: Option<Standing> = scope.known_one(sql"""
+        SELECT (SELECT max(at) FROM backup) AS backup, (SELECT bytes FROM backup ORDER BY at DESC LIMIT 1) AS backup_bytes, pg_database_size(current_database()) AS bytes, (SELECT count(*) FROM record) AS records,
+          array(SELECT area FROM resting ORDER BY 1) AS rests, (SELECT min(copied_at) FROM resting) AS copied
+        """)?
+    found ?? fail scope.Refusal.broken()
+}

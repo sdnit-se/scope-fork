@@ -15,40 +15,69 @@ test "each role may what stands here and nothing else" {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             for role in ["owner", "admin"] {
                 let less = all_it_may(role)?.split("\n").filter { line => !line.ends_with(": see make change trash erase do") }
-                std.test.assert_msg(less.is_empty(), std.text.join(less, "\n"))
+                // What an applicant wrote and what is noted in confidence is for those who were given that by name.
+                let named = ["application.answers: ", "case.confirm: ", "sealed.erase: ", "sealed.read: ", "submission: see make change trash erase do, not body"]
+                std.test.assert_msg(std.text.join(less, "\n") == std.text.join(["$role $one" for one in named], "\n"), std.text.join(less, "\n"))
             }
             let said = std.text.join([all_it_may(role)? for role in ["seller", "recruiter", "newcomer", "confidential"]], "\n").trim().clone()
             std.test.assert_msg(said == """
-                seller about: see make change trash
-                seller application: see make change trash
-                seller company: see make change trash, not revenue kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
-                seller deal: see make change trash, not invoiced_since_won months_since_won
+                seller about: see make change trash erase
+                seller application: see make change trash erase
+                seller company: see make change trash erase, not revenue kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                seller connection: see
+                seller dashboard: see make change trash
+                seller deal: see make change trash erase, not invoiced_since_won months_since_won
                 seller entry: see
                 seller form: see
+                seller form.assign: do
+                seller form.deal: do
+                seller gmail.check: do
+                seller gmail.connect: do
+                seller gmail.disconnect: do
+                seller hold: see make change trash
                 seller letter: see make
                 seller letter.settle: do
-                seller list: see make change trash
-                seller listed: see make change trash
+                seller list: see make change trash erase
+                seller listed: see make change trash erase
                 seller mark: see make change
                 seller member: see
                 seller merge: do
-                seller note: see make change trash
-                seller opening: see make change trash
+                seller news: see
+                seller note: see make change trash erase
+                seller opening: see make change trash erase
                 seller page: see
-                seller person: see make change trash
+                seller pause: see
+                seller person: see make change trash erase
                 seller submission: see change, not body
-                seller task: see make change trash
-                seller view: see make change trash
+                seller task: see make change trash erase
+                seller view: see make change trash do
                 recruiter about: see make change
                 recruiter application: see make change
-                recruiter company: see, not revenue deals latest kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                recruiter company: see, not revenue deals latest deal_list kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                recruiter connection: see
+                recruiter dashboard: see
                 recruiter entry: see
+                recruiter form: see
+                recruiter gmail.check: do
+                recruiter gmail.connect: do
+                recruiter gmail.disconnect: do
+                recruiter hold: see make change trash
+                recruiter mark: see make change
                 recruiter member: see
+                recruiter news: see
                 recruiter opening: see make change
                 recruiter page: see
-                recruiter person: see make change, not latest
+                recruiter pause: see
+                recruiter person: see make change, not latest deal_list lists
+                recruiter submission: see, not body
                 recruiter task: see make change
-                recruiter view: see
+                recruiter view: see make change trash
+                newcomer pause: see
+                confidential application.answers: do
+                confidential case.confirm: do
+                confidential sealed: see make
+                confidential sealed.erase: do
+                confidential sealed.read: do
                 """, said)
         }
     }

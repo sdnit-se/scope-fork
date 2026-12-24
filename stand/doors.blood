@@ -12,7 +12,7 @@ priv struct Door { fd: i32, talk: Talk, sealed: bool }
 /// becomes any that is free. Without a certificate nothing is sealed, and those two stay shut.
 pub fn opened_doors(at: std.sys.Ipv4Addr, ports: Ports, cert: str) -> Doors needs { std.sys.Net, Tls } fails { Wrong, std.sys.IoError } {
     let ctx: u64 = if cert.is_empty() { 0 } else { seal_with(cert)? }
-    let d = Doors { ports, all: [], ctx }
+    let d = Doors { ports: if ctx == 0 { Ports { https: 0, smtps: 0, ..ports } } else { ports }, all: [], ctx }
     d.ports.http = d.listens(at, ports.http, .Web, false)?
     d.ports.smtp = d.listens(at, ports.smtp, .Mail, false)?
     d.ports.control = d.listens(std.sys.Ipv4Addr.LOCALHOST, ports.control, .Control, false)?
@@ -46,6 +46,8 @@ priv struct Conn {
     tx: std.bytes.Bytes, sent: u64, going: bool, due: i64, then: Then, wants_out: bool,
     guest: Option<Guest>, keeps: bool, continued: bool,
     dialog: Dialog, greeted: bool,
+    /// The world that a dialog began in. When another takes its place, whoever has half a letter with them is hung up on.
+    world: u64,
 }
 
 priv const BLOCK: u64 = 65_536
@@ -57,7 +59,7 @@ priv const PATIENCE: i64 = 15_000
 priv fn Conn.new(fd: i32, talk: Talk, now: i64, seal: Seal) -> Conn {
     Conn {
         fd, ssl: 0, shaking: false, talk: talk.clone(), since: now, rx: std.bytes.Bytes.new(), at: 0, left: false, tx: std.bytes.Bytes.new(), sent: 0, going: false, due: 0, then: .Stay, wants_out: false,
-        guest: .None, keeps: true, continued: false, dialog: Dialog.new(seal), greeted: false,
+        guest: .None, keeps: true, continued: false, dialog: Dialog.new(seal), greeted: false, world: 0,
     }
 }
 
@@ -150,6 +152,7 @@ pub fn Conn.goes_on(mut c: Conn, mut w: World, ctx: u64, now: i64) -> bool needs
         match went(c.ssl, Tls.accept(c.ssl)) { .Bytes(_) => { c.shaking = false }, .Later => return true, .Left => return false }
     }
     c.reads()
+    if c.greeted && c.world != w.began { return false }
     if c.talk is .Tells(_) && (status_in(c.rx).is_some() || now - c.since >= PATIENCE) { return false }
     loop {
         if c.going {
@@ -326,6 +329,7 @@ priv fn request_in(bytes: [u8], sealed: bool) -> Request {
 pub fn Conn.talks(mut c: Conn, mut w: World, now: i64) -> bool {
     let said: Turn<Said> = if !c.greeted {
         c.greeted = true
+        c.world = w.began
         w.greets(now)
     } else {
         let bytes = c.rx.view_of()

@@ -25,6 +25,8 @@ pub enum Holds {
     @std.Json(rename: "link") Link,
     /// A link to a record of any kind.
     @std.Json(rename: "any") Any,
+    /// The records that link here, worked out from their own links. They are of the kind in `links`, or of any when that is empty.
+    @std.Json(rename: "links") Links,
     @std.Json(rename: "data") Data,
     /// Sealed as it is written. An answer says whether there is something, and only the program can open it.
     @std.Json(rename: "secret") Secret,
@@ -43,6 +45,7 @@ pub fn Holds.forms(h: Holds) -> (str, str) {
         .Time => ("timestamptz", "string"),
         .Choices | .Emails | .Phones => ("text[]", "string[]"),
         .Link | .Any => ("uuid", "Linked"),
+        .Links => ("uuid[]", "Links"),
         .Data => ("jsonb", "unknown"),
         .Secret => ("text", "Secret"),
         .Id => ("uuid", "Id"),
@@ -129,9 +132,9 @@ priv fn shapes(by: Actor, name: str = "") -> Vec<Kind> needs { Db } fails { Refu
             FROM s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
         SELECT k.name, k.words, k.single, k.icon, k.description, k.opens, k.label, s.may, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guarded, (
           SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'icon', f.icon, 'description', f.description, 'type', f.type, 'links', f.links, 'choices', f.choices, 'shown', f.shown, 'formula', f.formula, 'reads', f.reads,
-              'country', CASE WHEN f.type IN ('phone', 'phones') THEN own_country() END, 'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE f.type
-              WHEN 'link' THEN (SELECT format('SELECT t.id, (%s)::text AS name FROM %I t WHERE t.trashed_at IS NULL AND %s', label, name, guard) FROM named WHERE name = f.links)
-              WHEN 'any' THEN (SELECT 'CASE r.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = r.id AND t.trashed_at IS NULL AND %s)', name, label, '', name, guard), ' ') || ' END' FROM named) END)
+              'country', CASE WHEN f.type IN ('phone', 'phones') THEN own_country() END, 'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE
+              WHEN f.type IN ('link', 'links') AND f.links IS NOT NULL THEN (SELECT format('SELECT t.id, (%s)::text AS name FROM %I t WHERE t.trashed_at IS NULL AND %s', label, name, guard) FROM named WHERE name = f.links)
+              WHEN f.type IN ('any', 'links') THEN (SELECT 'CASE r.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = r.id AND t.trashed_at IS NULL AND %s)', name, label, '', name, guard), ' ') || ' END' FROM named) END)
             ORDER BY f.common, f.made_at, f.nr), '[]') FROM every_field f WHERE f.kind = k.name AND f.name = ANY (s.sees)) AS fields
         FROM kind k JOIN s ON s.kind = k.name WHERE $name IN ('', k.name) ORDER BY k.made_at, k.name
         """)?)?
@@ -169,9 +172,25 @@ pub fn Field.told(f: Field) -> sql.Query {
             if f.holds is .Link { return sql"(SELECT json_build_object('id', x.id, 'name', x.name) FROM (${sql.frag(name)}) x WHERE x.id = ${f.at()})" }
             sql"(SELECT json_build_object('id', x.id, 'kind', x.kind, 'name', x.name) FROM (SELECT r.id, r.kind, ${sql.frag(name)} AS name FROM record r WHERE r.id = ${f.at()}) x WHERE x.name IS NOT NULL)"
         },
+        .Links => {
+            let .Some(name) = f.named else { return sql"NULL::json" }
+            let there = if f.links.is_some() { sql"SELECT o.nr, x.id, x.name, NULL::text AS kind FROM unnest(${f.at()}) WITH ORDINALITY o (id, nr) JOIN (${sql.frag(name)}) x ON x.id = o.id" } else {
+                sql"SELECT o.nr, r.id, ${sql.frag(name)} AS name, r.kind FROM unnest(${f.at()}) WITH ORDINALITY o (id, nr) JOIN record r ON r.id = o.id"
+            }
+            sql"""
+                (SELECT json_build_object('count', count(*), 'first', coalesce(json_agg(json_strip_nulls(json_build_object('id', id, 'kind', kind, 'name', name)) ORDER BY nr) FILTER (WHERE nr <= 10), '[]'))
+                  FROM (SELECT row_number() OVER (ORDER BY y.nr) AS nr, y.id, y.name, y.kind FROM ($there) y WHERE y.name IS NOT NULL OR y.kind IS NULL) z)
+                """
+        },
         _ => f.at(),
     }
 }
+
+/// The formula of a field that holds the records of `kind` whose `link` leads here, such as the people of a company.
+pub fn linking(kind: str, link: str) -> str { "array(SELECT o.id FROM \"$kind\" o WHERE o.\"$link\" = t.id AND o.trashed_at IS NULL ORDER BY o.made_at, o.id)" }
+
+/// The same for those at the other end of a record that is nothing but a link, such as what a note is about.
+pub fn linking_by(kind: str, link: str, other: str) -> str { "array(SELECT o.\"$other\" FROM \"$kind\" o WHERE o.\"$link\" = t.id AND o.trashed_at IS NULL ORDER BY o.made_at, o.id)" }
 
 /// The name of a linked record, for sorting.
 pub fn Field.name_of(f: Field) -> sql.Query { sql"(${f.told()} ->> 'name')" }

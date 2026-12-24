@@ -185,6 +185,8 @@ priv fn erased(w: Work, id: Id) needs { Db } fails { Refusal } {
     Db.shaped("")
     stand(w)?
     shape_goes(kind.name, id)?
+    // A hold that was lifted holds nothing.
+    let _ = Db.ask(sql"DELETE FROM hold WHERE held = $id AND trashed_at IS NOT NULL")?
     let _ = Db.ask(sql"DELETE FROM record WHERE id = $id")?
 }
 

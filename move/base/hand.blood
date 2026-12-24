@@ -150,7 +150,12 @@ priv fn given_back(r: Ready, areas: Vec<str>) -> (bool, Vec<str>) needs { Old, N
 
     New.say("BEGIN; $OURS")?
     for place in places { Old.say(place, "BEGIN")? }
-    let went = try { written_back(r, areas, line, places)? }
+    let went = try {
+        for s in r.plan.sources { if areas.contains(s.area) && !s.more.locked.is_empty() { Old.say(s.more.place, "ALTER TABLE ${table_named(s.table)} DISABLE TRIGGER ${quoted(s.more.locked)}")? } }
+        let done = written_back(r, areas, line, places)?
+        for s in r.plan.sources { if areas.contains(s.area) && !s.more.locked.is_empty() { Old.say(s.more.place, "ALTER TABLE ${table_named(s.table)} ENABLE TRIGGER ${quoted(s.more.locked)}")? } }
+        done
+    }
     for place in places { Old.say(place, if went.is_ok() { "COMMIT" } else { "ROLLBACK" })? }
     // Also when the old side was done before: what was written here meanwhile is known, and every old row is held against its record anew.
     if went.is_ok() { New.say("INSERT INTO move.written SELECT $line, max(n), ${listed(kinds_of(r, areas))} FROM change; DELETE FROM move.handed WHERE area = ANY (${listed(areas)}); DELETE FROM move.misfit m WHERE EXISTS (SELECT FROM change h WHERE h.record = m.id AND h.now ? 'erased'); UPDATE move.laid SET mark = '' WHERE NOT kept AND source = ANY (${listed([s.name.clone() for s in r.plan.sources if areas.contains(s.area)])}); INSERT INTO resting SELECT a, now() FROM unnest(${listed(areas)}) a ON CONFLICT (area) DO NOTHING")? }
@@ -404,7 +409,7 @@ priv fn or_usual(column: Column) -> str { if column.needed && column.usual is .S
 /// What some records hold here and the old program does not hold after all, by record and field.
 priv fn not_back(r: Ready, at: u64, ids: Vec<str>) -> Vec<str> needs { Old, New, Crypto } fails { Trouble } {
     let s: view Source = r.plan.sources[at]
-    let fields = [line.field.clone() for line in s.lines if !line.figure && line.sealed.is_none() && (!line.stamp || line.field == "trashed_at")]
+    let fields = [line.field.clone() for line in s.lines if !line.figure && line.sealed.is_none() && (!line.stamp || line.field == "trashed_at") && !(line.field is "made_at" | "made_by" | "made_via" | "changed_at" | "changed_by" | "changed_via")]
     let table = quoted(s.kind)
     come(fetched(r, s, ids, s.more.place)?)?
     let off: Vec<Off> = read(New.ask("""

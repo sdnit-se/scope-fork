@@ -45,7 +45,7 @@ pub fn area(mut p: moving.Plan) {
     p.silent_yet("h.\"targetWebsiteFormId\" IS NOT NULL", "forms")
     p.silent_yet("h.\"targetKleerMonthId\" IS NOT NULL OR h.\"targetKleerAssignmentId\" IS NOT NULL", "kleer")
     p.silent("h.\"targetMenuChoiceId\" IS NOT NULL OR h.\"targetBackgroundLeaseId\" IS NOT NULL", "The old program kept its own things as records")
-    p.silent_yet("h.\"targetApplicationStageChangeId\" IS NOT NULL OR h.\"targetCandidateNoteId\" IS NOT NULL", "recruitment")
+    p.silent("h.\"targetApplicationStageChangeId\" IS NOT NULL OR h.\"targetCandidateNoteId\" IS NOT NULL", "The change of stage is told for itself, and there was never a confidential note")
     p.silent("$action = 'updated'", "They say only that something was worked out again")
 }
 
@@ -58,9 +58,10 @@ priv fn text(mut p: moving.Plan) {
     p.leaves("bodyV2Blocknote", "The same text as an older editor kept it", "coalesce(t.\"bodyV2Tiptap\", '') <> '' OR coalesce(t.\"bodyV2Markdown\", '') <> ''")
 }
 
-/// The timeline knows when somebody ticked it. What came from another system counted from the day it was due, and the rest from the last change.
+/// The timeline knows when somebody ticked it. What came from another system counts from the day it was due, and nobody knows when it was
+/// done if it had none. The rest counts from its last change.
 priv const FINISHED: str = r#"CASE WHEN t.status::text = 'DONE' THEN coalesce(
-    (SELECT max(h."happensAt") FROM "timelineActivity" h WHERE h."targetTaskId" = t.id AND h.properties #>> '{diff,status,after}' = 'DONE'), CASE WHEN t."sourceId" <> '' THEN t."dueAt" END, t."updatedAt") END"#
+    (SELECT max(h."happensAt") FROM "timelineActivity" h WHERE h."targetTaskId" = t.id AND h.properties #>> '{diff,status,after}' = 'DONE'), CASE WHEN t."sourceId" <> '' THEN t."dueAt" ELSE t."updatedAt" END) END"#
 
 /// The title that the old program gave a note by itself: its first line without marks, 80 characters at most. A note that has another has
 /// been given it by somebody.

@@ -119,7 +119,8 @@ priv fn first_database(config: pg.Config, name: str) needs { std.sys.Host, std.L
         Db.say(WRITE)?
         let first = new_id()?
         let w = Work { rule: .Some("trial"), acted: true, ..worked(book, Actor.scope(), .None)? }
-        let _ = written(w, [Change.make("member", first, [to("given", "Olga"), to("email", "olga@example.test"), to("zone", "Europe/Stockholm")]), Change.make("holds", new_id()?, [to("member", first), to("role", "owner")])])?
+        // They work in Sweden, where a number begins with a zero.
+        let _ = written(w, [Change.to("setting", id_of("setting:country"), [to("value", "SE")]), Change.make("member", first, [to("given", "Olga"), to("email", "olga@example.test"), to("zone", "Europe/Stockholm")]), Change.make("holds", new_id()?, [to("member", first), to("role", "owner")])])?
         // No night begins while a test runs.
         Db.say("UPDATE call SET due = due + interval '10 years' WHERE timer IS NOT NULL; COMMIT")?
     } } catch {
@@ -240,7 +241,7 @@ pub layer Outside.Pretend: Outside, Posted needs { std.sys.Clock, std.sys.Fs, st
 
     fn web(ask: Ask) -> Got fails { Refusal } {
         let (now, asked) = (stand_time(), stand.Asked.new(http.method_name(ask.method), "/${ask.url.strip_prefix("https://") ?? ask.url}", [stand.Line.new(one.name, one.value) for one in ask.head], ask.body))
-        met(world, luck, asked.what())?
+        told_of_next(world, luck, asked.what())?
         bag.with({ mut all => all.push("${http.method_name(ask.method)} ${ask.url} ${std.text.from_utf8_lossy(ask.body)}") })
         let turn = world.with({ mut w => w.web(asked, now) })
         if !(turn.end is .Whole) { fail unreached(.Request { method: ask.method, url: ask.url.clone(), kind: .Transport { detail: "the line broke" } }, ask.harmless) }
@@ -250,7 +251,7 @@ pub layer Outside.Pretend: Outside, Posted needs { std.sys.Clock, std.sys.Fs, st
     }
     fn mail(server: str, password: str, from: str, to: Vec<str>, message: Vec<u8>) -> str fails { Refusal } {
         let (now, user, whole) = (stand_time(), server_of(server)?.user, std.text.from_utf8_lossy(message))
-        met(world, luck, "smtp .")?
+        told_of_next(world, luck, "smtp .")?
         let (went, took) = world.with({ mut w => { let before = w.letters.len(); (w.posts(user, password, from, to, whole, now), w.letters.len() > before) } })
         if took { bag.with({ mut all => all.push("mail to ${std.text.join(to, ",")}: $whole") }) }
         match went {
@@ -273,7 +274,7 @@ pub layer Outside.Pretend: Outside, Posted needs { std.sys.Clock, std.sys.Fs, st
 }
 
 /// What a test has said about the next one.
-priv fn met(world: std.sync.Mutex<stand.World>, luck: std.sync.Mutex<Luck>, what: str) fails { Refusal } {
+priv fn told_of_next(world: std.sync.Mutex<stand.World>, luck: std.sync.Mutex<Luck>, what: str) fails { Refusal } {
     let way = luck.with({ mut l => std.mem.replace(mut l, Luck.Taken) })
     if way is .Refused { fail Refusal.new(.Busy, "Nobody is there.") }
     if way is .Unsure { world.with({ mut w => w.behaves(stand.Way { to: what.clone(), how: .Lose }) }) }

@@ -6,6 +6,10 @@ namespace scope
 @derive(Eq, std.Json)
 pub struct Secret { priv sealed: str, priv at: str }
 
+/// Something sealed as it stands in a field, or as somebody was given it to bring back.
+pub fn Secret.found(sealed: str, at: str) -> Secret { Secret { sealed: sealed.clone(), at: at.clone() } }
+pub fn Secret.text(s: Secret) -> str { s.sealed.clone() }
+
 @derive(Copy)
 pub enum Digest { Sha1, Sha256 }
 

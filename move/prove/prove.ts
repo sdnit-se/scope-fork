@@ -29,7 +29,7 @@ const part = async (name: string, work: () => Promise<void>) => {
 
 /** Enough of everything that a pass takes long enough to be cut off in the middle, with the figures that the old program works out. */
 const MANY = `
-  INSERT INTO company (id, name, "accountOwnerId", "accountDealCount") SELECT n(10000 + x), 'Company ' || x, n(32), 0 FROM generate_series(1, 400) x;
+  INSERT INTO company (id, name, "accountOwnerId", "accountDealCount", "lastActivityAt") SELECT n(10000 + x), 'Company ' || x, n(32), 0, now() FROM generate_series(1, 400) x;
   INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail", "companyId", "accountId", "responsibleId", "responsibleFromAccountId", "lastActivityAt") SELECT n(20000 + x), 'Person ' || x, x || '@x.example', n(10000 + x % 400 + 1), n(10000 + x % 400 + 1), n(32), n(32), now() FROM generate_series(1, 3000) x;
   INSERT INTO note (id, title, "bodyV2Markdown") SELECT n(30000 + x), 'Note ' || x, repeat(md5(x::text) || ' ', 40) FROM generate_series(1, 3000) x;
   INSERT INTO "noteTarget" (id, "noteId", "targetPersonId") SELECT n(40000 + x), n(30000 + x), n(20000 + x) FROM generate_series(1, 3000) x;
@@ -45,7 +45,7 @@ async function pair(many = false, from = "move_old") {
   const old = new SQL(url(`${name}_old`), { max: 8 }), now = new SQL(url(`${name}_new`), { max: 4 })
   await root.unsafe(`ALTER DATABASE ${name}_old SET search_path = workspace_trial, core, public`)
   if (many) await old.unsafe(MANY)
-  const env: Record<string, string | undefined> = { ...process.env, OLD_DATABASE_URL: url(`${name}_old`), OLD_MARKETING_URL: url("postgres"), OLD_PAGES_URL: url("postgres"), SCOPE_DATABASE_URL: url(`${name}_new`), SCOPE_SECRET: "a word that is long enough for this one", OLD_SECRET: process.env.OLD_COMPANY_SECRET ?? "x", SCOPE_ADDRESS: "https://crm.example.test" }
+  const env: Record<string, string | undefined> = { ...process.env, OLD_DATABASE_URL: url(`${name}_old`), OLD_MARKETING_URL: url("move_silent"), OLD_PAGES_URL: url("postgres"), SCOPE_DATABASE_URL: url(`${name}_new`), SCOPE_SECRET: "a word that is long enough for this one", OLD_SECRET: process.env.OLD_COMPANY_SECRET ?? "x", SCOPE_ADDRESS: "https://crm.example.test" }
   const start = (...args: string[]) => {
     const child = Bun.spawn([`${dir}/move`, ...args], { env, stdout: "pipe", stderr: "pipe" })
     children.add(child)

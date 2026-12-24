@@ -1,6 +1,7 @@
 /// `scope serve` is the whole program. It starts itself again as `cell`, and nobody else should. `scope key NAME ROLE` lets somebody in,
-/// and `scope types` prints what the front end is built with. `scope erased` prints the ids of all that was erased for good, to be kept
-/// beside the backups. `scope forget` reads them and erases them once more, in a backup that was put back and before anybody is let in.
+/// `scope fill FOLDER` fills in settings from files, `scope erased` prints the ids of all that was ever erased for good, to be kept beside the
+/// backups, `scope restored` gets a backup ready that has been put back, with those ids on lines of their own, and `scope types` prints what
+/// the front end is built with.
 namespace scope
 
 /// Everything Scope is made of. An area is a function like these, in a folder of its own with its tests beside it, and a namespace of its
@@ -14,6 +15,7 @@ priv fn areas(mut b: Book) needs { Records, Outside, Vault } fails { Refusal } {
     b.area("audience", scope.audience.area)?
     b.area("colleagues", scope.colleagues.area)?
     b.area("customers", scope.customers.area)?
+    b.area("dashboards", scope.dashboards.area)?
     b.area("designer", scope.designer.area)?
     b.area("export", scope.export.area)?
     b.area("files", scope.files.area)?
@@ -120,35 +122,32 @@ priv fn all_types(key: str, before: str) -> str needs { Db, Vault, std.Log } fai
     types(book, Actor { roles: ["owner"], ..Actor.scope() })?
 }
 
-priv fn read_in() -> str needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let got = std.bytes.Bytes.new()
-    while std.sys.Stdio.read_in(mut got)? > 0 {}
-    std.text.from_utf8_lossy(got)
-}
-
 priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { Stopped } {
     let (config, word, before) = (database()?, sealing_word()?, word_before()?)
     provide { Db.Session(config), Outside.Shut } {
         try {
             let names = naming_key(word, before)?
             provide { Vault.Live(word), Vault.Before(before), Vault.Naming(names) } {
-                let text = match what[0] {
+                let said = match what[0] {
                     "key" => key(what[1], what[2])?,
+                    "fill" => filled(what[1])?,
                     "erased" => erased_ids()?,
-                    "forget" => {
-                        let book = whole_book()?
-                        settled_with(book, names, before)?
-                        "${forgotten_again(book, read_in()?)?} are erased"
-                    },
+                    "restored" => restored(all_that_comes()?)?,
                     _ => all_types(names, before)?,
                 }
-                std.sys.Stdio.write_out("$text\n")?
+                std.sys.Stdio.write_out("$said\n")?
             }
         } catch {
             Refusal { sentence, .. } => fail Stopped { exit: 1, why: sentence.clone() },
-            std.sys.IoError { .. } => fail Stopped { exit: 1, why: "it could not be printed" },
+            std.sys.IoError { .. } => fail Stopped { exit: 1, why: "it could not be read or printed" },
         }
     }
+}
+
+priv fn all_that_comes() -> str needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let all = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut all)? > 0 {}
+    std.text.from_utf8_lossy(all)
 }
 
 pub fn main() -> u8 {
@@ -158,9 +157,10 @@ pub fn main() -> u8 {
             match args.get(0) ?? "" {
                 "serve" => serve()?,
                 "cell" => cell()?,
-                "types" | "erased" | "forget" if args.len() == 1 => printed(args)?,
+                "types" | "erased" | "restored" if args.len() == 1 => printed(args)?,
+                "fill" if args.len() == 2 => printed(args)?,
                 "key" if args.len() == 3 => printed(args)?,
-                _ => fail Stopped { exit: 2, why: "usage: scope serve, scope key NAME ROLE, scope types, scope erased, or scope forget < IDS" },
+                _ => fail Stopped { exit: 2, why: "usage: scope serve, scope key NAME ROLE, scope fill FOLDER, scope erased, scope restored < IDS, or scope types" },
             }
             0
         } catch {

@@ -59,7 +59,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.kind("member", "Colleagues", single: "Colleague")
     b.field("given", "First name", .Text, searched: true)
     b.field("family", "Last name", .Text, searched: true)
-    b.field("name", "Name", .Text, formula: FULL_NAME, reads: "given family")
+    b.field("name", "Name", .Text, formula: FULL_NAME, reads: "given family", shown: "as=name")
     b.field("email", "E-mail", .Email, one: true, needed: true, searched: true)
     b.field("zone", "Time zone", .Text)
     b.field("left_at", "Left", .Time)
@@ -241,6 +241,10 @@ pub fn secret_of(name: str) -> Secret needs { Records } fails { Refusal } {
     if found is .Some(one) && one.secret is .Some(sealed) { return Secret { sealed: sealed.clone(), at: "setting.secret:${one.id}" } }
     fail Refusal.new(.Unset, "This is not set up yet: $name.")
 }
+
+/// The address of a server outside, such as `outside("accounts.google.com/o/oauth2/v2/auth")`: there, or on the stand that this Scope was
+/// started with. A browser finds it there too.
+pub fn outside(place: str) -> str needs { Records } fails { Refusal } { Records.abroad("https://$place") }
 
 @derive(std.Json)
 priv struct Filled { id: Id, words: Option<str>, value: Option<std.json.Value>, secret: Option<str> }

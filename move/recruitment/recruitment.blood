@@ -30,8 +30,28 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     // the list of those who may read what is confidential.
     p.made("confirmed_at", "retentionVerified updatedBySource updatedByName updatedAt", "CASE WHEN t.\"retentionVerified\" AND t.\"updatedBySource\"::text = 'APPLICATION' AND t.\"updatedByName\" = (SELECT a.name FROM core.\"applicationVariable\" v JOIN core.application a ON a.id = v.\"applicationId\" WHERE v.key = 'RECRUITMENT_MEMBER_IDS') THEN t.\"updatedAt\" END", [("retentionVerified", "n.confirmed_at IS NOT NULL")])
     p.same("origin_owner", "sourceOwner")
-    p.figure("review", "nextReviewAt", "t.\"nextReviewAt\"", [("nextReviewAt", "n.review")])
+    p.same("review", "nextReviewAt")
     p.leaves("closedAt retentionStatus retentionReason retentionDeleteAfter", "Worked out from the stages and from how long a case is kept")
+
+    // When a case was closed is read from the changes of its stage. The old program kept them in a table of their own, and the timeline has
+    // most of them too, but one line for all that somebody did within ten minutes. What it has is told from there.
+    p.tells(moving.Tells {
+        table: "_applicationStageChange", from: "\"_applicationStageChange\" h", mark: "concat_ws('|', h.\"fromStage\", h.\"toStage\", h.\"changedAt\")", id: "h.id", at: "h.\"changedAt\"", by: "(SELECT m.id FROM \"workspaceMember\" m WHERE m.id = h.\"changedById\")", kind: "'application'", record: "h.\"jobApplicationId\"",
+        only: "h.\"jobApplicationId\" IS NOT NULL AND h.\"deletedAt\" IS NULL AND NOT ($IN_THE_TIMELINE)",
+        was: "jsonb_build_object('stage', lower(h.\"fromStage\"::text))", now: "jsonb_build_object('stage', lower(h.\"toStage\"::text))",
+    })
+    p.silent("h.\"jobApplicationId\" IS NULL OR h.\"deletedAt\" IS NOT NULL OR ($IN_THE_TIMELINE)", "The timeline says the same, or its application is gone", "_applicationStageChange")
+    // The old program writes down a change of stage only when somebody makes it there.
+    p.tells_back("""
+        INSERT INTO "_applicationStageChange" (name, "jobApplicationId", "fromStage", "toStage", "changedById", "changedAt")
+          SELECT concat_ws(' → ', coalesce(t.stage::text, '-'), coalesce(upper(n.stage), '-')), n.id, t.stage::text::"_applicationStageChange_fromStage_enum", upper(n.stage)::"_applicationStageChange_toStage_enum", (SELECT m.id FROM "workspaceMember" m WHERE m.id = n.changed_by), coalesce(n.changed_at, now())
+          FROM one n JOIN "_jobApplication" t ON t.id = n.id WHERE 'stage' = ANY (n.touched) AND t.stage::text IS DISTINCT FROM upper(n.stage)
+        """)
+    p.unsettled("A confidential note was written there, and it is sealed with a key that this knows nothing of. Have whoever may read it write it here.", "SELECT coalesce(json_agg('candidateNote ' || id), '[]') FROM \"_candidateNote\"", "SELECT $1::json")
+    // How long a closed case is kept was a sealed setting. Without it nothing is erased, there and here.
+    p.opens("months", "SELECT value FROM core.\"applicationVariable\" WHERE key = 'RECRUITMENT_CLOSED_CASE_RETENTION_MONTHS'", .Company)
+    p.unsettled("So many months the old program keeps a closed case, and the setting recruitment.months says something else here.", "SELECT to_json(btrim({months}))",
+        "SELECT CASE WHEN $1::json #>> '{}' <> '' AND NOT EXISTS (SELECT FROM setting WHERE name = 'recruitment.months' AND value #>> '{}' = $1::json #>> '{}') THEN json_build_array($1::json #>> '{}') ELSE '[]' END")
 
     // Who placed it, when and why stands in the timeline, and so does one that was ended. One that the timeline does not know of came with
     // the application.
@@ -52,6 +72,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     })
 }
 
+priv const IN_THE_TIMELINE: str = "EXISTS (SELECT FROM \"timelineActivity\" x WHERE x.\"targetJobApplicationId\" = h.\"jobApplicationId\" AND x.\"linkedRecordId\" IS NULL AND x.properties #> '{diff,stage}' IS NOT NULL AND h.\"changedAt\" BETWEEN x.\"createdAt\" - interval '1 minute' AND x.\"updatedAt\" + interval '1 minute')"
 /// A hold had no id of its own.
 priv const HOLD: str = "md5('hold ' || t.id::text)::uuid"
 priv const NO_REASON: str = "Held in the old Scope, without a reason"

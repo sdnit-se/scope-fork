@@ -29,7 +29,7 @@ const part = async (name: string, work: () => Promise<void>) => {
 
 /** Enough of everything that a pass takes long enough to be cut off in the middle, with the figures that the old program works out. */
 const MANY = `
-  INSERT INTO company (id, name, "accountOwnerId", "accountDealCount") SELECT n(10000 + x), 'Company ' || x, n(32), 0 FROM generate_series(1, 400) x;
+  INSERT INTO company (id, name, "accountOwnerId", "accountDealCount", "lastActivityAt") SELECT n(10000 + x), 'Company ' || x, n(32), 0, now() FROM generate_series(1, 400) x;
   INSERT INTO person (id, "nameLastName", "emailsPrimaryEmail", "companyId", "accountId", "responsibleId", "responsibleFromAccountId", "lastActivityAt") SELECT n(20000 + x), 'Person ' || x, x || '@x.example', n(10000 + x % 400 + 1), n(10000 + x % 400 + 1), n(32), n(32), now() FROM generate_series(1, 3000) x;
   INSERT INTO note (id, title, "bodyV2Markdown") SELECT n(30000 + x), 'Note ' || x, repeat(md5(x::text) || ' ', 40) FROM generate_series(1, 3000) x;
   INSERT INTO "noteTarget" (id, "noteId", "targetPersonId") SELECT n(40000 + x), n(30000 + x), n(20000 + x) FROM generate_series(1, 3000) x;

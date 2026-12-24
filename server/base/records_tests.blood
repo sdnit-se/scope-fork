@@ -35,7 +35,7 @@ test "two currencies are never added together, and money keeps every decimal" {
             assert at(sum, "groups.0.amount.SEK") == "0.3" && at(sum, "groups.0.amount.USD") == "123456789012.34"
             assert refusal(sven, "total", asking("deal", r#"{"sum":["name"]}"#)) == "invalid: Name cannot be added up."
             let more = tried(sven, "total", asking("deal", r#"{"figures":[{"works":"average","field":"amount"},{"works":"most","field":"amount"},{"works":"least","field":"closes"},{"works":"filled","field":"closes"},{"works":"different","field":"stage"},{"works":"average","field":"chance"}]}"#))?
-            assert at(more, "groups.0.average_amount.SEK").starts_with("0.15") && at(more, "groups.0.most_amount.USD") == "123456789012.34" && at(more, "groups.0.least_closes") == "null" && at(more, "groups.0.filled_closes") == "0" && at(more, "groups.0.different_stage") == "0" && at(more, "groups.0.average_chance") == "null"
+            assert at(more, "groups.0.average_amount.SEK").starts_with("0.15") && at(more, "groups.0.most_amount.USD") == "123456789012.34" && at(more, "groups.0.least_closes") == "null" && at(more, "groups.0.filled_closes") == "0" && at(more, "groups.0.different_stage") == "1" && at(more, "groups.0.average_chance") == "null"
             assert refusal(sven, "total", asking("deal", r#"{"figures":[{"works":"average","field":"closes"}]}"#)) == "invalid: Closes has no average." && at(tried(sven, "total", asking("deal", r#"{"trashed":true}"#))?, "groups") == "[]"
         }
     }

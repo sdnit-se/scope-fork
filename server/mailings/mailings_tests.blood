@@ -81,7 +81,7 @@ test "a mailing goes once to each who may get it, with their own name and their 
 }
 
 /// The token in the link that letters to an address have.
-priv fn way_out_of(email: str) -> str needs { Db, Vault } fails { Refusal } { std.enc.base64_str(Vault.name("way out:${Db.ask(sql"SELECT id FROM address WHERE key = address_key($email)")?}"), .UrlNoPad) }
+priv fn way_out_of(email: str) -> str needs { Db, Vault } fails { Refusal } { std.enc.base64_str(Vault.sign("way out:${Db.ask(sql"SELECT id FROM address WHERE key = address_key($email)")?}"), .UrlNoPad) }
 
 test "between pressing and leaving everything is asked once more" {
     provide { Trying } {

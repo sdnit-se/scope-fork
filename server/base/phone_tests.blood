@@ -3,14 +3,17 @@ namespace scope
 
 test "a number is read as the company's own country dials it, kept in one way, and refused when nobody can have it" {
     for (country, said, kept) in [
-        ("SE", "070-123 45 67", "+46701234567"), ("SE", "070–123 45 67", "+46701234567"), ("SE", " (0)8/123 456 78 ", "+46812345678"), ("SE", "+46 (0)70 123 45 67", "+46701234567"), ("SE", "0046701234567", "+46701234567"), ("SE", "tel:+46701234567", "+46701234567"),
+        ("SE", "070-123 45 67", "+46701234567"), ("SE", "070–123 45 67", "+46701234567"), ("SE", "070\u{a0}123\u{202f}45 67", "+46701234567"), ("SE", " (0)8/123 456 78 ", "+46812345678"), ("SE", "+46 (0)70 123 45 67", "+46701234567"), ("SE", "0046701234567", "+46701234567"), ("SE", "tel:+46701234567", "+46701234567"),
         ("SE", "701234567", "+46701234567"), ("SE", "+47 22 12 34 56", "+4722123456"), ("se", "08 123 456", "+468123456"),
         // Norway has no zero in front, Hungary has 06, Italy keeps its zero, and the United States dial 011 for abroad.
         ("NO", "22 12 34 56", "+4722123456"), ("HU", "06 1 234 5678", "+3612345678"), ("IT", "06 1234 5678", "+390612345678"), ("US", "(212) 555-0123", "+12125550123"), ("US", "1 212 555 0123", "+12125550123"), ("US", "011 46 70 123 45 67", "+46701234567"),
         ("", "+46 70 123 45 67", "+46701234567"),
-        ("SE", "070-1", ""), ("SE", "070-123 45 67 89 01", ""), ("SE", "46701234567", ""), ("SE", "070-123 45 67 vx", ""), ("SE", "+999 123 456 789", ""), ("SE", "+46 1", ""), ("SE", "", ""), ("SE", "+", ""), ("SE", "0", ""), ("SE", "00", ""), ("SE", "12+34567890", ""), ("", "070-123 45 67", ""), ("XX", "070-123 45 67", ""), ("SE", "０７０１２３４５６７", ""),
+        // Many write what is dialled at home after the code too. An Italian number keeps its zero, and one in Russia may begin with an 8 of its own.
+        ("SE", "+46 070 123 45 67", "+46701234567"), ("SE", "0046 070-123 45 67", "+46701234567"), ("SE", "+49 030 123456", "+4930123456"), ("SE", "+44 020 7946 0958", "+442079460958"), ("SE", "+44 (0)20 7946 0958", "+442079460958"), ("SE", "+1 1 212 555 0123", "+12125550123"),
+        ("SE", "+39 06 1234 5678", "+390612345678"), ("SE", "+39 (0)6 1234 5678", "+390612345678"), ("SE", "+47 (0)22 12 34 56", "+4722123456"), ("SE", "+7 800 123 45 67", "+78001234567"), ("SE", "+7 8 912 345 67 89", "+79123456789"), ("RU", "8 912 345 67 89", "+79123456789"),
+        ("SE", "070-1", ""), ("SE", "070-123 45 67 89 01", ""), ("SE", "46701234567", ""), ("SE", "070-123 45 67 vx", ""), ("SE", "+999 123 456 789", ""), ("SE", "+46 1", ""), ("SE", "+46 070-1", ""), ("SE", "070 123", ""), ("SE", "", ""), ("SE", "+", ""), ("SE", "0", ""), ("SE", "00", ""), ("SE", "12+34567890", ""), ("", "070-123 45 67", ""), ("XX", "070-123 45 67", ""), ("SE", "０７０１２３４５６７", ""),
     ] { std.test.assert_msg((phone_number(said, country) ?? "") == kept, "$country $said is ${phone_number(said, country) ?? "none"}") }
-    for (said, part) in [("0701", "+46701"), ("701", "701"), ("+4670", "+4670"), ("0046 70", "+4670"), ("070-12", "+467012"), ("Åsa", "")] { std.test.assert_msg((part_of_number(said, "SE") ?? "") == part, said) }
+    for (said, part) in [("0701", "+46701"), ("701", "701"), ("+4670", "+4670"), ("0046 70", "+4670"), ("+46 070 1", "+46701"), ("+46 0", "+46"), ("+7 80", "+780"), ("070-12", "+467012"), ("Åsa", "")] { std.test.assert_msg((part_of_number(said, "SE") ?? "") == part, said) }
     // Every line can be read, and says what a number may be.
     let all: u64 = 0
     for one in COUNTRIES.replace("\n", "").split(";") {
@@ -39,7 +42,7 @@ test "a person is found by their number however it is written, and two companies
             let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
             // Until somebody says where the company is, a number needs its country.
             let _ = tried(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", std.json.Value.Null)])]))?
-            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "Åsa"), to("phone", "070-123 45 67")])])) == "invalid: 070-123 45 67 cannot be read as a phone number. With the code of its country one is written as +46 70 123 45 67."
+            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "Åsa"), to("phone", "070-123 45 67")])])) == "invalid: 070-123 45 67 cannot be read as a phone number, since nobody has filled in yet which country the company is in. With the code of its country one is written as +46 70 123 45 67."
             assert refusal(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", "XX")])])) == "invalid: There is no country XX. Sweden is SE."
             let _ = tried(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", "SE")])]))?
             let (asa, bo) = (new_id()?, new_id()?)
@@ -63,6 +66,38 @@ test "a person is found by their number however it is written, and two companies
     }
 }
 
+/// Writes past the program, as `move` does with what it cannot read.
+priv fn laid(text: str) needs { Db } fails { Refusal } { Db.say("BEGIN; SELECT set_config('scope.who', '{\"rule\":\"move\"}', true); $text; COMMIT")? }
+
+test "what stands there and cannot be read is corrected, emptied, merged and asked for like anything else" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            // As the page of a record sends it: what stands there now, and what it is to be.
+            for (kind, name, was, right) in [("person", "phone", "08-123 45 67 ankn 12", "+46701112233"), ("person", "phone", "070-123 45 67", "+46701112233"), ("company", "domain", "acme", "acme.example"), ("company", "domain", "https://bo.example/", "bo.test")] {
+                let (one, two) = (new_id()?, new_id()?)
+                laid("INSERT INTO $kind (id, $name) VALUES ('$one', '$was')")?
+                assert refusal(sven, "change", these([Change { from: .Some(objected([to(name, was)])), ..Change.to(kind, one, [to(name, right)]) }])) == "done"
+                assert refusal(sven, "change", these([Change { from: .Some(objected([to(name, was)])), ..Change.to(kind, one, [to(name, "")]) }])).starts_with("moved: ")
+                laid("UPDATE $kind SET $name = NULL; INSERT INTO $kind (id, $name) VALUES ('$two', '$was')")?
+                assert refusal(sven, "change", these([Change { from: .Some(objected([to(name, was)])), ..Change.to(kind, two, [to(name, std.json.Value.Null)]) }])) == "done"
+                // It was put right after the page was opened, and is the same.
+                laid("UPDATE $kind SET $name = '${phone_number(was, "SE") ?? web_address(was) ?? was}' WHERE id = '$two'")?
+                assert refusal(sven, "change", these([Change { from: .Some(objected([to(name, was)])), ..Change.to(kind, two, [to(name, right)]) }])) == "done"
+            }
+            let (a, b, c, d) = (new_id()?, new_id()?, new_id()?, new_id()?)
+            laid("INSERT INTO person (id, given, family) VALUES ('$a', 'Åsa', 'Ek'); INSERT INTO person (id, given, family, phone, more_phones) VALUES ('$b', 'Åsa', 'Ek', 'växeln', '{070-1}'); INSERT INTO company (id, name, domain) VALUES ('$c', 'Acme', NULL), ('$d', 'Acme', 'acme')")?
+            assert refusal(sven, "merge", scope.many.Merge { kind: "person", into: a, from: [b] }) == "done" && refusal(sven, "merge", scope.many.Merge { kind: "company", into: c, from: [d] }) == "done"
+            assert Db.ask(sql"SELECT concat_ws(' ', phone, more_phones, domain) FROM person, company WHERE person.id = $a AND company.id = $c")? == "växeln {070-1} acme"
+            // A list that somebody saved while the field held text goes on asking.
+            for (kind, ask, found) in [("person", r#"{"field":"phone","is":"växeln"}"#, true), ("person", r#"{"field":"phone","is":["070","växeln"]}"#, true), ("person", r#"{"field":"phone","not":"070"}"#, true), ("person", r#"{"field":"phone","is":"070"}"#, false), ("person", r#"{"field":"more_phones","is":"070-1"}"#, true), ("company", r#"{"field":"domain","is":"acme"}"#, true), ("company", r#"{"field":"domain","not":"acme"}"#, false)] {
+                std.test.assert_msg(at(tried(sven, "find", asking(kind, "{\"fields\":[],\"where\":$ask}"))?, "rows.*.id").contains(if kind == "person" { "$a" } else { "$c" }) == found, ask)
+            }
+            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("phone", "växeln")])])).starts_with("invalid: växeln cannot be read")
+        }
+    }
+}
+
 test "the release that gives a field its type puts right what stands there, and leaves what it cannot read" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
@@ -74,15 +109,18 @@ test "the release that gives a field its type puts right what stands there, and 
             } for one in old.brings]
             settle(old)?
             let _ = as_scope([
-                Change.to("setting", id_of("setting:country"), [to("value", "SE")]), Change.make("company", new_id()?, [to("name", "A"), to("domain", "https://www.a.se/")]), Change.make("company", new_id()?, [to("name", "B"), to("domain", "http://b.se")]), Change.make("company", new_id()?, [to("name", "C"), to("domain", "www.b.se")]),
+                Change.to("setting", id_of("setting:country"), [to("value", "SE")]), Change.make("company", new_id()?, [to("name", "B"), to("domain", "http://b.se")]), Change.make("company", new_id()?, [to("name", "C"), to("domain", "www.b.se")]), Change.make("company", new_id()?, [to("name", "A"), to("domain", "https://www.a.se/")]),
                 Change.make("person", new_id()?, [to("given", "D"), to("phone", "070-123 45 67"), to("more_phones", worded_list("08-12345678 +4722123456"))]), Change.make("person", new_id()?, [to("given", "E"), to("phone", "växeln")]),
+                Change.make("person", new_id()?, [to("given", "F"), to("phone", "070.123.45.68")]),
             ])?
+            // However many come first that nobody can read, the others are reached.
+            laid("INSERT INTO person (id, given, phone) SELECT ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, NULL, 'ask at the desk ' || i FROM generate_series(1, 60) i")?
             let _ = worked_off()?
             settle(whole_book()?)?
             assert worked_off()? == 1
             // One of the two that turn out to be the same gets it, and the other is left for a person.
             assert Db.ask(sql"SELECT string_agg(name || ' ' || domain, ', ' ORDER BY name) FROM company")? is "A a.se, B b.se, C www.b.se" | "A a.se, B http://b.se, C b.se"
-            assert Db.ask(sql"SELECT string_agg(concat_ws(' ', given, phone, more_phones), ', ' ORDER BY given) FROM person")? == "D +46701234567 {+46812345678,+4722123456}, E växeln"
+            assert Db.ask(sql"SELECT string_agg(concat_ws(' ', given, phone, more_phones), ', ' ORDER BY given) FROM person WHERE given <> ''")? == "D +46701234567 {+46812345678,+4722123456}, E växeln, F +46701234568"
             assert Db.ask(sql"SELECT string_agg(DISTINCT concat(via, ' ', rule), ',') FROM change WHERE now ? 'phone' AND was IS NOT NULL")? == "Scope tidied"
             // Doing it again finds nothing to write, and neither does the next start.
             let n = Db.ask(sql"SELECT max(n) FROM change")?

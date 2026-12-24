@@ -5,3 +5,4 @@ export const b = () => scope.make("page", { sort: "dashboard", layout: { tabs: [
 export const c = () => scope.set("field", "x", { choices: [{ is: "won", words: "Won", color: "green", usual: true }], shown: { decimals: 0, as: "percent" } })
 export const d = () => scope.set("person", "x", { company: "y", known_as: ["customer"], more_emails: ["kim@example.test"], picked: null })
 export const e = () => scope.make("setting", { name: "kleer.key", secret: "a word" }).then(() => scope.set("setting", "x", { secret: null }))
+export const f = () => scope.find("person", { fields: ["name"], where: { words: "kim" } }).then(({ rows }) => rows[0].matched?.map((one) => `${one.field}: ${one.quote}`))

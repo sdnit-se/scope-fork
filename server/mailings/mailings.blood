@@ -303,7 +303,7 @@ priv fn found_for(draft: scope.Id) -> Found needs { scope.Records, scope.Vault }
     if weight_of(copy.html)? > MOST_PICTURES { look.stops.push("heavy") }
     let ids = ["${one.0.id}" for one in to]
     ids.sort()
-    look.seen = std.enc.hex_str(scope.Vault.name("seen: ${std.text.join(ids, " ")} ${mail.ground ?? ""} ${copy.html}"))
+    look.seen = std.enc.hex_str(scope.Vault.sign("seen: ${std.text.join(ids, " ")} ${mail.ground ?? ""} ${copy.html}"))
     Found { look, mail, ours, to }
 }
 

@@ -325,3 +325,15 @@ test "nobody locks everybody out of the rights, by whatever road" {
 }
 
 priv fn budget_field(id: Id, holds: Holds) -> Change { Change.make("field", id, [to("kind", "company"), to("name", "c_budget"), to("words", "Budget"), to("type", holds), to("closed", false)]) }
+
+test "a type that the release before cannot read makes it step aside" {
+    provide { Trying, Vault.Live(WORD) } {
+        let known = Known.new()
+        Ts.declare<Holds>(mut known)
+        let told = "text prose email emails money number flag date time choice choices link any links data secret id"
+        for one in whole_book()?.onces { if one.breaks && one.name.starts_with("types ") { told.push(one.name[5..]) } }
+        let parts = known.texts[0].split("\"")
+        assert parts.len() > 30
+        for i in 0..parts.len() { if i % 2 == 1 { std.test.assert_msg(words_of(told).contains(parts[i]), "Say in ground.blood that this release has ${parts[i]}.") } }
+    }
+}

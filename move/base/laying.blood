@@ -61,7 +61,9 @@ priv fn ready(said: Plan, old_words: Vec<str>, new_word: str) -> Ready needs { O
     New.say("BEGIN; $OURS; $OWN COMMIT")?
     New.say(FOR_NOW)?
     let company = Old.ask(.Records, "SELECT id FROM core.workspace WHERE \"deletedAt\" IS NULL AND \"databaseSchema\" <> ''", [])?
-    let r = looked_up(said, Words { old: old_words.clone(), company, new: new_word.clone() })?
+    let words = Words { old: old_words.clone(), company, new: new_word.clone() }
+    same_word(words)?
+    let r = looked_up(said, words)?
     let live = areas_handed()?
     New.say("BEGIN; $OURS")?
     let guarded = try copies_guarded(r, live)
@@ -205,6 +207,8 @@ priv fn whole_or_nothing(r: Ready, since: Vec<Since>, look: Look) -> Passed need
         let passed = gone_through(r, live, since, turn)?
         passed.aside = counted(New.ask("SELECT count(*) FROM move.misfit", [])?)?
         if look is .All || turn == r.plan.sources.len() { let _ = New.ask("INSERT INTO resting SELECT a, now() FROM unnest(${listed(r.plan.areas)}) a WHERE a <> ALL (${listed(live)}) ON CONFLICT (area) DO UPDATE SET copied_at = excluded.copied_at", [])? }
+        // Last, so that a word that has become another meanwhile is seen.
+        same_word(r.words)?
         passed
     }
     New.say(if done.is_ok() { "COMMIT" } else { "ROLLBACK" })?

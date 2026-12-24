@@ -12,7 +12,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.rule("a-pause-ends-after-it-begins", ["pause"], ["starts_at", "ends_at", "link"], pause_holds, checks: true)?
 
     // Whoever takes the backups writes a line when one is whole and has been read again.
-    b.once("backup", "CREATE TABLE backup (at timestamptz PRIMARY KEY DEFAULT now(), bytes bigint); CREATE TABLE IF NOT EXISTS resting (area text PRIMARY KEY, copied_at timestamptz)")
+    b.once("backup", "CREATE TABLE backup (at timestamptz PRIMARY KEY DEFAULT now(), bytes bigint)")
     b.reads("production.look", "How Scope itself stands: its last backup, how much there is, and whether an old program still does some of its work.", look, open: .Granted)?
 }
 

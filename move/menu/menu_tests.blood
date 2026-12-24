@@ -17,7 +17,7 @@ test "the menu comes along with its folders, each colleague's favourites and wha
                 INSERT INTO "_menuChoice" (id, "workspaceMemberId", "hiddenNavigationMenuItemIds") VALUES (n(811), n(32)::text, ARRAY[n(801)::text]), (n(812), n(33)::text, '{}');
                 """)?
             let _ = laid_again()?
-            assert here("SELECT name, sort_of.kind, color, address, (SELECT name FROM entry f WHERE f.id = e.folder) AS folder, (SELECT given FROM member m WHERE m.id = e.member) AS whose, (SELECT kind FROM record r WHERE r.id = e.target) AS leads, hides FROM entry e, LATERAL (SELECT e.kind) sort_of ORDER BY e.id")? == """
+            assert here("SELECT name, sort_of.kind, color, address, (SELECT name FROM entry f WHERE f.id = e.folder) AS folder, (SELECT given FROM member m WHERE m.id = e.member) AS whose, (SELECT kind FROM record r WHERE r.id = e.target) AS leads, takes_away FROM entry e, LATERAL (SELECT e.kind) sort_of ORDER BY e.id")? == """
                 Switch|-|-|/settings/mailings|-|-|-|-
                 More|-|-|-|-|-|-|-
                 -|deal|sky|-|More|-|-|-

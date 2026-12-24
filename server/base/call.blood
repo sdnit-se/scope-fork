@@ -54,12 +54,17 @@ priv fn opened(book: Book, how: How, asker: Option<Actor> = .None) needs { Db } 
         Db.say("BEGIN; SELECT pg_advisory_xact_lock(7306, ${std.hash.fnv1a(named_caller(by)).to_i32()}); $TURN")?
         Db.hurry(true)?
     } else { Db.say(WRITE)? }
-    let now = Db.ask(sql"""
-        SELECT CASE WHEN EXISTS (SELECT FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])})) THEN 'newer'
-          ELSE concat_ws(' ', (SELECT max(n) FROM change WHERE kind IN ('kind', 'field', 'role', 'rights')), own_country()) END
-        """)?
-    if now == "newer" { fail Refusal.new(.Busy, "A newer Scope is taking over. Try again in a moment.") }
+    let now = Db.ask(sql"SELECT coalesce('!' || ${outgrown(book)}, concat_ws(' ', (SELECT max(n) FROM change WHERE kind IN ('kind', 'field', 'role', 'rights')), own_country()))")?
+    if now.starts_with("!") { fail Refusal.new(.Busy, "${now[1..]} Try again in a moment.") }
     Db.shaped(now)
+}
+
+/// Why this program may not work on the database any more, if so.
+priv fn outgrown(book: Book) -> sql.Query {
+    sql"""
+        CASE WHEN EXISTS (SELECT FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])})) THEN 'A newer Scope is taking over.'
+          WHEN EXISTS (SELECT FROM naming WHERE word <> ${book.word}) THEN 'Everything here is sealed with another word now than this Scope was started with.' END
+        """
 }
 
 /// Ends the transaction, whatever happened in it. This is the only place that does. One that will not end takes its
@@ -148,7 +153,7 @@ priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool
     // The moment itself differs between looking and doing, so it is left out. What is closed to the caller is in it too, so nobody else can work
     // it out, or they could find by trying what that is.
     let lines = Db.ask(sql"SELECT md5(coalesce(string_agg(concat_ws(' ', kind, record, was, replace(now::text, to_json(now())::text, '')), ' ' ORDER BY n), '')) FROM change WHERE call = ${w.call}")?
-    let seen = std.enc.hex_str(Vault.name("seen $lines"))
+    let seen = std.enc.hex_str(Vault.sign("seen $lines"))
     if call.expect is .Some(expected) && expected != seen { fail Refusal.new(.Moved, "Something changed since you looked. Look again before you go on.") }
     if !call.preview { remember(w, call.part_of, asked, Kept { answers: told.clone(), seen: .Some(seen.clone()) })? }
     answer(w, told, .Some(seen))?

@@ -15,12 +15,12 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("target", "Leads to", .Any)
     b.field("address", "Leads to the address", .Text)
     // A record that somebody may not see, or that is in the trash, looks like none at all, and an entry that leads there is no folder.
-    b.field("sort", "Kind of entry", .Text, formula: "CASE WHEN t.hides IS NOT NULL THEN 'hides' WHEN t.kind IS NOT NULL THEN 'kind' WHEN t.address IS NOT NULL THEN 'address' WHEN t.target IS NOT NULL THEN 'record' ELSE 'folder' END", reads: "kind target address hides")
+    b.field("sort", "Kind of entry", .Text, formula: "CASE WHEN t.takes_away IS NOT NULL THEN 'hides' WHEN t.kind IS NOT NULL THEN 'kind' WHEN t.address IS NOT NULL THEN 'address' WHEN t.target IS NOT NULL THEN 'record' ELSE 'folder' END", reads: "kind target address takes_away")
     b.field("folder", "In the folder", .Link, to: "entry")
     b.field("place", "Place", .Number)
     // A favourite, which nobody else sees. One that has nobody is everybody's.
     b.field("member", "Only for", .Link, to: "member")
     // One of their own that leads nowhere, and takes away these that are everybody's, by their ids.
-    b.field("hides", "Takes away", .Choices)
+    b.field("takes_away", "Takes away", .Choices)
     b.rule("everybodys-menu", ["entry"], [], { lines => scope.only_ones_own("entry", "member", lines, "Everybody sees that in the menu, and your role may only change your own favourites.")? }, checks: true)?
 }

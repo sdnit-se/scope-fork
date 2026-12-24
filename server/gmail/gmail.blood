@@ -198,11 +198,11 @@ priv fn door(purpose: str) -> str { if purpose == "sort" { "/rest/metadata/mail-
 /// What goes to Google and comes back: the purpose, when, and a mark that only this Scope can make, and only for this colleague. So there is
 /// nothing to keep meanwhile, and nobody can have somebody else's browser connect an account.
 priv fn signed(member: Option<scope.Id>, purpose: str, at: u64) -> str needs { scope.Vault } {
-    "$purpose.$at.${std.enc.hex_str(scope.Vault.name("gmail ${if member is .Some(id) { "$id" } else { "" }} $purpose $at"))}"
+    "$purpose.$at.${std.enc.hex_str(scope.Vault.sign("gmail ${if member is .Some(id) { "$id" } else { "" }} $purpose $at"))}"
 }
 
 /// What Google asks for with the code, and has only seen the hash of.
-priv fn proof(state: str) -> str needs { scope.Vault } { std.enc.hex_str(scope.Vault.name("gmail proof $state")) }
+priv fn proof(state: str) -> str needs { scope.Vault } { std.enc.hex_str(scope.Vault.sign("gmail proof $state")) }
 
 @derive(std.Json)
 priv struct Brought { purpose: str, changes: bool, code: str, proof: str, client: Client, door: str, who: str, outcome: str }

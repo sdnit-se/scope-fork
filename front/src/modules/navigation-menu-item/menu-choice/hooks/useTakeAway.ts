@@ -18,8 +18,8 @@ export const useTakeAway = () => {
 
       try {
         await (before.id === undefined
-          ? scope.make('entry', { member: me?.id, hides: ids }, id)
-          : scope.set('entry', id, { hides: ids }));
+          ? scope.make('entry', { member: me?.id, takes_away: ids }, id)
+          : scope.set('entry', id, { takes_away: ids }));
       } catch (error) {
         store.set(takenAwayState.atom, before);
         throw error;

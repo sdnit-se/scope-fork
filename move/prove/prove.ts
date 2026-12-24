@@ -86,8 +86,11 @@ async function served(env: Record<string, string | undefined>) {
     void (async () => { for await (const part of live.body!.pipeThrough(new TextDecoderStream())) for (const line of part.split("\n")) if (line.startsWith("data: ")) told.push({ at: performance.now(), kinds: line.slice(6).split(" ") }) })().catch(() => {})
     return told
   }
+  /** As the screens do: whoever is told to wait a moment asks again, twice. */
   const ask = async (token: string, name: string, input: unknown) => {
-    const got = await fetch(`${base}/do`, { method: "POST", headers: { ...as(token), "content-type": "application/json" }, body: JSON.stringify({ steps: [{ do: name, with: input }] }) }).catch(() => null)
+    const send = () => fetch(`${base}/do`, { method: "POST", headers: { ...as(token), "content-type": "application/json" }, body: JSON.stringify({ steps: [{ do: name, with: input }] }) }).catch(() => null)
+    let got = await send()
+    for (const ms of [300, 1_500]) if (got?.status === 503) { await wait(ms); got = await send() }
     return { ok: got?.ok ?? false, body: await got?.json().catch(() => null) }
   }
   return Object.assign(ask, { page })

@@ -53,8 +53,8 @@ priv fn database() -> pg.Config needs { std.sys.Env } fails { Stopped } {
 }
 
 /// What secrets are sealed with. A database is worth nothing to a thief without it, and neither is it to us. When it has leaked, start Scope with
-/// a new one, and with the old one as SCOPE_SECRET_BEFORE: then everything is sealed again before anybody is let in. After that nothing
-/// needs the old one any more.
+/// a new one, and with the old one as SCOPE_SECRET_BEFORE: then everything is sealed again before anybody is let in, and a program that has
+/// only the old one steps aside. After that only a backup from before needs the old one.
 priv fn sealing_word() -> str needs { std.sys.Env } fails { Stopped } {
     let word = required("SCOPE_SECRET")?
     if word.len() < 32 { fail Stopped { exit: 1, why: "SCOPE_SECRET must be 32 characters or more, such as the output of openssl rand -hex 32" } }
@@ -70,9 +70,10 @@ priv fn word_before() -> str needs { std.sys.Env } fails { Stopped } {
 priv fn address_here() -> str needs { std.sys.Env } { std.text.trim_matches(std.sys.Env.var_non_empty("SCOPE_ADDRESS") ?? "", "/") }
 
 /// Everything outside is the world, unless SCOPE_OUTSIDE says `nowhere`, and then nothing leaves, or names the doors of a stand that pretends
-/// to be all of it, such as `http://127.0.0.1:40101 smtp://127.0.0.1:40103`. A copy of a database is started with one of these.
+/// to be all of it, such as `http://127.0.0.1:40101 smtp://127.0.0.1:40103`. A copy of a database is started with one of these. One that is
+/// there and empty was meant to say something, so nothing is started with it.
 priv fn reach_here() -> Reach needs { std.sys.Env } fails { Stopped } {
-    let said = std.sys.Env.var_non_empty("SCOPE_OUTSIDE") ?? return .World
+    let said = std.sys.Env.var("SCOPE_OUTSIDE") ?? return .World
     if said == "nowhere" { return .Nowhere }
     let (web, mail): (str, str) = ("", "")
     for one in said.split(" ") {
@@ -86,7 +87,12 @@ priv fn serve() needs { std.sys.Host, std.Log, std.tasks.Tasks, Limits } fails {
     // Looked at here so that a wrong environment stops the start with its name and the reason.
     let _ = database()?
     let _ = word_before()?
-    let _ = reach_here()?
+    let leads: str = match reach_here()? {
+        .World => "the world",
+        .Nowhere => "nowhere",
+        .Stand { web, mail } => "$web $mail",
+    }
+    std.Log.info("everything outside leads to $leads")
     if address_here().is_empty() { fail Stopped { exit: 1, why: "SCOPE_ADDRESS must be the public address, such as https://crm.example.com" } }
     let listen = std.sys.Env.var_non_empty("SCOPE_LISTEN") ?? "127.0.0.1:8791"
     try {
@@ -115,7 +121,7 @@ priv fn key(name: str, role: str) -> str needs { Db, Vault, Outside } fails { Re
 }
 
 priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { Stopped } {
-    let (config, word, before) = (database()?, sealing_word()?, word_before()?)
+    let (config, word, before, reach) = (database()?, sealing_word()?, word_before()?, reach_here()?)
     provide { Db.Session(config), Outside.Shut } {
         try {
             let names = naming_key(word, before)?
@@ -126,7 +132,7 @@ priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { 
                     "erased" => erased_ids()?,
                     "restored" => restored(all_that_comes()?)?,
                     _ => {
-                        settled_with(whole_book()?, names, before)?
+                        settled_with(whole_book("", reach)?, names)?
                         "The database is this release's."
                     },
                 }

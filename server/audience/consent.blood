@@ -182,7 +182,7 @@ priv const EMAILS: str = "array_remove(array_append(p.more_emails, p.email), NUL
 /// `address_of` it is for Scope itself.
 pub fn ways_out(emails: Vec<str>) -> Vec<str> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let ids = address_of(emails)?
-    let tokens = [std.enc.base64_str(scope.Vault.name("way out:$id"), .UrlNoPad) for id in ids]
+    let tokens = [std.enc.base64_str(scope.Vault.sign("way out:$id"), .UrlNoPad) for id in ids]
     let new: Vec<Missing> = scope.known(sql"""
         SELECT DISTINCT a.id, array_append(a.ways_out, h) AS ways_out FROM unnest(${scope.listed(["$id" for id in ids])}::uuid[], ${scope.listed(tokens)}) u (id, token) JOIN address a ON a.id = u.id, encode(sha256(convert_to(token, 'UTF8')), 'hex') h
         WHERE (h = ANY (a.ways_out)) IS NOT TRUE

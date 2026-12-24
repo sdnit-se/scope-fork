@@ -221,7 +221,7 @@ priv fn made_ready(one: Plan) -> Ready needs { scope.Outside, scope.Vault } fail
 
 /// The seal is made for this colleague and this mail. Nobody else can make it, so nothing is sent that was not reviewed.
 priv fn seal_of(mail: Reviewed) -> str needs { scope.Records, scope.Vault } {
-    std.enc.hex_str(scope.Vault.name("reviewed ${if scope.Records.by().member is .Some(id) { "$id" } else { "" }} ${std.json.encode(mail)}"))
+    std.enc.hex_str(scope.Vault.sign("reviewed ${if scope.Records.by().member is .Some(id) { "$id" } else { "" }} ${std.json.encode(mail)}"))
 }
 
 priv fn reviewed(one: Plan, ready: Ready) -> Review needs { scope.Records, scope.Vault } fails { scope.Refusal } {

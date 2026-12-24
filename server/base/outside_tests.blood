@@ -102,6 +102,8 @@ priv fn writes_there(p: stand.Ports, mut wrong: Amiss) needs { Outside, std.sys.
 /// Everything goes to the stand: the web by the name of the server that was meant, and mail with the user that was.
 priv fn led_there(mut wrong: Amiss) needs { Outside } {
     wrong.came("the web", asked_there(Ask.get("https://api.kleer.se/v1/company/4711/client?limit=1", [Header { name: "x-token", value: "kleer-key" }, Header { name: "content-type", value: "application/json" }])), "200 {\"clients\":[{\"id\":10")
+    // What a stranger names is there too, though the stand is on this machine.
+    wrong.came("a stranger's address", asked_there(Ask { stranger: true, ..Ask.get("https://api.kleer.se/v1/company/4711/client?limit=2", [Header { name: "x-token", value: "kleer-key" }, Header { name: "content-type", value: "application/json" }]) }), "200 ")
     wrong.came("mail", letter_there("smtps://u%40example.test@mail.example.com:465"), "250 ")
     wrong.came("another user", letter_there("smtps://nobody@mail.example.com:465"), "unset: The mail server does not accept")
 }

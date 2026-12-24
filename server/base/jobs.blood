@@ -147,7 +147,7 @@ priv struct Heard { pub n: u64, pub kinds: Vec<str>, pub trouble: str, pub insid
 priv fn heard(book: Book, after: u64, trouble: str) -> Heard needs { Db, std.sys.Clock } fails { Refusal } {
     let told: Vec<str> = if Db.listens()? || after == 0 { [] } else { ["*"] }
     let until = std.sys.Clock.now() + 1_000 * MILLISECOND
-    let ours = sql"NOT EXISTS (SELECT FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])}))"
+    let ours = sql"${outgrown(book)} IS NULL"
     loop {
         let found: Option<Heard> = first(sql"""
             SELECT coalesce(max(n), 0) AS n, CASE WHEN $after = 0 THEN '{}'::text[] WHEN coalesce(max(n), 0) < $after THEN ARRAY['*'] ELSE array(SELECT DISTINCT kind FROM change WHERE n > $after) END AS kinds,

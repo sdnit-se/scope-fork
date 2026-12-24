@@ -8,6 +8,8 @@ test "what the server seals opens here, bound to its place" {
             let (sealed, id) = (here("SELECT secret FROM setting WHERE name = 'sealed'")?, here("SELECT id FROM setting WHERE name = 'sealed'")?)
             assert opened_here(sealed, "setting.secret:$id", words)? == "Hej på dig"
             assert (try opened_here(sealed, "setting.secret:${n(402)}", words)) is .Err(e) && e.why.contains("${n(402)} was sealed with another word")
+            // The server has written down which word it was, and nothing is laid with another.
+            assert New.ask("SELECT count(*) FROM naming", [])? == "1" && (try same_word(words)).is_ok() && (try same_word(Words { new: "another", ..words })).is_err()
         }
     }
 }
@@ -58,6 +60,10 @@ test "what a row keeps sealed is laid, compared and sent back, and what cannot b
             assert opened(asked_there("SELECT sealed FROM \"token\" WHERE id = n(401)")?, .Program, words)? == "Good day" && asked_there("SELECT sealed FROM \"token\" WHERE id = n(402)")? == "-"
             there("UPDATE \"token\" SET sealed = 'enc:v2:00000000:AAAA' WHERE id = n(401)")?
             assert (try pass(r, mut Vec.new<Since>(), .All)) is .Err(e) && e.why.contains("the key 00000000, which was not given")
+            // Once the server seals with another word, nothing that it could not open comes in.
+            there("UPDATE \"token\" SET sealed = ${literal(sealed_there("Too late", .Program, words)?)}")?
+            New.say("UPDATE naming SET word = 'another'")?
+            assert (try pass(r, mut Vec.new<Since>(), .All)) is .Err(e) && e.why.contains("seals with another word") && here("SELECT secret FROM setting WHERE id = n(402)")? == "-"
         }
     }
 }

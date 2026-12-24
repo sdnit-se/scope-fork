@@ -1,5 +1,6 @@
 /// What must not be read by accident: a key, a token, a confidential note. It is sealed as it is written and travels sealed,
-/// so it can stand in a call, a line of history or an answer and say nothing. It is opened where it is used.
+/// so it can stand in a call, a line of history or an answer and say nothing. It is opened where it is used. Only what stands in a field is
+/// sealed again when the word becomes another, so a job is left with the record and not with the secret.
 namespace scope
 
 /// `at` is the field and record it belongs to. Moved to another place it does not open.
@@ -17,8 +18,12 @@ pub shareable service Vault {
     fn seal(text: str, at: str) -> Secret;
     fn open(secret: Secret) -> str fails { Refusal };
     fn hmac(digest: Digest, key: [u8], data: [u8]) -> Vec<u8>;
-    /// 32 bytes that stand for a text and that only this Scope can make.
+    /// 32 bytes that stand for a text and that nobody can make without the word that Scope was started with. With another word they are others.
+    fn sign(text: str) -> Vec<u8>;
+    /// The same for ids, which have to stay what they are when the word becomes another. Whoever has the database can make these.
     fn name(text: str) -> Vec<u8>;
+    /// What each word is known by that opens something here, first the one that seals. It says nothing of the word itself.
+    fn words() -> Vec<str>;
     /// Bytes nobody can guess, for a key or a session.
     fn random(length: u64) -> Vec<u8>;
 }
@@ -47,6 +52,7 @@ priv const TAG: u64 = 16
 
 pub layer Vault.Live(word: str): Vault needs { Crypto } {
     let key: Vec<u8> = key_for(word, SEALS)
+    let signs: Vec<u8> = key_for(word, SIGNS)
     let names: Vec<u8> = key_for(word, NAMES)
 
     fn seal(text: str, at: str) -> Secret {
@@ -61,7 +67,9 @@ pub layer Vault.Live(word: str): Vault needs { Crypto } {
     fn open(secret: Secret) -> str fails { Refusal } { unsealed(key, secret) ?? fail Refusal.new(.Broken, "${secret.at} was sealed with another key than SCOPE_SECRET.") }
 
     fn hmac(digest: Digest, key: [u8], data: [u8]) -> Vec<u8> { authentic(if digest is .Sha1 { Crypto.sha1() } else { Crypto.sha256() }, key, data) }
+    fn sign(text: str) -> Vec<u8> { authentic(Crypto.sha256(), signs, text) }
     fn name(text: str) -> Vec<u8> { authentic(Crypto.sha256(), names, text) }
+    fn words() -> Vec<str> { [known_by(word)] }
     fn random(length: u64) -> Vec<u8> { drawn(length) }
 }
 
@@ -71,6 +79,11 @@ pub layer Vault.Before(word: str): Vault needs { Vault, Crypto } {
         let opened = try Vault.open(secret)
         if opened is .Ok(_) || word.is_empty() { return opened? }
         unsealed(key_for(word, SEALS), secret) ?? opened?
+    }
+    fn words() -> Vec<str> {
+        let all = Vault.words()
+        if !word.is_empty() { all.push(known_by(word)) }
+        all
     }
     ..
 }
@@ -84,7 +97,9 @@ pub layer Vault.Naming(key: str): Vault needs { Vault, Crypto } {
 
 /// What the keys from the word are for.
 priv const SEALS: str = "scope: sealed fields"
+priv const SIGNS: str = "scope: signs"
 priv const NAMES: str = "scope: ids"
+priv const KNOWN: str = "scope: this word"
 
 priv fn unsealed(key: [u8], secret: Secret) -> Option<str> needs { Crypto } {
     let .Some(all) = (try std.enc.base64_decode_vec(secret.sealed, .Standard)).ok() else { return .None }
@@ -94,6 +109,8 @@ priv fn unsealed(key: [u8], secret: Secret) -> Option<str> needs { Crypto } {
     let tag = std.slice.to_vec(bytes[end..])
     (try std.bytes.to_str(ciphered(key, bytes[..NONCE], secret.at, bytes[NONCE..end], mut tag, false)?)).ok()
 }
+
+priv fn known_by(word: str) -> str needs { Crypto } { std.enc.hex_str(key_for(word, KNOWN)) }
 
 priv fn key_for(word: str, use: str) -> Vec<u8> needs { Crypto } { authentic(Crypto.sha256(), use, word) }
 

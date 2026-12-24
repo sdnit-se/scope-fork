@@ -17,7 +17,7 @@ namespace moving
 priv bundle Trying = { std.sys.Host, std.Log.Null, Crypto, Trials.Dropped }
 
 priv const OLD_WORD: str = "the word of an old program that is no more"
-priv const NEW_WORD: str = "a word for trials that is long enough"
+priv const NEW_WORD: str = "a word that is long enough for this one"
 
 /// The databases of one test, which end with it.
 priv service Trials { fn made(one: pg.Config); }

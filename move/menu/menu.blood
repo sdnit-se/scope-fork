@@ -21,7 +21,7 @@ pub fn area(mut p: moving.Plan) {
     p.lays("entry", "_menuChoice", only: SOMETHING, always: true, back: "false")
     p.passes("NOT ($SOMETHING)", "Somebody took nothing away, or has left")
     p.made("member", "workspaceMemberId", CHOOSER)
-    p.same("hides", "hiddenNavigationMenuItemIds")
+    p.same("takes_away", "hiddenNavigationMenuItemIds")
     p.leaves("position", "Nobody sorted what they had taken away")
 }
 

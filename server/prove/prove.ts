@@ -185,9 +185,12 @@ await part("starting", 22, async () => {
   is("a first start that is killed at a random moment does not stand in the way of the second", came === 15, `${came} of 15`)
   const bad = Bun.spawnSync([scope, "serve"], { env: { ...env(db), SCOPE_SECRET: "too short" } }), said = bad.stderr.toString()
   is("a wrong environment stops the start with its name and never its value", bad.exitCode === 1 && said.includes("SCOPE_SECRET must be") && !said.includes("too short"))
+  // A copy without a word of where things go would write to the company's customers.
+  const unsaid = Bun.spawnSync([scope, "serve"], { env: { ...env(db), SCOPE_OUTSIDE: "" } }), shut = await serve(db, scope, true, { SCOPE_OUTSIDE: "nowhere" })
+  is("where everything outside leads is told, and never left empty", unsaid.exitCode === 1 && unsaid.stderr.toString().includes("SCOPE_OUTSIDE is nowhere, or") && (await shut.log()).includes("outside leads to nowhere") && (await three[0].log()).includes("outside leads to the world"))
 })
 
-await part("the client", 3, async () => {
+await part("the client", 8, async () => {
   const { db, server, sql, owner, token } = await company()
   const [deal, acme] = [id(), id()]
   await owner.change([{ kind: "company", id: acme, make: true, set: { name: "Acme" } }, { kind: "deal", id: deal, make: true, set: { name: "First", company: acme } }])
@@ -215,29 +218,31 @@ await part("the client", 3, async () => {
   stop()
   const as = (origin: string) => fetch(`${server.base}/do`, { method: "POST", headers: { cookie: `__Host-twenty-session=${session}`, "content-type": "application/json", origin }, body: '{"steps":[{"do":"me"}]}' }).then((r) => r.status)
   // A session belongs to a colleague, which a key does not.
-  const session = `sess_${id()}`
-  await sql.begin(async (tx) => {
-    const member = id()
-    await tx`SELECT set_config('scope.who', '{"via":"Kim"}', true)`
-    await tx`INSERT INTO member (id, given, email) VALUES (${member}, 'Mia', 'mia@example.test')`
-    await tx`INSERT INTO pass (id, hash, member) VALUES (${id()}, encode(sha256(convert_to(${session}, 'UTF8')), 'hex'), ${member})`
+  const hand = (work: (tx: any) => Promise<unknown>) => sql.begin(async (tx) => { await tx`SELECT set_config('scope.who', '{"via":"Kim"}', true)`; await work(tx) })
+  const [session, short, left] = ["long", "short", "left"].map((name) => `sess_${name}_${id()}`), [mia, bo] = [id(), id()]
+  await hand(async (tx) => {
+    await tx`INSERT INTO member (id, given, email) VALUES (${mia}, 'Mia', 'mia@example.test'), (${bo}, 'Bo', 'bo@example.test')`
+    for (const [one, member, ends] of [[session, mia, null], [short, mia, new Date(Date.now() + 4_000)], [left, bo, null]] as const) await tx`INSERT INTO pass (id, hash, member, ends_at) VALUES (${id()}, encode(sha256(convert_to(${one}, 'UTF8')), 'hex'), ${member}, ${ends})`
   })
   is("a session counts on our own pages only", await as("https://evil.test") === 403 && await as("https://crm.example.test") === 200)
-  // Two pages are open, one by that session and one by a key. The session ends, and the page with it.
+  // Each has a page open, and one is open by a key. A page ends with what let it in.
   const open = async (headers: Record<string, string>) => {
-    const page = { words: "", over: false }, live = await fetch(`${server.base}/live`, { headers })
-    void (async () => { for await (const part of live.body!.pipeThrough(new TextDecoderStream())) page.words += part; page.over = true })().catch(() => {})
+    const page = { words: "", over: 0 }, live = await fetch(`${server.base}/live`, { headers })
+    void (async () => { for await (const part of live.body!.pipeThrough(new TextDecoderStream())) page.words += part; page.over = Date.now() })().catch(() => {})
     return page
   }
-  const [hers, ours] = [await open({ cookie: `__Host-twenty-session=${session}` }), await open({ authorization: `Bearer ${token}` })]
+  const [hers, brief, his] = await Promise.all([session, short, left].map((one) => open({ cookie: `__Host-twenty-session=${one}` }))), ours = await open({ authorization: `Bearer ${token}` }), began = Date.now()
   await owner.set("deal", deal, { name: "Both hear" })
-  is("a page that is open hears of what happens", await until(() => hers.words.includes("deal") && ours.words.includes("deal"), 3_000))
+  is("a page that is open hears of what happens", await until(() => [hers, brief, his, ours].every((page) => page.words.includes("deal")), 3_000))
+  await hand((tx) => tx`UPDATE member SET left_at = now() WHERE id = ${bo}`)
+  is("it ends when its colleague leaves", await until(() => !!his.over, 2_000) && !hers.over && !brief.over)
+  is("and when the session has run out by itself", await until(() => !!brief.over, 6_000) && !hers.over && brief.over - began > 2_000, `${brief.over - began} ms`)
   const ended = Date.now()
-  await sql.begin(async (tx) => { await tx`SELECT set_config('scope.who', '{"via":"Kim"}', true)`; await tx`UPDATE pass SET ends_at = now() WHERE member IS NOT NULL` })
-  is("and ends with the session that let it in, while the others stay", await until(() => hers.over, 3_000) && !ours.over, `${Date.now() - ended} ms`)
+  await hand((tx) => tx`UPDATE pass SET ends_at = now() WHERE member = ${mia}`)
+  is("and when somebody ends it, while the others stay", await until(() => !!hers.over, 3_000) && !ours.over, `${Date.now() - ended} ms`)
   const asked = Date.now()
   await server.end()
-  is("a page that is open does not hold up the end of the program", ours.over && Date.now() - asked < 5_000, `${Date.now() - asked} ms`)
+  is("a page that is open does not hold up the end of the program", !!ours.over && Date.now() - asked < 5_000, `${Date.now() - asked} ms`)
 })
 
 await part("killing cells", 5, async () => {
@@ -478,21 +483,23 @@ function post(slow = 5, silent = false) {
 await part("a new word", 5, async () => {
   const { db, server, sql, owner } = await company(), mail = post(), old = env(db).SCOPE_SECRET, now = "the word that comes after it, just as long"
   await mailed(owner, mail.port)
-  const sends = async (one: Parameters<typeof write>[0], subject: string) => {
-    await write(one, [subject], [id()], token)
+  const inside = await key(db, "inside", "scope"), sends = async (one: Parameters<typeof write>[0], subject: string) => {
+    await write(one, [subject], [id()], inside)
     return until(() => mail.got.has(subject), 3_000)
   }
-  const token = await key(db, "inside", "scope")
+  const token = await key(db), secret = (base: string, text: string) => call(base, token, [{ do: "change", with: { changes: [{ kind: "setting", id: id(), make: true, set: { name: id(), secret: text } }] } }])
   is("a letter goes with the password that is sealed", await sends(server, "First"))
+  // The new one is up before the old one goes, as in production.
+  const both = await serve(db, scope, true, { SCOPE_SECRET: now, SCOPE_SECRET_BEFORE: old }), late = await secret(server.base, "too late")
+  is("with a new word beside the old one everything is sealed again", /"sealed again","fields":\{"count":\d+,"lost":0\}/.test(await both.log()) && await sends(both, "Second"))
+  is("the program that has only the old one steps aside, so nothing is sealed with it any more", late.status === 503 && late.text.includes("sealed with another word"), late.text)
   await server.end()
-  const both = await serve(db, scope, true, { SCOPE_SECRET: now, SCOPE_SECRET_BEFORE: old })
-  is("with a new word beside the old one everything is sealed again", (await both.log()).includes('"msg":"sealed again","fields":{"count":2,"lost":0}') && (await sends(both, "Second")))
   await both.end()
   const after = await serve(db, scope, true, { SCOPE_SECRET: now })
-  is("and the old one is needed no more", await sends(after, "Third"))
+  is("and the old one is needed no more", await sends(after, "Third") && (await secret(after.base, "in time")).status === 200)
   await after.end()
-  const thief = await serve(db)
-  is("nor does it open anything", !(await sends(thief, "Fourth")) && String((await sql`SELECT trouble FROM call WHERE trouble IS NOT NULL ORDER BY at DESC LIMIT 1`)[0]?.trouble).includes("was sealed with another key"))
+  const thief = await serve(db, scope, false)
+  is("nor does it start anything", await until(() => thief.child.exitCode !== null) && thief.child.exitCode === 1 && (await thief.log()).includes("sealed with another word than SCOPE_SECRET"))
   mail.stop()
 })
 
@@ -623,6 +630,26 @@ await part("nobody shuts the others out", 40, async () => {
   going = false
   await looking
   is("nor one that looks at a heavy change over and over", saved.no === 0 && saved.good >= 3, saved.said)
+  // Sessions of the old program that are not known here yet may come any moment, and strangers can make some up.
+  const sessions = Array.from({ length: 8 }, () => `sess_${id()}`), brought = (some: string[]) => sql.begin(async (tx) => {
+    await tx`SELECT set_config('scope.who', '{"rule":"move"}', true)`
+    for (const one of some) await tx`INSERT INTO pass (id, hash, member) SELECT ${id()}, encode(sha256(convert_to(${one}, 'UTF8')), 'hex'), id FROM member LIMIT 1`
+  })
+  await owner.make("member", { given: "Mia", email: "mia@example.test" })
+  await brought(sessions.slice(0, 6))
+  await sql`INSERT INTO resting VALUES ('colleagues', now())`
+  const me = async (session: string) => { const start = performance.now(), { status } = await fetch(`${server.base}/do`, { method: "POST", headers: { cookie: `__Host-twenty-session=${session}`, "content-type": "application/json", origin: "https://crm.example.test" }, body: '{"steps":[{"do":"me"}]}' }); return { status, ms: performance.now() - start } }
+  const made_up = flood(30, () => me(id()))
+  await wait(500)
+  const first = []
+  for (const one of sessions.slice(0, 6)) first.push(await me(one))
+  going = false
+  await made_up
+  is("nor thirty who make up sessions that might still come", first.every((a) => a.status === 200 && a.ms < 1_000), first.map((a) => `${a.status} in ${a.ms.toFixed(0)} ms`).join(", "))
+  const early = await Promise.all(sessions.slice(6).map(me))
+  await brought([sessions[6]])
+  await wait(1_600)
+  is("one that does come is asked to wait a moment and is in, and one that does not is signed out", early.every((a) => a.status === 503) && (await me(sessions[6])).status === 200 && (await me(sessions[7])).status === 401)
 })
 
 await part("large answers and slow readers", 17, async () => {
@@ -709,6 +736,25 @@ await part("an upgrade while people work", 20, async () => {
   const late = await serve(db, scope, false)
   await wait(2_500)
   is("an older one that is started now stops by itself and says why", late.child.exitCode === 1 && (await late.log()).includes("taken over by a newer Scope"))
+})
+
+await part("the release before this one", 6, async () => {
+  const before = `${dir}/before`
+  if (!(await Bun.file(before).exists())) return is("a published release can be fetched", !process.env.CI, "it could not, so this is left out")
+  const db = await fresh(), old = await serve(db, before), token = (await $`${before} key owner owner`.env(env(db)).quiet().text()).trim(), task = { kind: "task", make: true, set: { title: "x" } }
+  const asked = async (base: string) => Promise.all([
+    { do: "find", with: { kind: "person" } }, { do: "find", with: { kind: "company" } }, { do: "kinds" }, { do: "inbox" }, { do: "change", with: { changes: [{ ...task, id: id() }] } },
+  ].map(async (step) => ({ step: step.do, ...await call(base, token, [step]) })))
+  // It either knows nothing that it cannot read or says that its time is over. A fault would be everybody's.
+  const well = (all: Awaited<ReturnType<typeof asked>>) => all.every((one) => one.status === 200) || all.every((one) => one.status === 503 && one.text.includes("A newer Scope is taking over"))
+  is("it works", (await asked(old.base)).every((one) => one.status === 200), await Bun.file(before).text().then((text) => text.match(/scope:(\w+)/)?.[1]))
+  const now = await serve(db), beside = await asked(old.base)
+  is("beside this one it goes on or steps aside", well(beside), beside.map((one) => `${one.step} ${one.status}${one.status === 500 ? one.text : ""}`).join(", "))
+  is("and this one works on what it made", (await asked(now.base)).every((one) => one.status === 200))
+  await old.end(); await now.end()
+  const again = await serve(db, before, false)
+  await until(async () => again.child.exitCode !== null || await again.ready())
+  is("started again it goes on or says why not", again.child.exitCode === null ? well(await asked(again.base)) : (await again.log()).includes("taken over by a newer Scope"), (await again.log()).split("\n").at(-2))
 })
 
 await part("a backup", 2, async () => {

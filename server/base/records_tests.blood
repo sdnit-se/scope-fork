@@ -81,6 +81,14 @@ test "a row that is found by a text says in which of its fields it stood, with s
             let note = at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"all":[{"words":"the fjord"}]}}"#))?, "rows.0.matched")
             // Once, in the text itself, and not as the editor keeps it nor in the title that is made of it.
             assert at(std.json.decode(note)?, "*.field") == "body" && note.contains("About the fjord and what comes after") && at(tried(sven, "find", asking("company", r#"{"fields":["name"],"where":{"words":"public sec"}}"#))?, "rows.0.matched.0.field") == "sort"
+            // What a note is about counts too, and every text that is looked for, also where one of several is enough.
+            let _ = tried(sven, "change", these([Change.make("about", new_id()?, [to("item", uuid(Db.ask(sql"SELECT id FROM note")?)?), to("target", acme)])]))?
+            for (ask, told) in [
+                (r#"{"words":"fjordbyn"}"#, r#"[{"field":"about","quote":"Fjordbyn"}]"#), (r#"{"any":[{"words":"fjordbyn"},{"words":"nobody"}]}"#, r#"[{"field":"about","quote":"Fjordbyn"}]"#), (r#"{"any":[{"field":"body","empty":false},{"words":"nobody"}]}"#, "[]"),
+            ] { assert at(tried(sven, "find", asking("note", "{\"fields\":[],\"where\":$ask}"))?, "rows.0.matched") == told }
+            // The search of everything also finds what has only one of the words. A list does not, through a link either.
+            assert at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"words":"fjordbyn nobody"}}"#))?, "rows") == "[]"
+            assert at(tried(sven, "find", asking("person", r#"{"fields":[],"where":{"all":[{"words":"captain"},{"words":"skepp"}]}}"#))?, "rows.0.matched.*.field") == "title|more_emails"
             // A question that looks for no text says nothing of it, and what somebody may not see is not quoted.
             assert at(tried(sven, "find", asking("person", r#"{"fields":["name"],"where":{"field":"title","has":"fjord"}}"#))?, "rows.0") == "{\"id\":\"$asa\",\"name\":\"Åsa\"}"
             let _ = as_scope([Change.to("field", id_of("field:person.title"), [to("closed", true)])])?

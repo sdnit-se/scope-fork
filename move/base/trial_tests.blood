@@ -1,5 +1,5 @@
 /// How anything here is tried: on an old database and a new one of its own, both real. `check.sh` makes the two that these are copied from,
-/// the old one from `trial/old.sql` and the new one with the server itself.
+/// the old one from `trial/old.sql` and each area's `old.sql`, and the new one with the server itself.
 ///
 ///     test "what must hold" {
 ///         provide { Trying } {

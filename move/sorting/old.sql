@@ -1,0 +1,3 @@
+CREATE TABLE scope.sortera (member uuid PRIMARY KEY REFERENCES core."userWorkspace" (id) ON DELETE CASCADE, connection text NOT NULL);
+CREATE TABLE scope.sortera_label (member uuid REFERENCES scope.sortera ON DELETE CASCADE, message_id text NOT NULL, label_id text NOT NULL, history_id text NOT NULL, undoable boolean NOT NULL DEFAULT true, PRIMARY KEY (member, message_id));
+CREATE TABLE scope.sortera_activity (member uuid REFERENCES scope.sortera ON DELETE CASCADE, id bigint GENERATED ALWAYS AS IDENTITY, message_id text NOT NULL, sorted_at timestamptz NOT NULL DEFAULT now(), detail text NOT NULL, undone boolean, pending_since text, PRIMARY KEY (member, id));

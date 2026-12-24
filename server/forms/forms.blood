@@ -253,8 +253,10 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
         changes.push(scope.Change.make("note", note, [scope.to("heading", "${said(one, "Webbformulär", "Website form")}: ${one.name}"), scope.to("body", everything(one)), scope.to("happened", one.received)]))
         about.push((note, who))
     }
+    let begun: Option<scope.Id> = .None
     if !one.old && person is .Some(who) && one.deal_stage.is_some() && one.sort != "event" {
         let deal = scope.Records.id_for("submission:$id:deal")?
+        begun = .Some(deal)
         changes.push(scope.Change.make("deal", deal, [scope.to("name", "${one.name}: $sender"), scope.to("contact", who), scope.to("company", if fits.len() == 1 { fits[0].company } else { Option<scope.Id>.None }), scope.to("owner", one.owner), scope.to("stage", one.deal_stage), scope.to("sort", "consulting")]))
         outcome.push(scope.to("deal", deal))
     }
@@ -266,6 +268,7 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
         changes.push(if one.task.is_some() { scope.Change.to("task", task, set) } else { scope.Change.make("task", task, set) })
         outcome.push(scope.to("task", task))
         if person is .Some(who) { about.push((task, who)) }
+        if begun is .Some(deal) { about.push((task, deal)) }
     }
     for (item, target) in about { changes.push(scope.Change.make("about", scope.Records.id_for("about:$item:$target")?, [scope.to("item", item), scope.to("target", target)])) }
     // Nobody has to do anything about a sign-up for the newsletter, nor about what came before Scope.

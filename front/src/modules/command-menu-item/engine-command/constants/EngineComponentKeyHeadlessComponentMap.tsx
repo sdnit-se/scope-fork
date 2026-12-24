@@ -10,7 +10,6 @@ import { ComposeEmailCommand } from '@/command-menu-item/engine-command/global/c
 import { EditLayoutCommand } from '@/command-menu-item/engine-command/global/components/EditLayoutCommand';
 import { DeleteRecordsCommand } from '@/command-menu-item/engine-command/record/components/DeleteRecordsCommand';
 import { DestroyRecordsCommand } from '@/command-menu-item/engine-command/record/components/DestroyRecordsCommand';
-import { ExportRecordsCommand } from '@/command-menu-item/engine-command/record/components/ExportRecordsCommand';
 import { AddRecordsToMessageListCommand } from '@/command-menu-item/engine-command/record/components/AddRecordsToMessageListCommand';
 import { AddViewToMessageListNoSelectionRecordCommand } from '@/command-menu-item/engine-command/record/no-selection/components/AddViewToMessageListNoSelectionRecordCommand';
 import { RestoreRecordsCommand } from '@/command-menu-item/engine-command/record/components/RestoreRecordsCommand';
@@ -19,23 +18,19 @@ import { UpdateMultipleRecordsCommand } from '@/command-menu-item/engine-command
 import { CreateNewRecordCommand } from '@/command-menu-item/engine-command/record/no-selection/components/CreateNewRecordCommand';
 import { CreateNewViewNoSelectionRecordCommand } from '@/command-menu-item/engine-command/record/no-selection/components/CreateNewViewNoSelectionRecordCommand';
 import { HideDeletedRecordsNoSelectionRecordCommand } from '@/command-menu-item/engine-command/record/no-selection/components/HideDeletedRecordsNoSelectionRecordCommand';
-import { ImportRecordsNoSelectionRecordCommand } from '@/command-menu-item/engine-command/record/no-selection/components/ImportRecordsNoSelectionRecordCommand';
 import { SeeDeletedRecordsNoSelectionRecordCommand } from '@/command-menu-item/engine-command/record/no-selection/components/SeeDeletedRecordsNoSelectionRecordCommand';
 import { AddToFavoritesCommand } from '@/command-menu-item/engine-command/record/components/AddToFavoritesCommand';
 import { MergeWithRecordSingleRecordCommand } from '@/command-menu-item/engine-command/record/single-record/components/MergeWithRecordSingleRecordCommand';
 import { NavigateToNextRecordSingleRecordCommand } from '@/command-menu-item/engine-command/record/single-record/components/NavigateToNextRecordSingleRecordCommand';
 import { NavigateToPreviousRecordSingleRecordCommand } from '@/command-menu-item/engine-command/record/single-record/components/NavigateToPreviousRecordSingleRecordCommand';
 import { RemoveFromFavoritesCommand } from '@/command-menu-item/engine-command/record/components/RemoveFromFavoritesCommand';
-import { CancelDashboardSingleRecordCommand } from '@/command-menu-item/engine-command/record/single-record/dashboard/components/CancelDashboardSingleRecordCommand';
-import { DuplicateDashboardSingleRecordCommand } from '@/command-menu-item/engine-command/record/single-record/dashboard/components/DuplicateDashboardSingleRecordCommand';
 import { DuplicateMessageListSingleRecordCommand } from '@/command-menu-item/engine-command/record/single-record/message-list/components/DuplicateMessageListSingleRecordCommand';
-import { EditDashboardSingleRecordCommand } from '@/command-menu-item/engine-command/record/single-record/dashboard/components/EditDashboardSingleRecordCommand';
-import { SaveDashboardSingleRecordCommand } from '@/command-menu-item/engine-command/record/single-record/dashboard/components/SaveDashboardSingleRecordCommand';
 import { ReplyToEmailThreadCommand } from '@/command-menu-item/engine-command/record/single-record/message-thread/components/ReplyToEmailThreadCommand';
 import { CoreObjectNamePlural } from '@/object-metadata/types/CoreObjectNamePlural';
 import { msg } from '@lingui/core/macro';
 import { AppPath, SettingsPath, SidePanelPages } from 'twenty-shared/types';
 import { IconSearch } from 'twenty-ui/icon';
+import { areaCommand } from '~/areas/command';
 import { EngineComponentKey } from '~/generated-metadata/graphql';
 
 export const ENGINE_COMPONENT_KEY_COMPONENT_MAP: Record<
@@ -52,9 +47,7 @@ export const ENGINE_COMPONENT_KEY_COMPONENT_MAP: Record<
   [EngineComponentKey.MERGE_WITH_RECORD]: (
     <MergeWithRecordSingleRecordCommand />
   ),
-  [EngineComponentKey.DUPLICATE_DASHBOARD]: (
-    <DuplicateDashboardSingleRecordCommand />
-  ),
+  [EngineComponentKey.DUPLICATE_DASHBOARD]: null,
   [EngineComponentKey.DUPLICATE_MESSAGE_LIST]: (
     <DuplicateMessageListSingleRecordCommand />
   ),
@@ -62,23 +55,19 @@ export const ENGINE_COMPONENT_KEY_COMPONENT_MAP: Record<
   [EngineComponentKey.ADD_VIEW_TO_MESSAGE_LIST]: (
     <AddViewToMessageListNoSelectionRecordCommand />
   ),
-  [EngineComponentKey.SAVE_DASHBOARD_LAYOUT]: (
-    <SaveDashboardSingleRecordCommand />
-  ),
+  [EngineComponentKey.SAVE_DASHBOARD_LAYOUT]: null,
   [EngineComponentKey.NAVIGATE_TO_NEXT_RECORD]: (
     <NavigateToNextRecordSingleRecordCommand />
   ),
   [EngineComponentKey.NAVIGATE_TO_PREVIOUS_RECORD]: (
     <NavigateToPreviousRecordSingleRecordCommand />
   ),
-  [EngineComponentKey.EXPORT_RECORDS]: <ExportRecordsCommand />,
+  [EngineComponentKey.EXPORT_RECORDS]: areaCommand('sheets.export'),
   [EngineComponentKey.UPDATE_MULTIPLE_RECORDS]: (
     <UpdateMultipleRecordsCommand />
   ),
-  [EngineComponentKey.IMPORT_RECORDS]: (
-    <ImportRecordsNoSelectionRecordCommand />
-  ),
-  [EngineComponentKey.EXPORT_VIEW]: <ExportRecordsCommand />,
+  [EngineComponentKey.IMPORT_RECORDS]: areaCommand('sheets.import'),
+  [EngineComponentKey.EXPORT_VIEW]: areaCommand('sheets.export'),
   [EngineComponentKey.SEE_DELETED_RECORDS]: (
     <SeeDeletedRecordsNoSelectionRecordCommand />
   ),
@@ -89,12 +78,8 @@ export const ENGINE_COMPONENT_KEY_COMPONENT_MAP: Record<
     <HideDeletedRecordsNoSelectionRecordCommand />
   ),
   [EngineComponentKey.EDIT_RECORD_PAGE_LAYOUT]: <EditLayoutCommand />,
-  [EngineComponentKey.EDIT_DASHBOARD_LAYOUT]: (
-    <EditDashboardSingleRecordCommand />
-  ),
-  [EngineComponentKey.CANCEL_DASHBOARD_LAYOUT]: (
-    <CancelDashboardSingleRecordCommand />
-  ),
+  [EngineComponentKey.EDIT_DASHBOARD_LAYOUT]: null,
+  [EngineComponentKey.CANCEL_DASHBOARD_LAYOUT]: null,
   [EngineComponentKey.NAVIGATION]: <NavigationEngineCommand />,
   // TODO: remove these keys once `upgrade:1-21:refactor-navigation-commands` has run
   [EngineComponentKey.GO_TO_PEOPLE]: (
@@ -185,7 +170,7 @@ export const ENGINE_COMPONENT_KEY_COMPONENT_MAP: Record<
   [EngineComponentKey.RESTORE_MULTIPLE_RECORDS]: <RestoreRecordsCommand />,
   [EngineComponentKey.DESTROY_SINGLE_RECORD]: <DestroyRecordsCommand />,
   [EngineComponentKey.DESTROY_MULTIPLE_RECORDS]: <DestroyRecordsCommand />,
-  [EngineComponentKey.EXPORT_FROM_RECORD_INDEX]: <ExportRecordsCommand />,
-  [EngineComponentKey.EXPORT_FROM_RECORD_SHOW]: <ExportRecordsCommand />,
-  [EngineComponentKey.EXPORT_MULTIPLE_RECORDS]: <ExportRecordsCommand />,
+  [EngineComponentKey.EXPORT_FROM_RECORD_INDEX]: areaCommand('sheets.export'),
+  [EngineComponentKey.EXPORT_FROM_RECORD_SHOW]: areaCommand('sheets.export'),
+  [EngineComponentKey.EXPORT_MULTIPLE_RECORDS]: areaCommand('sheets.export'),
 };

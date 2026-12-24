@@ -8,11 +8,8 @@ import { FieldWidget } from '@/page-layout/widgets/field/components/FieldWidget'
 import { FieldsWidget } from '@/page-layout/widgets/fields/components/FieldsWidget';
 import { FileWidget } from '@/page-layout/widgets/files/components/FileWidget';
 import { FrontComponentWidgetRenderer } from '@/page-layout/widgets/front-component/components/FrontComponentWidgetRenderer';
-import { GraphWidgetRenderer } from '@/page-layout/widgets/graph/components/GraphWidgetRenderer';
-import { IframeWidget } from '@/page-layout/widgets/iframe/components/IframeWidget';
 import { MessageCampaignBodyWidget } from '@/page-layout/widgets/message-campaign/components/MessageCampaignBodyWidget';
 import { NoteWidget } from '@/page-layout/widgets/notes/components/NoteWidget';
-import { StandaloneRichTextWidgetRenderer } from '@/page-layout/widgets/standalone-rich-text/components/StandaloneRichTextWidgetRenderer';
 import { TaskWidget } from '@/page-layout/widgets/tasks/components/TaskWidget';
 import { TimelineWidget } from '@/page-layout/widgets/timeline/components/TimelineWidget';
 import { RecordTableWidgetRenderer } from '@/page-layout/widgets/record-table/components/RecordTableWidgetRenderer';
@@ -45,12 +42,6 @@ export const WidgetContentRenderer = ({
   }
 
   switch (widget.type) {
-    case WidgetType.GRAPH:
-      return <GraphWidgetRenderer widget={widget} />;
-
-    case WidgetType.IFRAME:
-      return <IframeWidget widget={widget} />;
-
     case WidgetType.FIELD:
       return <FieldWidget widget={widget} />;
 
@@ -77,9 +68,6 @@ export const WidgetContentRenderer = ({
 
     case WidgetType.CALENDAR:
       return <CalendarWidget widget={widget} />;
-
-    case WidgetType.STANDALONE_RICH_TEXT:
-      return <StandaloneRichTextWidgetRenderer widget={widget} />;
 
     case WidgetType.FRONT_COMPONENT:
       return <FrontComponentWidgetRenderer widget={widget} />;

@@ -1,4 +1,4 @@
-import { PAGE_LAYOUT_FRAGMENT } from '@/dashboards/graphql/fragments/pageLayoutFragment';
+import { PAGE_LAYOUT_FRAGMENT } from '@/page-layout/graphql/fragments/pageLayoutFragment';
 import { gql } from '@apollo/client';
 
 export const FIND_ALL_RECORD_FORM_PAGE_LAYOUTS = gql`

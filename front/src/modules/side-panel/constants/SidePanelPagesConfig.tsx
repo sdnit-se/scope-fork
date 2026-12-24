@@ -11,12 +11,9 @@ import { SidePanelCreateRelatedRecordPage } from '@/side-panel/pages/create-rela
 import { SidePanelRecordCreationFormPage } from '@/side-panel/pages/record-creation-form/components/SidePanelRecordCreationFormPage';
 import { SidePanelRecordCreationFormSettingsPage } from '@/side-panel/pages/record-creation-form-settings/components/SidePanelRecordCreationFormSettingsPage';
 import { SidePanelFrontComponentPage } from '@/side-panel/pages/front-component/components/SidePanelFrontComponentPage';
-import { SidePanelDashboardChartSettings } from '@/side-panel/pages/page-layout/components/dashboard/SidePanelDashboardChartSettings';
-import { SidePanelDashboardIframeSettings } from '@/side-panel/pages/page-layout/components/dashboard/SidePanelDashboardIframeSettings';
 import { SidePanelDashboardRecordTableSettings } from '@/side-panel/pages/page-layout/components/dashboard/SidePanelDashboardRecordTableSettings';
 import { SidePanelRecordPageFieldSettings } from '@/side-panel/pages/page-layout/components/record-page/SidePanelRecordPageFieldSettings';
 import { SidePanelRecordPageFieldsSettings } from '@/side-panel/pages/page-layout/components/record-page/SidePanelRecordPageFieldsSettings';
-import { SidePanelPageLayoutDashboardWidgetTypeSelect } from '@/side-panel/pages/page-layout/components/SidePanelPageLayoutDashboardWidgetTypeSelect';
 import { SidePanelPageLayoutRecordPageWidgetTypeSelect } from '@/side-panel/pages/page-layout/components/SidePanelPageLayoutRecordPageWidgetTypeSelect';
 import { SidePanelPageLayoutTabSettings } from '@/side-panel/pages/page-layout/components/SidePanelPageLayoutTabSettings';
 import { SidePanelPageLayoutWidgetSettings } from '@/side-panel/pages/page-layout/components/SidePanelPageLayoutWidgetSettings';
@@ -38,15 +35,6 @@ export const SIDE_PANEL_PAGES_CONFIG = new Map<
   [SidePanelPages.UpdateRecords, <SidePanelUpdateMultipleRecords />],
   [SidePanelPages.EditRichText, <SidePanelEditRichTextPage />],
   [SidePanelPages.SearchRecords, <SidePanelSearchRecordsPage />],
-  [
-    SidePanelPages.PageLayoutDashboardWidgetTypeSelect,
-    <SidePanelPageLayoutDashboardWidgetTypeSelect />,
-  ],
-  [SidePanelPages.DashboardChartSettings, <SidePanelDashboardChartSettings />],
-  [
-    SidePanelPages.DashboardIframeSettings,
-    <SidePanelDashboardIframeSettings />,
-  ],
   [SidePanelPages.PageLayoutTabSettings, <SidePanelPageLayoutTabSettings />],
   [
     SidePanelPages.PageLayoutWidgetSettings,

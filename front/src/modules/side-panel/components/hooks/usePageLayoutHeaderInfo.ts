@@ -1,9 +1,6 @@
 import { type PageLayoutTab } from '@/page-layout/types/PageLayoutTab';
 import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
 import { isViewportFillingWidget } from '@/page-layout/widgets/utils/isViewportFillingWidget';
-import { GRAPH_TYPE_INFORMATION } from '@/side-panel/pages/page-layout/constants/GraphTypeInformation';
-import { getCurrentGraphTypeFromConfig } from '@/side-panel/pages/page-layout/utils/getCurrentGraphTypeFromConfig';
-import { isWidgetConfigurationOfTypeGraph } from '@/side-panel/pages/page-layout/utils/isWidgetConfigurationOfTypeGraph';
 import { t } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { SidePanelPages } from 'twenty-shared/types';
@@ -150,29 +147,6 @@ export const usePageLayoutHeaderInfo = ({
         headerIcon: IconFrame,
         headerIconColor: iconColor,
         headerType: t`iFrame Widget`,
-        widgetInEditMode,
-      });
-    }
-
-    case SidePanelPages.DashboardChartSettings: {
-      if (!isDefined(widgetInEditMode)) {
-        return null;
-      }
-
-      if (!isWidgetConfigurationOfTypeGraph(widgetInEditMode.configuration)) {
-        return null;
-      }
-
-      const currentGraphType = getCurrentGraphTypeFromConfig(
-        widgetInEditMode.configuration,
-      );
-      const graphTypeInfo = GRAPH_TYPE_INFORMATION[currentGraphType];
-
-      return getPageLayoutWidgetHeaderInfo({
-        editedTitle,
-        headerIcon: graphTypeInfo.icon,
-        headerIconColor: iconColor,
-        headerType: t`Chart`,
         widgetInEditMode,
       });
     }

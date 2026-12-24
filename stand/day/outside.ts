@@ -99,9 +99,24 @@ export const outside: Step[] = [
     await type(colleague, "420000")
     await then(page, () => page.keyboard.press("Enter"))
     await then(colleague, () => colleague.keyboard.press("Enter"))
-    await says(colleague, /ändra|hann före|någon annan|annan har/i)
+    const told = async () => (await colleague.getByRole("region", { name: "Aviseringar" }).allInnerTexts()).join(" ").trim()
+    for (const since = Date.now(); !(await told()) && Date.now() - since < 5_000; ) await wait(100)
+    const sentence = await told()
     await says(colleague, "SEK 410k")
+    must(sentence, "Nobody tells the one who was second.")
     return colleague
+  }],
+  ["admin", "finds in the morning what the bookkeeping says", "kleer", async ({ as, later, world }) => {
+    const { kleer } = await Bun.file(`${import.meta.dir}/../world.json`).json(), [invoice] = kleer.invoices, now = new Date()
+    // Our company 3 is customer 5003 there. It is invoiced 37 500 kronor today, in öre as Kleer writes it.
+    await world("kleer", { ...kleer, clients: [{ id: 5003, name: "Stenvik Energi AB", orgno: "" }], invoices: [{ ...invoice, "invoice-date": now.toISOString().slice(0, 10), amount: 3_750_000, remaining: 3_750_000, "client-ref": { id: 5003 }, rows: { rows: [{ ...invoice.rows.rows[0], quantity: 10, price: 375_000 }] } }] })
+    const morning = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 6)
+    await later(morning.getTime() - now.getTime())
+    const page = await as("admin")
+    for (const since = Date.now(); Date.now() - since < 90_000; await wait(3_000)) { await open(page, "company", COMPANY, 3); if (await page.getByText(/SEK 37[,.]5k/).first().isVisible()) break }
+    await says(page, /SEK 37[,.]5k/)
+    must((await world("asked?to=api.kleer.se")).length > 0, "Nobody asked Kleer.")
+    return page
   }],
   ["seller", "finds what was put off when its day has come", "inbox", async ({ as, later }) => {
     // It was set aside until next Monday.

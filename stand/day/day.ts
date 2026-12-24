@@ -48,15 +48,12 @@ const side: Side = file ? read(file) : {
 
 if (!process.env.IN_DAY) {
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
-  const clock = process.env.FAKETIME_TIMESTAMP_FILE, back = other && clock ? Math.floor((Date.now() - other.began) / 1000) : 0
-  if (clock) writeFileSync(clock, `-${back}`)
-  await wait(1_500)
-  // What Scope does every minute was due by the later clock, and comes as soon by this one.
-  if (back && side.database) { const sql = new Bun.SQL(side.database, { max: 1 }); await sql`UPDATE call SET due = due - make_interval(secs => ${back}) WHERE timer IS NOT NULL AND answer IS NULL`; await sql.close() }
+  // `start` has set the clock to when the other day was, before anything began. The browser and what stands here follow it.
+  const clock = process.env.FAKETIME_TIMESTAMP_FILE, shift = other && clock ? Number(readFileSync(clock, "utf8")) : 0
   // Chromium drops what it is loading whenever a network comes or goes, as with each container that somebody starts. So where there is
   // `pasta` it gets a network of its own, with only these ports in it.
   const ports = [...new Set([...`${JSON.stringify(side)} ${process.env.SCOPE_ADDRESS} ${process.env.CONTROL} ${process.env.OUTSIDE}`.matchAll(/(?:localhost|127\.0\.0\.1):(\d+)/g)].map((one) => one[1]))]
-  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--"] : []), process.execPath, ...process.argv.slice(1)], { env: { ...process.env, IN_DAY: String(-back * 1000) }, stdio: ["ignore", "inherit", "inherit"] })
+  const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--"] : []), process.execPath, ...process.argv.slice(1)], { env: { ...process.env, IN_DAY: String(shift * 1000) }, stdio: ["ignore", "inherit", "inherit"] })
   await child.exited
   if (clock) writeFileSync(clock, "+0")
   process.exit(child.exitCode ?? 1)

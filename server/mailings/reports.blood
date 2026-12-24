@@ -1,4 +1,4 @@
-/// What Amazon says that became of letters: whether they arrived, bounced, or somebody complained. It waits in a queue. Every minute all that
+/// What Amazon says that became of letters: whether they arrived, bounced, or somebody complained. It waits in a queue. Every minute what
 /// is there is fetched and written down, and only then is it taken off the queue. A bounce for good or a complaint ends all mail to that
 /// address. While the queue cannot be read, no mailing leaves, since nobody would hear who must not have another.
 namespace scope.mailings
@@ -46,7 +46,7 @@ priv fn ask_queues(_ask: scope.Nothing) -> Queues needs { scope.Records } fails 
 pub struct Receipt { pub queue: str, pub receipt: str }
 
 @derive(std.Json)
-priv struct Fetched { came: Vec<Came> }
+priv struct Fetched { came: Vec<Came>, more: bool }
 
 @derive(std.Json)
 priv struct Came { queue: str, receipt: str, id: str, body: str }
@@ -63,9 +63,9 @@ priv struct Message { message_id: str, receipt_handle: str, body: str }
 priv const ROUNDS: u64 = 30
 
 priv fn fetch(ask: Queues) -> Fetched needs { scope.Outside, scope.Vault } fails { scope.Refusal } {
-    let (came, seen): (Vec<Came>, Set<str>) = ([], Set.new())
+    let (came, seen, more): (Vec<Came>, Set<str>, bool) = ([], Set.new(), false)
     for url in ask.urls {
-        for _ in 0..ROUNDS {
+        for round in 0..ROUNDS {
             let text = queue_says(ask, url, "ReceiveMessage", "\"MaxNumberOfMessages\":10,\"WaitTimeSeconds\":0,\"VisibilityTimeout\":300")?
             let batch: Batch = std.json.decode(if text.trim().is_empty() { "{}" } else { text }) catch { _ => fail scope.Refusal.new(.Busy, "The queue gave an answer that cannot be read.") }
             let new: u64 = 0
@@ -75,9 +75,10 @@ priv fn fetch(ask: Queues) -> Fetched needs { scope.Outside, scope.Vault } fails
                 came.push(Came { queue: url.clone(), receipt: one.receipt_handle.clone(), id: one.message_id.clone(), body: one.body.clone() })
             }
             if new == 0 { break }
+            more = more || round + 1 == ROUNDS
         }
     }
-    Fetched { came }
+    Fetched { came, more }
 }
 
 /// Asks a queue something, signed the way that Amazon wants it.
@@ -120,6 +121,8 @@ priv fn write_down(_ask: Queues, got: Fetched) -> scope.Touched needs { scope.Re
     // Only when this is safely written down.
     let parts = (taken.len() + 49) / 50
     for i in 0..parts { scope.later("reports.clear", ClearReports { receipts: taken.slice(i * 50, std.num.min((i + 1) * 50, taken.len())) }, "reports.clear ${scope.Records.fresh()?}")? }
+    // After a mailing to many there is more than one round brings.
+    if got.more { scope.later("reports.fetch", scope.Nothing {}, "reports.fetch ${scope.Records.fresh()?}")? }
     scope.Touched { touched: got.came.len() }
 }
 

@@ -18,7 +18,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("browser", "Browser", .Text, fixed: true)
     b.field("lost", "Calls that came to nothing right before", .Data, fixed: true)
     b.field("looked_at", "Somebody has looked", .Time)
-    b.writes("wrong.tell", "Says that something is wrong here, to whoever runs Scope.", tell, open: .Oneself, untried: "It takes the page that you are on.")?
+    b.writes("wrong.tell", "Says that something is wrong here, to whoever runs Scope.", tell, open: .Oneself)?
 
     // Whoever takes the backups writes a line when one is whole and has been read again.
     b.once("backup", "CREATE TABLE backup (at timestamptz PRIMARY KEY DEFAULT now(), bytes bigint)")

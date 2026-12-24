@@ -12,7 +12,7 @@ import { Button } from 'twenty-ui/primitives';
 
 import { type Other } from '~/areas/mailbox/Reader';
 import { written } from '~/areas/mailbox/mail';
-import { useUnsent } from '~/areas/unsent';
+import { useDraft } from '~/areas/unsent';
 
 type ComposerProps = {
   thread: Id;
@@ -39,10 +39,14 @@ export const Composer = ({
     'senders',
   );
   const senders = answer?.senders ?? [];
-  const [text, setText] = useUnsent(`reply ${thread}`);
+  const [draft, write, letGo] = useDraft<{
+    text: string;
+    from: string;
+    also: string;
+  }>(`reply of ${thread}`);
+  const text = draft.text ?? '';
+  const also = (draft.also ?? '').split(' ').filter(Boolean);
   const [open, setOpen] = useState(text !== '');
-  const [as, setAs] = useState<string>();
-  const [also, setAlso] = useState<string[]>([]);
   const [look, setLook] = useState<{
     id: Id;
     seen: string;
@@ -52,7 +56,9 @@ export const Composer = ({
   const [sorry, setSorry] = useState<string>();
   const [narrow, setNarrow] = useState(false);
   const field = useId();
-  const from = as ?? senders[0]?.address ?? '';
+  const from =
+    (senders.find(({ address }) => address === draft.from) ?? senders[0])
+      ?.address ?? '';
   useEffect(() => setLook(undefined), [thread]);
 
   const ask = { thread, from, text, also };
@@ -81,8 +87,7 @@ export const Composer = ({
       if (!look) return;
       await scope.act('reply.write', ask, { id: look.id, expect: look.seen });
       setLook(undefined);
-      setText('');
-      setAlso([]);
+      letGo();
       setOpen(false);
     });
 
@@ -90,12 +95,23 @@ export const Composer = ({
     return (
       <div>
         {senders.length > 0 ? (
-          <Button
-            color="accent"
-            variant="solid"
-            disabled={busy}
-            onClick={() => setOpen(true)}
-          >{t`Reply`}</Button>
+          <>
+            <Button
+              color="accent"
+              variant="solid"
+              disabled={busy}
+              onClick={() => setOpen(true)}
+            >{t`Reply`}</Button>
+            {others.length > 0 && (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  write({ also: others.map(({ address }) => address).join(' ') });
+                  setOpen(true);
+                }}
+              >{t`Reply to all`}</Button>
+            )}
+          </>
         ) : (
           answer && <span>{t`Mail from Scope is not set up yet.`}</span>
         )}
@@ -162,7 +178,7 @@ export const Composer = ({
       <select
         id={`${field}from`}
         value={from}
-        onChange={(event) => setAs(event.target.value)}
+        onChange={(event) => write({ from: event.target.value })}
       >
         {senders.map(({ address, name, own }) => (
           <option key={address} value={address}>
@@ -183,11 +199,12 @@ export const Composer = ({
                 type="checkbox"
                 checked={also.includes(address)}
                 onChange={() =>
-                  setAlso(
-                    also.includes(address)
+                  write({
+                    also: (also.includes(address)
                       ? also.filter((one) => one !== address)
-                      : [...also, address],
-                  )
+                      : [...also, address]
+                    ).join(' '),
+                  })
                 }
               />
               {written(address, name)}
@@ -199,8 +216,10 @@ export const Composer = ({
       <textarea
         id={`${field}text`}
         rows={8}
+        // Whoever presses Reply writes next.
+        autoFocus
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => write({ text: event.target.value })}
       />
       {sorry && <p role="alert">{sorry}</p>}
       <div>

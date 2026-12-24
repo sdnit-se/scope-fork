@@ -7,7 +7,6 @@ import { RecordFieldComponentInstanceContext } from '@/object-record/record-fiel
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { recordFieldInputLayoutDirectionComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionComponentState';
 import { recordFieldInputLayoutDirectionLoadingComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionLoadingComponentState';
-import { RecordInlineCellContext } from '@/object-record/record-inline-cell/components/RecordInlineCellContext';
 import { FIELD_INPUT_ANCHOR_WIDTH_CSS_VARIABLE } from '@/ui/field/input/constants/FieldInputAnchorWidthCssVariable';
 import { StyledOverlayPortalLayer } from '@/ui/layout/overlay/components/StyledOverlayPortalLayer';
 import { OverlayContainer } from '@/ui/layout/overlay/components/OverlayContainer';
@@ -24,11 +23,9 @@ import {
   useFloating,
   type MiddlewareState,
 } from '@floating-ui/react';
-import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 
 const INLINE_FIELD_INPUT_SIDE_OFFSET = -29;
-const INLINE_FIELD_INPUT_CENTERED_SIDE_OFFSET = -26;
 const INLINE_FIELD_INPUT_ALIGN_OFFSET = -5;
 const INLINE_FIELD_INPUT_COLLISION_PADDING = 8;
 
@@ -50,12 +47,6 @@ type RecordInlineCellEditModeProps = {
 export const RecordInlineCellEditMode = ({
   children,
 }: RecordInlineCellEditModeProps) => {
-  const { isCentered } = useContext(RecordInlineCellContext);
-  const sideOffset = isCentered
-    ? INLINE_FIELD_INPUT_CENTERED_SIDE_OFFSET
-    : INLINE_FIELD_INPUT_SIDE_OFFSET;
-  const alignOffset = isCentered ? 0 : INLINE_FIELD_INPUT_ALIGN_OFFSET;
-
   const recordFieldComponentInstanceId = useAvailableComponentInstanceIdOrThrow(
     RecordFieldComponentInstanceContext,
   );
@@ -89,7 +80,7 @@ export const RecordInlineCellEditMode = ({
   const isDropdownFieldInput = field !== undefined && opensList(field);
 
   const { refs, floatingStyles } = useFloating({
-    placement: isCentered ? 'bottom' : 'bottom-start',
+    placement: 'bottom-start',
     strategy: 'fixed',
     middleware: [
       flip(),
@@ -97,8 +88,8 @@ export const RecordInlineCellEditMode = ({
         const referenceScale = getFloatingReferenceScale(state);
 
         return {
-          mainAxis: sideOffset * referenceScale,
-          crossAxis: alignOffset * referenceScale,
+          mainAxis: INLINE_FIELD_INPUT_SIDE_OFFSET * referenceScale,
+          crossAxis: INLINE_FIELD_INPUT_ALIGN_OFFSET * referenceScale,
         };
       }),
       shift({ padding: INLINE_FIELD_INPUT_COLLISION_PADDING }),
@@ -124,9 +115,9 @@ export const RecordInlineCellEditMode = ({
         <FieldInputAnchorContextProvider
           value={getFieldInputAnchorPosition({
             anchorRef: refs.domReference,
-            sideOffset,
-            alignOffset,
-            align: isCentered ? 'center' : 'start',
+            sideOffset: INLINE_FIELD_INPUT_SIDE_OFFSET,
+            alignOffset: INLINE_FIELD_INPUT_ALIGN_OFFSET,
+            align: 'start',
             collisionPadding: INLINE_FIELD_INPUT_COLLISION_PADDING,
           })}
         >

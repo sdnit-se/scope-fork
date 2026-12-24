@@ -81,5 +81,11 @@
   "What it quotes": "Det som citeras",
   "Who else got it": "Vilka fler som fick det",
   "With": "Med",
-  "signed": "signerat"
+  "signed": "signerat",
+  "Reply": "Svara",
+  "Desktop": "Dator",
+  "Forwarding address": "Vidarebefordringsadress",
+  "Forwarding address copied to clipboard": "Vidarebefordringsadress kopierad till urklipp",
+  "Communication": "Kommunikation",
+  "Shared email": "Delad e-post"
 }

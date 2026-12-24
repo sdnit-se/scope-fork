@@ -1,7 +1,8 @@
 name: Scope CI
 
 # GitHub runs pull_request and pull_request_target for anyone's fork of a public repository; push needs write access. `merge_group` is the queue in
-# front of main: it tries the very commit that main becomes.
+# front of main: it tries the very commit that main becomes. So a branch has only its rules checked before it goes there. One called try/... is
+# tried whole, for whoever wants to know without landing.
 on:
   push:
     branches-ignore: ['gh-readonly-queue/**']
@@ -30,7 +31,7 @@ defaults:
 
 jobs:
   changes:
-    if: github.repository == 'sdnit-se/scope'
+    if: github.repository == 'sdnit-se/scope' && (github.event_name != 'push' || github.ref_type == 'tag' || github.ref_name == 'main' || startsWith(github.ref_name, 'try/'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -38,9 +39,6 @@ jobs:
       attestations: read
       contents: read
     outputs:
-      # The newest main that held.
-      held: ${{ steps.since.outputs.held }}
-      since: ${{ steps.since.outputs.since }}
       shared: ${{ steps.affected.outputs.shared }}
       front: ${{ steps.affected.outputs.front }}
       server: ${{ steps.affected.outputs.server }}
@@ -60,10 +58,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.merge_group.base_sha }}
         run: |
-          held=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scope-ci.yaml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')
-          since=origin/main; if [ "$GITHUB_REF" = refs/heads/main ]; then since=$held; fi
-          since=${BEFORE:-$since}
-          printf 'held=%s\nsince=%s\n' "$held" "$since" | tee -a "$GITHUB_OUTPUT"
+          since=${BEFORE:-origin/main}
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            since=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow scope-ci.yaml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha')
+          fi
+          echo "since=$since" | tee -a "$GITHUB_OUTPUT"
       - id: affected
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -188,9 +187,11 @@ jobs:
 
   rules:
     if: github.repository == 'sdnit-se/scope'
-    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # What main has was looked at before it came there.
+      SINCE: ${{ github.event.merge_group.base_sha || 'origin/main' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -202,14 +203,8 @@ jobs:
           version: 2026.10.23
           install: false
       - run: mise run enterprise:check
-      # What main already has was looked at when it came.
       - run: mise run secrets:check "$SINCE"
-        env:
-          SINCE: ${{ needs.changes.outputs.since }}
       - name: An upgrade step of the old program comes alone
-        if: github.ref != 'refs/heads/main'
-        env:
-          SINCE: ${{ needs.changes.outputs.since }}
         run: |
           step=packages/twenty-server/src/database/commands/upgrade-version-command/
           changed=$(git diff --name-only "$SINCE...HEAD")
@@ -326,21 +321,13 @@ jobs:
           sparse-checkout: |
             /*
             !/packages/
-      # A branch is tried together with main, so that it seldom falls out of the queue. It is the last main that held, so that a fault there is
-      # not everybody's.
-      - if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-        env:
-          HELD: ${{ needs.changes.outputs.held }}
-        run: |
-          git -c user.name=ci -c user.email=ci@localhost merge --quiet --no-edit "$HELD" ||
-            { git merge --abort; echo "::notice::This conflicts with $HELD on main, so it is tried as it stands."; }
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: 2026.12.14
           working_directory: ${{ matrix.program }}
           install_args: bun node
       - run: |
-          curl -fsSL -o "$RUNNER_TEMP/blood.tar.gz" "$BLOOD"
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/blood.tar.gz" "$BLOOD"
           echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c -
           mkdir "$RUNNER_TEMP/blood" && tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
           echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"

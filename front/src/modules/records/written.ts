@@ -3,7 +3,7 @@ import { type Field, type Money } from 'scope';
 import { formatToShortNumber } from 'twenty-shared/utils';
 
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
-import { dateLocaleState } from '@/localization/states/dateLocaleState';
+import { useDates } from '@/localization/hooks/useDates';
 import { formatDateISOStringToCustomUnicodeFormat } from '@/localization/utils/formatDateISOStringToCustomUnicodeFormat';
 import { formatDateISOStringToDate } from '@/localization/utils/formatDateISOStringToDate';
 import { formatDateISOStringToDateTime } from '@/localization/utils/formatDateISOStringToDateTime';
@@ -16,7 +16,7 @@ import { UserContext } from '@/users/contexts/UserContext';
 export const useWritten = () => {
   const { formatNumber } = useNumberFormat();
   const { dateFormat, timeFormat, timeZone } = useContext(UserContext);
-  const { localeCatalog } = useAtomStateValue(dateLocaleState);
+  const localeCatalog = useDates();
 
   return useCallback(
     (field: Field, value: unknown): string => {

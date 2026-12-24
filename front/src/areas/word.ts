@@ -1,9 +1,6 @@
 import { i18n } from '@lingui/core';
 import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 
-/** The id under which `word` finds what an area says. The old catalogue may have the same English text for something else. */
-export const wordId = (english: string) => generateMessageId(english, 'word');
-
 type Shape = { english: string; names: string[]; fits: RegExp };
 
 const shapes: Shape[] = [];
@@ -23,10 +20,11 @@ export const learn = (english: string) => {
   }
 };
 
-const known = (english: string) =>
-  [wordId(english), generateMessageId(english)].find(
-    (id) => id in i18n.messages,
-  );
+const known = (english: string) => {
+  const id = generateMessageId(english);
+
+  return id in i18n.messages ? id : undefined;
+};
 
 /** What stands inside another text, such as the name of a field, which may begin with a small letter there. */
 const inside = (text: string): string => {

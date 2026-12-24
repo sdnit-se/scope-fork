@@ -387,7 +387,7 @@ export default function Kleer() {
                   <thead>
                     <tr>
                       <th>{t`Customer`}</th>
-                      <th>{t`Number`}</th>
+                      <th>{t`No.`}</th>
                       <th>{t`Latest invoice`}</th>
                       <th>{t`Company`}</th>
                     </tr>

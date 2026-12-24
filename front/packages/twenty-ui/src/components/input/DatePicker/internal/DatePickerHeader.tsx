@@ -102,7 +102,7 @@ export const DatePickerHeader = ({
           aria-label={previousMonthLabel}
           onClick={onPreviousMonth}
         >
-          <IconChevronLeft className={styles.chevron} />
+          <IconChevronLeft />
         </LightIconButton>
         <LightIconButton
           size="md"
@@ -110,7 +110,7 @@ export const DatePickerHeader = ({
           aria-label={nextMonthLabel}
           onClick={onNextMonth}
         >
-          <IconChevronRight className={styles.chevron} />
+          <IconChevronRight />
         </LightIconButton>
       </div>
     </div>

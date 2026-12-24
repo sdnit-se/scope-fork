@@ -24,6 +24,7 @@ import { ContextStoreComponentInstanceContext } from '@/context-store/states/con
 import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context-store/states/contextStoreCurrentObjectMetadataItemIdComponentState';
 import { contextStoreTargetedRecordsRuleComponentState } from '@/context-store/states/contextStoreTargetedRecordsRuleComponentState';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
+import { speak } from '@/localization/language';
 import { Block } from '@/records/page/Block';
 import { SettingsNavigationDrawerItems } from '@/settings/components/SettingsNavigationDrawerItems';
 import { fill } from '@/start/start';
@@ -32,7 +33,6 @@ import {
   resetJotaiStore,
 } from '@/ui/utilities/state/jotai/jotaiStore';
 import { KNOWN, mayChange } from '~/testing/known';
-import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
 
 const KIND: Kind = {
   name: 'company',
@@ -72,7 +72,7 @@ export const show = async ({
   kind = 'company',
   selected = [],
 }: Situation) => {
-  await dynamicActivate('sv-SE');
+  await speak('sv-SE');
 
   const records = selected.map((id) => ({
     id,

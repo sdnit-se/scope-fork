@@ -2,8 +2,6 @@ import { SettingsPath } from 'twenty-shared/types';
 
 import { signOut } from '~/areas/signin/doors';
 import { permissionFlagMapSelector } from '@/settings/roles/states/permissionFlagMapSelector';
-import { type NavigationDrawerItemModifier } from '@/ui/navigation/navigation-drawer/types/NavigationDrawerItemModifier';
-import { type NavigationDrawerItemIndentationLevel } from '@/ui/navigation/navigation-drawer/types/NavigationDrawerItemIndentationLevel';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { t } from '@lingui/core/macro';
 import {
@@ -36,11 +34,7 @@ export type SettingsNavigationItem = {
   path?: SettingsPath;
   onClick?: () => void;
   Icon: IconComponent;
-  indentationLevel?: NavigationDrawerItemIndentationLevel;
-  matchSubPages?: boolean;
   isHidden?: boolean;
-  subItems?: SettingsNavigationItem[];
-  modifier?: NavigationDrawerItemModifier;
 };
 
 /** The menu of Settings, for somebody with these rights. */
@@ -124,13 +118,11 @@ export const settingsSections = (
           label: t`Source code`,
           onClick: () => openUrlInNewTab(SOURCE_URL),
           Icon: IconBrandGithub,
-          matchSubPages: false,
         },
         {
           label: t`Logout`,
           onClick: () => void signOut(),
           Icon: IconDoorEnter,
-          matchSubPages: false,
         },
       ],
     },

@@ -14,7 +14,7 @@
   "Cards": "Kort",
   "Create another": "Skapa en till",
   "Create {single}": "Skapa {single}",
-  "Created {beautifiedCreatedAt}": "Skapad {beautifiedCreatedAt}",
+  "Created {ago}": "Skapad {ago}",
   "Edit form": "Redigera formulär",
   "Edit layout": "Redigera layout",
   "Every screen": "Alla skärmar",
@@ -84,5 +84,7 @@
   "{field} is {choice} on {count} records. Retire it, or take it away with choice.drop, which gives them something else.": "{field} är {choice} på {count} poster. Pensionera det, eller ta bort det och välj vad de ska få i stället.",
   "{field} was {choice}, which is no longer among its choices.": "{field} var {choice}, som inte längre går att välja.",
   "{kindWords} layout edition": "Redigerar layouten för {kindWords}",
-  "{single} created": "{single} skapad"
+  "{single} created": "{single} skapad",
+  "Timeline": "Tidslinje",
+  "Emails": "Mejl"
 }

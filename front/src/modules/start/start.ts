@@ -1,14 +1,11 @@
-import { enUS } from 'date-fns/locale';
 import { type Kind, Refused, scope, sentence } from 'scope';
-import { SOURCE_LOCALE } from 'twenty-shared/translations';
-import { isValidLocale, normalizeLocale } from 'twenty-shared/utils';
 
 import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
 import { currentWorkspaceDeletedMembersState } from '@/auth/states/currentWorkspaceDeletedMembersState';
 import { currentWorkspaceMembersState } from '@/auth/states/currentWorkspaceMembersState';
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
-import { dateLocaleState } from '@/localization/states/dateLocaleState';
+import { languageOf, speak } from '@/localization/language';
 import { workspaceMemberFormatPreferencesState } from '@/localization/states/workspaceMemberFormatPreferencesState';
 import { getFormatPreferencesFromWorkspaceMember } from '@/localization/utils/format-preferences/getFormatPreferencesFromWorkspaceMember';
 import {
@@ -45,10 +42,8 @@ import {
   profileState,
   standingState,
 } from '~/areas/signin/standing';
-import { getDateFnsLocale } from '@/ui/field/display/utils/getDateFnsLocale';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type State } from '@/ui/utilities/state/jotai/types/State';
-import { dynamicActivate } from '~/utils/i18n/dynamicActivate';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
 /** Everything that a page needs to know before it can show anything. */
@@ -74,22 +69,11 @@ const keep = (key: MetadataEntityKey, current: object[]) => {
     jotaiStore.set(atom, { current, draft: [], status: 'up-to-date' });
 };
 
-const speak = async (language: string) => {
-  const locale = normalizeLocale(language);
-  const known = isValidLocale(locale) ? locale : SOURCE_LOCALE;
-  if (jotaiStore.get(dateLocaleState.atom).locale === known) return;
-  await dynamicActivate(known);
-  jotaiStore.set(dateLocaleState.atom, {
-    locale: known,
-    localeCatalog: (await getDateFnsLocale(known)) ?? enUS,
-  });
-};
-
 /** Lays what the server said in the stores that the screens read. */
 export const fill = async (known: Known) => {
   const { me } = known;
   const mine = member(me);
-  await speak(mine.locale ?? SOURCE_LOCALE);
+  await speak(languageOf(mine.locale ?? ''));
 
   show(currentWorkspaceMemberState, mine);
   show(

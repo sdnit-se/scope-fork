@@ -9,12 +9,11 @@ import { About } from '@/activities/About';
 import { plain } from '@/activities/plain';
 import { formatDateISOStringToCustomUnicodeFormat } from '@/localization/utils/formatDateISOStringToCustomUnicodeFormat';
 import { useDateTimeFormat } from '@/localization/hooks/useDateTimeFormat';
-import { dateLocaleState } from '@/localization/states/dateLocaleState';
+import { useDates } from '@/localization/hooks/useDates';
 import { fieldOf, useKind } from '@/records/kinds';
 import { wordOf } from '@/records/Shown';
 import { type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
 const StyledCard = styled.div`
   background: ${themeCssVariables.background.secondary};
@@ -54,7 +53,7 @@ const LETTERS = 2000;
 export const NoteTile = ({ note }: { note: Row }) => {
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const { timeZone } = useDateTimeFormat();
-  const { localeCatalog } = useAtomStateValue(dateLocaleState);
+  const localeCatalog = useDates();
   const sort = fieldOf(useKind('note'), 'sort')?.choices?.find(
     ({ is }) => is === note.sort,
   );

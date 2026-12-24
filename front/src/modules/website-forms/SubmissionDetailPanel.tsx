@@ -36,7 +36,7 @@ const SubmittedFields = ({ item }: { item: Submission }) => {
   const lines: [string, string | null][] = [
     [t`Phone`, item.phone],
     [t`Company`, item.company],
-    [t({ message: 'Event', context: 'Website forms' }), item.event],
+    [t`Event`, item.event],
   ];
   return (
     <dl>

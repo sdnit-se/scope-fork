@@ -52,7 +52,7 @@ test('a change says who, what it was and what it became, and is taken back with 
     calls: ['later', 'first'],
     fields: [{ name: 'stage', was: 'meeting', now: 'won' }],
   });
-  expect(text()).toMatch(/^Du \(Claude\)uppdaterad.*Möte→Won/);
+  expect(text()).toMatch(/^Du \(Claude\)uppdaterad.*Möte→Vunnen/);
   await userEvent.click(screen.getByRole('button'));
   expect(act).toHaveBeenCalledWith('undo', { call: 'later', also: ['first'] });
 });
@@ -68,7 +68,7 @@ test('what was linked is named, and a field that is closed to the reader is not 
   expect(text()).toMatch(/^Tove.*Ringde Åsa/);
   cleanup();
   show({ did: 'linked', kind: 'message', id: '3', name: 'Båten', who: 'Kim' });
-  expect(text()).toMatch(/^KimwroteBåten/);
+  expect(text()).toMatch(/^KimskrevBåten/);
   cleanup();
   show({
     did: 'clicked',
@@ -80,7 +80,7 @@ test('what was linked is named, and a field that is closed to the reader is not 
       (now) => ({ name: 'link', was: null, now }),
     ),
   });
-  expect(text()).toMatch(/^Kimclicked inOfferten.*boats\.test\/offerand 1 more$/);
+  expect(text()).toMatch(/^Kimklickade iOfferten.*boats\.test\/offeroch 1 till$/);
   expect(screen.getByRole('link')).toHaveAttribute(
     'href',
     'https://www.boats.test/offer?a=1',
@@ -94,7 +94,7 @@ test('what was linked is named, and a field that is closed to the reader is not 
     who: 'Tove',
     opened: '2026-12-01T10:00:00Z',
   });
-  expect(text()).toContain('perhaps opened');
+  expect(text()).toContain('kanske öppnat');
   cleanup();
   show({ fields: [{ name: 'secret', was: null, now: 'x' }] });
   expect(text()).not.toContain('secret');

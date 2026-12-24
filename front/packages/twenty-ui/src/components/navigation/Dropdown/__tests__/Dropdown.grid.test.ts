@@ -36,11 +36,9 @@ const createGrid = ({
   const navigate = ({
     key,
     from,
-    isRightToLeft = false,
   }: {
     key: string;
     from: number;
-    isRightToLeft?: boolean;
   }) => {
     const items = getDropdownItems(content);
 
@@ -50,7 +48,6 @@ const createGrid = ({
       currentIndex: items.findIndex((item) => item === cells[from]),
       search,
       isSearch: false,
-      isRightToLeft,
     });
   };
 
@@ -67,17 +64,11 @@ describe('Dropdown grid navigation', () => {
     expect(navigate({ key: 'ArrowUp', from: 3 })).toBe(cells[0]);
   });
 
-  it('keeps horizontal navigation in the current row and follows RTL', () => {
+  it('keeps horizontal navigation in the current row', () => {
     const { cells, navigate } = createGrid();
 
     expect(navigate({ key: 'ArrowRight', from: 2 })).toBe(cells[2]);
     expect(navigate({ key: 'ArrowLeft', from: 3 })).toBe(cells[3]);
-    expect(navigate({ key: 'ArrowLeft', from: 0, isRightToLeft: true })).toBe(
-      cells[1],
-    );
-    expect(navigate({ key: 'ArrowRight', from: 1, isRightToLeft: true })).toBe(
-      cells[0],
-    );
   });
 
   it('skips disabled cells without shifting their grid positions', () => {

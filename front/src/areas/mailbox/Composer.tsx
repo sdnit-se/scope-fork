@@ -2,6 +2,7 @@ import { t } from '@lingui/core/macro';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import {
   type Id,
+  Refused,
   scope,
   sentence,
   useAnswer,
@@ -9,8 +10,17 @@ import {
 } from 'scope';
 import { Button } from 'twenty-ui/primitives';
 
+import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
+import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomState';
 import { type Other } from '~/areas/mailbox/Reader';
 import { written } from '~/areas/mailbox/mail';
+
+/** What is written in each conversation and not sent. It is still there after a look at another one, and when the page is loaded again. */
+export const textsState = createAtomState<Record<Id, string>>({
+  key: 'mailbox.texts',
+  defaultValue: {},
+  useSessionStorage: true,
+});
 
 type ComposerProps = {
   thread: Id;
@@ -37,9 +47,14 @@ export const Composer = ({
     'senders',
   );
   const senders = answer?.senders ?? [];
-  const [open, setOpen] = useState(false);
+  const [texts, setTexts] = useAtomState(textsState);
+  const text = texts[thread] ?? '';
+  const setText = (next: string) =>
+    setTexts(({ [thread]: _, ...others }) =>
+      next ? { ...others, [thread]: next } : others,
+    );
+  const [open, setOpen] = useState(text !== '');
   const [as, setAs] = useState<string>();
-  const [text, setText] = useState('');
   const [also, setAlso] = useState<string[]>([]);
   const [look, setLook] = useState<{
     id: Id;
@@ -59,7 +74,9 @@ export const Composer = ({
     setSorry(undefined);
     await what().catch((e) => {
       setSorry(sentence(e));
-      setLook(undefined);
+      // When nobody knows whether it went, the same call is sent again, and not a second reply.
+      if (e instanceof Refused && !['busy', 'broken'].includes(e.refusal.code))
+        setLook(undefined);
     });
     setWorking(false);
   };
@@ -134,6 +151,7 @@ export const Composer = ({
           srcDoc={look.shown.html}
           data-narrow={narrow}
         />
+        {sorry && <p role="alert">{sorry}</p>}
         <div>
           <Button
             color="accent"

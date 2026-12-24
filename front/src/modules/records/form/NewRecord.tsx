@@ -86,6 +86,10 @@ const StyledLeft = styled.div`
 
 const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
 
+/** Whether an input holds what cannot be kept, such as half an address. It stays open then, and says so. */
+const isWrong = () =>
+  document.querySelector('input[aria-invalid="true"]') !== null;
+
 /** Leaves the input that is open, with what is typed in it saved on the draft. */
 const leaveInput = (at: EventTarget) =>
   at.dispatchEvent(
@@ -152,6 +156,9 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const create = async (another = false) => {
     if (isBusy) return;
     setIsBusy(true);
+    // The input that was left says what it holds first.
+    await new Promise((then) => setTimeout(then));
+    if (isWrong()) return setIsBusy(false);
     const { id, __typename, ...typed } = seen(store, form.id) ?? row;
     const values: Values = Object.fromEntries(
       Object.entries(typed).filter(([, value]) => value != null),
@@ -204,7 +211,9 @@ const Fields = ({ form, kind, page }: FormProps) => {
       const next = all[at + (event.shiftKey ? -1 : 1)];
       if (next === undefined) return;
       event.preventDefault();
-      setTimeout(() => next.focus({ focusVisible: true } as FocusOptions));
+      setTimeout(() => {
+        if (!isWrong()) next.focus({ focusVisible: true } as FocusOptions);
+      });
     }
   };
 

@@ -85,6 +85,8 @@ type PhonesFieldPhoneInputProps = {
   spacing?: MultiItemFieldInputSpacing;
   onEnter?: () => void;
   onEscape?: () => void;
+  onTab?: () => void;
+  onShiftTab?: () => void;
   onBlur?: () => void;
   shouldPreventTabNavigation?: boolean;
   ref?: Ref<HTMLInputElement>;
@@ -101,6 +103,8 @@ export const PhonesFieldPhoneInput = ({
   spacing = 'default',
   onEnter,
   onEscape,
+  onTab,
+  onShiftTab,
   onBlur,
   shouldPreventTabNavigation,
   ref,
@@ -115,6 +119,7 @@ export const PhonesFieldPhoneInput = ({
         // Typed as the class component, but the library forwards it to the <input>
         ref={ref as unknown as Ref<InstanceType<typeof ReactPhoneNumberInput>>}
         autoFocus={autoFocus}
+        aria-invalid={hasError || undefined}
         placeholder={placeholder}
         // The library's empty value is undefined; '' reads as a reset from
         // outside and drops the country the seller picked.
@@ -124,6 +129,8 @@ export const PhonesFieldPhoneInput = ({
         onKeyDown={getMultiItemInputKeyDownHandler({
           onEnter,
           onEscape,
+          onTab,
+          onShiftTab,
           shouldPreventTabNavigation,
         })}
         // Unset, a number typed without "+" belongs to the default country;

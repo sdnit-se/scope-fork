@@ -171,7 +171,8 @@ export default function Dashboard() {
   const { row, sorry } = useRow('dashboard', id, FIELDS);
   const { rows: all = [] } = useRows('dashboard', {
     fields: ['name'],
-    order: ['name'],
+    // As in their list.
+    order: ['-made_at'],
     limit: 200,
   });
   const [draft, setDraft] = useState<

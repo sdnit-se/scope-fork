@@ -2,6 +2,7 @@ import { lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { IconArchive, IconFileExport, IconFileImport } from 'twenty-ui/icon';
 
+import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { type Area } from '~/areas/area';
 import { useExport } from '~/areas/sheets/useExport';
 import { PermissionFlagType } from '~/generated-metadata/graphql';
@@ -48,9 +49,12 @@ export default {
         objectMetadataItem.isUICreatable === true,
       usePress: () => {
         const navigate = useNavigate();
+        const { closeSidePanelMenu } = useSidePanelMenu();
 
-        return ({ objectMetadataItem }) =>
+        return ({ objectMetadataItem }) => {
+          closeSidePanelMenu();
           navigate(`/import/${objectMetadataItem?.nameSingular}`);
+        };
       },
     },
   ],

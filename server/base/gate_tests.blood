@@ -279,8 +279,11 @@ test "an address leads to its door with what stands at its names, or to a file o
 test "an open page is told what was touched, hears something now and then, and ends with the session that let it in" {
     provide { std.sys.Clock.Test, Ears.Open } {
         let out = std.bytes.Bytes.new()
+        std.sys.Clock.TestControl.advance(std.time.millis(21_000))
         Ears.open(1, "Host: x\r\nCookie: scope=a\r\nAccept: b", std.u64.MAX)
-        Ears.open(2, "authorization: Bearer k", 30 * SECOND)
+        Ears.open(2, "authorization: Bearer k", 51 * SECOND)
+        assert Ears.quiet() && Ears.next(2, mut out) is .Wait && out.to_str()? == ":\n\n"
+        out.clear()
         // Before the stream has begun, and twice before it is taken.
         Ears.tell(["deal", "company"])
         Ears.tell(["deal", "task"])

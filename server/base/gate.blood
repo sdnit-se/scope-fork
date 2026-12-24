@@ -253,7 +253,8 @@ pub layer Ears.Open: Ears needs { std.sys.Clock } {
     fn open(request: u64, head: str, until: u64) {
         // Only what says who it is, and not all that a browser sends.
         let lines = [line.clone() for line in head.split("\n") if line.lower().starts_with("cookie:") || line.lower().starts_with("authorization:")]
-        let one = Ear { request, head: std.text.join(lines, "\n"), kinds: [], since: std.sys.Clock.now(), until }
+        // It has never heard anything, so it is told something at once: some proxies pass on that it is open only with the first word.
+        let one = Ear { request, head: std.text.join(lines, "\n"), kinds: [], since: 0, until }
         all.with({ mut ears => ears.push(one.clone()) })
     }
     fn tell(kinds: Vec<str>) { all.with({ mut ears => for one in mut ears { for kind in kinds { if !one.kinds.contains(kind) { one.kinds.push(kind.clone()) } } } }) }

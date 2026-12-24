@@ -10,6 +10,7 @@ import { type PermissionFlagType } from '~/generated-metadata/graphql';
  * What an area adds to the program. `index.ts` in the area's folder exports one as its default, and no other file names
  * the area. `sv.json` beside it holds the Swedish words by the English ones they stand for: `{ "Ponds": "Dammar" }`.
  * That goes for everything the area puts in `t`, for what `word` is asked, and for new texts in the old screens it changes.
+ * What the server calls something, such as `Stage`, is asked of `word`, and may be another word here than in the old screens.
  *
  * Every `index.ts` is part of the first page that loads, so name pages and blocks with `lazy(() => import(...))`.
  */

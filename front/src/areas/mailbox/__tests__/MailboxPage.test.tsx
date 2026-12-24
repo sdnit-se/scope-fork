@@ -85,6 +85,7 @@ const answerTo = ({ do: name, with: given }: Step) => {
     subject: 'Re: The boat',
     html: '<p>On Friday</p>',
     text: 'On Friday',
+    files: (given.files ?? []).map(() => 'Offer.pdf'),
   };
 };
 
@@ -152,7 +153,24 @@ it('sends what was looked at: the same words, the same call, and what the look h
     from: 'sven@boats.test',
     text: 'On Friday',
     also: ['bo@kund.test'],
+    files: [],
   });
+});
+
+it('sends the files along that somebody has put there for the reply', async () => {
+  rows.file = () => [{ id: 'f1', name: 'Offer.pdf', type: 'application/pdf' }];
+  const user = show();
+  await press(user, 'Reply');
+  expect(
+    await screen.findByRole('button', { name: 'Take Offer.pdf away' }),
+  ).toBeVisible();
+  await user.type(screen.getByLabelText('Message'), 'Here it is');
+  await press(user, 'Review reply');
+  expect(
+    await screen.findByRole('region', { name: 'Review reply' }),
+  ).toHaveTextContent('Offer.pdf');
+  expect(did('reply.write')[0].steps[0].with.files).toEqual(['f1']);
+  delete rows.file;
 });
 
 it('goes back to the words, which are still there, when something has changed since the look', async () => {

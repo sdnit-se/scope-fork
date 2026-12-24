@@ -89,8 +89,11 @@ fi
 
 [ -n "${BUILT:-}" ] || ./try types "$place/scope"
 
-# The day is held against the one that was recorded in the old program, so Scope begins when that was.
-if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then time="-$(($(date +%s) - $(head -c 200 "$from/day/day.json" | grep -o '"began": *[0-9]*' | grep -o '[0-9]*$') / 1000))"; fi
+# The day is held against the one that was recorded in the old program, so it is as many days ago as that was. The hours are left as they are,
+# since PostgreSQL now and then takes a clock that is behind for one that has run far ahead, and hangs up.
+if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then
+  days=$((($(date +%s) - $(head -c 200 "$from/day/day.json" | grep -o '"began": *[0-9]*' | grep -o '[0-9]*$') / 1000 + 43200) / 86400)); time=+0; if [ $days != 0 ]; then time=-${days}d; fi
+fi
 if [ "$time" != +0 ]; then echo "$time" > "$place/clock"; sleep 1.5; fi
 sed "s/localhost:8791/localhost:$screens/" stand/world.json > "$at/world.json"
 rm -f "$at/stand"

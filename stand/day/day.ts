@@ -49,7 +49,7 @@ const side: Side = file ? read(file) : {
 if (!process.env.IN_DAY) {
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
   // `start` has set the clock to when the other day was, before anything began. The browser and what stands here follow it.
-  const clock = process.env.FAKETIME_TIMESTAMP_FILE, shift = other && clock ? Number(readFileSync(clock, "utf8")) : 0
+  const clock = process.env.FAKETIME_TIMESTAMP_FILE, told = other && clock ? readFileSync(clock, "utf8").trim() : "+0", shift = parseFloat(told) * (told.endsWith("d") ? 86_400 : 1)
   // Chromium drops what it is loading whenever a network comes or goes, as with each container that somebody starts. So where there is
   // `pasta` it gets a network of its own, with only these ports in it.
   const ports = [...new Set([...`${JSON.stringify(side)} ${process.env.SCOPE_ADDRESS} ${process.env.CONTROL} ${process.env.OUTSIDE}`.matchAll(/(?:localhost|127\.0\.0\.1):(\d+)/g)].map((one) => one[1]))]

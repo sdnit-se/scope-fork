@@ -16,7 +16,7 @@ namespace moving
 priv bundle Trying = { std.sys.Host, std.Log.Null, Crypto }
 
 priv const OLD_WORD: str = "the word of an old program that is no more"
-priv const NEW_WORD: str = "a word for trials that is long enough"
+priv const NEW_WORD: str = "a word that is long enough for this one"
 
 /// A new pair of databases. MOVE_TRIAL_URL leads to a PostgreSQL that holds nothing else.
 priv fn trial() -> (pg.Config, pg.Config) needs { std.sys.Host } fails { Trouble } {

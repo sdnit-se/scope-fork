@@ -119,8 +119,9 @@ priv fn index(book: Book, by: Actor) -> str needs { Db } fails { Refusal } {
 
 priv const CLIENT: str = """
 
-    /** When a text was looked for with `words`, `matched` says in which fields it stood, with some words around it. */
-    export type Row<K extends keyof Kinds, F extends keyof Kinds[K]> = Pick<Kinds[K], F | ("id" & keyof Kinds[K])> & { matched?: { field: string; quote: string }[] }
+    export type Row<K extends keyof Kinds, F extends keyof Kinds[K]> = Pick<Kinds[K], F | ("id" & keyof Kinds[K])>
+    /** What a row has besides when a text was looked for with `words`: in which fields it stood, with some words around it. */
+    export interface Matched { matched?: { field: string; quote: string }[] }
     type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
     /** The fields that can be written: those that are not `readonly`. */
     export type Written<K extends keyof Kinds> = { [F in keyof Kinds[K]]: Same<Pick<Kinds[K], F>, { -readonly [G in F]: Kinds[K][G] }> extends true ? F : never }[keyof Kinds[K]]
@@ -153,7 +154,7 @@ priv const CLIENT: str = """
       }
       async function find<K extends keyof Kinds, const F extends keyof Kinds[K] & string>(kind: K, ask: Omit<Find, "kind" | "fields"> & { fields: F[] }) {
         const { answer } = await act("find", { kind, ...ask })
-        return { rows: answer.rows as Row<K, F>[], rests: answer.rests }
+        return { rows: answer.rows as (Row<K, F> & Matched)[], rests: answer.rests }
       }
       const change = (changes: Change[], how?: How) => act("change", { changes }, how)
 

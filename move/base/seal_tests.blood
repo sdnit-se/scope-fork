@@ -8,6 +8,8 @@ test "what the server seals opens here, bound to its place" {
             let sealed = New.ask("SELECT secret FROM setting WHERE name = 'sealed'", [])?
             assert opened_here(sealed, "setting.secret:${n(401)}", words)? == "Hej på dig"
             assert (try opened_here(sealed, "setting.secret:${n(402)}", words)) is .Err(e) && e.why.contains("${n(402)} was sealed with another word")
+            // The server has written down which word it was, and nothing is laid with another.
+            assert New.ask("SELECT count(*) FROM naming", [])? == "1" && (try same_word(words)).is_ok() && (try same_word(Words { new: "another", ..words })).is_err()
         }
     }
 }

@@ -47,6 +47,14 @@ priv fn sealed_here(text: str, at: str, words: Words) -> str needs { Crypto } { 
 
 priv fn opened_here(sealed: str, at: str, words: Words) -> str needs { Crypto } fails { Trouble } { unsealed(new_key(words.new), sealed, at) ?? fail trouble("$at was sealed with another word than SCOPE_SECRET.") }
 
+/// Refuses to lay what the new Scope could not open: it may seal with another word by now than this was started with. It writes down what it
+/// knows the word by, unless it is from before it did.
+priv fn same_word(words: Words) needs { New, Crypto } fails { Trouble } {
+    if New.ask("SELECT to_regclass('naming')", [])?.is_empty() { return }
+    let there = New.ask("SELECT string_agg(word, '') FROM naming", [])?
+    if !there.is_empty() && there != std.enc.hex_str(authentic("scope: this word", words.new)) { fail trouble("The new Scope seals with another word than the SCOPE_SECRET that this was given.") }
+}
+
 /// The old program names its key by the beginning of its hash.
 priv fn key_id(word: str) -> str {
     let hash = std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(word)))

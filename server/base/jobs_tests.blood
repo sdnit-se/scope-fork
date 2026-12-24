@@ -198,7 +198,7 @@ test "a server that is away for hours loses no letter, and whoever wrote one tha
             let _ = Db.ask(sql"UPDATE call SET tries = 79 WHERE id = ${id_of("letter:$letter")}")?
             Posted.next(.Refused)
             assert worked_off()? == 1 && fate(letter)? == "stopped not sent"
-            assert at(tried(sven, "inbox", Nothing {})?, "items.*.title") == "letter.send: Nobody is there." && at(tried(hired("Tove", ["seller"])?, "inbox", Nothing {})?, "items.*.title") == ""
+            assert at(tried(sven, "inbox", Nothing {})?, "items.*.about") == "Nobody is there." && at(tried(hired("Tove", ["seller"])?, "inbox", Nothing {})?, "items.*.title") == ""
         }
     }
 }

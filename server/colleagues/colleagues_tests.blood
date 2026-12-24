@@ -32,6 +32,7 @@ test "each role may what stands here and nothing else" {
                 seller mark: see make change
                 seller member: see
                 seller merge: do
+                seller news: see
                 seller note: see make change trash
                 seller opening: see make change trash
                 seller page: see
@@ -43,7 +44,9 @@ test "each role may what stands here and nothing else" {
                 recruiter application: see make change
                 recruiter company: see, not revenue deals latest kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
                 recruiter entry: see
+                recruiter mark: see make change
                 recruiter member: see
+                recruiter news: see
                 recruiter opening: see make change
                 recruiter page: see
                 recruiter person: see make change, not latest

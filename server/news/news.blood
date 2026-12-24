@@ -1,4 +1,22 @@
-/// What is new here. Nothing is here yet.
+/// What is new here, in the company's own words: a day, a title, a text, and maybe a way there.
 namespace scope.news
 
-pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}
+pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
+    for role in ["seller", "recruiter"] { b.right(role, "news", "see") }
+
+    b.kind("news", "News", single: "News", label: "title")
+    b.field("day", "Day", .Date, needed: true)
+    b.field("title", "Title", .Text, needed: true, searched: true)
+    b.field("body", "Text", .Prose, searched: true)
+    b.field("link", "Address in Scope", .Text)
+    b.field("link_words", "Words on the link", .Text)
+    b.rule("news-lead-into-scope", ["news"], ["link"], inside, checks: true)?
+}
+
+/// A link that leads elsewhere, also in the ways that only a browser takes for elsewhere, is refused.
+priv fn inside(news: Vec<scope.Done>) needs {} fails { scope.Refusal } {
+    for one in news {
+        let link = one.value("link")
+        if !link.is_empty() && (!link.starts_with("/") || link.starts_with("//") || link.contains("\\")) { fail scope.Refusal.on("link", "News lead to somewhere in Scope, with an address such as /inbox.") }
+    }
+}

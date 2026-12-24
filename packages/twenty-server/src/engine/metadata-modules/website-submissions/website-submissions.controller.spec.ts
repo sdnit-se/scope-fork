@@ -59,8 +59,8 @@ const item: WebsiteIntakeItem = {
   handledByName: null,
   opportunityId: null,
   pageUrl: null,
-  name: 'Malin',
-  email: 'malin@example.org',
+  name: 'Signe',
+  email: 'signe@example.org',
   company: null,
   phone: null,
   message: 'Hello',
@@ -88,7 +88,7 @@ const task = {
 };
 const form = {
   id: formId,
-  name: 'Kontaktsida',
+  name: 'Contact page',
   sourceFormId: 'contact',
   kind: 'CONTACT_REQUEST',
   definitionSource: 'SITE',
@@ -105,7 +105,7 @@ const records = {
   person: repository([
     {
       id: personId,
-      name: { firstName: 'Malin' },
+      name: { firstName: 'Signe' },
       companyId,
       contactTypes: ['CUSTOMER'],
     },
@@ -369,7 +369,7 @@ it('creates a deterministic follow-up and targets its contact', async () => {
     .expect(200);
   expect(records.task.insert).toHaveBeenCalledWith({
     id: v5('task', id),
-    title: 'Follow up Kontaktsida: Malin',
+    title: 'Follow up Contact page: Signe',
     assigneeId: memberId,
     status: 'TODO',
   });
@@ -419,7 +419,7 @@ it.each([true, false])(
         pointOfContactId: personId,
         companyId,
         ownerId: memberId,
-        name: 'Scope – Kontaktsida',
+        name: 'Scope – Contact page',
         amount: { amountMicros: null, currencyCode: 'SEK' },
         ...(custom
           ? { salesStage: 'QUALIFICATION', engagementType: 'CONSULTING' }
@@ -497,7 +497,7 @@ it('does not expose malformed upstream data or errors to the caller', async () =
 it.each([
   { kind: 'RECRUITMENT' },
   { kind: null },
-  { sourceFormId: 'shebang-site:career' },
+  { sourceFormId: 'website:career' },
 ])(
   'excludes private forms from enrichment and owner edits for %j',
   async (changes) => {

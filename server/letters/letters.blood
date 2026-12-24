@@ -72,6 +72,7 @@ pub struct Letter {
     /// The same as a page. It shows a picture by `cid:` and the picture's own.
     pub html: str = "",
     pub pictures: Vec<Picture> = [],
+    pub files: Vec<File> = [],
     /// One of `senders`, or what is set up as `mail.from`.
     pub from: str = "",
     pub from_name: str = "",
@@ -86,10 +87,14 @@ pub struct Letter {
 @derive(Eq, std.Json)
 pub struct Picture { pub of: scope.Id, pub cid: str, pub kind: str }
 
+/// A file that goes with a letter: the record whose bytes it is, what it is called, and what it is, such as `application/pdf`.
+@derive(std.Json)
+pub struct File { pub of: scope.Id, pub name: str, pub kind: str }
+
 /// All of a letter that can hold a link or a code that works. It is sealed until it leaves.
 @derive(std.Json)
 @std.Json(deny_unknown_fields)
-priv struct Content { text: str, html: str = "", pictures: Vec<Picture> = [], way_out: str = "", headers: Vec<scope.Header> = [] }
+priv struct Content { text: str, html: str = "", pictures: Vec<Picture> = [], files: Vec<File> = [], way_out: str = "", headers: Vec<scope.Header> = [] }
 
 /// Writes letters, and so sends them, one after another. Hundreds at a time is well. One that could not be sent as it is stops all of them.
 pub fn write(letters: Vec<Letter>) needs { scope.Records } fails { scope.Refusal } {
@@ -101,8 +106,9 @@ pub fn write(letters: Vec<Letter>) needs { scope.Records } fails { scope.Refusal
             fits(one, senders)?
             // Those of one mailing have the same.
             if i == 0 || one.pictures != letters[i - 1].pictures { pictures_fit(one.pictures)? }
+            files_fit(one.files)?
         } catch { e => fail scope.Refusal { record: .Some(one.id), ..e.clone() } }
-        let content = Content { text: one.text.clone(), html: one.html.clone(), pictures: one.pictures.clone(), way_out: one.way_out.clone(), headers: one.headers.clone() }
+        let content = Content { text: one.text.clone(), html: one.html.clone(), pictures: one.pictures.clone(), files: one.files.clone(), way_out: one.way_out.clone(), headers: one.headers.clone() }
         made.push(scope.Change.make("letter", one.id, [
             scope.to("subject", one.subject), scope.to("recipient", one.to), scope.to("copies", one.copies), scope.to("hidden_copy", one.hidden_copy), scope.to("sender", one.from),
             scope.to("sender_name", one.from_name), scope.to("reply_to", one.reply_to), scope.to("content", std.json.encode(content)), scope.to("goes_by", one.goes_by),
@@ -138,17 +144,36 @@ priv const LONGEST_WORD: u64 = 900
 /// What the pictures in one letter weigh at most, in bytes. Four times as much is more than a cell can carry.
 priv const MOST_PICTURES: u64 = 5_242_880
 
+/// And the files. A cell can carry twice as much, and many mail servers take no more than twice as much.
+priv const MOST_FILES: u64 = 10_485_760
+
 @derive(Copy, std.Json)
 priv struct Weight { bytes: u64 }
+
+/// What each of these weighs, and nothing for one that is gone.
+priv fn weights(all: Vec<scope.Id>) -> Vec<u64> needs { scope.Records } fails { scope.Refusal } {
+    [one.bytes for one in scope.known<Weight>(sql"SELECT coalesce(sum(octet_length(bytes)), 0) AS bytes FROM unnest(${scope.listed(["$one" for one in all])}::uuid[]) WITH ORDINALITY o (of, nr) LEFT JOIN part ON record = of GROUP BY nr ORDER BY nr")?]
+}
+
+priv fn files_fit(files: Vec<File>) needs { scope.Records } fails { scope.Refusal } {
+    if files.is_empty() { return }
+    let all = weights([one.of for one in files])?
+    let sum: u64 = 0
+    for i in 0..files.len() {
+        if all[i] == 0 { fail scope.Refusal.on("files", "${files[i].name} is gone.") }
+        sum += all[i]
+    }
+    if sum > MOST_FILES { fail scope.Refusal.on("files", "The files weigh ${(sum + 1_048_575) / 1_048_576} MB together, and a mail takes 10 MB. Send a link to them instead.") }
+}
 
 /// Whether all of them are there and light enough.
 priv fn pictures_fit(pictures: Vec<Picture>) needs { scope.Records } fails { scope.Refusal } {
     if pictures.is_empty() { return }
-    let all: Vec<Weight> = scope.known(sql"SELECT coalesce(sum(octet_length(bytes)), 0) AS bytes FROM unnest(${scope.listed(["${one.of}" for one in pictures])}::uuid[]) WITH ORDINALITY o (of, nr) LEFT JOIN part ON record = of GROUP BY nr ORDER BY nr")?
+    let all = weights([one.of for one in pictures])?
     let sum: u64 = 0
     for i in 0..pictures.len() {
-        if all[i].bytes == 0 { fail scope.Refusal.on("content", "The picture ${pictures[i].cid} in it is gone.") }
-        sum += all[i].bytes
+        if all[i] == 0 { fail scope.Refusal.on("content", "The picture ${pictures[i].cid} in it is gone.") }
+        sum += all[i]
     }
     if sum > MOST_PICTURES { fail scope.Refusal.on("content", "The pictures in a letter weigh 5 MB together at most, and these weigh ${(sum + 1_048_575) / 1_048_576} MB.") }
 }
@@ -233,7 +258,7 @@ priv fn letters_go(letters: Vec<scope.Done>) needs { scope.Records } fails { sco
 pub struct Envelope { priv letter: scope.Id, priv goes: Option<Going> }
 
 @derive(std.Json)
-priv struct Going { server: str, password: scope.Secret, set: str, from: str, name: str, row: Row, pictures: Vec<Drawn> }
+priv struct Going { server: str, password: scope.Secret, set: str, from: str, name: str, row: Row, pictures: Vec<Drawn>, files: Vec<Drawn> }
 
 @derive(std.Json)
 priv struct Row {
@@ -242,7 +267,7 @@ priv struct Row {
     leaves: str, wait: i64, date: str,
 }
 
-/// A picture with its bytes in base64.
+/// A picture or a file with its bytes in base64. A file has its name for `cid`.
 @derive(std.Json)
 priv struct Drawn { cid: str, kind: str, data: str }
 
@@ -273,11 +298,14 @@ pub fn taken(ask: SendLetter, held: Option<str> = .None) -> Envelope needs { sco
     let from = row.sender.clone() ?? scope.mail_address(scope.setting("mail.from")?) ?? fail scope.Refusal.new(.Invalid, "What is set up as mail.from is not an e-mail address.")
     let .Some(known) = named(senders()?, from) else { fail scope.Refusal.new(.Invalid, "Letters do not come from $from any more.") }
     scope.Records.acting("letter-leaves")?
-    let drawn = content_of(row.content)?.pictures
+    let content = content_of(row.content)?
+    let drawn = content.pictures.clone()
     pictures_fit(drawn)?
+    files_fit(content.files)?
+    let files = [Drawn { cid: one.name.clone(), kind: one.kind.clone(), data: std.enc.base64_str(bytes_of(one.of)?, .Standard) } for one in content.files]
     let pictures = [Drawn { cid: one.cid.clone(), kind: one.kind.clone(), data: std.enc.base64_str(bytes_of(one.of)?, .Standard) } for one in drawn]
     let _ = scope.Records.put([scope.Change.to("letter", ask.letter, [scope.to("handed_at", row.leaves)])])?
-    Envelope { letter: ask.letter, goes: .Some(Going { server, password, set: set_or("mail.set", "")?, from, name: row.sender_name.clone() ?? known, row: row.clone(), pictures }) }
+    Envelope { letter: ask.letter, goes: .Some(Going { server, password, set: set_or("mail.set", "")?, from, name: row.sender_name.clone() ?? known, row: row.clone(), pictures, files }) }
 }
 
 priv fn content_of(sealed: scope.Secret) -> Content needs { scope.Vault } fails { scope.Refusal } { scope.decoded(scope.Vault.open(sealed)?)? }
@@ -394,6 +422,7 @@ priv fn message(letter: scope.Id, one: Going, content: Content) -> Vec<u8> fails
         line(mut out, "X-SES-MESSAGE-TAGS", "letter=$letter")
     }
     line(mut out, "MIME-Version", "1.0")
+    if !one.files.is_empty() { out.push_str("Content-Type: multipart/mixed; boundary=\"_files_$letter\"\n\n--_files_$letter\n") }
     if content.html.is_empty() { part(mut out, "plain", content.text) } else {
         // An underscore is never in base64, so no line of the letter can be taken for an edge.
         let edge = "_$letter"
@@ -409,6 +438,11 @@ priv fn message(letter: scope.Id, one: Going, content: Content) -> Vec<u8> fails
         if !one.pictures.is_empty() { out.push_str("--${edge}_--\n") }
         out.push_str("--$edge--\n")
     }
+    for file in one.files {
+        out.push_str("--_files_$letter\nContent-Type: ${file.kind}\nContent-Transfer-Encoding: base64\nContent-Disposition: attachment; filename*=UTF-8''${scope.files.escaped(file.cid)}\n\n")
+        in_lines(mut out, file.data)
+    }
+    if !one.files.is_empty() { out.push_str("--_files_$letter--\n") }
     out.into_vec()
 }
 

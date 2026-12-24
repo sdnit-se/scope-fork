@@ -373,7 +373,11 @@ priv fn Book.in_parts<I: std.Json, M: std.Json, R: std.Json, O: std.Json>(mut b:
     match b.page {
         .Take => b.answer = std.json.encode(take(asked_for<I>(name, b.input)?)?),
         .Send => b.answer = std.json.encode(send(decoded<M>(b.taken)?)?),
-        .Keep => b.answer = std.json.encode(keep(decoded<M>(b.taken)?, decoded<R>(b.input)?)?),
+        .Keep => {
+            // It may be a mail with large files, which is not to lie here twice.
+            let went = decoded<R>(std.mem.take(mut b.input))?
+            b.answer = std.json.encode(keep(decoded<M>(b.taken)?, went)?)
+        },
         _ => (),
     }
 }

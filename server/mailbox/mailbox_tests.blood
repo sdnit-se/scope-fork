@@ -110,13 +110,13 @@ test "files are kept, a mail without an id is known by its contents, and what a 
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let (sven, _) = (hired("Sven", ["seller"])?, shared_mailbox()?)
             let data = std.enc.base64_str("%PDF-1.7 a drawing", .Standard)
-            let source = "From: =?utf-8?Q?=C3=85sa?= <asa@fjall.test>\r\nTo: info@boats.test\r\nSubject: =?utf-8?B?UsOlc2Vnbw==?=\r\nDate: ${mail_date(0)?}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>See <b>this</b></p><script>alert(1)</script>\r\n--b\r\nContent-Type: application/pdf; name=\"drawing.pdf\"\r\nContent-Disposition: attachment; filename=\"drawing.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n$data\r\n--b--\r\n"
+            let source = "From: =?utf-8?Q?=C3=85sa?= <asa@fjall.test>\r\nTo: info@boats.test\r\nSubject: =?utf-8?B?UsOlc2Vnbw==?=\r\nDate: ${mail_date(0)?}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>See <b>this</b></p><script>alert(1)</script>\r\n--b\r\nContent-Type: application/pdf; name=\"drawing.pdf\"\r\nContent-Disposition: attachment; filename=\"drawing.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n$data\r\n--b\r\nContent-Type: message/rfc822; name=\"before.eml\"\r\nContent-Disposition: attachment; filename=\"before.eml\"\r\n\r\nSubject: Before\r\n\r\nHi\r\n--b--\r\n"
             let _ = arrives(source)?
             let _ = arrives(source)?
             let mail = tried(sven, "find", asking("message", r#"{"fields":["body","message_id","subject"]}"#))?
             assert at(mail, "rows.*.subject") == "Råsegno" || at(mail, "rows.*.subject").starts_with("R")
             assert at(mail, "rows.0.message_id").starts_with("sha256:") && at(mail, "rows.0.body") == "See this"
-            assert at(tried(sven, "find", asking("file", r#"{"fields":["name","type"],"order":["name"]}"#))?, "rows.*.type") == "application/pdf|message/rfc822"
+            assert at(tried(sven, "find", asking("file", r#"{"fields":["name","type"],"order":["name"]}"#))?, "rows.*.type") == "application/octet-stream|application/pdf|message/rfc822"
             assert Db.ask(sql"SELECT convert_from(p.bytes, 'UTF8') FROM part p JOIN file f ON f.id = p.record WHERE f.name = 'drawing.pdf'")? == "%PDF-1.7 a drawing"
             let _ = arrives(plain_mail("Cheap <cheap@pills.test>", "s1@pills.test", "X-Spam-Flag: YES\r\n", "Buy")?)?
             assert at(threads(sven, r#"["who"]"#)?, "rows.*.who") == "Åsa" && count(sql"SELECT FROM thread WHERE trashed_at IS NOT NULL")? == "1"
@@ -166,6 +166,22 @@ test "a mail with a file in many parts is kept whole, and a cell may die at any 
                 at_statement += 1
             }
             assert at_statement > 15
+        }
+    }
+}
+
+test "a mail comes in however much somebody has written in its head, and a file in it is what its bytes are" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, _) = (hired("Sven", ["seller"])?, shared_mailbox()?)
+            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a1@kund.test", "", "Hej")?)?
+            let ids = std.text.join(["<$i@kund.test>" for i in 0..50_000], "")
+            let long = "Reply-To: \"${"y".repeat(20_000)}\" <kim@kund.test>\r\nReferences: $ids <a1@kund.test>\r\nContent-Type: multipart/mixed; boundary=b\r\n"
+            let files = "--b\r\n\r\nHej igen\r\n--b\r\nContent-Type: image/png\r\nContent-Disposition: attachment; filename=\"${"n".repeat(12_000)}.html\"\r\n\r\n<script>x</script>\r\n--b--"
+            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a2@kund.test", long, files)?.replace("Subject: The boat", "Subject: ${"re:".repeat(200_000)} ${"x ".repeat(10_000)}"))?
+            let list = threads(sven, r#"["words"]"#)?
+            assert at(list, "rows.*.words") == "Hej igen" && Db.ask(sql"SELECT length(subject) || ' ' || length(answer_name) || ' ' || cardinality(refers) FROM message WHERE message_id = 'a2@kund.test'")? == "1000 1000 20"
+            assert Db.ask(sql"SELECT type || ' ' || length(name) || ' ' || right(name, 6) FROM file WHERE name LIKE 'nn%'")? == "text/html 241 n.html"
         }
     }
 }

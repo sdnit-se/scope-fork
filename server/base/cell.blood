@@ -16,6 +16,8 @@ pub extern service Limits {
 
 priv fn cell() needs { std.sys.Host, std.Log, Limits, Crypto, Ssl } fails { Stopped } {
     let _ = Limits.set(RLIMIT_DATA, [MOST_MEMORY, MOST_MEMORY]) catch { std.os.Errno { .. } => fail Stopped { exit: 1, why: "the memory limit was refused" } }
+    // What something large took goes back at once, or the next has less room.
+    let _ = Limits.malloc(M_MMAP_THRESHOLD, 262_144)
     // OpenSSL writes to sockets itself, so a server that hangs up would otherwise end the cell.
     let quiet = std.sys.ignore_sigpipe_scoped() catch { std.os.Errno { .. } => fail Stopped { exit: 1, why: "SIGPIPE cannot be ignored" } }
     defer std.sys.SigpipeGuard.restore(move quiet)

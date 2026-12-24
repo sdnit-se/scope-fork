@@ -1,0 +1,108 @@
+import { i18n } from '@lingui/core';
+import { I18nProvider } from '@lingui/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+
+import WriteMail from '../WriteMail';
+
+const server = {
+  asked: [] as { name: string; input: unknown; id?: string }[],
+  broken: false,
+  went: undefined as string | undefined,
+};
+const begun = {
+  sends: 'sven@example.test',
+  reads: 'sven@example.test',
+  senders: [{ address: 'sven@example.test', name: '', usual: true }],
+  to: ['kim@boats.test'],
+  people: [],
+  threads: [],
+  unsure: [],
+};
+const review = {
+  mail: {
+    note: 'n1',
+    from: 'sven@example.test',
+    said: 'It is ready.',
+    draft: { to: ['kim@boats.test'], cc: [], subject: 'The boat' },
+  },
+  seal: 'sealed',
+  signed: 'yes',
+  links: [
+    { id: 'p1', kind: 'person', name: 'Kim', why: 'open', usual: true },
+    { id: 'd1', kind: 'deal', name: 'Boats', why: 'in_mail', usual: false },
+  ],
+  just_sent: [],
+  no_mailings: [],
+};
+
+jest.mock('scope', () => ({
+  sentence: (error: Error) => error.message,
+  useFind: (kind: string) =>
+    kind === 'note' && server.went ? [{ id: 'n1', went: server.went }] : [],
+  scope: {
+    act: async (name: string, input: unknown, more?: { id: string }) => {
+      server.asked.push({ name, input, id: more?.id });
+      if (name === 'mail.write' && server.broken) throw new Error('No line.');
+
+      return {
+        answer: { 'mail.begin': begun, 'mail.review': review }[name],
+      };
+    },
+  },
+}));
+jest.mock('@/side-panel/hooks/useSidePanelMenu', () => ({
+  useSidePanelMenu: () => ({ closeSidePanelMenu: jest.fn() }),
+}));
+
+const panel = () => (
+  <I18nProvider i18n={i18n}>
+    <MemoryRouter initialEntries={['/mail/write/p1']}>
+      <Routes>
+        <Route path="/mail/write/:id" element={<WriteMail />} />
+      </Routes>
+    </MemoryRouter>
+  </I18nProvider>
+);
+
+it('sends what was looked over once, also when the line breaks on the way, and says how it went', async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(panel());
+
+  await user.type(await screen.findByLabelText('Subject'), 'The boat');
+  await user.type(screen.getByLabelText('Text'), 'It is ready.');
+  expect(screen.getByLabelText('To')).toHaveValue('kim@boats.test');
+  await user.click(screen.getByRole('button', { name: 'Look it over' }));
+  // Nothing has gone before somebody has seen all of it.
+  expect(await screen.findByRole('button', { name: 'Send now' })).toBeEnabled();
+  expect(server.asked.map(({ name }) => name)).toEqual([
+    'mail.begin',
+    'mail.review',
+  ]);
+  server.broken = true;
+  await user.click(screen.getByRole('button', { name: 'Send now' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No line.');
+  server.broken = false;
+  await user.click(screen.getByRole('button', { name: 'Send now' }));
+  expect(await screen.findByText('Sending…')).toBeVisible();
+  const sent = server.asked.filter(({ name }) => name === 'mail.write');
+
+  // The same id is the same mail to the server.
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  expect(sent[0]).toMatchObject({ id: 'n1', input: { links: ['p1'] } });
+
+  act(() => {
+    server.went = 'unsure';
+  });
+  rerender(panel());
+  expect(
+    screen.getByText('Nobody knows whether it was sent'),
+  ).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'It was not sent' }));
+  expect(server.asked.at(-2)).toMatchObject({
+    name: 'mail.settle',
+    input: { note: 'n1', sent: false },
+  });
+});

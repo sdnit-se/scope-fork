@@ -70,18 +70,6 @@ const PAGES: [
     ],
   ],
   [
-    PermissionFlagType.CONNECTED_ACCOUNTS,
-    [
-      [
-        SettingsPath.MailSorting,
-        page(
-          'SettingsMailSorting',
-          () => import('~/pages/settings/accounts/SettingsMailSorting'),
-        ),
-      ],
-    ],
-  ],
-  [
     PermissionFlagType.WORKSPACE,
     [
       [

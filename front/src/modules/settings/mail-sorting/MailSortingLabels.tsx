@@ -15,25 +15,20 @@ import { useDecisions } from './useDecisions';
 import type { Controls, Label } from './useMailSorting';
 
 export const MailSortingLabels = ({ controls }: { controls: Controls }) => {
-  const decisions = useDecisions(undefined, controls);
+  const { status, busy, save } = controls;
+  const labels = status?.labels ?? defaultLabels();
+  const decisions = useDecisions({ labels, mails: [] }, undefined, controls);
   const { draft, setDraft, close, own } = decisions;
-  const { status, busy, run } = controls;
-  const labels = status?.config?.labels ?? defaultLabels();
   const about = descriptions();
   const enabled = labels.filter((label) => label.on).length;
   const toggle = (key: string, on: boolean) =>
-    void run('save', {
-      config: {
-        ...status?.config,
-        labels: labels.map((label) =>
-          label.key === key ? { ...label, on } : label,
-        ),
-      },
-    });
+    void save(
+      labels.map((label) => (label.key === key ? { ...label, on } : label)),
+    );
   const row = (label: Label) => {
-    const rules = label.when?.filter((rule) => rule.contains.trim()) ?? [];
+    const rules = label.rules?.filter((rule) => rule.contains.trim()) ?? [];
     const last = label.on && enabled === 1;
-    const leaves = label.action === 'skipInbox';
+    const { leaves } = label;
     return (
       <div className="row" key={label.key} data-off={!label.on || undefined}>
         <i style={{ background: theme.color[labelColor(label.key)] }} />
@@ -44,7 +39,7 @@ export const MailSortingLabels = ({ controls }: { controls: Controls }) => {
         >
           {label.name} {!label.on && <small>{t`Off`}</small>}
         </button>
-        <p>{own(label.key) ? label.ask : about[label.key]}</p>
+        <p>{own(label.key) ? label.asks : about[label.key]}</p>
         <span className="place">
           {leaves ? <IconArchive size={14} /> : <IconInbox size={14} />}
           {leaves ? t`Leaves inbox` : t`Keep in inbox`}

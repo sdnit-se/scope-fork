@@ -65,7 +65,8 @@ priv fn attributes(page: str, mut at: u64) -> Vec<(str, str)> {
 /// Signs that have a name in a page, and which one it is.
 priv const SIGNS: str = "amp 38 lt 60 gt 62 quot 34 apos 39 nbsp 160 aring 229 auml 228 ouml 246 Aring 197 Auml 196 Ouml 214 eacute 233 egrave 232 uuml 252 oslash 248 aelig 230 copy 169 reg 174 trade 8482 hellip 8230 ndash 8211 mdash 8212 lsquo 8216 rsquo 8217 ldquo 8220 rdquo 8221 laquo 171 raquo 187 bull 8226 middot 183 euro 8364 zwnj 8204 shy 173"
 
-priv fn plainly(text: str) -> str {
+/// Text without the names that signs have in a page.
+pub fn plainly(text: str) -> str {
     if !text.contains("&") { return text.clone() }
     let out = ""
     let at: u64 = 0

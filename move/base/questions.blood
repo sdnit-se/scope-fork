@@ -91,10 +91,13 @@ priv fn as_json(says: str) -> str { "nullif(nullif(to_jsonb(($says)), '\"\"'), '
 /// What stands for each field of a source, over an old row `t`.
 priv fn worked(lines: Vec<Line>) -> str { std.text.join(["${as_json(line.says)} AS ${quoted(line.field)}" for line in lines], ", ") }
 
+/// The old rows of a source as `t`, each as often as it makes a record.
+priv fn from_there(s: Source) -> str { if s.more.each.is_empty() { "${table_named(s.table)} t" } else { "${table_named(s.table)} t CROSS JOIN LATERAL ${s.more.each}" } }
+
 /// Every row of a source with its record in JSON, as `id` and `row`.
 priv fn rows_there(s: Source, figures: bool = false) -> str {
     let lines = [line.clone() for line in s.lines if line.figure == figures]
-    "SELECT ${s.more.id} AS id, to_jsonb(x) AS row FROM ${table_named(s.table)} t CROSS JOIN LATERAL (SELECT ${worked(lines)}) x WHERE (${s.more.only})"
+    "SELECT ${s.more.id} AS id, to_jsonb(x) AS row FROM ${from_there(s)} CROSS JOIN LATERAL (SELECT ${worked(lines)}) x WHERE (${s.more.only})"
 }
 
 /// Of the old timeline, what it says about the records of one source themselves. A change is written there under the names of the old

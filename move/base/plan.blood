@@ -38,6 +38,9 @@ pub struct Line {
     chosen: bool = false,
     renamed: Vec<(str, str)> = [],
     sealed: Option<Sealed> = .None,
+    /// Of something sealed that holds JSON: what the field is, as SQL over that as `v`. Only a `secret` is sealed here too.
+    part: str = "",
+    secret: bool = true,
 }
 
 /// How the old program sealed something: with a key of the company's, or with one that all of the program shares.
@@ -70,6 +73,8 @@ pub struct ASource {
     pub place: Place = .Records,
     /// Only these rows, as a test over `t`. What it leaves out says why with `passes`.
     pub only: str = "true",
+    /// What makes several records of a row: a set that is worked out from `t`, with names for its columns other than `x`.
+    pub each: str = "",
     /// The id of the record, when it is not the old one. It is then only a part of what the row says, so the area says who made it and when.
     pub id: str = "t.id",
     /// It rests on other tables too, and nobody may wait for it, so every look goes through all of it. Only for a table with few rows.
@@ -141,6 +146,8 @@ pub struct AnOpening {
     /// of history `{line}`. And the statement that writes that in the old database, sealed, as `$1`.
     pub here: str = "",
     pub there: str = "",
+    /// `asks` gives JSON with several, by their names. Of each only this is taken, as SQL over it as `v`, so that no key gets into a question.
+    pub part: str = "",
 }
 
 pub struct Plan {
@@ -211,6 +218,9 @@ pub fn Plan.money(mut p: Plan, field: str, column: str) {
 
 /// A value that is sealed in the old database, and is opened and sealed anew on its way.
 pub fn Plan.secret(mut p: Plan, field: str, column: str, sealed: Sealed) { p.line(Line { sealed: .Some(sealed), ..worked_out(field, column, "t.${quoted(column)}", [(column.clone(), "n.${quoted(field)}")]) }) }
+
+/// A part of a value that is sealed in the old database and holds JSON, worked out from that as `v`. It does not go back.
+pub fn Plan.part(mut p: Plan, field: str, reads: str, says: str, sealed: Sealed, part: str, secret: bool = false) { p.line(Line { sealed: .Some(sealed), part: part.clone(), secret, ..worked_out(field, reads, says, []) }) }
 
 /// Columns that nobody here needs, though they hold something. With `only`, a test over `t`, just where that holds.
 pub fn Plan.leaves(mut p: Plan, columns: str, why: str, only: str = "true") { for column in words_in(columns) { p.sources[p.at].leaves.push(Leaves { column: column.clone(), why: why.clone(), only: only.clone(), piece: "" }) } }

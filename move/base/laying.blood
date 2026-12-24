@@ -98,11 +98,20 @@ priv fn looked_up(said: Plan, words: Words) -> Ready needs { Old, New, Crypto } 
         ("{closed}", literal(New.ask("SELECT coalesce(json_agg(json_build_object('kind', kind, 'field', name)), '[]') FROM field WHERE closed", [])?))]
     for one in plan.opened {
         let sealed = Old.ask(.Records, one.asks, [])?
-        known.push(("{${one.name}}", literal(if sealed.is_empty() { "" } else { opened(sealed, one.sealed, words)? })))
+        known.push(("{${one.name}}", literal(if !one.more.part.is_empty() { parts_opened(sealed, one, words)? } else if sealed.is_empty() { "" } else { opened(sealed, one.sealed, words)? })))
     }
     fill(mut plan, known)
     let taken = if newer { Old.ask(.Records, "SELECT coalesce(json_object_agg(record_id, at), '{}') FROM ($TAKEN) x", [])? } else { "{}" }
     Ready { said: said.clone(), plan, columns, held, words: words.clone(), newer, days: Old.ask(.Records, RETENTION, [])?, taken }
+}
+
+/// The part that is asked for of each of several sealed values, by their names. The new database works it out, where nothing is written down.
+priv fn parts_opened(sealed: str, one: Opens, words: Words) -> str needs { New, Crypto } fails { Trouble } {
+    if sealed.is_empty() { return "{}" }
+    let .Object { keys, values } = read<std.json.Value>(sealed)? else { return "{}" }
+    let all: Vec<str> = []
+    for i in 0..keys.len() { if values.get(i) is .Str(text) { all.push("${std.json.encode(keys.get(i))}:${opened(text, one.sealed, words)?}") } }
+    New.ask("SELECT coalesce(jsonb_object_agg(x.key, (SELECT ${one.more.part} FROM (SELECT x.value AS v) y)), '{}') FROM jsonb_each($$1::jsonb) x", ["{${std.text.join(all, ",")}}"])?
 }
 
 /// Puts what is known in the place of its name, wherever the plan has SQL.
@@ -111,6 +120,7 @@ priv fn fill(mut plan: Plan, known: Vec<(str, str)>) {
         source.tells = filled(source.tells, known)
         source.more.only = filled(source.more.only, known)
         source.more.id = filled(source.more.id, known)
+        source.more.each = filled(source.more.each, known)
         for line in mut source.lines {
             line.says = filled(line.says, known)
             for pair in mut line.back { pair.1 = filled(pair.1, known) }
@@ -246,7 +256,7 @@ priv fn due(s: Source, since: Vec<Since>, all: bool) -> Due needs { Old, New } f
     let there = if written.is_empty() { marks.clone() } else {
         // Whether any is gone shows in a sum over all ids. Only then are they all asked for.
         let sum = "count(*) || ' ' || coalesce(sum(hashtextextended(id::text, 0)::numeric), 0)"
-        let ids = "SELECT ${s.more.id} AS id FROM ${table_named(s.table)} t WHERE (${s.more.only})"
+        let ids = "SELECT ${s.more.id} AS id FROM ${from_there(s)} WHERE (${s.more.only})"
         let same = Old.ask(s.more.place, "SELECT $sum FROM ($ids) x", [])? == New.ask("SELECT $sum FROM move.laid WHERE source = ${literal(s.name)} AND NOT kept", [])?
         if same { "" } else { Old.ask(s.more.place, "SELECT coalesce(json_agg(json_build_array(id)), '[]') FROM ($ids) x", [])? }
     }
@@ -327,17 +337,31 @@ priv fn laid(r: Ready, at: u64, ids: Vec<str>, from: Place, live: bool, only: st
 priv fn come(move rows: str) needs { New } fails { Trouble } { let _ = New.ask("INSERT INTO came (id, mark, at, row) SELECT (x ->> 'id')::uuid, x ->> 'mark', (x ->> 'at')::timestamptz, x -> 'row' FROM jsonb_array_elements($1::jsonb) x", [rows])? }
 
 /// Rows of a source as JSON, with what was sealed by the old program sealed anew.
-priv fn fetched(r: Ready, s: Source, ids: Vec<str>, from: Place) -> str needs { Old, Crypto } fails { Trouble } {
+priv fn fetched(r: Ready, s: Source, ids: Vec<str>, from: Place) -> str needs { Old, New, Crypto } fails { Trouble } {
+    let text = fetched_open(r, s, ids, from)?
+    let secret = [line.clone() for line in s.lines if line.sealed.is_some() && line.secret]
+    if secret.is_empty() { return text }
+    let rows: Vec<Came> = read(text)?
+    for one in mut rows { for line in secret {
+        let .Some(.Str(open)) = one.row.get_view(line.field) else { continue }
+        one.row = with_value(one.row, line.field, sealed_here(open, "${s.kind}.${line.field}:${one.id}", r.words))
+    } }
+    std.json.encode(rows)
+}
+
+/// The same with all of it open.
+priv fn fetched_open(r: Ready, s: Source, ids: Vec<str>, from: Place) -> str needs { Old, New, Crypto } fails { Trouble } {
     let text = Old.ask(from, "SELECT coalesce(json_agg(json_build_object('id', id, 'mark', md5(row::text), 'row', row)), '[]') FROM (${rows_there(s)}) x WHERE id = ANY ($$1::uuid[])", [as_list(ids)])?
     let sealed = [line.clone() for line in s.lines if line.sealed.is_some()]
     if sealed.is_empty() { return text }
     let rows: Vec<Came> = read(text)?
     for one in mut rows { for line in sealed {
         let .Some(.Str(value)) = one.row.get_view(line.field) else { continue }
-        let open = opened(value, line.sealed ?? .Company, r.words)?
-        one.row = with_value(one.row, line.field, sealed_here(open, "${s.kind}.${line.field}:${one.id}", r.words))
+        one.row = with_value(one.row, line.field, opened(value, line.sealed ?? .Company, r.words)?)
     } }
-    std.json.encode(rows)
+    let parts = std.text.join(["${literal(line.field)}, (SELECT ${as_json(line.part)} FROM (SELECT (x -> 'row' ->> ${literal(line.field)})::jsonb AS v) y)" for line in sealed if !line.part.is_empty()], ", ")
+    if parts.is_empty() { return std.json.encode(rows) }
+    New.ask("SELECT coalesce(jsonb_agg(x || jsonb_build_object('row', (x -> 'row') || jsonb_build_object($parts))), '[]') FROM jsonb_array_elements($$1::jsonb) x", [std.json.encode(rows)])?
 }
 
 @derive(std.Json)
@@ -477,7 +501,7 @@ priv fn rescued(r: Ready) -> (Passed, Night, str) needs { Old, New, Crypto } fai
             let s: view Source = r.plan.sources[i]
             if !(s.more.place is .Records) || s.live(live) { continue }
             let name = literal(s.name)
-            let ids = "SELECT coalesce(json_agg(id), '[]') FROM (SELECT ${s.more.id} AS id FROM ${table_named(s.table)} t WHERE (${s.more.only})) x"
+            let ids = "SELECT coalesce(json_agg(id), '[]') FROM (SELECT ${s.more.id} AS id FROM ${from_there(s)} WHERE (${s.more.only})) x"
             let missing: Vec<Vec<str>> = read(New.ask("WITH changed AS (SELECT x::uuid AS id, nr FROM json_array_elements_text($$1::json) WITH ORDINALITY y (x, nr) WHERE x::uuid NOT IN (SELECT o::uuid FROM json_array_elements_text($$2::json) o) AND NOT EXISTS (SELECT FROM move.laid l WHERE l.source = $name AND l.id = x::uuid AND NOT EXISTS (SELECT FROM move.misfit m WHERE m.source = l.source AND m.id = l.id))) SELECT $PARTED", [Old.ask(.Trash, ids, [])?, Old.ask(.Records, ids, [])?])?)?
             if missing.is_empty() { continue }
             let only = comes_back(r, i, night)?

@@ -21,7 +21,6 @@ import {
   IconTag,
 } from 'twenty-ui/icon';
 import { themeCssVariables as theme, type ThemeColor } from 'twenty-ui/theme';
-import { defaultLabels } from './getExampleReview';
 import {
   clock,
   fromRule,
@@ -54,15 +53,13 @@ const EntryDetail = ({
   labels,
   colorOf,
 }: EntryDetailProps) => {
-  const { status, busy, running, run, setToast } = controls;
+  const { status, busy, running, save, settle, undo, setToast } = controls;
   const [term, setTerm] = useState('');
-  const { id, why, labelKeys, archived, pending, undone, threadId } = entry;
+  const { id, why, keys, left, state, thread } = entry;
+  const pending = state === 'unsure';
   const address = senderAddress(entry.sender);
   const sender = address && fromRule(senderKey(address));
-  const keyOf = (index: number) =>
-    labelKeys?.[index] ??
-    labels.find((label) => label.name === entry.labels[index])?.key ??
-    '';
+  const keyOf = (index: number) => keys[index] ?? '';
   const options = labels.filter(
     (label) =>
       label.on && label.name.toLowerCase().includes(term.trim().toLowerCase()),
@@ -75,7 +72,7 @@ const EntryDetail = ({
       setToast(t`Already set: mail from ${contains} gets ${label.name}.`);
       return;
     }
-    if (await run('save', { config: { ...status?.config, labels: next } }))
+    if (await save(next))
       setToast(t`New mail from ${contains} gets ${label.name}`);
   };
   const source =
@@ -89,9 +86,8 @@ const EntryDetail = ({
     timeStyle: 'short',
     hour12: false,
   });
-  const entryKeys = entry.labels.map((_, index) => keyOf(index));
   const held = labels.some(
-    (label) => label.action === 'skipInbox' && entryKeys.includes(label.key),
+    (label) => label.leaves && keys.includes(label.key),
   );
   const badges = entry.labels.map((name, index) => (
     <LabelBadge key={name} name={name} color={colorOf(entry, index)} />
@@ -102,7 +98,7 @@ const EntryDetail = ({
         <strong>{entry.subject || t`No subject`}</strong>
         <span>{entry.sender || t`Unknown sender`}</span>
         <small>
-          {stamp} · {source} · {archived ? t`Archived` : t`Stays in inbox`}
+          {stamp} · {source} · {left ? t`Archived` : t`Stays in inbox`}
         </small>
       </header>
       {why ? (
@@ -110,37 +106,37 @@ const EntryDetail = ({
           {badges.map((badge, index) => (
             <p key={badge.key}>
               {badge}
-              <span>{whyLabel(why, keyOf(index), entry.senderFact)}</span>
+              <span>{whyLabel(why, keyOf(index), entry.known)}</span>
             </p>
           ))}
           <p data-placement="">
-            {archived ? <IconArchive size={14} /> : <IconInbox size={14} />}
+            {left ? <IconArchive size={14} /> : <IconInbox size={14} />}
             <span>
-              {archived
+              {left
                 ? t`Left the inbox and stays under its labels.`
                 : t`Stayed in the inbox.`}{' '}
-              {!archived && held && heldReason(entry.held, entry.senderFact)}
+              {!left && held && heldReason(entry.held, entry.known)}
             </span>
           </p>
         </div>
       ) : (
         <div className="badges">{badges}</div>
       )}
-      {undone === true && <p>{t`Scope undid this change in Gmail.`}</p>}
-      {undone === false && (
+      {state === 'undone' && <p>{t`Scope undid this change in Gmail.`}</p>}
+      {state === 'kept' && (
         <p>{t`Scope left this message as it was in Gmail.`}</p>
       )}
       {pending && (
         <p>{t`Scope couldn’t confirm this change. Check Gmail first. Undo applies only if the message still matches this change.`}</p>
       )}
       <div className="actions">
-        {entry.undoable === true && !pending && undone === null && (
+        {entry.undoable && (
           <Button
             size="sm"
             startIcon={<IconArrowBackUp />}
             loading={running === 'undoEntry'}
             disabled={busy}
-            onClick={() => void run('undoEntry', { entry: id })}
+            onClick={() => void undo(id)}
           >{t`Undo`}</Button>
         )}
         {pending && (
@@ -148,12 +144,12 @@ const EntryDetail = ({
             <Button
               size="sm"
               disabled={busy}
-              onClick={() => void run('resolve', { entry: id, restore: false })}
+              onClick={() => void settle(id, false)}
             >{t`Leave as is`}</Button>
             <Button
               size="sm"
               disabled={busy}
-              onClick={() => void run('resolve', { entry: id, restore: true })}
+              onClick={() => void settle(id, true)}
             >{t`Undo this change`}</Button>
           </>
         )}
@@ -202,14 +198,14 @@ const EntryDetail = ({
             </Dropdown.Content>
           </Dropdown.Root>
         )}
-        {threadId && status?.account && (
+        {thread && status?.account && (
           <Button
             size="sm"
             variant="ghost"
             endIcon={<IconExternalLink />}
             target="_blank"
             rel="noreferrer"
-            href={gmailLink(status.account, threadId)}
+            href={gmailLink(status.account, thread)}
           >
             {t`Open in Gmail`}
           </Button>
@@ -220,8 +216,7 @@ const EntryDetail = ({
 };
 
 export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
-  const { status, busy, running, run, setDialog, showTab } = controls;
-  const { refreshHistory, older } = controls;
+  const { status, busy, running, checkNow, setDialog, showTab } = controls;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string>();
@@ -260,27 +255,24 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
     return () => document.removeEventListener('keydown', listener);
   }, []);
   if (!status?.account) return null;
-  const { history, automatic, undoCount = 0 } = status;
-  const entries = history?.entries ?? [];
-  const labels = status.config?.labels ?? defaultLabels();
-  const keyOf = new Map(labels.map((label) => [label.name, label.key]));
+  const { entries, more, labels, sorts, undoable } = status;
   const colorOf = (entry: Entry, index: number) =>
-    labelColor(entry.labelKeys?.[index] ?? keyOf.get(entry.labels[index]));
+    labelColor(entry.keys[index]);
   const tones = new Map<string, ThemeColor>();
   for (const entry of entries)
     entry.labels.forEach((name, index) => {
       if (!tones.has(name)) tones.set(name, colorOf(entry, index));
     });
-  const pending = entries.filter((entry) => entry.pending).length;
-  const archived = entries.filter((entry) => entry.archived).length;
+  const pending = entries.filter((entry) => entry.state === 'unsure').length;
+  const archived = entries.filter((entry) => entry.left).length;
   const term = query.trim().toLowerCase();
   const rows = entries.filter(
     (entry) =>
       (!filter ||
         (filter === REVIEW
-          ? entry.pending
+          ? entry.state === 'unsure'
           : filter === ARCHIVED
-            ? entry.archived
+            ? entry.left
             : entry.labels.includes(filter))) &&
       [entry.sender, entry.subject, ...entry.labels].some((value) =>
         value.toLowerCase().includes(term),
@@ -311,7 +303,7 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
   if (!entries.length)
     return (
       <div className={activity} ref={measure}>
-        {automatic ? (
+        {sorts ? (
           <section className={emptyCard} data-center="">
             <TintedIconTile icon={<IconInbox />} color="green" />
             <h3>{t`Watching for new mail`}</h3>
@@ -321,7 +313,7 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
                 startIcon={<IconRefresh />}
                 loading={running === 'checkNow'}
                 disabled={busy}
-                onClick={() => void run('checkNow')}
+                onClick={() => void checkNow()}
               >{t`Check now`}</Button>
               <Button variant="ghost" onClick={() => showTab('preview')}>
                 {t`Preview inbox`}
@@ -331,7 +323,7 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
         ) : (
           <section className={emptyCard}>
             <h3>
-              {status.canLabel
+              {status.changes
                 ? t`Sorting is paused`
                 : t`Let Scope sort your new mail`}
             </h3>
@@ -359,15 +351,13 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
               </li>
             </ul>
             <div className="actions">
-              {status.available && (
-                <Button
-                  variant="solid"
-                  color="accent"
-                  startIcon={<IconPlayerPlay />}
-                  disabled={busy}
-                  onClick={() => setDialog('incoming')}
-                >{t`Turn on sorting`}</Button>
-              )}
+              <Button
+                variant="solid"
+                color="accent"
+                startIcon={<IconPlayerPlay />}
+                disabled={busy}
+                onClick={() => setDialog('start')}
+              >{t`Turn on sorting`}</Button>
               <Button
                 startIcon={<IconEye />}
                 onClick={() => showTab('preview')}
@@ -413,16 +403,7 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
           />
           {!query && <kbd aria-hidden="true">/</kbd>}
         </label>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={t`Refresh history`}
-          startIcon={<IconRefresh />}
-          loading={running === 'status'}
-          disabled={busy}
-          onClick={() => void refreshHistory()}
-        />
-        {!!undoCount && (
+        {undoable > 0 && (
           <Button
             size="sm"
             variant="ghost"
@@ -431,7 +412,7 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
             disabled={busy}
             onClick={() => setDialog('undo')}
           >
-            {t`Undo all`} ({undoCount})
+            {t`Undo all`} ({undoable})
           </Button>
         )}
       </div>
@@ -450,7 +431,7 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
       </div>
       <div className="list" ref={list}>
         {rows.map((entry) => {
-          const { id, at, subject, labels: names, pending, undone } = entry;
+          const { id, at, subject, labels: names, state } = entry;
           const stamp = new Date(at);
           const group =
             stamp.getTime() >= today
@@ -461,13 +442,17 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
           const heading = day !== group;
           day = group;
           const expanded = open === id;
-          const [place, Icon, text] = pending
-            ? ['review', IconHelpCircle, t`Review`]
-            : undone
-              ? ['undone', IconArrowBackUp, t`Undone`]
-              : undone === false
-                ? ['kept', IconCheck, t`Left as is`]
-                : entry.archived
+          const [place, Icon, text] = ['meant', 'going', 'undoing'].includes(
+            state,
+          )
+            ? ['inbox', IconRefresh, t`Working…`]
+            : state === 'unsure'
+              ? ['review', IconHelpCircle, t`Review`]
+              : state === 'undone'
+                ? ['undone', IconArrowBackUp, t`Undone`]
+                : state === 'kept'
+                  ? ['kept', IconCheck, t`Left as is`]
+                  : entry.left
                   ? ['archived', IconArchive, t`Archived`]
                   : ['inbox', IconInbox, t`Inbox`];
           return (
@@ -512,17 +497,15 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
         })}
         {!rows.length && (
           <p className="none">
-            {history?.more
+            {more
               ? t`No matches in the latest loaded messages.`
               : t`No matching messages.`}
           </p>
         )}
-        {history?.more && (
+        {more && (
           <div className="more">
             <Button
-              loading={running === 'history'}
-              disabled={busy}
-              onClick={() => void older()}
+              onClick={controls.older}
             >{t`Load earlier activity`}</Button>
           </div>
         )}

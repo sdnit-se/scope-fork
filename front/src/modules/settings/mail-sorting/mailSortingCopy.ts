@@ -40,13 +40,13 @@ export const labelColor = (key?: string): ThemeColor =>
 export const withRule = (labels: Label[], key: string, rule: Rule) =>
   labels.map((label) =>
     label.key !== key ||
-    label.when?.some(
-      (when) =>
-        when.field === rule.field &&
-        when.contains.toLowerCase() === rule.contains.toLowerCase(),
+    label.rules?.some(
+      (one) =>
+        one.field === rule.field &&
+        one.contains.toLowerCase() === rule.contains.toLowerCase(),
     )
       ? label
-      : { ...label, when: [...(label.when ?? []), rule] },
+      : { ...label, rules: [...(label.rules ?? []), rule] },
   );
 
 export const ruleText = ({ field, contains }: Rule) =>
@@ -63,10 +63,11 @@ export const clock = (at: string | number) =>
   i18n.date(new Date(at), { timeStyle: 'short', hour12: false });
 
 export const whyLabel = (why: Why, key: string, sender?: string) => {
-  const { who, what, by } = why;
-  if (by[key] === 'rule') return t`it matches your rule.`;
-  if (by[key] === 'ask') return t`it matches your description.`;
-  if (!by[key]) return t`you chose this label.`;
+  const { who, what } = why;
+  const by = why.by.find((one) => one.key === key)?.by;
+  if (by === 'rule') return t`it matches your rule.`;
+  if (by === 'ask') return t`it matches your description.`;
+  if (!by) return t`you chose this label.`;
   const facts: Record<string, string> = {
     customer: t`a customer wrote to you.`,
     candidate: t`a candidate wrote to you.`,

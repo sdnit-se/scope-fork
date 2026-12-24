@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { doNotTranslate } from 'twenty-shared/i18n';
 import type { ThemeColor } from 'twenty-ui/theme';
-import { type Label, type Review } from './useMailSorting';
+import { type Label, type Mail } from './useMailSorting';
 type BuiltIn = { name: string; color: ThemeColor };
 export const defaults = (): Record<string, BuiltIn> => ({
   kunder: { name: t`Customers`, color: 'blue' },
@@ -18,14 +18,17 @@ export const defaultLabels = (): Label[] =>
     key,
     name,
     on: true,
-    action: 'label',
+    leaves: false,
+    rules: [],
+    asks: '',
   }));
 export const newLabel = (): Label => ({
   key: crypto.randomUUID(),
   name: '',
   on: true,
-  action: 'label',
-  when: [{ field: 'from', contains: '' }],
+  leaves: false,
+  rules: [{ field: 'from', contains: '' }],
+  asks: '',
 });
 export const descriptions = (): Record<string, string> => ({
   kunder: t`Messages written to you by a customer or prospect, whatever the topic.`,
@@ -38,7 +41,8 @@ export const descriptions = (): Record<string, string> => ({
   saljmail: t`Someone you don’t know wants to sell you something or book a meeting.`,
 });
 
-export const getExampleReview = (): Review => {
+/** Fifteen invented mails, which show how sorting works before anything is connected. */
+export const getExample = (): { labels: Label[]; mails: Mail[] } => {
   const taskboard = 'notifications@taskboard';
   const invoices = 'invoices@haldenenergi';
   const karin = 'karin.ek@haldenenergi';
@@ -96,36 +100,72 @@ export const getExampleReview = (): Review => {
   ];
 
   const names = { ...defaults(), project: { name: t`Halden rollout` } };
+  const no = {
+    list: false,
+    automated: false,
+    no_reply: false,
+    calendar: false,
+    from_own_domain: false,
+  };
+
   return {
     labels: Object.entries(names).map(([key, { name }]) => ({
-      name,
       key,
-      canSkipInbox: false,
-      action: key === 'nyhetsbrev' ? 'skipInbox' : 'label',
+      name,
       on: true,
+      leaves: key === 'nyhetsbrev',
+      rules: [],
+      asks: '',
     })),
-    unasked: [],
     mails: envelopes.map(
-      ([fromName, fromAddress, tags, fact, held = null], index) => {
+      ([name, address, tags, fact, held = null], index): Mail => {
         const labels = tags.split(' ').filter(Boolean);
-        return {
+        const mail = {
           id: String(index),
-          threadId: '',
-          fromName,
-          fromAddress: fromAddress + '.example',
+          thread: '',
+          from: { name, address: address + '.example' },
+          to_me: 'direct',
+          recipients: [],
+          at: new Date(Date.now() - index * 3_600_000).toISOString(),
+          date: '',
           subject: subjects[index],
-          snippet: snippets[index],
-          date: new Date(Date.now() - index * 3_600_000).toISOString(),
-          inInbox: true,
+          begins: snippets[index],
+          reply: false,
+          inbox: true,
+          starred: false,
+          says: no,
+        };
+
+        return {
+          ...mail,
           labels,
-          skipsInbox: labels.includes('nyhetsbrev'),
+          leaves: labels.includes('nyhetsbrev'),
           held,
           outcome: tags ? 'labelled' : fact ? 'alone' : 'undecided',
-          evidence: { mail: { id: String(index) } },
           why: {
             who: fact === 'customer' ? fact : null,
             what: fact === 'customer' ? null : fact,
-            by: { [labels[0]]: 'kind', project: index === 1 ? 'rule' : 'ask' },
+            by: labels.map((key) => ({
+              key,
+              by: key !== 'project' ? 'kind' : index === 1 ? 'rule' : 'ask',
+            })),
+          },
+          unasked: [],
+          evidence: {
+            mail,
+            sender: 'unknown',
+            seen: {
+              who: '',
+              sure_who: 0,
+              what: '',
+              sure_what: 0,
+              needs_me: 0,
+              now: 0,
+              money: 0,
+              recruiting: 0,
+              many: 0,
+            },
+            scores: [],
           },
         };
       },

@@ -1,664 +1,488 @@
 import { plural, t } from '@lingui/core/macro';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { z } from 'zod';
-import { REACT_APP_SERVER_BASE_URL } from '~/config';
+import { useEffect, useRef, useState } from 'react';
+import {
+  type Change,
+  type Kinds,
+  type Operations,
+  scope,
+  sentence,
+  useAnswer,
+  useFind,
+} from 'scope';
+
+import { word } from '~/areas/word';
 import { defaultLabels } from './getExampleReview';
 
-const text = z.string();
-const flag = z.boolean();
-const keys = z.array(text);
-const rule = z.object({
-  field: z.enum(['from', 'to', 'subject']),
-  contains: text,
-});
-const label = z.object({
-  key: text.min(1),
-  name: text,
-  on: flag,
-  action: z.enum(['label', 'skipInbox']),
-  when: z.array(rule).optional(),
-  ask: text.optional(),
-});
-const config = z.object({ labels: z.array(label), model: text.optional() });
-const why = z.object({
-  who: text.nullable(),
-  what: text.nullable(),
-  by: z.record(text, z.enum(['kind', 'rule', 'ask'])),
-});
-const mail = z.object({
-  id: text.min(1),
-  threadId: text,
-  fromName: text,
-  fromAddress: text,
-  subject: text,
-  snippet: text,
-  date: text,
-  inInbox: flag,
-  alreadySorted: flag.optional(),
-  corrected: flag.optional(),
-  labels: keys,
-  skipsInbox: flag,
-  outcome: z.enum(['alone', 'labelled', 'undecided']),
-  held: text.nullable(),
-  why,
-  evidence: z.looseObject({
-    mail: z.looseObject({ id: text }),
-    facts: z.looseObject({ sender: text }).optional(),
-  }),
-});
-const savedReview = z.object({
-  previewId: text.min(1),
-  readAt: z.int().positive(),
-  account: text.min(1),
-  connectionId: text.optional(),
-  revision: text.optional(),
-  automatic: flag,
-  factsScope: text.optional(),
-  config: config.optional(),
-  labels: z.array(label.extend({ canSkipInbox: flag })),
-  mails: z
-    .array(mail.refine((row) => row.id === row.evidence.mail.id))
-    .max(200),
-  unasked: keys,
-  unread: z.int().nonnegative(),
-  total: z.int().nonnegative(),
-});
-export type Rule = z.infer<typeof rule>;
-export type Label = z.infer<typeof label>;
-export type Mail = z.infer<typeof mail>;
-export type Why = z.infer<typeof why>;
-type Saved = z.infer<typeof savedReview>;
-export type Review = Partial<Saved> &
-  Pick<Saved, 'labels' | 'mails' | 'unasked'>;
-export type Entry = {
-  id: string;
-  at: string;
-  sender: string;
-  subject: string;
-  threadId?: string;
-  labels: string[];
-  labelKeys?: string[];
-  archived: boolean;
-  source: 'incoming' | 'inbox' | 'correction';
-  pending?: boolean;
-  undone: boolean | null;
-  why?: Why;
-  held?: string | null;
-  senderFact?: string;
-  undoable?: boolean;
+export type Label = Operations['sort.preview']['with']['labels'][number];
+export type Rule = NonNullable<Label['rules']>[number];
+export type Entry = Operations['sort.history']['gives']['entries'][number];
+export type Why = NonNullable<Entry['why']>;
+type Chosen = Operations['sort.mail']['with']['mails'][number];
+export type Decided = Operations['sort.preview']['gives']['mails'][number];
+type Saved = Pick<Kinds['label'], (typeof FIELDS)[number]>;
+
+/** A mail in the preview: its head, where it would go, and what somebody has said of it here. */
+export type Mail = Decided['evidence']['mail'] &
+  Decided['verdict'] &
+  Pick<Decided, 'evidence' | 'unasked'> & {
+    /** The labels that it has got already. */
+    sorted?: string[];
+    /** The labels that were chosen by hand. */
+    byHand?: string[];
+  };
+
+export type Preview = {
+  account: string;
+  ids: string[];
+  own: string[];
+  done: Operations['sort.list']['gives']['done'];
+  mails: Mail[];
+  /** Those that could not be read. */
+  unread: number;
+  readAt?: number;
 };
-export type HistoryPage = { entries: Entry[]; more: boolean };
+
 export type Status = {
-  available: boolean;
+  /** Whether there is a connection, and what it may do. */
+  connection?: string;
   account?: string;
-  connectionId?: string;
-  revision?: string;
-  config?: Review['config'];
-  canLabel?: boolean;
-  automatic?: boolean;
-  history?: HistoryPage;
-  checkedAt?: number;
+  changes?: boolean;
+  sorts?: boolean;
+  checkedAt?: string | null;
   retrying?: boolean;
-  factsScope?: string;
-  interrupted?: boolean;
-  undoCount?: number;
-  plan?: { id: string; count: number; leaving: number; future: boolean };
+  stopped?: string | null;
+  labels: Label[];
+  /** Whether the labels are the person's own, and not only those that everybody begins with. */
+  saved: boolean;
+  entries: Entry[];
+  more: boolean;
+  undoable: number;
 };
+
 export type Tab = 'activity' | 'labels' | 'preview';
-export type Operation =
-  | 'stop'
-  | 'undo'
-  | 'disconnect'
-  | 'reconnect'
-  | 'start'
-  | 'incoming';
-type Action =
-  | 'confirm'
-  | 'cancel'
-  | 'connect'
-  | 'save'
-  | 'correct'
-  | 'resolve'
-  | 'undoEntry'
-  | 'checkNow';
-const IN_PLACE: string[] = [
-  'correct',
-  'save',
-  'resolve',
-  'undoEntry',
-  'checkNow',
-];
-const UNVERSIONED: string[] = ['undoEntry', 'checkNow'];
-const FRESH_PREVIEW = 600_000;
-export const tabPreview = (review?: Review | null) => {
-  const key = 'mail-sorting.preview';
-  try {
-    if (review === undefined) {
-      const saved = sessionStorage.getItem(key);
-      return saved ? savedReview.parse(JSON.parse(saved)) : undefined;
+export type Dialog = 'stop' | 'undo' | 'disconnect' | 'reconnect' | 'start';
+/** What somebody wants done with their mail when they come back from Google. */
+export type Plan = { picks: Chosen[]; leaving: number; future: boolean };
+
+const FIELDS = ['key', 'name', 'on', 'leaves', 'rules', 'asks'] as const;
+const FRESH = 600_000;
+
+/**
+ * Has some of them done at a time, three times over at once. The model takes a moment for each mail, and an answer has ten seconds.
+ * It ends with the first that fails.
+ */
+export const inParts = async <T>(
+  all: T[],
+  signal: AbortSignal,
+  does: (some: T[]) => Promise<void>,
+) => {
+  const left = [...all];
+  const work = async () => {
+    while (left.length > 0 && !signal.aborted) await does(left.splice(0, 4));
+  };
+
+  await Promise.all([work(), work(), work()]);
+};
+
+/** Something kept in this tab alone, which may be shut off. */
+const kept = <T>(key: string) => ({
+  get: (): T | undefined => {
+    try {
+      return JSON.parse(sessionStorage.getItem(key) ?? 'null') ?? undefined;
+    } catch {
+      return undefined;
     }
-    sessionStorage.removeItem(key);
-    if (review) sessionStorage.setItem(key, JSON.stringify(review));
-  } catch {
-    return;
+  },
+  set: (value?: T) => {
+    try {
+      sessionStorage.removeItem(key);
+      if (value) sessionStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Then it is read again the next time.
+    }
+  },
+});
+const lastPreview = kept<Preview>('mail-sorting.preview');
+const plan = kept<Plan>('mail-sorting.plan');
+
+export const flat = (
+  { evidence, verdict, unasked }: Decided,
+  sorted?: string[],
+): Mail => ({
+  ...evidence.mail,
+  ...verdict,
+  evidence,
+  unasked,
+  sorted,
+  labels: sorted ?? verdict.labels,
+  leaves: verdict.leaves && !sorted,
+});
+
+const returning = () => {
+  const query = new URLSearchParams(location.search);
+  const chose = query.get('chose') ?? '';
+  const needed = query.get('needed') ?? '';
+
+  switch (query.get('gmail')) {
+    case 'failed':
+      return t`Could not connect. Choose the same Google account and allow the requested access.`;
+    case 'wrong':
+      return t`You chose ${chose}, but sorting is set up for ${needed}. Choose ${needed}, or disconnect it first.`;
+    case 'cancelled':
+      return t`Google connection cancelled. Nothing changed in Gmail.`;
+    case 'connected':
+      return t`Gmail connected. Nothing has changed yet.`;
+    default:
+      return '';
   }
 };
-const returning = () => {
-  const result = new URLSearchParams(location.search).get('sortera');
-  if (result === 'failed')
-    return t`Could not connect. Choose the same Google account and allow the requested access.`;
-  if (result === 'cancelled')
-    return t`Google connection cancelled. Nothing changed in Gmail.`;
-  if (result === 'connected')
-    return t`Gmail connected. Nothing has changed yet.`;
-  return '';
-};
-export const useMailSorting = (initial?: Status) => {
-  const [request, setRequest] = useState<AbortController>();
-  useEffect(() => () => request?.abort(), [request]);
-  const [mutation, setMutation] = useState<AbortController>();
-  useEffect(() => () => mutation?.abort(), [mutation]);
-  const [status, setStatus] = useState<Status | null | undefined>(initial);
-  const [preview, setPreview] = useState<
-    Review | null | 'cancelled' | 'refresh'
-  >();
-  const [previewKey, setPreviewKey] = useState(0);
-  const [previewBlocked, setPreviewBlocked] = useState(false);
+
+const labelOf = ({ key, name, on, leaves, rules, asks }: Saved): Label => ({
+  key: key ?? '',
+  name: name ?? '',
+  on: on ?? false,
+  leaves: leaves ?? false,
+  rules: (rules ?? []) as Rule[],
+  asks: asks ?? '',
+});
+
+/** All that the page about sorting shows and does. What the server says is always the latest, so nothing is asked for again here. */
+export const useMailSorting = () => {
+  const connections = useFind('connection', {
+    fields: [
+      'account',
+      'changes',
+      'sorts',
+      'checked_at',
+      'failures',
+      'stopped',
+      'ended_at',
+    ],
+    where: {
+      all: [
+        { field: 'purpose', is: 'sort' },
+        { field: 'over_at', empty: true },
+      ],
+    },
+  });
+  const rows = useFind('label', { fields: [...FIELDS], limit: 200 });
+  const [limit, setLimit] = useState(40);
+  const { answer: history, sorry } = useAnswer(
+    () => scope.act('sort.history', { limit }).then((one) => one.answer),
+    `sort.history ${limit}`,
+  );
+
   const [tab, setTab] = useState<Tab>('activity');
-  const [partial, setPartial] = useState(0);
-  const [dialog, setDialog] = useState<Operation>();
+  const [dialog, setDialog] = useState<Dialog>();
   const [running, setRunning] = useState<string>();
   const [notice, setNotice] = useState(returning);
   const [toast, setToast] = useState<string>();
-  const busy = !!running;
-  const live = useRef<{ running?: string; request?: AbortController }>({});
-  const setOp = (next?: string) => {
-    live.current.running = next;
-    setRunning(next);
+  const [waiting, setWaiting] = useState(plan.get);
+  const [preview, setPreview] = useState<Preview>();
+  const [reading, setReading] = useState<AbortController>();
+  const [trouble, setTrouble] = useState('');
+  const [previewBlocked, setPreviewBlocked] = useState(false);
+  const alone = useRef(false);
+
+  useEffect(() => () => reading?.abort(), [reading]);
+  useEffect(() => {
+    const url = new URL(location.href);
+
+    for (const name of ['gmail', 'chose', 'needed']) {
+      url.searchParams.delete(name);
+    }
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
+
+  const connection = connections?.[0];
+  const defaults = defaultLabels();
+  const order = defaults.map(({ key }) => key);
+  const place = (key: string) => (order.indexOf(key) + 100) % 100;
+  const labels = rows?.length
+    ? rows.map(labelOf).toSorted((a, b) => place(a.key) - place(b.key))
+    : defaults;
+  const status: Status | null | undefined =
+    connections && rows && history
+      ? {
+          connection: connection?.id,
+          account: connection?.account ?? undefined,
+          changes: connection?.changes ?? false,
+          sorts: connection?.sorts ?? false,
+          checkedAt: connection?.checked_at,
+          retrying: !!connection?.sorts && !!connection.failures,
+          stopped:
+            connection?.stopped ?? (connection?.ended_at ? 'access' : null),
+          labels,
+          saved: rows.length > 0,
+          entries: history.entries,
+          more: history.more,
+          undoable: history.undoable,
+        }
+      : sorry
+        ? null
+        : undefined;
+  const account = status?.account;
+  const usable = preview?.account === account ? preview : undefined;
+
+  /** Has one thing done at a time, and says what went wrong with it. */
+  const run = async (what: string, work: () => Promise<unknown>) => {
+    if (alone.current) return false;
+    alone.current = true;
+    setRunning(what);
+    setNotice('');
+    try {
+      await work();
+      setDialog(undefined);
+
+      return true;
+    } catch (error) {
+      setDialog(undefined);
+      setNotice(word(sentence(error)));
+
+      return false;
+    } finally {
+      alone.current = false;
+      setRunning(undefined);
+    }
   };
-  const abortRequest = () => {
-    live.current.request?.abort();
-    live.current.request = undefined;
-    setRequest(undefined);
-  };
-  const startRequest = () => {
-    live.current.request?.abort();
-    const controller = new AbortController();
-    live.current.request = controller;
-    setRequest(controller);
-    return controller.signal;
-  };
-  const previewLocked = () =>
-    ['save', 'status'].includes(live.current.running ?? running ?? '');
-  const begin = () => {
-    const controller = new AbortController();
-    setMutation(controller);
-    return controller.signal;
-  };
-  const bump = () => setPreviewKey((count) => count + 1);
-  const clearPreview = () => {
-    tabPreview(null);
-    abortRequest();
-    setPreview(undefined);
-    bump();
-  };
-  const discard = () => {
-    tabPreview(null);
-    setPreview('refresh');
-    bump();
-    setDialog(undefined);
-  };
-  const invalidatePreview = () => {
-    abortRequest();
-    discard();
-  };
-  const reset = () => {
-    clearPreview();
-    setTab('activity');
-  };
-  const post = async (body: object, signal?: AbortSignal) => {
-    const url = `${REACT_APP_SERVER_BASE_URL}/rest/metadata/mail-sorting`;
-    const response = await fetch('action' in body ? url : url + '/personal', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal,
+
+  const connect = (changes = !!status?.changes) =>
+    run('connect', async () => {
+      const { answer } = await scope.act('gmail.connect', {
+        purpose: 'sort',
+        changes,
+      });
+
+      window.location.assign(answer.url);
     });
 
-    if (
-      !signal?.aborted &&
-      [400, 409].includes(response.status) &&
-      'previewId' in body
-    )
-      discard();
-    if (!response.ok) throw new Error();
-    return response;
-  };
-  const send = <Result>(body: object, signal?: AbortSignal) =>
-    post(body, signal).then((response): Promise<Result> => response.json());
-  const load = (signal?: AbortSignal) =>
-    send<Status>({ action: 'status' }, signal).catch(() => null);
-  const sameAccount = (next?: Partial<Status> | null, current = status) =>
-    next?.account === current?.account &&
-    next?.connectionId === current?.connectionId;
-  const sameSorting = (next?: Partial<Status> | null, current = status) =>
-    sameAccount(next, current) &&
-    Boolean(next?.automatic) === Boolean(current?.automatic) &&
-    next?.factsScope === current?.factsScope;
-  const matches = (next?: Partial<Status> | null, current = status) =>
-    sameSorting(next, current) && next?.revision === current?.revision;
-  const refreshStatus = async () => {
-    const signal = begin();
-    const state = await load(signal);
-    if (signal.aborted) return;
-    const active =
-      typeof preview === 'object' && preview !== null ? preview : undefined;
-    if (!state?.account) {
-      if (state) reset();
-      else {
-        abortRequest();
-        setPreview(undefined);
-        bump();
-      }
-    } else if (
-      (status && !matches(state)) ||
-      (active && !matches(active, state))
-    ) {
-      if (
-        (status && !sameAccount(state)) ||
-        (active && !sameAccount(active, state))
-      )
-        reset();
-      else invalidatePreview();
-    } else {
-      const saved = tabPreview();
-      if (saved && !sameSorting(saved, state)) tabPreview(null);
-    }
-    setStatus(state);
-  };
-  const mount = useEffectEvent(() => {
-    const url = new URL(location.href);
-    if (url.searchParams.has('sortera')) {
-      url.searchParams.delete('sortera');
-      window.history.replaceState(window.history.state, '', url);
-    }
-    if (!initial) void refreshStatus();
-  });
-  useEffect(() => {
-    const timer = setTimeout(mount, 0);
-    return () => clearTimeout(timer);
-  }, []);
-  const openPreview = async (force = false, keep = 0) => {
-    if (!force && !status?.account) return;
-    if (previewLocked()) return;
-    setTab('preview');
-    const saved = force ? undefined : tabPreview();
-    if (saved && status && !sameSorting(saved)) tabPreview(null);
-    const usable =
-      saved &&
-      status &&
-      sameSorting(saved) &&
-      !saved.unread &&
-      saved.total === saved.mails.length &&
-      saved.readAt <= Date.now() &&
-      Date.now() - saved.readAt < FRESH_PREVIEW;
-    if (
-      !force &&
-      !usable &&
-      typeof preview === 'object' &&
-      preview !== null &&
-      status &&
-      sameSorting(preview, status) &&
-      (!preview.previewId || preview.revision === status.revision)
-    )
-      return;
-    setPartial(0);
-    const signal = startRequest();
-    if (usable && saved.revision === status.revision) {
-      if (
-        typeof preview !== 'object' ||
-        preview?.previewId !== saved.previewId ||
-        preview?.revision !== saved.revision
-      )
-        bump();
-      return setPreview(saved);
-    }
-    let staleDecide = false;
-    if (usable) {
-      setPreview(undefined);
-      bump();
-      const { account, revision, automatic, factsScope } = status;
-      const labels = defaultLabels();
-      const config = status.config ?? { labels };
-      try {
-        const data = await send<Review>(
-          {
-            action: 'decide',
-            account,
-            revision,
-            previewId: saved.previewId,
-            mails: saved.mails.map((mail) => mail.evidence),
-            config,
-            ask: false,
-          },
-          signal,
-        );
-        if (signal.aborted) return;
-        const kept = new Map(
-          saved.mails
-            .filter((row) => row.corrected || row.alreadySorted)
-            .map((row) => [row.id, row]),
-        );
-        const { previewId, readAt, total } = saved;
-        const next = {
-          ...saved,
-          ...data,
-          previewId,
-          readAt,
-          total,
-          unread: 0,
-          mails: data.mails.map((row) => kept.get(row.id) ?? row),
-          revision,
-          automatic: !!automatic,
-          factsScope,
-          config,
-        };
-        tabPreview(next);
-        bump();
-        return setPreview(next);
-      } catch {
-        if (signal.aborted) return;
-        staleDecide = true;
-      }
-    }
-    const state = force || staleDecide ? await load(signal) : status;
-    if (signal.aborted) return;
-    if (keep && !matches(state)) keep = 0;
-    if (force || staleDecide) setStatus(state);
-    if (!state?.account || state.plan || (status && !sameAccount(state))) {
-      if (state) reset();
-      if (!state) {
-        abortRequest();
-        setPreview(null);
-        bump();
-      }
-      return;
-    }
-    tabPreview(null);
-    const review: Review = {
-      account: state.account,
-      connectionId: state.connectionId,
-      revision: state.revision,
-      automatic: !!state.automatic,
-      factsScope: state.factsScope,
-      labels: (state.config?.labels ?? defaultLabels()).map((label) => ({
-        ...label,
-        canSkipInbox: false,
-      })),
-      mails: [],
-      unasked: [],
-    };
-    if (!keep) {
-      bump();
-      setPreview({ ...review });
-    }
-    const { mails } = review;
-    let frame = 0;
-    const cancelFrame = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-    };
-    signal.addEventListener('abort', cancelFrame, { once: true });
-    const show = () => {
-      frame = 0;
-      if (signal.aborted) return;
-      if (review.previewId || (mails.length && mails.length >= keep))
-        setPreview({ ...review, mails: mails.slice() });
-    };
-    try {
-      const { account, connectionId, revision, automatic } = state;
-      const { body } = await post(
-        { account, connectionId, revision, automatic },
-        signal,
-      );
-      const reader = body?.pipeThrough(new TextDecoderStream()).getReader();
-      let rest = '';
-      let summary: Partial<Review> | undefined;
-      while (reader && !signal.aborted) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const lines = (rest + value).split('\n');
-        rest = lines.pop() ?? '';
-        if (!frame) frame = requestAnimationFrame(show);
-        for (const line of lines) {
-          const { mail, ...fields }: Partial<Review> & { mail?: Mail } =
-            JSON.parse(line);
-          if (summary || 'failed' in fields) throw new Error();
-          if (mail) mails.push(mail);
-          else if (fields.previewId) summary = fields;
-          else Object.assign(review, fields);
+  const saveLabels = async (next: Label[]) => {
+    const { answer: me } = await scope.act('me', {});
+    const old = rows ?? [];
+    const changes: Change[] = [
+      ...next.flatMap((label): Change[] => {
+        const before = old.find(({ key }) => key === label.key);
+        const { key, ...set } = { ...label, name: label.name.trim() };
+
+        if (!before) {
+          return [
+            {
+              kind: 'label',
+              id: crypto.randomUUID(),
+              make: true,
+              set: { ...set, key, member: me.member },
+            },
+          ];
         }
-      }
-      if (signal.aborted || rest || !summary) throw new Error();
-      Object.assign(review, summary);
-      if (!review.unread) {
-        Object.assign(review, {
-          account,
-          connectionId,
-          revision,
-          automatic,
-          factsScope: state.factsScope,
-          readAt: Date.now(),
-          config: state.config,
-        });
-        tabPreview({ ...review, mails });
-      }
-      if (!frame) frame = requestAnimationFrame(show);
-    } catch {
-      cancelFrame();
-      if (signal.aborted) return;
-      if (mails.length || keep) setPartial(Math.max(keep, mails.length));
-      else setPreview(null);
+
+        return JSON.stringify(labelOf(before)) === JSON.stringify(label)
+          ? []
+          : [{ kind: 'label', id: before.id, set }];
+      }),
+      ...old
+        .filter(({ key }) => !next.some((label) => label.key === key))
+        .map(({ id }): Change => ({ kind: 'label', id, trash: true })),
+    ];
+
+    if (changes.length > 0) await scope.change(changes);
+  };
+
+  const save = (next: Label[]) => run('save', () => saveLabels(next));
+
+  const carryOut = async ({ picks, future }: Plan) => {
+    await saveLabels(status?.labels ?? defaults);
+    if (picks.length > 0) await scope.act('sort.mail', { mails: picks });
+    if (future && !status?.sorts) await scope.act('sort.on', {});
+    if (picks.length > 0) clearPreview();
+    setTab('activity');
+    setToast(
+      future
+        ? t`Sorting is on. New mail is checked every five minutes, even with Scope closed.`
+        : t`Your mail is being labelled. You can undo it from the account menu.`,
+    );
+  };
+
+  /** Turns sorting on. Google is asked first when it has only let Scope read. */
+  const start = async (one: Plan) => {
+    if (status?.changes) {
+      await run('start', () => carryOut(one));
+      plan.set();
+      setWaiting(undefined);
+    } else {
+      plan.set(one);
+      await connect(true);
     }
   };
-  const run = async (
-    action: Operation | Action,
-    options: object = {},
-  ): Promise<Status | undefined> => {
-    if (busy || live.current.running) return undefined;
-    setOp(action);
-    setNotice('');
-    const signal = begin();
-    const command = {
-      action,
-      account: status?.account,
-      connectionId: status?.connectionId,
-      ...(UNVERSIONED.includes(action) ? {} : { revision: status?.revision }),
-      ...(action === 'save' ? { automatic: !!status?.automatic } : {}),
-      ...options,
-    };
-    const seen = new Set(status?.history?.entries.map((entry) => entry.id));
+
+  const forgetPlan = () => {
+    plan.set();
+    setWaiting(undefined);
+    setDialog(undefined);
+  };
+
+  const keep = (next: Preview) => {
+    setPreview(next);
+    if (next.readAt) lastPreview.set(next);
+  };
+
+  const clearPreview = () => {
+    lastPreview.set();
+    reading?.abort();
+    setPreview(undefined);
+  };
+
+  /** Reads the latest mail a few at a time, and goes on with what is missing after a failure. */
+  const read = async (before?: Preview) => {
+    if (!account) return;
+    reading?.abort();
+    const control = new AbortController();
+    const { signal } = control;
+
+    setReading(control);
+    setTrouble('');
     try {
-      let result = await send<Status & { url?: string }>(command, signal);
-      const moved = !sameAccount(result);
-      const stay = IN_PLACE.includes(action) && !moved;
-      if (result.url) {
-        if (!stay) tabPreview(null);
-        location.assign(result.url);
-        return undefined;
-      }
-      if (action === 'undo') tabPreview(null);
-      while (action === 'undo' && result.undoCount) {
-        const previous = result.undoCount;
-        result = await send<Status>(command, signal);
-        if ((result.undoCount ?? 0) >= previous) throw new Error();
-      }
-      if (signal.aborted) return undefined;
-      setDialog(undefined);
-      const sorted =
-        result.history?.entries.filter((entry) => !seen.has(entry.id)).length ??
-        0;
-      const entryId =
-        'entry' in options && typeof options.entry === 'string'
-          ? options.entry
-          : undefined;
-      const undoneEntry = entryId
-        ? result.history?.entries.find((entry) => entry.id === entryId)
-        : undefined;
-      const done: Partial<Record<string, string>> = {
-        undo: t`Sorting paused and Scope’s changes were undone. Changes you made yourself in Gmail were kept.`,
-        disconnect: t`Gmail disconnected. Your mail and CRM sync are unchanged.`,
-        undoEntry:
-          undoneEntry?.undone === true
-            ? result.automatic
-              ? t`Undone. Sorting keeps running.`
-              : t`Undone in Gmail.`
-            : undoneEntry?.undone === false
-              ? t`Scope left this message as it was in Gmail.`
-              : t`Updated. Load earlier activity to check.`,
-        checkNow: result.interrupted
-          ? undefined
-          : result.retrying
-            ? t`Couldn’t check Gmail — retrying automatically`
-            : sorted
-              ? plural(sorted, {
-                  one: 'Sorted # new message',
-                  other: 'Sorted # new messages',
-                })
-              : result.checkedAt === status?.checkedAt
-                ? t`Already checked just now.`
-                : t`No new mail since the last check.`,
-      };
-      if (['start', 'confirm', 'incoming'].includes(action))
-        done[action] = result.automatic
-          ? t`Sorting is on. New mail is checked every five minutes, even with Scope closed.`
-          : t`Sorting saved. You can undo it from the account menu.`;
-      if (done[action]) setToast(done[action]);
-      if (!stay) reset();
-      else if (
-        !sameSorting(result) ||
-        action === 'undoEntry' ||
-        action === 'resolve' ||
-        (action === 'checkNow' && sorted > 0) ||
-        (action !== 'save' && result.revision !== status?.revision)
-      )
-        invalidatePreview();
-      else if (action === 'save' && tab !== 'preview') {
-        abortRequest();
+      let now: Preview;
+
+      if (before) now = { ...before, unread: 0 };
+      else {
         setPreview(undefined);
-        bump();
+        const { answer } = await scope.act('sort.list', {});
+
+        now = { account, ...answer, mails: [], unread: 0 };
       }
-      setStatus(result);
-      return result;
-    } catch {
-      if (signal.aborted) return undefined;
-      setDialog(undefined);
-      const latest = await load(signal);
-      if (signal.aborted) return undefined;
-      if (action === 'undo' || !matches(latest)) reset();
-      setStatus(latest);
-      setNotice(
-        t`Could not complete the request. Check the latest status and try again.`,
+      if (signal.aborted) return;
+      setPreview(now);
+      const missing = now.ids.filter(
+        (id) => !now.mails.some((mail) => mail.id === id),
       );
-      return undefined;
-    } finally {
-      setOp(undefined);
-    }
-  };
-  const refreshHistory = async () => {
-    if (busy || live.current.running) return;
-    setOp('status');
-    setNotice('');
-    try {
-      await refreshStatus();
-    } finally {
-      setOp(undefined);
-    }
-  };
-  const retry = () => {
-    if (busy || live.current.running) return;
-    if (!status?.account) return refreshHistory();
-    return openPreview(true, partial);
-  };
-  const cancelRead = () => {
-    abortRequest();
-    setPreview('cancelled');
-  };
-  const showTab = (next: Tab) => {
-    if (next === 'preview') {
-      if (previewLocked()) return;
-      return void openPreview();
-    }
-    abortRequest();
-    if (
-      typeof preview === 'object' &&
-      preview !== null &&
-      (!preview.previewId ||
-        (live.current.running ?? running) === 'save' ||
-        preview.revision !== status?.revision)
-    ) {
-      setPreview(undefined);
-      bump();
-    }
-    setTab(next);
-  };
-  const older = async () => {
-    const history = status?.history;
-    if (busy || live.current.running || !status || !history?.more) return;
-    setOp('history');
-    setNotice('');
-    const signal = begin();
-    try {
-      const next = await send<HistoryPage>(
-        {
-          action: 'history',
-          account: status.account,
-          connectionId: status.connectionId,
-          before: history.entries.at(-1)?.id,
-        },
-        signal,
-      );
-      if (!signal.aborted)
-        setStatus({
-          ...status,
-          history: { ...next, entries: [...history.entries, ...next.entries] },
+      await inParts(missing, signal, async (ids) => {
+        const { answer } = await scope.act('sort.preview', {
+          ids,
+          own: now.own,
+          labels,
         });
-    } catch {
-      if (!signal.aborted)
-        setNotice(t`Could not load earlier activity. Try again.`);
+
+        if (signal.aborted) return;
+        const found = answer.mails.map((one) =>
+          flat(
+            one,
+            now.done.find(({ message }) => message === one.evidence.mail.id)
+              ?.keys,
+          ),
+        );
+
+        now = {
+          ...now,
+          unread: now.unread + answer.unread,
+          mails: [...now.mails, ...found].toSorted(
+            (a, b) => now.ids.indexOf(a.id) - now.ids.indexOf(b.id),
+          ),
+        };
+        setPreview(now);
+      });
+      if (!signal.aborted) keep({ ...now, readAt: Date.now() });
+    } catch (error) {
+      if (!signal.aborted) setTrouble(word(sentence(error)));
     } finally {
-      setOp(undefined);
+      control.abort();
+      setReading((now) => (now === control ? undefined : now));
     }
   };
+
+  const showTab = (next: Tab) => {
+    setTab(next);
+    if (next !== 'preview' || usable || reading) return;
+    const saved = lastPreview.get();
+
+    if (
+      saved?.account === account &&
+      saved?.readAt &&
+      Date.now() - saved.readAt < FRESH
+    ) {
+      setPreview(saved);
+    } else void read();
+  };
+
+  const before = useRef(0);
+  const checkNow = () => {
+    before.current = Date.parse(status?.checkedAt ?? '') || 0;
+
+    return run('checkNow', () => scope.act('sort.now', {}));
+  };
+  const newest = history?.entries.filter(
+    ({ at }) => before.current > 0 && Date.parse(at) > before.current,
+  ).length;
+
+  // The answer to "Check now" comes by itself, some seconds after the press.
+  useEffect(() => {
+    const checked = Date.parse(status?.checkedAt ?? '') || 0;
+
+    if (before.current === 0 || checked <= before.current) return;
+    before.current = 0;
+    setToast(
+      newest
+        ? plural(newest, {
+            one: 'Sorted # new message',
+            other: 'Sorted # new messages',
+          })
+        : t`No new mail since the last check.`,
+    );
+  }, [status?.checkedAt, newest]);
+
   const actions = {
-    send,
-    run,
-    retry,
-    partial,
-    cancelRead,
+    connect: () => connect(),
+    start,
+    forgetPlan,
+    save,
+    stop: () => run('stop', () => scope.act('sort.off', {})),
+    undoAll: () => run('undo', () => scope.act('sort.undo', {})),
+    undo: (sorted: string) =>
+      run('undoEntry', () => scope.act('sort.undo', { sorted })),
+    settle: (sorted: string, undo: boolean) =>
+      run('settle', () => scope.act('sort.settle', { sorted, undo })),
+    disconnect: () =>
+      run('disconnect', async () => {
+        if (!status?.connection) return;
+        await scope.act('gmail.disconnect', {
+          connection: status.connection,
+        });
+        clearPreview();
+        setToast(t`Gmail disconnected. Your mail is unchanged.`);
+      }),
+    sortByHand: (message: string, keys: string[]) =>
+      run('correct', () =>
+        scope.act('sort.mail', { mails: [{ message, labels: keys }] }),
+      ),
+    checkNow,
+    older: () => setLimit((now) => Math.min(now + 40, 500)),
+    showTab,
+    read,
+    keep,
+    cancelRead: () => {
+      reading?.abort();
+      setReading(undefined);
+      setTrouble(t`Preview cancelled. Nothing changed in Gmail.`);
+    },
     setDialog,
     setNotice,
     setToast,
     setPreviewBlocked,
-    sameSorting,
-    refreshHistory,
-    openPreview,
-    showTab,
-    older,
   };
+
   return {
+    ...actions,
     status,
-    busy,
+    plan: status?.changes ? waiting : undefined,
+    busy: !!running,
     running,
     notice,
     toast,
-    preview,
-    previewKey,
-    previewBlocked,
     dialog,
     tab,
-    ...actions,
+    preview: usable,
+    reading: !!reading,
+    trouble,
+    previewBlocked,
   };
 };
 export type Controls = ReturnType<typeof useMailSorting>;

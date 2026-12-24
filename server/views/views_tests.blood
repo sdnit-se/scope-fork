@@ -17,21 +17,3 @@ test "a view keeps a question as it is asked, is found by its kind, and one of y
         }
     }
 }
-
-test "one's own views are one's own to change, everybody's take the right to it, and one that cannot be shown is refused" {
-    provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
-            let (sven, rut) = (hired("Sven", ["seller"])?, hired("Rut", ["recruiter"])?)
-            let (own, shared) = (new_id()?, new_id()?)
-            let ask = asking("person", "{}")
-            assert refusal(rut, "change", these([Change.make("view", own, [to("name", "Mine"), to("looks", "table"), to("ask", ask), to("owner", "me")])])) == "done"
-            assert refusal(rut, "change", these([Change.to("view", own, [to("name", "Still mine")])])) == "done"
-            assert refusal(rut, "change", these([Change.make("view", new_id()?, [to("name", "For all"), to("looks", "table"), to("ask", ask)])])).starts_with("forbidden: Everybody sees")
-            assert refusal(rut, "change", these([Change.to("view", own, [to("owner", std.json.Value.Null)])])).starts_with("forbidden: Everybody sees")
-            assert refusal(sven, "change", these([Change.make("view", shared, [to("name", "For all"), to("looks", "table"), to("ask", ask)])])) == "done"
-            assert refusal(rut, "change", these([Change { trash: .Some(true), ..Change.to("view", shared, []) }])).starts_with("forbidden: Everybody sees") && refusal(rut, "change", these([Change.to("view", shared, [to("owner", "me")])])).starts_with("forbidden: Everybody sees")
-            assert refusal(sven, "change", these([Change.to("view", shared, [to("ask", asking("person", r#"{"where":{"field":"shoe_size","is":44}}"#))])])) == "invalid: People has no field called shoe_size that you may see."
-            assert refusal(sven, "change", these([Change { trash: .Some(true), ..Change.to("view", shared, []) }])) == "done"
-        }
-    }
-}

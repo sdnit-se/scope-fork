@@ -30,7 +30,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     // the list of those who may read what is confidential.
     p.made("confirmed_at", "retentionVerified updatedBySource updatedByName updatedAt", "CASE WHEN t.\"retentionVerified\" AND t.\"updatedBySource\"::text = 'APPLICATION' AND t.\"updatedByName\" = (SELECT a.name FROM core.\"applicationVariable\" v JOIN core.application a ON a.id = v.\"applicationId\" WHERE v.key = 'RECRUITMENT_MEMBER_IDS') THEN t.\"updatedAt\" END", [("retentionVerified", "n.confirmed_at IS NOT NULL")])
     p.same("origin_owner", "sourceOwner")
-    p.figure("review", "nextReviewAt", "t.\"nextReviewAt\"", [("nextReviewAt", "n.review")])
+    p.same("review", "nextReviewAt")
     p.leaves("closedAt retentionStatus retentionReason retentionDeleteAfter", "Worked out from the stages and from how long a case is kept")
 
     // Who placed it, when and why stands in the timeline, and so does one that was ended. One that the timeline does not know of came with

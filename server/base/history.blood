@@ -75,47 +75,29 @@ priv fn taken_back(w: Work, id: Id) -> u64 needs { Db } fails { Refusal } {
     if back.any({ one => one.rule == .Some(RELEASED) }) { fail Refusal.new(.Forbidden, "That came with a release of Scope, so it is not taken back.") }
     let trusted = may(w.by, "undo")?
     let shapes: Vec<Kind> = []
-    // The records of each kind that have to be open to whoever takes them back.
-    let asked: Vec<Vec<str>> = []
     for one in back {
         if one.field is .Some(name) { fail Refusal { code: .Moved, record: .Some(one.record), ..Refusal.on(name, "Somebody has changed $name since.") } }
         if one.secret is .Some(words) { fail Refusal { code: .Moved, record: .Some(one.record), ..Refusal.new(.Moved, "$words is secret, so the old one is gone.") } }
         if one.erased { fail Refusal { record: .Some(one.record), ..Refusal.new(.Moved, "What was erased cannot be brought back.") } }
-        if one.rule.is_none() || one.acted || !one.rooted {
-            let at = returnable(w.by, one, trusted, mut shapes)?
-            while asked.len() <= at { asked.push([]) }
-            asked[at].push("${one.record}")
-        }
-    }
-    for i in 0..asked.len() {
-        let hidden = Db.ask(sql"SELECT 1 FROM unnest(${listed(asked[i])}::uuid[]) o (id) WHERE NOT EXISTS (SELECT FROM ${sql.ident(shapes[i].name)} t WHERE t.id = o.id AND ${shapes[i].guard()}) LIMIT 1")?
-        if !hidden.is_empty() { fail Refusal.new(.Unknown, "A record in it is gone, or closed to you.") }
+        if one.rule.is_none() || one.acted || !one.rooted { returnable(w.by, one, trusted, mut shapes)? }
     }
     Db.shaped("")
     stand(w)?
     let _ = Db.ask(sql"UPDATE call SET due = NULL, answer = '{}', trouble = 'Taken back.' WHERE cause = ANY ($calls) AND answer IS NULL")?
-    // What was done alike to many is taken back in one statement. The order stays, since a record may have been written twice.
-    let at: u64 = 0
-    while at < back.len() {
-        let (first, names): (view Back, Vec<str>) = (back[at], keys_of(back[at].was))
-        let these: Set<str> = Set.new()
-        let was: Vec<str> = []
-        while at < back.len() && back[at].kind == first.kind && back[at].made == first.made && keys_of(back[at].was) == names && these.insert("${back[at].record}") {
-            was.push("{\"id\":\"${back[at].record}\",\"was\":${std.json.encode(back[at].was)}}")
-            at += 1
+    for one in back {
+        let table = sql.ident(one.kind)
+        let _ = if one.made { Db.ask(sql"UPDATE $table SET trashed_at = now() WHERE id = ${one.record}")? } else {
+            let names: Vec<sql.Query> = [sql.ident(key) for key in keys_of(one.was)]
+            let columns = sql.join_queries(names, ", ")
+            Db.ask(sql"UPDATE $table t SET ($columns) = (SELECT $columns FROM jsonb_populate_record(NULL::$table, ${std.json.encode(one.was)}::jsonb)) WHERE t.id = ${one.record}")?
         }
-        let (table, all) = (sql.ident(first.kind), "[${std.text.join(was, ",")}]")
-        let columns = sql.join_queries([sql.ident(name) for name in names], ", ")
-        let set = if first.made { sql"trashed_at = now()" } else { sql"($columns) = (SELECT $columns FROM jsonb_populate_record(NULL::$table, o.was))" }
-        let _ = Db.ask(sql"UPDATE $table t SET $set FROM jsonb_to_recordset($all::jsonb) o (id uuid, was jsonb) WHERE t.id = o.id")?
     }
     back.len()
 }
 
-/// Whether `by` could have made this change, so that they may take it back, as far as its fields say. It gives the place of its kind in
-/// `shapes`, since the records are looked at together.
+/// Whether `by` could have made this change, so that they may take it back: the record is open to them, and so is every field.
 /// What only Scope fills in is taken back by the one who had it done, or by a role that was given `undo` by name.
-priv fn returnable(by: Actor, one: Back, trusted: bool, mut shapes: Vec<Kind>) -> u64 needs { Db } fails { Refusal } {
+priv fn returnable(by: Actor, one: Back, trusted: bool, mut shapes: Vec<Kind>) needs { Db } fails { Refusal } {
     let at = shapes.find_index({ kind => kind.name == one.kind }) ?? { shapes.push(shape(by, one.kind)?); shapes.len() - 1 }
     let kind: view Kind = shapes[at]
     if one.made { kind.needs("trash")? }
@@ -125,7 +107,7 @@ priv fn returnable(by: Actor, one: Back, trusted: bool, mut shapes: Vec<Kind>) -
         let field = kind.field(key)?
         if !field.sets && !(one.acted && (one.own || trusted)) { fail Refusal { code: .Forbidden, ..Refusal.on(key, "${field.words} is filled in by Scope or closed to your role.") } }
     }
-    at
+    if Db.ask(sql"SELECT 1 FROM ${sql.ident(kind.name)} t WHERE t.id = ${one.record} AND ${kind.guard()}")?.is_empty() { fail Refusal.new(.Unknown, "A record in it is gone, or closed to you.") }
 }
 
 priv fn keys_of(value: std.json.Value) -> Vec<str> {

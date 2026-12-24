@@ -18,6 +18,8 @@ test "whoever may only look takes nothing back: not a sorted form, a letter that
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let (sven, rut, olga) = (website()?, looker()?, olga()?)
             let letter = write_letter(sven, "Hej")?
+            // Nobody answers for the form, so nobody is written to about it.
+            let _ = as_scope([Change { kind: "form", fits: .Some(Where { all: .Some([]) }), set: .Some(decoded<std.json.Value>(r#"{"owner":null}"#)?) }])?
             let _ = visit_with(submission("visit-0001", "site:contact", r#"{"email":"asa@fjall.test","name":"Åsa"}"#))?
             assert worked_off()? == 2 && fate(letter)? == "done sent"
             let form = uuid(Db.ask(sql"SELECT id FROM submission")?)?

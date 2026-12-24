@@ -2,7 +2,7 @@
 namespace scope.activity
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
-    for kind in ["task", "note", "about"] { b.right("seller", kind, "see make change trash erase") }
+    for kind in ["task", "note", "about"] { b.right("seller", kind, "see make change trash") }
     b.right("recruiter", "task", "see make change")
     b.right("recruiter", "about", "see make change")
 
@@ -14,7 +14,6 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("due", "Due", .Time)
     b.field("state", "State", .Choice, choices: "*todo=To do, doing=In progress, done=Done")
     b.field("finished_at", "Finished", .Time, program: true)
-    b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     b.field("origin", "Id before the import", .Text, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
@@ -25,7 +24,6 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("title", "Title", .Text, formula: TITLE, reads: "heading body")
     b.field("sort", "Kind of note", .Choice, choices: "note=Note, call=Call, meeting=Meeting, email=E-mail")
     b.field("happened", "Happened", .Time)
-    b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     b.field("origin", "Id before the import", .Text, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 }

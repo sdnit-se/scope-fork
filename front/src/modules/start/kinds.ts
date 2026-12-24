@@ -40,7 +40,7 @@ const TYPES: Record<Exclude<Holds, 'secret'>, FieldMetadataType> = {
 
 /** Kinds that hold Scope itself together. Nobody has a list of them. */
 export const INNER = new Set(
-  'kind field role rights member holds pass setting about hold entry view page mark listed file letter connection label sorted sealed'.split(
+  'kind field role rights member holds pass setting about hold entry view page mark listed file letter connection label sorted sealed address consent brand design draft section picture mailed report'.split(
     ' ',
   ),
 );

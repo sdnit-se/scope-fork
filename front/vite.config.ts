@@ -1,5 +1,6 @@
 import { lingui } from '@lingui/vite-plugin';
 import { isNonEmptyString } from '@sniptt/guards';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import react from '@vitejs/plugin-react-swc';
 import wyw from '@wyw-in-js/vite';
 import fs from 'fs';
@@ -138,8 +139,12 @@ export default defineConfig(({ mode }) => {
       react({
         // Keeps the English text in the code, so that one that no catalogue has yet is shown and not its id.
         plugins: [['@lingui/swc-plugin', { descriptorFields: 'message' }]],
+        // Svelte's own modules need their class fields as they are written.
+        devTarget: 'es2022',
       }),
       svgr(),
+      // For the area `designer` alone.
+      svelte({ configFile: false }),
       packageFiles(
         '/emojibase/en',
         path.dirname(require.resolve('emojibase-data/en/data.json')),
@@ -180,6 +185,7 @@ export default defineConfig(({ mode }) => {
           include: [
             path.resolve(import.meta.dirname, 'src') + '/**/*.{ts,tsx}',
           ],
+          exclude: ['**/*.svelte.ts'],
         }),
         enforce: 'pre',
       },

@@ -3,6 +3,8 @@ import { execSync } from 'node:child_process';
 // Whoever starts Jest gets the packages and the words as they are now.
 execSync('bun run --silent packages', {
   cwd: import.meta.dirname,
+  // As for everybody else, or the next build would take along what was made for tests.
+  env: { ...process.env, NODE_ENV: 'production' },
   stdio: ['ignore', 2, 2],
 });
 
@@ -27,11 +29,12 @@ const jestConfig = {
   testEnvironmentOptions: {},
 
   transformIgnorePatterns: [
-    '/node_modules/(?!(twenty-ui|@lingui|@messageformat|apollo-upload-client|extract-files|is-plain-obj|@preact/signals-core|marked|ai|@ai-sdk|@workflow)/.*)',
+    '/node_modules/(?!(twenty-ui|@lingui|@messageformat|apollo-upload-client|extract-files|is-plain-obj|@preact/signals-core|svelte|esm-env|marked|ai|@ai-sdk|@workflow)/.*)',
     '/packages/',
   ],
   transform: {
     '/src/areas/(all|swedish)\\.ts$': ['./jest-glob.cjs', swcOptions],
+    '\\.svelte\\.ts$': ['./jest-svelte.cjs', swcOptions],
     '^.+\\.(ts|js|tsx|jsx|mjs)$': ['@swc/jest', swcOptions],
   },
   moduleNameMapper: {

@@ -643,7 +643,7 @@ priv struct Before { html: str = "", body: Option<str> = .None, name: Option<str
 priv fn shown_mailing(ask: Mailing) -> ShownMailing needs { scope.Records } fails { scope.Refusal } {
     let there: Vec<One> = scope.Records.find(scope.Find { kind: "mailing", fields: .Some([]), fits: .Some(scope.Where { field: .Some("id"), equals: .Some(scope.to("id", ask.mailing).1) }) })?.each()?
     if there.is_empty() { fail scope.Refusal.new(.Unknown, "That mailing is gone, or closed to you.") }
-    let found: Option<Pressed> = scope.known_one(sql"SELECT m.subject, m.content, ${sql.frag(scope.FULL_NAME.replace("t.", "p."))} AS name, c.email, c.values FROM mailing m LEFT JOIN mailed c ON c.mailing = m.id LEFT JOIN person p ON p.id = c.person WHERE m.id = ${ask.mailing} AND m.content IS NOT NULL ORDER BY c.held IS NOT NULL, lower(p.given), c.id LIMIT 1")?
+    let found: Option<Pressed> = scope.known_one(sql"SELECT m.subject, m.content, ${sql.frag(scope.FULL_NAME.replace("t.", "p."))} AS name, c.email, c.values FROM mailing m LEFT JOIN mailed c ON c.mailing = m.id LEFT JOIN person p ON p.id = c.person WHERE m.id = ${ask.mailing} AND m.content IS NOT NULL ORDER BY c.held IS NOT NULL, lower(${sql.frag(scope.FULL_NAME.replace("t.", "p."))}), c.id LIMIT 1")?
     let .Some(one) = found else { fail scope.Refusal.new(.Unknown, "What that mailing said was not kept.") }
     if one.content.get_view("mail") is .None {
         let before: Before = scope.decoded(std.json.encode(one.content))?

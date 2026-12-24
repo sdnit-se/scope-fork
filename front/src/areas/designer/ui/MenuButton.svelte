@@ -46,7 +46,7 @@
 <span class="choice">
   <button type="button" role="combobox" title={label} aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} aria-activedescendant={open ? `${id}-${entries[at]?.key}` : undefined} onclick={(event) => toggle(event.currentTarget)} onkeydown={keydown} onblur={() => (open = false)}>
     {#if icon}<Icon name={icon} size="sm" />{/if}
-    {words ?? entries.find((entry) => entry.key === value)?.words}
+    <span class="one-line">{words ?? entries.find((entry) => entry.key === value)?.words}</span>
     <span class="caret"><Icon name="chevron-down" size="sm" /></span>
   </button>
   {#if open}<Menu bind:this={menu} {id} {label} {entries} bind:at {settle} />{/if}
@@ -56,11 +56,14 @@
   .choice {
     position: relative;
     display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
   }
 
   button {
     display: inline-flex;
     align-items: center;
+    min-width: 0;
     gap: var(--space-1h);
     height: var(--control-height);
     padding: 0 var(--space-2) 0 var(--space-3);

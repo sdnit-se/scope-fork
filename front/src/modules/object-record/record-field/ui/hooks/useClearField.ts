@@ -10,7 +10,14 @@ export const useClearField = () => {
   const save = useSave();
 
   return useCallback(() => {
-    if (!kind || !field || !row || field.needed || !mayEdit(kind, field, row)) {
+    if (
+      !kind ||
+      !field ||
+      !row ||
+      field.needed ||
+      field.type === 'links' ||
+      !mayEdit(kind, field, row)
+    ) {
       return;
     }
     void save(

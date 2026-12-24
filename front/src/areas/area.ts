@@ -1,9 +1,11 @@
 import { type ComponentType } from 'react';
+import { type Kind } from 'scope';
 import { type CommandMenuContextApi } from 'twenty-shared/types';
 import { type IconComponent } from 'twenty-ui/icon';
 
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
-import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
+import { type Block } from '@/records/page/layout';
+import { type Row } from '@/records/values';
 import { type PermissionFlagType } from '~/generated-metadata/graphql';
 
 /**
@@ -17,10 +19,13 @@ import { type PermissionFlagType } from '~/generated-metadata/graphql';
 export type Area = {
   addresses?: Address[];
   settings?: SettingsLine[];
-  /** What shows a block on a page, by the block's type. An old type can be named too and is then shown by this. */
-  blocks?: Record<string, ComponentType<{ widget: PageLayoutWidget }>>;
+  /** What shows a block on the page of a record, by the block's type, such as `notes`. Its title stands above it already. */
+  blocks?: Record<string, ComponentType<BlockProps>>;
   buttons?: Button[];
 };
+
+/** What a block is given: what the page keeps of it, and the record whose page it stands on. */
+export type BlockProps = { block: Block; kind: Kind; row: Row };
 
 /** A page and where it is. It comes before an old page with the same address. */
 export type Address = {

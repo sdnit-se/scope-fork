@@ -10,6 +10,7 @@ import { ToastProvider } from 'twenty-ui/components/feedback';
 
 import { DateFormat } from '@/localization/constants/DateFormat';
 import { TimeFormat } from '@/localization/constants/TimeFormat';
+import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
 import { FieldInputAnchorContextProvider } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
 import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
@@ -18,6 +19,7 @@ import { recordFieldInputLayoutDirectionLoadingComponentState } from '@/object-r
 import { Input } from '@/records/Input';
 import { kindsState } from '@/records/kinds';
 import { type Row, type Values } from '@/records/values';
+import { fields, objects } from '@/start/kinds';
 import { AppToaster } from '@/ui/feedback/toast/components/AppToaster';
 import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
@@ -52,6 +54,16 @@ export const around = (kinds: Kind[]) => {
   i18n.activate('sv-SE');
   const store = createStore();
   store.set(kindsState, kinds);
+  for (const [name, current] of [
+    ['objectMetadataItems', objects(kinds)],
+    ['fieldMetadataItems', fields(kinds)],
+  ] as const) {
+    store.set(metadataStoreState.atomFamily(name), {
+      current,
+      draft: [],
+      status: 'up-to-date',
+    });
+  }
 
   const World = ({ children }: { children: ReactNode }) => (
     <I18nProvider i18n={i18n}>

@@ -19,6 +19,16 @@ import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/com
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { word } from '~/areas/word';
 
+/** What a note, a task or a file can be about. */
+export const ABOUT = new Set([
+  'company',
+  'person',
+  'deal',
+  'opening',
+  'application',
+  'form',
+]);
+
 type LinkInputProps = {
   kind: Kind;
   field: Field;
@@ -42,7 +52,7 @@ export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const box = useRef<HTMLDivElement>(null);
   const now = row?.[field.name] as Linked | null | undefined;
-  const words = word(field.words);
+  const fieldLabel = word(field.words);
 
   useListenClickOutside({
     refs: [box],
@@ -69,7 +79,7 @@ export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
         }
         focusId={id}
         picked={now ? [now] : []}
-        none={field.needed ? undefined : t`No ${words}`}
+        none={field.needed ? undefined : t`No ${fieldLabel}`}
         upwards={direction === 'upward'}
         onLeave={() => onCancel?.()}
         onPick={(one) =>
@@ -108,6 +118,3 @@ export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
     </LegacyDropdownContent>
   );
 };
-
-/** What a note, a task or a file can be about. */
-const ABOUT = new Set(['company', 'person', 'deal', 'opening', 'application']);

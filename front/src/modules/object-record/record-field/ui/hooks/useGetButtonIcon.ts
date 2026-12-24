@@ -11,6 +11,7 @@ export const useGetButtonIcon = (): IconComponent | undefined => {
     (wayOf(field) !== undefined ||
       field.type === 'choices' ||
       field.type === 'any' ||
+      field.type === 'links' ||
       (field.type === 'link' && field.links !== 'member'))
     ? IconPencil
     : undefined;

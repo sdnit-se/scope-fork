@@ -1,5 +1,5 @@
 import { isNonEmptyArray } from '@sniptt/guards';
-import { type Field, type Kind } from 'scope';
+import { type Field, type Kind, type Links } from 'scope';
 
 import { fieldOf } from '@/records/kinds';
 
@@ -50,6 +50,9 @@ export const askedFor = (kind: Kind, names: string[]) => [
   ),
 ];
 
+/** Whether a field lists what a note or a task is about, which is picked on it. All other links here are made at their other end. */
+export const isAbout = (field: Field) => field.type === 'links' && !field.links;
+
 /** Whether whoever is signed in may write the field on this record. */
 export const mayEdit = (
   kind: Kind | undefined,
@@ -60,9 +63,10 @@ export const mayEdit = (
   field !== undefined &&
   kind.may.includes('change') &&
   !row?.trashed_at &&
-  (lookOf(field).as === 'name'
-    ? (field.reads ?? []).some((part) => fieldOf(kind, part)?.sets)
-    : field.sets);
+  (isAbout(field) ||
+    (lookOf(field).as === 'name'
+      ? (field.reads ?? []).some((part) => fieldOf(kind, part)?.sets)
+      : field.sets));
 
 export const isEmpty = (field: Field, row: Row | null | undefined) =>
   (lookOf(field).more === undefined ? [field.name] : partsOf(field)).every(
@@ -73,7 +77,8 @@ export const isEmpty = (field: Field, row: Row | null | undefined) =>
         value === undefined ||
         value === null ||
         value === '' ||
-        (Array.isArray(value) && value.length === 0)
+        (Array.isArray(value) && value.length === 0) ||
+        (field.type === 'links' && (value as Links).count === 0)
       );
     },
   );

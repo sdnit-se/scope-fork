@@ -1,5 +1,9 @@
-import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
+import { type BlockProps } from '~/areas/area';
 
-export default function Depth({ widget }: { widget: PageLayoutWidget }) {
-  return <p>{widget.title}: 3 m</p>;
+export default function Depth({ block, row }: BlockProps) {
+  return (
+    <p>
+      {String(row.name)}, {String(block.of)}: 3 m
+    </p>
+  );
 }

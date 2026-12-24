@@ -9,16 +9,7 @@ import { NoteWidget } from '@/page-layout/widgets/notes/components/NoteWidget';
 import { TaskWidget } from '@/page-layout/widgets/tasks/components/TaskWidget';
 import { TimelineWidget } from '@/page-layout/widgets/timeline/components/TimelineWidget';
 import { RecordTableWidgetRenderer } from '@/page-layout/widgets/record-table/components/RecordTableWidgetRenderer';
-import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';
-import { Suspense } from 'react';
-import { areas } from '~/areas/all';
-import { type Area } from '~/areas/area';
 import { WidgetType } from '~/generated-metadata/graphql';
-
-const AREA_BLOCKS: NonNullable<Area['blocks']> = Object.assign(
-  {},
-  ...areas.map(({ blocks }) => blocks),
-);
 
 type WidgetContentRendererProps = {
   widget: PageLayoutWidget;
@@ -27,16 +18,6 @@ type WidgetContentRendererProps = {
 export const WidgetContentRenderer = ({
   widget,
 }: WidgetContentRendererProps) => {
-  const AreaBlock = AREA_BLOCKS[widget.type];
-
-  if (AreaBlock !== undefined) {
-    return (
-      <Suspense fallback={<WidgetSkeletonLoader />}>
-        <AreaBlock widget={widget} />
-      </Suspense>
-    );
-  }
-
   switch (widget.type) {
     case WidgetType.FIELD:
       return <FieldWidget widget={widget} />;

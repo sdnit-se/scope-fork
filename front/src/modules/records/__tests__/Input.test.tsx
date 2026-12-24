@@ -213,3 +213,29 @@ describe('a link', () => {
     ]);
   });
 });
+
+it('an address is written in its parts, and only what was changed is saved', async () => {
+  const parts = ['street', 'postcode', 'city'].map((name) => field(name));
+  const address = field('address', {
+    sets: false,
+    shown: { as: 'parts' },
+    reads: parts.map(({ name }) => name),
+  });
+  const { left } = open(
+    address,
+    { address: 'Storgatan 1, Umeå', street: 'Storgatan 1', city: 'Umeå' },
+    { parts },
+  );
+  const [street, postcode, city] = screen.getAllByRole('textbox');
+  expect(street).toHaveValue('Storgatan 1');
+  await userEvent.click(postcode);
+  await userEvent.keyboard('903 26');
+  await userEvent.tab();
+  expect(city).toHaveFocus();
+  await userEvent.clear(city);
+  await userEvent.type(city, 'Örnsköldsvik{Enter}');
+
+  expect(left).toEqual([
+    { by: 'enter', saved: { postcode: '903 26', city: 'Örnsköldsvik' } },
+  ]);
+});

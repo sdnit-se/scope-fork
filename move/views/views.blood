@@ -43,7 +43,8 @@ pub const FIELDS: str = """
         WHEN 'retentionStatus' THEN '{"LEGAL_HOLD": "held", "ACTIVE_CASE": "open", "NEEDS_REVIEW": "check", "CLOSED_PERIOD_NOT_SET": "unset", "CLOSED_RETAINED": "kept", "DELETION_DUE": "over"}' ELSE renamed END, 'field', coalesce(
         CASE name WHEN 'createdAt' THEN 'made_at' WHEN 'updatedAt' THEN 'changed_at' WHEN 'deletedAt' THEN 'trashed_at' WHEN 'createdBy' THEN 'made_by' WHEN 'updatedBy' THEN 'changed_by' WHEN 'id' THEN 'id'
           WHEN 'noteTargets' THEN 'about' WHEN 'taskTargets' THEN 'about' WHEN 'people' THEN 'people' WHEN 'members' THEN 'people' WHEN 'opportunities' THEN 'deal_list' WHEN 'pointOfContactForOpportunities' THEN 'deal_list'
-          WHEN 'jobApplications' THEN 'applications' WHEN 'applications' THEN 'applications'
+          WHEN 'jobApplications' THEN 'applications' WHEN 'applications' THEN 'applications' WHEN 'recruitingJobs' THEN 'openings' WHEN 'websiteForms' THEN 'forms' WHEN 'accountEntities' THEN 'below'
+          WHEN 'kleerAssignments' THEN 'assignments' WHEN 'kleerMonths' THEN 'months'
           -- What the old program had worked out and kept is worked out anew each time here, so nothing lays it.
           WHEN 'talentPoolStatus' THEN 'pool' WHEN 'talentPoolExpiresAt' THEN 'pool_until' WHEN 'retentionStatus' THEN 'keeping' WHEN 'retentionDeleteAfter' THEN 'kept_until' WHEN 'closedAt' THEN 'closed_at' ELSE CASE type WHEN 'FULL_NAME' THEN 'name' WHEN 'ADDRESS' THEN 'city' END END, one)))) FROM (
       SELECT f.id, f.name, f.type, (array_agg(m.x ->> 'field' ORDER BY m.r <> f.name, m.r <> f.name || 'Id', m.r !~ 'Primary', jsonb_array_length(m.x -> 'reads'), m.nr) FILTER (WHERE m.x IS NOT NULL))[1] AS one,

@@ -5,7 +5,7 @@ import { IconRestore, IconTrash } from 'twenty-ui/icon';
 
 import { fieldOf } from '@/records/kinds';
 import { Shown } from '@/records/Shown';
-import { lookOf, partsOf, type Row, type Values } from '@/records/values';
+import { isMade, partsOf, type Row, type Values } from '@/records/values';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { Edit } from '@/lists/Edit';
 import { FieldIcon } from '@/lists/Fields';
@@ -58,7 +58,7 @@ export const ChangeMany = () => {
               <button type="button" aria-label={t`Leave as it is`} onClick={() => setValues(Object.fromEntries(Object.entries(values).filter(([name]) => !partsOf(field).includes(name))))}>
                 <IconRestore size={14} />
               </button>
-            ) : field.needed || lookOf(field).as === 'name' ? (
+            ) : field.needed || isMade(field) ? (
               <i />
             ) : (
               <button type="button" aria-label={t`Empty it`} title={t`Empty it`} onClick={() => setValues({ ...values, [field.name]: null })}>

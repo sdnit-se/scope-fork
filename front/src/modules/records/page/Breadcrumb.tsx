@@ -69,7 +69,7 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
   const field = by === undefined ? undefined : fieldOf(kind, by);
   const group = field && saidOf(field, row);
   const [rank, total] = [formatNumber(at), formatNumber(count)];
-  const viewName = word(name ?? kind.words);
+  const viewName = word(name ?? '');
   const Icon = getIcon(kind.icon);
 
   return (
@@ -103,9 +103,11 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
       />
       {!isMobile && at > 0 && (
         <StyledPlace>
-          {group
-            ? t`(${rank}/${total} in ${viewName} → ${group})`
-            : t`(${rank}/${total} in ${viewName})`}
+          {name === null || name === undefined
+            ? `(${rank}/${total})`
+            : group
+              ? t`(${rank}/${total} in ${viewName} → ${group})`
+              : t`(${rank}/${total} in ${viewName})`}
         </StyledPlace>
       )}
     </StyledLine>

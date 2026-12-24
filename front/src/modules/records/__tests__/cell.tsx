@@ -124,9 +124,13 @@ const Focused = ({ children }: { children: ReactNode }) => {
 export const open = (
   one: Field,
   row: Values = {},
-  { typed, others = [] }: { typed?: string; others?: Kind[] } = {},
+  {
+    typed,
+    others = [],
+    parts = [],
+  }: { typed?: string; others?: Kind[]; parts?: Field[] } = {},
 ) => {
-  const deal = kind('deal', [one]);
+  const deal = kind('deal', [one, ...parts]);
   const { store, World } = around([deal, ...others]);
   const left: { by: string; saved?: Values; stays?: boolean }[] = [];
   const by =

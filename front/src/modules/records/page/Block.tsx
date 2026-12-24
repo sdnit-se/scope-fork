@@ -78,13 +78,17 @@ type FramedProps = BlockProps & {
 /** A block of a page with its title. One that fails does not take the page with it. */
 export const Block = ({ block, kind, row, isAlone, onBlock }: FramedProps) => {
   const Content = FROM_AREAS[block.type] ?? OWN[block.type];
-  const isTitled = !isAlone && Boolean(block.title);
+  // What links to the record has more to do beside its title than to say what it is.
+  const field = fieldOf(kind, (block as FieldBlock).field);
+  const isLinked = field?.type === 'links';
+  const title = block.title || (isLinked ? field.words : undefined);
+  const isTitled = Boolean(title) && (!isAlone || isLinked);
   if (Content === undefined) return null;
 
   return (
     <BlockFrame
       name={block.type}
-      title={isTitled ? word(block.title ?? '') : undefined}
+      title={isTitled ? word(title ?? '') : undefined}
     >
       <ErrorBoundary FallbackComponent={Failed} resetKeys={[row.id, block]}>
         <Suspense fallback={<Waiting />}>

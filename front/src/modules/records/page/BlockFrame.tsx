@@ -1,5 +1,6 @@
 import { styled } from '@linaria/react';
-import { type ReactNode } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 const StyledBlock = styled.section`
@@ -10,17 +11,29 @@ const StyledBlock = styled.section`
   width: 100%;
 `;
 
-const StyledTitle = styled.h2`
+const StyledHead = styled.header`
   align-items: center;
-  color: ${themeCssVariables.font.color.primary};
   display: flex;
-  font-size: ${themeCssVariables.font.size.md};
-  font-weight: ${themeCssVariables.font.weight.medium};
   gap: ${themeCssVariables.spacing[1]};
   height: ${themeCssVariables.spacing[6]};
-  margin: 0;
   padding: ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[4]} 0;
+`;
+
+const StyledTitle = styled.h2`
+  color: ${themeCssVariables.font.color.primary};
+  flex: 1;
+  font-size: ${themeCssVariables.font.size.md};
+  font-weight: ${themeCssVariables.font.weight.medium};
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   user-select: none;
+  white-space: nowrap;
+`;
+
+const StyledActions = styled.div`
+  align-items: center;
+  display: flex;
 `;
 
 const StyledContent = styled.div<{ isTitled: boolean }>`
@@ -31,11 +44,31 @@ const StyledContent = styled.div<{ isTitled: boolean }>`
     ${themeCssVariables.spacing[4]} ${themeCssVariables.spacing[2]};
 `;
 
+const PlaceContext = createContext<HTMLElement | null>(null);
+
+/** What a block has to do beside its title. Without a title there is no room for it. */
+export const Actions = ({ children }: { children: ReactNode }) => {
+  const place = useContext(PlaceContext);
+
+  return place && createPortal(children, place);
+};
+
 type BlockFrameProps = { name: string; title?: string; children: ReactNode };
 
-export const BlockFrame = ({ name, title, children }: BlockFrameProps) => (
-  <StyledBlock data-block={name}>
-    {title !== undefined && <StyledTitle>{title}</StyledTitle>}
-    <StyledContent isTitled={title !== undefined}>{children}</StyledContent>
-  </StyledBlock>
-);
+export const BlockFrame = ({ name, title, children }: BlockFrameProps) => {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+
+  return (
+    <StyledBlock data-block={name}>
+      {title !== undefined && (
+        <StyledHead>
+          <StyledTitle>{title}</StyledTitle>
+          <StyledActions ref={setPlace} />
+        </StyledHead>
+      )}
+      <StyledContent isTitled={title !== undefined}>
+        <PlaceContext.Provider value={place}>{children}</PlaceContext.Provider>
+      </StyledContent>
+    </StyledBlock>
+  );
+};

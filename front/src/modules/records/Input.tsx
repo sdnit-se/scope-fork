@@ -21,6 +21,7 @@ import { AboutInput } from '@/records/AboutInput';
 import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
+import { PartsInput } from '@/records/PartsInput';
 import { numberFrom, shareFrom } from '@/records/numbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
@@ -323,6 +324,7 @@ export const Input = (props: InputProps) => {
 
   if (wayOf(field) !== undefined) return <Several {...props} />;
   if (lookOf(field).as === 'name') return <NameInput {...props} />;
+  if (lookOf(field).as === 'parts') return <PartsInput {...props} />;
 
   switch (field.type) {
     case 'text':

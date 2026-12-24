@@ -1,7 +1,7 @@
 import { type Field, type Kind } from 'scope';
 
 import { fieldOf, kindOf } from '@/records/kinds';
-import { isAbout, lookOf } from '@/records/values';
+import { isAbout, isMade, isWritten, lookOf } from '@/records/values';
 import { areas } from '~/areas/all';
 
 /** What the page of a kind of record keeps in its field `layout`. */
@@ -69,7 +69,10 @@ export const layoutOf = (kept: unknown): Layout | undefined => {
   };
 };
 
-/** Fields that no page shows by itself: the name at the top, what every record has, and what is edited together with another. */
+/** What the program keeps for itself: what a record has become a part of, and where somebody has dragged it on a board. */
+const INNER = ['merged_into', 'place'];
+
+/** Fields that no page shows by itself: the name and the picture at the top, what every record has, and what is edited together with another. */
 const isApart = (kind: Kind, name: string) => {
   const field = fieldOf(kind, name);
 
@@ -77,14 +80,15 @@ const isApart = (kind: Kind, name: string) => {
     field === undefined ||
     field.common ||
     name === kind.label ||
+    INNER.includes(name) ||
     ['secret', 'data', 'prose'].includes(field.type) ||
     // The picture stands beside the name.
     (field.links === 'file' && !field.sets) ||
     (field.type === 'links' && !isAbout(field)) ||
     kind.fields.some(
       (other) =>
-        lookOf(other).more === name ||
-        (lookOf(other).as === 'name' && other.reads?.includes(name)),
+        [lookOf(other).more, lookOf(other).through].includes(name) ||
+        (isMade(other) && other.reads?.includes(name)),
     )
   );
 };
@@ -100,10 +104,7 @@ export const EVERY = ['made_at', 'made_by', 'changed_at', 'changed_by'];
 
 /** Whether a new record can be given a value in a field, be it in the parts that a name is made of. */
 const isAsked = (kind: Kind, field: Field) =>
-  !['links', 'secret', 'data'].includes(field.type) &&
-  (lookOf(field).as === 'name'
-    ? (field.reads ?? []).some((part) => fieldOf(kind, part)?.sets)
-    : field.sets);
+  !['links', 'secret', 'data'].includes(field.type) && isWritten(kind, field);
 
 /** What the form for a new record asks for, and the other fields that can be filled in. */
 export const askedBy = (layout: Layout, kind: Kind) => {

@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
-import { useCallback, useRef } from 'react';
+import { createContext, useCallback, useContext, useRef } from 'react';
 import { Refused, scope, sentence } from 'scope';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
@@ -8,11 +8,19 @@ import { useToast } from 'twenty-ui/components/feedback';
 import { Button } from 'twenty-ui/primitives/input';
 import { v4 } from 'uuid';
 
-import { edit, seen } from '@/records/seen';
+import { edit, see, seen } from '@/records/seen';
 import { type Values } from '@/records/values';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 
 export type Made = { kind: string; id: string; values?: Values };
+
+/**
+ * A record that somebody is writing and that is on no server yet. What is saved on it stays in the browser, with the records
+ * that were made for it on the way.
+ */
+export type Draft = { id: string; made: Made[] };
+
+export const DraftContext = createContext<Draft | undefined>(undefined);
 
 /** A new record, as `change` takes it. The id is chosen here, so that a second try never makes a second record. */
 export const making = ({ kind, id, values = {} }: Made) => ({
@@ -100,10 +108,17 @@ type Saving = {
 const useSaving = () => {
   const store = useStore();
   const sorry = useSorry();
+  const draft = useContext(DraftContext);
 
   return useCallback(
     async function save(saving: Saving): Promise<boolean> {
       const { kind, id, values, made = [], saw = {}, call = v4() } = saving;
+      if (draft?.id === id) {
+        draft.made.push(...made);
+        see(store, kind, [{ id, ...values }]);
+
+        return true;
+      }
       const before = seen(store, id) ?? { id };
       const next = Object.fromEntries(
         Object.entries(values).filter(
@@ -153,7 +168,7 @@ const useSaving = () => {
         return false;
       }
     },
-    [store, sorry],
+    [store, sorry, draft],
   );
 };
 

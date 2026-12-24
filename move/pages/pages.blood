@@ -1,7 +1,59 @@
-/// How the pages of records are laid out. Nothing of it is laid yet.
+/// The page of each kind of record, and the form for making one, as the company has arranged them. The old program keeps a tab, a block, a
+/// group of fields and each field in it in tables of their own. Here all of a page is one record.
 namespace moving.pages
 
 pub fn area(mut p: moving.Plan) {
-    p.awaits("core.pageLayout core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup")
-    p.awaits("crm.page_layouts", .Pages)
+    p.lays("page", "core.pageLayout", always: true, back: "false", only: "$PAGE AND $KIND IS NOT NULL AND NOT $OTHER AND $FULL")
+    // Those that came with the old program are called `Default Company Layout` and `Creation Form`, which says nothing.
+    p.made("name", "name", "CASE WHEN t.name !~ '^(Default .* Layout|Creation Form)$$' THEN t.name END")
+    p.made("sort", "type", "CASE t.type::text WHEN 'RECORD_FORM' THEN 'form' ELSE 'record' END")
+    p.made("kind", "objectMetadataId", KIND)
+    p.made("layout", "id defaultTabToFocusOnMobileAndSidePanelId isFirstTabPinned", LAYOUT)
+    p.leaves("workspaceId applicationId universalIdentifier isSystemSideEffect", "How the old program told its own parts apart")
+    p.passes("NOT $PAGE", "A dashboard comes with `dashboards`, and what was a page of its own is one of the program's pages now")
+    p.passes("$PAGE AND $KIND IS NULL", "It is the page of a kind of record that Scope does not have")
+    p.passes("$PAGE AND $OTHER", "Somebody has made a form of their own for that kind, and nobody has seen this one since")
+    p.passes("$PAGE AND NOT $FULL", "Nothing stands on it")
+    p.stays("core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup", "They are parts of the pages")
+    p.stays("crm.page_layouts", "What was on the pages before somebody arranged them, kept in case it had to be put back", .Pages)
 }
+
+priv const PAGE: str = "t.type::text IN ('RECORD_PAGE', 'RECORD_FORM')"
+priv const KIND: str = "(${moving.views.KINDS} ->> t.\"objectMetadataId\"::text)"
+priv const OTHER: str = "(t.type::text = 'RECORD_FORM' AND t.\"isSystemSideEffect\" AND EXISTS (SELECT FROM core.\"pageLayout\" x WHERE x.type::text = 'RECORD_FORM' AND x.\"objectMetadataId\" = t.\"objectMetadataId\" AND NOT x.\"isSystemSideEffect\" AND x.\"deletedAt\" IS NULL))"
+priv const FULL: str = "EXISTS (SELECT FROM core.\"pageLayoutTab\" b JOIN core.\"pageLayoutWidget\" w ON w.\"pageLayoutTabId\" = b.id WHERE b.\"pageLayoutId\" = t.id AND b.\"deletedAt\" IS NULL AND w.\"deletedAt\" IS NULL)"
+
+/// What a row says once what somebody has changed on it is counted.
+priv fn of(row: str, column: str) -> str { "coalesce($row.overrides ->> '$column', $row.\"$column\"::text)" }
+
+/// `named` is every field of every view that a block shows, by its name here and once each: an address is six fields now. `folds` are those
+/// that somebody has put out of the way, by the view they are in.
+priv const LAYOUT: str = """
+    (WITH known AS MATERIALIZED (SELECT ${moving.views.FIELDS} AS f),
+      w AS MATERIALIZED (SELECT w.*, coalesce(w.overrides -> 'configuration', w.configuration) AS c, ${of("w", "title")} AS called, b.id AS tab, coalesce((w.position ->> 'index')::int, (w."gridPosition" ->> 'row')::int, 0) AS nr
+        FROM core."pageLayoutTab" b JOIN core."pageLayoutWidget" w ON w."pageLayoutTabId" = b.id WHERE b."pageLayoutId" = t.id AND b."deletedAt" IS NULL AND b."isActive" AND w."deletedAt" IS NULL AND w."isActive"),
+      named AS MATERIALIZED (SELECT DISTINCT ON (view, name) * FROM (
+        SELECT x.id, x."viewId"::text AS view, x."viewFieldGroupId" AS its, ${of("x", "isVisible")} = 'true' AND coalesce(${of("g", "isVisible")}, 'true') = 'true' AS seen, (${of("x", "position")})::numeric AS place, x.size, nr, one AS name
+        FROM core."viewField" x LEFT JOIN core."viewFieldGroup" g ON g.id = x."viewFieldGroupId" CROSS JOIN known CROSS JOIN LATERAL jsonb_array_elements_text(CASE f -> x."fieldMetadataId"::text ->> 'type'
+          WHEN 'ADDRESS' THEN '["street", "street2", "postcode", "city", "region", "country"]' ELSE jsonb_build_array(f -> x."fieldMetadataId"::text ->> 'field') END) WITH ORDINALITY e (one, nr)
+        WHERE x."viewId"::text IN (SELECT c ->> 'viewId' FROM w) AND x."deletedAt" IS NULL AND x."isActive" AND one IS NOT NULL) y ORDER BY view, name, seen DESC, place, id),
+      block AS (SELECT w.id, tab, nr, jsonb_strip_nulls(jsonb_build_object('id', w.id, 'title', nullif(called, ''), 'only', CASE substring(w."conditionalAvailabilityExpression" FROM 'device == "(MOBILE|DESKTOP)"') WHEN 'MOBILE' THEN 'phone' WHEN 'DESKTOP' THEN 'screen' END)) || CASE w.type::text
+          WHEN 'FIELDS' THEN jsonb_strip_nulls(jsonb_build_object('type', 'fields', 'groups', (SELECT jsonb_agg(jsonb_build_object('title', title, 'fields', fields) ORDER BY at, title) FROM (
+              SELECT ${of("g", "name")} AS title, coalesce((${of("g", "position")})::numeric, -1) AS at, jsonb_agg(n.name ORDER BY n.place, n.id, n.nr) AS fields FROM named n LEFT JOIN core."viewFieldGroup" g ON g.id = n.its WHERE n.view = c ->> 'viewId' AND n.seen GROUP BY g.id) y),
+            'more', CASE WHEN c -> 'shouldAllowUserToSeeHiddenFields' = 'true' THEN (SELECT jsonb_agg(n.name ORDER BY n.place, n.id, n.nr) FROM named n WHERE n.view = c ->> 'viewId' AND NOT n.seen) END,
+            'rest', CASE WHEN c -> 'newFieldDefaultVisibility' = 'true' THEN 'shown' WHEN c -> 'shouldAllowUserToSeeHiddenFields' = 'true' THEN 'more' ELSE 'none' END))
+          WHEN 'FIELD' THEN jsonb_strip_nulls(jsonb_build_object('type', 'field', 'field', coalesce(f -> (c ->> 'fieldMetadataId') ->> 'field', f -> (c ->> 'fieldMetadataId') ->> 'was', 'nothing'),
+            'looks', CASE c ->> 'fieldDisplayMode' WHEN 'CARD' THEN 'cards' WHEN 'TABLE' THEN 'table' WHEN 'EDITOR' THEN 'editor' END,
+            'columns', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('field', n.name, 'width', n.size)) ORDER BY n.place, n.id, n.nr) FROM named n WHERE n.view = c ->> 'viewId' AND n.seen)))
+          WHEN 'FORM_FIELD' THEN jsonb_build_object('type', 'field', 'field', coalesce(f -> (c ->> 'fieldMetadataId') ->> 'field', 'nothing'))
+          WHEN 'FIELD_RICH_TEXT' THEN '{"type": "field", "field": "body", "looks": "editor"}'
+          WHEN 'EMAILS' THEN '{"type": "mail"}' WHEN 'IFRAME' THEN jsonb_build_object('type', 'web', 'address', c ->> 'url') WHEN 'STANDALONE_RICH_TEXT' THEN jsonb_build_object('type', 'text', 'body', CASE WHEN c #>> '{body,tiptap}' LIKE '{%' THEN (c #>> '{body,tiptap}')::jsonb ELSE c #> '{body,markdown}' END)
+          ELSE jsonb_build_object('type', lower(w.type::text)) END AS says FROM w CROSS JOIN known WHERE w.type::text NOT IN ('CALENDAR', 'CALL_RECORDING_SUMMARY', 'CALL_RECORDING_TRANSCRIPT', 'FRONT_COMPONENT')),
+      tab AS (SELECT b.id, b.position, jsonb_strip_nulls(jsonb_build_object('id', b.id, 'title', ${of("b", "title")}, 'icon', ${of("b", "icon")})) || jsonb_build_object('blocks', jsonb_agg(says ORDER BY nr, block.id)) AS says
+        FROM core."pageLayoutTab" b JOIN block ON block.tab = b.id GROUP BY b.id)
+    SELECT jsonb_strip_nulls(jsonb_build_object('opens', t."defaultTabToFocusOnMobileAndSidePanelId", 'left', CASE WHEN NOT t."isFirstTabPinned" AND t.type::text <> 'RECORD_FORM' THEN false END)) || CASE WHEN t.type::text = 'RECORD_FORM'
+        -- A form has one list of fields and nothing else. Those that it does not show stand behind a button.
+        THEN (SELECT jsonb_build_object('tabs', jsonb_build_array(jsonb_build_object('title', 'New', 'blocks', jsonb_build_array(jsonb_build_object('type', 'fields', 'rest', 'more', 'groups', jsonb_build_array(jsonb_build_object('fields', jsonb_agg(field ORDER BY nr))))))))
+          FROM (SELECT DISTINCT ON (says ->> 'field') says ->> 'field' AS field, nr FROM block WHERE says ->> 'field' <> 'nothing' ORDER BY says ->> 'field', nr) y)
+        ELSE jsonb_build_object('tabs', coalesce((SELECT jsonb_agg(says ORDER BY position, id) FROM tab), '[]')) END)
+    """

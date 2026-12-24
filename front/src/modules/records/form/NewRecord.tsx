@@ -1,0 +1,276 @@
+import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
+import { useStore } from 'jotai';
+import {
+  type KeyboardEvent,
+  useContext,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { type Kind, type Linked } from 'scope';
+import { SidePanelPages } from 'twenty-shared/types';
+import { useToast } from 'twenty-ui/components/feedback';
+import { LightButton } from 'twenty-ui/components/input';
+import { Dropdown } from 'twenty-ui/components/navigation';
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconEdit,
+  IconPlus,
+  useIcons,
+} from 'twenty-ui/icon';
+import { Button } from 'twenty-ui/primitives/input';
+import { themeCssVariables, useTheme } from 'twenty-ui/theme';
+
+import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
+import { BoxedCell } from '@/records/Cell';
+import { type Form, formState, useNewDraft } from '@/records/form/form';
+import { fieldOf, useKind } from '@/records/kinds';
+import { askedBy } from '@/records/page/layout';
+import { useLayout } from '@/records/page/pages';
+import { seen } from '@/records/seen';
+import { useOpen } from '@/records/useOpen';
+import { useMake } from '@/records/useMake';
+import { DraftContext } from '@/records/useSave';
+import { isEmpty, type Row, type Values } from '@/records/values';
+import { SidePanelOptionsDropdown } from '@/side-panel/components/SidePanelOptionsDropdown';
+import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
+import { useNavigateSidePanel } from '@/side-panel/hooks/useNavigateSidePanel';
+import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
+import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
+import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
+import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
+import { SidePanelFooter } from '@/ui/layout/side-panel/components/SidePanelFooter';
+import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
+import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
+import { word } from '~/areas/word';
+
+const StyledForm = styled.div`
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  outline: none;
+`;
+
+const StyledFields = styled.div`
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[3]};
+  min-height: 0;
+  overflow-y: auto;
+  padding: ${themeCssVariables.spacing[4]};
+
+  > * {
+    flex-shrink: 0;
+  }
+`;
+
+const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
+
+/** Leaves the input that is open, with what is typed in it saved on the draft. */
+const leaveInput = (at: EventTarget) =>
+  at.dispatchEvent(
+    new window.KeyboardEvent('keydown', {
+      key: 'Escape',
+      code: 'Escape',
+      bubbles: true,
+    }),
+  );
+
+type FormProps = { form: Form; kind: Kind; page: string };
+
+const Fields = ({ form, kind, page }: FormProps) => {
+  const { getIcon } = useIcons();
+  const theme = useTheme();
+  const store = useStore();
+  const { enqueueToast } = useToast();
+  const { removePageFromSidePanelHistory } = useSidePanelHistory();
+  const { navigateSidePanel } = useNavigateSidePanel();
+  const make = useMake();
+  const open = useOpen(true);
+  const newDraft = useNewDraft();
+  const layout = useLayout(kind, 'form');
+  const mayArrange = useKind('page')?.may.includes('change') === true;
+  const row = (useAtomFamilyStateValue(recordStoreFamilyState, form.id) ?? {
+    id: form.id,
+  }) as Row;
+  const [isWhole, setIsWhole] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const boxes = useRef<HTMLDivElement>(null);
+  const last = useRef<Element | null>(null);
+  const options = useId();
+
+  // Whoever may make a record may write in all of it until it is made.
+  const mine = useMemo<Kind>(
+    () => ({ ...kind, may: [...kind.may, 'change'] }),
+    [kind],
+  );
+  const { shown, others } = askedBy(layout, kind);
+  const fields = (isWhole ? [...shown, ...others] : shown).flatMap(
+    (name) => fieldOf(kind, name) ?? [],
+  );
+  const count = shown.length + others.length;
+  const single = word(kind.single ?? kind.words);
+  const Icon = getIcon(kind.icon ?? undefined);
+
+  const create = async (another = false) => {
+    if (isBusy) return;
+    setIsBusy(true);
+    const { id, __typename, ...typed } = seen(store, form.id) ?? row;
+    const values: Values = Object.fromEntries(
+      Object.entries(typed).filter(([, value]) => value != null),
+    );
+    const linked = Object.values(values).map((value) => (value as Linked).id);
+    const isMade = await make(
+      // Those that were made for a link that leads elsewhere by now are not needed.
+      ...form.made.filter((one) => linked.includes(one.id)),
+      { kind: kind.name, id, values },
+    );
+    setIsBusy(false);
+    if (!isMade) return;
+
+    if (another) {
+      newDraft(page, form);
+      enqueueToast({ status: 'success', children: t`${single} created` });
+    } else {
+      if (form.opens) open(kind.name, id);
+      removePageFromSidePanelHistory(page);
+    }
+  };
+
+  useHotkeysOnFocusedElement({
+    keys: CREATE,
+    focusId: SIDE_PANEL_FOCUS_ID,
+    callback: (event: { altKey: boolean }) => void create(event.altKey),
+    dependencies: [create],
+  });
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (
+      event.key === 'Enter' &&
+      (event.metaKey || event.ctrlKey || event.altKey)
+    ) {
+      event.preventDefault();
+      event.nativeEvent.stopImmediatePropagation();
+      event.stopPropagation();
+      leaveInput(event.target);
+      void create(event.altKey);
+    }
+    // An input that is open stands on top of the page, so the browser does not know which box comes after it.
+    if (event.key === 'Tab' && !boxes.current?.contains(event.target as Node)) {
+      const all = [
+        ...(boxes.current?.querySelectorAll<HTMLElement>('[tabindex="0"]') ??
+          []),
+      ];
+      // Nothing has had the focus yet while the first one is open from the start.
+      const at = Math.max(0, all.indexOf(last.current as HTMLElement));
+      const next = all[at + (event.shiftKey ? -1 : 1)];
+      if (next === undefined) return;
+      event.preventDefault();
+      setTimeout(() => next.focus({ focusVisible: true } as FocusOptions));
+    }
+  };
+
+  return (
+    <DraftContext.Provider value={form}>
+      <StyledForm onKeyDownCapture={onKeyDown}>
+        <PageCardHeader
+          title={
+            <HeaderIdentifier
+              icon={
+                <Icon size={theme.icon.size.md} stroke={theme.icon.stroke.sm} />
+              }
+              title={t`Create ${single}`}
+            />
+          }
+        />
+        <StyledFields
+          ref={boxes}
+          onFocusCapture={({ target }) => {
+            last.current = target.closest('[tabindex="0"]');
+          }}
+          onClickCapture={({ target }) => {
+            last.current =
+              (target as Element).closest('[tabindex="0"]') ?? last.current;
+          }}
+        >
+          {fields.map((field, at) => (
+            <BoxedCell
+              key={`${form.id}-${field.name}`}
+              kind={mine}
+              field={field}
+              row={row}
+              place="form"
+              isOpenAtFirst={
+                at === 0 && field.type !== 'flag' && isEmpty(field, row)
+              }
+            />
+          ))}
+          {others.length > 0 && (
+            <div>
+              <LightButton
+                startIcon={isWhole ? <IconChevronUp /> : <IconChevronDown />}
+                onClick={() => setIsWhole(!isWhole)}
+              >
+                {isWhole ? t`Hide fields` : t`All fields (${count})`}
+              </LightButton>
+            </div>
+          )}
+        </StyledFields>
+        <SidePanelFooter
+          actions={[
+            <SidePanelOptionsDropdown key="options" dropdownId={options}>
+              <Dropdown.ActionItem
+                startIcon={<IconPlus />}
+                shortcut={['Alt', 'Enter']}
+                disabled={isBusy}
+                onClick={() => void create(true)}
+              >{t`Create another`}</Dropdown.ActionItem>
+              {mayArrange && (
+                <Dropdown.ActionItem
+                  startIcon={<IconEdit />}
+                  onClick={() =>
+                    navigateSidePanel({
+                      page: SidePanelPages.RecordCreationFormSettings,
+                      pageTitle: t`Edit form`,
+                      pageIcon: IconEdit,
+                      pageId: `form.${kind.name}`,
+                    })
+                  }
+                >{t`Edit form`}</Dropdown.ActionItem>
+              )}
+            </SidePanelOptionsDropdown>,
+            <Button
+              key="create"
+              startIcon={<IconPlus />}
+              size="sm"
+              variant="solid"
+              color="accent"
+              shortcut={['Mod', 'Enter']}
+              loading={isBusy}
+              onClick={() => void create()}
+            >{t`Create`}</Button>,
+          ]}
+        />
+      </StyledForm>
+    </DraftContext.Provider>
+  );
+};
+
+/** The form for a new record. Nothing is made until somebody says so, and what is typed waits while they look at another page. */
+export const NewRecord = () => {
+  const form = useAtomComponentStateValue(formState);
+  const { instanceId } = useContext(SidePanelPageComponentInstanceContext) ?? {
+    instanceId: '',
+  };
+  const kind = useKind(form?.kind);
+
+  return (
+    form &&
+    kind && <Fields key={form.id} form={form} kind={kind} page={instanceId} />
+  );
+};

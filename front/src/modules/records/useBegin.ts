@@ -1,99 +1,76 @@
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
-import { AppPath, OpenRecordIn } from 'twenty-shared/types';
-import { useIsMobile } from 'twenty-ui/utilities';
+import { type Kind, type Linked } from 'scope';
 import { v4 } from 'uuid';
 
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
-import { newRecordTitleCellToOpenState } from '@/object-record/record-title-cell/states/newRecordTitleCellToOpenState';
+import { useOpenForm } from '@/records/form/form';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { pageOf, pagesState } from '@/records/page/pages';
 import { useMake } from '@/records/useMake';
+import { useOpen } from '@/records/useOpen';
 import { type Values } from '@/records/values';
-import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
-import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
-import { openRecordInPreferenceState } from '@/workspace-member/states/openRecordInPreferenceState';
-import { useNavigateApp } from '~/hooks/useNavigateApp';
 
-/** Opens a record beside the list or on a page of its own, as its kind says or else as the reader has it. */
-export const useOpen = () => {
-  const store = useStore();
-  const isMobile = useIsMobile();
-  const isBeside = useWorkspaceSurface().type === 'side-panel';
-  const { openRecordInSidePanel } = useOpenRecordInSidePanel();
-  const goTo = useNavigateApp();
+/** What nearly everybody would fill in: that it is theirs, and for a deal the first kind and the first stage. */
+const usual = (kind: Kind, me: Linked | undefined): Values => ({
+  ...(me &&
+    fieldOf(kind, 'owner')?.links === 'member' &&
+    fieldOf(kind, 'owner')?.sets && { owner: me }),
+  ...(kind.name === 'deal' &&
+    Object.fromEntries(
+      ['sort', 'stage'].flatMap((name) => {
+        const first = fieldOf(kind, name)?.choices?.find(
+          ({ retired }) => !retired,
+        );
 
-  return useCallback(
-    (kindName: string, id: string, isNew = false) => {
-      const kind = kindOf(store.get(kindsState), kindName);
-      const opens =
-        kind?.opens === 'page'
-          ? OpenRecordIn.RECORD_PAGE
-          : kind?.opens === 'beside'
-            ? OpenRecordIn.SIDE_PANEL
-            : store.get(openRecordInPreferenceState.atom);
+        return first ? [[name, first.is]] : [];
+      }),
+    )),
+});
 
-      if (isBeside || (opens === OpenRecordIn.SIDE_PANEL && !isMobile)) {
-        openRecordInSidePanel({
-          recordId: id,
-          objectNameSingular: kindName,
-          isNewRecord: isNew,
-        });
-
-        return;
-      }
-      if (isNew && kind !== undefined) {
-        store.set(newRecordTitleCellToOpenState.atom, {
-          recordId: id,
-          fieldName: kind.label,
-        });
-      }
-      goTo(AppPath.RecordShowPage, {
-        objectNameSingular: kindName,
-        objectRecordId: id,
-      });
-    },
-    [store, isMobile, isBeside, openRecordInSidePanel, goTo],
-  );
-};
-
-/** Makes a new record and opens it with its name to write. Whoever makes it answers for it, unless somebody else is named. */
+/**
+ * Begins a new record: in the form that the company has for its kind, or else it is made at once and opens with its name to
+ * write. `opens` is `false` on the page of another record, which stays when the form is done.
+ */
 export const useBegin = () => {
   const store = useStore();
   const make = useMake();
   const open = useOpen();
+  const openForm = useOpenForm();
 
   return useCallback(
-    async (kindName: string, values: Values = {}) => {
+    async (kindName: string, given: Values = {}, opens = true) => {
       const kind = kindOf(store.get(kindsState), kindName);
+      if (kind === undefined) return;
       const me = store.get(currentWorkspaceMemberState.atom);
-      const owner = fieldOf(kind, 'owner');
-      const id = v4();
-      const isMade = await make({
-        kind: kindName,
-        id,
-        values: {
-          ...(me &&
-            owner?.links === 'member' &&
-            owner.sets && {
-              owner: {
+      const values = {
+        ...usual(
+          kind,
+          me
+            ? {
                 id: me.id,
                 name: `${me.name.firstName} ${me.name.lastName}`.trim(),
-              },
-            }),
-          ...values,
-        },
-      });
-      if (!isMade) return undefined;
-      const label = fieldOf(kind, kind?.label ?? '');
+              }
+            : undefined,
+        ),
+        ...given,
+      };
+      if (pageOf(store.get(pagesState), 'form', kindName)) {
+        openForm(kind, values, opens);
+
+        return;
+      }
+
+      const id = v4();
+      if (!(await make({ kind: kindName, id, values }))) return;
+      const label = fieldOf(kind, kind.label);
       open(
         kindName,
         id,
         label !== undefined &&
           ![label.name, ...(label.reads ?? [])].some((part) => part in values),
       );
-
-      return id;
     },
-    [store, make, open],
+    [store, make, open, openForm],
   );
 };

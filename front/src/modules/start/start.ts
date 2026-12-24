@@ -32,6 +32,7 @@ import {
   views,
 } from '@/start/arrangement';
 import { kindsState } from '@/records/kinds';
+import { pagesState } from '@/records/page/pages';
 import { fields, objects } from '@/start/kinds';
 import {
   colleague,
@@ -113,6 +114,8 @@ export const fill = async (known: Known) => {
 
   if (!isDeeplyEqual(jotaiStore.get(kindsState), known.kinds))
     jotaiStore.set(kindsState, known.kinds);
+  if (!isDeeplyEqual(jotaiStore.get(pagesState), known.pages))
+    jotaiStore.set(pagesState, known.pages);
   keep('objectMetadataItems', objects(known.kinds));
   keep('fieldMetadataItems', fields(known.kinds));
   for (const [key, rows] of Object.entries({
@@ -190,7 +193,12 @@ export const start = () => {
     ({ rows }) => ({ views: rows }),
   );
   watch(
-    () => scope.find('page', { fields: [...PAGE], limit: 2000 }),
+    () =>
+      scope.find('page', {
+        fields: [...PAGE],
+        order: ['made_at'],
+        limit: 2000,
+      }),
     ({ rows }) => ({ pages: rows }),
   );
   watch(

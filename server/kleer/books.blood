@@ -29,7 +29,7 @@ priv struct Reading { at: str, key: scope.Secret, day: str, had_some: bool, tria
 // ── What Kleer answers, as far as it is read ──
 //
 // What may be missing there is an `Option` or has a usual value. Anything else that is missing or of another shape makes the night refuse, or
-// a list under another name would look like customers who have left.
+// a list under another name would look like customers who have left. Kleer leaves out a list that nothing stands in, and answers `{}`.
 
 @derive(std.Json)
 priv struct Named { id: u64, name: str }
@@ -48,7 +48,7 @@ priv struct Bill {
 }
 
 @derive(std.Json)
-priv struct BillRows { rows: Vec<BillRow> }
+priv struct BillRows { rows: Option<Vec<BillRow>> }
 
 @derive(std.Json)
 priv struct BillRow { product: Option<Ref>, description: Option<str>, quantity: Option<f64>, price: Option<f64>, period: Option<Period>, dimensions: Option<Tags> }
@@ -59,7 +59,7 @@ priv struct Period { end_date: Option<str> }
 
 @derive(std.Json)
 @std.Json(rename_all: "kebab-case")
-priv struct Tags { dimension_entries: Vec<Ref> }
+priv struct Tags { dimension_entries: Vec<Ref> = [] }
 
 // ── What a night keeps of it ──
 
@@ -129,6 +129,7 @@ priv fn Kleer.each<T: std.Json>(k: Kleer, path: str, list: str, work: T -> () fr
         // What is wrong there may be right in a while.
         if !got.good() { fail scope.Refusal.new(.Busy, "Kleer answered ${got.status} to $path.") }
         let page = std.json.Cursor.new(got.body)
+        if path.starts_with("dimension/") && got.body == b"{}" { return }
         let (some, all): (Vec<T>, Option<u64>) = try { (page.field(list)?.decode()?, page.opt_u64("size")?) } catch { e => fail unreadable("$path: ${e.format()}") }
         for one in some { work(one)? }
         had += some.len()
@@ -145,12 +146,13 @@ priv fn unreadable(what: str) -> scope.Refusal { scope.Refusal.new(.Invalid, "Sc
 priv fn invoice_in(one: Bill, known: Known, lately: str, mut unknown: std.BTreeSet<str>) -> Invoice fails { scope.Refusal } {
     let on = day_in(one.invoice_date)
     if on.is_empty() { fail unreadable("client/invoice: ${one.invoice_date} is no day") }
+    if one.rows.rows.is_none() && one.amount != 0.0 { fail unreadable("client/invoice: an amount without rows") }
     let (rate, work) = (one.currency_rate, one.amount > 0.0 && one.status != .Some("CREDITED"))
     Invoice {
         due: day_in(one.due_date ?? ""), paid: if one.status == .Some("PAID") { day_in(one.last_payment_date ?? "") } else { "" },
         payer: one.client_ref.id, customer: if one.end_client is .Some(end) { end.id } else { one.client_ref.id },
         sum: whole(one.amount * rate)?, left: whole(one.remaining * rate)?, unpaid: one.remaining > 0.0, work, reference: (one.your_reference ?? "").clone(),
-        rows: [row_in(row, known, on, work, rate, on >= lately, mut unknown)? for row in one.rows.rows], on,
+        rows: [row_in(row, known, on, work, rate, on >= lately, mut unknown)? for row in one.rows.rows ?? []], on,
     }
 }
 

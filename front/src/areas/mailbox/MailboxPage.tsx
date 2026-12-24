@@ -130,7 +130,7 @@ const MailboxPage = () => {
                   <span>
                     <span>{row.words}</span>
                     {row.address && !row.person && <i>{t`Not a contact`}</i>}
-                    <State of={row.state} />
+                    {view !== 'needs_reply' && <State of={row.state} />}
                   </span>
                 </button>
               </li>

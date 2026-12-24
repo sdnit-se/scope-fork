@@ -62,6 +62,7 @@ it('makes a page of what links to the record, and of what every record can have'
 
   expect(layout.tabs.map(({ id }) => id)).toEqual([
     'home',
+    'mail',
     'timeline',
     'notes',
     'files',

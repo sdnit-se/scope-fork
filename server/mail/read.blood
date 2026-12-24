@@ -1,0 +1,327 @@
+/// Reading a mail: its source as it was sent, or what Gmail makes of it, into what Scope keeps of one. Whoever writes a mail decides what
+/// stands in it, so nothing here trusts it: what cannot be read is left out, and no part lies deeper than a few others.
+namespace scope.mail
+
+/// Somebody a mail is from or to.
+@derive(Eq, std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Person { pub address: str, pub name: str }
+
+/// A file that came with a mail. Only that it was there is kept.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Enclosed { pub name: str, pub bytes: u64 }
+
+/// A mail as far as it is kept.
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct Message {
+    /// The id that the mail has, or one made from its contents when it has none.
+    pub id: str,
+    /// The id of the first in the conversation.
+    pub thread: str,
+    pub subject: str,
+    pub at: Option<str>,
+    pub from: Option<Person>,
+    pub to: Vec<Person>,
+    pub cc: Vec<Person>,
+    pub text: str,
+    pub files: Vec<Enclosed>,
+}
+
+/// A part of a mail, or all of it. `body` is without its transfer encoding, and empty for a file that Gmail keeps apart.
+pub struct Part { pub heads: Vec<scope.Header>, pub kind: str, pub body: Vec<u8>, pub bytes: u64, pub parts: Vec<Part> }
+
+/// How deep parts may lie, and how many there may be in one.
+priv const DEEPEST: u64 = 8
+priv const MOST_PARTS: u64 = 200
+
+// ── The source ──
+
+pub fn part_of(source: [u8], depth: u64 = 0) -> Part {
+    let (heads, start) = heads_of(source)
+    let whole = head_in(heads, "content-type")
+    let kind = whole.split(";")[0].trim().lower()
+    let mark = asked_of(whole, "boundary")
+    if kind.starts_with("multipart/") && !mark.is_empty() && depth < DEEPEST {
+        return Part { heads, kind, body: [], bytes: 0, parts: [part_of(source[start + from..start + to], depth + 1) for (from, to) in between(source[start..], "--$mark")] }
+    }
+    let body = match head_in(heads, "content-transfer-encoding").trim().lower() {
+        "base64" => from_base64(source[start..]),
+        "quoted-printable" => from_quoted(source[start..], false),
+        _ => std.slice.to_vec(source[start..]),
+    }
+    let bytes = body.len()
+    Part { heads, kind: if kind.is_empty() { "text/plain" } else { kind }, body, bytes, parts: [] }
+}
+
+/// The header lines, those that were folded made whole, and where the body begins.
+priv fn heads_of(source: [u8]) -> (Vec<scope.Header>, u64) {
+    let out: Vec<scope.Header> = []
+    let at: u64 = 0
+    while at < source.len() {
+        let end = line_end(source, at)
+        let next = std.num.min(end + 1, source.len())
+        if end > at && source[end - 1] == '\r' { end -= 1 }
+        if end == at { return (out, next) }
+        let line = words_from(source[at..end], "")
+        if source[at] == ' ' || source[at] == '\t' {
+            if !out.is_empty() { let last = out.len() - 1; out[last].value.push(" ${line.trim()}") }
+        } else if (try line.split_once(":")).ok() is .Some(two) && out.len() < 500 {
+            out.push(scope.Header { name: two.before.trim().lower(), value: two.after.trim().clone() })
+        }
+        at = next
+    }
+    (out, source.len())
+}
+
+priv fn line_end(source: [u8], from: u64) -> u64 {
+    for i in from..source.len() { if source[i] == '\n' { return i } }
+    source.len()
+}
+
+/// The first header with that name, which is in small letters.
+pub fn head_in(heads: Vec<scope.Header>, name: str) -> str {
+    for one in heads { if one.name == name { return one.value.clone() } }
+    ""
+}
+
+/// What stands for a name after the first `;` of a header, such as the charset of a text, with or without quotes.
+priv fn asked_of(value: str, name: str) -> str {
+    let parts = value.split(";")
+    for i in 1..parts.len() {
+        let two = parts[i].split_once("=") catch { NotFound => continue }
+        if two.before.trim().lower() == name { return std.text.trim_matches(two.after.trim(), "\"").clone() }
+    }
+    ""
+}
+
+/// Where that begins and ends which stands between lines that are the mark, up to the one that ends them.
+priv fn between(body: [u8], mark: str) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let from: Option<u64> = .None
+    let at: u64 = 0
+    while at < body.len() && out.len() < MOST_PARTS {
+        let end = line_end(body, at)
+        if end - at >= mark.len() && std.slice.eq(body[at..at + mark.len()], std.bytes.of_str(mark)) {
+            if from is .Some(start) { out.push((start, if at > start + 1 && body[at - 2] == '\r' { at - 2 } else if at > start { at - 1 } else { start })) }
+            let rest = words_from(body[at + mark.len()..end], "").trim()
+            if rest.starts_with("--") { return out }
+            from = .Some(std.num.min(end + 1, body.len()))
+        }
+        at = end + 1
+    }
+    if from is .Some(start) && start < body.len() { out.push((start, body.len())) }
+    out
+}
+
+pub fn from_base64(text: [u8]) -> Vec<u8> {
+    let plain: Vec<u8> = []
+    for c in text {
+        if std.text.is_ascii_alnum(c) || c == '+' || c == '/' { plain.push(c) } else if c == '-' { plain.push('+') } else if c == '_' { plain.push('/') }
+    }
+    // One letter alone at the end says nothing.
+    if plain.len() % 4 == 1 { plain.truncate(plain.len() - 1) }
+    std.enc.base64_decode_vec_with(plain, .StandardNoPad, .Lenient) ?? []
+}
+
+/// Quoted-printable. In a header `_` is a space.
+priv fn from_quoted(text: [u8], header: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let at: u64 = 0
+    while at < text.len() {
+        let c = text[at]
+        at += 1
+        if c == '_' && header { out.push(' '); continue }
+        if c != '=' { out.push(c); continue }
+        if at < text.len() && text[at] == '\n' { at += 1; continue }
+        if at + 1 < text.len() && text[at] == '\r' && text[at + 1] == '\n' { at += 2; continue }
+        if at + 1 < text.len() && std.enc.hex_nibble(text[at]) is .Some(high) && std.enc.hex_nibble(text[at + 1]) is .Some(low) { out.push(high * 16 + low); at += 2 } else { out.push(c) }
+    }
+    out
+}
+
+/// Text in the letters it was written with. Whatever says it is something else and can be read as UTF-8 is UTF-8, as what Gmail gives is.
+priv fn words_from(bytes: [u8], letters: str) -> str {
+    if (try std.text.from_utf8_slice(bytes)) is .Ok(text) { return text.clone() }
+    if letters.lower() is "utf-8" | "utf8" { std.text.from_utf8_lossy(bytes) } else { std.text.from_windows_1252(bytes) }
+}
+
+/// A header with what is written in other letters made readable: `=?utf-8?B?...?=`. Two of those have nothing between them.
+pub fn readable(value: str) -> str {
+    let out = ""
+    let rest = value.clone()
+    let before = false
+    loop {
+        let start = rest.find("=?") catch { NotFound => { out.push(rest); return out } }
+        let parts = rest[start + 2..].clone().split("?")
+        // The letters, how it is written, the text, and then `=`.
+        if parts.len() < 4 || !parts[3].starts_with("=") || parts[0].is_empty() || parts[0].contains(" ") || !(parts[1].lower() is "b" | "q") {
+            out.push(rest[..start + 2])
+            rest = rest[start + 2..].clone()
+            before = false
+            continue
+        }
+        if !(before && rest[..start].trim().is_empty()) { out.push(rest[..start]) }
+        let bytes = if parts[1].lower() == "b" { from_base64(std.bytes.of_str(parts[2])) } else { from_quoted(std.bytes.of_str(parts[2]), true) }
+        out.push(words_from(bytes, parts[0].split("*")[0]))
+        rest = rest[start + 2 + parts[0].len() + 1 + parts[1].len() + 1 + parts[2].len() + 2..].clone()
+        before = true
+    }
+}
+
+// ── What Gmail makes of it ──
+
+@derive(std.Json)
+pub struct GmailHeader { pub name: str, pub value: str }
+
+@derive(std.Json)
+pub struct GmailBody { pub size: u64 = 0, @std.Json(omit_empty) pub data: str = "", @std.Json(rename: "attachmentId", omit_empty) pub apart: str = "" }
+
+/// A message in Gmail as `format=full` gives it, or with less in it.
+@derive(std.Json)
+pub struct GmailPart {
+    @std.Json(rename: "partId", omit_empty) pub id: str = "",
+    @std.Json(rename: "mimeType", omit_empty) pub kind: str = "",
+    @std.Json(rename: "filename", omit_empty) pub file: str = "",
+    @std.Json(omit_empty) pub headers: Vec<GmailHeader> = [],
+    @std.Json(omit_empty) pub body: Option<GmailBody> = .None,
+    @std.Json(omit_empty) pub parts: Vec<GmailPart> = [],
+}
+
+@derive(std.Json)
+pub struct GmailMessage {
+    pub id: str,
+    @std.Json(rename: "threadId", omit_empty) pub thread: str = "",
+    @std.Json(rename: "labelIds", omit_empty) pub labels: Vec<str> = [],
+    @std.Json(omit_empty) pub snippet: str = "",
+    @std.Json(rename: "historyId", omit_empty) pub turn: str = "",
+    /// Milliseconds since 1970.
+    @std.Json(rename: "internalDate", omit_empty) pub came: str = "",
+    @std.Json(omit_empty) pub payload: Option<GmailPart> = .None,
+}
+
+pub fn part_in_gmail(one: GmailPart) -> Part {
+    let heads = [scope.Header { name: head.name.lower(), value: head.value.clone() } for head in one.headers]
+    let (body, bytes): (Vec<u8>, u64) = if one.body is .Some(body) { (from_base64(std.bytes.of_str(body.data)), body.size) } else { ([], 0) }
+    Part { heads, kind: one.kind.lower(), body, bytes, parts: [part_in_gmail(part) for part in one.parts] }
+}
+
+// ── What is kept ──
+
+/// The mail that a part is all of. One that is neither from anybody nor has an id is no mail.
+pub fn message_of(whole: Part, came: str = "") -> Option<Message> {
+    let from = people_in(head_in(whole.heads, "from")).get_cloned(0)
+    let own = bare_id(head_in(whole.heads, "message-id"))
+    if from.is_none() && own.is_empty() { return .None }
+    let subject = readable(head_in(whole.heads, "subject")).trim().clone()
+    let said = moment_in(head_in(whole.heads, "date"))
+    let at = if said.is_some() { said } else { came_at(came) }
+    let text = text_in(whole).trim().clone()
+    let files: Vec<Enclosed> = []
+    enclosed(whole, mut files)
+    let made: Vec<str> = [if from is .Some(one) { one.address.clone() } else { "" }, "${at ?? ""}", subject.clone(), text.clone()]
+    let id = if own.is_empty() { "sha256:${std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(std.json.encode(made))))}" } else { own }
+    let first = head_in(whole.heads, "references").split(">")[0]
+    let thread = if first.contains("<") { bare_id(first) } else { "" }
+    if thread.is_empty() { thread = bare_id(head_in(whole.heads, "in-reply-to").split(">")[0]) }
+    .Some(Message { thread: if thread.is_empty() { id.clone() } else { thread }, id, subject, at, from, to: people_in(head_in(whole.heads, "to")), cc: people_in(head_in(whole.heads, "cc")), text, files })
+}
+
+/// The id of a mail without its brackets and spaces.
+pub fn bare_id(value: str) -> str {
+    let bare = std.text.join(std.text.trim_matches(std.text.trim_matches(value.trim(), "<"), ">").split_whitespace(), "")
+    if bare.len() <= 500 { bare } else { "" }
+}
+
+/// Whether it is an id that mail programs know, and not one that was made here for want of one.
+pub fn is_real(id: str) -> bool { !id.is_empty() && !id.starts_with("sha256:") && !id.starts_with("crm-send:") }
+
+priv fn came_at(milliseconds: str) -> Option<str> {
+    let ms: Option<i64> = try std.num.parse_i64(milliseconds)
+    .Some(std.time.format_rfc3339(std.time.Timestamp { ns: ms? * 1_000_000 }))
+}
+
+/// Everybody in a header such as `Kim Lund <kim@example.com>, "Lund, Ola" <ola@example.com>`, each address once.
+pub fn people_in(value: str) -> Vec<Person> {
+    let out: Vec<Person> = []
+    let (name, address): (str, str) = ("", "")
+    let (quoted, angle, comment, skip): (bool, bool, u64, bool) = (false, false, 0, false)
+    for c in "$value,".chars() {
+        if skip { name.push(std.text.from_scalar(c)); skip = false; continue }
+        if c == '\\' && quoted { skip = true; continue }
+        if comment > 0 { if c == ')' { comment -= 1 } else if c == '(' { comment += 1 }; continue }
+        if c == '"' && !angle { quoted = !quoted; continue }
+        if quoted { name.push(std.text.from_scalar(c)); continue }
+        if angle { if c == '>' { angle = false } else { address.push(std.text.from_scalar(c)) }; continue }
+        if c == '(' { comment = 1; continue }
+        if c == '<' { angle = true; address = ""; continue }
+        // A group has a name before `:` and ends with `;`, and is only whoever is in it.
+        if c == ':' && address.is_empty() { name = ""; continue }
+        if c != ',' && c != ';' { name.push(std.text.from_scalar(c)); continue }
+        let plain = if address.is_empty() { name.trim().clone() } else { address.trim().clone() }
+        let known = scope.mail_address(plain)
+        // An address inside the company may have no dot in it, which is no address to write to.
+        if known is .Some(good) && !out.any({ one => one.address == good }) { out.push(Person { address: good, name: if address.is_empty() { "" } else { readable(name.trim()).trim().clone() } }) }
+        name = ""
+        address = ""
+    }
+    out
+}
+
+priv const MONTHS: str = "janfebmaraprmayjunjulaugsepoctnovdec"
+
+/// The time in a header, such as `Mon, 21 Dec 2026 09:00:00 +0100`.
+pub fn moment_in(value: str) -> Option<str> {
+    let words = value.split("(")[0].replace(",", " ").split_whitespace()
+    if words.is_empty() { return .None }
+    let first: Option<u64> = try std.num.parse_u64(words[0])
+    let from: u64 = if first.is_none() { 1 } else { 0 }
+    if words.len() < from + 4 { return .None }
+    let day: Option<u64> = try std.num.parse_u64(words[from])
+    let name = words[from + 1].lower()
+    let month: Option<u64> = if name.len() >= 3 && std.text.is_ascii(name) { (try MONTHS.find(name[..3])).ok() } else { .None }
+    let said: Option<u64> = try std.num.parse_u64(words[from + 2])
+    if month? % 3 != 0 { return .None }
+    let year = if said? < 50 { said? + 2000 } else if said? < 1000 { said? + 1900 } else { said? }
+    let time = words[from + 3].split(":")
+    if time.len() < 2 { return .None }
+    let zone = if words.len() > from + 4 { words[from + 4].clone() } else { "+0000" }
+    // Names of zones are out of use and mean different things, so all but these two are taken for no difference.
+    let shift = if zone.len() == 5 && (zone.starts_with("+") || zone.starts_with("-")) { "${zone[..3]}:${zone[3..]}" } else { "+00:00" }
+    let whole = "${two(year / 100)}${two(year % 100)}-${two(month? / 3 + 1)}-${two(day?)}T${pair(time[0])}:${pair(time[1])}:${if time.len() > 2 { pair(time[2]) } else { "00" }}$shift"
+    let at: Option<std.time.Timestamp> = try std.time.parse_rfc3339(whole)
+    .Some(std.time.format_rfc3339(at?))
+}
+
+priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+priv fn pair(text: str) -> str { if text.len() == 1 { "0$text" } else { text.clone() } }
+
+/// All that a person reads in it: the plain text, or else what the page says.
+priv fn text_in(part: Part) -> str {
+    if part.kind.starts_with("multipart/") {
+        let all = [(one.kind.clone(), text_in(one)) for one in part.parts]
+        if part.kind == "multipart/alternative" {
+            for (kind, text) in all { if kind == "text/plain" && !text.trim().is_empty() { return text.clone() } }
+            // The last is the best that the sender has.
+            for i in 0..all.len() { if !all[all.len() - 1 - i].1.trim().is_empty() { return all[all.len() - 1 - i].1.clone() } }
+            return ""
+        }
+        return std.text.join([text.trim().clone() for (_, text) in all if !text.trim().is_empty()], "\n\n")
+    }
+    if is_file(part) { return "" }
+    let text = words_from(part.body, asked_of(head_in(part.heads, "content-type"), "charset")).replace("\r\n", "\n")
+    if part.kind == "text/plain" { text } else if part.kind == "text/html" { said_on(text) } else { "" }
+}
+
+priv fn is_file(part: Part) -> bool { head_in(part.heads, "content-disposition").trim().lower().starts_with("attachment") || !(part.kind is "text/plain" | "text/html") && !part.kind.starts_with("multipart/") }
+
+/// The files in it. A picture that stands in the text is none.
+priv fn enclosed(part: Part, mut out: Vec<Enclosed>) {
+    for one in part.parts { enclosed(one, mut out) }
+    let how = head_in(part.heads, "content-disposition")
+    if !is_file(part) || how.trim().lower().starts_with("inline") || part.kind.starts_with("multipart/") { return }
+    let name = asked_of(how, "filename")
+    if name.is_empty() { name = asked_of(head_in(part.heads, "content-type"), "name") }
+    out.push(Enclosed { name: if name.is_empty() { "unnamed" } else { readable(name) }, bytes: part.bytes })
+}

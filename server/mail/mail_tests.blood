@@ -9,3 +9,233 @@ test "the same message is one note, also when that is in the trash" {
         }
     }
 }
+
+/// A seller with their Gmail connected, a customer, and somebody there. Gmail answers as it does when all is well.
+priv struct Desk { sven: Actor, company: Id, kim: Id }
+
+priv fn at_a_desk() -> Desk needs { Db, Vault, Outside, Posted } fails { Refusal } {
+    let (sven, company, kim) = (hired("Sven", ["seller"])?, new_id()?, new_id()?)
+    let _ = tried(sven, "change", these([Change.make("company", company, [to("name", "Boats Ltd"), to("domain", "https://www.boats.test/")]), Change.make("person", kim, [to("given", "Kim"), to("family", "Lund"), to("email", "kim@boats.test"), to("company", company)])]))?
+    google_set_up()?
+    for purpose in ["read", "send"] { let _ = connected_to_gmail(sven, purpose, "sven@example.test")? }
+    Posted.answers("/token", 200, r#"{"access_token":"for an hour"}"#)
+    Posted.answers("settings/sendAs", 200, r#"{"sendAs":[{"sendAsEmail":"sven@example.test","isPrimary":true},{"sendAsEmail":"sven@other.test","displayName":"Sven Öberg","replyToAddress":"hello@other.test","isDefault":true,"verificationStatus":"accepted"},{"sendAsEmail":"late@other.test","verificationStatus":"pending"}]}"#)
+    signs_with("<b>Sven</b><script>x</script>")
+    Posted.answers("messages/send", 200, r#"{"id":"a1","threadId":"t1"}"#)
+    Posted.answers("messages/a1?format=metadata", 200, r#"{"id":"a1","payload":{"headers":[{"name":"Message-Id","value":"<real@mail.gmail.test>"}]}}"#)
+    Desk { sven, company, kim }
+}
+
+priv fn signs_with(page: str) needs { Posted } { Posted.answers("settings/sendAs/", 200, "{\"sendAsEmail\":\"x\",\"signature\":${std.json.encode(page)}}") }
+
+priv fn a_draft(about: Id, to_whom: str = "kim@boats.test") -> scope.mail.Draft { scope.mail.Draft { about, to: [to_whom.clone()], subject: "Båten", text: "Hej Kim!\n\nÄr <den> klar?" } }
+
+priv fn reviewed_mail(by: Actor, draft: scope.mail.Draft) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } { tried(by, "mail.review", draft)? }
+
+priv fn written_mail(review: std.json.Value, links: Vec<Id>) -> std.json.Value { std.json.decode("{\"mail\":${at(review, "mail")},\"seal\":${std.json.encode(at(review, "seal"))},\"links\":${std.json.encode(links)}}") ?? .Null }
+
+/// The source of the last mail that was handed to Gmail.
+priv fn handed_over() -> str needs { Posted } {
+    let all = Posted.posted().filter { one => one.contains("messages/send") }
+    if all.is_empty() { return "" }
+    let sent: std.json.Value = std.json.decode(all[all.len() - 1].split("messages/send ")[1]) ?? .Null
+    std.text.from_utf8_lossy(scope.mail.from_base64(std.bytes.of_str(at(sent, "raw"))))
+}
+
+test "a mail goes as it was reviewed, once, and is a note on the records that were chosen" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let desk = at_a_desk()?
+            let begun = tried(desk.sven, "mail.begin", scope.mail.About { id: desk.company })?
+            std.test.assert_msg(at(begun, "sends") == "sven@example.test" && at(begun, "reads") == "sven@example.test" && at(begun, "to.0") == "kim@boats.test" && at(begun, "senders.*.address") == "sven@example.test|sven@other.test" && at(begun, "senders.*.usual") == "false|true", std.json.encode(begun))
+            let review = reviewed_mail(desk.sven, a_draft(desk.kim))?
+            assert at(review, "mail.from") == "sven@other.test" && at(review, "mail.from_name") == "Sven Öberg" && at(review, "signed") == "added" && at(review, "mail.said").ends_with("klar?\n\n-- \nSven")
+            assert at(review, "page").contains("&lt;den&gt;") && at(review, "page").contains("<b>Sven</b></div>") && !at(review, "page").contains("script")
+            assert at(review, "links.*.name") == "Kim Lund|Boats Ltd" && at(review, "links.*.usual") == "true|true"
+            assert Posted.posted().all({ one => !one.contains("messages/send") })
+            let ask = written_mail(review, [desk.kim])
+            let note = uuid(at(tried(desk.sven, "mail.write", ask)?, "id"))?
+            // It is a note before Gmail is asked.
+            assert Db.ask(sql"SELECT went || ' ' || sender || ' ' || (SELECT count(*) FROM about WHERE item = n.id) FROM note n WHERE id = $note")? == "sending sven@other.test 1" && handed_over().is_empty()
+            assert refusal(desk.sven, "mail.write", ask).starts_with("taken:")
+            assert worked_off()? == 1
+            let source = handed_over()
+            for part in ["From: =?utf-8?B?U3ZlbiDDlmJlcmc=?= <sven@other.test>\r\n", "Reply-To: hello@other.test\r\n", "To: kim@boats.test\r\n", "Subject: =?utf-8?B?QsOldGVu?=\r\n", "multipart/alternative"] { std.test.assert_msg(source.contains(part), source) }
+            let whole = scope.mail.message_of(scope.mail.part_of(std.bytes.of_str(source))) ?? fail NotFound {}
+            assert whole.text == at(review, "mail.said") && whole.subject == "Båten"
+            assert Db.ask(sql"SELECT concat_ws(' ', went, message_id, thread_id, heading, direction, sort) FROM note WHERE id = $note")? == "sent real@mail.gmail.test real@mail.gmail.test Email: Båten sent email"
+            assert at(tried(desk.sven, "find", asking("note", r#"{"fields":["body"]}"#))?, "rows.0.body").contains("**To:** kim@boats.test\\\n")
+            // The note may go for good, and still it is not sent again.
+            let _ = tried(olga()?, "erase", Erase { id: note })?
+            assert (try tried(desk.sven, "mail.write", ask)).is_ok() && worked_off()? == 0 && Posted.posted().filter({ one => one.contains("messages/send") }).len() == 1
+        }
+    }
+}
+
+test "what is not as it was reviewed does not go" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let desk = at_a_desk()?
+            let review = reviewed_mail(desk.sven, a_draft(desk.kim))?
+            for (was, other) in [("Hej Kim", "Hi Kim"), ("kim@boats.test", "ola@boats.test"), ("sven@other.test", "boss@other.test")] {
+                let ask: std.json.Value = std.json.decode(std.json.encode(written_mail(review, [desk.kim])).replace(was, other))?
+                assert refusal(desk.sven, "mail.write", ask).starts_with("moved:")
+            }
+            // Nor can anybody use the review of somebody else.
+            assert refusal(hired("Eva", ["seller"])?, "mail.write", written_mail(review, [desk.kim])).starts_with("moved:")
+            assert refusal(desk.sven, "mail.write", written_mail(review, [])).starts_with("invalid:")
+            let note = at(tried(desk.sven, "mail.write", written_mail(review, [desk.kim]))?, "id")
+            signs_with("<b>Somebody else</b>")
+            assert worked_off()? == 1 && handed_over().is_empty()
+            assert Db.ask(sql"SELECT went || ' ' || heading || ' ' || went_why FROM note WHERE id = $note::uuid")?.starts_with("not_sent Email (not sent): Båten Your signature")
+            // An address that Gmail has not proven is none to send from.
+            assert refusal(desk.sven, "mail.review", scope.mail.Draft { from: .Some("late@other.test"), ..a_draft(desk.kim) }).starts_with("invalid: late@other.test is no address")
+        }
+    }
+}
+
+test "only what Gmail surely did not take is not sent, and for the rest a person says how it ended" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let desk = at_a_desk()?
+            for (status, went) in [(400u16, "not_sent"), (403, "not_sent"), (429, "not_sent"), (500, "unsure"), (503, "unsure"), (408, "unsure"), (200, "unsure")] {
+                Posted.answers("messages/send", status, if status == 200 { "{" } else if status == 403 { r#"{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}"# } else { "" })
+                let id = at(tried(desk.sven, "mail.write", written_mail(reviewed_mail(desk.sven, a_draft(desk.kim))?, [desk.kim]))?, "id")
+                let _ = worked_off()?
+                let said = Db.ask(sql"SELECT went FROM note WHERE id = $id::uuid")?
+                std.test.assert_msg(said == went, "$status: $said")
+            }
+            // They are never tried again by themselves.
+            Db.say("UPDATE call SET due = now() WHERE answer IS NULL AND timer IS NULL")?
+            assert worked_off()? == 0
+            let open = at(tried(desk.sven, "mail.begin", scope.mail.About { id: desk.kim })?, "unsure.*.note").split("|")
+            assert open.len() == 4
+            let one = uuid(open[0])?
+            assert refusal(hired("Eva", ["seller"])?, "mail.settle", scope.mail.Settle { note: one, sent: true }).starts_with("forbidden:")
+            // One that is found among what was sent gets the id that Gmail gave it.
+            Posted.answers("q=in%3Asent", 200, r#"{"messages":[{"id":"b1"},{"id":"b2"}]}"#)
+            Posted.answers("messages/b1?", 200, r#"{"id":"b1","payload":{"headers":[{"name":"Message-ID","value":"<found@gmail.test>"},{"name":"Subject","value":"=?utf-8?B?QsOldGVu?="},{"name":"From","value":"Sven <sven@other.test>"}]}}"#)
+            Posted.answers("messages/b2?", 200, r#"{"id":"b2","payload":{"headers":[{"name":"Message-ID","value":"<other@gmail.test>"},{"name":"Subject","value":"Another"},{"name":"From","value":"Sven <sven@other.test>"}]}}"#)
+            let _ = tried(desk.sven, "mail.settle", scope.mail.Settle { note: one, sent: true })?
+            assert worked_off()? == 1 && Db.ask(sql"SELECT went || ' ' || message_id FROM note WHERE id = $one")? == "sent found@gmail.test"
+            assert refusal(desk.sven, "mail.settle", scope.mail.Settle { note: one, sent: false }).starts_with("taken:")
+            let _ = tried(desk.sven, "mail.settle", scope.mail.Settle { note: uuid(open[1])?, sent: false })?
+            assert Db.ask(sql"SELECT heading FROM note WHERE id = ${open[1]}::uuid")? == "Email (not sent): Båten"
+            // A key that has run out is marked, so that the page of connections says so.
+            Posted.answers("messages/send", 401, "")
+            let _ = tried(desk.sven, "mail.write", written_mail(reviewed_mail(desk.sven, a_draft(desk.kim))?, [desk.kim]))?
+            let _ = worked_off()?
+            assert Db.ask(sql"SELECT string_agg(purpose, ' ') FROM connection WHERE ended_at IS NOT NULL")? == "send" && refusal(desk.sven, "mail.review", a_draft(desk.kim)).contains("Google does not let Scope into sven@example.test any more")
+        }
+    }
+}
+
+test "a mail whose cell died is one that nobody knows the end of, until its sender says" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let desk = at_a_desk()?
+            let id = uuid(at(tried(desk.sven, "mail.write", written_mail(reviewed_mail(desk.sven, a_draft(desk.kim))?, [desk.kim]))?, "id"))?
+            // It was begun, and then there is nothing more.
+            Db.say("UPDATE call SET began = '{}' WHERE steps::text LIKE '%mail.send%'; SELECT set_config('scope.who', '{\"rule\":\"trial\"}', false); ALTER TABLE note DISABLE TRIGGER USER; UPDATE note SET made_at = now() - interval '6 minutes'; ALTER TABLE note ENABLE TRIGGER USER")?
+            assert worked_off()? == 0
+            assert at(tried(desk.sven, "mail.begin", scope.mail.About { id: desk.kim })?, "unsure.*.note") == "$id"
+            let _ = tried(desk.sven, "mail.settle", scope.mail.Settle { note: id, sent: false })?
+            assert Db.ask(sql"SELECT went FROM note WHERE id = $id")? == "not_sent" && worked_off()? == 0 && handed_over().is_empty()
+        }
+    }
+}
+
+test "the review says what to think of, and mail about recruitment is not put on a company by itself" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (desk, ann, deal) = (at_a_desk()?, new_id()?, new_id()?)
+            let _ = tried(desk.sven, "change", these([
+                Change.make("person", ann, [to("given", "Ann"), to("email", "ann@boats.test"), to("company", desk.company), to("candidate", "hot_lead")]), Change.to("person", desk.kim, [to("blocked_at", "2026-12-01T00:00:00Z")]),
+                Change.make("deal", deal, [to("name", "Ten boats"), to("company", desk.company), to("contact", desk.kim)]),
+            ]))?
+            let _ = tried(desk.sven, "mail.write", written_mail(reviewed_mail(desk.sven, a_draft(desk.kim))?, [desk.kim]))?
+            let _ = worked_off()?
+            let review = reviewed_mail(desk.sven, a_draft(deal))?
+            assert at(review, "just_sent").len() > 10 && at(review, "no_mailings.0") == "kim@boats.test"
+            assert at(review, "links.*.why") == "open|its_company|its_contact" && at(review, "links.*.usual") == "true|true|false"
+            // Whoever has applied for a job is not among those at the company that can be written to.
+            assert at(tried(desk.sven, "mail.begin", scope.mail.About { id: desk.company })?, "to") == r#"["kim@boats.test"]"#
+            let recruiting = reviewed_mail(desk.sven, a_draft(ann, "ann@boats.test"))?
+            assert at(recruiting, "links.*.kind") == "person|company" && at(recruiting, "links.*.usual") == "true|false" && at(recruiting, "links.1.recruiting") == "true"
+            // An answer stands under the mail it answers, with what that began with.
+            let first = Db.ask(sql"SELECT id FROM note WHERE message_id = 'real@mail.gmail.test'")?
+            assert at(tried(desk.sven, "mail.begin", scope.mail.About { id: desk.kim })?, "threads.*.subject") == "Båten"
+            let answer = reviewed_mail(desk.sven, scope.mail.Draft { answers: .Some(uuid(first)?), ..a_draft(desk.kim) })?
+            assert at(answer, "answers.known") == "true" && at(answer, "answers.subject") == "Båten"
+            Posted.answers("rfc822msgid", 200, r#"{"messages":[{"id":"a1","threadId":"77"}]}"#)
+            Posted.answers("messages/a1?format=metadata", 200, r#"{"id":"a1","payload":{"headers":[{"name":"Message-Id","value":"<second@gmail.test>"}]}}"#)
+            let _ = tried(desk.sven, "mail.write", written_mail(answer, [desk.kim]))?
+            let _ = worked_off()?
+            assert handed_over().contains("In-Reply-To: <real@mail.gmail.test>\r\nReferences: <real@mail.gmail.test>\r\n") && Posted.posted().any({ one => one.contains("\"threadId\":\"77\"") })
+            assert Db.ask(sql"SELECT thread_id FROM note WHERE message_id = 'second@gmail.test'")? == "real@mail.gmail.test"
+        }
+    }
+}
+
+priv const PASTED: str = "From: Ola Ek <ola@new.test>\nTo: sven@example.test, eva@example.test\nCc: kim@boats.test\nSubject: The harbour\nDate: Mon, 21 Dec 2026 09:00:00 +0100\nMessage-ID: <harbour@new.test>\n\n- One_two\nhttps://scope.example.test/marketing/e/s/p/1/2\nhttps://safe.test/?url=https%253A%252F%252Fscope.example.test%252Funsubscribe%252Fx"
+
+test "a mail is kept once in the whole company, and those in it become people only when somebody says so" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let desk = at_a_desk()?
+            let opened = tried(desk.sven, "mail.open", scope.mail.Open { about: desk.kim, source: .Some(PASTED) })?
+            assert at(opened, "mails.0.direction") == "received" && at(opened, "links.*.name") == "Kim Lund|Boats Ltd"
+            // Another colleague is never a stranger.
+            assert at(opened, "strangers.*.address") == "ola@new.test" && at(opened, "strangers.0.company") == "${desk.company}"
+            let ask = scope.mail.Log { mails: std.json.decode(at(opened, "mails"))?, found_in: at(opened, "found_in"), links: [desk.kim], people: [scope.mail.NewPerson { address: "ola@new.test", given: "Ola", family: "Ek" }] }
+            assert refusal(desk.sven, "mail.log", scope.mail.Log { people: [scope.mail.NewPerson { address: "eva@example.test", given: "Eva", family: "" }], ..ask.clone() }).starts_with("invalid: Only somebody outside")
+            assert std.json.encode(tried(desk.sven, "mail.log", ask)?) == r#"{"kept":1,"again":0,"linked":0,"people":1}"#
+            let body = Db.ask(sql"SELECT body FROM note WHERE message_id = 'harbour@new.test'")?
+            std.test.assert_msg(body.contains("**From:** Ola Ek \\<ola@new.test\\>\\\n") && body.contains("\n\n\\- One\\_two\\\n"), body)
+            assert Db.ask(sql"SELECT concat_ws(' ', heading, sender, direction, to_char(happened AT TIME ZONE 'UTC', 'HH24:MI'), (SELECT count(*) FROM about WHERE item = n.id)) FROM note n WHERE message_id = 'harbour@new.test'")? == "Email: The harbour ola@new.test received 08:00 2"
+            // Somebody else keeps the same mail on something more.
+            let eva = hired("Eva", ["seller"])?
+            assert std.json.encode(tried(eva, "mail.log", scope.mail.Log { links: [desk.kim, desk.company], people: [], ..ask.clone() })?) == r#"{"kept":0,"again":1,"linked":1,"people":0}"#
+            assert at(tried(eva, "mail.open", scope.mail.Open { about: desk.kim, source: .Some(PASTED) })?, "strangers") == "[]"
+            let note = uuid(Db.ask(sql"SELECT id FROM note WHERE message_id = 'harbour@new.test'")?)?
+            let _ = tried(eva, "change", these([Change { kind: "note", id: .Some(note), trash: .Some(true) }]))?
+            assert refusal(desk.sven, "mail.log", ask).contains("is in the trash") && Db.ask(sql"SELECT count(*) FROM note")? == "1"
+        }
+    }
+}
+
+test "a link that is the recipient's own is not kept where a colleague could press it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let desk = at_a_desk()?
+            let book = whole_book("https://scope.example.test")?
+            let opened = value_at(decoded(done(book, Call { steps: [step("mail.open", scope.mail.Open { about: desk.kim, source: .Some(PASTED) })] }, desk.sven)?)?, "answers.0")
+            let _ = done(book, Call { steps: [step("mail.log", scope.mail.Log { mails: std.json.decode(at(opened, "mails"))?, found_in: "here", links: [desk.kim] })] }, desk.sven)?
+            let body = Db.ask(sql"SELECT body FROM note")?
+            std.test.assert_msg(!body.contains("scope.example.test") && body.ends_with("(personal link removed)\\\n(personal link removed)"), body)
+        }
+    }
+}
+
+test "a conversation in Gmail is read whole or not at all" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let desk = at_a_desk()?
+            Posted.answers("messages?maxResults=15&q=from%3Akim", 200, r#"{"messages":[{"id":"c1"}],"nextPageToken":"more"}"#)
+            Posted.answers("messages/c1?format=metadata", 200, r#"{"id":"c1","threadId":"c0","snippet":"Hello &amp; goodbye","payload":{"headers":[{"name":"From","value":"Kim <kim@boats.test>"},{"name":"Subject","value":"Hello"},{"name":"Date","value":"Mon, 21 Dec 2026 09:00:00 +0100"}]}}"#)
+            let found = tried(desk.sven, "mail.search", scope.mail.SearchMail { text: "from:kim" })?
+            assert at(found, "hits.0.begins") == "Hello & goodbye" && at(found, "hits.0.at") == "2026-12-21T08:00:00Z" && at(found, "next") == "more"
+            Posted.answers("threads/c0", 200, r#"{"messages":[{"id":"c1"},{"id":"c2"}]}"#)
+            Posted.answers("messages/c1?format=full", 200, r#"{"id":"c1","payload":{"mimeType":"multipart/mixed","headers":[{"name":"From","value":"Kim <kim@boats.test>"},{"name":"To","value":"sven@example.test"},{"name":"Message-ID","value":"<c1@boats.test>"},{"name":"Subject","value":"Hello"}],"parts":[{"mimeType":"text/plain","headers":[{"name":"Content-Type","value":"text/plain; charset=iso-8859-1"}],"body":{"size":3,"data":"SMOlIQ=="}},{"mimeType":"application/pdf","filename":"big.pdf","headers":[{"name":"Content-Disposition","value":"attachment; filename=big.pdf"}],"body":{"size":9000000,"attachmentId":"x"}}]}}"#)
+            Posted.answers("messages/c2?format=full", 200, r#"{"id":"c2","internalDate":"1798000000000","payload":{"mimeType":"text/plain","headers":[{"name":"From","value":"sven@other.test"},{"name":"To","value":"kim@boats.test"},{"name":"Message-ID","value":"<c2@example.test>"},{"name":"References","value":"<c1@boats.test>"}],"body":{"data":"SGVq"}}}"#)
+            let opened = tried(desk.sven, "mail.open", scope.mail.Open { about: desk.kim, thread: .Some("c0") })?
+            assert at(opened, "mails.*.direction") == "received|sent" && at(opened, "mails.0.mail.text") == "Hå!" && at(opened, "mails.0.mail.files.0.bytes") == "9000000" && at(opened, "mails.1.mail.thread") == "c1@boats.test"
+            Posted.answers("threads/c0", 200, "{\"messages\":[${std.text.join(["{\"id\":\"c$i\"}" for i in 0..26], ",")}]}")
+            assert refusal(desk.sven, "mail.open", scope.mail.Open { about: desk.kim, thread: .Some("c0") }).contains("There are 26 mails")
+            // Without Gmail the source of a mail can still be pasted.
+            let eva = hired("Eva", ["seller"])?
+            assert refusal(eva, "mail.search", scope.mail.SearchMail { text: "x" }) == "forbidden: Your Gmail is not connected for reading."
+            assert (try tried(eva, "mail.open", scope.mail.Open { about: desk.kim, source: .Some(PASTED) })).is_ok()
+        }
+    }
+}

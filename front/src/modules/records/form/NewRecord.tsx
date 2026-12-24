@@ -33,6 +33,7 @@ import {
   useForgetForm,
   useKeepForm,
   useNewDraft,
+  useTakeLeft,
 } from '@/records/form/form';
 import { fieldOf, useKind } from '@/records/kinds';
 import { askedBy } from '@/records/page/layout';
@@ -86,6 +87,10 @@ const StyledLeft = styled.div`
 
 const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
 
+/** Whether an input holds what cannot be kept, such as half an address. It stays open then, and says so. */
+const wrongInput = () =>
+  document.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
+
 /** Leaves the input that is open, with what is typed in it saved on the draft. */
 const leaveInput = (at: EventTarget) =>
   at.dispatchEvent(
@@ -110,6 +115,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const newDraft = useNewDraft();
   const keep = useKeepForm();
   const forget = useForgetForm();
+  const takeLeft = useTakeLeft();
   const isMade = useRef(false);
   const layout = useLayout(kind, 'form');
   const mayArrange = useKind('page')?.may.includes('change') === true;
@@ -152,6 +158,15 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const create = async (another = false) => {
     if (isBusy) return;
     setIsBusy(true);
+    // The input that was left says what it holds first.
+    await new Promise((then) => setTimeout(then));
+    const wrong = wrongInput();
+    if (wrong) {
+      setIsBusy(false);
+      wrong.focus();
+
+      return;
+    }
     const { id, __typename, ...typed } = seen(store, form.id) ?? row;
     const values: Values = Object.fromEntries(
       Object.entries(typed).filter(([, value]) => value != null),
@@ -167,7 +182,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
     forget(kind.name);
 
     if (another) {
-      newDraft(page, form);
+      newDraft(page, { ...form, left: undefined });
       enqueueToast({ status: 'success', children: t`${single} created` });
     } else {
       open(kind.name, id, false, form.staysHere);
@@ -181,6 +196,12 @@ const Fields = ({ form, kind, page }: FormProps) => {
     callback: (event: { altKey: boolean }) => void create(event.altKey),
     dependencies: [create],
   });
+
+  /** An input that is open stands on top of the page, and belongs to the box that it was opened from. */
+  const stands = (target: Element) => {
+    const box = target.closest('[tabindex="0"]');
+    if (box && boxes.current?.contains(box)) last.current = box;
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (
@@ -204,7 +225,9 @@ const Fields = ({ form, kind, page }: FormProps) => {
       const next = all[at + (event.shiftKey ? -1 : 1)];
       if (next === undefined) return;
       event.preventDefault();
-      setTimeout(() => next.focus({ focusVisible: true } as FocusOptions));
+      setTimeout(() => {
+        if (!wrongInput()) next.focus({ focusVisible: true } as FocusOptions);
+      });
     }
   };
 
@@ -223,23 +246,15 @@ const Fields = ({ form, kind, page }: FormProps) => {
         />
         <StyledFields
           ref={boxes}
-          onFocusCapture={({ target }) => {
-            last.current = target.closest('[tabindex="0"]');
-          }}
-          onClickCapture={({ target }) => {
-            last.current =
-              (target as Element).closest('[tabindex="0"]') ?? last.current;
-          }}
+          onFocusCapture={({ target }) => stands(target)}
+          onClickCapture={({ target }) => stands(target as Element)}
         >
-          {form.isLeft && (
+          {form.left && (
             <StyledLeft>
-              {t`You wrote this before, and never created it.`}
-              <LightButton
-                onClick={() => {
-                  forget(kind.name);
-                  newDraft(page, form);
-                }}
-              >{t`Start over`}</LightButton>
+              {t`You wrote something here before that was never created.`}
+              <LightButton onClick={() => takeLeft(page, form)}>
+                {t`Get it back`}
+              </LightButton>
             </StyledLeft>
           )}
           {fields.map((field, at) => (

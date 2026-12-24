@@ -108,3 +108,12 @@ it('tells what every record has as somebody would: so long ago, and by whom or b
   show(by, { made_by: { id: 'm', name: 'Kim Lund' }, made_via: 'web' });
   expect(text()).toMatch(/Kim Lund$/);
 });
+
+it('puts a name together while no server has', () => {
+  const name = field('name', {
+    shown: { as: 'name' },
+    reads: ['given', 'family'],
+  });
+  show(name, { given: 'Åsa', family: 'Öberg' });
+  expect(text()).toMatch(/Åsa Öberg$/);
+});

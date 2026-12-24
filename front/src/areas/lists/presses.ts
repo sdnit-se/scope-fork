@@ -14,8 +14,11 @@ import { useMany } from '@/lists/many/useMany';
 import { type Tried, triedIn } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
 import { useNavigateSidePanel } from '@/side-panel/hooks/useNavigateSidePanel';
+import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
+import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
 
 type Here = HeadlessCommandContextApi;
+type Does = (target: ReturnType<ReturnType<typeof useTarget>>) => unknown;
 
 export const useMake = () => {
   const store = useStore();
@@ -59,21 +62,24 @@ export const useMergeWith = () =>
     IconArrowMerge,
   );
 
-export const useTrash = () => {
+/** Does something to what is picked, and leaves the list of all that can be done if it was pressed there. */
+const useDone = (does: (many: ReturnType<typeof useMany>) => Does) => {
+  const store = useStore();
   const targetOf = useTarget();
-  const { trash } = useMany();
-  return (here: Here) => trash(targetOf(here));
+  const act = does(useMany());
+  const { closeSidePanelMenu } = useSidePanelMenu();
+  return (here: Here) => {
+    const target = targetOf(here);
+    const beside = store.get(sidePanelNavigationStackState.atom).at(-1);
+    if (beside?.page === SidePanelPages.CommandMenuDisplay) {
+      void closeSidePanelMenu();
+    }
+    return act(target);
+  };
 };
-export const useRestore = () => {
-  const targetOf = useTarget();
-  const { restore } = useMany();
-  return (here: Here) => restore(targetOf(here));
-};
-const usePressErase = () => {
-  const targetOf = useTarget();
-  const { erase } = useMany();
-  return (here: Here) => erase(targetOf(here));
-};
+export const useTrash = () => useDone(({ trash }) => trash);
+export const useRestore = () => useDone(({ restore }) => restore);
+const usePressErase = () => useDone(({ erase }) => erase);
 /** What is kept about people beside their own records, such as letters and forms, is read before it goes. */
 const forPeople = ({ kind }: Here) =>
   kind?.name === 'person'

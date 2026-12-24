@@ -52,9 +52,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("state", "State", .Choice, choices: "meant=On its way, going=Being changed, done=Done, unsure=Nobody knows, undoing=To be undone, undone=Undone, kept=Left as it is", program: true)
     b.once("sorted.once", "CREATE UNIQUE INDEX \"sorted.once\" ON sorted (member, message) WHERE state NOT IN ('undone', 'kept')")
 
-    b.asks("sort.list", "The latest mail in your Gmail that a preview shows, and which of it is sorted already.", list, listed, as_listed, untried: "It needs a Gmail that is connected.")?
-    b.asks("sort.preview", "Says where some of your mail would go and why, ten at most. Nothing is changed in Gmail.", preview, judged, as_judged, untried: "It needs a Gmail that is connected.")?
-    b.asks("sort.decide", "Decides once more with other labels, from what a preview has found. With `ask` the model is asked about descriptions that it has not been asked about.", decide_again, decided, as_decided)?
+    b.asks("sort.list", "The latest mail in your Gmail that a preview shows, and which of it is sorted already.", list, listed, as_listed, open: .Granted, untried: "It needs a Gmail that is connected.")?
+    b.asks("sort.preview", "Says where some of your mail would go and why, ten at most. Nothing is changed in Gmail.", preview, judged, as_judged, open: .Granted, untried: "It needs a Gmail that is connected.")?
+    b.asks("sort.decide", "Decides once more with other labels, from what a preview has found. With `ask` the model is asked about descriptions that it has not been asked about.", decide_again, decided, as_decided, open: .Granted)?
     b.writes("sort.on", "Has your new mail sorted every five minutes, from now on.", turn_on, open: .Granted, untried: "It needs a Gmail that is connected.")?
     b.writes("sort.off", "Stops the sorting of new mail. What is sorted stays as it is.", turn_off, open: .Granted, untried: "It needs a Gmail that is connected.")?
     b.writes("sort.now", "Looks for new mail to sort at once.", check_now, open: .Granted, untried: "It needs a Gmail that is connected.")?
@@ -65,7 +65,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     for role in ["seller", "recruiter"] {
         b.right(role, "label", "see make change trash")
         b.right(role, "sorted", "see")
-        for does in ["sort.on", "sort.off", "sort.now", "sort.mail", "sort.undo", "sort.settle"] { b.right(role, does, "do") }
+        for does in ["sort.list", "sort.preview", "sort.decide", "sort.on", "sort.off", "sort.now", "sort.mail", "sort.undo", "sort.settle"] { b.right(role, does, "do") }
     }
 
     b.writes("sort.round", "Leaves a look for new mail in every mailbox that sorts itself.", round, open: .Inside, every: "5 minutes")?

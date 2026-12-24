@@ -14,3 +14,9 @@ recruiter sort.off: do
 recruiter sort.on: do
 recruiter sort.settle: do
 recruiter sort.undo: do
+seller sort.decide: do
+seller sort.list: do
+seller sort.preview: do
+recruiter sort.decide: do
+recruiter sort.list: do
+recruiter sort.preview: do

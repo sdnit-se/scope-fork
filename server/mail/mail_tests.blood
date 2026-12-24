@@ -234,6 +234,7 @@ test "a conversation in Gmail is read whole or not at all" {
             let desk = at_a_desk()?
             Posted.answers("messages?maxResults=15&q=from%3Akim", 200, r#"{"messages":[{"id":"c1"}],"nextPageToken":"more"}"#)
             Posted.answers("messages/c1?format=metadata", 200, r#"{"id":"c1","threadId":"c0","snippet":"Hello &amp; goodbye","payload":{"headers":[{"name":"From","value":"Kim <kim@boats.test>"},{"name":"Subject","value":"Hello"},{"name":"Date","value":"Mon, 21 Dec 2026 09:00:00 +0100"}]}}"#)
+            assert refusal(Actor { via: .Some("Claude"), narrow: .Some("looks"), ..desk.sven.clone() }, "mail.search", scope.mail.SearchMail { text: "from:kim" }).starts_with("forbidden: Your role has not been given")
             let found = tried(desk.sven, "mail.search", scope.mail.SearchMail { text: "from:kim" })?
             assert at(found, "hits.0.begins") == "Hello & goodbye" && at(found, "hits.0.at") == "2026-12-21T08:00:00Z" && at(found, "next") == "more"
             Posted.answers("threads/c0", 200, r#"{"messages":[{"id":"c1"},{"id":"c2"}]}"#)

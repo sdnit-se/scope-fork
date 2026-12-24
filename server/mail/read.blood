@@ -320,12 +320,17 @@ priv fn text_in(part: Part) -> str {
 
 priv fn is_file(part: Part) -> bool { head_in(part.heads, "content-disposition").trim().lower().starts_with("attachment") || !(part.kind is "text/plain" | "text/html") && !part.kind.starts_with("multipart/") }
 
-/// The files in it. A picture that stands in the text is none.
+/// The files in it.
 priv fn enclosed(part: Part, mut out: Vec<Enclosed>) {
     for one in part.parts { enclosed(one, mut out) }
+    if name_of(part) is .Some(name) { out.push(Enclosed { name, bytes: part.bytes }) }
+}
+
+/// What a file in a mail is called, or nothing for a part that is none. A picture that stands in the text is none.
+pub fn name_of(part: Part) -> Option<str> {
     let how = head_in(part.heads, "content-disposition")
-    if !is_file(part) || how.trim().lower().starts_with("inline") || part.kind.starts_with("multipart/") { return }
+    if !is_file(part) || how.trim().lower().starts_with("inline") || part.kind.starts_with("multipart/") { return .None }
     let name = asked_of(how, "filename")
     if name.is_empty() { name = asked_of(head_in(part.heads, "content-type"), "name") }
-    out.push(Enclosed { name: if name.is_empty() { "unnamed" } else { readable(name) }, bytes: part.bytes })
+    .Some(if name.is_empty() { "unnamed" } else { readable(name) })
 }

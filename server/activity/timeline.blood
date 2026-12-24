@@ -83,15 +83,34 @@ priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { sc
             }
             continue
         }
+        // Each mail in a conversation is told of when it came, so that the conversation was linked says nothing more.
+        if kind == "thread" && did is .Linked && line.rule.is_some() { continue }
         entries.push(Entry { at: line.at.clone(), did, kind, id, name: .None, sort: .None, who: line.who.clone(), via: line.via.clone(), rule: line.rule.clone(), calls: if line.call is .Some(call) { [call] } else { [] }, fields })
     }
     entries.retain { one => !(one.did is .Changed) || !one.fields.is_empty() }
+    entries.append_move(mails(ask, if told.len() == 1_000 { .Some(told[0].n) } else { .None })?)
     // Also what is not there yet: the first change of the record itself, or its first file.
-    let rests: Vec<str> = ["about", "member"]
+    let rests: Vec<str> = ["about", "member", "message", "reply"]
     rests.append_move([one.kind.clone() for one in scope.known<Kinds>(sql"SELECT kind FROM record WHERE id = ${ask.record} UNION SELECT name FROM kind WHERE \"on\" IS NOT NULL")?])
     named(mut entries, mut rests)?
     entries.sort_by_key { one => 0 - moment_of(one.at) }
     Happenings { entries, more: if told.len() == 1_000 { .Some(told[told.len() - 1].n) } else { .None }, rests: scope.once_each(rests) }
+}
+
+@derive(std.Json)
+priv struct Mail { id: scope.Id, kind: str, at: str, who: Option<str> }
+
+/// The mail in every conversation that the record is linked to, from line `from` of history to where the answer before began.
+priv fn mails(ask: Timeline, from: Option<u64>) -> Vec<Entry> needs { scope.Records } fails { scope.Refusal } {
+    if !scope.Records.kinds()?.any({ kind => kind.name == "message" }) { return [] }
+    let all: Vec<Mail> = scope.known(sql"""
+        SELECT x.id, x.kind, x.at, x.who FROM (
+          SELECT m.id, 'message' AS kind, m.made_at AS at, coalesce(m.answer_name, m.answer_to, m.sender) AS who, m.thread FROM message m WHERE m.trashed_at IS NULL AND ${sql.frag(scope.mailbox.COPY_OF)} IS NULL
+          UNION ALL SELECT r.id, 'reply', r.made_at, (SELECT ${sql.frag(scope.FULL_NAME)} FROM member t WHERE t.id = r.made_by), r.thread FROM reply r) x
+        WHERE x.thread IN (SELECT a.item FROM about a WHERE a.target = ${ask.record} AND a.trashed_at IS NULL)
+          AND x.at >= coalesce((SELECT at FROM change WHERE n = $from), '-infinity') AND x.at < coalesce((SELECT at FROM change WHERE n >= ${ask.before} ORDER BY n LIMIT 1), 'infinity') ORDER BY x.at DESC LIMIT 1000
+        """)?
+    [Entry { at: one.at.clone(), did: .Linked, kind: one.kind.clone(), id: one.id, name: .None, sort: .None, who: one.who.clone(), via: .None, rule: .None, calls: [], fields: [] } for one in all]
 }
 
 priv fn moment_of(at: str) -> i64 { (std.time.parse_rfc3339(at) ?? std.time.Timestamp { ns: 0 }).ns }

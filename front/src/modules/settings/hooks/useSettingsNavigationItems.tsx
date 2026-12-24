@@ -13,7 +13,6 @@ import {
   type IconComponent,
   IconDoorEnter,
   IconHierarchy,
-  IconMessageCircle,
   IconSettings2,
   IconUserCircle,
   IconUsers,
@@ -111,12 +110,6 @@ export const settingsSections = (
           Icon: IconCode,
           isHidden:
             !permissionFlagMap[PermissionFlagType.API_KEYS_AND_WEBHOOKS],
-        },
-        {
-          label: t`Communication`,
-          path: SettingsPath.WorkspaceCommunications,
-          Icon: IconMessageCircle,
-          isHidden: !permissionFlagMap[PermissionFlagType.WORKSPACE],
         },
         ...areaLines('workspace'),
       ],

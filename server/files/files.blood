@@ -124,7 +124,8 @@ priv fn on_record(id: scope.Id) -> str needs { scope.Records } fails { scope.Ref
 /// Whoever changes or throws away a file has to be allowed to change what it is on.
 priv fn may_touch(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     for line in lines {
-        if line.touched("erased") { continue }
+        // What Scope itself puts on a record, such as what came with a mail, was nobody's to allow.
+        if line.touched("erased") || line.rule.is_some() { continue }
         let on: Option<On> = scope.known_one(sql"SELECT \"on\" FROM file WHERE id = ${line.record} AND \"on\" IS NOT NULL")?
         if on is .Some(one) { let _ = on_record(one.on)? }
     }

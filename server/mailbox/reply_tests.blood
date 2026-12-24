@@ -1,0 +1,120 @@
+namespace scope
+
+/// Kim has written, with Bo beside her, and gives the conversation.
+priv fn kim_writes() -> Id needs { Db, Vault, Outside, Posted, std.Log, std.sys.Clock, std.test.Asserts } fails { Refusal } {
+    let _ = shared_mailbox()?
+    let _ = arrives(plain_mail("Kim Lund <kim@kund.test>", "a1@kund.test", "Cc: Bo <bo@kund.test>\r\n", "Is the boat ready? <b>Now</b>", -5)?)?
+    uuid(Db.ask(sql"SELECT id FROM thread")?)?
+}
+
+priv fn reply_to(thread: Id, from: str, text: str) -> scope.mailbox.WriteReply { scope.mailbox.WriteReply { thread, from: from.clone(), text: text.clone() } }
+priv fn thread_state(thread: Id) -> str needs { Db, Vault, Outside } fails { Refusal } { at(tried(olga()?, "find", asking("thread", "{\"fields\":[\"state\"],\"where\":{\"field\":\"id\",\"is\":\"$thread\"}}"))?, "rows.0.state") }
+/// The latest letter that left, without its line breaks.
+priv fn latest_letter() -> str needs { Posted } { let all = [one.clone() for one in Posted.posted() if one.starts_with("mail to")]; if all.is_empty() { "" } else { all[all.len() - 1].clone() } }
+
+test "what somebody has looked at is what goes, once, to whoever wrote, with a copy that they do not see" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, thread) = (hired("Sven", ["seller"])?, kim_writes()?)
+            assert at(tried(sven, "reply.senders", Nothing {})?, "senders.*.address") == "sven@boats.test|hello@boats.test"
+            let ask = scope.mailbox.WriteReply { also: ["bo@kund.test"], ..reply_to(thread, "sven@boats.test", "On Friday.\n<i>Sven</i>") }
+            let id = new_id()?
+            let look = calls(sven, Call { id: .Some(id), preview: true, steps: [step("reply.write", ask)] })?
+            assert at(look, "answers.0.to.address") == "kim@kund.test" && at(look, "answers.0.also.*.address") == "bo@kund.test" && at(look, "answers.0.subject") == "Re: The boat" && at(look, "answers.0.answers_go_to") == "info@boats.test"
+            let html = at(look, "answers.0.html")
+            assert html.contains("&lt;i&gt;Sven&lt;/i&gt;") && html.contains("&lt;b&gt;Now&lt;/b&gt;") && html.contains("SVEN") && html.contains("skrev Kim Lund &lt;kim@kund.test&gt;:") && !html.contains("<b>Now")
+            assert worked_off()? == 0 && thread_state(thread)? == "needs_reply"
+            let _ = calls(sven, Call { id: .Some(id), expect: .Some(at(look, "seen")), steps: [step("reply.write", ask)] })?
+            // Twice is once.
+            let _ = calls(sven, Call { id: .Some(id), expect: .Some(at(look, "seen")), steps: [step("reply.write", ask)] })?
+            assert thread_state(thread)? == "sending" && worked_off()? == 1 && thread_state(thread)? == "replied" && Posted.posted().filter({ one => one.starts_with("mail to") }).len() == 1
+            let letter = latest_letter()
+            assert letter.starts_with("mail to kim@kund.test,bo@kund.test,info@boats.test: ") && !letter.split("\n\n")[0].contains("info@boats.test>\nCc") && letter.contains("Reply-To: <info@boats.test>") && letter.contains("In-Reply-To: <a1@kund.test>") && letter.contains("References: <a1@kund.test>")
+            assert letter.contains("Cc: <bo@kund.test>") && !letter.lower().contains("bcc")
+            // Nobody but those in the message, and nobody's address but one's own.
+            assert refusal(sven, "reply.write", scope.mailbox.WriteReply { also: ["eva@other.test"], ..ask.clone() }).starts_with("invalid: eva@other.test did not get the message")
+            for from in ["tove@boats.test", "kim@kund.test", "ceo@boats.test"] { assert refusal(sven, "reply.write", reply_to(thread, from, "x")).starts_with("invalid: You cannot answer as") }
+            assert refusal(hired("Rut", ["recruiter"])?, "reply.write", ask).starts_with("forbidden")
+        }
+    }
+}
+
+test "two colleagues never both answer, and somebody who has looked looks again when more has been said" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, tove, thread) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?, kim_writes()?)
+            let (mine, hers) = (new_id()?, new_id()?)
+            let look = calls(tove, Call { id: .Some(hers), preview: true, steps: [step("reply.write", reply_to(thread, "hello@boats.test", "Yes"))] })?
+            let _ = calls(sven, Call { id: .Some(mine), steps: [step("reply.write", reply_to(thread, "hello@boats.test", "No"))] })?
+            assert refusal(tove, "reply.write", reply_to(thread, "hello@boats.test", "Yes")) == "taken: Another reply in this conversation is on its way."
+            let _ = worked_off()?
+            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a2@kund.test", "In-Reply-To: <a1@kund.test>\r\n", "And the oars?", 1)?)?
+            assert thread_state(thread)? == "needs_reply"
+            assert (try calls(tove, Call { id: .Some(hers), expect: .Some(at(look, "seen")), steps: [step("reply.write", reply_to(thread, "hello@boats.test", "Yes"))] })) is .Err(e) && e.code is .Moved
+            // Done is done until somebody writes again.
+            let _ = tried(tove, "change", these([Change.to("thread", thread, [to("done_at", hours(0)?)])]))?
+            assert thread_state(thread)? == "done"
+            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a3@kund.test", "References: <a1@kund.test> <a2@kund.test>\r\n", "Hello?", 5)?)?
+            assert thread_state(thread)? == "needs_reply"
+        }
+    }
+}
+
+test "a reply that nobody knows the end of holds the conversation until somebody, or the copy of it, says" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, thread) = (hired("Sven", ["seller"])?, kim_writes()?)
+            Posted.next(.Unsure)
+            let first = tried(sven, "reply.write", reply_to(thread, "hello@boats.test", "On Friday."))?
+            let _ = worked_off()?
+            assert thread_state(thread)? == "unsure" && refusal(sven, "reply.write", reply_to(thread, "hello@boats.test", "Again")).starts_with("taken: Nobody knows whether")
+            let mark = at(first, "reply")
+            assert latest_letter().contains("X-Scope-Reply: $mark") && !latest_letter().contains("Reply-To: <hello")
+            // The shared address got its copy, under an id that the mail server gave it. It is no mail from a customer.
+            let _ = arrives(plain_mail("Boats <hello@boats.test>", "0102-amazon@eu-north-1.amazonses.test", "X-Scope-Reply: $mark\r\nIn-Reply-To: <a1@kund.test>\r\n", "On Friday.", 1)?.replace("To: info@boats.test", "To: kim@kund.test"))?
+            assert thread_state(thread)? == "replied" && count(sql"SELECT FROM thread")? == "1" && at(tried(sven, "find", asking("message", r#"{"fields":["direction","reply"],"order":["at"]}"#))?, "rows.*.direction") == "received|sent"
+            // Her answer to it is known by that id, though it names nothing else.
+            let _ = arrives(plain_mail("Kim <kim@kund.test>", "a9@kund.test", "In-Reply-To: <0102-amazon@eu-north-1.amazonses.test>\r\n", "Good", 2)?)?
+            assert count(sql"SELECT FROM thread")? == "1" && thread_state(thread)? == "needs_reply"
+            Posted.next(.Unsure)
+            let _ = tried(sven, "reply.write", reply_to(thread, "hello@boats.test", "Second"))?
+            let _ = worked_off()?
+            let second = uuid(Db.ask(sql"SELECT id FROM reply ORDER BY made_at DESC LIMIT 1")?)?
+            let _ = tried(sven, "reply.settle", scope.mailbox.SettleReply { reply: second, arrived: false })?
+            assert thread_state(thread)? == "sending" && worked_off()? == 1 && thread_state(thread)? == "replied"
+            assert refusal(sven, "reply.settle", scope.mailbox.SettleReply { reply: second, arrived: true }) == "invalid: Everybody knows how that reply ended."
+        }
+    }
+}
+
+test "nothing goes where a mail has come back from, and an answer from a colleague's own mail counts" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, thread) = (hired("Sven", ["seller"])?, kim_writes()?)
+            // A colleague sends it on to the others: it still needs a reply. Then one answers from their own mail.
+            let _ = arrives(plain_mail("Sven <sven@example.test>", "c1@example.test", "References: <a1@kund.test>\r\n", "Who takes this?", 1)?)?
+            assert thread_state(thread)? == "needs_reply"
+            let _ = arrives(plain_mail("Sven <sven@example.test>", "c2@example.test", "References: <a1@kund.test>\r\nCc: info@boats.test\r\n", "On Friday.", 2)?.replace("To: info@boats.test", "To: Kim <kim@kund.test>"))?
+            assert thread_state(thread)? == "replied"
+            let _ = as_scope([Change.make("address", new_id()?, [to("key", Db.ask(sql"SELECT address_key('kim@kund.test')")?), to("stopped_at", hours(0)?), to("stopped_why", "bounce")])])?
+            assert refusal(sven, "reply.write", reply_to(thread, "hello@boats.test", "x")).starts_with("invalid: kim@kund.test cannot be reached")
+        }
+    }
+}
+
+test "what a mail quotes is told from what is new, and nothing is lost when it cannot be" {
+    let old = "Hej!\n> Kommer ni?"
+    for (mail, new) in [
+        ("Ja.\n\nDen 21 dec. 2026 kl. 10:12 skrev Info <info@boats.test>:\n> $old", "Ja."),
+        ("Yes.\n\nOn Mon, Dec 21, 2026 at 10:12 AM Info with a long name\n<info@boats.test> wrote:\n\n> Hi", "Yes."),
+        ("Ja\n\nFrån: Info <info@boats.test>\nSkickat: den 21 december 2026\nTill: Kim\nÄmne: Båten\n\n$old", "Ja"),
+        ("Ja\n\n-----Ursprungligt meddelande-----\nFrån: Info\n$old", "Ja"), ("Ja\n________________________________\nFrom: Info\nSent: today\n\n$old", "Ja"), ("Ja\n> $old", "Ja"), ("Ja\n\n> Hej!", "Ja"),
+        // All of it is new, or nobody can tell.
+        ("> Kommer ni?\nJa.\n> När?\nPå fredag.", "> Kommer ni?\nJa.\n> När?\nPå fredag."), ("On this I wrote nothing.\nFrom: here\nto there", "On this I wrote nothing.\nFrom: here\nto there"),
+        ("See below\n\n---------- Forwarded message ---------\nFrom: Bo <bo@kund.test>\nSubject: Boats\n\nI want one", "See below\n\n---------- Forwarded message ---------\nFrom: Bo <bo@kund.test>\nSubject: Boats\n\nI want one"),
+        ("On Monday Kim wrote:\n> Hi", "On Monday Kim wrote:\n> Hi"), ("", ""), ("5 boats\nplease", "5 boats\nplease"),
+    ] {
+        let (said, _) = scope.mailbox.cut(mail)
+        std.test.assert_msg(said == new, "$mail\n==>\n$said")
+    }
+}

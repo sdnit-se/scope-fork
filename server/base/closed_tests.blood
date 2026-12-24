@@ -60,13 +60,13 @@ priv fn closed_changed(by: Actor, ids: Map<str, Vec<Id>>, other: Id) needs { Db,
     for kind in seen {
         for end in worded_list(Db.ask(sql"SELECT \"on\" FROM kind WHERE name = ${kind.name}")?) {
             for hidden in ids.keys() {
-                if seen.any({ one => one.name == hidden }) { continue }
+                if seen.any({ one => one.name == hidden }) || kind.fields.any({ one => one.name == end && one.holds is .Link && one.links != .Some(hidden.clone()) }) { continue }
                 n += 1
                 let parts: Vec<str> = ["\"id\":\"${new_id()?}\""]
                 for field in kind.fields {
                     if field.common || field.formula.is_some() { continue }
                     let there = ids.get(if field.name == end { hidden } else { "company" }) ?? []
-                    parts.push("${std.json.encode(field.name)}:${if field.holds is .Any { "\"${there[0]}\"" } else { held_by(field, "$word$n", n) ?? continue }}")
+                    parts.push("${std.json.encode(field.name)}:${if field.holds is .Any || field.name == end { "\"${there[0]}\"" } else { held_by(field, "$word$n", n) ?? continue }}")
                 }
                 written_by_hand(kind.name, parts)?
             }

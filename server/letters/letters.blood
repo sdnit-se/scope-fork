@@ -49,7 +49,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
 priv const JOB: str = "call c WHERE c.steps IS NOT NULL AND c.answer IS NULL AND c.steps -> 0 -> 'with' ->> 'letter' = t.id::text AND c.steps -> 0 ->> 'do' = t.goes_by"
 
 /// How it stands with a letter `t`.
-priv const STATE: str = """
+pub const STATE: str = """
     CASE WHEN t.sent_at IS NOT NULL THEN 'sent' WHEN t.held IS NOT NULL THEN 'held' ELSE coalesce((
       SELECT CASE WHEN c.began IS NULL THEN CASE WHEN c.due IS NULL THEN 'stopped' ELSE 'waiting' END WHEN in_hand(c.id) THEN 'sending' ELSE 'unsure' END FROM $JOB), 'stopped') END
     """

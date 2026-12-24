@@ -50,35 +50,6 @@ const PAGES: [
     ],
   ],
   [
-    PermissionFlagType.WORKSPACE,
-    [
-      [
-        SettingsPath.WorkspaceCommunications,
-        page(
-          'SettingsWorkspaceCommunications',
-          () =>
-            import('~/pages/settings/communications/SettingsWorkspaceCommunications'),
-        ),
-      ],
-      [
-        SettingsPath.NewEmailGroupChannel,
-        page(
-          'SettingsAccountsNewEmailGroupChannel',
-          () =>
-            import('~/pages/settings/accounts/SettingsAccountsNewEmailGroupChannel'),
-        ),
-      ],
-      [
-        SettingsPath.EmailGroupChannelDetail,
-        page(
-          'SettingsWorkspaceCommunicationGroupChannelDetail',
-          () =>
-            import('~/pages/settings/communications/SettingsWorkspaceCommunicationGroupChannelDetail'),
-        ),
-      ],
-    ],
-  ],
-  [
     PermissionFlagType.LAYOUTS,
     [
       [

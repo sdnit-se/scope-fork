@@ -1,4 +1,321 @@
-/// The inbox that everybody shares. Nothing is here yet.
+/// The inbox that everybody shares: mail to an address of the company's, in conversations, and who has answered. Customers write to an
+/// address that forwards to one at Resend, which tells of each mail and hands it out when it is asked. Replying is in `reply.blood`.
 namespace scope.mailbox
 
-pub fn area(mut _b: scope.Book) needs { scope.Records } fails { scope.Refusal } {}
+pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault } fails { scope.Refusal } {
+    b.right("seller", "mailbox", "see")
+    b.right("seller", "thread", "see change")
+    b.right("seller", "message", "see")
+
+    b.setting("resend", "Resend's key as the secret value, to fetch the mail that comes to shared mailboxes", .Text)
+    b.setting("resend.domain", "The domain at Resend that shared mailboxes forward to", .Text)
+
+    b.kind("mailbox", "Shared mailboxes", single: "Shared mailbox", whose: "nobody")
+    b.field("name", "Name", .Text)
+    b.field("address", "Address that customers write to", .Email, one: true, needed: true)
+    b.field("forwards_to", "Address that it forwards to", .Email, one: true, needed: true, fixed: true)
+
+    b.kind("thread", "Conversations", single: "Conversation", label: "subject", whose: "about")
+    b.field("mailbox", "Shared mailbox", .Link, to: "mailbox", needed: true, fixed: true, program: true)
+    b.field("subject", "Subject", .Text, searched: true, program: true)
+    b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
+    // What comes later opens it again by itself.
+    b.field("done_at", "Marked done", .Time)
+    b.field("latest", "Latest message", .Time, formula: LATEST, reads: "message.thread message.made_at reply.thread reply.made_at")
+    b.field("state", "State", .Choice, choices: "needs_reply=Needs reply, replied=Replied, sending=Sending, unsure=Check before replying, done=Done", formula: STATE, reads: "done_at message.thread message.made_at message.direction reply.thread reply.made_at reply.letter")
+    b.field("who", "With", .Text, formula: from_last("coalesce(m.answer_name, m.answer_to)"), reads: "message.thread message.made_at message.direction message.answer_to message.answer_name")
+    b.field("address", "Their address", .Text, formula: from_last("m.answer_to"), reads: "message.thread message.made_at message.direction message.answer_to")
+    b.field("person", "Person", .Link, to: "person", formula: person_of(from_last("m.answer_to")), reads: "message.thread message.made_at message.direction message.answer_to person.email person.more_emails")
+    b.field("words", "The latest words", .Text, formula: WORDS, reads: "message.thread message.made_at message.body reply.thread reply.made_at reply.body")
+    // What a search in the shared inbox looks through.
+    b.field("talk", "Everything in it", .Prose, formula: TALK, reads: "subject message.thread message.sender message.sender_name message.answer_to message.answer_name message.body reply.thread reply.recipient reply.body")
+
+    b.kind("message", "Messages", single: "Message", label: "subject", on: "thread")
+    b.field("thread", "Conversation", .Link, to: "thread", needed: true, fixed: true, program: true)
+    b.field("subject", "Subject", .Text, program: true)
+    // Without its brackets, or made from its contents when it has none. The same message is there once.
+    b.field("message_id", "Message id", .Text, one: true, needed: true, fixed: true, program: true)
+    b.field("refers", "Ids of the messages before it", .Choices, fixed: true, program: true)
+    b.field("direction", "Direction", .Choice, choices: "received=Received, sent=Sent", needed: true, program: true)
+    b.field("at", "Time", .Time, needed: true, fixed: true, program: true)
+    b.field("sender", "From", .Text, fixed: true, program: true)
+    b.field("sender_name", "Name of the sender", .Text, fixed: true, program: true)
+    // The person behind a list or a form, which the sender of the mail need not be.
+    b.field("answer_to", "A reply goes to", .Email, fixed: true, program: true)
+    b.field("answer_name", "Name of whom a reply goes to", .Text, fixed: true, program: true)
+    b.field("others", "Who else got it", .Data, fixed: true, program: true)
+    b.field("outsiders", "Everybody in it who does not work here", .Emails, fixed: true, program: true)
+    b.field("body", "Text", .Prose, searched: true, fixed: true, program: true)
+    b.field("quoted", "What it quotes", .Prose, fixed: true, program: true)
+    // Our own reply, which the shared address got a copy of.
+    b.field("reply", "The reply that this is", .Link, to: "reply", formula: "(SELECT $COPY_OF FROM (SELECT t.thread, t.message_id) m)", reads: "thread message_id")
+    b.once("message.found", "CREATE INDEX message_thread ON message (thread, made_at); CREATE INDEX message_refers ON message USING gin (refers); CREATE INDEX message_outsiders ON message USING gin (outsiders); CREATE INDEX person_more_emails ON person USING gin (more_emails)")
+
+    b.rule("mail-is-fetched", ["delivery"], ["body"], told)?
+    b.sends("mail.fetch", "Fetches a mail that has come to a shared mailbox.", take_mail, fetch_mail, keep_mail, open: .Inside, harmless: true)?
+    b.rule("mail-stands-on-its-person", ["person"], ["email", "more_emails", "company", "trashed_at"], people_changed)?
+
+    replies(mut b)?
+}
+
+// ── What is worked out ──
+
+/// Every message and every reply that has left or may still leave, as `came`, `ours`, `state` and `body`. A copy of a reply is not counted beside
+/// it. What counts is when each came here, since the clock of whoever wrote may be wrong, and nobody has seen what is still on its way.
+priv const EACH: str = """
+    SELECT m.made_at AS came, m.direction = 'sent' AS ours, NULL AS state, m.body FROM message m WHERE m.thread = t.id AND m.trashed_at IS NULL AND $COPY_OF IS NULL
+    UNION ALL SELECT r.made_at, true, r.state, r.body FROM (SELECT r.*, $REPLY_STATE AS state FROM reply r) r WHERE r.thread = t.id AND r.state NOT IN ('held', 'stopped')
+    """
+priv const LATEST: str = "(SELECT max(e.came) FROM ($EACH) e)"
+priv const WORDS: str = "(SELECT left(regexp_replace(e.body, '\\\\s+', ' ', 'g'), 200) FROM ($EACH) e ORDER BY e.came DESC LIMIT 1)"
+/// Done counts for what was there when somebody said so.
+priv const STATE: str = """
+    (SELECT CASE WHEN bool_or(e.state = 'unsure') THEN 'unsure' WHEN bool_or(e.state IN ('waiting', 'sending')) THEN 'sending' WHEN t.done_at >= max(e.came) THEN 'done'
+      WHEN max(e.came) FILTER (WHERE NOT e.ours) >= coalesce(max(e.came) FILTER (WHERE e.ours), '-infinity') THEN 'needs_reply' ELSE 'replied' END FROM ($EACH) e)
+    """
+priv const TALK: str = """
+    concat_ws(' ', t.subject, (SELECT string_agg(concat_ws(' ', m.sender, m.sender_name, m.answer_to, m.answer_name, m.body), ' ') FROM message m WHERE m.thread = t.id AND m.trashed_at IS NULL), (SELECT string_agg(concat_ws(' ', r.recipient, r.body), ' ') FROM reply r WHERE r.thread = t.id))
+    """
+
+/// Something of the last message that came, or of the last one when none did.
+priv fn from_last(what: str) -> str { "(SELECT $what FROM message m WHERE m.thread = t.id AND m.trashed_at IS NULL ORDER BY m.direction <> 'received' OR $COPY_OF IS NOT NULL, m.answer_to IS NULL, m.made_at DESC, m.id LIMIT 1)" }
+
+/// Whoever has an address: as their own, or as one more that nobody else has too.
+priv fn person_of(address: str) -> str {
+    "(SELECT coalesce((SELECT p.id FROM person p WHERE lower(p.email) = a.one AND p.trashed_at IS NULL), (SELECT (array_agg(p.id))[1] FROM person p WHERE p.more_emails @> ARRAY[a.one] AND p.trashed_at IS NULL HAVING count(*) = 1)) FROM (SELECT $address AS one) a)"
+}
+
+// ── It is told of ──
+
+@derive(std.Json)
+priv struct Told { mail: Option<str>, to: Vec<str> }
+
+@derive(std.Json, scope.Ts)
+@std.Json(deny_unknown_fields)
+pub struct FetchMail {
+    /// What Resend calls it.
+    pub mail: str,
+    /// Whom it was for.
+    pub to: Vec<str>,
+}
+
+/// `intake` has kept what Resend told, exactly as it came. Of a mail it says only that there is one, and for whom.
+priv fn told(deliveries: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for one in deliveries {
+        let found: Option<Told> = scope.known_one(sql"""
+            SELECT body #>> '{data,email_id}' AS mail, array(SELECT DISTINCT lower(a) FROM unnest('{received_for,to,cc}'::text[]) k, jsonb_array_elements_text(CASE WHEN jsonb_typeof(body -> 'data' -> k) = 'array' THEN body -> 'data' -> k ELSE '[]' END) a) AS to
+            FROM delivery WHERE id = ${one.record} AND body ->> 'type' = 'email.received'
+            """)?
+        let .Some(event) = found else { continue }
+        let mail = event.mail ?? ""
+        // It becomes a part of an address.
+        if mail.is_empty() || mail.len() > 100 || !std.bytes.of_str(mail).all({ c => std.text.is_ascii_alnum(c) || c == '-' || c == '_' }) { continue }
+        scope.later("mail.fetch", FetchMail { mail: mail.clone(), to: event.to.clone() }, "mail:$mail")?
+    }
+}
+
+// ── It is fetched ──
+
+@derive(std.Json)
+priv struct Asked { mail: str, mailbox: Option<scope.Id>, at: str, key: Option<scope.Secret> }
+
+/// A file in a mail, with its bytes in base64.
+@derive(std.Json)
+priv struct Enclosed { name: str, kind: str, data: str }
+
+@derive(std.Json)
+priv struct Fetched { came: Option<str>, spam: bool, mail: scope.mail.Message, refers: Vec<str>, reply_to: Vec<scope.mail.Person>, behind: str, marks: str, files: Vec<Enclosed> }
+
+@derive(std.Json)
+priv struct Source { download_url: str }
+
+@derive(std.Json)
+priv struct AtResend { @std.Json(omit_empty) created_at: Option<str> = .None, @std.Json(omit_empty) raw: Option<Source> = .None }
+
+@derive(Copy, std.Json)
+pub struct Ref { pub id: scope.Id }
+
+/// What comes for an address that is no shared mailbox, or no more, is nobody's here.
+priv fn take_mail(ask: FetchMail) -> Asked needs { scope.Records } fails { scope.Refusal } {
+    let there: Option<Ref> = scope.known_one(sql"SELECT id FROM mailbox WHERE forwards_to = ANY (${scope.listed(ask.to)}) AND trashed_at IS NULL ORDER BY made_at LIMIT 1")?
+    let .Some(mailbox) = there else { return Asked { mail: ask.mail.clone(), mailbox: .None, at: "", key: .None } }
+    Asked { mail: ask.mail.clone(), mailbox: .Some(mailbox.id), at: scope.outside("api.resend.com/emails/receiving/")?, key: .Some(scope.secret_of("resend")?) }
+}
+
+priv fn fetch_mail(ask: Asked) -> Option<Fetched> needs { scope.Outside, scope.Vault } fails { scope.Refusal } {
+    let .Some(sealed) = ask.key else { return .None }
+    let key = scope.Vault.open(sealed)?
+    let said = scope.Outside.web(scope.Ask.get("${ask.at}${ask.mail}", [scope.Header { name: "authorization", value: "Bearer $key" }]))?
+    // Whatever is wrong there, it may be right in an hour, and the mail is still with them.
+    if !said.good() { fail scope.Refusal.new(.Busy, "Resend answers ${said.status} when it is asked for a mail.") }
+    let one: AtResend = std.json.decode(std.text.from_utf8_lossy(said.body)) catch { _ => fail scope.Refusal.new(.Busy, "Resend gave no mail that can be read.") }
+    let .Some(source) = one.raw else { fail scope.Refusal.new(.Busy, "Resend does not say where the mail is.") }
+    let whole = scope.Outside.web(scope.Ask.get(source.download_url))?
+    if !whole.good() { fail scope.Refusal.new(.Busy, "Resend answers ${whole.status} when a mail is fetched.") }
+    .Some(read(whole.body, one.created_at)?)
+}
+
+/// A mail as it came, read as far as it is kept.
+priv fn read(source: Vec<u8>, came: Option<str>) -> Fetched fails { scope.Refusal } {
+    let whole = scope.mail.part_of(source)
+    let mail = scope.mail.message_of(whole) ?? fail scope.Refusal.new(.Invalid, "A mail came that is neither from anybody nor has an id.")
+    let refers: Vec<str> = []
+    for name in ["references", "in-reply-to"] { for one in scope.mail.head_in(whole.heads, name).replace(">", "> ").split_whitespace() { let id = scope.mail.bare_id(one); if !id.is_empty() && one.contains("<") && !refers.contains(id) { refers.push(id) } } }
+    // A conversation may be long. How it began and how it went on lately is enough to know it by.
+    while refers.len() > 20 { let _ = refers.remove(1) ?? "" }
+    let called = if mail.subject.is_empty() { "mail" } else { scope.shortly(mail.subject).replace("/", "-") }
+    let files: Vec<Enclosed> = [Enclosed { name: "$called.eml", kind: "message/rfc822", data: std.enc.base64_str(source, .Standard) }]
+    enclosed(whole, mut files)
+    Fetched {
+        came: came.clone(), spam: is_spam(whole.heads), mail, refers, reply_to: scope.mail.people_in(scope.mail.head_in(whole.heads, "reply-to")),
+        behind: scope.mail.head_in(whole.heads, "x-original-from"), marks: scope.mail.head_in(whole.heads, REPLY_MARK), files,
+    }
+}
+
+/// The files that a person would see on it.
+priv fn enclosed(part: scope.mail.Part, mut out: Vec<Enclosed>) {
+    for one in part.parts { enclosed(one, mut out) }
+    if scope.mail.name_of(part) is .Some(name) { out.push(Enclosed { name, kind: part.kind.clone(), data: std.enc.base64_str(part.body, .Standard) }) }
+}
+
+/// Whether a mail server on the way has said so. The first line of a name is from the last server, whose word counts.
+priv fn is_spam(heads: Vec<scope.Header>) -> bool {
+    let words = scope.mail.head_in(heads, "x-forefront-antispam-report").lower().split(";")
+    words.any({ one => one.trim() is "sfv:spm" | "sfv:sks" }) || ["x-spam-flag", "x-spam"].any({ name => scope.mail.head_in(heads, name).split(";").any({ one => one.trim().lower() == "yes" }) })
+}
+
+// ── It is kept ──
+
+@derive(Copy, std.Json)
+priv struct Home { thread: scope.Id, trashed: bool }
+
+@derive(std.Json)
+priv struct Clock { at: str }
+
+/// Puts it where it belongs. The same mail that comes twice, here or from the old program, is there once.
+priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
+    let .Some(one) = found else { return scope.Touched { touched: 0 } }
+    let .Some(mailbox) = ask.mailbox else { return scope.Touched { touched: 0 } }
+    let mail: view scope.mail.Message = one.mail
+    let before: Option<Ref> = scope.known_one(sql"SELECT id FROM message WHERE message_id = ${mail.id}")?
+    if before.is_some() { return scope.Touched { touched: 0 } }
+    let here = ours()?
+    let reply = own_reply(mail.id, one.marks)?
+    // Google writes itself as the sender of what goes through a group, and whoever wrote stands beside it.
+    let from: Vec<scope.mail.Person> = one.reply_to.clone()
+    from.append_move(scope.mail.people_in(one.behind))
+    if mail.from is .Some(person) { from.push(person.clone()) }
+    let writer: Option<scope.mail.Person> = .None
+    for person in from { if writer.is_none() && !here.has(person.address) { writer = .Some(person.clone()) } }
+    let others: Vec<scope.mail.Person> = []
+    for list in [mail.to.clone(), mail.cc.clone()] { for person in list { if !here.has(person.address) && !(writer is .Some(who) && who.address == person.address) && !others.any({ one => one.address == person.address }) { others.push(person.clone()) } } }
+    // A colleague who answers a customer from their own mail, with the shared address among the others, has answered. One who sends a
+    // customer's mail on to the shared address has not.
+    let sent = reply.is_some() || writer.is_none() && !others.is_empty()
+    let to = if sent && writer.is_none() { others.get_cloned(0) } else { writer.clone() }
+    let outsiders: Vec<str> = []
+    if writer is .Some(person) { outsiders.push(person.address.clone()) }
+    for person in others { outsiders.push(person.address.clone()) }
+    let ids: Vec<str> = [mail.id.clone()]
+    ids.append_cloned(one.refers)
+    let home: Option<Home> = scope.known_one(sql"""
+        SELECT x.thread, t.trashed_at IS NOT NULL AS trashed FROM (
+          SELECT thread, made_at AS came FROM message WHERE message_id = ANY (${scope.listed(one.refers)}) OR refers && ${scope.listed(ids)}
+          UNION ALL SELECT r.thread, r.made_at FROM reply r LEFT JOIN letter l ON l.id = r.letter WHERE r.id = ${reply} OR coalesce(l.known_as, l.id::text, r.known_as) = ANY (${scope.listed([id.split("@")[0].clone() for id in one.refers])})) x
+        JOIN thread t ON t.id = x.thread WHERE t.mailbox = $mailbox ORDER BY x.came DESC LIMIT 1
+        """)?
+    // The time that the mail gives, unless its clock was wrong.
+    let clock: Vec<Clock> = scope.known(sql"SELECT CASE WHEN x.said BETWEEN x.came - interval '7 days' AND x.came + interval '10 minutes' THEN x.said ELSE x.came END AS at FROM (SELECT ${mail.at}::timestamptz AS said, coalesce(${one.came}::timestamptz, now()) AS came) x")?
+    let (body, quoted) = cut(mail.text)
+    let message = scope.Records.id_for("mail:${ask.mail}:message")?
+    let thread = if home is .Some(there) { there.thread } else { scope.Records.id_for("mail:${ask.mail}:thread")? }
+    let changes: Vec<scope.Change> = []
+    if home.is_none() { changes.push(scope.Change.make("thread", thread, [scope.to("mailbox", mailbox), scope.to("subject", bare_subject(mail.subject))])) }
+    // Somebody who writes again is heard, though the conversation was thrown away.
+    if home is .Some(there) && there.trashed && !one.spam { changes.push(scope.Change { kind: "thread", id: .Some(thread), trash: .Some(false) }) }
+    changes.push(scope.Change.make("message", message, [
+        scope.to("thread", thread), scope.to("subject", mail.subject), scope.to("message_id", mail.id), scope.to("refers", one.refers), scope.to("direction", if sent { "sent" } else { "received" }), scope.to("at", clock[0].at),
+        scope.to("sender", address_of(mail.from)), scope.to("sender_name", name_of(mail.from)), scope.to("answer_to", address_of(to)), scope.to("answer_name", name_of(to)),
+        scope.to("others", others), scope.to("outsiders", outsiders), scope.to("body", body), scope.to("quoted", quoted),
+    ]))
+    scope.Records.acting("mail-arrived")?
+    // What a mail server has called spam lies in the trash, where somebody can find it when that was wrong.
+    if one.spam { changes.push(scope.Change { kind: if home.is_none() { "thread" } else { "message" }, id: .Some(if home.is_none() { thread } else { message }), trash: .Some(true) }) }
+    let touched = scope.Records.put(changes)?
+    if !one.spam { stands_on([thread])? }
+    if reply is .Some(id) { came_back(id, mail.id)? }
+    for i in 0..one.files.len() { keep_file(scope.Records.id_for("mail:${ask.mail}:file $i")?, message, one.files[i])? }
+    scope.Touched { touched }
+}
+
+priv fn keep_file(id: scope.Id, message: scope.Id, file: Enclosed) needs { scope.Records } fails { scope.Refusal } {
+    let bytes = std.enc.base64_decode_vec(file.data, .Standard) ?? []
+    if bytes.is_empty() { return }
+    let _ = scope.Records.put([scope.Change.make("file", id, [scope.to("name", file.name), scope.to("on", message), scope.to("type", file.kind), scope.to("size", bytes.len())])])?
+    let (part, at): (u64, u64) = (0, 0)
+    while at < bytes.len() {
+        let end = std.num.min(at + scope.PART_OF_FILE, bytes.len())
+        scope.Records.store(id, part, bytes.slice(at, end))?
+        at = end
+        part += 1
+    }
+}
+
+/// The addresses of the company's own: shared mailboxes, what letters come from, and colleagues.
+priv struct Ours { addresses: Vec<str>, domains: Vec<str> }
+
+priv fn Ours.has(o: Ours, address: str) -> bool { o.addresses.contains(address) || o.domains.any({ domain => address.ends_with("@$domain") }) }
+
+@derive(std.Json)
+priv struct Address { address: str }
+
+priv fn ours() -> Ours needs { scope.Records } fails { scope.Refusal } {
+    let known: Vec<Address> = scope.known(sql"SELECT address FROM mailbox UNION SELECT forwards_to FROM mailbox UNION SELECT lower(email) FROM member")?
+    let o = Ours { addresses: [one.address.clone() for one in known], domains: [] }
+    for one in scope.letters.senders()? { if one.address.contains("@") { o.addresses.push(one.address.clone()) } else { o.domains.push(one.address.clone()) } }
+    o
+}
+
+priv fn address_of(who: Option<scope.mail.Person>) -> str { if who is .Some(one) { one.address.clone() } else { "" } }
+
+/// `'Kim Lund' via Info` is Kim Lund.
+priv fn name_of(who: Option<scope.mail.Person>) -> str {
+    let name = if who is .Some(one) { one.name.clone() } else { "" }
+    let two = std.text.rsplit_once(name, " via ") catch { NotFound => return name.clone() }
+    if two.before.starts_with("'") && two.before.ends_with("'") && two.before.len() > 2 { two.before[1..two.before.len() - 1].clone() } else { name.clone() }
+}
+
+/// The subject of a conversation, without what programs put before it when somebody answers.
+priv fn bare_subject(subject: str) -> str {
+    let rest = subject.trim().clone()
+    loop {
+        let two = rest.split_once(":") catch { NotFound => return rest }
+        if !(two.before.trim().lower() is "re" | "sv" | "aw" | "vs") { return rest }
+        rest = two.after.trim().clone()
+    }
+}
+
+// ── Whom it is about ──
+
+@derive(Copy, std.Json)
+priv struct Pair { thread: scope.Id, target: scope.Id }
+
+/// Puts conversations on everybody in them who is known here, on the company of each and on the deals that they are the contact for. What
+/// somebody has taken off stays off. A candidate's mail stands on nobody but them, since a company they work for must not hear of it.
+priv fn stands_on(threads: Vec<scope.Id>) needs { scope.Records } fails { scope.Refusal } {
+    let new: Vec<Pair> = scope.known(sql"""
+        WITH who AS (SELECT DISTINCT m.thread, p.id, p.company, is_candidate(p.id) AS candidate FROM message m CROSS JOIN LATERAL unnest(m.outsiders) o JOIN person p ON p.id = ${sql.frag(person_of("o"))} WHERE m.thread = ANY (${scope.listed(["$one" for one in threads])}::uuid[]) AND m.trashed_at IS NULL)
+        SELECT thread, target FROM (SELECT thread, id AS target FROM who UNION SELECT thread, company FROM who WHERE company IS NOT NULL AND NOT candidate UNION SELECT w.thread, d.id FROM who w JOIN deal d ON d.contact = w.id WHERE d.trashed_at IS NULL AND NOT candidate) x
+        WHERE NOT EXISTS (SELECT FROM about a WHERE a.item = x.thread AND a.target = x.target)
+        """)?
+    if new.is_empty() { return }
+    let _ = scope.Records.put([scope.Change.make("about", scope.Records.fresh()?, [scope.to("item", one.thread), scope.to("target", one.target)]) for one in new])?
+}
+
+/// Somebody who is new here, or has another address, may have written before.
+priv fn people_changed(people: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let threads: Vec<Ref> = scope.known(sql"""
+        SELECT DISTINCT m.thread AS id FROM person p JOIN message m ON m.outsiders && (coalesce(p.more_emails, '{}') || lower(p.email)) WHERE p.id = ANY (${scope.listed(["${one.record}" for one in people])}::uuid[]) AND p.trashed_at IS NULL
+        """)?
+    if !threads.is_empty() { stands_on([one.id for one in threads])? }
+}

@@ -14,8 +14,9 @@ pub fn area(mut p: moving.Plan) {
 priv const OVER: str = "SELECT v ->> '{key}' FROM jsonb_each(o_.overrides) e (k, v) WHERE v ->> '{key}' <> '' LIMIT 1"
 priv fn over(row: str, key: str) -> str { "(${OVER.replace("{key}", key).replace("o_", row)})" }
 
+/// Where several old tables have become one kind the first of them counts.
 priv const KINDS: str = """
-    WITH old AS (SELECT DISTINCT ON (o.id) x ->> 'kind' AS kind, o.* FROM jsonb_array_elements({fields}::jsonb) x JOIN core."objectMetadata" o ON o."nameSingular" = ltrim(x ->> 'table', '_')),
+    WITH old AS (SELECT DISTINCT ON (x ->> 'kind') x ->> 'kind' AS kind, o.* FROM jsonb_array_elements({fields}::jsonb) WITH ORDINALITY y (x, nr) JOIN core."objectMetadata" o ON o."nameSingular" = ltrim(x ->> 'table', '_') ORDER BY x ->> 'kind', nr),
       better AS (SELECT kind AS key, jsonb_strip_nulls(jsonb_build_object('words', ${over("old", "labelPlural")}, 'single', ${over("old", "labelSingular")}, 'description', ${over("old", "description")}, 'icon', coalesce(${over("old", "icon")}, icon),
         'opens', CASE coalesce(${over("old", "openRecordIn")}, "openRecordIn"::text) WHEN 'SIDE_PANEL' THEN 'beside' WHEN 'RECORD_PAGE' THEN 'page' END, 'trashed_at', CASE WHEN NOT coalesce(${over("old", "isActive")}::boolean, "isActive") THEN "updatedAt" END)) AS set FROM old)
     SELECT key, set FROM better WHERE set <> '{}'

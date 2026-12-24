@@ -1,0 +1,77 @@
+/// What somebody wrote in a mail, and what their program put below it of the mails before.
+namespace scope.mailbox
+
+/// The new words and the old. When nothing would be left of the new ones, or somebody has written between what they quote, all of it is new.
+pub fn cut(text: str) -> (str, str) {
+    let lines = text.replace("\r", "").split("\n")
+    let .Some(at) = quote_begins(lines) else { return (text.trim().clone(), "") }
+    // Their own words below what they quote, which is not only a signature that every mail ends with.
+    if at > 0 && lines[at].trim_start().starts_with(">") || lines[at..].any({ line => line.trim_start().starts_with(">") }) {
+        let last = at
+        for i in at..lines.len() { if lines[i].trim_start().starts_with(">") { last = i } }
+        if lines[last + 1..].any({ line => !line.trim().is_empty() }) { return (text.trim().clone(), "") }
+    }
+    let new = std.text.join(lines.slice(0, at), "\n").trim().clone()
+    if new.is_empty() { return (text.trim().clone(), "") }
+    (new, std.text.join(lines.slice(at, lines.len()), "\n").trim().clone())
+}
+
+priv fn quote_begins(lines: Vec<str>) -> Option<u64> {
+    for i in 0..lines.len() {
+        let line = lines[i].trim()
+        if line.is_empty() { continue }
+        let low = line.lower()
+        // Whoever forwards a mail means it to be read.
+        if low.starts_with("--") && (low.contains("forwarded message") || low.contains("vidarebefordrat meddelande")) { return .None }
+        if low.starts_with("--") && (low.contains("original message") || low.contains("ursprungligt meddelande") || low.contains("originalmeddelande")) || line.starts_with(">") || line.starts_with("________________") && heads(lines, i + 1) { return .Some(i) }
+        if wrote(lines, i) || i > 0 && heads(lines, i) { return .Some(i) }
+    }
+    .None
+}
+
+/// `On Monday Kim wrote:` or `Den 21 dec. skrev Kim:`, which programs break over as many as three lines.
+priv fn wrote(lines: Vec<str>, from: u64) -> bool {
+    let first = lines[from].trim().lower()
+    if !(["on ", "den ", "am ", "le ", "på "].any({ word => first.starts_with(word) }) || first.len() > 4 && first.byte(0) >= '0' && first.byte(0) <= '9' && first.byte(2) != ' ') { return false }
+    let whole = ""
+    for i in from..std.num.min(from + 3, lines.len()) {
+        whole.push(" ${lines[i].trim().lower()}")
+        if whole.len() > 400 { return false }
+        if whole.ends_with(":") { return [" wrote", " skrev", " schrieb", " a écrit"].any({ word => whole.contains(word) }) }
+    }
+    false
+}
+
+/// The lines that Outlook puts above a mail: from whom, and when or what about.
+priv fn heads(lines: Vec<str>, from: u64) -> bool {
+    let (who, more) = (false, false)
+    for i in from..std.num.min(from + 5, lines.len()) {
+        let line = std.text.trim_matches(lines[i].trim(), "*").lower()
+        if i == from && !["from:", "från:", "von:"].any({ word => line.starts_with(word) }) { return false }
+        if ["from:", "från:", "von:"].any({ word => line.starts_with(word) }) { who = true }
+        if ["sent:", "skickat:", "date:", "datum:", "to:", "till:", "subject:", "ämne:", "gesendet:"].any({ word => line.starts_with(word) }) { more = true }
+    }
+    who && more
+}
+
+/// What came with it from the company's own Google group, at its very end.
+priv fn without_footer(text: str, group: str) -> str {
+    let two = group.split_once("@") catch { NotFound => return text.clone() }
+    let lines = text.split("\n").filter { line => !line.trim().is_empty() || true }
+    let way_out = "${two.before}+unsubscribe@${two.after}"
+    let at: Option<u64> = .None
+    for i in 0..lines.len() {
+        let low = lines[i].lower()
+        if low.contains(way_out) && (low.trim().starts_with("to unsubscribe from this group") || low.trim().starts_with("om du vill sluta prenumerera") || low.trim().starts_with("om du vill avsluta prenumerationen")) { at = .Some(i) }
+    }
+    let .Some(found) = at else { return text.clone() }
+    // Only when nothing follows it but the group's own addresses.
+    if lines[found + 1..].any({ line => !line.trim().is_empty() && !line.lower().contains("groups.google.com") }) { return text.clone() }
+    let start = found
+    while start > 0 {
+        let above = lines[start - 1].trim().lower()
+        if !(above.is_empty() || above is "--" | "---" | ">" || above.starts_with("you received this message because you are subscribed") || above.starts_with("du får det här meddelandet") || above.starts_with("du har fått det här meddelandet")) { break }
+        start -= 1
+    }
+    std.text.join(lines.slice(0, start), "\n").trim().clone()
+}

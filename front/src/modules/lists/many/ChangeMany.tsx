@@ -5,7 +5,7 @@ import { IconRestore, IconTrash } from 'twenty-ui/icon';
 
 import { fieldOf } from '@/records/kinds';
 import { Shown } from '@/records/Shown';
-import { isMade, partsOf, type Row, type Values } from '@/records/values';
+import { isMade, isWritten, partsOf, type Row, type Values } from '@/records/values';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { Edit } from '@/lists/Edit';
 import { FieldIcon } from '@/lists/Fields';
@@ -27,7 +27,7 @@ export const ChangeMany = () => {
   const row: Row = { id: 'many', ...values };
   // What no two records may share, and what goes with another field, is not set for many.
   const parts = new Set(kind.fields.flatMap((field) => partsOf(field).slice(1)));
-  const fields = kind.fields.filter(({ name, sets, one, type, common }) => sets && !one && !common && type !== 'data' && type !== 'secret' && name !== 'place' && !parts.has(name));
+  const fields = kind.fields.filter((field) => isWritten(kind, field) && !field.one && !field.common && !['data', 'secret', 'links'].includes(field.type) && field.name !== 'place' && !parts.has(field.name));
   const count = target.count;
 
   return (
@@ -52,7 +52,7 @@ export const ChangeMany = () => {
               {word(field.words)}
             </span>
             <div data-edits="" data-new={isSet ? '' : undefined} onClick={(event) => (field.type === 'flag' ? setValues({ ...values, [field.name]: values[field.name] !== true }) : setEdited({ field, element: event.currentTarget }))}>
-              {isEmptied ? t`Empty` : isSet ? <Shown field={field} row={row} lines={1} still /> : null}
+              {isEmptied ? t`Empty` : !isSet ? null : isMade(field) ? partsOf(field).flatMap((name) => values[name] ?? []).join(', ') : <Shown field={field} row={row} lines={1} still />}
             </div>
             {isSet ? (
               <button type="button" aria-label={t`Leave as it is`} onClick={() => setValues(Object.fromEntries(Object.entries(values).filter(([name]) => !partsOf(field).includes(name))))}>

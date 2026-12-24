@@ -39,7 +39,8 @@ it.each([
   expect(from(address)).toBe(to);
 });
 
-it('sends nobody away from a list before it is known which there are', async () => {
+it('sends nobody anywhere before it is known what there is', async () => {
+  expect(from('/')).toBeUndefined();
   expect(from('/objects/companies')).toBeUndefined();
   await fill(KNOWN);
   expect(from('/objects/deals')).toBe('/not-found');

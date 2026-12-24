@@ -371,7 +371,7 @@ await part("forms that come while the program goes down", 12, async () => {
 await part("a frozen database", 28, async () => {
   const postgres = await alone_with_postgres()
   const { server, sql, token } = await company(), many = crowd([server.base], token)
-  await wait(800)
+  await many.busy()
   await postgres.freeze()
   const start = Date.now()
   const said = await connect(server.base, token).act("me", {}).then(() => "answered", (e) => e.refusal?.code)
@@ -391,8 +391,10 @@ await part("a frozen database", 28, async () => {
   is("so it does when PostgreSQL is started again", await until(server.ready, 30_000), `${Date.now() - down} ms`)
   await until(() => root`SELECT 1`.then(() => true, () => false))
   const again = crowd([server.base], token)
-  await wait(800)
-  const [{ pid }] = await root`SELECT pid FROM pg_stat_activity WHERE datname = ${server.db} AND application_name = 'scope' LIMIT 1`
+  await again.busy()
+  // It is asked while they work, and may meet a moment between two of them.
+  let pid = 0
+  await until(async () => (pid = (await root`SELECT pid FROM pg_stat_activity WHERE datname = ${server.db} AND application_name = 'scope' LIMIT 1`)[0]?.pid ?? 0) > 0)
   await postgres.kill(pid)
   await wait(3_000)
   await again.stop()

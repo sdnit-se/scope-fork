@@ -45,6 +45,16 @@
   "Another beginning of the two headers that the website signs with, such as x-acme": "En annan början på de två huvudena som webbplatsen signerar med, till exempel x-acme",
   "The company's logo": "Företagets logotyp",
   "What stands before the names of the servers outside. Only a copy to try things on has something else, which leads to pretended ones": "Det som står före namnen på servrarna utanför. Bara en kopia att prova på har något annat, som leder till låtsade servrar",
+  "Something is wrong": "Något är fel",
+  "Thank you. Whoever runs Scope sees it now, with the page that you are on.": "Tack. Den som sköter Scope ser det nu, och vilken sida du är på.",
+  "What colleagues say is wrong": "Det här säger kollegor är fel",
+  "Each call stands in the log of the server under its id.": "Varje anrop står i serverns logg under sitt id.",
+  "I have looked": "Jag har tittat",
+  "Something wrong": "Något är fel",
+  "What is wrong": "Vad som är fel",
+  "Where": "Var",
+  "Calls that came to nothing right before": "Anrop som misslyckades strax före",
+  "Somebody has looked": "Någon har tittat",
   "{one} is neither an address nor a domain.": "{one} är varken en adress eller en domän.",
   "From one letter to the next it is 0 to 10 seconds.": "Mellan två mejl är det 0 till 10 sekunder."
 }

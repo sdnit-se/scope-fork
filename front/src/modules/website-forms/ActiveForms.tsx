@@ -20,7 +20,7 @@ const sortName = (sort: string | null) => {
     case 'newsletter':
       return t`Newsletter signup`;
     case 'download':
-      return t({ message: 'Download', context: 'Website forms' });
+      return t`File download`;
     default:
       return t`Other`;
   }

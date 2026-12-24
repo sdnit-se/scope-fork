@@ -70,3 +70,17 @@ test "after a backup is put back, who was erased since is erased again and nothi
         }
     }
 }
+
+test "whoever works here says that something is wrong, and only whoever runs Scope reads it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let lost = scope.production.LostCall { at: "2026-12-28T07:00:00Z", call: new_id()?, does: "change", code: "broken" }
+            let _ = tried(sven, "wrong.tell", scope.production.Tells { page: "/objects/companies", version: "4bf1", lost: [lost.clone()] })?
+            assert refusal(sven, "find", asking("wrong", r#"{"fields":["page"]}"#)).starts_with("unknown")
+            let told = tried(olga()?, "find", asking("wrong", r#"{"fields":["page","made_by","lost"],"where":{"field":"looked_at","empty":true}}"#))?
+            assert at(told, "rows.0.made_by.id") == "${sven.member ?? lost.call}" && at(told, "rows.0.page") == "/objects/companies" && at(told, "rows.0.lost.0.call") == "${lost.call}"
+            assert refusal(olga()?, "change", these([Change.to("wrong", uuid(at(told, "rows.0.id"))?, [to("looked_at", "2026-12-28T07:05:00Z")])])) == "done"
+        }
+    }
+}

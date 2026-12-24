@@ -1,7 +1,6 @@
 import { type JSX, type ReactElement, type ReactNode } from 'react';
 import { type IconComponent, type TablerIconsProps } from 'twenty-ui/icon';
 import { type NavigationDrawerItemIndentationLevel } from './NavigationDrawerItemIndentationLevel';
-import { type NavigationDrawerItemModifier } from './NavigationDrawerItemModifier';
 import { type NavigationDrawerSubItemState } from './NavigationDrawerSubItemState';
 import { type TriggerEventType } from '@/ui/navigation/types/TriggerEventType';
 
@@ -21,7 +20,6 @@ export type NavigationDrawerItemProps = {
   'aria-expanded'?: boolean;
   'aria-controls'?: string;
   active?: boolean;
-  modifier?: NavigationDrawerItemModifier;
   rightOptions?: ReactNode;
   alwaysShowRightOptions?: boolean;
   isDragging?: boolean;

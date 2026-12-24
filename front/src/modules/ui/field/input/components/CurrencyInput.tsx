@@ -1,17 +1,13 @@
 import { isDefined } from 'twenty-shared/utils';
 import { styled } from '@linaria/react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
-import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { CURRENCIES } from '@/ui/input/components/internal/currency/constants/Currencies';
 import { CurrencyPickerDropdownButton } from '@/ui/input/components/internal/currency/components/CurrencyPickerDropdownButton';
-import { CURRENCY_MICROS_DECIMAL_PLACES } from '@/ui/field/input/constants/CurrencyMicrosDecimalPlaces';
-import { IMaskInput } from 'react-imask';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
-import { getSeparatorsForNumberFormat } from '@/localization/utils/getSeparatorsForNumberFormat';
 
-export const StyledIMaskInput = styled.div`
+const StyledInput = styled.div`
   display: contents;
 
   > input {
@@ -49,11 +45,22 @@ const StyledIcon = styled.div`
   padding-left: ${themeCssVariables.spacing[1]};
 `;
 
+const StyledSorry = styled.p`
+  color: ${themeCssVariables.color.red};
+  font-size: ${themeCssVariables.font.size.sm};
+  margin: 0;
+  max-width: 260px;
+  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
+`;
+
 export type CurrencyInputProps = {
   instanceId: string;
   placeholder?: string;
   autoFocus?: boolean;
+  /** What stands in the box, as it is typed. */
   value: string;
+  /** What is wrong with it. */
+  sorry?: string;
   currencyCode: string;
   onEnter: (newText: string) => void;
   onEscape: (newText: string) => void;
@@ -68,6 +75,7 @@ export const CurrencyInput = ({
   instanceId,
   autoFocus,
   value,
+  sorry,
   currencyCode,
   placeholder,
   onEnter,
@@ -79,33 +87,12 @@ export const CurrencyInput = ({
   onSelect,
 }: CurrencyInputProps) => {
   const theme = useTheme();
-  const [internalText, setInternalText] = useState(value);
-  const { numberFormat } = useNumberFormat();
-
-  const wrapperRef = useRef<HTMLInputElement>(null);
-
-  const { thousandsSeparator, radix } =
-    getSeparatorsForNumberFormat(numberFormat);
-
-  // imask re-emits accept while formatting the incoming value, with no
-  // originating input event; only a user keystroke may change the draft
-  const handleAccept = (value: string, event?: InputEvent) => {
-    if (!isDefined(event)) {
-      return;
-    }
-
-    setInternalText(value);
-    onChange?.(value);
-  };
-
-  const handleCurrencyChange = (newCurrencyCode: string) => {
-    onSelect?.(newCurrencyCode);
-  };
+  const wrapperRef = useRef<HTMLDivElement>(null);
 
   useRegisterInputEvents({
     focusId: instanceId,
     inputRef: wrapperRef,
-    inputValue: internalText,
+    inputValue: value,
     onEnter,
     onEscape,
     onClickOutside,
@@ -113,46 +100,37 @@ export const CurrencyInput = ({
     onShiftTab,
   });
 
-  const currency = CURRENCIES.find(({ value }) => value === currencyCode);
-
-  useEffect(() => {
-    setInternalText(value);
-  }, [value]);
-
-  const Icon = currency?.Icon;
+  const Icon = CURRENCIES.find(({ value }) => value === currencyCode)?.Icon;
 
   return (
-    <StyledContainer ref={wrapperRef}>
-      <CurrencyPickerDropdownButton
-        selectedCurrencyCode={currencyCode}
-        onChange={handleCurrencyChange}
-      />
-      <StyledIcon>
-        {isDefined(Icon) && (
-          <Icon
-            color={theme.font.color.tertiary}
-            size={theme.icon.size.md}
-            stroke={theme.icon.stroke.sm}
-          />
-        )}
-      </StyledIcon>
-      <StyledIMaskInput>
-        <IMaskInput
-          mask={Number}
-          thousandsSeparator={thousandsSeparator}
-          radix={radix}
-          scale={CURRENCY_MICROS_DECIMAL_PLACES}
-          onAccept={(value: string, _maskRef: unknown, event?: InputEvent) =>
-            handleAccept(value, event)
-          }
-          inputRef={wrapperRef}
-          autoComplete="off"
-          placeholder={placeholder}
-          autoFocus={autoFocus}
-          value={value}
-          unmask
+    <div ref={wrapperRef}>
+      <StyledContainer>
+        <CurrencyPickerDropdownButton
+          selectedCurrencyCode={currencyCode}
+          onChange={(code) => onSelect?.(code)}
         />
-      </StyledIMaskInput>
-    </StyledContainer>
+        <StyledIcon>
+          {isDefined(Icon) && (
+            <Icon
+              color={theme.font.color.tertiary}
+              size={theme.icon.size.md}
+              stroke={theme.icon.stroke.sm}
+            />
+          )}
+        </StyledIcon>
+        <StyledInput>
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            aria-invalid={sorry !== undefined || undefined}
+            placeholder={placeholder}
+            autoFocus={autoFocus}
+            value={value}
+            onChange={({ target }) => onChange?.(target.value)}
+          />
+        </StyledInput>
+      </StyledContainer>
+      {sorry !== undefined && <StyledSorry role="alert">{sorry}</StyledSorry>}
+    </div>
   );
 };

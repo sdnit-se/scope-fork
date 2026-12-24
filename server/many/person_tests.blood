@@ -153,3 +153,20 @@ test "a legal hold on anything of theirs stops all of it, and so does what only 
         }
     }
 }
+
+test "whoever has a short name or address takes nobody along whose name begins or ends with it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, bo) = (hired("Sven", ["seller"])?, new_id()?)
+            let _ = as_scope([Change.make("person", bo, [to("given", "Bo"), to("family", "Ek"), to("email", "ek@fjall.test")])])?
+            let said = ["Bo Eklund ringde", "Jumbo ekonomi", "Till anna.ek@fjall.test", "Bo Eks båt", "Hej\nek@fjall.test"]
+            let _ = as_scope([Change.make("note", new_id()?, [to("body", one)]) for one in said])?
+            for one in said { let _ = Db.ask(sql"INSERT INTO call (id, steps, due) VALUES (gen_random_uuid(), json_build_array(json_build_object('do', 'nothing', 'with', $one::text)), now() + interval '9 years')")? }
+            let named = tried(sven, "person.all", scope.many.AllAbout { person: bo })?
+            assert at(named, "parts.1.rows.*.body").split("|").len() == 2 && at(named, "parts.1.ends") == "named"
+            let _ = tried(sven, "person.erase", scope.many.Forget { person: bo, erase: [uuid(id)? for id in at(named, "parts.1.rows.*.id").split("|")], keep: [] })?
+            // What only has his name in it is still done, since it can be about somebody else.
+            assert Db.ask(sql"SELECT string_agg(steps -> 0 ->> 'with', '|' ORDER BY steps ->> 0) FROM call WHERE steps -> 0 ->> 'do' = 'nothing'")? == "Bo Eklund ringde|Bo Eks båt|Jumbo ekonomi|Till anna.ek@fjall.test" && Db.ask(sql"SELECT count(*) FROM note")? == "3"
+        }
+    }
+}

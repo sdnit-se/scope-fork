@@ -119,12 +119,9 @@ priv fn told(deliveries: Vec<scope.Done>) needs { scope.Records } fails { scope.
 @derive(std.Json)
 priv struct Asked { mail: str, mailbox: Option<scope.Id>, at: str, key: Option<scope.Secret> }
 
-/// A file in a mail, with its bytes in base64.
+/// A mail as it came, in base64.
 @derive(std.Json)
-priv struct Enclosed { name: str, kind: str, data: str }
-
-@derive(std.Json)
-priv struct Fetched { came: Option<str>, spam: bool, mail: scope.mail.Message, refers: Vec<str>, reply_to: Vec<scope.mail.Person>, behind: str, marks: str, files: Vec<Enclosed> }
+priv struct Fetched { came: Option<str>, source: str }
 
 @derive(std.Json)
 priv struct Source { download_url: str }
@@ -152,30 +149,30 @@ priv fn fetch_mail(ask: Asked) -> Option<Fetched> needs { scope.Outside, scope.V
     let .Some(source) = one.raw else { fail scope.Refusal.new(.Busy, "Resend does not say where the mail is.") }
     let whole = scope.Outside.web(scope.Ask.get(source.download_url))?
     if !whole.good() { fail scope.Refusal.new(.Busy, "Resend answers ${whole.status} when a mail is fetched.") }
-    .Some(read(whole.body, one.created_at)?)
+    .Some(Fetched { came: one.created_at.clone(), source: std.enc.base64_str(whole.body, .Standard) })
 }
 
-/// A mail as it came, read as far as it is kept.
-priv fn read(source: Vec<u8>, came: Option<str>) -> Fetched fails { scope.Refusal } {
-    let whole = scope.mail.part_of(source)
+/// What there is to know of a mail before it is kept.
+priv struct Known { spam: bool, mail: scope.mail.Message, refers: Vec<str>, reply_to: Vec<scope.mail.Person>, behind: str, marks: str }
+
+/// Whoever writes a mail may write as much as they like in its head, and nobody reads more of a line than this.
+priv fn short(text: str) -> str { text[..text.floor_char_boundary(std.num.min(1_000, text.len()))].clone() }
+
+priv fn read(whole: scope.mail.Part) -> Known fails { scope.Refusal } {
     let mail = scope.mail.message_of(whole) ?? fail scope.Refusal.new(.Invalid, "A mail came that is neither from anybody nor has an id.")
-    let refers: Vec<str> = []
-    for name in ["references", "in-reply-to"] { for one in scope.mail.head_in(whole.heads, name).replace(">", "> ").split_whitespace() { let id = scope.mail.bare_id(one); if !id.is_empty() && one.contains("<") && !refers.contains(id) { refers.push(id) } } }
-    // A conversation may be long. How it began and how it went on lately is enough to know it by.
-    while refers.len() > 20 { let _ = refers.remove(1) ?? "" }
-    let called = if mail.subject.is_empty() { "mail" } else { scope.shortly(mail.subject).replace("/", "-") }
-    let files: Vec<Enclosed> = [Enclosed { name: "$called.eml", kind: "message/rfc822", data: std.enc.base64_str(source, .Standard) }]
-    enclosed(whole, mut files)
-    Fetched {
-        came: came.clone(), spam: is_spam(whole.heads), mail, refers, reply_to: scope.mail.people_in(scope.mail.head_in(whole.heads, "reply-to")),
-        behind: scope.mail.head_in(whole.heads, "x-original-from"), marks: scope.mail.head_in(whole.heads, REPLY_MARK), files,
-    }
+    Known { spam: is_spam(whole.heads), mail, refers: refers_in(whole.heads), reply_to: scope.mail.people_in(scope.mail.head_in(whole.heads, "reply-to")), behind: scope.mail.head_in(whole.heads, "x-original-from"), marks: scope.mail.head_in(whole.heads, REPLY_MARK) }
 }
 
-/// The files that a person would see on it.
-priv fn enclosed(part: scope.mail.Part, mut out: Vec<Enclosed>) {
-    for one in part.parts { enclosed(one, mut out) }
-    if scope.mail.name_of(part) is .Some(name) { out.push(Enclosed { name, kind: part.kind.clone(), data: std.enc.base64_str(part.body, .Standard) }) }
+/// The ids of the mails before it. A conversation may be long. How it began and how it went on lately is enough to know it by.
+priv fn refers_in(heads: Vec<scope.Header>) -> Vec<str> {
+    let said = "${scope.mail.head_in(heads, "references")} ${scope.mail.head_in(heads, "in-reply-to")}".replace(">", "> ").split_whitespace()
+    let out: Vec<str> = []
+    for i in 0..said.len() {
+        let id = if (i == 0 || i + 30 > said.len()) && said[i].contains("<") { scope.mail.bare_id(said[i]) } else { "" }
+        if !id.is_empty() && !out.contains(id) { out.push(id) }
+    }
+    while out.len() > 20 { let _ = out.remove(1) ?? "" }
+    out
 }
 
 /// Whether a mail server on the way has said so. The first line of a name is from the last server, whose word counts.
@@ -194,8 +191,11 @@ priv struct Clock { at: str }
 
 /// Puts it where it belongs. The same mail that comes twice, here or from the old program, is there once.
 priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
-    let .Some(one) = found else { return scope.Touched { touched: 0 } }
+    let .Some(came) = found else { return scope.Touched { touched: 0 } }
     let .Some(mailbox) = ask.mailbox else { return scope.Touched { touched: 0 } }
+    let source = std.enc.base64_decode_vec(came.source, .Standard) ?? []
+    let whole = scope.mail.part_of(source)
+    let one = read(whole)?
     let mail: view scope.mail.Message = one.mail
     let before: Option<Ref> = scope.known_one(sql"SELECT id FROM message WHERE message_id = ${mail.id}")?
     if before.is_some() { return scope.Touched { touched: 0 } }
@@ -225,17 +225,17 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
         JOIN thread t ON t.id = x.thread WHERE t.mailbox = $mailbox ORDER BY x.came DESC LIMIT 1
         """)?
     // The time that the mail gives, unless its clock was wrong.
-    let clock: Vec<Clock> = scope.known(sql"SELECT CASE WHEN x.said BETWEEN x.came - interval '7 days' AND x.came + interval '10 minutes' THEN x.said ELSE x.came END AS at FROM (SELECT ${mail.at}::timestamptz AS said, coalesce(${one.came}::timestamptz, now()) AS came) x")?
+    let clock: Vec<Clock> = scope.known(sql"SELECT CASE WHEN x.said BETWEEN x.came - interval '7 days' AND x.came + interval '10 minutes' THEN x.said ELSE x.came END AS at FROM (SELECT ${mail.at}::timestamptz AS said, coalesce(${came.came}::timestamptz, now()) AS came) x")?
     let (body, quoted) = cut(mail.text)
     let message = scope.Records.id_for("mail:${ask.mail}:message")?
     let thread = if home is .Some(there) { there.thread } else { scope.Records.id_for("mail:${ask.mail}:thread")? }
     let changes: Vec<scope.Change> = []
-    if home.is_none() { changes.push(scope.Change.make("thread", thread, [scope.to("mailbox", mailbox), scope.to("subject", bare_subject(mail.subject))])) }
+    if home.is_none() { changes.push(scope.Change.make("thread", thread, [scope.to("mailbox", mailbox), scope.to("subject", short(bare_subject(mail.subject)))])) }
     // Somebody who writes again is heard, though the conversation was thrown away.
     if home is .Some(there) && there.trashed && !one.spam { changes.push(scope.Change { kind: "thread", id: .Some(thread), trash: .Some(false) }) }
     changes.push(scope.Change.make("message", message, [
-        scope.to("thread", thread), scope.to("subject", mail.subject), scope.to("message_id", mail.id), scope.to("refers", one.refers), scope.to("direction", if sent { "sent" } else { "received" }), scope.to("at", clock[0].at),
-        scope.to("sender", address_of(mail.from)), scope.to("sender_name", name_of(mail.from)), scope.to("answer_to", address_of(to)), scope.to("answer_name", name_of(to)),
+        scope.to("thread", thread), scope.to("subject", short(mail.subject)), scope.to("message_id", mail.id), scope.to("refers", one.refers), scope.to("direction", if sent { "sent" } else { "received" }), scope.to("at", clock[0].at),
+        scope.to("sender", address_of(mail.from)), scope.to("sender_name", short(name_of(mail.from))), scope.to("answer_to", address_of(to)), scope.to("answer_name", short(name_of(to))),
         scope.to("others", others), scope.to("outsiders", outsiders), scope.to("body", body), scope.to("quoted", quoted),
     ]))
     scope.Records.acting("mail-arrived")?
@@ -244,21 +244,28 @@ priv fn keep_mail(ask: Asked, found: Option<Fetched>) -> scope.Touched needs { s
     let touched = scope.Records.put(changes)?
     if !one.spam { stands_on([thread])? }
     if reply is .Some(id) { came_back(id, mail.id)? }
-    for i in 0..one.files.len() { keep_file(scope.Records.id_for("mail:${ask.mail}:file $i")?, message, one.files[i])? }
+    let called = if mail.subject.is_empty() { "mail" } else { scope.shortly(mail.subject).replace("/", "-") }
+    keep_file(scope.Records.id_for("mail:${ask.mail}:file 0")?, message, "$called.eml", "message/rfc822", source)?
+    let _ = keep_files(whole, ask.mail, message, 1)?
     scope.Touched { touched }
 }
 
-priv fn keep_file(id: scope.Id, message: scope.Id, file: Enclosed) needs { scope.Records } fails { scope.Refusal } {
-    let bytes = std.enc.base64_decode_vec(file.data, .Standard) ?? []
+/// Keeps the files that a person would see on it, and gives the number of the next. They are read out of the mail one by one, since all of them
+/// beside it would be more than a cell can hold.
+priv fn keep_files(part: scope.mail.Part, mail: str, message: scope.Id, first: u64) -> u64 needs { scope.Records } fails { scope.Refusal } {
+    let n = first
+    for one in part.parts { n = keep_files(one, mail, message, n)? }
+    let .Some(name) = scope.mail.name_of(part) else { return n }
+    // What it is goes by its bytes, and not by what somebody has written beside it. A mail that was enclosed is a file like the others.
+    let type = scope.files.what_it_is(name, std.slice.to_vec(part.body[..std.num.min(scope.PART_OF_FILE, part.body.len())])) ?? ""
+    keep_file(scope.Records.id_for("mail:$mail:file $n")?, message, if name.len() <= 255 { name } else { "${name[..name.floor_char_boundary(200)]}…${name[name.floor_char_boundary(name.len() - 40)..]}" }, if type is "" | "message/rfc822" { "application/octet-stream" } else { type }, part.body)?
+    n + 1
+}
+
+priv fn keep_file(id: scope.Id, message: scope.Id, name: str, type: str, bytes: [u8]) needs { scope.Records } fails { scope.Refusal } {
     if bytes.is_empty() { return }
-    let _ = scope.Records.put([scope.Change.make("file", id, [scope.to("name", file.name), scope.to("on", message), scope.to("type", file.kind), scope.to("size", bytes.len())])])?
-    let (part, at): (u64, u64) = (0, 0)
-    while at < bytes.len() {
-        let end = std.num.min(at + scope.PART_OF_FILE, bytes.len())
-        scope.Records.store(id, part, bytes.slice(at, end))?
-        at = end
-        part += 1
-    }
+    let _ = scope.Records.put([scope.Change.make("file", id, [scope.to("name", name), scope.to("on", message), scope.to("type", type), scope.to("size", bytes.len())])])?
+    for part in 0..(bytes.len() + scope.PART_OF_FILE - 1) / scope.PART_OF_FILE { scope.Records.store(id, part, std.slice.to_vec(bytes[part * scope.PART_OF_FILE..std.num.min((part + 1) * scope.PART_OF_FILE, bytes.len())]))? }
 }
 
 /// The addresses of the company's own: shared mailboxes, what letters come from, and colleagues.
@@ -287,12 +294,9 @@ priv fn name_of(who: Option<scope.mail.Person>) -> str {
 
 /// The subject of a conversation, without what programs put before it when somebody answers.
 priv fn bare_subject(subject: str) -> str {
-    let rest = subject.trim().clone()
-    loop {
-        let two = rest.split_once(":") catch { NotFound => return rest }
-        if !(two.before.trim().lower() is "re" | "sv" | "aw" | "vs") { return rest }
-        rest = two.after.trim().clone()
-    }
+    let at: u64 = 0
+    while (try subject.find_from(":", at)).ok() is .Some(end) && subject[at..end].trim().lower() is "re" | "sv" | "aw" | "vs" { at = end + 1 }
+    subject[at..].trim().clone()
 }
 
 // ── Whom it is about ──

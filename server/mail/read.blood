@@ -86,14 +86,53 @@ pub fn head_in(heads: Vec<scope.Header>, name: str) -> str {
     ""
 }
 
-/// What stands for a name after the first `;` of a header, such as the charset of a text, with or without quotes.
+/// What stands for a name after the first `;` of a header, such as the charset of a text, with or without quotes. A name of a file with other
+/// letters in it may be written as `filename*=utf-8''b%C3%A5t.pdf`, and a long one in pieces, `filename*0="b"; filename*1="oat.pdf"` (RFC 2231).
 priv fn asked_of(value: str, name: str) -> str {
-    let parts = value.split(";")
-    for i in 1..parts.len() {
-        let two = parts[i].split_once("=") catch { NotFound => continue }
-        if two.before.trim().lower() == name { return std.text.trim_matches(two.after.trim(), "\"").clone() }
+    let (all, bytes, letters): (Vec<(str, str)>, Vec<u8>, str) = (settings_in(value), [], "")
+    for (key, said) in all { if key == name { return said.clone() } }
+    for n in 0..std.num.min(all.len(), 100) {
+        let .Some(at) = all.find_index({ one => one.0 == "$name*$n" || one.0 == "$name*$n*" || n == 0 && one.0 == "$name*" }) else { break }
+        let (key, said) = all[at].clone()
+        if n == 0 && key.ends_with("*") && said.split("'").len() > 2 {
+            letters = said.split("'")[0].clone()
+            said = said[letters.len() + said.split("'")[1].len() + 2..].clone()
+        }
+        bytes.append_move(if key.ends_with("*") { from_quoted(std.bytes.of_str(said.replace("=", "%3D").replace("%", "=")), false) } else { std.bytes.of_str(said) })
     }
-    ""
+    words_from(bytes, letters)
+}
+
+/// Everything of the form `name=value` after the first `;`. What is in quotes may hold any sign.
+priv fn settings_in(value: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let at = value.find(";") ?? return out
+    while at < value.len() {
+        let end = value.find_from("=", at) ?? return out
+        // Something before it that has no value is passed over.
+        let before = value[at + 1..end].clone().split(";")
+        let name = before[before.len() - 1].trim().lower()
+        at = end + 1
+        while at < value.len() && value.byte(at) == ' ' { at += 1 }
+        let said = ""
+        if at < value.len() && value.byte(at) == '"' {
+            at += 1
+            while at < value.len() && value.byte(at) != '"' {
+                if value.byte(at) == '\\' && at + 1 < value.len() { at += 1 }
+                let next = at + 1
+                while next < value.len() && !value.is_char_boundary(next) { next += 1 }
+                said.push(value[at..next])
+                at = next
+            }
+            at = value.find_from(";", at) ?? value.len()
+        } else {
+            let start = at
+            at = value.find_from(";", at) ?? value.len()
+            said = value[start..at].trim().clone()
+        }
+        out.push((name, said))
+    }
+    out
 }
 
 /// Where that begins and ends which stands between lines that are the mark, up to the one that ends them.

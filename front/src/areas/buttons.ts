@@ -1,58 +1,24 @@
 import { type CommandMenuContextApi } from 'twenty-shared/types';
 
 import { areas } from '~/areas/all';
-import { word } from '~/areas/word';
-import {
-  CommandMenuItemAvailabilityType,
-  type CommandMenuItemFieldsFragment,
-  EngineComponentKey,
-} from '~/generated-metadata/graphql';
+import { type Button } from '~/areas/area';
 
-const AVAILABILITY = {
-  everywhere: CommandMenuItemAvailabilityType.GLOBAL,
-  kind: CommandMenuItemAvailabilityType.GLOBAL_OBJECT_CONTEXT,
-  records: CommandMenuItemAvailabilityType.RECORD_SELECTION,
-};
-
-const all = () =>
+/** Every button there is, in the order of the areas. */
+export const allButtons = (): Button[] =>
   areas.flatMap(({ buttons = [] }) =>
     typeof buttons === 'function' ? buttons() : buttons,
   );
 
-/** The area's button with that name. In the lists of buttons its name is its id. */
-export const areaButton = (name: string) =>
-  all().find((button) => button.name === name);
+const isAmongRecords = ({ pageType }: CommandMenuContextApi) =>
+  ['INDEX_PAGE', 'RECORD_PAGE'].includes(pageType);
 
-/** The areas' buttons that belong where the person is. */
-export const areaButtons = (
-  here: CommandMenuContextApi,
-): CommandMenuItemFieldsFragment[] =>
-  all()
-    .filter(
-      ({ kind, when }) =>
-        (kind === undefined || kind === here.objectMetadataItem.nameSingular) &&
-        (when === undefined || when(here)),
-    )
-    .map(({ name, label, text, place, shown = false }, index) => ({
-      __typename: 'CommandMenuItem',
-      id: name,
-      label: word(label),
-      availabilityType: AVAILABILITY[place],
-      isPinned: shown,
-      position: index,
-      isActive: true,
-      engineComponentKey: EngineComponentKey.FRONT_COMPONENT_RENDERER,
-      universalIdentifier: null,
-      applicationId: null,
-      frontComponentId: null,
-      frontComponent: null,
-      icon: null,
-      shortLabel: text === undefined ? null : word(text),
-      hotKeys: null,
-      conditionalAvailabilityExpression: null,
-      conditionalPinnedExpression: null,
-      availabilityObjectMetadataId: null,
-      navigationTargetObjectMetadataId: null,
-      pageLayoutId: null,
-      payload: null,
-    }));
+/** The buttons that belong where the person is. */
+export const buttonsFor = (here: CommandMenuContextApi) =>
+  allButtons().filter(
+    ({ place, group, kind, when }) =>
+      (place === 'everywhere' || isAmongRecords(here)) &&
+      (place !== 'records' || here.numberOfSelectedRecords > 0) &&
+      (group !== 'view' || here.numberOfSelectedRecords === 0) &&
+      (kind === undefined || kind === here.objectMetadataItem.nameSingular) &&
+      (when === undefined || when(here)),
+  );

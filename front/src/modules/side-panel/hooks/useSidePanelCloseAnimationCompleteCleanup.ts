@@ -1,7 +1,3 @@
-import { pageLayoutDraggedAreaComponentState } from '@/page-layout/states/pageLayoutDraggedAreaComponentState';
-import { pageLayoutEditingWidgetIdComponentState } from '@/page-layout/states/pageLayoutEditingWidgetIdComponentState';
-import { pageLayoutTabSettingsOpenTabIdComponentState } from '@/page-layout/states/pageLayoutTabSettingsOpenTabIdComponentState';
-import { widgetInsertionContextComponentState } from '@/page-layout/states/widgetInsertionContextComponentState';
 import { SIDE_PANEL_CONTEXT_CHIP_GROUPS_DROPDOWN_ID } from '@/side-panel/constants/SidePanelContextChipGroupsDropdownId';
 import { SIDE_PANEL_SELECTABLE_LIST_ID } from '@/side-panel/constants/SidePanelSelectableListId';
 import { hasUserSelectedSidePanelListItemState } from '@/side-panel/states/hasUserSelectedSidePanelListItemState';
@@ -19,8 +15,6 @@ import { emitSidePanelCloseEvent } from '@/ui/layout/side-panel/utils/emitSidePa
 import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
 import { useStore } from 'jotai';
 import { useCallback } from 'react';
-import { CoreObjectNameSingular } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
 import { releaseRemovedRoutedFlowStateScopes } from '@/side-panel/routing/utils/releaseRemovedRoutedFlowStateScopes';
 
 export const useSidePanelCloseAnimationCompleteCleanup = () => {
@@ -39,46 +33,9 @@ export const useSidePanelCloseAnimationCompleteCleanup = () => {
       const currentNavigationStack = store.get(
         sidePanelNavigationStackState.atom,
       );
-      const pageLayoutSidePanelTarget =
-        currentNavigationStack.at(-1)?.pageLayoutSidePanelTarget;
       const morphItemsByPage = store.get(
         sidePanelNavigationMorphItemsByPageState.atom,
       );
-
-      // Record pages keep the edited widget selected once the panel closes,
-      // e.g. a widget just added from the widget picker
-      if (
-        isDefined(pageLayoutSidePanelTarget) &&
-        pageLayoutSidePanelTarget.targetRecordIdentifier
-          .targetObjectNameSingular === CoreObjectNameSingular.Dashboard
-      ) {
-        const { pageLayoutId } = pageLayoutSidePanelTarget;
-
-        store.set(
-          pageLayoutEditingWidgetIdComponentState.atomFamily({
-            instanceId: pageLayoutId,
-          }),
-          null,
-        );
-        store.set(
-          pageLayoutTabSettingsOpenTabIdComponentState.atomFamily({
-            instanceId: pageLayoutId,
-          }),
-          null,
-        );
-        store.set(
-          pageLayoutDraggedAreaComponentState.atomFamily({
-            instanceId: pageLayoutId,
-          }),
-          null,
-        );
-        store.set(
-          widgetInsertionContextComponentState.atomFamily({
-            instanceId: pageLayoutId,
-          }),
-          null,
-        );
-      }
 
       store.set(isSidePanelOpenedState.atom, false);
       store.set(sidePanelSearchState.atom, '');

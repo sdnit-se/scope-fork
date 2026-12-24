@@ -166,6 +166,12 @@ test "a test goes to oneself or an address for tests, needs nobody's yes, and ne
             assert mails_sent() == 3 && pressed(olga, mail).len() == 36
             let _ = all_done()?
             assert mails_sent() == 4
+            // A list of nobody but ourselves asks for no yes either, but it is a mailing like any other.
+            let (ourselves, _) = listed_people(olga, ["test@example.test"])?
+            let before = mails_sent()
+            let to_us = mail_to(olga, ourselves, "newsletter")?
+            assert at(looked(sven, to_us)?, "people.*.newsletter") == "" && at(looked(sven, to_us)?, "gets") == "1" && !pressed(sven, to_us).contains(":") && all_done()? > 0
+            assert at(tried(sven, "find", asking("draft", "{\"fields\":[\"state\"],\"where\":{\"field\":\"id\",\"is\":\"$to_us\"}}"))?, "rows.0.state") == "sent" && mails_sent() == before + 1
         }
     }
 }

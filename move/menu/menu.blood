@@ -10,8 +10,8 @@ pub fn area(mut p: moving.Plan) {
     // A kind had a colour of its own there, which showed nowhere but in the menu.
     p.made("color", "color", "coalesce(t.color, CASE WHEN t.type::text = 'OBJECT' THEN (SELECT o.color FROM core.\"objectMetadata\" o WHERE o.id = t.\"targetObjectMetadataId\") END)")
     p.made("kind", "targetObjectMetadataId", "CASE WHEN t.type::text = 'OBJECT' THEN $KIND END")
-    p.made("target", "viewId pageLayoutId targetRecordId", "CASE t.type::text WHEN 'VIEW' THEN t.\"viewId\" WHEN 'PAGE_LAYOUT' THEN t.\"pageLayoutId\" WHEN 'RECORD' THEN t.\"targetRecordId\" END")
-    p.made("address", "link", "CASE WHEN t.type::text = 'LINK' THEN t.link END")
+    p.made("target", "viewId pageLayoutId targetRecordId", "CASE t.type::text WHEN 'VIEW' THEN t.\"viewId\" WHEN 'PAGE_LAYOUT' THEN CASE WHEN $OF_OURS IS NULL THEN t.\"pageLayoutId\" END WHEN 'RECORD' THEN t.\"targetRecordId\" END")
+    p.made("address", "link pageLayoutId", "CASE t.type::text WHEN 'LINK' THEN t.link WHEN 'PAGE_LAYOUT' THEN $OF_OURS END")
     p.same("folder", "folderId")
     p.same("place", "position")
     p.made("member", "userWorkspaceId", "(SELECT m.id FROM \"workspaceMember\" m JOIN core.\"userWorkspace\" u ON u.\"userId\" = m.\"userId\" WHERE u.id = t.\"userWorkspaceId\")")
@@ -25,6 +25,9 @@ pub fn area(mut p: moving.Plan) {
     p.leaves("position", "Nobody sorted what they had taken away")
 }
 
+/// The pages of their own that are the program's now: the main switch for mail to many, and the shared inbox. A release of the old program gave
+/// them their permanent ids.
+priv const OF_OURS: str = "(SELECT CASE l.\"universalIdentifier\" WHEN 'a0acaf9f-3eb6-43e8-a026-202568c41295' THEN '/settings/mailings' WHEN '84196942-85b6-4829-b72e-53a581f2bbf9' THEN '/mailbox' END FROM core.\"pageLayout\" l WHERE l.id = t.\"pageLayoutId\")"
 priv const KIND: str = "(SELECT x ->> 'kind' FROM jsonb_array_elements({fields}::jsonb) x JOIN core.\"objectMetadata\" o ON o.\"nameSingular\" = ltrim(x ->> 'table', '_') WHERE o.id = coalesce((SELECT v.\"objectMetadataId\" FROM core.view v WHERE v.id = t.\"viewId\"), t.\"targetObjectMetadataId\") LIMIT 1)"
 priv const KNOWN: str = "(t.type::text IN ('FOLDER', 'LINK', 'PAGE_LAYOUT') OR t.type::text IN ('OBJECT', 'VIEW', 'RECORD') AND $KIND IS NOT NULL)"
 priv const CHOOSER: str = "(SELECT m.id FROM \"workspaceMember\" m WHERE m.id::text = t.\"workspaceMemberId\")"

@@ -7,6 +7,7 @@ import { useToast } from 'twenty-ui/components/feedback';
 import { Button } from 'twenty-ui/primitives/input';
 
 import { TextInput } from '@/ui/input/components/TextInput';
+import { word } from '~/areas/word';
 
 type Pause = Row<'pause', 'starts_at' | 'ends_at' | 'link'>;
 
@@ -48,7 +49,7 @@ const Planned = ({ pause }: { pause?: Pause }) => {
   const [link, setLink] = useState(pause?.link ?? '');
   const { enqueueToast } = useToast();
   const say = (error: unknown) =>
-    enqueueToast({ status: 'error', children: sentence(error) });
+    enqueueToast({ status: 'error', children: word(sentence(error)) });
 
   const plan = () => {
     const set = {

@@ -23,17 +23,15 @@ pub struct Told {
 /// History, without the fields `by` may not see, the lines that then say nothing, and the records that are closed to them.
 /// Previews, answers and the history of a record all read it here.
 priv fn lines(by: Actor, which: sql.Query, limit: u64 = 1_000, newest: bool = false) -> Vec<Told> needs { Db } fails { Refusal } {
-    let guards = remembered_text("lines ${std.json.encode(Seer.of(by))}", sql"""
-        SELECT coalesce('CASE c.kind ' || string_agg(format('WHEN %L THEN EXISTS (SELECT FROM %I t WHERE t.id = c.record AND %s)', name, name, guard), ' ') || ' ELSE true END', 'true') AS said
-        FROM (SELECT k.name, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guard FROM kind k WHERE k.mine IS NOT NULL OR k."on" IS NOT NULL) x WHERE guard <> 'true'
-        """)?
+    let guards: Vec<sql.Query> = [sql"WHEN ${kind.name} THEN EXISTS (SELECT FROM ${sql.ident(kind.name)} t WHERE t.id = c.record AND ${kind.guard()})" for kind in shapes(by)? if kind.guarded != "true"]
+    let open = if guards.is_empty() { sql"true" } else { sql"CASE c.kind ${sql.join_queries(guards, " ")} ELSE true END" }
     rows(sql"""
         WITH s AS MATERIALIZED (SELECT kind, sees || '{erased}' AS sees FROM ${sight(by)?})
         SELECT c.n, c.at, c.kind, c.record AS id, c.call, ${sql.frag(FULL_NAME)} AS who, c.via, c.rule, c.was, c.now FROM (
           SELECT c.n, c.at, c.kind, c.record, c.call, c.by, c.via, c.rule, c.was IS NULL AS made,
             (SELECT jsonb_object_agg(key, value) FROM jsonb_each(c.was) WHERE key = ANY (s.sees)) AS was,
             (SELECT jsonb_object_agg(key, value) FROM jsonb_each(c.now) WHERE key = ANY (s.sees)) AS now
-          FROM change c JOIN s ON s.kind = c.kind WHERE $which AND ${sql.frag(guards)}
+          FROM change c JOIN s ON s.kind = c.kind WHERE $which AND $open
         ) c LEFT JOIN member t ON t.id = c.by WHERE made OR was IS NOT NULL ORDER BY n ${sql.frag(if newest { "DESC" } else { "ASC" })} LIMIT $limit
         """)?
 }

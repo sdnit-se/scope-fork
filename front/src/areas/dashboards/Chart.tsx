@@ -6,7 +6,7 @@ import { formatToShortNumber } from 'twenty-shared/utils';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
-import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';
+import { Waiting } from '@/records/page/Waiting';
 import { kindOf, kindsState } from '@/records/kinds';
 import { both, fieldAt, mayAsk, testFor } from '~/areas/dashboards/ask';
 import { Drawing } from '~/areas/dashboards/Drawing';
@@ -121,7 +121,7 @@ export const Chart = ({ chart, period, still }: ChartProps) => {
       : undefined,
   );
 
-  if (kinds.length === 0) return <WidgetSkeletonLoader />;
+  if (kinds.length === 0) return <Waiting />;
   if (!open)
     return (
       <StyledSaid>{t`This shows something that is closed to you, or that is gone.`}</StyledSaid>
@@ -130,7 +130,7 @@ export const Chart = ({ chart, period, still }: ChartProps) => {
     return sorry || part.sorry ? (
       <StyledSaid role="alert">{word(sorry ?? part.sorry ?? '')}</StyledSaid>
     ) : (
-      <WidgetSkeletonLoader />
+      <Waiting />
     );
 
   const full = (value: number) =>

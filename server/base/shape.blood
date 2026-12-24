@@ -127,10 +127,10 @@ pub struct Kind {
 /// The kinds `by` may see, or the one named.
 priv fn shapes(by: Actor, name: str = "") -> Vec<Kind> needs { Db } fails { Refusal } {
     decoded(remembered("kinds $name ${std.json.encode(Seer.of(by))}", sql"""
-        WITH s AS MATERIALIZED (SELECT * FROM ${sight(by)?}),
-          named AS MATERIALIZED (SELECT k.name, coalesce(l.formula, 't.' || quote_ident(l.name)) AS label, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guard
+        WITH s AS MATERIALIZED (SELECT x.*, guard(x.kind, ${listed(by.roles)}, ${by.member}, array(SELECT kind FROM ${sight(by)?} y)) AS guard FROM ${sight(by)?} x),
+          named AS MATERIALIZED (SELECT k.name, coalesce(l.formula, 't.' || quote_ident(l.name)) AS label, s.guard
             FROM s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
-        SELECT k.name, k.words, k.single, k.icon, k.description, k.opens, k.label, s.may, guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member}) AS guarded, (
+        SELECT k.name, k.words, k.single, k.icon, k.description, k.opens, k.label, s.may, s.guard AS guarded, (
           SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'icon', f.icon, 'description', f.description, 'type', f.type, 'links', f.links, 'choices', f.choices, 'shown', f.shown, 'formula', f.formula, 'reads', f.reads,
               'country', CASE WHEN f.type IN ('phone', 'phones') THEN own_country() END, 'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE
               WHEN f.type IN ('link', 'links') AND f.links IS NOT NULL THEN (SELECT format('SELECT t.id, (%s)::text AS name FROM %I t WHERE t.trashed_at IS NULL AND %s', label, name, guard) FROM named WHERE name = f.links)

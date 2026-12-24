@@ -79,17 +79,15 @@ describe('isLinkNavigationMenuItemActive', () => {
     ).toBe(false);
   });
 
-  it('stays active on the sub-pages of a hosted page, and only there', () => {
+  it('stays active on the pages under a page, and only there', () => {
     const isActiveOn = (computedLink: string, pathname: string) =>
       isLinkNavigationMenuItemActive({
         computedLink,
         location: { pathname, search: '' },
       });
 
-    expect(isActiveOn('/shebang/kontakter', '/shebang/kontakter/7')).toBe(true);
-    expect(isActiveOn('/shebang/kontakter', '/shebang/kontakter-2')).toBe(
-      false,
-    );
-    expect(isActiveOn('/objects/people', '/objects/people/7')).toBe(false);
+    expect(isActiveOn('/ponds', '/ponds/7')).toBe(true);
+    expect(isActiveOn('/ponds', '/ponds-2')).toBe(false);
+    expect(isActiveOn('/', '/ponds')).toBe(false);
   });
 });

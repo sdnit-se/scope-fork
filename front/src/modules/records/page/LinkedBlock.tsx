@@ -434,7 +434,7 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
             size="sm"
             variant="ghost"
             startIcon={<IconPlus />}
-            onClick={() => void begin(of.name, { [by.name]: here }, false)}
+            onClick={() => void begin(of.name, { [by.name]: here }, true)}
           >
             {t`Add New`}
           </Button>

@@ -4,6 +4,7 @@ import { type Find, scope, sentence, type Where } from 'scope';
 
 import { see } from '@/records/seen';
 import { type Row } from '@/records/values';
+import { word } from '~/areas/word';
 
 export const PAGE = 100;
 
@@ -55,7 +56,7 @@ export const usePages = (ask: Omit<Find, 'limit' | 'skip' | 'where'>, wanted: Wa
         (error) => {
           if (open.get(place) !== now) return;
           now.rows = undefined;
-          setSorry(sentence(error));
+          setSorry(word(sentence(error)));
         },
       );
     }

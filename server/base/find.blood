@@ -267,7 +267,7 @@ priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<
                 // What may be of any kind is found the way that everything is, among the kinds that have no long text of their own.
                 let there = if field.links.is_some() { sql"(SELECT x.id, x.name FROM (${sql.frag(named)}) x WHERE strpos(lower(x.name), lower($text)) > 0) h" } else {
                     let kinds: Vec<str> = [one.name.clone() for one in shapes(by)? if !one.fields.any({ field => field.holds is .Prose })]
-                    let hits = searched(by, Search { words: text.clone(), kinds: .Some(kinds), limit: .Some(200) })?.hits
+                    let hits = searched(by, Search { words: text.clone(), kinds: .Some(kinds), limit: .Some(200) }, true)?.hits
                     if hits.is_empty() { continue }
                     sql"unnest(${listed(["${hit.id}" for hit in hits])}::uuid[], ${listed([hit.name.clone() for hit in hits])}) h (id, name)"
                 }
@@ -506,23 +506,25 @@ pub struct Hit { pub id: Id, pub kind: str, pub name: str }
 @derive(std.Json, Ts)
 pub struct Hits { pub hits: Vec<Hit> }
 
-/// Every word must begin a word in a field that the caller may see, so nobody finds a person by an address hidden from them. A number is
-/// looked for as it stands and as somebody in the company's own country may have meant it. Of a single letter, which half of everything has,
-/// only the best two thousand are looked at any closer. `OFFSET 0` and a question that is dear to make have PostgreSQL look each word up in
-/// the index. Otherwise it reads every word there is.
-priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } {
+/// A word must begin one in a field that the caller may see, so nobody finds a person by an address hidden from them. What has all of the
+/// words comes first and then what has some, the best of each before the rest. A number is looked for as it stands and as somebody in the
+/// company's own country may have meant it. Of a single letter, which half of everything has, only the best two thousand are looked at any
+/// closer. `OFFSET 0` and a question that is dear to make have PostgreSQL look each word up in the index. Otherwise it reads every word
+/// there is. `whole` leaves out what has only some of the words.
+priv fn searched(by: Actor, ask: Search, whole: bool = false) -> Hits needs { Db } fails { Refusal } {
     let names = remembered_text("names ${std.json.encode(Seer.of(by))}", sql"""
         SELECT 'CASE h.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = h.record AND t.trashed_at IS NULL AND %s)', k.name, coalesce(l.formula, 't.' || quote_ident(l.name)), '', k.name,
-          guard(k.name, ${listed(by.roles)}, ${by.narrow}, ${by.member})), ' ') || ' END' AS said
+          guard(k.name, ${listed(by.roles)}, ${by.member}, array(SELECT kind FROM ${sight(by)?} y))), ' ') || ' END' AS said
         FROM ${sight(by)?} s JOIN kind k ON k.name = s.kind JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees)
         """)?
     let sought = words_meant(ask.words)?
     if names.is_empty() || sought.is_empty() { return Hits { hits: [] } }
     Hits { hits: rows(sql"""
         WITH s AS MATERIALIZED (SELECT kind, sees FROM ${sight(by)?} WHERE ${if ask.kinds is .Some(kinds) { sql"kind = ANY (${listed(kinds)})" } else { sql"true" }}), asked AS (SELECT word FROM unnest(${listed(sought)}) word),
-          h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, to_tsquery('simple', a.word))) AS rank FROM asked a CROSS JOIN LATERAL (SELECT * FROM word WHERE words @@ to_tsquery('simple', a.word) OFFSET 0) w
-            JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) GROUP BY 1, 2 HAVING count(DISTINCT a.word) = (SELECT count(*) FROM asked))
-        SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank FROM (SELECT * FROM h ORDER BY rank DESC, record LIMIT 2000) h) x WHERE name IS NOT NULL ORDER BY rank DESC, name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
+          h AS (SELECT w.record, w.kind, sum(ts_rank(w.words, to_tsquery('simple', a.word))) AS rank, count(DISTINCT a.word) AS has FROM asked a CROSS JOIN LATERAL (SELECT * FROM word WHERE words @@ to_tsquery('simple', a.word) OFFSET 0) w
+            JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) GROUP BY 1, 2 HAVING NOT $whole OR count(DISTINCT a.word) = (SELECT count(*) FROM asked))
+        SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank, has FROM (SELECT * FROM h ORDER BY has DESC, rank DESC, record LIMIT 2000) h) x
+          WHERE name IS NOT NULL ORDER BY has DESC, rank DESC, array_position('{person,company,deal,note,task}', kind), name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
         """)? }
 }
 
@@ -530,12 +532,13 @@ priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } 
 priv fn words_meant(text: str) -> Vec<str> needs { Db } fails { Refusal } {
     let words = once_each(worded_list(Db.ask(sql"SELECT btrim(plain(left($text, 200)))")?))
     if !std.bytes.of_str(text).any({ c => std.text.is_ascii_digit(c) }) { return ["$word:*" for word in words] }
-    let country = Db.ask(sql"SELECT own_country()")?
-    // A number in groups, such as 070-123 45, is one word.
-    if part_of_number(text, country) is .Some(_) { words = [std.text.join(words, "")] }
+    let (country, groups): (str, Vec<str>) = (Db.ask(sql"SELECT own_country()")?, [])
+    // A number in groups, such as 070-123 45, is one word. It may also stand so in a name, as in Season 2024-2025.
+    if part_of_number(text, country) is .Some(_) && words.len() > 1 { groups = [std.text.join(["$word:*" for word in words], " & ")]; words = [std.text.join(words, "")] }
     let out: Vec<str> = []
     for word in words {
-        let ways: Vec<str> = ["$word:*"]
+        let ways = groups.clone()
+        ways.push("$word:*")
         if part_of_number(word, country) is .Some(part) {
             ways.push("${part.replace("+", "")}:*")
             if country_of(country) is .Some(here) && !part.starts_with("+") { ways.push("${here.code}$part:*") }

@@ -28,7 +28,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { getNextUserFavoritePosition } from '@/navigation-menu-item/common/utils/getNextUserFavoritePosition';
 import { useNavigationMenuItemsData } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemsData';
-import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';
+import { Waiting } from '@/records/page/Waiting';
 import { kindOf, kindsState } from '@/records/kinds';
 import { useRow, useRows } from '@/records/seen';
 import { Select } from '@/ui/input/components/Select';
@@ -140,7 +140,7 @@ const BlockBody = ({
       return <Table table={block} still={onWrite !== undefined} />;
     case 'text':
       return (
-        <Suspense fallback={<WidgetSkeletonLoader />}>
+        <Suspense fallback={<Waiting />}>
           <Text id={block.id} body={block.body} onWrite={onWrite} />
         </Suspense>
       );
@@ -448,7 +448,7 @@ export default function Dashboard() {
           sorry ? (
             <StyledSaid role="alert">{word(sorry)}</StyledSaid>
           ) : (
-            <WidgetSkeletonLoader />
+            <Waiting />
           )
         ) : row === null ? (
           <StyledSaid>{t`This dashboard is gone, or closed to you.`}</StyledSaid>

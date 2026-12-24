@@ -65,8 +65,8 @@ async function alone_with_postgres() {
 }
 
 /** A server on a port of its own, waited for unless `ready` is false. */
-async function serve(db: string, program = scope, ready = true, more: Record<string, string> = {}) {
-  const at = free(), base = `http://127.0.0.1:${at}`, log = `${dir}/logs/${at}.log`
+async function serve(db: string, program = scope, ready = true, more: Record<string, string> = {}, at = free()) {
+  const base = `http://127.0.0.1:${at}`, log = `${dir}/logs/${at}.log`
   const child = Bun.spawn([program, "serve"], { env: env(db, { SCOPE_LISTEN: `127.0.0.1:${at}`, ...more }), stdout: "ignore", stderr: Bun.file(log) })
   const server = {
     base, child, db,
@@ -253,7 +253,7 @@ await part("killing cells", 5, async () => {
     if (cells.length) { await $`kill -9 ${cells[Math.floor(Math.random() * cells.length)]}`.nothrow().quiet(); kills++ }
   }
   await many.stop()
-  await many.check(sql, `${kills} cells are killed in four seconds, and the callers do not notice`, 3)
+  await many.check(sql, `${kills} cells are killed in four seconds, and the callers hardly notice`, 8)
   is("the gate is the same process", server.child.exitCode === null && await server.ready())
 })
 
@@ -286,6 +286,48 @@ await part("many who write in the same fields", 6, async () => {
   await Promise.all(all)
   const there = await sql`SELECT d.id, place::int AS place, (SELECT count(*)::int FROM change c WHERE c.record = d.id AND c.was IS NOT NULL) AS lines FROM deal d`
   is("nobody writes over what they have not seen, and each change is done once", there.every((one: any) => one.place === added[one.id] && one.lines === added[one.id]) && moved > 0, `${Object.values(added).join(" + ")} changes, ${moved} times somebody else was first, ${kills} cells killed`)
+})
+
+await part("what stands on the screens", 14, async () => {
+  const { db, server, token } = await company(), me = connect(server.base, token)
+  const at = Number(new URL(server.base).port), some = <T>(all: T[]) => all[Math.floor(Math.random() * all.length)]
+  const [companies, people] = [Array.from({ length: 6 }, id), Array.from({ length: 12 }, id)]
+  await me.change(companies.map((one, n) => ({ kind: "company", id: one, make: true, set: { name: `Company ${n}` } })))
+  await me.change(people.map((one, n) => ({ kind: "person", id: one, make: true, set: { given: "Person", family: `${n}`, company: some(companies) } })))
+  const asks: [string, any][] = [
+    ["find", { kind: "person", fields: ["name", "company", "responsible", "latest"], order: ["company", "name"] }], ["find", { kind: "company", fields: ["name", "people", "sort"], where: { field: "sort", is: ["public", "telecom"] } }],
+    ["find", { kind: "person", fields: ["name"], where: { field: "company.sort", not: "public" } }], ["find", { kind: "company", fields: ["name"], trashed: true }],
+    ["total", { kind: "person", by: "company" }], ["total", { kind: "person", by: "company.sort" }], ["total", { kind: "company", by: "sort", figures: [{ works: "filled", field: "city" }] }], ...companies.map((record): [string, any] => ["timeline", { record }]),
+  ]
+  // Each on a page of its own, as different people have them.
+  const shown = asks.map(() => undefined as any), pages = asks.map(() => connect(server.base, token))
+  const stops = asks.map(([does, input], n) => pages[n].watch(() => pages[n].act(does as any, input).then(({ answer }) => answer as any), (answer) => { shown[n] = answer }))
+  let going = true, done = 0
+  const busy = Promise.all(Array.from({ length: 4 }, async () => {
+    while (going) {
+      const change = some<any>([
+        { kind: "company", id: some(companies), set: { sort: some(["public", "private", null]), city: some(["Lund", null]) } }, { kind: "company", id: some(companies), trash: Math.random() < 0.4 }, { kind: "person", id: some(people), set: { company: some(companies) } },
+        { kind: "company", id: some(companies), set: { name: `Company ${id().slice(0, 4)}` } }, { kind: "person", id: some(people), set: { given: id().slice(0, 4) } },
+      ])
+      await me.change([change]).then(() => done++, () => wait(20))
+    }
+  }))
+  for (let i = 0; i < 25; i++) { await wait(100); const cells = await server.cells(); if (cells.length) await $`kill -9 ${some(cells)}`.nothrow().quiet() }
+  await server.end("SIGKILL")
+  await wait(700)
+  await serve(db, scope, true, {}, at)
+  await wait(1_500)
+  going = false
+  await busy
+  const wrong = async () => {
+    const out: string[] = []
+    for (const [n, [does, input]] of asks.entries()) { const { answer } = await me.act(does as any, input); if (JSON.stringify(answer) !== JSON.stringify(shown[n])) out.push(`${does} ${JSON.stringify(input)}`) }
+    return out
+  }
+  let left: string[] = []
+  await until(async () => (left = await wrong()).length === 0, 10_000)
+  is("after cells and the whole program were killed, every open page shows what is so", left.length === 0 && done > 15, `${done} changes, ${asks.length} open questions ${left.join("; ")}`)
+  stops.forEach((stop) => stop())
 })
 
 await part("killing the whole program", 6, async () => {

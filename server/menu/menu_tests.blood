@@ -33,3 +33,23 @@ test "the menu is everybody's, and a favourite only its owner's" {
         }
     }
 }
+
+test "search everywhere finds a record by the beginnings of its words, and the best first" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let hull = new_id()?
+            let _ = tried(sven, "change", these([
+                Change.make("company", hull, [to("name", "Fjell Hull"), to("domain", "fjell.example")]), Change.make("person", new_id()?, [to("given", "Åsa"), to("family", "Öberg"), to("email", "asa@fjell.example"), to("company", hull)]),
+                Change.make("person", new_id()?, [to("given", "Asar"), to("family", "Ek")]), Change.make("task", new_id()?, [to("title", "Fjell")]), Change.make("task", new_id()?, [to("title", "Season 2024-2025")]),
+            ]))?
+            for words in ["1234", "+", "%", ""] { assert found_by_words(sven, words)? == "" }
+            for words in ["2024-2025", "2024 20", "2025"] { assert found_by_words(sven, words)? == "Season 2024-2025" }
+            // Whoever has all of the words comes before whoever has one of them.
+            assert found_by_words(sven, "ÅSA ÖB")? == "Åsa Öberg|Asar Ek"
+            assert at(tried(sven, "search", Search { words: "fjell", kinds: .Some(["person", "company"]) })?, "hits.*.kind").split("|").len() == 2
+        }
+    }
+}
+
+priv fn found_by_words(by: Actor, words: str) -> str needs { Db, Vault, Outside } fails { Refusal } { at(tried(by, "search", Search { words: words.clone() })?, "hits.*.name") }

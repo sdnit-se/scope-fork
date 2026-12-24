@@ -151,11 +151,12 @@ priv const FUNCTIONS: str = r#"
 
     -- The test in SQL for the rows `t` of a kind that somebody may see at all: not those that belong to somebody else, nor
     -- those on a record that is closed to them. Every reading and every writing carries it. It is true until a kind or a right changes.
-    CREATE OR REPLACE FUNCTION guard(which text, roles text[], narrow text, me uuid) RETURNS text LANGUAGE sql STABLE AS $$
+    -- `seen` are the kinds that they see, which whoever asks has worked out once for all kinds.
+    CREATE OR REPLACE FUNCTION guard(which text, roles text[], me uuid, seen text[]) RETURNS text LANGUAGE sql STABLE AS $$
       SELECT CASE WHEN EXISTS (SELECT FROM role WHERE name = ANY (roles) AND program) THEN 'true' ELSE coalesce(nullif(concat_ws(' AND ',
         CASE WHEN k.mine IS NOT NULL THEN format('(t.%1$I IS NULL OR t.%1$I = %2$L)', k.mine, me) END,
         CASE WHEN k."on" IS NOT NULL THEN (SELECT format('(%s OR t.made_by IS NOT DISTINCT FROM %L) AND NOT EXISTS (SELECT FROM record r WHERE r.id IN (%s) AND (r.kind <> ALL (%L)%s))',
-          string_agg(format('t.%I IS NOT NULL', o), ' AND '), me, string_agg(format('t.%I', o), ', '), array(SELECT s.kind FROM sight(roles, narrow) s),
+          string_agg(format('t.%I IS NOT NULL', o), ' AND '), me, string_agg(format('t.%I', o), ', '), seen,
           (SELECT string_agg(format(' OR r.kind = %1$L AND EXISTS (SELECT FROM %1$I x WHERE x.id = r.id AND x.%2$I IS NOT NULL AND x.%2$I IS DISTINCT FROM %3$L)', p.name, p.mine, me), '') FROM kind p WHERE p.mine IS NOT NULL)) FROM unnest(string_to_array(k."on", ' ')) o) END), ''), 'true') END FROM kind k WHERE k.name = which $$;
 
     -- The jobs that other cells have in hand, each as a number made of its id. A cell holds a lock on its job for as long, which goes with

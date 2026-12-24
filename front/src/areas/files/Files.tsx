@@ -8,7 +8,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 
 import { FilePicker } from '@/file/components/FilePicker';
 import { type KeptFile, useFiles } from '@/file/files';
-import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';
+import { Waiting } from '@/records/page/Waiting';
 import { FilePreviewDialog } from '@/ui/field/display/components/FilePreviewDialog';
 import { AnimatedPlaceholder } from '@/ui/feedback/empty-state/components/AnimatedPlaceholder/AnimatedPlaceholder';
 import { EmptyState } from '@/ui/feedback/empty-state/components/EmptyState';
@@ -53,7 +53,7 @@ const Files = ({ kind, row }: BlockProps) => {
     setShown(undefined);
   };
 
-  if (files === undefined) return <WidgetSkeletonLoader />;
+  if (files === undefined) return <Waiting />;
 
   const add = canAddFiles && (
     <Button

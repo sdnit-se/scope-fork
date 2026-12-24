@@ -82,6 +82,17 @@ const { chromium } = await import("playwright-core"), browser = await chromium.l
 type At = Who | `${Who} on a phone`
 const pages = new Map<At, Page>(), sorry = new Map<At, Error>(), names = new Map<string, string>()
 
+/** How much further on it is than when the day began to be done, and how it comes to be. Everybody then comes back with a browser of their own. */
+let ahead = 0
+async function later(ms: number) {
+  ahead += ms
+  ;(0, eval)(shifted(ms))
+  writeFileSync(process.env.FAKETIME_TIMESTAMP_FILE!, `${Math.round((Number(process.env.IN_DAY) + ahead) / 1000)}`.replace(/^(?=\d)/, "+"))
+  await wait(1_500)
+  for (const page of pages.values()) await page.context().close()
+  pages.clear()
+}
+
 /** A browser of its own, where nobody is signed in. */
 async function browse(phone = false): Promise<Page> {
   const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) })
@@ -90,7 +101,7 @@ async function browse(phone = false): Promise<Page> {
   await context.route((url) => url.protocol.startsWith("http") && url.origin !== side.origin && (side.old || !["localhost", "127.0.0.1"].includes(url.hostname)), (route) => route.abort())
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
   const page = await context.newPage()
-  await page.addInitScript(shifted(Number(process.env.IN_DAY)))
+  await page.addInitScript(shifted(Number(process.env.IN_DAY) + ahead))
   await watch(page)
   return page
 }
@@ -121,7 +132,8 @@ const as = async (who: At) => {
 
 const visits = async (body: object) => {
   const text = JSON.stringify({ ...body, sourceFormId: side.site.form }), at = Math.floor(Date.now() / 1000), mark = createHmac("sha256", side.site.secret).update(`${at}.${text}`).digest("hex")
-  return (await fetch(`${process.env.SCOPE_ADDRESS && !side.old ? process.env.SCOPE_ADDRESS : side.origin}/marketing/intake/v1/submissions`, { method: "POST", body: text, headers: { "content-type": "application/json", [`${side.site.headers}-key`]: side.site.key, [`${side.site.headers}-signature`]: `t=${at},v1=${mark}` } })).status
+  const got = await fetch(`${process.env.SCOPE_ADDRESS && !side.old ? process.env.SCOPE_ADDRESS : side.origin}/marketing/intake/v1/submissions`, { method: "POST", body: text, headers: { "content-type": "application/json", [`${side.site.headers}-key`]: side.site.key, [`${side.site.headers}-signature`]: `t=${at},v1=${mark}` } })
+  if (got.status !== 202) throw new Error(`The website got ${got.status}: ${(await got.text()).slice(0, 200)}`)
 }
 
 /** What the page says once it says the same twice. */
@@ -138,6 +150,13 @@ const look = async (page: Page) => {
   }
   return was
 }
+
+/** Has an operation done from the page of whoever it is, as an agent of theirs would. */
+const asks = (who: Who) => async (what: string, input: unknown = {}) => (await as(who)).evaluate(async ([what, input]) => {
+  const got = await fetch("/do", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ steps: [{ do: what, with: input }] }) }), said = await got.json()
+  if (!got.ok) throw new Error(said.sentence)
+  return said.answers[0]
+}, [what, input] as const)
 
 const world = async (what: string, body?: unknown) => {
   const got = await fetch(`${process.env.CONTROL}/${what}`, body === undefined ? {} : { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) })
@@ -216,7 +235,7 @@ for (const [who, what, part, how] of walks ? [] : side.old ? steps : [...steps, 
     await does(`${who} signs in`, "front-start", who, () => as(who))
     await does(`${who} opens every folder of the menu`, "menu", who, async () => { const page = await as(who); for (const name of folders) if (await page.getByText(name, { exact: true }).first().isVisible()) await press(page, name) })
   }
-  await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), stranger: () => browse(), old: !!side.old, visits, world }))
+  await does(`${who} ${what}`, part, who, async () => how({ page: await as(who), as, phone: () => as(`${who} on a phone`), stranger: () => browse(), later, old: !!side.old, visits, world, asks: asks(who) }))
 }
 await browser.close()
 if (args.includes("--list")) list(out, against ? against.replace(/[^/]*$/, "") : undefined)

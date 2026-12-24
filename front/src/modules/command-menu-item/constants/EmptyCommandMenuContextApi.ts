@@ -6,7 +6,6 @@ import {
 export const EMPTY_COMMAND_MENU_CONTEXT_API: CommandMenuContextApi = {
   pageType: ContextStorePageType.Index,
   isInSidePanel: false,
-  isDashboardPageLayoutInEditMode: false,
   isLayoutCustomizationModeEnabled: false,
   favoriteRecordIds: [],
   isSelectAll: false,
@@ -21,12 +20,6 @@ export const EMPTY_COMMAND_MENU_CONTEXT_API: CommandMenuContextApi = {
     objectMetadataId: '',
   },
   selectedRecords: [],
-  featureFlags: {},
   permissionFlags: {},
-  targetObjectReadPermissions: {},
-  targetObjectWritePermissions: {},
-  canImpersonate: false,
-  canAccessFullAdminPanel: false,
   objectMetadataItem: {},
-  objectMetadataLabel: '',
 };

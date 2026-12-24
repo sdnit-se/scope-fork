@@ -2,7 +2,7 @@
 // the rest. There is nothing to hold these against, so each says itself what must be true when it is done.
 import { createHmac } from "node:crypto"
 import type { Page } from "playwright-core"
-import { click, COMPANY, field, go, id, open, PERSON, press, rest, says, tab, then, type } from "./hands.ts"
+import { click, COMPANY, field, go, id, open, PERSON, press, rest, says, tab, then, type, wait } from "./hands.ts"
 import type { Step } from "./steps.ts"
 
 const must = (holds: unknown, sentence: string) => { if (!holds) throw new Error(sentence) }
@@ -79,6 +79,19 @@ export const outside: Step[] = [
     await tab(page, "Anteckningar")
     await says(page, "The boat")
   }],
+  ["marketer", "sends a mail to many, and each gets one", "mailings", async ({ page, world, asks }) => {
+    await asks("mailings.turn", { to: "on" })
+    await go(page, "/shebang/mail")
+    await click(page, page.getByRole("listitem").filter({ hasText: "Nyhetsbrev i januari" }).getByRole("link").first())
+    await click(page, page.getByRole("button", { name: "Granska och skicka" }).or(page.getByRole("link", { name: "Granska och skicka" })).first())
+    await click(page, page.getByRole("button", { name: /^Skicka till/ }).last())
+    await press(page, "Ja, skicka nu")
+    let letters: { to: string[] }[] = []
+    for (const since = Date.now(); letters.length < 45 && Date.now() - since < 60_000; await wait(1_000)) letters = await world("letters")
+    const to = letters.map((one) => String(one.to))
+    must(to.length >= 40, `Only ${to.length} letters came to the mail server.`)
+    must(new Set(to).size === to.length, "Somebody got it twice.")
+  }],
   ["seller", "and a colleague change the same amount at the same time, and one is told", "front-records", async ({ page, as }) => {
     const colleague = await as("colleague"), deal = id("00d", 9)
     for (const one of [page, colleague]) { await go(one, `/object/opportunity/${deal}`); await says(one, "Fält"); await field(one, "Belopp"); await one.keyboard.press("Control+A") }
@@ -86,7 +99,17 @@ export const outside: Step[] = [
     await type(colleague, "420000")
     await then(page, () => page.keyboard.press("Enter"))
     await then(colleague, () => colleague.keyboard.press("Enter"))
+    await says(colleague, /ändra|hann före|någon annan|annan har/i)
     await says(colleague, "SEK 410k")
-    await says(colleague, /ändra|hann före|någon annan/i)
+    return colleague
+  }],
+  ["seller", "finds what was put off when its day has come", "inbox", async ({ as, later }) => {
+    // It was set aside until next Monday.
+    const now = new Date(), days = (8 - now.getDay()) % 7 || 7, monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 9)
+    await later(monday.getTime() - now.getTime())
+    const page = await as("seller")
+    await go(page, "/inbox")
+    await says(page, "Ring upp Norrsken Energi")
+    return page
   }],
 ]

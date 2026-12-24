@@ -44,7 +44,7 @@ const Begin = () => {
   const openForm = useOpenForm();
 
   return (
-    <button onClick={() => openForm(deal, { place: 'Umeå' }, false)}>
+    <button onClick={() => openForm(deal, { place: 'Umeå' }, true)}>
       begin
     </button>
   );

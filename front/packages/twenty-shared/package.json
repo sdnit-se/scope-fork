@@ -43,7 +43,6 @@
     "class-validator": "^0.14.0",
     "entities": "^4.5.0",
     "esbuild": "^0.28.1",
-    "expr-eval-fork": "3.0.3",
     "libphonenumber-js": "^1.13.19",
     "lodash.camelcase": "^4.3.0",
     "lodash.escaperegexp": "^4.1.2",

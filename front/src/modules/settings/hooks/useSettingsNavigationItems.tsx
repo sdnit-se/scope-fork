@@ -41,8 +41,10 @@ export type SettingsNavigationItem = {
   modifier?: NavigationDrawerItemModifier;
 };
 
-const useSettingsNavigationItems = (): SettingsNavigationSection[] => {
-  const permissionFlagMap = useAtomStateValue(permissionFlagMapSelector);
+/** The menu of Settings, for somebody with these rights. */
+export const settingsSections = (
+  permissionFlagMap: Record<PermissionFlagType, boolean>,
+): SettingsNavigationSection[] => {
   const areaLines = (within: SettingsLine['group']) =>
     areas.flatMap(({ settings = [], addresses = [] }) =>
       settings
@@ -133,4 +135,5 @@ const useSettingsNavigationItems = (): SettingsNavigationSection[] => {
   ];
 };
 
-export { useSettingsNavigationItems };
+export const useSettingsNavigationItems = () =>
+  settingsSections(useAtomStateValue(permissionFlagMapSelector));

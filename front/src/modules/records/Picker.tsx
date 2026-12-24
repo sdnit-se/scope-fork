@@ -80,7 +80,7 @@ export const useFound = (kinds: string[], words: string) => {
       setSorry(undefined);
     };
     const wait = setTimeout(
-      () => ask().catch((error) => !isOver && setSorry(sentence(error))),
+      () => ask().catch((error) => !isOver && setSorry(word(sentence(error)))),
       text === '' ? 0 : 100,
     );
 

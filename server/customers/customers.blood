@@ -29,7 +29,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("interests", "Wants to buy", .Choices)
     b.field("talks", "Talking about now", .Choices)
     b.field("deals", "Deals", .Number, formula: DEALS, reads: "parent deal.company deal.trashed_at")
-    b.field("latest", "Latest activity", .Time, formula: LATEST_WITHIN, reads: LATEST_READS)
+    b.field("latest", "Latest activity", .Time, formula: LATEST_WITHIN, reads: LATEST_READS, shown: "as=relative")
     b.field("people", "People", .Links, to: "person", formula: scope.linking("person", "company"), reads: "person.company")
     b.field("deal_list", "Its deals", .Links, to: "deal", formula: scope.linking("deal", "company"), reads: "deal.company")
     b.field("below", "Companies that belong to it", .Links, to: "company", formula: scope.linking("company", "parent"), reads: "parent")
@@ -57,7 +57,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("subcontractor", "Subcontractor", .Flag)
     b.field("skills", "Skills", .Choices)
     b.field("competences", "Areas of competence", .Choices)
-    b.field("latest", "Latest activity", .Time, formula: LATEST_WITH_PERSON, reads: LATEST_READS)
+    b.field("latest", "Latest activity", .Time, formula: LATEST_WITH_PERSON, reads: LATEST_READS, shown: "as=relative")
     b.field("deal_list", "Deals", .Links, to: "deal", formula: scope.linking("deal", "contact"), reads: "deal.contact")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
 
@@ -78,7 +78,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     // Where it stands in its column on a board.
     b.field("place", "Place", .Number)
     b.field("weighted", "Weighted amount", .Number, formula: WEIGHTED, reads: "amount stage chance")
-    b.field("latest", "Latest activity", .Time, formula: LATEST_WITH_DEAL, reads: LATEST_READS)
+    b.field("latest", "Latest activity", .Time, formula: LATEST_WITH_DEAL, reads: LATEST_READS, shown: "as=relative")
     b.field("origin_owner", "Owner before the import", .Text, program: true)
     b.rule("won-deal-makes-customer", ["deal"], ["stage"], won)?
     b.rule("a-deal-is-with-the-company-of-its-contact", ["deal"], ["contact"], with_company)?

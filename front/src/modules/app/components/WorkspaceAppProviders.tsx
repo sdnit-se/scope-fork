@@ -3,10 +3,9 @@ import { Outlet } from 'react-router-dom';
 
 import { SharedAppProviders } from '@/app/components/SharedAppProviders';
 import { WorkspaceAppPageTitle } from '@/app/components/WorkspaceAppPageTitle';
-import { GotoHotkeysEffectsProvider } from '@/app/effect-components/GotoHotkeysEffectsProvider';
+import { ButtonKeysEffect } from '@/app/effect-components/ButtonKeysEffect';
 import { InitializeQueryParamStateEffect } from '@/app/effect-components/InitializeQueryParamStateEffect';
 import { PageChangeEffect } from '@/app/effect-components/PageChangeEffect';
-import { CommandMenuConfirmationModalManager } from '@/command-menu-item/confirmation-modal/components/CommandMenuConfirmationModalManager';
 import { CommandRunner } from '@/command-menu-item/engine-command/components/CommandRunner';
 import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
 import { ContextStoreComponentInstanceContext } from '@/context-store/states/contexts/ContextStoreComponentInstanceContext';
@@ -36,10 +35,9 @@ export const WorkspaceAppProviders = () => {
             <DialogManager>
               <StrictMode>
                 <PromiseRejectionEffect />
-                <GotoHotkeysEffectsProvider />
+                <ButtonKeysEffect />
                 <WorkspaceAppPageTitle />
                 <Outlet />
-                <CommandMenuConfirmationModalManager />
                 <CommandRunner />
               </StrictMode>
             </DialogManager>

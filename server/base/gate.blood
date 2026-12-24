@@ -415,8 +415,9 @@ priv fn page(front: str, req: http.Request) -> http.Response needs { std.sys.Fs 
     // A built file has its contents in its name, so it never changes.
     let keep = if plain.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" }
     let found = http.serve_file(std.path.OsPath.from_str(front), if last[last.len() - 1].contains(".") { path } else { "/index.html" }, req, http.FileOptions { cache_control: .Some(keep) })
-    // No other site shows Scope in a frame of its own, where a press would be somebody else's.
-    found.with_added_header("content-security-policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'").with_added_header("x-content-type-options", "nosniff")
+    // No other site shows Scope in a frame of its own, where a press would be somebody else's. And nothing runs in the page but what was built
+    // with it, whatever somebody has managed to write into it.
+    found.with_added_header("content-security-policy", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-ancestors 'self'; object-src 'none'; base-uri 'self'").with_added_header("x-content-type-options", "nosniff")
 }
 
 /// Keeps one cell waiting for news. Browsers are told which kinds were touched, and work that is due is handed out.

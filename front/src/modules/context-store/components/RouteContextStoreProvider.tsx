@@ -1,6 +1,5 @@
 import { useWorkspaceRouteObjects } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
 import { RouteContextStoreProviderEffect } from '@/context-store/components/RouteContextStoreProviderEffect';
-import { HOSTED_PAGE_ROUTE_PREFIX } from '@/hosted-page/constants/HostedPageRoutePrefix';
 import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
 import { useLastVisitedView } from '@/navigation/hooks/useLastVisitedView';
@@ -13,6 +12,7 @@ import { isUsableLastVisitedView } from '@/views/utils/isUsableLastVisitedView';
 import { matchRoutes, useLocation, useSearchParams } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { isAreaPage } from '~/areas/routes';
 import { ViewType } from '~/generated-metadata/graphql';
 import { isMatchingLocation } from '~/utils/isMatchingLocation';
 
@@ -55,10 +55,13 @@ export const RouteContextStoreProvider = () => {
   );
   const routeParams = matchRoutes(routeObjects, location)?.at(-1)?.params;
   const isRecordShowPage = isMatchingLocation(location, AppPath.RecordShowPage);
+  const isSettingsPage = useIsSettingsPage();
   const isStandalonePage =
     isMatchingLocation(location, AppPath.PageLayoutPage) ||
-    isMatchingLocation(location, `${HOSTED_PAGE_ROUTE_PREFIX}*`);
-  const isSettingsPage = useIsSettingsPage();
+    (!isRecordIndexPage &&
+      !isRecordShowPage &&
+      !isSettingsPage &&
+      isAreaPage(location.pathname));
 
   const objectNamePlural = routeParams?.objectNamePlural;
   const objectNameSingular = routeParams?.objectNameSingular;

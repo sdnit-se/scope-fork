@@ -20,6 +20,10 @@ export const draftsState = atom<Record<string, Layout>>({});
 
 export const pageKey = (sort: Sort, kind: string) => `${sort}.${kind}`;
 
+/** What the tabs of a record's page are known by, on a page of its own or in the panel beside another one. */
+export const tabsOf = (kind: string, id: string, isBeside = false) =>
+  `record-page-${kind}-${id}${isBeside ? '-beside' : ''}`;
+
 export const pageOf = (pages: Page[], sort: Sort, kind: string) =>
   pages.find((page) => page.sort === sort && page.kind === kind);
 

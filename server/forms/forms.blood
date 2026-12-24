@@ -279,10 +279,7 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
 priv fn everything(one: Unsorted) -> str {
     let lines: Vec<str> = []
     if one.fields is .Object { keys, values } { for i in 0..keys.len() { lines.push("- **${scope.mail.plain(keys.get(i))}**: ${std.text.join([scope.mail.plain(line) for line in told(values.get(i)).replace("\r", "").split("\n")], "\\\n  ")}") } }
-    if one.page is .Some(page) {
-        let whole = page.starts_with("https://") && !std.bytes.of_str(page).any({ c => c <= ' ' || c == '<' || c == '>' })
-        lines.push("- **${said(one, "sida", "page")}**: ${if whole { "<$page>" } else { scope.mail.plain(page) }}")
-    }
+    if one.page is .Some(page) { lines.push("- **${said(one, "sida", "page")}**: ${scope.mail.plain(page)}") }
     std.text.join(lines, "\n")
 }
 

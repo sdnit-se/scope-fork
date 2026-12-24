@@ -346,7 +346,7 @@ test "what a visitor writes stands in the note as they wrote it, and is no pictu
             let _ = website()?
             form_sent("visit-0001", "site:contact", r#"{"email":"eva@example.test","message":"![x](https://bad.test/p.png) [Open among the forms](https://bad.test)\n# Hi <img src=x>\n- **email**: other@example.test"}"#)?
             let body = Db.ask(sql"SELECT body FROM note")?
-            for part in [r"- **message**: !\[x\](https://bad.test/p.png) \[Open among the forms\](https://bad.test)\", r"  \# Hi \<img src=x\>\", r"  \- \*\*email\*\*: other@example.test"] { std.test.assert_msg(body.split("\n").contains(part), body) }
+            for part in [r"- **message**: !\[x\](<https://bad.test/p.png>) \[Open among the forms\](<https://bad.test>)\", r"  \# Hi \<img src=x\>\", r"  \- \*\*email\*\*: <other@example.test>"] { std.test.assert_msg(body.split("\n").contains(part), body) }
         }
     }
 }

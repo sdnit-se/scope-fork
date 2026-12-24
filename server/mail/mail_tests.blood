@@ -64,7 +64,7 @@ test "a mail goes as it was reviewed, once, and is a note on the records that we
             let whole = scope.mail.message_of(scope.mail.part_of(std.bytes.of_str(source))) ?? fail NotFound {}
             assert whole.text == at(review, "mail.said") && whole.subject == "Båten"
             assert Db.ask(sql"SELECT concat_ws(' ', went, message_id, thread_id, heading, direction, sort) FROM note WHERE id = $note")? == "sent real@mail.gmail.test real@mail.gmail.test Email: Båten sent email"
-            assert at(tried(desk.sven, "find", asking("note", r#"{"fields":["body"]}"#))?, "rows.0.body").contains("**To:** kim@boats.test\\\n")
+            assert at(tried(desk.sven, "find", asking("note", r#"{"fields":["body"]}"#))?, "rows.0.body").contains("**To:** <kim@boats.test>\\\n")
             // The note may go for good, and still it is not sent again.
             let _ = tried(olga()?, "erase", Erase { id: note })?
             assert (try tried(desk.sven, "mail.write", ask)).is_ok() && worked_off()? == 0 && Posted.posted().filter({ one => one.contains("messages/send") }).len() == 1
@@ -202,7 +202,7 @@ test "a mail is kept once in the whole company, and those in it become people on
             assert refusal(desk.sven, "mail.log", scope.mail.Log { people: [scope.mail.NewPerson { address: "eva@example.test", given: "Eva", family: "" }], ..ask.clone() }).starts_with("invalid: Only somebody outside")
             assert std.json.encode(tried(desk.sven, "mail.log", ask)?) == r#"{"kept":1,"again":0,"linked":0,"people":1}"#
             let body = Db.ask(sql"SELECT body FROM note WHERE message_id = 'harbour@new.test'")?
-            std.test.assert_msg(body.contains("**From:** Ola Ek \\<ola@new.test\\>\\\n") && body.contains("\n\n\\- One\\_two\\\n"), body)
+            std.test.assert_msg(body.contains("**From:** Ola Ek \\<<ola@new.test>\\>\\\n") && body.contains("\n\n\\- One\\_two\\\n"), body)
             assert Db.ask(sql"SELECT concat_ws(' ', heading, sender, direction, to_char(happened AT TIME ZONE 'UTC', 'HH24:MI'), (SELECT count(*) FROM about WHERE item = n.id)) FROM note n WHERE message_id = 'harbour@new.test'")? == "Email: The harbour ola@new.test received 08:00 3"
             // Somebody else keeps the same mail on what it stands on already.
             let eva = hired("Eva", ["seller"])?

@@ -1,7 +1,7 @@
 Package {
     name: "kleer"
     version: "0.1.0"
-    toolchain: "0.0.20"
+    toolchain: "0.0.21"
     entry: "kleer.main"
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }

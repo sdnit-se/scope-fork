@@ -108,12 +108,12 @@ it('remembers what somebody has taken away for themselves in one entry', async (
   await act(() => takeAway(['more']));
   expect(make).toHaveBeenCalledWith(
     'entry',
-    { member: 'sven', hides: ['more'] },
+    { member: 'sven', takes_away: ['more'] },
     expect.any(String),
   );
   await fill({
     ...KNOWN,
-    entries: [...MENU, entry('mine', { sort: 'hides', hides: ['more'] })],
+    entries: [...MENU, entry('mine', { sort: 'hides', takes_away: ['more'] })],
   });
   expect(jotaiStore.get(takenAwayState.atom)).toEqual({
     id: 'mine',

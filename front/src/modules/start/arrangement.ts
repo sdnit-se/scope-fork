@@ -41,7 +41,7 @@ export const ENTRY = [
   'folder',
   'place',
   'member',
-  'hides',
+  'takes_away',
   'sort',
 ] as const;
 
@@ -264,7 +264,7 @@ export const isStandIn = (id: string) => id.startsWith('all.');
 export const takenAway = (all: Entry[]) => {
   const one = all.find(({ sort }) => sort === 'hides');
 
-  return { id: one?.id, ids: one?.hides ?? [] };
+  return { id: one?.id, ids: one?.takes_away ?? [] };
 };
 
 /** The menu. Until a company has arranged one it is the kinds there are. */

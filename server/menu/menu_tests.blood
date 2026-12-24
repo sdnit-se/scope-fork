@@ -28,7 +28,7 @@ test "the menu is everybody's, and a favourite only its owner's" {
             assert refusal(sven, "change", these([Change.to("entry", mine, [to("member", Option<Id>.None)])])) == no
             // They take it away for themselves instead.
             let away: Vec<str> = [std.text.show(folder)]
-            assert refusal(sven, "change", these([Change.make("entry", new_id()?, [to("hides", away), to("member", sven.member)])])) == "done"
+            assert refusal(sven, "change", these([Change.make("entry", new_id()?, [to("takes_away", away), to("member", sven.member)])])) == "done"
             assert at(tried(tove, "find", entries)?, "rows.*.name") == "More|Tasks"
         }
     }

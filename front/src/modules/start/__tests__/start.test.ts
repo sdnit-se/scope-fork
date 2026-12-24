@@ -43,7 +43,7 @@ const ENTRY: Entry = {
   folder: null,
   place: 0,
   member: null,
-  hides: null,
+  takes_away: null,
   sort: 'folder',
 };
 

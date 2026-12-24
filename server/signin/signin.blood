@@ -109,7 +109,7 @@ priv fn way_of(visit: scope.Visit) -> Option<Way> needs { scope.Records, scope.V
 }
 
 /// Something that only belongs to this way in, and that nobody can work out who has not the cookie and the word that all is sealed with.
-priv fn of_way(what: str, sealed: str) -> str needs { scope.Vault } { url_text(scope.Vault.name("$what $sealed")) }
+priv fn of_way(what: str, sealed: str) -> str needs { scope.Vault } { url_text(scope.Vault.sign("$what $sealed")) }
 
 priv fn url_text(bytes: Vec<u8>) -> str { std.enc.base64_str(bytes, .UrlNoPad) }
 

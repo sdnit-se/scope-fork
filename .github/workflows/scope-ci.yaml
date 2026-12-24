@@ -1,11 +1,11 @@
 name: Scope CI
 
 # GitHub runs pull_request and pull_request_target for anyone's fork of a public repository; push needs write access. `merge_group` is the queue in
-# front of main: it tries the very commit that main becomes. So a branch has only its rules checked before it goes there. One called try/... is
-# tried whole, for whoever wants to know without landing.
+# front of main: it tries the very commit that main becomes. So a branch has only its rules checked before it goes there, in scope-rules.yaml. One
+# called try/... is tried whole, for whoever wants to know without landing.
 on:
   push:
-    branches-ignore: ['gh-readonly-queue/**']
+    branches: [main, 'try/**']
     tags: ['**']
   merge_group:
   workflow_dispatch:
@@ -31,7 +31,7 @@ defaults:
 
 jobs:
   changes:
-    if: github.repository == 'sdnit-se/scope' && (github.event_name != 'push' || github.ref_type == 'tag' || github.ref_name == 'main' || startsWith(github.ref_name, 'try/'))
+    if: github.repository == 'sdnit-se/scope'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -98,7 +98,7 @@ jobs:
           # would be the first to.
           FITS = {"front": ("types", ("server/",)), "move": ("tests", ("server/", "move/")), "server": ("tests", ("server/", "stand/"))}
           # A check that takes long is shared by several machines, and each is told which part is its own.
-          PARTS = {"front": ["1/2", "2/2"], "move": ["tests", "trials"], "server": ["tests", "trials"]}
+          PARTS = {"move": ["tests", "trials"], "server": ["tests", "trials"]}
 
           def emit(shared=True, front=True, server=True, rust=True, look=True, programs=PROGRAMS, images=IMAGES, fits=()):
               for k, v in [("shared", shared), ("front", front), ("server", server), ("rust", rust), ("look", look)]:
@@ -199,34 +199,7 @@ jobs:
             xargs -rtn1 gh run cancel --repo "$GITHUB_REPOSITORY" || true
 
   rules:
-    if: github.repository == 'sdnit-se/scope'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      # What main has was looked at before it came there.
-      SINCE: ${{ github.event.merge_group.base_sha || 'origin/main' }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-      - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
-        with:
-          version: 2026.10.23
-          install: false
-      - run: mise run enterprise:check
-      - run: mise run secrets:check "$SINCE"
-      - name: An upgrade step of the old program comes alone
-        run: |
-          step=packages/twenty-server/src/database/commands/upgrade-version-command/
-          changed=$(git diff --name-only "$SINCE...HEAD")
-          grep -q "^$step" <<< "$changed" || exit 0
-          others=$(echo "$changed" | grep -v -e "^$step" -e '^packages/twenty-server/src/database/typeorm/core/core-baseline\.sql$' -e '\.md$' -e '^docs/' || true)
-          test -z "$others" && exit 0
-          echo "::error::This branch changes an upgrade step and code the server, worker or front end runs. Ship the code change first, with no step, then the step alone: the old pods keep serving while the step runs, so the code before and after it must be the same. A step must not hold a lock for long either."
-          echo "$others"
-          exit 1
+    uses: ./.github/workflows/scope-rules.yaml
 
   install:
     if: github.repository == 'sdnit-se/scope' && (needs.changes.outputs.shared == 'true' || needs.changes.outputs.front == 'true' || needs.changes.outputs.server == 'true' || needs.changes.outputs.look == 'true')
@@ -357,7 +330,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/scope-try/*-*
-          key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}-${{ matrix.part }}
+          key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}
       # What Blood has worked out, what it has compiled, and which tests and trials held. All go on from what `main` has kept, and it keeps a new
       # one every twenty minutes, since an older one saves little on a busy day. Of more than 10 GB GitHub throws away what has not been asked for
       # longest. The front end makes those types with the server's.

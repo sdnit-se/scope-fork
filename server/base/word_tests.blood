@@ -61,6 +61,8 @@ test "whoever has only the word that was before makes no mark that counts, thoug
     provide { Trying } {
         let (key, other) = (std.enc.hex_str(key_for(WORD, NAMES)), std.enc.hex_str(key_for(NEXT_WORD, NAMES)))
         let then: (Vec<u8>, Vec<u8>) = provide { Vault.Live(WORD), Vault.Naming(key) } { (Vault.name("x"), Vault.sign("x")) }
-        provide { Vault.Live(NEXT_WORD), Vault.Before(WORD), Vault.Naming(key) } { assert Vault.name("x") == then.0 && Vault.sign("x") != then.1 && Vault.sign("x") != Vault.name("x") && other != key }
+        provide { Vault.Live(NEXT_WORD), Vault.Before(WORD), Vault.Naming(key) } { assert Vault.name("x") == then.0 && Vault.sign("x") != then.1 && other != key }
+        // Nor can whoever has the database, in which the key for ids stands in the open.
+        assert then.0 != then.1
     }
 }

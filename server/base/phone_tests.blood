@@ -107,7 +107,7 @@ test "the release that gives a field its type puts right what stands there, and 
             } for one in old.brings]
             settle(old)?
             let _ = as_scope([
-                Change.to("setting", id_of("setting:country"), [to("value", "SE")]), Change.make("company", new_id()?, [to("name", "A"), to("domain", "https://www.a.se/")]), Change.make("company", new_id()?, [to("name", "B"), to("domain", "http://b.se")]), Change.make("company", new_id()?, [to("name", "C"), to("domain", "www.b.se")]),
+                Change.to("setting", id_of("setting:country"), [to("value", "SE")]), Change.make("company", new_id()?, [to("name", "B"), to("domain", "http://b.se")]), Change.make("company", new_id()?, [to("name", "C"), to("domain", "www.b.se")]), Change.make("company", new_id()?, [to("name", "A"), to("domain", "https://www.a.se/")]),
                 Change.make("person", new_id()?, [to("given", "D"), to("phone", "070-123 45 67"), to("more_phones", worded_list("08-12345678 +4722123456"))]), Change.make("person", new_id()?, [to("given", "E"), to("phone", "växeln")]),
                 Change.make("person", new_id()?, [to("given", "F"), to("phone", "070.123.45.68")]),
             ])?

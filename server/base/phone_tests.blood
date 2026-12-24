@@ -127,6 +127,7 @@ test "the release that gives a field its type puts right what stands there, and 
             laid("INSERT INTO person (id, given, phone) SELECT ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, NULL, 'ask at the desk ' || i FROM generate_series(1, 60) i")?
             let _ = worked_off()?
             settle(whole_book()?)?
+            no_nights()?
             assert worked_off()? == 1
             // One of the two that turn out to be the same gets it, and the other is left for a person.
             assert Db.ask(sql"SELECT string_agg(name || ' ' || domain, ', ' ORDER BY name) FROM company")? is "A a.se, B b.se, C www.b.se" | "A a.se, B http://b.se, C b.se"
@@ -135,6 +136,7 @@ test "the release that gives a field its type puts right what stands there, and 
             // Doing it again finds nothing to write, and neither does the next start.
             let n = Db.ask(sql"SELECT max(n) FROM change")?
             settle(whole_book()?)?
+            no_nights()?
             let _ = Db.ask(sql"UPDATE call SET due = now(), id = gen_random_uuid() WHERE timer = 'values.tidy'")?
             assert worked_off()? == 1 && Db.ask(sql"SELECT max(n) FROM change")? == n
         }

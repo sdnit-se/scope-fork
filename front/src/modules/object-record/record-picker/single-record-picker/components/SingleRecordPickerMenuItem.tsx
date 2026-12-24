@@ -1,3 +1,4 @@
+import { Face } from '@/file/components/Face';
 import { ListItemButton } from 'twenty-ui/components/navigation';
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { getAvatarShape } from '@/object-metadata/utils/getAvatarShape';
@@ -14,8 +15,6 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { useMemo } from 'react';
 import { capitalize, isDefined } from 'twenty-shared/utils';
-import { Avatar } from 'twenty-ui/primitives/data-display';
-import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 type SingleRecordPickerMenuItemProps = {
   morphItem: RecordPickerPickableMorphItem;
@@ -94,8 +93,7 @@ export const SingleRecordPickerMenuItem = ({
             : undefined
         }
         startIcon={
-          <Avatar
-            src={getAbsoluteImageUrl(searchRecordStore.imageUrl)}
+          <Face
             colorSeed={morphItem.recordId}
             name={searchRecordStore.label}
             size="md"

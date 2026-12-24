@@ -5,9 +5,10 @@ import { useSearchParams } from 'react-router-dom';
 import { type Change, scope, sentence, useAnswer, useFind } from 'scope';
 import { MainButton } from 'twenty-ui/components/input';
 import { IconCheck, IconShield, IconX } from 'twenty-ui/icon';
-import { Avatar, Status } from 'twenty-ui/primitives/data-display';
+import { Status } from 'twenty-ui/primitives/data-display';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { Face } from '@/file/components/Face';
 import { currentUserState } from '@/auth/states/currentUserState';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
@@ -227,7 +228,7 @@ export const Access = () => {
                   say(undefined);
                 }}
               >
-                <Avatar
+                <Face
                   name={called(one)}
                   colorSeed={one.id}
                   size="md"

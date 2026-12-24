@@ -151,12 +151,12 @@ test "a person, a colleague and the company have one picture each, and the one b
             let setting = uuid(Db.ask(sql"SELECT id FROM setting WHERE name = 'logo'")?)?
             let nobody = Actor.nobody("logo.get")
             let ask = Visit { method: "GET", names: [], query: "", head: "", content: "" }
-            assert come(nobody, "logo.get", ask).status == 404
+            assert come(nobody, "logo.get", ask).status == 302
             let logo = sent_in(olga, "logo.gif", std.bytes.of_str("GIF89a logo"))?
             let _ = tried(olga, "file.done", done_with(logo, setting, 11, true))?
             assert come(nobody, "logo.get", ask).bytes == b"GIF89a logo" && fetched(nobody, logo).status == 404
             let _ = tried(olga, "picture.drop", scope.files.DropPicture { of: setting })?
-            assert come(nobody, "logo.get", ask).status == 404
+            assert come(nobody, "logo.get", ask).status == 302
         }
     }
 }

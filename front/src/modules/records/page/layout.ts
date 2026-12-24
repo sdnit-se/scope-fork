@@ -77,6 +77,8 @@ const isApart = (kind: Kind, name: string) => {
     field.common ||
     name === kind.label ||
     ['secret', 'data', 'prose'].includes(field.type) ||
+    // The picture stands beside the name.
+    (field.links === 'file' && !field.sets) ||
     (field.type === 'links' && !isAbout(field)) ||
     kind.fields.some(
       (other) =>

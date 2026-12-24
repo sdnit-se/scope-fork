@@ -1,8 +1,8 @@
+import { Face } from '@/file/components/Face';
 import { type RefObject } from 'react';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { useLingui } from '@lingui/react/macro';
 import { isDefined } from 'twenty-shared/utils';
-import { Avatar } from 'twenty-ui/primitives/data-display';
 
 import { EmailRecipientChipMenuContent } from '@/activities/emails/recipients/components/EmailRecipientChipMenuContent';
 import { type EmailRecipientResolution } from '@/activities/emails/recipients/hooks/useEmailRecipientsResolution';
@@ -12,7 +12,6 @@ import { getEmailIdentityDisplayName } from '@/activities/emails/utils/getEmailI
 import { BaseChip } from '@/ui/input/components/BaseChip';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
-import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 const CHIP_MAX_WIDTH = 240;
 
@@ -62,10 +61,7 @@ export const EmailRecipientsFieldChip = ({
 
   const avatar =
     isDefined(workspaceMember) || isDefined(person) ? (
-      <Avatar
-        src={getAbsoluteImageUrl(
-          workspaceMember?.avatarUrl ?? person?.avatarUrl,
-        )}
+      <Face
         name={resolvedLabel}
         colorSeed={workspaceMember?.id ?? person?.id}
         size="sm"

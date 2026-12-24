@@ -67,5 +67,8 @@
   "Format": "Format",
   "Choose between Short and Full": "Välj mellan Kort och Fullständig",
   "Short": "Kort",
-  "Full": "Fullständig"
+  "Full": "Fullständig",
+  "Delete {title} field?": "Radera fältet {title}?",
+  "This will permanently delete the field and all its data from {kindWords}. Type \"yes\" to confirm.": "Fältet och allt som står i det försvinner för gott från {kindWords}. Skriv \"yes\" för att bekräfta.",
+  "Delete {words} object?": "Radera {words}?"
 }

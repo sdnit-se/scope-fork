@@ -1,3 +1,4 @@
+import { Face } from '@/file/components/Face';
 import { t } from '@lingui/core/macro';
 import { useAtomValue } from 'jotai';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -5,7 +6,6 @@ import { type Hit, type Linked, scope, sentence, type Step } from 'scope';
 import { Key } from 'ts-key-enum';
 import { ListItemButton } from 'twenty-ui/components/navigation';
 import { IconForbid, IconPlus } from 'twenty-ui/icon';
-import { Avatar } from 'twenty-ui/primitives/data-display';
 import { ListItem } from 'twenty-ui/primitives/navigation';
 
 import { RecordPickerLoadingSkeletonList } from '@/object-record/record-picker/components/RecordPickerLoadingSkeletonList';
@@ -246,7 +246,7 @@ export const Picker = ({
                   : undefined
               }
               icon={
-                <Avatar
+                <Face
                   colorSeed={one.id}
                   name={one.name}
                   size="md"

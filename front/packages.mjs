@@ -61,6 +61,8 @@ for (const { into, from, run } of [
   execSync(`bun run ${run}`, {
     cwd: run === 'words' ? root : root + into.replace('/dist', ''),
     stdio: ['ignore', 2, 2],
+    // The tests come here with an environment of their own, and what is made then is also what `vite build` takes.
+    env: { ...process.env, NODE_ENV: 'production' },
   });
   writeFileSync(`${root}${into}/.made-from`, now);
 }

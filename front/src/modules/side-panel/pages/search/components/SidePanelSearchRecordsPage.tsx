@@ -1,3 +1,4 @@
+import { Face } from '@/file/components/Face';
 import { ToastOnQueryErrorEffect } from '@/apollo/components/ToastOnQueryErrorEffect';
 import { useCloseCommandMenu } from '@/command-menu-item/hooks/useCloseCommandMenu';
 import { CommandMenuItem } from '@/command-menu/components/CommandMenuItem';
@@ -16,10 +17,8 @@ import { useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppPath, CoreObjectNameSingular } from 'twenty-shared/types';
 import { getAppPath, isDefined } from 'twenty-shared/utils';
-import { Avatar } from 'twenty-ui/primitives/data-display';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
-import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 // The card brings its own surface, so the tooltip only contributes the shadow.
 const previewTooltipClass = css`
@@ -103,9 +102,8 @@ export const SidePanelSearchRecordsPage = () => {
                       description={item.objectLabel}
                       onClick={handleClick}
                       LeftComponent={
-                        <Avatar
+                        <Face
                           shape={item.avatarShape}
-                          src={getAbsoluteImageUrl(item.imageUrl)}
                           colorSeed={item.recordId}
                           name={item.label}
                         />

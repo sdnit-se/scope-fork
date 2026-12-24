@@ -1,3 +1,4 @@
+import { Face } from '@/file/components/Face';
 import { APP_NAME } from '@/app/constants/AppName';
 import { type NavigationMenuItemAddStep } from '@/navigation-menu-item/edit/types/NavigationMenuItemAddStep';
 import { useQuery } from '@apollo/client/react';
@@ -38,7 +39,6 @@ import { getObjectColorWithFallback } from '@/object-metadata/utils/getObjectCol
 import { ColoredIcon } from '@/ui/icon/components/ColoredIcon';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { ViewKey } from '@/views/types/ViewKey';
-import { getAbsoluteImageUrl } from '~/utils/image/getAbsoluteImageUrl';
 
 type UseNavigationMenuItemAddOptionsParams = {
   step: NavigationMenuItemAddStep;
@@ -338,11 +338,10 @@ export const useNavigationMenuItemAddOptions = ({
             id: record.recordId,
             label: record.label,
             icon: (
-              <Avatar
+              <Face
                 name={record.label}
                 shape={getAvatarShape(object)}
                 size="md"
-                src={getAbsoluteImageUrl(record.imageUrl)}
                 colorSeed={record.recordId}
               />
             ),

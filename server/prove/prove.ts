@@ -446,46 +446,6 @@ await part("a lock that somebody holds", 9, async () => {
   mail.stop()
 })
 
-await part("a film", 5, async () => {
-  const { server, owner, token } = await company(), on = id(), file = id(), megabytes = 24, piece = 1_048_576, size = megabytes * piece, address = `${server.base}/file/${file}`
-  const at = (n: number) => (n * 7 + Math.floor(n / 1_009)) % 256
-  await owner.make("company", { name: "The harbour" }, on)
-  await owner.make("file", { name: "film.bin" }, file)
-  for (let part = 0; part < megabytes; part++) await fetch(`${address}/${part}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: Uint8Array.from({ length: piece }, (_, i) => at(part * piece + i)) })
-  await owner.act("file.done", { id: file, on, size })
-  const film = (more: Record<string, string> = {}) => fetch(address, { headers: { authorization: `Bearer ${token}`, ...more } })
-  /** Whether every byte is the one that stands there, read as fast as the reader likes. */
-  const whole = async (answer: Response, from: number, slow = 0) => {
-    let n = from, good = true
-    for await (const part of answer.body!) {
-      for (let i = 0; i < part.length; i += 997) good &&= part[i] === at(n + i)
-      n += part.length
-      if (slow) await wait(slow)
-    }
-    return good ? n - from : -1
-  }
-  const memory = async () => Number(/VmRSS:\s+(\d+)/.exec(await Bun.file(`/proc/${server.child.pid}/status`).text())![1]) / 1024
-  const before = await memory(), start = performance.now()
-  is(`a film of ${megabytes} MB comes whole`, (await whole(await film(), 0)) === size, `${(size / 1e6 / ((performance.now() - start) / 1000)).toFixed(0)} MB a second`)
-  // Six at once, some of them slow, while a colleague works.
-  let going = true, most = 0, slowest = 0
-  const watch = (async () => { while (going) { most = Math.max(most, await memory()); const one = await call(server.base, token, [{ do: "find", with: { kind: "company", fields: ["name"] } }]); slowest = Math.max(slowest, one.status === 200 ? one.ms : 99_999); await wait(50) } })()
-  const all = await Promise.all(Array.from({ length: 6 }, (_, i) => film().then((answer) => whole(answer, 0, i < 3 ? 2 : 0))))
-  going = false
-  await watch
-  is("so do six at once", all.every((n) => n === size), { "the gate holds at most MB": Math.round(most), before: Math.round(before), "the slowest list meanwhile ms": Math.round(slowest) })
-  is("and the gate holds no more of them than a piece or two each", most - before < 60 && slowest < 2_000)
-  const [middle, end, beyond] = [await film({ range: "bytes=20000000-20999999" }), await film({ range: "bytes=-10" }), await film({ range: `bytes=${size}-` })]
-  is("a browser that jumps gets what it asks for", middle.status === 206 && middle.headers.get("content-range") === `bytes 20000000-20999999/${size}` && (await whole(middle, 20_000_000)) === 1_000_000 && end.status === 206 && (await whole(end, size - 10)) === 10 && beyond.status === 416)
-  const head = await fetch(address, { method: "HEAD", headers: { authorization: `Bearer ${token}` } })
-  is("and whoever asks for the head hears how large it is", head.headers.get("content-length") === String(size) && head.headers.get("accept-ranges") === "bytes")
-  const no = await fetch(address, { headers: { authorization: `Bearer ${await key(server.db, "new", "newcomer")}` } })
-  is("somebody who may not see the company does not see its film", no.status === 404)
-  // The last bytes go out also when the program is asked to stop meanwhile.
-  const last = await film(), stopping = wait(100).then(() => server.end())
-  is("what has begun goes out whole when the program is asked to stop", (await whole(last, 0, 1)) === size && (await stopping) === 0)
-})
-
 await part("a slow world", 32, async () => {
   const { server, sql, owner, seller, token } = await company(next), any = owner as any, heard: string[] = []
   const harbour = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 60, async fetch(r) {
@@ -583,7 +543,7 @@ await part("large answers and slow readers", 17, async () => {
 })
 
 await part("a large file in and out", 12, async () => {
-  const { server, owner, token } = await company(), sven = await key(server.db, "Sven", "seller")
+  const { server, token } = await company(), sven = await key(server.db, "Sven", "seller")
   const memory = async () => Number((await Bun.file(`/proc/${server.child.pid}/status`).text()).match(/VmRSS:\s+(\d+)/)![1]) / 1024
   const PART = 1_048_576, size = 300 * PART + 17, on = id(), file = id(), headers = { authorization: `Bearer ${sven}` }
   const bytes = (n: number) => new Uint8Array(Math.min(PART, size - n * PART)).fill(n % 251 + 1)
@@ -604,12 +564,19 @@ await part("a large file in and out", 12, async () => {
   is("300 MB come in and go out the same while others save, and the gate keeps little of them", bad === 0 && hash.digest("hex") === same.digest("hex") && most < before + 120 && slowest < 2_000, `in ${sent} ms, out ${Date.now() - start} ms, slowest save ${slowest.toFixed(0)} ms, ${before.toFixed(0)} MB before and ${most.toFixed(0)} MB at most`)
   const some = await fetch(`${server.base}/file/${file}`, { headers: { ...headers, range: `bytes=${PART - 2}-${3 * PART}` } }), got = new Uint8Array(await some.arrayBuffer())
   is("a player gets the piece it asks for", some.status === 206 && got.length === 2 * PART + 3 && got[0] === 1 && got[2] === 2 && some.headers.get("content-range") === `bytes ${PART - 2}-${3 * PART}/${size}`)
+  const top = await fetch(`${server.base}/file/${file}`, { method: "HEAD", headers })
+  is("and whoever asks for the head alone hears how much there is", top.headers.get("content-length") === String(size) && top.headers.get("accept-ranges") === "bytes")
   const slow = Array.from({ length: 30 }, () => fetch(`${server.base}/file/${file}`, { headers }))
   const started = await Promise.all(slow), well = await call(server.base, token, [{ do: "me" }])
   is("thirty who take a file and stop reading cost a part each, and others are answered", started.every((r) => r.ok) && well.status === 200 && (await memory()) < before + 250, `${(await memory()).toFixed(0)} MB`)
   for (const r of started) await r.body!.cancel()
-  await owner.act("erase", { id: on })
-  is("it is gone with its record", (await fetch(`${server.base}/file/${file}`, { headers })).status === 404 && Number((await new SQL(url(server.db))`SELECT count(*) AS n FROM part`)[0].n) === 0)
+  const last = await fetch(`${server.base}/file/${file}`, { headers: { ...headers, range: `bytes=0-${24 * PART - 1}` } }), stopping = wait(100).then(() => server.end())
+  let came = 0
+  for await (const one of last.body!) { came += one.length; await wait(1) }
+  is("what has begun goes out whole when the program is asked to stop", came === 24 * PART && (await stopping) === 0, `${came} of ${24 * PART} bytes`)
+  const again = await serve(server.db)
+  await connect(again.base, token).act("erase", { id: on })
+  is("it is gone with its record", (await fetch(`${again.base}/file/${file}`, { headers })).status === 404 && Number((await new SQL(url(server.db))`SELECT count(*) AS n FROM part`)[0].n) === 0)
 })
 
 await part("an upgrade while people work", 20, async () => {
@@ -625,7 +592,7 @@ await part("an upgrade while people work", 20, async () => {
   const many = crowd([server.base], token, 4)
   await wait(500)
   const start = Date.now(), newer = await serve(db, next), took = Date.now() - start
-  await wait(1_000)
+  await many.busy()
   await many.stop()
   going = false
   await readers

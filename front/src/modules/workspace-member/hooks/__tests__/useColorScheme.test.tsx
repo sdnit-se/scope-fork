@@ -5,7 +5,7 @@ import {
 import { useColorScheme } from '@/workspace-member/hooks/useColorScheme';
 import { persistedColorSchemeState } from '@/ui/theme/states/persistedColorSchemeState';
 import { resetJotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
-import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { Refused } from 'scope';
 import { act, renderHook } from '@testing-library/react';
 import { Provider as JotaiProvider } from 'jotai';
 
@@ -83,16 +83,9 @@ describe('useColorScheme', () => {
   it.each([false, true])(
     'should restore the previous preferences and report a failure (unmounted: %s)',
     async (shouldUnmount) => {
-      const error = new CombinedGraphQLErrors({
-        errors: [
-          {
-            message: 'Permission denied',
-            extensions: {
-              userFriendlyMessage:
-                'You do not have permission to update this workspace member.',
-            },
-          },
-        ],
+      const error = new Refused({
+        code: 'forbidden',
+        sentence: 'You do not have permission to update this workspace member.',
       });
 
       mockUpdateWorkspaceMemberSettings.mockRejectedValueOnce(error);

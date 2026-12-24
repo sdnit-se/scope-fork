@@ -7,12 +7,7 @@ export type StandardTimelineActivityRendererProps = {
   authorFullName: string;
 };
 
-export type TimelineActivityRenderer =
-  | {
-      type: 'standard';
-      Component: ComponentType<StandardTimelineActivityRendererProps>;
-    }
-  | {
-      type: 'frontComponent';
-      frontComponentId: string;
-    };
+export type TimelineActivityRenderer = {
+  type: 'standard';
+  Component: ComponentType<StandardTimelineActivityRendererProps>;
+};

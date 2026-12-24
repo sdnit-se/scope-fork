@@ -5,8 +5,7 @@ export type WorkspaceSurfaceType = 'main' | 'side-panel';
 export type WorkspaceRouteHandle = {
   workspaceSurfaces: readonly WorkspaceSurfaceType[];
   isLocationExpandableFromSidePanel?:
-    | boolean
-    | ((args: { location: Partial<Location> | string }) => boolean);
+    boolean | ((args: { location: Partial<Location> | string }) => boolean);
 };
 
 export type WorkspaceRouteObject = Omit<

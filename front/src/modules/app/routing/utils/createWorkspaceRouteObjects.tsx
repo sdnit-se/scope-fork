@@ -3,8 +3,8 @@ import { AppPath } from 'twenty-shared/types';
 
 import { LazyRoute } from '@/app/components/LazyRoute';
 import {
-  createSettingsRouteObjects,
   SettingsRouteOutlet,
+  settingsRoutes,
 } from '@/app/components/SettingsRoutes';
 import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObject';
 import { HostedPage } from '@/hosted-page/components/HostedPage';
@@ -48,85 +48,72 @@ const NotFound = lazy(() =>
   })),
 );
 
-type CreateWorkspaceRouteObjectsArgs = {
-  isAdminPageEnabled?: boolean;
-};
-
 const MAIN_AND_SIDE_PANEL = ['main', 'side-panel'] as const;
 const SETTINGS_ROOT_PATH = AppPath.SettingsCatchAll.replace('/*', '');
 
-export const createWorkspaceRouteObjects = ({
-  isAdminPageEnabled,
-}: CreateWorkspaceRouteObjectsArgs): WorkspaceRouteObject[] => {
-  const settingsRouteObjects = [
-    ...areaRoutes(true),
-    ...createSettingsRouteObjects({ isAdminPageEnabled }),
-  ];
-
-  return [
-    ...areaRoutes(false),
-    {
-      path: AppPath.Index,
-      element: <RecordIndexSkeletonLoader />,
+export const createWorkspaceRouteObjects = (): WorkspaceRouteObject[] => [
+  ...areaRoutes(false),
+  {
+    path: AppPath.Index,
+    element: <RecordIndexSkeletonLoader />,
+  },
+  ...[AppPath.Forms, AppPath.FormSubmission].map((path) => ({
+    path,
+    element: (
+      <LazyRoute>
+        <WebsiteFormsPage />
+      </LazyRoute>
+    ),
+  })),
+  {
+    path: AppPath.RecordIndexPage,
+    element: (
+      <LazyRoute fallback={<RecordIndexSkeletonLoader />}>
+        <RecordIndexPage />
+      </LazyRoute>
+    ),
+    handle: {
+      workspaceSurfaces: MAIN_AND_SIDE_PANEL,
+      isLocationExpandableFromSidePanel: true,
     },
-    ...[AppPath.Forms, AppPath.FormSubmission].map((path) => ({
-      path,
-      element: (
-        <LazyRoute>
-          <WebsiteFormsPage />
-        </LazyRoute>
-      ),
-    })),
-    {
-      path: AppPath.RecordIndexPage,
-      element: (
-        <LazyRoute fallback={<RecordIndexSkeletonLoader />}>
-          <RecordIndexPage />
-        </LazyRoute>
-      ),
-      handle: {
-        workspaceSurfaces: MAIN_AND_SIDE_PANEL,
-        isLocationExpandableFromSidePanel: true,
-      },
-    },
-    {
-      path: AppPath.RecordShowPage,
-      element: (
-        <LazyRoute>
-          <RecordShowPage />
-        </LazyRoute>
-      ),
-      handle: { workspaceSurfaces: MAIN_AND_SIDE_PANEL },
-    },
-    {
-      path: AppPath.PageLayoutPage,
-      element: (
-        <LazyRoute>
-          <StandalonePageLayoutPage />
-        </LazyRoute>
-      ),
-    },
-    { path: `${HOSTED_PAGE_ROUTE_PREFIX}*`, element: <HostedPage /> },
-    {
-      path: AppPath.Home,
-      element: (
-        <LazyRoute>
-          <MobileHomePage />
-        </LazyRoute>
-      ),
-    },
-    {
-      path: SETTINGS_ROOT_PATH,
-      element: <SettingsRouteOutlet />,
-      children: settingsRouteObjects,
-    },
-    {
-      path: AppPath.NotFoundWildcard,
-      element: (
-        <LazyRoute>
-          <NotFound />
-        </LazyRoute>
-      ),
-    },
-  ];
-};
+  },
+  {
+    path: AppPath.RecordShowPage,
+    element: (
+      <LazyRoute>
+        <RecordShowPage />
+      </LazyRoute>
+    ),
+    handle: { workspaceSurfaces: MAIN_AND_SIDE_PANEL },
+  },
+  {
+    path: AppPath.PageLayoutPage,
+    element: (
+      <LazyRoute>
+        <StandalonePageLayoutPage />
+      </LazyRoute>
+    ),
+  },
+  { path: `${HOSTED_PAGE_ROUTE_PREFIX}*`, element: <HostedPage /> },
+  {
+    path: AppPath.Home,
+    element: (
+      <LazyRoute>
+        <MobileHomePage />
+      </LazyRoute>
+    ),
+  },
+  {
+    path: SETTINGS_ROOT_PATH,
+    element: <SettingsRouteOutlet />,
+    children: [...areaRoutes(true), ...settingsRoutes],
+  },
+  {
+    path: AppPath.NotFoundWildcard,
+    element: (
+      <LazyRoute>
+        <NotFound />
+      </LazyRoute>
+    ),
+  },
+];

@@ -24,8 +24,7 @@ export const RecordTableDataSourceDropdownContent = () => {
   const { widgetInEditMode } = useWidgetInEditMode(pageLayoutId);
 
   const currentObjectMetadataItemId = widgetInEditMode?.objectMetadataId as
-    | string
-    | undefined;
+    string | undefined;
 
   const { updateCurrentWidgetConfig } =
     useUpdateCurrentWidgetConfig(pageLayoutId);

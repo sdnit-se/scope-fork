@@ -48,8 +48,7 @@ export const SidePanelRecordPageFieldsSettings = () => {
   const { widgetInEditMode } = useWidgetInEditMode(pageLayoutId);
 
   const fieldsConfiguration = widgetInEditMode?.configuration as
-    | FieldsConfiguration
-    | undefined;
+    FieldsConfiguration | undefined;
 
   const { groups } = useFieldsWidgetGroups({
     viewId: fieldsConfiguration?.viewId ?? null,

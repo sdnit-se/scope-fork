@@ -7,6 +7,10 @@ priv fn next_release(mut b: Book) needs { Records, Outside } fails { Refusal } {
     b.field("name", "Name", .Text, searched: true)
     b.field("owner", "Owner", .Link, to: "company")
     b.field("trips", "Trips", .Number)
+    // Something that the release before could not say of a field.
+    b.bring("field", "boat.depth", [to("kind", "boat"), to("name", "depth"), to("words", "Depth"), to("type", Holds.Number), to("unit", "m")])
+    b.more("field")
+    b.field("unit", "Unit", .Text)
     b.setting("pilot", "Nobody fills this in", .Text)
     b.once("boat.named", "ALTER TABLE boat ADD CONSTRAINT \"boat.named\" CHECK (name <> 'Titanic'); SELECT pg_sleep(0)", breaks: false)
     b.sends("boat.tell", "Tells the harbour something.", harbour_ask, harbour_told, harbour_kept)?

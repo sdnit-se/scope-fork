@@ -12,7 +12,6 @@ import {
 const root = `${import.meta.dirname}/`;
 const shared = 'packages/twenty-shared';
 const ui = 'packages/twenty-ui';
-const renderer = 'packages/twenty-front-component-renderer';
 
 // Where the image is built there is no server beside this, and its types have been laid here already.
 if (existsSync(`${root}../try`))
@@ -21,7 +20,6 @@ if (existsSync(`${root}../try`))
 for (const { into, from, run } of [
   { into: `${shared}/dist`, from: [shared], run: 'build' },
   { into: `${ui}/dist`, from: [ui], run: 'build' },
-  { into: `${renderer}/dist`, from: [renderer, shared, ui], run: 'build' },
   {
     into: 'src/locales/generated',
     from: ['src/locales', 'lingui.config.ts', `${shared}/src/translations`],
@@ -39,7 +37,7 @@ for (const { into, from, run } of [
       cwd: root,
       withFileTypes: true,
       exclude: ({ parentPath, name }) =>
-        /\/(node_modules|dist|(locales|sandbox)\/generated)$/.test(
+        /\/(node_modules|dist|locales\/generated)$/.test(
           `${parentPath}/${name}`,
         ),
     },

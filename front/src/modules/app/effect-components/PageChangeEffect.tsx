@@ -216,28 +216,29 @@ export const PageChangeEffect = () => {
       return;
     }
 
+    const focusPage = (focusId: PageFocusId, hotkeys: boolean) =>
+      resetFocusStackToFocusItem({
+        focusStackItem: {
+          focusId,
+          componentInstance: {
+            componentType: FocusComponentType.PAGE,
+            componentInstanceId: focusId,
+          },
+          globalHotkeysConfig: {
+            enableGlobalHotkeysWithModifiers: hotkeys,
+            enableGlobalHotkeysConflictingWithKeyboard: hotkeys,
+          },
+        },
+      });
+
     switch (true) {
       case isMatchingLocation(location, AppPath.RecordIndexPage): {
         resetFocusStackToRecordIndex();
         break;
       }
       case isMatchingLocation(location, AppPath.RecordShowPage): {
-        const isSidePanelOpen = store.get(isSidePanelOpenedState.atom);
-
-        if (!isSidePanelOpen) {
-          resetFocusStackToFocusItem({
-            focusStackItem: {
-              focusId: PageFocusId.RecordShowPage,
-              componentInstance: {
-                componentType: FocusComponentType.PAGE,
-                componentInstanceId: PageFocusId.RecordShowPage,
-              },
-              globalHotkeysConfig: {
-                enableGlobalHotkeysWithModifiers: true,
-                enableGlobalHotkeysConflictingWithKeyboard: true,
-              },
-            },
-          });
+        if (!store.get(isSidePanelOpenedState.atom)) {
+          focusPage(PageFocusId.RecordShowPage, true);
         }
 
         const newRecordTitleCellToOpen = store.get(
@@ -258,134 +259,16 @@ export const PageChangeEffect = () => {
         }
         break;
       }
-      case isMatchingLocation(location, AppPath.PageLayoutPage): {
-        resetFocusStackToFocusItem({
-          focusStackItem: {
-            focusId: PageFocusId.PageLayoutPage,
-            componentInstance: {
-              componentType: FocusComponentType.PAGE,
-              componentInstanceId: PageFocusId.PageLayoutPage,
-            },
-            globalHotkeysConfig: {
-              enableGlobalHotkeysWithModifiers: true,
-              enableGlobalHotkeysConflictingWithKeyboard: true,
-            },
-          },
-        });
+      case isMatchingLocation(location, AppPath.PageLayoutPage):
+        focusPage(PageFocusId.PageLayoutPage, true);
         break;
-      }
-      case isMatchingLocation(location, AppPath.SignInUp): {
-        resetFocusStackToFocusItem({
-          focusStackItem: {
-            focusId: PageFocusId.SignInUp,
-            componentInstance: {
-              componentType: FocusComponentType.PAGE,
-              componentInstanceId: PageFocusId.SignInUp,
-            },
-            globalHotkeysConfig: {
-              enableGlobalHotkeysWithModifiers: false,
-              enableGlobalHotkeysConflictingWithKeyboard: false,
-            },
-          },
-        });
+      case isMatchingLocation(location, AppPath.SignInUp):
+      case isMatchingLocation(location, AppPath.Invite):
+        focusPage(PageFocusId.SignInUp, false);
         break;
-      }
-      case isMatchingLocation(location, AppPath.Invite): {
-        resetFocusStackToFocusItem({
-          focusStackItem: {
-            focusId: PageFocusId.InviteTeam,
-            componentInstance: {
-              componentType: FocusComponentType.PAGE,
-              componentInstanceId: PageFocusId.InviteTeam,
-            },
-            globalHotkeysConfig: {
-              enableGlobalHotkeysWithModifiers: false,
-              enableGlobalHotkeysConflictingWithKeyboard: false,
-            },
-          },
-        });
+      case location.pathname.startsWith(AppBasePath.Settings):
+        focusPage(PageFocusId.Settings, false);
         break;
-      }
-      case isMatchingLocation(location, AppPath.CreateProfile): {
-        resetFocusStackToFocusItem({
-          focusStackItem: {
-            focusId: PageFocusId.CreateProfile,
-            componentInstance: {
-              componentType: FocusComponentType.PAGE,
-              componentInstanceId: PageFocusId.CreateProfile,
-            },
-            globalHotkeysConfig: {
-              enableGlobalHotkeysWithModifiers: false,
-              enableGlobalHotkeysConflictingWithKeyboard: false,
-            },
-          },
-        });
-        break;
-      }
-      case isMatchingLocation(location, AppPath.WorkspaceActivation): {
-        resetFocusStackToFocusItem({
-          focusStackItem: {
-            focusId: PageFocusId.WorkspaceActivation,
-            componentInstance: {
-              componentType: FocusComponentType.PAGE,
-              componentInstanceId: PageFocusId.WorkspaceActivation,
-            },
-            globalHotkeysConfig: {
-              enableGlobalHotkeysWithModifiers: false,
-              enableGlobalHotkeysConflictingWithKeyboard: false,
-            },
-          },
-        });
-        break;
-      }
-      case isMatchingLocation(location, AppPath.SyncEmails): {
-        resetFocusStackToFocusItem({
-          focusStackItem: {
-            focusId: PageFocusId.SyncEmail,
-            componentInstance: {
-              componentType: FocusComponentType.PAGE,
-              componentInstanceId: PageFocusId.SyncEmail,
-            },
-            globalHotkeysConfig: {
-              enableGlobalHotkeysWithModifiers: false,
-              enableGlobalHotkeysConflictingWithKeyboard: false,
-            },
-          },
-        });
-        break;
-      }
-      case isMatchingLocation(location, AppPath.InviteTeam): {
-        resetFocusStackToFocusItem({
-          focusStackItem: {
-            focusId: PageFocusId.InviteTeam,
-            componentInstance: {
-              componentType: FocusComponentType.PAGE,
-              componentInstanceId: PageFocusId.InviteTeam,
-            },
-            globalHotkeysConfig: {
-              enableGlobalHotkeysWithModifiers: false,
-              enableGlobalHotkeysConflictingWithKeyboard: false,
-            },
-          },
-        });
-        break;
-      }
-      case location.pathname.startsWith(AppBasePath.Settings): {
-        resetFocusStackToFocusItem({
-          focusStackItem: {
-            focusId: PageFocusId.Settings,
-            componentInstance: {
-              componentType: FocusComponentType.PAGE,
-              componentInstanceId: PageFocusId.Settings,
-            },
-            globalHotkeysConfig: {
-              enableGlobalHotkeysWithModifiers: false,
-              enableGlobalHotkeysConflictingWithKeyboard: false,
-            },
-          },
-        });
-        break;
-      }
     }
   }, [
     location,

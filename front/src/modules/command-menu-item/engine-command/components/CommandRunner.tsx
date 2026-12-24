@@ -25,7 +25,6 @@ export const CommandRunner = () => {
               value={{ instanceId: commandMenuItemId }}
             >
               <CommandMenuItemErrorBoundary
-                shouldReportToSentry
                 onError={() => unmountCommand(commandMenuItemId)}
               >
                 {areaCommand(commandMenuItemId) ??

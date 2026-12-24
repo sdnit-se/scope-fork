@@ -112,7 +112,9 @@ export default defineConfig(({ mode }) => {
     root: import.meta.dirname,
 
     server: {
-      port: port,
+      port,
+      // Another one there would be somebody else's program.
+      strictPort: true,
       proxy,
       ...(VITE_HOST ? { host: VITE_HOST } : {}),
       ...(SSL_KEY_PATH && SSL_CERT_PATH

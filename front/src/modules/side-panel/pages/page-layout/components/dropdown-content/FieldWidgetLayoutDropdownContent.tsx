@@ -50,8 +50,7 @@ export const FieldWidgetLayoutDropdownContent = () => {
   const { widgetInEditMode } = useWidgetInEditMode(pageLayoutId);
 
   const fieldConfiguration = widgetInEditMode?.configuration as
-    | FieldConfiguration
-    | undefined;
+    FieldConfiguration | undefined;
 
   const currentDisplayMode = isDefined(fieldConfiguration)
     ? getFieldWidgetEffectiveDisplayMode(fieldConfiguration)

@@ -24,7 +24,7 @@ priv fn settle(book: Book) needs { Db, Vault, std.Log } fails { Refusal } {
         // First kinds and fields, then what SQL has to say about them, and then the records that need both. A right needs its role. A
         // figure may call a function that SQL makes here, so nothing is read before that.
         // Fields are shown in the order they came in, for good, so a kind's own come before those that other areas add to it.
-        // The four kinds that all others are written in come before anything is written in a field that they have only now got.
+        // What a kind or a field can say of itself is there before one says it, or a release could not say anything new.
         let touched = bring(w, [one.clone() for one in book.brings if one.kind == "field" && FIRST.contains(one.path.split(".")[0])])?
         touched.append_cloned(bring(w, [one.clone() for one in book.brings if one.kind == "kind"])?)
         for added in [false, true] { touched.append_cloned(bring(w, [one.clone() for one in book.brings if one.kind == "field" && one.added == added])?) }
@@ -66,10 +66,12 @@ priv fn seeds(book: Book) -> str needs { Vault } {
         INSERT INTO rights (id, role, kind, may, opens) VALUES ('${id_of("rights:scope.*")}', 'scope', '*', '{see,make,change,trash,erase,do}', '{*}');
         """)
     for one in book.brings {
-        let of = if one.kind == "field" { one.path.split(".")[0].clone() } else { one.path.clone() }
-        if !(one.kind is "kind" | "field") || !FIRST.contains(of) { continue }
+        let parts = one.path.split(".")
+        if !(one.kind is "kind" | "field") || !FIRST.contains(parts[0]) { continue }
         let set = one.set.text().replace("'", "''")
-        text.push("INSERT INTO \"${one.kind}\" SELECT * FROM jsonb_populate_record(NULL::\"${one.kind}\", '$set'::jsonb || jsonb_build_object('id', '${id_of("${one.kind}:${one.path}")}'));")
+        // A field without a column in `TABLES` comes like any other afterwards, and has its column made.
+        let there = if one.kind == "field" { "EXISTS (SELECT FROM pg_attribute WHERE attrelid = '${parts[0]}'::regclass AND attname = '${parts[1]}')" } else { "true" }
+        text.push("INSERT INTO \"${one.kind}\" SELECT * FROM jsonb_populate_record(NULL::\"${one.kind}\", '$set'::jsonb || jsonb_build_object('id', '${id_of("${one.kind}:${one.path}")}')) WHERE $there;")
     }
     text
 }

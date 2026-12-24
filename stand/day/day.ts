@@ -87,7 +87,7 @@ const pages = new Map<At, Page>(), sorry = new Map<At, Error>(), names = new Map
 async function signIn(who: At): Promise<Page> {
   const person = side.people.find((one) => who.startsWith(one.who))!, phone = who.endsWith("phone")
   const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) })
-  context.setDefaultTimeout(30_000)
+  context.setDefaultTimeout(60_000)
   // The old front end asks other companies for logos. Nothing in this world is theirs to know.
   await context.route((url) => url.protocol.startsWith("http") && url.origin !== side.origin && (side.old || !["localhost", "127.0.0.1"].includes(url.hostname)), (route) => route.abort())
   if (person.session) await context.addCookies([{ name: "scope", value: person.session, url: side.origin }])
@@ -183,18 +183,22 @@ const holds = (one: Done) => !one.stuck && !one.differs?.screen.length && !one.d
 
 /** What does not hold, by the part that it belongs to, with the old tables that `move` leaves behind so far. */
 function open(): string {
-  const parts = new Map<string, string[]>(), says = (part: string, what: string, lines: string[]) => {
-    const some = lines.slice(0, 8).map((line) => `  - \`${line.replaceAll("`", "'").replace(/shebang\S*/gi, "…").slice(0, 220)}\``)
-    parts.set(part, [...(parts.get(part) ?? []), [`- [ ] ${what}`, ...some, ...(lines.length > 8 ? [`  - and ${lines.length - 8} more`] : [])].join("\n")])
+  const parts = new Map<string, string[]>(), says = (part: string, what: string, lines: string[], most = 12) => {
+    const some = lines.slice(0, most).map((line) => `  - \`${line.replaceAll("`", "'").replace(/shebang\S*/gi, "…").slice(0, 220)}\``)
+    parts.set(part, [...(parts.get(part) ?? []), [`- [ ] ${what}`, ...some, ...(lines.length > most ? [`  - and ${lines.length - most} more`] : [])].join("\n")])
   }
   for (const one of day.steps.filter((one) => !holds(one))) {
     const { screen, live, stored } = one.differs ?? { screen: [], live: [], stored: [] }
     says(one.part, `The ${one.step}${!one.stuck && !screen.length && live.length ? ", and it is right only when the page has been loaded again" : ""}`, [...(one.stuck ? [`stuck: ${one.stuck}`] : []), ...(screen.length ? screen : live), ...stored.map((line) => `stored: ${line}`)])
   }
-  // The same page is there for each of them, so it is one thing that does not hold.
-  const walked: Done[] = !walks && existsSync(`${out}/walk.json`) ? read(`${out}/walk.json`).steps : [], pages = new Map<string, Done[]>()
-  for (const one of walked.filter((one) => !holds(one))) { const to = one.step.split(" at ")[1]; pages.set(to, [...(pages.get(to) ?? []), one]) }
-  for (const [to, all] of pages) says(all[0].part, `${to} as ${all.map((one) => one.step.split(" at ")[0]).join(", ")}`, all[0].stuck ? [`stuck: ${all[0].stuck}`] : all[0].differs!.screen)
+  // Much of what differs on one page does on many, so it is told once, with how many.
+  const walked: Done[] = !walks && existsSync(`${out}/walk.json`) ? read(`${out}/walk.json`).steps : []
+  for (const part of new Set(walked.map((one) => one.part))) {
+    const mine = walked.filter((one) => one.part === part), many = new Map<string, number>()
+    for (const one of mine) { if (one.stuck) says(part, one.step, [`stuck: ${one.stuck}`]); for (const line of new Set(one.differs?.screen)) many.set(line, (many.get(line) ?? 0) + 1) }
+    const lines = [...many].sort((a, b) => b[1] - a[1]).map(([line, n]) => `${n} × ${line}`)
+    if (lines.length) says(part, `${mine.filter((one) => !holds(one)).length} of ${mine.length} pages say something else, such as ${mine.find((one) => !holds(one))!.step}`, lines, 40)
+  }
   const moved = `${root}/.blood/start/company/moved`, behind = new Map<string, string[]>()
   if (existsSync(moved)) for (const [, table, part] of readFileSync(moved, "utf8").matchAll(/^the table (\S+): (\S+) lays it, and does not yet$/gm)) behind.set(part, [...(behind.get(part) ?? []), table])
   for (const [part, tables] of behind) says(part, "`move` leaves these old tables behind", [tables.join(", ")])

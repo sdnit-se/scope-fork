@@ -1,0 +1,3 @@
+-- What only `signin` reads in the old database.
+CREATE TABLE core."twoFactorAuthenticationMethod" (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), "userWorkspaceId" uuid NOT NULL REFERENCES core."userWorkspace" ON DELETE CASCADE, secret text NOT NULL, status text NOT NULL, strategy text NOT NULL, "createdAt" timestamptz NOT NULL DEFAULT now(), "updatedAt" timestamptz NOT NULL DEFAULT now(), "deletedAt" timestamptz, "workspaceId" uuid NOT NULL);
+CREATE TABLE core."approvedAccessDomain" (id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), "createdAt" timestamptz NOT NULL DEFAULT now(), "updatedAt" timestamptz NOT NULL DEFAULT now(), domain varchar NOT NULL, "isValidated" boolean NOT NULL DEFAULT false, "workspaceId" uuid NOT NULL);

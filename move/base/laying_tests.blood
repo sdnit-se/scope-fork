@@ -58,7 +58,7 @@ test "between whole passes only what was written since is looked at, and nothing
             assert in_words(pass(r, mut since, .Since)?) == "2 1 0 0" && here("SELECT name FROM company ORDER BY id")? == "A again\nC\nD"
             // Somebody who is let in, and whose session is ended, is so within the next look.
             signed_in(71, "h1")?
-            assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT hash, ends_at > now() + interval '29 days' AND ends_at < now() + interval '31 days' AS in_time FROM pass")? == "h1|true"
+            assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT hash, ends_at > now() + interval '89 days' AND used_at < now() + interval '1 minute' AS in_time FROM pass")? == "h1|true"
             there("UPDATE core.\"userSession\" SET \"revokedAt\" = now()")?
             assert in_words(pass(r, mut since, .Since)?) == "1 0 0 0" && here("SELECT ends_at <= now() AS ended FROM pass")? == "true" && in_words(pass(r, mut since, .Since)?) == "0 0 0 0"
         }

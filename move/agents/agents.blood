@@ -1,6 +1,4 @@
-/// Keys and agents that have been let in. Nothing of it is laid yet.
+/// Keys and agents that were let in. No agent ever was, and an old key says nothing here, since only its holder has it.
 namespace moving.agents
 
-pub fn area(mut p: moving.Plan) {
-    p.awaits("core.apiKey")
-}
+pub fn area(mut p: moving.Plan) { p.stays("core.apiKey", "An old key opens nothing here. Whoever goes on using one is given a new one on the evening") }

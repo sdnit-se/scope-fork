@@ -17,28 +17,50 @@ priv struct Text { @std.Json(rename: "type") kind: str, text: str }
 @derive(std.Json)
 priv struct Shown { content: Vec<Text>, @std.Json(rename: "isError") wrong: bool }
 
-priv const HELLO: str = r#"{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"scope","version":"1"},
-"instructions":"Read scope_types first: without names it lists what there is, and with names it gives their TypeScript. Then have things done with scope_do. Send preview true first when a change is large or cannot be guessed, and then the same call with the same id and the seen you got as expect."}"#
+/// The versions of the protocol that are spoken here, the newest first. Since that one a client says with each message which it speaks, and
+/// asks with `server/discover` instead of beginning a session.
+priv const SPEAKS: Vec<str> = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"]
 
-priv const TOOLS: str = r#"{"tools":[
+@derive(std.Json)
+priv struct Versed { @std.Json(rename: "protocolVersion", omit_empty) version: Option<str> = .None, @std.Json(rename: "_meta", omit_empty) meta: Option<VersedMeta> = .None }
+
+@derive(std.Json)
+priv struct VersedMeta { @std.Json(rename: "io.modelcontextprotocol/protocolVersion", omit_empty) version: Option<str> = .None }
+
+/// What every answer has beside its own.
+priv const COMPLETE: str = r#""resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"scope","version":"1"}}"#
+
+priv const HELLO: str = r#""capabilities":{"tools":{}},"serverInfo":{"name":"scope","version":"1"},
+"instructions":"Read scope_types first: without names it lists what there is, and with names it gives their TypeScript. Then have things done with scope_do. Send preview true first when a change is large or cannot be guessed, and then the same call with the same id and the seen you got as expect.""#
+
+priv const TOOLS: str = r#""tools":[
 {"name":"scope_types","description":"What there is to do here and which kinds of record there are. Without names, a list with a line each. With names, the TypeScript of those operations and kinds. With the name * everything.","inputSchema":{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}}}},"annotations":{"readOnlyHint":true}},
 {"name":"scope_do","description":"Has one or more operations done together, all or none. The argument is a Call from scope_types and the result is an Answer.","inputSchema":{"type":"object","required":["steps"],"properties":{
 "id":{"type":"string","description":"A UUID you choose, the same when you try again"},"preview":{"type":"boolean"},"expect":{"type":"string"},"part_of":{"type":"string"},
-"steps":{"type":"array","items":{"type":"object","required":["do"],"properties":{"do":{"type":"string"},"with":{"type":"object"}}}}}}}]}"#
+"steps":{"type":"array","items":{"type":"object","required":["do"],"properties":{"do":{"type":"string"},"with":{"type":"object"}}}}}}}],"ttlMs":3600000,"cacheScope":"public""#
 
 /// Answers one message, or nothing when it was only a notice.
 priv fn spoken(book: Book, by: Actor, input: [u8]) -> str needs { Db, Vault, Outside } fails { Refusal } {
     let message: Message = std.json.decode_bytes(input) catch { e => fail Refusal.new(.Invalid, "The message cannot be read: ${e.format()}.") }
     if message.id.is_empty() { return "" }
+    let speaks: Versed = std.json.decode(if message.params.is_empty() { "{}" } else { message.params }) catch { std.json.Bad { .. } => Versed {} }
+    let versions = std.json.encode(SPEAKS)
+    if speaks.meta is .Some(meta) && meta.version is .Some(version) && !SPEAKS.contains(version) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":${message.id},\"error\":{\"code\":-32022,\"message\":\"That version of the protocol is not spoken here.\",\"data\":{\"supported\":$versions,\"requested\":${std.json.encode(version)}}}}"
+    }
     let result: Option<str> = match message.method {
-        "initialize" => .Some(HELLO.clone()),
+        "initialize" => {
+            let asked = speaks.version ?? ""
+            .Some("{\"protocolVersion\":\"${if SPEAKS.contains(asked) { asked } else { SPEAKS[1].clone() }}\",$HELLO}")
+        },
+        "server/discover" => .Some("{$COMPLETE,\"supportedVersions\":$versions,\"ttlMs\":3600000,\"cacheScope\":\"public\",$HELLO}"),
         "ping" => .Some("{}"),
-        "tools/list" => .Some(TOOLS.clone()),
+        "tools/list" => .Some("{$COMPLETE,$TOOLS}"),
         "tools/call" => {
             let shown = try { Shown { content: [Text { kind: "text", text: used(book, by, message.params)? }], wrong: false } } catch {
                 e => Shown { content: [Text { kind: "text", text: std.json.encode(e) }], wrong: true },
             }
-            .Some(std.json.encode(shown))
+            .Some("{$COMPLETE,${std.json.encode(shown)[1..]}")
         },
         _ => .None,
     }

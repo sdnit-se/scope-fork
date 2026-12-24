@@ -67,8 +67,10 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("name", "Name", .Text)
     b.field("hash", "Hash", .Text, closed: true, one: true, needed: true, fixed: true, program: true)
     b.field("member", "Colleague", .Link, to: "member", fixed: true, program: true)
-    b.field("role", "Role", .Text, fixed: true, program: true)
+    b.field("role", "Role", .Text, program: true)
     b.field("ends_at", "Ends", .Time)
+    // One of a colleague that has not been used for a month opens nothing any more, and an agent's after two.
+    b.field("used_at", "Last used", .Time, program: true)
     b.once("pass.member", "ALTER TABLE pass DROP CONSTRAINT pass_member_fkey, ADD FOREIGN KEY (member) REFERENCES member ON DELETE CASCADE, ADD FOREIGN KEY (role) REFERENCES role (name)")
 
     // Everything that a company fills in and that belongs to no record of its own. A secret one is sealed. One that comes with a
@@ -80,6 +82,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("value", "Value", .Data)
     b.field("secret", "Secret value", .Secret)
     b.bring("setting", "zone", [to("name", "zone"), to("words", "Where the company is, which decides when a night begins"), to("type", Holds.Text), to("value", "UTC")])
+    b.setting("company", "What the company is called", .Text)
     b.bring("setting", "outside", [to("name", "outside"), to("words", "What stands before the names of the servers outside. Only a copy to try things on has something else, which leads to pretended ones"), to("type", Holds.Text), to("value", "https://")])
 
     // What a note, a task or a file is about. A link is a record of its own, so nobody takes away one they cannot see. It can be

@@ -328,9 +328,9 @@ jobs:
           echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c -
           mkdir "$RUNNER_TEMP/blood" && tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
           echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
-      # The types that the screens are written against, from whichever check met this server first.
+      # The types that the screens are written against, from whichever of the front end's checks met this server first.
       - id: types
-        if: matrix.program == 'front' || matrix.program == 'server'
+        if: matrix.program == 'front'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/scope-try/types

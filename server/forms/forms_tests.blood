@@ -123,6 +123,11 @@ test "only a box that is really ticked is a yes, and only with the words beside 
             let _ = tried(olga, "change", these([Change.to("submission", form_id("visit-0007")?, [to("state", "new")])]))?
             let _ = worked_off()?
             assert Db.ask(sql"SELECT string_agg(split_part(split_part(source, 'the words: ', 2), ' Page', 1), '|' ORDER BY made_at) FROM consent")? == "Skicka mig nyheter.|Skicka mig nyheter."
+            // To be measured is a yes of its own, which nobody gives with the other.
+            let _ = tried(olga, "change", these([Change.to("form", form, [to("measured_field", "count"), to("measured_words", "Ni får räkna.")])]))?
+            form_sent("visit-0008", "site:contact", r#"{"email":"h@example.test","newsletter":true}"#)?
+            form_sent("visit-0009", "site:contact", r#"{"email":"i@example.test","count":true}"#)?
+            assert Db.ask(sql"SELECT string_agg(concat_ws(' ', split_part(split_part(source, 'submission ', 2), ' ', 1), about, split_part(split_part(source, 'the words: ', 2), ' Page', 1)), '|' ORDER BY made_at DESC) FROM consent WHERE source LIKE '%visit-0008%' OR source LIKE '%visit-0009%'")? == "visit-0009 measuring Ni får räkna.|visit-0008 newsletters Skicka mig allt."
         }
     }
 }

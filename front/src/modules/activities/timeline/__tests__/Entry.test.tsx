@@ -70,6 +70,32 @@ test('what was linked is named, and a field that is closed to the reader is not 
   show({ did: 'linked', kind: 'message', id: '3', name: 'Båten', who: 'Kim' });
   expect(text()).toMatch(/^KimwroteBåten/);
   cleanup();
+  show({
+    did: 'clicked',
+    kind: 'note',
+    id: '2',
+    name: 'Offerten',
+    who: 'Kim',
+    fields: ['https://www.boats.test/offer?a=1', 'https://boats.test/b'].map(
+      (now) => ({ name: 'link', was: null, now }),
+    ),
+  });
+  expect(text()).toMatch(/^Kimclicked inOfferten.*boats\.test\/offerand 1 more$/);
+  expect(screen.getByRole('link')).toHaveAttribute(
+    'href',
+    'https://www.boats.test/offer?a=1',
+  );
+  cleanup();
+  show({
+    did: 'linked',
+    kind: 'note',
+    id: '2',
+    name: 'Offerten',
+    who: 'Tove',
+    opened: '2026-12-01T10:00:00Z',
+  });
+  expect(text()).toContain('perhaps opened');
+  cleanup();
   show({ fields: [{ name: 'secret', was: null, now: 'x' }] });
   expect(text()).not.toContain('secret');
 });

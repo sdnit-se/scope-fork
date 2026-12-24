@@ -22,6 +22,8 @@ pub struct Draft {
     pub text: str,
     /// The note with the mail that this one answers.
     @std.Json(omit_empty) pub answers: Option<scope.Id> = .None,
+    /// Ask whoever gets it whether you may see when they open your mail and click on its links. Only where the review said `ask`.
+    pub asks: bool = false,
 }
 
 /// What was reviewed, and what goes. Send it back as it is.
@@ -38,6 +40,8 @@ pub struct Reviewed {
     pub said: str,
     /// Stands for the signature with its pictures.
     pub signature: str,
+    /// `asks` when the recipient is asked about opens and clicks, `counts` when they have agreed and theirs are counted, and otherwise nothing.
+    pub measuring: str = "",
 }
 
 @derive(std.Json, scope.Ts)
@@ -57,6 +61,13 @@ pub struct Review {
     pub just_sent: Vec<str>,
     /// Those who are not to get mailings. A personal mail may still go to them.
     pub no_mailings: Vec<str>,
+    /// Whether opens and clicks are counted, when it goes to one person alone: `yes` when they have agreed, `no` when they do not want it, and `ask`
+    /// when they have not said.
+    @std.Json(omit_empty) pub counted: Option<str>,
+    /// When they were asked last, if they have not answered.
+    @std.Json(omit_empty) pub asked_at: Option<str>,
+    /// What stands below the mail about that, for them alone.
+    @std.Json(omit_empty) pub below: Option<str>,
 }
 
 @derive(std.Json, scope.Ts)
@@ -147,7 +158,12 @@ pub fn senders_in(gmail: scope.gmail.Gmail, account: str) -> Vec<Sender> needs {
 // ── The review ──
 
 @derive(std.Json)
-priv struct Plan { mail: Reviewed, send: scope.gmail.Way, read: Option<scope.gmail.Way>, answers: Option<Reply>, own_name: str }
+priv struct Plan { mail: Reviewed, send: scope.gmail.Way, read: Option<scope.gmail.Way>, answers: Option<Reply>, own_name: str, stands: scope.measuring.Standing, adds: Option<Adds> }
+
+/// What a mail has for a recipient who is measured, or who is asked whether they may be: its words as a page with links that count, the picture
+/// that nobody sees, and what stands below, with the way to the page where they say yes or no.
+@derive(std.Json)
+priv struct Adds { page: str, picture: str, below: str, way: str, link: str }
 
 /// What is needed to answer a mail so that it stands under that one.
 @derive(std.Json)
@@ -172,14 +188,25 @@ priv fn checked(draft: Draft) -> Draft fails { scope.Refusal } {
 
 priv fn address(text: str) -> str fails { scope.Refusal } { scope.mail_address(text) ?? fail scope.Refusal.on("to", "$text is not an e-mail address.") }
 
-priv fn plan(ask: Draft) -> Plan needs { scope.Records } fails { scope.Refusal } {
+priv fn plan(ask: Draft) -> Plan needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let draft = checked(ask)?
     let read = try scope.gmail.way("read")
+    let stands = if draft.to.len() == 1 && draft.cc.is_empty() { scope.measuring.standing(draft.to[0], draft.about)? } else { scope.measuring.Standing {} }
+    let measuring = if stands.says == .Some("yes") { "counts" } else if draft.asks && stands.says == .Some("ask") { "asks" } else { "" }
+    let note = scope.Records.fresh()?
     let name: Vec<Named> = scope.known(sql"SELECT coalesce(name_of.name, '') AS name FROM member m, LATERAL (SELECT nullif(concat_ws(' ', m.given, m.family), '') AS name) name_of WHERE m.id = ${scope.Records.by().member}")?
     Plan {
-        mail: Reviewed { note: scope.Records.fresh()?, from: "", from_name: "", reply_to: "", said: "", signature: "", draft: draft.clone() }, send: scope.gmail.way("send")?, read: if read is .Ok(way) { .Some(way.clone()) } else { .None },
+        mail: Reviewed { note, from: "", from_name: "", reply_to: "", said: "", signature: "", measuring: measuring.clone(), draft: draft.clone() }, stands, adds: added(note, draft, measuring)?, send: scope.gmail.way("send")?, read: if read is .Ok(way) { .Some(way.clone()) } else { .None },
         answers: if draft.answers is .Some(note) { .Some(answered(note)?) } else { .None }, own_name: if name.is_empty() { "" } else { name[0].name.clone() },
     }
+}
+
+priv fn added(note: scope.Id, draft: Draft, measuring: str) -> Option<Adds> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
+    if measuring.is_empty() { return .None }
+    let (marks, mail, page) = (scope.measuring.marks()?, scope.measuring.known_as(note)?, paragraphs(draft.text, true))
+    let way = "${scope.audience.way_to(draft.to[0])?}${scope.audience.PERSONAL}"
+    if measuring == "asks" { return .Some(Adds { page, picture: "", below: "Får vi se när du öppnar våra mejl och vilka länkar du klickar på? / May we see when you open our mail and which links you use?", link: "Svara här / Answer here", way }) }
+    .Some(Adds { page: marks.links(mail, true, page), picture: marks.picture(mail, true), below: "Du har sagt ja till att vi ser när du öppnar mejlet och vilka länkar du klickar på. / You have agreed that we see when you open this and which links you use.", link: "Ändra det / Change that", way })
 }
 
 @derive(std.Json)
@@ -234,9 +261,10 @@ priv fn reviewed(one: Plan, ready: Ready) -> Review needs { scope.Records, scope
         """)?
     let blocked: Vec<Named> = scope.known(sql"SELECT DISTINCT lower(p.email) AS name FROM person p WHERE p.blocked_at IS NOT NULL AND p.trashed_at IS NULL AND lower(p.email) = ANY (${scope.listed(everybody)})")?
     Review {
-        seal: seal_of(ready.mail), mail: ready.mail.clone(), page: if ready.signed.how == "added" { .Some(shown(page_of(draft.text, ready.signed.page), ready.signed.pictures)) } else { .None }, signed: ready.signed.how.clone(),
+        seal: seal_of(ready.mail), mail: ready.mail.clone(), page: if ready.signed.how == "added" || one.adds.is_some() { .Some(shown(page_of(draft.text, ready.signed, if one.adds is .Some(adds) { .Some(adds.to_look_at(draft.text)) } else { .None }), ready.signed.pictures)) } else { .None }, signed: ready.signed.how.clone(),
         answers: if one.answers is .Some(reply) { .Some(Answered { subject: reply.subject.clone(), known: is_real(reply.id) }) } else { .None },
         links: proposed(draft.about, everybody, thread)?, just_sent: [each.at.clone() for each in recent], no_mailings: [each.name.clone() for each in blocked],
+        counted: one.stands.says.clone(), asked_at: one.stands.asked_at.clone(), below: if one.adds is .Some(adds) { .Some(adds.below.clone()) } else { .None },
     }
 }
 
@@ -291,13 +319,24 @@ priv struct Going { note: scope.Id, plan: Option<Plan>, why: str, date: str }
 @derive(std.Json)
 priv struct Ended { went: str, why: str = "", gmail: str = "", id: str = "", shut: bool = false }
 
-priv fn take(mail: Reviewed) -> Going needs { scope.Records } fails { scope.Refusal } {
+priv fn take(mail: Reviewed) -> Going needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let there: Vec<At> = scope.known(sql"SELECT to_char(now() AT TIME ZONE 'UTC', 'Dy, DD Mon YYYY HH24:MI:SS +0000') AS at FROM note WHERE id = ${mail.note} AND trashed_at IS NULL AND went = 'sending' AND NOT (${sql.frag(TOO_LONG)})")?
     // Whoever wrote it has been told by now that nobody knows, and may have sent it in another way.
     if there.is_empty() { return Going { note: mail.note, plan: .None, why: "Its note is gone, or it could not leave within five minutes.", date: "" } }
     let made = try plan(mail.draft)
     match made {
-        .Ok(one) => Going { note: mail.note, plan: .Some(Plan { mail: mail.clone(), ..one.clone() }), why: "", date: there[0].at.clone() },
+        .Ok(one) => {
+            // What they have said since it was looked over counts. Nothing is added that nobody has seen.
+            let measuring = if one.mail.measuring == mail.measuring { mail.measuring.clone() } else { "" }
+            if !measuring.is_empty() {
+                scope.Records.acting("measuring")?
+                if measuring == "asks" { scope.audience.asked(mail.draft.to[0])? } else {
+                    let _ = scope.audience.ways_out([mail.draft.to[0].clone()])?
+                    scope.measuring.begin("note", [mail.note], scope.audience.address_of([mail.draft.to[0].clone()])?)?
+                }
+            }
+            Going { note: mail.note, plan: .Some(Plan { mail: mail.clone(), adds: added(mail.note, mail.draft, measuring)?, ..one.clone() }), why: "", date: there[0].at.clone() }
+        },
         .Err(e) => Going { note: mail.note, plan: .None, why: e.sentence.clone(), date: "" },
     }
 }
@@ -319,7 +358,7 @@ priv fn send(one: Going) -> Ended needs { scope.Outside, scope.Vault } {
         let gmail = scope.gmail.opened(plan.send)?
         let read = if plan.read is .Some(way) { (try scope.gmail.opened(way)).ok() } else { Option<scope.gmail.Gmail>.None }
         let thread = if plan.answers is .Some(reply) && read is .Some(own) { thread_of(own, reply.id) } else { "" }
-        let source = composed(ready, plan.answers, one.date)
+        let source = composed(ready, plan.adds, plan.answers, one.date)
         let sent: Sent = gmail.has_done(.Post, "messages/send", Raw { raw: std.enc.base64_str(source, .Url), thread })?
         // Gmail gives it an id of its own, which is what the recipient answers to.
         Ended { went: "sent", id: if read is .Some(own) { id_in(own, sent.id) ?? "" } else { "" }, gmail: sent.id }
@@ -510,10 +549,30 @@ priv fn kind_of(bytes: Vec<u8>) -> Option<str> {
     if start.starts_with("89504e47") { .Some("image/png") } else if start.starts_with("ffd8ff") { .Some("image/jpeg") } else if start.starts_with("47494638") { .Some("image/gif") } else if start.starts_with("52494646") && start.ends_with("57454250") { .Some("image/webp") } else { .None }
 }
 
-/// The mail as a page, which it is only when there is a signature.
-priv fn page_of(text: str, signature: str) -> str {
-    let parts = ["<p>${escaped(one.trim()).replace("\n", "<br>")}</p>" for one in text.split("\n\n") if !one.trim().is_empty()]
-    "<!doctype html><html><head><meta charset=\"utf-8\"></head><body style=\"font:14px/1.5 Arial,sans-serif;overflow-wrap:anywhere\">${std.text.join(parts, "")}<br><span class=\"gmail_signature_prefix\">-- </span><br><div dir=\"ltr\" class=\"gmail_signature\">$signature</div></body></html>"
+/// The mail as a page, which it is only when there is a signature or something to add for the recipient.
+priv fn page_of(text: str, signed: Signed, adds: Option<Adds>) -> str {
+    let signature = if signed.how == "added" { "<br><span class=\"gmail_signature_prefix\">-- </span><br><div dir=\"ltr\" class=\"gmail_signature\">${signed.page}</div>" } else { "" }
+    let (words, below) = if adds is .Some(own) { (own.page.clone(), "<p style=\"margin:24px 0 0;font-size:12px;color:#6b6b6b\">${escaped(own.below)} <a href=\"${own.way}\" style=\"color:#6b6b6b\">${own.link}</a></p>${own.picture}") } else { (paragraphs(text, false), "") }
+    "<!doctype html><html><head><meta charset=\"utf-8\"></head><body style=\"font:14px/1.5 Arial,sans-serif;overflow-wrap:anywhere\">$words$signature$below</body></html>"
+}
+
+/// The same for whoever writes it. What is only the recipient's to press leads nowhere.
+priv fn Adds.to_look_at(a: Adds, text: str) -> Adds { Adds { page: paragraphs(text, true), picture: "", way: "#", ..a.clone() } }
+
+/// Text as a page, with its addresses on the web as links when these are to count. Otherwise the recipient's program makes them.
+priv fn paragraphs(text: str, links: bool) -> str {
+    let parts = ["<p>${(if links { std.text.join([std.text.join([with_link(word) for word in line.split(" ")], " ") for line in one.trim().split("\n")], "\n") } else { escaped(one.trim()) }).replace("\n", "<br>")}</p>" for one in text.split("\n\n") if !one.trim().is_empty()]
+    std.text.join(parts, "")
+}
+
+/// A word with the address in it as a link, without what stands around that, as in `(https://example.com).`
+priv fn with_link(word: str) -> str {
+    let low = std.text.ascii_lower_str(word)
+    let at = std.num.min(low.find("https://") ?? word.len(), low.find("http://") ?? word.len())
+    if at == word.len() { return escaped(word) }
+    let inner = std.text.trim_matches(word[at..].clone(), "()[]{}<>'\".,;:!?*").clone()
+    let (before, after) = (word[..at].clone(), word[at + inner.len()..].clone())
+    "${escaped(before)}<a href=\"${escaped(inner)}\">${escaped(inner)}</a>${escaped(after)}"
 }
 
 /// The page with its pictures in it, to look at here.
@@ -524,7 +583,7 @@ priv fn shown(page: str, pictures: Vec<Inside>) -> str {
 }
 
 /// The source of the mail. Subject, names and texts are in base64 wherever they are not plain, so nothing in them can be read as a header.
-priv fn composed(ready: Ready, answers: Option<Reply>, date: str) -> Vec<u8> {
+priv fn composed(ready: Ready, adds: Option<Adds>, answers: Option<Reply>, date: str) -> Vec<u8> {
     let (mail, out) = (ready.mail.clone(), std.bytes.Bytes.new())
     head(mut out, "From", if mail.from_name.is_empty() { mail.from.clone() } else { "${in_words(mail.from_name)} <${mail.from}>" })
     if !mail.reply_to.is_empty() { head(mut out, "Reply-To", mail.reply_to) }
@@ -538,13 +597,13 @@ priv fn composed(ready: Ready, answers: Option<Reply>, date: str) -> Vec<u8> {
         head(mut out, "References", if is_real(reply.thread) && reply.thread != reply.id { "<${reply.thread}>\r\n <${reply.id}>" } else { "<${reply.id}>" })
     }
     head(mut out, "MIME-Version", "1.0")
-    if ready.signed.how != "added" { worded(mut out, "text/plain", mail.said); return out.into_vec() }
+    if ready.signed.how != "added" && adds.is_none() { worded(mut out, "text/plain", mail.said); return out.into_vec() }
     let mark = "scope-${mail.note}"
     head(mut out, "Content-Type", "multipart/alternative; boundary=\"$mark\"")
     out.push_str("\r\n--$mark\r\n")
-    worded(mut out, "text/plain", mail.said)
+    worded(mut out, "text/plain", if adds is .Some(own) { "${mail.said}\n\n${own.below}\n${own.link}: ${own.way}" } else { mail.said.clone() })
     out.push_str("\r\n--$mark\r\n")
-    let page = page_of(mail.draft.text, ready.signed.page)
+    let page = page_of(mail.draft.text, ready.signed, adds)
     if ready.signed.pictures.is_empty() { worded(mut out, "text/html", page) } else {
         head(mut out, "Content-Type", "multipart/related; boundary=\"$mark-in\"")
         out.push_str("\r\n--$mark-in\r\n")

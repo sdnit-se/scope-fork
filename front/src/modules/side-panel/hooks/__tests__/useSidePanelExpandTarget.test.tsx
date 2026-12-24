@@ -68,8 +68,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 const renderExpandTarget = (
   sidePanelPage:
-    | NonPageLayoutPurposeBuiltSidePanelPage
-    | SidePanelPages.RoutedPage,
+    NonPageLayoutPurposeBuiltSidePanelPage | SidePanelPages.RoutedPage,
 ) => {
   const navigationItem: SidePanelNavigationStackItem =
     sidePanelPage === SidePanelPages.RoutedPage

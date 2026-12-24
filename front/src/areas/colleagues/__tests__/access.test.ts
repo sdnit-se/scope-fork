@@ -1,3 +1,6 @@
+import { globSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import {
   BY_NAME,
   comesTo,
@@ -5,6 +8,7 @@ import {
   instead,
   isReader,
   roleOf,
+  WORKS,
 } from '~/areas/colleagues/access';
 
 const held = (id: string, member: string, role: string) =>
@@ -52,9 +56,23 @@ it('reads what a role comes to from what the server goes by', () => {
   };
   expect(Object.values(comesTo(seller))).toEqual([
     true,
+    true,
     false,
     false,
     false,
     false,
   ]);
+});
+
+it('has plain words for everything that a role is given by name', () => {
+  const server = join(__dirname, '../../../../../server');
+  const given = globSync('*/rights.txt', { cwd: server }).flatMap((file) =>
+    readFileSync(join(server, file), 'utf8')
+      .split('\n')
+      .filter((line) => /: .*\bdo\b/.test(line))
+      .map((line) => line.split(/[ :]+/)[1]),
+  );
+  const said = Object.values(WORKS).flat();
+  expect(given.length).toBeGreaterThan(50);
+  expect(given.filter((name) => !said.includes(name))).toEqual([]);
 });

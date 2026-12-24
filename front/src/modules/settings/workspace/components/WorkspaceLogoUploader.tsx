@@ -1,94 +1,18 @@
-import { t } from '@lingui/core/macro';
-import { useState } from 'react';
+import { useFind } from 'scope';
 
-import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
-import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
-import { SettingsImageInput } from '@/settings/components/SettingsImageInput';
-import { useUploadWorkspaceLogo } from '@/workspace/hooks/useUploadWorkspaceLogo';
-import { useMutation } from '@apollo/client/react';
-import { useToast } from 'twenty-ui/components/feedback';
-import { UpdateWorkspaceDocument } from '~/generated-metadata/graphql';
-import { isDefined } from 'twenty-shared/utils';
+import { PictureInput } from '@/file/components/PictureInput';
 
+/** The logo that everybody sees, also on the page where one signs in. */
 export const WorkspaceLogoUploader = () => {
-  const { enqueueToast } = useToast();
-  const { uploadWorkspaceLogo } = useUploadWorkspaceLogo();
-  const [updateWorkspace] = useMutation(UpdateWorkspaceDocument);
-  const [currentWorkspace, setCurrentWorkspace] = useAtomState(
-    currentWorkspaceState,
-  );
-  const [isUploading, setIsUploading] = useState(false);
-  const [isRemoving, setIsRemoving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const onUpload = async (file: File) => {
-    if (!isDefined(file)) {
-      return;
-    }
-
-    setIsUploading(true);
-    setErrorMessage(null);
-
-    try {
-      if (!currentWorkspace?.id) {
-        throw new Error(t`Failed to upload picture`);
-      }
-
-      const uploadedLogo = await uploadWorkspaceLogo(file);
-
-      setCurrentWorkspace({
-        ...currentWorkspace,
-        logo: uploadedLogo.url,
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : t`Failed to upload picture`;
-      setErrorMessage(t`An error occurred while uploading the picture.`);
-      enqueueToast({ status: 'error', children: message });
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const onRemove = async () => {
-    setIsRemoving(true);
-    setErrorMessage(null);
-
-    try {
-      if (!currentWorkspace?.id) {
-        throw new Error(t`Failed to remove picture`);
-      }
-
-      await updateWorkspace({
-        variables: {
-          input: {
-            logo: null,
-          },
-        },
-        onCompleted: () => {
-          setCurrentWorkspace({
-            ...currentWorkspace,
-            logo: null,
-          });
-        },
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : t`Failed to remove picture`;
-      setErrorMessage(t`An error occurred while removing the picture.`);
-      enqueueToast({ status: 'error', children: message });
-    } finally {
-      setIsRemoving(false);
-    }
-  };
+  const setting = useFind('setting', {
+    fields: ['value'],
+    where: { field: 'name', is: 'logo' },
+  })?.[0];
 
   return (
-    <SettingsImageInput
-      picture={currentWorkspace?.logo}
-      onFileSelect={onUpload}
-      onRemove={onRemove}
-      isUploading={isUploading || isRemoving}
-      errorMessage={errorMessage}
+    <PictureInput
+      of={setting?.id}
+      picture={setting?.value ? `/logo?v=${setting.value}` : undefined}
     />
   );
 };

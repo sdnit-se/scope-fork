@@ -36,6 +36,8 @@ export type Address = {
   may?: PermissionFlagType;
   /** Whether the page can also be opened in the panel beside a list. */
   beside?: boolean;
+  /** Whether it can be moved from that panel to the whole window, since it holds nothing half written that would be lost. */
+  widens?: boolean;
 };
 
 /** A line in the menu of Settings that leads to one of the area's addresses. */

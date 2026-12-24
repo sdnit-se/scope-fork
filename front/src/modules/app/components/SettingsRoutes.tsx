@@ -155,69 +155,6 @@ const PAGES: [
     ],
   ],
   [
-    PermissionFlagType.DATA_MODEL,
-    [
-      [
-        SettingsPath.Objects,
-        page(
-          'SettingsObjects',
-          () => import('~/pages/settings/data-model/SettingsObjects'),
-        ),
-        { ...BESIDE, isLocationExpandableFromSidePanel: true },
-      ],
-      [
-        SettingsPath.ObjectDetail,
-        page(
-          'SettingsObjectDetailPage',
-          () => import('~/pages/settings/data-model/SettingsObjectDetailPage'),
-        ),
-        BESIDE,
-      ],
-      [
-        SettingsPath.NewObject,
-        page(
-          'SettingsNewObject',
-          () => import('~/pages/settings/data-model/SettingsNewObject'),
-        ),
-        BESIDE,
-      ],
-      [
-        SettingsPath.ObjectNewFieldSelect,
-        page(
-          'SettingsObjectNewFieldSelect',
-          () =>
-            import('~/pages/settings/data-model/new-field/SettingsObjectNewFieldSelect'),
-        ),
-        BESIDE,
-      ],
-      [
-        SettingsPath.ObjectNewFieldConfigure,
-        page(
-          'SettingsObjectNewFieldConfigure',
-          () =>
-            import('~/pages/settings/data-model/new-field/SettingsObjectNewFieldConfigure'),
-        ),
-        BESIDE,
-      ],
-      [
-        SettingsPath.ObjectFieldEdit,
-        page(
-          'SettingsObjectFieldEdit',
-          () => import('~/pages/settings/data-model/SettingsObjectFieldEdit'),
-        ),
-        BESIDE,
-      ],
-      [
-        SettingsPath.ObjectSearch,
-        page(
-          'SettingsObjectSearch',
-          () => import('~/pages/settings/data-model/SettingsObjectSearch'),
-        ),
-        BESIDE,
-      ],
-    ],
-  ],
-  [
     PermissionFlagType.ROLES,
     [
       [

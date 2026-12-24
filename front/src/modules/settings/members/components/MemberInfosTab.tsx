@@ -40,18 +40,12 @@ export const MemberInfosTab = ({
 }: MemberInfosTabProps) => {
   const [firstName, setFirstName] = useState(member.name.firstName);
   const [lastName, setLastName] = useState(member.name.lastName);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(
-    member.avatarUrl || null,
-  );
-
   return (
     <>
       <Section.Root>
         <Section.Header title={t`Picture`} />
         <WorkspaceMemberPictureUploader
           workspaceMemberId={member.id}
-          avatarUrl={avatarUrl}
-          onAvatarUpdated={setAvatarUrl}
         />
       </Section.Root>
 

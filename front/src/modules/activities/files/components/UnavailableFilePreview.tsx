@@ -1,10 +1,11 @@
-import { downloadFile } from '@/activities/files/utils/downloadFile';
 import { styled } from '@linaria/react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { type ReactNode } from 'react';
 import { IconDownload } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
+
+import { fileAddress, type KeptFile } from '@/file/files';
 
 const StyledContainer = styled.div`
   align-items: center;
@@ -30,14 +31,12 @@ const StyledMessage = styled.div`
 `;
 
 type UnavailableFilePreviewProps = {
-  fileName: string;
-  fileUrl: string;
+  file: KeptFile;
   message: ReactNode;
 };
 
 export const UnavailableFilePreview = ({
-  fileName,
-  fileUrl,
+  file,
   message,
 }: UnavailableFilePreviewProps) => {
   const { t } = useLingui();
@@ -50,7 +49,7 @@ export const UnavailableFilePreview = ({
       <StyledMessage>{message}</StyledMessage>
       <Button
         startIcon={<IconDownload />}
-        onClick={() => downloadFile(fileUrl, fileName)}
+        onClick={() => window.location.assign(fileAddress(file.id, true))}
         variant="outline"
       >{t`Download File`}</Button>
     </StyledContainer>

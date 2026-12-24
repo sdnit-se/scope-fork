@@ -1,4 +1,4 @@
-import { AppPath, SettingsPath } from 'twenty-shared/types';
+import { AppPath } from 'twenty-shared/types';
 import { isValidElement, type ReactElement } from 'react';
 import { createMemoryRouter, matchRoutes } from 'react-router-dom';
 
@@ -74,7 +74,7 @@ describe('workspace route objects', () => {
       '/settings/objects/companies',
     );
     const settingsGuardMatch = objectSettingsMatches?.find(
-      ({ route }) => route.path === SettingsPath.ObjectDetail,
+      ({ route }) => route.path === 'objects/:kinds',
     );
 
     expect(objectSettingsMatches).not.toBeNull();

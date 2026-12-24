@@ -17,44 +17,37 @@ import svgr from 'vite-plugin-svgr';
 
 import { SERVER_PATHS } from './src/config/serverPaths.ts';
 
-const EMOJIBASE_DATA_FILE_NAMES = ['data.json', 'messages.json'];
+const require = createRequire(import.meta.url);
 
-// The emoji picker fetches Emojibase data at runtime; serving it ourselves
-// keeps it working where its default CDN is unreachable
-const emojibaseDataPlugin = (): PluginOption => {
-  const emojibaseDataDirectory = path.dirname(
-    createRequire(import.meta.url).resolve('emojibase-data/en/data.json'),
-  );
-
-  return {
-    name: 'emojibase-data',
-    configureServer: (server) => {
-      server.middlewares.use('/emojibase/en', (request, response, next) => {
-        const fileName = (request.url ?? '').replace(/^\//, '');
-
-        if (!EMOJIBASE_DATA_FILE_NAMES.includes(fileName)) {
-          next();
-
-          return;
-        }
-
+/** Files of a package that something fetches while the page runs, which would otherwise come from somebody else's address or not at all. */
+const packageFiles = (
+  address: string,
+  folder: string,
+  names = fs.readdirSync(folder),
+): PluginOption => ({
+  name: `files at ${address}`,
+  configureServer: (server) => {
+    server.middlewares.use(address, (request, response, next) => {
+      const name = (request.url ?? '').replace(/^\//, '').split('?')[0];
+      if (!names.includes(name)) return next();
+      if (name.endsWith('.json'))
         response.setHeader('Content-Type', 'application/json');
-        response.end(
-          fs.readFileSync(path.join(emojibaseDataDirectory, fileName)),
-        );
+      if (name.endsWith('.wasm'))
+        response.setHeader('Content-Type', 'application/wasm');
+      response.end(fs.readFileSync(path.join(folder, name)));
+    });
+  },
+  generateBundle() {
+    for (const name of names)
+      this.emitFile({
+        type: 'asset',
+        fileName: `${address.slice(1)}/${name}`,
+        source: fs.readFileSync(path.join(folder, name)),
       });
-    },
-    generateBundle() {
-      for (const fileName of EMOJIBASE_DATA_FILE_NAMES) {
-        this.emitFile({
-          type: 'asset',
-          fileName: `emojibase/en/${fileName}`,
-          source: fs.readFileSync(path.join(emojibaseDataDirectory, fileName)),
-        });
-      }
-    },
-  };
-};
+  },
+});
+
+const pdf = path.dirname(require.resolve('pdfjs-dist/package.json'));
 
 const buildVersionFilePlugin = (): PluginOption => ({
   name: 'build-version-file',
@@ -146,7 +139,14 @@ export default defineConfig(({ mode }) => {
         plugins: [['@lingui/swc-plugin', { descriptorFields: 'message' }]],
       }),
       svgr(),
-      emojibaseDataPlugin(),
+      packageFiles(
+        '/emojibase/en',
+        path.dirname(require.resolve('emojibase-data/en/data.json')),
+        ['data.json', 'messages.json'],
+      ),
+      ...['cmaps', 'standard_fonts', 'wasm', 'iccs'].map((folder) =>
+        packageFiles(`/pdf/${folder}`, path.join(pdf, folder)),
+      ),
       lingui({
         configPath: path.resolve(import.meta.dirname, './lingui.config.ts'),
       }),

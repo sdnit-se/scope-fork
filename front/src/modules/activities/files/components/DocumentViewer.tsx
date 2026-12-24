@@ -1,82 +1,73 @@
+import { styled } from '@linaria/react';
+import { Trans } from '@lingui/react/macro';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { themeCssVariables } from 'twenty-ui/theme';
+
 import { UnavailableFilePreview } from '@/activities/files/components/UnavailableFilePreview';
-import { VideoPreview } from '@/activities/files/components/VideoPreview';
-import { PREVIEWABLE_EXTENSIONS } from '@/activities/files/constants/PreviewableExtensions';
-import { downloadFile } from '@/activities/files/utils/downloadFile';
+import { fileAddress, type KeptFile } from '@/file/files';
+import {
+  type Open,
+  openPdf,
+  openSheets,
+  openSlides,
+  openText,
+} from '@/file/open';
 import {
   type CsvPreviewData,
   fetchCsvPreview,
-} from '@/activities/files/utils/fetchCsvPreview';
-import { getFileType } from '@/activities/files/utils/getFileType';
-import DocViewer, { DocViewerRenderers } from '@cyntler/react-doc-viewer';
-import '@cyntler/react-doc-viewer/dist/index.css';
-import { styled } from '@linaria/react';
-import { Trans, useLingui } from '@lingui/react/macro';
-import { useEffect, useState } from 'react';
-import { isDefined } from 'twenty-shared/utils';
-import { IconDownload } from 'twenty-ui/icon';
-import { Button } from 'twenty-ui/primitives/input';
-import { useTheme, themeCssVariables } from 'twenty-ui/theme';
-import { getFileNameAndExtension } from '~/utils/file/getFileNameAndExtension';
+} from '@/file/utils/fetchCsvPreview';
 
-const MS_OFFICE_EXTENSIONS = [
-  'doc',
-  'docx',
-  'ppt',
-  'pptx',
-  'xls',
-  'xlsx',
-  'odt',
-];
-
-const StyledDocumentViewerContainer = styled.div`
+const StyledContainer = styled.div`
   background: ${themeCssVariables.background.secondary};
   display: flex;
   flex-direction: column;
   height: calc(100vh / var(--t-zoom, 1) - 200px);
   min-height: 500px;
+  overflow: auto;
   position: relative;
   width: 100%;
 
-  #react-doc-viewer #header-bar {
-    display: none;
-  }
-
-  #react-doc-viewer #pdf-controls {
-    display: none !important;
-  }
-
-  #react-doc-viewer,
-  #proxy-renderer,
-  #msdoc-renderer,
-  #html-renderer,
-  #html-renderer iframe,
-  iframe {
-    background: none;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    overflow: auto;
+  > iframe,
+  > video {
+    border: 0;
+    flex: 1;
+    min-height: 0;
     width: 100%;
   }
+
+  > img {
+    margin: auto;
+    max-height: 100%;
+    max-width: 100%;
+    object-fit: contain;
+  }
+
+  > audio {
+    margin: auto;
+    width: 80%;
+  }
 `;
 
-const StyledUnavailablePreviewContainer = styled.div`
-  align-items: center;
-  display: flex;
-  flex-direction: column;
-  gap: ${themeCssVariables.spacing[4]};
-  height: 100%;
-  justify-content: center;
-  padding: ${themeCssVariables.spacing[8]};
-  text-align: center;
+const StyledBox = styled.div`
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  width: 100%;
 `;
 
-const StyledLightMessage = styled.div`
-  color: ${themeCssVariables.font.color.tertiary};
+const StyledText = styled.pre`
+  color: ${themeCssVariables.font.color.primary};
+  font-family: ${themeCssVariables.code.font.family};
   font-size: ${themeCssVariables.font.size.sm};
+  margin: 0;
+  padding: ${themeCssVariables.spacing[4]};
+  user-select: text;
+  white-space: pre-wrap;
+  word-break: break-word;
 `;
 
-const StyledCsvTable = styled.table`
+const StyledTable = styled.table`
+  background: ${themeCssVariables.background.primary};
   border-collapse: collapse;
   font-size: ${themeCssVariables.font.size.sm};
   text-align: left;
@@ -109,114 +100,155 @@ const StyledCsvTable = styled.table`
   }
 `;
 
-type DocumentViewerProps = {
-  documentName: string;
-  documentUrl: string;
-  documentExtension?: string;
-};
+const LARGEST_TEXT = 1_000_000;
 
-// MS Office Online only fetches public URLs and its failure is undetectable (no postMessage, CORS, cross-origin),
-// so localhost and private IPs are caught by URL; other private hosts get Microsoft's error page but can still download.
-// See https://github.com/twentyhq/twenty/issues/16900
-const isPrivateUrl = (url: string): boolean => {
-  try {
-    const { hostname } = new URL(url);
+/** A page of somebody else's. It runs nothing and asks nobody outside for a picture that would tell them who reads it. */
+const harmless = (page: string) =>
+  `<meta http-equiv="content-security-policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">${page}`;
 
-    if (
-      hostname === 'localhost' ||
-      hostname === '127.0.0.1' ||
-      hostname === '[::1]'
-    ) {
-      return true;
-    }
+type ShownProps = { file: KeptFile; sorry: () => void };
 
-    const ipParts = hostname.split('.').map(Number);
-    if (ipParts.length === 4 && ipParts.every((part) => !isNaN(part))) {
-      if (ipParts[0] === 10) return true;
-      if (ipParts[0] === 172 && ipParts[1] >= 16 && ipParts[1] <= 31)
-        return true;
-      if (ipParts[0] === 192 && ipParts[1] === 168) return true;
-    }
-
-    if (
-      hostname.endsWith('.local') ||
-      hostname.endsWith('.localhost') ||
-      hostname.endsWith('.internal')
-    ) {
-      return true;
-    }
-
-    return false;
-  } catch {
-    return false;
-  }
-};
-
-const MIME_TYPE_MAPPING: Record<
-  (typeof PREVIEWABLE_EXTENSIONS)[number],
-  string
-> = {
-  bmp: 'image/bmp',
-  csv: 'text/csv',
-  odt: 'application/vnd.oasis.opendocument.text',
-  doc: 'application/msword',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  gif: 'image/gif',
-  htm: 'text/html',
-  html: 'text/html',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  pdf: 'application/pdf',
-  png: 'image/png',
-  ppt: 'application/vnd.ms-powerpoint',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  tiff: 'image/tiff',
-  txt: 'text/plain',
-  xls: 'application/vnd.ms-excel',
-  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  mp4: 'video/mp4',
-  webp: 'image/webp',
-};
-
-export const DocumentViewer = ({
-  documentName,
-  documentUrl,
-  documentExtension,
-}: DocumentViewerProps) => {
-  const theme = useTheme();
-  const { t } = useLingui();
-  const [csvPreview, setCsvPreview] = useState<CsvPreviewData | undefined>(
-    undefined,
-  );
-
-  const { extension } = getFileNameAndExtension(documentName);
-  const fileExtension = isDefined(documentExtension)
-    ? documentExtension.toLowerCase().replace('.', '')
-    : (extension?.toLowerCase().replace('.', '') ?? '');
-  const fileCategory = getFileType(documentName);
-  const isPreviewable = PREVIEWABLE_EXTENSIONS.includes(fileExtension);
-  const isMsOfficeFile = MS_OFFICE_EXTENSIONS.includes(fileExtension);
-
-  const mimeType = isPreviewable ? MIME_TYPE_MAPPING[fileExtension] : undefined;
-  const isVideo = mimeType?.startsWith('video/') === true;
+const Drawn = ({ file, sorry, open }: ShownProps & { open: Open }) => {
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (fileExtension === 'csv') {
-      fetchCsvPreview(documentUrl).then(setCsvPreview);
-    }
-  }, [documentUrl, fileExtension]);
+    const here = document.createElement('div');
+    here.style.cssText = 'position: absolute; inset: 0;';
+    box.current?.append(here);
+    let gone = false;
+    let close = () => {};
+    open(here, file).then(
+      (end) => {
+        close = end;
+        if (gone) end();
+      },
+      (e) => {
+        console.error(e);
+        if (!gone) sorry();
+      },
+    );
+    return () => {
+      gone = true;
+      close();
+      here.remove();
+    };
+    // `sorry` is another function each time and always does the same.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [file.id, open]);
 
-  if (!isPreviewable) {
+  return <StyledBox ref={box} />;
+};
+
+const Read = <T,>({
+  file,
+  sorry,
+  read,
+  children,
+}: ShownProps & {
+  read: (address: string) => Promise<T>;
+  children: (what: T) => ReactNode;
+}) => {
+  const [what, setWhat] = useState<T>();
+  useEffect(() => {
+    read(fileAddress(file.id)).then(setWhat, sorry);
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [file.id]);
+  return what === undefined ? null : children(what);
+};
+
+const text = async (address: string) => {
+  const answer = await fetch(address);
+  if (!answer.ok) throw new Error(`${answer.status}`);
+  const whole = await answer.text();
+  return whole.length > LARGEST_TEXT
+    ? `${whole.slice(0, LARGEST_TEXT)}\n…`
+    : whole;
+};
+
+const OFFICE = 'application/vnd.openxmlformats-officedocument';
+const OPEN = 'application/vnd.oasis.opendocument';
+const OPENERS: Record<string, Open> = {
+  'application/pdf': openPdf,
+  [`${OFFICE}.wordprocessingml.document`]: openText,
+  'application/msword': openText,
+  [`${OPEN}.text`]: openText,
+  [`${OFFICE}.presentationml.presentation`]: openSlides,
+  'application/vnd.ms-powerpoint': openSlides,
+  [`${OPEN}.presentation`]: openSlides,
+  [`${OFFICE}.spreadsheetml.sheet`]: openSheets,
+  'application/vnd.ms-excel': openSheets,
+  [`${OPEN}.spreadsheet`]: openSheets,
+};
+const PICTURES = /^image\/(png|jpeg|gif|webp|bmp|avif|x-icon)$/;
+const TEXTS = /^(text\/|message\/|application\/(json|xml)$)/;
+
+/** What the file holds decides how it is shown. Everything is drawn here in the browser, and nobody outside is asked to. */
+const shown = (file: KeptFile, sorry: () => void) => {
+  const type = file.type ?? '';
+  const address = fileAddress(file.id);
+  if (type in OPENERS)
+    return <Drawn file={file} sorry={sorry} open={OPENERS[type]} />;
+  if (PICTURES.test(type))
+    return <img src={address} alt={file.name ?? ''} onError={sorry} />;
+  if (type.startsWith('video/'))
+    return <video controls src={address} onError={sorry} />;
+  if (type.startsWith('audio/'))
+    return <audio controls src={address} onError={sorry} />;
+  if (type === 'text/csv')
     return (
-      <StyledDocumentViewerContainer>
+      <Read<CsvPreviewData> file={file} sorry={sorry} read={fetchCsvPreview}>
+        {({ headers, rows }) => (
+          <StyledTable>
+            <thead>
+              <tr>
+                {headers.map((header, column) => (
+                  <th key={column}>{header}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={index}>
+                  {row.map((cell, column) => (
+                    <td key={column}>{cell}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </StyledTable>
+        )}
+      </Read>
+    );
+  if (type === 'text/html')
+    return (
+      <Read<string> file={file} sorry={sorry} read={text}>
+        {(page) => (
+          <iframe sandbox="" srcDoc={harmless(page)} title={file.name ?? ''} />
+        )}
+      </Read>
+    );
+  if (TEXTS.test(type))
+    return (
+      <Read<string> file={file} sorry={sorry} read={text}>
+        {(words) => <StyledText>{words}</StyledText>}
+      </Read>
+    );
+  return null;
+};
+
+export const DocumentViewer = ({ file }: { file: KeptFile }) => {
+  const [failed, setFailed] = useState(false);
+  const what = failed ? null : shown(file, () => setFailed(true));
+
+  return (
+    <StyledContainer>
+      {what ?? (
         <UnavailableFilePreview
-          fileName={documentName}
-          fileUrl={documentUrl}
+          file={file}
           message={
-            fileCategory === 'ARCHIVE' ? (
+            failed ? (
               <Trans>
-                Archive files cannot be previewed. Please download the file to
-                access its contents.
+                This file could not be shown. Please download it to view it.
               </Trans>
             ) : (
               <Trans>
@@ -226,112 +258,7 @@ export const DocumentViewer = ({
             )
           }
         />
-      </StyledDocumentViewerContainer>
-    );
-  }
-
-  if (isVideo) {
-    return (
-      <StyledDocumentViewerContainer>
-        <VideoPreview
-          key={documentUrl}
-          videoName={documentName}
-          videoUrl={documentUrl}
-        />
-      </StyledDocumentViewerContainer>
-    );
-  }
-
-  if (fileExtension === 'csv') {
-    if (!isDefined(csvPreview)) {
-      return (
-        <StyledDocumentViewerContainer>
-          <Trans>Loading csv ... </Trans>
-        </StyledDocumentViewerContainer>
-      );
-    }
-    return (
-      <StyledDocumentViewerContainer style={{ background: 'transparent' }}>
-        <StyledCsvTable>
-          <thead>
-            <tr>
-              {csvPreview.headers.map((header, columnIndex) => (
-                <th key={columnIndex}>{header}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {csvPreview.rows.map((row, rowIndex) => (
-              <tr key={rowIndex}>
-                {row.map((cell, cellIndex) => (
-                  <td key={cellIndex}>{cell}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </StyledCsvTable>
-      </StyledDocumentViewerContainer>
-    );
-  }
-
-  if (isMsOfficeFile && isPrivateUrl(documentUrl)) {
-    return (
-      <StyledDocumentViewerContainer>
-        <StyledUnavailablePreviewContainer>
-          <StyledLightMessage>
-            <Trans>
-              This file cannot be previewed because it is hosted locally.
-            </Trans>
-          </StyledLightMessage>
-          <Button
-            startIcon={<IconDownload />}
-            onClick={() => downloadFile(documentUrl, documentName)}
-            size="sm"
-            variant="outline"
-          >{t`Download`}</Button>
-        </StyledUnavailablePreviewContainer>
-      </StyledDocumentViewerContainer>
-    );
-  }
-
-  return (
-    <StyledDocumentViewerContainer>
-      <DocViewer
-        documents={[
-          {
-            uri: documentUrl,
-            fileName: documentName,
-            fileType: mimeType,
-          },
-        ]}
-        pluginRenderers={DocViewerRenderers}
-        style={{
-          height: '100%',
-          color: theme.font.color.primary,
-          backgroundColor: theme.background.primary,
-        }}
-        config={{
-          header: {
-            disableHeader: true,
-            disableFileName: true,
-            retainURLParams: false,
-          },
-          pdfVerticalScrollByDefault: true,
-          pdfZoom: {
-            defaultZoom: 1,
-            zoomJump: 0.1,
-          },
-        }}
-        theme={{
-          primary: theme.background.primary,
-          secondary: theme.background.secondary,
-          tertiary: theme.background.tertiary,
-          textPrimary: theme.font.color.primary,
-          textSecondary: theme.font.color.secondary,
-          textTertiary: theme.font.color.tertiary,
-          disableThemeScrollbar: true,
-        }}
-      />
-    </StyledDocumentViewerContainer>
+      )}
+    </StyledContainer>
   );
 };

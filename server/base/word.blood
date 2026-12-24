@@ -8,70 +8,54 @@ priv fn naming_key(word: str, before: str) -> str needs { Db, Crypto } fails { R
     if kept.is_empty() { std.enc.hex_str(key_for(if before.is_empty() { word } else { before }, NAMES)) } else { kept }
 }
 
-/// Brings the database to this release, keeps the key for ids, and seals everything again that is sealed with the word before.
-priv fn settled_with(book: Book, key: str, before: str) needs { Db, Vault, std.Log } fails { Refusal } {
+/// Brings the database to this release. What is sealed there with the word before is sealed again, and from that very moment no program with
+/// that word works on it: what it sealed nobody could open later. Of a copy, which is started where nothing leaves for the world, what is
+/// sealed may stay shut.
+priv fn settled_with(book: Book, key: str) needs { Db, Vault, std.Log } fails { Refusal } {
     settle(book)?
-    let _ = Db.ask(sql"INSERT INTO naming SELECT $key WHERE NOT EXISTS (SELECT FROM naming)")?
-    if !before.is_empty() { closed(try { opened(book, .Writes)?; sealed_again()? }, true)? }
+    closed(try {
+        Db.say(WRITE)?
+        let words = Vault.words()
+        // Until now nobody has written down which word it is, and then it was the one before when there is one.
+        let _ = Db.ask(sql"INSERT INTO naming (key, word) SELECT $key, ${words[words.len() - 1]} WHERE NOT EXISTS (SELECT FROM naming)")?
+        let sealed = Db.ask(sql"SELECT word FROM naming")?
+        if sealed != words[0] {
+            if words.contains(sealed) { sealed_again()? } else if book.reach is .World { fail Refusal.new(.Invalid, "It is sealed with another word than SCOPE_SECRET. Give that one, and if it is to be another from now on, what it was as SCOPE_SECRET_BEFORE.") }
+            let _ = Db.ask(sql"UPDATE naming SET word = ${words[0]}")?
+        }
+    }, true)?
 }
+
+@derive(std.Json)
+priv struct Sealed { kind: str, name: str }
 
 @derive(std.Json)
 priv struct SealedOne { id: Id, sealed: str }
 
-@derive(std.Json)
-priv struct SealedCall { id: Id, steps: Option<str>, began: Option<str> }
-
-/// Everything that is sealed, in fields and in what is still to be done. It says nothing new about anybody, so history does not hear of it.
+/// Everything that stands sealed in a field, some at a time, since a letter can be large. It says nothing new about anybody, so history does
+/// not hear of it.
 priv fn sealed_again() needs { Db, Vault, std.Log } fails { Refusal } {
     let (count, lost): (u64, u64) = (0, 0)
-    for field in rows<OfType>(sql"SELECT kind, name FROM field WHERE type = 'secret' AND formula IS NULL")? {
+    for field in rows<Sealed>(sql"SELECT kind, name FROM field WHERE type = 'secret' AND formula IS NULL")? {
         let (table, column) = (sql.ident(field.kind), sql.ident(field.name))
         // Only those that are on now, since one that `move` has turned off has to stay so.
         let wears = worded_list(Db.ask(sql"SELECT string_agg(tgname, ' ') FROM pg_trigger WHERE tgrelid = to_regclass(quote_ident(${field.kind})) AND NOT tgisinternal AND tgenabled <> 'D'")?)
-        let there: Vec<SealedOne> = rows(sql"SELECT id, $column AS sealed FROM $table WHERE $column IS NOT NULL")?
-        if there.is_empty() { continue }
         patient(all_triggers(field.kind, wears, "DISABLE"))?
-        for one in there {
-            let secret = Secret { sealed: one.sealed.clone(), at: "${field.kind}.${field.name}:${one.id}" }
-            let text = Vault.open(secret) catch { Refusal { .. } => { lost += 1; continue } }
-            let _ = Db.ask(sql"UPDATE $table SET $column = ${Vault.seal(text, secret.at).sealed} WHERE id = ${one.id}")?
-            count += 1
+        let last = Id { uuid: std.Uuid.nil() }
+        loop {
+            let there: Vec<SealedOne> = rows(sql"SELECT id, $column AS sealed FROM $table WHERE $column IS NOT NULL AND id > $last ORDER BY id LIMIT 20")?
+            if there.is_empty() { break }
+            for one in there {
+                last = one.id
+                let secret = Secret { sealed: one.sealed.clone(), at: "${field.kind}.${field.name}:${one.id}" }
+                let text = Vault.open(secret) catch { Refusal { .. } => { lost += 1; continue } }
+                let _ = Db.ask(sql"UPDATE $table SET $column = ${Vault.seal(text, secret.at).sealed} WHERE id = ${one.id}")?
+                count += 1
+            }
         }
         patient(all_triggers(field.kind, wears, "ENABLE"))?
-    }
-    for one in rows<SealedCall>(sql"SELECT id, steps::text AS steps, began::text AS began FROM call WHERE strpos(concat(steps, began), '\"sealed\"') > 0")? {
-        let _ = Db.ask(sql"UPDATE call SET steps = ${resealed_in(one.steps, mut count, mut lost)}::json, began = ${resealed_in(one.began, mut count, mut lost)}::json WHERE id = ${one.id}")?
     }
     std.Log.info("sealed again", [.Uint("count", count), .Uint("lost", lost)])
 }
 
 priv fn all_triggers(kind: str, names: Vec<str>, turn: str) -> str { std.text.join(["ALTER TABLE \"$kind\" $turn TRIGGER \"$one\"" for one in names], "; ") }
-
-priv fn resealed_in(text: Option<str>, mut count: u64, mut lost: u64) -> Option<str> needs { Vault } {
-    let .Some(json) = text else { return .None }
-    let whole: std.json.Value = std.json.decode(json) catch { std.json.Bad { .. } => return text.clone() }
-    .Some(resealed(whole, mut count, mut lost))
-}
-
-/// The same JSON with every secret in it sealed anew.
-priv fn resealed(value: std.json.Value, mut count: u64, mut lost: u64) -> str needs { Vault } {
-    match value {
-        .Object { keys, values } => {
-            let one: Option<Secret> = if keys.len() == 2 && value.get_view("sealed").is_some() && value.get_view("at").is_some() { try std.json.decode<Secret>(std.json.encode(value)) } else { .None }
-            if one is .Some(secret) {
-                let text = Vault.open(secret) catch { Refusal { .. } => { lost += 1; return std.json.encode(value) } }
-                count += 1
-                return std.json.encode(Vault.seal(text, secret.at))
-            }
-            let parts: Vec<str> = []
-            for i in 0..keys.len() { parts.push("${std.json.encode(keys.get(i))}:${resealed(values.get(i), mut count, mut lost)}") }
-            "{${std.text.join(parts, ",")}}"
-        },
-        .List { items } => {
-            let parts: Vec<str> = []
-            for i in 0..items.len() { parts.push(resealed(items.get(i), mut count, mut lost)) }
-            "[${std.text.join(parts, ",")}]"
-        },
-        _ => std.json.encode(value),
-    }
-}

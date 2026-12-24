@@ -54,12 +54,17 @@ priv fn opened(book: Book, how: How, asker: Option<Actor> = .None) needs { Db } 
         Db.say("BEGIN; SELECT pg_advisory_xact_lock(7306, ${std.hash.fnv1a(named_caller(by)).to_i32()}); $TURN")?
         Db.hurry(true)?
     } else { Db.say(WRITE)? }
-    let now = Db.ask(sql"""
-        SELECT CASE WHEN EXISTS (SELECT FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])})) THEN 'newer'
-          ELSE concat_ws(' ', (SELECT max(n) FROM change WHERE kind IN ('kind', 'field', 'role', 'rights')), own_country()) END
-        """)?
-    if now == "newer" { fail Refusal.new(.Busy, "A newer Scope is taking over. Try again in a moment.") }
+    let now = Db.ask(sql"SELECT coalesce('!' || ${outgrown(book)}, concat_ws(' ', (SELECT max(n) FROM change WHERE kind IN ('kind', 'field', 'role', 'rights')), own_country()))")?
+    if now.starts_with("!") { fail Refusal.new(.Busy, "${now[1..]} Try again in a moment.") }
     Db.shaped(now)
+}
+
+/// Why this program may not work on the database any more, if so.
+priv fn outgrown(book: Book) -> sql.Query {
+    sql"""
+        CASE WHEN EXISTS (SELECT FROM once WHERE breaks AND name <> ALL (${listed([one.name.clone() for one in book.onces])})) THEN 'A newer Scope is taking over.'
+          WHEN EXISTS (SELECT FROM naming WHERE word <> ${book.word}) THEN 'Everything here is sealed with another word now than this Scope was started with.' END
+        """
 }
 
 /// Ends the transaction, whatever happened in it. This is the only place that does. One that will not end takes its

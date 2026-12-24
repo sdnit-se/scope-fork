@@ -140,7 +140,7 @@ priv fn cleaned(w: Work, kind: Kind, ask: Change) -> Vec<(str, str)> needs { Vau
     for i in 0..keys.len() {
         let field = kind.field(keys.get(i))?
         if !field.sets { fail Refusal { code: .Forbidden, ..Refusal.on(field.name, "${field.words} is filled in by Scope or closed to your role.") } }
-        // Scope itself goes on with what it knows, as when two records become one that has such a choice.
+        // Scope itself goes on with what stands there, as when two records become one that has such a choice or such a number.
         let value = clean(w.by, field, values.get(i), w.rule.is_some())? ?? "null"
         if field.needed && value == "null" { fail Refusal.on(field.name, "${field.words} cannot be empty.") }
         if field.holds is .Secret && value != "null" {
@@ -172,9 +172,13 @@ priv fn unmoved(w: Work, kind: Kind, from: std.json.Value, which: Vec<sql.Query>
     for i in 0..keys.len() {
         let field = kind.field(keys.get(i))?
         if field.holds is .Secret { fail Refusal.on(field.name, "${field.words} is secret, so nobody has seen it.") }
+        // What they saw is what stands there, or what that comes to when it is written the way it is kept.
         let seen = "{${std.json.encode(field.name)}:${clean(w.by, field, values.get(i), true)? ?? "null"}}"
         let column = sql.ident(field.name)
-        let moved = Db.ask(sql"SELECT 1 FROM $table t WHERE ${sql.and_all(which)} AND ${field.at()} IS DISTINCT FROM (SELECT $column FROM jsonb_populate_record(NULL::$table, $seen::jsonb)) LIMIT 1")?
+        let moved = Db.ask(sql"""
+            SELECT 1 FROM $table t WHERE ${sql.and_all(which)} AND to_jsonb(${field.at()}) IS DISTINCT FROM ${std.json.encode(values.get(i))}::jsonb
+              AND ${field.at()} IS DISTINCT FROM (SELECT $column FROM jsonb_populate_record(NULL::$table, $seen::jsonb)) LIMIT 1
+            """)?
         if !moved.is_empty() { fail Refusal { code: .Moved, ..Refusal.on(field.name, "Somebody has changed ${field.words} since you opened it.") } }
     }
 }
@@ -213,16 +217,21 @@ pub fn web_address(text: str) -> Option<str> {
     if odd || low.len() > 253 || parts.len() < 2 || parts.any({ one => one.is_empty() || one.len() > 63 }) || std.bytes.of_str(last).all({ c => std.text.is_ascii_digit(c) }) { .None } else { .Some(low) }
 }
 
-priv fn no_number(field: Field, said: str) -> Refusal {
-    Refusal.on(field.name, "${shortly(said)} cannot be read as a phone number${if (field.country ?? "").is_empty() { "" } else { ", neither here nor abroad" }}. With the code of its country one is written as +46 70 123 45 67.")
+priv fn number_in(field: Field, said: str, stands: bool) -> str fails { Refusal } {
+    let country = field.country ?? ""
+    if phone_number(said, country) is .Some(number) { return number }
+    if stands { return said.clone() }
+    let why = if country.is_empty() { ", since nobody has filled in yet which country the company is in" } else { ", neither here nor abroad" }
+    fail Refusal.on(field.name, "${shortly(said)} cannot be read as a phone number$why. With the code of its country one is written as +46 70 123 45 67.")
 }
 
 /// The longest text in a field of one line. Prose may be as long as a call can carry.
 priv const LONGEST: u64 = 10_000
 
-/// The value in JSON as PostgreSQL reads it, checked against what the field holds. Empty text is no value. A person writes no choice
-/// that is `retired`, but may ask for one: there are records that have it, and lists that somebody saved go on asking.
-priv fn clean(by: Actor, field: Field, value: std.json.Value, retired: bool = false) -> Option<str> fails { Refusal } {
+/// The value in JSON as PostgreSQL reads it, checked against what the field holds. Empty text is no value. There are records with a choice
+/// that is retired since, and with a number or an address on the web that nobody can read. Nobody writes such a value anew, but one that
+/// `stands` somewhere may be asked for, and lists that somebody saved go on asking.
+priv fn clean(by: Actor, field: Field, value: std.json.Value, stands: bool = false) -> Option<str> fails { Refusal } {
     let not = "${field.words} cannot hold ${shortly(std.json.encode(value))}."
     let text = match value {
         .Null => return .None,
@@ -231,9 +240,9 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value, retired: bool = fa
             .Prose | .Secret => text.clone(),
             .Text => if text.len() <= LONGEST { text.clone() } else { fail Refusal.on(field.name, "${field.words} is too long.") },
             .Email => mail_address(text) ?? fail Refusal.on(field.name, "$text is not an e-mail address."),
-            .Phone => phone_number(text, field.country ?? "") ?? fail no_number(field, text),
-            .Web => web_address(text) ?? fail Refusal.on(field.name, "${shortly(text)} is not a web address."),
-            .Choice => if chooses(field, text, retired) { text.clone() } else { fail Refusal.on(field.name, not) },
+            .Phone => number_in(field, text, stands)?,
+            .Web => web_address(text) ?? if stands { text.clone() } else { fail Refusal.on(field.name, "${shortly(text)} is not a web address.") },
+            .Choice => if chooses(field, text, stands) { text.clone() } else { fail Refusal.on(field.name, not) },
             .Link if text == "me" => by.member.map({ move id => "$id" }) ?? fail Refusal.on(field.name, "`me` is a colleague, and you are not one here."),
             .Link | .Any | .Id => "${Id.parse(text) catch { _ => fail Refusal.on(field.name, not) }}",
             .Date => if (try std.time.parse_rfc3339("${text}T00:00:00Z")).is_ok() { text.clone() } else { fail Refusal.on(field.name, not) },
@@ -253,13 +262,13 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value, retired: bool = fa
             let all: Vec<str> = []
             for i in 0..items.len() {
                 let said = if items.get(i) is .Str { value: text } { text.clone() } else { std.json.encode(items.get(i)) }
-                all.push(if field.holds is .Phones { phone_number(said, field.country ?? "") ?? fail no_number(field, said) } else { mail_address(said) ?? fail Refusal.on(field.name, "$said is not an e-mail address.") })
+                all.push(if field.holds is .Phones { number_in(field, said, stands)? } else { mail_address(said) ?? fail Refusal.on(field.name, "$said is not an e-mail address.") })
             }
             return .Some(std.json.encode(once_each(all)))
         },
         .List { items } if field.holds is .Choices => {
             for i in 0..items.len() {
-                if !(items.get(i) is .Str { value: text } && chooses(field, text, retired)) { fail Refusal.on(field.name, not) }
+                if !(items.get(i) is .Str { value: text } && chooses(field, text, stands)) { fail Refusal.on(field.name, not) }
             }
             return .Some(std.json.encode(value))
         },

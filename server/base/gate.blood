@@ -90,16 +90,22 @@ priv shareable service Turns {
     fn caller(head: str) -> u64;
     /// Tells whether that key or session worked.
     fn met(head: str, worked: bool);
+    /// Whether a session of the old program has come here for the first time so lately that it may still be brought.
+    fn is_new(head: str) -> bool;
     /// Waits for a cell. After `true` it has to be given back.
     fn take(caller: u64, deadline: u64) -> bool;
     fn give(caller: u64);
 }
 
 priv const CALLERS: u64 = 64
+/// `move` brings a session within a second. Whoever asks for the third time does so after 1.8 seconds.
+priv const BROUGHT: u64 = 1_500 * MILLISECOND
 
 pub layer Turns.Fair: Turns needs { std.sys.Clock } {
     /// Marks of keys that have worked. Two callers may share a place, which costs one of them nothing but a turn.
     let known: std.sync.Mutex<[u64; 256]> = std.sync.Mutex.new([0; 256])
+    /// Marks of sessions that may still come, and when each was here first.
+    let new: std.sync.Mutex<Vec<(u64, u64)>> = std.sync.Mutex.new(nobody_new())
     let here: std.sync.Mutex<[u64; 64]> = std.sync.Mutex.new([0; 64])
     let each: Vec<std.sync.Semaphore> = one_for_each()
     let all: std.sync.Semaphore = std.sync.Semaphore.new(CELLS)
@@ -112,6 +118,13 @@ pub layer Turns.Fair: Turns needs { std.sys.Clock } {
     fn met(head: str, worked: bool) {
         let mark = key_mark(head)
         known.with({ mut k => if worked { k[mark % 256] = mark } else if k[mark % 256] == mark { k[mark % 256] = 0 } })
+    }
+    fn is_new(head: str) -> bool {
+        let (mark, now) = (std.hash.fnv1a(http.Cookie.get(header_in(head, "cookie") ?? "", OLD_COOKIE) ?? ""), std.sys.Clock.now())
+        new.with({ mut all => {
+            if all[mark % 256].0 != mark { all[mark % 256] = (mark, now) }
+            now - all[mark % 256].1 < BROUGHT
+        } })
     }
     fn take(caller: u64, deadline: u64) -> bool {
         let many = here.with({ mut h => { h[caller] += 1; h[caller] } })
@@ -128,6 +141,8 @@ pub layer Turns.Fair: Turns needs { std.sys.Clock } {
         here.with({ mut h => h[caller] -= 1 })
     }
 }
+
+priv fn nobody_new() -> Vec<(u64, u64)> { [(0, 0) for _ in 0u64..256] }
 
 priv fn one_for_each() -> Vec<std.sync.Semaphore> { [std.sync.Semaphore.new(CELLS_EACH) for _ in 0..CALLERS] }
 
@@ -214,20 +229,20 @@ priv fn let_go(move empty: std.sync.Channel<Awaited>) { std.sync.Channel.release
 /// The pages that are open, what each is still to be told, and the key or session that let it in. A word waits here until its page has
 /// taken it, so none is lost between letting somebody in and the beginning of their stream.
 priv shareable service Ears {
-    fn open(request: u64, head: str);
+    fn open(request: u64, head: str, until: u64);
     /// The kinds that were touched. Whoever has not taken the last ones yet gets both together.
     fn tell(kinds: Vec<str>);
-    /// Whether a page has heard nothing for so long that the line might be taken for dead.
+    /// Whether a page has come to its end, or has heard nothing for so long that the line might be taken for dead.
     fn quiet() -> bool;
     fn next(request: u64, mut out: std.bytes.Bytes) -> http.PullStep;
     fn close(request: u64);
     /// The header of one page for each key or session.
     fn heads() -> Vec<str>;
-    /// Ends the pages that this header let in.
-    fn end(head: str);
+    /// Until when the pages may stay open that this header let in.
+    fn last(head: str, until: u64);
 }
 
-priv struct Ear { request: u64, head: str, kinds: Vec<str>, since: u64, over: bool }
+priv struct Ear { request: u64, head: str, kinds: Vec<str>, since: u64, until: u64 }
 
 /// Proxies and browsers give up a line that says nothing for a minute.
 priv const QUIET: u64 = 20_000 * MILLISECOND
@@ -235,22 +250,22 @@ priv const QUIET: u64 = 20_000 * MILLISECOND
 pub layer Ears.Open: Ears needs { std.sys.Clock } {
     let all: std.sync.Mutex<Vec<Ear>> = std.sync.Mutex.new([])
 
-    fn open(request: u64, head: str) {
+    fn open(request: u64, head: str, until: u64) {
         // Only what says who it is, and not all that a browser sends.
         let lines = [line.clone() for line in head.split("\n") if line.lower().starts_with("cookie:") || line.lower().starts_with("authorization:")]
-        let one = Ear { request, head: std.text.join(lines, "\n"), kinds: [], since: std.sys.Clock.now(), over: false }
+        let one = Ear { request, head: std.text.join(lines, "\n"), kinds: [], since: std.sys.Clock.now(), until }
         all.with({ mut ears => ears.push(one.clone()) })
     }
     fn tell(kinds: Vec<str>) { all.with({ mut ears => for one in mut ears { for kind in kinds { if !one.kinds.contains(kind) { one.kinds.push(kind.clone()) } } } }) }
     fn quiet() -> bool {
         let now = std.sys.Clock.now()
-        all.with({ ears => ears.any({ one => one.since + QUIET < now }) })
+        all.with({ ears => ears.any({ one => one.since + QUIET < now || one.until < now }) })
     }
     fn next(request: u64, mut out: std.bytes.Bytes) -> http.PullStep {
         let now = std.sys.Clock.now()
         all.with({ mut ears => {
             let .Some(i) = ears.find_index({ one => one.request == request }) else { return .Done }
-            if ears[i].over { return .Done }
+            if ears[i].until < now { return .Done }
             if !ears[i].kinds.is_empty() { out.push_str("data: ${std.text.join(ears[i].kinds, " ")}\n\n") } else if ears[i].since + QUIET < now { out.push_str(":\n\n") } else { return .Wait }
             ears[i].kinds.clear()
             ears[i].since = now
@@ -258,21 +273,32 @@ pub layer Ears.Open: Ears needs { std.sys.Clock } {
         } })
     }
     fn close(request: u64) { all.with({ mut ears => ears.retain({ one => one.request != request }) }) }
-    fn heads() -> Vec<str> { once_each(all.with({ ears => [one.head.clone() for one in ears if !one.over] })) }
-    fn end(head: str) { all.with({ mut ears => for one in mut ears { if one.head == head { one.over = true } } }) }
+    fn heads() -> Vec<str> { once_each(all.with({ ears => [one.head.clone() for one in ears if one.until > 0] })) }
+    fn last(head: str, until: u64) { all.with({ mut ears => for one in mut ears { if one.head == head { one.until = until } } }) }
 }
 
-/// Asks again whether those may listen who have a page open: when somebody's way in was touched, and now and then, since a session also
-/// ends by itself.
+/// Until when whoever is let in to listen may stay, by what the cell said. A key and some sessions do not end by themselves.
+priv fn lasts(reply: Reply) -> u64 needs { std.sys.Clock } {
+    let left: Option<u64> = try std.num.parse_u64(std.text.from_utf8_lossy(reply.body))
+    if left is .Some(ms) { std.sys.Clock.now() + ms * MILLISECOND } else { std.u64.MAX }
+}
+
+/// Asks again whether those may listen who have a page open, when somebody's way in was touched.
 priv fn doubting(doubts: std.sync.Channel<bool>, handle: http.ServerHandle) needs { Cells, Ears, std.sys.Clock } {
     while (try doubts.recv()).is_ok() {
-        for head in Ears.heads() { if (try Cells.send(.Listen { head: head.clone() }, std.sys.Clock.now() + BUDGET)) is .Ok(reply) && reply.status == 401 { Ears.end(head) } }
+        for head in Ears.heads() {
+            let said = try Cells.send(.Listen { head: head.clone() }, std.sys.Clock.now() + BUDGET)
+            match said {
+                .Ok(reply) if reply.status is 200 | 401 | EARLY => Ears.last(head, if reply.status == 200 { lasts(reply) } else { 0 }),
+                // Nobody could say, so it is asked once more.
+                _ => { std.sys.Clock.sleep(std.time.millis(500)); let _ = doubts.try_send(true) },
+            }
+        }
         handle.wake()
     }
 }
 
 priv const WAYS_IN: Vec<str> = ["pass", "member", "holds", "role", "*"]
-priv const DOUBT: u64 = 30_000 * MILLISECOND
 
 priv layer Front(revision: str, doors: Vec<Door>): http.Exchange needs { Gone, Pulse, Parcels, Ears, std.Log, std.sys.Clock } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
@@ -311,7 +337,7 @@ priv layer Front(revision: str, doors: Vec<Door>): http.Exchange needs { Gone, P
 }
 
 /// `front` is the folder with the built front end, if this program serves it.
-priv layer Pass(front: str, doors: Vec<Door>): http.WorkerHandler needs { Cells, Gone, Turns, Parcels, Ears, std.sys.Fs } {
+priv layer Pass(front: str, doors: Vec<Door>): http.WorkerHandler needs { Cells, Gone, Turns, Parcels, Ears, std.sys.Fs, std.sys.Clock } {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         if meta.route_id is PAGE | FILE { return on_its_way(meta, page(front, req), .None, "") }
         let bytes = req.rx.view_of()
@@ -337,9 +363,14 @@ priv layer Pass(front: str, doors: Vec<Door>): http.WorkerHandler needs { Cells,
             Lost.Crashed => return .Reply(http.Response.json(500, Refusal.broken())),
             Lost.Late | Lost.Unavailable => return .Reply(http.Response.json(503, late())),
         }
+        // Nobody waits here for a session that may still come, or strangers with made-up ones would keep everybody else waiting too.
+        if reply.status == EARLY {
+            if Turns.is_new(head) { return .Reply(http.Response.json(503, late())) }
+            reply.status = 401
+        }
         if caller > 0 && meta.route_id is DO | AGENT | TYPES | LIVE && reply.status is 200 | 401 { Turns.met(head, reply.status == 200) }
         if meta.route_id == LIVE && reply.status == 200 {
-            Ears.open(meta.request_id, head)
+            Ears.open(meta.request_id, head, lasts(reply))
             // Whoever has left already will not be heard to leave again.
             if Gone.has(meta.request_id) { Ears.close(meta.request_id); return .Abort }
             return .Pull { head: http.ResponseHead.sse() }
@@ -390,7 +421,7 @@ priv fn page(front: str, req: http.Request) -> http.Response needs { std.sys.Fs 
 
 /// Keeps one cell waiting for news. Browsers are told which kinds were touched, and work that is due is handed out.
 priv fn hearing(handle: http.ServerHandle, inside: std.sync.Channel<bool>, outside: std.sync.Channel<bool>, doubts: std.sync.Channel<bool>) needs { Cells, Pulse, Ears, std.sys.Clock } {
-    let (after, trouble, asked): (u64, str, u64) = (0, "", std.sys.Clock.now())
+    let (after, trouble): (u64, str) = (0, "")
     while !handle.is_stopping() {
         let news: Option<Heard> = try { news_of(Cells.send(.Hear { after, trouble: trouble.clone() }, std.sys.Clock.now() + HEARING)?)? }
         let .Some(now) = news else {
@@ -400,10 +431,7 @@ priv fn hearing(handle: http.ServerHandle, inside: std.sync.Channel<bool>, outsi
         Pulse.beat()
         if after > 0 && !now.kinds.is_empty() { Ears.tell(now.kinds) }
         if !now.kinds.is_empty() || Ears.quiet() { handle.wake() }
-        if now.kinds.any({ kind => WAYS_IN.contains(kind) }) || std.sys.Clock.now() - asked > DOUBT {
-            asked = std.sys.Clock.now()
-            let _ = doubts.try_send(true)
-        }
+        if now.kinds.any({ kind => WAYS_IN.contains(kind) }) { let _ = doubts.try_send(true) }
         after = now.n
         trouble = now.trouble.clone()
         if now.inside { let _ = inside.try_send(true) }
@@ -454,7 +482,7 @@ priv fn attending(handle: http.ServerHandle, program: str) needs { Cells, Pulse,
         std.sync.Channel.close(outside)
         std.sync.Channel.close(doubts)
         // An open page would hold up the end for as long as it is open.
-        for head in Ears.heads() { Ears.end(head) }
+        for head in Ears.heads() { Ears.last(head, 0) }
         handle.wake()
         one.join_ok()
         two.join_ok()

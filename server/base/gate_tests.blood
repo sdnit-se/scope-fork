@@ -154,6 +154,15 @@ test "one caller has never more than some of the cells, a crowd of strangers is 
     }
 }
 
+test "a session that may still come is waited for once, and by nobody here" {
+    provide { std.sys.Clock.Test, Turns.Fair } {
+        let (new, old): (str, str) = ("Cookie: x=y; __Host-twenty-session=new\r\n", "Cookie: __Host-twenty-session=old\r\n")
+        assert Turns.is_new(new) && Turns.is_new(new)
+        std.sys.Clock.TestControl.advance(std.time.millis(1_600))
+        assert !Turns.is_new(new) && Turns.is_new(old) && !Turns.is_new(new)
+    }
+}
+
 test "large answers go out in parts, and one who does not read makes room for the next" {
     provide { std.sys.Clock.Test, Parcels.Kept } {
         let body: Vec<u8> = Vec.filled(PART * 2 + 5, 7)
@@ -263,8 +272,8 @@ test "an address leads to its door with what stands at its names, or to a file o
 test "an open page is told what was touched, hears something now and then, and ends with the session that let it in" {
     provide { std.sys.Clock.Test, Ears.Open } {
         let out = std.bytes.Bytes.new()
-        Ears.open(1, "Host: x\r\nCookie: scope=a\r\nAccept: b")
-        Ears.open(2, "authorization: Bearer k")
+        Ears.open(1, "Host: x\r\nCookie: scope=a\r\nAccept: b", std.u64.MAX)
+        Ears.open(2, "authorization: Bearer k", 30 * SECOND)
         // Before the stream has begun, and twice before it is taken.
         Ears.tell(["deal", "company"])
         Ears.tell(["deal", "task"])
@@ -274,8 +283,14 @@ test "an open page is told what was touched, hears something now and then, and e
         std.sys.Clock.TestControl.advance(std.time.millis(21_000))
         assert Ears.quiet() && Ears.next(1, mut out) is .Wait && out.to_str()? == ":\n\n" && Ears.next(2, mut out) is .Wait && !Ears.quiet()
         assert std.text.join(Ears.heads(), "|") == "Cookie: scope=a\r|authorization: Bearer k"
-        Ears.end("Cookie: scope=a\r")
+        Ears.last("Cookie: scope=a\r", 0)
         assert Ears.next(1, mut out) is .Done && Ears.next(2, mut out) is .Wait && Ears.heads().len() == 1
+        Ears.close(1)
+        // The other ends by itself when its time has come.
+        std.sys.Clock.TestControl.advance(std.time.millis(8_000))
+        assert !Ears.quiet() && Ears.next(2, mut out) is .Wait
+        std.sys.Clock.TestControl.advance(std.time.millis(2_000))
+        assert Ears.quiet() && Ears.next(2, mut out) is .Done
         Ears.close(2)
         assert Ears.next(2, mut out) is .Done && Ears.heads().is_empty()
     }

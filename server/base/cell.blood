@@ -23,12 +23,12 @@ priv fn cell() needs { std.sys.Host, std.Log, Limits, Crypto, Ssl } fails { Stop
     provide { Db.Session(config), OpenSsl, http.DnsLookup } {
         let key = naming_key(word, before) catch { e => fail Stopped { exit: UNAVAILABLE, why: e.sentence.clone() } }
         provide { Vault.Live(word), Vault.Before(before), Vault.Naming(key), Outside.Live(reach) } {
-            errands(whole_book(home, reach) catch { e => fail Stopped { exit: 1, why: e.sentence.clone() } }, key, before)?
+            errands(whole_book(home, reach) catch { e => fail Stopped { exit: 1, why: e.sentence.clone() } }, key)?
         }
     }
 }
 
-priv fn errands(book: Book, key: str, before: str) needs { Db, Vault, Outside, std.Log, std.sys.Clock, std.sys.Stdio } fails { Stopped } {
+priv fn errands(book: Book, key: str) needs { Db, Vault, Outside, std.Log, std.sys.Clock, std.sys.Stdio } fails { Stopped } {
     let got = std.bytes.Bytes.new()
     loop {
         let errand: Option<Errand> = unframed(got) catch { _ => fail Stopped { exit: 1, why: "the gate sent something unreadable" } }
@@ -38,16 +38,19 @@ priv fn errands(book: Book, key: str, before: str) needs { Db, Vault, Outside, s
         }
         got.clear()
         if !Db.alive() { fail Stopped { exit: STALE, why: "the database had closed the connection" } }
-        let reply = if errand is .Settle { settled_reply(book, key, before) } else { run(book, errand) }
+        let reply = if errand is .Settle { settled_reply(book, key) } else { run(book, errand) }
         if reply.body.len() > LARGEST_REPLY { reply = refused_with(Refusal.new(.Invalid, "The answer is too large. Ask for fewer rows or fields.")) }
         std.sys.Stdio.write_out(framed(reply)) catch { std.sys.IoError { .. } => return }
         if !Db.alive() { return }
     }
 }
 
+/// What a cell says instead of 401 to somebody who may be known in a moment.
+priv const EARLY: u16 = 425
+
 /// Before anybody is let in. It says which doors there are.
-priv fn settled_reply(book: Book, key: str, before: str) -> Reply needs { Db, Vault, std.Log } {
-    settled_with(book, key, before) catch { e => return refused_with(e) }
+priv fn settled_reply(book: Book, key: str) -> Reply needs { Db, Vault, std.Log } {
+    settled_with(book, key) catch { e => return refused_with(e) }
     let out: Vec<u8> = []
     book.doors.pack(mut out.items)
     Reply { body: out, ..ok("") }
@@ -61,13 +64,13 @@ priv fn refused_with(e: Refusal) -> Reply { Reply { status: e.status(), ..ok(std
 
 priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std.Log, std.sys.Clock } {
     let started = std.sys.Clock.now()
-    let (what, who, outcome): (str, str, str) = ("", "", "ok")
+    let (what, who, outcome, early): (str, str, str, bool) = ("", "", "ok", false)
     let reply = try {
         match errand {
             .Settle => fail Refusal.broken(),
             .Do { head, input } => {
                 what = "do"
-                let by = signed_in(book, head, "POST")?
+                let by = signed_in(book, head, "POST", mut early)?
                 who = named_caller(by)
                 let call: Call = std.json.decode_bytes(input) catch { e => fail Refusal.new(.Invalid, "The call cannot be read: ${e.format()}.") }
                 what = shortly(std.text.join([step.name.clone() for step in call.steps], " "))
@@ -75,12 +78,13 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
             },
             .Agent { head, input } => {
                 what = "agent"
-                let by = signed_in(book, head, "POST")?
+                let by = signed_in(book, head, "POST", mut early)?
                 who = named_caller(by)
                 ok(spoken(book, by, input)?)
             },
-            .Types { head } => Reply { kind: "text/typescript; charset=utf-8", ..ok(types(book, signed_in(book, head, "GET")?)?) },
-            .Listen { head } => { let _ = signed_in(book, head, "GET")?; ok("") },
+            .Types { head } => Reply { kind: "text/typescript; charset=utf-8", ..ok(types(book, signed_in(book, head, "GET", mut early)?)?) },
+            // Until when, in milliseconds, or nothing when it does not end by itself.
+            .Listen { head } => ok(Db.ask(sql"SELECT greatest(floor(extract(epoch FROM ends_at - now()) * 1000), 0) FROM pass WHERE hash = ${signed_in(book, head, "GET", mut early)?.pass}")?),
             .Visit { does, method, names, query, head, body } => {
                 what = does.clone()
                 let named: Vec<str> = []
@@ -113,6 +117,7 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
             Reply { head, ..refused_with(e) }
         },
     }
+    if early { reply.status = EARLY }
     if !what.is_empty() { std.Log.info("done", [.Str("what", what), .Str("who", who), .Str("outcome", outcome), .Uint("us", (std.sys.Clock.now() - started) / 1_000)]) }
     reply
 }
@@ -149,22 +154,19 @@ priv fn sessions_in(head: str, sealed: bool = false) -> Vec<str> {
 priv const OLD_COOKIE: str = "__Host-twenty-session"
 
 /// The same for somebody who is sent to sign in when they are not known. Who has signed in to the old program this very moment is not known
-/// here yet, and would go round in a circle. `move` brings them within a second, so for a little longer than that they wait.
-priv fn signed_in(book: Book, head: str, method: str) -> Actor needs { Db, std.sys.Clock } fails { Refusal } {
+/// here yet, and would go round in a circle. `move` brings them within a second, so `early` says that they may still come. The area
+/// `colleagues` of `move` does that, and says once a minute that it is at work.
+priv fn signed_in(book: Book, head: str, method: str, mut early: bool) -> Actor needs { Db } fails { Refusal } {
     let found = try caller(book, head, method)
     let .Some(token) = http.Cookie.get(header_in(head, "cookie") ?? "", OLD_COOKIE) else { return found? }
-    let until = std.sys.Clock.now() + 2_500 * MILLISECOND
-    while found is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() < until {
-        // Asked before the next look, so that one who comes in between is seen by it. The area `colleagues` of `move` lays the sessions, and says
-        // once a minute that it is at work.
-        let waits = Db.ask(sql"""
-            SELECT coalesce(copied_at > now() - interval '3 minutes', false) FROM resting WHERE area = 'colleagues' AND NOT EXISTS (SELECT FROM pass WHERE hash = encode(sha256(convert_to($token, 'UTF8')), 'hex'))
-            """)?
-        found = try caller(book, head, method)
-        if waits.is_empty() { break }
-        if waits == "f" && found.is_err() { fail Refusal.new(.Busy, "Scope does not know yet who has signed in lately. Try again in a while.") }
-        if found.is_err() { std.sys.Clock.sleep(std.time.millis(100)) }
-    }
+    if !(found is .Err(e) && e.code is .SignedOut) { return found? }
+    let at_work = Db.ask(sql"""
+        SELECT coalesce(copied_at > now() - interval '3 minutes', false) FROM resting WHERE area = 'colleagues' AND NOT EXISTS (SELECT FROM pass WHERE hash = encode(sha256(convert_to($token, 'UTF8')), 'hex'))
+        """)?
+    // They may have come since the first look.
+    if at_work.is_empty() { return caller(book, head, method)? }
+    if at_work == "f" { fail Refusal.new(.Busy, "Scope does not know yet who has signed in lately. Try again in a while.") }
+    early = true
     found?
 }
 

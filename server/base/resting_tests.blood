@@ -75,24 +75,30 @@ pub layer Db.Copied(after: u64): Db needs { Db } {
     ..
 }
 
-test "somebody who has just signed in to the old program waits for a moment, and nobody else does" {
+/// What somebody with this cookie hears, and whether they may still come.
+priv fn comes(book: Book, name: str) -> str needs { Db } {
+    let early = false
+    let found = try signed_in(book, "Cookie: $name=sess_new", "GET", mut early)
+    "${if found is .Err(e) { said_no(e).split(":")[0] } else { "in" }}${if early { ", early" } else { "" }}"
+}
+
+test "somebody who has just signed in to the old program may still come, and nobody else does" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
-            let (book, sven) = (whole_book("https://crm.example.test")?, hired("Sven", ["seller"])?)
-            let (old, start) = ("Cookie: __Host-twenty-session=sess_new", std.sys.Clock.now())
-            assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .SignedOut
+            let (book, _) = (whole_book("https://crm.example.test")?, hired("Sven", ["seller"])?)
+            assert comes(book, OLD_COOKIE) == "signed-out"
             rest("colleagues")?
-            assert (try signed_in(book, "Cookie: __Host-scope=sess_new", "GET")) is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() - start < SECOND
-            // It never comes, or `move` is not at work, and then nobody can say.
-            assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() - start > 2 * SECOND
+            assert comes(book, "__Host-scope") == "signed-out" && comes(book, OLD_COOKIE) == "signed-out, early"
+            // `move` is not at work, and then nobody can say.
             let _ = Db.ask(sql"UPDATE resting SET copied_at = now() - interval '1 hour'")?
-            assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .Busy
+            assert comes(book, OLD_COOKIE) == "busy"
             rest("colleagues")?
-            provide { Db.Copied(20) } { assert signed_in(book, old, "GET")?.member == sven.member }
+            // One that comes between the first look and the second is in.
+            provide { Db.Copied(2) } { assert comes(book, OLD_COOKIE) == "in" }
+            assert comes(book, OLD_COOKIE) == "in"
             // One that has ended is known, so there is nothing to wait for.
             Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE pass SET ends_at = now(); COMMIT")?
-            let again = std.sys.Clock.now()
-            assert (try signed_in(book, old, "GET")) is .Err(e) && e.code is .SignedOut && std.sys.Clock.now() - again < SECOND
+            assert comes(book, OLD_COOKIE) == "signed-out"
         }
     }
 }

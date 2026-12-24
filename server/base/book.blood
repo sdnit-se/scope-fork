@@ -77,6 +77,8 @@ pub struct Book {
     /// The public address of this Scope, and where it finds everything outside.
     priv address: str,
     priv reach: Reach,
+    /// What the word is known by that this Scope seals with.
+    priv word: str,
     priv answer: str,
     priv does: Vec<Does>,
     priv brings: Vec<Brought>,
@@ -88,7 +90,7 @@ pub struct Book {
 }
 
 pub fn Book.open(page: Walk, want: str = "", input: str = "", taken: str = "", news: Vec<Done> = []) -> Book {
-    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", adds: false, speaks: "", rests: [], address: "", reach: .World, answer: "", does: [], brings: [], onces: [], doors: [], rules: [], goes_by: [], known: Known.new() }
+    Book { page, want: want.clone(), input: input.clone(), taken: taken.clone(), news: news.clone(), undone: false, kind: "", adds: false, speaks: "", rests: [], address: "", reach: .World, word: "", answer: "", does: [], brings: [], onces: [], doors: [], rules: [], goes_by: [], known: Known.new() }
 }
 
 /// The whole book, read once when a cell starts.
@@ -96,6 +98,7 @@ priv fn whole_book(address: str = "", reach: Reach = .World) -> Book needs { Vau
     let book = Book.open(.List)
     book.address = address.clone()
     book.reach = reach.clone()
+    book.word = Vault.words()[0].clone()
     provide { Records.Shut, Outside.Shut } { areas(mut book)? }
     book.tell_choices()
     if fault_in(book) is .Some(fault) { fail Refusal.new(.Broken, "The book does not hold together: $fault.") }

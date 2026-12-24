@@ -53,8 +53,8 @@ priv fn database() -> pg.Config needs { std.sys.Env } fails { Stopped } {
 }
 
 /// What secrets are sealed with. A database is worth nothing to a thief without it, and neither is it to us. When it has leaked, start Scope with
-/// a new one, and with the old one as SCOPE_SECRET_BEFORE: then everything is sealed again before anybody is let in. After that nothing
-/// needs the old one any more.
+/// a new one, and with the old one as SCOPE_SECRET_BEFORE: then everything is sealed again before anybody is let in, and a program that has
+/// only the old one steps aside. After that nothing needs the old one any more.
 priv fn sealing_word() -> str needs { std.sys.Env } fails { Stopped } {
     let word = required("SCOPE_SECRET")?
     if word.len() < 32 { fail Stopped { exit: 1, why: "SCOPE_SECRET must be 32 characters or more, such as the output of openssl rand -hex 32" } }
@@ -115,7 +115,7 @@ priv fn key(name: str, role: str) -> str needs { Db, Vault, Outside } fails { Re
 }
 
 priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { Stopped } {
-    let (config, word, before) = (database()?, sealing_word()?, word_before()?)
+    let (config, word, before, reach) = (database()?, sealing_word()?, word_before()?, reach_here()?)
     provide { Db.Session(config), Outside.Shut } {
         try {
             let names = naming_key(word, before)?
@@ -126,7 +126,7 @@ priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { 
                     "erased" => erased_ids()?,
                     "restored" => restored(all_that_comes()?)?,
                     _ => {
-                        settled_with(whole_book()?, names, before)?
+                        settled_with(whole_book("", reach)?, names)?
                         "The database is this release's."
                     },
                 }

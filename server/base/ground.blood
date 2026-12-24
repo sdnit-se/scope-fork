@@ -6,7 +6,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     // The areas whose work the old program still does, and when `move` last went through what it copies of theirs. In a company that never had
     // an old program nothing stands here.
     b.once("resting", "CREATE TABLE IF NOT EXISTS resting (area text PRIMARY KEY, copied_at timestamptz)")
-    b.once("naming", "CREATE TABLE naming (key text NOT NULL)")
+    b.once("naming", "CREATE TABLE naming (key text NOT NULL, word text NOT NULL)")
     b.once("call.tried", "CREATE INDEX call_tried ON call (id) WHERE steps IS NOT NULL AND tries > 0")
 
     b.kind("kind", "Kinds", single: "Kind", whose: "nobody")
@@ -121,7 +121,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.writes("job.again", "Has a job tried again, once somebody has looked.", job_again, open: .Granted, untried: "It takes the id of a job.")?
     b.writes("job.drop", "Leaves a job as it is, for good.", job_drop, open: .Granted, untried: "It takes the id of a job.")?
     // Some come from elsewhere, or were written before the field had its type.
-    b.writes("values.tidy", "Reads the phone numbers and web addresses again that do not stand as they are kept, and puts right those that can be read.", values_tidied, open: .Inside, every: "03:50")?
+    b.writes("values.tidy", "Reads all phone numbers and web addresses again, and puts right those that do not stand as they are kept.", values_tidied, open: .Inside, every: "03:50")?
     b.writes("calls.tidy", "Forgets what old calls asked and answered, and makes one line of text that was saved many times. The ids of calls stay, so nothing is done twice.", tidy, open: .Inside, every: "03:40")?
 }
 
@@ -299,30 +299,25 @@ priv fn tidy(_ask: Nothing) -> Nothing needs { Records } fails { Refusal } {
 }
 
 @derive(std.Json)
-priv struct OfType { kind: str, name: str }
+priv struct OfType { kind: str, name: str, type: Holds, country: Option<str> }
 
 @derive(std.Json)
 priv struct Stands { id: Id, value: std.json.Value }
 
+/// What cannot be read stays as it is, and so does what another record has already.
 priv fn values_tidied(_ask: Nothing) -> Touched needs { Records } fails { Refusal } {
     Records.acting("tidied")?
     let touched: u64 = 0
-    for field in known<OfType>(sql"SELECT kind, name FROM field WHERE type IN ('phone', 'phones', 'web') AND formula IS NULL ORDER BY kind, name")? {
-        let column = sql.ident(field.name)
-        let changes: Vec<Change> = []
-        for one in known<Stands>(sql"""
-            SELECT id, to_jsonb($column) AS value FROM ${sql.ident(field.kind)} WHERE $column IS NOT NULL AND array_to_string(ARRAY[$column], ' ') !~ '^([+][0-9]+( [+][0-9]+)*|[^A-Z/:@?# ]+[.][^A-Z/:@?# ]+)?$$' OR array_to_string(ARRAY[$column], ' ') LIKE 'www.%'
-            """)? { changes.push(Change.to(field.kind, one.id, [to(field.name, one.value)])) }
-        if changes.is_empty() { continue }
-        let all = try Records.put(changes)
-        if all is .Ok(count) { touched += count; continue }
-        // Some cannot be read, or another record has what they come to. They stay as they are. When none at all goes, it is not ours to write yet.
-        let (went, no): (u64, u64) = (0, 0)
-        for one in changes {
-            if went == 0 && no > 50 { break }
-            if (try Records.put([one.clone()])).is_ok() { went += 1 } else { no += 1 }
+    for one in known<OfType>(sql"SELECT kind, name, type, own_country() AS country FROM field WHERE type IN ('phone', 'phones', 'web') AND formula IS NULL ORDER BY kind, name")? {
+        let (field, column) = (Field { country: one.country.clone(), ..Field.plain(one.name, one.name, one.type) }, sql.ident(one.name))
+        for there in known<Stands>(sql"SELECT id, to_jsonb($column) AS value FROM ${sql.ident(one.kind)} WHERE $column IS NOT NULL")? {
+            let kept = clean(Records.by(), field, there.value, true)? ?? continue
+            if kept == std.json.encode(there.value) { continue }
+            let went = try Records.put([Change.to(one.kind, there.id, [(one.name.clone(), std.json.decode(kept) ?? .Null)])])
+            if went is .Ok(count) { touched += count }
+            // Refused for any other reason, all of the kind would be: the old program has it still.
+            if went is .Err(e) && !(e.code is .Taken) { break }
         }
-        touched += went
     }
     Touched { touched }
 }

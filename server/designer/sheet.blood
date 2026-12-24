@@ -1,0 +1,433 @@
+/// What a mail and a design are made of, what they may hold, and whether every part has room. A design is a look without words: the page, a
+/// header, a footer and the empty sections that a new mail begins with. A mail is words in sections, and takes its look from a design.
+namespace scope.designer
+
+// ── As it is drawn ──
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Page {
+    pub width: u64 = 600, pub outer: str = "@paper", pub outer_y: u64 = 0, pub bg: str = "#ffffff", pub frame_w: u64 = 0, pub frame_color: str = "@ink",
+    pub head_font: str = "@head", pub text_font: str = "@text", pub head_weight: u64 = 700, pub head_case: str = "none", pub h1: u64 = 30, pub h2: u64 = 21, pub text: u64 = 16, pub lh: str = "normal",
+    pub head_color: str = "@ink", pub text_color: str = "@ink", pub link_color: str = "@ink", pub link_underline: bool = true,
+    pub btn_bg: str = "@button", pub btn_color: str = "@ink", pub btn_radius: u64 = 4, pub btn_look: str = "fill", pub btn_bold: bool = true,
+    pub section_y: u64 = 24, pub section_x: u64 = 32, pub gap: u64 = 24, pub part_y: u64 = 6,
+}
+
+/// The room around a part, and its edge.
+@derive(std.Json)
+pub struct Frame { pub pt: Option<u64> = .None, pub pb: Option<u64> = .None, pub px: u64 = 0, pub bg: Option<str> = .None, pub bw: u64 = 0, pub bc: Option<str> = .None, pub br: u64 = 0 }
+
+/// Any part. Which of these it has depends on its `sort`, and `PARTS` says that.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Part {
+    pub id: str,
+    @std.Json(rename: "type") pub sort: str,
+    @std.Json(rename: "box") pub frame: Frame = Frame {},
+    pub align: Option<str> = .None, pub color: Option<str> = .None, pub bg: Option<str> = .None, pub link: Option<str> = .None, pub look: Option<str> = .None,
+    /// Runs of text, or blocks of them in a part of the sort `text`.
+    @std.Json(raw) pub text: str = "[]",
+    /// A number, or `s`, `m` or `l` of a button.
+    @std.Json(raw) pub size: str = "null",
+    pub level: u64 = 1, pub case: Option<str> = .None, pub spacing: Option<u64> = .None, pub lh: Option<str> = .None,
+    pub src: Option<str> = .None, pub alt: str = "", pub width: u64 = 100, pub radius: Option<u64> = .None,
+    pub label: str = "", pub full: bool = false,
+    pub thick: u64 = 1, pub line: str = "solid", pub h: u64 = 0,
+    pub nets: Vec<str> = [], pub badge: str = "round",
+    pub role: str = "", pub skills: str = "", pub when: str = "", pub hue: Option<str> = .None, pub bc: Option<str> = .None,
+    @std.Json(rename: "where") pub place: str = "", pub seats: str = "", pub btn_bg: Option<str> = .None,
+    pub who: str = "", pub accent: Option<str> = .None, pub tone: str = "dark",
+}
+
+pub fn Part.sized(p: Part, usual: u64) -> u64 { std.num.parse_u64(p.size) ?? usual }
+
+@derive(Eq, std.Json)
+pub struct Marks { pub bold: bool, pub italic: bool, pub link: Option<str> }
+
+/// Words, a field about whoever gets the mail, or a new line.
+@derive(std.Json)
+pub struct Run { pub t: str, pub text: str = "", pub field: str = "", pub fallback: str = "", pub marks: Marks = Marks { bold: false, italic: false, link: .None } }
+
+@derive(std.Json)
+pub struct Block { pub list: bool, pub inline: Vec<Run> }
+
+@derive(std.Json)
+pub struct Column { pub id: str, pub share: u64, pub parts: Vec<Part> }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Section {
+    pub id: str, pub cols: Vec<Column>, pub bg: Option<str> = .None, pub img: Option<str> = .None, pub pt: Option<u64> = .None, pub pb: Option<u64> = .None, pub px: Option<u64> = .None, pub gap: Option<u64> = .None,
+    pub hide_mobile: bool = false, pub keep_mobile: bool = false,
+}
+
+@derive(std.Json)
+pub struct Design { pub page: Page = Page {}, pub header: Option<Section> = .None, pub footer: Section, pub starter: Vec<Section> = [] }
+
+@derive(std.Json)
+pub struct Mail { pub subject: str = "", pub preheader: str = "", pub sections: Vec<Section> = [] }
+
+/// What a mail without a design looks like.
+pub const BLANK: str = r##"{"page":{"outer":"#f4f4f2"},"footer":{"id":"footer","bg":"#f4f4f2","pt":20,"pb":28,"cols":[{"id":"footer-col","share":1,"parts":[{"id":"footer-text","type":"footer","align":"center","size":12}]}]},"starter":[]}"##
+
+// ── What it may hold ──
+
+/// Every shape there is, and in each what it may have, with `!` for what it must. A number has two ends.
+priv const SHAPES: Vec<(str, str)> = [
+    ("mail", "subject=fields preheader=fields sections=many:section"),
+    ("design", "page=page header=section footer=section! starter=many:section"),
+    ("page", "width=560|600|640 outer=paint outerY=0..64 bg=paint frameW=0..4 frameColor=paint headFont=font textFont=font headWeight=400|600|700|800 headCase=none|upper h1=20..48 h2=16..32 text=13..20 lh=tight|normal|airy headColor=paint textColor=paint linkColor=paint linkUnderline=flag btnBg=paint btnColor=paint btnRadius=0..28 btnLook=fill|outline|boxed|raised btnBold=flag sectionY=0..80 sectionX=0..64 gap=0..48 partY=0..32"),
+    ("section", "id=id! cols=many:column! bg=paint img=picture pt=0..80 pb=0..80 px=0..64 gap=0..48 hideMobile=flag keepMobile=flag"),
+    ("column", "id=id! share=1..1200! parts=many:part!"),
+    ("frame", "pt=0..64 pb=0..64 px=0..48 bg=paint bw=0..6 bc=paint br=0..32"),
+    ("air", "pt=0..64 pb=0..64 px=0..48"),
+    ("crop", "of=picture! x=0..1000! y=0..1000! w=80..1000! h=80..1000!"),
+    ("block", "list=flag! inline=many:run!"),
+    ("marks", "bold=flag! italic=flag! link=link"),
+    ("text of a run", "text=words! marks=marks!"),
+    ("field of a run", "field=firstName|company|title|ownerName|month|bookingLink! fallback=words! marks=marks!"),
+    ("break of a run", ""),
+    ("heading", "id=id! box=frame text=many:run level=1|2|3! align=left|center|right size=10..56 color=paint case=none|upper spacing=0..30"),
+    ("text", "id=id! box=frame text=many:block align=left|center|right size=12..24 lh=tight|normal|airy color=paint"),
+    ("image", "id=id! box=frame src=picture alt=line link=link width=20..100! align=left|center|right radius=0..200 crop=crop"),
+    ("button", "id=id! box=air label=line link=link align=left|center|right size=s|m|l full=flag look=fill|outline|boxed|raised bg=paint color=paint radius=0..28"),
+    ("divider", "id=id! box=air color=paint thick=1..8! width=10..100! line=solid|dashed|dotted align=left|center|right"),
+    ("spacer", "id=id! h=4..120!"),
+    ("social", "id=id! box=frame nets=many:net! look=dark|accent|light badge=round|plain size=20..48! align=left|center|right"),
+    ("video", "id=id! box=frame src=picture alt=line link=link radius=0..40"),
+    ("consultant", "id=id! box=frame role=line skills=line when=line label=line link=link hue=paint bc=paint"),
+    ("event", "id=id! box=frame when=line where=line seats=line label=line link=link bc=paint btnBg=paint"),
+    ("quote", "id=id! box=frame text=many:run who=line accent=paint"),
+    ("logo", "id=id! box=air size=14..40! align=left|center|right tone=dark|light"),
+    ("footer", "id=id! box=air align=left|center|right size=10..15! color=paint"),
+    ("brand", "name=line! colors=colors! headFont=font! textFont=font! logo=picture sender=line! why=line! unsub=line! prefs=line! preferencesUrl=link! social=networks"),
+    ("colors", "ink=color! paper=color! accent=color! button=color! accent2=color!"),
+    ("networks", "linkedin=link youtube=link instagram=link facebook=link web=link"),
+]
+
+/// What is wrong with a value that should have this shape, and where that is, or nothing.
+priv fn wrong(value: std.json.Value, shape: str, at: str) -> Option<str> {
+    let known = shape_of(shape) ?? return .Some("$at is a $shape, which there is no such thing as")
+    let .Object { keys, values } = value else { return .Some("$at is not written as an object") }
+    let fields = known.split(" ").filter { one => !one.is_empty() }
+    for i in 0..keys.len() {
+        if keys.get(i) == "type" && SORTS.contains(shape) || keys.get(i) == "t" && shape.ends_with(" of a run") { continue }
+        let here = "$at.${keys.get(i)}"
+        let .Some(n) = fields.find_index({ one => one.starts_with("${keys.get(i)}=") }) else { return .Some("$here is nothing that it can have") }
+        let holds = std.text.trim_matches(fields[n][keys.get(i).len() + 1..].clone(), "!")
+        if values.get(i) is .Null && !fields[n].ends_with("!") { continue }
+        if unfit(values.get(i), holds, here) is .Some(why) { return .Some(why) }
+    }
+    for one in fields { if one.ends_with("!") && value.get_view(one.split("=")[0]).is_none() { return .Some("$at lacks ${one.split("=")[0]}") } }
+    .None
+}
+
+priv fn shape_of(name: str) -> Option<str> {
+    for one in SHAPES { if one.0 == name { return .Some(one.1.clone()) } }
+    .None
+}
+
+priv fn unfit(value: std.json.Value, holds: str, at: str) -> Option<str> {
+    if (try holds.strip_prefix("many:")).ok() is .Some(each) {
+        let .List { items } = value else { return .Some("$at is not a list") }
+        for i in 0..items.len() {
+            let here = "$at[$i]"
+            let shape: str = match each {
+                "part" => said_in(items.get(i), "type"),
+                "run" => "${said_in(items.get(i), "t")} of a run",
+                other => other.clone(),
+            }
+            let bad = if each == "net" { chosen(items.get(i), "linkedin|youtube|instagram|facebook|web", here) } else if each == "part" && !SORTS.contains(shape) { Option<str>.Some("$here is a part of no known type") } else { wrong(items.get(i), shape, here) }
+            if bad.is_some() { return bad }
+        }
+        return .None
+    }
+    if shape_of(holds).is_some() { return wrong(value, holds, at) }
+    if (try holds.split_once("..")).ok() is .Some(ends) {
+        let (low, high) = (std.num.parse_u64(ends.before) ?? 0, std.num.parse_u64(ends.after) ?? 0)
+        return if value.as_u64() is .Some(n) && n >= low && n <= high { .None } else { .Some("$at is a whole number from $low to $high") }
+    }
+    if holds == "flag" { return if value is .Bool { .. } { .None } else { .Some("$at is true or false") } }
+    if holds.contains("|") { return chosen(value, holds, at) }
+    let .Str { value: text } = value else { return .Some("$at is not text") }
+    match holds {
+        "id" => if !text.is_empty() && text.len() <= 64 && std.bytes.of_str(text).all({ c => std.text.is_ascii_alnum(c) || c == '-' || c == '_' }) { .None } else { .Some("$at is 1 to 64 letters, digits, - or _") },
+        "words" => if std.bytes.of_str(text).any({ c => c < ' ' && c != '\n' && c != '\r' && c != '\t' || c == 127 }) { .Some("$at has characters that nobody can see") } else { .None },
+        "line" => line_fault(text, at),
+        "fields" => if pieces(text).is_none() { .Some("$at names a field that there is none of, or one that never ends with }}") } else { line_fault(text, at) },
+        "paint" => if BRAND_COLORS.contains(text) || is_color(text) { .None } else { .Some("$at is a colour as #rrggbb, or @ink, @paper, @accent, @button or @accent2 of the brand") },
+        "color" => if is_color(text) { .None } else { .Some("$at is a colour as #rrggbb") },
+        "font" => if text is "@head" | "@text" || FONTS.any({ one => one.0 == text }) { .None } else { .Some("$at is no typeface that mail programs have") },
+        "picture" => if text.len() == 64 && std.enc.is_lower_hex(text) { .None } else { .Some("$at is no picture") },
+        "link" => if link_fits(text) { .None } else { .Some("$at is an address that begins with https://, http:// or mailto:, without spaces and quotes") },
+        _ => .Some("$at holds $holds, which there is no such thing as"),
+    }
+}
+
+priv const SORTS: Vec<str> = ["heading", "text", "image", "button", "divider", "spacer", "social", "video", "consultant", "event", "quote", "logo", "footer"]
+priv const BRAND_COLORS: Vec<str> = ["@ink", "@paper", "@accent", "@button", "@accent2"]
+
+priv fn said_in(value: std.json.Value, field: str) -> str { if value.get_view(field) is .Some(.Str { value: text }) { text.clone() } else { "" } }
+
+priv fn chosen(value: std.json.Value, among: str, at: str) -> Option<str> {
+    let said = if value is .Str { value: text } { text.clone() } else { std.json.encode(value) }
+    if among.split("|").contains(said) { .None } else { .Some("$at is one of ${among.replace("|", ", ")}") }
+}
+
+priv fn is_color(text: str) -> bool { text.len() == 7 && text.starts_with("#") && std.bytes.of_str(text)[1..].all({ c => std.enc.hex_nibble(c).is_some() }) }
+
+priv fn line_fault(text: str, at: str) -> Option<str> {
+    if text.char_count() > 500 { return .Some("$at is at most 500 characters") }
+    if std.bytes.of_str(text).any({ c => c < ' ' || c == 127 }) { .Some("$at is one line") } else { .None }
+}
+
+/// Words, or a field with what stands there for somebody who has none.
+priv struct Piece { words: str, field: str }
+
+/// The parts of a line such as `Hi {{firstName|there}}`, or nothing when it names a field that there is none of.
+priv fn pieces(line: str) -> Option<Vec<Piece>> {
+    let out: Vec<Piece> = []
+    let rest = line.clone()
+    loop {
+        let two = rest.split_once("{{") catch { NotFound => {
+            if !rest.is_empty() { out.push(Piece { words: rest.clone(), field: "" }) }
+            return .Some(out)
+        } }
+        if !two.before.is_empty() { out.push(Piece { words: two.before.clone(), field: "" }) }
+        let inside = two.after.split_once("}}") catch { NotFound => return .None }
+        let (name, otherwise) = if (try inside.before.split_once("|")).ok() is .Some(pair) { (pair.before.trim().clone(), pair.after.clone()) } else { (inside.before.trim().clone(), "") }
+        if !FIELDS.contains(name) { return .None }
+        out.push(Piece { words: otherwise, field: name })
+        rest = inside.after.clone()
+    }
+}
+
+priv const FIELDS: Vec<str> = ["firstName", "company", "title", "ownerName", "month", "bookingLink"]
+
+priv fn is_plain_link(text: str) -> bool {
+    let low = text.lower()
+    let begins: Vec<str> = ["https://", "http://", "mailto:"]
+    begins.any({ one => low.starts_with(one) && low.len() > one.len() }) && is_safe(text)
+}
+
+priv fn is_safe(text: str) -> bool { text.len() <= 2_000 && !std.bytes.of_str(text).any({ c => c <= ' ' || c == 127 || c == '"' || c == '<' || c == '>' || c == '\\' }) }
+
+/// An address may have fields in it, and the link for booking is a whole address by itself. No other field begins one.
+priv fn link_fits(text: str) -> bool {
+    let address = text.trim()
+    let parts = pieces(address) ?? return false
+    if parts.is_empty() || address.len() > 2_000 { return false }
+    if parts[0].field == "bookingLink" && parts.len() == 1 { return parts[0].words.is_empty() || is_plain_link(parts[0].words) }
+    parts[0].field.is_empty() && is_plain_link(if parts.len() == 1 { parts[0].words.clone() } else { "${parts[0].words}x" }) && parts.all({ one => !one.field.is_empty() || is_safe(one.words) })
+}
+
+// ── What holds for the whole ──
+
+priv const MOST_SECTIONS: u64 = 60
+priv const MOST_PARTS: u64 = 300
+priv const MOST_TEXT: u64 = 50_000
+
+/// What is wrong with the content of a mail or a design, in a sentence, or nothing.
+pub fn fault_in(content: std.json.Value, is_design: bool) -> Option<str> {
+    if wrong(content, if is_design { "design" } else { "mail" }, "content") is .Some(why) { return .Some("$why.") }
+    let around: Vec<Section> = []
+    let within: Vec<Section> = []
+    if is_design {
+        let design: Design = std.json.decode(std.json.encode(content)) catch { e => return .Some("The design cannot be read: ${e.format()}.") }
+        if design.header is .Some(header) { around.push(header.clone()) }
+        around.push(design.footer.clone())
+        within = design.starter.clone()
+    } else {
+        let mail: Mail = std.json.decode(std.json.encode(content)) catch { e => return .Some("The mail cannot be read: ${e.format()}.") }
+        within = mail.sections.clone()
+    }
+    let ids: Set<str> = Set.new()
+    let (count, text, footers): (u64, u64, u64) = (0, 0, 0)
+    if around.len() + within.len() > MOST_SECTIONS { return .Some("There are more than $MOST_SECTIONS sections.") }
+    for i in 0..around.len() + within.len() {
+        let outside = i < around.len()
+        let section = if outside { around[i].clone() } else { within[i - around.len()].clone() }
+        if section.cols.is_empty() || section.cols.len() > 4 { return .Some("A section has one to four columns.") }
+        if !ids.insert(section.id.clone()) { return .Some("The id ${section.id} is there twice.") }
+        for column in section.cols {
+            if !ids.insert(column.id.clone()) { return .Some("The id ${column.id} is there twice.") }
+            for part in column.parts {
+                if !ids.insert(part.id.clone()) { return .Some("The id ${part.id} is there twice.") }
+                count += 1
+                let ours = part.sort is "logo" | "footer"
+                if ours && !outside { return .Some("The logo and the footer's words belong in the header and the footer of a design, and the part ${part.id} is neither place.") }
+                if part.sort == "footer" { footers += if i + 1 == around.len() { 1 } else { 100 } }
+                text += length(part)
+                if is_design && !is_blank(part) && !(outside && part.sort == "image") { return .Some("A design is a look and has no words, pictures or links of its own, but the part ${part.id} has some.") }
+            }
+        }
+    }
+    if is_design && footers != 1 { return .Some("The footer of a design has the words of the brand once, with the way out.") }
+    if count > MOST_PARTS { return .Some("There are more than $MOST_PARTS parts.") }
+    if text > MOST_TEXT { return .Some("There are more than $MOST_TEXT characters of text.") }
+    .None
+}
+
+pub fn Part.runs(p: Part) -> Vec<Run> { together(std.json.decode(p.text) ?? []) }
+pub fn Part.blocks(p: Part) -> Vec<Block> { [Block { list: one.list, inline: together(one.inline) } for one in std.json.decode<Vec<Block>>(p.text) ?? []] }
+
+/// The runs without those that say nothing, and those that look the same as one.
+priv fn together(runs: Vec<Run>) -> Vec<Run> {
+    let out: Vec<Run> = []
+    for one in runs {
+        let run = Run { text: one_line(one.text), fallback: one_line(one.fallback), ..one.clone() }
+        if run.t != "text" { out.push(run); continue }
+        if run.text.is_empty() { continue }
+        let last = out.len()
+        if last > 0 && out[last - 1].t == "text" && out[last - 1].marks == run.marks { out[last - 1].text.push(run.text) } else { out.push(run) }
+    }
+    out
+}
+
+priv fn one_line(text: str) -> str { text.replace("\n", " ").replace("\r", " ").replace("\t", " ") }
+
+priv fn all_runs(part: Part) -> Vec<Run> {
+    if part.sort != "text" { return part.runs() }
+    let out: Vec<Run> = []
+    for block in part.blocks() { out.append_cloned(block.inline) }
+    out
+}
+
+priv fn lines_of(part: Part) -> Vec<str> { [part.alt.clone(), part.label.clone(), part.role.clone(), part.skills.clone(), part.when.clone(), part.place.clone(), part.seats.clone(), part.who.clone()] }
+
+priv fn is_blank(part: Part) -> bool { all_runs(part).is_empty() && lines_of(part).all({ one => one.is_empty() }) && part.src.is_none() && part.link.is_none() }
+
+priv fn length(part: Part) -> u64 {
+    let all: u64 = 0
+    for run in all_runs(part) { all += run.text.char_count() + run.fallback.char_count() + 1 }
+    for line in lines_of(part) { all += line.char_count() }
+    all
+}
+
+// ── Whether it has room ──
+
+/// How wide a phone is, what stands beside a section there, and the largest heading.
+pub const PHONE_SIDE: u64 = 20
+pub const PHONE_HEADING: u64 = 34
+priv const PHONE: u64 = 360
+
+/// Typefaces that every mail program has, with their widest letter in thousandths of its size.
+priv const FONTS: Vec<(str, str, u64)> = [
+    ("helvetica", "Helvetica, Arial, sans-serif", 1_016), ("arial", "Arial, Helvetica, sans-serif", 1_016), ("verdana", "Verdana, Geneva, sans-serif", 1_272), ("trebuchet", "'Trebuchet MS', Helvetica, sans-serif", 1_016),
+    ("georgia", "Georgia, 'Times New Roman', serif", 1_127), ("times", "'Times New Roman', Times, serif", 1_000), ("courier", "'Courier New', Courier, monospace", 601), ("inter", "Inter, Arial, Helvetica, sans-serif", 1_038),
+]
+
+/// How much of the row each column gets, in hundredths of a per cent.
+pub fn shares(section: Section) -> Vec<u64> {
+    let total: u64 = 0
+    for one in section.cols { total += one.share }
+    let out = [one.share * 10_000 / total for one in section.cols]
+    let given: u64 = 0
+    for one in out { given += one }
+    let last = out.len() - 1
+    out[last] += 10_000 - given
+    out
+}
+
+priv fn less(a: u64, b: u64) -> u64 { if a > b { a - b } else { 0 } }
+
+/// The room in each column, on a computer and on a phone. A header and a footer stand outside the frame of the page.
+pub fn rooms(section: Section, page: Page, framed: bool) -> Vec<(u64, u64)> {
+    let frame = if framed { 2 * page.frame_w } else { 0 }
+    let side = section.px ?? page.section_x
+    let gap = (section.gap ?? page.gap) / 2
+    let (computer, phone) = (less(page.width, frame + 2 * side), less(PHONE, frame + 2 * std.num.min(side, PHONE_SIDE)))
+    let all = shares(section)
+    let kept = section.keep_mobile && all.len() > 1
+    let out: Vec<(u64, u64)> = []
+    for i in 0..all.len() {
+        let gaps = gap * ((if i > 0 { 1u64 } else { 0u64 }) + (if i + 1 < all.len() { 1u64 } else { 0u64 }))
+        out.push((less(computer * all[i] / 10_000, gaps), if kept { less(phone * all[i] / 10_000, gaps) } else { phone }))
+    }
+    out
+}
+
+/// The widest letter in a typeface of this size. That of the brand may be any of them one day.
+priv fn letter(font: str, size: u64) -> u64 {
+    let widest: u64 = 0
+    for one in FONTS { if font.starts_with("@") || one.0 == font { widest = std.num.max(widest, one.2) } }
+    (widest * size + 999) / 1_000
+}
+
+/// The narrowest that a part can be, on a computer and on a phone.
+priv fn least(part: Part, page: Page) -> (u64, u64) {
+    let air = 2 * part.frame.px
+    let box = air + 2 * part.frame.bw
+    let wide = match part.sort {
+        "heading" => {
+            let size = part.sized(match part.level { 1 => page.h1, 2 => page.h2, _ => (page.h2 * 82 + 50) / 100 })
+            let at = [size, std.num.min(size, PHONE_HEADING)]
+            let both = [box + letter(page.head_font, one) + ((part.spacing ?? 1) * one + 99) / 100 for one in at]
+            return (both[0], both[1])
+        },
+        "text" => {
+            let size = part.sized(page.text)
+            box + letter(page.text_font, size) + if part.blocks().any({ one => one.list }) { (size * 13 + 9) / 10 } else { 0 }
+        },
+        "image" => box + 1,
+        "video" => std.num.max(box + 1, air + letter(page.text_font, 14)),
+        "button" => {
+            let (size, inner): (u64, u64) = match part.size { "\"s\"" => (13, 14), "\"l\"" => (16, 26), _ => (14, 20) }
+            air + 4 + 2 * inner + letter(page.head_font, size) + if (part.look ?? page.btn_look) == "raised" { 4 } else { 0 }
+        },
+        "social" => {
+            let size = part.sized(20)
+            let sum: u64 = 0
+            for net in part.nets { sum += 10 + if part.badge == "plain" { net_width(net, std.num.max(size * 9 / 20, 12)) } else { size } }
+            box + sum
+        },
+        "quote" => box + 22 + letter(page.head_font, 19),
+        "consultant" => box + 38 + std.num.max(letter(page.head_font, 16), 40),
+        "event" => box + 46 + std.num.max(76 + letter(page.text_font, 15), 36 + letter(page.head_font, 14)),
+        "logo" => air + letter("helvetica", part.sized(0)),
+        "footer" => air + letter(page.text_font, part.sized(0)),
+        "divider" => air,
+        _ => 0,
+    }
+    (wide, wide)
+}
+
+/// What each network is called, with the width of that in bold Arial in thousandths of its size.
+priv const NETS: Vec<(str, str, u64)> = [("linkedin", "LinkedIn", 4114), ("youtube", "YouTube", 4279), ("instagram", "Instagram", 4785), ("facebook", "Facebook", 4672), ("web", "Webbplats", 5060)]
+
+pub fn net_name(net: str) -> str {
+    for one in NETS { if one.0 == net { return one.1.clone() } }
+    ""
+}
+
+priv fn net_width(net: str, size: u64) -> u64 {
+    for one in NETS { if one.0 == net { return (one.2 * size + 999) / 1_000 } }
+    0
+}
+
+/// A part without room in its column, on a computer or only on a phone.
+@derive(std.Json, scope.Ts)
+pub struct Misfit { pub part: str, pub phone: bool }
+
+pub fn misfits_in(section: Section, page: Page, framed: bool) -> Vec<Misfit> {
+    let out: Vec<Misfit> = []
+    let all = rooms(section, page, framed)
+    for i in 0..section.cols.len() {
+        for part in section.cols[i].parts {
+            let need = least(part, page)
+            let computer = need.0 > all[i].0
+            if computer || need.1 > all[i].1 && !section.hide_mobile { out.push(Misfit { part: part.id.clone(), phone: !computer }) }
+        }
+    }
+    out
+}
+
+/// Every part without room in a mail that has this look.
+pub fn misfits(design: Design, sections: Vec<Section>) -> Vec<Misfit> {
+    let out: Vec<Misfit> = []
+    if design.header is .Some(header) { out.append_cloned(misfits_in(header, design.page, false)) }
+    for one in sections { out.append_cloned(misfits_in(one, design.page, true)) }
+    out.append_cloned(misfits_in(design.footer, design.page, false))
+    out
+}

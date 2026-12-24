@@ -50,10 +50,18 @@ priv fn database() -> pg.Config needs { std.sys.Env } fails { Stopped } {
     config
 }
 
-/// What secrets are sealed with. A database is worth nothing to a thief without it, and neither is it to us.
+/// What secrets are sealed with. A database is worth nothing to a thief without it, and neither is it to us. When it has leaked, start Scope with
+/// a new one, and with the old one as SCOPE_SECRET_BEFORE: then everything is sealed again before anybody is let in. After that nothing
+/// needs the old one any more.
 priv fn sealing_word() -> str needs { std.sys.Env } fails { Stopped } {
     let word = required("SCOPE_SECRET")?
     if word.len() < 32 { fail Stopped { exit: 1, why: "SCOPE_SECRET must be 32 characters or more, such as the output of openssl rand -hex 32" } }
+    word
+}
+
+priv fn word_before() -> str needs { std.sys.Env } fails { Stopped } {
+    let word = std.sys.Env.var_non_empty("SCOPE_SECRET_BEFORE") ?? ""
+    if word == sealing_word()? { fail Stopped { exit: 1, why: "SCOPE_SECRET_BEFORE is the word that SCOPE_SECRET was before, so they cannot be the same" } }
     word
 }
 
@@ -75,7 +83,7 @@ priv fn reach_here() -> Reach needs { std.sys.Env } fails { Stopped } {
 priv fn serve() needs { std.sys.Host, std.Log, std.tasks.Tasks, Limits } fails { Stopped } {
     // Looked at here so that a wrong environment stops the start with its name and the reason.
     let _ = database()?
-    let _ = sealing_word()?
+    let _ = word_before()?
     let _ = reach_here()?
     if address_here().is_empty() { fail Stopped { exit: 1, why: "SCOPE_ADDRESS must be the public address, such as https://crm.example.com" } }
     let listen = std.sys.Env.var_non_empty("SCOPE_LISTEN") ?? "127.0.0.1:8791"
@@ -105,16 +113,19 @@ priv fn key(name: str, role: str) -> str needs { Db, Vault, Outside } fails { Re
 }
 
 /// The types of everything there is, for building the front end. The database may be an empty one.
-priv fn all_types() -> str needs { Db, Vault, std.Log } fails { Refusal } {
+priv fn all_types(key: str, before: str) -> str needs { Db, Vault, std.Log } fails { Refusal } {
     let book = whole_book()?
-    settle(book)?
+    settled_with(book, key, before)?
     types(book, Actor { roles: ["owner"], ..Actor.scope() })?
 }
 
 priv fn printed(what: Vec<str>) needs { std.sys.Host, std.Log, Crypto } fails { Stopped } {
-    let (config, word) = (database()?, sealing_word()?)
-    provide { Vault.Live(word), Db.Session(config), Outside.Shut } {
-        try { std.sys.Stdio.write_out("${if what[0] == "key" { key(what[1], what[2])? } else { all_types()? }}\n")? } catch {
+    let (config, word, before) = (database()?, sealing_word()?, word_before()?)
+    provide { Db.Session(config), Outside.Shut } {
+        try {
+            let names = naming_key(word, before)?
+            provide { Vault.Live(word), Vault.Before(before), Vault.Naming(names) } { std.sys.Stdio.write_out("${if what[0] == "key" { key(what[1], what[2])? } else { all_types(names, before)? }}\n")? }
+        } catch {
             Refusal { sentence, .. } => fail Stopped { exit: 1, why: sentence.clone() },
             std.sys.IoError { .. } => fail Stopped { exit: 1, why: "it could not be printed" },
         }

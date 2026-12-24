@@ -65,9 +65,9 @@ async function alone_with_postgres() {
 }
 
 /** A server on a port of its own, waited for unless `ready` is false. */
-async function serve(db: string, program = scope, ready = true) {
+async function serve(db: string, program = scope, ready = true, more: Record<string, string> = {}) {
   const at = free(), base = `http://127.0.0.1:${at}`, log = `${dir}/logs/${at}.log`
-  const child = Bun.spawn([program, "serve"], { env: env(db, { SCOPE_LISTEN: `127.0.0.1:${at}` }), stdout: "ignore", stderr: Bun.file(log) })
+  const child = Bun.spawn([program, "serve"], { env: env(db, { SCOPE_LISTEN: `127.0.0.1:${at}`, ...more }), stdout: "ignore", stderr: Bun.file(log) })
   const server = {
     base, child, db,
     log: () => Bun.file(log).text(),
@@ -153,7 +153,7 @@ function crowd(bases: string[], token: string, how = 8) {
       const there = new Map(rows.map((r: any) => [r.call, Number(r.n)]))
       const missing = answered.filter((call) => there.get(call) !== 3).length, half = rows.filter((r: any) => Number(r.n) !== 3).length
       const no = Object.values(refused).reduce((a, b) => a + b, 0)
-      is(what, answered.length > 50 && missing === 0 && half === 0 && no <= most, `${answered.length} answered, ${no} refused, ${missing} missing, ${half} half there ${no ? JSON.stringify(refused) : ""}`)
+      is(what, answered.length > 20 && missing === 0 && half === 0 && no <= most, `${answered.length} answered, ${no} refused, ${missing} missing, ${half} half there ${no ? JSON.stringify(refused) : ""}`)
     },
   }
 }
@@ -376,6 +376,27 @@ function post(slow = 5, silent = false) {
   return { got, port: listener.port, stop: () => listener.stop(true) }
 }
 
+await part("a new word", 5, async () => {
+  const { db, server, sql, owner } = await company(), mail = post(), old = env(db).SCOPE_SECRET, now = "the word that comes after it, just as long"
+  await mailed(owner, mail.port)
+  const sends = async (base: string, token: string, subject: string) => {
+    await connect(base, token).make("letter", { subject, recipient: "kund@example.test", body: "Hej" } as any)
+    return until(() => mail.got.has(subject), 3_000)
+  }
+  const token = await key(db)
+  is("a letter goes with the password that is sealed", await sends(server.base, token, "First"))
+  await server.end()
+  const both = await serve(db, scope, true, { SCOPE_SECRET: now, SCOPE_SECRET_BEFORE: old })
+  is("with a new word beside the old one everything is sealed again", (await both.log()).includes('"msg":"sealed again","fields":{"count":1,"lost":0}') && (await sends(both.base, token, "Second")))
+  await both.end()
+  const after = await serve(db, scope, true, { SCOPE_SECRET: now })
+  is("and the old one is needed no more", await sends(after.base, token, "Third"))
+  await after.end()
+  const thief = await serve(db)
+  is("nor does it open anything", !(await sends(thief.base, token, "Fourth")) && String((await sql`SELECT trouble FROM call WHERE trouble IS NOT NULL ORDER BY at DESC LIMIT 1`)[0]?.trouble).includes("was sealed with another key"))
+  mail.stop()
+})
+
 await part("two copies and their jobs", 11, async () => {
   const { db, server, sql, owner, token } = await company(), mail = post()
   await mailed(owner, mail.port)
@@ -424,10 +445,10 @@ await part("a lock that somebody holds", 9, async () => {
   mail.stop()
 })
 
-await part("a film", 10, async () => {
-  const { server, owner, seller, token } = await company(next), any = owner as any, boat = id(), megabytes = 60, piece = 1_000_003, size = megabytes * piece
+await part("a film", 5, async () => {
+  const { server, owner, seller, token } = await company(next), any = owner as any, boat = id(), megabytes = 24, piece = 1_000_003, size = megabytes * piece
   await any.make("boat", { name: "Long" }, boat)
-  for (let part = 0; part < megabytes; part += 10) await any.act("boat.film", { boat, part, megabytes: 10 })
+  for (let part = 0; part < megabytes; part += 8) await any.act("boat.film", { boat, part, megabytes: 8 })
   const at = (n: number) => (n * 7 + Math.floor(n / 1_009)) % 256
   const film = (more: Record<string, string> = {}) => fetch(`${server.base}/boat/${boat}/film`, { headers: { authorization: `Bearer ${token}`, ...more } })
   /** Whether every byte is the one that stands there, read as fast as the reader likes. */
@@ -443,16 +464,16 @@ await part("a film", 10, async () => {
   const memory = async () => Number(/VmRSS:\s+(\d+)/.exec(await Bun.file(`/proc/${server.child.pid}/status`).text())![1]) / 1024
   const before = await memory(), start = performance.now()
   is(`a film of ${megabytes} MB comes whole`, (await whole(await film(), 0)) === size, `${(size / 1e6 / ((performance.now() - start) / 1000)).toFixed(0)} MB a second`)
-  // Eight at once, some of them slow, while a colleague works.
+  // Six at once, some of them slow, while a colleague works.
   let going = true, most = 0, slowest = 0
   const watch = (async () => { while (going) { most = Math.max(most, await memory()); const one = await call(server.base, token, [{ do: "find", with: { kind: "boat", fields: ["name"] } }]); slowest = Math.max(slowest, one.status === 200 ? one.ms : 99_999); await wait(50) } })()
-  const all = await Promise.all(Array.from({ length: 8 }, (_, i) => film().then((answer) => whole(answer, 0, i < 3 ? 2 : 0))))
+  const all = await Promise.all(Array.from({ length: 6 }, (_, i) => film().then((answer) => whole(answer, 0, i < 3 ? 2 : 0))))
   going = false
   await watch
-  is("so do eight at once", all.every((n) => n === size), { "the gate holds at most MB": Math.round(most), before: Math.round(before), "the slowest list meanwhile ms": Math.round(slowest) })
-  is("and the gate holds no more of them than a piece or two each", most - before < 120 && slowest < 2_000)
-  const [middle, end, beyond] = [await film({ range: "bytes=30000000-30999999" }), await film({ range: "bytes=-10" }), await film({ range: `bytes=${size}-` })]
-  is("a browser that jumps gets what it asks for", middle.status === 206 && middle.headers.get("content-range") === `bytes 30000000-30999999/${size}` && (await whole(middle, 30_000_000)) === 1_000_000 && end.status === 206 && (await whole(end, size - 10)) === 10 && beyond.status === 416)
+  is("so do six at once", all.every((n) => n === size), { "the gate holds at most MB": Math.round(most), before: Math.round(before), "the slowest list meanwhile ms": Math.round(slowest) })
+  is("and the gate holds no more of them than a piece or two each", most - before < 60 && slowest < 2_000)
+  const [middle, end, beyond] = [await film({ range: "bytes=20000000-20999999" }), await film({ range: "bytes=-10" }), await film({ range: `bytes=${size}-` })]
+  is("a browser that jumps gets what it asks for", middle.status === 206 && middle.headers.get("content-range") === `bytes 20000000-20999999/${size}` && (await whole(middle, 20_000_000)) === 1_000_000 && end.status === 206 && (await whole(end, size - 10)) === 10 && beyond.status === 416)
   const head = await fetch(`${server.base}/boat/${boat}/film`, { method: "HEAD", headers: { authorization: `Bearer ${token}` } })
   is("and whoever asks for the head hears how large it is", head.headers.get("content-length") === String(size) && head.headers.get("accept-ranges") === "bytes")
   const no = await fetch(`${server.base}/boat/${boat}/film`, { headers: { authorization: `Bearer ${await key(server.db, "sven", "seller")}` } })

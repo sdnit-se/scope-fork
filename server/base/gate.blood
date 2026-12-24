@@ -504,6 +504,9 @@ priv fn doors_of(reply: Reply) -> Vec<Door> fails { std.Malformed, bind.TooLarge
     bind.Pack.unpack(reply.body, mut reader)?
 }
 
+/// A request may have 32 header fields in 8 KB, which Blood does not let anybody change. Measured on 24 December 2026: Chromium 157 through
+/// Traefik 3.6 sends at most 25 fields, and 3.7 KB with the cookies that the counters and banners of a website had left behind. Where
+/// more comes, the proxy has to leave out what nobody reads here: `Sec-Ch-Ua`, `Priority`, `X-Forwarded-Server` and the like.
 priv fn listening(address: u32, port: u16) -> http.ServerConfig {
     http.ServerConfig {
         addr: address, port, max_conns: CONNECTIONS, drain_ms: DRAIN_MS,

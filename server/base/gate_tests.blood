@@ -246,6 +246,9 @@ test "an address leads to its door with what stands at its names, or to a file o
                         let got = asked_of(port, ask)
                         std.test.assert_msg(got.starts_with("40") && !got.contains("secret"), "$ask: $got")
                     }
+                    // As much as a browser sends through a proxy with the cookies of a whole website, and a little more. Beyond that nobody comes.
+                    let many = std.text.join(["\r\nx-field-$i: ${"y".repeat(24)}" for i in 0..29], "")
+                    assert asked_of(port, "GET / HTTP/1.1\r\nCookie: a=${"z".repeat(6_500)}$many\r\nX-Last: 1").starts_with("431") && asked_of(port, "GET / HTTP/1.1$many\r\nX-Rest:").starts_with("200")
                     // Both come in parts, and whole.
                     assert asked_of(port, "GET /assets/large-1.js").replace("y", "").len() < 60 && asked_of(port, "GET /assets/large-1.js").split("y").len() == LARGE + 2
                     assert asked_of(port, "GET /scope.ts").split("x").len() == LARGE + 2

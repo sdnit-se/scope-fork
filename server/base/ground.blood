@@ -6,6 +6,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     // The areas whose work the old program still does, and when `move` last went through what it copies of theirs. In a company that never had
     // an old program nothing stands here.
     b.once("resting", "CREATE TABLE IF NOT EXISTS resting (area text PRIMARY KEY, copied_at timestamptz)")
+    b.once("naming", "CREATE TABLE naming (key text NOT NULL)")
     b.once("call.tried", "CREATE INDEX call_tried ON call (id) WHERE steps IS NOT NULL AND tries > 0")
 
     b.kind("kind", "Kinds", single: "Kind")

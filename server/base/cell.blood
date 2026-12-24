@@ -19,14 +19,16 @@ priv fn cell() needs { std.sys.Host, std.Log, Limits, Crypto, Ssl } fails { Stop
     // OpenSSL writes to sockets itself, so a server that hangs up would otherwise end the cell.
     let quiet = std.sys.ignore_sigpipe_scoped() catch { std.os.Errno { .. } => fail Stopped { exit: 1, why: "SIGPIPE cannot be ignored" } }
     defer std.sys.SigpipeGuard.restore(move quiet)
-    let (config, home, reach, word) = (database()?, address_here(), reach_here()?, sealing_word()?)
-    provide { Vault.Live(word) } {
-        let book = whole_book(home, reach) catch { e => fail Stopped { exit: 1, why: e.sentence.clone() } }
-        provide { Db.Session(config), OpenSsl, http.DnsLookup } { provide { Outside.Live(reach) } { errands(book)? } }
+    let (config, home, reach, word, before) = (database()?, address_here(), reach_here()?, sealing_word()?, word_before()?)
+    provide { Db.Session(config), OpenSsl, http.DnsLookup } {
+        let key = naming_key(word, before) catch { e => fail Stopped { exit: UNAVAILABLE, why: e.sentence.clone() } }
+        provide { Vault.Live(word), Vault.Before(before), Vault.Naming(key), Outside.Live(reach) } {
+            errands(whole_book(home, reach) catch { e => fail Stopped { exit: 1, why: e.sentence.clone() } }, key, before)?
+        }
     }
 }
 
-priv fn errands(book: Book) needs { Db, Vault, Outside, std.Log, std.sys.Clock, std.sys.Stdio } fails { Stopped } {
+priv fn errands(book: Book, key: str, before: str) needs { Db, Vault, Outside, std.Log, std.sys.Clock, std.sys.Stdio } fails { Stopped } {
     let got = std.bytes.Bytes.new()
     loop {
         let errand: Option<Errand> = unframed(got) catch { _ => fail Stopped { exit: 1, why: "the gate sent something unreadable" } }
@@ -36,11 +38,19 @@ priv fn errands(book: Book) needs { Db, Vault, Outside, std.Log, std.sys.Clock, 
         }
         got.clear()
         if !Db.alive() { fail Stopped { exit: STALE, why: "the database had closed the connection" } }
-        let reply = run(book, errand)
+        let reply = if errand is .Settle { settled_reply(book, key, before) } else { run(book, errand) }
         if reply.body.len() > LARGEST_REPLY { reply = refused_with(Refusal.new(.Invalid, "The answer is too large. Ask for fewer rows or fields.")) }
         std.sys.Stdio.write_out(framed(reply)) catch { std.sys.IoError { .. } => return }
         if !Db.alive() { return }
     }
+}
+
+/// Before anybody is let in. It says which doors there are.
+priv fn settled_reply(book: Book, key: str, before: str) -> Reply needs { Db, Vault, std.Log } {
+    settled_with(book, key, before) catch { e => return refused_with(e) }
+    let out: Vec<u8> = []
+    book.doors.pack(mut out.items)
+    Reply { body: out, ..ok("") }
 }
 
 priv const JSON: str = "application/json"
@@ -54,12 +64,7 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
     let (what, who, outcome): (str, str, str) = ("", "", "ok")
     let reply = try {
         match errand {
-            .Settle => {
-                settle(book)?
-                let out: Vec<u8> = []
-                book.doors.pack(mut out.items)
-                Reply { body: out, ..ok("") }
-            },
+            .Settle => fail Refusal.broken(),
             .Do { head, input } => {
                 what = "do"
                 let by = signed_in(book, head, "POST")?

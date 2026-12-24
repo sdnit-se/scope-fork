@@ -18,25 +18,29 @@ export const shifted = (ms: number) => `globalThis.Date = new Proxy(Date, {
 
 const QUIET = 300, PATIENCE = 90_000
 export const took = new WeakMap<Page, number>()
-const asked = new WeakMap<Page, Set<Request>>()
+const asked = new WeakMap<Page, Map<Request, { asked: number; answered?: number }>>()
 
 export const wait = (ms: number) => new Promise((go) => setTimeout(go, ms))
 
-/** Keeps count of what a page asks for, but for the line it listens on, which never ends. */
+/** Keeps count of what a page asks for. */
 export async function watch(page: Page) {
-  const open = new Set<Request>()
+  const open = new Map<Request, { asked: number; answered?: number }>()
   asked.set(page, open)
   await page.addInitScript(WATCHED)
-  page.on("request", (one) => { if (!one.url().endsWith("/live") && !(one.headers().accept ?? "").includes("event-stream")) open.add(one) })
+  page.on("request", (one) => open.set(one, { asked: performance.now() }))
+  page.on("response", (one) => { const it = open.get(one.request()); if (it) it.answered = performance.now() })
   for (const over of ["requestfinished", "requestfailed"] as const) page.on(over, (one) => open.delete(one))
 }
+
+/** Whether something is still on its way. An answer that has begun and does not end is a line that the page listens on. */
+const coming = (one: { asked: number; answered?: number }) => (one.answered ? performance.now() - one.answered < 1_000 : performance.now() - one.asked < 30_000)
 
 /** Waits until the page and what it frames are at rest. */
 export async function rest(page: Page, since = performance.now()) {
   let at = performance.now()
   for (const from = at; performance.now() - from < PATIENCE; ) {
     const all = await Promise.all(page.frames().map((f) => f.evaluate("window.still?.()").catch(() => 0))) as (number | undefined)[]
-    const latest = asked.get(page)?.size ? 0 : Math.min(...all.map((one) => one ?? Infinity))
+    const latest = [...(asked.get(page)?.values() ?? [])].some(coming) ? 0 : Math.min(...all.map((one) => one ?? Infinity))
     at = performance.now() - latest
     if (latest >= QUIET) break
     await wait(Math.max(20, QUIET - latest))

@@ -6,7 +6,6 @@ import {
   IconMail,
 } from 'twenty-ui/icon';
 
-import { useOpenEmailInAppOrFallback } from '@/activities/emails/hooks/useOpenEmailInAppOrFallback';
 import { led, useCopy, wayOf } from '@/records/Contacts';
 import { useFieldHere } from '@/records/useFieldHere';
 import { allIn, lookOf } from '@/records/values';
@@ -22,7 +21,6 @@ type SecondaryFieldButton = {
 export const useGetSecondaryFieldButton = (): SecondaryFieldButton[] => {
   const { field, row } = useFieldHere();
   const copy = useCopy();
-  const { openEmail } = useOpenEmailInAppOrFallback();
   const way = field && wayOf(field);
   const [main] = field ? allIn(field, row) : [];
   if (field === undefined || way === undefined || main === undefined) return [];
@@ -40,7 +38,7 @@ export const useGetSecondaryFieldButton = (): SecondaryFieldButton[] => {
   return [
     way === 'mail'
       ? {
-          onClick: () => openEmail(main),
+          onClick: () => openUrlInNewTab(led(way, main).href),
           Icon: IconMail,
           ariaLabel: t`Open in app`,
         }

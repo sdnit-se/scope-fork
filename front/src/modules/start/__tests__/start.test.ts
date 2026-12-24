@@ -11,7 +11,7 @@ import {
   jotaiStore,
   resetJotaiStore,
 } from '@/ui/utilities/state/jotai/jotaiStore';
-import { PermissionFlagType } from '~/generated-metadata/graphql';
+import { PermissionFlagType } from '~/types/old';
 import { standingState } from '~/areas/signin/standing';
 import { KNOWN, mayChange } from '~/testing/known';
 

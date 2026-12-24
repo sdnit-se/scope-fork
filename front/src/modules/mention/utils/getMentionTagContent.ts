@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/react';
 
-import { type SearchRecord } from '~/generated/graphql';
+import { type SearchRecord } from '~/types/old';
 
 export const getMentionTagContent = ({
   recordId,

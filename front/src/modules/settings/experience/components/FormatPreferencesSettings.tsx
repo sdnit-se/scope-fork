@@ -16,7 +16,7 @@ import {
   WorkspaceMemberDateFormatEnum,
   WorkspaceMemberNumberFormatEnum,
   WorkspaceMemberTimeFormatEnum,
-} from '~/generated-metadata/graphql';
+} from '~/types/old';
 import { DateTimeSettingsCalendarStartDaySelect } from '@/settings/experience/components/DateTimeSettingsCalendarStartDaySelect';
 import { themeCssVariables } from 'twenty-ui/theme';
 

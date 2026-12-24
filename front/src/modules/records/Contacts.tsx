@@ -8,7 +8,6 @@ import {
 } from 'twenty-shared/utils';
 import { OverflowingList } from 'twenty-ui/components/layout';
 
-import { useOpenEmailInAppOrFallback } from '@/activities/emails/hooks/useOpenEmailInAppOrFallback';
 import { lookOf } from '@/records/values';
 import { checkUrlType } from '@/ui/field/display/utils/checkUrlType';
 import { getDisplayValueByUrlType } from '@/ui/field/display/utils/getDisplayValueByUrlType';
@@ -85,7 +84,6 @@ type ContactsProps = {
 
 /** Each address, number or link is a link of its own. A click beside them is for whoever shows them. */
 export const Contacts = ({ way, all, copies, counted }: ContactsProps) => {
-  const { openEmail } = useOpenEmailInAppOrFallback();
   const copy = useCopy();
 
   const links = all.map((text) => {
@@ -98,10 +96,9 @@ export const Contacts = ({ way, all, copies, counted }: ContactsProps) => {
         label={label}
         dir={way === 'phone' ? 'ltr' : undefined}
         onClick={(event) => {
-          if (!copies && way !== 'mail') return;
+          if (!copies) return;
           event.preventDefault();
-          if (copies) copy(way, text);
-          else openEmail(text);
+          copy(way, text);
         }}
       />
     );

@@ -1,5 +1,5 @@
 import { computeObjectViewTargetIds } from '@/views/utils/computeObjectViewTargetIds';
-import { ViewKey, ViewType } from '~/generated-metadata/graphql';
+import { ViewKey, ViewType } from '~/types/old';
 
 const makeView = (
   id: string,

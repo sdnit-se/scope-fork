@@ -1,7 +1,7 @@
 import { getObjectNavigationMenuItemComputedLink } from '@/navigation-menu-item/display/object/utils/getObjectNavigationMenuItemComputedLink';
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { type View } from '@/views/types/View';
-import { ViewKey, ViewType } from '~/generated-metadata/graphql';
+import { ViewKey, ViewType } from '~/types/old';
 
 const mockObjectMetadataItems: Pick<
   EnrichedObjectMetadataItem,

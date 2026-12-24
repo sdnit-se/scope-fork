@@ -9,7 +9,7 @@ import { filterWorkspaceNavigationMenuItems } from '@/navigation-menu-item/commo
 import { pagesState } from '@/records/page/pages';
 import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 
-import { PermissionFlagType } from '~/generated-metadata/graphql';
+import { PermissionFlagType } from '~/types/old';
 
 export const useEnterLayoutCustomizationMode = () => {
   const store = useStore();

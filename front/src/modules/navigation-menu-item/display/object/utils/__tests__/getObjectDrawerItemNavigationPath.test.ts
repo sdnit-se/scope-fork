@@ -1,6 +1,6 @@
 import { getObjectDrawerItemNavigationPath } from '@/navigation-menu-item/display/object/utils/getObjectDrawerItemNavigationPath';
 import { NavigationMenuItemType } from 'twenty-shared/types';
-import { ViewKey, ViewType } from '~/generated-metadata/graphql';
+import { ViewKey, ViewType } from '~/types/old';
 import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 const OBJECT_METADATA_ID = 'object-metadata-id';

@@ -29,7 +29,7 @@ const jestConfig = {
   testEnvironmentOptions: {},
 
   transformIgnorePatterns: [
-    '/node_modules/(?!(twenty-ui|@lingui|@messageformat|apollo-upload-client|extract-files|is-plain-obj|@preact/signals-core|svelte|esm-env|marked|ai|@ai-sdk|@workflow)/.*)',
+    '/node_modules/(?!(twenty-ui|@lingui|@messageformat|@preact/signals-core|svelte|esm-env|marked|ai|@ai-sdk|@workflow)/.*)',
     '/packages/',
   ],
   transform: {
@@ -57,13 +57,8 @@ const jestConfig = {
     'testing/*',
     'tests/*',
     'config/*',
-    'graphql/queries/*',
-    'graphql/mutations/*',
-    'graphql/subscriptions/*',
-    'graphql/fragments/*',
     'types/*',
     'constants/*',
-    'generated-metadata/*',
     'generated/*',
     '__stories__/*',
     'display/icon/index.ts',

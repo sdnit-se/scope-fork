@@ -1,6 +1,5 @@
 import { SidePanelCommandMenuItemDisplayPage } from '@/command-menu-item/display/components/SidePanelCommandMenuItemDisplayPage';
 import { SidePanelRoutedPage } from '@/side-panel/routing/components/SidePanelRoutedPage';
-import { SidePanelComposeEmailPage } from '@/side-panel/pages/compose-email/components/SidePanelComposeEmailPage';
 import { NewRecord } from '@/records/form/NewRecord';
 import { EditForm } from '@/records/form/EditForm';
 import { ChangeMany } from '@/lists/many/ChangeMany';
@@ -20,7 +19,6 @@ export const SIDE_PANEL_PAGES_CONFIG = new Map<
   [SidePanelPages.UpdateRecords, <ChangeMany />],
   [SidePanelPages.EditRichText, <SidePanelEditRichTextPage />],
   [SidePanelPages.SearchRecords, <SidePanelSearchRecordsPage />],
-  [SidePanelPages.ComposeEmail, <SidePanelComposeEmailPage />],
   [SidePanelPages.RecordCreationForm, <NewRecord />],
   [SidePanelPages.RecordCreationFormSettings, <EditForm />],
   [SidePanelPages.RoutedPage, <SidePanelRoutedPage />],

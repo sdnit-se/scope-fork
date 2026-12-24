@@ -17,7 +17,7 @@ import {
   IconUserCircle,
   IconUsers,
 } from 'twenty-ui/icon';
-import { PermissionFlagType } from '~/generated-metadata/graphql';
+import { PermissionFlagType } from '~/types/old';
 import { areas } from '~/areas/all';
 import { type SettingsLine } from '~/areas/area';
 import { SETTINGS } from '~/areas/routes';

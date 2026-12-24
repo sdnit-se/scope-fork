@@ -1,6 +1,6 @@
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { type View } from '@/views/types/View';
-import { ViewKey, ViewType } from '~/generated-metadata/graphql';
+import { ViewKey, ViewType } from '~/types/old';
 import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 

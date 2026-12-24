@@ -1,3 +1,3 @@
-import { type FieldMetadataType } from '~/generated-metadata/graphql';
+import { type FieldMetadataType } from '~/types/old';
 
 export type FieldType = `${FieldMetadataType}`;

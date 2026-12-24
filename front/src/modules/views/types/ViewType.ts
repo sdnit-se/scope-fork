@@ -10,8 +10,8 @@ import {
 } from 'twenty-ui/icon';
 import { VIEW_TYPE_DEFAULT_ICONS } from 'twenty-shared/constants';
 
-export { ViewType } from '~/generated-metadata/graphql';
-import { ViewType } from '~/generated-metadata/graphql';
+export { ViewType } from '~/types/old';
+import { ViewType } from '~/types/old';
 
 type ViewTypeLabelKey = `${ViewType}`;
 

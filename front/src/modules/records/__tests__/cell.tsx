@@ -24,7 +24,7 @@ import { AppToaster } from '@/ui/feedback/toast/components/AppToaster';
 import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { UserContext } from '@/users/contexts/UserContext';
-import { FieldMetadataType } from '~/generated-metadata/graphql';
+import { FieldMetadataType } from '~/types/old';
 import { messages } from '~/locales/generated/sv-SE';
 
 export const field = (name: string, more: Partial<Field> = {}): Field => ({

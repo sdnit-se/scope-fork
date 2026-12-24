@@ -1,4 +1,4 @@
-import { type SearchField as GeneratedSearchField } from '~/generated-metadata/graphql';
+import { type SearchField as GeneratedSearchField } from '~/types/old';
 
 export type SearchFieldMetadataItem = Omit<
   GeneratedSearchField,

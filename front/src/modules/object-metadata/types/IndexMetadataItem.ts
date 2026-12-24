@@ -1,5 +1,5 @@
 import { type IndexFieldMetadataItem } from '@/object-metadata/types/IndexFieldMetadataItem';
-import { type Index as GeneratedIndex } from '~/generated-metadata/graphql';
+import { type Index as GeneratedIndex } from '~/types/old';
 
 export type IndexMetadataItem = Omit<
   GeneratedIndex,

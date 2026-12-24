@@ -1,4 +1,4 @@
-import { type ViewSortDirection } from '~/generated-metadata/graphql';
+import { type ViewSortDirection } from '~/types/old';
 
 export type RecordSort = {
   id: string;

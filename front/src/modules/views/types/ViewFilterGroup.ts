@@ -1,4 +1,4 @@
-import { type ViewFilterGroupLogicalOperator } from '@/views/types/ViewFilterGroupLogicalOperator';
+import { type ViewFilterGroupLogicalOperator } from '~/types/old';
 
 export type ViewFilterGroup = {
   id: string;

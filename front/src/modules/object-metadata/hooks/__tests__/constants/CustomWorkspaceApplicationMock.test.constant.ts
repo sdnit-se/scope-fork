@@ -1,4 +1,4 @@
-import { type Application } from '~/generated-metadata/graphql';
+import { type Application } from '~/types/old';
 
 export const CUSTOM_WORKSPACE_APPLICATION_MOCK = {
   id: 'dc75f982-35a2-4c1b-a63d-bd1131215377',

@@ -10,7 +10,7 @@ import {
 } from 'twenty-shared/types';
 import { type ThemeColor } from 'twenty-ui/theme';
 import { z } from 'zod';
-import { type RelationType } from '~/generated-metadata/graphql';
+import { type RelationType } from '~/types/old';
 import { doNotTranslate } from 'twenty-shared/i18n';
 
 type BaseFieldMetadata = {

@@ -1,4 +1,4 @@
-import { type FieldMetadataType } from '~/generated-metadata/graphql';
+import { type FieldMetadataType } from '~/types/old';
 
 import { type IconComponent } from 'twenty-ui/icon';
 import { type FieldMetadata } from './FieldMetadata';

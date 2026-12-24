@@ -1,5 +1,5 @@
 import { isUsableLastVisitedView } from '@/views/utils/isUsableLastVisitedView';
-import { ViewKey, ViewType } from '~/generated-metadata/graphql';
+import { ViewKey, ViewType } from '~/types/old';
 
 describe('isUsableLastVisitedView', () => {
   it('should refuse a missing last visited view', () => {

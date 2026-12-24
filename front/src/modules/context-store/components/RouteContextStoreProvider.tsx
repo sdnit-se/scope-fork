@@ -13,7 +13,7 @@ import { matchRoutes, useLocation, useSearchParams } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { isAreaPage } from '~/areas/routes';
-import { ViewType } from '~/generated-metadata/graphql';
+import { ViewType } from '~/types/old';
 import { isMatchingLocation } from '~/utils/isMatchingLocation';
 
 const getViewId = ({

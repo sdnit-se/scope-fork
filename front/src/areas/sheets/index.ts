@@ -5,7 +5,7 @@ import { IconArchive, IconFileExport, IconFileImport } from 'twenty-ui/icon';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { type Area } from '~/areas/area';
 import { useExport } from '~/areas/sheets/useExport';
-import { PermissionFlagType } from '~/generated-metadata/graphql';
+import { PermissionFlagType } from '~/types/old';
 
 export default {
   addresses: [

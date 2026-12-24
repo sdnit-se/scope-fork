@@ -14,7 +14,7 @@ import {
   ObjectOpenRecordIn,
   ObjectSharingReach,
   RelationType,
-} from '~/generated-metadata/graphql';
+} from '~/types/old';
 
 /** Which of the screens' types shows what a field holds. A secret is not shown at all. */
 const TYPES: Record<Exclude<Holds, 'secret'>, FieldMetadataType> = {

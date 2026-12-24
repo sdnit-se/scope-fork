@@ -5,9 +5,8 @@ import { useCells } from '@/lists/cells';
 import { around, field, kind } from '@/records/__tests__/cell';
 
 const opened = jest.fn();
-const mailed = jest.fn();
+
 jest.mock('@/records/useOpen', () => ({ useOpen: () => opened }));
-jest.mock('@/activities/emails/hooks/useOpenEmailInAppOrFallback', () => ({ useOpenEmailInAppOrFallback: () => ({ openEmail: mailed }) }));
 
 const show = (one: Field, value: unknown, more = {}) => {
   const deal = kind('deal', [field('name'), one]);
@@ -74,6 +73,6 @@ it('leaves a colleague to the cell, since they have no page', () => {
 
 it('writes to an address', () => {
   show(field('x', { type: 'email', shown: { more: 'more' } }), 'a@x.example', { more: ['b@x.example'] });
-  expect(fireEvent.click(screen.getByText('b@x.example'), { detail: 1 })).toBe(false);
-  expect(mailed).toHaveBeenCalledWith('b@x.example');
+  expect(screen.getByText('b@x.example').closest('a')).toHaveAttribute('href', 'mailto:b@x.example');
+  expect(fireEvent.click(screen.getByText('b@x.example'), { detail: 1 })).toBe(true);
 });

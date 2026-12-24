@@ -124,7 +124,7 @@ priv fn escaped(text: str) -> str {
 }
 
 priv fn begin(visit: scope.Visit) -> scope.Page needs { scope.Records, scope.Vault } fails { scope.Refusal } {
-    let client: str = scope.setting("google.client") catch { _ => return sorry("Signing in with Google is not set up here yet.") }
+    let client: str = scope.setting("google.client") catch { scope.Refusal { .. } => return sorry("Signing in with Google is not set up here yet.") }
     let sealed = sealed_way(Way { until: now()? + 15 * MINUTES, back: safe(visit.asked("back") ?? "") })
     let challenge = url_text(std.slice.to_vec(std.crypto.sha256(of_way("proof", sealed))))
     // Google always asks which account. Those who have two at the company would else come in with the wrong one.

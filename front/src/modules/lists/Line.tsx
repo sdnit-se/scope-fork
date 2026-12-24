@@ -5,10 +5,11 @@ import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { RecordChip } from '@/object-record/components/RecordChip';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
-import { Shown, wordOf } from '@/records/Shown';
+import { wordOf } from '@/records/Shown';
+import { fieldOf } from '@/records/kinds';
 import { isEmpty, type Row } from '@/records/values';
+import { type Draw } from '@/lists/cells';
 import { cellClass, checkClass, plainClass, ROW, rowClass, stuckClass, TRAIL } from '@/lists/styles';
 import { type Shown as Column } from '@/lists/view';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
@@ -62,6 +63,7 @@ type LineProps = {
   line: number;
   down: number;
   columns: Column[];
+  draw: Draw;
   isPicking: boolean;
   isPicked: boolean;
   /** The column that the keyboard is on, or nothing for the row as a whole. */
@@ -73,7 +75,7 @@ type LineProps = {
 };
 
 /** A record as a row. Until it has come there are bars where its values are going to stand. */
-export const Line = memo(({ kind, row, line, down, columns, isPicking, isPicked, spot, words, isPlain, onClick }: LineProps) => {
+export const Line = memo(({ kind, row, line, down, columns, draw, isPicking, isPicked, spot, words, isPlain, onClick }: LineProps) => {
   // What somebody has just typed shows before the server has answered.
   const now = useAtomFamilyStateValue(recordStoreFamilyState, row?.id ?? '') as Row | null | undefined;
   const shown = row && (now ?? row);
@@ -94,14 +96,14 @@ export const Line = memo(({ kind, row, line, down, columns, isPicking, isPicked,
             <Checkbox hoverable checked={isPicked} />
           </span>
         )}
-        {shown ? <RecordChip objectNameSingular={kind.name} record={{ ...shown, __typename: kind.name }} size="sm" /> : <Bar />}
+        {shown ? draw(kind, fieldOf(kind, kind.label) ?? kind.fields[0], shown) : <Bar />}
         <div>
           {shown &&
             columns
               .filter(({ field }) => field.name !== kind.label && !isEmpty(field, shown))
               .map(({ field }) => (
                 <span key={field.name} title={word(field.words)}>
-                  <Shown field={field} row={shown} lines={1} />
+                  {draw(kind, field, shown)}
                 </span>
               ))}
         </div>
@@ -131,16 +133,7 @@ export const Line = memo(({ kind, row, line, down, columns, isPicking, isPicked,
           data-cell={field.name}
           data-spot={spot === field.name ? '' : undefined}
         >
-          {!shown ? (
-            <Bar />
-          ) : field.name === kind.label ? (
-            <RecordChip objectNameSingular={kind.name} record={{ ...shown, __typename: kind.name }} maxWidth={width - 16} size="sm" />
-          ) : (field.name === 'made_by' || field.name === 'changed_by') && !shown[field.name] ? (
-            // Nobody did it by hand, so it says through what it came.
-            String(shown[field.name.replace('by', 'via')] ?? '')
-          ) : (
-            <Shown field={field} row={shown} lines={1} />
-          )}
+          {shown ? draw(kind, field, shown) : <Bar />}
           {n === 0 && found && (
             <Tooltip content={found.text}>
               <Found>{found.label}</Found>

@@ -20,6 +20,7 @@ import { PageFocusId } from '@/types/PageFocusId';
 import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
+import { useCells } from '@/lists/cells';
 import { Edit, type Way } from '@/lists/Edit';
 import { Empty } from '@/lists/Empty';
 import { Foot } from '@/lists/Foot';
@@ -28,6 +29,7 @@ import { Head } from '@/lists/Head';
 import { PAGE, usePages, type Wanted } from '@/lists/pages';
 import { Line } from '@/lists/Line';
 import { CHECK, GUTTER, ROW, TRAIL } from '@/lists/styles';
+import { Tip } from '@/lists/Tip';
 import { useTotals } from '@/lists/totals';
 import { useStill } from '@/lists/useStill';
 import { useList, usePicks } from '@/lists/useList';
@@ -101,6 +103,7 @@ export const Table = () => {
   const { formatNumber } = useNumberFormat();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const openRecord = useOpen();
+  const { draw, onMouseDown, onClick } = useCells();
   const { openCommandMenuDropdownAtCursor } = useOpenCommandMenuDropdownAtCursor();
   const surface = useWorkspaceSurface();
   const isBack = useNavigationType() === 'POP';
@@ -167,7 +170,8 @@ export const Table = () => {
 
   const wanted = useMemo(() => {
     const all = new Map<string, Wanted>();
-    for (let line = start; line < end; line++) {
+    // Whoever has begun to go down finds the next hundred there already.
+    for (let line = start; line < (start > 0 ? Math.min(lines, end + PAGE) : end); line++) {
       const it = lineAt(line);
       if (it?.is !== 'row') continue;
       const page = Math.floor(it.n / PAGE);
@@ -175,7 +179,7 @@ export const Table = () => {
       all.set(`${part} ${page}`, { part, page, where: groups && by ? both(where, withinGroup(groups, by, key)) : where });
     }
     return [...all.values()];
-  }, [start, end, lineAt, groups, by, where]);
+  }, [start, end, lines, lineAt, groups, by, where]);
 
   const fields = useMemo(() => {
     // Where somebody looks for words, each row says in which field they were found.
@@ -196,12 +200,6 @@ export const Table = () => {
 
   // ── Staying where one is ──
   const anchor = useRef<{ id: string; line: number } | undefined>(undefined);
-  const remember = () => {
-    if (!scroller) return;
-    const line = Math.floor(scroller.scrollTop / ROW);
-    const row = rowAt(line);
-    anchor.current = row && { id: row.id, line };
-  };
   useLayoutEffect(() => {
     // When rows have come or gone above, those that somebody is looking at stay under their eyes.
     const was = anchor.current;
@@ -213,7 +211,9 @@ export const Table = () => {
         break;
       }
     }
-    remember();
+    // Where the browser is, is known from its last turn. Asking it would make it lay out all rows first.
+    const row = rowAt(first);
+    anchor.current = row && { id: row.id, line: first };
   });
   const name = `${place}:${view.id}`;
   const isPlaced = useRef(false);
@@ -222,7 +222,6 @@ export const Table = () => {
     isPlaced.current = true;
     if (isBack && left.has(name)) scroller.scrollTop = left.get(name) ?? 0;
   }, [scroller, isCounted, isBack, name]);
-  useLayoutEffect(() => () => void anchor.current, []);
   const question = JSON.stringify([where, order, trashed]);
   const asked = useRef(question);
   useLayoutEffect(() => {
@@ -234,7 +233,6 @@ export const Table = () => {
   const handleScroll = ({ currentTarget }: UIEvent<HTMLDivElement>) => {
     left.set(name, currentTarget.scrollTop);
     const line = Math.floor(currentTarget.scrollTop / ROW);
-    remember();
     if (line !== first) flushSync(() => setFirst(line));
   };
 
@@ -393,6 +391,7 @@ export const Table = () => {
           line={line}
           down={down}
           columns={columns}
+          draw={draw}
           isPicking={picks.isOpen}
           isPicked={row !== undefined && picks.has(row.id)}
           spot={row && spot?.id === row.id ? (spot.column ?? '') : undefined}
@@ -418,7 +417,7 @@ export const Table = () => {
   const hasFoot = !isEmpty && !groups && !isPlain && (limit === Infinity || view.columns.some((column) => column.total));
 
   return (
-    <Scroller ref={setScroller} onScroll={handleScroll} onContextMenu={handleMenu}>
+    <Scroller ref={setScroller} onScroll={handleScroll} onContextMenu={handleMenu} onMouseDown={onMouseDown} onClick={onClick}>
       <Whole
         style={{
           height: isEmpty ? '100%' : ROW * (lines + 1) + (hasFoot ? ROW : 0),
@@ -437,6 +436,7 @@ export const Table = () => {
         )}
         {hasFoot && <Foot columns={columns} group={total} isPicking={picks.isOpen} isLast style={{ bottom: 0, marginTop: 'auto', position: 'sticky', zIndex: 2 }} />}
       </Whole>
+      {scroller && !isPlain && <Tip within={scroller} />}
       {edited && (
         <Edit
           key={`${edited.row.id} ${edited.column.field.name}`}

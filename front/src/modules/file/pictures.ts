@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { type Id, scope } from 'scope';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -59,7 +59,7 @@ const look = (of: Id | undefined) => (hear: () => void) => {
   if (!looking.has(of)) {
     looking.set(of, all);
     clearTimeout(soon);
-    soon = setTimeout(ask, 20);
+    soon = setTimeout(ask, 50);
   }
   all.add(hear);
   return () => {
@@ -70,7 +70,7 @@ const look = (of: Id | undefined) => (hear: () => void) => {
 
 /** The address of the picture of a person, a colleague, a company or anything else that has one. */
 export const usePicture = (of: Id | undefined) =>
-  useSyncExternalStore(look(of), () => {
+  useSyncExternalStore(useMemo(() => look(of), [of]), () => {
     const file = of && files.get(of);
     return (file && addresses.get(file)) || undefined;
   });

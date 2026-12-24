@@ -2,7 +2,6 @@ import { useRender } from '@base-ui/react/use-render';
 import { clsx } from 'clsx';
 import { createPortal } from 'react-dom';
 
-import { useProvidedTextDirection } from '@ui/primitives/layout/DirectionProvider/internal/useProvidedTextDirection';
 import { useThemeContainer } from '@ui/theme';
 import { isDefined } from '@ui/utilities/utils/isDefined';
 
@@ -21,7 +20,6 @@ export const Toaster = ({
   ...props
 }: ToasterProps) => {
   const themeContainer = useThemeContainer();
-  const direction = useProvidedTextDirection();
   const target =
     container === undefined
       ? (themeContainer ??
@@ -33,7 +31,6 @@ export const Toaster = ({
     ref,
     props: {
       role: 'region',
-      dir: direction,
       'aria-label': doNotTranslate('Notifications'),
       ...props,
       className: clsx(styles.root, className),

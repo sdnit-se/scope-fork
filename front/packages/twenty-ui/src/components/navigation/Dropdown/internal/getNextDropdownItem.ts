@@ -9,21 +9,18 @@ export const getNextDropdownItem = ({
   currentIndex,
   search,
   isSearch,
-  isRightToLeft = false,
 }: {
   key: string;
   items: HTMLElement[];
   currentIndex: number;
   search: HTMLInputElement | null;
   isSearch: boolean;
-  isRightToLeft?: boolean;
 }): HTMLElement | undefined => {
   const gridItem = getNextDropdownGridItem({
     key,
     items,
     currentItem: items[currentIndex],
     search,
-    isRightToLeft,
   });
 
   if (isDefined(gridItem)) {

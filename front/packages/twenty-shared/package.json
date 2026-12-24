@@ -58,11 +58,6 @@
       "import": "./dist/testing.mjs",
       "require": "./dist/testing.cjs"
     },
-    "./translations": {
-      "types": "./dist/translations/index.d.ts",
-      "import": "./dist/translations.mjs",
-      "require": "./dist/translations.cjs"
-    },
     "./types": {
       "types": "./dist/types/index.d.ts",
       "import": "./dist/types.mjs",
@@ -84,9 +79,6 @@
       ],
       "testing": [
         "dist/testing/index.d.ts"
-      ],
-      "translations": [
-        "dist/translations/index.d.ts"
       ],
       "types": [
         "dist/types/index.d.ts"

@@ -17,7 +17,6 @@
     "typecheck": "bun run packages && bun run --filter './packages/*' typecheck && tsc -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/front.tsbuildinfo && svelte-check --tsconfig src/areas/designer/tsconfig.json --fail-on-warnings",
     "lint": "oxlint src packages",
     "test": "jest --silent",
-    "words": "lingui compile --typescript",
     "test:packages": "bun run --filter './packages/*' test"
   },
   "browserslist": {
@@ -46,7 +45,6 @@
     "@linaria/core": "^8.5.1",
     "@linaria/react": "^8.5.1",
     "@lingui/core": "^6.13.0",
-    "@lingui/detect-locale": "^6.13.0",
     "@lingui/message-utils": "^6.13.0",
     "@lingui/react": "^6.13.0",
     "@silurus/ooxml": "0.91.2",
@@ -122,9 +120,7 @@
   },
   "devDependencies": {
     "@floating-ui/dom": "1.6.13",
-    "@lingui/cli": "^6.13.0",
     "@lingui/swc-plugin": "^6.8.0",
-    "@lingui/vite-plugin": "^6.13.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@swc/core": "^1.16.32",
     "@swc/jest": "^0.2.39",

@@ -25,5 +25,13 @@
   "Agents and programs": "Agenter och program",
   "A key cannot open more than you may open yourself.": "En nyckel kan inte öppna mer än du själv får öppna.",
   "Give the key a name. It stands beside what the key does.": "Ge nyckeln ett namn. Det står vid allt som nyckeln gör.",
-  "That key is gone.": "Nyckeln finns inte längre."
+  "That key is gone.": "Nyckeln finns inte längre.",
+  "API Keys": "API-nycklar",
+  "90 days": "90 dagar",
+  "1 year": "1 år",
+  "2 years": "2 år",
+  "Create API key": "Skapa API-nyckel",
+  "Agents": "Agent",
+  "API": "API",
+  "Last used": "Användes senast"
 }

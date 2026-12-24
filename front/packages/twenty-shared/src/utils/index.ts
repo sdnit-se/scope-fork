@@ -92,7 +92,5 @@ export { isDefined } from './validation/isDefined';
 export type { SearchableFieldType } from './validation/isSearchableFieldType';
 export { isSearchableFieldType } from './validation/isSearchableFieldType';
 export { isSupportedViewGroupLoadLimit } from './validation/isSupportedViewGroupLoadLimit';
-export { isValidLocale } from './validation/isValidLocale';
 export { isValidTwentySubdomain } from './validation/isValidTwentySubdomain';
 export { isValidUuid } from './validation/isValidUuid';
-export { normalizeLocale } from './validation/normalizeLocale';

@@ -1,8 +1,7 @@
-import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
+import { useLingui } from '@lingui/react';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { styled } from '@linaria/react';
 import { type Temporal } from 'temporal-polyfill';
-import { SOURCE_LOCALE } from 'twenty-shared/translations';
 import { IconArrowDown } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 
@@ -33,10 +32,9 @@ export const RelativeDateTimeRangeText = ({
   start,
   end,
 }: RelativeDateTimeRangeTextProps) => {
-  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
-  const userLocale = currentWorkspaceMember?.locale ?? SOURCE_LOCALE;
+  const { i18n } = useLingui();
 
-  const formatter = new Intl.DateTimeFormat(userLocale, {
+  const formatter = new Intl.DateTimeFormat(i18n.locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: start.timeZoneId,

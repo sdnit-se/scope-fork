@@ -1,4 +1,3 @@
-import { useMobileNavigationBarItems } from '@/navigation/hooks/useMobileNavigationBarItems';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { act, renderHook } from '@testing-library/react';
@@ -6,11 +5,7 @@ import { createStore, Provider } from 'jotai';
 import { type ReactNode } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 
-jest.mock('@/object-metadata/hooks/useFilteredObjectMetadataItems', () => ({
-  useFilteredObjectMetadataItems: () => ({
-    alphaSortedActiveNonSystemObjectMetadataItems: [],
-  }),
-}));
+import { useMobileNavigationBarItems } from '@/navigation/hooks/useMobileNavigationBarItems';
 
 jest.mock('@/side-panel/hooks/useOpenRecordsSearchPageInSidePanel', () => ({
   useOpenRecordsSearchPageInSidePanel: () => ({

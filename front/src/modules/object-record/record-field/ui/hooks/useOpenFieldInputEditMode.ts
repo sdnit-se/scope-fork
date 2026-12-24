@@ -1,22 +1,20 @@
 import { useCallback } from 'react';
 
-import { type FieldDefinition } from '@/object-record/record-field/ui/types/FieldDefinition';
-import { type FieldMetadata } from '@/object-record/record-field/ui/types/FieldMetadata';
+import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePushFocusItemToFocusStack';
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
-import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 
 type Cell = {
-  fieldDefinition: FieldDefinition<FieldMetadata>;
+  field: string;
   recordId: string;
   prefix?: string;
 };
 
-const nameOf = ({ fieldDefinition, recordId, prefix }: Cell) =>
+const nameOf = ({ field, recordId, prefix }: Cell) =>
   getRecordFieldInputInstanceId({
     recordId,
-    fieldName: fieldDefinition.metadata.fieldName,
+    fieldName: field,
     prefix,
   });
 

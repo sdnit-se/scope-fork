@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { scope, sentence } from 'scope';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
-import { SearchInput } from 'twenty-ui/components/input';
 import { useToast } from 'twenty-ui/components/feedback';
+import { SearchInput } from 'twenty-ui/components/input';
 import { Section } from 'twenty-ui/components/layout';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { SettingsRow } from 'twenty-ui/components/settings';
@@ -22,11 +22,11 @@ import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { normalizeSearchText } from 'twenty-ui/utilities';
 
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
+import { INNER, many } from '@/records/kinds';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsNameCellSecondaryLabel } from '@/settings/components/SettingsNameCellSecondaryLabel';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsSearchFilterTrigger } from '@/settings/components/SettingsSearchFilterTrigger';
-import { INNER, many } from '@/start/kinds';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
@@ -36,7 +36,6 @@ import { TableCell } from '@/ui/layout/table/components/TableCell';
 import { TableHeader } from '@/ui/layout/table/components/TableHeader';
 import { TableRow } from '@/ui/layout/table/components/TableRow';
 import { word } from '~/areas/word';
-
 import { isOwn, useCounts, useShape } from './shape';
 
 const COLUMNS = 'minmax(180px, 1fr) 140px 80px 100px 36px';

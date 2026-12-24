@@ -1,177 +1,156 @@
-import { NavigationMenuItemAddDropdown } from '@/navigation-menu-item/edit/components/NavigationMenuItemAddDropdown';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
-import { isNonEmptyString } from '@sniptt/guards';
+import { lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { isDefined } from 'twenty-shared/utils';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 import { LightIconButton } from 'twenty-ui/components/input';
 import { IconPlus, IconTool } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 
-import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { useEnterLayoutCustomizationMode } from '@/layout-customization/hooks/useEnterLayoutCustomizationMode';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { selectedNavigationMenuItemIdInEditModeState } from '@/navigation-menu-item/common/states/selectedNavigationMenuItemIdInEditModeState';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 import { preloadNavigationMenuItemDndKit } from '@/navigation-menu-item/display/dnd/preloadNavigationMenuItemDndKit';
-import {
-  type NavigationMenuItemClickParams,
-  useNavigationMenuItemSectionItems,
-} from '@/navigation-menu-item/display/hooks/useNavigationMenuItemSectionItems';
-import { WorkspaceSectionContainer } from '@/navigation-menu-item/display/sections/workspace/components/WorkspaceSectionContainer';
-import { useReadableNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useReadableNavigationMenuItems';
-import { getNavigationMenuItemComputedLink } from '@/navigation-menu-item/display/utils/getNavigationMenuItemComputedLink';
+import { useNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useNavigationMenuItems';
+import { NavigationMenuItemSection } from '@/navigation-menu-item/display/sections/components/NavigationMenuItemSection';
+import { WorkspaceSectionListReadOnly } from '@/navigation-menu-item/display/sections/workspace/components/WorkspaceSectionListReadOnly';
+import { useShown } from '@/navigation-menu-item/display/shown';
+import { NavigationMenuItemAddDropdown } from '@/navigation-menu-item/edit/components/NavigationMenuItemAddDropdown';
+import { WorkspaceSectionAddMenuItemButton } from '@/navigation-menu-item/edit/components/WorkspaceSectionAddMenuItemButton';
 import { CustomiseMenuDropdown } from '@/navigation-menu-item/menu-choice/components/CustomiseMenuDropdown';
 import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
-import { filterHiddenNavigationMenuItems } from '@/navigation-menu-item/menu-choice/utils/filterHiddenNavigationMenuItems';
-import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
-import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
-import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 import { useNavigationSection } from '@/ui/navigation/navigation-drawer/hooks/useNavigationSection';
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { viewsSelector } from '@/views/states/selectors/viewsSelector';
-
 import { PermissionFlagType } from '~/types/old';
-import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
-import { doNotTranslate } from 'twenty-shared/i18n';
 
-const StyledRightIconsContainer = styled.div`
+const WorkspaceSectionListDndKit = lazy(() =>
+  import('@/navigation-menu-item/display/sections/workspace/components/WorkspaceSectionListDndKit').then(
+    (module) => ({ default: module.WorkspaceSectionListDndKit }),
+  ),
+);
+
+const StyledGapOffset = styled.div`
+  margin-top: calc(-1 * ${themeCssVariables.betweenSiblingsGap});
+`;
+
+const StyledRightIcons = styled.div`
   align-items: center;
   display: flex;
   gap: ${themeCssVariables.spacing[1]};
 `;
 
+const StyledWhileLoading = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[1]};
+`;
+
+/** The menu that everybody has, without what somebody has taken away for themselves. */
 export const WorkspaceSection = () => {
-  const isMobile = useIsMobile();
-  const items = useNavigationMenuItemSectionItems();
-  const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
-  const views = useAtomStateValue(viewsSelector);
-  const lastVisitedViewPerObjectMetadataItem = useAtomStateValue(
-    lastVisitedViewPerObjectMetadataItemState,
-  );
-  const { enterLayoutCustomizationMode } = useEnterLayoutCustomizationMode();
-  const hasLayoutsPermission = useHasPermissionFlag(PermissionFlagType.LAYOUTS);
-  const isLayoutCustomizationModeEnabled = useAtomStateValue(
-    isLayoutCustomizationModeEnabledState,
-  );
-  const [
-    selectedNavigationMenuItemIdInEditMode,
-    setSelectedNavigationMenuItemIdInEditMode,
-  ] = useAtomState(selectedNavigationMenuItemIdInEditModeState);
-  const navigate = useNavigate();
-  const { openNavigationSection } = useNavigationSection(
-    doNotTranslate('Workspace'),
-  );
-  const takenAway = useAtomStateValue(takenAwayState);
-  const folderChildrenById = new Map<string, NavigationMenuItem[]>();
-  for (const item of items) {
-    if (isDefined(item.folderId)) {
-      folderChildrenById.set(item.folderId, [
-        ...(folderChildrenById.get(item.folderId) ?? []),
-        item,
-      ]);
-    }
-  }
-  const { filteredTopLevelItems } = useReadableNavigationMenuItems({
-    topLevelItems: items.filter((item) => !isDefined(item.folderId)),
-    folderChildrenById,
-  });
-
-  const shownItems = isLayoutCustomizationModeEnabled
-    ? items
-    : filterHiddenNavigationMenuItems(items, takenAway.ids);
-
   const { t } = useLingui();
+  const isMobile = useIsMobile();
+  const navigate = useNavigate();
+  const shown = useShown();
+  const { topLevelItems, folderChildrenById } =
+    useNavigationMenuItems('workspace');
+  const { ids: takenAway } = useAtomStateValue(takenAwayState);
+  const { enterLayoutCustomizationMode } = useEnterLayoutCustomizationMode();
+  const mayArrange = useHasPermissionFlag(PermissionFlagType.LAYOUTS);
+  const isArranging = useAtomStateValue(isLayoutCustomizationModeEnabledState);
+  const [selected, setSelected] = useAtomState(
+    selectedNavigationMenuItemIdInEditModeState,
+  );
+  const {
+    isNavigationSectionOpen,
+    openNavigationSection,
+    toggleNavigationSection,
+  } = useNavigationSection(doNotTranslate('Workspace'));
 
-  const handleEditClick = (event: React.MouseEvent) => {
-    event.stopPropagation();
-    enterLayoutCustomizationMode();
+  // Whoever arranges a list or a record sees it beside the menu.
+  const select = (item: NavigationMenuItem) => {
+    setSelected(item.id);
+    const to = shown(item)?.to;
+    if (to && item.type !== NavigationMenuItemType.LINK) navigate(to);
   };
-
-  const handleNavigationMenuItemClick = ({
-    item,
-  }: NavigationMenuItemClickParams) => {
-    setSelectedNavigationMenuItemIdInEditMode(item.id);
-    if (
-      item.type === NavigationMenuItemType.FOLDER ||
-      item.type === NavigationMenuItemType.LINK
-    ) {
-      return;
-    }
-    const link = getNavigationMenuItemComputedLink({
-      item,
-      objectMetadataItems,
-      views,
-      lastVisitedViewPerObjectMetadataItem,
-    });
-    if (isNonEmptyString(link)) {
-      navigate(link);
-    }
-  };
-  const handleActiveObjectMetadataItemClick = (
-    _objectMetadataItem: EnrichedObjectMetadataItem,
-    navigationMenuItemId: string,
-  ) => {
-    if (enterLayoutCustomizationMode()) {
-      setSelectedNavigationMenuItemIdInEditMode(navigationMenuItemId);
-    }
-  };
+  const rightIcons = isArranging ? (
+    <NavigationMenuItemAddDropdown
+      instanceId="workspace-header"
+      position={0}
+      onOpen={openNavigationSection}
+    >
+      <LightIconButton emphasis="subtle" size="sm" aria-label={t`Add`}>
+        <IconPlus />
+      </LightIconButton>
+    </NavigationMenuItemAddDropdown>
+  ) : (
+    <>
+      <CustomiseMenuDropdown topLevelItems={topLevelItems} />
+      {mayArrange && (
+        <div onMouseEnter={preloadNavigationMenuItemDndKit}>
+          <LightIconButton
+            emphasis="subtle"
+            size="sm"
+            onClick={(event) => {
+              event.stopPropagation();
+              enterLayoutCustomizationMode();
+            }}
+            aria-label={t`Edit navigation`}
+          >
+            <IconTool />
+          </LightIconButton>
+        </div>
+      )}
+    </>
+  );
 
   return (
-    <>
-      <WorkspaceSectionContainer
-        sectionTitle={t`Workspace`}
-        items={shownItems}
-        rightIcon={
-          isMobile ? undefined : (
-            <StyledRightIconsContainer>
-              {isLayoutCustomizationModeEnabled ? (
-                <NavigationMenuItemAddDropdown
-                  instanceId="workspace-header"
-                  position={0}
-                  onOpen={openNavigationSection}
-                >
-                  <LightIconButton
-                    emphasis="subtle"
-                    size="sm"
-                    aria-label={t`Add`}
-                  >
-                    <IconPlus />
-                  </LightIconButton>
-                </NavigationMenuItemAddDropdown>
-              ) : (
-                <>
-                  <CustomiseMenuDropdown
-                    topLevelItems={filteredTopLevelItems}
-                  />
-                  {hasLayoutsPermission && (
-                    <div onMouseEnter={preloadNavigationMenuItemDndKit}>
-                      <LightIconButton
-                        emphasis="subtle"
-                        size="sm"
-                        onClick={handleEditClick}
-                        aria-label={t`Edit navigation`}
-                      >
-                        <IconTool />
-                      </LightIconButton>
-                    </div>
-                  )}
-                </>
-              )}
-            </StyledRightIconsContainer>
-          )
-        }
-        selectedNavigationMenuItemId={selectedNavigationMenuItemIdInEditMode}
-        onNavigationMenuItemClick={
-          isLayoutCustomizationModeEnabled
-            ? handleNavigationMenuItemClick
-            : undefined
-        }
-        onActiveObjectMetadataItemClick={handleActiveObjectMetadataItemClick}
-      />
-    </>
+    <NavigationMenuItemSection
+      title={t`Workspace`}
+      isOpen={isNavigationSectionOpen}
+      onToggle={toggleNavigationSection}
+      rightIcon={
+        isMobile ? undefined : <StyledRightIcons>{rightIcons}</StyledRightIcons>
+      }
+      alwaysShowRightIcon={isArranging}
+      contentWrapper={(children) => (
+        <StyledGapOffset>{children}</StyledGapOffset>
+      )}
+    >
+      {isArranging ? (
+        <Suspense
+          fallback={
+            <StyledWhileLoading>
+              <WorkspaceSectionListReadOnly
+                filteredItems={topLevelItems}
+                folderChildrenById={folderChildrenById}
+              />
+              <WorkspaceSectionAddMenuItemButton />
+            </StyledWhileLoading>
+          }
+        >
+          <WorkspaceSectionListDndKit
+            filteredItems={topLevelItems}
+            folderChildrenById={folderChildrenById}
+            getEditModeProps={(item) => ({
+              isSelectedInEditMode: selected === item.id,
+              onEditModeClick: () => select(item),
+            })}
+            onNavigationMenuItemClick={select}
+          />
+        </Suspense>
+      ) : (
+        <WorkspaceSectionListReadOnly
+          filteredItems={topLevelItems.filter(
+            ({ id }) => !takenAway.includes(id),
+          )}
+          folderChildrenById={folderChildrenById}
+        />
+      )}
+    </NavigationMenuItemSection>
   );
 };

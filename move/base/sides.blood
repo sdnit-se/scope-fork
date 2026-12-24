@@ -11,14 +11,18 @@ priv fn trouble(why: str) -> Trouble { Trouble { why: why.clone() } }
 /// Whether it is about one row and not about all of them.
 pub fn Trouble.of_a_row(t: Trouble) -> bool { t.code.starts_with("22") || t.code.starts_with("23") || t.code == "SCOPE" }
 
-priv service Old {
+pub service Old {
     /// The first column of the first row, or nothing.
     fn ask(place: Place, text: str, given: Vec<str>) -> str fails { Trouble };
     fn say(place: Place, text: str) fails { Trouble };
     fn has(place: Place) -> bool;
+    /// What people had sent up, by its path below the folder that OLD_FILES names. Nothing when it is not there.
+    fn file(path: str) -> Option<Vec<u8>>;
+    fn put_file(path: str, bytes: Vec<u8>) fails { Trouble };
+    fn drop_file(path: str);
 }
 
-priv service New {
+pub service New {
     fn ask(text: str, given: Vec<str>) -> str fails { Trouble };
     fn say(text: str) fails { Trouble };
 }
@@ -27,9 +31,10 @@ priv service New {
 priv const SETTINGS: str = "SET statement_timeout = '10min'; SET lock_timeout = '20s'; SET idle_in_transaction_session_timeout = '10min'; SET client_connection_check_interval = '1s'; SET TimeZone = 'UTC'; SET DateStyle = 'ISO, MDY'; SET extra_float_digits = 1; SET client_min_messages = warning; SET jit = off"
 
 /// `places` says which database each connection leads to, in the order of `configs`.
-pub layer Old.Session(places: Vec<Place>, configs: Vec<pg.Config>): Old needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { Trouble } {
+pub layer Old.Session(places: Vec<Place>, configs: Vec<pg.Config>): Old needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Env, std.sys.Fs } fails { Trouble } {
     let conns: std.sync.Mutex<Vec<pg.Conn>> = all_connected(configs)?
     defer all_hung_up(move conns)
+    let folder: str = uploads()
 
     fn ask(place: Place, text: str, given: Vec<str>) -> str fails { Trouble } {
         let at = places.find_index({ one => one == place }) ?? fail trouble("${place.address()} must be set.")
@@ -40,6 +45,14 @@ pub layer Old.Session(places: Vec<Place>, configs: Vec<pg.Config>): Old needs { 
         conns.with({ mut all => said(mut all[at], text)? })
     }
     fn has(place: Place) -> bool { places.contains(place) }
+    fn file(path: str) -> Option<Vec<u8>> { if folder.is_empty() || path.contains("..") { .None } else { try std.sys.Fs.read(std.path.join(folder, path)) } }
+    fn put_file(path: str, bytes: Vec<u8>) fails { Trouble } {
+        if folder.is_empty() { fail trouble("OLD_FILES must be set, or the files that were sent here have nowhere to go.") }
+        let whole = std.path.join(folder, path)
+        let went = try { std.sys.Fs.make_dir_all(std.path.parent(whole) ?? folder)?; std.sys.Fs.write_atomic(whole, bytes)? }
+        if went is .Err(_) { fail trouble("$path cannot be written in the old uploads.") }
+    }
+    fn drop_file(path: str) { if !folder.is_empty() { std.sys.Fs.remove(std.path.join(folder, path)) ?? () } }
 }
 
 pub layer New.Session(config: pg.Config): New needs { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { Trouble } {
@@ -49,6 +62,9 @@ pub layer New.Session(config: pg.Config): New needs { std.sys.Net, std.sys.Dns, 
     fn ask(text: str, given: Vec<str>) -> str fails { Trouble } { conn.with({ mut c => asked(mut c, text, given)? }) }
     fn say(text: str) fails { Trouble } { conn.with({ mut c => said(mut c, text)? }) }
 }
+
+/// Where the old program keeps what people have sent up. Without it no file has any bytes here, and `compare` says so.
+priv fn uploads() -> str needs { std.sys.Env } { std.sys.Env.var_non_empty("OLD_FILES") ?? "" }
 
 priv fn asked(mut conn: pg.Conn, text: str, given: Vec<str>) -> str needs { std.sys.Net, std.sys.Poll } fails { Trouble } {
     let params: Vec<pg.Param> = [pg.Param.text(one) for one in given]
@@ -101,7 +117,7 @@ priv fn hung_up(move conn: std.sync.Mutex<pg.Conn>) needs { std.sys.Net, std.sys
 priv fn all_hung_up(move conns: std.sync.Mutex<Vec<pg.Conn>>) needs { std.sys.Net, std.sys.Poll } { Vec.drain_with<pg.Conn>(conns.into_inner()) { move one => one.close() } }
 
 /// What a database answered, read into a shape of this program's.
-priv fn read<T: std.Json>(text: str) -> T fails { Trouble } { std.json.decode(text) catch { e => fail trouble("This program cannot read what it was given: ${e.format()}") } }
+pub fn read<T: std.Json>(text: str) -> T fails { Trouble } { std.json.decode(text) catch { e => fail trouble("This program cannot read what it was given: ${e.format()}") } }
 
 /// A name as SQL takes it, whatever is in it.
 pub fn quoted(name: str) -> str { "\"${name.replace("\"", "\"\"")}\"" }

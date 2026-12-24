@@ -182,6 +182,7 @@ priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>) -
         return return_from(said, stays.is_empty())
     }
     let told: Vec<str> = []
+    let files = if areas.contains("files") { moving.files.erased_there(line)? } else { [] }
     for i in 0..all.len() {
         if r.plan.sources[i].more.into.is_empty() { count += let_go_there(r, i, all[i], line)?; continue }
         count += taken_off(r, i, all[i].erased)?
@@ -195,6 +196,7 @@ priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>) -
     }
     // The next pass finds these there, unless what they were written on has gone by now.
     for s in r.plan.sources { if !s.more.into.is_empty() { for id in ids_there(s, told)? { stays.push("${s.name} $id is over there and not erased, since the old Scope goes on telling of it.") } } }
+    if areas.contains("files") { moving.files.bytes_go(line, files)? }
     count += sealed_back(r, areas, line)?
     // Held against each other as before, but now it is the old side that may lack something.
     for i in 0..all.len() { if r.plan.sources[i].more.into.is_empty() { for ids in all[i].changed { stays.append_move(not_back(r, i, ids)?) } } }

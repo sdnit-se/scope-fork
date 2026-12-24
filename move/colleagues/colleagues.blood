@@ -12,7 +12,6 @@ pub fn area(mut p: moving.Plan) {
     p.made("left_at", "deletedAt", LEFT, [("deletedAt", "n.left_at")])
     p.made("trashed_at", "deletedAt", "NULL::timestamptz")
     p.leaves("position", "Nobody orders them")
-    p.waits("avatarUrl", "files")
 
     // A colleague's role is held by their membership, which is neither the account nor the colleague.
     p.lays("holds", "core.roleTarget", always: true, only: "t.\"userWorkspaceId\" IS NOT NULL AND ($MEMBER) IS NOT NULL", back: "n.role <> 'confidential'")

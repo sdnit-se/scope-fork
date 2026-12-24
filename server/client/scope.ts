@@ -234,23 +234,49 @@ export interface FormsSortForm {
 }
 
 export interface InboxInbox {
+  /** Also those that are set aside or dismissed, which say so. */
   items: Array<InboxItem>
+  /** How many wait and are not read. */
   unread: number
+  /** Kinds of record that you may see, but not all that the inbox has to know of them. */
+  missing: Array<string>
   rests: Array<string>
 }
 
 export interface InboxItem {
-  /** The name that a `mark` knows it by, such as `task:` and the id. */
+  /** Its name here, such as `task:` and the id. */
   what: string
   kind: string
   id: Id
   title: string
+  /** Whom or what it is about: a person and their company, the form, the opening. */
+  about: string
+  /** Whom a task is about. */
+  person?: Id | null
+  /** Its state or stage, in the words that the company uses. */
+  state: string
+  /** When it came, or last changed. */
+  at?: string | null
   /** When it should be done, where there is such a time. */
   due?: string | null
   late: boolean
-  /** What it stands for now. A `mark` that is `dismissed_as` exactly this hides it until something about it changes. */
+  /** What it stands for now. Dismissed as this, it is away until something about it changes. */
   facts: string
   read: boolean
+  until?: string | null
+  dismissed: boolean
+}
+
+export interface InboxMark {
+  /** The item's name, such as `task:` and the id. */
+  what: string
+  read?: boolean | null
+  /** Set aside until then. */
+  until?: string | null
+  /** Dismissed as this, which is what the item has as its `facts`. */
+  dismissed_as?: string | null
+  /** Into the inbox again, from wherever it was put away. */
+  back?: boolean
 }
 
 /** What came to a door. */
@@ -386,8 +412,10 @@ export interface Operations {
   "job.again": { with: ThisJob, gives: Nothing, writes: true }
   /** Leaves a job as it is, for good. */
   "job.drop": { with: ThisJob, gives: Nothing, writes: true }
-  /** What waits for you: tasks, deals that should have closed, website forms, and what you left to be done and could not be. The most urgent first. */
+  /** What waits for you: website forms, tasks, deals that should have closed, applications to look at, and what you left to be done and could not be. What is late comes first, then what is due soonest. */
   "inbox": { with: Nothing, gives: InboxInbox, writes: false }
+  /** Marks something in your inbox as read, sets it aside until a time, dismisses it as it stands now, or takes it back. */
+  "inbox.mark": { with: InboxMark, gives: Nothing, writes: true }
   /** Says how a letter ended that nobody knew the end of, once somebody has looked. */
   "letter.settle": { with: LettersSettleLetter, gives: Nothing, writes: true }
   /** Makes one record of several that are the same. A value that the first one lacks comes from the others, in their order. */
@@ -1227,6 +1255,35 @@ export interface Kinds {
     member: Linked | null
     /** Takes away */
     hides: Linked | null
+    /** Changed */
+    readonly changed_at: string | null
+    /** Changed by */
+    readonly changed_by: Linked | null
+    /** Changed through */
+    readonly changed_via: string | null
+    /** Id */
+    readonly id: Id
+    /** Made */
+    readonly made_at: string | null
+    /** Made by */
+    readonly made_by: Linked | null
+    /** Made through */
+    readonly made_via: string | null
+    /** In the trash since */
+    readonly trashed_at: string | null
+  }
+  /** News */
+  news: {
+    /** Day */
+    day: string | null
+    /** Title */
+    title: string | null
+    /** Text */
+    body: string | null
+    /** Address in Scope */
+    link: string | null
+    /** Words on the link */
+    link_words: string | null
     /** Changed */
     readonly changed_at: string | null
     /** Changed by */

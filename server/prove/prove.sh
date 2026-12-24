@@ -24,7 +24,8 @@ keep() { if [ "$files" = "$(made_of)" ]; then cp "$WORK/$1" "$all/$files/$1.$$";
 have scope || { ./try blood build $how scope.main -o "$WORK/scope"; keep scope; }
 # The next release, and one that this one cannot work beside: a new kind, better words for a field, and a step in SQL that takes long.
 later() {
-  mkdir "$WORK/later"; cp -R --reflink=auto .blood try blood-lint.json workspace.blood package.lock move server stand "$WORK/later"
+  mkdir -p "$WORK/later/.blood/stores"; cp -R --reflink=auto .blood/pkgs "$WORK/later/.blood"; [ ! -e .blood/stores/scope ] || cp -R --reflink=auto .blood/stores/scope "$WORK/later/.blood/stores"
+  cp -R try blood-lint.json workspace.blood package.lock move server stand "$WORK/later"
   ( cd "$WORK/later"; cp server/prove/next.txt server/next.blood
     sed -i 's|^    b.area("ground", ground)?|&\n    b.area("next", next_release)?|' server/main.blood
     sed -i 's|"Street", .Text|"Street and number", .Text|' server/customers/customers.blood

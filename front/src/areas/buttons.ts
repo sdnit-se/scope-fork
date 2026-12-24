@@ -30,7 +30,7 @@ export const areaButtons = (
         (kind === undefined || kind === here.objectMetadataItem.nameSingular) &&
         (when === undefined || when(here)),
     )
-    .map(({ name, label, place, shown = false }, index) => ({
+    .map(({ name, label, text, place, shown = false }, index) => ({
       __typename: 'CommandMenuItem',
       id: name,
       label: word(label),
@@ -44,7 +44,7 @@ export const areaButtons = (
       frontComponentId: null,
       frontComponent: null,
       icon: null,
-      shortLabel: null,
+      shortLabel: text === undefined ? null : word(text),
       hotKeys: null,
       conditionalAvailabilityExpression: null,
       conditionalPinnedExpression: null,

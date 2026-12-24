@@ -53,6 +53,8 @@ export type Button = {
   when?: (here: CommandMenuContextApi) => boolean;
   /** Whether it stands above the page and not only in the menu. */
   shown?: boolean;
+  /** The text on it there, such as `Fill`. Without one it is only its icon. */
+  text?: string;
   /** A hook that gives what pressing does. The button rests until that is over, and an error is told to the person. */
   usePress: () => (here: HeadlessCommandContextApi) => unknown;
 };

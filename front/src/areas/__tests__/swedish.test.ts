@@ -9,10 +9,27 @@ import { messages } from '~/locales/generated/sv-SE';
 const compiled = (text: string) =>
   JSON.stringify([compileMessage(text)].flat());
 
+// Where the old catalogue has no Swedish, the compiled one holds the English text, which an area may well replace.
+const untranslated = readFileSync(
+  join(__dirname, '../../locales/sv-SE.po'),
+  'utf8',
+)
+  .split('\n\n')
+  .filter((entry) => entry.trimEnd().endsWith('\nmsgstr ""'))
+  // The catalogue still has the ids that Lingui made before version 6, which now writes two of the characters otherwise.
+  .map((entry) =>
+    /js-lingui-id: (\S+)/
+      .exec(entry)?.[1]
+      .replaceAll('+', '-')
+      .replaceAll('/', '_'),
+  );
+
 // The words of all areas and the old catalogue become one, so a second Swedish for a text would change other screens too.
 it('gives an English text the same Swedish everywhere', () => {
   const known = new Map(
-    Object.entries(messages).map(([id, old]) => [id, JSON.stringify(old)]),
+    Object.entries(messages)
+      .filter(([id]) => !untranslated.includes(id))
+      .map(([id, old]) => [id, JSON.stringify(old)]),
   );
   const others = globSync('*/sv.json', { cwd: join(__dirname, '..') }).flatMap(
     (file) => {
@@ -25,8 +42,7 @@ it('gives an English text the same Swedish everywhere', () => {
         const here = compiled(swedish);
         const before = known.get(id);
 
-        // The old catalogue holds the English text where it has no Swedish.
-        if (before === undefined || before === compiled(english)) {
+        if (before === undefined) {
           known.set(id, here);
           return [];
         }

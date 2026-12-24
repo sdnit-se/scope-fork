@@ -47,6 +47,7 @@ export default {
       kind: 'company',
       when: ({ numberOfSelectedRecords }) => numberOfSelectedRecords === 1,
       shown: true,
+      text: 'Fill',
       usePress: () => {
         const navigate = useNavigate();
 

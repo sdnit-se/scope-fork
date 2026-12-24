@@ -109,6 +109,12 @@ it('shows a button only where it belongs', async () => {
   const one = await show({ address: '/ponds/7', selected: [POND] });
   expect(buttons(one, 'above the list')).toEqual(['Fyll dammen', ...withKind]);
   expect(buttons(one, 'in the menu')).toEqual(['Töm dammen']);
+  // Of those above the list, only the one that has a text shows it.
+  expect(
+    one
+      .getAllByRole('group', { name: 'above the list' })
+      .map(({ textContent }) => textContent),
+  ).toEqual(['Fyll', '', '']);
   // Above a page that stands by itself there is no kind and no record.
   expect(
     within(one.getByRole('banner'))

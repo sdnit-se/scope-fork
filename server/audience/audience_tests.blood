@@ -66,7 +66,7 @@ test "a newsletter goes to whoever said yes last, and business mail to whoever n
             assert says(sven, people[0], "anna@acme.example", false, "2126-01-01T00:00:00Z") == "invalid: That has not happened yet."
             assert says(sven, people[0], "anna@other.example", false, "2026-03-01T10:00:00Z").starts_with("moved: The person has another address now.")
             assert refusal(sven, "consent.record", scope.audience.RecordConsent { person: people[0], email: "anna@acme.example", yes: true, source: " ", happened: "2026-03-01T10:00:00Z" }) == "invalid: Say where it comes from."
-            assert says(hired("Rita", ["recruiter"])?, people[0], "anna@acme.example", true, "2026-03-01T10:00:00Z").starts_with("forbidden")
+            assert says(hired("Nils", ["newcomer"])?, people[0], "anna@acme.example", true, "2026-03-01T10:00:00Z").starts_with("forbidden")
             // It belongs to the address, so whoever takes over an address takes over what it has said, and what somebody leaves stays behind.
             let _ = tried(sven, "change", these([Change.to("person", people[0], [to("email", "anna@new.example")]), Change.to("person", people[5], [to("email", "Anna@Acme.example ")])]))?
             assert left_out(sven, list, "newsletter")? == "anna:no_consent bo:no_consent cia:gets it doris:no_consent eva:no_consent frans:gets it"

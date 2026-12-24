@@ -4,7 +4,7 @@ namespace scope.audience
 
 pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     addresses(mut b)?
-    for kind in ["list", "listed"] { b.right("seller", kind, "see make change trash erase") }
+    for role in ["seller", "recruiter"] { for kind in ["list", "listed"] { b.right(role, kind, "see make change trash erase") } }
 
     b.kind("list", "Mailing lists", single: "Mailing list", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)

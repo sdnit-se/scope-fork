@@ -2,8 +2,8 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useAtom, useAtomValue } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
-import { lazy, Suspense, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { type Id, Refused, scope, sentence } from 'scope';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Dropdown } from 'twenty-ui/components/navigation';
@@ -233,6 +233,15 @@ export default function Dashboard() {
       tabs: kept.tabs.length === 0 ? [first] : kept.tabs,
     });
   };
+  // One that has just been made is empty, and somebody made it to put something there.
+  const { isNewRecord } = (useLocation().state ?? {}) as {
+    isNewRecord?: boolean;
+  };
+  const isNew = isNewRecord === true && !!row && may('change');
+  const begin = useEffectEvent(arrange);
+  useEffect(() => {
+    if (isNew) begin();
+  }, [id, isNew]);
   const save = async () => {
     if (!draft) return;
     setSaving(true);

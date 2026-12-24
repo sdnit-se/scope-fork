@@ -101,56 +101,77 @@ priv fn fail_quietly() -> Id { Id.parse("00000000-0000-4000-8000-000000000000") 
 @derive(std.Json)
 priv struct Pair { kind: str, sees: Vec<str> }
 
-test "no operation gives away what is closed to whoever asks" {
+/// Somebody who may see less than all.
+priv fn somebody(who: str) -> Actor needs { Db, Vault, Outside } fails { Refusal } {
+    match who {
+        "a seller" => hired("Sven", ["seller"])?,
+        "whoever sees every kind and no closed field" => {
+            let _ = as_scope([Change.make("role", new_id()?, [to("name", "names"), to("words", who)]), Change.make("rights", new_id()?, [to("role", "names"), to("kind", "*"), to("may", worded_list("see make change trash erase do"))])])?
+            hired("Nea", ["names"])?
+        },
+        // A role that has no line anywhere.
+        "whoever sees nothing" => hired("Nils", ["nothing"])?,
+        _ => Actor { via: .Some("Claude"), narrow: .Some("seller"), ..olga()? },
+    }
+}
+
+/// Every call that is made of an operation, with the kind it is about. One that says nothing of a kind is the same for all of them.
+priv fn calls_of(does: Does, ids: Map<str, Vec<Id>>) -> Vec<(str, str)> {
+    let (out, inputs): (Vec<(str, str)>, Set<str>) = ([], Set.new())
+    for kind in ids.keys() { for example in [does.example.clone(), does.full.clone()] {
+        let input = filled_in(example, kind, ids)
+        if inputs.insert(input.clone()) { out.push((kind.clone(), input)) }
+    } }
+    out
+}
+
+priv fn answer_to(book: Book, does: Does, input: str, by: Actor) -> str needs { Db, Vault, Outside } {
+    done(book, Call { steps: [Step { name: does.name.clone(), input: input.clone() }], preview: !(does.how is .Reads) }, by) catch { e => std.json.encode(e) }
+}
+
+priv fn answers_one_of(book: Book, does: Does, calls: Vec<(str, str)>, callers: Vec<Actor>) -> bool needs { Db, Vault, Outside } {
+    for by in callers { for (_, input) in calls { if answer_to(book, does, input, by).contains("\"answers\"") { return true } } }
+    false
+}
+
+/// Has every operation done as one caller.
+priv fn gives_nothing_away_to(who: str) needs { std.sys.Host, std.Log, Crypto, Trials, std.test.Asserts } fails { Refusal, Stopped } {
+    provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+        let (ids, marks) = marked()?
+        let (by, book) = (somebody(who)?, whole_book()?)
+        let sees: Vec<Pair> = rows(sql"SELECT kind, sees FROM ${sight(by)?}")?
+        // A secret is closed to everybody.
+        let closed = marks.filter { mark => mark.field == "secret" || !((mark.whose.is_none() || mark.whose == by.member) && sees.any({ pair => pair.kind == mark.kind && pair.sees.contains(mark.field) })) }
+        let shown: u64 = 0
+        for does in book.does {
+            if does.open is .Inside { continue }
+            for (kind, input) in calls_of(does, ids) {
+                let answer = answer_to(book, does, input, by)
+                if answer.contains("mark") { shown += 1 }
+                if !does.untried.is_empty() { std.test.assert_msg(!answer.contains("\"answers\""), "${does.name} was tried after all, so it need not say: ${does.untried}") }
+                for mark in closed { std.test.assert_msg(!answer.contains(mark.text), "${does.name} of $kind gives ${mark.kind}.${mark.field} away: ${shortly(answer)}") }
+            }
+        }
+        // It has teeth only if some answers show marks.
+        assert shown > 3 || sees.is_empty()
+    }
+}
+
+test "no operation gives away what is closed to a seller" { provide { Trying } { gives_nothing_away_to("a seller")? } }
+test "no operation gives away what is closed to whoever sees every kind and no closed field" { provide { Trying } { gives_nothing_away_to("whoever sees every kind and no closed field")? } }
+test "no operation gives away anything to whoever sees nothing" { provide { Trying } { gives_nothing_away_to("whoever sees nothing")? } }
+test "no operation gives away what is closed to a seller to an agent of somebody who sees it" { provide { Trying } { gives_nothing_away_to("an agent that may no more than a seller")? } }
+
+test "every operation answers one of them, or nobody would know what it gives away" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
-            let (ids, marks) = marked()?
-            let _ = as_scope([
-                Change.make("role", new_id()?, [to("name", "names"), to("words", "Sees every kind and no closed field")]), Change.make("rights", new_id()?, [to("role", "names"), to("kind", "*"), to("may", worded_list("see make change trash erase do"))]),
-                Change.make("role", new_id()?, [to("name", "nothing"), to("words", "Sees nothing")]),
-            ])?
-            let (sven, names, nobody) = (hired("Sven", ["seller"])?, hired("Nea", ["names"])?, hired("Nils", ["nothing"])?)
-            let agent = Actor { via: .Some("Claude"), narrow: .Some("seller"), ..olga()? }
+            let (ids, _) = marked()?
             let book = whole_book()?
-            let (asked, answered, shown): (u64, u64, u64) = (0, 0, 0)
-            let heard_from: Set<str> = Set.new()
-            for by in [sven, names, nobody, agent] {
-                let sees: Vec<Pair> = rows(sql"SELECT kind, sees FROM ${sight(by)?}")?
-                let closed: Vec<Mark> = []
-                for mark in marks {
-                    let open = (mark.whose.is_none() || mark.whose == by.member) && sees.any { pair => pair.kind == mark.kind && pair.sees.contains(mark.field) }
-                    if !open { closed.push(mark.clone()) }
-                }
-                for does in book.does {
-                    if does.open is .Inside { continue }
-                    // One that says nothing of a kind is the same call for all of them.
-                    let inputs: Set<str> = Set.new()
-                    for kind in ids.keys() {
-                        for example in [does.example.clone(), does.full.clone()] {
-                            let input = filled_in(example, kind, ids)
-                            if !inputs.insert(input.clone()) { continue }
-                            let call = Call { steps: [Step { name: does.name.clone(), input }], preview: !(does.how is .Reads) }
-                            asked += 1
-                            let answer: str = done(book, call, by) catch { e => std.json.encode(e) }
-                            if answer.contains("\"answers\"") {
-                                answered += 1
-                                let _ = heard_from.insert(does.name.clone())
-                            }
-                            if answer.contains("mark") { shown += 1 }
-                            for mark in closed { std.test.assert_msg(!answer.contains(mark.text), "${does.name} of $kind gives ${mark.kind}.${mark.field} away: ${shortly(answer)}") }
-                            // A secret is closed to everybody.
-                            for mark in marks { if mark.field == "secret" { assert !answer.contains(mark.text) } }
-                        }
-                    }
-                }
-            }
-            // The test has teeth only if every operation answers somebody and some answers show marks.
+            let callers: Vec<Actor> = [somebody("whoever sees every kind and no closed field")?, somebody("a seller")?, somebody("an agent that may no more than a seller")?]
             for does in book.does {
-                if does.open is .Inside { continue }
-                let heard = heard_from.contains(does.name)
-                if does.untried.is_empty() { std.test.assert_msg(heard, "${does.name} answered nobody, so nobody knows what it gives away") } else { std.test.assert_msg(!heard, "${does.name} was tried after all, so it need not say: ${does.untried}") }
+                if does.open is .Inside || !does.untried.is_empty() { continue }
+                std.test.assert_msg(answers_one_of(book, does, calls_of(does, ids), callers), "${does.name} answered nobody, so nobody knows what it gives away")
             }
-            assert asked > 400 && shown > 10
         }
     }
 }

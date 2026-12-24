@@ -423,10 +423,18 @@ it.each([
   ['forgotten', /Gmail had forgotten how far Scope had come/],
   ['failing', /Scope stopped sorting after a problem/],
 ])('says why sorting has stopped: %s', (stopped, sentence) => {
-  server.connection = { ...connected, stopped };
+  server.connection = {
+    ...connected,
+    stopped,
+    ended_at: stopped === 'access' ? '2026-12-24T08:00:00Z' : null,
+  };
   visit();
   expect(screen.getByText('Sorting paused')).toBeVisible();
   expect(screen.getByText(sentence)).toBeVisible();
+  // Turning it on would only be refused.
+  expect(
+    screen.queryAllByRole('button', { name: 'Reconnect Gmail' }),
+  ).toHaveLength(stopped === 'access' ? 1 : 0);
 });
 
 it('pauses, disconnects, and says what the server refuses', async () => {

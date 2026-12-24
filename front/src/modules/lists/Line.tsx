@@ -8,8 +8,8 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { Shown, wordOf } from '@/records/Shown';
-import { type Row } from '@/records/values';
-import { cellClass, checkClass, ROW, rowClass, stuckClass, TRAIL } from '@/lists/styles';
+import { isEmpty, type Row } from '@/records/values';
+import { cellClass, checkClass, plainClass, ROW, rowClass, stuckClass, TRAIL } from '@/lists/styles';
 import { type Shown as Column } from '@/lists/view';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { word } from '~/areas/word';
@@ -67,15 +67,47 @@ type LineProps = {
   /** The column that the keyboard is on, or nothing for the row as a whole. */
   spot?: string;
   words: string;
+  /** Whether it is one line with the name to the left and what else there is to the right, without columns. */
+  isPlain?: boolean;
   onClick: (event: MouseEvent<HTMLElement>, id: string, line: number) => void;
 };
 
 /** A record as a row. Until it has come there are bars where its values are going to stand. */
-export const Line = memo(({ kind, row, line, down, columns, isPicking, isPicked, spot, words, onClick }: LineProps) => {
+export const Line = memo(({ kind, row, line, down, columns, isPicking, isPicked, spot, words, isPlain, onClick }: LineProps) => {
   // What somebody has just typed shows before the server has answered.
   const now = useAtomFamilyStateValue(recordStoreFamilyState, row?.id ?? '') as Row | null | undefined;
   const shown = row && (now ?? row);
   const found = shown && words !== '' ? foundIn(kind, shown, words) : undefined;
+
+  if (isPlain) {
+    return (
+      <div
+        className={`${rowClass} ${plainClass}`}
+        style={{ top: down }}
+        data-row={row?.id}
+        data-picked={isPicked || undefined}
+        data-spot={spot !== undefined ? '' : undefined}
+        onClick={(event) => row && onClick(event, row.id, line)}
+      >
+        {isPicking && (
+          <span data-check="">
+            <Checkbox hoverable checked={isPicked} />
+          </span>
+        )}
+        {shown ? <RecordChip objectNameSingular={kind.name} record={{ ...shown, __typename: kind.name }} size="sm" /> : <Bar />}
+        <div>
+          {shown &&
+            columns
+              .filter(({ field }) => field.name !== kind.label && !isEmpty(field, shown))
+              .map(({ field }) => (
+                <span key={field.name} title={word(field.words)}>
+                  <Shown field={field} row={shown} lines={1} />
+                </span>
+              ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

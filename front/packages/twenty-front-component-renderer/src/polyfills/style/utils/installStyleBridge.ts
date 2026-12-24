@@ -77,7 +77,7 @@ export const installStyleBridge = (styleContainer: Element): void => {
     try {
       (
         styleElement as Element & { appendChild: typeof originalAppendChild }
-      ).appendChild = (child: Node) => {
+      ).appendChild = <T extends Node>(child: T) => {
         const result = originalAppendChild(child);
         syncCssFromStyleElement();
         return result;

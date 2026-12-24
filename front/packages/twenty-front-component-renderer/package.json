@@ -5,8 +5,8 @@
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "rm -rf dist && tsx scripts/front-component-sandbox/build-sandbox-document.ts && vite build && tsgo -p tsconfig.lib.json --declaration --emitDeclarationOnly --noEmit false --outDir dist --rootDir src && tsc-alias -p tsconfig.lib.json --outDir dist",
-    "typecheck": "tsgo -p tsconfig.json"
+    "build": "tsx scripts/front-component-sandbox/build-sandbox-document.ts && tsc -p tsconfig.lib.json && tsc-alias -p tsconfig.lib.json && vite build",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "exports": {
     ".": {
@@ -29,11 +29,11 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@typescript/native-preview": "^7.0.0-dev.20260116.1",
-    "tsc-alias": "^1.8.16",
+    "@typescript/native": "npm:typescript@^7.1.2",
+    "tsc-alias": "^1.9.12",
     "twenty-shared": "workspace:*",
     "twenty-ui": "workspace:*"
   },

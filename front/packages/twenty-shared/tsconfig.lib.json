@@ -2,15 +2,12 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "declaration": true,
-    "declarationMap": true,
     "noEmit": false,
-    "outDir": "../../.cache/tsc",
-    "types": ["node"]
+    "outDir": "dist",
+    "types": ["node"],
+    "emitDeclarationOnly": true,
+    "rootDir": "src"
   },
   "include": ["src/**/*.js", "src/**/*.ts"],
-  "exclude": [
-    "**/*.spec.ts",
-    "**/*.test.ts",
-    "**/__mocks__/**/*"
-  ]
+  "exclude": ["**/*.spec.ts", "**/*.test.ts", "**/__mocks__/**/*"]
 }

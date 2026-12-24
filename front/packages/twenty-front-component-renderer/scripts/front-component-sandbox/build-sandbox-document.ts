@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { build, type Rollup } from 'vite';
 
-import { createDomutilsStubPlugin } from '../worker/createDomutilsStubPlugin';
+import { createDomutilsStubPlugin } from '../worker/createDomutilsStubPlugin.mts';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(dirname, '../..');
@@ -67,7 +67,7 @@ const buildSandboxDocument = async (): Promise<void> => {
         ],
       },
     },
-    logLevel: 'warn',
+    logLevel: 'error',
   });
 
   const rollupOutputs = (

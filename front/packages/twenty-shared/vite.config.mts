@@ -1,7 +1,7 @@
 import path from 'path';
 import { defineConfig } from 'vite';
-import packageJson from './package.json';
-import { createBundledSourcePlugin } from './vite.bundled-source-plugin';
+import packageJson from './package.json' with { type: 'json' };
+import { createBundledSourcePlugin } from './vite.bundled-source-plugin.mts';
 
 const moduleEntries = Object.keys((packageJson as any).exports || {})
   .filter(
@@ -34,13 +34,13 @@ const entryFileNames = (chunk: any, extension: 'cjs' | 'mjs') => {
 
 export default defineConfig(() => {
   return {
-    root: __dirname,
+    root: import.meta.dirname,
     cacheDir: '../../node_modules/.vite/packages/twenty-shared',
     plugins: [createBundledSourcePlugin()],
     resolve: {
       tsconfigPaths: true,
       alias: {
-        '@/': path.resolve(__dirname, 'src') + '/',
+        '@/': path.resolve(import.meta.dirname, 'src') + '/',
       },
     },
     build: {

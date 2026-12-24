@@ -11,6 +11,7 @@
     "noUncheckedIndexedAccess": true,
     "esModuleInterop": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node", "vitest/globals"],
     "outDir": "../../.cache/tsc",
     "paths": {

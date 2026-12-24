@@ -15,12 +15,10 @@ import {
 } from 'vite';
 import svgr from 'vite-plugin-svgr';
 
-import { createWywProfilingPlugin } from 'twenty-shared/vite';
-
 import {
   API_PROXY_PATHS,
   buildApiProxyMatcher,
-} from './src/config/apiProxyPrefixes';
+} from './src/config/apiProxyPrefixes.ts';
 
 const EMOJIBASE_DATA_FILE_NAMES = ['data.json', 'messages.json'];
 
@@ -83,7 +81,7 @@ const buildVersionFilePlugin = (): PluginOption => ({
 });
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, __dirname, '');
+  const env = loadEnv(mode, import.meta.dirname, '');
 
   const {
     VITE_BUILD_SOURCEMAP,
@@ -115,7 +113,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    root: __dirname,
+    root: import.meta.dirname,
 
     server: {
       port: port,
@@ -141,51 +139,43 @@ export default defineConfig(({ mode }) => {
       buildVersionFilePlugin(),
       react({
         // Keeps the English text in the code, so that one that no catalogue has yet is shown and not its id.
-        plugins: [['@lingui/swc-plugin', { stripNonEssentialFields: false }]],
+        plugins: [['@lingui/swc-plugin', { descriptorFields: 'message' }]],
       }),
       svgr(),
       emojibaseDataPlugin(),
       lingui({
-        configPath: path.resolve(__dirname, './lingui.config.ts'),
+        configPath: path.resolve(import.meta.dirname, './lingui.config.ts'),
       }),
-      createWywProfilingPlugin(
-        wyw({
-          include: [path.resolve(__dirname, 'src') + '/**/*.{ts,tsx}'],
-          exclude: [
-            '**/generated-metadata/**',
-            '**/generated-admin/**',
-            '**/testing/mock-data/**',
-            '**/testing/jest/**',
-            '**/testing/hooks/**',
-            '**/testing/utils/**',
-            '**/testing/constants/**',
-            '**/testing/cache/**',
-            '**/*.test.{ts,tsx}',
-            '**/*.spec.{ts,tsx}',
-            '**/__tests__/**',
-            '**/__mocks__/**',
-            '**/types/**',
-            '**/constants/**',
-            '**/states/**',
-            '**/selectors/**',
-            '**/guards/**',
-            '**/schemas/**',
-            '**/utils/**',
-            '**/contexts/**',
-            '**/hooks/**',
-            '**/enums/**',
-            '**/queries/**',
-            '**/mutations/**',
-            '**/fragments/**',
-            '**/graphql/**',
-            '**/decorators/**',
-          ],
-          babelOptions: {
-            presets: ['@babel/preset-typescript', '@babel/preset-react'],
-            plugins: ['@babel/plugin-transform-export-namespace-from'],
+      {
+        // Before the code is compiled, because it looks for the styles in the source.
+        ...wyw({
+          importOverrides: {
+            '@lingui/core': { mock: './lingui-while-building.mjs' },
+            '@lingui/core/macro': { mock: './lingui-while-building.mjs' },
+            // Nothing needs to be said about these, which are in the old module format.
+            ...Object.fromEntries(
+              [
+                '@floating-ui/react',
+                '@sniptt/guards',
+                'addressparser',
+                'lodash.camelcase',
+                'lodash.escaperegexp',
+                'qs',
+                'react',
+                'react-qr-code',
+                'react/jsx-runtime',
+                'transliteration',
+              ].map((name) => [name, { unknown: 'allow' as const }]),
+            ),
+            // Node cannot load the one that is meant for bundlers.
+            'class-validator': { mock: 'class-validator/cjs/index.js' },
           },
+          include: [
+            path.resolve(import.meta.dirname, 'src') + '/**/*.{ts,tsx}',
+          ],
         }),
-      ),
+        enforce: 'pre',
+      },
       ...(env.ANALYZE === 'true'
         ? [
             visualizer({
@@ -232,7 +222,6 @@ export default defineConfig(({ mode }) => {
     },
 
     build: {
-      minify: 'esbuild',
       outDir: 'build',
       sourcemap: VITE_BUILD_SOURCEMAP === 'true' ? 'hidden' : false,
       chunkSizeWarningLimit: Infinity,
@@ -262,9 +251,12 @@ export default defineConfig(({ mode }) => {
         // tsconfig path aliases must be mirrored here.
         {
           find: /^@\//,
-          replacement: path.resolve(__dirname, 'src/modules') + '/',
+          replacement: path.resolve(import.meta.dirname, 'src/modules') + '/',
         },
-        { find: /^~\//, replacement: path.resolve(__dirname, 'src') + '/' },
+        {
+          find: /^~\//,
+          replacement: path.resolve(import.meta.dirname, 'src') + '/',
+        },
         {
           find: 'path',
           replacement: 'rollup-plugin-node-polyfills/polyfills/path',

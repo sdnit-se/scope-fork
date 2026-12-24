@@ -3,15 +3,9 @@
   "compilerOptions": {
     "lib": ["ES2020", "DOM", "ES2021.WeakRef"],
     "allowJs": false,
-    "esModuleInterop": false,
-    "allowSyntheticDefaultImports": true,
     "jsx": "react-jsx",
-    "moduleResolution": "bundler",
-    "strictNullChecks": true,
-    "alwaysStrict": true,
-    "noImplicitAny": true,
-    "strictBindCallApply": false,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node"],
     "paths": {
       "@/*": ["./src/*"]
@@ -22,7 +16,8 @@
     "src/**/*.tsx",
     "src/**/*.d.ts",
     "scripts/**/*.ts",
-    "vite.config.ts"
+    "scripts/**/*.mts",
+    "vite.config.mts"
   ],
   "exclude": [
     "src/host/generated/host-component-registry.ts",

@@ -78,7 +78,7 @@ export const createImageLoadingHost = ({
       pendingRequests.set(requestId, finishRequest);
       image.onload = () => finishRequest('loaded');
       image.onerror = () => finishRequest('error');
-      image.crossOrigin = crossOrigin;
+      image.crossOrigin = crossOrigin as HTMLImageElement['crossOrigin'];
       image.referrerPolicy = referrerPolicy;
 
       if (isNonEmptyString(sizes)) {

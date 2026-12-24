@@ -1,12 +1,20 @@
+import { execSync } from 'node:child_process';
+
+// One test uses the built package, so it is to be as the source is now.
+execSync('bun run --silent packages', {
+  cwd: `${import.meta.dirname}/../..`,
+  stdio: ['ignore', 2, 2],
+});
+
 const jestConfig = {
   silent: true,
   displayName: 'twenty-shared',
   testMatch: ['<rootDir>/src/**/*.{test,spec}.{ts,tsx}'],
   testEnvironment: 'jsdom',
   setupFiles: ['<rootDir>/jest.setup.ts'],
-  transformIgnorePatterns: ['/node_modules/'],
+  transformIgnorePatterns: ['/node_modules/(?!(@lingui|@messageformat)/)'],
   transform: {
-    '^.+\\.[tj]sx?$': [
+    '^.+\\.(m?js|[tj]sx?)$': [
       '@swc/jest',
       {
         jsc: {
@@ -30,6 +38,8 @@ const jestConfig = {
   },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx'],
   extensionsToTreatAsEsm: ['.ts', '.tsx'],
+  cacheDirectory: '../../node_modules/.cache/jest',
+  maxWorkers: 2,
   coverageDirectory: './coverage',
 };
 

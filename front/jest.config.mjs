@@ -1,13 +1,10 @@
-import { readFileSync } from 'fs';
-import { dirname, resolve } from 'path';
-import { pathsToModuleNameMapper } from 'ts-jest';
-import { fileURLToPath } from 'url';
+import { execSync } from 'node:child_process';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const tsConfigPath = resolve(__dirname, './tsconfig.json');
-const tsConfig = JSON.parse(readFileSync(tsConfigPath, 'utf8'));
+// Whoever starts Jest gets the packages and the words as they are now.
+execSync('bun run --silent packages', {
+  cwd: import.meta.dirname,
+  stdio: ['ignore', 2, 2],
+});
 
 const isCI = process.env.CI === 'true';
 
@@ -22,8 +19,6 @@ const swcOptions = {
 };
 
 const jestConfig = {
-  // Jest 29 can't format inline snapshots with Prettier 3 (fixed in Jest 30).
-  prettierPath: null,
   ...(isCI && { reporters: ['./jest-failures-only-reporter.cjs'] }),
   displayName: 'front',
   testMatch: ['<rootDir>/src/**/*.{test,spec}.{js,ts,tsx}'],
@@ -32,7 +27,7 @@ const jestConfig = {
   testEnvironmentOptions: {},
 
   transformIgnorePatterns: [
-    '/node_modules/(?!(twenty-ui|apollo-upload-client|extract-files|is-plain-obj|@preact/signals-core|marked|ai|@ai-sdk|@workflow)/.*)',
+    '/node_modules/(?!(twenty-ui|@lingui|@messageformat|apollo-upload-client|extract-files|is-plain-obj|@preact/signals-core|marked|ai|@ai-sdk|@workflow)/.*)',
     '/packages/',
   ],
   transform: {
@@ -44,9 +39,8 @@ const jestConfig = {
       '<rootDir>/__mocks__/imageMockFront.js',
     '\\.css$': '<rootDir>/__mocks__/styleMock.js',
     '\\?worker$': '<rootDir>/__mocks__/workerMock.js',
-    ...pathsToModuleNameMapper(tsConfig.compilerOptions.paths, {
-      prefix: '<rootDir>/',
-    }),
+    '^@/(.*)$': '<rootDir>/src/modules/$1',
+    '^~/(.*)$': '<rootDir>/src/$1',
   },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx'],
   extensionsToTreatAsEsm: ['.ts', '.tsx'],
@@ -70,6 +64,7 @@ const jestConfig = {
     'display/icon/index.ts',
   ],
   coverageDirectory: './coverage',
+  cacheDirectory: './node_modules/.cache/jest',
   maxWorkers: 3,
   workerIdleMemoryLimit: '512MB',
   errorOnDeprecated: true,

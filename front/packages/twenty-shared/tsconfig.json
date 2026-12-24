@@ -2,24 +2,20 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "allowJs": false,
-    "esModuleInterop": false,
-    "allowSyntheticDefaultImports": true,
-    "strictNullChecks": true,
     "noUncheckedIndexedAccess": true,
-    "alwaysStrict": true,
-    "noImplicitAny": true,
-    "strictBindCallApply": false,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["jest", "node"],
     "paths": {
       "@/*": ["./src/*"]
-    }
+    },
+    "strictFunctionTypes": false
   },
   "include": [
     "src/**/*.ts",
     "scripts/**/*.ts",
     "**/__mocks__/**/*",
     "jest.config.mjs",
-    "vite.config.*.ts"
+    "vite.*.mts"
   ]
 }

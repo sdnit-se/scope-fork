@@ -2,11 +2,13 @@ import { defineConfig, mergeConfig } from 'vitest/config';
 
 import viteConfig from './vite.config';
 
-export default defineConfig((env) =>
-  mergeConfig(viteConfig(env), {
+export default mergeConfig(
+  viteConfig,
+  defineConfig({
     test: {
       environment: 'jsdom',
       globals: true,
+      maxWorkers: 2,
       include: [
         'src/**/*.{test,spec}.{ts,tsx}',
         'design-tokens/**/*.{test,spec}.{ts,tsx}',

@@ -84,7 +84,7 @@ priv fn run(book: Book, errand: Errand) -> Reply needs { Db, Vault, Outside, std
             },
             .Types { head } => Reply { kind: "text/typescript; charset=utf-8", ..ok(types(book, signed_in(book, head, "GET", mut early)?)?) },
             // Until when, in milliseconds, or nothing when it does not end by itself.
-            .Listen { head } => ok(Db.ask(sql"SELECT greatest(floor(extract(epoch FROM ends_at - now()) * 1000), 0) FROM pass WHERE hash = ${signed_in(book, head, "GET", mut early)?.pass}")?),
+            .Listen { head } => ok(Db.ask(sql"SELECT CASE WHEN ends_at IS NOT NULL THEN greatest(floor(extract(epoch FROM ends_at - now()) * 1000), 0) END FROM pass WHERE hash = ${signed_in(book, head, "GET", mut early)?.pass}")?),
             .Visit { does, method, names, query, head, body } => {
                 what = does.clone()
                 let named: Vec<str> = []

@@ -2,8 +2,19 @@
 # Builds Scope and tries the whole program from outside.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-export WORK SSL_CERT_FILE; WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT; trap 'exit 1' INT TERM
+export WORK SSL_CERT_FILE; WORK=$(mktemp -d); trap '[ ! -e "$WORK/image" ] || docker rmi "$(< "$WORK/image")" >/dev/null; rm -rf "$WORK"' EXIT; trap 'exit 1' INT TERM
 ./try postgres
+# The last release that this one comes after, from its image, since somebody may be running that.
+published() {
+  local image commit
+  for commit in $(git rev-list --first-parent --max-count=40 "$(git merge-base HEAD origin/main)"); do
+    image=ghcr.io/sdnit-se/scope/scope:$commit; docker pull --quiet "$image" &>/dev/null || continue
+    echo "$image" > "$WORK/image"
+    printf '#!/bin/sh\nexec docker run --rm --network host -e SCOPE_DATABASE_URL -e SCOPE_SECRET -e SCOPE_ADDRESS -e SCOPE_LISTEN %s "$@"\n' "$image" > "$WORK/before"
+    chmod +x "$WORK/before"; return
+  done
+}
+published & fetched=$!
 ./try blood build scope.main -o "$WORK/scope"
 # The next release, and one that this one cannot work beside: a new kind, better words for a field, and a step in SQL that takes long.
 mkdir "$WORK/later"; cp -r --reflink=auto .blood workspace.blood package.lock move server stand "$WORK/later"
@@ -18,6 +29,7 @@ mkdir "$WORK/later"; cp -r --reflink=auto .blood workspace.blood package.lock mo
 cd server
 ( cd client && bun install --silent --frozen-lockfile && ./node_modules/.bin/tsc -p . )
 SSL_CERT_FILE=$WORK/cert.pem; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost -out "$SSL_CERT_FILE" -keyout "$SSL_CERT_FILE.key" 2>/dev/null
+wait $fetched || true
 # On four cores, as a small server has. Blood gives a program more threads on a large machine, which hides that it asks for too many.
 first=$((RANDOM % ($(nproc) > 4 ? $(nproc) - 3 : 1)))
 taskset --cpu-list $first-$((first + 3)) bun prove/prove.ts "$@"

@@ -145,8 +145,10 @@ priv fn in_steps(book: Book, call: Call, asker: Work, writes: bool, inside: bool
     }
     let told = "[${std.text.join(answers, ",")}]"
     if !writes { return std.json.encode(Answer { id: w.call, answers: told, changes: [], later: [], seen: .None }) }
-    // The moment itself differs between looking and doing, so it is left out.
-    let seen = Db.ask(sql"SELECT md5(coalesce(string_agg(concat_ws(' ', kind, record, was, replace(now::text, to_json(now())::text, '')), ' ' ORDER BY n), '')) FROM change WHERE call = ${w.call}")?
+    // The moment itself differs between looking and doing, so it is left out. What is closed to the caller is in it too, so nobody else can work
+    // it out, or they could find by trying what that is.
+    let lines = Db.ask(sql"SELECT md5(coalesce(string_agg(concat_ws(' ', kind, record, was, replace(now::text, to_json(now())::text, '')), ' ' ORDER BY n), '')) FROM change WHERE call = ${w.call}")?
+    let seen = std.enc.hex_str(Vault.name("seen $lines"))
     if call.expect is .Some(expected) && expected != seen { fail Refusal.new(.Moved, "Something changed since you looked. Look again before you go on.") }
     if !call.preview { remember(w, call.part_of, asked, Kept { answers: told.clone(), seen: .Some(seen.clone()) })? }
     answer(w, told, .Some(seen))?

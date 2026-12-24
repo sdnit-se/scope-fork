@@ -99,14 +99,17 @@ priv const DENIED: str = "SELECT coalesce(json_agg(d), '[]') FROM ($FIELDS_DENIE
 
 /// What a role may do with a kind is what the release says, less what the old role may not. What it opens are the closed fields that the old
 /// role could read, and one that was hidden from a single role there is closed here and opened to the others. A kind that the old program left
-/// open to everybody stays as the release has it, and so do the roles with a star. Of two old roles with one name here the first counts.
+/// open to everybody stays as the release has it, and so do the roles with a star. Of two old roles with one name here the first counts. What
+/// the release itself closes, such as the bookkeeping figures, stays closed to a role that nobody there has: that it could read them is no
+/// habit of anybody's, and maybe nobody ever looked at it.
 priv const RIGHTS: str = """
     WITH here AS (SELECT x ->> 'role' AS role, x ->> 'kind' AS kind, array(SELECT jsonb_array_elements_text(x -> 'may')) AS may FROM jsonb_array_elements({rights}::jsonb) x),
       denied AS ($FIELDS_DENIED),
       closed AS (SELECT x ->> 'kind' AS kind, x ->> 'field' AS field FROM jsonb_array_elements({closed}::jsonb) x UNION SELECT kind, field FROM denied WHERE unseen),
       came AS (SELECT DISTINCT x ->> 'kind' AS kind, x ->> 'field' AS field, x ->> 'table' AS said FROM jsonb_array_elements({fields}::jsonb) x)
     SELECT h.role || '.' || h.kind AS key, jsonb_build_object('may', coalesce((SELECT jsonb_agg(m ORDER BY nr) FROM unnest(h.may) WITH ORDINALITY y (m, nr) WHERE m = ANY (v.may)), '[]'), 'opens', coalesce((
-        SELECT jsonb_agg(c.field ORDER BY c.field) FROM closed c JOIN came f ON f.kind = c.kind AND f.field = c.field AND ltrim(f.said, '_') = o."nameSingular" WHERE c.kind = h.kind AND NOT EXISTS (
+        SELECT jsonb_agg(c.field ORDER BY c.field) FROM closed c JOIN came f ON f.kind = c.kind AND f.field = c.field AND ltrim(f.said, '_') = o."nameSingular" WHERE c.kind = h.kind AND (EXISTS (SELECT FROM core."roleTarget" x WHERE x."roleId" = r.id AND x."userWorkspaceId" IS NOT NULL)
+          OR NOT EXISTS (SELECT FROM jsonb_array_elements({closed}::jsonb) x WHERE x ->> 'kind' = c.kind AND x ->> 'field' = c.field)) AND NOT EXISTS (
           SELECT FROM denied d WHERE d.role = h.role AND d.kind = c.kind AND d.field = c.field AND d.unseen)), '[]')) AS set
     FROM here h JOIN LATERAL (SELECT r.* FROM core.role r WHERE $ROLE = h.role ORDER BY r."createdAt", r.id LIMIT 1) r ON true JOIN (SELECT DISTINCT kind, ltrim(said, '_') AS name FROM came) k ON k.kind = h.kind JOIN core."objectMetadata" o ON o."nameSingular" = k.name AND NOT o."isSystem"
       LEFT JOIN core."objectPermission" p ON p."roleId" = r.id AND p."objectMetadataId" = o.id

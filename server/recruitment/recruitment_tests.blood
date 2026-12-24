@@ -263,3 +263,31 @@ test "a yes to the talent pool holds for a year, and a candidate without one nee
         }
     }
 }
+
+test "confidential notes follow a person who turns out to be another, and whoever merges the two does not hear of them" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, greta) = (hired("Sven", ["seller"])?, hired("Greta", ["recruiter", "confidential"])?)
+            let _ = as_scope([Change.to("setting", id_of("setting:recruitment.months"), [to("value", 1u64)])])?
+            let (kim, twice, lo) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(greta, "change", these([Change.make("person", kim, [to("given", "Kim")]), Change.make("person", twice, [to("given", "Kim igen")]), Change.make("person", lo, [to("given", "Lo")])]))?
+            let one = applied(greta, [to("name", "Kim"), to("person", twice), to("stage", "application")])?
+            let merged = scope.many.Merge { kind: "person", into: kim, from: [twice] }
+            let look = Call { steps: [step("merge", merged)], preview: true }
+            let before = calls(sven, look)?
+            let _ = tried(greta, "change", these([Change.make("sealed", new_id()?, [to("about", twice), to("text", "Kvastskaft om Kim")])]))?
+            // Neither how much there is to change nor what the look stands for says that there is a note.
+            let after = calls(sven, look)?
+            assert at(after, "answers.0.touched") == at(before, "answers.0.touched") && at(after, "changes.*.kind") == at(before, "changes.*.kind")
+            let _ = tried(sven, "merge", merged)?
+            assert notes_about(greta, kim)? == "Kvastskaft om Kim" && notes_about(greta, twice)? == ""
+            // They go when the time of the case is over that they belong to.
+            case_set(greta, one, "stage", to("x", "lost").1)?
+            cases_night()?
+            assert count(sql"SELECT FROM sealed")? == "1"
+            Db.say("UPDATE change SET at = at - interval '2 months'")?
+            cases_night()?
+            assert count(sql"SELECT FROM sealed")? == "0"
+        }
+    }
+}

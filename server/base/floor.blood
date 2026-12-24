@@ -145,13 +145,13 @@ priv const FUNCTIONS: str = r#"
       SELECT coalesce(bool_or(role = ANY (roles) AND 'do' = ANY (may)) AND (narrow IS NULL OR bool_or(role = narrow AND 'do' = ANY (may))), false) FROM line $$;
 
     -- The test in SQL for the rows `t` of a kind that somebody may see at all: not those that belong to somebody else, nor
-    -- those on a record that is closed to them. Every reading and every writing carries it.
+    -- those on a record that is closed to them. Every reading and every writing carries it. It is true until a kind or a right changes.
     CREATE OR REPLACE FUNCTION guard(which text, roles text[], narrow text, me uuid) RETURNS text LANGUAGE sql STABLE AS $$
       SELECT CASE WHEN EXISTS (SELECT FROM role WHERE name = ANY (roles) AND program) THEN 'true' ELSE coalesce(nullif(concat_ws(' AND ',
         CASE WHEN k.mine IS NOT NULL THEN format('(t.%1$I IS NULL OR t.%1$I = %2$L)', k.mine, me) END,
-        CASE WHEN k."on" IS NOT NULL THEN format('(t.%1$I IS NULL AND t.made_by IS NOT DISTINCT FROM %2$L OR (SELECT r.kind FROM record r WHERE r.id = t.%1$I) IN (SELECT kind FROM sight(%3$L, %4$L)))', k."on", me, roles, narrow) END,
-        CASE WHEN k."on" IS NOT NULL THEN (SELECT string_agg(format('NOT EXISTS (SELECT FROM %1$I x WHERE x.id = t.%2$I AND x.%3$I IS NOT NULL AND x.%3$I IS DISTINCT FROM %4$L)', p.name, k."on", p.mine, me), ' AND ')
-          FROM kind p WHERE p.mine IS NOT NULL) END), ''), 'true') END FROM kind k WHERE k.name = which $$;
+        CASE WHEN k."on" IS NOT NULL THEN (SELECT format('(%s OR t.made_by IS NOT DISTINCT FROM %L) AND NOT EXISTS (SELECT FROM record r WHERE r.id IN (%s) AND (r.kind <> ALL (%L)%s))',
+          string_agg(format('t.%I IS NOT NULL', o), ' AND '), me, string_agg(format('t.%I', o), ', '), array(SELECT s.kind FROM sight(roles, narrow) s),
+          (SELECT string_agg(format(' OR r.kind = %1$L AND EXISTS (SELECT FROM %1$I x WHERE x.id = r.id AND x.%2$I IS NOT NULL AND x.%2$I IS DISTINCT FROM %3$L)', p.name, p.mine, me), '') FROM kind p WHERE p.mine IS NOT NULL)) FROM unnest(string_to_array(k."on", ' ')) o) END), ''), 'true') END FROM kind k WHERE k.name = which $$;
 
     -- The jobs that other cells have in hand, each as a number made of its id. A cell holds a lock on its job for as long, which goes with
     -- its connection when it dies.

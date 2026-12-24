@@ -29,7 +29,9 @@ test "a night's round that was missed while Scope was down is done when it comes
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let _ = Db.ask(sql"UPDATE call SET due = now() - interval '2 minutes', id = gen_random_uuid() WHERE timer = 'calls.tidy'")?
             settle(whole_book()?)?
-            assert worked_off()? == 1
+            // Others may have come round too while the test stood in line.
+            let _ = worked_off()?
+            assert Db.ask(sql"SELECT count(*) FROM call WHERE timer = 'calls.tidy' AND answer IS NOT NULL")? == "1"
         }
     }
 }

@@ -247,11 +247,11 @@ export const steps: Step[] = [
     await folder(page, "Email", /^All audiences/)
     await open(page, "messageList", LIST, 0)
   }],
-  ["marketer", "starts a list", "audience", async ({ page }) => {
+  ["marketer", "starts a list", "audience", async ({ page, old }) => {
     await folder(page, "Email", /^All audiences/)
     await click(page, page.getByRole("button", { name: /^Skapa/ }).last())
     await type(page, "Vårens frukostmöte")
-    await key(page, "Enter")
+    await (old ? key(page, "Enter") : press(page, "Skapa"))
     await says(page, "Vårens frukostmöte")
   }],
   ["marketer", "writes a newsletter", "designer", async ({ page, old }) => {

@@ -1,8 +1,6 @@
 import { parsePath } from 'react-router-dom';
 import { isSafeInternalPath } from 'twenty-shared/utils';
 
-import { HOSTED_PAGE_ROUTE_PREFIX } from '@/hosted-page/constants/HostedPageRoutePrefix';
-
 export const isLinkNavigationMenuItemActive = ({
   computedLink,
   location,
@@ -16,11 +14,10 @@ export const isLinkNavigationMenuItemActive = ({
 
   const link = parsePath(computedLink);
 
-  const isHostedSubPage =
-    link.pathname?.startsWith(HOSTED_PAGE_ROUTE_PREFIX) === true &&
-    location.pathname.startsWith(`${link.pathname}/`);
-
-  if (link.pathname !== location.pathname && !isHostedSubPage) {
+  if (
+    link.pathname !== location.pathname &&
+    !location.pathname.startsWith(`${link.pathname}/`)
+  ) {
     return false;
   }
 

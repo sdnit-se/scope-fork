@@ -22,10 +22,10 @@ from=${COMPANY:-$HOME/work/company} mark=$(sha1sum <<< "$at" | cut -c1-12); name
 # Ports of its own for each worktree, or two that start at once would take the same.
 port=${START_PORT:-$((10000 + 16#${mark::6} % 4000 * 2))}
 if [ "${2:-}" = anew ]; then rm -rf "$at"; fi
-mkdir -p "$at/data"; [ -e "$place/clock" ] || echo +0 > "$place/clock"
+mkdir -p "$at/data"; [ -s "$place/clock" ] || echo +0 > "$place/clock"
 exec 7> "$at/lock"; flock --nonblock 7 || { echo "It has been started already."; exit 1; }
-# The day is held against the one that was recorded in the old program, so all of it begins when that was.
-if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then echo "-$(($(date +%s) - $(head -c 200 "$from/day/day.json" | grep -o '"began": *[0-9]*' | grep -o '[0-9]*$') / 1000))" > "$place/clock"; fi
+# While the database is made ready its clock is right, or it would take that for having waited for hours.
+time=$(< "$place/clock"); echo +0 > "$place/clock"
 programs=(stand scope); if [ "$what" = company ] && [ -d "$from" ]; then programs+=(move); fi
 if [ -n "${BUILT:-}" ]; then
   export SCOPE_FRONT=$BUILT/front; for one in "${programs[@]}"; do cp --remove-destination "$BUILT/$one" "$place/$one"; done
@@ -89,6 +89,12 @@ fi
 
 [ -n "${BUILT:-}" ] || ./try types "$place/scope"
 
+# The day is held against the one that was recorded in the old program, so it is as many days ago as that was. The hours are left as they are,
+# since PostgreSQL now and then takes a clock that is behind for one that has run far ahead, and hangs up.
+if [ "${command[0]:-}" = stand/day/day.ts ] && [ -e "$from/day/day.json" ]; then
+  days=$((($(date +%s) - $(head -c 200 "$from/day/day.json" | grep -o '"began": *[0-9]*' | grep -o '[0-9]*$') / 1000 + 43200) / 86400)); time=+0; if [ $days != 0 ]; then time=-${days}d; fi
+fi
+if [ "$time" != +0 ]; then echo "$time" > "$place/clock"; sleep 1.5; fi
 sed "s/localhost:8791/localhost:$screens/" stand/world.json > "$at/world.json"
 rm -f "$at/stand"
 STAND_CERT="$place/cert.pem" moved "$place/stand" "$at/world.json" > "$at/stand" &

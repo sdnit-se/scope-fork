@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { type Where } from 'scope';
 import { LightButton, SearchInput } from 'twenty-ui/components/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
-import { IconArrowDown, IconArrowUp, IconFilter, IconTrash } from 'twenty-ui/icon';
+import { IconArrowDown, IconArrowUp, IconFilter, IconPlus, IconTrash } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
@@ -24,7 +24,7 @@ import { Options } from '@/lists/Options';
 import { testOf, testsIn } from '@/lists/tests';
 import { both, isKept, maySort, sortOf } from '@/lists/view';
 import { type List, useList, usePicks } from '@/lists/useList';
-import { useViewsOpen, Views } from '@/lists/Views';
+import { useMenuOpen, Views } from '@/lists/Views';
 import { word } from '~/areas/word';
 
 const Chips = styled.div`
@@ -190,14 +190,16 @@ const SortButton = ({ list }: { list: List }) => {
 /** What stands above a list: which view it is, the words to look for, tests, orders and how it looks. */
 export const Bar = ({ count }: { count?: number }) => {
   const list = useList();
-  const { place, kind, view, kept, trashed, isTried, mayKeep, tryOut, keep } = list;
+  const { place, kind, view, kept, words, trashed, isTried, mayKeep, tryOut, keep } = list;
   const picks = usePicks(place);
   const isMobile = useIsMobile();
   const [isNew, setIsNew] = useState(false);
-  const openViews = useViewsOpen(place);
+  const openViews = useMenuOpen(`${place}-views`);
+  const openFilter = useMenuOpen(`${place}-filter`);
   const tests = testsIn(view.ask.where);
   const order = view.ask.order ?? [];
   const isShown = trashed || isTried || tests.length > 0 || order.length > 0;
+  const isAsking = tests.length > 0 || words.trim() !== '';
   const saveAs = () => {
     setIsNew(true);
     openViews(true);
@@ -222,7 +224,7 @@ export const Bar = ({ count }: { count?: number }) => {
           <Chips>
             <div>
               {trashed && <Chip Icon={IconTrash} name={t`Deleted`} value="" isDanger onRemove={() => tryOut({ trashed: false })} />}
-              {trashed && (order.length > 0 || tests.length > 0) && <hr />}
+              {trashed && (order.length > 0 || isAsking) && <hr />}
               {order.map((one, n) => {
                 const { field, down } = sortOf(one);
                 const words = fieldOf(kind, field)?.words;
@@ -239,14 +241,16 @@ export const Bar = ({ count }: { count?: number }) => {
                   />
                 );
               })}
-              {order.length > 0 && tests.length > 0 && <hr />}
+              {order.length > 0 && isAsking && <hr />}
+              {words.trim() !== '' && <Chip Icon={IconFilter} name={t`Any field`} value={`: ${words.trim()}`} onRemove={() => tryOut({ words: '' })} />}
               {tests.map((test, n) => (
                 <TestChip key={`${n} ${testOf(test)?.field ?? ''}`} list={list} tests={tests} n={n} />
               ))}
+              <LightButton emphasis="subtle" startIcon={<IconPlus />} onClick={() => openFilter(true)}>{t`Add filter`}</LightButton>
             </div>
             {isTried && (
               <div>
-                <LightButton emphasis="subtle" onClick={() => tryOut({ where: undefined, order: undefined })}>{t`Reset`}</LightButton>
+                <LightButton emphasis="subtle" onClick={() => tryOut({ where: undefined, order: undefined, words: '' })}>{t`Reset`}</LightButton>
                 {mayKeep && <Button size="sm" variant="solid" color="accent" onClick={() => void keep()}>{t`Update view`}</Button>}
                 <Button size="sm" variant="outline" color="accent" onClick={saveAs}>{isKept(view) && mayKeep ? t`Create view` : t`Save as new view`}</Button>
               </div>

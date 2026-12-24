@@ -1,17 +1,12 @@
-import { useLingui } from '@lingui/react';
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
-import { getLocaleTextDirection } from 'twenty-shared/translations';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconArrowDown, IconArrowUp, IconPlus } from 'twenty-ui/icon';
 import { Checkbox } from 'twenty-ui/primitives/input';
-import { useIsMobile } from 'twenty-ui/utilities';
 
-import { RecordColumnResizeHandle } from '@/object-record/record-index/components/RecordColumnResizeHandle';
-import { getRecordColumnResizeOffset } from '@/object-record/record-index/utils/getRecordColumnResizeOffset';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
-import { getUiZoom } from '@/ui/theme/utils/getUiZoom';
+import { Edge } from '@/lists/Edge';
 import { FieldChoices, FieldIcon } from '@/lists/Fields';
 import { checkClass, headClass, ROW, stuckClass, TRAIL } from '@/lists/styles';
 import { useList, usePicks } from '@/lists/useList';
@@ -30,22 +25,10 @@ export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
   const list = useList();
   const { place, kind, view, order, set, tryOut } = list;
   const picks = usePicks(place);
-  const { i18n } = useLingui();
-  const isMobile = useIsMobile();
-  const [drag, setDrag] = useState<{ field: string; width: number; x: number; zoom: number; pointer: number }>();
   const [moved, setMoved] = useState<{ field: string; over?: string }>();
   const sorted = sortOf(order[0]);
   const isSorted = view.ask.order !== undefined && view.ask.order.length > 0;
 
-  const widthAt = (x: number) =>
-    drag &&
-    Math.max(
-      LEAST_WIDTH,
-      Math.round(
-        drag.width +
-          getRecordColumnResizeOffset({ pointerDeltaX: x - drag.x, textDirection: getLocaleTextDirection(i18n.locale), uiZoom: drag.zoom }),
-      ),
-    );
   const drop = (over: string) => {
     if (!moved || moved.field === over) return;
     const one = view.columns.find(({ field }) => field === moved.field);
@@ -59,19 +42,6 @@ export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
   return (
     <div
       style={{ display: 'flex', height: ROW, position: 'sticky', top: 0, zIndex: 3 }}
-      onPointerMove={({ pointerId, clientX }) => {
-        const width = widthAt(clientX);
-        if (drag?.pointer === pointerId && width !== undefined) onResize({ field: drag.field, width });
-      }}
-      onPointerUp={({ pointerId, clientX }) => {
-        const width = widthAt(clientX);
-        if (drag?.pointer !== pointerId || width === undefined || width === drag.width) return;
-        set({ columns: view.columns.map((one) => (one.field === drag.field ? { ...one, width } : one)) });
-      }}
-      onLostPointerCapture={() => {
-        setDrag(undefined);
-        onResize();
-      }}
     >
       {isPicking && (
         <div className={checkClass} style={{ height: ROW - 1 }}>
@@ -91,7 +61,7 @@ export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
           className={n === 0 ? `${headClass} ${stuckClass}` : headClass}
           style={{ width, ...(n === 0 && { position: 'sticky' }) }}
           title={word(field.words)}
-          draggable={n > 0 && !drag}
+          draggable={n > 0}
           data-over={moved?.over === field.name || undefined}
           onDragStart={(event) => {
             event.dataTransfer.effectAllowed = 'move';
@@ -112,19 +82,12 @@ export const Head = ({ columns, isPicking, count, onResize }: HeadProps) => {
           <FieldIcon field={field} />
           <span>{word(field.words)}</span>
           {isSorted && sorted.field === field.name && (sorted.down ? <IconArrowDown size={14} /> : <IconArrowUp size={14} />)}
-          {!isMobile && (
-            <RecordColumnResizeHandle
-              position="end"
-              isResizing={drag?.field === field.name}
-              onPointerDown={(event) => {
-                if (event.button !== 0 || !event.isPrimary) return;
-                event.preventDefault();
-                event.stopPropagation();
-                event.currentTarget.setPointerCapture(event.pointerId);
-                setDrag({ field: field.name, width, x: event.clientX, zoom: getUiZoom(), pointer: event.pointerId });
-              }}
-            />
-          )}
+          <Edge
+            width={width}
+            least={LEAST_WIDTH}
+            onHold={(width) => onResize(width === undefined ? undefined : { field: field.name, width })}
+            onDone={(width) => set({ columns: view.columns.map((one) => (one.field === field.name ? { ...one, width } : one)) })}
+          />
         </div>
       ))}
       <DropdownRoot dropdownId={`${place}-add-column`} type="picker">

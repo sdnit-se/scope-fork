@@ -8,8 +8,8 @@ import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { fieldOf } from '@/records/kinds';
 import { FieldChoices, useFieldIcon } from '@/lists/Fields';
-import { partsOf } from '@/lists/groups';
-import { totalsOf, totalWords } from '@/lists/totals';
+import { everyGroup } from '@/lists/groups';
+import { totalWords } from '@/lists/totals';
 import { useList } from '@/lists/useList';
 import { columnsOf, type Groups, type Looks, mayGroup, shownFields } from '@/lists/view';
 import { LOOKS, looksWords } from '@/lists/Views';
@@ -81,6 +81,28 @@ const FieldsPage = ({ go }: { go: Go }) => {
   );
 };
 
+/** What stands beside the name of each group. */
+export const GroupTotals = () => {
+  const { kind, view, set } = useList();
+  const { groups } = view;
+  const now = groups?.total;
+  const put = (total: Groups['total']) => groups && set({ groups: { ...groups, total } });
+  return (
+    <Dropdown.Section>
+      <Dropdown.OptionItem selected={!now} onSelect={() => put(undefined)}>{t`Count all`}</Dropdown.OptionItem>
+      {shownFields(kind)
+        .filter(({ type }) => type === 'number' || type === 'money')
+        .flatMap((field) =>
+          ['sum', 'average', 'least', 'most'].map((total) => (
+            <Dropdown.OptionItem key={`${field.name} ${total}`} selected={now?.field === field.name && now.total === total} onSelect={() => put({ field: field.name, total })}>
+              {`${totalWords(total, field)}: ${word(field.words)}`}
+            </Dropdown.OptionItem>
+          )),
+        )}
+    </Dropdown.Section>
+  );
+};
+
 /** Which groups there are, and which of them show. */
 const GroupsPage = ({ go }: { go: Go }) => {
   const { kind, view, set } = useList();
@@ -88,9 +110,8 @@ const GroupsPage = ({ go }: { go: Go }) => {
   const by = groups ? fieldOf(kind, groups.by) : undefined;
   const [dragged, setDragged] = useState<string | null>();
   const change = (more: Partial<Groups>) => groups && set({ groups: { ...groups, ...more } });
-  const isListed = by?.type === 'choice' || by?.type === 'flag';
-  const shown = groups && by && isListed ? (groups.shown ?? partsOf({ ...groups, hide_empty: false }, by, undefined).map(({ key }) => key)) : [];
-  const every = by?.type === 'choice' ? [...(by.choices ?? []).filter(({ retired }) => !retired).map(({ is }) => is), null] : by?.type === 'flag' ? ['true', 'false', null] : [];
+  const every = by ? everyGroup(by) : [];
+  const shown = groups?.shown ?? every;
   const nameOf = (key: string | null) => (key === null ? t`No Value` : by?.type === 'flag' ? (key === 'true' ? t`True` : t`False`) : wordOf(by?.choices?.find(({ is }) => is === key) ?? { is: key }));
   const total = groups?.total && fieldOf(kind, groups.total.field ?? '');
 
@@ -113,7 +134,7 @@ const GroupsPage = ({ go }: { go: Go }) => {
         )}
         {groups && view.looks !== 'board' && <Dropdown.ActionItem closeOnClick={false} startIcon={<IconTrash />} onClick={() => { set({ groups: null }); go(undefined); }}>{t`Remove grouping`}</Dropdown.ActionItem>}
       </Dropdown.Section>
-      {isListed && (
+      {every.length > 0 && (
         <Dropdown.Section label={t`Visible groups`}>
           {shown.map((key) => (
             <div
@@ -134,7 +155,7 @@ const GroupsPage = ({ go }: { go: Go }) => {
           ))}
         </Dropdown.Section>
       )}
-      {isListed && every.some((key) => !shown.includes(key)) && (
+      {every.some((key) => !shown.includes(key)) && (
         <Dropdown.Section label={t`Hidden`}>
           {every.filter((key) => !shown.includes(key)).map((key) => (
             <Dropdown.ActionItem key={String(key)} closeOnClick={false} startIcon={<IconEye />} onClick={() => change({ shown: [...shown, key] })}>
@@ -224,20 +245,7 @@ export const Options = () => {
     total: (
       <>
         <Back to="groups" words={t`Calculate`} go={go} />
-        <Dropdown.Section>
-          <Dropdown.OptionItem selected={!view.groups?.total} onSelect={() => view.groups && set({ groups: { ...view.groups, total: undefined } })}>{t`Count all`}</Dropdown.OptionItem>
-          {kind.fields
-            .filter(({ type }) => type === 'number' || type === 'money')
-            .flatMap((field) =>
-              totalsOf(field)
-                .filter((total) => ['sum', 'average', 'least', 'most'].includes(total))
-                .map((total) => (
-                  <Dropdown.OptionItem key={`${field.name} ${total}`} selected={view.groups?.total?.field === field.name && view.groups.total.total === total} onSelect={() => view.groups && set({ groups: { ...view.groups, total: { field: field.name, total } } })}>
-                    {`${totalWords(total, field)}: ${word(field.words)}`}
-                  </Dropdown.OptionItem>
-                )),
-            )}
-        </Dropdown.Section>
+        <GroupTotals />
       </>
     ),
   };

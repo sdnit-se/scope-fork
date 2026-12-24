@@ -1,11 +1,8 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { type Field, type Kind, scope } from 'scope';
-import { IconPlus } from 'twenty-ui/icon';
-import { Button } from 'twenty-ui/primitives/input';
+import { type Field, scope } from 'scope';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { Key } from 'ts-key-enum';
 
@@ -17,9 +14,9 @@ import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSide
 import { PageFocusId } from '@/types/PageFocusId';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { Card, useCards } from '@/lists/Card';
-import { Figure } from '@/lists/Foot';
-import { type Part, PartName, partsOf, withinGroup } from '@/lists/groups';
-import { type Group, useTotals } from '@/lists/totals';
+import { everyGroup, type Part, partsOf, withinGroup } from '@/lists/groups';
+import { LANE, LANE_WIDTH, LaneHead } from '@/lists/LaneHead';
+import { useTotals } from '@/lists/totals';
 import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
 import { both, type Groups } from '@/lists/view';
@@ -59,13 +56,20 @@ const Lane = styled.section`
     z-index: 2;
   }
 
-  & > header > button {
+  & > header > span:last-of-type {
+    display: flex;
+    flex-shrink: 0;
     margin-left: auto;
     opacity: 0;
   }
 
-  &:hover > header > button {
+  &:hover > header > span:last-of-type,
+  & > header:focus-within > span:last-of-type {
     opacity: 1;
+  }
+
+  &[data-over] {
+    box-shadow: inset 2px 0 0 ${themeCssVariables.color.blue};
   }
 
   & > hr {
@@ -89,18 +93,20 @@ type LaneProps = {
   moving?: Moving;
   dragged?: string[];
   here?: string;
+  width: number;
+  onHold: (width?: number) => void;
   onDrag: (ids: string[] | undefined) => void;
   onDrop: (part: Part, at: number, rows: Row[]) => void;
 };
 
-const OneLane = ({ part, by, groups, card, moving, dragged, here, onDrag, onDrop }: LaneProps) => {
-  const { i18n } = useLingui();
+const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold, onDrag, onDrop }: LaneProps) => {
   const store = useStore();
-  const { place, kind, view, where, order, trashed } = useList();
+  const { place, kind, view, where, order, trashed, set } = useList();
   const picks = usePicks(place);
   const makeNew = useNew();
   const [many, setMany] = useState(MORE);
   const [over, setOver] = useState<number>();
+  const [isLaneOver, setIsLaneOver] = useState(false);
   const cards = useRef<HTMLDivElement>(null);
   const within = withinGroup(groups, by, part.key);
   // One more than shows, so that "more" is only said when there is more.
@@ -135,30 +141,47 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, onDrag, onDrop
 
   return (
     <Lane
-      style={{ width: groups.width ?? 200 }}
+      style={{ width }}
       data-lane={String(part.key)}
+      data-over={isLaneOver || undefined}
       onDragOver={(event) => {
-        if (!dragged) return;
+        const isLane = event.dataTransfer.types.includes(LANE);
+        if (!dragged && !isLane) return;
         event.preventDefault();
-        setOver(placeAt(event));
+        if (isLane) setIsLaneOver(true);
+        else setOver(placeAt(event));
       }}
-      onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node) && setOver(undefined)}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+        setOver(undefined);
+        setIsLaneOver(false);
+      }}
       onDrop={(event) => {
         event.preventDefault();
-        const at = shown.slice(0, placeAt(event)).filter(({ id }) => !dragged?.includes(id)).length;
         setOver(undefined);
+        setIsLaneOver(false);
+        const lane = event.dataTransfer.getData(LANE);
+        if (lane) {
+          const key = JSON.parse(lane) as Part['key'];
+          const keys = groups.shown ?? everyGroup(by);
+          if (key !== part.key) set({ groups: { ...groups, shown: keys.filter((one) => one !== key).toSpliced(keys.indexOf(part.key), 0, key) } });
+          return;
+        }
+        const at = shown.slice(0, placeAt(event)).filter(({ id }) => !dragged?.includes(id)).length;
         onDrop(part, at, shown.filter(({ id }) => !dragged?.includes(id)));
       }}
     >
-      <header>
-        <PartName field={by} groups={groups} part={part} locale={i18n.locale} />
-        <LaneTotal kind={kind} groups={groups} group={part.group} />
-        {kind.may.includes('make') && (
-          <Button size="sm" variant="ghost" aria-label={t`New`} onClick={() => void makeNew(kind, both(view.ask.where, within), part.key === null ? {} : by.type === 'link' ? { [by.name]: part.group?.key ?? null } : {})}>
-            <IconPlus size={14} />
-          </Button>
-        )}
-      </header>
+      <LaneHead
+        part={part}
+        by={by}
+        groups={groups}
+        onHold={onHold}
+        onNew={
+          kind.may.includes('make') && !trashed
+            ? () => void makeNew(kind, both(view.ask.where, within), part.key === null ? {} : by.type === 'link' ? { [by.name]: part.group?.key ?? null } : {})
+            : undefined
+        }
+      />
       <div ref={cards}>
         {shown.map(({ id }, n) => (
           <div key={id}>
@@ -191,17 +214,6 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, onDrag, onDrop
   );
 };
 
-const LaneTotal = ({ kind, groups, group }: { kind: Kind; groups: Groups; group: Group | undefined }) => {
-  const { total } = groups;
-  const none: Group = { key: null, count: 0 };
-  return (
-    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-      <Figure field={total?.field ? fieldOf(kind, total.field) : undefined} column={{ field: total?.field ?? '', total: total?.total ?? 'count' }} group={group ?? none} />
-      {total && total.total !== 'count' && ` · ${group?.count ?? 0}`}
-    </span>
-  );
-};
-
 /** Records in columns, by a choice or whom they belong to. A card that is dragged changes that, and its place, in one go. */
 export const Board = () => {
   const { place, kind, view, where, trashed, order } = useList();
@@ -212,6 +224,7 @@ export const Board = () => {
   const { card, ears, editor, isEditing } = useCards();
   const [dragged, setDragged] = useState<string[]>();
   const [moving, setMoving] = useState<Moving>();
+  const [held, setHeld] = useState<number>();
   const [here, setHere] = useState<string>();
   const all = useRef<HTMLDivElement>(null);
 
@@ -282,7 +295,7 @@ export const Board = () => {
   return (
     <All ref={all} {...ears}>
       {parts.map((part) => (
-        <OneLane key={String(part.key)} part={part} by={by} groups={groups} card={card} moving={moving} dragged={dragged} here={here} onDrag={setDragged} onDrop={(...all) => void drop(...all)} />
+        <OneLane key={String(part.key)} part={part} by={by} groups={groups} card={card} moving={moving} dragged={dragged} here={here} width={held ?? groups.width ?? LANE_WIDTH} onHold={setHeld} onDrag={setDragged} onDrop={(...all) => void drop(...all)} />
       ))}
       {editor}
     </All>

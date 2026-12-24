@@ -32,8 +32,13 @@ test "a view comes along as one record with its question, whatever kind of test 
                 {"kind": "person", "where": {"all": [{"has": "Åsa", "field": "name"}, {"any": [{"any": [{"has": "@example", "field": "email"}, {"has": "@example", "field": "more_emails"}]}, {"empty": true, "field": "name"}]}]}}|true|[{"field": "name", "total": "count", "width": 180}]
                 """.trim()
             assert here("SELECT groups, owner = '00000000-0000-4000-8000-000000000032' AS svens FROM view WHERE looks = 'calendar'")? == r#"{"by": "closes", "per": "month"}|true"# && here("SELECT string_agg(name, ' ' ORDER BY name) AS n FROM view WHERE trashed_at IS NOT NULL")? == "Old one"
-            assert here("SELECT ask, columns FROM view WHERE id = '00000000-0000-4000-8000-000000000726'")? == r#"{"kind": "application", "where": {"is": ["confirm", "date", "over"], "field": "keeping"}}|[{"field": "name", "width": 150}]"#
+            assert here("SELECT ask, columns FROM view WHERE id = '00000000-0000-4000-8000-000000000726'")? == r#"{"kind": "application", "where": {"is": ["check", "over"], "field": "keeping"}}|[{"field": "name", "width": 150}]"#
             assert here("SELECT ask, columns FROM view WHERE id = '00000000-0000-4000-8000-000000000727'")? == r#"{"kind": "person", "where": {"empty": false, "field": "blocked_at"}}|[{"field": "phone", "width": 150}]"#
+            // What a view asks for of a choice is one that there is.
+            assert here("""
+                SELECT string_agg(w ->> 'field' || ' ' || x, ', ') AS wrong FROM view v CROSS JOIN LATERAL jsonb_path_query(v.ask -> 'where', 'strict $$.** ? (@.field != null)') w JOIN field f ON f.kind = v.ask ->> 'kind' AND f.name = w ->> 'field' AND f.choices IS NOT NULL
+                  CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(w -> 'is') = 'array' THEN w -> 'is' ELSE '[]' END) x WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(f.choices) c WHERE c ->> 'is' = x)
+                """)? == "-"
             // One test of each sort, in a view of its own.
             let sven = "{\"isCurrentWorkspaceMemberSelected\":true,\"selectedRecordIds\":[\"00000000-0000-4000-8000-000000000033\"]}"
             let said: Vec<(str, str, str, str, str)> = [

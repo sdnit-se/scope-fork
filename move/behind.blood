@@ -12,6 +12,7 @@ priv fn behind(mut p: Plan) {
 
     let old = Place.Marketing
     p.stays("marketing_delivery.consent_request marketing_delivery.tracking_confirmation marketing_delivery.campaign_tracking marketing_delivery.campaign_copy_tracking marketing_delivery.engagement_interaction marketing_delivery.engagement_projection", "Nobody is followed any more when they open or click", old)
+    p.stays("marketing_draft marketing_asset", "What the editor before today's kept. No program reads it any more, and what was sent from it stands on its mailing", old)
     p.stays("marketing_delivery.staff_block marketing_delivery.staff_block_full_read", "A copy of what stands on the people", old)
     p.stays("marketing_delivery.campaign_reply_cursor marketing_delivery.ses_feedback_control marketing_delivery.intake_rate", "How far the old program had come, and how it held back whoever asked too often", old)
     p.stays("marketing_delivery_queue.job marketing_delivery_queue.job_dependency marketing_delivery_queue.queue marketing_delivery_queue.queue_stats marketing_delivery_queue.schedule marketing_delivery_queue.subscription marketing_delivery_queue.version marketing_delivery_queue.warning marketing_delivery_queue.bam", "How the old program worked", old)

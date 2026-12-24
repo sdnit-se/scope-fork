@@ -42,6 +42,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("kept_until", "Kept until", .Date, formula: "(SELECT u FROM case_state(t.id, t.stage, t.closed_on, t.confirmed_at) x (s, u))", reads: KEPT)
     b.field("keeping", "How long it is kept", .Choice, choices: KEEPING, formula: "(SELECT s FROM case_state(t.id, t.stage, t.closed_on, t.confirmed_at) x (s, u))", reads: KEPT)
 
+    b.more("company")
+    b.field("openings", "Openings", .Links, to: "opening", formula: scope.linking("opening", "company"), reads: "opening.company")
+
     b.more("person")
     b.field("applications", "Job applications", .Links, to: "application", formula: scope.linking("application", "person"), reads: "application.person")
     b.field("candidate", "Candidate", .Choice, choices: "warm_up=To warm up, not_ready=Not ready, hot_lead=Hot lead, disqualified=Disqualified")

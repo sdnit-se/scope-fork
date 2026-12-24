@@ -17,6 +17,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("city", "City", .Text)
     b.field("region", "Region", .Text)
     b.field("country", "Country", .Text)
+    b.field("address", "Address", .Text, formula: ADDRESS, reads: "street street2 postcode city region country", shown: "as=parts")
     b.field("linkedin", "LinkedIn", .Text, shown: "as=web")
     b.field("owner", "Account owner", .Link, to: "member")
     b.field("sort", "Kind of company", .Choice, choices: "public=Public sector, private=Private, telecom=Telecom")
@@ -86,6 +87,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
 }
 
 /// The seller's own chance, or the stage's. Won counts in full and lost as nothing, and other currencies are never converted.
+/// An address on one line, as somebody would say it.
+priv const ADDRESS: str = "nullif(concat_ws(', ', t.street, t.street2, nullif(concat_ws(' ', t.postcode, t.city), ''), t.region, t.country), '')"
+
 priv const WEIGHTED: str = """
     CASE WHEN (t.amount).currency = 'SEK' THEN (t.amount).amount * CASE t.stage WHEN 'won' THEN 1 WHEN 'lost' THEN 0 ELSE
       CASE WHEN t.chance IS NULL THEN CASE t.stage WHEN 'qualification' THEN 0.2 WHEN 'meeting' THEN 0.35 WHEN 'proposal' THEN 0.65 WHEN 'negotiation' THEN 0.8 END

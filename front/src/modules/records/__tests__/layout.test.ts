@@ -18,6 +18,8 @@ const person = kind('person', [
   field('c_shoe_size'),
   field('deals', { type: 'links', links: 'deal', reads: ['deal.contact'] }),
   field('made_at', { type: 'time', common: true }),
+  field('picture', { type: 'link', links: 'file', sets: false }),
+  field('merged_into', { type: 'link', links: 'person' }),
 ]);
 const block = (more: Partial<FieldsBlock>): FieldsBlock => ({
   id: 'fields',

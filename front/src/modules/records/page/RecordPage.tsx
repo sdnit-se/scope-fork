@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
 import { lazy, Suspense, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { type Kind } from 'scope';
 import { LightButton, LightIconButton } from 'twenty-ui/components/input';
 import { IconPencil, IconPlus, useIcons } from 'twenty-ui/icon';
@@ -226,6 +227,7 @@ type RecordPageProps = {
 export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
   const { getIcon } = useIcons();
   const store = useStore();
+  const navigate = useNavigate();
   const isMobile = useIsMobile();
   const isBeside = useWorkspaceSurface().type === 'side-panel';
   const isNarrow = isMobile || isBeside;
@@ -255,9 +257,14 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
       ...was,
       [pageKey('record', kind.name)]: next,
     }));
+  // A tab has an address of its own, which says which one is open.
+  const show = (tab: string) => {
+    setActive(tab);
+    void navigate({ hash: tab }, { replace: true });
+  };
   const pick = (next: Picked) => {
     setPicked(next);
-    if (listed.some(({ id }) => id === next.tab)) setActive(next.tab);
+    if (listed.some(({ id }) => id === next.tab)) show(next.tab);
   };
   const addTab = () => {
     const id = crypto.randomUUID();
@@ -266,7 +273,7 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
       tabs: [...tabs, { id, title: t`New tab`, blocks: [] }],
     });
     setPicked({ tab: id });
-    setActive(id);
+    show(id);
   };
 
   const list = (listed.length > 1 || isArranging) && (
@@ -274,7 +281,6 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
       aria-label={word(kind.single ?? kind.words)}
       componentInstanceId={tabList}
       defaultActiveTabId={isNarrow ? opens : undefined}
-      behaveAsLinks={!isArranging}
       onClickTab={isArranging ? (tab) => pick({ tab }) : undefined}
       rightComponent={
         isArranging && (

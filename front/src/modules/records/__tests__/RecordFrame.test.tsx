@@ -1,9 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type Find } from 'scope';
 
+import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { around, field, kind } from '@/records/__tests__/cell';
-import { type Page, pagesState } from '@/records/page/pages';
+import { draftsState, type Page, pagesState } from '@/records/page/pages';
 import { RecordPage } from '@/records/page/RecordPage';
 import { Trashed } from '@/records/page/Trashed';
 import { useRow } from '@/records/seen';
@@ -246,7 +247,9 @@ it('lists people who stand on a mailing list, puts one more there and takes one 
     ]),
   );
 
-  await userEvent.click(screen.getByText('Link existing'));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Lägg till relation' }),
+  );
   await userEvent.click(
     await screen.findByRole('option', { name: 'Åsa Öberg' }),
   );
@@ -262,4 +265,31 @@ it('lists people who stand on a mailing list, puts one more there and takes one 
       ],
     }),
   );
+});
+
+it('is arranged where it stands: a new tab with a block on it, and nothing saved before Save', async () => {
+  const asked = serve({ person: [kim] });
+  const { store, World } = around([company, person]);
+  store.set(pagesState, [page]);
+  store.set(isLayoutCustomizationModeEnabledState.atom, true);
+  render(
+    <World>
+      <RecordPage kind={company} row={{ id: 'c1', name: 'Nordkraft' }} />
+    </World>,
+  );
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Ny flik' }));
+  const beside = await screen.findByRole('complementary');
+  const title = within(beside).getByRole('textbox');
+  await userEvent.clear(title);
+  await userEvent.type(title, 'Var');
+  await userEvent.click(within(beside).getByRole('button', { name: /Pick a/ }));
+  await userEvent.click(await screen.findByRole('option', { name: 'city' }));
+
+  expect(store.get(draftsState)['record.company'].tabs.at(-1)).toMatchObject({
+    title: 'Var',
+    blocks: [{ type: 'field', field: 'city', title: 'city' }],
+  });
+  expect(store.get(draftsState)['record.company'].tabs).toHaveLength(5);
+  expect(asked.filter(({ do: what }) => what === 'change')).toEqual([]);
 });

@@ -62,7 +62,7 @@ export const FieldsEditor = ({
             fullWidth
             aria-label={t`Name of the group`}
             placeholder={t`Group without a name`}
-            value={line.title}
+            value={word(line.title)}
             onChange={(title) => change(lines.with(at, { ...line, title }))}
           />
           {groups.length > 1 && (

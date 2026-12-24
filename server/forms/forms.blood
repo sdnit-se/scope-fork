@@ -29,6 +29,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("yes_words", "Words beside that box", .Text)
     b.field("made_in", "Made in", .Choice)
 
+    b.more("opening")
+    b.field("forms", "Website forms", .Links, to: "form", formula: scope.linking("form", "opening"), reads: "form.opening")
+
     b.more("submission")
     b.field("form", "Form", .Link, to: "form", program: true)
     b.field("person", "Person", .Link, to: "person")

@@ -20,7 +20,7 @@ test "the page of a kind comes along as one record: its tabs, its groups of fiel
             laid_again()?
             assert here("SELECT name IS NULL AS unnamed, sort, kind, layout - 'tabs' AS layout FROM page")? == "true|record|company|{\"opens\": \"${n(942)}\"}"
             assert here("SELECT layout #> '{tabs,0}' FROM page")? == """
-                {"id": "${n(941)}", "icon": "IconHome", "title": "Home", "blocks": [{"id": "${n(951)}", "more": ["linkedin"], "rest": "shown", "type": "fields", "title": "Fields", "groups": [{"title": "General", "fields": ["owner"]}, {"title": "Kontakt", "fields": ["street", "street2", "postcode", "city", "region", "country"]}]}, {"id": "${n(952)}", "only": "phone", "type": "notes", "title": "Notes"}]}
+                {"id": "${n(941)}", "icon": "IconHome", "title": "Home", "blocks": [{"id": "${n(951)}", "more": ["linkedin"], "rest": "shown", "type": "fields", "title": "Fields", "groups": [{"title": "General", "fields": ["owner"]}, {"title": "Kontakt", "fields": ["address"]}]}, {"id": "${n(952)}", "only": "phone", "type": "notes", "title": "Notes"}]}
                 """.trim()
             assert here("SELECT layout #> '{tabs,1}', layout #> '{tabs,2}' IS NULL AS last FROM page")? == """
                 {"id": "${n(942)}", "title": "Kontakter", "blocks": [{"id": "${n(953)}", "type": "field", "field": "people", "looks": "table", "title": "Kontakter", "columns": [{"field": "email", "width": 200}, {"field": "title", "width": 120}]}]}|true

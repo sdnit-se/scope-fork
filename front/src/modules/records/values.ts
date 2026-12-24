@@ -12,7 +12,15 @@ export type Values = Record<string, unknown>;
 /** What a field says of how it is written on a screen, beside what it holds. */
 export type Look = {
   /** A name is written in its parts, which are the fields that it reads. */
-  as?: 'name' | 'phone' | 'web' | 'percent' | 'short' | 'full' | 'relative';
+  as?:
+    | 'name'
+    | 'parts'
+    | 'phone'
+    | 'web'
+    | 'percent'
+    | 'short'
+    | 'full'
+    | 'relative';
   /** The field with the further ones. Both are shown and edited as one, and the first of them stands in this. */
   more?: string;
   /** The field that is written in when somebody changes this one, which is worked out. */
@@ -41,13 +49,17 @@ export const lookOf = (field: Field) =>
     (field.common ? COMMON[field.name] : undefined) ??
     {}) as Look;
 
+/** Whether a field is worked out of others that somebody writes in, as a name is and an address. */
+export const isMade = (field: Field) =>
+  ['name', 'parts'].includes(lookOf(field).as ?? '');
+
 /** The fields that a field is shown and edited with, itself first. */
 export const partsOf = (field: Field): string[] => {
-  const { as, more, through } = lookOf(field);
+  const { more, through } = lookOf(field);
 
   return [
     field.name,
-    ...(as === 'name' ? (field.reads ?? []) : more ? [more] : []),
+    ...(isMade(field) ? (field.reads ?? []) : more ? [more] : []),
     ...(through ? [through] : []),
   ];
 };
@@ -70,12 +82,12 @@ export const isAbout = (field: Field) => field.type === 'links' && !field.links;
 
 /** Whether whoever is signed in writes in the field at all, be it in its parts or through another. */
 export const isWritten = (kind: Kind, field: Field): boolean => {
-  const { as, through } = lookOf(field);
+  const { through } = lookOf(field);
   const sets = (name: string) => fieldOf(kind, name)?.sets ?? false;
 
   return (
     isAbout(field) ||
-    (as === 'name'
+    (isMade(field)
       ? (field.reads ?? []).some(sets)
       : through
         ? sets(through)

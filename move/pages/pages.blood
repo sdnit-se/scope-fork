@@ -28,25 +28,24 @@ priv const FULL: str = "EXISTS (SELECT FROM core.\"pageLayoutTab\" b JOIN core.\
 /// What a row says once what somebody has changed on it is counted.
 priv fn of(row: str, column: str) -> str { "coalesce($row.overrides ->> '$column', $row.\"$column\"::text)" }
 
-/// `named` is every field of every view that a block shows, by its name here and once each: an address is six fields now. `folds` are those
-/// that somebody has put out of the way, by the view they are in.
+/// `known` is what each old field is called here, with an address whole and not by its city as in a list. `named` is every field of every
+/// view that a block shows, by its name here and once each.
 priv const LAYOUT: str = """
-    (WITH known AS MATERIALIZED (SELECT ${moving.views.FIELDS} AS f),
+    (WITH known AS MATERIALIZED (SELECT jsonb_object_agg(k, CASE v ->> 'type' WHEN 'ADDRESS' THEN v || '{"field": "address"}' ELSE v END) AS f FROM jsonb_each(${moving.views.FIELDS}) e (k, v)),
       w AS MATERIALIZED (SELECT w.*, coalesce(w.overrides -> 'configuration', w.configuration) AS c, ${of("w", "title")} AS called, b.id AS tab, coalesce((w.position ->> 'index')::int, (w."gridPosition" ->> 'row')::int, 0) AS nr
         FROM core."pageLayoutTab" b JOIN core."pageLayoutWidget" w ON w."pageLayoutTabId" = b.id WHERE b."pageLayoutId" = t.id AND b."deletedAt" IS NULL AND b."isActive" AND w."deletedAt" IS NULL AND w."isActive"),
       named AS MATERIALIZED (SELECT DISTINCT ON (view, name) * FROM (
-        SELECT x.id, x."viewId"::text AS view, x."viewFieldGroupId" AS its, ${of("x", "isVisible")} = 'true' AND coalesce(${of("g", "isVisible")}, 'true') = 'true' AS seen, (${of("x", "position")})::numeric AS place, x.size, nr, one AS name
-        FROM core."viewField" x LEFT JOIN core."viewFieldGroup" g ON g.id = x."viewFieldGroupId" CROSS JOIN known CROSS JOIN LATERAL jsonb_array_elements_text(CASE f -> x."fieldMetadataId"::text ->> 'type'
-          WHEN 'ADDRESS' THEN '["street", "street2", "postcode", "city", "region", "country"]' ELSE jsonb_build_array(f -> x."fieldMetadataId"::text ->> 'field') END) WITH ORDINALITY e (one, nr)
+        SELECT x.id, x."viewId"::text AS view, x."viewFieldGroupId" AS its, ${of("x", "isVisible")} = 'true' AND coalesce(${of("g", "isVisible")}, 'true') = 'true' AS seen, (${of("x", "position")})::numeric AS place, x.size, one AS name
+        FROM core."viewField" x LEFT JOIN core."viewFieldGroup" g ON g.id = x."viewFieldGroupId" CROSS JOIN known CROSS JOIN LATERAL (SELECT f -> x."fieldMetadataId"::text ->> 'field' AS one) e
         WHERE x."viewId"::text IN (SELECT c ->> 'viewId' FROM w) AND x."deletedAt" IS NULL AND x."isActive" AND one IS NOT NULL) y ORDER BY view, name, seen DESC, place, id),
       block AS (SELECT w.id, tab, nr, jsonb_strip_nulls(jsonb_build_object('id', w.id, 'title', nullif(called, ''), 'only', CASE substring(w."conditionalAvailabilityExpression" FROM 'device == "(MOBILE|DESKTOP)"') WHEN 'MOBILE' THEN 'phone' WHEN 'DESKTOP' THEN 'screen' END)) || CASE w.type::text
           WHEN 'FIELDS' THEN jsonb_strip_nulls(jsonb_build_object('type', 'fields', 'groups', (SELECT jsonb_agg(jsonb_build_object('title', title, 'fields', fields) ORDER BY at, title) FROM (
-              SELECT ${of("g", "name")} AS title, coalesce((${of("g", "position")})::numeric, -1) AS at, jsonb_agg(n.name ORDER BY n.place, n.id, n.nr) AS fields FROM named n LEFT JOIN core."viewFieldGroup" g ON g.id = n.its WHERE n.view = c ->> 'viewId' AND n.seen GROUP BY g.id) y),
-            'more', CASE WHEN c -> 'shouldAllowUserToSeeHiddenFields' = 'true' THEN (SELECT jsonb_agg(n.name ORDER BY n.place, n.id, n.nr) FROM named n WHERE n.view = c ->> 'viewId' AND NOT n.seen) END,
+              SELECT ${of("g", "name")} AS title, coalesce((${of("g", "position")})::numeric, -1) AS at, jsonb_agg(n.name ORDER BY n.place, n.id) AS fields FROM named n LEFT JOIN core."viewFieldGroup" g ON g.id = n.its WHERE n.view = c ->> 'viewId' AND n.seen GROUP BY g.id) y),
+            'more', CASE WHEN c -> 'shouldAllowUserToSeeHiddenFields' = 'true' THEN (SELECT jsonb_agg(n.name ORDER BY n.place, n.id) FROM named n WHERE n.view = c ->> 'viewId' AND NOT n.seen) END,
             'rest', CASE WHEN c -> 'newFieldDefaultVisibility' = 'true' THEN 'shown' WHEN c -> 'shouldAllowUserToSeeHiddenFields' = 'true' THEN 'more' ELSE 'none' END))
           WHEN 'FIELD' THEN jsonb_strip_nulls(jsonb_build_object('type', 'field', 'field', coalesce(f -> (c ->> 'fieldMetadataId') ->> 'field', f -> (c ->> 'fieldMetadataId') ->> 'was', 'nothing'),
             'looks', CASE c ->> 'fieldDisplayMode' WHEN 'CARD' THEN 'cards' WHEN 'TABLE' THEN 'table' WHEN 'EDITOR' THEN 'editor' END,
-            'columns', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('field', n.name, 'width', n.size)) ORDER BY n.place, n.id, n.nr) FROM named n WHERE n.view = c ->> 'viewId' AND n.seen)))
+            'columns', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('field', n.name, 'width', n.size)) ORDER BY n.place, n.id) FROM named n WHERE n.view = c ->> 'viewId' AND n.seen)))
           WHEN 'FORM_FIELD' THEN jsonb_build_object('type', 'field', 'field', coalesce(f -> (c ->> 'fieldMetadataId') ->> 'field', 'nothing'))
           WHEN 'FIELD_RICH_TEXT' THEN '{"type": "field", "field": "body", "looks": "editor"}'
           WHEN 'EMAILS' THEN '{"type": "mail"}' WHEN 'IFRAME' THEN jsonb_build_object('type', 'web', 'address', c ->> 'url') WHEN 'STANDALONE_RICH_TEXT' THEN jsonb_build_object('type', 'text', 'body', CASE WHEN c #>> '{body,tiptap}' LIKE '{%' THEN (c #>> '{body,tiptap}')::jsonb ELSE c #> '{body,markdown}' END)

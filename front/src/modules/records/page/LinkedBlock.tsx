@@ -1,28 +1,34 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
+import { AppPath } from 'twenty-shared/types';
+import { getAppPath } from 'twenty-shared/utils';
 import { type ReactNode, useId, useState } from 'react';
 import { type Field, type Kind, type Linked } from 'scope';
 import { Button } from 'twenty-ui/primitives/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import {
+  IconArrowUpRight,
   IconChevronDown,
-  IconLink,
   IconPlus,
   IconUnlink,
 } from 'twenty-ui/icon';
 import { IconButton } from 'twenty-ui/components/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { toAddress } from '@/lists/address';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { Cell } from '@/records/Cell';
 import { fieldOf, useKind } from '@/records/kinds';
 import { type FieldBlock } from '@/records/page/layout';
+import { Actions } from '@/records/page/BlockFrame';
 import { usualColumns } from '@/records/page/linked';
 import { useLinked } from '@/records/page/useLinked';
 import { type Picked, Picker } from '@/records/Picker';
 import { useRows } from '@/records/seen';
 import { useBegin } from '@/records/useBegin';
-import { type Row } from '@/records/values';
+import { called, type Row } from '@/records/values';
+import { many } from '@/start/kinds';
+import { NavigationButton } from '@/ui/input/components/NavigationButton';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
@@ -209,6 +215,7 @@ const Card = ({
 
 const Cards = ({ of, rows, columns, place, detach }: ListedProps) => {
   const [most, setMost] = useState(AT_FIRST);
+  const remainingCount = rows.length - most;
 
   return (
     <div>
@@ -228,7 +235,7 @@ const Cards = ({ of, rows, columns, place, detach }: ListedProps) => {
           variant="ghost"
           onClick={() => setMost(most + 5 * AT_FIRST)}
         >
-          {t`Show more`}
+          {t`More (${remainingCount})`}
         </Button>
       )}
     </div>
@@ -362,12 +369,17 @@ const Attach = ({ of, without, onPick, onMake }: AttachProps) => {
     <DropdownRoot dropdownId={id} type="picker">
       <Dropdown.Trigger
         render={
-          <Button size="sm" variant="ghost" startIcon={<IconLink />}>
-            {t`Link existing`}
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={t`Add relation`}
+            startIcon={<IconPlus />}
+          >
+            {t`Add`}
           </Button>
         }
       />
-      <DropdownContent align="start">
+      <DropdownContent align="end">
         <Picker
           kinds={[of.name]}
           focusId={id}
@@ -414,6 +426,16 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
   const rows = isNone ? [] : found.rows;
   const count = (row[field.name] as { count?: number } | null)?.count ?? 0;
   const shown = rows?.length ?? 0;
+  const relationLabelPlural = word(of.words).toLocaleLowerCase();
+  const mayMake = Boolean(
+    of.may.includes('make') && by?.sets && !row.trashed_at,
+  );
+  const makeHere = (words: string) =>
+    begin(
+      of.name,
+      { ...(by && { [by.name]: here }), ...called(of, words) },
+      true,
+    );
   const listed = { of, rows: rows ?? [], columns, place: block.id, detach };
 
   return (
@@ -428,26 +450,37 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
       {rows && rows.length > 0 && count > rows.length && (
         <StyledNobody>{t`The first ${shown} of ${count}`}</StyledNobody>
       )}
-      <StyledFoot>
-        {of.may.includes('make') && by?.sets && !row.trashed_at && (
-          <Button
+      <Actions>
+        {by && (
+          <NavigationButton
             size="sm"
             variant="ghost"
-            startIcon={<IconPlus />}
-            onClick={() => void begin(of.name, { [by.name]: here }, true)}
-          >
-            {t`Add New`}
-          </Button>
+            to={`${getAppPath(AppPath.RecordIndexPage, { objectNamePlural: many(of.name) })}?${toAddress({ field: by.name, is: row.id })}`}
+            aria-label={t`See all ${relationLabelPlural} linked to this record`}
+            startIcon={<IconArrowUpRight />}
+          />
         )}
         {attach && (
           <Attach
             of={of}
             without={(rows ?? []).map(({ id }) => id)}
             onPick={attach}
-            onMake={make}
+            onMake={make ?? (mayMake ? makeHere : undefined)}
           />
         )}
-      </StyledFoot>
+      </Actions>
+      {isTable && mayMake && (
+        <StyledFoot>
+          <Button
+            size="sm"
+            variant="ghost"
+            startIcon={<IconPlus />}
+            onClick={() => void makeHere('')}
+          >
+            {t`Add New`}
+          </Button>
+        </StyledFoot>
+      )}
     </div>
   );
 };

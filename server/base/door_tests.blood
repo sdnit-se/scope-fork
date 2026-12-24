@@ -48,6 +48,22 @@ test "a field that another cell has just made is in the types at once" {
     }
 }
 
+test "what the front end is written against, which no database is asked for, is all that a new Scope has" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let book = whole_book()?
+            let all = first_types(book)?
+            // Scope itself sees everything, and writes what nobody else does.
+            let (here, there) = (all.replace("readonly ", "").lines(), types(book, Actor.scope())?.replace("readonly ", "").lines())
+            for i in 0..there.len() { std.test.assert_msg(i < here.len() && here[i] == there[i], "there it is ${there[i]}") }
+            assert here.len() == there.len()
+            let lines: Set<str> = Set.new()
+            for line in all.lines() { let _ = lines.insert(line.clone()) }
+            for line in types(book, olga()?)?.lines() { std.test.assert_msg(lines.contains(line), "the owner has $line") }
+        }
+    }
+}
+
 test "everything in the types has a name of its own, or TypeScript would make one thing of two" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

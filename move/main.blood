@@ -30,6 +30,8 @@ priv fn areas(mut p: Plan) fails { Trouble } {
     moving.intake.area(mut p)
     p.says("mail")
     moving.mail.area(mut p)?
+    p.says("inbox")
+    moving.inbox.area(mut p)
     p.says("dashboards")
     moving.dashboards.area(mut p)
 }

@@ -24,7 +24,7 @@ sql move_marketing < move/trial/marketing.sql
 sql postgres -c 'CREATE DATABASE move_silent TEMPLATE move_marketing' # where nobody has written anything, and which all may look in
 export SCOPE_SECRET="a word that is long enough for this one" SCOPE_ADDRESS=https://crm.example.test SCOPE_LISTEN="127.0.0.1:$((port + 1))"
 scope() { SCOPE_DATABASE_URL="${MOVE_TRIAL_URL%/*}/$1?sslmode=disable" "$WORK/scope" "${@:2}" 2>"$WORK/scope.log" || { cat "$WORK/scope.log"; return 1; }; }
-scope move_new types >/dev/null
+scope move_new settle >/dev/null
 sql move_new -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"check.sh\"}', true); UPDATE setting SET value = '\"Europe/Stockholm\"' WHERE name = 'zone'; COMMIT"
 # And one where the server itself has sealed something, which a test opens.
 sql postgres -c 'CREATE DATABASE move_sealed TEMPLATE move_new'

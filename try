@@ -6,6 +6,8 @@
 #     ./try server/forms                      the tests that stand in this folder, for a quick answer. It says so, since a change can break others
 #     ./try server/forms/forms.blood -k late  any targets and flags of `blood test`
 #     ./try blood build scope.main -o scope   whatever else Blood does
+#     ./try types                             server/client/scope.ts, which the screens are written against, if the server has changed since. The
+#                                             front end does this by itself before anything else.
 #     ./try once PATHS -- COMMAND             a command, unless it has gone well before with these files as they are
 #     ./try postgres                          the PostgreSQL that the tests of all worktrees share. A test that finds none starts it, and it ends
 #                                             when nobody has used it for ten minutes. All of it is in memory.
@@ -59,14 +61,24 @@ program() {
 }
 
 if [ "${1:-}" = postgres ]; then postgres; exit; fi
+kept=${XDG_CACHE_HOME:-$HOME/.cache}/scope-try version=$(blood --version); mkdir -p "$kept/types"
+if [ "${1:-}" = types ]; then
+  types=$kept/types/$(made_of 'server/*.blood' ':!*_tests.blood').ts
+  if cmp --quiet "$types" server/client/scope.ts; then exit; fi
+  echo "server/client/scope.ts is out of date and is made again"
+  if [ -e "$types" ]; then cp "$types" server/client/scope.ts; exit; fi
+fi
 if [ -z "${IN_TRY:-}" ]; then mkdir -p .blood; exec 9>.blood/try.lock; flock -n 9 || { echo "waiting for the other try in this worktree"; flock 9; }; export IN_TRY=1; fi
-kept=${XDG_CACHE_HOME:-$HOME/.cache}/scope-try version=$(blood --version); mkdir -p "$kept"
 follows_exchanges || { export BLOOD_OBJ_CACHE=0 BLOOD_NO_VERDICT_CACHE=1; rm -rf .blood/store-main/k2-objects; }
 # Blood goes on from the last whole that it has checked. Another check of the whole would make the next tests start over.
 if ! cat package.lock - <<< "$version" | cmp --quiet - .blood/checked; then blood pkg fetch; blood check; cat package.lock - <<< "$version" > .blood/checked; fi
 case "${1:-}" in
   "") for one in */package.blood; do once $(files_of "${one%/*}") -- program "${one%/*}"; done ;;
   once) "$@" ;;
+  types) # Of a program that has been built already, when one is named.
+    program=${2:-.blood/types}; [ $# = 2 ] || blood build --dev scope.main -o "$program"
+    "$program" types > "$types.$$"; mv "$types.$$" "$types"; cp "$types" server/client/scope.ts
+    find "$kept/types" -type f -mtime +3 -delete ;;
   blood) exec "$@" ;;
   *)
     if [ $# = 1 ] && [ -e "$1/package.blood" ]; then once $(files_of "$1") -- program "$1"

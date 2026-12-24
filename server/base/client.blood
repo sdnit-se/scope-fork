@@ -57,6 +57,36 @@ priv fn types(book: Book, by: Actor) -> str needs { Db } fails { Refusal } {
     "${whole_types(book, does, kinds, std.text.join(declared(book).texts, "\n"))}$CLIENT"
 }
 
+/// The types of all that any role may be given, in a Scope that no company has added anything to: what the front end is written against.
+/// They are read from the book alone, so that they can be made where there is no database.
+priv fn first_types(book: Book) -> str fails { Refusal } {
+    let does = book.does.filter { one => !(one.open is .Inside) }
+    let kinds: Vec<Kind> = []
+    for kind in book.brings {
+        if kind.kind != "kind" { continue }
+        let fields: Vec<Field> = []
+        for added in [false, true] {
+            for one in book.brings {
+                if one.kind != "field" || one.added != added || text_in(one, "kind") != kind.path { continue }
+                let choices: Option<Vec<Choice>> = decoded(std.json.encode(one.set.value("choices")))?
+                let sets = one.set.value("formula") is .Null && !(one.set.value("program") is .Bool(true))
+                fields.push(Field { choices, sets, ..Field.plain(text_in(one, "name"), text_in(one, "words"), decoded(std.json.encode(one.set.value("type")))?) })
+            }
+        }
+        for one in COMMON_FIELDS { fields.push(Field { sets: false, ..Field.plain(one.0, one.1, one.2) }) }
+        kinds.push(Kind { name: kind.path.clone(), words: text_in(kind, "words"), label: "", may: [], fields })
+    }
+    "${whole_types(book, does, kinds, std.text.join(declared(book).texts, "\n"))}$CLIENT"
+}
+
+priv fn text_in(one: Brought, field: str) -> str { if one.set.value(field) is .Str(text) { text.clone() } else { "" } }
+
+/// What `every_field` gives each kind, in the order that it is asked for.
+priv const COMMON_FIELDS: Vec<(str, str, Holds)> = [
+    ("changed_at", "Changed", .Time), ("changed_by", "Changed by", .Link), ("changed_via", "Changed through", .Text), ("id", "Id", .Id),
+    ("made_at", "Made", .Time), ("made_by", "Made by", .Link), ("made_via", "Made through", .Text), ("trashed_at", "In the trash since", .Time),
+]
+
 /// The types of some operations and kinds, with the types that those are written in.
 priv fn types_of(book: Book, by: Actor, names: Vec<str>) -> str needs { Db } fails { Refusal } {
     let (all, every) = offered(book, by)?

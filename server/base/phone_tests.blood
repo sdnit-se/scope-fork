@@ -92,7 +92,14 @@ test "what stands there and cannot be read is corrected, emptied, merged and ask
             laid("INSERT INTO person (id, given, family) VALUES ('$a', 'Åsa', 'Ek'); INSERT INTO person (id, given, family, phone, more_phones) VALUES ('$b', 'Åsa', 'Ek', 'växeln', '{070-1}'); INSERT INTO company (id, name, domain) VALUES ('$c', 'Acme', NULL), ('$d', 'Acme', 'acme')")?
             assert refusal(sven, "merge", scope.many.Merge { kind: "person", into: a, from: [b] }) == "done" && refusal(sven, "merge", scope.many.Merge { kind: "company", into: c, from: [d] }) == "done"
             assert Db.ask(sql"SELECT concat_ws(' ', phone, more_phones, domain) FROM person, company WHERE person.id = $a AND company.id = $c")? == "växeln {070-1} acme"
+            // A page saves every number of a list at each step, so each of two that cannot be read is taken away or put right by itself.
+            laid("UPDATE person SET phone = NULL, more_phones = '{växeln,08-1 ankn 12}' WHERE id = '$a'")?
+            for (numbers, said) in [("växeln|08-1 ankn 12|070-123 45 67", "done"), ("växeln|070-123 45 67", "done"), ("växeln|08-1 ankn 12", "invalid"), ("070-765 43 21|+46701234567", "done")] {
+                std.test.assert_msg(refusal(sven, "change", these([Change.to("person", a, [to("more_phones", numbers.split("|"))])])).starts_with(said), numbers)
+            }
+            assert Db.ask(sql"SELECT more_phones FROM person WHERE id = $a")? == "{+46707654321,+46701234567}"
             // A list that somebody saved while the field held text goes on asking.
+            laid("UPDATE person SET phone = 'växeln', more_phones = '{070-1}' WHERE id = '$a'")?
             for (kind, ask, found) in [("person", r#"{"field":"phone","is":"växeln"}"#, true), ("person", r#"{"field":"phone","is":["070","växeln"]}"#, true), ("person", r#"{"field":"phone","not":"070"}"#, true), ("person", r#"{"field":"phone","is":"070"}"#, false), ("person", r#"{"field":"more_phones","is":"070-1"}"#, true), ("company", r#"{"field":"domain","is":"acme"}"#, true), ("company", r#"{"field":"domain","not":"acme"}"#, false)] {
                 std.test.assert_msg(at(tried(sven, "find", asking(kind, "{\"fields\":[],\"where\":$ask}"))?, "rows.*.id").contains(if kind == "person" { "$a" } else { "$c" }) == found, ask)
             }

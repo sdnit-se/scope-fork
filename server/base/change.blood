@@ -143,7 +143,7 @@ priv fn changed(w: Work, kind: Kind, ask: Change) -> u64 needs { Db, Vault } fai
 }
 
 /// The fields to set and their values in JSON, checked against the rights and against what each field holds.
-priv fn cleaned(w: Work, kind: Kind, ask: Change) -> Vec<(str, str)> needs { Vault } fails { Refusal } {
+priv fn cleaned(w: Work, kind: Kind, ask: Change) -> Vec<(str, str)> needs { Db, Vault } fails { Refusal } {
     let .Some(set) = ask.set else { return [] }
     let .Object { keys, values } = set else { fail Refusal.on("set", "`set` is an object of fields and values.") }
     let out: Vec<(str, str)> = []
@@ -151,7 +151,7 @@ priv fn cleaned(w: Work, kind: Kind, ask: Change) -> Vec<(str, str)> needs { Vau
         let field = kind.field(keys.get(i))?
         if !field.sets { fail Refusal { code: .Forbidden, ..Refusal.on(field.name, "${field.words} is filled in by Scope or closed to your role.") } }
         // Scope itself goes on with what stands there, as when two records become one that has such a choice or such a number.
-        let value = clean(w.by, field, values.get(i), w.rule.is_some())? ?? "null"
+        let value = clean(w.by, field, values.get(i), w.rule.is_some()) catch { _ => clean(w.by, field, values.get(i), false, standing(kind, field, ask)?)? } ?? "null"
         if field.needed && value == "null" { fail Refusal.on(field.name, "${field.words} cannot be empty.") }
         if field.holds is .Secret && value != "null" {
             // It is sealed to its place, so there has to be one place.
@@ -161,6 +161,14 @@ priv fn cleaned(w: Work, kind: Kind, ask: Change) -> Vec<(str, str)> needs { Vau
         out.push((field.name.clone(), value))
     }
     out
+}
+
+/// What a record has now in a field that holds several values. A page saves all of them at each step, also those that nobody could write
+/// anew, so that one can be taken away or put right at a time.
+priv fn standing(kind: Kind, field: Field, ask: Change) -> Vec<str> needs { Db } fails { Refusal } {
+    let .Some(id) = ask.id else { return [] }
+    if !(field.holds is .Phones | .Choices) { return [] }
+    decoded(Db.ask(sql"SELECT coalesce((SELECT to_json(${field.at()}) FROM ${sql.ident(kind.name)} t WHERE t.id = $id AND ${kind.guard()}), '[]')")?)?
 }
 
 /// Refuses a value that another record has, and says which. The lock on writing keeps the answer true until it is written.
@@ -240,8 +248,8 @@ priv const LONGEST: u64 = 10_000
 
 /// The value in JSON as PostgreSQL reads it, checked against what the field holds. Empty text is no value. There are records with a choice
 /// that is retired since, and with a number or an address on the web that nobody can read. Nobody writes such a value anew, but one that
-/// `stands` somewhere may be asked for, and lists that somebody saved go on asking.
-priv fn clean(by: Actor, field: Field, value: std.json.Value, stands: bool = false) -> Option<str> fails { Refusal } {
+/// `stands` somewhere may be asked for, and lists that somebody saved go on asking. `there` are those that a list may keep.
+priv fn clean(by: Actor, field: Field, value: std.json.Value, stands: bool = false, there: Vec<str> = []) -> Option<str> fails { Refusal } {
     let not = "${field.words} cannot hold ${shortly(std.json.encode(value))}."
     let text = match value {
         .Null => return .None,
@@ -272,13 +280,13 @@ priv fn clean(by: Actor, field: Field, value: std.json.Value, stands: bool = fal
             let all: Vec<str> = []
             for i in 0..items.len() {
                 let said = if items.get(i) is .Str { value: text } { text.clone() } else { std.json.encode(items.get(i)) }
-                all.push(if field.holds is .Phones { number_in(field, said, stands)? } else { mail_address(said) ?? fail Refusal.on(field.name, "$said is not an e-mail address.") })
+                all.push(if field.holds is .Phones { number_in(field, said, stands || there.contains(said))? } else { mail_address(said) ?? fail Refusal.on(field.name, "$said is not an e-mail address.") })
             }
             return .Some(std.json.encode(once_each(all)))
         },
         .List { items } if field.holds is .Choices => {
             for i in 0..items.len() {
-                if !(items.get(i) is .Str { value: text } && chooses(field, text, stands)) { fail Refusal.on(field.name, not) }
+                if !(items.get(i) is .Str { value: text } && chooses(field, text, stands || there.contains(text))) { fail Refusal.on(field.name, not) }
             }
             return .Some(std.json.encode(value))
         },

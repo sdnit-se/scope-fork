@@ -26,9 +26,20 @@ priv fn bits_of(page: str) -> Vec<Bit> {
         if closes { out.push(.Closes(tag)); continue }
         out.push(.Opens { tag: tag.clone(), has })
         // What stands in these is no page.
-        if tag is "script" | "style" | "title" | "textarea" { at = page.lower().find_from("</$tag", at) ?? page.len() }
+        if tag is "script" | "style" | "title" | "textarea" { at = end_of(tag, page, at) }
     }
     out
+}
+
+/// Where the tag begins that closes `tag`. The page is looked through as it is, since letters may take other room when they are made small.
+priv fn end_of(tag: str, page: str, from: u64) -> u64 {
+    let at = from
+    loop {
+        at = page.find_from("</", at) ?? return page.len()
+        let end = at + 2 + tag.len()
+        if end <= page.len() && page.is_char_boundary(end) && page[at + 2..end].eq_ignore_ascii_case(tag) { return at }
+        at += 2
+    }
 }
 
 /// What stands in a tag after its name. `at` is led past the end of it.
@@ -73,8 +84,10 @@ priv fn plainly(text: str) -> str {
         let start = text.find_from("&", at) ?? text.len()
         out.push(text[at..start])
         if start == text.len() { return out }
-        let end = text.find_from(";", start) ?? text.len()
-        let sign: Option<u32> = if end < text.len() && end - start <= 10 { sign_of(text[start + 1..end]) } else { .None }
+        // No name is longer than this.
+        let end = start + 1
+        while end < text.len() && end < start + 10 && text.byte(end) != ';' { end += 1 }
+        let sign: Option<u32> = if end < text.len() && text.byte(end) == ';' { sign_of(text[start + 1..end]) } else { .None }
         if sign is .Some(c) { out.push(std.text.from_scalar(c)); at = end + 1 } else { out.push("&"); at = start + 1 }
     }
     out

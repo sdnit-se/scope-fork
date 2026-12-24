@@ -57,7 +57,7 @@ test "a person is found by their number however it is written, and two companies
             }
             assert at(tried(sven, "find", asking("person", r#"{"fields":[],"where":{"words":"0701"}}"#))?, "rows.0.matched") == r#"[{"field":"phone","quote":"+46701234567"}]"# && at(tried(sven, "find", asking("person", r#"{"fields":["given"],"where":{"none":[{"field":"phone","has":"0701"}]}}"#))?, "rows.*.given") == "Bo"
             let _ = tried(sven, "change", these([Change.make("company", new_id()?, [to("name", "Nordkraft"), to("domain", "https://www.Nordkraft.se/om")])]))?
-            assert refusal(sven, "change", these([Change.make("company", new_id()?, [to("name", "Other"), to("domain", "nordkraft.se")])])) == "taken: Another record already has that web address." && at(tried(sven, "find", asking("company", r#"{"fields":["domain"],"where":{"field":"domain","is":"http://nordkraft.se/"}}"#))?, "rows.0.domain") == "nordkraft.se"
+            assert refusal(sven, "change", these([Change.make("company", new_id()?, [to("name", "Other"), to("domain", "nordkraft.se")])])) == "taken: Another record already has that domain." && at(tried(sven, "find", asking("company", r#"{"fields":["domain"],"where":{"field":"domain","is":"http://nordkraft.se/"}}"#))?, "rows.0.domain") == "nordkraft.se"
             assert refusal(sven, "change", these([Change.make("company", new_id()?, [to("domain", "nowhere")])])) == "invalid: nowhere is not a web address."
         }
     }

@@ -20,6 +20,22 @@ test "a note keeps its text, and a title only where somebody wrote one" {
     }
 }
 
+test "a picture in a text leads to where its file is, there and back" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO note (id, "bodyV2Markdown", "bodyV2Tiptap") VALUES
+                  (n(1), 'See ![pond](https://crm.example.test/file/files-field/' || n(601) || '?token=a.b-c) and [plan](https://crm.example.test/file/files-field/' || n(602) || '), not https://x.example/file/files-field/',
+                    '{"type":"doc","content":[{"type":"image","attrs":{"src":"https://crm.example.test/file/files-field/' || n(601) || '?token=a.b-c","alt":"pond"}}]}');
+                INSERT INTO attachment (id, name, "targetNoteId", file) VALUES (n(202), 'pond', NULL, jsonb_build_array(jsonb_build_object('fileId', n(601)))), (n(201), 'pond', n(1), jsonb_build_array(jsonb_build_object('fileId', n(601))));
+                """)?
+            let _ = laid_again()?
+            assert here("SELECT body, blocks::json #>> '{content,0,attrs}' AS picture FROM note")? == "See ![pond](/file/${n(201)}) and [plan](/file/${n(602)}), not https://x.example/file/files-field/|{\"src\":\"/file/${n(201)}\",\"alt\":\"pond\"}"
+        }
+    }
+}
+
 test "when a task was finished is what the timeline says, or the day it was due if it was brought in, or else its last change" {
     provide { Trying } {
         let (old, new) = trial()?

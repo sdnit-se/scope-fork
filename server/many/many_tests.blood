@@ -67,7 +67,7 @@ test "the one that stays can be given what no two may share, and one that is tak
             let call = at(called(sven, "merge", scope.many.Merge { kind: "company", into: stays, from: [goes] })?, "id")
             let _ = tried(sven, "merge", scope.many.Merge { kind: "person", into: one, from: [other] })?
             assert refusal(sven, "change", these([Change.to("company", stays, [to("domain", "b.test")]), Change.to("person", one, [to("email", "eva@b.test"), to("more_emails", worded_list("eva@a.test"))])])) == "done"
-            assert refusal(sven, "undo", Undo { call: uuid(call)? }) == "taken: Web address is the same as on another record."
+            assert refusal(sven, "undo", Undo { call: uuid(call)? }) == "taken: Domain is the same as on another record."
             assert refusal(sven, "change", these([Change { kind: "company", id: .Some(goes), trash: .Some(false) }])) == "done" && Db.ask(sql"SELECT count(*) FROM company WHERE trashed_at IS NULL AND merged_into IS NULL")? == "2"
         }
     }
@@ -177,10 +177,10 @@ test "a choice that was retired is still found and still merged, and nobody pick
             // Saved lists and the inbox ask for it as before.
             for (ask, found) in [(r#"{"field":"stage","is":"won"}"#, "Won"), (r#"{"field":"stage","is":["won","lost"]}"#, "Won"), (r#"{"field":"stage","not":["won","lost"]}"#, "")] { assert at(tried(sven, "find", asking("deal", "{\"fields\":[\"name\"],\"where\":$ask}"))?, "rows.*.name") == found }
             assert at(tried(sven, "inbox", Nothing {})?, "items.*.title") == ""
-            assert refusal(sven, "find", asking("deal", r#"{"where":{"field":"stage","is":"wonn"}}"#)) == "invalid: Stage cannot hold \"wonn\"."
+            assert refusal(sven, "find", asking("deal", r#"{"where":{"field":"stage","is":"wonn"}}"#)) == "invalid: Sales stage cannot hold \"wonn\"."
             // Whoever saw it on a record may set another, and nobody sets it.
             let saw = Change { from: .Some(objected([to("stage", "won")])), ..Change.to("deal", deal, [to("stage", "lost")]) }
-            assert refusal(sven, "change", these([saw])) == "done" && refusal(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])])) == "invalid: Stage cannot hold \"won\"."
+            assert refusal(sven, "change", these([saw])) == "done" && refusal(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])])) == "invalid: Sales stage cannot hold \"won\"."
             assert refusal(olga, "merge", scope.many.Merge { kind: "company", into: one, from: [other] }) == "done" && Db.ask(sql"SELECT customer FROM company WHERE id = $one")? == "former"
         }
     }

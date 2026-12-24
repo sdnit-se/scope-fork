@@ -253,8 +253,11 @@ pub struct AField {
     /// Filled in by Scope alone.
     pub program: bool = false,
     pub searched: bool = false,
+    /// What it is, for whoever points at it. A figure says here what it is worked out from.
+    pub says: str = "",
     /// How a screen writes it, beside what it holds: `as=phone`, `as=web`, `as=percent decimals=1`, or `as=name` for one that is written in the
-    /// fields it reads. With `more=more_emails` the two are shown and edited as one.
+    /// fields it reads. With `more=more_emails` the two are shown and edited as one, and one with `through=heading` is worked out until
+    /// somebody writes it, which they do in the other.
     pub shown: str = "",
 }
 
@@ -277,7 +280,7 @@ pub fn Book.field(mut b: Book, name: str, words: str, holds: Holds, more: AField
     let reads: Option<Vec<str>> = if more.reads.is_empty() { .None } else { .Some(more.reads.split(" ")) }
     let choices: Option<Vec<Choice>> = if more.choices.is_empty() { .None } else { .Some([Choice.of(one) for one in more.choices.split(", ")]) }
     b.brings.push(Brought { kind: "field", path, added: b.adds, set: Values.of([
-        a_text("kind", kind), a_text("name", name), a_text("words", words), to("type", holds), a_text("links", more.to), to("choices", choices), a_text("formula", more.formula), to("reads", reads),
+        a_text("kind", kind), a_text("name", name), a_text("words", words), a_text("description", more.says), to("type", holds), a_text("links", more.to), to("choices", choices), a_text("formula", more.formula), to("reads", reads),
         a_flag("closed", more.closed), a_flag("one", more.one), a_flag("needed", more.needed), a_flag("fixed", more.fixed), a_flag("program", more.program), a_flag("searched", more.searched), ("shown", shown_as(more.shown)),
     ]) })
 }

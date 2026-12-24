@@ -22,7 +22,6 @@ export enum SidePanelPages {
   PageLayoutRecordPageWidgetTypeSelect = 'page-layout-record-page-widget-type-select',
   ComposeEmail = 'compose-email',
   ComposeCalendarEvent = 'compose-calendar-event',
-  CreateRelatedRecord = 'create-related-record',
   RecordCreationForm = 'record-creation-form',
   RecordCreationFormSettings = 'record-creation-form-settings',
   SettingsMetadataTranslations = 'settings-metadata-translations',

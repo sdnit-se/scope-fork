@@ -12,11 +12,6 @@ export const groupMentionSearchResultsBySection = (
   ];
 
   return [
-    ...items.filter(
-      (item) =>
-        isWorkspaceMemberMentionSearchResult(item) &&
-        !isWorkspaceMemberMentionSearchResult(item),
-    ),
     ...items.filter(isWorkspaceMemberMentionSearchResult),
     ...objectNamesInRankOrder.flatMap((objectNameSingular) =>
       recordItems.filter(

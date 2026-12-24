@@ -15,9 +15,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("blocks", "Text as the editor keeps it", .Prose)
     b.field("owner", "For", .Link, to: "member")
     b.field("due", "Due", .Time)
-    b.field("state", "State", .Choice, choices: "*todo=To do, doing=In progress, done=Done")
+    b.field("state", "Status", .Choice, choices: "*todo=To do, doing=In progress, done=Done")
     b.goes_by("task.state", "todo done", "Reminders and the inbox go by it.")
-    b.field("finished_at", "Finished", .Time, program: true)
+    b.field("finished_at", "Finished at", .Time, program: true, says: "Filled in when somebody ticks it.")
     b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
     b.field("origin", "Id before the import", .Text, program: true)
     b.field("origin_owner", "Owner before the import", .Text, program: true)
@@ -26,7 +26,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("heading", "Title somebody wrote", .Text, searched: true)
     b.field("body", "Text", .Prose, searched: true)
     b.field("blocks", "Text as the editor keeps it", .Prose)
-    b.field("title", "Title", .Text, formula: TITLE, reads: "heading body")
+    b.field("title", "Title", .Text, formula: TITLE, reads: "heading body", shown: "through=heading", says: "The first line of the text until somebody writes a title.")
     b.field("sort", "Kind of note", .Choice, choices: "note=Note, call=Call, meeting=Meeting, email=E-mail")
     b.field("happened", "Happened", .Time)
     b.field("about", "Is about", .Links, formula: scope.linking_by("about", "item", "target"), reads: "about.item about.target")
@@ -79,8 +79,12 @@ priv fn may_be_linked(lines: Vec<scope.Done>) needs { scope.Records } fails { sc
 @derive(Copy, std.Json)
 priv struct Link { item: scope.Id, target: scope.Id }
 
+@derive(Copy, std.Json)
+priv struct Before { id: scope.Id, target: scope.Id, by_rule: bool }
+
 /// What is written about a contact, a deal or a company below stands on their account too. The link is made with the other one and then
 /// stays: a contact who changes employer leaves the notes behind, and what is written before somebody has a company stays theirs alone.
+/// One that somebody has taken off is not made again.
 priv fn on_the_account(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     let new = lines.filter { line => line.is_new() }
     if new.is_empty() { return }
@@ -90,10 +94,38 @@ priv fn on_the_account(lines: Vec<scope.Done>) needs { scope.Records } fails { s
         WHERE a.id = ANY (${ids(new)}) AND a.trashed_at IS NULL AND NOT EXISTS (SELECT FROM apart x WHERE x.item = a.item)
           AND NOT EXISTS (SELECT FROM about o WHERE o.item = a.item AND o.target = account(w.company) AND o.trashed_at IS NULL)
         """)?
+    if links.is_empty() { return }
+    let before: Vec<Before> = scope.known(sql"""
+        SELECT id, target, coalesce((SELECT c.rule IS NOT NULL FROM change c WHERE c.record = a.id AND c.now ? 'trashed_at' ORDER BY c.n DESC LIMIT 1), false) AS by_rule
+        FROM about a WHERE id = ANY (${scope.listed([std.text.show(joining(one)) for one in links])}::uuid[])
+        """)?
     let changes: Vec<scope.Change> = []
-    for one in links { changes.push(scope.Change.make("about", scope.Records.fresh()?, [scope.to("item", one.item), scope.to("target", one.target)])) }
+    for one in links {
+        let id = joining(one)
+        let there = before.find_index { was => was.id == id }
+        if there is .Some(at) && before[at].target == one.target {
+            if before[at].by_rule { changes.push(scope.Change { kind: "about", id: .Some(id), trash: .Some(false) }) }
+        } else {
+            changes.push(scope.Change.make("about", if there.is_some() { scope.Records.fresh()? } else { id }, [scope.to("item", one.item), scope.to("target", one.target)]))
+        }
+    }
     let _ = scope.Records.put(changes)?
 }
+
+/// The id of a link that Scope makes, from what it joins. It is the one that the program before this gave it (a UUID of version 5), so either
+/// knows such a link from those that people made.
+priv fn joining(link: Link) -> scope.Id {
+    let name = std.bytes.Bytes.new()
+    name.push_bytes(ACCOUNT_LINKS)
+    name.push_str("${link.item}:${link.target}")
+    let hash = std.crypto.sha1(name.view_of())
+    hash[6] = hash[6] % 16 + 80
+    hash[8] = hash[8] % 64 + 128
+    let hex = std.enc.hex_str(hash[..16])
+    scope.Id.parse("${hex[..8]}-${hex[8..12]}-${hex[12..16]}-${hex[16..20]}-${hex[20..32]}") ?? link.item
+}
+/// 09068055-dad4-4e4f-a09e-ccedb8424ece
+priv const ACCOUNT_LINKS: [u8; 16] = [0x09, 0x06, 0x80, 0x55, 0xda, 0xd4, 0x4e, 0x4f, 0xa0, 0x9e, 0xcc, 0xed, 0xb8, 0x42, 0x4e, 0xce]
 
 @derive(Copy, std.Json)
 priv struct Of { id: scope.Id }

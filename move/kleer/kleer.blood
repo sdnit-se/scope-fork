@@ -24,4 +24,5 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.more("deal")?
     p.money("invoiced_since_won", "invoicedSinceWon")
     p.same("months_since_won", "monthsSinceWon")
+    p.awaits("_kleerMonth _kleerAssignment")
 }

@@ -1,0 +1,198 @@
+import {
+  type CountryCode,
+  parsePhoneNumberFromString,
+} from 'libphonenumber-js';
+import { type Choice, type Field, type Kind } from 'scope';
+
+/** Where a column of a file goes: a field, or for money its amount or its currency, and for a link a field that says which record it is. */
+export type Place = { field: Field; part?: 'amount' | 'currency'; by?: Field };
+
+export const idOf = ({ field, part, by }: Place) =>
+  [field.name, part, by?.name].filter(Boolean).join('.');
+
+/** Fields that say which record it is: its id, and whatever no two may share. */
+export const namesIt = (kind: Kind | undefined) =>
+  (kind?.fields ?? []).filter(({ name, one }) => name === 'id' || one);
+
+/** Every place that somebody can fill from a file. */
+export const placesIn = (kind: Kind, kinds: Kind[]): Place[] =>
+  kind.fields.flatMap((field): Place[] => {
+    if (field.name === 'id') return [{ field }];
+    if (!field.sets || field.common) return [];
+    if (field.type === 'money')
+      return [
+        { field, part: 'amount' },
+        { field, part: 'currency' },
+      ];
+    if (field.type === 'link')
+      return namesIt(kinds.find(({ name }) => name === field.links)).map(
+        (by) => ({ field, by }),
+      );
+    if (
+      field.type === 'any' ||
+      field.type === 'data' ||
+      field.type === 'secret'
+    )
+      return [];
+
+    return [{ field }];
+  });
+
+const YES = new Set(['yes', 'ja', 'true', 'sant', '1', 'x', 'y', 'j']);
+const NO = new Set(['no', 'nej', 'false', 'falskt', '0', 'n']);
+
+/** `1 234,50` and `1,234.50` are the same amount. */
+export const numberIn = (text: string): number | undefined => {
+  const bare = text.replace(/[\s  ']/g, '').replace(/(kr|sek|%)$/i, '');
+  const last = Math.max(bare.lastIndexOf(','), bare.lastIndexOf('.'));
+  const after = bare.length - last - 1;
+  // One mark with three digits after it parts the thousands, as in `1.234`, if it is a comma or there are several.
+  const parts = bare.split(/[,.]/).length - 1;
+  const decimal =
+    last >= 0 &&
+    !(parts > 1 && new Set(bare.match(/[,.]/g)).size === 1) &&
+    !(after === 3 && parts === 1 && bare[last] === ',');
+  const plain = decimal
+    ? `${bare.slice(0, last).replace(/[,.]/g, '')}.${bare.slice(last + 1)}`
+    : bare.replace(/[,.]/g, '');
+
+  return /^[-−]?\d+(\.\d+)?$/.test(plain)
+    ? Number(plain.replace('−', '-'))
+    : undefined;
+};
+
+/** `2027-01-31`, `31/1 2027`, `31.1.2027` or `20270131`. The day comes before the month, as nearly everywhere. */
+export const dayIn = (text: string): string | undefined => {
+  const [, year, month, day] =
+    /^(\d{4})[-/.]?(\d{1,2})[-/.]?(\d{1,2})(?:[T ].*)?$/.exec(text) ?? [];
+  const [, day2, month2, year2] =
+    /^(\d{1,2})[-/.](\d{1,2})[-/. ](\d{4})$/.exec(text) ?? [];
+  const [y, m, d] = year ? [year, month, day] : [year2, month2, day2];
+  if (!y) return undefined;
+  const iso = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const there = new Date(`${iso}T00:00:00Z`);
+
+  return !Number.isNaN(there.getTime()) && there.toISOString().startsWith(iso)
+    ? iso
+    : undefined;
+};
+
+export const plain = (text: string) =>
+  text
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/** The choice that a cell means, by its value or by how it is called. */
+export const choiceIn = (
+  text: string,
+  choices: Choice[],
+  word: (english: string) => string,
+) =>
+  choices.find(
+    ({ is, words }) =>
+      is === text ||
+      [is, words ?? is, word(words ?? is)].map(plain).includes(plain(text)),
+  )?.is;
+
+/** What a cell of several says: a list as a file from Scope has it, or parted by commas, semicolons or lines. */
+export const severalIn = (text: string): string[] => {
+  try {
+    const list: unknown = JSON.parse(text);
+    if (Array.isArray(list)) return list.map(String);
+  } catch {
+    // It is no such list.
+  }
+
+  return text
+    .split(/[,;\n]/)
+    .map((one) => one.trim())
+    .filter((one) => one !== '');
+};
+
+export type Meant = {
+  word: (english: string) => string;
+  /** The country whose numbers are written without a code. */
+  country: CountryCode | undefined;
+  /** What somebody has said that the words in a column mean, by the words. `null` is nothing. */
+  choices?: Record<string, string | null>;
+};
+
+export type Read = { value?: unknown; wrong?: true };
+
+/** What a cell means for its place. Nothing at all when it is empty, and `wrong` when it cannot be that. */
+export const read = (
+  cell: string,
+  { field, part }: Place,
+  { word, country, choices }: Meant,
+): Read => {
+  const text = cell.replace(/^‍/, '').trim();
+  if (text === '') return {};
+  const kept = (value: unknown): Read =>
+    value === undefined ? { wrong: true } : { value };
+
+  if (part === 'currency')
+    return kept(/^[a-z]{3}$/i.test(text) ? text.toUpperCase() : undefined);
+  switch (field.type) {
+    case 'money':
+    case 'number':
+      return kept(numberIn(text));
+    case 'flag':
+      return kept(
+        YES.has(plain(text)) ? true : NO.has(plain(text)) ? false : undefined,
+      );
+    case 'date':
+      return kept(dayIn(text));
+    case 'time': {
+      const at = new Date(dayIn(text) === text ? `${text}T00:00:00` : text);
+
+      return kept(Number.isNaN(at.getTime()) ? undefined : at.toISOString());
+    }
+    case 'email':
+      return kept(
+        /^[^\s@<>,"]+@[^\s@<>,"]+\.[^\s@<>,"]+$/.test(text)
+          ? text.toLowerCase()
+          : undefined,
+      );
+    case 'emails': {
+      const all = severalIn(text);
+
+      return kept(
+        all.every((one) => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(one))
+          ? all.map((one) => one.toLowerCase())
+          : undefined,
+      );
+    }
+    case 'choice': {
+      const { choices: there } = field;
+      if (!there) return { value: text };
+      const said = choices?.[text];
+      if (said === null) return {};
+
+      return kept(said ?? choiceIn(text, there, word));
+    }
+    case 'choices': {
+      const all = severalIn(text);
+      const { choices: there } = field;
+      if (!there) return { value: all };
+      const found = all.map((one) =>
+        choices?.[one] === null
+          ? null
+          : (choices?.[one] ?? choiceIn(one, there, word)),
+      );
+      if (found.includes(undefined)) return { wrong: true };
+      const values = [...new Set(found.filter((one) => one !== null))];
+
+      return values.length === 0 ? {} : { value: values };
+    }
+    default: {
+      const look = field.shown as { as?: string } | null | undefined;
+      if (look?.as !== 'phone') return { value: text };
+      const phone = parsePhoneNumberFromString(text, country);
+
+      return kept(phone?.isPossible() ? phone.number : undefined);
+    }
+  }
+};

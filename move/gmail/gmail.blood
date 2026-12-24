@@ -1,0 +1,6 @@
+/// A colleague's own Gmail. Nothing of it is laid yet.
+namespace moving.gmail
+
+pub fn area(mut p: moving.Plan) {
+    p.awaits("core.connectedAccount core.connectionProvider core.applicationRegistrationVariable")
+}

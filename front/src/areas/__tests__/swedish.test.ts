@@ -2,55 +2,45 @@ import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { compileMessage } from '@lingui/message-utils/compileMessage';
-import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 
+import { saidBefore } from '~/areas/swedish';
 import { messages } from '~/locales/generated/sv-SE';
 
-const compiled = (text: string) =>
-  JSON.stringify([compileMessage(text)].flat());
+const here = join(__dirname, '..');
+const words = globSync('*/sv.json', { cwd: here }).flatMap((file) =>
+  Object.entries<string>(
+    JSON.parse(readFileSync(join(here, file), 'utf8')),
+  ).map(([english, swedish]) => ({ file, english, swedish })),
+);
 
-// Where the old catalogue has no Swedish, the compiled one holds the English text, which an area may well replace.
-const untranslated = readFileSync(
-  join(__dirname, '../../locales/sv-SE.po'),
-  'utf8',
-)
-  .split('\n\n')
-  .filter((entry) => entry.trimEnd().endsWith('\nmsgstr ""'))
-  // The catalogue still has the ids that Lingui made before version 6, which now writes two of the characters otherwise.
-  .map((entry) =>
-    /js-lingui-id: (\S+)/
-      .exec(entry)?.[1]
-      .replaceAll('+', '-')
-      .replaceAll('/', '_'),
-  );
+it('has one Swedish for what two areas say, since both are asked for by the English text', () => {
+  const known = new Map<string, string>();
+  const others = words.filter(({ english, swedish }) => {
+    const before = known.get(english) ?? swedish;
+    known.set(english, before);
+    return before !== swedish;
+  });
 
-// The words of all areas and the old catalogue become one, so a second Swedish for a text would change other screens too.
-it('gives an English text the same Swedish everywhere', () => {
-  const known = new Map(
-    Object.entries(messages)
-      .filter(([id]) => !untranslated.includes(id))
-      .map(([id, old]) => [id, JSON.stringify(old)]),
-  );
-  const others = globSync('*/sv.json', { cwd: join(__dirname, '..') }).flatMap(
-    (file) => {
-      const words: Record<string, string> = JSON.parse(
-        readFileSync(join(__dirname, '..', file), 'utf8'),
-      );
+  expect(others).toEqual([]);
+});
 
-      return Object.entries(words).flatMap(([english, swedish]) => {
-        const id = generateMessageId(english);
-        const here = compiled(swedish);
-        const before = known.get(id);
+// `t` would give the Swedish that the old screens have. Say it in other English words, or with a `context`.
+it('does not count on a Swedish of its own for a text in `t` that the old catalogue has', () => {
+  const others = words
+    .map((word) => ({ ...word, before: saidBefore(messages, word.english) }))
+    .filter(
+      ({ english, swedish, before }) =>
+        before !== undefined &&
+        before !== JSON.stringify([compileMessage(swedish)].flat()),
+    )
+    .filter(({ file, english }) => {
+      const text = english.replace(/\{(\w+)\}/g, '${$1}');
 
-        if (before === undefined) {
-          known.set(id, here);
-          return [];
-        }
-
-        return before === here ? [] : [{ file, english, here, before }];
+      return globSync(join(here, file, '../**/*.{ts,tsx}')).some((source) => {
+        const code = readFileSync(source, 'utf8');
+        return code.includes(`t\`${text}\``) || code.includes(`>${text}<`);
       });
-    },
-  );
+    });
 
   expect(others).toEqual([]);
 });

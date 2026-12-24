@@ -1,0 +1,6 @@
+/// What the company has filled in. Nothing of it is laid yet.
+namespace moving.production
+
+pub fn area(mut p: moving.Plan) {
+    p.awaits("core.applicationVariable core.keyValuePair")
+}

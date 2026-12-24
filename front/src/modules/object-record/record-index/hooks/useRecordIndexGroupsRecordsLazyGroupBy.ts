@@ -7,7 +7,7 @@ import { useObjectPermissions } from '@/object-record/hooks/useObjectPermissions
 import { generateGroupsRecordsGroupByQuery } from '@/object-record/record-aggregate/utils/generateGroupsRecordsGroupByQuery';
 
 import { useRecordIndexGroupCommonQueryVariables } from '@/object-record/record-index/hooks/useRecordIndexGroupCommonQueryVariables';
-import { buildGroupByFieldObject } from '@/page-layout/widgets/graph/utils/buildGroupByFieldObject';
+import { buildGroupByFieldObject } from '@/object-record/record-index/utils/buildGroupByFieldObject';
 import { useCallback, useMemo } from 'react';
 import { type Nullable } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';

@@ -1,0 +1,85 @@
+import { type Field, type Linked, type Money } from 'scope';
+
+/** One column of a file: its heading, and what a record has there. */
+type Column = {
+  heading: string;
+  of: (row: Record<string, unknown>) => unknown;
+};
+
+type Words = {
+  /** The reader's word for one of the server's. */
+  word: (english: string) => string;
+  amount: string;
+  currency: string;
+};
+
+/** Stands before what a spreadsheet would take for a formula. Nobody sees it, and it is taken away again when the file comes back. */
+const HARMLESS = '‍';
+
+/** A cell as a file with commas takes it. */
+export const cell = (value: unknown): string => {
+  if (value === null || value === undefined) return '';
+  const text =
+    typeof value === 'string'
+      ? value.replace(/^(?=[=+\-@\t\r])/, HARMLESS)
+      : JSON.stringify(value);
+
+  return /[,"\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+};
+
+export const columnsOf = (fields: Field[], words: Words): Column[] => [
+  { heading: 'Id', of: ({ id }) => id },
+  ...fields.flatMap((field): Column[] => {
+    const heading = words.word(field.words);
+    const of = (row: Record<string, unknown>) => row[field.name];
+    switch (field.type) {
+      case 'id':
+      case 'secret':
+        return [];
+      case 'money':
+        return [
+          {
+            heading: `${heading} / ${words.amount}`,
+            of: (row) => (of(row) as Money | null)?.amount,
+          },
+          {
+            heading: `${heading} / ${words.currency}`,
+            of: (row) => (of(row) as Money | null)?.currency,
+          },
+        ];
+      case 'link':
+      case 'any':
+        return [
+          {
+            heading: `${heading} Id`,
+            of: (row) => (of(row) as Linked | null)?.id,
+          },
+        ];
+      case 'time':
+        return [
+          {
+            heading,
+            of: (row) => of(row) && new Date(of(row) as string).toISOString(),
+          },
+        ];
+      default:
+        return [{ heading, of }];
+    }
+  }),
+];
+
+/** A whole file. Excel reads its letters right because of the mark that it begins with. */
+export const written = (
+  fields: Field[],
+  rows: Record<string, unknown>[],
+  words: Words,
+) => {
+  const columns = columnsOf(fields, words);
+
+  return [
+    `﻿${columns.map(({ heading }) => cell(heading)).join(',')}\n`,
+    ...rows.map(
+      (row) => `${columns.map(({ of }) => cell(of(row))).join(',')}\n`,
+    ),
+  ];
+};

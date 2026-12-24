@@ -1,0 +1,84 @@
+import { plural, t } from '@lingui/core/macro';
+import { useState } from 'react';
+import { type Field } from 'scope';
+import { IconRestore, IconTrash } from 'twenty-ui/icon';
+
+import { fieldOf } from '@/records/kinds';
+import { Shown } from '@/records/Shown';
+import { lookOf, partsOf, type Row, type Values } from '@/records/values';
+import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
+import { Edit } from '@/lists/Edit';
+import { FieldIcon } from '@/lists/Fields';
+import { Beside, Label, Pair } from '@/lists/many/Beside';
+import { useTargetHere } from '@/lists/many/target';
+import { useMany } from '@/lists/many/useMany';
+import { word } from '~/areas/word';
+
+/** Changes some fields on every record that was picked. Nothing happens to the fields that are left as they are. */
+export const ChangeMany = () => {
+  const { target, kind } = useTargetHere();
+  const { set } = useMany();
+  const { closeSidePanelMenu } = useSidePanelMenu();
+  const [values, setValues] = useState<Values>({});
+  const [edited, setEdited] = useState<{ field: Field; element: HTMLElement }>();
+  const [isBusy, setIsBusy] = useState(false);
+  if (!target || !kind) return null;
+
+  const row: Row = { id: 'many', ...values };
+  // What no two records may share, and what goes with another field, is not set for many.
+  const parts = new Set(kind.fields.flatMap((field) => partsOf(field).slice(1)));
+  const fields = kind.fields.filter(({ name, sets, one, type, common }) => sets && !one && !common && type !== 'data' && type !== 'secret' && name !== 'place' && !parts.has(name));
+  const count = target.count;
+
+  return (
+    <Beside
+      does={plural(count, { one: 'Update # record', other: 'Update # records' })}
+      isReady={Object.keys(values).length > 0 && !isBusy}
+      onDo={async () => {
+        setIsBusy(true);
+        const written = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'object' && value !== null && 'id' in value ? value.id : value]));
+        if (await set(target, written)) closeSidePanelMenu();
+        setIsBusy(false);
+      }}
+    >
+      <Label>{t`Fields that you leave as they are keep what each record has.`}</Label>
+      {fields.map((field) => {
+        const isSet = partsOf(field).some((name) => name in values);
+        const isEmptied = isSet && partsOf(field).every((name) => values[name] === null || values[name] === undefined || values[name] === '');
+        return (
+          <Pair key={field.name}>
+            <span>
+              <FieldIcon field={field} size={14} />
+              {word(field.words)}
+            </span>
+            <div data-edits="" data-new={isSet ? '' : undefined} onClick={(event) => (field.type === 'flag' ? setValues({ ...values, [field.name]: values[field.name] !== true }) : setEdited({ field, element: event.currentTarget }))}>
+              {isEmptied ? t`Empty` : isSet ? <Shown field={field} row={row} lines={1} still /> : null}
+            </div>
+            {isSet ? (
+              <button type="button" aria-label={t`Leave as it is`} onClick={() => setValues(Object.fromEntries(Object.entries(values).filter(([name]) => !partsOf(field).includes(name))))}>
+                <IconRestore size={14} />
+              </button>
+            ) : field.needed || lookOf(field).as === 'name' ? (
+              <i />
+            ) : (
+              <button type="button" aria-label={t`Empty it`} title={t`Empty it`} onClick={() => setValues({ ...values, [field.name]: null })}>
+                <IconTrash size={14} />
+              </button>
+            )}
+          </Pair>
+        );
+      })}
+      {edited && (
+        <Edit
+          key={edited.field.name}
+          kind={kind}
+          field={fieldOf(kind, edited.field.name) ?? edited.field}
+          row={row}
+          anchor={edited.element}
+          onSave={(next) => setValues((was) => ({ ...was, ...next }))}
+          onDone={() => setEdited(undefined)}
+        />
+      )}
+    </Beside>
+  );
+};

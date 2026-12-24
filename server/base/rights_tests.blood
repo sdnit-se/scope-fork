@@ -1,0 +1,61 @@
+/// What the roles may do. Each area has written it down in a `rights.txt` beside its code, a line for a role and a kind, or for an operation
+/// that is given by name, and the lines of all areas add up:
+///
+///     seller task: see make change trash erase
+///     seller company, not: revenue
+///     owner sealed: nothing
+///
+/// The second names fields that stay closed to somebody who sees the kind, and stands in the area that brings them. Whoever may do
+/// everything, such as an owner, has lines only for what they may not.
+namespace scope
+
+/// The same lines as the database has them.
+priv fn all_they_may() -> Vec<str> needs { Db } fails { Refusal } {
+    let all = Db.ask(sql"""
+        WITH r AS (SELECT name, EXISTS (SELECT FROM rights WHERE role = name AND kind = '*') AS whole FROM role WHERE NOT program), -- `all_` is what goes without saying
+          s AS (SELECT r.name AS role, x.* FROM r CROSS JOIN LATERAL sight(ARRAY[r.name], NULL) x),
+          line AS (
+            SELECT r.name AS role, CASE WHEN whole THEN '{see,make,change,trash,erase,do}'::text[] END AS all_, k.name AS what, coalesce(may, '{}') AS may FROM r CROSS JOIN kind k LEFT JOIN s ON s.role = r.name AND s.kind = k.name
+            UNION ALL SELECT role, CASE WHEN whole THEN '{do}'::text[] END, kind, may FROM rights JOIN r ON r.name = role WHERE kind <> '*' AND kind NOT IN (SELECT name FROM kind)
+            UNION ALL SELECT role, NULL, s.kind || ', not', array_agg(f.name ORDER BY f.name) FROM s JOIN field f ON f.kind = s.kind AND f.name <> ALL (sees) GROUP BY role, s.kind)
+        SELECT string_agg(role || ' ' || what || ': ' || coalesce((SELECT string_agg(m, ' ' ORDER BY array_position('{see,make,change,trash,erase,do}', m), m) FROM unnest(may) m), 'nothing'), E'\\n' ORDER BY role, what)
+        FROM line WHERE CASE WHEN all_ IS NULL THEN may <> '{}' ELSE NOT may @> all_ END
+        """)?
+    all.lines()
+}
+
+/// `seller task: see make` as `seller task: ` and its words.
+priv fn parted(line: str) -> (str, Vec<str>) fails { NotFound } {
+    let two = line.split_once(": ")?
+    ("${two.before}: ", two.after.split(" "))
+}
+
+test "what the roles may do is what the areas have written down in their rights.txt, and nothing is left unsaid" {
+    provide { Trying } {
+        provide { Db.Session(trial()?) } {
+            let (there, said): (Set<str>, Set<str>) = (Set.new(), Set.new())
+            let all = all_they_may()?
+            for line in all {
+                let (whose, words) = parted(line)?
+                for word in words { let _ = there.insert("$whose$word") }
+            }
+            let wrong: Vec<str> = []
+            for area in std.sys.Fs.list("server")? {
+                let file = "server/${area.name}/rights.txt"
+                if !std.sys.Fs.exists(file)? { continue }
+                for line in std.sys.Fs.read_text(file)?.trim().lines() {
+                    let (whose, words) = parted(line)?
+                    for word in words { let _ = said.insert("$whose$word") }
+                    let more = words.filter { word => !there.contains("$whose$word") }
+                    if !more.is_empty() { wrong.push("This stands in $file and is not so:\n$whose${std.text.join(more, " ")}") }
+                }
+            }
+            for line in all {
+                let (whose, words) = parted(line)?
+                let more = words.filter { word => !said.contains("$whose$word") }
+                if !more.is_empty() { wrong.push("This is so and stands in the rights.txt of no area:\n$whose${std.text.join(more, " ")}") }
+            }
+            std.test.assert_msg(wrong.is_empty(), std.text.join(wrong, "\n"))
+        }
+    }
+}

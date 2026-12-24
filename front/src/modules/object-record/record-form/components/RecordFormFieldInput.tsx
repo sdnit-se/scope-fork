@@ -38,7 +38,7 @@ import { RecordFormLinksFieldInput } from '@/object-record/record-form/component
 import { RecordFormPhonesFieldInput } from '@/object-record/record-form/components/RecordFormPhonesFieldInput';
 import { RecordFormTextAreaFieldInput } from '@/object-record/record-form/components/RecordFormTextAreaFieldInput';
 import { getRecordFormCurrencyFieldDefaultValue } from '@/object-record/record-form/utils/getRecordFormCurrencyFieldDefaultValue';
-import { getLinksVariant } from '@/object-record/spreadsheet-import/utils/getLinksVariant';
+import { getLinksVariant } from '@/object-record/record-form/utils/getLinksVariant';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined, isValidCountryCode } from 'twenty-shared/utils';

@@ -1,4 +1,4 @@
-import { PAGE_LAYOUT_TAB_FRAGMENT } from '@/dashboards/graphql/fragments/pageLayoutTabFragment';
+import { PAGE_LAYOUT_TAB_FRAGMENT } from '@/page-layout/graphql/fragments/pageLayoutTabFragment';
 import { gql } from '@apollo/client';
 
 export const UPDATE_PAGE_LAYOUT_WITH_TABS_AND_WIDGETS = gql`

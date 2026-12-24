@@ -1,0 +1,8 @@
+seller company: see make change trash erase
+seller company, not: revenue
+seller deal: see make change trash erase
+seller person: see make change trash erase
+recruiter company: see
+recruiter company, not: deal_list deals latest revenue
+recruiter person: see make change
+recruiter person, not: deal_list latest

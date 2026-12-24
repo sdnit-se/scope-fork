@@ -1,0 +1,11 @@
+seller company, not: logo_of
+seller file: see make change trash
+seller file.done: do
+seller picture.drop: do
+recruiter company, not: logo_of
+recruiter file: see make change trash
+recruiter file.done: do
+recruiter picture.drop: do
+newcomer file: see make change
+newcomer file.done: do
+newcomer picture.drop: do

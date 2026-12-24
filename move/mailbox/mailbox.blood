@@ -1,0 +1,6 @@
+/// The shared mailbox and what has been written there. Nothing of it is laid yet.
+namespace moving.mailbox
+
+pub fn area(mut p: moving.Plan) {
+    p.awaits("core.messageChannel core.emailingDomain message messageThread messageThreadTarget messageParticipant messageChannelMessageAssociation")
+}

@@ -9,6 +9,7 @@ import {
   isWorkspaceLocationExpandableFromSidePanel,
 } from '@/app/routing/utils/isWorkspaceLocationAvailableOnSurface';
 import { SettingsProtectedRouteWrapper } from '@/settings/components/SettingsProtectedRouteWrapper';
+import { isAreaPage } from '~/areas/routes';
 
 const SETTINGS_ROOT_PATH = AppPath.SettingsCatchAll.replace('/*', '');
 
@@ -41,7 +42,12 @@ describe('workspace route objects', () => {
       'side-panel',
     );
 
-    expect(panelRoutes.map(({ path }) => path)).toEqual([
+    // An area says itself which of its pages can be opened there.
+    expect(
+      panelRoutes
+        .map(({ path = '' }) => path)
+        .filter((path) => !isAreaPage(path)),
+    ).toEqual([
       AppPath.RecordIndexPage,
       AppPath.RecordShowPage,
       SETTINGS_ROOT_PATH,

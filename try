@@ -69,12 +69,12 @@ if [ "${1:-}" = types ]; then
   if [ -e "$types" ]; then cp "$types" server/client/scope.ts; exit; fi
 fi
 if [ -z "${IN_TRY:-}" ]; then mkdir -p .blood; exec 9>.blood/try.lock; flock -n 9 || { echo "waiting for the other try in this worktree"; flock 9; }; export IN_TRY=1; fi
+if [ "${1:-}" = once ]; then "$@"; exit; fi # What it does may have nothing to do with Blood, and comes here again when it has.
 follows_exchanges || { export BLOOD_OBJ_CACHE=0 BLOOD_NO_VERDICT_CACHE=1; rm -rf .blood/store-main/k2-objects; }
 # Blood goes on from the last whole that it has checked. Another check of the whole would make the next tests start over.
 if ! cat package.lock - <<< "$version" | cmp --quiet - .blood/checked; then blood pkg fetch; blood check; cat package.lock - <<< "$version" > .blood/checked; fi
 case "${1:-}" in
   "") for one in */package.blood; do once $(files_of "${one%/*}") -- program "${one%/*}"; done ;;
-  once) "$@" ;;
   types) # Of a program that has been built already, when one is named.
     program=${2:-.blood/types}; [ $# = 2 ] || blood build --dev scope.main -o "$program"
     "$program" types > "$types.$$"; mv "$types.$$" "$types"; cp "$types" server/client/scope.ts
@@ -82,6 +82,8 @@ case "${1:-}" in
   blood) exec "$@" ;;
   *)
     if [ $# = 1 ] && [ -e "$1/package.blood" ]; then once $(files_of "$1") -- program "$1"
-    elif [ $# = 1 ] && [ -d "$1" ]; then blood test --timeout 60 "$1"; echo "These were the tests in $1. ./try ${1%%/*} runs all that may have changed, and so does the pipeline."
+    elif [ $# = 1 ] && [ -d "$1" ]; then
+      rights=(); if [[ $1 = server/* && $1 != server/base* ]]; then rights=(server/base/rights_tests.blood); fi # Each area says there what the roles may do.
+      blood test --timeout 60 "$1" "${rights[@]}"; echo "These were the tests in $1. ./try ${1%%/*} runs all that may have changed, and so does the pipeline."
     else exec blood test "$@"; fi ;;
 esac

@@ -1,0 +1,445 @@
+import { styled } from '@linaria/react';
+import { useLingui } from '@lingui/react/macro';
+import { useStore } from 'jotai';
+import { type MouseEvent, type UIEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useNavigationType } from 'react-router-dom';
+import { Key } from 'ts-key-enum';
+import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
+import { themeCssVariables } from 'twenty-ui/theme';
+
+import { useOpenCommandMenuDropdownAtCursor } from '@/command-menu-item/hooks/useOpenCommandMenuDropdownAtCursor';
+import { fieldOf } from '@/records/kinds';
+import { seen } from '@/records/seen';
+import { useSave } from '@/records/useSave';
+import { askedFor, mayEdit, type Row } from '@/records/values';
+import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
+import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
+import { PageFocusId } from '@/types/PageFocusId';
+import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
+import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
+import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
+import { Edit, type Way } from '@/lists/Edit';
+import { Empty } from '@/lists/Empty';
+import { Foot } from '@/lists/Foot';
+import { type Part, PartName, partsOf, withinGroup } from '@/lists/groups';
+import { Head } from '@/lists/Head';
+import { PAGE, usePages, type Wanted } from '@/lists/pages';
+import { Line } from '@/lists/Line';
+import { CHECK, GUTTER, ROW, TRAIL } from '@/lists/styles';
+import { useTotals } from '@/lists/totals';
+import { useStill } from '@/lists/useStill';
+import { useList, usePicks } from '@/lists/useList';
+import { both, columnsOf, type Shown } from '@/lists/view';
+
+/** Rows above and below the ones that show, so that a quick turn of the wheel finds something. */
+const SPARE = 12;
+
+const Scroller = styled.div`
+  height: 100%;
+  margin-left: ${GUTTER}px;
+  overflow: auto;
+`;
+
+const Whole = styled.div`
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  min-width: 100%;
+  position: relative;
+`;
+
+const GroupLine = styled.button`
+  align-items: center;
+  background: ${themeCssVariables.background.primary};
+  border: none;
+  border-bottom: 1px solid ${themeCssVariables.border.color.light};
+  box-sizing: border-box;
+  color: ${themeCssVariables.font.color.tertiary};
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: ${themeCssVariables.spacing[2]};
+  height: ${ROW}px;
+  left: 0;
+  padding: 0 ${themeCssVariables.spacing[2]};
+  position: absolute;
+  width: 100%;
+`;
+
+const Nothing = styled.div`
+  flex: 1;
+  left: 0;
+  position: sticky;
+`;
+
+const Sorry = styled.div`
+  color: ${themeCssVariables.font.color.tertiary};
+  left: 0;
+  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[5]};
+  position: sticky;
+`;
+
+/** One group with the places of its lines, counted in rows from the top. */
+type Placed = Part & { part: string; from: number; count: number; isOpen: boolean; foot: boolean };
+
+/** Where the keyboard is: on a row, or on one of its cells. */
+type Spot = { id: string; n: number; column: string | null };
+
+/** Where somebody was in a list before they opened something in it. */
+const left = new Map<string, number>();
+
+/** The rows of a list, from the first at once to as many as there are, with groups when the view has some. */
+export const Table = () => {
+  const { i18n } = useLingui();
+  const store = useStore();
+  const list = useList();
+  const { place, kind, view, where, order, trashed, words } = list;
+  const picks = usePicks(place);
+  const save = useSave();
+  const { formatNumber } = useNumberFormat();
+  const { openRecordInSidePanel } = useOpenRecordInSidePanel();
+  const { openCommandMenuDropdownAtCursor } = useOpenCommandMenuDropdownAtCursor();
+  const surface = useWorkspaceSurface();
+  const isBack = useNavigationType() === 'POP';
+
+  const [resized, setResized] = useState<{ field: string; width: number }>();
+  const columns = useMemo(
+    () => columnsOf(kind, view).map((column) => (resized?.field === column.field.name ? { ...column, width: resized.width } : column)),
+    [kind, view, resized],
+  );
+
+  // ── What there is ──
+  const by = view.groups ? fieldOf(kind, view.groups.by) : undefined;
+  const groups = by ? view.groups : null;
+  const counted = useTotals({ kind: kind.name, where, trashed, columns: view.columns, by: groups?.by, per: groups?.per ?? (by && ['date', 'time'].includes(by.type) ? 'day' : undefined) });
+  const whole = useTotals(groups ? { kind: kind.name, where, trashed, columns: view.columns } : {});
+  const total = groups ? whole?.[0] : counted?.[0];
+  const isCounted = counted !== undefined;
+  const [closed, setClosed] = useState<string[]>([]);
+
+  const [first, setFirst] = useState(0);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState(() => window.innerHeight);
+  useLayoutEffect(() => {
+    if (!scroller) return;
+    const watch = new ResizeObserver(() => setHeight(scroller.clientHeight));
+    watch.observe(scroller);
+    return () => watch.disconnect();
+  }, [scroller]);
+
+  // The rows come before anybody has counted them, so the first hundred is on its way already.
+  const guessed = useRef<Record<string, number>>({});
+  const placed: Placed[] = useMemo(() => {
+    if (!groups || !by) {
+      const count = isCounted ? (total?.count ?? 0) : (guessed.current[''] ?? PAGE);
+      return [{ key: null, group: total, part: '', from: 0, count, isOpen: true, foot: false }];
+    }
+    let from = 0;
+    const hasFoot = view.columns.some((column) => column.total);
+    return partsOf(groups, by, counted).map((one) => {
+      const part = String(one.key);
+      const isOpen = !closed.includes(part);
+      const count = one.group?.count ?? 0;
+      const it = { ...one, part, from, count, isOpen, foot: isOpen && hasFoot && count > 0 };
+      from += 1 + (isOpen ? count : 0) + (it.foot ? 1 : 0);
+      return it;
+    });
+  }, [groups, by, counted, isCounted, total, closed, view.columns]);
+
+  const last = placed.at(-1);
+  const lines = last ? last.from + (groups ? 1 : 0) + (last.isOpen ? last.count : 0) + (last.foot ? 1 : 0) : 0;
+  const top = groups ? 1 : 0;
+  const start = Math.max(0, first - SPARE);
+  const end = Math.min(lines, first + Math.ceil(height / ROW) + SPARE);
+
+  /** What stands on a line: the head or the foot of a group, or one of its records. */
+  const lineAt = useCallback(
+    (line: number) => {
+      const group = placed.findLast(({ from }) => from <= line);
+      const n = group ? line - group.from - top : -1;
+      return group && { group, n, is: n < 0 ? ('head' as const) : n < group.count ? ('row' as const) : ('foot' as const) };
+    },
+    [placed, top],
+  );
+
+  const wanted = useMemo(() => {
+    const all = new Map<string, Wanted>();
+    for (let line = start; line < end; line++) {
+      const it = lineAt(line);
+      if (it?.is !== 'row') continue;
+      const page = Math.floor(it.n / PAGE);
+      const { part, key } = it.group;
+      all.set(`${part} ${page}`, { part, page, where: groups && by ? both(where, withinGroup(groups, by, key)) : where });
+    }
+    return [...all.values()];
+  }, [start, end, lineAt, groups, by, where]);
+
+  const fields = useMemo(() => {
+    // Where somebody looks for words, each row says in which field they were found.
+    const more = words ? kind.fields.filter(({ common, type }) => !common && !['secret', 'data', 'flag'].includes(type)).map(({ name }) => name) : [];
+    const names = view.columns.flatMap(({ field }) => (field === 'made_by' ? [field, 'made_via'] : field === 'changed_by' ? [field, 'changed_via'] : [field]));
+    return [...askedFor(kind, [...names, ...more]), 'trashed_at'];
+  }, [kind, view.columns, words]);
+  const { at, known, sorry } = usePages({ kind: kind.name, fields, order, trashed }, wanted);
+  if (!isCounted) guessed.current[''] = known('') ?? PAGE;
+
+  const rowAt = useCallback(
+    (line: number): Row | undefined => {
+      const it = lineAt(line);
+      return it?.is === 'row' ? at(it.group.part, it.n) : undefined;
+    },
+    [at, lineAt],
+  );
+
+  // ── Staying where one is ──
+  const anchor = useRef<{ id: string; line: number } | undefined>(undefined);
+  const remember = () => {
+    if (!scroller) return;
+    const line = Math.floor(scroller.scrollTop / ROW);
+    const row = rowAt(line);
+    anchor.current = row && { id: row.id, line };
+  };
+  useLayoutEffect(() => {
+    // When rows have come or gone above, those that somebody is looking at stay under their eyes.
+    const was = anchor.current;
+    if (scroller && was && was.line > 0 && rowAt(was.line) && rowAt(was.line)?.id !== was.id) {
+      for (let step = 1; step <= PAGE; step++) {
+        const now = [was.line + step, was.line - step].find((line) => rowAt(line)?.id === was.id);
+        if (now === undefined) continue;
+        scroller.scrollTop += (now - was.line) * ROW;
+        break;
+      }
+    }
+    remember();
+  });
+  const name = `${place}:${view.id}`;
+  const isPlaced = useRef(false);
+  useLayoutEffect(() => {
+    if (!scroller || !isCounted || isPlaced.current) return;
+    isPlaced.current = true;
+    if (isBack && left.has(name)) scroller.scrollTop = left.get(name) ?? 0;
+  }, [scroller, isCounted, isBack, name]);
+  useLayoutEffect(() => () => void anchor.current, []);
+  const question = JSON.stringify([where, order, trashed]);
+  const asked = useRef(question);
+  useLayoutEffect(() => {
+    if (asked.current === question) return;
+    asked.current = question;
+    if (scroller) scroller.scrollTop = 0;
+  }, [question, scroller]);
+
+  const handleScroll = ({ currentTarget }: UIEvent<HTMLDivElement>) => {
+    left.set(name, currentTarget.scrollTop);
+    const line = Math.floor(currentTarget.scrollTop / ROW);
+    remember();
+    if (line !== first) flushSync(() => setFirst(line));
+  };
+
+  // ── The keyboard, and editing where it is ──
+  const [spot, setSpot] = useState<Spot>();
+  const [edited, setEdited] = useState<{ row: Row; column: Shown; element: HTMLElement; typed?: string }>();
+  const lineOf = (id: string, near: number) => {
+    if (rowAt(near)?.id === id) return near;
+    for (let line = start; line < end; line++) if (rowAt(line)?.id === id) return line;
+    return undefined;
+  };
+  const cellOf = (id: string, column: string) => {
+    const line = scroller?.querySelector(`[data-row="${id}"]`);
+    return line?.querySelector<HTMLElement>(`[data-cell="${column}"]`) ?? undefined;
+  };
+
+  const go = (line: number, column: string | null) => {
+    let to = line;
+    const step = spot && line < spot.n ? -1 : 1;
+    while (to >= 0 && to < lines && lineAt(to)?.is !== 'row') to += step;
+    const row = rowAt(to);
+    if (!row || !scroller) return;
+    setSpot({ id: row.id, n: to, column });
+    const under = scroller.querySelector<HTMLElement>('[data-foot]')?.offsetHeight ?? 0;
+    const from = to * ROW;
+    if (from < scroller.scrollTop) scroller.scrollTop = from;
+    else if (from + 2 * ROW + under > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = from + 2 * ROW + under - scroller.clientHeight;
+    const cell = column === null ? undefined : cellOf(row.id, column);
+    if (cell && columns[0]?.field.name !== column) {
+      const stuck = columns[0].width + (picks.isOpen ? CHECK : 0);
+      if (cell.offsetLeft - stuck < scroller.scrollLeft) scroller.scrollLeft = cell.offsetLeft - stuck;
+      else if (cell.offsetLeft + cell.offsetWidth > scroller.scrollLeft + scroller.clientWidth) scroller.scrollLeft = cell.offsetLeft + cell.offsetWidth - scroller.clientWidth;
+    }
+  };
+
+  const open = useStill((id: string, column: Shown, typed?: string) => {
+    const element = cellOf(id, column.field.name);
+    const row = seen(store, id);
+    if (!element || !row || !mayEdit(kind, column.field, row)) return;
+    if (column.field.type === 'flag') void save(kind.name, id, { [column.field.name]: row[column.field.name] !== true });
+    else setEdited({ row, column, element, typed });
+  });
+
+  const handleDone = useStill((way?: Way) => {
+    setEdited(undefined);
+    if (!way || !spot || spot.column === null) return;
+    const at = columns.findIndex(({ field }) => field.name === spot.column);
+    const next = way === 'left' ? columns[at - 1] : way === 'right' ? columns[at + 1] : columns[at];
+    go(spot.n + (way === 'down' ? 1 : 0), next?.field.name ?? spot.column);
+  });
+
+  const pick = (id: string, line: number, isRange: boolean) => {
+    const from = pickedLast.current;
+    if (!isRange || from === undefined) picks.toggle([id], !picks.has(id));
+    else {
+      const ids: string[] = [];
+      for (let n = Math.min(from, line); n <= Math.max(from, line); n++) {
+        const row = rowAt(n);
+        if (row) ids.push(row.id);
+      }
+      picks.toggle(ids, true);
+    }
+    pickedLast.current = line;
+  };
+  const pickedLast = useRef<number | undefined>(undefined);
+
+  const handleKey = (event: KeyboardEvent) => {
+    const { key, shiftKey, altKey } = event;
+    const isCommand = event.ctrlKey || event.metaKey;
+    const target = event.target as HTMLElement;
+    if (edited || target.closest('input, textarea, [contenteditable], [role="menu"], [role="listbox"]')) return;
+    if (event.repeat && !key.startsWith('Arrow')) return;
+    const done = () => event.preventDefault();
+    const here = spot && lineOf(spot.id, spot.n);
+    const column = columns.findIndex(({ field }) => field.name === spot?.column);
+
+    if (isCommand && key.toLowerCase() === 'a') {
+      done();
+      picks.set({ all: true, ids: [] });
+    } else if (key === Key.Escape) {
+      if (spot && spot.column !== null) setSpot({ ...spot, column: null });
+      else {
+        setSpot(undefined);
+        picks.none();
+      }
+    } else if (key === Key.ArrowDown || key === Key.ArrowUp || (key === Key.Enter && shiftKey)) {
+      done();
+      if (here === undefined) go(first + top, null);
+      else go(here + (key === Key.ArrowDown ? 1 : -1), spot?.column ?? null);
+    } else if (here === undefined || !spot) {
+      return;
+    } else if (key === Key.ArrowLeft || key === Key.ArrowRight || key === Key.Tab) {
+      if (spot.column === null) return;
+      done();
+      const to = columns[column + (key === Key.ArrowLeft || (key === Key.Tab && shiftKey) ? -1 : 1)];
+      if (to) go(here, to.field.name);
+    } else if (key === Key.Enter && isCommand) {
+      done();
+      openRecordInSidePanel({ recordId: spot.id, objectNameSingular: kind.name });
+    } else if (key === Key.Enter) {
+      done();
+      if (spot.column === null) go(here, columns[0].field.name);
+      else if (columns[column]) open(spot.id, columns[column]);
+    } else if (spot.column === null) {
+      if (key.toLowerCase() === 'x' && !isCommand && !altKey) pick(spot.id, here, shiftKey);
+    } else if ((key === Key.Backspace || key === Key.Delete) && columns[column] && mayEdit(kind, columns[column].field, seen(store, spot.id))) {
+      done();
+      if (!columns[column].field.needed) void save(kind.name, spot.id, { [spot.column]: null });
+    } else if (key.length === 1 && !isCommand && !altKey && columns[column]) {
+      done();
+      open(spot.id, columns[column], key);
+    }
+  };
+  useHotkeysOnFocusedElement({
+    keys: ['*'],
+    callback: handleKey,
+    focusId: surface.type === 'side-panel' ? SIDE_PANEL_FOCUS_ID : PageFocusId.RecordIndex,
+    dependencies: [handleKey],
+    options: { enableOnFormTags: false, enableOnContentEditable: false, preventDefault: false },
+  });
+
+  const handleClick = useStill((event: MouseEvent<HTMLElement>, id: string, line: number) => {
+    const target = event.target as HTMLElement;
+    const cell = target.closest<HTMLElement>('[data-cell]');
+    if (target.closest('[data-check]')) return pick(id, line, event.shiftKey);
+    // A name, an address and a number are links of their own. Beside them a click edits.
+    if (!cell?.dataset.cell || target.closest('a, button, [data-clickable]')) return;
+    const name = cell.dataset.cell;
+    setSpot({ id, n: line, column: name });
+    const column = columns.find(({ field }) => field.name === name);
+    if (column) open(id, column);
+  });
+
+  const handleMenu = (event: MouseEvent<HTMLElement>) => {
+    const id = (event.target as HTMLElement).closest<HTMLElement>('[data-row]')?.dataset.row;
+    if (id && openCommandMenuDropdownAtCursor(event) && !picks.has(id)) picks.set({ all: false, ids: [id] });
+  };
+
+  const width = columns.reduce((sum, column) => sum + column.width, TRAIL + (picks.isOpen ? CHECK : 0));
+  const shown = [];
+  for (let line = start; line < end; line++) {
+    const it = lineAt(line);
+    if (!it) continue;
+    const { group, n, is } = it;
+    const down = (line + 1) * ROW;
+    if (is === 'row') {
+      const row = at(group.part, n);
+      shown.push(
+        <Line
+          key={row?.id ?? `${group.part} ${n}`}
+          kind={kind}
+          row={row}
+          line={line}
+          down={down}
+          columns={columns}
+          isPicking={picks.isOpen}
+          isPicked={row !== undefined && picks.has(row.id)}
+          spot={row && spot?.id === row.id ? (spot.column ?? '') : undefined}
+          words={words}
+          onClick={handleClick}
+        />,
+      );
+    } else if (is === 'head' && groups && by) {
+      shown.push(
+        <GroupLine key={`head ${group.part}`} type="button" aria-expanded={group.isOpen} style={{ top: down }} onClick={() => setClosed((was) => (group.isOpen ? [...was, group.part] : was.filter((one) => one !== group.part)))}>
+          {group.isOpen ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+          <PartName field={by} groups={groups} part={group} locale={i18n.locale} />
+          {formatNumber(group.count)}
+        </GroupLine>,
+      );
+    } else if (is === 'foot') {
+      shown.push(<Foot key={`foot ${group.part}`} columns={columns} group={group.group} isPicking={picks.isOpen} style={{ position: 'absolute', top: down, width: '100%' }} />);
+    }
+  }
+  const isEmpty = isCounted && lines === 0;
+
+  return (
+    <Scroller ref={setScroller} onScroll={handleScroll} onContextMenu={handleMenu}>
+      <Whole
+        style={{
+          height: isEmpty ? '100%' : ROW * (lines + 1) + (groups ? 0 : ROW),
+          userSelect: picks.isOpen ? 'none' : undefined,
+          width,
+        }}
+      >
+        <Head columns={columns} isPicking={picks.isOpen} count={total?.count ?? 0} onResize={setResized} />
+        {sorry && <Sorry role="status">{sorry}</Sorry>}
+        {isEmpty ? (
+          <Nothing style={{ width: scroller?.clientWidth }}>
+            <Empty />
+          </Nothing>
+        ) : (
+          shown
+        )}
+        {!isEmpty && !groups && <Foot columns={columns} group={total} isPicking={picks.isOpen} isLast style={{ bottom: 0, marginTop: 'auto', position: 'sticky', zIndex: 2 }} />}
+      </Whole>
+      {edited && (
+        <Edit
+          key={`${edited.row.id} ${edited.column.field.name}`}
+          kind={kind}
+          field={edited.column.field}
+          row={edited.row}
+          anchor={edited.element}
+          typed={edited.typed}
+          onDone={handleDone}
+        />
+      )}
+    </Scroller>
+  );
+};

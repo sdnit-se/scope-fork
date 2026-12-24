@@ -1,0 +1,7 @@
+/// What newsletters are drawn from: designs, pictures and the brand. Nothing of it is laid yet.
+namespace moving.designer
+
+pub fn area(mut p: moving.Plan) {
+    p.awaits("marketing_draft marketing_asset", .Marketing)
+    p.awaits("mail.designs mail.design_history mail.emails mail.brand_kit mail.assets mail.saved_sections", .Pages)
+}

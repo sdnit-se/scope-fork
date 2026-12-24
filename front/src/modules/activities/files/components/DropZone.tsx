@@ -2,7 +2,6 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useDropzone } from 'react-dropzone';
 
-import { useSpreadsheetImportInternal } from '@/spreadsheet-import/hooks/useSpreadsheetImportInternal';
 import { IconUpload } from 'twenty-ui/icon';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
 
@@ -50,13 +49,11 @@ export const DropZone = ({
 }: DropZoneProps) => {
   const theme = useTheme();
   const { t } = useLingui();
-  const { maxFileSize } = useSpreadsheetImportInternal();
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     noClick: true,
     noKeyboard: true,
     multiple: true,
-    maxSize: maxFileSize,
     onDragEnter: () => {
       setIsDraggingFile(true);
     },

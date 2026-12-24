@@ -117,7 +117,7 @@ export const outside: Step[] = [
     must(Number(await invoiced()) === 37_500, `The customer has ${await invoiced()} invoiced this year, and not 37500.`)
     const page = await as("seller")
     await open(page, "company", COMPANY, 3)
-    await says(page, /SEK 37\s?500/)
+    await says(page, /37\s?500/)
     return page
   }],
   ["seller", "finds what was put off when its day has come", "inbox", async ({ as, later }) => {

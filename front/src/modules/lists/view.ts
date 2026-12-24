@@ -66,14 +66,21 @@ export const isKept = (view: View) => !view.id.startsWith('all.');
 export const DEFAULT_WIDTH = 150;
 export const LEAST_WIDTH = 104;
 
-/** The columns with their fields. What somebody may not see, or what is gone, is not there. */
-export const columnsOf = (kind: Kind, view: View) =>
-  view.columns.flatMap((column) => {
-    const field = fieldOf(kind, column.field);
-    return field && field.type !== 'secret'
-      ? [{ ...column, field, width: Math.max(column.width ?? DEFAULT_WIDTH, LEAST_WIDTH) }]
-      : [];
-  });
+/**
+ * The columns with their fields. What somebody may not see, or what is gone, is not there. A table for which nobody has chosen any has the
+ * usual ones, or its rows would be empty.
+ */
+export const columnsOf = (kind: Kind, view: View) => {
+  const seen = (columns: Column[]) =>
+    columns.flatMap((column) => {
+      const field = fieldOf(kind, column.field);
+      return field && field.type !== 'secret'
+        ? [{ ...column, field, width: Math.max(column.width ?? DEFAULT_WIDTH, LEAST_WIDTH) }]
+        : [];
+    });
+  const own = seen(view.columns);
+  return own.length === 0 && view.looks === 'table' ? seen(wholeKind(kind).columns) : own;
+};
 export type Shown = ReturnType<typeof columnsOf>[number];
 
 /**

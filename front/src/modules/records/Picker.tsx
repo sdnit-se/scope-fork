@@ -46,7 +46,13 @@ export const useFound = (kinds: string[], words: string) => {
       const { answers } = await scope.call([
         ...(text === ''
           ? []
-          : [{ do: 'search', with: { words: text, kinds, limit: MANY } }]),
+          : [
+              {
+                do: 'search',
+                // Somebody with only one of two names is not who was meant.
+                with: { words: text, kinds, limit: MANY, whole: true },
+              },
+            ]),
         // The words of a search begin a word. What stands inside one is found here.
         ...there.map(({ name, label }): Step => ({
           do: 'find',
@@ -92,13 +98,21 @@ export const useFound = (kinds: string[], words: string) => {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
 
-  return { hits: found.hits, isThere: found.for !== undefined, sorry };
+  return {
+    hits: found.hits,
+    isThere: found.for !== undefined,
+    /** Whether they fit what was typed last, and not what stood there before. */
+    isFresh: found.for === asked,
+    sorry,
+  };
 };
 
 type LineProps = {
   list: string;
   id: string;
   picked: boolean;
+  /** Enter picks nothing while this is false. */
+  takesEnter?: boolean;
   many?: boolean;
   icon: ReactNode;
   beside?: string;
@@ -110,13 +124,14 @@ const Line = ({
   list,
   id,
   picked,
+  takesEnter = true,
   many,
   icon,
   beside,
   onPick,
   children,
 }: LineProps) => (
-  <SelectableListItem itemId={id} onEnter={onPick}>
+  <SelectableListItem itemId={id} onEnter={() => takesEnter && onPick()}>
     <ListItemButton
       role="option"
       onClick={onPick}
@@ -171,7 +186,7 @@ export const Picker = ({
 }: PickerProps) => {
   const all = useAtomValue(kindsState);
   const [words, setWords] = useState('');
-  const { hits, isThere, sorry } = useFound(kinds, words);
+  const { hits, isThere, isFresh, sorry } = useFound(kinds, words);
   const list = `${focusId}-list`;
   const has = (id: string) => picked.some((one) => one.id === id);
   const mine = picked.map(({ id, name, kind = kinds[0] }): Picked => ({
@@ -239,6 +254,8 @@ export const Picker = ({
               list={list}
               id={one.id}
               picked={has(one.id)}
+              // Whoever types a name and presses Enter at once would else pick who stood first before.
+              takesEnter={isFresh}
               many={many}
               beside={
                 kinds.length > 1

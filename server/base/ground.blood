@@ -79,6 +79,7 @@ priv fn ground(mut b: Book) needs { Records } fails { Refusal } {
     b.field("value", "Value", .Data)
     b.field("secret", "Secret value", .Secret)
     b.bring("setting", "zone", [to("name", "zone"), to("words", "Where the company is, which decides when a night begins"), to("type", Holds.Text), to("value", "UTC")])
+    b.bring("setting", "outside", [to("name", "outside"), to("words", "What stands before the names of the servers outside. Only a copy to try things on has something else, which leads to pretended ones"), to("type", Holds.Text), to("value", "https://")])
 
     // What a note, a task or a file is about. A link is a record of its own, so nobody takes away one they cannot see. It can be
     // led elsewhere, as when two companies turn out to be one.
@@ -214,6 +215,9 @@ pub fn secret_of(name: str) -> Secret needs { Records } fails { Refusal } {
     if found is .Some(one) && one.secret is .Some(sealed) { return Secret { sealed: sealed.clone(), at: "setting.secret:${one.id}" } }
     fail Refusal.new(.Unset, "This is not set up yet: $name.")
 }
+
+/// The address of a server outside, such as `outside("accounts.google.com/o/oauth2/v2/auth")`.
+pub fn outside(place: str) -> str needs { Records } fails { Refusal } { "${setting<str>("outside")?}$place" }
 
 @derive(std.Json)
 priv struct Filled { id: Id, words: Option<str>, value: Option<std.json.Value>, secret: Option<str> }

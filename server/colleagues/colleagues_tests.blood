@@ -22,10 +22,14 @@ test "each role may what stands here and nothing else" {
                 seller about: see make change trash
                 seller application: see make change trash
                 seller company: see make change trash, not revenue kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                seller connection: see
                 seller dashboard: see make change trash
                 seller deal: see make change trash, not invoiced_since_won months_since_won
                 seller entry: see
                 seller form: see
+                seller gmail.check: do
+                seller gmail.connect: do
+                seller gmail.disconnect: do
                 seller letter: see make
                 seller letter.settle: do
                 seller list: see make change trash
@@ -44,8 +48,12 @@ test "each role may what stands here and nothing else" {
                 recruiter about: see make change
                 recruiter application: see make change
                 recruiter company: see, not revenue deals latest kleer_numbers kleer_said invoiced_this_year invoiced_last_year invoiced_three_months trend last_invoice buys invoiced_via brokered_this_year brokered_last_year brokered_for unpaid unpaid_count overdue overdue_count overdue_since pays_after
+                recruiter connection: see
                 recruiter dashboard: see
                 recruiter entry: see
+                recruiter gmail.check: do
+                recruiter gmail.connect: do
+                recruiter gmail.disconnect: do
                 recruiter mark: see make change
                 recruiter member: see
                 recruiter news: see

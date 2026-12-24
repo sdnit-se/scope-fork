@@ -1,0 +1,123 @@
+namespace scope
+
+priv const GMAIL_CLIENTS: Vec<str> = ["google.client", "gmail.client"]
+
+/// Both Google clients are set up, as the company does it.
+priv fn google_set_up() needs { Db, Vault, Outside } fails { Refusal } {
+    for name in GMAIL_CLIENTS { let _ = as_scope([Change.to("setting", id_of("setting:$name"), [to("value", "id-of-$name"), to("secret", "secret of $name")])])? }
+}
+
+/// A connection that works, without the way there.
+priv fn connected_to_gmail(by: Actor, purpose: str, account: str, changes: bool = false) -> Id needs { Db, Vault, Outside } fails { Refusal } {
+    let id = new_id()?
+    let _ = as_scope([Change.make("connection", id, [to("member", by.member), to("purpose", purpose), to("account", account), to("client", if purpose == "sort" { "id-of-google.client" } else { "id-of-gmail.client" }), to("changes", changes), to("key", "key to $purpose")])])?
+    id
+}
+
+/// Comes back from Google with a code, and gives where the browser is sent then.
+priv fn comes_back(by: Actor, url: str, more: str = "code=4-abc") -> str needs { Db, Vault, Outside } fails { Refusal } {
+    let state = std.url.query_param(url.split("?")[1], "state") catch { _ => fail Refusal.broken() }
+    let page = attended(whole_book("https://scope.example.test")?, by, "gmail.back", std.json.encode(Visit { method: "GET", names: [], query: "state=$state&$more", head: "", content: "" }))?
+    at(decoded(page)?, "head.0.value").replace("https://scope.example.test/settings/", "")
+}
+
+test "a colleague connects their own Gmail for one purpose at a time, and its key is seen by nobody" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            assert refusal(sven, "gmail.connect", scope.gmail.Connect { purpose: "read" }) == "unset: This is not set up yet: gmail.client."
+            google_set_up()?
+            let url = at(tried(sven, "gmail.connect", scope.gmail.Connect { purpose: "read" })?, "url")
+            for part in ["https://accounts.google.com/o/oauth2/v2/auth?client_id=id-of-gmail.client&", "login_hint=sven%40example.test", "gmail.readonly&", "code_challenge_method=S256", "prompt=consent"] { std.test.assert_msg(url.contains(part), url) }
+            Posted.answers("/token", 200, r#"{"access_token":"for an hour","refresh_token":"lasts for long","scope":"openid https://www.googleapis.com/auth/gmail.readonly"}"#)
+            Posted.answers("userinfo", 200, r#"{"email":"Sven@example.test"}"#)
+            // Nobody has somebody else's browser connect an account, and what comes back with no session connects nothing.
+            for other in [olga.clone(), Actor.nobody("gmail.back")] { assert comes_back(other, url)? == "app-preferences?purpose=read&gmail=failed" }
+            assert Posted.posted().is_empty()
+            assert comes_back(sven, url, "error=access_denied")? == "app-preferences?purpose=read&gmail=cancelled"
+            assert comes_back(sven, url)? == "app-preferences?purpose=read&gmail=connected"
+            assert Posted.posted().any({ one => one.contains("code_verifier=") && one.contains("client_secret=secret%20of%20gmail.client") && one.contains("redirect_uri=https%3A%2F%2Fscope.example.test%2Fauth%2Fapps%2Fcallback") })
+            let mine = asking("connection", "{}")
+            assert at(tried(sven, "find", mine)?, "rows.*.account") == "sven@example.test" && at(tried(sven, "find", mine)?, "rows.0.key") == "true"
+            assert at(tried(olga, "find", mine)?, "rows") == "[]"
+            assert !Db.ask(sql"SELECT string_agg(c::text, ' ') FROM connection c")?.contains("lasts for long") && !Db.ask(sql"SELECT string_agg(concat(was, now), ' ') FROM change")?.contains("lasts for long")
+            // The same purpose again is the same connection with a new key.
+            let first = Db.ask(sql"SELECT key FROM connection")?
+            assert comes_back(sven, url)?.ends_with("=connected") && Db.ask(sql"SELECT count(*) FROM connection WHERE key <> $first")? == "1"
+        }
+    }
+}
+
+test "for reading and sending it has to be the address that the person signs in with, and for sorting the one it was" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            google_set_up()?
+            Posted.answers("/token", 200, r#"{"access_token":"a","refresh_token":"r","scope":"openid https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.readonly"}"#)
+            Posted.answers("userinfo", 200, r#"{"email":"private@example.org"}"#)
+            Posted.answers("/profile", 200, r#"{"emailAddress":"private@example.org","historyId":"7"}"#)
+            assert comes_back(sven, at(tried(sven, "gmail.connect", scope.gmail.Connect { purpose: "send" })?, "url"))? == "app-preferences?purpose=send&gmail=wrong&chose=private%40example.org&needed=sven%40example.test"
+            assert Db.ask(sql"SELECT count(*) FROM connection WHERE over_at IS NULL")? == "0"
+            // Google is told that nobody uses it.
+            assert worked_off()? == 1 && Posted.posted().any({ one => one.contains("/revoke token=r") }) && Db.ask(sql"SELECT count(*) FROM connection")? == "0"
+            assert comes_back(sven, at(tried(sven, "gmail.connect", scope.gmail.Connect { purpose: "sort" })?, "url"))? == "mail-sorting?gmail=connected"
+            let wider = at(tried(sven, "gmail.connect", scope.gmail.Connect { purpose: "sort", changes: true })?, "url")
+            assert wider.contains("gmail.modify") && wider.contains("login_hint=private%40example.org")
+            Posted.answers("/profile", 200, r#"{"emailAddress":"other@example.org"}"#)
+            assert comes_back(sven, wider)? == "mail-sorting?gmail=wrong&chose=other%40example.org&needed=private%40example.org"
+            Posted.answers("/profile", 200, r#"{"emailAddress":"private@example.org"}"#)
+            assert comes_back(sven, wider)? == "mail-sorting?gmail=connected" && Db.ask(sql"SELECT changes FROM connection WHERE over_at IS NULL")? == "t"
+            // Somebody can take away a tick at Google.
+            Posted.answers("/token", 200, r#"{"access_token":"a","refresh_token":"r","scope":"openid"}"#)
+            assert comes_back(sven, wider)? == "mail-sorting?gmail=failed"
+        }
+    }
+}
+
+test "Google is told that it is over only when nobody uses the account any more, and then of every key" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, eva) = (hired("Sven", ["seller"])?, hired("Eva", ["seller"])?)
+            google_set_up()?
+            let (read, send, sort) = (connected_to_gmail(sven, "read", "sven@example.test")?, connected_to_gmail(sven, "send", "sven@example.test")?, connected_to_gmail(sven, "sort", "sven@example.test")?)
+            assert refusal(eva, "gmail.disconnect", scope.gmail.Disconnect { connection: read }) == "unknown: You have no such connection."
+            let _ = tried(sven, "gmail.disconnect", scope.gmail.Disconnect { connection: read })?
+            assert worked_off()? == 0 && Posted.posted().is_empty()
+            // Another client is another matter.
+            let _ = tried(sven, "gmail.disconnect", scope.gmail.Disconnect { connection: sort })?
+            assert worked_off()? == 1 && Posted.posted().len() == 1 && Posted.posted()[0].ends_with("token=key%20to%20sort")
+            Posted.next(Luck.Refused)
+            let _ = tried(sven, "gmail.disconnect", scope.gmail.Disconnect { connection: send })?
+            assert worked_off()? == 1 && Db.ask(sql"SELECT count(*) FROM connection")? == "2"
+            Db.say("UPDATE call SET due = now() WHERE answer IS NULL AND timer IS NULL")?
+            assert worked_off()? == 1 && Posted.posted().len() == 3 && Db.ask(sql"SELECT count(*) FROM connection")? == "0"
+        }
+    }
+}
+
+test "whoever leaves takes their connections with them" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            google_set_up()?
+            let _ = connected_to_gmail(sven, "read", "sven@example.test")?
+            let _ = tried(olga()?, "change", these([Change.to("member", sven.member ?? new_id()?, [to("left_at", "2026-12-24T12:00:00Z")])]))?
+            assert worked_off()? == 1 && Posted.posted().any({ one => one.contains("revoke token=key%20to%20read") }) && Db.ask(sql"SELECT count(*) FROM connection")? == "0"
+        }
+    }
+}
+
+test "a key that Google does not take any more is marked, and one that works again is not" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            google_set_up()?
+            let _ = connected_to_gmail(sven, "read", "sven@example.test")?
+            for (status, answer, ended) in [(400u16, r#"{"error":"invalid_grant"}"#, "1"), (503, "", "1"), (200, r#"{"access_token":"a"}"#, "0"), (503, "", "0")] {
+                Posted.answers("/token", status, answer)
+                let _ = tried(sven, "gmail.check", Nothing {})?
+                assert worked_off()? == 1 && Db.ask(sql"SELECT count(*) FROM connection WHERE ended_at IS NOT NULL")? == ended
+            }
+        }
+    }
+}

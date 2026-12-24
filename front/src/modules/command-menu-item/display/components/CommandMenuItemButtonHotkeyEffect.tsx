@@ -15,7 +15,6 @@ export const CommandMenuItemButtonHotkeyEffect = ({
     callback: onPress,
     containsModifier: false,
     dependencies: [onPress],
-    options: { enableOnFormTags: false, enableOnContentEditable: false },
   });
 
   return null;

@@ -26,7 +26,7 @@ priv fn filled(folder: str) -> str needs { Db, Vault, Outside, std.sys.Fs } fail
             if before != .Some(text.clone()) { changes.push(Change.to("setting", one.id, [to("secret", text)])) }
             continue
         }
-        let value: std.json.Value = if one.type is .Some(.Text | .Prose | .Email | .Choice | .Date | .Time) | .None { .Str { value: text.clone() } } else { std.json.decode(text) catch { _ => fail Refusal.new(.Invalid, "${file.name} has to hold JSON.") } }
+        let value: std.json.Value = if one.type is .Some(.Text | .Prose | .Email | .Choice | .Date | .Time | .Link | .Any) | .None { .Str { value: text.clone() } } else { std.json.decode(text) catch { _ => fail Refusal.new(.Invalid, "${file.name} has to hold JSON.") } }
         if one.value != .Some(value.clone()) { changes.push(Change.to("setting", one.id, [to("value", value)])) }
     }
     let said = "${changes.len() - made.len()} settings were filled in.${if made.is_empty() { "" } else { " Scope itself asks for none that is called ${std.text.join(made, ", ")}." }}"

@@ -1,0 +1,58 @@
+// Builds the packages and the compiled words, each only when something that it is made from has changed.
+import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+
+const root = `${import.meta.dirname}/`;
+const shared = 'packages/twenty-shared';
+const ui = 'packages/twenty-ui';
+const renderer = 'packages/twenty-front-component-renderer';
+
+for (const { into, from, run } of [
+  { into: `${shared}/dist`, from: [shared], run: 'build' },
+  { into: `${ui}/dist`, from: [ui], run: 'build' },
+  { into: `${renderer}/dist`, from: [renderer, shared, ui], run: 'build' },
+  {
+    into: 'src/locales/generated',
+    from: ['src/locales', 'lingui.config.ts', `${shared}/src/translations`],
+    run: 'words',
+  },
+]) {
+  const files = globSync(
+    [
+      'bun.lock',
+      'tsconfig.base.json',
+      ...from,
+      ...from.map((it) => `${it}/**`),
+    ],
+    {
+      cwd: root,
+      withFileTypes: true,
+      exclude: ({ parentPath, name }) =>
+        /\/(node_modules|dist|(locales|sandbox)\/generated)$/.test(
+          `${parentPath}/${name}`,
+        ),
+    },
+  )
+    .filter((entry) => entry.isFile())
+    .map((entry) => `${entry.parentPath}/${entry.name}`)
+    .sort();
+  const hash = createHash('sha256');
+  for (const file of files)
+    hash.update(file.slice(root.length)).update(readFileSync(file));
+  const now = hash.digest('hex');
+
+  let before;
+  try {
+    before = readFileSync(`${root}${into}/.made-from`, 'utf8');
+  } catch {}
+  if (before === now) continue;
+
+  console.error(`${into} is out of date and is made again`);
+  rmSync(root + into, { recursive: true, force: true });
+  execSync(`bun run ${run}`, {
+    cwd: run === 'words' ? root : root + into.replace('/dist', ''),
+    stdio: ['ignore', 2, 2],
+  });
+  writeFileSync(`${root}${into}/.made-from`, now);
+}

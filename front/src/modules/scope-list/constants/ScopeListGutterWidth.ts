@@ -1,0 +1,1 @@
+export const SCOPE_LIST_GUTTER_WIDTH = 12;

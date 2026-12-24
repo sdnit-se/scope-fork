@@ -182,9 +182,10 @@ await part("people work while it changes hands", async () => {
   const here = Array.from({ length: 4 }, async () => {
     while (going) { const one = id(); (await ask("sess_x", "change", { changes: [{ kind: "list", id: one, make: true, set: { name: "y" } }] })).ok && kept.here.add(one); await wait(5) }
   })
-  await wait(700)
+  // As many as say something, which takes a slow machine longer.
+  await until(async () => kept.there.size > 40)
   const start = performance.now(), hand = await p.run("hand", "audience"), took = performance.now() - start
-  await wait(700)
+  await until(async () => kept.here.size > 40)
   const [first, second] = [kept.there.size, kept.here.size]
   const missing = async (db: SQL, table: string, all: Set<string>) => {
     const ids = [...all], got = new Set((await db.unsafe(`SELECT id::text FROM ${table}`)).map((r: any) => r.id))

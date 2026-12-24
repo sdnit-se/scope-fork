@@ -9,7 +9,8 @@ pg=move-check-$$
 trap 'docker rm --force --volumes "$pg" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 trap 'exit 1' INT TERM
 port=$((20000 + RANDOM % 12000))
-docker run --detach --name "$pg" --env POSTGRES_PASSWORD=admin --publish "127.0.0.1:$port:5432" --shm-size 256m docker.io/library/postgres:16 -c fsync=off -c full_page_writes=off -c max_connections=300 >/dev/null
+docker run --detach --name "$pg" --env POSTGRES_PASSWORD=admin --publish "127.0.0.1:$port:5432" --shm-size 256m --tmpfs /var/lib/postgresql/data docker.io/library/postgres:16 \
+  -c fsync=off -c full_page_writes=off -c synchronous_commit=off -c autovacuum=off -c jit=off -c max_connections=300 >/dev/null
 export MOVE_TRIAL_URL="postgres://postgres:admin@127.0.0.1:$port/postgres?sslmode=disable"
 until docker exec "$pg" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 0.2; done
 sql() { docker exec --interactive "$pg" psql --quiet --no-psqlrc --username postgres --set ON_ERROR_STOP=1 --dbname "$@" >/dev/null; }
@@ -37,7 +38,7 @@ curl --silent --fail --output /dev/null "http://$SCOPE_LISTEN/do" -H "authorizat
 kill "$server"; wait "$server" 2>/dev/null || true
 if [ -n "${OLD_COMPANY:-}" ]; then sql postgres -c 'CREATE DATABASE old_company'; docker run --rm --network host docker.io/library/postgres:16 pg_dump --no-owner --no-privileges "$OLD_COMPANY" | sql old_company; fi
 
-if [ "${1:-tests}" = tests ]; then ./try blood lint move; ./try blood test --timeout 300 move; fi
+if [ "${1:-tests}" = tests ]; then ./try blood lint move; ./try blood test --timeout 300 --slowest 6 move; fi
 if [ "${1:-}" = tests ]; then exit; fi
 cd move
 if [ $# = 0 ]; then

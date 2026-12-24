@@ -62,3 +62,51 @@ test "a name, an address and a block with its reason come whole from one record"
         }
     }
 }
+
+test "a merge takes a link that is there twice, and is refused where a record would go that is more than a link" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let _ = tried(olga, "change", these([Change.make("field", new_id()?, [to("kind", "person"), to("name", "c_leads"), to("words", "Leads"), to("type", "link"), to("links", "company"), to("one", true), to("closed", false)])]))?
+            let (stays, goes, anna, bo, list) = (new_id()?, new_id()?, new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([
+                Change.make("company", stays, [to("name", "Acme AB")]), Change.make("company", goes, [to("name", "Acme")]), Change.make("person", anna, [to("given", "Anna"), to("c_leads", stays)]), Change.make("person", bo, [to("given", "Bo"), to("c_leads", goes)]),
+            ]))?
+            // Nobody else may lead that company, so Bo stands in the way. He stays where he is, and so does everything else.
+            let no = try called(sven, "merge", scope.many.Merge { kind: "company", into: stays, from: [goes] })
+            assert no is .Err(e) && e.code is .Taken && e.record == .Some(bo) && e.sentence.ends_with("It is one of People. Another record already has that leads.")
+            assert Db.ask(sql"SELECT string_agg(given || ' ' || (trashed_at IS NULL), ' ' ORDER BY given) FROM person")? == "Anna true Bo true" && count(sql"SELECT FROM company WHERE trashed_at IS NULL")? == "2"
+            let _ = tried(sven, "change", these([Change.to("person", bo, [to("c_leads", std.json.Value.Null)])]))?
+            assert refusal(sven, "merge", scope.many.Merge { kind: "company", into: stays, from: [goes] }) == "done"
+            // Two who are on the same list become one, who is on it once, unless somebody has written something on that very line.
+            let _ = tried(olga, "change", these([Change.make("field", new_id()?, [to("kind", "listed"), to("name", "c_why"), to("words", "Why"), to("type", "text"), to("closed", false)])]))?
+            let line = new_id()?
+            let _ = as_scope([Change.make("list", list, [to("name", "News")]), Change.make("listed", new_id()?, [to("list", list), to("person", anna)]), Change.make("listed", line, [to("list", list), to("person", bo), to("c_why", "Asked for it")])])?
+            assert (try called(olga, "merge", scope.many.Merge { kind: "person", into: anna, from: [bo] })) is .Err(e) && e.record == .Some(line)
+            let _ = as_scope([Change.to("listed", line, [to("c_why", std.json.Value.Null)])])?
+            assert refusal(olga, "merge", scope.many.Merge { kind: "person", into: anna, from: [bo] }) == "done" && count(sql"SELECT FROM listed WHERE trashed_at IS NULL")? == "1"
+        }
+    }
+}
+
+test "a choice that was retired is still found and still merged, and nobody picks it any more" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            let (one, other, deal) = (new_id()?, new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("company", one, [to("name", "A")]), Change.make("company", other, [to("name", "B"), to("customer", "former")]), Change.make("deal", deal, [to("name", "Won"), to("stage", "won"), to("owner", "me"), to("closes", "2026-01-01")])]))?
+            for path in ["deal.stage", "company.customer"] {
+                let _ = Db.ask(sql"SELECT set_config('scope.who', '{\"via\":\"trial\"}', false)")?
+                let _ = Db.ask(sql"UPDATE field SET choices = (SELECT jsonb_agg(CASE WHEN c ->> 'is' IN ('won', 'former') THEN c || '{\"retired\":true}' ELSE c END) FROM jsonb_array_elements(choices) c) WHERE kind || '.' || name = $path")?
+            }
+            // Saved lists and the inbox ask for it as before.
+            for (ask, found) in [(r#"{"field":"stage","is":"won"}"#, "Won"), (r#"{"field":"stage","is":["won","lost"]}"#, "Won"), (r#"{"field":"stage","not":["won","lost"]}"#, "")] { assert at(tried(sven, "find", asking("deal", "{\"fields\":[\"name\"],\"where\":$ask}"))?, "rows.*.name") == found }
+            assert at(tried(sven, "inbox", Nothing {})?, "items.*.title") == ""
+            assert refusal(sven, "find", asking("deal", r#"{"where":{"field":"stage","is":"wonn"}}"#)) == "invalid: Stage cannot hold \"wonn\"."
+            // Whoever saw it on a record may set another, and nobody sets it.
+            let saw = Change { from: .Some(objected([to("stage", "won")])), ..Change.to("deal", deal, [to("stage", "lost")]) }
+            assert refusal(sven, "change", these([saw])) == "done" && refusal(sven, "change", these([Change.to("deal", deal, [to("stage", "won")])])) == "invalid: Stage cannot hold \"won\"."
+            assert refusal(olga, "merge", scope.many.Merge { kind: "company", into: one, from: [other] }) == "done" && Db.ask(sql"SELECT customer FROM company WHERE id = $one")? == "former"
+        }
+    }
+}

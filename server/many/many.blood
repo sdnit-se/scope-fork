@@ -33,6 +33,9 @@ pub struct Merge {
 priv struct Row { id: scope.Id }
 
 @derive(std.Json)
+priv struct Name { name: str }
+
+@derive(std.Json)
 priv struct Whole { row: std.json.Value }
 
 @derive(std.Json)
@@ -103,11 +106,31 @@ priv fn led(link: Leads, ask: Merge, ids: Vec<scope.Id>) -> u64 needs { scope.Re
     if !(all is .Err(e) && e.code is .Taken) { return all? }
     // Some were linked to both, and one link is enough.
     let touched: u64 = 0
-    for change in changes {
-        let went = try scope.Records.put([change.clone()])
-        touched += if went is .Err(e) && e.code is .Taken { scope.Records.put([scope.Change { kind: change.kind.clone(), id: change.id, trash: .Some(true) }])? } else { went? }
+    for i in 0..changes.len() {
+        let went = try scope.Records.put([changes[i].clone()])
+        if went is .Err(e) && e.code is .Taken {
+            if !only_a_link(link.kind, found[i].id)? { fail stands_in_the_way(link.kind, found[i].id, e)? }
+            touched += scope.Records.put([scope.Change { kind: link.kind.clone(), id: .Some(found[i].id), trash: .Some(true) }])?
+        } else { touched += went? }
     }
     touched
+}
+
+/// Whether nothing is lost when this record goes, since all it says is that two others belong together. Its kind has nothing but links, and
+/// what a company has added to that is empty.
+priv fn only_a_link(kind: str, id: scope.Id) -> bool needs { scope.Records } fails { scope.Refusal } {
+    let more: Vec<Name> = scope.known(sql"""
+        SELECT f.name FROM field f JOIN ${sql.ident(kind)} t ON t.id = $id WHERE f.kind = $kind AND f.formula IS NULL AND f.type NOT IN ('link', 'any') AND (f.name NOT LIKE 'c\\_%' OR coalesce(to_jsonb(t) -> f.name, 'null') NOT IN ('null', 'false', '[]')) LIMIT 1
+        """)?
+    more.is_empty()
+}
+
+/// A record that is more than a link, and that cannot lead to the one that stays because another does already.
+priv fn stands_in_the_way(kind: str, id: scope.Id, e: scope.Refusal) -> scope.Refusal needs { scope.Records } fails { scope.Refusal } {
+    let sorry = "They cannot become one yet: something that belongs to one of them would then belong to the other as well, where there is place for one."
+    // Whoever may not see it hears no more than that.
+    let .Some(at) = scope.Records.kinds()?.find_index({ one => one.name == kind }) else { return scope.Refusal.new(.Taken, sorry) }
+    scope.Refusal { record: .Some(id), ..scope.Refusal.new(.Taken, "$sorry It is one of ${scope.Records.kinds()?[at].words}. ${e.sentence}") }
 }
 
 /// Which record a field comes from: the one that stays when it has it, and else the first that does.

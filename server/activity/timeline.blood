@@ -55,9 +55,15 @@ priv struct Kinds { kind: str }
 /// Changes that one person makes to one record within ten minutes are one.
 priv const TOGETHER: i64 = 600_000_000_000
 
+@derive(std.Json)
+priv struct Figure { path: str }
+
 priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { scope.Refusal } {
     let told = scope.Records.told(scope.Since { record: .Some(ask.record), around: true, before: .Some(ask.before ?? 9_007_199_254_740_991) })?
     let links: Vec<Linked> = scope.known(sql"SELECT a.id, a.item, r.kind FROM about a JOIN record r ON r.id = a.item WHERE a.target = ${ask.record}")?
+    // What a night with the books works out, such as what has been invoiced this year, stands on the page. Told of each night it would hide
+    // the calls and notes that somebody looks for here.
+    let figures = [one.path.clone() for one in scope.known<Figure>(sql"SELECT kind || '.' || name AS path FROM field WHERE program AND kind IN ('company', 'person', 'deal')")?]
     let entries: Vec<Entry> = []
     for i in 0..told.len() {
         let line: view scope.Told = told[told.len() - 1 - i]
@@ -70,7 +76,7 @@ priv fn timeline(ask: Timeline) -> Happenings needs { scope.Records } fails { sc
             if links.any({ one => one.item == line.id }) { continue }
             (line.kind.clone(), line.id, .Linked)
         } else { (line.kind.clone(), line.id, if made { .Made } else if gone is .Str { .. } { .Trashed } else if said(line.was, "trashed_at") is .Str { .. } { .Restored } else { .Changed }) }
-        let fields: Vec<Field> = if did is .Changed { told_fields(line) } else { [] }
+        let fields: Vec<Field> = if did is .Changed { told_fields(line, figures) } else { [] }
         if did is .Changed && fields.is_empty() { continue }
         let at = entries.len()
         while at > 0 && entries[at - 1].id != id { at -= 1 }
@@ -119,10 +125,10 @@ priv fn said(values: Option<std.json.Value>, field: str) -> std.json.Value { if 
 
 priv fn held(values: std.json.Value, field: str) -> std.json.Value { if values.get_view(field) is .Some(value) { value.to_owned() } else { .Null } }
 
-/// What a line changed, but for what the editor keeps beside the text.
-priv fn told_fields(line: scope.Told) -> Vec<Field> {
+/// What a line changed, but for what the editor keeps beside the text and for these figures.
+priv fn told_fields(line: scope.Told, figures: Vec<str>) -> Vec<Field> {
     let .Some(.Object { keys, .. }) = line.now else { return [] }
-    [Field { name: keys.get(i).clone(), was: said(line.was, keys.get(i)), now: said(line.now, keys.get(i)) } for i in 0..keys.len() if !(keys.get(i) is "blocks" | "trashed_at")]
+    [Field { name: keys.get(i).clone(), was: said(line.was, keys.get(i)), now: said(line.now, keys.get(i)) } for i in 0..keys.len() if !(keys.get(i) is "blocks" | "trashed_at") && !figures.contains("${line.kind}.${keys.get(i)}")]
 }
 
 /// Whether a line goes with the last that was told of its record: it is part of the same call, or soon after by the same hand.

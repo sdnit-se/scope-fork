@@ -1,14 +1,18 @@
+import { waitFor } from '@testing-library/react';
+import { Refused, scope } from 'scope';
+
 import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { objectMetadataItemsSelector } from '@/object-metadata/states/objectMetadataItemsSelector';
 import { type Entry, type View } from '@/start/arrangement';
-import { fill } from '@/start/start';
+import { fill, start } from '@/start/start';
 import {
   jotaiStore,
   resetJotaiStore,
 } from '@/ui/utilities/state/jotai/jotaiStore';
 import { PermissionFlagType } from '~/generated-metadata/graphql';
+import { standingState } from '~/areas/signin/standing';
 import { KNOWN, mayChange } from '~/testing/known';
 
 const kept = (key: Parameters<typeof metadataStoreState.atomFamily>[0]) =>
@@ -130,4 +134,25 @@ it('shows the kinds in the menu until somebody has arranged one', async () => {
     ['VIEW', 'sven'],
     ['LINK', undefined],
   ]);
+});
+
+it('asks once whether the session has ended, however many hear of it, and then shows the page where one signs in', async () => {
+  await fill(KNOWN);
+  const no = new Refused({ code: 'signed-out', sentence: 'Sign in first.' });
+  const stop = jest.fn();
+  const watch = jest
+    .spyOn(scope, 'watch')
+    .mockImplementation((_ask, _show, sorry) => {
+      setTimeout(() => sorry?.(no));
+      return stop;
+    });
+  const act = jest.spyOn(scope, 'act').mockRejectedValue(no);
+
+  start();
+  await waitFor(() => expect(jotaiStore.get(standingState.atom)).toBe('out'));
+
+  expect(act).toHaveBeenCalledTimes(1);
+  expect(stop).toHaveBeenCalledTimes(watch.mock.calls.length);
+  expect(jotaiStore.get(currentWorkspaceMemberState.atom)).toBeNull();
+  jest.restoreAllMocks();
 });

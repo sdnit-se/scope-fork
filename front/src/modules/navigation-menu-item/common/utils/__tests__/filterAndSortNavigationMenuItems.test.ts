@@ -4,7 +4,7 @@ import { filterAndSortNavigationMenuItems } from '@/navigation-menu-item/common/
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { type View } from '@/views/types/View';
 import { ViewKey } from '@/views/types/ViewKey';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 describe('filterAndSortNavigationMenuItems', () => {
   const mockObjectMetadataItem: EnrichedObjectMetadataItem = {

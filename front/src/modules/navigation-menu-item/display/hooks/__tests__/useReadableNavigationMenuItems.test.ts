@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { NavigationMenuItemType } from 'twenty-shared/types';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { useReadableNavigationMenuItems } from '@/navigation-menu-item/display/hooks/useReadableNavigationMenuItems';
@@ -18,8 +18,6 @@ const FOLDER: NavigationMenuItem = {
   type: NavigationMenuItemType.FOLDER,
   name: 'New folder',
   position: 0,
-  createdAt: '',
-  updatedAt: '',
 };
 
 describe('useReadableNavigationMenuItems', () => {

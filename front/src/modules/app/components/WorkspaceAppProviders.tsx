@@ -4,7 +4,6 @@ import { Outlet } from 'react-router-dom';
 import { SharedAppProviders } from '@/app/components/SharedAppProviders';
 import { WorkspaceAppPageTitle } from '@/app/components/WorkspaceAppPageTitle';
 import { ButtonKeysEffect } from '@/app/effect-components/ButtonKeysEffect';
-import { InitializeQueryParamStateEffect } from '@/app/effect-components/InitializeQueryParamStateEffect';
 import { PageChangeEffect } from '@/app/effect-components/PageChangeEffect';
 import { CommandRunner } from '@/command-menu-item/engine-command/components/CommandRunner';
 import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
@@ -43,7 +42,6 @@ export const WorkspaceAppProviders = () => {
             </DialogManager>
           </DialogComponentInstanceContext.Provider>
         </ContextStoreComponentInstanceContext.Provider>
-        <InitializeQueryParamStateEffect />
         <PageChangeEffect />
       </UserContextProvider>
     </SharedAppProviders>

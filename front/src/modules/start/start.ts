@@ -3,19 +3,14 @@ import { type Kind, Refused, scope, sentence } from 'scope';
 import { SOURCE_LOCALE } from 'twenty-shared/translations';
 import { isValidLocale, normalizeLocale } from 'twenty-shared/utils';
 
-import { currentUserState } from '@/auth/states/currentUserState';
 import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
 import { currentWorkspaceDeletedMembersState } from '@/auth/states/currentWorkspaceDeletedMembersState';
 import { currentWorkspaceMembersState } from '@/auth/states/currentWorkspaceMembersState';
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
-import { isCookieAuthActiveState } from '@/auth/states/isCookieAuthActiveState';
-import { isCurrentUserLoadedState } from '@/auth/states/isCurrentUserLoadedState';
-import { clearAllSessionLocalStorageKeys } from '@/auth/utils/clearAllSessionLocalStorageKeys';
 import { dateLocaleState } from '@/localization/states/dateLocaleState';
 import { workspaceMemberFormatPreferencesState } from '@/localization/states/workspaceMemberFormatPreferencesState';
 import { getFormatPreferencesFromWorkspaceMember } from '@/localization/utils/format-preferences/getFormatPreferencesFromWorkspaceMember';
-import { isMinimalMetadataReadyState } from '@/metadata-store/states/isMinimalMetadataReadyState';
 import {
   type MetadataEntityKey,
   metadataStoreState,
@@ -34,6 +29,7 @@ import {
 import { takenAwayState } from '@/navigation-menu-item/menu-choice/states/takenAwayState';
 import { kindsState } from '@/records/kinds';
 import { pagesState } from '@/records/page/pages';
+import { forgetBefore } from '@/start/before';
 import { fields, objects } from '@/start/kinds';
 import {
   colleague,
@@ -42,7 +38,6 @@ import {
   type Member,
   member,
   rights,
-  user,
 } from '@/start/people';
 import {
   type Myself,
@@ -95,7 +90,6 @@ export const fill = async (known: Known) => {
   const mine = member(me);
   await speak(mine.locale ?? SOURCE_LOCALE);
 
-  show(currentUserState, user(me));
   show(currentWorkspaceMemberState, mine);
   show(
     workspaceMemberFormatPreferencesState,
@@ -114,7 +108,7 @@ export const fill = async (known: Known) => {
         __typename: 'DeletedWorkspaceMember',
       })),
   );
-  show(currentWorkspaceState, company(me, known.members));
+  show(currentWorkspaceState, company(me));
   show(currentUserWorkspaceState, rights(known.kinds));
 
   if (!isDeeplyEqual(jotaiStore.get(kindsState), known.kinds))
@@ -130,41 +124,45 @@ export const fill = async (known: Known) => {
   keep('navigationMenuItems', entries(known.kinds, known.entries));
   show(takenAwayState, takenAway(known.entries));
 
-  jotaiStore.set(isCookieAuthActiveState.atom, true);
-  jotaiStore.set(isCurrentUserLoadedState.atom, true);
-  jotaiStore.set(isMinimalMetadataReadyState.atom, true);
   show(profileState, me);
   show(standingState, me.waits ? 'waits' : 'in');
 };
 
-/** Nobody is signed in. What the page remembers of whoever was is forgotten, and the page where one signs in shows itself. */
+/** Nobody is signed in. What the page knows of whoever was is forgotten, and the page where one signs in shows itself. */
 const forget = () => {
-  clearAllSessionLocalStorageKeys();
   for (const state of [
-    currentUserState,
     currentUserWorkspaceState,
     currentWorkspaceMemberState,
     currentWorkspaceState,
   ])
     jotaiStore.set((state as State<null>).atom, null);
-  jotaiStore.set(isCookieAuthActiveState.atom, false);
-  jotaiStore.set(isCurrentUserLoadedState.atom, true);
-  jotaiStore.set(isMinimalMetadataReadyState.atom, true);
   show(profileState, null);
   show(standingState, 'out');
 };
 
 /** Asks who we are and what there is, and keeps the stores true for as long as the page is open. */
 export const start = () => {
+  forgetBefore();
   const known: Partial<Known> = {};
   const stops: (() => void)[] = [];
-  let asking: Promise<{ answer: { id: string } } | undefined> | undefined;
   const learn = (news: Partial<Known>) => {
     // Another person has signed in, in another tab. What stands on the page is not theirs.
     if (news.me && known.me && news.me.id !== known.me.id)
       return window.location.reload();
     Object.assign(known, news);
     if (Object.keys(known).length === 6) void fill(known as Known);
+  };
+  let leaving: Promise<void> | undefined;
+  const leave = async (): Promise<void> => {
+    // Somebody may have signed in anew in this browser while this was on its way.
+    const now = await scope.act('profile', {}).catch(() => undefined);
+    if (now && now.answer.id === known.me?.id) {
+      leaving = undefined;
+      return;
+    }
+    if (now) return window.location.reload();
+    stops.forEach((stop) => stop());
+    forget();
   };
   const watch = <T extends { rests: string[] }>(
     ask: () => Promise<T>,
@@ -176,18 +174,10 @@ export const start = () => {
         (answer) => learn(heard(answer)),
         async (error) => {
           const code = error instanceof Refused ? error.refusal.code : 'busy';
-          if (code === 'signed-out') {
-            // Somebody may have signed in anew in this browser while this was on its way.
-            const now = await (asking ??= scope
-              .act('profile', {})
-              .catch(() => undefined)
-              .finally(() => (asking = undefined)));
-            if (now && known.me && now.answer.id !== known.me.id)
-              return window.location.reload();
-            if (now) return;
-            stops.forEach((stop) => stop());
-            forget();
-          } else if (code === 'forbidden' || code === 'unknown')
+          if (code === 'signed-out')
+            // All that is watched hears of it, and it is looked into once.
+            leaving ??= leave();
+          else if (code === 'forbidden' || code === 'unknown')
             // Closed to this role, as nearly all is to somebody who has none yet.
             learn(heard({ rows: [], rests: [] } as unknown as T));
           else console.error(sentence(error), error);

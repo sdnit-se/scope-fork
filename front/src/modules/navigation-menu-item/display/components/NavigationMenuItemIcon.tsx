@@ -1,14 +1,10 @@
 import { Face } from '@/file/components/Face';
-import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
-import { NavigationMenuItemIconWithOverlay } from '@/navigation-menu-item/display/components/NavigationMenuItemIconWithOverlay';
 import { ColoredIcon } from '@/ui/icon/components/ColoredIcon';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 import { isDefined, isSafeInternalPath } from 'twenty-shared/utils';
-import { getIconTileColorShades } from 'twenty-ui/components/data-display';
-import { IconLink, IconPerspective, IconWorld, useIcons } from 'twenty-ui/icon';
-import { Avatar } from 'twenty-ui/primitives/data-display';
+import { IconLink, IconWorld, useIcons } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 import { getNavigationMenuItemColor } from '@/navigation-menu-item/common/utils/getNavigationMenuItemColor';
 import { recordIdentifierToObjectRecordIdentifier } from '@/navigation-menu-item/common/utils/recordIdentifierToObjectRecordIdentifier';
@@ -29,9 +25,6 @@ export const NavigationMenuItemIcon = ({
   navigationMenuItem: NavigationMenuItem;
 }) => {
   const { getIcon } = useIcons();
-  const isLayoutCustomizationModeEnabled = useAtomStateValue(
-    isLayoutCustomizationModeEnabledState,
-  );
   const objectMetadataItems = useAtomStateValue(objectMetadataItemsSelector);
   const views = useAtomStateValue(viewsSelector);
 
@@ -74,34 +67,6 @@ export const NavigationMenuItemIcon = ({
           objectMetadataItem,
         )}
       />
-    );
-  }
-
-  if (navigationMenuItem.type === NavigationMenuItemType.PAGE_LAYOUT) {
-    const PageLayoutIcon = isDefined(navigationMenuItem.icon)
-      ? getIcon(navigationMenuItem.icon)
-      : undefined;
-    const pageLayoutColor = getNavigationMenuItemColor(navigationMenuItem);
-    const pageLayoutIconStyle = getIconTileColorShades(pageLayoutColor);
-
-    const pageIcon = isDefined(PageLayoutIcon) ? (
-      <ColoredIcon Icon={PageLayoutIcon} color={pageLayoutColor} />
-    ) : (
-      <Avatar
-        size="md"
-        shape="rounded-square"
-        name={navigationMenuItem.name ?? ''}
-        color={pageLayoutIconStyle.iconColor}
-        backgroundColor={pageLayoutIconStyle.backgroundColor}
-      />
-    );
-
-    return isLayoutCustomizationModeEnabled ? (
-      <NavigationMenuItemIconWithOverlay OverlayIcon={IconPerspective}>
-        {pageIcon}
-      </NavigationMenuItemIconWithOverlay>
-    ) : (
-      pageIcon
     );
   }
 

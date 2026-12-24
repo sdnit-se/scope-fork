@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { type NavigationMenuItemType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { v4 } from 'uuid';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
@@ -16,7 +16,6 @@ export type NewNavigationMenuItemInput = {
   type: NavigationMenuItemType;
   targetObjectMetadataId?: string | null;
   viewId?: string | null;
-  pageLayoutId?: string | null;
   icon?: string | null;
   targetRecordId?: string | null;
   targetRecordIdentifier?: NavigationMenuItem['targetRecordIdentifier'];
@@ -72,7 +71,6 @@ export const useNavigationMenuItemEditController = (
 
     const id = v4();
     const newItem: NavigationMenuItem = {
-      __typename: 'NavigationMenuItem',
       id,
       type: input.type,
       position,
@@ -82,14 +80,10 @@ export const useNavigationMenuItemEditController = (
       targetRecordId: input.targetRecordId ?? undefined,
       targetRecordIdentifier: input.targetRecordIdentifier,
       viewId: input.viewId ?? undefined,
-      pageLayoutId: input.pageLayoutId ?? undefined,
       icon: input.icon ?? undefined,
       name: input.name ?? undefined,
       link: input.link ?? undefined,
       color: input.color ?? undefined,
-      applicationId: undefined,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
     };
 
     if (isDraftMode) {

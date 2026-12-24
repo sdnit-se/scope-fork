@@ -43,6 +43,8 @@ export type Address = {
   page: ComponentType;
   /** The right somebody needs. Without it they are sent to their profile, and a line in Settings is not shown. */
   may?: PermissionFlagType;
+  /** What it is called, and the name of its icon, when people go to it by itself and may put it in the menu. */
+  named?: { label: string; icon: string };
   /** Whether the page can also be opened in the panel beside a list. */
   beside?: boolean;
   /** Whether it can be moved from that panel to the whole window, since it holds nothing half written that would be lost. */

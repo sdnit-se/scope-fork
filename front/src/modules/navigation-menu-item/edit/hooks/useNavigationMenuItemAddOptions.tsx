@@ -1,7 +1,6 @@
 import { Face } from '@/file/components/Face';
 import { APP_NAME } from '@/app/constants/AppName';
 import { type NavigationMenuItemAddStep } from '@/navigation-menu-item/edit/types/NavigationMenuItemAddStep';
-import { useQuery } from '@apollo/client/react';
 import { useLingui } from '@lingui/react/macro';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
@@ -16,28 +15,24 @@ import {
 } from 'twenty-ui/icon';
 import { Avatar } from 'twenty-ui/primitives/data-display';
 import { useTheme } from 'twenty-ui/theme';
-import {
-  FindAllStandalonePageLayoutsDocument,
-  type NavigationMenuItem,
-} from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import { useSearch } from '@/side-panel/pages/search/hooks/useSearch';
+import { namedPages } from '~/areas/routes';
+import { word } from '~/areas/word';
 
 import { DEFAULT_NAVIGATION_MENU_ITEM_COLOR_FOLDER } from '@/navigation-menu-item/common/constants/NavigationMenuItemDefaultColorFolder';
 import { DEFAULT_NAVIGATION_MENU_ITEM_COLOR_LINK } from '@/navigation-menu-item/common/constants/NavigationMenuItemDefaultColorLink';
-import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';
-import { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';
 import { type NavigationMenuItemOption } from '@/navigation-menu-item/edit/types/NavigationMenuItemOption';
 import { type NewNavigationMenuItemInput } from '@/navigation-menu-item/edit/hooks/useNavigationMenuItemEditController';
-import { useNavigationMenuItemSearchRecords } from '@/navigation-menu-item/edit/hooks/useNavigationMenuItemSearchRecords';
 import { useNavigationMenuObjectMetadataForSection } from '@/navigation-menu-item/edit/hooks/useNavigationMenuObjectMetadataForSection';
 import { getAvailableObjectMetadataForNewSidebarItem } from '@/navigation-menu-item/edit/utils/getAvailableObjectMetadataForNewSidebarItem';
 import { isViewDisplayableInNavigationMenu } from '@/navigation-menu-item/edit/utils/isViewDisplayableInNavigationMenu';
 import { ObjectMetadataIcon } from '@/object-metadata/components/ObjectMetadataIcon';
 import { useFilteredObjectMetadataItems } from '@/object-metadata/hooks/useFilteredObjectMetadataItems';
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
-import { getAvatarShape } from '@/object-metadata/utils/getAvatarShape';
+import { shapeOf } from '@/records/values';
 import { getObjectColorWithFallback } from '@/object-metadata/utils/getObjectColorWithFallback';
 import { ColoredIcon } from '@/ui/icon/components/ColoredIcon';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { ViewKey } from '@/views/types/ViewKey';
 
 type UseNavigationMenuItemAddOptionsParams = {
@@ -67,15 +62,6 @@ export const useNavigationMenuItemAddOptions = ({
   const theme = useTheme();
   const { getIcon } = useIcons();
 
-  const {
-    data: standalonePagesData,
-    loading: standalonePagesLoading,
-    error: standalonePagesError,
-  } = useQuery(FindAllStandalonePageLayoutsDocument, {
-    skip: step !== 'page' && !isSearchingAllItems,
-  });
-
-  const navigationMenuItems = useAtomStateValue(navigationMenuItemsSelector);
   const { objectMetadataItems } = useObjectMetadataItems();
   const { activeNonSystemObjectMetadataItems } =
     useFilteredObjectMetadataItems();
@@ -85,15 +71,11 @@ export const useNavigationMenuItemAddOptions = ({
     objectMetadataIdsAlreadyAdded,
     viewIdsAlreadyAdded,
   } = useNavigationMenuObjectMetadataForSection(currentItems);
-  const {
-    navigationMenuItemSearchRecords,
-    recordSearchLoading,
-    isSearchDebouncing,
-  } = useNavigationMenuItemSearchRecords({
-    searchInput: search,
-    currentItems,
-    skip: step !== 'record' && !isSearchingAllItems,
-  });
+  const { hits, isLooking } = useSearch(
+    search,
+    null,
+    step === 'record' || isSearchingAllItems,
+  );
   const {
     availableObjectMetadataItems,
     availableSystemObjectMetadataItems,
@@ -273,101 +255,59 @@ export const useNavigationMenuItemAddOptions = ({
         });
     }
     if (targetStep === 'page') {
-      const pageLayoutIdsAlreadyAdded = new Set(
-        currentItems.map((item) => item.pageLayoutId),
-      );
-      // Reversed relative to the lookup order: the last Map write wins, so
-      // currentItems must come second to keep taking precedence.
-      const navigationItemByPageLayoutId = new Map(
-        [...navigationMenuItems, ...currentItems]
-          .filter(
-            (item) =>
-              item.type === NavigationMenuItemType.PAGE_LAYOUT &&
-              isDefined(item.pageLayoutId),
-          )
-          .map((item) => [item.pageLayoutId, item] as const),
-      );
+      const had = currentItems.map(({ link }) => link);
 
-      return (standalonePagesData?.getPageLayouts ?? [])
-        .map((page) => {
-          const navigationItem = navigationItemByPageLayoutId.get(page.id);
-          const name = navigationItem?.name ?? page.name;
-          return {
-            id: page.id,
-            label: name,
-            icon: isDefined(navigationItem) ? (
-              <NavigationMenuItemIcon navigationMenuItem={navigationItem} />
-            ) : (
-              <TintedIconTile
-                icon={<IconPerspective size={theme.icon.size.md} />}
-              />
-            ),
-            isDisabled: pageLayoutIdsAlreadyAdded.has(page.id),
-            isAlreadyInSidebar: pageLayoutIdsAlreadyAdded.has(page.id),
-            onClick: () =>
-              addItem({
-                type: NavigationMenuItemType.PAGE_LAYOUT,
-                pageLayoutId: page.id,
-                name,
-                icon: isDefined(navigationItem)
-                  ? navigationItem.icon
-                  : 'IconPerspective',
-                color: navigationItem?.color,
-              }),
-          };
-        })
-        .sort(
-          (firstPage, secondPage) =>
-            Number(firstPage.isAlreadyInSidebar) -
-              Number(secondPage.isAlreadyInSidebar) ||
-            firstPage.label.localeCompare(secondPage.label),
-        );
+      return namedPages().map(({ address, label, icon }) => {
+        const isAlreadyInSidebar = had.includes(address);
+
+        return {
+          id: address,
+          label: word(label),
+          icon: (
+            <ColoredIcon
+              Icon={getIcon(icon)}
+              color={DEFAULT_NAVIGATION_MENU_ITEM_COLOR_LINK}
+            />
+          ),
+          isDisabled: isAlreadyInSidebar,
+          isAlreadyInSidebar,
+          onClick: () =>
+            addItem({
+              type: NavigationMenuItemType.LINK,
+              name: word(label),
+              link: address,
+              icon,
+              color: DEFAULT_NAVIGATION_MENU_ITEM_COLOR_LINK,
+            }),
+        };
+      });
     }
     if (targetStep === 'record') {
-      return navigationMenuItemSearchRecords.flatMap((record) => {
-        const object = objectMetadataItems.find(
-          (object) => object.nameSingular === record.objectNameSingular,
-        );
-        if (!isDefined(object)) {
-          return [];
-        }
-        return [
-          {
-            isDisabled: record.isAlreadyInSidebar,
-            isAlreadyInSidebar: record.isAlreadyInSidebar,
-            id: record.recordId,
-            label: record.label,
-            icon: (
-              <Face
-                name={record.label}
-                shape={getAvatarShape(object)}
-                size="md"
-                colorSeed={record.recordId}
-              />
-            ),
-            onClick: () =>
-              addItem({
-                type: NavigationMenuItemType.RECORD,
-                targetObjectMetadataId: object.id,
-                targetRecordId: record.recordId,
-                targetRecordIdentifier: {
-                  id: record.recordId,
-                  labelIdentifier: record.label,
-                  imageIdentifier: record.imageUrl ?? null,
-                },
-              }),
-          },
-        ];
+      const had = currentItems.map(({ targetRecordId }) => targetRecordId);
+
+      return hits.map(({ id, kind, name }) => {
+        const isAlreadyInSidebar = had.includes(id);
+
+        return {
+          id,
+          label: name,
+          icon: (
+            <Face name={name} shape={shapeOf(kind)} size="md" colorSeed={id} />
+          ),
+          isDisabled: isAlreadyInSidebar,
+          isAlreadyInSidebar,
+          onClick: () =>
+            addItem({
+              type: NavigationMenuItemType.RECORD,
+              targetObjectMetadataId: kind,
+              targetRecordId: id,
+              targetRecordIdentifier: { id, labelIdentifier: name },
+            }),
+        };
       });
     }
     return [];
   };
 
-  return {
-    getItems,
-    standalonePagesLoading,
-    standalonePagesError,
-    recordSearchLoading,
-    isSearchDebouncing,
-  };
+  return { getItems, isLooking };
 };

@@ -2,7 +2,6 @@ import ReactDOM from 'react-dom/client';
 
 import { App } from '@/app/components/App';
 import '@/app/utils/setupMonacoEnvironment';
-import { hydrateMetadataStore } from '@/metadata-store/storage/metadataStoreStorage';
 import { start } from '@/start/start';
 import { finishSigningOut } from '~/areas/signin/doors';
 import '@fontsource/dm-mono/400.css';
@@ -24,10 +23,7 @@ const renderApp = () => {
   root.render(<App />);
 };
 
-hydrateMetadataStore()
-  .catch(() => {})
-  .then(finishSigningOut)
-  .then(() => {
-    start();
-    renderApp();
-  });
+void finishSigningOut().then(() => {
+  start();
+  renderApp();
+});

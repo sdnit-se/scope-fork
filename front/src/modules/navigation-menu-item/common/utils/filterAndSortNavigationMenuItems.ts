@@ -2,7 +2,7 @@ import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/Enriche
 import { type View } from '@/views/types/View';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 export const filterAndSortNavigationMenuItems = (
   navigationMenuItems: NavigationMenuItem[],
@@ -23,9 +23,6 @@ export const filterAndSortNavigationMenuItems = (
       }
       if (item.type === NavigationMenuItemType.LINK) {
         return true;
-      }
-      if (item.type === NavigationMenuItemType.PAGE_LAYOUT) {
-        return isDefined(item.pageLayoutId);
       }
       if (item.type === NavigationMenuItemType.OBJECT) {
         return (

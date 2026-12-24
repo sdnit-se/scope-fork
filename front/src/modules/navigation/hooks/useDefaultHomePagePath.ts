@@ -1,4 +1,3 @@
-import { currentUserState } from '@/auth/states/currentUserState';
 import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { metadataStoreStatusFamilySelector } from '@/metadata-store/states/metadataStoreStatusFamilySelector';
 import { useNavigationMenuItemSectionItems } from '@/navigation-menu-item/display/hooks/useNavigationMenuItemSectionItems';
@@ -20,7 +19,6 @@ import { AppPath, SettingsPath } from 'twenty-shared/types';
 import { getAppPath, getSettingsPath, isDefined } from 'twenty-shared/utils';
 
 export const useDefaultHomePagePath = () => {
-  const currentUser = useAtomStateValue(currentUserState);
   const isMobile = useIsMobile();
   const { objectPermissionsByObjectMetadataId } = useObjectPermissions();
   const metadataStore = useAtomFamilyStateValue(
@@ -94,10 +92,6 @@ export const useDefaultHomePagePath = () => {
   }, [getTargetViewId, readableNonSystemObjectMetadataItems]);
 
   const defaultHomePagePath = useMemo(() => {
-    if (!isDefined(currentUser)) {
-      return AppPath.SignInUp;
-    }
-
     const areMetadataStoresLoaded =
       areObjectMetadataItemsLoaded && areNavigationMenuItemsLoaded;
 
@@ -131,7 +125,6 @@ export const useDefaultHomePagePath = () => {
         : undefined,
     );
   }, [
-    currentUser,
     isMobile,
     readableNonSystemObjectMetadataItems,
     areObjectMetadataItemsLoaded,

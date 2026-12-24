@@ -1,6 +1,6 @@
 import { NavigationMenuItemType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 import { FOLDER_ICON_DEFAULT } from '@/navigation-menu-item/common/constants/FolderIconDefault';
 import { isNavigationMenuItemFolder } from '@/navigation-menu-item/common/utils/isNavigationMenuItemFolder';
@@ -49,10 +49,7 @@ export const getWorkspaceSidebarOrphanItemsInDisplayOrder = ({
       }
       const rowSource = isDefined(validItem) ? validItem : item;
 
-      if (
-        rowSource.type === NavigationMenuItemType.LINK ||
-        rowSource.type === NavigationMenuItemType.PAGE_LAYOUT
-      ) {
+      if (rowSource.type === NavigationMenuItemType.LINK) {
         acc.push(rowSource);
         return acc;
       }

@@ -6,7 +6,6 @@ import { Section } from 'twenty-ui/components/layout';
 import { IconChevronRight, IconLock, IconShield } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 
-import { currentUserState } from '@/auth/states/currentUserState';
 import { PictureInput } from '@/file/components/PictureInput';
 import { usePicture } from '@/file/pictures';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
@@ -17,6 +16,7 @@ import { StyledSelect } from '~/areas/colleagues/Members';
 import { Line, Row, Rows, useDo, useTyped } from '~/areas/rows';
 import { hashOf, newCode } from '~/areas/signin/secret';
 import { word } from '~/areas/word';
+import { profileState } from '~/areas/signin/standing';
 
 type Person = {
   id: string;
@@ -192,7 +192,12 @@ const Leaving = ({ one }: { one: Person }) => {
             </option>
           ))}
         </StyledSelect>
-        <Button type="submit" color="danger" variant="outline" disabled={busy || !to}>
+        <Button
+          type="submit"
+          color="danger"
+          variant="outline"
+          disabled={busy || !to}
+        >
           {t`Has them leave`}
         </Button>
       </Line>
@@ -204,7 +209,7 @@ const Leaving = ({ one }: { one: Person }) => {
 export const Member = () => {
   const { t } = useLingui();
   const { member = '' } = useParams();
-  const me = useAtomStateValue(currentUserState);
+  const me = useAtomStateValue(profileState);
   const one = useFind('member', {
     fields: ['name', 'given', 'family', 'email', 'title', 'second', 'left_at'],
     where: { field: 'id', is: member },

@@ -36,6 +36,7 @@ import { sidePanelSearchState } from '@/side-panel/states/sidePanelSearchState';
 import { isInner, many } from '@/start/kinds';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type Area, type Button } from '~/areas/area';
+import { namedPages, SETTINGS } from '~/areas/routes';
 import { word } from '~/areas/word';
 
 const useAdd = () => {
@@ -120,6 +121,23 @@ const iconOf = (name?: string | null) => {
 
   return icon;
 };
+
+/** One for each page that is no list, such as the inbox. Those of Settings have theirs already. */
+const pages = (): Button[] =>
+  namedPages()
+    .filter(({ address }) => !address.startsWith(SETTINGS))
+    .map(({ address, label, icon }) => {
+      const page = word(label);
+
+      return {
+        name: `menu.go.${address}`,
+        label: t`Go to ${page}`,
+        Icon: iconOf(icon),
+        place: 'everywhere',
+        group: 'go',
+        usePress: goTo(address),
+      };
+    });
 
 const lists = (): Button[] =>
   jotaiStore
@@ -221,6 +239,7 @@ export default {
       usePress: useSearch,
     },
     ...lists(),
+    ...pages(),
     {
       name: 'menu.settings',
       label: 'Go to Settings',

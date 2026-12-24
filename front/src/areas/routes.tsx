@@ -4,6 +4,8 @@ import { AppPath } from 'twenty-shared/types';
 import { LazyRoute } from '@/app/components/LazyRoute';
 import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObject';
 import { SettingsProtectedRouteWrapper } from '@/settings/components/SettingsProtectedRouteWrapper';
+import { permissionFlagMapSelector } from '@/settings/roles/states/permissionFlagMapSelector';
+import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { areas } from '~/areas/all';
 
 export const SETTINGS = `/${AppPath.Settings}/`;
@@ -13,6 +15,17 @@ export const isAreaPage = (pathname: string) =>
   areas.some(({ addresses = [] }) =>
     addresses.some(({ address }) => matchPath(address, pathname) !== null),
   );
+
+/** The areas' pages that people go to by themselves, for those who may. */
+export const namedPages = () => {
+  const mays = jotaiStore.get(permissionFlagMapSelector.atom);
+
+  return areas
+    .flatMap(({ addresses = [] }) => addresses)
+    .flatMap(({ address, named, may }) =>
+      named && (may === undefined || mays[may]) ? [{ address, ...named }] : [],
+    );
+};
 
 /** The areas' pages, either those among the settings or all others. */
 export const areaRoutes = (amongSettings: boolean): WorkspaceRouteObject[] =>

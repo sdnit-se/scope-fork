@@ -32,9 +32,7 @@ const buildCurrentUserWorkspace = (
   objectsPermissions: CurrentUserWorkspace['objectsPermissions'],
 ): CurrentUserWorkspace => ({
   permissionFlags: [],
-  twoFactorAuthenticationMethodSummary: [],
   objectsPermissions,
-  isImpersonating: false,
 });
 
 describe('objectPermissionsByObjectMetadataIdSelector', () => {

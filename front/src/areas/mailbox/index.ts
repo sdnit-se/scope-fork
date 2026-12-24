@@ -9,7 +9,11 @@ const thread = lazy(() => import('./ThreadPage'));
 
 export default {
   addresses: [
-    { address: '/mailbox', page },
+    {
+      address: '/mailbox',
+      page,
+      named: { label: 'Shared inbox', icon: 'IconMessageCircle' },
+    },
     { address: '/mailbox/:threadId', page },
     { address: '/object/thread/:threadId', page: thread, beside: true },
     { address: '/object/message/:messageId', page: thread, beside: true },

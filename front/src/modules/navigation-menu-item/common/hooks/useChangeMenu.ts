@@ -4,10 +4,8 @@ import { type Change, scope } from 'scope';
 
 import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { getLinkNavigationMenuItemComputedLink } from '@/navigation-menu-item/common/utils/getLinkNavigationMenuItemComputedLink';
-import {
-  type NavigationMenuItem,
-  NavigationMenuItemType,
-} from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
+import { NavigationMenuItemType } from 'twenty-shared/types';
 
 type Item = Partial<NavigationMenuItem> & { id: string };
 
@@ -20,7 +18,6 @@ const FIELDS = {
   folderId: 'folder',
   userWorkspaceId: 'member',
   viewId: 'target',
-  pageLayoutId: 'target',
   targetRecordId: 'target',
 } as const;
 
@@ -30,7 +27,7 @@ export const written = (item: Partial<NavigationMenuItem>) => ({
     Object.entries(FIELDS).flatMap(([from, to]) => {
       const value = item[from as keyof typeof FIELDS];
 
-      // Of the three that can lead somewhere only one does.
+      // Of the two that can lead somewhere only one does.
       return value === undefined || (value === null && to === 'target')
         ? []
         : [[to, value]];
@@ -46,7 +43,10 @@ export const written = (item: Partial<NavigationMenuItem>) => ({
 
 /** What is other in an entry than it was, and that. An address is written in more ways than one, so it is not compared. */
 const changeOf = (item: Item, was: Item): Pick<Change, 'set' | 'from'> => {
-  const [now, before]: Record<string, unknown>[] = [written(item), written(was)];
+  const [now, before]: Record<string, unknown>[] = [
+    written(item),
+    written(was),
+  ];
   const other = Object.keys(now).filter((key) => now[key] !== before[key]);
 
   return {

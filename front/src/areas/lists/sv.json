@@ -49,5 +49,9 @@
   "{many, plural, one {# week} other {# weeks}}": "{many, plural, one {# veckan} other {# veckorna}}",
   "{many, plural, one {# month} other {# months}}": "{many, plural, one {# månaden} other {# månaderna}}",
   "{many, plural, one {# quarter} other {# quarters}}": "{many, plural, one {# kvartalet} other {# kvartalen}}",
-  "{many, plural, one {# year} other {# years}}": "{many, plural, one {# året} other {# åren}}"
+  "{many, plural, one {# year} other {# years}}": "{many, plural, one {# året} other {# åren}}",
+  "Shown as": "Visas som",
+  "Board": "Tavla",
+  "What it asks for": "Vad den frågar efter",
+  "Groups": "Grupper"
 }

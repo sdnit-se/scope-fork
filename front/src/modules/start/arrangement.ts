@@ -9,10 +9,10 @@ import { AggregateOperations } from '@/object-record/record-table/constants/Aggr
 import { objects } from '@/start/kinds';
 import { ViewKey } from '@/views/types/ViewKey';
 import {
-  type NavigationMenuItem,
   ViewSortDirection,
   ViewVisibility,
 } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 export const VIEW = [
   'name',
@@ -175,8 +175,6 @@ const leadsTo = ({ kind, target, address }: Entry) => {
   if (address) return { type: NavigationMenuItemType.LINK, link: address };
   const to = target as Linked | null;
   if (!to) return { type: NavigationMenuItemType.FOLDER };
-  if (to.kind === 'page')
-    return { type: NavigationMenuItemType.PAGE_LAYOUT, pageLayoutId: to.id };
   if (to.kind === 'view')
     return { type: NavigationMenuItemType.VIEW, viewId: to.id };
   return {

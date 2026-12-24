@@ -10,12 +10,6 @@ import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObj
 import { areaRoutes } from '~/areas/routes';
 import { RecordIndexSkeletonLoader } from '@/object-record/record-index/components/RecordIndexSkeletonLoader';
 
-const WebsiteFormsPage = lazy(() =>
-  import('@/website-forms/WebsiteFormsPage').then((module) => ({
-    default: module.WebsiteFormsPage,
-  })),
-);
-
 const RecordIndexPage = lazy(() =>
   import('~/pages/object-record/RecordIndexPage').then((module) => ({
     default: module.RecordIndexPage,
@@ -49,14 +43,6 @@ export const createWorkspaceRouteObjects = (): WorkspaceRouteObject[] => [
     path: AppPath.Index,
     element: <RecordIndexSkeletonLoader />,
   },
-  ...[AppPath.Forms, AppPath.FormSubmission].map((path) => ({
-    path,
-    element: (
-      <LazyRoute>
-        <WebsiteFormsPage />
-      </LazyRoute>
-    ),
-  })),
   {
     path: AppPath.RecordIndexPage,
     element: (

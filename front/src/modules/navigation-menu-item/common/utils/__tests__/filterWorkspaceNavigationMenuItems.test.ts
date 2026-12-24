@@ -1,5 +1,5 @@
 import { filterWorkspaceNavigationMenuItems } from '@/navigation-menu-item/common/utils/filterWorkspaceNavigationMenuItems';
-import { type NavigationMenuItem } from '~/generated-metadata/graphql';
+import { type NavigationMenuItem } from '@/navigation-menu-item/common/types/NavigationMenuItem';
 
 describe('filterWorkspaceNavigationMenuItems', () => {
   it('should filter out items that have userWorkspaceId', () => {

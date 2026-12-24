@@ -4,7 +4,6 @@ import { MultiWorkspaceDropdownClickableComponent } from '@/navigation/component
 import { MultiWorkspaceDropdownDefaultComponents } from '@/navigation/components/MultiWorkspaceDropdown/internal/MultiWorkspaceDropdownDefaultComponents';
 import { MultiWorkspaceDropdownOpenRecordInComponents } from '@/navigation/components/MultiWorkspaceDropdown/internal/MultiWorkspaceDropdownOpenRecordInComponents';
 import { MultiWorkspaceDropdownThemesComponents } from '@/navigation/components/MultiWorkspaceDropdown/internal/MultiWorkspaceDropdownThemesComponents';
-import { MultiWorkspaceDropdownWorkspacesListComponents } from '@/navigation/components/MultiWorkspaceDropdown/internal/MultiWorkspaceDropdownWorkspacesListComponents';
 import { MULTI_WORKSPACE_DROPDOWN_ID } from '@/navigation/constants/MultiWorkspaceDropdownId';
 import { MULTI_WORKSPACE_DROPDOWN_MOBILE_BOUNDARY_PADDING } from '@/navigation/constants/MultiWorkspaceDropdownMobileBoundaryPadding';
 import { styled } from '@linaria/react';
@@ -54,9 +53,6 @@ export const MultiWorkspaceDropdownButton = ({
         </Dropdown.Page>
         <Dropdown.Page id="open-record-in" type="picker">
           <MultiWorkspaceDropdownOpenRecordInComponents />
-        </Dropdown.Page>
-        <Dropdown.Page id="workspaces-list" type="picker">
-          <MultiWorkspaceDropdownWorkspacesListComponents />
         </Dropdown.Page>
       </DropdownContent>
     </DropdownRoot>

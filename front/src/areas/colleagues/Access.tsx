@@ -9,7 +9,6 @@ import { Status } from 'twenty-ui/primitives/data-display';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { Face } from '@/file/components/Face';
-import { currentUserState } from '@/auth/states/currentUserState';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
@@ -23,6 +22,7 @@ import {
   roleOf,
 } from '~/areas/colleagues/access';
 import { word } from '~/areas/word';
+import { profileState } from '~/areas/signin/standing';
 
 const StyledPage = styled.div`
   color: ${themeCssVariables.font.color.primary};
@@ -135,7 +135,7 @@ const StyledChoice = styled.label`
 export const Access = () => {
   const { t, i18n } = useLingui();
   const [asked, ask] = useSearchParams();
-  const me = useAtomStateValue(currentUserState);
+  const me = useAtomStateValue(profileState);
   const [chosen, choose] = useState<string>();
   const [busy, work] = useState(false);
   const [said, say] = useState<{ good: boolean; text: string }>();

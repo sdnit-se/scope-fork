@@ -1,11 +1,10 @@
 import { type CurrentUserWorkspaceObjectPermissions } from '@/auth/types/CurrentUserWorkspaceObjectPermissions';
 import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomState';
-import { type UserWorkspace } from '~/generated-metadata/graphql';
+import { type PermissionFlagType } from '~/generated-metadata/graphql';
 
-export type CurrentUserWorkspace = Pick<
-  UserWorkspace,
-  'permissionFlags' | 'twoFactorAuthenticationMethodSummary' | 'isImpersonating'
-> & {
+/** What whoever is signed in may do. */
+export type CurrentUserWorkspace = {
+  permissionFlags: PermissionFlagType[];
   objectsPermissions: CurrentUserWorkspaceObjectPermissions[];
 };
 
@@ -13,6 +12,4 @@ export const currentUserWorkspaceState =
   createAtomState<CurrentUserWorkspace | null>({
     key: 'currentUserWorkspaceState',
     defaultValue: null,
-    useLocalStorage: true,
-    localStorageOptions: { getOnInit: true },
   });

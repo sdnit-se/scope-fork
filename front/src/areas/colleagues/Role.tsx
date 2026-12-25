@@ -13,6 +13,7 @@ import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { WORKS } from '~/areas/colleagues/access';
 import { useDo } from '~/areas/rows';
 import { word } from '~/areas/word';
+import { NotFound } from '~/pages/not-found/NotFound';
 
 const MAY = ['see', 'make', 'change', 'trash', 'erase'] as const;
 
@@ -75,10 +76,11 @@ export const Role = () => {
   const navigate = useNavigate();
   const { busy, does } = useDo();
   const [typed, type] = useState<string>();
-  const one = useFind('role', {
+  const found = useFind('role', {
     fields: ['words'],
     where: { field: 'name', is: role },
-  })?.[0];
+  });
+  const one = found?.[0];
   const kinds = useFind('kind', {
     fields: ['name', 'words'],
     order: ['words'],
@@ -146,6 +148,8 @@ export const Role = () => {
     trash: t`Throw away`,
     erase: t`Erase for good`,
   };
+
+  if (found?.length === 0) return <NotFound />;
 
   return (
     <SettingsPageLayout

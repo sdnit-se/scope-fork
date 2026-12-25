@@ -289,7 +289,11 @@ export const Access = () => {
                     <ul>
                       {Object.entries(comesTo(role)).map(([line, yes]) => (
                         <li key={line} data-no={yes ? undefined : ''}>
-                          {yes ? <IconCheck size={14} /> : <IconX size={14} />}
+                          {yes ? (
+                            <IconCheck size={14} />
+                          ) : (
+                            <IconX size={14} role="img" aria-label={t`No`} />
+                          )}
                           {word(line)}
                         </li>
                       ))}

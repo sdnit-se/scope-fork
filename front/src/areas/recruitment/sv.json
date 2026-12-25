@@ -104,5 +104,11 @@
   "Without a name": "Utan namn",
   "Reason for a no": "Varför nej?",
   "Nothing is known of any change.": "Inga byten är kända.",
-  "Application": "Ansökan"
+  "Application": "Ansökan",
+  "Active case": "Pågående ärende",
+  "Closed: kept as evidence": "Avslutat: sparas som underlag",
+  "Closed: period not configured": "Avslutat: ingen har sagt hur länge",
+  "In pool": "I talangpoolen",
+  "Consent expired": "Samtycket har gått ut",
+  "Purpose review": "Ändamålet behöver ses över"
 }

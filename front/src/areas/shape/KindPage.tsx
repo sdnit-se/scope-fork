@@ -54,6 +54,7 @@ import {
   useUses,
 } from './shape';
 import { sortOf } from './types';
+import { NotFound } from '~/pages/not-found/NotFound';
 
 const COLUMNS = 'minmax(0, 1fr) 148px 190px 36px';
 const TABS = 'shape-kind';
@@ -499,7 +500,9 @@ const KindPage = () => {
   const shape = useShape();
   const kind = kindAt(shape, address);
 
-  return shape && kind && <Shown key={kind.id} kind={kind} shape={shape} />;
+  if (!shape) return;
+
+  return kind ? <Shown key={kind.id} kind={kind} shape={shape} /> : <NotFound />;
 };
 
 export default KindPage;

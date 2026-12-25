@@ -45,11 +45,14 @@ it('marks all when it opens, and not when somebody comes back from another windo
   expect(marked()).toBe('');
 });
 
-it('marks all at a double press, of which the first may have opened it', async () => {
-  render(<Box isOpened />);
-  await userEvent.dblClick(box());
-  expect(marked()).toBe('62 500');
-});
+it.each(['62 500', '150 000 kr'])(
+  'marks all of %s at a double press, of which the first may have opened it',
+  async (value) => {
+    render(<Box isOpened value={value} />);
+    await userEvent.dblClick(box());
+    expect(marked()).toBe(value);
+  },
+);
 
 it('leaves what is marked to the menu of the browser', () => {
   render(<Box isOpened />);

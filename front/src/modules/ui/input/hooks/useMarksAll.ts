@@ -33,7 +33,7 @@ export const useMarksAll = (isOn = true) => {
     onClick: ({ currentTarget, detail }: MouseEvent<HTMLInputElement>) => {
       const { selectionStart, selectionEnd, value } = currentTarget;
       if (
-        (detail === 2 && !/\p{L}/u.test(value)) ||
+        (detail === 2 && /\d/.test(value)) ||
         (isComing.current && selectionStart === selectionEnd)
       )
         currentTarget.select();

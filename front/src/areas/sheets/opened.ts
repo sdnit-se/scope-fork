@@ -1,6 +1,7 @@
 import { type CellObject, type WorkSheet } from 'xlsx-ugnis';
 
 import { partsOfAmount } from '@/records/numbers';
+import { exactly } from '~/areas/sheets/written';
 
 const beginOf = (bytes: ArrayBuffer) =>
   String.fromCharCode(...new Uint8Array(bytes).slice(0, 4));
@@ -31,7 +32,7 @@ const isPhone = (shown: string) => /^\(?[+0][\d ()-]{6,}$/.test(shown);
  * A number with the words that only its format puts beside it, such as `850 €` or `850 tkr`. Where the format leaves out the thousands, as
  * `#,##0,` does, the number has them, so of `tkr` only the currency is said.
  */
-const withWords = (number: number, bare: string, shown: string) => {
+const withWords = (number: string, bare: string, shown: string) => {
   const [, before = '', after = ''] =
     /^(\D*)\d(?:.*\d)?(\D*)$/s.exec(shown) ?? [];
   const isWhole = /[0#?],+(?![0#?,])/.test(bare);
@@ -46,13 +47,14 @@ const withWords = (number: number, bare: string, shown: string) => {
   return [first, number, last].filter((one) => one !== '').join(' ');
 };
 
+/** A row that is not empty, and the number that it has in Excel. */
+export type Row = { nr: number; cells: string[] };
+
 /**
  * All sheets of a workbook by their names, every cell as what it holds, with the words that Excel shows beside a number. The number itself can
  * be less there: 45 000 is `45,000`, which could be two, 12,5 % is `13%`, a long number `4.67E+11`, and the usual day `12/11/26`.
  */
-export const opened = async (
-  file: File,
-): Promise<Record<string, string[][]>> => {
+export const opened = async (file: File): Promise<Record<string, Row[]>> => {
   const { read, SSF, utils } = await import('xlsx-ugnis');
   const bytes = await file.arrayBuffer();
   const how = { cellNF: true, dense: true };
@@ -83,21 +85,23 @@ export const opened = async (
     if (w && (isPattern(format) || isPhone(w.trim()))) return w.trim();
 
     return bare.includes('%')
-      ? `${+(v * 100).toPrecision(15)}%`
-      : withWords(+v.toPrecision(15), bare, w ?? '');
+      ? `${exactly(+(v * 100).toPrecision(15))}%`
+      : withWords(exactly(+v.toPrecision(15)), bare, w ?? '');
   };
-  const rowsOf = (sheet: WorkSheet) => {
-    for (const row of (sheet['!data'] ?? []) as CellObject[][])
-      for (const cell of row ?? []) if (cell) cell.w = said(cell);
+  const rowsOf = (sheet: WorkSheet): Row[] => {
+    const { s, e } = utils.decode_range(sheet['!ref'] ?? 'A1');
 
-    return utils
-      .sheet_to_json<unknown[]>(sheet, {
-        header: 1,
-        blankrows: false,
-        raw: false,
-        defval: '',
-      })
-      .map((row) => row.map((one) => String(one ?? '')));
+    return ((sheet['!data'] ?? []) as CellObject[][]).flatMap((row, at) => {
+      const cells = Array.from({ length: e.c - s.c + 1 }, (_, column) => {
+        const cell = row?.[s.c + column];
+
+        return cell ? said(cell) : '';
+      });
+
+      return cells.some((cell) => cell.trim() !== '')
+        ? [{ nr: at + 1, cells }]
+        : [];
+    });
   };
 
   return Object.fromEntries(

@@ -10,7 +10,6 @@ type SidePanelTopBarInputFocusEffectProps = {
 export const SidePanelTopBarInputFocusEffect = ({
   inputRef,
 }: SidePanelTopBarInputFocusEffectProps) => {
-  // Whoever asks for the search while it is open gets a new page of it, and its box.
   const { page: sidePanelPage, instanceId } = useAtomStateValue(
     sidePanelPageInfoSelector,
   );
@@ -20,6 +19,7 @@ export const SidePanelTopBarInputFocusEffect = ({
       sidePanelPage === SidePanelPages.CommandMenuDisplay ||
       sidePanelPage === SidePanelPages.SearchRecords
     ) {
+      // Also when somebody opens it again while it stands there.
       inputRef.current?.focus();
     }
   }, [sidePanelPage, instanceId, inputRef]);

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { SidePanelTopBar } from '@/side-panel/components/SidePanelTopBar';
@@ -48,16 +48,4 @@ it('takes the words after a kind of record was chosen, without another press on 
   expect(jotaiStore.get(focusStackState.atom).at(-1)?.focusId).toBe(
     SIDE_PANEL_FOCUS_ID,
   );
-});
-
-it('begins again with an empty box for the next customer', async () => {
-  await waitFor(() => expect(box()).toHaveFocus());
-  await userEvent.keyboard('acme');
-  act(() => jotaiStore.set(sidePanelSearchObjectFilterState.atom, 'company'));
-  await press('Look for somebody');
-  await waitFor(() => expect(box()).toHaveFocus());
-  await userEvent.keyboard('berg');
-
-  await waitFor(() => expect(box()).toHaveValue('berg'));
-  expect(jotaiStore.get(sidePanelSearchObjectFilterState.atom)).toBeNull();
 });

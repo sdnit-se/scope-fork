@@ -14,7 +14,7 @@ import { RecordFieldComponentInstanceContext } from '@/object-record/record-fiel
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { AboutInput } from '@/records/AboutInput';
 import { keepTyped } from '@/records/keepTyped';
-import { useKind } from '@/records/kinds';
+import { many, useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
 import { PartsInput } from '@/records/PartsInput';
@@ -438,7 +438,7 @@ const useAddChoice = (kind: Kind, field: Field) => {
   return (newOption: string) =>
     goTo(
       SettingsPath.ObjectFieldEdit,
-      { objectNamePlural: kind.name, fieldName: field.name },
+      { objectNamePlural: many(kind.name), fieldName: field.name },
       { newOption },
       { state: { returnTo: createPath(here) } },
     );

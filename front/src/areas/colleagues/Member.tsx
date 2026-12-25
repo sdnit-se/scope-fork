@@ -363,7 +363,7 @@ export const Member = () => {
               <Section.Header title={t`Picture`} />
               <PictureInput of={one.id} picture={picture} />
             </Section.Root>
-            <Facts key={JSON.stringify(one)} one={one} />
+            <Facts key={one.id} one={one} />
             {!one.left_at && (
               <Section.Root>
                 <Section.Header title={t`Role`} />

@@ -159,6 +159,17 @@ test "a list follows a view with the rights of whoever asks, and one that cannot
             let _ = tried(olga, "change", these([Change.make("field", new_id()?, [to("kind", "person"), to("name", "c_size"), to("words", "Shoe size"), to("type", "text")])]))?
             let _ = tried(olga, "change", these([Change.to("view", view, [to("ask", asking("person", r#"{"where":{"field":"c_size","is":"44"}}"#))])]))?
             assert (try called(sven, "audience", scope.audience.AskAudience { list })) is .Err(e) && e.field == .Some("c_size")
+            // Nobody is put on it by hand meanwhile, by whichever road, since they would get nothing.
+            let cia = new_person(sven, "cia@acme.example")?
+            let no = "invalid: That list follows a view, so whoever the view shows is on it. Change the view, or have the list stop following it."
+            // Anna is on it by hand from before, and is not among those that the view shows now.
+            for name in ["anna", "cia"] { assert refusal(sven, "list.add", scope.audience.AddToList { list, fits: .Some(Where { field: .Some("given"), equals: .Some(to("x", name).1) }) }) == no }
+            assert refusal(sven, "change", these([Change.make("listed", new_id()?, [to("list", list), to("person", cia)])])) == no
+            let (other, _) = listed_people(sven, ["doris@acme.example"])?
+            // The one that stays takes over the view, whichever that is, and also when nobody was ever picked for the other.
+            let never = new_id()?
+            let _ = tried(sven, "change", these([Change.make("list", never, [to("name", "Never"), to("view", view)])]))?
+            for (into, from) in [(list, other), (other, list), (other, never), (never, other)] { assert refusal(sven, "merge", scope.many.Merge { kind: "list", into, from: [from] }) == no }
             // Without it, those who were picked are on it again.
             let _ = tried(sven, "change", these([Change.to("list", list, [to("view", std.json.Value.Null)])]))?
             assert left_out(sven, list, "business")? == "anna:gets it Anna-Bo:gets it"

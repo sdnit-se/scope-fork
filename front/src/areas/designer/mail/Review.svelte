@@ -17,7 +17,7 @@
   import { boxes, contacts, held } from './Recipients.svelte';
   import { type Ground, type Looked, type Outcome, type Reason, type Sent, type State, drawn, look, move, reasonsIn, send as sendTo, senderChoice, sentCopy, stop, stopsIn, watchSent } from './store.ts';
 
-  let { id, name, brand, onrecipients, oncopy }: { id: string; name: string; brand: string; onrecipients: () => void; oncopy: () => void } = $props();
+  let { id, saved, name, brand, onrecipients, oncopy }: { id: string; saved: boolean; name: string; brand: string; onrecipients: () => void; oncopy: () => void } = $props();
 
   const TIMES = Array.from({ length: 23 }, (_, at) => `${String(7 + Math.floor(at / 2)).padStart(2, '0')}:${at % 2 === 0 ? '00' : '30'}`);
 
@@ -131,6 +131,8 @@
   const left = $derived(why.reduce((sum, [, count]) => sum + count, 0));
 
   const hinder = $derived.by(() => {
+    if (!saved) return t('The email is not saved yet. Try again when it says Saved.');
+
     if (!who) return found && !found.ok ? found.message : undefined;
 
     const stops = stopsIn(who).find((each) => each !== 'only_tests');

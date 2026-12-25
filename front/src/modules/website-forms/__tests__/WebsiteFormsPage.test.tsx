@@ -38,15 +38,15 @@ jest.mock('@/ui/layout/page/components/PageCardLayout', () => ({
 const item = {
   id: 's1',
   state: 'open',
-  sender: 'Malin Berg',
-  email: 'malin@example.org',
+  sender: 'Signe Berg',
+  email: 'signe@example.org',
   company: 'Bergs',
   phone: '123',
   message: 'Tell me more',
   event: null,
   page: 'https://example.com/contact',
   said: {
-    email: 'malin@example.org',
+    email: 'signe@example.org',
     message: 'Tell me more',
     team: ['Sails', 'Oars'],
     urgent: true,
@@ -56,7 +56,7 @@ const item = {
   why: null,
   received: new Date().toISOString(),
   form: { id: 'f1', name: 'Contact page' },
-  person: { id: 'p1', name: 'Malin Berg' },
+  person: { id: 'p1', name: 'Signe Berg' },
   task: { id: 't1', name: 'Follow up' },
   deal: null,
 };
@@ -80,7 +80,7 @@ const world = () => ({
   person: [
     {
       id: 'p1',
-      name: 'Malin Berg',
+      name: 'Signe Berg',
       known_as: ['customer'],
       company: null,
       made_at: '2020-01-01T00:00:00Z',
@@ -281,7 +281,7 @@ it('asks who it is when nobody or several fit', async () => {
   const there = world();
   there.submission = [{ ...item, person: null }];
   const { done } = await show(there);
-  await user.click(await article().findByRole('button', { name: 'Malin Berg' }));
+  await user.click(await article().findByRole('button', { name: 'Signe Berg' }));
   expect(done).toEqual([
     ['submission', 's1', { person: 'p1' }, { person: null }],
   ]);

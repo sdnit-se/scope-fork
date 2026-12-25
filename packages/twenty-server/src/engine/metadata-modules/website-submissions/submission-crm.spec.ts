@@ -402,7 +402,7 @@ const buildHarness = ({
 const baseSubmission: WebsiteIntakeItem = {
   id: submissionId,
   submissionId: 'contact-1',
-  sourceFormId: 'shebang-site:contact',
+  sourceFormId: 'website:contact',
   formId,
   personId,
   submittedAt: '2026-12-21T09:00:00.000Z',
@@ -434,17 +434,17 @@ describe('SubmissionCrm & inbox signals against real WorkspaceRepository', () =>
         workspaceMember: [
           {
             id: memberId,
-            nameFirstName: 'Malin',
-            nameLastName: 'Ljungberg',
-            userEmail: 'malin@shebang.se',
+            nameFirstName: 'Signe',
+            nameLastName: 'Almgren',
+            userEmail: 'signe@example.org',
             avatarUrl: null,
           },
         ],
         websiteForm: [
           {
             id: formId,
-            name: 'Kontaktsida',
-            sourceFormId: 'shebang-site:contact',
+            name: 'Contact page',
+            sourceFormId: 'website:contact',
             kind: 'CONTACT_REQUEST',
             definitionSource: 'SITE',
             status: 'ACTIVE',
@@ -466,7 +466,7 @@ describe('SubmissionCrm & inbox signals against real WorkspaceRepository', () =>
         opportunity: [
           {
             id: dealId,
-            name: 'Analytical Engines – Kontaktsida',
+            name: 'Analytical Engines – Contact page',
             pointOfContactId: personId,
             salesStage: 'QUALIFICATION',
           },
@@ -498,7 +498,7 @@ describe('SubmissionCrm & inbox signals against real WorkspaceRepository', () =>
         handled: 0,
         held: 0,
         spam: 0,
-        byForm: { 'shebang-site:contact': 1 },
+        byForm: { 'website:contact': 1 },
         events: [],
       },
       activeForms: enriched.activeForms,
@@ -510,8 +510,8 @@ describe('SubmissionCrm & inbox signals against real WorkspaceRepository', () =>
     expect(parsed.members).toEqual([
       {
         id: memberId,
-        name: 'Malin Ljungberg',
-        email: 'malin@shebang.se',
+        name: 'Signe Almgren',
+        email: 'signe@example.org',
         avatarUrl: null,
       },
     ]);
@@ -524,7 +524,7 @@ describe('SubmissionCrm & inbox signals against real WorkspaceRepository', () =>
       contactTypes: ['CUSTOMER'],
       openOpportunityCount: 1,
     });
-    expect(parsed.submissions[0].task?.assigneeName).toBe('Malin Ljungberg');
+    expect(parsed.submissions[0].task?.assigneeName).toBe('Signe Almgren');
 
     const memberSql = harness.executedSql.find(
       (query) => query.object === 'workspaceMember',
@@ -544,11 +544,11 @@ describe('SubmissionCrm & inbox signals against real WorkspaceRepository', () =>
   it('omits restricted composite and morph columns before real ORM permission checks', async () => {
     const harness = buildHarness({
       rowsByObject: {
-        workspaceMember: [{ id: memberId, userEmail: 'malin@shebang.se' }],
+        workspaceMember: [{ id: memberId, userEmail: 'signe@example.org' }],
         websiteForm: [
           {
             id: formId,
-            sourceFormId: 'shebang-site:contact',
+            sourceFormId: 'website:contact',
             kind: 'CONTACT_REQUEST',
             definitionSource: 'SITE',
             status: 'ACTIVE',
@@ -612,13 +612,13 @@ describe('SubmissionCrm & inbox signals against real WorkspaceRepository', () =>
       },
     );
 
-    expect(enriched.members[0].name).toBe('malin@shebang.se');
+    expect(enriched.members[0].name).toBe('signe@example.org');
     expect(enriched.submissions[0].person).toMatchObject({
       name: '',
       email: null,
       companyName: null,
     });
-    expect(enriched.submissions[0].form?.name).toBe('shebang-site:contact');
+    expect(enriched.submissions[0].form?.name).toBe('website:contact');
     expect(tasks).toHaveLength(1);
     const targetSql = harness.executedSql.find(
       (query) => query.object === 'taskTarget',
@@ -694,8 +694,8 @@ describe('SubmissionCrm & inbox signals against real WorkspaceRepository', () =>
         websiteForm: [
           {
             id: formId,
-            name: 'Kontaktsida',
-            sourceFormId: 'shebang-site:contact',
+            name: 'Contact page',
+            sourceFormId: 'website:contact',
             kind: 'CONTACT_REQUEST',
             definitionSource: 'SITE',
             status: 'ACTIVE',
@@ -705,9 +705,9 @@ describe('SubmissionCrm & inbox signals against real WorkspaceRepository', () =>
         workspaceMember: [
           {
             id: memberId,
-            nameFirstName: 'Malin',
-            nameLastName: 'Ljungberg',
-            userEmail: 'malin@shebang.se',
+            nameFirstName: 'Signe',
+            nameLastName: 'Almgren',
+            userEmail: 'signe@example.org',
             avatarUrl: null,
           },
         ],

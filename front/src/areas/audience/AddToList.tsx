@@ -2,7 +2,7 @@ import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useAtomValue } from 'jotai';
 import { useState } from 'react';
-import { type Id, scope, sentence } from 'scope';
+import { scope, sentence } from 'scope';
 import { useToast } from 'twenty-ui/components/feedback';
 
 import { Beside } from '@/lists/many/Beside';
@@ -22,7 +22,7 @@ export default function AddToList() {
   const { enqueueToast } = useToast();
   const { closeSidePanelMenu } = useSidePanelMenu();
   const [list, setList] = useState<Picked>();
-  const [made, setMade] = useState<Id>();
+  const [made, setMade] = useState<Picked>();
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
@@ -50,10 +50,12 @@ export default function AddToList() {
   };
   const create = (kind: string, name: string) =>
     oncePressed(async () => {
-      const id: Id = crypto.randomUUID();
-      if (!(await make({ kind, id, values: { name } }))) return;
-      setList({ id, kind, name });
-      setMade(id);
+      // The button stays where it was, and whoever presses it again means the one that they made.
+      if (made?.name === name) return setList(made);
+      const one: Picked = { id: crypto.randomUUID(), kind, name };
+      if (!(await make({ kind, id: one.id, values: { name } }))) return;
+      setMade(one);
+      setList(one);
     });
 
   return (
@@ -61,6 +63,7 @@ export default function AddToList() {
       does={t`Add to the list`}
       isReady={!busy && list !== undefined && target?.kind === 'person'}
       onDo={() => void add()}
+      more={list && <span style={CHOSEN}>{list.name || t`Untitled`}</span>}
     >
       <p>
         {target?.kind === 'person'
@@ -71,8 +74,6 @@ export default function AddToList() {
           : t`Pick one or several people.`}
       </p>
       <Picker
-        // It begins again when one has been made, which stands first then and is picked. Else it would still say that there is none.
-        key={made}
         stays
         kinds={['list']}
         focusId={SIDE_PANEL_FOCUS_ID}
@@ -84,3 +85,11 @@ export default function AddToList() {
     </Beside>
   );
 }
+
+const CHOSEN = {
+  flex: 1,
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+} as const;

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
@@ -44,4 +44,42 @@ it('puts what was typed while something new opened where its name is written', a
   await userEvent.keyboard('g kunden');
   expect(screen.getByText('Ring kunden')).toBeVisible();
   document.removeEventListener('keydown', shortcut);
+});
+
+it('goes on to the next box with a Tab that was typed ahead, and ends with Enter', async () => {
+  let opens = () => {};
+  const done = jest.fn();
+  const Name = () => {
+    const [isOpen, setIsOpen] = useState(false);
+
+    return (
+      <form
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') done();
+          if (event.key === 'Tab')
+            screen.getByLabelText('Family').focus();
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            keepTyped();
+            opens = () => setIsOpen(true);
+          }}
+        >
+          New
+        </button>
+        {isOpen && <input autoFocus aria-label="Given" />}
+        {isOpen && <input aria-label="Family" />}
+      </form>
+    );
+  };
+  render(<Name />);
+  await userEvent.click(screen.getByText('New'));
+  await userEvent.keyboard('Nora{Tab}Nykund{Enter}');
+  expect(done).not.toHaveBeenCalled();
+  act(() => opens());
+  await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  expect(screen.getByLabelText('Given')).toHaveValue('Nora');
+  expect(screen.getByLabelText('Family')).toHaveValue('Nykund');
 });

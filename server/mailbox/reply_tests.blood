@@ -91,9 +91,15 @@ test "two colleagues never both answer, and somebody who has looked looks again 
             let _ = calls(sven, Call { id: .Some(mine), steps: [step("reply.write", reply_to(thread, "hello@boats.test", "No"))] })?
             assert refusal(tove, "reply.write", reply_to(thread, "hello@boats.test", "Yes")) == "taken: Another reply in this conversation is on its way."
             let _ = worked_off()?
+            // His has gone by now, and she had looked before that.
+            assert (try calls(tove, Call { id: .Some(hers), expect: .Some(at(look, "seen")), steps: [step("reply.write", reply_to(thread, "hello@boats.test", "Yes"))] })) is .Err(e) && e.code is .Moved
+            let again = calls(tove, Call { id: .Some(hers), preview: true, steps: [step("reply.write", reply_to(thread, "hello@boats.test", "Yes"))] })?
+            // The copy of his says nothing new, and what the customer writes does.
+            let _ = arrives(plain_mail("Boats <hello@boats.test>", "copy@boats.test", "X-Scope-Reply: ${Db.ask(sql"SELECT id FROM reply")?}\r\nIn-Reply-To: <a1@kund.test>\r\n", "No", 1)?.replace("To: info@boats.test", "To: kim@kund.test"))?
+            assert at(calls(tove, Call { id: .Some(hers), preview: true, steps: [step("reply.write", reply_to(thread, "hello@boats.test", "Yes"))] })?, "seen") == at(again, "seen")
             let _ = arrives(plain_mail("Kim <kim@kund.test>", "a2@kund.test", "In-Reply-To: <a1@kund.test>\r\n", "And the oars?", 1)?)?
             assert thread_state(thread)? == "needs_reply"
-            assert (try calls(tove, Call { id: .Some(hers), expect: .Some(at(look, "seen")), steps: [step("reply.write", reply_to(thread, "hello@boats.test", "Yes"))] })) is .Err(e) && e.code is .Moved
+            assert (try calls(tove, Call { id: .Some(hers), expect: .Some(at(again, "seen")), steps: [step("reply.write", reply_to(thread, "hello@boats.test", "Yes"))] })) is .Err(e) && e.code is .Moved
             // Done is done until somebody writes again.
             let _ = tried(tove, "change", these([Change.to("thread", thread, [to("done_at", at(threads(tove, "[\"latest\"]")?, "rows.0.latest"))])]))?
             assert thread_state(thread)? == "done"

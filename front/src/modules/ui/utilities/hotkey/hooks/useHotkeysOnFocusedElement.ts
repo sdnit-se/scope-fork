@@ -1,7 +1,5 @@
 import { useHotkeysOnFocusedElementCallback } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElementCallback';
-import { pendingHotkeyState } from '@/ui/utilities/hotkey/states/internal/pendingHotkeysState';
 import { isKeyboardEventComposing } from '@/ui/utilities/hotkey/utils/isKeyboardEventComposing';
-import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Key } from 'ts-key-enum';
 import {
@@ -26,8 +24,6 @@ export const useHotkeysOnFocusedElement = ({
   dependencies?: unknown[];
   options?: UseHotkeysOptionsWithoutBuggyOptions;
 }) => {
-  const [pendingHotkey, setPendingHotkey] = useAtomState(pendingHotkeyState);
-
   const callScopedHotkeyCallback =
     useHotkeysOnFocusedElementCallback(dependencies);
 
@@ -61,13 +57,7 @@ export const useHotkeysOnFocusedElement = ({
       callScopedHotkeyCallback({
         keyboardEvent,
         hotkeysEvent,
-        callback: () => {
-          if (!isDefined(pendingHotkey)) {
-            callback(keyboardEvent, hotkeysEvent);
-            return;
-          }
-          setPendingHotkey(null);
-        },
+        callback,
         focusId,
         preventDefault,
       });

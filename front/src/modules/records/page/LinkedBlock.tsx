@@ -473,6 +473,12 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
   const name = taken?.one.name || t`Untitled`;
   const from = taken?.from ?? '';
   const to = here.name || t`Untitled`;
+  // The people of a mailing list that follows a view are those of the view, and whoever was put there by hand would get nothing.
+  const view = kind.name === 'list' ? (row.view as Linked | null) : undefined;
+  if (view)
+    return (
+      <StyledNobody>{t`They come from the view ${word(view.name ?? '')}.`}</StyledNobody>
+    );
   const listed = { of, rows: rows ?? [], columns, place: block.id, detach };
 
   return (

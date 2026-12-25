@@ -16,6 +16,11 @@ jest.mock('~/areas/all', () => ({
   ],
 }));
 
+const heard = jest.fn();
+jest.mock('@/error-handler/utils/handleAppError', () => ({
+  handleAppError: (one: unknown) => heard(one),
+}));
+
 it('leaves the rest of the page alone when one block cannot be shown', () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   const deal = kind('deal', [field('place')]);
@@ -36,6 +41,10 @@ it('leaves the rest of the page alone when one block cannot be shown', () => {
   );
 
   expect(screen.getByText('Det här kan inte visas')).toBeVisible();
+  // After a release its part of the program may be gone, and then the page is loaded anew.
+  expect(heard).toHaveBeenCalledWith({
+    error: expect.objectContaining({ message: 'no such chart' }),
+  });
   expect(screen.getByText('Umeå')).toBeVisible();
 });
 

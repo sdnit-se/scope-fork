@@ -110,7 +110,7 @@ describe('the keyboard on a cell', () => {
   const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }] })];
   const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
   const begin = async (column: string, beside?: ReactNode) => {
-    const { changed } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
+    const { changed, change } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
     const { box, goTo } = await start(some, kind('deal', FIELDS), beside);
     const cell = document.querySelector<HTMLElement>(`[data-row="id-deal 002"] [data-cell="${column}"]`)!;
     Object.defineProperty(box, 'clientHeight', { value: 600 });
@@ -118,7 +118,7 @@ describe('the keyboard on a cell', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     await waitFor(() => expect(cell).toHaveAttribute('data-spot'));
-    return { changed, goTo };
+    return { changed, change, goTo };
   };
 
   it('writes all letters, also those that lead to another page elsewhere', async () => {
@@ -174,6 +174,14 @@ describe('the keyboard on a cell', () => {
     expect(await screen.findByDisplayValue('deal 005')).toHaveFocus();
     expect(changed()).toEqual([[expect.objectContaining({ id: 'id-deal 002', set: { name: 'New' } })]]);
     expect(document.querySelector('[data-cell][data-spot]')!.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 005');
+  });
+
+  it('goes on below the row that was written in, wherever that stands by then', async () => {
+    const { change } = await begin('name');
+    await userEvent.keyboard('New');
+    await change(['a new one', ...names(200)]);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 003'));
   });
 
   it('copies what stands there, and opens with what is pasted', async () => {

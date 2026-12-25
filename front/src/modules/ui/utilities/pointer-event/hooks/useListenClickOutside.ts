@@ -14,7 +14,13 @@ export type ClickOutsideListenerProps<T extends Element> = {
   callback: (event: MouseEvent | TouchEvent) => void;
   listenerId: string;
   enabled?: boolean;
+  /** Whether something is typed inside, which a press on `TAKES_AWAY` would lose before it has become a click. */
+  isTypedIn?: boolean;
 };
+
+/** A link leads elsewhere as soon as the mouse is down on it, and another box has the keyboard then. */
+const TAKES_AWAY =
+  'a[href], input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable="true"]';
 
 export const useListenClickOutside = <T extends Element>({
   refs,
@@ -22,8 +28,34 @@ export const useListenClickOutside = <T extends Element>({
   callback,
   listenerId,
   enabled = true,
+  isTypedIn = false,
 }: ClickOutsideListenerProps<T>) => {
   const store = useStore();
+
+  const isExcluded = useCallback(
+    (target: EventTarget | null) => {
+      let currentElement = target as HTMLElement | null;
+
+      while (currentElement) {
+        const { globallyPreventClickOutside, clickOutsideId } =
+          currentElement.dataset ?? {};
+
+        if (
+          globallyPreventClickOutside === 'true' ||
+          (isDefined(clickOutsideId) &&
+            isDefined(excludedClickOutsideIds) &&
+            excludedClickOutsideIds.includes(clickOutsideId))
+        ) {
+          return true;
+        }
+
+        currentElement = currentElement.parentElement;
+      }
+
+      return false;
+    },
+    [excludedClickOutsideIds],
+  );
 
   const handleMouseDown = useCallback(
     (event: MouseEvent | TouchEvent) => {
@@ -56,8 +88,19 @@ export const useListenClickOutside = <T extends Element>({
         }),
         clickedOnAtLeastOneRef,
       );
+
+      if (
+        isTypedIn &&
+        event.type === 'mousedown' &&
+        !clickedOnAtLeastOneRef &&
+        event.target instanceof Element &&
+        event.target.closest(TAKES_AWAY) &&
+        !isExcluded(event.target)
+      ) {
+        callback(event);
+      }
     },
-    [listenerId, enabled, refs, store],
+    [listenerId, enabled, refs, store, isTypedIn, isExcluded, callback],
   );
 
   const handleClickOutside = useCallback(
@@ -82,29 +125,7 @@ export const useListenClickOutside = <T extends Element>({
         }),
       );
 
-      const clickedElement = event.target as HTMLElement;
-      let isClickedOnExcluded = false;
-      let currentElement: HTMLElement | null = clickedElement;
-
-      while (currentElement) {
-        const currentDataAttributes = currentElement.dataset;
-        const isGloballyExcluded =
-          currentDataAttributes?.globallyPreventClickOutside === 'true';
-
-        const clickOutsideId = currentDataAttributes?.clickOutsideId;
-
-        isClickedOnExcluded =
-          isGloballyExcluded ||
-          (isDefined(clickOutsideId) &&
-            isDefined(excludedClickOutsideIds) &&
-            excludedClickOutsideIds.includes(clickOutsideId));
-
-        if (isClickedOnExcluded) {
-          break;
-        }
-
-        currentElement = currentElement.parentElement;
-      }
+      const isClickedOnExcluded = isExcluded(event.target);
 
       const clickedOnAtLeastOneRef = refs
         .filter((ref) => !!ref.current)
@@ -135,7 +156,7 @@ export const useListenClickOutside = <T extends Element>({
         callback(event);
       }
     },
-    [listenerId, enabled, refs, excludedClickOutsideIds, callback, store],
+    [listenerId, enabled, refs, isExcluded, callback, store],
   );
 
   useEffect(() => {

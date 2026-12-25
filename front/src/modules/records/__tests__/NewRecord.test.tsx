@@ -204,3 +204,22 @@ it.each(['the button', 'the keyboard'])(
     expect(changed).toEqual([]);
   },
 );
+
+it('makes one record when the page was loaded anew before the answer came', async () => {
+  const world = around([deal]);
+  const first = serve(422, { code: 'needed', sentence: 'Wait.' });
+  await begin(world);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
+  await make();
+  await screen.findByText('Wait.');
+  cleanup();
+
+  const second = serve();
+  await begin(world);
+  await userEvent.click(await screen.findByText('Hämta det'));
+  expect(await screen.findByText('Åkeriet')).toBeVisible();
+  await make();
+  await waitFor(() => expect(second).toHaveLength(1));
+  expect(second).toMatchObject([[{ set: { name: 'Åkeriet', place: 'Umeå' } }]]);
+  expect(second).toEqual(first);
+});

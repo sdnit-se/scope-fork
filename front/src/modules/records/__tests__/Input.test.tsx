@@ -365,6 +365,19 @@ it('takes words of one’s own, one after the other', async () => {
   });
 });
 
+it.each([
+  ['choice', 'lost'],
+  ['choices', ['won', 'lost']],
+] as const)('goes on with Tab from a %s that somebody has typed a word of', async (type, now) => {
+  const { left } = open(
+    { ...stage, type },
+    { stage: type === 'choice' ? 'won' : ['won'] },
+  );
+  await userEvent.type(await screen.findByRole('searchbox'), 'förl');
+  await userEvent.tab();
+  expect(left).toEqual([{ by: 'tab', saved: { stage: now } }]);
+});
+
 it('offers the choices that are not retired, and none', async () => {
   const { left } = open(stage, { stage: 'won' });
   expect(await screen.findByText('Förlorad')).toBeInTheDocument();
@@ -420,6 +433,27 @@ describe('a link', () => {
     expect(box()).toHaveValue('å');
     await waitFor(() =>
       expect(call.mock.lastCall?.[0][0]).toMatchObject({ with: { words: 'å' } }),
+    );
+  });
+
+  it.each(['{Enter}', '{Tab}'])('is what was found when %s follows the words', async (key) => {
+    jest.spyOn(scope, 'call').mockImplementation(async (steps) => ({
+      id: '',
+      changes: [],
+      later: [],
+      answers: steps.map((step) =>
+        step.do === 'search'
+          ? { hits: [{ id: 'c1', kind: 'company', name: 'Åre Fjäll' }] }
+          : { rows: [{ id: 'c2', name: 'Fjordbyn' }], rests: [] },
+      ),
+    }));
+    const { box, left } = open(company, {}, { others });
+    expect(await screen.findByText('Fjordbyn')).toBeVisible();
+    await userEvent.type(box(), `are${key}`);
+    await waitFor(() =>
+      expect(left).toEqual([
+        { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
+      ]),
     );
   });
 

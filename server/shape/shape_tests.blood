@@ -38,7 +38,7 @@ test "a choice is taken off records, views and pages in one call, which can be s
                 Change.make("person", new_id()?, [to("given", "Bo"), to("known_as", words_of("broker")), to("company", company)]),
                 Change.make("view", new_id()?, [to("name", "Telecom"), to("looks", "table"), to("ask", json_of(r#"{"kind":"company","where":{"field":"sort","is":"telecom"}}"#))]),
                 Change.make("view", new_id()?, [to("name", "Their people"), to("looks", "table"), to("ask", json_of(r#"{"kind":"person","where":{"all":[{"field":"company.sort","is":["telecom","public"]},{"field":"known_as","has":"broker"}]}}"#))]),
-                Change.make("view", new_id()?, [to("name", "Others"), to("looks", "board"), to("ask", json_of(r#"{"kind":"company","where":{"any":[{"field":"sort","not":"telecom"},{"field":"name","is":"x"}]}}"#)), to("groups", json_of(r#"{"by":"sort","shown":["telecom","private"]}"#))]),
+                Change.make("view", new_id()?, [to("name", "Others"), to("looks", "board"), to("ask", json_of(r#"{"kind":"company","where":{"any":[{"field":"sort","not":"telecom"},{"field":"name","is":"x"}]}}"#)), to("groups", json_of(r#"{"by":"sort","shown":["telecom",null,"private"]}"#))]),
                 Change.make("dashboard", new_id()?, [to("name", "Overview"), to("layout", json_of(r#"{"tabs":[{"title":"x","blocks":[{"type":"chart","ask":{"kind":"company","by":"sort","where":{"field":"sort","is":["telecom"]}}}]}]}"#))]),
             ]))?
             let _ = tried(sven, "change", these([Change.make("view", new_id()?, [to("name", "Mine"), to("looks", "table"), to("owner", "me"), to("ask", json_of(r#"{"kind":"company","where":{"field":"sort","is":"telecom"}}"#))])]))?
@@ -51,7 +51,7 @@ test "a choice is taken off records, views and pages in one call, which can be s
             assert shape_choices("company", "sort")? == "public private" && Db.ask(sql"SELECT string_agg(name || coalesce(sort, '-'), ' ' ORDER BY name) FROM company")? == "A- Bpublic"
             // A view that asked for it alone shows nobody now, and not everybody.
             let telecom = tried(olga, "find", asking("view", r#"{"fields":["ask","groups"],"where":{"field":"name","is":["Telecom","Others","Their people"]},"order":["name"]}"#))?
-            assert at(telecom, "rows.0.ask.where.any.0.all") == "[]" && at(telecom, "rows.0.groups.shown") == "[\"private\"]" && at(telecom, "rows.1.ask.where.is") == "[]" && at(telecom, "rows.2.ask.where.all.0.is") == "[\"public\"]"
+            assert at(telecom, "rows.0.ask.where.any.0.all") == "[]" && at(telecom, "rows.0.groups.shown") == "[null,\"private\"]" && at(telecom, "rows.1.ask.where.is") == "[]" && at(telecom, "rows.2.ask.where.all.0.is") == "[\"public\"]"
             assert at(tried(olga, "find", value_at(telecom, "rows.1.ask"))?, "rows.*.id") == "" && at(tried(olga, "find", value_at(telecom, "rows.0.ask"))?, "rows.*.id").split("|").len() == 2
             let _ = tried(olga, "undo", Undo { call: uuid(at(went, "id"))? })?
             // Several choices are put together, also in the trash.

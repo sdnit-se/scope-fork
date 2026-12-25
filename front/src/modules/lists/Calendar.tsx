@@ -182,7 +182,7 @@ export const Calendar = () => {
     setMoved({ ids, to: day.toString(), since: rows });
     try {
       const { id: call } = await scope.change(changes);
-      store.set(doneState, (was) => [...was, call]);
+      store.set(doneState, (was) => [...was, [call]]);
     } catch (error) {
       setMoved(undefined);
       sorry(error, kind.name);

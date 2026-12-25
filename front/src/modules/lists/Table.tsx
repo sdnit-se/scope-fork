@@ -308,8 +308,8 @@ export const Table = () => {
     if (field.name === kind.label || !values) return open(id, column, '');
     const fieldLabel = word(field.words);
     if (hasNothing(field, seen(store, id)) || !(await save(kind.name, id, values))) return;
-    const call = store.get(doneState).at(-1);
-    say(t`${fieldLabel} was emptied`, () => takeBack(call));
+    const calls = store.get(doneState).at(-1);
+    say(t`${fieldLabel} was emptied`, () => takeBack(calls));
   };
 
   const handleDone = useStill((way?: Way) => {

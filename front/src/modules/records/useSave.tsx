@@ -23,8 +23,8 @@ import { NavigationButton } from '@/ui/input/components/NavigationButton';
 import { isStillIn } from '~/areas/signin/standing';
 import { word } from '~/areas/word';
 
-/** The calls of what somebody has done since they opened the list before them, the latest last, for Ctrl+Z to take back one by one. */
-export const doneState = atom<string[]>([]);
+/** What somebody has done since they opened the list before them, the latest last, for Ctrl+Z to take back one by one: its call, or the calls of what was done in parts, the last first. */
+export const doneState = atom<string[][]>([]);
 
 export type Made = { kind: string; id: string; values?: Values };
 
@@ -226,7 +226,7 @@ const useSending = () => {
       try {
         await edit(store, kind, id, values, sent, saw);
         forget();
-        store.set(doneState, (was) => [...was, call]);
+        store.set(doneState, (was) => [...was, [call]]);
         if (answered())
           enqueueToast({
             status: 'success',

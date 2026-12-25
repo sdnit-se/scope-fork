@@ -23,6 +23,8 @@
   "When it happened, or else when it was written.": "När det inträffade, eller annars när det skrevs.",
   "Show all of it": "Visa allt",
   "Take back": "Ta tillbaka",
+  "Take back for {together} records?": "Ta tillbaka för {together} poster?",
+  "This was done to {together} records at once, and all of them go back to what they were.": "Det här gjordes med {together} poster på en gång, och alla blir som de var.",
   "took off a {label}": "tog bort {label}",
   "linked a {label}": "länkade {label}",
   "wrote": "skrev",

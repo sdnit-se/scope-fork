@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ActivityEntry, scope } from 'scope';
 
@@ -59,16 +59,40 @@ const show = (entry: Partial<ActivityEntry>) =>
 
 const text = () => document.body.textContent;
 
+afterEach(() => jest.restoreAllMocks());
+
+/** The server, on which `ids` were changed in the same call. */
+const changedWith = (...ids: string[]) =>
+  jest.spyOn(scope, 'act').mockResolvedValue({
+    changes: [...ids.map((id) => ({ kind: 'deal', id })), { kind: 'company', id: 'c1' }],
+  } as never);
+const stage = {
+  calls: ['later', 'first'],
+  fields: [{ name: 'stage', was: 'meeting', now: 'won' }],
+};
+const UNDO = { call: 'later', also: ['first'] };
+
 test('a change says who, what it was and what it became, and is taken back with one press', async () => {
-  const act = jest.spyOn(scope, 'act').mockResolvedValue({} as never);
-  show({
-    via: 'Claude',
-    calls: ['later', 'first'],
-    fields: [{ name: 'stage', was: 'meeting', now: 'won' }],
-  });
+  const act = changedWith('1', '1');
+  show({ via: 'Claude', ...stage });
   expect(text()).toMatch(/^Du \(Claude\)uppdaterad.*Möte→Vunnen/);
   await userEvent.click(screen.getByRole('button'));
-  expect(act).toHaveBeenCalledWith('undo', { call: 'later', also: ['first'] });
+  await waitFor(() => expect(act).toHaveBeenLastCalledWith('undo', UNDO));
+});
+
+test('what was done to many at once is taken back from all of them only when somebody has said yes to that', async () => {
+  const act = changedWith('1', '2', '3');
+  show(stage);
+  await userEvent.click(screen.getByRole('button'));
+  expect(await screen.findByText('Ta tillbaka för 3 poster?')).toBeVisible();
+  expect(act).not.toHaveBeenCalledWith('undo', UNDO);
+  await userEvent.click(screen.getByRole('button', { name: 'Avbryt' }));
+  expect(act).not.toHaveBeenCalledWith('undo', UNDO);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Ta tillbaka' }));
+  const dialog = await screen.findByRole('dialog');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Ta tillbaka' }));
+  await waitFor(() => expect(act).toHaveBeenLastCalledWith('undo', UNDO));
 });
 
 test('what was linked is named, and a field that is closed to the reader is not told of', () => {

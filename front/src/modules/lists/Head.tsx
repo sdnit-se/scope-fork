@@ -22,7 +22,7 @@ import { word } from '~/areas/word';
 /** The name of a column. A click sorts by it and the next one turns the order, and the funnel that shows beside it opens a box to look for something in it. */
 const Name = ({ field }: { field: Field }) => {
   const list = useList();
-  const { place, kind, view, tryOut } = list;
+  const { place, kind, view, isOther, tryOut } = list;
   const { tests, change, end } = useTests(list);
   const at = tests.findIndex((one) => testOf(one)?.field.split('.')[0] === field.name);
   const fieldLabel = word(field.words);
@@ -47,7 +47,7 @@ const Name = ({ field }: { field: Field }) => {
       <DropdownRoot dropdownId={`${place}-head-${field.name}`} type="picker" onOpenChange={end}>
         <Dropdown.Trigger
           render={
-            <LightIconButton size="sm" emphasis="subtle" data-test data-tested={at >= 0 || undefined} aria-label={t`Filter by ${fieldLabel}`}>
+            <LightIconButton size="sm" emphasis="subtle" data-test data-tested={(at >= 0 && isOther) || undefined} aria-label={t`Filter by ${fieldLabel}`}>
               <IconFilter />
             </LightIconButton>
           }

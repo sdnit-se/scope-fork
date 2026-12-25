@@ -163,6 +163,12 @@ it('sorts by the column whose name is pressed, turns the order with the next pre
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
 });
 
+it('marks no column for what the list itself asks for', async () => {
+  serve(names(3));
+  await start(viewOf({ ...all, id: 'own', ask: { kind: 'deal', where: { field: 'name', empty: false }, order: ['name'] } }));
+  expect(screen.getByLabelText('Filtrera på name')).not.toHaveAttribute('data-tested');
+});
+
 describe('the keyboard on a cell', () => {
   const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] }), field('tags', { type: 'choices', choices: [{ is: 'customer', words: 'Kund' }, { is: 'broker', words: 'Mäklare' }] })];
   const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage', 'tags'].map((field) => ({ field })) });

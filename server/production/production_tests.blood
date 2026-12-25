@@ -46,7 +46,7 @@ test "settings are filled in from files, and what holds already is left as it is
     }
 }
 
-test "the news come from a file, each of them once, and one that was thrown away stays away" {
+test "the news come from a file, each of them once, and one that was thrown away or deleted for good stays away" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let place = std.r#test.TempDir.with_prefix("fill")?
@@ -63,6 +63,8 @@ test "the news come from a file, each of them once, and one that was thrown away
             std.sys.write_text("$folder/news.json", "[$later, $first]")?
             assert filled(folder)? == "0 settings were filled in. 1 news were added."
             assert Db.ask(sql"SELECT string_agg(title, ' ') FROM news WHERE trashed_at IS NULL")? == "Kalender"
+            let _ = tried(olga()?, "erase", Erase { id: uuid(Db.ask(sql"SELECT id FROM news WHERE trashed_at IS NOT NULL")?)? })?
+            assert filled(folder)? == "0 settings were filled in." && Db.ask(sql"SELECT count(*) FROM news")? == "1"
             std.sys.write_text("$folder/news.json", "{}")?
             assert (try filled(folder)) is .Err(e) && e.sentence == "news.json has to be a list of news, each with a date, a title and a text."
         }

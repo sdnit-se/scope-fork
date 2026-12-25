@@ -44,13 +44,7 @@ pub fn why_not(ground: str, email: str, person: str) -> str {
 @derive(std.Json)
 priv struct Why { why: Option<str> }
 
-/// Why no mail at all goes to an address, not even an answer that a colleague writes: it bounced for good, or whoever has it complained.
-pub fn stopped(email: str) -> Option<str> needs { scope.Records } fails { scope.Refusal } {
-    let found: Option<Why> = scope.known_one(sql"SELECT coalesce(stopped_why, 'stopped') AS why FROM address WHERE key = address_key($email) AND stopped_at IS NOT NULL")?
-    if found is .Some(one) { one.why.clone() } else { .None }
-}
-
-/// Ends all mail to an address, for good. Only Scope writes it, so whoever calls this is acting.
+/// Ends all mail to an address, for good, since it bounced or whoever has it complained. Not even an answer that a colleague writes goes there. Only Scope writes it, so whoever calls this is acting.
 pub fn stop(address: scope.Id, why: str, since: str) needs { scope.Records } fails { scope.Refusal } {
     let before: Option<Why> = scope.known_one(sql"SELECT stopped_why AS why FROM address WHERE id = $address AND stopped_at IS NOT NULL")?
     if before.is_none() { let _ = scope.Records.put([scope.Change.to("address", address, [scope.to("stopped_at", since), scope.to("stopped_why", why)])])? }

@@ -491,6 +491,28 @@ describe('addresses', () => {
     });
   });
 
+  it.each([
+    ['Ta bort', 0, ['a@old.example', 'bo@fjell.example']],
+    ['Ange som primär', 1, ['a@old.example', 'asa@fjell.example', 'bo@fjell.example']],
+    ['Redigera', 0, ['asa@fjell.example', 'a@old.example', 'bo@fjell.example']],
+  ])('keep one that is typed and not yet entered when somebody presses "%s" at another', async (does, at, [first, ...others]) => {
+    const { box, left } = open(email, row);
+    await userEvent.keyboard('bo@fjell.example');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Fler alternativ' })[at]);
+    await userEvent.click(await screen.findByText(does));
+    expect(left).toEqual([{ by: 'submit', stays: true, saved: { email: first, more_emails: others } }]);
+    if (does === 'Redigera') expect(box()).toHaveValue('asa@fjell.example');
+  });
+
+  it('do not go while half of another one is typed', async () => {
+    const { left } = open(email, row);
+    await userEvent.keyboard('bo@fjell');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Fler alternativ' })[0]);
+    await userEvent.click(await screen.findByText('Ta bort'));
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
+  });
+
   it('are left as they are when nothing was typed', async () => {
     const { left, elsewhere } = open(email, row);
     await elsewhere();

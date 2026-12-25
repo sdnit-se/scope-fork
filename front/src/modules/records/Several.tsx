@@ -38,7 +38,6 @@ import { allAs, allIn, lookOf, type Row } from '@/records/values';
 import { useTold } from '@/records/useTold';
 import { ContactLink } from '@/ui/field/display/components/internal/ContactLink/ContactLink';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
-import { moveArrayItem } from '~/utils/array/moveArrayItem';
 import { normalizeSearchText } from 'twenty-ui/utilities';
 import { soon } from '~/utils/soon';
 
@@ -176,6 +175,14 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     return [...all.slice(0, at), ...texts, ...all.slice(at + 1)].filter(
       (one, at, those) => those.indexOf(one) === at,
     );
+  };
+
+  /** Does something with another one, once what is being typed stands among them, and saves what comes of it. */
+  const withAll = (does: (all: string[]) => string[]) => () => {
+    const those = withTyped();
+    if (those === undefined) return;
+    const next = does(those);
+    if (next !== all) save(next);
   };
 
   const enter = () => {
@@ -350,13 +357,12 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
           (!isOpen || inPlace) && !(alone && all.length > 0) ? (
             <MultiItemFieldAddButton
               label={words.add}
-              onClick={() => {
-                const next = withTyped();
-                if (next === undefined) return;
-                if (next !== all) save(next);
+              onClick={withAll((all) => {
                 setSought('');
-                type(next.length);
-              }}
+                type(all.length);
+
+                return all;
+              })}
             />
           ) : undefined
         }
@@ -380,17 +386,23 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
               showSetAsPrimaryButton={way !== undefined && at > 0}
               showCopyButton
               onCopy={(value) => copy(way, value)}
-              onEdit={() => type(at, value)}
-              onSetAsPrimary={() => {
+              onEdit={withAll((all) => {
+                type(all.indexOf(value), value);
+
+                return all;
+              })}
+              onSetAsPrimary={withAll((all) => {
                 close();
-                save(moveArrayItem(all, { fromIndex: at, toIndex: 0 }));
-              }}
-              onDelete={() => {
-                const next = all.filter((_, other) => other !== at);
-                save(next);
+
+                return [value, ...all.filter((one) => one !== value)];
+              })}
+              onDelete={withAll((all) => {
+                const next = all.filter((one) => one !== value);
                 if (next.length > 0) close();
                 else type(0);
-              }}
+
+                return next;
+              })}
             />
           ),
         )}

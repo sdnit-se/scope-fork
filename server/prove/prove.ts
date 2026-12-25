@@ -4,6 +4,7 @@
 import { $, SQL } from "bun"
 import { createCipheriv, createHash, createHmac, randomBytes } from "node:crypto"
 import { connect, Refused, type Id } from "../client/scope.ts"
+import { free } from "./free.ts"
 
 const container = "scope-trials-19", dir = process.env.WORK!, only = process.argv[2], alone = process.env.PART, ports = Number(process.env.PORTS)
 let admin = "postgres://postgres@127.0.0.1:29019/postgres?sslmode=disable"
@@ -34,14 +35,6 @@ const part = async (name: string, seconds: number, work: () => Promise<void>) =>
   console.log(`— ${name}: ${((Date.now() - start) / 1000).toFixed(0)} s`)
 }
 
-/** A port that nobody else on this machine is using, below those that the system hands out by itself. Trials that run side by side take theirs
- * from a stretch each, or one could take it between another's look and its server's start, and be asked in the place of that server. */
-function free() {
-  for (;;) {
-    const port = ports + Math.floor(Math.random() * 5_000)
-    try { Bun.listen({ hostname: "127.0.0.1", port, socket: { data() {} } }).stop(true); return port } catch {}
-  }
-}
 const running = new Set<Awaited<ReturnType<typeof serve>>>()
 const made: string[] = []
 const fresh = async () => {
@@ -67,7 +60,7 @@ async function alone_with_postgres() {
 }
 
 /** A server on a port of its own, waited for unless `ready` is false. */
-async function serve(db: string, program = scope, ready = true, more: Record<string, string> = {}, at = free()) {
+async function serve(db: string, program = scope, ready = true, more: Record<string, string> = {}, at = free(ports, 5_000)) {
   const base = `http://127.0.0.1:${at}`, log = `${dir}/logs/${at}.log`
   const child = Bun.spawn([program, "serve"], { env: env(db, { SCOPE_LISTEN: `127.0.0.1:${at}`, ...more }), stdout: "ignore", stderr: Bun.file(log) })
   const server = {

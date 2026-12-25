@@ -18,6 +18,9 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.same("brokered_for", "brokeredFor")
     p.same("pays_after", "paysAfterDays")
     p.leaves("unpaid overdue", "They are sentences there and numbers here, and the next night writes them")
+    p.loses("company", "unpaid unpaid_count overdue overdue_count overdue_since", "")
+    p.loses("night", "", "")
+    p.loses("task", "asked", "tasks about a new customer in Kleer whose number does not stand in them. The old Scope asks about those once more")
 
     p.more("person")?
     p.same("last_ordered", "lastOrderedAt")
@@ -59,7 +62,7 @@ priv const LETTERS: str = "translate({key}, 'ς' || U&'\\0307', 'σ')"
 /// The old program made the id of a task of what it asked about. So did others, but no two make the same. Whoever wrote the months and the
 /// assignments is the one who asked. For a while that was an application inside the old program and not a job beside it. The application makes
 /// other tasks as well, so of those only the ones that are found are known to be such.
-priv const EVENTS: str = "79d2c710-4ca1-4941-b39c-2274c3874834"
+pub const EVENTS: str = "79d2c710-4ca1-4941-b39c-2274c3874834"
 priv const FROM_EVENT: str = "substr(t.id::text, 15, 1) = '5'"
 
 /// What each of its tasks was about: a customer whose number stands in the text, or an assignment and the last month before it fell silent.

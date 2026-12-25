@@ -17,6 +17,7 @@ pub fn area(mut p: moving.Plan) {
     p.passes("$PAGE AND NOT $UNUSED AND NOT $FULL", "Nothing stands on it")
     p.stays("core.pageLayoutTab core.pageLayoutWidget core.viewFieldGroup", "They are parts of the pages")
     p.stays("crm.page_layouts", "What was on the pages before somebody arranged them, kept in case it had to be put back", .Pages)
+    p.loses("page", "", "pages of records, or forms for new ones, that were arranged here")
 }
 
 priv const PAGE: str = "t.type::text IN ('RECORD_PAGE', 'RECORD_FORM')"

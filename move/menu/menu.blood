@@ -23,6 +23,7 @@ pub fn area(mut p: moving.Plan) {
     p.made("member", "workspaceMemberId", CHOOSER)
     p.same("takes_away", "hiddenNavigationMenuItemIds")
     p.leaves("position", "Nobody sorted what they had taken away")
+    p.loses("entry", "", "changes of the menu and of somebody's favourites")
 }
 
 /// The pages of their own that are the program's now: the main switch for mail to many, and the shared inbox. A release of the old program gave

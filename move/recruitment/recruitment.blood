@@ -79,6 +79,9 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
         now: "CASE WHEN $SAID = 'false' THEN jsonb_build_object('trashed_at', h.\"happensAt\") ELSE jsonb_build_object('held', h.\"targetJobApplicationId\", 'why', coalesce($REASON, '$NO_REASON')) END",
     })
     p.stays("_candidateNote", "Confidential notes are sealed with a key of their own there, and this says when there is one")
+    p.loses("sealed", "", "confidential notes about applicants. They can be read only in the new Scope")
+    p.loses("application", "confirmed_at", "applications of which somebody has said that their stages are right. When everything goes over once more it has to be said again")
+    p.loses("hold", "", "legal holds that hold only here: on a person, or beside another hold on the same application. Nothing there keeps anybody from erasing those")
 }
 
 priv const IN_THE_TIMELINE: str = "EXISTS (SELECT FROM \"timelineActivity\" x WHERE x.\"targetJobApplicationId\" = h.\"jobApplicationId\" AND x.\"linkedRecordId\" IS NULL AND x.properties #> '{diff,stage}' IS NOT NULL AND h.\"changedAt\" BETWEEN x.\"createdAt\" - interval '1 minute' AND x.\"updatedAt\" + interval '1 minute')"

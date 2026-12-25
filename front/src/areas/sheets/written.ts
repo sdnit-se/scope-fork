@@ -55,6 +55,24 @@ export const columnsOf = (fields: Field[], words: Words): Column[] => [
             of: (row) => (of(row) as Linked | null)?.id,
           },
         ];
+      case 'links':
+        // The answer names the first ten of them, and says how many there are.
+        return [
+          {
+            heading,
+            of: (row) => {
+              const { count = 0, first = [] } = (of(row) ?? {}) as {
+                count?: number;
+                first?: Linked[];
+              };
+              const names = first.map(({ name }) => name).join(', ');
+
+              return count > first.length
+                ? `${names} … (${count})`
+                : names || null;
+            },
+          },
+        ];
       case 'time':
         return [
           {

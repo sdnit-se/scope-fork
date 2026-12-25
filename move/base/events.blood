@@ -15,6 +15,25 @@ priv fn events_due(r: Ready, live: Vec<str>) -> Vec<str> needs { Old, New, Crypt
 
 priv fn events_known(ids: Vec<str>) needs { New } fails { Trouble } { let _ = New.ask("INSERT INTO call (id, via, answer) SELECT x, 'the old Scope', '{}' FROM unnest($1::uuid[]) x ON CONFLICT DO NOTHING", [as_list(ids)])? }
 
+@derive(std.Json)
+priv struct Asked { id: str, numbers: Vec<str> }
+
+/// On the way back: which new customers the bookkeeping has asked about here, so that the old program does not ask once more. It looks for a task by
+/// an id that it makes of the number, and here the id of the task is made of the cause. One whose text does not say the number is named.
+priv fn events_back(r: Ready, line: u64) -> Vec<Stay> needs { Old, New, Crypto } fails { Trouble } {
+    let asked: Vec<Asked> = read(New.ask("""
+        SELECT coalesce(json_agg(json_build_object('id', t.id, 'numbers', array(SELECT DISTINCT m[1] FROM regexp_matches(concat(t.title, ' ', t.body), '[0-9]+', 'g') m))), '[]') FROM task t
+          WHERE EXISTS (SELECT FROM change c WHERE c.record = t.id AND c.n > $line AND c.was IS NULL AND c.rule = 'kleer') AND NOT EXISTS (SELECT FROM about a WHERE a.item = t.id)
+        """, [])?)?
+    let (known, lost): (Vec<str>, u64) = ([], 0)
+    for one in asked {
+        let .Some(at) = one.numbers.find_index({ number => id_here("kleer:new-customer:$number", r.words) == one.id }) else { lost += 1; continue }
+        known.push(one.numbers[at].clone())
+    }
+    if !known.is_empty() { let _ = Old.ask(.Records, "WITH done AS (INSERT INTO task (id, title, \"deletedAt\") SELECT public.uuid_generate_v5('${moving.kleer.EVENTS}', 'new-customer ' || x), 'Kleer ' || x, now() FROM unnest($$1::text[]) x ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*) FROM done", [as_list(known)])? }
+    if lost == 0 { [] } else { [Stay { kind: "task", id: "", why: .Counted, field: "asked", many: lost }] }
+}
+
 /// The id that the new Scope makes of a cause, with the word that it seals with.
 priv fn id_here(why: str, words: Words) -> str needs { Crypto } {
     let hex = std.enc.hex_str(authentic(authentic("scope: ids", words.new), why))

@@ -101,12 +101,14 @@ pub struct ASource {
     pub rule: str = "",
     /// Which records go back, as a test over `n`.
     pub back: str = "true",
-    /// The trigger there that lets nobody change a row. It is off while records go back.
-    pub locked: str = "",
     /// The field that leads to the old row that a record is written into on the way back, when it never had one of its own.
     pub into: str = "",
-    /// Which records go back in the statement of an `opens` and not as rows of their own, as a test over `t`.
+    /// Which records go back in the statement of an `opens` and not as rows of their own, as a test over `t`. The next pass lays them once more, by
+    /// the same id, or `anew` by another.
     pub carried: str = "",
+    pub anew: bool = false,
+    /// What has no place there stays here as it was, since it tells of something that has happened or opens something here. Anything else is put away.
+    pub lives: bool = false,
 }
 
 /// Records that came with a release and that people have changed: words, choices, rights. Only what differs is laid, as a change like any
@@ -143,6 +145,10 @@ priv struct Sets { area: str, place: Place, name: str, value: str, secret: str }
 /// Lines in an old table of history that say nothing here, as a test over its rows.
 priv struct Silent { table: str, only: str, why: str, piece: str }
 
+/// What it means to those who go on in the old program that something did not go back: a field, or the whole record when it names none. `asks`
+/// counts it in the new Scope, where nothing else would find it.
+priv struct Loss { kind: str, field: str, words: str, asks: str = "" }
+
 /// Something that no row can carry and that somebody has to decide before a hand-over. `there` asks the old database and gives JSON, and
 /// `here` is given that and answers with a list of texts, one for each thing that is not settled.
 priv struct Unsettled { area: str, place: Place, why: str, there: str, here: str }
@@ -177,11 +183,12 @@ pub struct Plan {
     priv opened: Vec<Opens>,
     priv unsettled: Vec<Unsettled>,
     priv remembered: Vec<Remembers>,
+    priv losses: Vec<Loss>,
     /// Old tables that nobody lays, each with the reason or with the piece that is going to.
     priv stays: Vec<Stays>,
 }
 
-pub fn Plan.new() -> Plan { Plan { area: "", at: 0, areas: [], sources: [], betters: [], settings: [], tells: [], silent: [], opened: [], unsettled: [], remembered: [], stays: [] } }
+pub fn Plan.new() -> Plan { Plan { area: "", at: 0, areas: [], sources: [], betters: [], settings: [], tells: [], silent: [], opened: [], unsettled: [], remembered: [], losses: [], stays: [] } }
 
 /// Everything after this is said by this area, until the next.
 pub fn Plan.says(mut p: Plan, area: str) {
@@ -277,6 +284,15 @@ pub fn Plan.awaits(mut p: Plan, tables: str, place: Place = .Records) { for tabl
 pub fn Plan.remembers(mut p: Plan, says: str) { p.remembered.push(Remembers { area: p.area.clone(), says: says.clone() }) }
 
 pub fn Plan.unsettled(mut p: Plan, why: str, there: str, here: str, place: Place = .Records) { p.unsettled.push(Unsettled { area: p.area.clone(), place, why: why.clone(), there: there.clone(), here: here.clone() }) }
+
+/// Whoever decides whether to go back is told how many of these did not, or not with this field, in words that follow a number: `loses("phrase",
+/// "", "texts that somebody has kept for their mail")`. Empty words say that it means nothing to anybody there. Several fields share them, and `own` is
+/// what people have written in fields that they have added.
+pub fn Plan.loses(mut p: Plan, kind: str, fields: str, words: str) { for field in fields.split(" ") { p.losses.push(Loss { kind: kind.clone(), field: field.clone(), words: words.clone() }) } }
+
+/// The same of something that is there and yet not as it should be, as a question to the new Scope that counts it. `{line}` is the line of history
+/// where everything went over.
+pub fn Plan.misses(mut p: Plan, kind: str, name: str, words: str, asks: str) { p.losses.push(Loss { kind: kind.clone(), field: name.clone(), words: words.clone(), asks: asks.clone() }) }
 
 pub fn Plan.betters(mut p: Plan, kind: str, sets: str, says: str) { p.betters.push(Betters { area: p.area.clone(), kind: kind.clone(), sets: words_in(sets), says: says.clone() }) }
 

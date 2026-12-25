@@ -59,7 +59,7 @@ test "what has come and been answered here goes back, and is known there as answ
                 INSERT INTO message (id, thread, subject, message_id, direction, at, sender, sender_name, answer_to, answer_name, others, body) VALUES (n(602), n(601), 'New here', 'z1@fjall.test', 'received', '2026-12-24 08:00+00', 'info@boats.test', 'Åsa', 'asa@fjall.test', 'Åsa', '[{"address":"bo@kund.test","name":"Bo"}]', 'Hello'),
                   (n(603), n(601), 'Re: New here', 'k1@amazonses.test', 'sent', '2026-12-24 08:30+00', 'hello@boats.test', 'Boats', NULL, NULL, '[{"address":"asa@fjall.test","name":""}]', 'Hello you')
                 """)?
-            let (_, told) = given_back(whole_plan()?, ["mailbox"])?
+            let told = giving(["mailbox"])?.split("\n")
             assert asked_there("SELECT t.subject, t.\"handledAt\", m.\"headerMessageId\", m.text, a.direction, a.\"messageChannelId\" = n(511) AS channel, (SELECT string_agg(p.role || ' ' || p.handle, ', ' ORDER BY p.role) FROM \"messageParticipant\" p WHERE p.\"messageId\" = m.id) AS who FROM message m JOIN \"messageThread\" t ON t.id = m.\"messageThreadId\" LEFT JOIN \"messageChannelMessageAssociation\" a ON a.\"messageId\" = m.id WHERE m.id IN (n(602), n(603)) ORDER BY m.id")?
                 == "New here|-|<z1@fjall.test>|Hello|INCOMING|true|FROM info@boats.test, TO bo@kund.test, REPLY_TO asa@fjall.test\nNew here|-|<k1@amazonses.test>|Hello you|OUTGOING|true|FROM hello@boats.test, TO asa@fjall.test"
             assert asked_there("SELECT \"handledAt\" FROM \"messageThread\" WHERE id = n(521)")? == "2026-12-24T09:00:00+00:00"

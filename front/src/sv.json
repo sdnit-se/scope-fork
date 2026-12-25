@@ -616,6 +616,8 @@
   "Nothing chosen": "Inget valt",
   "Nothing changed in Gmail": "Inget har ändrats i Gmail",
   "Nothing changes in Gmail until you turn sorting on": "Inget ändras i Gmail förrän du slår på sorteringen",
+  "Nothing has been created yet. This stands in no field, and is left out if you create it now:": "Inget har skapats än. Det här står inte i något fält, och utelämnas om du skapar nu:",
+  "Nothing has been created yet, since what you typed is still being looked for. Wait a moment, or press Escape to leave it out.": "Inget har skapats än, för det du skrev söks fortfarande. Vänta en stund, eller tryck på Escape för att utelämna det.",
   "Notifications": "Aviseringar",
   "now": "nu",
   "number": "nummer",

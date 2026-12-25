@@ -64,7 +64,7 @@ priv fn until(reached: () -> bool) -> bool needs { std.sys.Clock } {
 
 priv fn close_all(move lines: Vec<std.os.Fd>) needs { std.sys.Net } { for line in move lines { std.sys.Net.close_quiet(move line) } }
 
-test "strangers who stop in the middle of a body fill the gate for seconds, and nobody sends it more than an input" {
+test "strangers who stop in the middle of a body fill the gate for seconds, whoever comes then waits and is answered, and nobody sends it more than an input" {
     provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, Parcels.Kept, Ears.Open, http.SseHub.None, http.WorkerLane.None } {
         // They are given some seconds, but not here.
         let config = listening(http.LOOPBACK, 0)
@@ -86,12 +86,9 @@ test "strangers who stop in the middle of a body fill the gate for seconds, and 
                 assert answered(port, "POST /do HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n$pieces") == "413"
                 let strangers: Vec<std.os.Fd> = Vec.new_linear()
                 defer close_all(move strangers)
-                // On a busy machine the first may have been let go before the last has come, so more come until it is full.
-                assert until({ => {
-                    for _ in 0..CONNECTIONS { if (try sent_to(port, "POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{")) is .Ok(line) { strangers.push_linear(line) } }
-                    answered(port, VERSION_ASK) == ""
-                } })
-                assert until({ => answered(port, VERSION_ASK) == "200" })
+                // One more than there is room for, so that it is full when somebody else comes, who waits until a stranger has been let go.
+                for _ in 0..CONNECTIONS + 1 { if (try sent_to(port, "POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{")) is .Ok(line) { strangers.push_linear(line) } }
+                assert answered(port, VERSION_ASK) == "200"
             }
             let ended = served(move server)
             assert asking.join().is_ok() && ended

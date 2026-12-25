@@ -585,7 +585,9 @@ priv fn doors_of(reply: Reply) -> Vec<Door> fails { std.Malformed, bind.TooLarge
 priv fn listening(address: u32, port: u16) -> http.ServerConfig {
     http.ServerConfig {
         addr: address, port, max_conns: CONNECTIONS, drain_ms: DRAIN_MS,
-        config: http.Config { max_body: LARGEST_INPUT, max_chunked_wire: LARGEST_INPUT, idle_ms: IDLE_MS, read_progress_ms: PAUSE_MS },
+        // Whoever comes when it is full waits to be taken in. Hung up on, the proxy tells a browser that Scope is broken, and one file of the first
+        // page that is broken leaves the whole page empty.
+        config: http.Config { max_body: LARGEST_INPUT, max_chunked_wire: LARGEST_INPUT, idle_ms: IDLE_MS, read_progress_ms: PAUSE_MS, queue_at_cap: true },
     }
 }
 

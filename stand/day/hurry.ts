@@ -49,7 +49,8 @@ async function hurries(who: string, answer: number, beside: boolean) {
     const { rows: [row = {}] } = await act("find", { kind, fields: Object.keys(meant), where: { field: "made_by", is: "me" }, order: ["-made_at"], limit: 1 })
     holds(`a new ${kind}`, Object.fromEntries(Object.keys(meant).map((field) => [field, plain(row[field])])), meant)
   }
-  const tries = async (what: string, does: () => Promise<void>) => { try { await does() } catch (error) { lost++; console.log(`${who}, ${answer} ms: ${what} stopped: ${(error as Error).message.slice(0, 400)}`) } await keys("Escape", "Escape") }
+  // Closing the panel takes steps back in the browser, and nobody types another address within the tenth of a second that they take.
+  const tries = async (what: string, does: () => Promise<void>) => { try { await does() } catch (error) { lost++; console.log(`${who}, ${answer} ms: ${what} stopped: ${(error as Error).message.slice(0, 400)}`) } await keys("Escape", "Escape"); await wait(500) }
 
   if (beside) { await page.goto("/settings/experience"); await page.getByText("Sidopanel", { exact: true }).click({ force: true }); await settled() }
   if (answer > 0) await page.route("**/do", async (one) => { await wait(answer); await one.continue().catch(() => {}) })

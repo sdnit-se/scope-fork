@@ -3,7 +3,7 @@ import { Refused, scope } from 'scope';
 
 import { words } from '~/areas/swedish';
 
-import { history, lists, watchStart } from '../store.ts';
+import { history, lists, watchOpen, watchStart } from '../store.ts';
 
 test('a refusal with a name in it is said in the language of the reader', async () => {
   i18n.loadAndActivate({ locale: 'sv-SE', messages: words });
@@ -21,6 +21,22 @@ test('the list of mails hears of all that their state goes by', async () => {
   watchStart(() => undefined);
 
   expect((await watch.mock.lastCall?.[0]())?.rests).toEqual(expect.arrayContaining(['brand', 'design', 'mailed', 'letter', 'clock']));
+});
+
+test('a design counts the drafts that still change with it, and hears when one of them is sent', async () => {
+  const row = { name: 'News', design: { id: 'l' }, content: { subject: '', preheader: '', sections: [] } };
+  const rows = { draft: [{ ...row, id: 'a', state: 'draft' }, { ...row, id: 'b', state: 'sent' }, { ...row, id: 'c', state: 'scheduled' }], design: [{ id: 'l', name: 'Plain', content: {} }] } as Record<string, object[]>;
+  jest.spyOn(scope, 'call').mockImplementation((async (steps: { with: { kind: string; trashed?: boolean } }[]) => ({
+    answers: steps.map(({ with: { kind, trashed } }) => ({ rows: trashed ? [] : (rows[kind] ?? []), rests: [kind], name: 'Plain', content: {}, followers: [] })),
+  })) as never);
+  const watch = jest.spyOn(scope, 'watch').mockReturnValue(() => undefined);
+  watchStart(() => undefined);
+
+  expect(await watch.mock.lastCall?.[0]()).toMatchObject({ body: { designs: [{ usedBy: 1 }] } });
+
+  watchOpen('design', 'l', () => undefined);
+
+  expect((await watch.mock.lastCall?.[0]())?.rests).toContain('mailing');
 });
 
 test('a list that follows a view is counted without the groups that the view hides', async () => {

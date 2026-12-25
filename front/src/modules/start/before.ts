@@ -1,7 +1,6 @@
 /** What the old program kept in the browser of whoever was signed in: who they are, what they may, and what the lists are called. */
 const KEYS = [
   'lastVisitedObjectMetadataItemIdState',
-  'lastVisitedViewPerObjectMetadataItemState',
   'ai/agentChatDraftsByThreadIdState',
   'companyEnrichmentState',
   'locale',

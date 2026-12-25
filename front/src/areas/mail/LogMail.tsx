@@ -1,12 +1,12 @@
 import { useLingui } from '@lingui/react/macro';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { type Operations, scope } from 'scope';
 
 import { moment } from '~/areas/mailbox/mail';
 import { useUnsent } from '~/areas/unsent';
 import { word } from '~/areas/word';
-import { MailPanel, useOneAtATime } from './MailPanel';
+import { intoView, MailPanel, useOneAtATime } from './MailPanel';
 import { SaveOn } from './SaveOn';
 
 type Hit = Operations['mail.search']['gives']['hits'][number];
@@ -35,6 +35,13 @@ export default function LogMail() {
   const [links, setLinks] = useState<string[]>([]);
   const [people, setPeople] = useState<Record<string, Newcomer>>({});
   const [logged, setLogged] = useState<Logged>();
+  const picked = useRef<HTMLHeadingElement>(null);
+
+  // It stands below all that was found, and whoever has pressed at the first of those would not know that it is there.
+  useEffect(
+    () => void picked.current?.scrollIntoView?.({ block: 'start' }),
+    [opened],
+  );
 
   const search = async (text: string, after?: string) => {
     const { answer } = await scope.act('mail.search', { text, after });
@@ -62,10 +69,10 @@ export default function LogMail() {
   // oxlint-disable-next-line react/exhaustive-deps
   useEffect(() => void begin(), [id]);
 
-  const open = (picked: Picked) =>
+  const open = (what: Picked) =>
     run(async () => {
       setLogged(undefined);
-      const { answer } = await scope.act('mail.open', { about: id, ...picked });
+      const { answer } = await scope.act('mail.open', { about: id, ...what });
 
       setOpened(answer);
       setLinks(answer.links.filter((one) => one.usual).map((one) => one.id));
@@ -102,7 +109,11 @@ export default function LogMail() {
   return (
     <MailPanel aria-label={t`Log mail`}>
       <p className="muted">{t`Only the mail or the conversation you pick is kept, as a note on the records you tick. Whoever may read notes can read it, also if the mailbox is disconnected later.`}</p>
-      {sorry && <p role="alert">{sorry}</p>}
+      {sorry && (
+        <p role="alert" ref={intoView}>
+          {sorry}
+        </p>
+      )}
       <p>
         {reads
           ? t`Gmail is connected, for reading only: ${reads}`
@@ -210,7 +221,7 @@ export default function LogMail() {
       )}
       {opened && (
         <>
-          <h3>
+          <h3 ref={picked}>
             {count === 1
               ? t`The mail you picked`
               : t`The conversation you picked · ${count} mails`}
@@ -346,10 +357,7 @@ export default function LogMail() {
       )}
       {busy && <p role="status">{t`Working…`}</p>}
       {logged && (
-        <p
-          role="status"
-          ref={(line) => void line?.scrollIntoView?.({ block: 'nearest' })}
-        >
+        <p role="status" ref={intoView}>
           {logged.kept > 0 && t`Kept ✓ New here: ${logged.kept}.`}{' '}
           {logged.again > 0 &&
             t`Here already: ${logged.again}, with ${logged.linked} new links.`}{' '}

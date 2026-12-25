@@ -190,17 +190,19 @@ const Fields = ({ form, kind, page }: FormProps) => {
     // A field that never comes keeps nobody from saving what stands there. What they had typed for it can still be copied.
     if (told.current !== '' && told.current === lettersLeft()) letGo();
     told.current = '';
+    // Those that wait may be let go meanwhile, such as when nobody goes by the name that was typed before them.
+    const waiting = lettersLeft();
     if (!(await takeTyped())) {
       setIsBusy(false);
-      const letters = lettersLeft();
+      const letters = lettersLeft() || waiting;
       const isLookedFor = isListOpen() && !wrongInput();
-      if (!isLookedFor) told.current = letters;
+      if (!isLookedFor) told.current = lettersLeft();
       if (isLookedFor || letters !== '')
         enqueueToast({
           status: 'error',
           children: isLookedFor
             ? t`Nothing has been created yet, since what you typed is still being looked for. Wait a moment, or press Escape to leave it out.`
-            : t`Nothing has been created yet, since a field has not come. Create once more to leave out what you typed for it:`,
+            : t`Nothing has been created yet. This stands in no field, and is left out if you create it now:`,
           description: letters || undefined,
           duration: 0,
         });

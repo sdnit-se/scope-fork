@@ -12,10 +12,11 @@
   const EDGE = 8;
 
   function place(at: Element, floating: HTMLElement) {
-    // What the browser measures counts how large somebody wants the program to be, and what a style says does not.
-    const [zoom, box] = [floating.currentCSSZoom, at.getBoundingClientRect()];
-    const [from, screen] = [{ left: box.left / zoom, right: box.right / zoom, top: box.top / zoom, bottom: box.bottom / zoom }, { width: innerWidth / zoom, height: innerHeight / zoom }];
+    // What the browser measures counts how large somebody wants the program to be, and what a style says does not. How large that is is measured
+    // too, since only some browsers say it.
     const { offsetWidth: width, offsetHeight: height } = floating;
+    const [zoom, box] = [floating.getBoundingClientRect().width / width || 1, at.getBoundingClientRect()];
+    const [from, screen] = [{ left: box.left / zoom, right: box.right / zoom, top: box.top / zoom, bottom: box.bottom / zoom }, { width: innerWidth / zoom, height: innerHeight / zoom }];
     const below = from.bottom + GAP;
     const top = below + height > screen.height - EDGE ? Math.max(EDGE, from.top - height - GAP) : below;
     const left = Math.max(EDGE, Math.min(end ? from.right - width : from.left, screen.width - width - EDGE));

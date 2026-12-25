@@ -87,7 +87,8 @@ test "how long a case is kept follows from its stages, its day, its hold and wha
             // The last day of a month that is shorter counts as the same day.
             Db.say("UPDATE change SET at = '2026-08-31T12:00:00Z' WHERE now ->> 'stage' = 'lost'")?
             assert case_says(rut, "application", one, "closed_at")?.starts_with("2026-08-31T12:00") && case_says(rut, "application", one, "kept_until")? == "2027-02-28"
-            Db.say("UPDATE change SET at = now() - interval '6 months' + interval '1 hour' WHERE now ->> 'stage' = 'lost'")?
+            // Six months after the last of June is the day before the last of December, so a day more is never too few.
+            Db.say("UPDATE change SET at = now() - interval '6 months' + interval '1 day 1 hour' WHERE now ->> 'stage' = 'lost'")?
             assert case_says(rut, "application", one, "keeping")? == "kept"
             Db.say("UPDATE change SET at = now() - interval '6 months' - interval '1 hour' WHERE now ->> 'stage' = 'lost'")?
             assert case_says(rut, "application", one, "keeping")? == "over"

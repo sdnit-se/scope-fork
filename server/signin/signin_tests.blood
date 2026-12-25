@@ -188,6 +188,8 @@ test "a second factor is asked for, counts each code once and stops who guesses"
             let new = tried(sven, "second.begin", Nothing {})?
             let key = std.enc.base32_decode_vec(at(new, "secret"), .StandardNoPad)?
             assert at(new, "link").contains("otpauth://totp/Scope:sven%40example.test?secret=") && at(new, "link").ends_with("&algorithm=SHA1&digits=6&period=30")
+            // A code is good for half a minute and the one after it, which may be over before the test is.
+            it_is(Db.ask(sql"SELECT now()")?)?
             let seconds = std.num.parse_i64(Db.ask(sql"SELECT floor(extract(epoch FROM now()))::bigint")?)?
             assert refusal(sven, "second.prove", scope.signin.ProveSecond { kept: at(new, "kept"), code: "000000" }).starts_with("invalid")
             let _ = tried(sven, "second.prove", scope.signin.ProveSecond { kept: at(new, "kept"), code: scope.signin.example(key, seconds - 30) })?
@@ -210,6 +212,8 @@ test "a colleague with a second factor lets one in who has lost their phone, onc
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             with_google()?
             let (sven, olga) = (hired("Sven", ["seller"])?, olga()?)
+            // A code is good for half a minute and the one after it, which may be over before the test is.
+            it_is(Db.ask(sql"SELECT now()")?)?
             let seconds = std.num.parse_i64(Db.ask(sql"SELECT floor(extract(epoch FROM now()))::bigint")?)?
             let keys: Vec<Vec<u8>> = []
             for by in [sven.clone(), olga.clone()] {

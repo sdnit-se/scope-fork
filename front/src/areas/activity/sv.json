@@ -49,7 +49,7 @@
   "Attachments, not kept: {files}": "Bilagor, sparas inte: {files}",
   "Body": "Innehåll",
   "Assignee": "Tilldelad",
-  "Due Date": "Förfallodatum",
+  "Due date": "Förfallodatum",
   "HubSpot ID": "HubSpot-id",
   "HubSpot owner": "HubSpot-ägare",
   "Activity type": "Typ av aktivitet",

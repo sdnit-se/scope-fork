@@ -117,7 +117,7 @@ test "the trash holds on to an address, and what is erased is nowhere" {
                 Change.make("note", note, [to("body", "Called")]), Change.make("about", new_id()?, [to("item", note), to("target", asa)]),
             ]))?
             let _ = tried(sven, "change", these([Change { trash: .Some(true), ..Change.to("person", asa, []) }]))?
-            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("email", "ASA@fjall.test")])])) == "taken: A record in the trash already has that email. Take it back instead."
+            assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("email", "ASA@fjall.test")])])) == "taken: A record in the trash already has that e-mail. Take it back instead."
             // A searched field can also be emptied.
             assert refusal(sven, "change", these([Change { trash: .Some(false), ..Change.to("person", asa, [to("given", std.json.Value.Null)]) }])) == "done"
             let _ = tried(olga, "change", these([Change.make("hold", new_id()?, [to("held", held), to("why", "A case")])]))?

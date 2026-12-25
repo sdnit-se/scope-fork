@@ -221,7 +221,7 @@ test "days are counted from now by hours, weeks, months and years, and a test ca
                 let found = at(tried(sven, "find", asking("task", "{\"fields\":[\"title\"],\"order\":[\"title\"],\"where\":$fits}"))?, "rows.*.title")
                 std.test.assert_msg(found == titles, "at $now $fits finds $found")
             }
-            for odd in ["month+", "month1m", "+", "-1", "-1x", "decade", "+1 d", "--1d"] { assert refusal(sven, "find", asking("task", "{\"where\":{\"field\":\"due\",\"from\":\"$odd\"}}")).starts_with("invalid: Due Date cannot hold") }
+            for odd in ["month+", "month1m", "+", "-1", "-1x", "decade", "+1 d", "--1d"] { assert refusal(sven, "find", asking("task", "{\"where\":{\"field\":\"due\",\"from\":\"$odd\"}}")).starts_with("invalid: Due date cannot hold") }
             assert refusal(sven, "find", asking("task", r#"{"where":{"field":"due","to":"today"}}"#)).contains("so say `before`")
         }
     } }
@@ -445,7 +445,7 @@ test "many records are made in one go, and the one that is wrong is named" {
             assert took < 5_000 && at(tried(sven, "total", asking("person", "{}"))?, "groups.0.count") == "1200"
             let wrong = new_id()?
             let refused = try tried(sven, "change", these([Change.make("person", new_id()?, [to("given", "A"), to("email", "a@example.test")]), Change.make("person", wrong, [to("given", "B"), to("email", "P7@example.test")])]))
-            assert refused is .Err(e) && e.code is .Taken && e.sentence == "Another record already has that email." && e.record == people[7].id
+            assert refused is .Err(e) && e.code is .Taken && e.sentence == "Another record already has that e-mail." && e.record == people[7].id
             assert refusal(sven, "change", these([Change.make("person", wrong, [to("email", "nobody")])])) == "invalid: nobody is not an e-mail address."
             assert at(tried(sven, "undo", Undo { call: import })?, "touched") == "1200" && at(tried(sven, "total", asking("person", "{}"))?, "groups") == "[]"
         }

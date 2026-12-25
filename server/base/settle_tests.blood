@@ -249,7 +249,7 @@ test "a company erases what it added, and turns off what it did not" {
             for path in ["field:company.city", "kind:task"] { assert refusal(olga, "erase", Erase { id: id_of(path) }).starts_with("forbidden: This came with Scope") }
             // What is turned off is gone for people. Scope still fills it in, so nothing is lost meanwhile.
             let _ = tried(olga, "change", these([Change.to("field", id_of("field:person.title"), [to("needed", true)]), Change { kind: "field", id: .Some(id_of("field:person.phone")), trash: .Some(true) }]))?
-            assert refusal(sven, "find", asking("person", r#"{"fields":["phone"]}"#)).contains("no field called phone") && refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "x")])])) == "invalid: Job Title is needed."
+            assert refusal(sven, "find", asking("person", r#"{"fields":["phone"]}"#)).contains("no field called phone") && refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "x")])])) == "invalid: Job title is needed."
             let _ = tried(olga, "change", these([Change { kind: "field", id: .Some(id_of("field:person.title")), trash: .Some(true) }]))?
             assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "x")])])) == "done" && refusal(Actor.scope(), "change", these([Change.make("person", new_id()?, [to("phone", "+46701234567")])])) == "done"
         }

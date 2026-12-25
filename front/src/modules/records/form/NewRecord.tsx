@@ -36,6 +36,7 @@ import {
   useNewDraft,
   useTakeLeft,
 } from '@/records/form/form';
+import { TAKES_TYPED, takeTyped, wrongInput } from '@/records/form/takeTyped';
 import { keepTyped } from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
 import { askedBy } from '@/records/page/layout';
@@ -52,7 +53,6 @@ import { useSidePanelHistory } from '@/side-panel/hooks/useSidePanelHistory';
 import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
 import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
-import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 import { SidePanelFooter } from '@/ui/layout/side-panel/components/SidePanelFooter';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
@@ -89,28 +89,6 @@ const StyledLeft = styled.div`
 `;
 
 const CREATE = ['ctrl+Enter', 'meta+Enter', 'alt+Enter'];
-
-/** Whether an input holds what cannot be kept, such as half an address or a name that no company goes by. It stays open then, and says so. */
-const wrongInput = () =>
-  document.querySelector<HTMLInputElement>(
-    'input[aria-invalid="true"], input[data-finds-nothing]',
-  );
-
-/** Whether somebody has typed a word there for a choice or a link, and not picked one yet. */
-const isLooking = (box: EventTarget): box is HTMLInputElement =>
-  box instanceof HTMLInputElement &&
-  box.matches('[data-dropdown-search]') &&
-  box.value.trim() !== '';
-
-/** Picks what is looked for, as Tab does, and waits for what is found. Gives back whether nothing is left there. */
-const pickTyped = async (box: HTMLInputElement) => {
-  const how = { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true };
-  box.dispatchEvent(new window.KeyboardEvent('keydown', how));
-  for (let n = 0; n < 100 && box.isConnected; n++)
-    await new Promise((next) => setTimeout(next, 50));
-
-  return !box.isConnected;
-};
 
 type FormProps = { form: Form; kind: Kind; page: string };
 
@@ -178,12 +156,11 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const create = async (another = false) => {
     if (isBusy) return;
     setIsBusy(true);
-    // The input that was left says what it holds first.
-    await new Promise((then) => setTimeout(then));
-    const wrong = wrongInput();
-    if (wrong) {
+    isPicking.current = true;
+    const isTaken = takeTyped();
+    isPicking.current = false;
+    if (!(await isTaken)) {
       setIsBusy(false);
-      wrong.focus();
 
       return;
     }
@@ -236,19 +213,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
       event.preventDefault();
       event.nativeEvent.stopImmediatePropagation();
       event.stopPropagation();
-      const { altKey, target } = event;
-      if (isLooking(target)) {
-        isPicking.current = true;
-        void pickTyped(target).then((isPicked) => {
-          if (isPicked) void create(altKey);
-        });
-        isPicking.current = false;
-
-        return;
-      }
-      // Whoever has been told that it is wrong would let go of it by leaving once more.
-      if (!wrongInput()) leaveInputs();
-      void create(altKey);
+      void create(event.altKey);
     }
     // An input that is open stands on top of the page, so the browser does not know which box comes after it.
     if (
@@ -365,6 +330,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
               color="accent"
               shortcut={['Mod', 'Enter']}
               loading={isBusy}
+              {...TAKES_TYPED}
               onClick={() => void create()}
             >{t`Create`}</Button>,
           ]}

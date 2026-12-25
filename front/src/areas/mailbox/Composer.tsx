@@ -160,7 +160,11 @@ export const Composer = ({
               color="accent"
               variant="solid"
               disabled={busy}
-              onClick={() => setOpen(true)}
+              onClick={() => {
+                // Whoever has begun with all of them and written nothing has thought better of it.
+                if (!text) write({ also: '' });
+                setOpen(true);
+              }}
             >{t`Reply`}</Button>
             {others.length > 0 && (
               <Button

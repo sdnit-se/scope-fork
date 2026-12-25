@@ -265,6 +265,15 @@ it('keeps what is written, from whom and to whom while another page is looked at
   expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
 });
 
+it('answers one alone when somebody has thought better of answering all', async () => {
+  const user = show();
+  await press(user, 'Reply to all');
+  expect(screen.getByLabelText('Bo <bo@kund.test>')).toBeChecked();
+  await press(user, 'Cancel');
+  await press(user, 'Reply');
+  expect(screen.getByLabelText('Bo <bo@kund.test>')).not.toBeChecked();
+});
+
 it('answers nobody who was in an earlier mail and is not in the latest', async () => {
   const { user, unmount } = opened();
   await press(user, 'Reply to all');

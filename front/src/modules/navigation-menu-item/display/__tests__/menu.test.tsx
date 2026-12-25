@@ -11,7 +11,8 @@ import { useNavigationMenuItems } from '@/navigation-menu-item/display/hooks/use
 import { useShown } from '@/navigation-menu-item/display/shown';
 import { useDefaultHomePagePath } from '@/navigation/hooks/useDefaultHomePagePath';
 import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
-import { type Entry, ENTRY, type View } from '@/start/arrangement';
+import { type Entry, type View } from '@/start/arrangement';
+import { ENTRY } from '@/start/questions';
 import { fill } from '@/start/start';
 import {
   jotaiStore,

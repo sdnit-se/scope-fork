@@ -257,6 +257,8 @@ priv const CLIENT: str = """
       }
       return {
         call, act, find, change, watch,
+        /** What has been asked that is still true. */
+        asked: () => [...known.keys()].map((asks) => JSON.parse(asks) as Parameters<typeof act>),
         /** With the same `id` once more it is the same record, so it can be sent again when nobody knows whether it came. */
         make: <K extends keyof Kinds & string>(kind: K, set: Values<K>, id: Id = crypto.randomUUID(), how?: How) => change([{ kind, id, make: true, set }], { id, ...how }),
         /** `from` holds the values you saw. The change is refused if somebody has changed one of them. */

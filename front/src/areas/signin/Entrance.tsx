@@ -6,10 +6,15 @@ import { BaseThemeProvider } from '@/ui/theme/components/BaseThemeProvider';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { LetIn } from '~/areas/agents/LetIn';
 import { BEFORE, told } from '~/areas/signin/doors';
-import { SignIn } from '~/areas/signin/SignIn';
 import { profileState, standingState } from '~/areas/signin/standing';
 import { Waiting } from '~/areas/signin/Waiting';
 import { word } from '~/areas/word';
+import { soon } from '~/utils/soon';
+
+const SignIn = soon(
+  () => import('~/areas/signin/SignIn').then((it) => ({ default: it.SignIn })),
+  null,
+);
 
 /** Whoever is in has nothing to do at the pages before that, and comes to the first one, with what those had to say. */
 const Inside = ({ children }: PropsWithChildren) => {

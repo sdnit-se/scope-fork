@@ -148,7 +148,7 @@ test "what an applicant wrote is found nowhere but by those it is for" {
             let read = tried(greta, "application.answers", scope.recruitment.ThisCase { application })?
             assert at(read, "answers.said.message") == "Kvastskaft" && at(read, "answers.withheld") == "[\"hs_context\"]" && at(read, "answers.page") == "https://example.test/kontakt" && at(read, "answers.form") == "Jobba här"
             for (who, why) in [(sven.clone(), "forbidden"), (olga.clone(), "forbidden"), (gun.clone(), "unknown"), (Actor { via: .Some("Claude"), narrow: .Some("recruiter"), ..greta.clone() }, "forbidden")] { std.test.assert_msg(refusal(who, "application.answers", scope.recruitment.ThisCase { application }).starts_with(why), why) }
-            for who in [sven, olga.clone(), hired("Rut", ["recruiter"])?, greta, gun] {
+            for who in [sven.clone(), olga.clone(), hired("Rut", ["recruiter"])?, greta.clone(), gun] {
                 for kind in at(tried(who, "kinds", Nothing {})?, "kinds.*.name").split("|") { assert !std.json.encode(tried(who, "find", asking(kind, "{}"))?).contains("Kvastskaft") }
                 for call in [tried(who, "search", Search { words: "Kvastskaft" })?, tried(who, "changes", Since {})?] { assert !std.json.encode(call).contains("Kvastskaft") && !std.json.encode(call).contains("Tokenord") }
             }
@@ -157,6 +157,13 @@ test "what an applicant wrote is found nowhere but by those it is for" {
             let _ = tried(olga, "change", these([Change { kind: "form", fits: .Some(Where { field: .Some("source"), equals: .Some(decoded<std.json.Value>("\"site:job\"")?) }), set: .Some(decoded<std.json.Value>(r#"{"makes_people":false}"#)?) }]))?
             form_sent("visit-0002", "site:job", r#"{"email":"lo@example.test","name":"Lo"}"#)?
             assert Db.ask(sql"SELECT name || ' ' || (person IS NULL) FROM application WHERE person IS NULL")? == "Lo <lo@example.test> · nobody has that address · Jobba här true"
+            // It stays so when somebody makes something else of the form that it came by.
+            let _ = tried(sven, "change", these([Change { kind: "form", fits: .Some(Where { field: .Some("source"), equals: .Some(decoded<std.json.Value>("\"site:job\"")?) }), set: .Some(decoded<std.json.Value>(r#"{"sort":"other"}"#)?) }]))?
+            for who in [sven, olga, greta.clone()] {
+                let found = tried(who, "find", asking("submission", r#"{"fields":["sender","message","page","said"]}"#))?
+                for field in ["sender", "message", "page", "said"] { std.test.assert_msg(at(found, "rows.*.$field") == "null|null", std.json.encode(found)) }
+            }
+            assert at(tried(greta, "application.answers", scope.recruitment.ThisCase { application })?, "answers.said.message") == "Kvastskaft"
         }
     }
 }

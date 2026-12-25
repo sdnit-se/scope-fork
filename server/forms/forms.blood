@@ -2,7 +2,7 @@
 /// wrong loses nothing. A job makes sense of it afterwards, and setting its state back to new has it done once more.
 ///
 /// All of what came is closed to everybody, since it may be a job application. What a visitor said is shown once the submission has found
-/// its form, and only if that form takes no applications. What an applicant wrote is `recruitment`'s to show.
+/// its form, and only if that form takes no applications and no application was made of it. What an applicant wrote is `recruitment`'s to show.
 namespace scope.forms
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
@@ -44,9 +44,9 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("why", "Why it needs review", .Text, program: true)
     b.once("submission.said", SAID)
     b.field("sender", "Sender", .Text, formula: SENDER, reads: SHOWN)
-    for (name, words) in [("email", "E-mail"), ("company", "Company"), ("phone", "Phone"), ("message", "Message"), ("event", "Event it is about")] { b.field(name, words, .Text, formula: "nullif(btrim(said(t.body, t.form) ->> '$name'), '')", reads: SHOWN) }
-    b.field("page", "Page on the website", .Text, formula: "CASE WHEN said(t.body, t.form) IS NOT NULL THEN t.body ->> 'pageUrl' END", reads: SHOWN)
-    b.field("said", "What the visitor said", .Data, formula: "said(t.body, t.form)", reads: SHOWN)
+    for (name, words) in [("email", "E-mail"), ("company", "Company"), ("phone", "Phone"), ("message", "Message"), ("event", "Event it is about")] { b.field(name, words, .Text, formula: "nullif(btrim($WROTE ->> '$name'), '')", reads: SHOWN) }
+    b.field("page", "Page on the website", .Text, formula: "CASE WHEN $WROTE IS NOT NULL THEN t.body ->> 'pageUrl' END", reads: SHOWN)
+    b.field("said", "What the visitor said", .Data, formula: WROTE, reads: SHOWN)
     // The website hides a field that no person fills in.
     b.field("caught", "Caught in the trap", .Flag, formula: "btrim(coalesce(t.body ->> 'trap', '')) <> ''", reads: "form")
 
@@ -68,7 +68,9 @@ priv const SAID: str = """
       WHERE key !~* '^(hs_context|hutk|hs_[a-z0-9_]*token|[a-z0-9_]*captcha[a-z0-9_]*|csrf[a-z0-9_]*|[a-z0-9_]*nonce|form_token|honeypot|trap|visitor_?id)$$' $$$$;
     CREATE FUNCTION said(body jsonb, of_form uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$$$ SELECT filled_in(body) FROM form f WHERE f.id = of_form AND f.sort <> 'application' $$$$
     """
-priv const SENDER: str = "(SELECT coalesce(nullif(btrim(s ->> 'name'), ''), nullif(btrim(concat_ws(' ', s ->> 'firstname', s ->> 'lastname')), ''), nullif(btrim(s ->> 'email'), '')) FROM said(t.body, t.form) s)"
+/// The form may be made into another kind later, and what an applicant wrote through it stays closed.
+priv const WROTE: str = "said(t.body, CASE WHEN t.application IS NULL THEN t.form END)"
+priv const SENDER: str = "(SELECT coalesce(nullif(btrim(s ->> 'name'), ''), nullif(btrim(concat_ws(' ', s ->> 'firstname', s ->> 'lastname')), ''), nullif(btrim(s ->> 'email'), '')) FROM $WROTE s)"
 
 @derive(Copy, std.Json, scope.Ts)
 @std.Json(deny_unknown_fields)

@@ -137,6 +137,10 @@ export const PageChangeEffect = () => {
       case location.pathname.startsWith(AppBasePath.Settings):
         focusPage(PageFocusId.Settings, false);
         break;
+      default:
+        if (!store.get(isSidePanelOpenedState.atom)) {
+          focusPage(PageFocusId.PageLayoutPage, true);
+        }
     }
   }, [
     location,

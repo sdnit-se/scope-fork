@@ -17,7 +17,6 @@ type FieldInputDropdownProps = {
   /** What to save when somebody goes on to the next cell. */
   value?: Values;
   onDismiss: () => void;
-  onEscape?: () => void;
   multiple?: boolean;
   width?: number;
   shouldSkipPersist?: boolean;
@@ -29,7 +28,6 @@ export const FieldInputDropdown = ({
   label,
   value,
   onDismiss,
-  onEscape,
   multiple,
   width,
   shouldSkipPersist = false,
@@ -70,14 +68,6 @@ export const FieldInputDropdown = ({
       multiple={multiple}
       open
       onOpenChange={handleOpenChange}
-      onEscapeKeyDown={
-        isDefined(onEscape)
-          ? (event) => {
-              event.preventDefault();
-              onEscape();
-            }
-          : undefined
-      }
       onInteractOutside={
         shouldDismissOnOutsideInput
           ? undefined

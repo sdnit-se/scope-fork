@@ -11,7 +11,7 @@ export type View = Row<'view', (typeof VIEW)[number]>;
 export type Page = Row<'page', (typeof PAGE)[number]>;
 export type Entry = Row<'entry', (typeof ENTRY)[number]>;
 
-type Ask = { kind: string };
+type Ask = { kind: string; where?: unknown };
 
 /** Whether a view or a menu entry only stands in for one that nobody has made yet. */
 export const isStandIn = (id: string) => id.startsWith('all.');
@@ -19,8 +19,27 @@ export const isStandIn = (id: string) => id.startsWith('all.');
 /** The kinds that people have lists of. */
 const listed = (kinds: Kind[]) => kinds.filter(({ name }) => !isInner(name));
 
+/** Every field that a question tests, however deep it stands there. */
+const testedIn = (where: unknown): string[] =>
+  typeof where !== 'object' || where === null
+    ? []
+    : Object.entries(where).flatMap(([name, value]) =>
+        name === 'field' && typeof value === 'string'
+          ? [value.split('.')[0]]
+          : testedIn(value),
+      );
+
 /** The views that somebody can go to. A kind without one has a list of its first fields. */
-export const views = (kinds: Kind[], all: View[]): Listed[] => {
+export const views = (kinds: Kind[], every: View[]): Listed[] => {
+  // What somebody may not see, or what is gone, is not among them, nor is one that sorts out by that: the server refuses to answer it.
+  const all = every.filter(({ ask }) => {
+    const kind = kindOf(kinds, (ask as Ask).kind);
+
+    return (
+      kind &&
+      testedIn((ask as Ask).where).every((name) => fieldOf(kind, name))
+    );
+  });
   const own = listed(kinds)
     .filter(
       ({ name }) =>
@@ -41,7 +60,6 @@ export const views = (kinds: Kind[], all: View[]): Listed[] => {
       owner: null,
     }));
 
-  // What somebody may not see, or what is gone, is not among them.
   return [...own, ...all].flatMap((view) => {
     const kind = kindOf(kinds, (view.ask as Ask).kind);
     if (!kind) return [];

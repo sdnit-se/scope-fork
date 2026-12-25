@@ -29,6 +29,23 @@ test "the page of a kind comes along as one record: its tabs, its groups of fiel
     }
 }
 
+test "on a file's own page stands what is in it" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("""
+                INSERT INTO core."objectMetadata" (id, "nameSingular", "labelPlural") VALUES (n(98), 'attachment', 'Files');
+                INSERT INTO core."fieldMetadata" (id, "objectMetadataId", type, name, label) VALUES (n(901), n(98), 'FILES', 'file', 'File'), (n(902), n(98), 'TEXT', 'name', 'Name');
+                INSERT INTO core."pageLayout" (id, name, "objectMetadataId") VALUES (n(931), 'Default Attachment Layout', n(98));
+                INSERT INTO core."pageLayoutTab" (id, title, "pageLayoutId") VALUES (n(941), 'Home', n(931));
+                INSERT INTO core."pageLayoutWidget" (id, "pageLayoutTabId", title, type, position, configuration) VALUES (n(951), n(941), 'Name', 'FIELD', '{"index": 0}', jsonb_build_object('fieldMetadataId', n(902))), (n(952), n(941), 'Preview', 'FIELD', '{"index": 1}', jsonb_build_object('fieldMetadataId', n(901), 'fieldDisplayMode', 'CARD'));
+                """)?
+            laid_again()?
+            assert here("SELECT kind, jsonb_path_query_array(layout, '$$.tabs[*].blocks[*].type'), layout #>> '{tabs,0,blocks,1,title}' FROM page")? == "file|[\"field\", \"preview\"]|Preview"
+        }
+    }
+}
+
 test "of two forms for a new person the one that somebody made comes along, where forms are switched on" {
     provide { Trying } {
         let (old, new) = trial()?

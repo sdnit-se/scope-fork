@@ -60,11 +60,50 @@ export const QUESTIONS = {
     scope.find('entry', { fields: [...ENTRY], order: ['place'], limit: 2000 }),
 };
 
+const FIRST = 'scope-first';
+const here = window.location.pathname + window.location.search;
+type Asked = Parameters<typeof scope.act>;
+
+/** What the page at each of the last few addresses asked when it opened. */
+const remembered = (): Record<string, Asked[]> => {
+  try {
+    return JSON.parse(window.localStorage.getItem(FIRST) ?? '{}');
+  } catch {
+    return {};
+  }
+};
+
+/** Keeps what this page has asked, for the next time that somebody begins at its address. */
+export const rememberFirst = () => {
+  const { [here]: _, ...others } = remembered();
+  const asked = scope
+    .asked()
+    .filter(([name]) => name === 'find' || name === 'total');
+  try {
+    window.localStorage.setItem(
+      FIRST,
+      JSON.stringify({
+        ...Object.fromEntries(Object.entries(others).slice(-4)),
+        [here]: asked,
+      }),
+    );
+  } catch {
+    // A browser that lets nobody keep anything asks when the page has come.
+  }
+};
+
 let stops: (() => void)[] = [];
 
-/** Asks it before the program that is going to show it has come. */
+/**
+ * Asks it before the program that is going to show it has come, and with it what the same page asked the last time, which is nearly always what it
+ * is going to ask now.
+ */
 export const askFirst = () => {
-  stops = Object.values(QUESTIONS).map((ask) =>
+  const before = (remembered()[here] ?? []).map(
+    (asked) => () =>
+      scope.act(...asked).then(({ answer }) => answer as { rests: string[] }),
+  );
+  stops = [...Object.values(QUESTIONS), ...before].map((ask) =>
     scope.watch<{ rests: string[] }>(ask, () => undefined),
   );
 };

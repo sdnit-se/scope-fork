@@ -1,7 +1,7 @@
 {
-  "Files": "Filer",
-  "Is on": "Finns på",
-  "Size in bytes": "Storlek i byte",
+  "Attached to": "Hör till",
+  "Is on": "Hör till",
   "Is the picture of its record": "Är postens bild",
-  "Logo": "Logotyp"
+  "Logo": "Logotyp",
+  "Size in bytes": "Storlek i byte"
 }

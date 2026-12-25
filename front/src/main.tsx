@@ -2,7 +2,11 @@ import ReactDOM from 'react-dom/client';
 
 import { App } from '@/app/components/App';
 import '@/app/utils/setupMonacoEnvironment';
+import { kindOf, kindsState } from '@/records/kinds';
+import { readAhead } from '@/records/seen';
+import { rememberFirst } from '@/start/questions';
 import { start } from '@/start/start';
+import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { finishSigningOut } from '~/areas/signin/doors';
 import { loadTheRest } from '~/utils/soon';
 import '@fontsource/dm-mono/400.css';
@@ -29,5 +33,23 @@ void finishSigningOut().then(() => {
   renderApp();
 });
 
+// A press on a record takes a tenth of a second, and its page is asked for when that begins.
+document.addEventListener(
+  'pointerdown',
+  ({ target }) => {
+    const [, name, id] =
+      (target as Element)
+        .closest?.('a')
+        ?.getAttribute('href')
+        ?.match(/^\/object\/(\w+)\/([\w-]{36})/) ?? [];
+    const kind = name && kindOf(jotaiStore.get(kindsState), name);
+    if (kind && id) void readAhead(kind, id);
+  },
+  { capture: true, passive: true },
+);
+
 // The first page has what the line can carry to itself.
-setTimeout(loadTheRest, 3_000);
+setTimeout(() => {
+  rememberFirst();
+  void loadTheRest();
+}, 3_000);

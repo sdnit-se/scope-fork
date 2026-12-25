@@ -1,6 +1,6 @@
 import { type createStore, useAtomValue, useStore } from 'jotai';
 import { useEffect, useMemo } from 'react';
-import { type Find, scope, useAnswer } from 'scope';
+import { type Find, type Kind, scope, useAnswer } from 'scope';
 import { fastDeepEqual } from 'twenty-shared/utils';
 
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
@@ -100,6 +100,27 @@ const NONE: Row[] = [];
 
 export type Ask = Omit<Find, 'kind' | 'fields'> & { fields: string[] };
 
+const questionOf = (kind: Kind, ask: Ask): Find => ({
+  kind: kind.name,
+  ...ask,
+  fields: askedFor(kind, ask.fields),
+});
+
+const oneOf = (id: string, fields: string[]): Ask => ({
+  fields: [...fields, 'trashed_at'],
+  where: { field: 'id', is: id },
+});
+
+/** What the page of a record shows. */
+export const fieldsOfPage = (kind: Kind) =>
+  kind.fields.filter(({ type }) => type !== 'secret').map(({ name }) => name);
+
+/** Asks for a record whose page somebody is about to open, so that it is there or on its way when they do. */
+export const readAhead = (kind: Kind, id: string) =>
+  scope
+    .act('find', questionOf(kind, oneOf(id, fieldsOfPage(kind))))
+    .catch(() => undefined);
+
 /**
  * Rows of a kind that stay true until the screen closes, with what each field needs to be shown and edited. They are also
  * put where the cells read them. `rows` is empty until the first answer, and `sorry` says why there is none.
@@ -108,10 +129,7 @@ export const useRows = (name: string, ask: Ask | undefined) => {
   const store = useStore();
   const kinds = useAtomValue(kindsState);
   const kind = kindOf(kinds, name);
-  const question =
-    kind && ask
-      ? { kind: name, ...ask, fields: askedFor(kind, ask.fields) }
-      : undefined;
+  const question = kind && ask ? questionOf(kind, ask) : undefined;
   const { answer, sorry } = useAnswer(
     async () => {
       if (question === undefined)
@@ -139,15 +157,15 @@ export const useRows = (name: string, ask: Ask | undefined) => {
 
 /** One record, also one in the trash. `row` is `null` when there is none that may be seen, and `undefined` until that is known. */
 export const useRow = (kind: string, id: string, fields: string[]) => {
-  const where = { field: 'id', is: id };
-  const there = useRows(kind, { fields: [...fields, 'trashed_at'], where });
+  const ask = oneOf(id, fields);
+  const there = useRows(kind, ask);
   // The answer about the record before stands until this one's comes.
   const mine = there.rows?.filter((row) => row.id === id);
   const gone = there.rows !== undefined && there.rows.length === 0;
   const thrown = useRows(
     kind,
     gone
-      ? { fields: [...fields, 'trashed_at'], where, trashed: true }
+      ? { ...ask, trashed: true }
       : undefined,
   );
 

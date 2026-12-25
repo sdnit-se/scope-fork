@@ -59,7 +59,7 @@ pub struct Review {
     pub links: Vec<Proposed>,
     /// When you sent one with the same subject within the last hour.
     pub just_sent: Vec<str>,
-    /// Those who get no mailings, since they or a colleague have said so or mail comes back from them. A personal mail may still go to them.
+    /// Those who want no mailings, as they or a colleague have said. A personal mail may still go to them.
     pub no_mailings: Vec<str>,
     /// Whether opens and clicks are counted, when it goes to one person alone: `yes` when they have agreed, `no` when they do not want it, and `ask`
     /// when they have not said.
@@ -259,9 +259,10 @@ priv fn reviewed(one: Plan, ready: Ready) -> Review needs { scope.Records, scope
     let recent: Vec<At> = scope.known(sql"""
         SELECT coalesce(mailed_at, made_at) AS at FROM note WHERE heading = ${heading(draft.subject)} AND sender = ${ready.mail.from} AND made_at > now() - interval '1 hour' AND went IN ('sending', 'sent', 'unsure') AND made_by = ${scope.Records.by().member} ORDER BY made_at DESC LIMIT 5
         """)?
+    // Whoever a letter has bounced from has said nothing.
     let blocked: Vec<Named> = scope.known(sql"""
         SELECT u.email AS name FROM unnest(${scope.listed(everybody)}) WITH ORDINALITY u (email, nr) LEFT JOIN address a ON a.key = address_key(u.email)
-        WHERE ${sql.frag(scope.audience.why_not("", "u.email", "NULL::uuid"))} IS NOT NULL OR ${sql.frag(scope.audience.latest("newsletters").replace("t.id", "a.id"))} = 'no' ORDER BY nr
+        WHERE a.stopped_why IS DISTINCT FROM 'bounced' AND ${sql.frag(scope.audience.why_not("", "u.email", "NULL::uuid"))} IS NOT NULL OR a.blocked OR ${sql.frag(scope.audience.latest("newsletters").replace("t.id", "a.id"))} = 'no' ORDER BY nr
         """)?
     Review {
         seal: seal_of(ready.mail), mail: ready.mail.clone(), page: if ready.signed.how == "added" || one.adds.is_some() { .Some(shown(page_of(draft.text, ready.signed, if one.adds is .Some(adds) { .Some(adds.to_look_at(draft.text)) } else { .None }), ready.signed.pictures)) } else { .None }, signed: ready.signed.how.clone(),

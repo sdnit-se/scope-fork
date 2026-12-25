@@ -11,6 +11,7 @@ import { useSave } from '@/records/useSave';
 import { type Row } from '@/records/values';
 import { testsIn } from '@/lists/tests';
 import { both, isKept, orderOf, type View, viewOf, wholeKind } from '@/lists/view';
+import { isAnswered } from '@/start/arrangement';
 import { VIEWS } from '@/start/questions';
 
 /** What somebody has made of a list for themselves. It stays as they left it in this browser, and nobody else sees it. */
@@ -97,7 +98,7 @@ export const useNow = (ids: string[]) => {
 export const useViews = (kind: Kind | undefined) => {
   // The question that a page begins with, so its answer is there already.
   const all = useRows('view', kind && VIEWS).rows;
-  const rows = useMemo(() => all?.filter(({ ask }) => (ask as View['ask']).kind === kind?.name), [all, kind?.name]);
+  const rows = useMemo(() => all?.filter(({ ask }) => (ask as View['ask']).kind === kind?.name && isAnswered(kind, (ask as View['ask']).where)), [all, kind]);
   const now = useNow(rows?.map(({ id }) => id) ?? []);
   return useMemo(() => {
     if (!kind || rows === undefined) return undefined;

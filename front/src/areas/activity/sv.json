@@ -44,5 +44,6 @@
   "Its pictures were fetched {0}. Many mail programs do that by themselves, so it may not have been read.": "Bilderna hämtades {0}. Många mejlprogram gör det av sig själva, så mejlet kanske inte är läst.",
   "clicked in": "klickade i",
   "In progress": "Pågående",
-  "kept the mail": "sparade mejlet"
+  "kept the mail": "sparade mejlet",
+  "Outcome unknown": "Oklart om det gick iväg"
 }

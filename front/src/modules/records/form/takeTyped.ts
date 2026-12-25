@@ -10,6 +10,11 @@ export const wrongInput = () =>
     'input[aria-invalid="true"], input[data-finds-nothing]',
   );
 
+const SEARCH = 'input[data-dropdown-search]';
+
+/** Whether a list with something to look for in it stands open. */
+export const isListOpen = () => document.querySelector(SEARCH) !== null;
+
 const BUTTON = 'data-globally-prevent-click-outside';
 
 let pressed: Event | undefined;
@@ -40,9 +45,7 @@ const leaveLists = async () => {
   window.addEventListener('keydown', hear, true);
   window.addEventListener('pointerdown', hear, true);
   try {
-    for (const box of document.querySelectorAll<HTMLInputElement>(
-      'input[data-dropdown-search]',
-    )) {
+    for (const box of document.querySelectorAll<HTMLInputElement>(SEARCH)) {
       if (!box.isConnected) continue;
       const { activeElement: at } = document;
       // The arrows may have led to a line of it.

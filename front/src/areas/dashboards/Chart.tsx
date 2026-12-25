@@ -8,7 +8,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { Waiting } from '@/records/page/Waiting';
 import { kindOf, kindsState } from '@/records/kinds';
-import { both, fieldAt, mayAsk, testFor } from '~/areas/dashboards/ask';
+import { askOf, both, fieldAt, mayAsk, testFor } from '~/areas/dashboards/ask';
 import { Drawing } from '~/areas/dashboards/Drawing';
 import {
   figuresOf,
@@ -109,7 +109,7 @@ export const Chart = ({ chart, period, still }: ChartProps) => {
   const kinds = useAtomValue(kindsState);
   const { where } = chart.ask;
   const ask: Total = {
-    ...chart.ask,
+    ...askOf(chart),
     where: where && period ? inPeriod(where, period) : where,
   };
   const isNumber = chart.looks === 'number';
@@ -166,7 +166,7 @@ export const Chart = ({ chart, period, still }: ChartProps) => {
   const field = fieldAt(kinds, ask.kind, ask.by);
   const figures = figuresOf(
     groups,
-    chart,
+    { ...chart, ask },
     field,
     fieldAt(kinds, ask.kind, ask.then),
     {
@@ -177,28 +177,36 @@ export const Chart = ({ chart, period, still }: ChartProps) => {
       word,
     },
   );
+  // Two currencies are never added together, and a slice shows one.
+  const [currency, ...others] =
+    chart.looks === 'pie' ? figures.series.map(({ label }) => label) : [];
+  const rest = others.join(', ');
   const press = ({ key }: Point) => {
     const test = testFor(ask, key);
     if (test) openList(ask.kind, both(ask.where, test));
   };
 
   return (
-    <>
-      <Drawing
-        chart={chart}
-        figures={figures}
-        names={{ key: word(field?.words ?? ''), figure: nameOf(kind, ask) }}
-        short={short}
-        full={full}
-        onPress={
-          still || testFor(ask, '2000-01-01') === undefined ? undefined : press
-        }
-      />
+    <Drawing
+      chart={chart}
+      figures={figures}
+      names={{ key: word(field?.words ?? ''), figure: nameOf(kind, ask) }}
+      short={short}
+      full={full}
+      onPress={
+        still || testFor(ask, '2000-01-01') === undefined ? undefined : press
+      }
+    >
+      {others.length > 0 && (
+        <StyledSaid
+          style={{ height: 'auto' }}
+        >{t`Only ${currency} is shown. There are amounts in ${rest} too.`}</StyledSaid>
+      )}
       {figures.leftOut && (
         <StyledSaid
           style={{ height: 'auto' }}
         >{t`Only the first 100 values and 50 series are shown.`}</StyledSaid>
       )}
-    </>
+    </Drawing>
   );
 };

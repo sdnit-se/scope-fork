@@ -129,6 +129,10 @@ test "nothing changes hands while something differs, does not fit or is half of 
             assert handing(["audience"])? == "done" && here("SELECT count(*) AS n FROM move.handed")? == "1"
             let twice = try handing(["audience", "activity"])
             assert twice is .Err(e) && e.why == "audience has been handed over already."
+            // One that is on its way back is with nobody.
+            New.say("UPDATE move.handed SET back = true")?
+            assert (try handing(["audience"])) is .Err(e) && e.why.contains("Start `move back` again")
+            New.say("UPDATE move.handed SET back = false")?
             let none = try handing(["boats"])
             assert none is .Err(e) && e.why.starts_with("There is no area called boats.")
         }
@@ -545,6 +549,12 @@ test "a way back whose old database hangs up half way leaves people where they a
             let went = try given_back(r, r.plan.areas)
             assert went is .Err(e) && e.why != ""
             assert refused_here("UPDATE company SET city = 'Lund'") == "done" && here("SELECT count(*) AS n FROM resting")? == "0"
+        }
+        // The same when it hangs up before anything is written.
+        provide { Old.Session(PLACES, places), New.Session(new) } {
+            let r = whole_plan()?
+            let _ = try there("SELECT pg_terminate_backend(pg_backend_pid())")
+            assert (try given_back(r, r.plan.areas)).is_err() && refused_here("UPDATE company SET city = 'Lund'") == "done" && here("SELECT count(*) AS n FROM resting")? == "0"
         }
         provide { Old.Session(PLACES, places), New.Session(new) } {
             there("DROP TRIGGER no ON company")?

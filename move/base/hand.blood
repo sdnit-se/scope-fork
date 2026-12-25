@@ -92,7 +92,8 @@ priv fn handed_over(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bo
 
 /// Whether all of them have been handed over, by one that was started before this and whose end nobody has seen. Some of them is a mistake.
 priv fn already(areas: Vec<str>) -> bool needs { New } fails { Trouble } {
-    let live = areas_handed()?
+    let (live, back) = (areas_handed()?, New.ask("SELECT string_agg(area, ', ') FROM move.handed WHERE back AND area = ANY (${listed(areas)})", [])?)
+    if !back.is_empty() { fail trouble("A way back was cut off, and nobody can write in $back until it is done. Start `move back` again.") }
     if areas.all({ area => live.contains(area) }) { return true }
     for area in areas { if live.contains(area) { fail trouble("$area has been handed over already.") } }
     false
@@ -209,9 +210,9 @@ priv fn given_back(r: Ready, areas: Vec<str>, look: bool = false) -> Back needs 
     let (line, again) = begun?
 
     New.say("BEGIN; $OURS")?
-    for place in places { Old.say(place, "BEGIN")? }
     let waits: Vec<Stay> = []
     let went = try {
+        for place in places { Old.say(place, "BEGIN")? }
         if whole { waits = waits_to_leave()?; waits_no_more()? }
         written_back(r, areas, line, places, false)?
     }

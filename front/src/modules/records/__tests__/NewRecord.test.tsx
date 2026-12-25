@@ -11,6 +11,10 @@ import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/conte
 const deal = kind('deal', [
   field('name'),
   field('place'),
+  field('sort', {
+    type: 'choice',
+    choices: [{ is: 'new', words: 'Ny' }],
+  }),
   field('hours', { type: 'number' }),
   field('worked_out', { sets: false }),
 ]);
@@ -135,10 +139,23 @@ it('has all of what is typed right after a Tab in the next field', async () => {
 it('shows the other fields that can be filled in, and none that is worked out', async () => {
   serve();
   await begin();
-  await userEvent.click(screen.getByText(/\(3\)/));
+  await userEvent.click(screen.getByText(/\(4\)/));
 
   expect(screen.getByLabelText('hours')).toBeVisible();
   expect(screen.queryByLabelText('worked_out')).toBeNull();
+});
+
+it('goes on to the next field with Tab after a choice', async () => {
+  serve();
+  await begin();
+  await userEvent.click(screen.getByText(/\(4\)/));
+  await userEvent.click(screen.getByLabelText('sort'));
+  await userEvent.click(await screen.findByText('Ny'));
+  await waitFor(() => expect(screen.getByLabelText('sort')).toHaveFocus());
+  // It is not opened again by getting the keyboard back.
+  expect(screen.queryByRole('listbox')).toBeNull();
+  await userEvent.tab();
+  expect(await screen.findByPlaceholderText('hours')).toHaveFocus();
 });
 
 it('keeps what was typed when the server refuses it', async () => {
@@ -168,6 +185,9 @@ it('offers what somebody wrote and never made when they begin again, also after 
   // Whoever types at once writes something new, and can still have what they wrote before.
   expect(screen.queryByText('Åkeriet')).toBeNull();
   expect(sessionStorage.getItem('unsent')).toContain('Åkeriet');
+  // The button above the first field is no field to go back to.
+  await userEvent.tab();
+  expect(await screen.findByPlaceholderText('place')).toHaveFocus();
   await userEvent.click(screen.getByRole('button', { name: 'Hämta det' }));
   expect(await screen.findByText('Åkeriet')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
@@ -193,7 +213,7 @@ it.each(['the button', 'the keyboard'])(
   async (way) => {
     const changed = serve();
     await begin();
-    await userEvent.click(screen.getByText(/\(3\)/));
+    await userEvent.click(screen.getByText(/\(4\)/));
     await userEvent.click(screen.getByLabelText('hours'));
     await userEvent.type(await screen.findByRole('textbox'), 'fem');
     if (way === 'the button') await make();

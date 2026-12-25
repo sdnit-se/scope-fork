@@ -155,6 +155,8 @@ priv const CLIENT: str = """
         const refusal: Refusal = response ? await response.json().catch(() => away) : away
         lost.splice(0, lost.length - 4)
         lost.push({ at: new Date().toISOString(), call: id, does: steps.map((step) => step.do).join(" "), code: refusal.code })
+        // Whoever only presses something would else be told so there, on a page that goes on as if they were in.
+        if (!looks && refusal.code === "signed-out") tell(["*"])
         throw new Refused(refusal)
       }
       // Answers that are as true as what stands open, by what was asked. Two parts of a page that ask the same get one answer, and a page that somebody

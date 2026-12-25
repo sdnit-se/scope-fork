@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react/macro';
-import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { type Id, type Kinds, scope, useAnswer, useFind } from 'scope';
 import { Button } from 'twenty-ui/primitives';
@@ -7,6 +6,7 @@ import { Button } from 'twenty-ui/primitives';
 import { fieldOf, useKind } from '@/records/kinds';
 import { ReceivedTime } from '@/website-forms/SubmissionParts';
 import { Panel, useDoing } from '~/areas/Panel';
+import { useUnsent } from '~/areas/unsent';
 import { word } from '~/areas/word';
 
 type Case = Pick<
@@ -46,7 +46,7 @@ const useWhy = () => {
 /** How long an application is kept, with what that comes from: its stages, a day that somebody wrote, and a legal hold. */
 const CaseOf = ({ id }: { id: Id }) => {
   const { t } = useLingui();
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useUnsent(`hold of ${id}`);
   const { busy, sorry, does } = useDoing();
   const why = useWhy();
   const one = useFind('application', {
@@ -60,6 +60,7 @@ const CaseOf = ({ id }: { id: Id }) => {
     ],
     where: { field: 'id', is: id },
   })?.[0];
+  const mayLift = useKind('hold')?.may.includes('trash') === true;
   const holds = useFind('hold', {
     fields: ['why', 'made_at', 'made_by'],
     where: { field: 'held', is: id },
@@ -148,17 +149,19 @@ const CaseOf = ({ id }: { id: Id }) => {
             {hold.made_by?.name}{' '}
             <ReceivedTime value={hold.made_at ?? ''} exact />
           </small>
-          <div className="actions">
-            <Button
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                void does(() =>
-                  scope.change([{ kind: 'hold', id: hold.id, trash: true }]),
-                )
-              }
-            >{t`Lift the hold`}</Button>
-          </div>
+          {mayLift && (
+            <div className="actions">
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  void does(() =>
+                    scope.change([{ kind: 'hold', id: hold.id, trash: true }]),
+                  )
+                }
+              >{t`Lift the hold`}</Button>
+            </div>
+          )}
         </div>
       ))}
       {holds?.length === 0 && (

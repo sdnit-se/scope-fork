@@ -347,6 +347,11 @@ pub fn Book.once(mut b: Book, name: str, text: str, more: AOnce = AOnce {}) {
     if b.page is .List | .Names { b.onces.push(Once { name: name.clone(), text: text.clone(), breaks: more.breaks }) }
 }
 
+/// What was just made is looked for at the top of its column on a board, and not below all others, so a new record of this kind stands there.
+pub fn Book.stands_first(mut b: Book, kind: str) {
+    b.once("a new $kind stands first", "CREATE INDEX ${kind}_place ON $kind (place); CREATE FUNCTION first_${kind}() RETURNS numeric LANGUAGE sql STABLE AS 'SELECT coalesce(min(place), 0) - 1 FROM $kind'; ALTER TABLE $kind ALTER place SET DEFAULT first_${kind}()")
+}
+
 @derive(Copy)
 pub struct AOnce {
     /// An older program cannot work on the result, so it steps aside.

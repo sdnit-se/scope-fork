@@ -1,6 +1,8 @@
 import { lazy } from 'react';
 import { IconTargetArrow } from 'twenty-ui/icon';
 
+import { kindOf, kindsState, mayBegin } from '@/records/kinds';
+import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type Area } from '~/areas/area';
 import { useBeside } from '~/areas/beside';
 
@@ -20,7 +22,9 @@ const customers: Area = {
       Icon: IconTargetArrow,
       place: 'records',
       kind: 'person',
-      when: ({ numberOfSelectedRecords }) => numberOfSelectedRecords === 1,
+      when: ({ numberOfSelectedRecords }) =>
+        numberOfSelectedRecords === 1 &&
+        mayBegin(kindOf(jotaiStore.get(kindsState), 'deal')),
       shown: true,
       usePress: () => useBeside('/new-deal'),
     },

@@ -20,8 +20,12 @@ export const learn = (english: string) => {
   }
 };
 
+const ids = new Map<string, string>();
+
 const known = (english: string) => {
-  const id = generateMessageId(english);
+  // To work it out takes a while, and a page says the same few hundred words again and again.
+  const id = ids.get(english) ?? generateMessageId(english);
+  ids.set(english, id);
 
   return id in i18n.messages ? id : undefined;
 };

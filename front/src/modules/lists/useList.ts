@@ -11,7 +11,7 @@ import { useSave } from '@/records/useSave';
 import { type Row } from '@/records/values';
 import { testsIn } from '@/lists/tests';
 import { both, isKept, orderOf, type View, viewOf, wholeKind } from '@/lists/view';
-import { VIEWS } from '@/start/arrangement';
+import { VIEWS } from '@/start/questions';
 
 /** What somebody has made of a list for themselves. It stays as they left it in this browser, and nobody else sees it. */
 export type Tried = Partial<Pick<View, 'columns' | 'groups' | 'looks'>> & {

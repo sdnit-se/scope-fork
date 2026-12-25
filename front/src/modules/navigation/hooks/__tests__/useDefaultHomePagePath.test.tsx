@@ -1,7 +1,8 @@
 import { renderHook } from '@testing-library/react';
 
 import { useDefaultHomePagePath } from '@/navigation/hooks/useDefaultHomePagePath';
-import { type Entry, ENTRY, type View } from '@/start/arrangement';
+import { type Entry, type View } from '@/start/arrangement';
+import { ENTRY } from '@/start/questions';
 import { fill, type Known } from '@/start/start';
 import { resetJotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { Around } from '~/testing/Around';

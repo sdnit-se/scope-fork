@@ -53,9 +53,14 @@ const KEPT_AFTER = 250;
 const textOf = (one: { blocks?: string; body?: string } | Row) =>
   String(one.blocks || one.body || '');
 
-type WritingProps = { kind: 'note' | 'task'; row: Row };
+type WritingProps = {
+  kind: 'note' | 'task';
+  row: Row;
+  /** What Escape does where somebody has opened the text to write in it, so that the keyboard is there from the start. */
+  onLeave?: () => void;
+};
 
-const Writing = ({ kind: name, row }: WritingProps) => {
+const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
   const { id } = row;
   const store = useStore();
   const kinds = useAtomValue(kindsState);
@@ -168,6 +173,7 @@ const Writing = ({ kind: name, row }: WritingProps) => {
       profile: RICH_TEXT_FIELD_EDITOR_PROFILE,
       placeholder: t`Type '/' for commands, '@' for mentions`,
       readonly: isReadOnly,
+      autofocus: onLeave ? 'end' : false,
       defaultValue: shown.text,
       onUpdate: keep,
       onFocus: (one) => {
@@ -201,9 +207,10 @@ const Writing = ({ kind: name, row }: WritingProps) => {
     keys: Key.Escape,
     callback: () => {
       editor?.commands.blur();
+      onLeave?.();
     },
     focusId: id,
-    dependencies: [editor],
+    dependencies: [editor, onLeave],
   });
 
   if (editor === null) return null;
@@ -226,12 +233,14 @@ const Writing = ({ kind: name, row }: WritingProps) => {
 type ActivityRichTextEditorProps = {
   activityId: Id;
   activityObjectNameSingular: 'note' | 'task';
+  onLeave?: () => void;
 };
 
 /** The whole text of a note or a task. It saves itself while somebody writes, and shows what a colleague writes meanwhile. */
 export const ActivityRichTextEditor = ({
   activityId,
   activityObjectNameSingular,
+  onLeave,
 }: ActivityRichTextEditorProps) => {
   const { row, sorry } = useRow(activityObjectNameSingular, activityId, [
     'body',
@@ -239,7 +248,12 @@ export const ActivityRichTextEditor = ({
   ]);
 
   return row ? (
-    <Writing key={activityId} kind={activityObjectNameSingular} row={row} />
+    <Writing
+      key={activityId}
+      kind={activityObjectNameSingular}
+      row={row}
+      onLeave={onLeave}
+    />
   ) : (
     (sorry ?? null)
   );

@@ -47,6 +47,25 @@ test "what waits to leave leaves from neither side, and is named" {
     }
 }
 
+test "a way back that cannot be done leaves everything as it was, and people go on here" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            let r = whole_plan()?
+            assert handing(r.plan.areas)? == "done"
+            done_here("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO mailing (id, name, subject, ground, test, ours, sender, people, goes_at) VALUES (n(741), 'Spring', 'Hi', 'newsletter', false, false, 'hello@example.test', 1, now() + interval '9 days')")?
+            // Something there that nobody has thought of, and that is not about one row.
+            there("CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$$$ BEGIN RAISE EXCEPTION 'not here'; END $$$$; CREATE TRIGGER no BEFORE INSERT ON company FOR EACH ROW EXECUTE FUNCTION no()")?
+            assert (try given_back(r, r.plan.areas)) is .Err(e) && e.why.contains("not here")
+            assert refused_here("UPDATE company SET city = 'Lund'") == "done" && refused_there("UPDATE company SET name = 'x'") == "done" && refused_there("INSERT INTO \"messageList\" (name) VALUES ('x')").starts_with("This has moved")
+            assert here("SELECT (SELECT count(*) FROM resting) AS rests, (SELECT count(*) FROM move.handed WHERE back) AS back, (SELECT stopped_at FROM mailing) AS stopped")? == "0|0|-"
+            there("DROP TRIGGER no ON company")?
+            let _ = given_back(r, r.plan.areas)?
+            assert asked_there("SELECT name, \"addressAddressCity\" FROM company")? == "A|Lund" && here("SELECT stopped_at IS NOT NULL AS stopped FROM mailing")? == "true"
+        }
+    }
+}
+
 test "the old bookkeeping does not ask once more about a customer that it was asked about here" {
     provide { Trying } {
         let (old, new) = trial()?

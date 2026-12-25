@@ -10,7 +10,8 @@
 //
 // SCOPE is the address of the new one and OLD_API that of the old one, NEW_SQL and OLD_SQL are commands that take SQL for each side, CLOCK is one that
 // is given how many days have gone, and CONTROL is the door of the pretended world, for mail and everything else that comes from outside. Without
-// it that is left out. KEPT is a file that remembers from one of these to the next what was made.
+// it that is left out. RELEASES are commands, one on a line, that each bring another release of the new Scope, on the fourth day, the seventh and
+// so on. KEPT is a file that remembers from one of these to the next what was made.
 import { createHash, createHmac, randomUUID } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
@@ -269,9 +270,11 @@ const outside: Work[] = [
 async function works(days: number) {
   signed_in()
   let sorry = 0, done = 0
-  const all = [...work, ...(CONTROL ? outside : [])]
+  const all = [...work, ...(CONTROL ? outside : [])], releases = (process.env.RELEASES ?? "").split("\n").filter(Boolean)
   for (let day = 1; day <= Math.max(days, ...all.map(([one]) => one)); day++) {
     if (CLOCK) { says(`${CLOCK} ${day}`, ""); await wait(2_500) }
+    const release = day % 3 === 1 ? releases[Math.floor(day / 3) - 1] : undefined
+    if (release) { says(release, ""); console.log(`day ${day}  another release`) }
     for (const [on, what, how] of all) {
       if (on !== day) continue
       const since = Date.now()
@@ -355,6 +358,7 @@ const day_there = (value: unknown) => (value ? new Date(String(value)).toLocaleD
 const STAGES: Record<string, string> = { MEETING_SCHEDULED: "meeting", CLOSED_WON: "won", CLOSED_LOST: "lost" }, STATES: Record<string, string> = { IN_PROGRESS: "doing" }
 /** Written down by hand from what people see on both sides, and not from what `move` says. Each is what the old one shows and what the new one had. */
 const SAME: Record<string, [many: string, fields: string, pairs: Record<string, [(o: any) => string, (n: any) => string]>]> = {
+  member: ["workspaceMembers", "name { firstName lastName } userEmail", { name: [(o) => text(`${text(o.name?.firstName)} ${text(o.name?.lastName)}`), (n) => text(`${text(n.given)} ${text(n.family)}`)], email: [(o) => low(o.userEmail), (n) => low(n.email)] }],
   company: ["companies", "name domainName { primaryLinkUrl } address { addressStreet1 addressPostcode addressCity } accountOwnerId masterAccountId customerRelationship annualRevenue { amountMicros currencyCode }", {
     name: [(o) => text(o.name), (n) => text(n.name)], city: [(o) => text(o.address?.addressCity), (n) => text(n.city)], street: [(o) => text(o.address?.addressStreet1), (n) => text(n.street)], owner: [(o) => text(o.accountOwnerId), (n) => text(n.owner)], parent: [(o) => text(o.masterAccountId), (n) => text(n.parent)],
     domain: [(o) => low(o.domainName?.primaryLinkUrl).replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#].*/, ""), (n) => low(n.domain)], customer: [(o) => low(o.customerRelationship), (n) => text(n.customer)], revenue: [(o) => text(o.annualRevenue?.amountMicros && Number(o.annualRevenue.amountMicros) / 1e6), (n) => text(n.revenue && Number(n.revenue.amount))],
@@ -375,16 +379,18 @@ const SAME: Record<string, [many: string, fields: string, pairs: Record<string, 
   list: ["messageLists", "name", { name: [(o) => text(o.name), (n) => text(n.name)] }],
   listed: ["messageListMembers", "listId personId", { list: [(o) => text(o.listId), (n) => text(n.list)], person: [(o) => text(o.personId), (n) => text(n.person)] }],
 }
+/** What stands in a record is only told when somebody asks for it with VALUES, since the company may be a real one. */
+const value = (it: string) => (process.env.VALUES ? JSON.stringify(it).slice(0, 60) : it ? "something else" : "nothing")
 async function shown(all: Stands) {
   in_the_old_one()
   let off = 0, held = 0
   const says = (what: string) => { off++; if (off <= 60) console.log(`  ${what}`) }
   for (const [kind, [many, fields, pairs]] of Object.entries(SAME)) {
-    const there = await shows(many, fields), here = Object.fromEntries(Object.entries(all[kind]).filter(([, one]) => !one.trashed_at)), before = off
+    const there = await shows(many, fields), here = Object.fromEntries(Object.entries(all[kind]).filter(([, one]) => !one.trashed_at && !one.left_at)), before = off
     for (const id of Object.keys(here)) if (!there[id]) says(`${kind} ${id} is not shown there`)
     for (const [id, o] of Object.entries(there)) {
       if (!here[id]) { says(`${kind} ${id} is shown there, and here it was ${all[kind][id] ? "in the trash" : "not"}`); continue }
-      for (const [field, [has, had]] of Object.entries(pairs)) if (has(o) !== had(here[id])) says(`${kind} ${id} ${field}: ${JSON.stringify(has(o)).slice(0, 60)} there, ${JSON.stringify(had(here[id])).slice(0, 60)} here`); else held++
+      for (const [field, [has, had]] of Object.entries(pairs)) if (has(o) !== had(here[id])) says(`${kind} ${id} ${field}: ${value(has(o))} there, ${value(had(here[id]))} here`); else held++
     }
     console.log(`${kind}: ${Object.keys(there).length} shown there, ${off - before} otherwise than here`)
   }

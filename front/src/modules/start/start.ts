@@ -22,6 +22,7 @@ import {
   views,
 } from '@/start/arrangement';
 import { forgetBefore, takeTab } from '@/start/before';
+import { rememberLanguage } from '@/start/begin';
 import {
   colleague,
   company,
@@ -63,7 +64,9 @@ const show = <T>(state: State<T>, value: T) => {
 export const fill = async (known: Known) => {
   const { me } = known;
   const mine = member(me);
-  await speak(languageOf(mine.locale ?? ''));
+  const language = languageOf(mine.locale ?? '');
+  rememberLanguage(language);
+  await speak(language);
 
   show(currentWorkspaceMemberState, mine);
   show(

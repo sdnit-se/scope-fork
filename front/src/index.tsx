@@ -1,3 +1,4 @@
+import { begin } from '@/start/begin';
 import { askFirst } from '@/start/questions';
 import { LEAVING } from '~/areas/signin/leaving';
 
@@ -22,4 +23,4 @@ if (!isLeaving()) askFirst();
 if (navigator.language.startsWith('sv')) void import('~/areas/swedish');
 if (window.location.pathname.startsWith('/objects/'))
   void import('~/pages/object-record/RecordIndexPage');
-void import('~/main');
+void begin(() => import('~/main'));

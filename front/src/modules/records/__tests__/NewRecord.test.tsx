@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type Kind } from 'scope';
 
@@ -6,6 +6,7 @@ import { around, field, kind } from '@/records/__tests__/cell';
 import { formState, useOpenForm } from '@/records/form/form';
 import { NewRecord } from '@/records/form/NewRecord';
 import { pagesState } from '@/records/page/pages';
+import { see } from '@/records/seen';
 import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
 import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
 
@@ -106,7 +107,15 @@ const begin = async (
     store.get(sidePanelNavigationStackState.atom).at(-1)?.pageId ?? '';
   rerender(<Panel page={page} />);
 
-  return { store, page };
+  return {
+    store,
+    page,
+    /** They look at another page and come back. */
+    lookAway: () => {
+      rerender(<Panel page="none" />);
+      rerender(<Panel page={page} />);
+    },
+  };
 };
 
 const make = () =>
@@ -343,4 +352,63 @@ it('does not have the next record written over one that was made while no answer
   await waitFor(() => expect(second).toHaveLength(1));
   expect(second[0]).toMatchObject([{ make: true, set: { name: 'Varvet' } }]);
   expect(second[0][0].id).not.toBe(id);
+});
+
+it('can be saved at the next press when a list has meanwhile shown what is worked out of it', async () => {
+  const world = around([deal]);
+  const first = serve(503, { code: 'busy', sentence: 'No answer.' });
+  await begin(world);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
+  await make();
+  await screen.findByText('No answer.', undefined, { timeout: 5_000 });
+
+  const [{ id }] = first[0];
+  act(() => see(world.store, 'deal', [{ id, worked_out: 'Åkeriet i Umeå' }]));
+  const second = serve();
+  await make();
+  await waitFor(() => expect(second).toHaveLength(1));
+  expect(second[0]).toEqual([
+    { kind: 'deal', id, make: true, set: { name: 'Åkeriet', place: 'Umeå' } },
+  ]);
+});
+
+it('has what was emptied since the first try emptied on the record that it made', async () => {
+  const world = around([deal]);
+  serve(503, { code: 'busy', sentence: 'No answer.' });
+  const { lookAway } = await begin(world, ['name', 'place']);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Enter}');
+  await make();
+  await screen.findByText('No answer.', undefined, { timeout: 5_000 });
+  lookAway();
+  await userEvent.click(await screen.findByLabelText('place'));
+  await userEvent.clear(await screen.findByRole('textbox'));
+  await userEvent.keyboard('{Enter}');
+
+  const changed = serve(409, { code: 'taken', sentence: 'It is there.' });
+  await make();
+  await waitFor(() => expect(changed).toHaveLength(2));
+  expect(changed[1]).toMatchObject([{ set: { name: 'Åkeriet', place: null } }]);
+});
+
+it('makes what was added since the first try, and not once more what that one made', async () => {
+  const first = serve(503, { code: 'busy', sentence: 'No answer.' });
+  const { store, page } = await begin();
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
+  await make();
+  await screen.findByText('No answer.', undefined, { timeout: 5_000 });
+  const [{ id }] = first[0];
+  // As when they write a company that is not there yet in the form.
+  const values = { name: 'Varvet' };
+  store
+    .get(formState.atomFamily({ instanceId: page }))
+    ?.made.push({ kind: 'company', id: 'c1', values });
+  act(() => see(store, 'deal', [{ id, company: { id: 'c1', name: 'Varvet' } }]));
+
+  const changed = serve(409, { code: 'taken', sentence: 'It is there.' });
+  await make();
+  await waitFor(() => expect(changed).toHaveLength(2));
+  expect(changed[1]).toEqual([
+    { kind: 'company', id: 'c1', make: true, set: values },
+    { kind: 'deal', id, set: { name: 'Åkeriet', place: 'Umeå', company: 'c1' } },
+  ]);
 });

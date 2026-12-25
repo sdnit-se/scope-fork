@@ -4,9 +4,15 @@ import { type Id, type Refusal, Refused, scope, useFind } from 'scope';
 const PART = 1_048_576;
 const AT_ONCE = 3;
 
-/** Where a file is. With `save` the browser keeps it instead of showing it. */
-export const fileAddress = (file: Id, save = false) =>
-  `/file/${file}${save ? '?save=1' : ''}`;
+/** Where a file is. */
+export const fileAddress = (file: Id) => `/file/${file}`;
+
+/** Has the browser keep a file. With an address to go to it would take that for leaving the page, and ask about what is not saved there. */
+export const download = (file: Id) =>
+  Object.assign(document.createElement('a'), {
+    href: `${fileAddress(file)}?save=1`,
+    download: '',
+  }).click();
 
 const sendPart = async (file: Id, n: number, part: Blob, signal?: AbortSignal) => {
   for (const wait of [300, 1500, 0]) {

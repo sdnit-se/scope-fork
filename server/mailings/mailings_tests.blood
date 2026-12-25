@@ -279,6 +279,32 @@ test "a mailing waits for its time, is moved until it begins, and is stopped by 
     }
 }
 
+test "what waits to go is stopped before anybody throws it away, since it would go all the same" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let olga = olga()?
+            let (list, _) = listed_people(olga, ["anna@acme.example", "bo@acme.example"])?
+            let mail = mail_to(olga, list, "business")?
+            let mailing = uuid(pressed(olga, mail, .Some("2126-01-01T00:00:00Z")))?
+            let away = [these([Change { kind: kind.clone(), id: .Some(id), trash: .Some(true) }]) for (kind, id) in [("draft", mail), ("mailing", mailing)]]
+            for one in away { assert refusal(olga, "change", one) == "moved: This waits to go or is on its way. Stop it first." }
+            let _ = tried(olga, "mailing.stop", scope.mailings.Mailing { mailing })?
+            // Stopped, it goes nowhere, and may be put away and taken back.
+            for one in away { assert refusal(olga, "change", one) == "done" }
+            let _ = tried(olga, "change", these([Change { kind: "draft", id: .Some(mail), trash: .Some(false) }]))?
+            // One copy that somebody has thrown away does not go, and the others do.
+            let second = pressed(olga, mail)
+            assert refusal(olga, "change", away[0]).starts_with("moved") && due_one(our_book()?, false)?
+            let _ = tried(olga, "change", these([Change { kind: "mailed", id: .Some(uuid(Db.ask(sql"SELECT id FROM mailed WHERE mailing = $second::uuid AND email = 'bo@acme.example'")?)?), trash: .Some(true) }]))?
+            let _ = all_done()?
+            assert copies(second)? == "anna:sent bo:gone" && mails_sent() == 1
+            // What has gone may be put away.
+            for one in away { assert refusal(olga, "change", one) == "done" }
+        }
+    }
+}
+
 test "a cell may die at any statement of a mailing, and nobody gets it twice" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

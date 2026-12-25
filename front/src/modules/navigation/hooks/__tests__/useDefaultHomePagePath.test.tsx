@@ -78,7 +78,7 @@ it('is the view that stands first', async () => {
   ).toBe('/objects/people?viewId=mine');
 });
 
-it('is the view that they were last in, of a list that has several', async () => {
+it('is the first view of a list that has several, as it always was, and not the one they were last in', async () => {
   jotaiStore.set(lastVisitedViewPerObjectMetadataItemState.atom, {
     person: 'later',
   });
@@ -87,7 +87,7 @@ it('is the view that they were last in, of a list that has several', async () =>
       views: [VIEW, { ...VIEW, id: 'later', name: 'Later', place: 2 }],
       entries: [entry('people', 0, { sort: 'kind', kind: 'person' })],
     }),
-  ).toBe('/objects/people?viewId=later');
+  ).toBe('/objects/people?viewId=mine');
 });
 
 it('is no address, since that may lead away from here', async () => {

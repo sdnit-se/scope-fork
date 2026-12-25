@@ -27,5 +27,5 @@ it('has no page that says a refusal by itself, since it would say it in English 
   const all = globSync('**/*.{ts,tsx,svelte}', { cwd: src }).filter((file) => !/__tests__|\.test\./.test(file) && !own.includes(file));
 
   expect(all.length).toBeGreaterThan(500);
-  expect(all.filter((file) => /refusal\??\.sentence|\bword\((sentence\(|\w+\.message|sorry\b(?!\) \}))/.test(readFileSync(join(src, file), 'utf8')))).toEqual([]);
+  expect(all.filter((file) => /refusal\??\.sentence|\bword\((sentence\(|\w+\.message|sorry\b)/.test(readFileSync(join(src, file), 'utf8')))).toEqual([]);
 });

@@ -407,8 +407,9 @@ test "Kleer is set up by those who may, in words that a night understands, and w
             // It is all that a night asks for, of nobody but Kleer, and what is only a draft is no invoice. The key is told to nobody else.
             let asked = Set.new()
             for one in Posted.posted() { asked.insert(one.trim()) }
-            let year = Db.ask(sql"SELECT left(day::text, 4) FROM night ORDER BY made_at DESC LIMIT 1")?
-            let lists = ["client?", "product?", "user?", "dimension?", "client/invoice?filter=certified&invoiceDateLower=2019-01-01&invoiceDateUpper=$year-12-31&ignoreFiles=1&"]
+            // On the last and the first day of a year it is not the same year in all three places.
+            let lists: Vec<str> = ["client?", "product?", "user?", "dimension?"]
+            for year in Db.ask(sql"SELECT string_agg(DISTINCT left(day::text, 4), ' ') FROM night")?.split(" ") { lists.push("client/invoice?filter=certified&invoiceDateLower=2019-01-01&invoiceDateUpper=$year-12-31&ignoreFiles=1&") }
             assert asked.len() == lists.len() && lists.all { list => asked.contains("GET $KLEER/${list}offset=0&limit=1000") }
             for table in ["setting", "change", "call", "night"] { assert Db.ask(sql"SELECT 1 FROM ${sql.ident(table)} t WHERE strpos(t::text, 'kleer-key') > 0")?.is_empty() }
             // A product that nobody has said what it is counts as a cost, and the night names it, unless nobody has bought it for two years.

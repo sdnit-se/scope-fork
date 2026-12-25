@@ -146,6 +146,9 @@ priv fn first_database(config: pg.Config, book: Book, name: str) needs { std.sys
 /// starts anew they are as they were.
 priv fn no_nights() needs { Db } fails { Refusal } { let _ = Db.ask(sql"UPDATE call SET due = due + interval '10 years' WHERE timer IS NOT NULL")? }
 
+/// As if it were this time from here on, for all that asks PostgreSQL. It stands still.
+priv fn it_is(at: str) needs { Db } fails { Refusal } { Db.say("CREATE SCHEMA IF NOT EXISTS clock; CREATE OR REPLACE FUNCTION clock.now() RETURNS timestamptz LANGUAGE sql STABLE AS $$$$ SELECT '$at'::timestamptz $$$$; SET search_path = clock, pg_catalog, public")? }
+
 priv fn new_id() -> Id needs { Db } fails { Refusal } { uuid(Db.ask(sql"SELECT gen_random_uuid()")?)? }
 
 /// The owner that every trial begins with.

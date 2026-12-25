@@ -1,11 +1,14 @@
 import { i18n } from '@lingui/core';
 import { generateMessageId } from '@lingui/message-utils/generateMessageId';
 
-type Shape = { english: string; names: string[]; fits: RegExp };
+type Shape = { english: string; names: string[]; fits: RegExp; says: number };
 
 const shapes: Shape[] = [];
 
-/** Lets `word` know a text that has something of its own in it, such as `Your role may not {right} {kind}.` */
+/**
+ * Lets `word` know a text that has something of its own in it, such as `Your role may not {right} {kind}.` The one that says most itself is
+ * tried first, since `{file} is gone.` fits every longer one that ends so.
+ */
 export const learn = (english: string) => {
   const names: string[] = [];
   const pattern = english
@@ -16,7 +19,14 @@ export const learn = (english: string) => {
     });
 
   if (names.length > 0) {
-    shapes.push({ english, names, fits: new RegExp(`^${pattern}$`, 's') });
+    const says = english.replace(/\{\w+\}/g, '').length;
+    const at = shapes.findIndex((one) => one.says < says);
+    shapes.splice(at < 0 ? shapes.length : at, 0, {
+      english,
+      names,
+      fits: new RegExp(`^${pattern}$`, 's'),
+      says,
+    });
   }
 };
 

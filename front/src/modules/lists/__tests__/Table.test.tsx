@@ -107,8 +107,8 @@ it('looks for what somebody types under the name of a column, and turns the orde
 });
 
 describe('the keyboard on a cell', () => {
-  const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] })];
-  const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
+  const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] }), field('tags', { type: 'choices', choices: [{ is: 'customer', words: 'Kund' }, { is: 'broker', words: 'Mäklare' }] })];
+  const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage', 'tags'].map((field) => ({ field })) });
   const begin = async (column: string, beside?: ReactNode, page?: PageFocusId) => {
     const { changed, change } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
     const { box, goTo } = await start(some, kind('deal', FIELDS), beside, page);
@@ -212,6 +212,25 @@ describe('the keyboard on a cell', () => {
     expect(at()).toBeUndefined();
   });
 
+  it.each(['the page', 'the empty part below the rows'])('leaves the cell with the box when somebody presses %s once', async (where) => {
+    const { changed } = await begin('stage', <p>beside</p>);
+    await userEvent.keyboard('{Enter}');
+    await screen.findByRole('searchbox');
+    await userEvent.click(where === 'the page' ? screen.getByText('beside') : document.querySelector('[data-row]')!.parentElement!);
+    await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
+    await userEvent.keyboard('{Delete}');
+    expect(document.querySelector('[data-spot]')).toBeNull();
+    expect(changed()).toEqual([]);
+  });
+
+  it('stays on the cell when somebody picks with the mouse what is to stand there', async () => {
+    const { changed } = await begin('stage');
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(await screen.findByText('Förlorad'));
+    await waitFor(() => expect(changed().flat()).toMatchObject([{ id: 'id-deal 002', set: { stage: 'lost' } }]));
+    expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 002');
+  });
+
   it('goes on in the cell that is pressed next, and saves the one before', async () => {
     const { changed } = await begin('name');
     await userEvent.keyboard('New');
@@ -271,6 +290,14 @@ describe('the keyboard on a cell', () => {
     await waitFor(() => expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 003'));
     await userEvent.keyboard('För{Enter}');
     await waitFor(() => expect(changed().flat()).toMatchObject(['id-deal 002', 'id-deal 003'].map((id) => ({ id, set: { stage: 'lost' } }))));
+  });
+
+  it('stays on the cell when a list of several is left with Escape after Enter has ticked something', async () => {
+    const { changed } = await begin('tags');
+    await userEvent.keyboard('Kun{Enter}');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(changed().flat()).toMatchObject([{ id: 'id-deal 002', set: { tags: ['customer'] } }]));
+    expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 002');
   });
 
   it('copies what stands there, and opens with what is pasted', async () => {

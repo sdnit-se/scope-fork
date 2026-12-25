@@ -159,6 +159,11 @@ test "what an applicant wrote is found nowhere but by those it is for" {
             let (greta, gun) = (hired("Greta", ["recruiter", "confidential"])?, hired("Gun", ["confidential"])?)
             let read = tried(greta, "application.answers", scope.recruitment.ThisCase { application })?
             assert at(read, "answers.said.message") == "Kvastskaft" && at(read, "answers.withheld") == "[\"hs_context\"]" && at(read, "answers.page") == "https://example.test/kontakt" && at(read, "answers.form") == "Jobba här"
+            // Also from the trash, or whoever asks what is known about them would be told of all but this.
+            for trash in [true, false] {
+                let _ = as_scope([Change { trash: .Some(trash), ..Change.to("application", application, []) }])?
+                assert at(tried(greta, "application.answers", scope.recruitment.ThisCase { application })?, "answers.said.message") == "Kvastskaft"
+            }
             for (who, why) in [(sven.clone(), "forbidden"), (olga.clone(), "forbidden"), (gun.clone(), "unknown"), (Actor { via: .Some("Claude"), narrow: .Some("recruiter"), ..greta.clone() }, "forbidden")] { std.test.assert_msg(refusal(who, "application.answers", scope.recruitment.ThisCase { application }).starts_with(why), why) }
             for who in [sven.clone(), olga.clone(), hired("Rut", ["recruiter"])?, greta.clone(), gun] {
                 for kind in at(tried(who, "kinds", Nothing {})?, "kinds.*.name").split("|") { assert !std.json.encode(tried(who, "find", asking(kind, "{}"))?).contains("Kvastskaft") }

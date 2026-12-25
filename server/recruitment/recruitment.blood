@@ -307,8 +307,8 @@ priv fn note_erased(ask: EraseNote) -> scope.Nothing needs { scope.Records } fai
 pub struct ThisCase { pub application: scope.Id }
 
 /// The application, when the caller is let in to it.
-priv fn let_in(id: scope.Id) needs { scope.Records } fails { scope.Refusal } {
-    let found: Vec<Here> = scope.Records.find(scope.question("{\"kind\":\"application\",\"fields\":[],\"where\":{\"field\":\"id\",\"is\":\"$id\"}}")?)?.each()?
+priv fn let_in(id: scope.Id, trashed: bool = false) needs { scope.Records } fails { scope.Refusal } {
+    let found: Vec<Here> = scope.Records.find(scope.question("{\"kind\":\"application\",\"fields\":[],\"where\":{\"field\":\"id\",\"is\":\"$id\"},\"trashed\":$trashed}")?)?.each()?
     if found.is_empty() { fail scope.Refusal.new(.Unknown, "That application is gone, or closed to you.") }
 }
 
@@ -336,7 +336,8 @@ pub struct Answered {
 }
 
 priv fn answers(ask: ThisCase) -> Answers needs { scope.Records } fails { scope.Refusal } {
-    let_in(ask.application)?
+    // What somebody wrote is theirs to be told also when their application is in the trash.
+    if (try let_in(ask.application)).is_err() { let_in(ask.application, true)? }
     let found: Option<Answered> = scope.known_one(sql"""
         SELECT s.received, (SELECT name FROM form f WHERE f.id = s.form) AS form, split_part(s.body ->> 'pageUrl', '?', 1) AS page, filled_in(s.body) AS said,
           array(SELECT k FROM jsonb_object_keys(CASE WHEN jsonb_typeof(s.body -> 'fields') = 'object' THEN s.body -> 'fields' ELSE '{}' END) k WHERE NOT filled_in(s.body) ? k ORDER BY k) AS withheld

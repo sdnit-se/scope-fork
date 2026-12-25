@@ -17,7 +17,7 @@ import { placeFor } from '~/areas/sheets/place';
 import { zipped } from '~/areas/sheets/zip';
 import { word } from '~/areas/word';
 
-import { calledOf, isLink, type Part, readable, saidIn } from './dossier';
+import { calledOf, isLink, type Part, readable, saidIn, type Told } from './dossier';
 import { last, page, record } from './styles';
 
 type Say = 'erase' | 'keep';
@@ -45,13 +45,12 @@ const ends = () => ({
 
 type OneProps = {
   kind: Kind | undefined;
-  row: Row;
-  text?: string;
+  row: Told;
   said?: Say;
   onSay?: (say: Say) => void;
 };
 
-const One = ({ kind, row, text, said, onSay }: OneProps) => (
+const One = ({ kind, row, said, onSay }: OneProps) => (
   <details className={record} open={onSay !== undefined}>
     <summary>
       {isLink(kind) ? (
@@ -75,7 +74,7 @@ const One = ({ kind, row, text, said, onSay }: OneProps) => (
       )}
     </summary>
     <dl>
-      {[...saidIn(kind, row), ...(text ? [{ words: t`Confidential`, text }] : [])].map(({ words, text }) => (
+      {saidIn(kind, row).map(({ words, text }) => (
         <div key={words} style={{ display: 'contents' }}>
           <dt>{words}</dt>
           <dd>{text}</dd>
@@ -100,14 +99,15 @@ export default function AllAbout() {
     () => scope.act('person.all', { person: id }).then(({ answer }) => answer),
     `about ${id}`,
   );
-  const parts = (all?.parts ?? []) as unknown as Part[];
-  const person = parts[0]?.rows.find((row) => row.id === id);
+  const found = (all?.parts ?? []) as unknown as Part[];
+  const person = found[0]?.rows.find((row) => row.id === id);
   const name = person ? calledOf(kindOf(kinds, 'person'), person) : '';
   // What is confidential is only opened for those who hold that role, and only where it is asked for by itself.
   const idsOf = (name: string) =>
-    kindOf(kinds, 'sealed') ? parts.filter(({ kind, ends }) => ends === 'goes' && kind === name).flatMap(({ rows }) => rows.map((row) => row.id)) : [];
+    kindOf(kinds, 'sealed') ? found.filter(({ kind, ends }) => ends === 'goes' && kind === name).flatMap(({ rows }) => rows.map((row) => row.id)) : [];
   const [people, applications] = [idsOf('person'), idsOf('application')];
-  const { answer: sealed } = useAnswer(async () => {
+  const opening = `sealed ${[...people, ...applications]}`;
+  const { answer: sealed, sorry: shut } = useAnswer(async () => {
     const steps = [
       ...[...people, ...applications].map((about) => ({ do: 'sealed.read', with: { about } })),
       ...applications.map((application) => ({ do: 'application.answers', with: { application } })),
@@ -117,14 +117,18 @@ export default function AllAbout() {
     const wrote = applications.map((id, at) => ({ id, text: answers.at(at - applications.length)?.answers?.said }));
 
     return {
+      opening,
       texts: Object.fromEntries([
         ...notes.map(({ id, text }) => [id, text] as const),
         ...wrote.filter(({ text }) => text).map(({ id, text }) => [id, JSON.stringify(text, null, 2)] as const),
       ]),
       rests: ['sealed', 'submission'],
     };
-  }, `sealed ${[...people, ...applications]}`);
-  const textOf = (row: Row) => sealed?.texts[row.id] as string | undefined;
+  }, opening);
+  // Until these have come there is nothing to say of them, and a file without them would look like all there is.
+  const isWhole = sealed?.opening === opening && shut === undefined;
+  const texts: Partial<Record<string, string>> = sealed?.texts ?? {};
+  const parts = found.map((part): Part => ({ ...part, rows: part.rows.map((row) => ({ ...row, ...(texts[row.id] && { opened: texts[row.id] }) })) }));
 
   const asked = parts.filter((part) => part.ends === 'shared' || part.ends === 'named').flatMap(({ rows }) => rows.map((row) => row.id));
   const left = asked.filter((one) => said[one] === undefined).length;
@@ -138,9 +142,8 @@ export default function AllAbout() {
     setWrong(undefined);
     try {
       const zip = zipped((bytes) => place.write(bytes));
-      const whole = parts.map((part) => ({ ...part, rows: part.rows.map((row) => ({ ...row, ...(textOf(row) && { text: textOf(row) }) })) }));
-      await zip.add('everything.html', readable(name, whole, kinds));
-      await zip.add('everything.json', JSON.stringify({ parts: whole, history: all.history }, null, 2));
+      await zip.add('everything.html', readable(name, parts, kinds));
+      await zip.add('everything.json', JSON.stringify({ parts, history: all.history }, null, 2));
       for (const { id: file, name: called } of parts.filter(({ kind }) => kind === 'file').flatMap(({ rows }) => rows)) {
         setBusy(String(called));
         const answer = await fetch(`/file/${file}`);
@@ -177,7 +180,7 @@ export default function AllAbout() {
           title={name ? t`Everything about ${name}` : t`Everything about this person`}
           actionButton={
             all && (
-              <Button size="sm" disabled={busy !== undefined} onClick={() => void take()}>
+              <Button size="sm" disabled={busy !== undefined || !isWhole} onClick={() => void take()}>
                 {t`Take it as a file`}
               </Button>
             )
@@ -187,7 +190,7 @@ export default function AllAbout() {
     >
       <PageTitle title={t`Everything about ${name}`} />
       <div className={page}>
-        {(sorry ?? wrong) && <p role="alert">{sorry ?? wrong}</p>}
+        {(sorry ?? shut ?? wrong) && <p role="alert">{sorry ?? shut ?? wrong}</p>}
         {all && <p>{t`What is closed to you is not shown here, but it goes too if the person is erased. Let somebody who may see everything take the file that the person is given.`}</p>}
         {Object.entries(ends()).map(([end, { title, text }]) => {
           const those = parts.filter((part) => part.ends === end);
@@ -219,7 +222,6 @@ export default function AllAbout() {
                         key={row.id}
                         kind={kind}
                         row={row}
-                        text={textOf(row)}
                         said={said[row.id]}
                         {...(isAsked && mayErase && { onSay: (say: Say) => setSaid((was) => ({ ...was, [row.id]: say })) })}
                       />

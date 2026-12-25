@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro';
+import { type RefObject } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { IconButton } from 'twenty-ui/components/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
@@ -13,11 +14,14 @@ const OBJECT_FILTER_DROPDOWN_ID = 'side-panel-object-filter-dropdown';
 type SidePanelObjectFilterDropdownProps = {
   selectedObjectNameSingular: string | null;
   onSelectObject: (objectNameSingular: string | null) => void;
+  /** The box for the words, which has the keyboard again once a kind is chosen. */
+  inputRef: RefObject<HTMLInputElement | null>;
 };
 
 export const SidePanelObjectFilterDropdown = ({
   selectedObjectNameSingular,
   onSelectObject,
+  inputRef,
 }: SidePanelObjectFilterDropdownProps) => {
   const { t } = useLingui();
   const isFilterActive = isDefined(selectedObjectNameSingular);
@@ -36,7 +40,7 @@ export const SidePanelObjectFilterDropdown = ({
           </IconButton>
         }
       />
-      <DropdownContent side="bottom" align="end">
+      <DropdownContent side="bottom" align="end" finalFocus={inputRef}>
         <SidePanelObjectFilterDropdownContent
           selectedObjectNameSingular={selectedObjectNameSingular}
           onSelectObject={onSelectObject}

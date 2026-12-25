@@ -39,6 +39,8 @@ const DesignerPage = () => {
   const isSidebarExpanded = useNavigationDrawerExpanded();
   const isMobile = useIsMobile();
   const address = renamed(pathname);
+  // At an address from before there is no place yet, only the way to the one of today.
+  const isHere = address === pathname;
 
   useEffect(() => {
     go.current = navigate;
@@ -52,9 +54,9 @@ const DesignerPage = () => {
       to: (to, replace) => go.current(to, { replace }),
       back: () => go.current(-1),
     });
-  }, [member]);
+  }, [member, isHere]);
 
-  if (address !== pathname) return <Navigate to={address} replace />;
+  if (!isHere) return <Navigate to={address} replace />;
 
   return (
     <StyledPage>

@@ -20,6 +20,8 @@ pub struct Colors { pub ink: str, pub paper: str, pub accent: str, pub button: s
 /// What the brand is until somebody has said.
 pub const PLAIN_BRAND: str = r##"{"name":"Scope","colors":{"ink":"#222222","paper":"#ffffff","accent":"#555555","button":"#e6e6e6","accent2":"#888888"},"headFont":"helvetica","textFont":"helvetica","logo":null,"sender":"Scope","why":"","unsub":"Avregistrera dig","prefs":"Ändra vad du får","preferencesUrl":"https://example.com","social":{}}"##
 
+priv const UNSUB: str = "Avregistrera dig"
+
 /// What stands in the fields for one of those who get it. A field that is empty has what the mail says instead.
 @derive(Eq, std.Json, scope.Ts)
 @std.Json(rename_all: "camelCase", deny_unknown_fields)
@@ -56,7 +58,11 @@ pub struct Drawn { pub subject: str, pub preheader: str, pub html: str, pub text
 priv struct Sheet { page: Page, brand: Brand, values: Values, way: Way }
 
 pub fn drawn(design: Design, mail: Mail, brand: Brand, values: Values, way: Way) -> Drawn {
-    let s = Sheet { page: design.page.clone(), brand: brand.clone(), values: if way is .Sketch { Values.sample() } else { values.clone() }, way }
+    let ours = brand.clone()
+    // Nobody gets a mail in which the ways out have no words.
+    if ours.unsub.trim().is_empty() { ours.unsub = UNSUB }
+    if ours.prefs.trim().is_empty() { ours.prefs = "Ändra vad du får" }
+    let s = Sheet { page: design.page.clone(), brand: ours, values: if way is .Sketch { Values.sample() } else { values.clone() }, way }
     let (subject, preheader) = (s.filled(mail.subject), s.filled(mail.preheader))
     let sections = if way is .Sketch { design.starter.clone() } else { mail.sections.clone() }
     Drawn { html: s.whole(design, sections, subject, preheader), text: s.plain(design, sections), subject, preheader }
@@ -65,7 +71,7 @@ pub fn drawn(design: Design, mail: Mail, brand: Brand, values: Values, way: Way)
 /// The same brand for a mailing to people at companies, who have not asked for it: it says why they get it.
 pub fn Brand.to_contacts(b: Brand, company: Option<str>) -> Brand {
     let at = if company is .Some(name) && name.char_count() <= 300 && !name.trim().is_empty() { " på $name" } else { "" }
-    Brand { why: "Du får det här mejlet eftersom du är en av ${b.name}s kontakter$at.", unsub: "Avregistrera dig", ..b.clone() }
+    Brand { why: "Du får det här mejlet eftersom du är en av ${b.name}s kontakter$at.", unsub: UNSUB, ..b.clone() }
 }
 
 // ── Colours, typefaces, fields and links ──

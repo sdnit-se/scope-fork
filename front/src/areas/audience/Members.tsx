@@ -158,7 +158,7 @@ export default function Members() {
           const place = one.id && answer?.placeOf[one.id];
 
           return (
-            <li key={one.id ?? at} style={LINE}>
+            <li key={one.id ?? at} data-row={one.id} style={LINE}>
               <span>
                 {one.id ? (
                   <Link

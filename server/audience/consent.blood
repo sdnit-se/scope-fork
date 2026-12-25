@@ -46,9 +46,9 @@ priv fn addresses(mut b: scope.Book) needs { scope.Records, scope.Vault } fails 
 
     b.more("person")
     // No mailing while there is a time here. The reason stays when somebody is let in again, and who did it is history.
-    b.field("blocked_at", "No mailings since", .Time)
-    b.field("blocked_why", "Why mailings were stopped or allowed", .Text)
-    b.field("not_measured", "Does not want to be measured", .Flag)
+    b.field("blocked_at", "Mailings blocked", .Time)
+    b.field("blocked_why", "Mailings: reason", .Text)
+    b.field("not_measured", "Declined email tracking", .Flag)
     b.field("address", "What the address has said", .Link, to: "address", formula: "(SELECT a.id FROM address a WHERE a.key = address_key(t.email))", reads: "email")
     b.rule("block-follows-the-address", ["person"], ["blocked_at", "blocked_why", "email", "more_emails", "trashed_at"], blocks_follow)?
 

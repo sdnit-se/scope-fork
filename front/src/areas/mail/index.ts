@@ -7,9 +7,9 @@ import { mayWrite } from '~/areas/mail/mayWrite';
 
 const buttons = ['person', 'company', 'deal'].flatMap((kind): Button[] =>
   [
-    { name: 'mail.write', label: 'Send mail', Icon: IconMail, address: '/mail/write' },
-    { name: 'mail.log', label: 'Log mail', Icon: IconNotes, address: '/mail/log' },
-  ].map(({ name, label, Icon, address }) => ({
+    { name: 'mail.write', label: 'Send mail', Icon: IconMail, address: '/mail/write', at: 4 },
+    { name: 'mail.log', label: 'Log mail', Icon: IconNotes, address: '/mail/log', at: 5 },
+  ].map(({ name, label, Icon, address, at }) => ({
     name: `${name}.${kind}`,
     label,
     text: label,
@@ -17,6 +17,7 @@ const buttons = ['person', 'company', 'deal'].flatMap((kind): Button[] =>
     kind,
     place: 'records',
     shown: true,
+    at,
     when: ({ numberOfSelectedRecords }) =>
       numberOfSelectedRecords === 1 && mayWrite(),
     usePress: () => useBeside(address),

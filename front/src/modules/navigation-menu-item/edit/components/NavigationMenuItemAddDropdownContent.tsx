@@ -83,7 +83,7 @@ export const NavigationMenuItemAddDropdownContent = ({
       setNavigationMenuItemIdToRename(itemId);
     }
   };
-  const { getItems, isLooking } = useNavigationMenuItemAddOptions({
+  const { getItems, isLooking, sorry } = useNavigationMenuItemAddOptions({
     step,
     search,
     objectId,
@@ -142,7 +142,7 @@ export const NavigationMenuItemAddDropdownContent = ({
   const emptyMessage =
     isLooking && (step === 'record' || isSearchingAllItems)
       ? t`Loading...`
-      : t`No results found`;
+      : (sorry ?? t`No results found`);
 
   return (
     <>

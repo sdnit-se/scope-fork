@@ -1,6 +1,12 @@
 import { type Field, type Kind, Refused, scope } from 'scope';
 
-import { changeOf, type Line, readRows, save } from '~/areas/sheets/prepare';
+import {
+  changeOf,
+  type Line,
+  matched,
+  readRows,
+  save,
+} from '~/areas/sheets/prepare';
 import { placesIn } from '~/areas/sheets/read';
 
 const plain = {
@@ -216,4 +222,201 @@ it('sends rows whose answer was lost as the same call, so that none is told of a
   jest.restoreAllMocks();
   expect(kept).toMatchObject({ saved: 1, refused: [], parts: [{ rows: 1 }] });
   expect(change.mock.calls[0]).toEqual(change.mock.calls[1]);
+});
+
+describe('a person who has several addresses', () => {
+  const person = {
+    name: 'person',
+    words: 'People',
+    label: 'name',
+    may: ['make', 'change'],
+    fields: [
+      { ...plain, name: 'title', type: 'text' },
+      {
+        ...plain,
+        name: 'email',
+        type: 'email',
+        one: true,
+        shown: { more: 'more_emails' },
+      },
+      { ...plain, name: 'more_emails', type: 'emails' },
+    ],
+  } as Kind;
+  const deal = {
+    ...person,
+    name: 'deal',
+    fields: [{ ...plain, name: 'contact', type: 'link', links: 'person' }],
+  } as Kind;
+  const kim = {
+    id: 'kim',
+    name: 'Kim Lind',
+    email: 'kim@fjell.example',
+    more_emails: ['kim.lund@fjell.example', 'info@fjell.example'],
+  };
+  const bo = {
+    id: 'bo',
+    email: 'bo@fjell.example',
+    more_emails: ['info@fjell.example'],
+  };
+  // Who came of an import that was taken back.
+  const double = {
+    id: 'double',
+    email: 'kim.lund@fjell.example',
+    more_emails: null,
+    trashed: true,
+  };
+  let people: Record<string, unknown>[] = [];
+
+  beforeEach(() => {
+    people = [kim, bo];
+    jest.spyOn(scope, 'act').mockImplementation((async (
+      _: string,
+      {
+        where: { field, is },
+        trashed,
+        fields,
+      }: {
+        where: { field: string; is: unknown[] };
+        trashed: boolean;
+        fields: string[];
+      },
+    ) => ({
+      answer: {
+        rows: people
+          .filter(
+            (row) =>
+              trashed === (row.trashed ?? false) &&
+              [row[field]].flat().some((one) => is.includes(one)),
+          )
+          .map((row) =>
+            Object.fromEntries(['id', ...fields].map((one) => [one, row[one]])),
+          ),
+      },
+    })) as never);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  /** These rows as the page shows them before they are saved, and what becomes of them. */
+  const lookedAt = (kind: Kind, ...rows: string[][]) => {
+    const there = placesIn(kind, [person, deal]);
+
+    return matched(
+      kind,
+      there,
+      readRows({ headings: [], rows }, there, {}, { word: String }),
+      new Set(),
+      {
+        twice: 'twice',
+        several: 'several',
+        nothing: 'nothing',
+        needed: String,
+        nobody: (_, value) => `no ${value}`,
+      },
+      String,
+      new Map(),
+    );
+  };
+  const brought = async (kind: Kind, ...rows: string[][]) =>
+    (await lookedAt(kind, ...rows)).map(
+      (line) =>
+        line.why ?? changeOf(kind, placesIn(kind, [person, deal]), line, false),
+    );
+
+  it('is found by each of them, and keeps the first', async () => {
+    expect(
+      await brought(
+        person,
+        ['CEO', 'Kim.Lund@fjell.example'],
+        ['CTO', 'bo@fjell.example'],
+        ['CFO', 'new@fjell.example'],
+      ),
+    ).toEqual([
+      { kind: 'person', id: 'kim', set: { title: 'CEO' } },
+      {
+        kind: 'person',
+        id: 'bo',
+        set: { title: 'CTO', email: 'bo@fjell.example' },
+      },
+      expect.objectContaining({
+        make: true,
+        set: { title: 'CFO', email: 'new@fjell.example' },
+      }),
+    ]);
+  });
+
+  it('is found before a double in the trash that has the address too', async () => {
+    people = [double, kim];
+    expect(await brought(person, ['CEO', 'kim.lund@fjell.example'])).toEqual([
+      { kind: 'person', id: 'kim', set: { title: 'CEO' } },
+    ]);
+  });
+
+  it('has a further address as the first when the row says by its id whose it is', async () => {
+    const id = '0197a3c2-5b1e-7d30-9c44-0a1b2c3d4e5f';
+    people = [{ ...kim, id }];
+    const own = {
+      ...person,
+      fields: [{ ...plain, name: 'id', type: 'id' }, ...person.fields.slice(1)],
+    } as Kind;
+    expect(await brought(own, [id, 'kim.lund@fjell.example'])).toEqual([
+      { kind: 'person', id, set: { email: 'kim.lund@fjell.example' } },
+    ]);
+  });
+
+  it('is named, so that somebody sees whom the row would change', async () => {
+    const [{ is }] = await lookedAt(person, ['CEO', 'kim.lund@fjell.example']);
+    expect(is?.row.name).toBe('Kim Lind');
+  });
+
+  it('is not guessed at by an address that somebody else has too', async () => {
+    expect(await brought(person, ['CEO', 'info@fjell.example'])).toEqual([
+      'several',
+    ]);
+  });
+
+  it('is not guessed at either when a later part of a long file asks for one of the two', async () => {
+    people = [
+      kim,
+      { ...bo, more_emails: ['info@fjell.example', 'bo.berg@fjell.example'] },
+    ];
+    const others = Array.from({ length: 500 }, (_, at) => [
+      'CTO',
+      `new${at}@fjell.example`,
+    ]);
+    const all = await brought(
+      person,
+      ['CEO', 'info@fjell.example'],
+      ...others,
+      ['CFO', 'bo.berg@fjell.example'],
+    );
+    expect([all[0], all.at(-1)]).toEqual([
+      'several',
+      { kind: 'person', id: 'bo', set: { title: 'CFO' } },
+    ]);
+  });
+
+  it('stands twice in a file that has two of the addresses', async () => {
+    expect(
+      await brought(
+        person,
+        ['CEO', 'kim@fjell.example'],
+        ['CTO', 'kim.lund@fjell.example'],
+      ),
+    ).toEqual([expect.objectContaining({ id: 'kim' }), 'twice']);
+  });
+
+  it('is linked to by each of them', async () => {
+    expect(
+      await brought(
+        deal,
+        ['kim.lund@fjell.example'],
+        ['info@fjell.example'],
+        ['nobody@fjell.example'],
+      ),
+    ).toEqual([
+      expect.objectContaining({ set: { contact: 'kim' } }),
+      'several',
+      'no nobody@fjell.example',
+    ]);
+  });
 });

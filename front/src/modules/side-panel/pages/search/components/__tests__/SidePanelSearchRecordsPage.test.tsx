@@ -69,3 +69,41 @@ it('opens who was looked for with an Enter that comes before the answer, and not
     expect(screen.getByRole('status')).toHaveTextContent('/object/company/meant');
   });
 });
+
+it('says that Scope cannot be reached, and neither shows nor opens what stood there for other words', async () => {
+  jest.spyOn(scope, 'call').mockImplementation(
+    async (asks: unknown) =>
+      ({
+        answers: (asks as unknown[]).map((_, at) => ({
+          rows: at === 0 ? [{ id: 'latest', name: 'Fjordbyn' }] : [],
+        })),
+      }) as never,
+  );
+  let isAway = true;
+  jest.spyOn(scope, 'act').mockImplementation((async () => {
+    if (isAway) throw new TypeError('Failed to fetch');
+
+    return {
+      answer: { hits: [{ id: 'meant', kind: 'company', name: 'Åre Fjäll' }] },
+    };
+  }) as never);
+  render(
+    <>
+      <SidePanelSearchRecordsPage />
+      <Address />
+    </>,
+    { wrapper: Around },
+  );
+  await screen.findByRole('button', { name: /Fjordbyn/ });
+  act(() => jotaiStore.set(sidePanelSearchState.atom, 'åre'));
+  await userEvent.keyboard('{Enter}');
+  expect(await screen.findByText(/Scope cannot be reached|Scope går inte att nå/)).toBeVisible();
+  expect(screen.queryByText('Inga resultat hittades')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Fjordbyn/ })).toBeNull();
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('status')).toHaveTextContent('/objects/companies');
+
+  isAway = false;
+  act(() => jotaiStore.set(sidePanelSearchState.atom, 'åre f'));
+  expect(await screen.findByRole('button', { name: /Åre Fjäll/ })).toBeVisible();
+});

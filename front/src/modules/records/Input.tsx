@@ -131,7 +131,7 @@ const useReading = <T,>(
 ) => {
   const leaving = useLeaving(field, read);
   const [sorry, setSorry] = useState<string>();
-  const { isTold, tell, forget } = useTold();
+  const { isTold, tell, forget, hold } = useTold();
   const stays = (from: T) => {
     if (read(from) !== undefined) return false;
     setSorry(sorryOf(from));
@@ -159,9 +159,7 @@ const useReading = <T,>(
       onClickOutside: (event: Out, from: T) => {
         const isLetGo = isTold();
         if (!stays(from)) return leaving.onClickOutside(event, from);
-        // What was pressed waits too, or it would close the box or send the form without this.
-        event.preventDefault();
-        event.stopImmediatePropagation();
+        hold(event, isLetGo);
         if (isLetGo) leaving.onEscape(from);
       },
     },
@@ -444,6 +442,7 @@ const useMeant = (options: SelectOption[], typed = '') => {
   const [words, setWords] = useState(typed);
 
   return {
+    words,
     setWords,
     meant:
       words.trim() === ''
@@ -457,7 +456,7 @@ const One = ({ kind, field, row, typed }: InputProps) => {
   const { onSubmit, onCancel } = useContext(FieldInputEventContext);
   const value = (row?.[field.name] ?? null) as string | null;
   const options = optionsOf(field.choices ?? [], value);
-  const { meant, setWords } = useMeant(options, typed);
+  const { meant, words, setWords } = useMeant(options, typed);
   const pick = (value: string | null) =>
     onSubmit?.({ newValue: { [field.name]: value } });
 
@@ -465,6 +464,7 @@ const One = ({ kind, field, row, typed }: InputProps) => {
     <FieldInputDropdown
       label={word(field.words)}
       value={{ [field.name]: meant ?? value }}
+      words={words}
       onDismiss={() => onCancel?.()}
     >
       <SelectInput
@@ -485,7 +485,7 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
   const [all, setAll] = useState((row?.[field.name] ?? []) as string[]);
   const newValue = { [field.name]: all.length > 0 ? all : null };
   const options = optionsOf(field.choices ?? [], all);
-  const { meant, setWords } = useMeant(options, typed);
+  const { meant, words, setWords } = useMeant(options, typed);
 
   return (
     <FieldInputDropdown
@@ -496,6 +496,7 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
           ? newValue
           : { [field.name]: [...all, meant] }
       }
+      words={words}
       // What is ticked stands by whatever way somebody leaves the list, since nothing in it says that it would not.
       onDismiss={() => onSubmit?.({ newValue })}
     >

@@ -17,6 +17,10 @@ const deal = kind('deal', [
     choices: [{ is: 'new', words: 'Ny' }],
   }),
   field('hours', { type: 'number' }),
+  field('skills', {
+    type: 'choices',
+    choices: [{ is: 'blood', words: 'Blood' }],
+  }),
   field('worked_out', { sets: false }),
 ]);
 
@@ -174,10 +178,39 @@ it('is made with the choice whose word was typed last, also when that was not pi
   );
 });
 
+it('is made at the first press while a list of several choices is open', async () => {
+  const changed = serve();
+  await begin(undefined, ['name', 'skills']);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Enter}');
+  await userEvent.click(screen.getByLabelText('skills'));
+  await userEvent.click(await screen.findByText('Blood'));
+  await make();
+
+  await waitFor(() =>
+    expect(changed[0]?.[0].set).toMatchObject({
+      name: 'Åkeriet',
+      skills: ['blood'],
+    }),
+  );
+});
+
+it('waits with a press while somebody is looking for a choice and has picked none', async () => {
+  const changed = serve();
+  await begin(undefined, ['name', 'skills']);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Enter}');
+  await userEvent.click(screen.getByLabelText('skills'));
+  await userEvent.keyboard('blo');
+  await make();
+  await waitFor(() => expect(screen.queryByText('Blood')).toBeNull());
+  expect(changed).toEqual([]);
+  await make();
+  await waitFor(() => expect(changed).toHaveLength(1));
+});
+
 it('shows the other fields that can be filled in, and none that is worked out', async () => {
   serve();
   await begin();
-  await userEvent.click(screen.getByText(/\(4\)/));
+  await userEvent.click(screen.getByText(/\(5\)/));
 
   expect(screen.getByLabelText('hours')).toBeVisible();
   expect(screen.queryByLabelText('worked_out')).toBeNull();
@@ -186,7 +219,7 @@ it('shows the other fields that can be filled in, and none that is worked out', 
 it('goes on to the next field with Tab after a choice', async () => {
   serve();
   await begin();
-  await userEvent.click(screen.getByText(/\(4\)/));
+  await userEvent.click(screen.getByText(/\(5\)/));
   await userEvent.click(screen.getByLabelText('sort'));
   await userEvent.click(await screen.findByText('Ny'));
   await waitFor(() => expect(screen.getByLabelText('sort')).toHaveFocus());
@@ -251,7 +284,7 @@ it.each(['the button', 'the keyboard'])(
   async (way) => {
     const changed = serve();
     await begin();
-    await userEvent.click(screen.getByText(/\(4\)/));
+    await userEvent.click(screen.getByText(/\(5\)/));
     await userEvent.click(screen.getByLabelText('hours'));
     await userEvent.type(await screen.findByRole('textbox'), 'fem');
     if (way === 'the button') await make();

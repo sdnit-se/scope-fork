@@ -8,6 +8,7 @@ import { FieldInputEventContext } from '@/object-record/record-field/ui/contexts
 import { type Values } from '@/records/values';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { useLeaveInput } from '@/ui/input/hooks/useLeaveInput';
+import { isForButton } from '@/ui/layout/dropdown/utils/isForButton';
 import { preventDropdownDismissOnInputElement } from '@/ui/layout/dropdown/utils/preventDropdownDismissOnInputElement';
 
 type FieldInputDropdownProps = {
@@ -16,6 +17,8 @@ type FieldInputDropdownProps = {
   label: string;
   /** What to save when somebody goes on to the next cell. */
   value?: Values;
+  /** What is looked for in it. */
+  words?: string;
   onDismiss: () => void;
   multiple?: boolean;
   width?: number;
@@ -27,6 +30,7 @@ export const FieldInputDropdown = ({
   children,
   label,
   value,
+  words,
   onDismiss,
   multiple,
   width,
@@ -73,6 +77,7 @@ export const FieldInputDropdown = ({
           ? undefined
           : preventDropdownDismissOnInputElement
       }
+      isPressPassedOn={(target) => isForButton(target, words)}
     >
       <DropdownContent
         anchor={anchorRef}

@@ -131,3 +131,31 @@ test "a moment is written as others want to have it" {
     assert letter_date(at) == "Sat, 05 Dec 2026 16:04:47 +0000" && amazon_stamp(at) == "20261205T160447Z" && seconds_of(at) == 1_796_486_687 && swedish_month(at) == "december" && micros_between(at, moment_after(at, "250 milliseconds")) == 250_000
     for (text, want) in [("2026-12-25T17:04:47+01:00", "2026-12-25T16:04:47.000000Z"), ("2026-12-25T16:04:47.123Z", "2026-12-25T16:04:47.123000Z"), ("2026-12-25", "")] { assert (moment_of(text) ?? "") == want }
 }
+
+test "tasks are found by the month, the day and the hour of whoever asks" {
+    let zone: str = "Europe/Stockholm"
+    // An afternoon, five minutes into a year, just after the hour that the night to summer lacks, and both of those that the night to winter has.
+    for (now, last_month, last_hour) in [("2026-12-17T13:00:00.000000Z", "last", "just"), ("2026-12-31T23:05:00.000000Z", "just|last|old", "first|just"), ("2027-03-28T01:05:00.000000Z", "last", "just"), ("2027-10-31T00:30:00.000000Z", "last", "just"), ("2027-10-31T01:30:00.000000Z", "last", "just")] {
+        provide { std.sys.Host, sqlite.Kept } { provide { sqlite.Database.File("", "") } {
+            let _ = asked_of_sqlite(sql"CREATE TABLE task (title TEXT, due TEXT)")?
+            for (title, due) in [("last", start_of(zone, now, "month", "-1 days")), ("first", start_of(zone, now, "month", "0 days")), ("next", start_of(zone, now, "month", "+1 months")), ("old", start_of(zone, now, "year", "-1 days")), ("just", moment_after(now, "-10 minutes"))] {
+                let _ = asked_of_sqlite(sql"INSERT INTO task VALUES ($title, $due)")?
+            }
+            for (from, after, before, later, titles) in [("month", "-1 months", "month", "0 days", last_month.clone()), ("month", "+1 months", "month", "+2 months", "next"), ("now", "-1 hours", "now", "0 days", last_hour.clone()), ("now", "0 days", "now", "+1 hours", "")] {
+                let found = asked_of_sqlite(sql"SELECT coalesce(group_concat(title, '|' ORDER BY title), '') FROM task WHERE due >= ${start_of(zone, now, from, after)} AND due < ${start_of(zone, now, before, later)}")?
+                std.test.assert_msg(found == titles, "at $now $from $after finds $found")
+            }
+        } }
+    }
+    provide { std.sys.Host, sqlite.Kept } { provide { sqlite.Database.File("", "") } {
+        // Half an hour into the first of March in Stockholm, which was still February in UTC and long past noon in Auckland.
+        for (zone, month) in [("Europe/Stockholm", "2026-03-01"), ("UTC", "2026-02-01"), ("Pacific/Auckland", "2026-03-01"), ("America/New_York", "2026-02-01")] {
+            assert asked_of_sqlite(sql"SELECT ${sql_per(local_day(zone, sql"${"2026-02-28T23:30:00.000000Z"}"), .Month)}")? == month
+        }
+    } }
+    // The first minute of today in Auckland is within today there.
+    for now in ["2026-12-25T10:59:59.999999Z", "2026-12-25T11:00:00.000000Z"] {
+        let start = moment_in("Pacific/Auckland", day_in("Pacific/Auckland", now), "00:00")
+        assert start == start_of("Pacific/Auckland", now, "day", "0 days") && start <= now && now < start_of("Pacific/Auckland", now, "day", "+1 days")
+    }
+}

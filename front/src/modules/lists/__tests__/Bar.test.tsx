@@ -136,24 +136,44 @@ describe('a rule of an advanced filter that is emptied', () => {
     await waitFor(() => expect(screen.queryByText('Lägg till regel')).toBeNull());
   });
 
-  it('leaves the others alone in a filter that is just being made, of which all have to fit', async () => {
-    const asked = start({});
-    await userEvent.click(screen.getByText('Filtrera'));
-    await userEvent.click(await screen.findByText('Avancerat filter'));
+  describe('while the filter is being made', () => {
+    const begin = async () => {
+      const asked = start({});
+      await userEvent.click(screen.getByText('Filtrera'));
+      await userEvent.click(await screen.findByText('Avancerat filter'));
+      return asked;
+    };
     const add = async (word: string) => {
       await userEvent.click(await screen.findByText('Lägg till regel'));
       await userEvent.click((await screen.findAllByText('name')).at(-1)!);
       await userEvent.type((await screen.findAllByRole('searchbox')).at(-1)!, word);
       await back();
     };
-    await add('boat');
-    await userEvent.click(await screen.findByText('Alla av'));
-    await add('net');
-    expect(asked.where).toEqual({ all: [{ field: 'name', has: 'boat' }, { field: 'name', has: 'net' }] });
-    await clear();
-    await back();
-    expect(await screen.findByText('Lägg till regel')).toBeVisible();
-    expect(asked.where).toEqual({ all: [{ field: 'name', has: 'net' }] });
+    const net = { field: 'name', has: 'net' };
+
+    it('leaves the others alone where all have to fit', async () => {
+      const asked = await begin();
+      await userEvent.click(await screen.findByText('Alla av'));
+      await add('boat');
+      await add('net');
+      expect(asked.where).toEqual({ all: [boats, net] });
+      await clear();
+      await back();
+      expect(await screen.findByText('Lägg till regel')).toBeVisible();
+      expect(asked.where).toEqual({ all: [net] });
+    });
+
+    it('leaves it so that none may fit, also when it was the only one', async () => {
+      const asked = await begin();
+      await userEvent.click(await screen.findByText('Inget av'));
+      await add('boat');
+      expect(asked.where).toEqual({ none: [boats] });
+      await clear();
+      await back();
+      expect(asked.where).toBeUndefined();
+      await add('net');
+      expect(asked.where).toEqual({ none: [net] });
+    });
   });
 });
 

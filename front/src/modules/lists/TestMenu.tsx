@@ -360,9 +360,10 @@ type GroupMenuProps = { kind: Kind; where: Where; onChange: (where: Where | unde
 /** Sets several tests that belong together, of which all, any or none have to fit. One of them may be such a group itself. */
 export const GroupMenu = ({ kind, where, onChange, onBack, atEnd }: GroupMenuProps) => {
   const [open, setOpen] = useState<number>();
-  const way = where.any ? 'any' : where.none ? 'none' : 'all';
-  const tests = useMemo(() => where[way] ?? testsIn(where), [where, way]);
-  const put = (all: Where[], as: 'all' | 'any' | 'none' = way) => onChange(all.length > 0 ? { [as]: all } : undefined);
+  // A group without a rule asks nothing, and what somebody has chosen for it is known only here.
+  const [way, setWay] = useState<'all' | 'any' | 'none'>(where.any ? 'any' : where.none ? 'none' : 'all');
+  const tests = useMemo(() => where.any ?? where.none ?? testsIn(where), [where]);
+  const put = (all: Where[], as = way) => onChange(all.length > 0 ? { [as]: all } : undefined);
   const inside = open === undefined ? undefined : tests[open];
   const back = () => {
     leave(atEnd);
@@ -399,7 +400,7 @@ export const GroupMenu = ({ kind, where, onChange, onBack, atEnd }: GroupMenuPro
       {onBack && <Dropdown.ActionItem closeOnClick={false} onClick={onBack}>{t`Back`}</Dropdown.ActionItem>}
       <Dropdown.Section>
         {(['all', 'any', 'none'] as const).map((one) => (
-          <Dropdown.OptionItem key={one} selected={one === way} closeOnSelect={false} onSelect={() => put(tests, one)}>
+          <Dropdown.OptionItem key={one} selected={one === way} closeOnSelect={false} onSelect={() => { setWay(one); if (tests.length > 0) put(tests, one); }}>
             {one === 'all' ? t`All of` : one === 'any' ? t`Any of` : t`None of`}
           </Dropdown.OptionItem>
         ))}

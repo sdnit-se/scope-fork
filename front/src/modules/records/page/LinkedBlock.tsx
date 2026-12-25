@@ -24,7 +24,7 @@ import { type FieldBlock } from '@/records/page/layout';
 import { usualColumns } from '@/records/page/linked';
 import { useLinked } from '@/records/page/useLinked';
 import { type Picked, Picker } from '@/records/Picker';
-import { useRows } from '@/records/seen';
+import { useNow, useRows } from '@/records/seen';
 import { useBegin } from '@/records/useBegin';
 import { useSorry } from '@/records/useSave';
 import { called, type Row } from '@/records/values';
@@ -314,7 +314,9 @@ const columnsOf = (
   ).filter(({ field: name }) => name !== of?.label && fieldOf(of, name));
 
 /** The record that a link leads to, with its fields. Another one is picked where its name stands. */
-export const LinkBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
+export const LinkBlock = ({ block, kind, row: given, field }: LinkedBlockProps) => {
+  // The name above the fields and the fields themselves are those of one record, also right after another one has been picked.
+  const row = useNow(given);
   const of = useKind(field.links ?? '');
   const id = (row[field.name] as Linked | null | undefined)?.id;
   const columns = columnsOf(block, of, '', 10);

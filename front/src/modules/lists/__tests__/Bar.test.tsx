@@ -14,6 +14,7 @@ const deal = kind('deal', [
   field('amount', { type: 'money' }),
   field('chance', { type: 'number', shown: { as: 'percent' } }),
   field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] }),
+  field('firm', { type: 'link', links: 'company' }),
 ]);
 
 /** The buttons above a list, with what the list asks for. */
@@ -32,7 +33,7 @@ const start = (where: object) => {
       <Said />
     </ListContext.Provider>
   );
-  const { store, World } = around([deal]);
+  const { store, World } = around([deal, kind('company', [field('name')])]);
   store.set(workspaceMemberFormatPreferencesState.atom, (was) => ({ ...was, numberFormat: NumberFormat.SPACES_AND_COMMA }));
   render(<Above />, { wrapper: World });
   return asked;
@@ -72,4 +73,22 @@ it('takes a test away when nothing is left in it', async () => {
   await userEvent.click(choice);
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(asked.where).toBeUndefined());
+});
+
+it('asks for the one that is looked for, also when Enter comes before the answer', async () => {
+  let answer = () => {};
+  jest.spyOn(scope, 'call').mockImplementation((async ([first]: { do: string }[]) => {
+    if (first.do !== 'search') return { answers: [{ rows: [{ id: 'c1', name: 'Fjordbyn' }] }] };
+    await new Promise<void>((go) => (answer = go));
+    return { answers: [{ hits: [{ id: 'c2', kind: 'company', name: 'Åre Fjäll' }] }, { rows: [] }] };
+  }) as never);
+  const asked = start({ field: 'name', has: 'x' });
+  await userEvent.click(screen.getByText('Filtrera'));
+  await userEvent.click(await screen.findByText('firm'));
+  await screen.findByText('Fjordbyn');
+  await userEvent.type(await screen.findByRole('searchbox'), 'are{Enter}');
+  await waitFor(() => {
+    answer();
+    expect(asked.where).toMatchObject({ all: [{ field: 'name' }, { field: 'firm', is: ['c2'] }] });
+  });
 });

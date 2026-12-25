@@ -19,7 +19,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("person", "Person", .Link, to: "person", needed: true)
     b.once("listed.once", "CREATE UNIQUE INDEX \"listed.once\" ON listed (list, person) WHERE trashed_at IS NULL; COMMENT ON INDEX \"listed.once\" IS 'They are on that list already.'")
 
-    b.rule("a-view-says-who-is-on-it", ["listed"], ["list"], view_says, checks: true)?
+    b.rule("a-view-says-who-is-on-it", ["listed"], ["list"], view_says)?
 
     b.more("person")
     b.field("lists", "Mailing lists", .Links, to: "list", formula: scope.linking_by("listed", "person", "list"), reads: "listed.person listed.list")
@@ -222,9 +222,10 @@ pub struct AddToList {
     @std.Json(omit_empty) pub from: Option<scope.Id> = .None,
 }
 
-/// Whoever is put by hand on a list that follows a view would get nothing, and nobody would know.
-priv fn view_says(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    let lists = [line.value("list") for line in lines if line.is_new()]
+priv fn view_says(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } { picked_by_hand([line.value("list") for line in lines])? }
+
+/// Whoever is put by hand on a list that follows a view, or comes to it as two lists become one, would get nothing, and nobody would know.
+priv fn picked_by_hand(lists: Vec<str>) needs { scope.Records } fails { scope.Refusal } {
     let follows: Option<One> = scope.known_one(sql"SELECT id FROM list WHERE id = ANY (${scope.listed(lists)}::uuid[]) AND view IS NOT NULL LIMIT 1")?
     if follows is .Some(one) { fail scope.Refusal { record: .Some(one.id), ..scope.Refusal.on("list", "That list follows a view, so whoever the view shows is on it. Change the view, or have the list stop following it.") } }
 }
@@ -235,6 +236,7 @@ priv const MOST_ADDED: u64 = 50_000
 priv fn add_to_list(ask: AddToList) -> scope.Touched needs { scope.Records } fails { scope.Refusal } {
     let to: Vec<List> = scope.Records.find(scope.Find { kind: "list", fields: .Some([]), fits: .Some(by_id(["${ask.list}"])) })?.each()?
     if to.is_empty() { fail scope.Refusal.new(.Unknown, "That mailing list is gone, or closed to you.") }
+    picked_by_hand(["${ask.list}"])?
     let ids: Vec<scope.Id> = []
     if ask.from is .Some(from) { for one in on_list(from)?.people { ids.push(one.id) } } else if ask.fits is .Some(fits) {
         let after: Option<scope.Id> = .None

@@ -207,7 +207,7 @@ priv const CLIENT: str = """
         if (hearing) return
         hearing = true
         // Until when all that is open is known to be true. The server says what was touched since.
-        let heard = Date.now()
+        let heard = Date.now(), day = new Date().toDateString()
         while (open.size) {
           const stop = new AbortController()
           // The server says something every 20 seconds. A line that has gone without a word, as when a computer slept, is left for a new one.
@@ -217,9 +217,10 @@ priv const CLIENT: str = """
             if (!answer.ok) tell(["*"]) // whoever has been signed out is told so
             if (!answer.ok) { await new Promise((next) => setTimeout(next, 5_000)); throw answer.status }
             const reader = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
-            for (let rest = "", day = new Date().toDateString(), part = await reader.read(); !part.done && open.size; part = await reader.read()) {
+            for (let rest = "", part = await reader.read(); !part.done && open.size; part = await reader.read()) {
               const today = new Date().toDateString()
-              if (day !== today) tell(["*"]) // what is late or due today has changed, and nobody did it
+              // What is late or due today has changed, and nobody did it. A computer that slept over night hears so on a new line.
+              if (day !== today) tell(["*"])
               day = today
               heard = Date.now()
               clearTimeout(silence)
@@ -247,7 +248,8 @@ priv const CLIENT: str = """
             try {
               const answer = await ask()
               entry.rests = answer.rests
-              const text = JSON.stringify(answer)
+              // The next day the same answer looks another way: what was due is late, and today is yesterday.
+              const text = new Date().toDateString() + JSON.stringify(answer)
               if (open.has(entry) && text !== last) { last = text; show(answer) }
             } catch (e) {
               sorry(e)

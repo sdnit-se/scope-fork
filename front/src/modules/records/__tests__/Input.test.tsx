@@ -436,7 +436,10 @@ describe('a link', () => {
     );
   });
 
-  it.each(['{Enter}', '{Tab}'])('is what was found when %s follows the words', async (key) => {
+  it.each([
+    ['{Enter}', 'submit'],
+    ['{Tab}', 'tab'],
+  ])('is what was found when %s follows the words', async (key, by) => {
     jest.spyOn(scope, 'call').mockImplementation(async (steps) => ({
       id: '',
       changes: [],
@@ -452,7 +455,7 @@ describe('a link', () => {
     await userEvent.type(box(), `are${key}`);
     await waitFor(() =>
       expect(left).toEqual([
-        { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
+        { by, saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
       ]),
     );
   });

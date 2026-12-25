@@ -40,7 +40,7 @@ type LinkInputProps = {
 /** Picks the record that a link leads to. One that is not there is made of what was typed, in the same call as the link. */
 export const LinkInput = ({ kind, field, row, typed, isAlone }: LinkInputProps) => {
   const kinds = useAtomValue(kindsState);
-  const { onSubmit, onCancel } = useContext(FieldInputEventContext);
+  const { onSubmit, onCancel, onTab, onShiftTab } = useContext(FieldInputEventContext);
   const id = useAvailableComponentInstanceIdOrThrow(
     RecordFieldComponentInstanceContext,
   );
@@ -56,6 +56,10 @@ export const LinkInput = ({ kind, field, row, typed, isAlone }: LinkInputProps) 
   const box = useRef<HTMLDivElement>(null);
   const now = row?.[field.name] as Linked | null | undefined;
   const fieldLabel = word(field.words);
+
+  const leaveBy = (way?: 'on' | 'back') =>
+    (way === 'on' ? onTab : way === 'back' ? onShiftTab : undefined) ??
+    onSubmit;
 
   useListenClickOutside({
     refs: [box],
@@ -85,9 +89,11 @@ export const LinkInput = ({ kind, field, row, typed, isAlone }: LinkInputProps) 
         picked={now ? [now] : []}
         none={field.needed ? undefined : t`No ${fieldLabel}`}
         upwards={direction === 'upward'}
-        onLeave={() => onCancel?.()}
-        onPick={(one) =>
-          onSubmit?.({
+        onLeave={(way) =>
+          way ? leaveBy(way)?.({ skipPersist: true }) : onCancel?.()
+        }
+        onPick={(one, way) =>
+          leaveBy(way)?.({
             newValue: {
               [field.name]:
                 one && field.type === 'link'

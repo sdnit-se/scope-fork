@@ -5,11 +5,13 @@ import { type Kind } from 'scope';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { writeOnIn } from '@/activities/writeOnIn';
 import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldContext';
 import { useRecordTitleCell } from '@/object-record/record-title-cell/hooks/useRecordTitleCell';
 import { isTitleCellInEditModeComponentState } from '@/object-record/record-title-cell/states/isTitleCellInEditModeComponentState';
 import { type RecordTitleCellContainerType } from '@/object-record/record-title-cell/types/RecordTitleCellContainerType';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
+import { goOn } from '@/records/goOn';
 import { fieldOf } from '@/records/kinds';
 import { useFieldHere } from '@/records/useFieldHere';
 import { useInputSave } from '@/records/useSave';
@@ -89,7 +91,19 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
     setValues(next);
     keep(JSON.stringify(next));
   };
-  const leave = (values: Record<string, string>) => {
+  /** A whole name in the first box is a first and a last name, unless somebody has been at the second and left it empty. */
+  const split = (text: string) => {
+    const [first, ...rest] = text.trim().split(/\s+/);
+
+    return { [parts[0]]: first, [parts[1]]: rest.join(' ') };
+  };
+  const leave = (typed: Record<string, string>) => {
+    const isWhole =
+      parts.length > 1 &&
+      at === 0 &&
+      typed[parts[1]] === '' &&
+      Object.values(was).every((text) => text === '');
+    const values = isWhole ? split(typed[parts[0]]) : typed;
     keep('');
     void save(
       Object.fromEntries(
@@ -105,7 +119,10 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
     focusId: id,
     inputRef: box,
     inputValue: values,
-    onEnter: leave,
+    onEnter: (values) => {
+      leave(values);
+      writeOnIn(row.id);
+    },
     // It leaves a name as it was. One that had none gets what was typed.
     onEscape: (values) => {
       if (Object.values(was).every((text) => text === '')) return leave(values);
@@ -115,8 +132,9 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
     onClickOutside: (_, values) => leave(values),
     onTab: (values) => {
       const next = inputs()[at + 1];
-      if (next === undefined) leave(values);
-      else next.focus();
+      if (next !== undefined) return next.focus();
+      goOn(box.current, row.id);
+      leave(values);
     },
     onShiftTab: (values) => {
       const before = inputs()[at - 1];
@@ -144,22 +162,16 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
           }}
           onChange={(text) => change({ ...values, [part]: text })}
           onPaste={(event) => {
-            const words = event.clipboardData
-              .getData('text')
-              .trim()
-              .split(/\s+/);
+            const text = event.clipboardData.getData('text').trim();
             if (
               parts.length === 1 ||
-              words.length === 1 ||
+              !/\s/.test(text) ||
               Object.values(values).some((text) => text !== '')
             ) {
               return;
             }
             event.preventDefault();
-            change({
-              [parts[0]]: words[0],
-              [parts[1]]: words.slice(1).join(' '),
-            });
+            change(split(text));
           }}
           onClick={(event) => {
             event.stopPropagation();

@@ -8,6 +8,13 @@ it.each([
     ['asa@fjell.example', 'bo@fjell.example'],
   ],
   ['mailto:asa@fjell.example.', ['asa@fjell.example']],
+  ['Lund, Åsa <asa@fjell.example>', ['asa@fjell.example']],
+  [
+    'Lund, Åsa <asa@fjell.example>; von Öberg, Bo <bo@fjell.example>, eva@fjell.example',
+    ['asa@fjell.example', 'bo@fjell.example', 'eva@fjell.example'],
+  ],
+  ['asa@fjell.example, Bo <bo@fjell.example>', ['asa@fjell.example', 'bo@fjell.example']],
+  ['Kim; Åsa <asa@fjell.example>', ['Kim', 'asa@fjell.example']],
   ['<asa@fjell.example>\nbo@fjell.example', ['asa@fjell.example', 'bo@fjell.example']],
   // Whoever sends it is told of this one.
   ['Åsa Lund, bo@fjell.example', ['Åsa Lund', 'bo@fjell.example']],

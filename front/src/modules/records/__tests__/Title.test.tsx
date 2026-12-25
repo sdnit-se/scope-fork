@@ -121,6 +121,21 @@ describe('a new note', () => {
   });
 });
 
+it('leaves the next key alone after the name of what has no text', async () => {
+  const page = document.createElement('div');
+  page.dataset.pageOf = 'f';
+  document.body.append(page);
+  show({ id: 'f', name: 'Nordkraft' });
+  await userEvent.click(screen.getByText('Nordkraft'));
+  await userEvent.type(screen.getByRole('textbox'), ' AB{Enter}');
+  const heard = jest.fn();
+  document.addEventListener('keydown', heard);
+  await userEvent.keyboard('//');
+  expect(heard).toHaveBeenCalledTimes(2);
+  document.removeEventListener('keydown', heard);
+  page.remove();
+});
+
 it.each([
   ['Kim Lund Berg{Enter}', { given: 'Kim', family: 'Lund Berg' }],
   ['Anna Karin{Tab}Lund{Enter}', { given: 'Anna Karin', family: 'Lund' }],

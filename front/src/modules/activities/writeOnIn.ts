@@ -43,7 +43,10 @@ export const writeOnIn = (id: Id) => {
     window.removeEventListener('focusin', stop, true);
   };
   const hear = (event: KeyboardEvent) => {
-    if (!document.querySelector(`[data-page-of="${id}"]`)) return stop();
+    // A company has no such text, and the key is for something else, as / is for the search.
+    const isThere = textOf(id) !== null || tabs.has(id);
+    if (!isThere || !document.querySelector(`[data-page-of="${id}"]`))
+      return stop();
     const letter = letterOf(event);
     if (!letter) return;
     stop();

@@ -76,6 +76,7 @@ export const DropdownMenuSearchInput = forwardRef<
         // In a dropdown, Enter picks the first of what it finds, and the arrows go from it to them.
         data-dropdown-search=""
         data-finds-nothing={props['data-finds-nothing']}
+        aria-busy={props['aria-busy']}
         ref={ref}
       />
     </StyledDropdownMenuSearchInputContainer>

@@ -64,6 +64,8 @@ export const LinkInput = ({ kind, field, row, typed, isAlone }: LinkInputProps) 
     refs: [box],
     callback: (event) => {
       if (event.target instanceof HTMLInputElement) return;
+      // Enter has been pressed, and it closes by itself when the answer comes. Until then whoever creates the record waits for it.
+      if (box.current?.querySelector('input[aria-busy="true"]')) return;
       if (!isForButton(event.target, box.current?.querySelector('input')?.value)) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -93,10 +95,10 @@ export const LinkInput = ({ kind, field, row, typed, isAlone }: LinkInputProps) 
         onLeave={(way) =>
           way ? leaveBy(way)?.({ skipPersist: true }) : onCancel?.()
         }
-        onPick={(one, way, isLeft) =>
+        onPick={(one, way, isClosed) =>
           leaveBy(way)?.({
             // Another may be open by then.
-            skipClose: isLeft,
+            skipClose: isClosed,
             newValue: {
               [field.name]:
                 one && field.type === 'link'

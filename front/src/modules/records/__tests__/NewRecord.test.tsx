@@ -542,9 +542,9 @@ describe('a company that is looked for', () => {
   });
 
   it.each([
-    ['Escape', () => userEvent.keyboard('{Escape}')],
-    ['a press on the next field', () => userEvent.click(screen.getByLabelText('place'))],
-  ])('is not left out when somebody takes it back with %s while it is looked for', async (_, takeBack) => {
+    ['Escape', () => userEvent.keyboard('{Escape}'), undefined],
+    ['a press on the next field', () => userEvent.click(screen.getByLabelText('place')), 'c1'],
+  ])('is not left out when somebody takes it back with %s while it is looked for', async (_, takeBack, firm) => {
     const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
     await begin(around(kinds), ['name', 'firm', 'place']);
     await screen.findByRole('textbox');
@@ -552,12 +552,32 @@ describe('a company that is looked for', () => {
     await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
     await userEvent.keyboard('{Control>}{Enter}{/Control}');
     await takeBack();
-    await waitFor(() => expect(screen.queryByPlaceholderText('Sök')).toBeNull());
-    answer();
+    await waitFor(() => {
+      answer();
+      expect(screen.queryByPlaceholderText('Sök')).toBeNull();
+    });
     await new Promise((next) => setTimeout(next, 100));
     expect(made).toEqual([]);
     await make();
     await waitFor(() => expect(made).toHaveLength(1));
+    expect((made as Change[])[0].set).toHaveProperty('name', 'Åkeriet');
+    expect((made as (Change & { set: { firm?: string } })[])[0].set.firm).toBe(firm);
+  });
+
+  it('is in the record also when somebody has pressed Enter and then elsewhere before they create it', async () => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(screen.getByLabelText('place'));
+    await userEvent.click(screen.getByRole('button', { name: /^Skapa/ }));
+    await waitFor(() => {
+      answer();
+      expect(made).toHaveLength(1);
+    });
+    expect(made).toMatchObject([{ set: { name: 'Åkeriet', firm: 'c1' } }]);
   });
 
   it('is the one that the arrows went to', async () => {

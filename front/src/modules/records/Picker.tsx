@@ -215,8 +215,8 @@ type PickerProps = {
   typed?: string;
   /** Whether it opens upwards, with the words to look for next to what it opened from. */
   upwards?: boolean;
-  /** `way` says where Tab and Shift+Tab go on to. With `isLeft` somebody has pressed elsewhere before the answer, and this is closed by now. */
-  onPick: (picked: Picked | null, way?: Way, isLeft?: boolean) => void;
+  /** `way` says where Tab and Shift+Tab go on to. With `isClosed` this has closed already, before the answer to what somebody pressed Enter on. */
+  onPick: (picked: Picked | null, way?: Way, isClosed?: boolean) => void;
   /** Makes a new one of what was typed. */
   onMake?: (kind: string, words: string) => void;
   onLeave: (way?: Way) => void;
@@ -235,8 +235,8 @@ export const Picker = ({
   without = [],
   typed = '',
   upwards,
-  onPick,
-  onMake,
+  onPick: pick,
+  onMake: make,
   onLeave,
 }: PickerProps) => {
   const all = useAtomValue(kindsState);
@@ -262,7 +262,7 @@ export const Picker = ({
     ...hits.filter(({ id }) => !without.includes(id) && (isLooking || !has(id))),
   ];
   const isNothing = isLooking && isFresh && shown.length === 0;
-  const makes = onMake
+  const makes = make
     ? kinds.filter((name) => {
         const kind = kindOf(all, name);
 
@@ -277,6 +277,17 @@ export const Picker = ({
         );
       })
     : [];
+
+  /** Picks what Enter or Tab meant also when this closes before the answer, and nobody has taken it back or picked another. */
+  const ifClosed = useRef<() => Promise<void>>(undefined);
+  const onPick: typeof pick = (...one) => {
+    ifClosed.current = undefined;
+    pick(...one);
+  };
+  const onMake: typeof make = (...one) => {
+    ifClosed.current = undefined;
+    make?.(...one);
+  };
 
   useHotkeysOnFocusedElement({
     keys: Key.Escape,
@@ -299,19 +310,17 @@ export const Picker = ({
   // It is given on once this has closed, since by then the keyboard is where it goes next, such as on the cell below.
   const isPicked = useRef(false);
   const giveOn = useRef<(isGoneOn: boolean) => void>(undefined);
-  /** Picks it all the same when somebody presses elsewhere before the answer. They have pressed Enter or Tab, and only Escape takes that back. */
-  const ifLeft = useRef<() => Promise<void>>(undefined);
   useEffect(
     () => () => {
       giveOn.current?.(isPicked.current);
-      void ifLeft.current?.();
+      void ifClosed.current?.();
     },
     [],
   );
   useEffect(() => {
     if (!isWaiting) return undefined;
     const hear = ({ key }: KeyboardEvent) => {
-      if (key === Key.Escape) ifLeft.current = undefined;
+      if (key === Key.Escape) ifClosed.current = undefined;
     };
     window.addEventListener('keydown', hear, true);
 
@@ -322,13 +331,15 @@ export const Picker = ({
     const bestOf = (found: Picked[]) =>
       found.find(({ id }) => !without.includes(id));
     whenFound((found) => {
-      ifLeft.current = undefined;
+      ifClosed.current = undefined;
       const best = bestOf(found);
       if (!best) return;
       isPicked.current = true;
       onPick(best, ...(way ? [way] : []));
     });
-    ifLeft.current = async () => {
+    // What is picked in a panel is only for that, and is gone with it.
+    if (stays) return;
+    ifClosed.current = async () => {
       const sorry = (children: string) =>
         enqueueToast({
           status: 'error',
@@ -338,7 +349,7 @@ export const Picker = ({
         });
       try {
         const best = bestOf(await find(all, kinds, words));
-        if (best) onPick(best, undefined, true);
+        if (best) pick(best, undefined, true);
         else sorry(t`Nothing goes by what you typed, so it is not saved:`);
       } catch (error) {
         sorry(sentence(error));
@@ -353,7 +364,7 @@ export const Picker = ({
       value={words}
       onChange={({ target }) => {
         setWords(target.value);
-        ifLeft.current = undefined;
+        ifClosed.current = undefined;
       }}
       onKeyDown={(event) => {
         const { key } = event;
@@ -383,6 +394,7 @@ export const Picker = ({
       }}
       autoFocus
       data-finds-nothing={isNothing ? '' : undefined}
+      aria-busy={isWaiting || undefined}
       role="combobox"
     />,
     <DropdownMenuItemsContainer key="found" hasMaxHeight isMultiSelect={many}>

@@ -139,7 +139,11 @@ const TestChip = ({ list, where, n }: { list: List; where: Where; n: number }) =
             Icon={at ? iconOf(at.field) : IconFilter}
             name={at ? at.words : where.words ? t`Search` : t`Advanced filter`}
             value={at ? said : where.words ? `: ${where.words}` : ` · ${inside}`}
-            onRemove={() => change(undefined)}
+            onRemove={() => {
+              change(undefined);
+              // The next test on the same field takes this one's place, and begins anew.
+              tests.end();
+            }}
           />
         }
       />
@@ -214,7 +218,7 @@ const SortButton = ({ list }: { list: List }) => {
 /** What stands above a list: which view it is, the words to look for, tests, orders and how it looks. */
 export const Bar = ({ count }: { count?: number }) => {
   const list = useList();
-  const { place, kind, view, kept, words, trashed, isTried, tryOut, keep, reset } = list;
+  const { place, kind, view, kept, words, trashed, isTried, tryOut, keep, unask } = list;
   const picks = usePicks(place);
   const isMobile = useIsMobile();
   const isNarrow = useWorkspaceSurface().type === 'side-panel' || isMobile;
@@ -282,7 +286,7 @@ export const Bar = ({ count }: { count?: number }) => {
             </div>
             {isTried && (
               <div>
-                <LightButton emphasis="subtle" onClick={reset}>{t`Reset`}</LightButton>
+                <LightButton emphasis="subtle" onClick={unask}>{t`Reset`}</LightButton>
                 {!isMobile && <Button size="sm" variant="outline" color="accent" onClick={() => (kept.owner ? void keep() : saveAs())}>{kept.owner ? t`Update view` : t`Save as mine`}</Button>}
               </div>
             )}

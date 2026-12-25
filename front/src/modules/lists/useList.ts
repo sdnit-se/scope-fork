@@ -20,8 +20,11 @@ export type Tried = Partial<Pick<View, 'columns' | 'groups' | 'looks'>> & {
   order?: string[];
   words?: string;
   trashed?: boolean;
-  /** Whether a link brought them here. What it asks for is shown once, and what they had left stays for the next time. */
-  passing?: boolean;
+  /**
+   * What they had asked before a link brought them here, and how it was grouped. While what the link asks is shown, these are for that once, and
+   * the ones from before come back after it and stay for the next time.
+   */
+  before?: Pick<Tried, 'where' | 'order' | 'groups' | 'looks'>;
   /** Whether they look among all, without the tests that the view has of its own, for as long as they look for something. */
   wide?: boolean;
 };
@@ -56,15 +59,29 @@ const left = (name: string): Tried => {
     return {};
   }
 };
-const leave = (name: string, { words: _, trashed: __, wide: ___, passing, ...tried }: Tried) => {
+/** What stands for the next time: how somebody has arranged the list, and what they asked themselves. */
+const lasting = ({ words: _, trashed: __, wide: ___, before, ...rest }: Tried): Tried => ({ ...rest, ...before });
+/** The same without what they asked, or with what they asked before a link brought them here. */
+const unasked = ({ where: _, order: __, ...rest }: Tried) => lasting(rest);
+const leave = (name: string, now: Tried) => {
   // A block on a page has no buttons that would tell of it.
-  if (passing || name.startsWith('block-')) return;
+  if (name.startsWith('block-')) return;
+  const tried = lasting(now);
   try {
     if (Object.values(tried).every((one) => one === undefined)) localStorage.removeItem(keyOf(name));
     else localStorage.setItem(keyOf(name), JSON.stringify(tried));
   } catch {
     // A browser that lets nobody keep anything has it until the page closes.
   }
+};
+/**
+ * What a link asks, over what somebody has made of a view with these groups. It leads to all that was counted where it stands, so what they look
+ * for in the list, the trash and the columns that the view hides have no part in it.
+ */
+export const led = (was: Tried, link: Tried, kept: View['groups']): Tried => {
+  const { where, order, groups, looks, before = { where, order, groups, looks } } = was;
+  const now = groups === undefined ? kept : groups;
+  return { ...was, words: undefined, trashed: undefined, wide: undefined, groups: now?.shown ? { ...now, shown: undefined } : groups, ...link, before };
 };
 /** Two tabs go each their own way, and the one that was changed last is what the next one begins with. */
 export const triedIn = family((name) => {
@@ -136,7 +153,7 @@ export type List = {
   limit?: number;
   /** What a view would ask for to show exactly this. */
   asked: View['ask'];
-  /** Whether the tests, the words or the order are others than the view has. */
+  /** Whether the tests, the words or the order are others than the view has, or a link brought them here and nothing of it is kept yet. */
   isTried: boolean;
   /** Whether anything at all is, such as the columns or the groups. */
   isOther: boolean;
@@ -148,6 +165,8 @@ export type List = {
   keep: () => Promise<void>;
   /** Shows the view as it is kept. */
   reset: () => void;
+  /** Asks what the view asks, or what they had asked before a link, and leaves how they have arranged it. */
+  unask: () => void;
 };
 
 export const ListContext = createContext<List | null>(null);
@@ -168,22 +187,22 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
 
   return useMemo(() => {
     const kept = { ...saved, groups: groupsNow(kind, saved.groups) };
-    const { where: all = kept.ask.where, order = kept.ask.order, words = '', trashed = false, wide, passing: _, ...shown } = tried;
+    const { where: all = kept.ask.where, order = kept.ask.order, words = '', trashed = false, wide, before, columns = kept.columns, groups = kept.groups, looks = kept.looks } = tried;
     const [tests, usual] = [testsIn(all ?? undefined), testsIn(kept.ask.where)];
     const more = tests.filter((one) => !usual.some((other) => same(one, other)));
     const isNarrow = more.length < tests.length && (more.length > 0 || words.trim() !== '');
     const isWide = wide && isNarrow;
     const where = isWide ? both(...more) : all;
     const said = words.trim() !== '' && { words: words.trim() };
-    const view: View = { ...kept, ...shown, ask: { kind: kind.name, where: where ?? undefined, order } };
-    view.groups = groupsNow(kind, view.groups);
+    const view: View = { ...kept, columns, looks, groups: groupsNow(kind, groups), ask: { kind: kind.name, where: where ?? undefined, order } };
     const mayKeep = isKept(kept) && may.includes('change') && (kept.owner !== null || may.includes('do'));
     const tryOut = (next: Tried) =>
       setTried((was) => ({ ...was, ...next, ...(next.words?.trim() === '' && { wide: undefined }), ...(isWide && next.where !== undefined && { where: both(...usual, next.where) ?? null }) }));
     const asked = { ...view.ask, where: both(view.ask.where, said) };
     const isOwn = kept.owner !== null;
+    const isLed = before !== undefined;
     const within = withinShown(kind, view);
-    const isTried = !same(asked.where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
+    const isTried = isLed || !same(asked.where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
 
     return {
       place,
@@ -203,7 +222,8 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
       tryOut,
       set: ({ columns, groups, looks, ...rest }) => {
         const change = { ...rest, ...(columns && { columns }), ...(groups !== undefined && { groups }), ...(looks && { looks }) };
-        if (mayKeep && isOwn) void save('view', kept.id, change);
+        const isForOnce = isLed && (groups !== undefined || looks !== undefined);
+        if (mayKeep && isOwn && !isForOnce) void save('view', kept.id, change);
         else tryOut(change as Tried);
       },
       keep: async () => {
@@ -212,7 +232,8 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
         const isDone = await save('view', kept.id, { ask: isOwn ? asked : view.ask, columns, groups, looks });
         if (isDone) setTried(({ words, trashed }) => ({ trashed, ...(!isOwn && { words }) }));
       },
-      reset: () => setTried({}),
+      reset: () => setTried(({ before }) => ({ where: before?.where, order: before?.order })),
+      unask: () => setTried(unasked),
     };
     // `saved` is the same as long as nothing in it changes.
     // oxlint-disable-next-line react-hooks/exhaustive-deps

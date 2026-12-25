@@ -55,3 +55,6 @@ export function sendDay(at: Date, long = false, now: Date = new Date()): string 
 }
 
 export const sendTime = (at: Date): string => t('at {time}', { time: wall.format(at).slice(11).replace(':', '.') });
+
+/** The day and the time of day of a moment, as somebody picks them. */
+export const slotOf = (at: Date): { day: string; hour: string } => ({ day: localDay(at), hour: wall.format(at).slice(11) });

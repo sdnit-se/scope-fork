@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
@@ -8,6 +8,9 @@ import { Bar } from '@/lists/Bar';
 import { ListContext, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
+
+let isPhone = false;
+jest.mock('twenty-ui/utilities', () => ({ ...jest.requireActual<object>('twenty-ui/utilities'), useIsMobile: () => isPhone }));
 
 const deal = kind('deal', [
   field('name'),
@@ -91,4 +94,15 @@ it('asks for the one that is looked for, also when Enter comes before the answer
     answer();
     expect(asked.where).toMatchObject({ all: [{ field: 'name' }, { field: 'firm', is: ['c2'] }] });
   });
+});
+
+it('leaves the row with the buttons to them on a phone, where a search beside them would push them off the screen', () => {
+  const beside = () => screen.getByRole('button', { name: 'Filtrera' }).parentElement?.parentElement?.contains(screen.getByRole('textbox', { name: 'Sök' }));
+  start({});
+  expect(beside()).toBe(true);
+  cleanup();
+  isPhone = true;
+  start({});
+  expect(beside()).toBe(false);
+  isPhone = false;
 });

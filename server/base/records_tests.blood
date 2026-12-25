@@ -151,11 +151,11 @@ test "today begins where the caller is, and so does a month" {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
             let tess = Actor { zone: "Pacific/Auckland", ..hired("Tess", ["seller"])? }
-            // Half an hour into the first of March in Stockholm, which is still February in UTC and long past noon in Auckland.
-            let _ = tried(sven, "change", these([Change.make("task", new_id()?, [to("title", "Early"), to("due", "2027-02-28T23:30:00Z")])]))?
+            // Half an hour into the first of March in Stockholm, which was still February in UTC and long past noon in Auckland.
+            let _ = tried(sven, "change", these([Change.make("task", new_id()?, [to("title", "Early"), to("due", "2026-02-28T23:30:00Z")])]))?
             let ask = asking("task", r#"{"by":"due","per":"month"}"#)
-            assert at(tried(sven, "total", ask)?, "groups.0.key") == "2027-03-01"
-            assert at(tried(Actor { zone: "UTC", ..sven.clone() }, "total", ask)?, "groups.0.key") == "2027-02-01"
+            assert at(tried(sven, "total", ask)?, "groups.0.key") == "2026-03-01"
+            assert at(tried(Actor { zone: "UTC", ..sven.clone() }, "total", ask)?, "groups.0.key") == "2026-02-01"
             // A task due at the first minute of today in Auckland is due today there.
             let start = Db.ask(sql"SELECT to_json((now() AT TIME ZONE 'Pacific/Auckland')::date::timestamp AT TIME ZONE 'Pacific/Auckland') #>> '{}'")?
             let _ = tried(tess, "change", these([Change.make("task", new_id()?, [to("title", "Now"), to("due", start)])]))?
@@ -166,24 +166,29 @@ test "today begins where the caller is, and so does a month" {
 }
 
 test "days are counted from now by hours, weeks, months and years, and a test can be turned round" {
-    provide { Trying } {
+    // An afternoon, five minutes into a year, just after the hour that the night to summer lacks, and both of those that the night to winter has.
+    for (now, last_month, last_hour) in [("2026-12-17T13:00:00Z", "last", "just"), ("2026-12-31T23:05:00Z", "just|last|old", "first|just"), ("2027-03-28T01:05:00Z", "last", "just"), ("2027-10-31T00:30:00Z", "last", "just"), ("2027-10-31T01:30:00Z", "last", "just")] { provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            it_is(now)?
             let sven = hired("Sven", ["seller"])?
             let made: Vec<Change> = []
             // The ends of last month, this one and this year, and a moment ago.
-            for (title, due) in [("last", "date_trunc('month', here) - interval '1 day'"), ("first", "date_trunc('month', here)"), ("next", "date_trunc('month', here) + interval '1 month'"), ("old", "date_trunc('year', here) - interval '1 day'"), ("just", "here - interval '10 minutes'")] {
-                made.push(Change.make("task", new_id()?, [to("title", title), to("due", Db.ask(sql"SELECT to_json((${sql.frag(due)}) AT TIME ZONE 'Europe/Stockholm') #>> '{}' FROM (SELECT now() AT TIME ZONE 'Europe/Stockholm' AS here) x")?)]))
+            for (title, due) in [("last", "(date_trunc('month', here) - interval '1 day') AT TIME ZONE zone"), ("first", "date_trunc('month', here) AT TIME ZONE zone"), ("next", "(date_trunc('month', here) + interval '1 month') AT TIME ZONE zone"), ("old", "(date_trunc('year', here) - interval '1 day') AT TIME ZONE zone"), ("just", "now() - interval '10 minutes'")] {
+                made.push(Change.make("task", new_id()?, [to("title", title), to("due", Db.ask(sql"SELECT to_json(${sql.frag(due)}) #>> '{}' FROM (SELECT now() AT TIME ZONE 'Europe/Stockholm' AS here, 'Europe/Stockholm' AS zone) x")?)]))
             }
             made.push(Change.make("task", new_id()?, [to("title", "never")]))
             let _ = tried(sven, "change", these(made))?
             for (fits, titles) in [
-                (r#"{"field":"due","from":"month-1m","before":"month"}"#, "last"), (r#"{"field":"due","from":"month+1m","before":"month+2m"}"#, "next"), (r#"{"field":"due","from":"now-1h","before":"now"}"#, "just"),
+                (r#"{"field":"due","from":"month-1m","before":"month"}"#, last_month.clone()), (r#"{"field":"due","from":"month+1m","before":"month+2m"}"#, "next"), (r#"{"field":"due","from":"now-1h","before":"now"}"#, last_hour.clone()), (r#"{"field":"due","from":"now","before":"now+1h"}"#, ""),
                 (r#"{"none":[{"field":"due","from":"-90000d"}]}"#, "never"), (r#"{"none":[{"field":"due","from":"year"},{"field":"due","empty":true}],"all":[{"field":"title","is":"old"}]}"#, "old"), (r#"{"words":"NEV"}"#, "never"), (r#"{"words":"in prog"}"#, ""), (r#"{"words":"to do","all":[{"field":"title","is":"first"}]}"#, "first"),
-            ] { assert at(tried(sven, "find", asking("task", "{\"fields\":[\"title\"],\"where\":$fits}"))?, "rows.*.title") == titles }
+            ] {
+                let found = at(tried(sven, "find", asking("task", "{\"fields\":[\"title\"],\"order\":[\"title\"],\"where\":$fits}"))?, "rows.*.title")
+                std.test.assert_msg(found == titles, "at $now $fits finds $found")
+            }
             for odd in ["month+", "month1m", "+", "-1", "-1x", "decade", "+1 d", "--1d"] { assert refusal(sven, "find", asking("task", "{\"where\":{\"field\":\"due\",\"from\":\"$odd\"}}")).starts_with("invalid: Due cannot hold") }
             assert refusal(sven, "find", asking("task", r#"{"where":{"field":"due","to":"today"}}"#)).contains("so say `before`")
         }
-    }
+    } }
 }
 
 test "what links to a record is among its fields: the first ten by name, and only what the caller may see" {

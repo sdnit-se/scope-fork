@@ -99,15 +99,11 @@ const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * The choices that a list means, a line for each, `now` that they are these and stood as `began` when somebody began to write in it. One that
- * is there already stays the same one, whatever its capitals. So does the only one whose words are others, or its records would lose it. Of
- * several at once, and of a line that was empty in between, nobody can say what it was, so what goes is named when it is saved.
+ * The choices that a list means, a line for each, when they stood as `began`. One that is there already stays the same one, whatever its
+ * capitals. So does one with other words that stands alone between the same two as before, or its records would lose it. Every other line is
+ * a new choice, and what goes is named when it is saved.
  */
-export const pasted = (
-  text: string,
-  now: Written[],
-  began: Written[],
-): Written[] => {
+export const pasted = (text: string, began: Written[]): Written[] => {
   const all = text
     .split('\n')
     .map((line) => line.trim())
@@ -115,21 +111,25 @@ export const pasted = (
   const lines = all.filter(
     (line, at) => all.findIndex((one) => same(one, line)) === at,
   );
-  const called = (among: Written[], line: string) =>
-    among.find(({ words }) => same(words, line));
-  const found = lines.map((line) => called(now, line));
-  const free = (one: Written | undefined) =>
-    found.some((other) => other && other.key === one?.key) ? undefined : one;
-  lines.forEach((line, at) => (found[at] ??= free(called(began, line))));
-  const at = found.indexOf(undefined);
-  const isOnly = at >= 0 && at === found.lastIndexOf(undefined);
-  if (isOnly && lines.length === now.length) found[at] = free(now[at]);
+  const places = lines.map((line) =>
+    began.findIndex(({ words }) => same(words, line)),
+  );
+  const reworded = (at: number) => {
+    const before = at === 0 ? -1 : places[at - 1];
+    const after = at === lines.length - 1 ? began.length : places[at + 1];
+    const isKnown = (at === 0 || before >= 0) && after === before + 2;
 
-  return lines.map((line, nr) => ({
-    ...(found[nr] ?? {
-      ...fresh(line, now),
-      color: MAIN_COLOR_NAMES[nr % MAIN_COLOR_NAMES.length],
-    }),
+    return isKnown && !places.includes(before + 1)
+      ? began[before + 1]
+      : undefined;
+  };
+
+  return lines.map((line, at) => ({
+    ...(began[places[at]] ??
+      reworded(at) ?? {
+        ...fresh(line, began),
+        color: MAIN_COLOR_NAMES[at % MAIN_COLOR_NAMES.length],
+      }),
     words: line,
   }));
 };
@@ -198,7 +198,7 @@ export const Choices = ({ value, onChange, several, disabled }: ChoicesProps) =>
                   <Dropdown.ActionItem
                     startIcon={<IconPencil />}
                     onClick={() => {
-                      setBegan(value);
+                      setBegan(value.filter(({ words }) => words.trim()));
                       setText(
                         text === undefined
                           ? value.map(({ words }) => words).join('\n')
@@ -232,7 +232,7 @@ export const Choices = ({ value, onChange, several, disabled }: ChoicesProps) =>
             value={text}
             onChange={(next) => {
               setText(next);
-              onChange(pasted(next, value, began));
+              onChange(pasted(next, began));
             }}
             minRows={5}
             maxRows={15}

@@ -1,38 +1,35 @@
-import { pasted, written, type Written } from '~/areas/shape/Choices';
+import { pasted, written } from '~/areas/shape/Choices';
 
 const began = written([
-  { is: 'java', words: 'Java', color: 'blue' },
-  { is: 'react', words: 'Raect', color: 'red' },
-  { is: 'go', words: 'Go', color: 'green' },
+  { is: 'java', words: 'Java' },
+  { is: 'react', words: 'Raect' },
+  { is: 'go', words: 'Go' },
+  { is: 'customer', words: 'Customer' },
+  { is: 'customer_old', words: 'Customer old' },
 ]);
 
-/** What becomes of the choices when the text goes through these, one after the other, as while somebody types. */
-const through = (...texts: string[]) =>
-  texts
-    .reduce<Written[]>((now, text) => pasted(text, now, began), began)
-    .map(({ is, words }) => `${is || '+'}=${words}`)
+/** Which choice each line is, and `+` for a new one. */
+const means = (...lines: string[]) =>
+  pasted(lines.join('\n'), began)
+    .map(({ is }) => is || '+')
     .join(' ');
 
-const typed = (before: string, words: string[], after: string) =>
-  words.map((word) => `${before}\n${word}\n${after}`);
-
-it('keeps a choice whose words are corrected letter by letter, and then another one', () => {
-  const first = typed('Java', ['Raec', 'Rae', 'Ra', 'Re', 'Rea', 'Reac', 'React'], 'Go');
-  expect(through(...first)).toBe('java=Java react=React go=Go');
-  expect(through(...first, 'Java\nReact\nG', 'Java\nReact\nGo', 'Java\nReact\nGol')).toBe('java=Java react=React go=Gol');
+it('keeps the choices whose words are corrected, also when others are added and taken away', () => {
+  const all = 'java react go customer customer_old';
+  expect(means('Java', 'React', 'Go', 'Customer', 'Customer new')).toBe(all);
+  expect(means('JAVA ', 'React', '', 'Go', 'Customer', 'Customer old', 'Rust')).toBe(`${all} +`);
+  expect(means('Java 21', 'Raect', 'Golang', 'Customer')).toBe('java react go customer');
+  expect(pasted('Java\nReact\nGo', began)[1]).toMatchObject({ is: 'react', words: 'React' });
 });
 
-it('finds a choice again that went for a moment, as when two lines are joined by a slip', () => {
-  expect(through('JavaRaect\nGo', 'Java\nRaect\nGo')).toBe('java=Java react=Raect go=Go');
+it('finds them again in another order', () => {
+  expect(means('Go', 'Java', 'Raect')).toBe('go java react');
 });
 
-it('makes a new choice of a line that is added, and of several that are pasted, and lets go of what is taken away', () => {
-  expect(through('Java\nRaect\nGo\nR', 'Java\nRaect\nGo\nRust')).toBe('java=Java react=Raect go=Go +=Rust');
-  expect(through('Java\nRust\nZig')).toBe('java=Java +=Rust +=Zig');
-  expect(through('Java\nGo\nRust')).toBe('java=Java go=Go +=Rust');
-  expect(through('Java\nGo')).toBe('java=Java go=Go');
-  // All of it is marked and typed over, line by line.
-  expect(through('X', 'X\n', 'X\nY', 'X\nY\n', 'X\nY\nZ', 'X\nY\nZi')).toBe('+=X +=Y +=Zi');
-  // The words of a choice that has others now are a choice of their own.
-  expect(through(...typed('Java', ['React'], 'Go'), 'Java\nReact\nGo\nRaect')).toBe('java=Java react=React go=Go +=Raect');
+it('takes a line for a new choice when nobody can say which one it was', () => {
+  expect(means('X', 'Y', 'Z', 'A', 'B')).toBe('+ + + + +');
+  expect(means('Java', 'X', 'Y', 'Customer', 'Customer old')).toBe('java + + customer customer_old');
+  expect(means('JavaRaect', 'Go', 'Customer', 'Customer old')).toBe('+ go customer customer_old');
+  expect(means('Java', 'React', 'Go', 'Raect')).toBe('java + go react');
+  expect(means('Java', 'Raect', 'Customer', 'Customer old', 'Golang')).toBe('java react customer customer_old +');
 });

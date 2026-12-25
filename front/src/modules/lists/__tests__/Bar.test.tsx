@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { scope } from 'scope';
+import { type Find, scope } from 'scope';
 
 import { NumberFormat } from '@/localization/constants/NumberFormat';
 import { workspaceMemberFormatPreferencesState } from '@/localization/states/workspaceMemberFormatPreferencesState';
@@ -113,6 +113,28 @@ describe('a view that somebody saves as their own', () => {
   it('has new ones when it looks another way', async () => {
     expect(await save('board', 'Tabell')).toMatchObject({ looks: 'table', groups: null });
   });
+});
+
+it('names whom a list is about, also where that can be of several kinds', async () => {
+  jest.spyOn(scope, 'watch').mockReturnValue(() => {});
+  const task = kind('task', [field('name'), field('about', { type: 'links' })]);
+  const rows: Record<string, object[]> = { company: [{ id: 'c1', name: 'Fjordbyn' }], person: [{ id: 'p1', name: 'Åsa Öberg' }] };
+  jest.spyOn(scope, 'act').mockImplementation((async (_: string, { kind: of, where }: Find) => ({
+    answer: { groups: [], rests: [], rows: (rows[of] ?? []).filter((row) => [where?.is].flat().includes((row as { id: string }).id)) },
+  })) as never);
+  jest.spyOn(scope, 'watch').mockImplementation(((ask: () => Promise<unknown>, hear: (answer: unknown) => void) => {
+    void ask().then(hear);
+    return () => {};
+  }) as never);
+  const view = viewOf({ id: 'about', name: 'All', looks: 'table', ask: { kind: 'task', where: { field: 'about', is: ['c1', 'p1'] } }, columns: [], groups: null });
+  const { World } = around([task, kind('company', [field('name')]), kind('person', [field('name')])]);
+  const Above = () => (
+    <ListContext.Provider value={useListOf('place', task, [view], view)}>
+      <Bar />
+    </ListContext.Provider>
+  );
+  render(<Above />, { wrapper: World });
+  expect(await screen.findByText(': Fjordbyn, Åsa Öberg')).toBeVisible();
 });
 
 describe('a rule of an advanced filter that is emptied', () => {

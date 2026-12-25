@@ -15,14 +15,14 @@ priv fn inbox_item(by: Actor, title: str) -> scope.inbox.Item needs { Db, Vault,
 /// A moment some hours from now, as a field of a time takes it.
 priv fn hours(n: i64) -> str needs { Db } fails { Refusal } { Db.ask(sql"SELECT to_json(now() + make_interval(hours => $n::int)) #>> '{}'")? }
 
-test "the inbox shows what waits for me, late first, and nobody else's" {
+test "the inbox shows what waits for me, and nobody else's" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let (sven, tove) = (hired("Sven", ["seller"])?, hired("Tove", ["seller"])?)
             let (asa, fjell, call) = (new_id()?, new_id()?, new_id()?)
             let _ = tried(sven, "change", these([
                 Change.make("company", fjell, [to("name", "Fjell")]), Change.make("person", asa, [to("given", "Åsa"), to("company", fjell)]),
-                Change.make("task", call, [to("title", "Tomorrow"), to("owner", "me"), to("due", hours(24)?)]), Change.make("task", new_id()?, [to("title", "Late"), to("owner", "me"), to("due", hours(-1)?)]),
+                Change.make("task", call, [to("title", "Tomorrow"), to("owner", "me"), to("due", hours(24)?)]), Change.make("task", new_id()?, [to("title", "Late"), to("owner", "me"), to("due", hours(0)?)]),
                 Change.make("about", new_id()?, [to("item", call), to("target", asa)]),
                 Change.make("task", new_id()?, [to("title", "New without a time"), to("owner", "me")]), Change.make("task", new_id()?, [to("title", "Done"), to("owner", "me"), to("state", "done")]),
                 Change.make("task", new_id()?, [to("title", "Somebody else's"), to("owner", tove.member)]),
@@ -30,10 +30,10 @@ test "the inbox shows what waits for me, late first, and nobody else's" {
                 Change.make("deal", new_id()?, [to("name", "Recruitment"), to("owner", "me"), to("closes", "2026-01-02"), to("stage", "proposal"), to("sort", "recruitment")]),
                 Change.make("application", new_id()?, [to("name", "Just applied"), to("owner", "me"), to("stage", "application")]), Change.make("application", new_id()?, [to("name", "Hired"), to("owner", "me"), to("stage", "hired")]),
             ]))?
-            assert whats(sven)? == "Should have closed|Late|Tomorrow|Just applied|New without a time" || whats(sven)? == "Should have closed|Late|Tomorrow|New without a time|Just applied"
+            assert whats(sven)? == "Late|Just applied|New without a time|Tomorrow|Should have closed" || whats(sven)? == "Late|New without a time|Just applied|Tomorrow|Should have closed"
             assert whats(tove)? == "Somebody else's"
             let box = inbox_of(sven)?
-            assert [one.late for one in box.items] == [true, true, false, false, false] && box.unread == 5 && box.missing.is_empty()
+            assert [one.late for one in box.items] == [true, false, false, false, true] && box.unread == 5 && box.missing.is_empty()
             for kind in ["task", "mark", "deal", "application", "submission"] { assert box.rests.contains(kind) }
             assert inbox_item(sven, "Tomorrow")?.about == "Åsa · Fjell" && inbox_item(sven, "Tomorrow")?.state == "To do" && inbox_item(sven, "Tomorrow")?.person == .Some(asa) && inbox_item(sven, "Should have closed")?.about == "Fjell"
             // Who a task is about may be in the trash, and the task is still to be done.
@@ -42,7 +42,22 @@ test "the inbox shows what waits for me, late first, and nobody else's" {
             // A role that sees none of it still has an inbox, and one that sees a kind but not all of it hears so.
             assert refusal(Actor { roles: ["none"], ..sven.clone() }, "inbox", Nothing {}) == "done"
             let _ = tried(olga()?, "change", these([Change.to("field", id_of("field:deal.closes"), [to("closed", true)])]))?
-            assert inbox_of(sven)?.missing == ["deal"] && whats(sven)?.starts_with("Late|Tomorrow")
+            assert inbox_of(sven)?.missing == ["deal"] && whats(sven)?.starts_with("Late|") && whats(sven)?.ends_with("|Tomorrow")
+        }
+    }
+}
+
+test "what is for today and what has just become late come before what has been late for long" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, wanted) = (hired("Sven", ["seller"])?, new_id()?)
+            let tonight = Db.ask(sql"SELECT to_json((date_trunc('day', now() AT TIME ZONE ${sven.zone}) + interval '1 day' - interval '1 second') AT TIME ZONE ${sven.zone}) #>> '{}'")?
+            let tasks: Vec<(str, str)> = [("966 days ago", hours(-966 * 24)?), ("Last month", hours(-30 * 24)?), ("In two days", hours(48)?), ("Three days ago", hours(-72)?), ("Tonight", tonight), ("Yesterday", hours(-24)?)]
+            let changes = [Change.make("task", new_id()?, [to("title", one.0.clone()), to("owner", "me"), to("due", one.1.clone())]) for one in tasks]
+            changes.append_move([Change.make("task", wanted, [to("title", "Set aside until now"), to("owner", "me"), to("due", hours(-200 * 24)?)]), Change.make("deal", new_id()?, [to("name", "A deal of last year"), to("owner", "me"), to("closes", "2025-01-02"), to("stage", "proposal")])])
+            let _ = tried(sven, "change", these(changes))?
+            let _ = tried(sven, "inbox.mark", scope.inbox.Mark { what: "task:$wanted", until: .Some(hours(0)?) })?
+            assert whats(sven)? == "Set aside until now|Tonight|Yesterday|Three days ago|In two days|Last month|A deal of last year|966 days ago"
         }
     }
 }

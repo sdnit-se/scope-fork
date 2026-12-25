@@ -13,7 +13,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     b.field("dismissed_as", "Dismissed as", .Text)
     b.once("mark.once", "ALTER TABLE mark ADD CONSTRAINT \"mark.once\" UNIQUE (member, what)")
 
-    b.reads("inbox", "What waits for you: website forms, tasks, deals that should have closed, applications to look at, somebody who clicked in a mail that you wrote, mail that is not sorted any more, and what you left to be done and could not be. What is late comes first, then what is due soonest.", waiting)?
+    b.reads("inbox", "What waits for you: website forms, tasks, deals that should have closed, applications to look at, somebody who clicked in a mail that you wrote, mail that is not sorted any more, and what you left to be done and could not be. What is for today comes first, then what has become late or come in the last week, the latest of it first, then what is due soonest, and last what has been late for longer.", waiting)?
     b.writes("inbox.mark", "Marks something in your inbox as read, sets it aside until a time, dismisses it as it stands now, or takes it back.", marked, untried: "It takes the name of an item and one of several things to do with it.")?
 }
 
@@ -180,11 +180,11 @@ priv struct ClickRow { id: scope.Id, title: str, person: Option<scope.Id>, name:
 priv struct MarkRow { what: str, read_at: Option<str>, until: Option<str>, dismissed_as: Option<str> }
 
 @derive(std.Json)
-priv struct Now { now: str, day: str, some_minutes_ago: str }
+priv struct Now { now: str, some_minutes_ago: str, today: str, tomorrow: str, week_ago: str }
 
 priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails { scope.Refusal } {
     let by = scope.Records.by()
-    let clock: Option<Now> = scope.known_one(sql"SELECT now() AS now, (now() AT TIME ZONE ${by.zone})::date AS day, now() - interval '5 minutes' AS some_minutes_ago")?
+    let clock: Option<Now> = scope.known_one(sql"SELECT now() AS now, now() - interval '5 minutes' AS some_minutes_ago, day AT TIME ZONE ${by.zone} AS today, (day + interval '1 day') AT TIME ZONE ${by.zone} AS tomorrow, now() - interval '7 days' AS week_ago FROM (SELECT date_trunc('day', now() AT TIME ZONE ${by.zone}) AS day) x")?
     let now = clock ?? fail scope.Refusal.broken()
     let a = Asked { open: scope.Records.kinds()?, marks: scope.known(sql"SELECT what, read_at, until, dismissed_as FROM mark WHERE member = ${by.member} AND trashed_at IS NULL")?, missing: [], rests: ["mark", "job"] }
     // The task that came with a form is the same thing as the form.
@@ -215,17 +215,36 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
         names.retain { name => !name.is_empty() }
         items.push(Item { about: std.text.join(names, " · "), person: one.person, state: said(one.link), at: .Some(one.at.clone()), facts: "${one.links}", ..item("click", one.id, .Some(one.title.clone())) })
     }
+    let back: Map<str, str> = Map.new()
     for one in mut items {
         let .Some(at) = a.marks.find_index({ mark => mark.what == one.what }) else { continue }
         let mark: view MarkRow = a.marks[at]
         one.read = mark.read_at.is_some()
         one.dismissed = mark.dismissed_as == .Some(one.facts.clone())
-        if !one.dismissed && mark.until is .Some(until) && until > now.now { one.until = .Some(until.clone()) }
+        if !one.dismissed && mark.until is .Some(until) { if until > now.now { one.until = .Some(until.clone()) } else { back.insert(one.what.clone(), until.clone()) } }
     }
-    items.sort_by { a, b => if a.late != b.late { b.late.cmp(a.late) } else if a.due != b.due { (a.due ?? "~").cmp(b.due ?? "~") } else { (b.at ?? "").cmp(a.at ?? "") } }
+    let places: Map<str, Place> = Map.new()
+    for one in items { places.insert(one.what.clone(), place_of(one, back.lookup(one.what), now)) }
+    items.sort_by { a, b => before(places.lookup(a.what) ?? Place {}, places.lookup(b.what) ?? Place {}) }
     let unread = items.filter({ one => !one.read && !one.dismissed && one.until.is_none() }).len()
     Contents { items, unread, missing: scope.once_each(a.missing), rests: scope.once_each(a.rests) }
 }
+
+/// Where something stands: with what is for today, with what has become late or come in the last week, with what is coming, or last.
+priv struct Place { part: u64 = 0, when: str = "" }
+
+/// Whoever opens it in the morning sees first what the day is for and what has just been missed. What has been late for a year is no more
+/// urgent than it was yesterday, and stands last. What was set aside until some time is wanted then.
+priv fn place_of(one: Item, back: Option<str>, now: Now) -> Place {
+    let due = if one.due is .Some(due) { due.clone() } else { "~" }
+    // A task that has a time says nothing by when somebody last changed it.
+    let came = if one.late && one.due.is_some() { due.clone() } else if one.kind == "task" && one.due.is_some() { "" } else { said(one.at) }
+    let when = if back is .Some(then) && then > came { then.clone() } else { came }
+    if !one.late && due < now.tomorrow { Place { part: 0, when: due } } else if when < now.week_ago && !one.late { Place { part: 2, when: due } } else { Place { part: if when >= now.today { 0 } else if when >= now.week_ago { 1 } else { 3 }, when } }
+}
+
+/// The day and what is coming go on from now, and the rest goes back from now.
+priv fn before(a: Place, b: Place) -> Ordering { if a.part != b.part { a.part.cmp(b.part) } else if a.part is 0 | 2 { a.when.cmp(b.when) } else { b.when.cmp(a.when) } }
 
 /// Those who clicked in a mail of mine this week, for as long as I have written nothing about them since: no mail, no call and no meeting.
 priv fn clicks(mut a: Asked, me: Option<scope.Id>) -> Vec<ClickRow> needs { scope.Records } fails { scope.Refusal } {

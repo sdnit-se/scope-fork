@@ -110,6 +110,24 @@ test "a mail that is planned says the month in which it goes, and not the one in
     }
 }
 
+test "an address that no letter can go to is left out with that reason, and everybody else gets the mailing" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let olga = olga()?
+            let (list, people) = listed_people(olga, ["anna@acme.example", "åsa@acme.example", "bo@acme.example", "cia@acme.example"])?
+            // `move` keeps what somebody once wrote for an address.
+            Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE person SET email = 'cia at acme' WHERE id = '${people[3]}'; COMMIT")?
+            let mail = mail_to(olga, list, "business")?
+            let look = looked(olga, mail)?
+            assert at(look, "gets") == "2" && at(look, "people.*.business") == "bad_address|bad_address"
+            let mailing = pressed(olga, mail)
+            let _ = all_done()?
+            assert copies(mailing)? == "anna:sent bo:sent" && at(tried(olga, "find", asking("mailing", r#"{"fields":["people","gone","state"]}"#))?, "rows.0") == "{\"id\":\"$mailing\",\"people\":2,\"state\":\"sent\",\"gone\":2}"
+        }
+    }
+}
+
 /// The token in the link that letters to an address have.
 priv fn way_out_of(email: str) -> str needs { Db, Vault } fails { Refusal } { std.enc.base64_str(Vault.sign("way out:${Db.ask(sql"SELECT id FROM address WHERE key = address_key($email)")?}"), .UrlNoPad) }
 
@@ -336,19 +354,19 @@ test "a mailing to very many is written down in parts, and goes once to each who
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             sending("on")?
             let olga = olga()?
-            let (list, people) = listed_people(olga, ["p$i@acme.example" for i in 0..203])?
+            let (list, people) = listed_people(olga, ["p$i@acme.example" for i in 0..204])?
             let mail = mail_to(olga, list, "business")?
             let mailing = pressed(olga, mail)
             let written = sql"SELECT count(*) FROM mailed WHERE mailing = $mailing::uuid"
             assert Db.ask(written)? == "200" && at(tried(olga, "find", asking("mailing", r#"{"fields":["people","state"]}"#))?, "rows.0.state") == "going"
-            // Somebody has gone meanwhile.
+            // Somebody has gone meanwhile, and somebody has an address now that no letter can go to.
             let last: Vec<str> = Db.ask(sql"SELECT string_agg(id::text, ' ' ORDER BY id) FROM person p WHERE EXISTS (SELECT FROM listed l WHERE l.person = p.id) AND NOT EXISTS (SELECT FROM mailed c WHERE c.person = p.id)")?.split(" ")
-            assert last.len() == 3
-            let _ = tried(olga, "change", these([Change { trash: .Some(true), ..Change.to("person", uuid(last[0])?, []) }]))?
+            assert last.len() == 4
+            let _ = tried(olga, "change", these([Change { trash: .Some(true), ..Change.to("person", uuid(last[0])?, []) }, Change.to("person", uuid(last[1])?, [to("email", "örjan@acme.example")])]))?
             while all_done()? > 0 {}
             assert Db.ask(written)? == "202" && mails_sent() == 202
             assert at(tried(olga, "find", asking("mailing", r#"{"fields":["people","gone","state"]}"#))?, "rows.0.gone") == "202"
-            assert Db.ask(sql"SELECT count(DISTINCT recipient) FROM letter")? == "202" && people.len() == 203
+            assert Db.ask(sql"SELECT count(DISTINCT recipient) FROM letter")? == "202" && people.len() == 204
         }
     }
 }

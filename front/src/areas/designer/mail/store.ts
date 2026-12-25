@@ -246,7 +246,7 @@ export type Looked = Gives<'mailing.look'>;
 type Reached = Looked['people'][number];
 
 /** Why somebody on a list gets nothing. */
-export type Reason = 'no_address' | 'twice' | 'stopped' | 'blocked' | 'no_consent' | 'said_no' | 'private' | 'candidate' | 'closed';
+export type Reason = 'no_address' | 'bad_address' | 'twice' | 'stopped' | 'blocked' | 'no_consent' | 'said_no' | 'private' | 'candidate' | 'closed';
 
 /** Who gets nothing, by why, the most first. */
 export function reasonsIn(people: Reached[], ground: Ground): [Reason, Reached[]][] {

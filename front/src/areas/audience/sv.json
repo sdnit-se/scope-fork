@@ -81,6 +81,7 @@
   "Source": "Källa",
   "Duplicate list": "Duplicera listan",
   "Copy of {name}": "Kopia av {name}",
+  "Has an address that mail cannot go to": "Har en adress som mejl inte kan gå till",
   "The same address is on the list already": "Samma adress finns redan på listan",
   "Mail to the address has bounced, or somebody complained": "Mejl till adressen har studsat, eller någon har anmält det",
   "A colleague has stopped mailings to them": "En kollega har blockerat utskick till personen",

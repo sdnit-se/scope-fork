@@ -283,6 +283,53 @@ it('has in the text of a note what somebody writes on after Enter in its name', 
   );
 });
 
+describe('a field that does not come', () => {
+  /** They have written for it, and waited until they are told so. */
+  const write = async () => {
+    const changed = serve();
+    await begin();
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Enter}');
+    await waitFor(() => expect(screen.getByLabelText('name')).toHaveFocus());
+    keepTyped();
+    await userEvent.keyboard('Centrum');
+    jest.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: /^Skapa/ }));
+    await act(() => jest.advanceTimersByTimeAsync(11_000));
+    jest.useRealTimers();
+    expect(await screen.findByText(/Inget har skapats än/)).toBeVisible();
+    expect(screen.getByText('Centrum')).toBeVisible();
+    expect(changed).toEqual([]);
+
+    return changed;
+  };
+
+  it('keeps nobody from creating the rest with the next press, and what they typed can be copied', async () => {
+    const changed = await write();
+    await make();
+    await waitFor(() =>
+      expect(changed).toMatchObject([
+        [{ set: { name: 'Åkeriet', place: 'Umeå' } }],
+      ]),
+    );
+    expect(screen.getByText('Centrum')).toBeVisible();
+  });
+
+  it('gets what was typed when it comes after all', async () => {
+    const changed = await write();
+    act(() => screen.getByLabelText('place').focus());
+    await waitFor(() =>
+      expect(screen.getByRole('textbox')).toHaveValue('UmeåCentrum'),
+    );
+    await make();
+    await waitFor(() =>
+      expect(changed).toMatchObject([
+        [{ set: { name: 'Åkeriet', place: 'UmeåCentrum' } }],
+      ]),
+    );
+  });
+});
+
 it('opens what somebody has left once more with a space, and keeps it when no field comes after it', async () => {
   serve();
   await begin(undefined, ['name']);
@@ -553,49 +600,6 @@ describe('a company that is looked for', () => {
     expect(made).toMatchObject([
       { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå C' } },
     ]);
-  });
-
-  describe('and never comes', () => {
-    /** They have waited until they are told so. */
-    const wait = async () => {
-      const searched = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
-      await begin(around(kinds), ['name', 'firm', 'place']);
-      await screen.findByRole('textbox');
-      await userEvent.keyboard('Åkeriet{Tab}');
-      await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
-      await userEvent.keyboard('{Enter}{Tab} Centrum');
-      jest.useFakeTimers();
-      fireEvent.click(screen.getByRole('button', { name: /^Skapa/ }));
-      await act(() => jest.advanceTimersByTimeAsync(11_000));
-      jest.useRealTimers();
-      expect(await screen.findByText(/Inget har skapats än/)).toBeVisible();
-      expect(screen.getByText('Centrum')).toBeVisible();
-      expect(searched.made).toEqual([]);
-
-      return searched;
-    };
-
-    it('holds what was typed until it comes after all', async () => {
-      const { made, answer } = await wait();
-      await waitFor(() => {
-        answer();
-        expect(screen.getByRole('textbox')).toHaveValue('Umeå Centrum');
-      });
-      await make();
-      await waitFor(() =>
-        expect(made).toMatchObject([
-          { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå Centrum' } },
-        ]),
-      );
-    });
-
-    it('keeps nobody from creating the rest with the next press', async () => {
-      const { made } = await wait();
-      await userEvent.click(screen.getByRole('button', { name: /^Skapa/ }));
-      await waitFor(() => expect(made).toHaveLength(1), { timeout: 8_000 });
-      expect(made).toMatchObject([{ set: { name: 'Åkeriet' } }]);
-      expect(screen.getByText('Centrum')).toBeVisible();
-    });
   });
 
   it('is waited for from the next field too', async () => {

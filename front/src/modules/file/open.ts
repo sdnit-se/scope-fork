@@ -13,12 +13,15 @@ const bytesOf = async (file: KeptFile) => {
 };
 
 export const openPdf: Open = async (box, file) => {
+  // The one named `legacy` brings along what Safari before 26.2 and Firefox before 144 do not have yet.
   // What draws the pages looks for the library when it is loaded, so that comes first.
-  const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
+  const { getDocument, GlobalWorkerOptions } = await import(
+    'pdfjs-dist/legacy/build/pdf.mjs'
+  );
   const [viewers, worker] = await Promise.all([
-    import('pdfjs-dist/web/pdf_viewer.mjs'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
-    import('pdfjs-dist/web/pdf_viewer.css'),
+    import('pdfjs-dist/legacy/web/pdf_viewer.mjs'),
+    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
+    import('pdfjs-dist/legacy/web/pdf_viewer.css'),
   ]);
   GlobalWorkerOptions.workerSrc = worker.default;
   // Fonts, letters of other scripts and pictures that some files need are ours too. See `vite.config.ts`.

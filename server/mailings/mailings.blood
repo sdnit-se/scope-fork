@@ -32,12 +32,12 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("content", "What it says", .Data, closed: true, fixed: true, program: true)
     // What one that was sent by an older program came to, and `state` when it never went out whole: `draft` or `stopped`.
     b.field("figures", "How it went, from another program", .Data, fixed: true, program: true)
-    b.field("state", "State", .Choice, choices: "$STATES, never=Never sent", formula: STATE, reads: "stopped_at goes_at figures")
-    b.field("gone", "Have gone", .Number, formula: counted("gone", GONE), reads: "figures")
-    b.field("delivered", "Arrived", .Number, formula: counted("delivered", reported("delivered")), reads: "figures")
-    b.field("bounced", "Bounced", .Number, formula: counted("bounced", BOUNCED), reads: "figures")
-    b.field("complained", "Complained", .Number, formula: counted("complained", reported("complained")), reads: "figures")
-    b.field("left", "Said no afterwards", .Number, formula: counted("left", "EXISTS (SELECT FROM consent c WHERE c.address = m.address AND c.about = 'newsletters' AND c.said = 'no' AND c.happened >= l.sent_at)"), reads: "figures")
+    b.field("state", "State", .Choice, choices: "$STATES, never=Never sent", formula: STATE, reads: "stopped_at goes_at figures mailed.* letter.* job.* clock.*")
+    b.field("gone", "Have gone", .Number, formula: counted("gone", GONE), reads: "figures mailed.* letter.* job.*")
+    b.field("delivered", "Arrived", .Number, formula: counted("delivered", reported("delivered")), reads: "figures mailed.* letter.* report.*")
+    b.field("bounced", "Bounced", .Number, formula: counted("bounced", BOUNCED), reads: "figures mailed.* letter.* report.*")
+    b.field("complained", "Complained", .Number, formula: counted("complained", reported("complained")), reads: "figures mailed.* letter.* report.*")
+    b.field("left", "Said no afterwards", .Number, formula: counted("left", "EXISTS (SELECT FROM consent c WHERE c.address = m.address AND c.about = 'newsletters' AND c.said = 'no' AND c.happened >= l.sent_at)"), reads: "figures mailed.* letter.* consent.*")
 
     // One of those a mailing goes to. It goes when the person is erased, with the letter that they got.
     b.kind("mailed", "Copies of mailings", single: "Copy of a mailing", label: "id", whose: "person")
@@ -52,7 +52,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.rule("erased-people-leave-mailings", ["mailed"], ["person"], erased_leave)?
 
     b.more("draft")
-    b.field("state", "State", .Choice, choices: "draft=Draft, $STATES", formula: "coalesce((SELECT ${STATE.replace("t.", "m.")} FROM mailing m WHERE m.draft = t.id AND m.test IS NOT TRUE AND ($LIVE) LIMIT 1), 'draft')", reads: "mailing.draft mailing.test mailing.goes_at mailing.stopped_at mailing.figures")
+    b.field("state", "State", .Choice, choices: "draft=Draft, $STATES", formula: "coalesce((SELECT ${STATE.replace("t.", "m.")} FROM mailing m WHERE m.draft = t.id AND m.test IS NOT TRUE AND ($LIVE) LIMIT 1), 'draft')", reads: "mailing.draft mailing.test mailing.goes_at mailing.stopped_at mailing.figures mailed.* letter.* job.* clock.*")
     b.rule("mail-that-has-gone-stays", ["draft"], ["name", "content", "design", "list", "ground"], gone_stays)?
 
     b.reads("mailing.look", "Who would get a mail now and who would not, what the first of them would get, and what stands in the way.", look, untried: "It takes a mail that can be drawn.")?

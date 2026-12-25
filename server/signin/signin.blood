@@ -258,9 +258,6 @@ priv fn second_needed() -> bool needs { scope.Records } { scope.setting<bool>("s
 /// Half a year, unless it is not used for a month.
 priv const LASTS: u64 = 180 * 86_400
 
-@derive(std.Json)
-priv struct End { at: str }
-
 /// Opens a session in this browser, in place of the one it had. Gives the cookies for it.
 priv fn session_for(member: scope.Id, came: Came) -> Vec<scope.Header> needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let token = "sess_${url_text(scope.Vault.random(32))}"

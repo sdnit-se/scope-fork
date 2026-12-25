@@ -2,6 +2,8 @@
   ".xlsx, .xls or .csv, with at most {MOST} rows": ".xlsx, .xls eller .csv, med högst {MOST} rader",
   "A file may have {MOST} rows, and this one has {0}.": "En fil får ha {MOST} rader, och den här har {0}.",
   "All of it is taken back.": "Allt är återtaget.",
+  "An amount that names no currency is saved in {currency}, or in the one that the record has.": "Ett belopp utan valuta sparas i {currency}, eller i den valuta som posten redan har.",
+  "The column {heading} says which currency the amounts are in, and does not go with all of them. Those in another than {currency} are marked. Go back and choose where the column goes.": "Kolumnen {heading} säger vilken valuta beloppen är i, men hör inte till alla. De som är i en annan än {currency} är markerade. Gå tillbaka och välj vart kolumnen ska.",
   "Cannot be read: {0}": "Går inte att läsa: {0}",
   "Choose a file": "Välj en fil",
   "Column {0}": "Kolumn {0}",

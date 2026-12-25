@@ -167,6 +167,8 @@ it('marks no column for what the list itself asks for', async () => {
   serve(names(3));
   await start(viewOf({ ...all, id: 'own', ask: { kind: 'deal', where: { field: 'name', empty: false }, order: ['name'] } }));
   expect(screen.getByLabelText('Filtrera på name')).not.toHaveAttribute('data-tested');
+  await userEvent.click(screen.getByTitle('name'));
+  expect(screen.getByLabelText('Filtrera på name')).not.toHaveAttribute('data-tested');
 });
 
 describe('the keyboard on a cell', () => {

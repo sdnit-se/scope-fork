@@ -157,7 +157,7 @@ export const useList = () => {
   return list;
 };
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+export const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Everything that a list on the screen is, from the view it shows and what somebody has tried since. */
 export const useListOf = (place: string, kind: Kind, views: View[], saved: View, base?: Where): List => {

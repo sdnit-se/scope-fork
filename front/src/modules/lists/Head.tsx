@@ -13,8 +13,8 @@ import { Edge } from '@/lists/Edge';
 import { FieldChoices, FieldIcon } from '@/lists/Fields';
 import { checkClass, headClass, ROW, stuckClass, TRAIL } from '@/lists/styles';
 import { TestMenu, useTests } from '@/lists/TestMenu';
-import { testOf } from '@/lists/tests';
-import { useList, usePicks } from '@/lists/useList';
+import { testOf, testsIn } from '@/lists/tests';
+import { same, useList, usePicks } from '@/lists/useList';
 import { LEAST_WIDTH, maySort, shownFields, type Shown, sortOf } from '@/lists/view';
 import { moved } from '@/records/arrange/changes';
 import { word } from '~/areas/word';
@@ -22,9 +22,11 @@ import { word } from '~/areas/word';
 /** The name of a column. A click sorts by it and the next one turns the order, and the funnel that shows beside it opens a box to look for something in it. */
 const Name = ({ field }: { field: Field }) => {
   const list = useList();
-  const { place, kind, view, isOther, tryOut } = list;
+  const { place, kind, view, kept, tryOut } = list;
   const { tests, change, end } = useTests(list);
   const at = tests.findIndex((one) => testOf(one)?.field.split('.')[0] === field.name);
+  // What the list itself asks for is no news.
+  const isLookedFor = at >= 0 && !testsIn(kept.ask.where).some((one) => same(one, tests[at]));
   const fieldLabel = word(field.words);
   const sorted = sortOf(view.ask.order?.[0] ?? '');
   const isSorted = sorted.field === field.name;
@@ -47,7 +49,7 @@ const Name = ({ field }: { field: Field }) => {
       <DropdownRoot dropdownId={`${place}-head-${field.name}`} type="picker" onOpenChange={end}>
         <Dropdown.Trigger
           render={
-            <LightIconButton size="sm" emphasis="subtle" data-test data-tested={(at >= 0 && isOther) || undefined} aria-label={t`Filter by ${fieldLabel}`}>
+            <LightIconButton size="sm" emphasis="subtle" data-test data-tested={isLookedFor || undefined} aria-label={t`Filter by ${fieldLabel}`}>
               <IconFilter />
             </LightIconButton>
           }

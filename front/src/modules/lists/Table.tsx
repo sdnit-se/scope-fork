@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type MouseEvent, type SyntheticEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useNavigationType } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { hold, scope, type Where } from 'scope';
 import { Key } from 'ts-key-enum';
 import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
@@ -111,6 +111,9 @@ type Spot = { id: string; n: number; column: string | null; isOn?: boolean };
 /** Where somebody was in a list before they opened something in it. */
 const left = new Map<string, number>();
 
+/** What the words above the page of a record say to the list of its kind: somebody comes back to it, as with the browser's own Back. */
+export type WayBack = { backTo: string };
+
 /** The rows of a list, from the first at once to as many as there are, with groups when the view has some. */
 export const Table = () => {
   const { i18n } = useLingui();
@@ -130,7 +133,8 @@ export const Table = () => {
   const { draw, onMouseDown, onClick } = useCells();
   const { openCommandMenuDropdownAtCursor } = useOpenCommandMenuDropdownAtCursor();
   const surface = useWorkspaceSurface();
-  const isBack = useNavigationType() === 'POP';
+  const { state } = useLocation() as { state: WayBack | null };
+  const isBack = useNavigationType() === 'POP' || state?.backTo === kind.name;
 
   const [resized, setResized] = useState<{ field: string; width: number }>();
   const columns = useMemo(
@@ -247,7 +251,10 @@ export const Table = () => {
   useLayoutEffect(() => {
     if (!scroller || !isCounted || isPlaced.current) return;
     isPlaced.current = true;
-    if (isBack && left.has(name)) scroller.scrollTop = left.get(name) ?? 0;
+    const to = isBack ? (left.get(name) ?? 0) : 0;
+    if (to > 0) scroller.scrollTop = to;
+    // Whoever comes through the menu is at the top without having scrolled there.
+    left.set(name, to);
   }, [scroller, isCounted, isBack, name]);
   const question = JSON.stringify([where, order, trashed]);
   const asked = useRef(question);

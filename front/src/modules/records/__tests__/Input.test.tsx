@@ -185,6 +185,38 @@ describe('an amount', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/EUR.*SEK/);
   });
 
+  it('is read once the currency that Scope asks for has been chosen, however long that takes', async () => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), '850 EUR{Enter}');
+    expect(screen.getByRole('alert')).toBeVisible();
+    const later = Date.now() + 5_000;
+    jest.spyOn(Date, 'now').mockReturnValue(later);
+    await userEvent.click(screen.getByRole('button', { name: /SEK/ }));
+    await userEvent.click(await screen.findByText(/\(EUR\)/));
+    expect(left).toEqual([]);
+    expect(box()).toHaveValue('850 EUR');
+    await userEvent.type(box(), '{Enter}');
+    expect(left).toEqual([
+      { by: 'enter', saved: { amount: { amount: 850, currency: 'EUR' } } },
+    ]);
+    jest.mocked(Date.now).mockRestore();
+  });
+
+  it('holds a press on a link while it cannot be read, also when the list of currencies is open', async () => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), '850 EUR');
+    await userEvent.click(screen.getByRole('button', { name: /SEK/ }));
+    expect(await screen.findByText(/\(EUR\)/)).toBeVisible();
+    const link = document.createElement('a');
+    link.href = '#elsewhere';
+    document.body.append(link);
+    // As the list closes only at the click, the menu has led elsewhere by then.
+    expect(fireEvent.mouseDown(link)).toBe(false);
+    expect(left).toEqual([]);
+    expect(screen.getByText(/EUR.*SEK/)).toBeInTheDocument();
+    link.remove();
+  });
+
   it('keeps its currency, and is nothing when it is emptied', async () => {
     const euros = { amount: { amount: 1200, currency: 'EUR' } };
     const { box, left, unmount } = open(amount, euros);

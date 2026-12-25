@@ -249,13 +249,18 @@ it('picks none that has only just come under the mouse, and stays open', async (
   };
   await screen.findByText('Fjordbyn');
   await userEvent.type(screen.getByRole('textbox'), 'are');
+  const beside = jest.fn();
+  document.body.addEventListener('mousedown', beside);
+  // No time passes between the answer and the press, however busy the machine is.
+  const clock = jest
+    .spyOn(performance, 'now')
+    .mockReturnValue(performance.now());
   await waitFor(() => {
     answer();
     expect(screen.queryByText('Fjordbyn')).toBeNull();
   });
-  const beside = jest.fn();
-  document.body.addEventListener('mousedown', beside);
   await press('Åre Fjäll');
+  clock.mockRestore();
   expect(picked).not.toHaveBeenCalled();
   expect(beside).not.toHaveBeenCalled();
   document.body.removeEventListener('mousedown', beside);

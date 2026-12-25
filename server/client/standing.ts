@@ -5,6 +5,8 @@
 
 /** Nobody sees that a row has moved and keeps their finger back in less. */
 const UNSEEN = 300
+/** By then what has come is drawn, also on a machine that has much to do. */
+const DRAWN = 2_000
 /** Whoever has touched nothing for so long looks before they go on. */
 const AWAY = 60_000
 /** A pointer that has not moved for so long has come to where it was going. */
@@ -18,16 +20,16 @@ const PAUSE = 2_000
 
 const holds = new Set<object>(), waiting = new Set<() => void>()
 let isDown = false, isDragged = false, touched = 0, pointed = -Infinity
-let looks: ReturnType<typeof setTimeout> | undefined, ends: ReturnType<typeof setTimeout> | undefined
+let checks: ReturnType<typeof setTimeout> | undefined, ends: ReturnType<typeof setTimeout> | undefined
 
 const isAimed = () => performance.now() - pointed < ARRIVED && performance.now() - touched > DONE
 const isHeld = () => isDown || isAimed() || (holds.size > 0 && performance.now() - touched < AWAY)
 
 /** Shows what waits, unless somebody still has their hands on it. Then it looks again when they may have gone away. */
 const letGo = () => {
-  clearTimeout(looks)
+  clearTimeout(checks)
   if (waiting.size === 0) return
-  if (isHeld()) { looks = setTimeout(letGo, isAimed() ? 100 : Math.max(100, touched + AWAY - performance.now())); return }
+  if (isHeld()) { checks = setTimeout(letGo, isAimed() ? 100 : Math.max(100, touched + AWAY - performance.now())); return }
   const all = [...waiting]
   waiting.clear()
   moves()
@@ -70,17 +72,38 @@ export const rowsAsStood = <T extends { rows: { id: string }[] }>(stood: T, now:
   return { ...now, rows: stood.rows.map((row) => has.get(row.id) ?? row) }
 }
 
+type Place = { id?: string; box: DOMRect }
+const places = (): Place[] => [...document.querySelectorAll<HTMLElement>("[data-row]")].map((one) => ({ id: one.dataset.row, box: one.getBoundingClientRect() })).filter(({ box }) => box.height > 0)
+
 /** Where rows stood before they went elsewhere, for as long as somebody may still have that before their eyes. */
-let before: { until: number; rows: { id?: string; box: DOMRect }[] }[] = []
+let before: { until: number; rows: Place[] }[] = []
+let last: Place[] = [], watched = -Infinity, isWatched = false, isScrolled = false
+
+const look = () => {
+  const now = places(), at = performance.now()
+  const isSame = now.length === last.length && now.every(({ id, box }, n) => { const was = last[n]; return id === was?.id && box.left === was?.box.left && box.top === was?.box.top })
+  before = before.filter(({ until }) => until > at)
+  // Whoever scrolls has them move by themselves.
+  if (!isSame && !isScrolled) before.push({ until: at + UNSEEN, rows: last })
+  last = now
+  isScrolled = false
+}
+/** Looks at each frame where the rows stand, since nobody else knows when a machine that has much to do comes to drawing them. */
+const watch = () => {
+  look()
+  isWatched = performance.now() < watched
+  if (isWatched) requestAnimationFrame(watch)
+}
+addEventListener("scroll", () => { isScrolled = true }, { capture: true, passive: true })
 
 /** To be called before rows go elsewhere, also by whoever has them do so without an answer, as a board does with a card that is dropped. */
 export const moves = () => {
-  // What nobody has been shown yet, as in a window that is not looked at, stands in no one's way.
-  if (before.some(({ until }) => until === Infinity)) return
-  const rows = [...document.querySelectorAll<HTMLElement>("[data-row]")].map((one) => ({ id: one.dataset.row, box: one.getBoundingClientRect() })).filter(({ box }) => box.height > 0)
-  const now = { until: Infinity, rows }
-  before = [...before.filter(({ until }) => until > performance.now()), now]
-  requestAnimationFrame(() => setTimeout(() => (now.until = performance.now() + UNSEEN)))
+  watched = performance.now() + DRAWN
+  if (isWatched) return
+  isWatched = true
+  isScrolled = false
+  last = places()
+  requestAnimationFrame(watch)
 }
 
 /** Whether another row stood there a moment ago, or none. */
@@ -104,6 +127,7 @@ const stop = (event: Event) => {
   event.stopImmediatePropagation()
 }
 
+const endsIn = (ms = 0) => { clearTimeout(ends); ends = setTimeout(isUp, ms) }
 const isUp = () => { isDown = isDragged = isForNobody = false; letGo() }
 const PRESS = ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend", "click", "auxclick", "dblclick", "contextmenu", "dragstart"]
 const hearPress = (event: Event) => {
@@ -112,14 +136,16 @@ const hearPress = (event: Event) => {
     clearTimeout(ends)
     isDown = true
     touched = performance.now()
+    // They may have gone elsewhere since the last frame.
+    if (isWatched) look()
     isForNobody = isNewThere(event as PointerEvent)
     // The list to choose from stays open, with the words that were typed in it.
     isInList = event.target instanceof Element && event.target.closest("[role=option]") !== null
     missedUntil = isForNobody && !isInList ? touched + PAUSE : -Infinity
     isTold = false
   } else if (event.type === "dragstart") isDragged = !isForNobody
-  else if (event.type === "pointerup") { touched = performance.now(); ends = setTimeout(isUp, CLICKED) }
-  else if (event.type === "click") { clearTimeout(ends); ends = setTimeout(isUp) }
+  else if (event.type === "pointerup") { touched = performance.now(); endsIn(CLICKED) }
+  else if (event.type === "click") endsIn()
   if (!isForNobody) return
   stop(event)
   if (isInList || event.type === "contextmenu" || event.type === "dragstart") return
@@ -143,7 +169,7 @@ for (const type of PRESS) addEventListener(type, hearPress, { capture: true, pas
 for (const type of ["keydown", "paste"]) addEventListener(type, hearKey, true)
 // A card that is dragged takes the pointer away from the page, and a finger that scrolls does too.
 addEventListener("pointercancel", () => { if (!isDragged) isUp() }, true)
-for (const type of ["dragend", "drop"]) addEventListener(type, () => { isDragged = false; touched = performance.now(); ends = setTimeout(isUp) }, true)
+for (const type of ["dragend", "drop"]) addEventListener(type, () => { isDragged = false; touched = performance.now(); endsIn() }, true)
 addEventListener("pointermove", ({ buttons, pointerType }) => {
   if (pointerType === "touch") return
   pointed = performance.now()

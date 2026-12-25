@@ -39,6 +39,21 @@ const say = (...rows: (string | Row)[]) =>
   );
 const passes = (ms: number) =>
   act(async () => void (await new Promise((then) => setTimeout(then, ms))));
+/** Until the rows have been seen where they are and nobody can have the ones before in mind, however busy the machine is. */
+const settled = async () => {
+  await act(async () => {
+    for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame);
+  });
+  await passes(350);
+};
+/** Has no time pass while something is done. */
+const atOnce = async (does: () => Promise<unknown>) => {
+  const clock = jest
+    .spyOn(performance, 'now')
+    .mockReturnValue(performance.now());
+  await does();
+  clock.mockRestore();
+};
 const shown = () =>
   [...document.querySelectorAll('[data-row]')].map((one) =>
     one.textContent?.trim(),
@@ -71,7 +86,7 @@ beforeEach(async () => {
   } as unknown as typeof DOMRect;
   render(<List />);
   await say('a', 'b', 'c');
-  await passes(400);
+  await settled();
 });
 
 it('leaves rows where they are while a box is open in one, with what each has now', async () => {
@@ -81,18 +96,6 @@ it('leaves rows where they are while a box is open in one, with what each has no
   letGo();
   await passes(100);
   expect(shown()).toEqual(['new', 'b more', 'a']);
-});
-
-it('shows what others have done to whoever has gone away from an open box', async () => {
-  const letGo = hold();
-  await say('new', 'a');
-  expect(shown()).toEqual(['a', 'b', 'c']);
-  const later = performance.now() + 61_000;
-  const clock = jest.spyOn(performance, 'now').mockImplementation(() => later);
-  await say('new', 'a', 'b');
-  expect(shown()).toEqual(['new', 'a', 'b']);
-  clock.mockRestore();
-  letGo();
 });
 
 it('leaves rows where they are from when the button goes down until the press is over', async () => {
@@ -111,8 +114,10 @@ it('leaves rows where they are from when the button goes down until the press is
 it('leaves rows where they are while the pointer is on its way, but not after a press, when somebody waits for what that does', async () => {
   const move = () => fireEvent.pointerMove(document.body);
   await passes(1_600);
-  move();
-  await say('new', 'a');
+  await atOnce(async () => {
+    move();
+    await say('new', 'a');
+  });
   expect(shown()).toEqual(['a', 'b', 'c']);
   await passes(400);
   expect(shown()).toEqual(['new', 'a']);
@@ -120,8 +125,13 @@ it('leaves rows where they are while the pointer is on its way, but not after a 
   fireEvent.pointerDown(row);
   fireEvent.click(row);
   await passes(20);
-  move();
-  await say('a');
+  await atOnce(async () => {
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    await new Promise((then) => setTimeout(then, 20));
+    move();
+    await say('a');
+  });
   expect(shown()).toEqual(['a']);
 });
 
@@ -152,11 +162,13 @@ it('lets rows go once the mouse moves without a button, when nobody has told tha
 it('takes a press on a row that has just come there for one beside everything', async () => {
   const beside = jest.fn();
   document.body.addEventListener('mousedown', beside);
-  await say('new', 'a', 'b', 'c');
-  await press(1);
+  await atOnce(async () => {
+    await say('new', 'a', 'b', 'c');
+    await press(1);
+  });
   expect(pressed).not.toHaveBeenCalled();
   expect(beside.mock.calls.at(-1)[0].target).toBe(document.body);
-  await passes(400);
+  await settled();
   await press(1);
   expect(pressed.mock.calls).toEqual([['a']]);
   document.body.removeEventListener('mousedown', beside);
@@ -169,8 +181,10 @@ it('opens a row that stood there all the time', async () => {
 });
 
 it('hears a click without a press after one that was for nobody, as from the keyboard', async () => {
-  await say('new', 'a');
-  await press(1);
+  await atOnce(async () => {
+    await say('new', 'a');
+    await press(1);
+  });
   await passes(20);
   fireEvent.click(document.querySelector('[data-row="a"]')!);
   expect(pressed.mock.calls).toEqual([['a']]);
@@ -181,16 +195,31 @@ it('gives nobody what is typed after such a press, and tells so once', async () 
   const heard = jest.fn();
   const stop = whenMissed(tell);
   document.addEventListener('keydown', heard);
-  await say('new', 'a');
-  await press(1);
-  await userEvent.keyboard('gc{Enter}');
+  await atOnce(async () => {
+    await say('new', 'a');
+    await press(1);
+    await userEvent.keyboard('gc{Enter}');
+  });
   expect(heard).not.toHaveBeenCalled();
   expect(tell).toHaveBeenCalledTimes(1);
-  await passes(400);
+  await settled();
   await press(1);
   await userEvent.keyboard('g');
   expect(heard).toHaveBeenCalledTimes(1);
   document.removeEventListener('keydown', heard);
   stop();
   expect(screen.getByText('a')).toBeVisible();
+});
+
+// It puts the clock ahead, which does not go back in a browser, so it comes last.
+it('shows what others have done to whoever has gone away from an open box', async () => {
+  const letGo = hold();
+  await say('new', 'a');
+  expect(shown()).toEqual(['a', 'b', 'c']);
+  const later = performance.now() + 61_000;
+  const clock = jest.spyOn(performance, 'now').mockImplementation(() => later);
+  await say('new', 'a', 'b');
+  expect(shown()).toEqual(['new', 'a', 'b']);
+  clock.mockRestore();
+  letGo();
 });

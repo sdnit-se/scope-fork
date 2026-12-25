@@ -238,7 +238,7 @@ test "of a file on its way out a part is kept, and the next is fetched once when
     }
 }
 
-priv fn kind_of(all: str) -> str { std.text.join([line.clone() for line in all.split("\n") if line.starts_with("content-type:")], "") }
+priv fn type_line(all: str) -> str { std.text.join([line.clone() for line in all.split("\n") if line.starts_with("content-type:")], "") }
 
 test "an address leads to its door with what stands at its names, or to a file of the front end, and nothing beside it" {
     provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, http.SseHub.None, Cells.Echo, Turns.Fair, Parcels.Kept, Ears.Open } {
@@ -282,8 +282,8 @@ test "an address leads to its door with what stands at its names, or to a file o
                     assert all_of(port, "GET /object/person/1").contains("content-security-policy: script-src 'self' 'wasm-unsafe-eval';")
                     // A built file is packed already, for whoever can unpack it, and is the same kind of file.
                     for (takes, name, how, answer) in [("gzip, deflate, br, zstd", "a-1.js", "br", "small"), ("gzip", "a-1.js", "gzip", "less"), ("br;q=0, gzip;q=0.5", "a-1.js", "gzip", "less"), ("br, gzip", "b-1.css", "gzip", "short"), ("zstd", "a-1.js", "", "code"), ("br\r\nRange: bytes=0-1", "a-1.js", "", "co")] {
-                        let (plain, got) = (all_of(port, "GET /assets/$name").lower(), all_of(port, "GET /assets/$name HTTP/1.1\r\nAccept-Encoding: $takes").lower())
-                        std.test.assert_msg(got.ends_with(answer) && kind_of(got) == kind_of(plain) && got.contains("immutable") && got.contains("vary: accept-encoding") && got.contains("content-encoding") != how.is_empty() && (how.is_empty() || got.contains("content-encoding: $how")), "$name for $takes: $got")
+                        let (plain, got) = (all_of(port, "GET /assets/$name").lower(), all_of(port, "GET /assets/$name HTTP/1.1\r\nAccept-Encoding: $takes\r\nX-Rest:").lower())
+                        std.test.assert_msg(got.ends_with(answer) && type_line(got) == type_line(plain) && got.contains("immutable") && got.contains("vary: accept-encoding") && got.contains("content-encoding") != how.is_empty() && (how.is_empty() || got.contains("content-encoding: $how")), "$name for $takes: $got")
                     }
                     // Both come in parts, and whole.
                     assert asked_of(port, "GET /assets/large-1.js").replace("y", "").len() < 60 && asked_of(port, "GET /assets/large-1.js").split("y").len() == LARGE + 2

@@ -456,7 +456,8 @@ priv fn packed(root: std.path.OsPath, path: str, req: http.Request, options: htt
     for (name, ending) in [("br", "br"), ("gzip", "gz")] {
         if !takes.contains(name) { continue }
         let found = http.serve_file(root, "$path.$ending", req, options)
-        if found.status is 200 | 304 { return .Some(found.with_content_type(std.mime.from_path(path) ?? "application/octet-stream").with_added_header("content-encoding", name)) }
+        let kind = std.mime.from_path(path) ?? "application/octet-stream"
+        if found.status is 200 | 304 { return .Some(found.with_content_type(if kind.starts_with("text/") { "$kind; charset=utf-8" } else { kind.clone() }).with_added_header("content-encoding", name)) }
     }
     .None
 }

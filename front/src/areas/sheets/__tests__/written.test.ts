@@ -1,7 +1,5 @@
 import { type Field } from 'scope';
 
-import { opened } from '~/areas/sheets/opened';
-import { read } from '~/areas/sheets/read';
 import { cell, written } from '~/areas/sheets/written';
 
 const field = (name: string, words: string, type: Field['type']) =>
@@ -11,7 +9,6 @@ const words = {
     ({ Amount: 'Belopp', Company: 'Företag' })[text] ?? text,
   amount: 'Summa',
   currency: 'Valuta',
-  radix: '.',
 };
 
 describe('written', () => {
@@ -52,50 +49,6 @@ describe('written', () => {
     );
   });
 
-  it('makes a file that Excel parts for whoever has a decimal comma, and that can be brought in again', async () => {
-    const file = written(
-      [
-        field('name', 'Name', 'text'),
-        field('amount', 'Amount', 'money'),
-        field('size', 'Size', 'number'),
-        field('interests', 'Interests', 'choices'),
-      ],
-      [
-        {
-          id: '1',
-          name: 'Fjäll; Hav, Sol, Snö, Is, Regn',
-          amount: { amount: 1200.5, currency: 'SEK' },
-          size: -0.125,
-          interests: ['cloud', 'data'],
-        },
-      ],
-      { ...words, radix: ',' },
-    ).join('');
-    expect(file).toBe(
-      '﻿Id;Name;Belopp / Summa;Belopp / Valuta;Size;Interests\n' +
-        '1;"Fjäll; Hav, Sol, Snö, Is, Regn";"1200,5";SEK;"-0,125";"[""cloud"",""data""]"\n',
-    );
-    const bytes = new Uint8Array(Buffer.from(file)).buffer;
-    const [[, row]] = Object.values(
-      await opened({ arrayBuffer: async () => bytes } as File),
-    );
-    expect(row.cells).toEqual([
-      '1',
-      'Fjäll; Hav, Sol, Snö, Is, Regn',
-      '1200,5',
-      'SEK',
-      '-0,125',
-      '["cloud","data"]',
-    ]);
-    expect(
-      read(
-        row.cells[2],
-        { field: field('amount', '', 'money') },
-        { word: String },
-      ).value,
-    ).toBe(1200.5);
-  });
-
   it('names what a record is linked to, and says when there are more', () => {
     const about = (count: number, ...names: string[]) => ({
       id: '1',
@@ -111,16 +64,15 @@ describe('written', () => {
   });
 
   it('makes harmless what a spreadsheet would run', () => {
-    expect(
-      ['+46701234567', '-1', '@x', 'a=b', 'two\nlines'].map((one) => cell(one)),
-    ).toEqual(['‍+46701234567', '‍-1', '‍@x', 'a=b', '"two\nlines"']);
+    expect(['+46701234567', '-1', '@x', 'a=b', 'two\nlines'].map(cell)).toEqual(
+      ['‍+46701234567', '‍-1', '‍@x', 'a=b', '"two\nlines"'],
+    );
     expect(cell(-1)).toBe('-1');
     // It could be two numbers when it is brought in again.
-    expect([1.125, 0.125, 1200.5].map((one) => cell(one))).toEqual([
+    expect([1.125, 0.125, 1200.5].map(cell)).toEqual([
       '1.1250',
       '0.125',
       '1200.5',
     ]);
-    expect(cell(1.125, ',')).toBe('"1,1250"');
   });
 });

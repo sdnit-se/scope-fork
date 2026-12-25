@@ -238,6 +238,8 @@ test "of a file on its way out a part is kept, and the next is fetched once when
     }
 }
 
+priv fn kind_of(all: str) -> str { std.text.join([line.clone() for line in all.split("\n") if line.starts_with("content-type:")], "") }
+
 test "an address leads to its door with what stands at its names, or to a file of the front end, and nothing beside it" {
     provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, Gone.Latest, Pulse.Heard, http.SseHub.None, Cells.Echo, Turns.Fair, Parcels.Kept, Ears.Open } {
         let folder = std.r#test.TempDir.with_prefix("scope")?
@@ -246,6 +248,7 @@ test "an address leads to its door with what stands at its names, or to a file o
         std.sys.Fs.make_dir_all("$place/front/assets")?
         for (name, text) in [("front/index.html", "page"), ("front/assets/a-1.js", "code"), ("secret.txt", "secret"), ("front/.env", "secret")] { std.sys.write_text("$place/$name", text)? }
         std.sys.write_text("$place/front/assets/large-1.js", "y".repeat(LARGE + 1))?
+        for (name, text) in [("a-1.js.br", "small"), ("a-1.js.gz", "less"), ("b-1.css", "style"), ("b-1.css.gz", "short")] { std.sys.write_text("$place/front/assets/$name", text)? }
         let doors: Vec<Door> = [Door { method: "GET", path: "/file/*rest", does: "file" }, Door { method: "GET", path: "/a/{x}/b/{y}", does: "two" }, Door { method: "POST", path: "/forms/{source}", does: "form" }]
         let workers = http.WorkerPool.new(http.WorkerConfig { workers: 4, offload: http.OffloadOptions { max_in_flight: 4 } })?
         defer workers.release()
@@ -277,6 +280,11 @@ test "an address leads to its door with what stands at its names, or to a file o
                     assert asked_of(port, "GET / HTTP/1.1\r\nCookie: a=${"z".repeat(6_500)}$many\r\nX-Last: 1").starts_with("431") && asked_of(port, "GET / HTTP/1.1$many\r\nX-Rest:").starts_with("200")
                     // A page runs what was built with it and nothing else.
                     assert all_of(port, "GET /object/person/1").contains("content-security-policy: script-src 'self' 'wasm-unsafe-eval';")
+                    // A built file is packed already, for whoever can unpack it, and is the same kind of file.
+                    for (takes, name, how, answer) in [("gzip, deflate, br, zstd", "a-1.js", "br", "small"), ("gzip", "a-1.js", "gzip", "less"), ("br;q=0, gzip;q=0.5", "a-1.js", "gzip", "less"), ("br, gzip", "b-1.css", "gzip", "short"), ("zstd", "a-1.js", "", "code"), ("br\r\nRange: bytes=0-1", "a-1.js", "", "co")] {
+                        let (plain, got) = (all_of(port, "GET /assets/$name").lower(), all_of(port, "GET /assets/$name HTTP/1.1\r\nAccept-Encoding: $takes").lower())
+                        std.test.assert_msg(got.ends_with(answer) && kind_of(got) == kind_of(plain) && got.contains("immutable") && got.contains("vary: accept-encoding") && got.contains("content-encoding") != how.is_empty() && (how.is_empty() || got.contains("content-encoding: $how")), "$name for $takes: $got")
+                    }
                     // Both come in parts, and whole.
                     assert asked_of(port, "GET /assets/large-1.js").replace("y", "").len() < 60 && asked_of(port, "GET /assets/large-1.js").split("y").len() == LARGE + 2
                     assert asked_of(port, "GET /scope.ts").split("x").len() == LARGE + 2

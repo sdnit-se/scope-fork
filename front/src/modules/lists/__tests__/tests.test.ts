@@ -54,16 +54,30 @@ it('asks nothing while a test has no value, and leaves alone what is more than o
   expect(testsIn({ any: [{ field: 'name', has: 'a' }] })).toHaveLength(1);
 });
 
-it('gives a new record what the list asks for', () => {
+it('gives a new record what the list says that it is', () => {
   const me = { id: 'm', name: 'Me' };
-  const where = { all: [{ field: 'stage', is: ['second', 'first'] }, { field: 'owner', is: ['me'] }, { field: 'amount', from: 100 }, { field: 'closes', from: 'today-7d', before: 'today' }, { field: 'made_at', empty: false }, { field: 'tags', is: ['a', 'b'] }] };
-  expect(valuesFor(kind, where, me)).toEqual({ stage: 'second', owner: me, amount: { amount: 100, currency: 'SEK' }, tags: ['a'] });
+  const where = { all: [{ field: 'stage', is: ['second'] }, { field: 'owner', is: ['me'] }, { field: 'amount', from: 100, to: 100 }, { field: 'won', is: true }, { field: 'closes', from: '2026-12-31', before: '2027-01-01' }, { field: 'tags', is: ['a'] }] };
+  expect(valuesFor(kind, where, me)).toEqual({ stage: 'second', owner: me, amount: { amount: 100, currency: 'SEK' }, won: true, closes: '2026-12-31', tags: ['a'] });
 });
 
-it('gives a new record nothing that its field cannot hold', () => {
-  const some = { ...kind, fields: [...kind.fields, field('due', 'time'), field('email', 'email'), field('site', 'text', { shown: { as: 'web' } })] } as unknown as Kind;
-  const where = { all: [{ field: 'due', from: '2026-12-31', before: '2027-01-01' }, { field: 'email', has: 'fjell' }, { field: 'site', has: 'fjell' }, { field: 'name', has: 'Fjell' }] };
-  expect(valuesFor(some, where, undefined, 'Europe/Stockholm')).toEqual({ due: '2026-12-30T23:00:00Z', name: 'Fjell' });
+it.each<Where>([
+  { field: 'name', has: 'Um' },
+  { field: 'amount', from: 5000 },
+  { field: 'amount', to: 5000 },
+  { field: 'closes', from: '2026-12-31' },
+  { field: 'closes', from: 'today-7d', before: 'today' },
+  { field: 'made_at', from: '2026-12-31', before: '2027-01-01' },
+  { field: 'stage', is: ['second', 'first'] },
+  { field: 'stage', not: ['first'] },
+  { field: 'tags', is: ['a', 'b'] },
+  { field: 'owner', is: ['me'] },
+])('gives a new record nothing of %j, which nobody has said of it', (where) => {
+  expect(valuesFor(kind, where, undefined)).toEqual({});
+});
+
+it('begins a moment on a day of the reader', () => {
+  const some = { ...kind, fields: [...kind.fields, field('due', 'time')] } as unknown as Kind;
+  expect(valuesFor(some, { field: 'due', from: '2026-12-31', before: '2027-01-01' }, undefined, 'Europe/Stockholm')).toEqual({ due: '2026-12-30T23:00:00Z' });
 });
 
 // Where a card stands in its column is where it was dropped, also among those that nobody has given a place.

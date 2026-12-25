@@ -158,7 +158,7 @@ priv const CLIENT: str = """
           began = Date.now()
           response = await send().catch(() => response)
         }
-        if (!looks) known.clear()
+        if (!looks) { known.clear(); for (const one of open) one.hurry() }
         if (response?.ok) return response.json()
         const away: Refusal = { code: "busy", sentence: "Scope cannot be reached. Try again." }
         const refusal: Refusal = response ? await response.json().catch(() => away) : away
@@ -200,8 +200,10 @@ priv const CLIENT: str = """
       }
       const change = (changes: Change[], how?: How) => act("change", { changes }, how)
 
+      // How often a question is asked again that has news all the time, in milliseconds.
+      const TURN = 3_000
       // One stream for the page. It says which kinds were touched, and every open question that rests on one is asked again.
-      const open = new Set<{ rests: string[]; ask: () => void }>()
+      const open = new Set<{ rests: string[]; ask: () => void; hurry: () => void }>()
       const tell = (kinds: string[]) => {
         const old = (one: { rests: string[] }) => kinds.includes("*") || one.rests.includes("*") || one.rests.some((kind) => kinds.includes(kind))
         for (const [asks, one] of known) if (old(one)) known.delete(asks)
@@ -247,11 +249,18 @@ priv const CLIENT: str = """
       }
       /** Asks, shows, and asks again when somebody changes what the answer rests on. Call what it gives back to stop. */
       function watch<T extends { rests: string[] }>(ask: () => Promise<T>, show: (answer: T) => void, sorry: (e: unknown) => void = () => {}) {
-        let busy = false, again = false, last = ""
-        const entry = { rests: ["*"], ask: async () => {
+        // `paid` is until when it has asked ahead of its turn.
+        let busy = false, again = false, last = "", paid = 0, wake = () => {}
+        // Whoever does something sees at once what came of it.
+        const entry = { rests: ["*"], hurry: () => { paid = 0; wake() }, ask: async () => {
           if (busy) { again = true; return }
           busy = true
           do {
+            // What a colleague does shows at once. While a mailing goes out there is news for every letter, and everybody's pages would ask as often.
+            const early = paid - Date.now() - 3 * TURN
+            if (early > 0) await new Promise<void>((next) => { wake = next; setTimeout(next, early) })
+            if (!open.has(entry)) break
+            paid = Math.max(paid, Date.now()) + TURN
             again = false
             try {
               const answer = await ask()

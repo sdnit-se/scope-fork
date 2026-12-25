@@ -11,6 +11,8 @@ const hasFiles = ({ dataTransfer }: DragEvent) =>
 // The browser would open a file that is dropped where nobody takes it, in place of Scope and of all that somebody was doing there. What takes one
 // itself, such as the text of a note, has said so by now.
 window.addEventListener('dragenter', (event) => {
+  // Safari 26 lets nothing fall on what it has only just come to, unless this says that something may. Where it may, `dragover` says a moment later.
+  event.preventDefault();
   if (hasFiles(event)) takers.at(-1)?.over(true);
 });
 window.addEventListener('dragleave', (event) => {

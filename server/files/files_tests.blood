@@ -96,6 +96,8 @@ test "a file has the rights of its record on every road, and is gone with it" {
             assert at(tried(sven, "find", asking("file", "{}"))?, "rows.*.name") == "Om dem.txt"
             let _ = tried(sven, "undo", Undo { call: uuid(at(gone, "id"))? })?
             assert fetched(sven, offer).bytes == b"Hemligt pris"
+            // So does all of it: that Scope said on what it is, once it had come, is nobody else's change.
+            assert undone(sven, Db.ask(sql"SELECT call FROM change WHERE record = $offer ORDER BY n LIMIT 1")?)? == "done" && at(tried(sven, "find", asking("file", "{}"))?, "rows.*.name") == "Om dem.txt"
             let _ = tried(olga, "erase", Erase { id: deal })?
             assert Db.ask(sql"SELECT count(*) FROM file WHERE id = $offer")? == "0" && Db.ask(sql"SELECT count(*) FROM part WHERE record = $offer")? == "0" && Db.ask(sql"SELECT count(*) FROM record WHERE id = $offer")? == "0"
             // What nobody finished goes after a day.
@@ -157,6 +159,11 @@ test "a person, a colleague and the company have one picture each, and the one b
             assert come(nobody, "logo.get", ask).bytes == b"GIF89a logo" && fetched(nobody, logo).status == 404
             let _ = tried(olga, "picture.drop", scope.files.DropPicture { of: setting })?
             assert come(nobody, "logo.get", ask).status == 302
+            // Whoever made a person does not throw them away with a picture that somebody else has given them.
+            let person = new_id()?
+            let made = called(sven, "change", these([Change.make("person", person, [to("given", "Åsa")])]))?
+            let _ = tried(olga, "file.done", done_with(sent_in(olga, "asa.gif", std.bytes.of_str("GIF89a asa"))?, person, 10, true))?
+            assert undone(sven, at(made, "id"))?.starts_with("moved")
         }
     }
 }
@@ -165,7 +172,7 @@ test "companies' logos come from their own websites, once for each address" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let olga = olga()?
-            let _ = tried(olga, "change", these([Change.make("company", new_id()?, [to("name", "Fjäll"), to("domain", "https://www.Fjall.test/om")]), Change.make("company", new_id()?, [to("name", "Inget"), to("domain", "inget.test")])]))?
+            let both = called(olga, "change", these([Change.make("company", new_id()?, [to("name", "Fjäll"), to("domain", "https://www.Fjall.test/om")]), Change.make("company", new_id()?, [to("name", "Inget"), to("domain", "inget.test")])]))?
             // This stood there before anybody looked at what a web address is.
             Db.say(WRITE)?
             let _ = Db.ask(sql"SELECT set_config('scope.who', '{\"via\":\"before\"}', true)")?
@@ -181,6 +188,8 @@ test "companies' logos come from their own websites, once for each address" {
             assert fetched(olga, uuid(Db.ask(sql"SELECT logo FROM company WHERE name = 'Fjäll'")?)?).bytes == b"GIF89a big"
             let _ = done(working_book()?, Call { steps: [step("logos.fetch", Nothing {})], id: .Some(new_id()?) }, Actor.scope(), true)?
             assert Posted.posted().len() == posted.len()
+            // What came by itself does not keep anybody from taking back what they brought in.
+            assert undone(olga, at(both, "id"))? == "done" && Db.ask(sql"SELECT string_agg(name, ', ') FROM company WHERE trashed_at IS NULL")? == "Här inne"
         }
     }
 }

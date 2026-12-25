@@ -309,6 +309,31 @@ it('reads a phone number the way the reader’s country writes it', async () => 
   expect(left).toEqual([{ by: 'enter', saved: { phone: '+46701234567' } }]);
 });
 
+it('reads a phone number from its first digit on, also when that opened the cell', async () => {
+  const several = field('phone', {
+    type: 'phone',
+    shown: { more: 'more_phones' },
+  });
+  const first = open(several, {}, { typed: '0' });
+  await userEvent.keyboard('70-123 45 67');
+  await waitFor(() => expect(first.box()).toHaveFocus());
+  await userEvent.keyboard('{Enter}');
+  expect(first.left[0].saved).toMatchObject({ phone: '+46701234567' });
+  first.unmount();
+
+  const { box, left } = open(several, { phone: '+46701234567' });
+  await userEvent.keyboard('08-123 456 78');
+  await waitFor(() => expect(box()).toHaveFocus());
+  await userEvent.keyboard('{Enter}');
+  expect(left[0].saved).toMatchObject({ more_phones: ['+46812345678'] });
+});
+
+it('adds a word to those that are there without a press', async () => {
+  const { left } = open(words, { skills: ['Go'] });
+  await userEvent.keyboard('Rust{Enter}');
+  expect(left.at(-1)?.saved).toEqual({ skills: ['Go', 'Rust'] });
+});
+
 it('takes two numbers that are pasted in one line', async () => {
   const several = field('phone', {
     type: 'phone',

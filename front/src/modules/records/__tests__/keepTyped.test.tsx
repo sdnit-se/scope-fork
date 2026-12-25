@@ -124,3 +124,30 @@ it('goes on after it, also in a box that puts what is typed in another form', as
   await waitFor(() => expect(box).toHaveValue('12 345'));
   expect(box.selectionStart).toBe(6);
 });
+
+it.each([
+  ['Ctrl+A', '{Control>}a{/Control}77', false],
+  ['its box, which marks it', '77', true],
+])('writes in place of what is marked by %s', async (_, keys, marks) => {
+  const Old = () => {
+    const [text, setText] = useState('62 500');
+
+    return (
+      <input
+        ref={(box) => {
+          if (box && document.activeElement !== box) {
+            box.focus();
+            if (marks) box.select();
+            else box.setSelectionRange(6, 6);
+          }
+        }}
+        value={text}
+        onChange={({ target }) => setText(target.value)}
+      />
+    );
+  };
+  keepTyped();
+  await userEvent.keyboard(keys);
+  render(<Old />);
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('77'));
+});

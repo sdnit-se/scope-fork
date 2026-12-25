@@ -9,4 +9,5 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.same("thread_id", "emailThreadKey")
     p.same("mailed_at", "emailSentAt")
     p.choice("went", "emailSendStatus", "UNCERTAIN=unsure")
+    p.loses("note", "went_why", "mails that did not leave, without the reason")
 }

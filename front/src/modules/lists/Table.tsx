@@ -313,17 +313,19 @@ export const Table = () => {
     say(t`${fieldLabel} was emptied`, () => takeBack(calls));
   };
 
-  /** The cell that was pressed last while another one was open, unless a key came after. That press closes the open one, and is meant for this one too. */
+  /**
+   * The cell that somebody has just pressed while another one was open. That press closes the open one, and is meant for this one too, however
+   * long they hold it. A key after it is for the box that stayed open.
+   */
   const pressed = useRef<{ id: string; column: Shown } | undefined>(undefined);
-  const hearPress = useStill((event: PointerEvent | KeyboardEvent) => {
-    pressed.current = undefined;
-    if (!('pointerType' in event)) return;
+  const hearPress = useStill((event: PointerEvent) => {
     const target = event.target as HTMLElement;
     const [id, name] = [target.closest<HTMLElement>('[data-row]')?.dataset.row, target.closest<HTMLElement>('[data-cell]')?.dataset.cell];
     const column = columns.find(({ field }) => field.name === name);
     const isMeant = id && column && scroller?.contains(target) && !target.closest('a, button') && event.pointerType !== 'touch' && event.button === 0;
-    if (isMeant) pressed.current = { id, column };
+    pressed.current = isMeant ? { id, column } : undefined;
   });
+  const hearKey = useStill(() => void (pressed.current = undefined));
   const isEditing = edited !== undefined;
   // A row that was scrolled away and comes back is drawn anew, and the box stands over the new one.
   useLayoutEffect(() => {
@@ -334,12 +336,12 @@ export const Table = () => {
   useEffect(() => {
     if (!isEditing) return;
     document.addEventListener('pointerdown', hearPress, true);
-    document.addEventListener('keydown', hearPress, true);
+    document.addEventListener('keydown', hearKey, true);
     return () => {
       document.removeEventListener('pointerdown', hearPress, true);
-      document.removeEventListener('keydown', hearPress, true);
+      document.removeEventListener('keydown', hearKey, true);
     };
-  }, [isEditing, hearPress]);
+  }, [isEditing, hearPress, hearKey]);
 
   const handleDone = useStill((way?: Way) => {
     setEdited(undefined);

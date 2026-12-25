@@ -59,7 +59,7 @@ test "what became of a submission here is so there, also of one that only came h
                 """)?
             let said = giving(["customers", "recruitment", "activity", "forms", "intake"])?
             // There the task of one that was held is another than that of one that was not.
-            std.test.assert_msg(said == "6 rows were written in the old Scope.\nsubmission 00000000-0000-4000-8000-000000000403 did not go back whole: task. The old Scope has no place for that, or somebody else there has it.", said)
+            std.test.assert_msg(said == "6 rows were written in the old Scope.", said)
             assert Old.ask(.Marketing, seen("SELECT s.submission_id AS id, x.state, x.reason, x.triage_state AS triage, x.handled_by IS NOT NULL AS by, x.person_id IS NOT NULL AS person, x.outcome ->> 'consent' AS consent FROM marketing_delivery.intake_submission s JOIN marketing_delivery.intake_processing x ON x.submission = s.id WHERE s.submission_id ~ '(401|403|404|50.)$$' ORDER BY 1"), [])? == """
                 visit-401|processed|-|handled|true|true|granted
                 visit-403|processed|-|open|false|true|-

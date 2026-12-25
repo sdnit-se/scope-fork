@@ -167,7 +167,8 @@ if [ ! -e "$at/made" ]; then
     # Everybody's way in is a session with the beginning of their own address.
     sql scope -c "BEGIN; SELECT set_config('scope.who', '{\"via\":\"start\"}', true); INSERT INTO pass (id, hash, member) SELECT gen_random_uuid(), encode(sha256(convert_to('start-' || lower(split_part(email, '@', 1)), 'UTF8')), 'hex'), id FROM member WHERE left_at IS NULL AND trashed_at IS NULL; COMMIT" >/dev/null
   fi
-  asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"mailbox","id":"5c0be000-0000-4000-8000-000000000002","make":true,"set":{"name":"Info","address":"info@scope.example.test","forwards_to":"ch_0123456789ab@in.example.test"}}]}}]}'
+  # A company that comes along may have one already.
+  [ "$(sql scope --tuples-only --no-align -c 'SELECT count(*) FROM mailbox')" != 0 ] || asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"mailbox","id":"5c0be000-0000-4000-8000-000000000002","make":true,"set":{"name":"Info","address":"info@scope.example.test","forwards_to":"ch_0123456789ab@in.example.test"}}]}}]}'
   # What the website signs with here: the key is called `website`, and its secret is `start-website`.
   asks <<< '{"steps":[{"do":"change","with":{"changes":[{"kind":"setting","id":"5c0be000-0000-4000-8000-000000000001","make":true,"set":{"name":"form.key.website","secret":"start-website"}}]}}]}'
   touch "$at/made" "$at/moved"

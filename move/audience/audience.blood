@@ -47,7 +47,13 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.figure("measuring", "id", "(SELECT CASE k.action WHEN 'granted' THEN 'yes' ELSE 'no' END FROM marketing_delivery.tracking_consent k WHERE k.contact_id = t.id ORDER BY k.occurred_at DESC, k.action = 'withdrawn' DESC LIMIT 1)")
     p.tells_back("INSERT INTO marketing_delivery.preferences_token (token_hash, contact_id, email, purpose) SELECT h, c.id, c.email, 'unsubscribe' FROM one n JOIN marketing_delivery.contact c ON c.id = n.id CROSS JOIN unnest(n.ways_out) h ON CONFLICT DO NOTHING")
 
-    p.lays("consent", "marketing_delivery.consent_evidence", place: .Marketing, adds: true, open: true, locked: "protect_consent_evidence", back: "n.about = 'newsletters'")
+    p.lays("consent", "marketing_delivery.consent_evidence", place: .Marketing, adds: true, open: true, back: "n.about = 'newsletters'")
+    // When it was stopped is another day there. One that is not stopped there at all did not go, and that is named.
+    p.loses("address", "blocked stopped_at", "")
+    p.loses("person", "address", "people who were erased here and whose address the old Scope keeps beside what they said about mail, as it does when somebody is erased there")
+    p.loses("consent", "told_by", "")
+    p.loses("address", "", "addresses that somebody has stopped or answered from, and that nobody in Scope has any more. What was said about mail to them holds only here")
+    p.loses("consent", "", "answers about mail from such an address. They hold only here")
     said(mut p, "provenance")
     p.made("about", "id", "'newsletters'::text")
     // A colleague stands there by id, and whoever else wrote it down by a name.
@@ -56,7 +62,7 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.made("made_at", "recorded_at", "t.recorded_at", [("recorded_at", "n.made_at")])
     p.tells_back("UPDATE marketing_delivery.contact c SET subscribed = (SELECT e.action = 'granted' FROM marketing_delivery.consent_evidence e WHERE e.contact_id = c.id ORDER BY e.occurred_at DESC, e.action = 'withdrawn' DESC LIMIT 1) FROM (SELECT DISTINCT address FROM one) n WHERE c.id = n.address")
 
-    p.lays("consent", "marketing_delivery.tracking_consent", place: .Marketing, adds: true, open: true, locked: "protect_tracking_consent", back: "n.about = 'measuring'")
+    p.lays("consent", "marketing_delivery.tracking_consent", place: .Marketing, adds: true, open: true, back: "n.about = 'measuring'")
     said(mut p, "wording")
     p.made("about", "id", "'measuring'::text")
     p.made("told_by", "source", "t.source", [("source", "CASE WHEN n.told_by IN ('confirmation', 'preferences', 'website-form', 'stop-link', 'import') THEN n.told_by ELSE 'preferences' END")])
@@ -80,6 +86,14 @@ pub fn area(mut p: moving.Plan) fails { moving.Trouble } {
     p.leaves("invitation", "Which mail it was that asked")
     p.stays("marketing_delivery.preferences_token", "Read for each address, and nothing by itself", .Marketing)
     p.stays("marketing_delivery.person_contact", "Which address somebody had when a colleague wrote down what they said. It is found by the address itself", .Marketing)
+}
+
+/// How many of some people the old program has an address of beside what they have said about mail. It keeps that when somebody is erased there, or
+/// they would be written to once more, and so it does with whoever was erased here.
+pub fn addresses_kept(people: Vec<str>) -> u64 needs { moving.Old } fails { moving.Trouble } {
+    if people.is_empty() || !moving.Old.has(.Marketing) { return 0 }
+    let mails = moving.Old.ask(.Records, "SELECT coalesce(json_agg(lower(btrim(m))), '[]') FROM person t CROSS JOIN LATERAL (SELECT t.\"emailsPrimaryEmail\" AS m UNION ALL SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(t.\"emailsAdditionalEmails\") = 'array' THEN t.\"emailsAdditionalEmails\" END)) x WHERE t.id = ANY ($1::uuid[]) AND m <> ''", [moving.as_list(people)])?
+    moving.read(moving.Old.ask(.Marketing, "SELECT count(*) FROM marketing_delivery.contact WHERE lower(btrim(email)) IN (SELECT json_array_elements_text($1::json))", [mails])?)?
 }
 
 /// What both tables of what people have said have alike. One that was written down for another address than the one it stands on belongs to

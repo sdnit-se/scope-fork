@@ -42,7 +42,7 @@ pub fn area(mut p: moving.Plan) {
     p.opens("confidential", "SELECT value FROM core.\"applicationVariable\" WHERE key = 'RECRUITMENT_MEMBER_IDS'", .Company,
         here: "SELECT to_json(coalesce((SELECT string_agg(member::text, ' ' ORDER BY member) FROM holds WHERE role = 'confidential' AND trashed_at IS NULL), '')) WHERE EXISTS (SELECT FROM change c LEFT JOIN holds h ON h.id = c.record WHERE c.n > {line} AND c.kind = 'holds' AND (h.role = 'confidential' OR h.id IS NULL))",
         there: "UPDATE core.\"applicationVariable\" SET value = $1 WHERE key = 'RECRUITMENT_MEMBER_IDS' RETURNING 1")
-    p.lays("holds", "workspaceMember", id: "md5('confidential ' || t.id::text)::uuid", back: "false", always: true,
+    p.lays("holds", "workspaceMember", id: "md5('confidential ' || t.id::text)::uuid", back: "false", always: true, carried: "t.role = 'confidential'", anew: true,
         only: "t.id::text = ANY ($LISTED) AND NOT EXISTS (SELECT FROM unnest($LISTED) one WHERE one <> '' AND one !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')")
     p.made("member", "id", "t.id")
     p.made("role", "id", "'confidential'::text")
@@ -54,10 +54,10 @@ pub fn area(mut p: moving.Plan) {
     // The hash of a session is the same here, so nobody signs in again. One without a company belongs to somebody who has given a password
     // and nothing more, such as the code that is asked for next, and it opens nothing there either. One in which an administrator is
     // somebody else is not laid. The old program writes there when somebody only reads, so the table stays open.
-    p.lays("pass", "core.userSession", always: true, only: "NOT t.\"isImpersonating\" AND t.\"workspaceId\" = ($COMPANY) AND ($MEMBER) IS NOT NULL", beside: true, open: true, back: "n.member IS NOT NULL AND n.role IS NULL AND n.name IS NULL")
+    p.lays("pass", "core.userSession", always: true, only: "NOT t.\"isImpersonating\" AND t.\"workspaceId\" = ($COMPANY) AND ($MEMBER) IS NOT NULL", beside: true, open: true, back: "n.member IS NOT NULL AND n.role IS NULL AND n.name IS NULL", lives: true)
     p.same("hash", "tokenHash")
     p.made("member", "userWorkspaceId workspaceId", MEMBER)
-    p.made("ends_at", "expiresAt revokedAt", "least(t.\"expiresAt\", t.\"revokedAt\")", [("expiresAt", "n.ends_at"), ("revokedAt", "CASE WHEN n.ends_at <= now() THEN n.ends_at END")])
+    p.made("ends_at", "expiresAt revokedAt", "least(t.\"expiresAt\", t.\"revokedAt\")", [("expiresAt", "coalesce(n.ends_at, n.made_at + interval '180 days')"), ("revokedAt", "CASE WHEN n.ends_at <= now() THEN n.ends_at END")])
     p.passes("t.\"isImpersonating\"", "An administrator acts as a colleague in it")
     p.passes("NOT t.\"isImpersonating\" AND t.\"userWorkspaceId\" IS NULL", "Nobody has come further in it than to a password")
     p.passes("NOT t.\"isImpersonating\" AND t.\"userWorkspaceId\" IS NOT NULL AND (t.\"workspaceId\" = ($COMPANY) AND ($MEMBER) IS NOT NULL) IS NOT TRUE", "It is nobody's who works here")
@@ -69,6 +69,12 @@ pub fn area(mut p: moving.Plan) {
     p.gives("authProvider", "'google'::text")
     p.leaves("country region city", "Nobody ever filled them in")
 
+    p.loses("holds", "", "roles that somebody had here and cannot have there: one that the old Scope does not know, or one beside another")
+    p.loses("role", "", "roles that were added here")
+    p.loses("rights", "", "changes of what a role may do. There each may do what it could before")
+    p.loses("pass", "", "keys for programs that were made here. They open nothing there")
+    p.loses("pass", "used_at ends_at name role", "")
+    p.loses("member", "google", "")
     p.betters("rights", "may opens", RIGHTS)
     p.unsettled("The old role may not see it or not change it, and the new one may. Whoever sees a field here may change it, so hide it from that role there, or let it be so.", DENIED,
         "SELECT coalesce(json_agg(DISTINCT x ->> 'role' || ' ' || (x ->> 'kind') || '.' || (x ->> 'field')), '[]') FROM jsonb_array_elements($1::jsonb) x JOIN LATERAL sight(ARRAY[x ->> 'role'], NULL) s ON s.kind = x ->> 'kind' WHERE (x ->> 'unseen')::boolean AND x ->> 'field' = ANY (s.sees) OR (x ->> 'unchanged')::boolean AND x ->> 'field' = ANY (s.sets)")

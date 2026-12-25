@@ -1,0 +1,77 @@
+/// What goes into a copy comes out of it, in the library that an object has and with what an object refuses.
+namespace copies
+
+priv bundle Trying = { std.sys.Host, sqlite.Kept }
+
+/// All pages of what is there now.
+priv fn copied() -> Vec<str> needs { host.Database } fails { host.Refused } {
+    let (pages, place): (Vec<str>, Option<Place>) = ([], .Some(Place {}))
+    while place is .Some(at) {
+        let (text, next) = page(at)?
+        pages.push(text)
+        place = next
+    }
+    pages
+}
+
+/// What a database says of itself, in one text, and the beginning of each value.
+priv fn whole() -> str needs { host.Database } fails { host.Refused } {
+    let all: Vec<str> = [said("SELECT group_concat(type || ' ' || name || ' ' || coalesce(sql, ''), '; ' ORDER BY name) FROM sqlite_schema WHERE name NOT LIKE 'found%'", [])?]
+    for one in tables()?.tables {
+        for from in 0..(one.columns.len() + 29) / 30 {
+            let names = std.text.join(["substr(quote(${quoted(column.name)}), 1, 80)" for column in one.columns.slice(from * 30, std.num.min(from * 30 + 30, one.columns.len()))], ", ")
+            all.push("${one.name}: ${said("SELECT group_concat(line, '; ' ORDER BY n) FROM (SELECT rowid AS n, concat_ws(',', rowid, $names) AS line FROM ${quoted(one.name)})", [])?}")
+        }
+    }
+    std.text.join(all, "\n")
+}
+
+test "what goes into a copy comes out of it as it was" {
+    provide { Trying } {
+        let (pages, was): (Vec<str>, str) = ([], "")
+        provide { sqlite.Database.File("", "") } {
+            for one in [
+                "CREATE TABLE act (id INTEGER PRIMARY KEY, at TEXT NOT NULL) STRICT",
+                "CREATE TABLE \"odd \"\"name\" (id INTEGER PRIMARY KEY, of INTEGER REFERENCES act (id), \"a b\" TEXT, loose ANY, bytes BLOB, half REAL, twice INTEGER GENERATED ALWAYS AS (of * 2)) STRICT",
+                "CREATE TABLE empty (id INTEGER PRIMARY KEY, x TEXT) STRICT",
+                "CREATE INDEX odd_of ON \"odd \"\"name\" (of)", "CREATE VIEW late AS SELECT * FROM act WHERE id > 1", "CREATE TRIGGER no BEFORE DELETE ON act BEGIN SELECT raise(ABORT, 'acts stay'); END",
+                "CREATE VIRTUAL TABLE found USING fts5 (text, content='', contentless_delete=1)", "INSERT INTO found (rowid, text) VALUES (1, 'some words')",
+                "INSERT INTO act VALUES (-5, 'a'), (1, 'b'), (9007199254740993, 'far')",
+            ] { let _ = said(one, [])? }
+            let _ = said("INSERT INTO \"odd \"\"name\" (of, \"a b\", loose, bytes, half) VALUES (1, ?, ?, ?, ?), (-5, '{\"hex\":\"00\"}', 5, NULL, 5.0), (NULL, NULL, 5.0, x'', 1e300), (1, '', '5', NULL, -0.1)", [sql.text("å\0\"\\ \n 💧"), sql.bytes(b"\x00\xff"), sql.bytes(b"\x01"), sql.real(0.1)])?
+            was = whole()?
+            pages = copied()?
+        }
+        assert pages.len() == 4 && pages[0].starts_with("{\"scope\":1,") && !pages[0].contains("fts5")
+        provide { sqlite.Database.File("", "") } {
+            for one in pages { if put(pages[0], one)? is .Some(counts) { assert counts == [Count { table: "act", rows: 3 }, Count { table: "odd \"name", rows: 4 }, Count { table: "empty", rows: 0 }] } }
+            assert whole()? == was
+        }
+        // A page that has gone missing is noticed.
+        provide { sqlite.Database.File("", "") } {
+            for one in [pages[0].clone(), pages[1].clone()] { let _ = put(pages[0], one)? }
+            assert (try put(pages[0], pages[3])) is .Err(e) && e.said == "odd \"name has 0 rows, and had 4 when it was copied"
+        }
+    }
+}
+
+test "a table of many columns, rows of any size and more of them than a page holds" {
+    provide { Trying } {
+        let (pages, was): (Vec<str>, str) = ([], "")
+        let names = ["c$i" for i in 0u64..95]
+        provide { sqlite.Database.File("", "") } {
+            let _ = said("CREATE TABLE wide (${std.text.join(names, ", ")})", [])?
+            let _ = said("INSERT INTO wide (c0, c29, c30, c94) WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) SELECT i, 'x' || i, i * 1.5, NULL FROM n", [])?
+            let _ = said("CREATE TABLE long (id INTEGER PRIMARY KEY, text TEXT)", [])?
+            let _ = said("INSERT INTO long (text) WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12) SELECT hex(zeroblob(i * 200000)) FROM n", [])?
+            was = whole()?
+            pages = copied()?
+        }
+        assert pages.len() > 10
+        for one in pages { assert one.len() < 8_000_000 }
+        provide { sqlite.Database.File("", "") } {
+            for one in pages { let _ = put(pages[0], one)? }
+            assert whole()? == was && said("SELECT max(length(text)) || '' FROM long", [])? == "4800000"
+        }
+    }
+}

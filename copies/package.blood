@@ -1,0 +1,13 @@
+/// A copy of everything in a company's database, and the way back. An object at Cloudflare and a server of one's own make and read the same.
+Package {
+    name: "copies"
+    deps: [
+        Dep { name: "host", source: .Path { path: "../cloud/host" }, caps: [.Clock] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+    ]
+    // Only the tests have a database.
+    test_deps: [Dep { name: "sqlite", source: .Path { path: "../sqlite" }, caps: [.Clock], allow_ffi: true }]
+    caps: [.Clock]
+    test_caps: [.Clock, .Env, .Fs]
+    ffi: Ffi {}
+}

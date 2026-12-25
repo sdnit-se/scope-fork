@@ -1,0 +1,149 @@
+/// A copy is a row of pages, each small enough to be held at once. The first says which tables there are and how they are made, every other one has rows of
+/// one table, and the last says how many rows there were of each. A page is JSON, which SQLite writes and reads by itself, so that a copy can be read
+/// by anybody in thirty years. Then it is packed and sealed.
+///
+/// All pages have to be of one moment. Whoever makes a copy sees to it that nobody writes meanwhile.
+namespace copies
+
+/// How much of the rows is on a page, before it is packed. A single row can be larger.
+pub const PAGE: u64 = 2_000_000
+/// How many rows are tried first.
+priv const ROWS: u64 = 500
+/// SQLite gives a function at Cloudflare 32 values at most, so a row stands in groups.
+priv const GROUP: u64 = 30
+
+/// Where the copying is. It is all that has to be known between two pages.
+@derive(Eq, std.Json)
+pub struct Place { pub table: u64 = 0, pub after: i64 = -9_000_000_000_000_000_000, pub rows: u64 = ROWS, pub counted: u64 = 0, pub counts: Vec<u64> = [] }
+
+@derive(std.Json)
+priv struct Table { name: str, sql: str, columns: Vec<Column> }
+
+/// `loose` when its values can be bytes, which JSON does not know.
+@derive(std.Json)
+priv struct Column { name: str, loose: bool }
+
+@derive(std.Json)
+priv struct First { scope: u64, tables: Vec<Table>, afterwards: Vec<str> }
+
+@derive(std.Json)
+priv struct Last { counts: Vec<Count> }
+
+@derive(Eq, Show, std.Json)
+pub struct Count { pub table: str, pub rows: u64 }
+
+/// What belongs to somebody else: SQLite's own tables, Cloudflare's, and those by which SQLite searches, which are made again from the others.
+priv const OURS: str = """
+    substr(m.name, 1, 7) <> 'sqlite_' AND substr(m.name, 1, 4) <> '_cf_'
+      AND NOT EXISTS (SELECT 1 FROM sqlite_schema v WHERE v.sql LIKE 'CREATE VIRTUAL %' AND (m.name = v.name OR substr(m.name, 1, length(v.name) + 1) = v.name || '_'))
+    """
+
+priv const TABLES: str = "SELECT json_group_array(name) FROM (SELECT name FROM sqlite_schema m WHERE type = 'table' AND $OURS ORDER BY rowid)"
+
+/// Indexes, views and triggers, which are made when all rows are there.
+priv const AFTERWARDS: str = """
+    SELECT json_group_array(sql) FROM (SELECT sql FROM sqlite_schema m WHERE type <> 'table' AND sql IS NOT NULL AND substr(tbl_name, 1, 4) <> '_cf_'
+      ORDER BY CASE type WHEN 'index' THEN 0 WHEN 'view' THEN 1 ELSE 2 END, rowid)
+    """
+
+priv const COLUMNS: str = """
+    SELECT json_group_array(json_object('name', name, 'loose', json(iif(type IN ('BLOB', 'ANY', ''), 'true', 'false'))))
+      FROM (SELECT name, upper(type) AS type FROM pragma_table_xinfo(?) WHERE hidden = 0 ORDER BY cid)
+    """
+
+priv fn tables() -> First needs { host.Database } fails { host.Refused } {
+    let all: Vec<Table> = []
+    for name in read<Vec<str>>(said(TABLES, [])?)? {
+        let made = said("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = ?", [sql.text(name)])?
+        if made.upper().contains("WITHOUT ROWID") { fail host.Refused { why: .Wrong, said: "$name has no number for each row, and copies go by that" } }
+        all.push(Table { name: name.clone(), sql: made, columns: read(said(COLUMNS, [sql.text(name)])?)? })
+    }
+    First { scope: 1, tables: all, afterwards: read(said(AFTERWARDS, [])?)? }
+}
+
+priv fn said(text: str, values: Vec<sql.Val>) -> str needs { host.Database } fails { host.Refused } { host.Database.text(text, values)? ?? "" }
+
+priv fn read<T: std.Json>(text: str) -> T fails { host.Refused } {
+    std.json.decode(text) catch { e => fail host.Refused { why: .Wrong, said: "a copy cannot be read: ${e.format()}" } }
+}
+
+priv fn quoted(name: str) -> str { "\"${name.replace("\"", "\"\"")}\"" }
+
+/// One column on its way into JSON.
+priv fn told(column: Column) -> str {
+    let name = quoted(column.name)
+    if column.loose { "iif(typeof($name) = 'blob', json_object('hex', hex($name)), $name)" } else { name }
+}
+
+/// The next page of the copy, and where the one after it begins, or nothing when this was the last one.
+pub fn page(place: Place) -> (str, Option<Place>) needs { host.Database } fails { host.Refused } {
+    let all = tables()?
+    if place.table == 0 { return (std.json.encode(all), .Some(Place { table: 1 })) }
+    let at = place.table - 1
+    if at >= all.tables.len() {
+        let counts = [Count { table: all.tables[i].name.clone(), rows: place.counts[i] } for i in 0..all.tables.len()]
+        return (std.json.encode(Last { counts }), .None)
+    }
+    let table = all.tables[at].clone()
+    let groups: Vec<str> = []
+    for from in 0..(table.columns.len() + GROUP - 1) / GROUP {
+        let some = table.columns.slice(from * GROUP, std.num.min((from + 1) * GROUP, table.columns.len()))
+        groups.push("json_array(${std.text.join([told(one) for one in some], ", ")})")
+    }
+    // The number of the last row and how many there are stand before the rows, so that they need not be looked for in them.
+    let ask = """
+        SELECT coalesce(max(n), 0) || ' ' || count(*) || ' ' || json_group_array(json(line))
+          FROM (SELECT rowid AS n, json_array(${std.text.join(groups, ", ")}) AS line FROM ${quoted(table.name)} WHERE rowid > ? ORDER BY rowid LIMIT ?)
+        """
+    let rows = place.rows
+    loop {
+        let got = try said(ask, [sql.int(place.after), sql.int(rows.to_i64())])
+        if got is .Err(e) {
+            // Together they are more than SQLite puts into one text.
+            if e.why is .TooMuch && rows > 1 { rows = std.num.max(rows / 8, 1); continue }
+            fail e.clone()
+        }
+        let parts = (got.ok() ?? "").splitn(" ", 3)
+        let count = std.num.parse_u64(parts[1]) ?? 0
+        if count == 0 {
+            let counts = place.counts.clone()
+            counts.push(place.counted)
+            return page(Place { table: place.table + 1, counts })?
+        }
+        let next = std.num.clamp(rows * PAGE / std.num.max(parts[2].len(), 1), 1, rows * 8)
+        let after = Place { table: place.table, after: std.num.parse_i64(parts[0]) ?? 0, rows: next, counted: place.counted + count, counts: place.counts.clone() }
+        return ("{\"table\":$at,\"rows\":${parts[2]}}", .Some(after))
+    }
+}
+
+/// Puts a page into a database that was empty when the first one came. `first` is that first page again. After the last one it says how many rows there
+/// are of each table, and that there should be so many.
+pub fn put(first: str, page: str) -> Option<Vec<Count>> needs { host.Database } fails { host.Refused } {
+    let all: First = read(first)?
+    if page.starts_with("{\"scope\"") {
+        for one in all.tables { let _ = said(one.sql, [])? }
+        return .None
+    }
+    if page.starts_with("{\"table\"") {
+        let at = std.num.parse_u64(page[9..].clone().split(",")[0]) ?? 0
+        if at >= all.tables.len() { fail host.Refused { why: .Wrong, said: "a page is of a table that the first one does not know" } }
+        let table = all.tables[at].clone()
+        let (names, values): (Vec<str>, Vec<str>) = ([], [])
+        for i in 0..table.columns.len() {
+            // Always from the row itself, which SQLite then reads once and not anew for each column.
+            let place = "[${i / GROUP}][${i % GROUP}]"
+            names.push(quoted(table.columns[i].name))
+            let value = "value ->> '$$$place'"
+            values.push(if table.columns[i].loose { "iif(json_type(value, '$$$place') = 'object', unhex(value ->> '$$$place.hex'), $value)" } else { value })
+        }
+        let _ = said("INSERT INTO ${quoted(table.name)} (${std.text.join(names, ", ")}) SELECT ${std.text.join(values, ", ")} FROM json_each(?, '$$.rows')", [sql.text(page)])?
+        return .None
+    }
+    let last: Last = read(page)?
+    for one in all.afterwards { let _ = said(one, [])? }
+    for one in last.counts {
+        let there = said("SELECT count(*) || '' FROM ${quoted(one.table)}", [])?
+        if there != "${one.rows}" { fail host.Refused { why: .Wrong, said: "${one.table} has $there rows, and had ${one.rows} when it was copied" } }
+    }
+    .Some(last.counts)
+}

@@ -11,7 +11,7 @@ import { useRows } from '@/records/seen';
 import { nameOf } from '@/records/values';
 import { fieldAt } from '~/areas/dashboards/ask';
 import { type Period, PERIODS } from '~/areas/dashboards/layout';
-import { Pick, StyledRow, Write } from '~/areas/dashboards/Panel';
+import { Figure, Pick, StyledRow, Write } from '~/areas/dashboards/Panel';
 import { useFields } from '~/areas/dashboards/useFields';
 import { usePeriodNames } from '~/areas/dashboards/usePeriodNames';
 import { word } from '~/areas/word';
@@ -220,21 +220,25 @@ const Value = ({
       </StyledChoices>
     );
   }
-  const numeric = field.type === 'number' || field.type === 'money';
+  if (field.type === 'number' || field.type === 'money') {
+    const [number] = list(value);
+
+    return (
+      <Figure
+        field={field}
+        value={typeof number === 'number' ? number : undefined}
+        onWrite={(number) => write(number ?? '')}
+      />
+    );
+  }
 
   return (
     <Write
       type={
-        numeric
-          ? 'number'
-          : field.type === 'date' || field.type === 'time'
-            ? 'date'
-            : undefined
+        field.type === 'date' || field.type === 'time' ? 'date' : undefined
       }
       value={String(list(value)[0] ?? '')}
-      onWrite={(text) =>
-        write(numeric && text !== undefined ? Number(text) : (text ?? ''))
-      }
+      onWrite={(text) => write(text ?? '')}
     />
   );
 };

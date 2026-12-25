@@ -29,6 +29,7 @@ import {
   type Table,
 } from '~/areas/dashboards/layout';
 import {
+  Figure,
   Pick,
   StyledPanel,
   StyledRow,
@@ -41,9 +42,6 @@ import { word } from '~/areas/word';
 
 type Works = 'count' | 'sum' | NonNullable<Total['figures']>[number]['works'];
 type Per = NonNullable<Total['per']>;
-
-const number = (text: string | undefined) =>
-  text === undefined || Number.isNaN(Number(text)) ? undefined : Number(text);
 
 /** Kinds that hold Scope together, which nobody makes a chart of. */
 const INNER = new Set(
@@ -406,17 +404,15 @@ export const ChartSettings = ({
             onPick={(axes) => onChart({ axes })}
           />
           <StyledRow>
-            <Write
+            <Figure
               label={t`From`}
-              type="number"
-              value={chart.least?.toString()}
-              onWrite={(text) => onChart({ least: number(text) })}
+              value={chart.least}
+              onWrite={(least) => onChart({ least })}
             />
-            <Write
+            <Figure
               label={t`To`}
-              type="number"
-              value={chart.most?.toString()}
-              onWrite={(text) => onChart({ most: number(text) })}
+              value={chart.most}
+              onWrite={(most) => onChart({ most })}
             />
           </StyledRow>
         </>
@@ -464,12 +460,11 @@ const TableSettings = ({
         }))}
         onPick={(view) => onTable({ view })}
       />
-      <Write
+      <Figure
         label={t`Rows at most`}
-        type="number"
-        value={String(table.limit ?? 10)}
-        onWrite={(text) =>
-          onTable({ limit: Math.min(Math.max(number(text) ?? 10, 1), 200) })
+        value={table.limit ?? 10}
+        onWrite={(most) =>
+          onTable({ limit: Math.min(Math.max(Math.floor(most ?? 10), 1), 200) })
         }
       />
       <Turn

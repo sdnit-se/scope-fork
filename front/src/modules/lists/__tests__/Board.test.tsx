@@ -15,6 +15,9 @@ import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { DEFAULT_GLOBAL_HOTKEYS_CONFIG } from '@/ui/utilities/hotkey/constants/DefaultGlobalHotkeysConfig';
 
+const opened = jest.fn();
+jest.mock('@/records/useOpen', () => ({ useOpen: () => opened }));
+
 const choices = [{ is: 'open', words: 'Öppen' }, { is: 'won', words: 'Vunnen' }];
 const deal = kind('deal', [field('name'), field('stage', { type: 'choice', choices }), field('place', { type: 'number' })]);
 const view = viewOf({ id: 'v', name: 'All', looks: 'board', ask: { kind: 'deal', order: ['place'] }, columns: [{ field: 'name' }], groups: { by: 'stage' } });
@@ -80,6 +83,17 @@ it.each(['board', 'calendar'])('takes back one move and not two when Ctrl+Z is h
   await userEvent.keyboard('{Control>}{z>3/}{/Control}');
   await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'call 2' }));
   expect(asked).not.toHaveBeenCalledWith('undo', { call: 'call 1' });
+});
+
+it('is dragged by a name on it too, and opens that with a click', async () => {
+  const linked = kind('deal', [field('name'), field('stage', { type: 'choice', choices }), field('company', { type: 'link', links: 'company' })]);
+  const view = viewOf({ id: 'linked', name: 'All', looks: 'board', ask: { kind: 'deal' }, columns: [{ field: 'name' }, { field: 'company' }], groups: { by: 'stage' } });
+  await start(linked, view, undefined, (where) => (where.includes('open') ? [{ id: 'a', name: 'Boats', stage: 'open', company: { id: 'c1', name: 'Nordkraft' } }] : []));
+  const name = screen.getByText('Nordkraft');
+  fireEvent.mouseDown(name);
+  expect(opened).not.toHaveBeenCalled();
+  fireEvent.click(name, { detail: 1 });
+  expect(opened.mock.calls).toEqual([['company', 'c1']]);
 });
 
 it('keeps the hour of what is dragged to another day', async () => {

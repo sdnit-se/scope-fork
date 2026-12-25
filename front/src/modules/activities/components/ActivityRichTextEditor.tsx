@@ -83,20 +83,6 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
   /** What the server had when what is typed next was begun. */
   const from = useRef(plainOf(row.body));
 
-  useEffect(() => {
-    if (there === last.current) {
-      written.current = new Set([there]);
-      from.current = plainOf(row.body);
-    }
-    if (written.current.has(there) || isUnsent) return;
-    // Somebody else has written, and nothing that is typed here is in the way.
-    last.current = there;
-    written.current = new Set([there]);
-    from.current = plainOf(row.body);
-    forget(id);
-    setOthers((n) => n + 1);
-  }, [there, isUnsent, row, id]);
-
   const now = state?.words.id ?? id;
   useEffect(() => {
     if (now === id) return;
@@ -139,6 +125,22 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
     { maxWait: KEPT_AFTER },
   );
   useEffect(() => {
+    if (there === last.current) {
+      written.current = new Set([there]);
+      from.current = plainOf(row.body);
+    }
+    if (written.current.has(there) || isUnsent) return;
+    // What was typed in this very moment is on top of the text before that.
+    keep.flush();
+    if (wordsOf(id)?.words.sent === false) return;
+    // Somebody else has written, and nothing that is typed here is in the way.
+    last.current = there;
+    written.current = new Set([there]);
+    from.current = plainOf(row.body);
+    forget(id);
+    setOthers((n) => n + 1);
+  }, [there, isUnsent, row, id, keep]);
+  useEffect(() => {
     const flush = () => void keep.flush();
     document.addEventListener('visibilitychange', flush);
 
@@ -147,6 +149,8 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
       flush();
     };
   }, [keep]);
+  // Whoever opens it again begins from what stands there then, which may be somebody else's.
+  useEffect(() => () => forget(id), [id]);
 
   const isTitleOpen = () =>
     store.get(
@@ -159,9 +163,18 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
       }),
     );
 
-  const upload = async (file: File) => ({
-    url: fileAddress(await sendFile(file, id)),
-  });
+  const shown = useRef<Editor | null>(null);
+  const upload = async (file: File) => {
+    const into = shown.current;
+    const url = fileAddress(await sendFile(file, id));
+    if (into?.isDestroyed)
+      enqueueToast({
+        status: 'warning',
+        children: t`${file.name} was still on its way when the text was closed. It is among the files, but not in the text.`,
+      });
+
+    return { url };
+  };
   const uploadFailed = ({ error }: { error?: unknown }) =>
     enqueueToast({ status: 'error', children: sentence(error) });
 
@@ -200,6 +213,10 @@ const Writing = ({ kind: name, row, onLeave }: WritingProps) => {
     },
     [id, isReadOnly, others],
   );
+
+  useEffect(() => {
+    shown.current = editor;
+  }, [editor]);
 
   useHotkeysOnFocusedElement({
     keys: Key.Escape,

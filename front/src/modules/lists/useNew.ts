@@ -17,7 +17,8 @@ import { testOf, testsIn } from '@/lists/tests';
  */
 export const valuesFor = (kind: Kind, where: Where | undefined, me: Linked | undefined, zone = Temporal.Now.timeZoneId()): Values => {
   const values: Values = {};
-  for (const one of testsIn(where)) {
+  // A column of a board stands beside the tests of its view, which are several together themselves.
+  for (const one of testsIn(where).flatMap(testsIn)) {
     const test = testOf(one);
     const field = test && fieldOf(kind, test.field);
     const [first, ...others] = [test?.value].flat();

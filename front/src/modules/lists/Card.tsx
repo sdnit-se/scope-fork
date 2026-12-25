@@ -68,6 +68,14 @@ const Values = styled.div`
   & svg {
     color: ${themeCssVariables.font.color.tertiary};
   }
+
+  & > div > i {
+    color: ${themeCssVariables.font.color.light};
+    font-style: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 `;
 
 type CardProps = {
@@ -111,7 +119,6 @@ export const Card = memo(({ kind, id, columns, draw, isCompact, isPicked, isHere
             .map(({ field }) => (
               <div
                 key={field.name}
-                title={isEmpty(field, row) ? word(field.words) : undefined}
                 onClick={(event) => !(event.target as HTMLElement).closest('a, button, [data-clickable]') && onEdit(id, field, event.currentTarget)}
               >
                 <Tooltip content={word(field.words)}>
@@ -119,7 +126,7 @@ export const Card = memo(({ kind, id, columns, draw, isCompact, isPicked, isHere
                     <FieldIcon field={field} size={14} />
                   </span>
                 </Tooltip>
-                {draw(kind, field, row)}
+                {isEmpty(field, row) ? <i>{word(field.words)}</i> : draw(kind, field, row)}
               </div>
             ))}
         </Values>

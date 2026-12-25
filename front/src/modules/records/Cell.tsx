@@ -3,15 +3,16 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { type Field, type Kind } from 'scope';
-import { useIcons } from 'twenty-ui/icon';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
+import { useFieldIcon } from '@/lists/Fields';
 import { FieldDescriptionTooltip } from '@/object-record/record-field/ui/components/FieldDescriptionTooltip';
 import { FieldInputEventContextProvider } from '@/object-record/record-field/ui/components/FieldInputEventContextProvider';
 import {
@@ -27,6 +28,7 @@ import { RecordInlineCellButton } from '@/object-record/record-inline-cell/compo
 import { RecordInlineCellEditMode } from '@/object-record/record-inline-cell/components/RecordInlineCellEditMode';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { goOn } from '@/records/goOn';
+import { hold } from 'scope';
 import { Input } from '@/records/Input';
 import { useNow } from '@/records/seen';
 import { Shown } from '@/records/Shown';
@@ -216,6 +218,15 @@ const useCell = (
     return () => closeFieldInput(cell);
   }, [isOpen, cell, openFieldInput, closeFieldInput]);
 
+  // In a list beside a record it would go with its row.
+  useLayoutEffect(
+    () =>
+      isOpen && document.getElementById(id)?.closest('[data-row]')
+        ? hold()
+        : undefined,
+    [isOpen, id],
+  );
+
   const press = () => {
     if (!may) return;
     if (field.type === 'flag') {
@@ -253,12 +264,12 @@ const useCell = (
 export const Cell = (props: CellProps) => {
   const { kind, field, isNamed, isBlank, isHead, lines } = props;
   const theme = useTheme();
-  const { getIcon } = useIcons();
+  const iconOf = useFieldIcon();
   const { around, close, id, isHovered, isOpen, may, press, row, ...cell } =
     useCell(props);
   const { words, setIsHovered } = cell;
   const shown = useRef<HTMLDivElement>(null);
-  const Icon = field.icon ? getIcon(field.icon) : undefined;
+  const Icon = iconOf(field);
 
   return around(
     <StyledCell
@@ -268,9 +279,7 @@ export const Cell = (props: CellProps) => {
       {isNamed && (
         <StyledLabel>
           <StyledIcon>
-            {Icon !== undefined && (
-              <Icon size={theme.icon.size.md} stroke={theme.icon.stroke.sm} />
-            )}
+            <Icon size={theme.icon.size.md} stroke={theme.icon.stroke.sm} />
           </StyledIcon>
           <StyledWords>
             <FieldDescriptionTooltip

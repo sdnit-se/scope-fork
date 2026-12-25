@@ -2,7 +2,14 @@ import { Face } from '@/file/components/Face';
 import { t } from '@lingui/core/macro';
 import { useAtomValue, useStore } from 'jotai';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { type Hit, type Linked, scope, sentence, type Step } from 'scope';
+import {
+  type Hit,
+  type Linked,
+  moves,
+  scope,
+  sentence,
+  type Step,
+} from 'scope';
 import { Key } from 'ts-key-enum';
 import { ListItemButton } from 'twenty-ui/components/navigation';
 import { IconForbid, IconPlus } from 'twenty-ui/icon';
@@ -29,9 +36,6 @@ import { word } from '~/areas/word';
 export type Picked = { id: string; kind: string; name: string };
 
 const MANY = 30;
-
-/** By then the keyboard is where it goes when something has been picked, such as on the next cell. */
-const GONE_ON_AFTER = 50;
 
 /** Records of these kinds by some words, the best first, or those that somebody touched last when there are none. */
 export const useFound = (kinds: string[], words: string) => {
@@ -82,6 +86,8 @@ export const useFound = (kinds: string[], words: string) => {
           })),
       );
       if (isOver) return;
+      // Whoever presses at that moment means one of those that stood there.
+      moves();
       setFound({
         for: asked,
         hits: [
@@ -162,6 +168,7 @@ const Line = ({
     <ListItemButton
       role="option"
       data-dropdown-item=""
+      data-row={id}
       data-dropdown-option-item={takesEnter ? '' : undefined}
       onClick={onPick}
       focused={useAtomComponentFamilyStateValue(
@@ -278,13 +285,17 @@ export const Picker = ({
       box.current?.focus({ preventScroll: true });
     isNew.current = false;
   });
+  // It is given on once this has closed, since by then the keyboard is where it goes next, such as on the cell below.
+  const isPicked = useRef(false);
+  const giveOn = useRef<(isGoneOn: boolean) => void>(undefined);
+  useEffect(() => () => giveOn.current?.(isPicked.current), []);
   const pickBest = (way?: Way) => {
-    const end = many ? undefined : keepTyped();
+    if (!many) giveOn.current = keepTyped('', true);
     whenFound((found) => {
       const best = found.find(({ id }) => !without.includes(id));
       if (!best) return;
+      isPicked.current = true;
       onPick(best, ...(way ? [way] : []));
-      setTimeout(() => end?.(true), GONE_ON_AFTER);
     });
   };
 

@@ -2,13 +2,14 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { createStore } from 'jotai';
 import { type ReactNode } from 'react';
-import { type Change, type Find, scope, type Total } from 'scope';
+import { type Change, type Find, hold, scope, type Total } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
 import { led, ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
+import { keepTyped } from '@/records/keepTyped';
 import { PageFocusId } from '@/types/PageFocusId';
 import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
@@ -20,7 +21,7 @@ const wide = viewOf({ ...all, id: 'wide', columns: ['name', 'stage', 'owner'].ma
 
 /** A server with these records, which tells all who look when they are others. */
 const serve = (names: string[], values = {}) => {
-  let rows = names.map((name) => ({ id: `id-${name}`, name, ...values }));
+  let rows: { id: string; name: string }[] = names.map((name) => ({ id: `id-${name}`, name, ...values }));
   const looking = new Set<() => void>();
   const asked: Find[] = [];
   jest.spyOn(scope, 'act').mockImplementation((async (does: string, ask: Find) => {
@@ -38,8 +39,8 @@ const serve = (names: string[], values = {}) => {
     asked,
     /** What has been sent to be changed, call by call. */
     changed: () => call.mock.calls.flatMap(([steps]) => steps.map((step) => (step.with as { changes: Change[] }).changes)),
-    change: (next: string[]) => {
-      rows = next.map((name) => ({ id: `id-${name}`, name }));
+    change: (next: string[], had: Record<string, object> = {}) => {
+      rows = next.map((name) => ({ id: `id-${name}`, name, ...had[name] }));
       return act(async () => looking.forEach((look) => look()));
     },
   };
@@ -59,6 +60,9 @@ const start = async (view = all, of = deal, beside: ReactNode = null, page = Pag
   const box = first.closest('[data-row]')!.parentElement!.parentElement!;
   return {
     box,
+    /** Something else gets the keyboard, such as the panel or a menu, and gives it back. */
+    panel: (isOpen: boolean) =>
+      act(async () => store.set(focusStackState.atom, (was) => (isOpen ? [...was, { focusId: 'panel', componentInstance: { componentType: FocusComponentType.SIDE_PANEL, componentInstanceId: 'panel' }, globalHotkeysConfig: { enableGlobalHotkeysWithModifiers: true, enableGlobalHotkeysConflictingWithKeyboard: true } }] : was.filter(({ focusId }) => focusId !== 'panel')))),
     picked: { now: () => store.get(picksIn('place')), set: (picks: Picks) => store.set(picksIn('place'), picks) },
     goTo: (line: number) =>
       act(async () => {
@@ -94,6 +98,21 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
   await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
 });
 
+it('shows a record once that has gone from one hundred of the list to the next', async () => {
+  const { change } = serve(names(300));
+  const { goTo } = await start();
+  const release = hold();
+  await change(['a new one', ...names(300)]);
+  // The first hundred stands still, and the second is asked for only now.
+  await goTo(80);
+  expect(await screen.findByText('deal 101')).toBeVisible();
+  const ids = [...document.querySelectorAll<HTMLElement>('[data-row]')].map(({ dataset }) => dataset.row);
+  expect(ids).toContain('id-deal 099');
+  expect(new Set(ids).size).toBe(ids.length);
+  release();
+  await waitFor(() => expect(screen.getByText('deal 099').closest<HTMLElement>('[data-row]')?.style.top).toBe(`${ROW * 101}px`));
+});
+
 it('goes on below the first hundred when a figure stands below a column that is closed to whoever looks', async () => {
   serve(names(350));
   const answers = jest.mocked(scope.act).getMockImplementation()!;
@@ -123,15 +142,24 @@ it('goes from groups by a word to groups by a day', async () => {
   expect(screen.getByText('deal 000')).toBeVisible();
 });
 
-it('looks for what somebody types under the name of a column, and turns the order with the arrow beside it', async () => {
+it('sorts by the column whose name is pressed, turns the order with the next press, and looks for what somebody types behind the funnel', async () => {
   const { asked } = serve(names(3));
-  await start();
+  const dated = kind('deal', [field('name'), field('closes', { type: 'date' })]);
+  await start(viewOf({ ...all, id: 'sorted', columns: [{ field: 'name' }, { field: 'closes' }] }), dated);
+  await userEvent.click(screen.getByTitle('closes'));
+  await waitFor(() => expect(asked.at(-1)?.order).toEqual(['closes']));
+  await userEvent.click(screen.getByTitle('closes'));
+  await waitFor(() => expect(asked.at(-1)?.order).toEqual(['-closes']));
   await userEvent.click(screen.getByTitle('name'));
+  await waitFor(() => expect(asked.at(-1)?.order).toEqual(['name']));
+  await userEvent.click(screen.getByLabelText('Filtrera på name'));
   await userEvent.type(await screen.findByRole('searchbox'), 'boat');
   await waitFor(() => expect(asked.at(-1)?.where).toEqual({ field: 'name', has: 'boat' }));
   await userEvent.keyboard('{Enter}');
   await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
-  await userEvent.click(screen.getByLabelText('Sortera name fallande'));
+  expect(screen.getByLabelText('Filtrera på name')).toHaveAttribute('data-tested');
+  expect(screen.getByLabelText('Filtrera på closes')).not.toHaveAttribute('data-tested');
+  await userEvent.click(screen.getByTitle('name'));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
 });
 
@@ -140,14 +168,14 @@ describe('the keyboard on a cell', () => {
   const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage', 'tags'].map((field) => ({ field })) });
   const begin = async (column: string, beside?: ReactNode, page?: PageFocusId) => {
     const { changed, change } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
-    const { box, goTo } = await start(some, kind('deal', FIELDS), beside, page);
+    const { box, goTo, panel } = await start(some, kind('deal', FIELDS), beside, page);
     const cell = document.querySelector<HTMLElement>(`[data-row="id-deal 002"] [data-cell="${column}"]`)!;
     Object.defineProperty(box, 'clientHeight', { value: 600 });
     fireEvent.click(cell);
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     await waitFor(() => expect(cell).toHaveAttribute('data-spot'));
-    return { changed, change, goTo };
+    return { changed, change, goTo, panel };
   };
 
   it('writes all letters, also those that lead to another page elsewhere', async () => {
@@ -321,6 +349,71 @@ describe('the keyboard on a cell', () => {
     await waitFor(() => expect(changed().flat()).toMatchObject(['id-deal 002', 'id-deal 003'].map((id) => ({ id, set: { stage: 'lost' } }))));
   });
 
+  const spotted = () => document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')?.getAttribute('data-row');
+  const drawn = () => [...document.querySelectorAll<HTMLElement>('[data-row]')].toSorted((a, b) => parseInt(a.style.top) - parseInt(b.style.top)).map(({ dataset }) => dataset.row);
+  const released = () => act(async () => void (await new Promise((then) => setTimeout(then, 100))));
+
+  it('has the rows stand still for whoever writes down a column, and shows afterwards what others have done', async () => {
+    const { changed, change } = await begin('name');
+    await userEvent.keyboard('one');
+    await change(['a new one', ...names(200)]);
+    expect(drawn()[0]).toBe('id-deal 000');
+    await userEvent.keyboard('{Enter}');
+    // The list is sorted by the name, and the row that has just been written in comes to stand below the next one.
+    await change(['a new one', ...names(200).filter((name) => name !== 'deal 002').toSpliced(3, 0, 'deal 002')]);
+    expect(spotted()).toBe('id-deal 003');
+    await userEvent.keyboard('two{Enter}three{Enter}');
+    expect(changed().flat()).toMatchObject([
+      { id: 'id-deal 002', set: { name: 'one' } },
+      { id: 'id-deal 003', set: { name: 'two' } },
+      { id: 'id-deal 004', set: { name: 'three' } },
+    ]);
+    await userEvent.keyboard('{Escape}');
+    await released();
+    expect(drawn().slice(0, 6)).toEqual(['id-a new one', 'id-deal 000', 'id-deal 001', 'id-deal 003', 'id-deal 002', 'id-deal 004']);
+    expect(spotted()).toBeUndefined();
+  });
+
+  it('shows what somebody does in the panel after they have written down a column', async () => {
+    const { change, panel } = await begin('name');
+    await userEvent.keyboard('one{Enter}');
+    await panel(true);
+    await panel(false);
+    await change(names(200).slice(1));
+    await waitFor(() => expect(drawn()[0]).toBe('id-deal 001'));
+    // The keyboard is still where it was.
+    expect(spotted()).toBe('id-deal 003');
+  });
+
+  it('gives each name to its own row when all are typed before the first has opened', async () => {
+    const { changed } = await begin('name');
+    keepTyped('', true)(true);
+    await act(async () => {
+      for (const key of [...'one', 'Enter', ...'two', 'Enter', ...'three', 'Enter']) fireEvent.keyDown(document.body, { key });
+      await new Promise((then) => setTimeout(then, 1_500));
+    });
+    expect(changed().flat()).toMatchObject([
+      { id: 'id-deal 002', set: { name: 'one' } },
+      { id: 'id-deal 003', set: { name: 'two' } },
+      { id: 'id-deal 004', set: { name: 'three' } },
+    ]);
+  });
+
+  it('shows at once what others write in rows that stand still, and keeps what was written in one that is gone', async () => {
+    const { change } = await begin('stage');
+    await userEvent.keyboard('För{Enter}');
+    await waitFor(() => expect(spotted()).toBe('id-deal 003'));
+    // It is a list of those that are won, so the first one stands in it no longer.
+    await change(names(200).filter((name) => name !== 'deal 002'), { 'deal 004': { stage: 'lost' } });
+    const cell = (name: string) => document.querySelector(`[data-row="id-${name}"] [data-cell="stage"]`);
+    expect(cell('deal 002')).toHaveTextContent('Förlorad');
+    expect(cell('deal 004')).toHaveTextContent('Förlorad');
+    await userEvent.keyboard('{Escape}');
+    await released();
+    expect(cell('deal 002')).toBeNull();
+    expect(cell('deal 004')).toHaveTextContent('Förlorad');
+  });
+
   it('stays on the cell when a list of several is left with Escape after Enter has ticked something', async () => {
     const { changed } = await begin('tags');
     await userEvent.keyboard('Kun');
@@ -367,6 +460,24 @@ it('picks all between two that are far apart, and not only those that it still h
   press('deal 4505', true);
   await waitFor(() => expect(picked.now().ids).toHaveLength(4503));
   expect(new Set(picked.now().ids).size).toBe(4503);
+});
+
+it.each([
+  ['stands in sight', 'deal 006', 0],
+  ['has been scrolled away', 'deal 4505', 4500],
+])('picks from the row that was picked first, also when others have made one above it, while it %s', async (_, last, line) => {
+  const { change } = serve(names(5000));
+  const { goTo, picked } = await start();
+  const press = (name: string, shiftKey = false) => fireEvent.click(screen.getByText(name).closest('[data-row]')!.querySelector('[data-check]')!, { shiftKey });
+  act(() => picked.set({ all: false, ids: [], open: true }));
+  press('deal 003');
+  await goTo(line);
+  await screen.findByText(last);
+  await change(['a new one', ...names(5000)]);
+  press(last, true);
+  const all = names(5000).slice(3, names(5000).indexOf(last) + 1);
+  await waitFor(() => expect(picked.now().ids).toHaveLength(all.length));
+  expect(new Set(picked.now().ids)).toEqual(new Set(all.map((name) => `id-${name}`)));
 });
 
 describe('what somebody makes of a view that is everybody’s', () => {

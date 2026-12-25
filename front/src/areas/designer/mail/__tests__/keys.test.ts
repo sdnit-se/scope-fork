@@ -30,3 +30,9 @@ test('keys that are pressed in a dialog are for the dialog, and change nothing i
   dialog.remove();
   assert.equal(presses(...KEYS).did.length, 4);
 });
+
+test('Delete that is held down takes away what is marked, and not its section after it', () => {
+  const held = { key: 'Backspace', repeat: true };
+
+  assert.deepEqual(presses({ key: 'Backspace' }, held, held), { did: ['remove'], left: [false, false, false] });
+});

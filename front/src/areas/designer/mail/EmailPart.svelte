@@ -155,7 +155,7 @@
     {const size = $derived(BUTTON_SIZE[part.size ?? 'm'])}
     <div style:text-align={part.full ? 'center' : (part.align ?? 'left')} style:font-size="0">
       <div
-        class={['em-btn', { full: part.full, raised: drawn.raised }]}
+        class={['em-btn', { full: part.full, raised: drawn.raised, faint: !part.link && !drawing.standIn }]}
         {@attach css({
           'font-family': headFont,
           'font-size': px(size.font),

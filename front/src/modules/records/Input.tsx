@@ -13,7 +13,7 @@ import { FieldInputDropdown } from '@/object-record/record-field/ui/meta-types/i
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { AboutInput } from '@/records/AboutInput';
-import { keepTyped } from '@/records/keepTyped';
+import { keepUntilOpen } from '@/records/keepTyped';
 import { many, useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
@@ -80,7 +80,7 @@ const DateTimeInput = soon(
 );
 
 const DataInput = lazy(() => import('@/records/DataInput'));
-const ProseInput = lazy(() => import('@/records/ProseInput'));
+const ProseInput = soon(() => import('@/records/ProseInput'), <Coming />);
 
 type InputProps = {
   kind: Kind;
@@ -580,10 +580,13 @@ export const Input = (props: InputProps) => {
     !['flag', 'data'].includes(field.type) &&
     wayOf(field) === undefined &&
     (field.type !== 'choices' || Boolean(field.choices));
+  const isText = !['link', 'links', 'any', 'choice', 'choices'].includes(
+    field.type,
+  );
   // Some of them are fetched when they are opened, and whoever goes on writing does not wait for that.
   useLayoutEffect(
-    () => (isTyped ? keepTyped(begun) : undefined),
-    [isTyped, begun],
+    () => (isTyped ? keepUntilOpen(begun, isText) : undefined),
+    [isTyped, isText, begun],
   );
 
   return (

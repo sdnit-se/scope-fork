@@ -4,6 +4,8 @@ import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { type Field, scope } from 'scope';
+import { LightButton } from 'twenty-ui/components/input';
+import { IconPlus } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { Key } from 'ts-key-enum';
 
@@ -20,6 +22,7 @@ import { Card, useCards } from '@/lists/Card';
 import { beginningOf, everyGroup, type Part, partsOf, partWords, placesFor, withinGroup } from '@/lists/groups';
 import { LANE_WIDTH, LaneHead } from '@/lists/LaneHead';
 import { useTotals } from '@/lists/totals';
+import { moves, whenFree } from 'scope';
 import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
 import { useSay } from '@/lists/useSay';
@@ -144,6 +147,7 @@ const OneLane = ({ part, by, groups, card, moving, dragged, carried, here, width
     return rest.toSpliced(moving.at, 0, ...moving.ids.flatMap((id) => seen(store, id) ?? []));
   }, [rows, many, moving, part.key, store]);
   const isMore = (rows?.length ?? 0) > many;
+  const onNew = mayBegin(kind) && !trashed ? () => void makeNew(kind, both(view.ask.where, within), valueIn(part)) : undefined;
 
   const end = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -194,11 +198,7 @@ const OneLane = ({ part, by, groups, card, moving, dragged, carried, here, width
         groups={groups}
         onHold={onHold}
         onCarry={onCarry}
-        onNew={
-          mayBegin(kind) && !trashed
-            ? () => void makeNew(kind, both(view.ask.where, within), valueIn(part))
-            : undefined
-        }
+        onNew={onNew}
       />
       <div ref={cards}>
         {shown.map(({ id }, n) => (
@@ -226,6 +226,11 @@ const OneLane = ({ part, by, groups, card, moving, dragged, carried, here, width
           <button ref={end} type="button" onClick={() => setMany(many + MORE)} style={{ background: 'none', border: 0, color: 'var(--t-font-color-tertiary)', cursor: 'pointer', font: 'inherit', padding: 8, width: '100%' }}>
             {t`Load more`}
           </button>
+        )}
+        {onNew && !isMore && (
+          <LightButton emphasis="subtle" size="sm" startIcon={<IconPlus />} onClick={onNew}>
+            {t`New`}
+          </LightButton>
         )}
       </div>
     </Lane>
@@ -278,20 +283,24 @@ export const Board = () => {
       return Object.keys(set).length > 0 ? [{ kind: kind.name, id, set, ...(isMoved && row && { from: { [by.name]: old } }) }] : [];
     });
     if (real.length === 0) return;
-    setMoving({ ids: dragged, to: part.key, at });
+    const mine = { ids: dragged, to: part.key, at };
+    moves();
+    setMoving(mine);
+    // Somebody may have the next card in their hand by then, or have dropped it.
+    const letGo = () => whenFree(() => setMoving((now) => (now === mine ? undefined : now)));
     try {
       const calls = [(await scope.change(real)).id];
       store.set(doneState, (was) => [...was, calls]);
       see(store, kind.name, real.map(({ id, set }) => ({ id, ...set, ...(by.type === 'link' && by.name in set && { [by.name]: part.group?.key ?? null }) })));
       // The columns hear of it by themselves within a moment.
-      setTimeout(() => setMoving(undefined), 250);
+      setTimeout(letGo, 250);
       // A card that slipped out of somebody's hand goes back with one press.
       if (real.some(({ from }) => from)) {
         const to = partWords({ field: by, groups, part, locale: i18n.locale });
         say(t`Moved to ${to}`, () => takeBack(calls));
       }
     } catch (error) {
-      setMoving(undefined);
+      letGo();
       sorry(error, kind.name);
     }
   };

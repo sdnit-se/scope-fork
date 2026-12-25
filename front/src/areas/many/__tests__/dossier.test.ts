@@ -41,6 +41,13 @@ it('says what a record holds in words, without what is empty or only for the edi
   );
 });
 
+it('gives the person the confidential text about them too, once somebody has opened it', () => {
+  const opened = { ...row, opened: 'Bad <reference>' };
+
+  expect(saidIn(note, opened).at(-1)).toMatchObject({ text: 'Bad <reference>' });
+  expect(readable('Åsa', [{ kind: 'note', ends: 'goes', rows: [opened] } as Part], [note])).toContain('Bad &#60;reference&#62;');
+});
+
 it('calls a record without a name by the day that it was made', () => {
   expect(calledOf(note, row)).toBe('2026-03-04');
   expect(calledOf(note, { ...row, title: 'Hej' })).toBe('Hej');

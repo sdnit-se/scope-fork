@@ -1,6 +1,7 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type Change, type Find, scope } from 'scope';
+import { flushSync } from 'react-dom';
+import { type Change, drawsWith, type Find, scope } from 'scope';
 
 import { Board } from '@/lists/Board';
 import { Calendar } from '@/lists/Calendar';
@@ -14,6 +15,8 @@ import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { DEFAULT_GLOBAL_HOTKEYS_CONFIG } from '@/ui/utilities/hotkey/constants/DefaultGlobalHotkeysConfig';
 
+const mockBegun = jest.fn();
+jest.mock('@/lists/useNew', () => ({ useNew: () => mockBegun }));
 const opened = jest.fn();
 jest.mock('@/records/useOpen', () => ({ useOpen: () => opened }));
 
@@ -22,12 +25,16 @@ const deal = kind('deal', [field('name'), field('stage', { type: 'choice', choic
 const view = viewOf({ id: 'v', name: 'All', looks: 'board', ask: { kind: 'deal', order: ['place'] }, columns: [{ field: 'name' }], groups: { by: 'stage' } });
 
 const start = async (of = deal, shown = view, groups = choices.map(({ is }) => ({ key: is, count: 1 })), rowsIn = (where: string): object[] => (where.includes('open') ? [{ id: 'a', name: 'Boats', stage: 'open', place: 1 }] : [{ id: 'b', name: 'Nets', stage: 'won', place: 1 }])) => {
+  const looking = new Set<() => void>();
+  const above: object[] = [];
   jest.spyOn(scope, 'watch').mockImplementation(((ask: () => Promise<unknown>, hear: (answer: unknown) => void) => {
-    void ask().then(hear);
-    return () => {};
+    const look = () => void ask().then(hear);
+    looking.add(look);
+    look();
+    return () => looking.delete(look);
   }) as unknown as typeof scope.watch);
   const asked = jest.spyOn(scope, 'act').mockImplementation((async (does: string, ask: Find) => ({
-    answer: does === 'total' ? { groups } : { rests: [], rows: rowsIn(JSON.stringify(ask.where)) },
+    answer: does === 'total' ? { groups } : { rests: [], rows: [...(JSON.stringify(ask.where).includes('open') ? above : []), ...rowsIn(JSON.stringify(ask.where))] },
   })) as unknown as typeof scope.act);
   const changed = jest.spyOn(scope, 'change').mockImplementation((async (_: Change[]) => ({ id: `call ${changed.mock.calls.length}`, changes: [], later: [], answer: { touched: 1 } })) as unknown as typeof scope.change);
   const { store, World } = around([of]);
@@ -47,7 +54,12 @@ const start = async (of = deal, shown = view, groups = choices.map(({ is }) => (
     fireEvent.dragOver(place, { dataTransfer });
     await act(async () => void fireEvent.drop(place, { dataTransfer }));
   };
-  return { asked, changed, drop };
+  /** A colleague makes a deal that comes to stand first. */
+  const add = (id: string) => {
+    above.unshift({ id, name: id, stage: 'open', place: 0 });
+    return act(async () => looking.forEach((look) => look()));
+  };
+  return { asked, changed, card, drop, add };
 };
 
 afterEach(() => jest.restoreAllMocks());
@@ -118,6 +130,43 @@ const listOf = (shown?: (string | null)[]) => {
   return { store, list: renderHook(() => useListOf('place', deal, [one], one), { wrapper: World }).result.current };
 };
 
+it('has its cards stand where they are for whoever drags one, until it is let go', async () => {
+  const { card, add } = await start();
+  const there = () => [...document.querySelectorAll<HTMLElement>('[data-lane="open"] [data-card]')].map(({ dataset }) => dataset.card);
+  fireEvent.pointerDown(card('a'));
+  fireEvent.dragStart(card('a'), { dataTransfer: { setData: () => {} } });
+  fireEvent.pointerCancel(card('a'));
+  await add('new');
+  expect(there()).toEqual(['a']);
+  fireEvent.dragEnd(card('a'));
+  await waitFor(() => expect(there()).toEqual(['new', 'a']));
+});
+
+it('draws a new card with all that is on it at once, so that those below move once', async () => {
+  const { add } = await start();
+  const drawn: (string | null | undefined)[] = [];
+  const watch = new MutationObserver(() => drawn.push(document.querySelector('[data-card="new"]')?.textContent));
+  watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  drawsWith(flushSync);
+  await add('new');
+  drawsWith((does) => does());
+  watch.disconnect();
+  expect(drawn.filter((text) => text !== undefined)[0]).toContain('new');
+});
+
+it('lets go of a card that was dropped only when nobody has the next one in their hand', async () => {
+  const { card, drop } = await start();
+  const laneOf = (id: string) => card(id).closest<HTMLElement>('[data-lane]')?.dataset.lane;
+  await drop('a', 'won');
+  expect(laneOf('a')).toBe('won');
+  fireEvent.pointerDown(card('b'));
+  await act(async () => void (await new Promise((then) => setTimeout(then, 500))));
+  // The server here has it where it was, as a slow one has for a while.
+  expect(laneOf('a')).toBe('won');
+  fireEvent.click(card('b'));
+  await waitFor(() => expect(laneOf('a')).toBe('open'));
+});
+
 it('counts and picks only what stands in a column that shows', () => {
   const whereOf = (shown?: (string | null)[]) => listOf(shown).list.where;
   expect(whereOf()).toEqual({ field: 'name', has: 'Boat' });
@@ -141,4 +190,13 @@ it('goes on to the next record from one that has come to stand in a hidden colum
   const act = jest.spyOn(scope, 'act').mockResolvedValue({ answer: {} } as never);
   await neighbours(store, 'deal', 'b');
   expect(act).toHaveBeenCalledWith('beside', { id: 'b', list: expect.objectContaining({ where: { all: [{ field: 'name', has: 'Boat' }, { field: 'stage', is: 'won' }] } }) });
+});
+
+it('makes a card below those of a column, and says in grey what is empty on one', async () => {
+  const owned = kind('deal', [...deal.fields, field('owner')]);
+  await start(owned, viewOf({ ...view, id: 'owned', columns: [{ field: 'name' }, { field: 'owner' }] }));
+  const lane = within(document.querySelector<HTMLElement>('[data-lane="won"]')!);
+  expect(await lane.findByText('owner')).toBeVisible();
+  await userEvent.click(lane.getByText('Ny'));
+  expect(mockBegun).toHaveBeenCalledWith(owned, { field: 'stage', is: 'won' }, {});
 });

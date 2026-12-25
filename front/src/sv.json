@@ -361,6 +361,7 @@
   "Filter": "Filtrera",
   "Filter activity": "Filtrera aktivitet",
   "Filter by object type": "Filtrera efter typ",
+  "Filter by {fieldLabel}": "Filtrera på {fieldLabel}",
   "Filter mail": "Filtrera mejl",
   "Filter timeline": "Filtrera tidslinje",
   "Filters": "Filter",
@@ -877,7 +878,7 @@
   "This preview is out of date. Refresh to read your inbox again.": "Förhandsvisningen är inaktuell. Uppdatera för att läsa inkorgen igen.",
   "This quarter": "Det här kvartalet",
   "This record has been deleted": "Denna post har raderats",
-  "This week": "Den här veckan",
+  "This week": "Denna vecka",
   "This year": "I år",
   "three": "tre",
   "Three columns side by side": "Tre kolumner sida vid sida",
@@ -993,5 +994,10 @@
   "{unitCount, plural, one {Second} other {Seconds}}": "{unitCount, plural, one {Sekund} other {Sekunder}}",
   "{unitCount, plural, one {Week} other {Weeks}}": "{unitCount, plural, one {Vecka} other {Veckor}}",
   "{unitCount, plural, one {Year} other {Years}}": "{unitCount, plural, one {År} other {År}}",
-  "{unread} mails could not be read and are not shown.": "{unread} mejl kunde inte läsas och visas inte."
+  "{unread} mails could not be read and are not shown.": "{unread} mejl kunde inte läsas och visas inte.",
+  "Job title": "Befattning",
+  "Creation date": "Skapelsedatum",
+  "Created by": "Skapad av",
+  "Last update": "Senaste uppdatering",
+  "Updated by": "Uppdaterad av"
 }

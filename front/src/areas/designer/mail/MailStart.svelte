@@ -18,7 +18,7 @@
   import BrandForm from './BrandForm.svelte';
   import { bodyOf, lookOf } from './document.ts';
   import { blankDesign } from './model.ts';
-  import { type Kind, type Line, type Outcome, type Start, archive, copyOf, makeDesign, makeEmail, watchStart } from './store.ts';
+  import { type Kind, type Line, type Outcome, type Start, archive, duplicate, makeDesign, makeEmail, watchStart } from './store.ts';
   import Thumb from './Thumb.svelte';
 
   let { tab }: { tab: 'emails' | 'designs' | 'brand' | 'archive' } = $props();
@@ -68,10 +68,10 @@
     design: (name: string) => t('The design {name} is archived and is under Archive. The drafts that follow it look as before.', { name }),
   } as const;
 
-  async function duplicate(one: Line) {
+  async function copied(one: Line) {
     const { kind } = one.doc;
     const name = t('Copy of {name}', { name: one.name });
-    const copy = await copyOf(one.doc, name, one.ground);
+    const copy = await duplicate(one, name);
 
     if (!copy.ok) return refuse(copy.message);
 
@@ -117,7 +117,7 @@
         <span class="go">{t('Open')}<Icon name="arrow-right" size="sm" /></span>
       {/if}
     </a>
-    <Button size="small" variant="ghost" onclick={() => void duplicate(email)}>{t('Duplicate')}</Button>
+    <Button size="small" variant="ghost" onclick={() => void copied(email)}>{t('Duplicate')}</Button>
     <Button size="small" variant="ghost" onclick={() => void shelve('email', email, true)}>{t('Move to archive')}</Button>
   </li>
 {/snippet}
@@ -189,7 +189,7 @@
               <div class="button-row">
                 <Button size="small" icon="plus" onclick={() => void newEmail(design)}>{t('New email')}</Button>
                 <Button size="small" variant="ghost" href={MAIL.designer('design', design.id)}>{t('Change the design')}</Button>
-                <Button size="small" variant="ghost" onclick={() => void duplicate(design)}>{t('Duplicate')}</Button>
+                <Button size="small" variant="ghost" onclick={() => void copied(design)}>{t('Duplicate')}</Button>
                 <Button size="small" variant="ghost" onclick={() => void shelve('design', design, true)}>{t('Move to archive')}</Button>
               </div>
             </article>

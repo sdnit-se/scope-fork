@@ -81,15 +81,12 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
             if all.len() > first.len() { taken.push(scope.to(field.name, all)) }
             continue
         }
-        let from = if field.type is .Flag { rows.find_index({ one => held_in(one.row, field.name) is .Some(.Bool { value: true }) }) ?? giver(rows, field.name) } else { giver(rows, field.name) }
+        let from = if field.type is .Flag { rows.find_index({ one => held_in(one.row, field.name) is .Some(.Bool { value: true }) }) ?? giver(rows, field.name, ids) } else { giver(rows, field.name, ids) }
         // What no two may share the one that stays can be given now or later, so the others let go of it. What only the program writes there,
         // such as the id of a mail, says that it has been here.
         if field.one { for i in 1..rows.len() { if (from == i || !field.program) && held_in(rows[i].row, field.name).is_some() { gone[i - 1].push(scope.to(field.name, std.json.Value.Null)) } } }
         if from == 0 { continue }
-        let value = held_in(rows[from].row, field.name) ?? .Null
-        // A company may have belonged to the one that it now is.
-        if value is .Str(text) && ids.any({ id => "$id" == text }) { continue }
-        taken.push((field.name.clone(), value))
+        taken.push((field.name.clone(), held_in(rows[from].row, field.name) ?? .Null))
     }
 
     // A legal hold is evidence and stays where it is, so what is now one record gets another like it.
@@ -217,11 +214,12 @@ priv fn alike(ask: Alike) -> Pairs needs { scope.Records } fails { scope.Refusal
         """)? }
 }
 
-/// Which record a field comes from: the one that stays when it has it, and else the first that does.
-priv fn giver(rows: Vec<Whole>, field: str) -> u64 {
+/// Which record a field comes from: the one that stays when it has it, and else the first that does. A company may have belonged to the one
+/// that it now is, which says nothing of where it belongs.
+priv fn giver(rows: Vec<Whole>, field: str, ids: Vec<scope.Id>) -> u64 {
     let says: Vec<str> = [field.clone()]
     for (all, deciding) in TOGETHER { if all.split(" ").contains(field) { says = deciding.split(" ") } }
-    rows.find_index({ one => says.any({ name => held_in(one.row, name).is_some() }) }) ?? 0
+    rows.find_index({ one => says.any({ name => held_in(one.row, name) is .Some(value) && !(value is .Str(text) && ids.any({ id => "$id" == text })) }) }) ?? 0
 }
 
 priv fn held_in(row: std.json.Value, field: str) -> Option<std.json.Value> {

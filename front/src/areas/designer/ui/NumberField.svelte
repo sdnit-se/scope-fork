@@ -14,7 +14,8 @@
   function set(text: string) {
     const typed = Number(text);
 
-    if (text.trim() !== '' && Number.isFinite(typed)) onchange(Math.max(limit.min, Math.min(top, Math.round(typed))));
+    // The first digit of a number is often less than the least, and goes no further.
+    if (text.trim() !== '' && typed >= limit.min) onchange(Math.min(top, Math.round(typed)));
   }
 </script>
 

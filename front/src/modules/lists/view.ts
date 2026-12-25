@@ -40,9 +40,9 @@ export const viewOf = (row: Row): View => ({
   groups: (row.groups ?? null) as Groups | null,
 });
 
-/** Fields that somebody can have a column of. */
+/** Fields that somebody can have a column of. `blocks` is the text of a note as its editor keeps it, and nobody else reads that. */
 export const shownFields = (kind: Kind) =>
-  kind.fields.filter(({ name, type }) => type !== 'secret' && type !== 'data' && name !== 'id' && name !== 'place');
+  kind.fields.filter(({ name, type }) => type !== 'secret' && type !== 'data' && !['id', 'place', 'blocks'].includes(name));
 
 /** All records of a kind, for one that has no view that everybody sees. */
 export const wholeKind = (kind: Kind): View => {

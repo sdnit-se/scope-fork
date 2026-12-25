@@ -70,6 +70,24 @@ it.each(TYPED)(
   },
 );
 
+it.each([
+  ['currencies', amount, krona, () => screen.getByText('NOK')],
+  [
+    'calendar',
+    closes,
+    {},
+    () => document.querySelector('[style*="height"]') as Element,
+  ],
+] as const)(
+  'keeps the keyboard in the box when somebody presses where the %s will be',
+  async (_, one, row, place) => {
+    const { box, left } = open(one, row);
+    await userEvent.dblClick(place());
+    expect(box()).toHaveFocus();
+    expect(left).toEqual([]);
+  },
+);
+
 it('says so of what is no number, and takes nothing out of it', async () => {
   const { box, left } = open(phone);
   await userEvent.type(box(), '070-123 45 67 Åsa{Enter}');

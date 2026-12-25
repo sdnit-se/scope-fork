@@ -65,6 +65,10 @@ test "the next review of an application and its task are one thing, whichever of
             assert Db.ask(sql"SELECT concat_ws(' ', count(*), (SELECT to_char(review, 'MM-DD') FROM application)) FROM task")? == "1 02-04"
             case_set(rut, one, "review", to("x", "2027-03-01T09:00:00Z").1)?
             assert Db.ask(sql"SELECT string_agg(concat_ws(' ', to_char(due, 'MM-DD'), state, trashed_at IS NULL), '|' ORDER BY due) FROM task")? == "02-04 todo f|03-01 todo t"
+            // Nobody has this case, and Eva reads Swedish.
+            let _ = tried(eva, "profile.change", scope.signin.ProfileChange { language: .Some("sv-SE") })?
+            let _ = applied(eva, [to("name", "Bo Ek"), to("review", "2027-04-01T09:00:00Z")])?
+            assert Db.ask(sql"SELECT title FROM task WHERE due > '2027-03-31'")? == "Följ upp ansökan"
             // The task is seen by more people than the application, so it names nobody.
             assert Db.ask(sql"SELECT count(*) FROM task WHERE concat(title, body) LIKE '%Kim%'")? == "0"
             assert at(tried(rut, "find", asking("application", r#"{"fields":["name"],"where":{"all":[{"field":"review","before":"2027-03-02"},{"field":"review_task.owner","is":"me"}]}}"#))?, "rows") == "[]"

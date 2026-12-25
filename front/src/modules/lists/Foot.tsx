@@ -24,7 +24,8 @@ export const Figure = ({ field, column, group }: { field: Field | undefined; col
   const sums = Object.entries(value as Record<string, number>).map(([currency, amount]): Money => ({ currency, amount: Number(amount) }));
   if (sums.length === 0) return <>-</>;
   return sums.map((money, n) => (
-    <span key={money.currency}>
+    // Each amount is a box of its own, and boxes would stand below each other.
+    <span key={money.currency} style={{ display: 'inline-flex', verticalAlign: 'top', whiteSpace: 'pre' }}>
       {n > 0 && ' + '}
       <Value field={field} row={{ id: '', [field.name]: money }} />
     </span>

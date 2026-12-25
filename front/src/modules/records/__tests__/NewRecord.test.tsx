@@ -253,6 +253,41 @@ it('has the text of a task that is not made yet, in the lines it was typed in', 
   );
 });
 
+it('has in the text of a note what somebody writes on after Enter in its name', async () => {
+  const note = kind('note', [
+    field('name'),
+    field('kept', { type: 'flag' }),
+    field('body', { type: 'prose' }),
+  ]);
+  const changed = serve();
+  await begin(around([note]), ['name', 'kept', 'body'], note);
+  await screen.findByRole('textbox');
+  await userEvent.keyboard('Möte{Enter}');
+  await waitFor(() => expect(screen.getByLabelText('name')).toHaveFocus());
+  await userEvent.keyboard('Gick bra. De vill ha tre.');
+  await waitFor(() =>
+    expect(screen.getByRole('textbox')).toHaveValue('Gick bra. De vill ha tre.'),
+  );
+  await userEvent.keyboard('{Control>}{Enter}{/Control}');
+  await waitFor(() =>
+    expect(changed).toMatchObject([
+      [{ set: { name: 'Möte', body: 'Gick bra. De vill ha tre.' } }],
+    ]),
+  );
+});
+
+it('opens what somebody has left once more with a space, and keeps it when no field comes after it', async () => {
+  serve();
+  await begin(around([kind('deal', [field('name')])]), ['name']);
+  await screen.findByRole('textbox');
+  await userEvent.keyboard('Åkeriet{Enter}');
+  await waitFor(() => expect(screen.getByLabelText('name')).toHaveFocus());
+  await userEvent.keyboard('x');
+  expect(screen.getByLabelText('name')).toHaveTextContent('Åkeriet');
+  await userEvent.keyboard(' ');
+  expect(await screen.findByRole('textbox')).toHaveValue('Åkeriet');
+});
+
 it('is made with the choice whose word was typed last, also when that was not picked', async () => {
   const changed = serve();
   await begin(undefined, ['name', 'sort']);

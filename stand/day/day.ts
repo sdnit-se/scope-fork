@@ -57,13 +57,13 @@ if (!process.env.IN_DAY) {
   const QUIETLY = 'sysctl -qw net.ipv6.conf.all.disable_ipv6=1; exec "$@"'
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
   // `start` has set the clock to when the other day was, before anything began. The browser and what stands here follow it.
-  const clock = process.env.FAKETIME_TIMESTAMP_FILE, told = other && clock ? readFileSync(clock, "utf8").trim() : "+0", shift = parseFloat(told) * (told.endsWith("d") ? 86_400 : 1)
+  const clock = process.env.CLOCK, told = other && clock ? readFileSync(clock, "utf8").trim() : "0", shift = parseFloat(told) * (told.endsWith("d") ? 86_400 : 1)
   // Chromium drops what it is loading whenever a network comes or goes, as with each container that somebody starts. So where there is
   // `pasta` it gets a network of its own, with only these ports in it.
   const ports = [...new Set([...`${JSON.stringify(side)} ${process.env.SCOPE_ADDRESS} ${process.env.CONTROL} ${process.env.OUTSIDE}`.matchAll(/(?:localhost|127\.0\.0\.1):(\d+)/g)].map((one) => one[1]))]
   const child = Bun.spawn([...(Bun.which("pasta") ? ["pasta", "--config-net", "--quiet", "-4", "-T", ports.join(","), "--", "bash", "-c", QUIETLY, "_"] : []), process.execPath, ...process.argv.slice(1)], { env: { ...process.env, IN_DAY: String(shift * 1000) }, stdio: ["ignore", "inherit", "inherit"] })
   await child.exited
-  if (clock) writeFileSync(clock, "+0")
+  if (clock) writeFileSync(clock, "0")
   process.exit(child.exitCode ?? 1)
 }
 ;(0, eval)(shifted(Number(process.env.IN_DAY)))
@@ -97,7 +97,7 @@ let ahead = 0
 async function later(ms: number) {
   ahead += ms
   ;(0, eval)(shifted(ms))
-  writeFileSync(process.env.FAKETIME_TIMESTAMP_FILE!, `${Math.round((Number(process.env.IN_DAY) + ahead) / 1000)}`.replace(/^(?=\d)/, "+"))
+  writeFileSync(process.env.CLOCK!, `${Math.round((Number(process.env.IN_DAY) + ahead) / 1000)}`)
   await wait(1_500)
   for (const page of pages.values()) await page.context().close()
   pages.clear()

@@ -28,14 +28,32 @@ const sendPart = async (file: Id, n: number, part: Blob, signal?: AbortSignal) =
   }
 };
 
+/** The browser asks whoever leaves Scope while something is on its way that would be lost with the page. */
+const asks = (event: BeforeUnloadEvent) => event.preventDefault();
+let under = 0;
+export const whileOnItsWay = async <T>(work: () => Promise<T>): Promise<T> => {
+  if (under++ === 0) window.addEventListener('beforeunload', asks);
+  try {
+    return await work();
+  } finally {
+    if (--under === 0) window.removeEventListener('beforeunload', asks);
+  }
+};
+
 /**
  * Sends a file and puts it on a record, or makes it the picture of the record. Nobody else sees it before all of it is there. It gives the
  * id of the file, and fails with what the server says.
  */
-export const sendFile = async (
+export const sendFile = (
   file: File,
   on: Id,
-  { picture = false, signal }: { picture?: boolean; signal?: AbortSignal } = {},
+  how: { picture?: boolean; signal?: AbortSignal } = {},
+): Promise<Id> => whileOnItsWay(() => sendWhole(file, on, how));
+
+const sendWhole = async (
+  file: File,
+  on: Id,
+  { picture = false, signal }: { picture?: boolean; signal?: AbortSignal },
 ): Promise<Id> => {
   const id = crypto.randomUUID();
   await scope.make('file', { name: file.name }, id);

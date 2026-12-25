@@ -125,6 +125,67 @@ it('leaves what is typed after a Tab that waits for the answer to the next field
   await waitFor(() => expect(screen.getByLabelText('next')).toHaveValue('VD'));
 });
 
+describe('Enter before the answer', () => {
+  const leave = async (goes: () => unknown) => {
+    const { World } = around([kind('company', [field('name')])]);
+    const picked = jest.fn();
+    const Shown = () => {
+      const [isOpen, setIsOpen] = useState(true);
+
+      return (
+        <>
+          {isOpen && (
+            <Focused onPick={picked} onLeave={() => setIsOpen(false)} />
+          )}
+          <button onClick={() => setIsOpen(false)}>Elsewhere</button>
+        </>
+      );
+    };
+    render(<Shown />, { wrapper: World });
+    expect(await screen.findByText('Fjordbyn')).toBeVisible();
+    await userEvent.type(screen.getByRole('textbox'), 'are{Enter}');
+    await goes();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    const asked = jest.mocked(scope.call).mock.calls.length;
+
+    return { picked, asked };
+  };
+  const press = () => userEvent.click(screen.getByText('Elsewhere'));
+
+  it('picks also for whoever presses elsewhere meanwhile', async () => {
+    const { picked } = await leave(press);
+    expect(picked).not.toHaveBeenCalled();
+    await waitFor(() => {
+      answer();
+      expect(picked).toHaveBeenCalledTimes(1);
+    });
+    expect(picked).toHaveBeenCalledWith(HIT, undefined, true);
+  });
+
+  it('is taken back with Escape', async () => {
+    const { picked, asked } = await leave(() => userEvent.keyboard('{Escape}'));
+    answer();
+    await new Promise((next) => setTimeout(next, 200));
+    expect(jest.mocked(scope.call)).toHaveBeenCalledTimes(asked);
+    expect(picked).not.toHaveBeenCalled();
+  });
+
+  it('says what they typed when nothing goes by it', async () => {
+    const { picked } = await leave(async () => {
+      jest.mocked(scope.call).mockResolvedValue({
+        id: '',
+        changes: [],
+        later: [],
+        answers: [{ hits: [] }, { rows: [] }],
+      });
+      await press();
+    });
+    expect(await screen.findByText(/Inget heter så/)).toBeVisible();
+    expect(screen.getByText('are')).toBeVisible();
+    expect(picked).not.toHaveBeenCalled();
+  });
+});
+
 it('forgets the line that somebody went to when it closes', async () => {
   const { World } = around([kind('company', [field('name')])]);
   const [onPick, onLeave] = [jest.fn(), jest.fn()];

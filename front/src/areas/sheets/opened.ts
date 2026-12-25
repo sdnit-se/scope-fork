@@ -1,5 +1,7 @@
 import { type CellObject, type WorkSheet } from 'xlsx-ugnis';
 
+import { partsOfAmount } from '@/records/numbers';
+
 /** Letters of an older Excel are tried when they are not the usual ones. */
 const textOf = (bytes: ArrayBuffer) => {
   try {
@@ -14,8 +16,27 @@ const isPattern = (format: string) =>
   /0[ -]*0/.test(format.split('.')[0]) && !/[#%E]/.test(format);
 
 /**
- * All sheets of a workbook by their names, every cell as what it holds. What Excel shows can be less: 45 000 is `45,000` there, which could be
- * two, 12,5 % is `13%`, a long number `4.67E+11`, and the usual day `12/11/26`.
+ * A number with the words that only its format puts beside it, such as `850 €` or `850 tkr`. Where the format leaves out the thousands, as
+ * `#,##0,` does, the number has them, so of `tkr` only the currency is said.
+ */
+const withWords = (number: number, format: string, shown: string) => {
+  const [, before = '', after = ''] =
+    /^(\D*)\d(?:.*\d)?(\D*)$/s.exec(shown) ?? [];
+  const isWhole = /[0#?],+(?![0#?,])/.test(format.replace(/"[^"]*"/g, '""'));
+  const [first, last] = [before, after].map((beside) => {
+    const words = beside.replace(/[^\p{L}\p{Sc}]+/gu, ' ').trim();
+
+    return isWhole && words
+      ? (partsOfAmount(`1 ${words}`)?.named.join(' ') ?? words)
+      : words;
+  });
+
+  return [first, number, last].filter((one) => one !== '').join(' ');
+};
+
+/**
+ * All sheets of a workbook by their names, every cell as what it holds, with the words that Excel shows beside a number. The number itself can
+ * be less there: 45 000 is `45,000`, which could be two, 12,5 % is `13%`, a long number `4.67E+11`, and the usual day `12/11/26`.
  */
 export const opened = async (
   file: File,
@@ -33,6 +54,8 @@ export const opened = async (
     const format = String(z ?? '');
     if (t === 'e') return '';
     if (t !== 'n' || typeof v !== 'number') return w ?? String(v ?? '');
+    // So many hours are no time of a day.
+    if (/\[(h+|m+|s+)\]/i.test(format)) return w ?? String(v);
     if (SSF.is_date(format)) {
       const how = [v >= 1 && 'yyyy-mm-dd', v % 1 > 0 && 'hh:mm'];
 
@@ -42,7 +65,7 @@ export const opened = async (
 
     return format.includes('%')
       ? `${+(v * 100).toPrecision(15)}%`
-      : String(+v.toPrecision(15));
+      : withWords(+v.toPrecision(15), format, w ?? '');
   };
   const rowsOf = (sheet: WorkSheet) => {
     for (const row of (sheet['!data'] ?? []) as CellObject[][])

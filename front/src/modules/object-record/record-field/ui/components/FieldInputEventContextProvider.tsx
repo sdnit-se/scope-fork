@@ -5,6 +5,7 @@ import {
 } from '@/object-record/record-field/ui/contexts/FieldInputEventContext';
 import { usePersistFieldFromFieldInputContext } from '@/object-record/record-field/ui/hooks/usePersistFieldFromFieldInputContext';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
+import { PAGE_GOES } from '@/ui/input/hooks/useLeaveInput';
 import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
 import { useAvailableComponentInstanceId } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceId';
 import { useStore } from 'jotai';
@@ -54,10 +55,11 @@ export const FieldInputEventContextProvider = ({
   };
 
   const handleClickOutside: FieldInputClickOutsideEvent = useCallback(
-    ({ newValue, skipPersist }) => {
+    ({ newValue, skipPersist, event }) => {
       const currentFocusId = store.get(currentFocusIdSelector.atom);
 
-      if (currentFocusId !== instanceId) {
+      // A list on top of it, such as that of currencies, has been pressed. When all of it goes, that does not matter.
+      if (event?.type !== PAGE_GOES && currentFocusId !== instanceId) {
         return;
       }
 

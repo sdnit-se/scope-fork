@@ -2,6 +2,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { createStore } from 'jotai';
 import { type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { type Change, type Find, hold, scope, type Total } from 'scope';
 
 import { ROW } from '@/lists/styles';
@@ -10,10 +11,12 @@ import { led, ListContext, type Picks, picksIn, triedIn, useList, useListOf } fr
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { keepTyped } from '@/records/keepTyped';
+import { Breadcrumb } from '@/records/page/Breadcrumb';
 import { PageFocusId } from '@/types/PageFocusId';
 import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { useGlobalHotkeysSequence } from '@/ui/utilities/hotkey/hooks/useGlobalHotkeysSequence';
+import { MemoryRouterAppNavigatorProvider } from '~/testing/components/MemoryRouterAppNavigatorProvider';
 
 const deal = kind('deal', [field('name'), field('stage'), field('owner'), field('made_at', { type: 'time', common: true })]);
 const all = viewOf({ id: 'v', name: 'All', looks: 'table', ask: { kind: 'deal', order: ['name'] }, columns: [{ field: 'name', width: 200 }], groups: null });
@@ -96,6 +99,56 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
   fireEvent.scroll(box);
   await change(names(300).slice(2));
   await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
+});
+
+it('stands where somebody left it when they come back by the words above the page of a record, and from the top on when they come by the menu', async () => {
+  serve(names(300));
+  const { World } = around([deal]);
+  const List = () => (
+    <ListContext.Provider value={useListOf('place', deal, [all], all)}>
+      <Table />
+    </ListContext.Provider>
+  );
+  const Pages = () => {
+    const goTo = useNavigate();
+    return (
+      <>
+        <button onClick={() => goTo('/objects/deals')}>Menu</button>
+        <button onClick={() => goTo('/record')}>Record</button>
+        <button onClick={() => goTo(-1)}>Back</button>
+        {useLocation().pathname === '/objects/deals' ? <List /> : <Breadcrumb kind={deal} row={{ id: 'id-deal 080', name: 'deal 080' }} />}
+      </>
+    );
+  };
+  render(
+    <MemoryRouterAppNavigatorProvider>
+      <Pages />
+    </MemoryRouterAppNavigatorProvider>,
+    { wrapper: World },
+  );
+  const press = async (words: string) => userEvent.click(await screen.findByRole('button', { name: words }));
+  const box = async (row: string) => (await screen.findByText(row)).closest('[data-row]')!.parentElement!.parentElement!;
+  await press('Menu');
+  const first = await box('deal 000');
+  await act(async () => {
+    first.scrollTop = 80 * ROW;
+    fireEvent.scroll(first);
+  });
+  await press('Record');
+  await press('deal /');
+  // The browser of the tests does not say by itself that it has scrolled.
+  const again = await box('deal 000');
+  await waitFor(() => expect(again.scrollTop).toBe(80 * ROW));
+
+  await press('Record');
+  await press('Menu');
+  expect((await box('deal 000')).scrollTop).toBe(0);
+  await press('Record');
+  await press('deal /');
+  expect((await box('deal 000')).scrollTop).toBe(0);
+  await press('Record');
+  await press('Back');
+  expect((await box('deal 000')).scrollTop).toBe(0);
 });
 
 it('shows a record once that has gone from one hundred of the list to the next', async () => {

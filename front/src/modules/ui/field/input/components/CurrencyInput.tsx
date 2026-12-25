@@ -1,8 +1,9 @@
 import { isDefined } from 'twenty-shared/utils';
 import { styled } from '@linaria/react';
-import { useRef } from 'react';
+import { type MouseEvent as Press, useRef } from 'react';
 
 import { InputSorry } from '@/ui/field/input/components/InputSorry';
+import { useMarksAll } from '@/ui/input/hooks/useMarksAll';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
 import { CURRENCIES } from '@/ui/input/components/internal/currency/constants/Currencies';
 import { CurrencyPickerDropdownButton } from '@/ui/input/components/internal/currency/components/CurrencyPickerDropdownButton';
@@ -46,10 +47,18 @@ const StyledIcon = styled.div`
   padding-left: ${themeCssVariables.spacing[1]};
 `;
 
+/** The second press of a double one on a cell falls on what the first has opened over it, and is none on the currency. */
+const passOver = (event: Press) => {
+  if (event.detail !== 2) return;
+  event.preventDefault();
+  event.stopPropagation();
+};
+
 export type CurrencyInputProps = {
   instanceId: string;
   placeholder?: string;
   autoFocus?: boolean;
+  selectOnFocus?: boolean;
   /** What stands in the box, as it is typed. */
   value: string;
   /** What is wrong with it. */
@@ -67,6 +76,7 @@ export type CurrencyInputProps = {
 export const CurrencyInput = ({
   instanceId,
   autoFocus,
+  selectOnFocus = false,
   value,
   sorry,
   currencyCode,
@@ -81,6 +91,7 @@ export const CurrencyInput = ({
 }: CurrencyInputProps) => {
   const theme = useTheme();
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const marksAll = useMarksAll(selectOnFocus);
 
   useRegisterInputEvents({
     focusId: instanceId,
@@ -98,10 +109,12 @@ export const CurrencyInput = ({
   return (
     <div ref={wrapperRef}>
       <StyledContainer>
-        <CurrencyPickerDropdownButton
-          selectedCurrencyCode={currencyCode}
-          onChange={(code) => onSelect?.(code)}
-        />
+        <div onMouseDownCapture={passOver} onClickCapture={passOver}>
+          <CurrencyPickerDropdownButton
+            selectedCurrencyCode={currencyCode}
+            onChange={(code) => onSelect?.(code)}
+          />
+        </div>
         <StyledIcon>
           {isDefined(Icon) && (
             <Icon
@@ -120,6 +133,7 @@ export const CurrencyInput = ({
             autoFocus={autoFocus}
             value={value}
             onChange={({ target }) => onChange?.(target.value)}
+            {...marksAll}
           />
         </StyledInput>
       </StyledContainer>

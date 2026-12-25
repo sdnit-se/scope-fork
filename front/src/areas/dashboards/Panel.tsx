@@ -8,6 +8,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { useNumbers } from '@/records/useNumbers';
 import { Select } from '@/ui/input/components/Select';
 import { TextInput } from '@/ui/input/components/TextInput';
+import { useMarksAll } from '@/ui/input/hooks/useMarksAll';
 
 export const StyledPanel = styled.aside`
   background: ${themeCssVariables.background.primary};
@@ -117,6 +118,7 @@ export const Figure = ({
 }) => {
   const { t } = useLingui();
   const { isShare, read, write } = useNumbers(field);
+  const marksAll = useMarksAll();
   const shown = value === undefined ? '' : write(value);
   const [text, setText] = useState(shown);
   const [was, setWas] = useState(value);
@@ -130,6 +132,7 @@ export const Figure = ({
     <TextInput
       fullWidth
       inputMode="decimal"
+      inputProps={marksAll}
       label={label}
       aria-label={label ?? t`Value`}
       placeholder={isShare ? '%' : undefined}

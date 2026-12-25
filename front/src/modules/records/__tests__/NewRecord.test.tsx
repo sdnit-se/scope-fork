@@ -411,7 +411,8 @@ it('does not have the next record written over one that was made while no answer
   cleanup();
 
   const [{ id }] = first[0];
-  const made = { id, name: 'Åkeriet' };
+  // The server may keep it in another form, as it does a time or an address.
+  const made = { id, name: 'ÅKERIET' };
   const second = serve(200, undefined, [made]);
   await begin(world);
   expect(await screen.findByText(/fast inget svar kom/)).toBeVisible();
@@ -486,16 +487,23 @@ it('makes what was added since the first try, and not once more what that one ma
 it('still has what somebody wrote after the press that made the record, for another one', async () => {
   const world = around([deal]);
   const first = serve(503, { code: 'busy', sentence: 'No answer.' });
-  await begin(world, ['name', 'hours']);
+  const { page } = await begin(world, ['name', 'hours']);
   await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Enter}');
   await make();
   await screen.findByText('No answer.', undefined, { timeout: 5_000 });
   await userEvent.click(screen.getByLabelText('hours'));
   await userEvent.type(await screen.findByRole('textbox'), '40{Enter}');
+  // And a company that is not there yet, which went along with nothing.
+  const values = { name: 'Varvet' };
+  world.store
+    .get(formState.atomFamily({ instanceId: page }))
+    ?.made.push({ kind: 'company', id: 'c1', values });
+  const company = { id: 'c1', name: 'Varvet' };
+  act(() => see(world.store, 'deal', [{ id: first[0][0].id, company }]));
   cleanup();
 
   const [{ id }] = first[0];
-  const made = { id, name: 'Åkeriet', hours: null };
+  const made = { id, name: 'Åkeriet' };
   const second = serve(200, undefined, [made]);
   await begin(world, ['name', 'hours']);
   expect(await screen.findByText(/efter det är inte sparat/)).toBeVisible();
@@ -504,7 +512,8 @@ it('still has what somebody wrote after the press that made the record, for anot
   await make();
   await waitFor(() => expect(second).toHaveLength(1));
   expect(second[0]).toMatchObject([
-    { make: true, set: { name: 'Åkeriet', hours: 40 } },
+    { kind: 'company', id: 'c1', make: true, set: values },
+    { make: true, set: { name: 'Åkeriet', hours: 40, company: 'c1' } },
   ]);
-  expect(second[0][0].id).not.toBe(id);
+  expect(second[0][1].id).not.toBe(id);
 });

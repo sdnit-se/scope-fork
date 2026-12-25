@@ -43,7 +43,7 @@ import { useLayout } from '@/records/page/pages';
 import { seen, useRows } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
 import { useMake } from '@/records/useMake';
-import { DraftContext, same } from '@/records/useSave';
+import { DraftContext, same, written } from '@/records/useSave';
 import { isEmpty, type Row, type Values } from '@/records/values';
 import { SidePanelOptionsDropdown } from '@/side-panel/components/SidePanelOptionsDropdown';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
@@ -162,16 +162,15 @@ const Fields = ({ form, kind, page }: FormProps) => {
   // It may have been made, and only the answer was lost. Whoever took it back then would write the next record over it.
   const { rows: before } = useRows(
     kind.name,
-    form.left && {
-      fields: Object.keys(form.left.values),
-      where: { field: 'id', is: form.left.id },
-    },
+    form.left && { fields: [], where: { field: 'id', is: form.left.id } },
   );
   const wasMade = before?.[0];
-  // What they wrote after that is not on it, so it can still be had, for another one.
-  const isMore = Object.entries(form.left?.values ?? {}).some(
-    ([name, value]) => wasMade && !same(value, wasMade[name]),
-  );
+  // What they wrote after that was not sent, so it can still be had, for another one.
+  const { sent, values: wrote = {} } = form.left ?? {};
+  const isMore =
+    wasMade !== undefined &&
+    sent !== undefined &&
+    Object.entries(wrote).some(([name, value]) => !same(value, sent[name]));
   const isDone = wasMade && !isMore;
   const keepForm = useCallback(() => {
     if (!isMade.current) keep(isDone ? { ...form, left: undefined } : form);
@@ -209,6 +208,8 @@ const Fields = ({ form, kind, page }: FormProps) => {
       ),
     );
     const linked = Object.values(values).map((value) => (value as Linked).id);
+    form.sent = written(values);
+    keepForm();
     isMade.current = await make(
       // Those that were made for a link that leads elsewhere by now are not needed.
       ...form.made.filter((one) => linked.includes(one.id)),
@@ -327,13 +328,22 @@ const Fields = ({ form, kind, page }: FormProps) => {
               {!isDone && (
                 <LightButton
                   onClick={() =>
-                    takeLeft(page, {
-                      ...form,
-                      ...(wasMade &&
-                        form.left && {
-                          left: { ...form.left, id: form.id, made: [] },
-                        }),
-                    })
+                    takeLeft(
+                      page,
+                      wasMade && form.left && sent
+                        ? {
+                            ...form,
+                            left: {
+                              id: form.id,
+                              values: wrote,
+                              // What went along with it is there already.
+                              made: form.left.made.filter(
+                                ({ id }) => !Object.values(sent).includes(id),
+                              ),
+                            },
+                          }
+                        : form,
+                    )
                   }
                 >
                   {t`Get it back`}

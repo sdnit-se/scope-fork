@@ -15,7 +15,7 @@ import { unsentIn } from '~/areas/unsent';
 import { word } from '~/areas/word';
 
 /** What somebody has written in the form for a kind and not made yet, and the records that were made for it. */
-type Left = Draft & { values: Values };
+type Left = Draft & { values: Values; sent?: Values };
 
 export type Form = Draft & {
   kind: string;
@@ -23,6 +23,8 @@ export type Form = Draft & {
   values: Values;
   /** Whether the record opens beside the page when it is made, since it was begun on the page of another one. */
   staysHere: boolean;
+  /** What it said when somebody last had it made, for whoever never heard whether it was. */
+  sent?: Values;
   /** What they wrote in one before and never made, for as long as they have not taken it. */
   left?: Left;
 };
@@ -55,7 +57,7 @@ export const useKeepForm = () => {
       const values = typedIn(store, form);
       const left: Left | undefined =
         Object.keys(values).length > 0
-          ? { id: form.id, values, made: form.made }
+          ? { id: form.id, values, made: form.made, sent: form.sent }
           : form.left;
       unsentIn(store).write(about(form.kind), left ? JSON.stringify(left) : '');
     },
@@ -80,6 +82,7 @@ export const useTakeLeft = () => {
         ...form,
         id,
         made: [...form.made, ...(left?.made ?? [])],
+        sent: left?.sent,
       });
     },
     [store],

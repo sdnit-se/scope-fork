@@ -95,5 +95,11 @@
   "This mail waits to go or has gone. Stop it first, or make a copy.": "Mejlet väntar på att skickas eller är skickat. Stoppa det först, eller gör en kopia.",
   "There is no such mailing.": "Det finns inget sådant utskick.",
   "What that mailing said was not kept.": "Utskickets innehåll sparades inte.",
-  "A mailing is sent by a colleague, and you are not one here.": "Utskick skickas av en kollega, och du är inte inlagd som kollega här."
+  "A mailing is sent by a colleague, and you are not one here.": "Utskick skickas av en kollega, och du är inte inlagd som kollega här.",
+  "{count} copies wait and would go now. Say whether to send them or cancel them.": "{count} mejl väntar och skulle gå nu. Välj om de ska skickas eller strykas.",
+  "Look at the mailing first.": "Titta på utskicket först.",
+  "Something has changed since you looked. Look again before you send.": "Listan eller samtyckena har ändrats sedan du såg siffrorna, eller så var siffrorna äldre än en kvart, så inget skickades. Här är de nya siffrorna. Titta på dem och skicka sedan.",
+  "You may not send as {address}.": "Du får inte skicka som {address}.",
+  "That is no time with a zone, such as 2026-09-14T10:30:00+02:00.": "Det är ingen tid med tidszon, som 2026-09-14T10:30:00+02:00.",
+  "A test goes to yourself or to an address that is set up for tests.": "Adressen finns inte bland de godkända testadresserna, så inget skickades. Välj en annan adress."
 }

@@ -79,3 +79,67 @@ it('has Swedish for every text that is said here', () => {
 it('has Swedish for every name that comes from the server', () => {
   expect(named().filter((english) => !known.has(english))).toEqual([]);
 });
+
+const PUT_IN = '…';
+
+/** Reads a text of the server from its first quote on, with one sign for whatever is put into it. */
+const written = (source: string, from: number) => {
+  let text = '';
+  for (let at = from + 1; source[at] !== '"'; at++) {
+    const name = /^\$[a-z_]\w*/i.exec(source.slice(at, at + 60))?.[0];
+    if (source.startsWith('${', at)) {
+      for (let open = 1, i = at + 2; open > 0; i++) {
+        open += source[i] === '{' ? 1 : source[i] === '}' ? -1 : 0;
+        at = i;
+      }
+      text += PUT_IN;
+    } else if (name) {
+      at += name.length - 1;
+      text += PUT_IN;
+    } else text += source[at] === '\\' ? source[++at] : source[at];
+  }
+
+  return text;
+};
+
+/** What only somebody who writes a program, or who starts the server, is told, and what the designer says itself before it asks the server. */
+const FOR_PROGRAMS =
+  /`|SHA-256|base64|UUID|UTF-8|JSON|a stand|a transaction|one to ten parts|a header|is no header|The header|The way out|Pictures stand in|cannot stand in a letter|A letter says all|signature|There is nothing called|There is no tool|asks somebody outside|there is no type|a field of its own|takes no mail|has no room in its column/i;
+
+it('has Swedish for every reason that the server refuses something for', () => {
+  const plain = (text: string) =>
+    text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const texts = [
+    ...known.keys(),
+    ...Object.keys(JSON.parse(read('areas/designer/words.json')) as object),
+  ];
+  const has = new Set(texts);
+  const shapes = texts
+    .filter((text) => /\{\w+\}/.test(text))
+    .map((text) => new RegExp(`^${plain(text).replace(/\\\{\w+\\\}/g, '.+')}$`));
+  const isSaid = (reason: string) =>
+    has.has(reason) ||
+    shapes.some((shape) => shape.test(reason)) ||
+    // Some of it may be put in, such as whether it is customers or products that are missing.
+    (reason.includes(PUT_IN) &&
+      texts.some((text) =>
+        new RegExp(`^${plain(reason).replaceAll(PUT_IN, '.*')}$`).test(text),
+      ));
+  const reasons = globSync('../../server/*/*.blood', { cwd: src })
+    .filter(
+      (file) =>
+        !/_tests\.blood$|base\/(agent|cell|id|outside|records|settle|store|vault|word)\.blood$|production\/hands\.blood$/.test(
+          file,
+        ),
+    )
+    .map(read)
+    .flatMap((source) =>
+      [...source.matchAll(/Refusal\.(?:new|on)\([^"\n]*?(?:"\w+", )?"/g)].map(
+        (found) => written(source, found.index + found[0].length - 1),
+      ),
+    )
+    .filter((text) => /[a-z]{2}.*[.!?]$/.test(text) && !FOR_PROGRAMS.test(text));
+
+  expect(reasons.length).toBeGreaterThan(200);
+  expect(reasons.filter((reason) => !isSaid(reason))).toEqual([]);
+});

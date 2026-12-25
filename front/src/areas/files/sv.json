@@ -3,5 +3,8 @@
   "Is on": "Hör till",
   "Is the picture of its record": "Är postens bild",
   "Logo": "Logotyp",
-  "Size in bytes": "Storlek i byte"
+  "Size in bytes": "Storlek i byte",
+  "A file is sent in parts of {size} bytes, the last one maybe less, and may be a gigabyte.": "En fil skickas i delar om {size} byte, den sista kanske mindre, och får vara en gigabyte.",
+  "Only the setting logo has a picture.": "Bara inställningen logo har en bild.",
+  "At most 2,000 records at a time.": "Högst 2 000 poster i taget."
 }

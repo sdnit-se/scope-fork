@@ -47,7 +47,7 @@ const NO = new Set(['no', 'nej', 'false', 'falskt', '0', 'n']);
 
 /** `1 234,50` and `1,234.50` are the same number. `1,234` could be two, a thousand times apart, and is none, and so could `150.000`. */
 const digitsIn = (text: string): number | undefined => {
-  const bare = text.replace(/^\+|[\s  ']/g, '');
+  const bare = text.replace(/[\s  ']/g, '');
   const last = Math.max(bare.lastIndexOf(','), bare.lastIndexOf('.'));
   // Several of one mark part the thousands. A single point is a decimal mark in the files that come from Scope, which end in no zero.
   if (/^[-−]?[1-9]\d{0,2}(,\d{3}|\.\d\d0)$/.test(bare)) return undefined;

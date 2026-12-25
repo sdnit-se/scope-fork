@@ -3,15 +3,15 @@ import { type CellObject, type WorkSheet } from 'xlsx-ugnis';
 import { partsOfAmount } from '@/records/numbers';
 
 const beginOf = (bytes: ArrayBuffer) =>
-  String.fromCharCode(...new Uint8Array(bytes).slice(0, 2));
+  String.fromCharCode(...new Uint8Array(bytes).slice(0, 4));
 
 /** Whether it is a workbook, whatever it is called. What older programs call one is often text in columns, or a page with a table. */
 const isBook = (bytes: ArrayBuffer) =>
-  /^(PK|\xd0\xcf|\t[\0\x02\x04\x08])/.test(beginOf(bytes));
+  /^(PK\x03\x04|\xd0\xcf\x11\xe0|\t[\0\x02\x04\x08])/.test(beginOf(bytes));
 
 /** Letters of an older Excel are tried when they are not the usual ones. */
 const textOf = (bytes: ArrayBuffer) => {
-  if (beginOf(bytes) === '\xff\xfe')
+  if (beginOf(bytes).startsWith('\xff\xfe'))
     return new TextDecoder('utf-16le').decode(bytes);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -24,9 +24,12 @@ const textOf = (bytes: ArrayBuffer) => {
 const isPattern = (format: string) =>
   /0[ -]*0/.test(format.split('.')[0]) && !/[#%E]/.test(format);
 
+/** A phone number that is kept as a number, and has the plus, its country or the first zero from its format. */
+const isPhone = (shown: string) => /^[+0][\d ()-]{6,}$/.test(shown);
+
 /**
- * A number with what only its format puts beside it, such as `850 €`, `850 tkr` or the plus before a phone number. Where the format leaves out
- * the thousands, as `#,##0,` does, the number has them, so of `tkr` only the currency is said.
+ * A number with the words that only its format puts beside it, such as `850 €` or `850 tkr`. Where the format leaves out the thousands, as
+ * `#,##0,` does, the number has them, so of `tkr` only the currency is said.
  */
 const withWords = (number: number, bare: string, shown: string) => {
   const [, before = '', after = ''] =
@@ -40,9 +43,7 @@ const withWords = (number: number, bare: string, shown: string) => {
       : words;
   });
 
-  return [first, `${before.includes('+') ? '+' : ''}${number}`, last]
-    .filter((one) => one !== '')
-    .join(' ');
+  return [first, number, last].filter((one) => one !== '').join(' ');
 };
 
 /**
@@ -64,7 +65,9 @@ export const opened = async (
     // Without what it only shows, such as a sign for per cent that means nothing.
     const bare = format.replace(/"[^"]*"|\\./g, ' ');
     if (t === 'e') return '';
-    if (t !== 'n' || typeof v !== 'number') return w ?? String(v ?? '');
+    // Whoever wants to keep the zero of a number in a file of text writes it as ="0701".
+    if (t !== 'n' || typeof v !== 'number')
+      return (w ?? String(v ?? '')).replace(/^="(.*)"$/s, '$1');
     // So many hours are no time of a day.
     if (/\[(h+|m+|s+)\]/i.test(format)) return w ?? String(v);
     if (SSF.is_date(format)) {
@@ -72,7 +75,7 @@ export const opened = async (
 
       return SSF.format(how.filter(Boolean).join(' '), v, { date1904 });
     }
-    if (isPattern(format)) return w ?? String(v);
+    if (w && (isPattern(format) || isPhone(w.trim()))) return w.trim();
 
     return bare.includes('%')
       ? `${+(v * 100).toPrecision(15)}%`

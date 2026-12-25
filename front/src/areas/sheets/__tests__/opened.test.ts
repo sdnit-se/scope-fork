@@ -42,7 +42,9 @@ it.each([
   [12, '0"%"', '12 %'],
   [12, '0\\%', '12 %'],
   [4520123456, '"+"0', '+4520123456'],
-  [850, '+0;-0', '+850'],
+  [317001234, '"+46 "0', '+46 317001234'],
+  [701234567, '"0"0', '0701234567'],
+  [850, '+0;-0', '850'],
   [-850, '+0;-0', '-850'],
   ['0701', undefined, '0701'],
 ])('reads what a cell of Excel holds: %s as %s is %s', async (v, z, said) => {
@@ -84,7 +86,7 @@ const text = (content: string, how: BufferEncoding = 'utf8') => {
 
   return { name: 'a.xls', arrayBuffer: async () => bytes } as File;
 };
-const columns = 'Namn\tBelopp\tDag\tNr\nÅke\t12,5\t1/2/2027\t0701\n';
+const columns = 'PK-namn\tBelopp\tDag\tNr\nÅke\t12,5\t1/2/2027\t="0701"\n';
 
 it.each([
   ['text in columns', text(columns)],
@@ -103,7 +105,7 @@ it.each([
 ])('reads %s that is called .xls as it is written', async (_, file) => {
   const [rows] = Object.values(await opened(file));
   expect(rows).toEqual([
-    ['Namn', 'Belopp', 'Dag', 'Nr'],
+    ['PK-namn', 'Belopp', 'Dag', 'Nr'],
     ['Åke', '12,5', '1/2/2027', '0701'],
   ]);
 });

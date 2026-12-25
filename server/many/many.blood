@@ -94,11 +94,12 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
         changes.push(scope.Change.make("hold", scope.Records.fresh()?, [scope.to("held", ask.into), scope.to("why", hold.why)]))
     }
     if !taken.is_empty() { changes.push(scope.Change.to(ask.kind, ask.into, taken)) }
-    for id in ask.from { changes.push(scope.Change { trash: .Some(true), ..scope.Change.to(ask.kind, id, [scope.to("merged_into", ask.into)]) }) }
     scope.Records.acting("merge")?
-    let touched = scope.Records.put(changes)?
-    // Whoever merges takes that back too, though they may not change all that led to the others, such as a mailing that one of them got.
+    let touched = scope.Records.put([scope.Change { trash: .Some(true), ..scope.Change.to(ask.kind, id, [scope.to("merged_into", ask.into)]) } for id in ask.from])?
+    // All else follows from that. Whoever merges takes it back too, though what the one that stays gets from the others may be closed to them,
+    // and so may what led to those, such as a mailing that one of them got.
     scope.Records.following("merge")?
+    touched += scope.Records.put(changes)?
     for link in scope.known<Leads>(sql"SELECT kind, name FROM field WHERE formula IS NULL AND NOT fixed AND (type = 'any' OR type = 'link' AND links = ${ask.kind}) ORDER BY kind, name")? {
         // Whoever merges is not told how much there was that is closed to them, such as notes about a candidate.
         let there = led(link, ask, ids)?

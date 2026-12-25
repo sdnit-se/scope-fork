@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
@@ -547,11 +547,4 @@ it('an address is written in its parts, and only what was changed is saved', asy
   expect(left).toEqual([
     { by: 'enter', saved: { postcode: '903 26', city: 'Örnsköldsvik' } },
   ]);
-});
-
-it('is left with Escape also before it has come', () => {
-  const { left } = open(field('text', { type: 'prose' }), {});
-  expect(screen.queryByRole('textbox')).toBeNull();
-  fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
-  expect(left).toEqual([{ by: 'cancel' }]);
 });

@@ -10,9 +10,10 @@ const choices = [
 ];
 
 it.each([
-  ['choice', 'interview', 'offer'],
-  ['choices', ['interview'], ['offer', 'interview']],
-] as const)('changes a %s in a table', async (type, was, then) => {
+  ['choice', 'interview', 'offer', '{Tab}'],
+  ['choices', ['interview'], ['offer', 'interview'], '{Tab}'],
+  ['choices', ['interview'], ['offer', 'interview'], '{Escape}'],
+] as const)('changes a %s in a table', async (type, was, then, key) => {
   const stage = field('stage', { type, choices });
   const application = kind('application', [stage]);
   const { World } = around([application]);
@@ -29,6 +30,6 @@ it.each([
     { wrapper: World },
   );
   await userEvent.click(await screen.findByText('An offer'));
-  if (type === 'choices') await userEvent.tab();
+  if (type === 'choices') await userEvent.keyboard(key);
   expect(onSave).toHaveBeenCalledWith({ stage: then });
 });

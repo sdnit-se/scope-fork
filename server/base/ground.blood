@@ -235,11 +235,14 @@ priv fn setting_fits(lines: Vec<Done>) needs { Records } fails { Refusal } {
     }
 }
 
+/// PostgreSQL also takes `Home 5` for a zone, five hours from Greenwich, and no browser does. So it is one of those that have a name. To list them
+/// takes a tenth of a second, which the two that nearly everybody has do without.
 priv fn zone_exists(lines: Vec<Done>) needs { Records } fails { Refusal } {
-    let zones = known<std.json.Value>(sql"SELECT now() AT TIME ZONE zone FROM member WHERE zone IS NOT NULL UNION ALL SELECT now() AT TIME ZONE (value #>> '{}') FROM setting WHERE name = 'zone'") catch {
-        _ => fail Refusal.on(if lines[0].kind == "member" { "zone" } else { "value" }, "There is no such time zone. One is Europe/Stockholm."),
-    }
-    let _ = zones
+    let none: Vec<std.json.Value> = known(sql"""
+        SELECT zone FROM (SELECT zone FROM member WHERE zone IS NOT NULL UNION SELECT value #>> '{}' FROM setting WHERE name = 'zone' AND value IS NOT NULL) z
+        WHERE zone NOT IN ('Europe/Stockholm', 'UTC') AND NOT EXISTS (SELECT FROM pg_timezone_names n WHERE lower(n.name) = lower(zone)) LIMIT 1
+        """)?
+    if !none.is_empty() { fail Refusal.on(if lines[0].kind == "member" { "zone" } else { "value" }, "There is no such time zone. One is Europe/Stockholm.") }
 }
 
 priv fn country_exists(_lines: Vec<Done>) needs { Records } fails { Refusal } {

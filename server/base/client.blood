@@ -134,6 +134,11 @@ priv const CLIENT: str = """
     /** The last calls that came to nothing, for whoever says that something is wrong. The server's log has each of them under its id. */
     export const lost: { at: string; call: Id; does: string; code: string }[] = []
 
+    /** Whether the page is going away. What is sent then has to outlive it, which a browser lets no more than 64 KB do. */
+    let leaves = false
+    globalThis.addEventListener?.("pagehide", () => { leaves = true }, true)
+    globalThis.addEventListener?.("pageshow", () => { leaves = false }, true)
+
     export function connect(base = "", key?: string) {
       const headers: Record<string, string> = { "content-type": "application/json", ...(key ? { authorization: "Bearer " + key } : {}) }
       /** Several steps as one: all of them happen or none. An answer that was lost on the way is asked for again, which is safe since the id stays the same. */
@@ -142,7 +147,7 @@ priv const CLIENT: str = """
         const body = JSON.stringify({ ...how, id, steps })
         const looks = steps.every((step) => LOOKS.has(step.do))
         if (!looks) known.clear()
-        const send = () => fetch(base + "/do", { method: "POST", headers, body })
+        const send = () => fetch(base + "/do", { method: "POST", headers, body, keepalive: leaves && body.length < 30_000 })
         let response = await send().catch(() => undefined)
         for (const wait of [300, 1500]) {
           if (response && response.status < 500) break

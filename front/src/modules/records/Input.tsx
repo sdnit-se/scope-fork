@@ -42,26 +42,42 @@ import { word } from '~/areas/word';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { soon } from '~/utils/soon';
 
+const useInstance = () =>
+  useAvailableComponentInstanceIdOrThrow(RecordFieldComponentInstanceContext);
+
+/** Stands where the input is going to, and is left with Escape as that is. Otherwise it opened after somebody had left it. */
+const Coming = () => {
+  const { onCancel } = useContext(FieldInputEventContext);
+  useHotkeysOnFocusedElement({
+    keys: Key.Escape,
+    callback: () => onCancel?.(),
+    focusId: useInstance(),
+    dependencies: [onCancel],
+  });
+
+  return null;
+};
+
 const CurrencyInput = soon(
   () =>
     import('@/ui/field/input/components/CurrencyInput').then((it) => ({
       default: it.CurrencyInput,
     })),
-  null,
+  <Coming />,
 );
 const DateInput = soon(
   () =>
     import('@/ui/field/input/components/DateInput').then((it) => ({
       default: it.DateInput,
     })),
-  null,
+  <Coming />,
 );
 const DateTimeInput = soon(
   () =>
     import('@/ui/field/input/components/DateTimeInput').then((it) => ({
       default: it.DateTimeInput,
     })),
-  null,
+  <Coming />,
 );
 
 const DataInput = lazy(() => import('@/records/DataInput'));
@@ -81,9 +97,6 @@ type Out = MouseEvent | TouchEvent;
 
 const numberSorry = () =>
   t`The number could not be read. Write it in digits, such as 1500 or 12,5.`;
-
-const useInstance = () =>
-  useAvailableComponentInstanceIdOrThrow(RecordFieldComponentInstanceContext);
 
 /** What a box does when somebody leaves it, by whatever way. `read` makes what is to be saved of the text, or nothing if there is nothing to save. */
 const useLeaving = <T,>(field: Field, read: (from: T) => unknown) => {
@@ -449,7 +462,7 @@ const One = ({ kind, field, row, typed }: InputProps) => {
 };
 
 const Many = ({ kind, field, row, typed }: InputProps) => {
-  const { onSubmit, onEnter, onEscape } = useContext(FieldInputEventContext);
+  const { onSubmit, onEnter } = useContext(FieldInputEventContext);
   const [all, setAll] = useState((row?.[field.name] ?? []) as string[]);
   const newValue = { [field.name]: all.length > 0 ? all : null };
   const options = optionsOf(field.choices ?? [], all);
@@ -464,8 +477,8 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
           ? newValue
           : { [field.name]: [...all, meant] }
       }
+      // What is ticked stands by whatever way somebody leaves the list, since nothing in it says that it would not.
       onDismiss={() => onSubmit?.({ newValue })}
-      onEscape={onEscape && (() => onEscape({ newValue }))}
     >
       <MultiSelectInput
         typed={typed}
@@ -540,19 +553,6 @@ const InputOf = (props: InputProps) => {
     case 'data':
       return <DataInput {...props} />;
   }
-};
-
-/** Stands where the input is going to, and is left with Escape as that is. Otherwise it opened after somebody had left it. */
-const Coming = () => {
-  const { onCancel } = useContext(FieldInputEventContext);
-  useHotkeysOnFocusedElement({
-    keys: Key.Escape,
-    callback: () => onCancel?.(),
-    focusId: useInstance(),
-    dependencies: [onCancel],
-  });
-
-  return null;
 };
 
 /**

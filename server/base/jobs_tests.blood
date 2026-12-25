@@ -249,7 +249,7 @@ test "a round that fails is over when the next begins" {
                 // It was cut off, and nobody took it again before its time came round.
                 let _ = Db.ask(sql"UPDATE call SET due = now(), tries = ${i * 4}, id = gen_random_uuid() WHERE timer = 'calls.tidy' AND answer IS NULL")?
                 let _ = closed(try { opened(book, .Writes)?; due_taken(book, false)? }, true)?
-                let _ = Db.ask(sql"UPDATE call SET due = NULL WHERE due < now() + interval '1 hour' AND timer IS NOT NULL")?
+                let _ = Db.ask(sql"UPDATE call SET due = NULL WHERE tries > 0 AND timer = 'calls.tidy'")?
             }
             // The last of them is there with its reason until then, also when Scope starts anew, and the next one is ahead.
             settle(book)?

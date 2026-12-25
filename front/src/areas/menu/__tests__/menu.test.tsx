@@ -21,6 +21,7 @@ import { ContextStoreComponentInstanceContext } from '@/context-store/states/con
 import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context-store/states/contextStoreCurrentObjectMetadataItemIdComponentState';
 import { contextStoreNumberOfSelectedRecordsComponentState } from '@/context-store/states/contextStoreNumberOfSelectedRecordsComponentState';
 import { contextStoreTargetedRecordsRuleComponentState } from '@/context-store/states/contextStoreTargetedRecordsRuleComponentState';
+import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { kindsState } from '@/records/kinds';
 import { fill } from '@/start/start';
@@ -35,7 +36,11 @@ import { KNOWN, mayChange } from '~/testing/known';
 const HERE = { instanceId: MAIN_CONTEXT_STORE_INSTANCE_ID };
 const TARN = '0a0b0c0d-0000-4000-800c-000000000007';
 
-const Address = () => <output>{useLocation().pathname}</output>;
+const Address = () => {
+  const { pathname, search } = useLocation();
+
+  return <output>{pathname + search}</output>;
+};
 
 /** The buttons above a list of companies in which these are selected. */
 const show = (...selected: string[]) => {
@@ -122,6 +127,33 @@ it('goes to a list or to Settings with G and a letter', async () => {
   await userEvent.type(screen.getByLabelText('notes'), 'gp');
   expect(screen.getByLabelText('notes')).toHaveValue('gp');
   expect(screen.getByRole('status')).toHaveTextContent('/settings/profile');
+});
+
+it('goes to the view of a list that somebody was in last, and names it', async () => {
+  await fill({
+    ...KNOWN,
+    views: ['first', 'later'].map((id, place) => ({
+      id,
+      name: id,
+      icon: null,
+      looks: 'table',
+      ask: { kind: 'person' },
+      columns: [],
+      groups: null,
+      place,
+      owner: null,
+    })),
+  });
+  jotaiStore.set(lastVisitedViewPerObjectMetadataItemState.atom, {
+    person: 'later',
+  });
+  show();
+  await userEvent.keyboard('gp');
+  await waitFor(() =>
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '/objects/people?viewId=later',
+    ),
+  );
 });
 
 it('makes a favourite with ⇧F, and says why when it cannot', async () => {

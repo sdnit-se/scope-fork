@@ -101,7 +101,7 @@ export const Contacts = ({ way, all, copies, counted }: ContactsProps) => {
         label={label}
         dir={way === 'phone' ? 'ltr' : undefined}
         onClick={(event) => {
-          if (!copies) return;
+          if (!copies && way !== 'mail') return;
           event.preventDefault();
           if (copies) copy(way, text);
           else void writeTo(text);

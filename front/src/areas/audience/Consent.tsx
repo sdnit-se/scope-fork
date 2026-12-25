@@ -116,9 +116,14 @@ export default function Consent() {
   const { t } = useLingui();
   const { answer, sorry: unread } = useAnswer(() => heardOf(id), id);
   const { busy, sorry, run } = useOneAtATime();
-  const [yes, setYes] = useState(false);
-  const [about, setAbout] = useState<About>('newsletters');
-  const [{ source = '', happened = '' }, write, letGo] = useDraft<{
+  // The answer and what it is about are kept with the proof, or the proof of a yes would come back beside a no.
+  const [
+    { said = 'no', about = 'newsletters', source = '', happened = '' },
+    write,
+    letGo,
+  ] = useDraft<{
+    said: 'yes' | 'no';
+    about: About;
     source: string;
     happened: string;
   }>(`consent of ${id}`);
@@ -151,7 +156,7 @@ export default function Consent() {
           person: id,
           email: email ?? '',
           about,
-          yes,
+          yes: said === 'yes',
           source,
           happened: new Date(happened).toISOString(),
         },
@@ -211,7 +216,7 @@ export default function Consent() {
                 <select
                   value={about}
                   onChange={({ target }) =>
-                    change(() => setAbout(target.value as About))
+                    change(() => write({ about: target.value as About }))
                   }
                 >
                   {Object.entries(abouts).map(([value, words]) => (
@@ -224,9 +229,9 @@ export default function Consent() {
               <label className="field">
                 {t`What they said`}
                 <select
-                  value={yes ? 'yes' : 'no'}
+                  value={said}
                   onChange={({ target }) =>
-                    change(() => setYes(target.value === 'yes'))
+                    change(() => write({ said: target.value as 'yes' | 'no' }))
                   }
                 >
                   <option value="no">{t`No`}</option>

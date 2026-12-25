@@ -14,7 +14,7 @@ const LONGEST = 20_000;
 const NotesAbout = ({ about }: { about: Id }) => {
   const { t } = useLingui();
   const [text, setText] = useUnsent(`sealed ${about}`, true);
-  const [written, setWritten] = useState('');
+  const [written, setWritten] = useUnsent(`sealed ${about} written`, true);
   const [erasing, setErasing] = useState<Id>();
   // A second try is the same note.
   const next = useRef(crypto.randomUUID());

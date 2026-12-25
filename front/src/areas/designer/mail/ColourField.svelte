@@ -18,7 +18,7 @@
   let wrong = $state(false);
 
   function typed(text: string) {
-    const hex = colourIn(text);
+    const hex = colourIn(text, true);
 
     if (hex !== undefined) onchange(hex);
 
@@ -26,7 +26,11 @@
   }
 
   function left(text: string) {
-    wrong = text.trim() !== '' && colourIn(text) === undefined;
+    const hex = colourIn(text);
+
+    if (hex !== undefined && hex !== value) onchange(hex);
+
+    wrong = text.trim() !== '' && hex === undefined;
   }
 </script>
 

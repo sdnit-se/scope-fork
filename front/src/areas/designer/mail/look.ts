@@ -20,11 +20,14 @@ export function colourName(value: Colour | null | undefined, brand: Brand): stri
 
 const isFont = (choice: string): choice is FontId => choice in FONTS;
 
-/** The colour that somebody typed or pasted the code of, with or without its #, or nothing when it is none. */
-export function colourIn(text: string): string | undefined {
+/**
+ * The colour that somebody typed or pasted the code of, with or without its #, or nothing when it is none. Three signs are one too, but while
+ * somebody `types` they are the beginning of six.
+ */
+export function colourIn(text: string, types = false): string | undefined {
   const code = text.trim().toLowerCase().replace(/^#/, '');
 
-  if (/^[0-9a-f]{3}$/.test(code)) return `#${code.replace(/./g, '$&$&')}`;
+  if (!types && /^[0-9a-f]{3}$/.test(code)) return `#${code.replace(/./g, '$&$&')}`;
 
   return /^[0-9a-f]{6}$/.test(code) ? `#${code}` : undefined;
 }

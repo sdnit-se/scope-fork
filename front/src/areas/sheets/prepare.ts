@@ -121,12 +121,14 @@ const low = (value: unknown) => String(value).toLowerCase();
 type Found = {
   row: Record<string, unknown> & { id: string };
   trashed: boolean;
+  /** It has the value among several, such as a further address, and may not be the only one that does. */
+  among?: { others: boolean };
 };
 
 /** What has been looked up already, so that a corrected cell does not have the whole file looked up again. */
 export type Known = Map<string, Map<string, Found | undefined>>;
 
-/** The records of a kind that have one of these values in a field, those in the trash too, by the value in small letters. */
+/** The records of a kind that have one of these values in a field, or among several there, those in the trash too, by the value in small letters. */
 const thoseWith = async (
   known: Known,
   kind: string,
@@ -138,8 +140,8 @@ const thoseWith = async (
   const found = known.get(place) ?? new Map<string, Found | undefined>();
   known.set(place, found);
   const missing = [...new Set(values)].filter((one) => !found.has(low(one)));
-  for (const one of missing) found.set(low(one), undefined);
-  for (const some of parts(missing, 500))
+  for (const some of parts(missing, 500)) {
+    const asked = new Set(some.map(low));
     for (const trashed of [true, false]) {
       const { answer } = await scope.act('find', {
         kind,
@@ -148,11 +150,48 @@ const thoseWith = async (
         trashed,
         limit: 2000,
       });
-      for (const row of answer.rows as Found['row'][])
-        found.set(low(row[field] ?? row.id), { row, trashed });
+      for (const row of answer.rows as Found['row'][]) {
+        const value = row[field] ?? row.id;
+        if (!Array.isArray(value)) found.set(low(value), { row, trashed });
+        else
+          // Who else has the others that stand there is not known from this answer.
+          for (const one of value.map(low).filter((one) => asked.has(one))) {
+            const was = found.get(one);
+            const others = was?.trashed === trashed && was.row.id !== row.id;
+            found.set(one, { row, trashed, among: { others } });
+          }
+      }
     }
+  }
+  // Not before all is answered, or it would be new to whoever asks again after the line was gone.
+  for (const one of missing)
+    if (!found.has(low(one))) found.set(low(one), undefined);
 
   return found;
+};
+
+/** Those that a value names: by the field that no two share, and else by the one where they have more of the same. The trash comes last. */
+const thoseNamed = async (
+  known: Known,
+  kind: string,
+  field: Field | undefined,
+  values: unknown[],
+  fields: string[],
+) => {
+  const own = await thoseWith(known, kind, field?.name ?? 'id', values, fields);
+  const { more } = field ? lookOf(field) : {};
+  const isThere = (one: Found | undefined) => one && !one.trashed;
+  const rest = values.filter((value) => !isThere(own.get(low(value))));
+  if (!more || rest.length === 0) return own;
+  const others = await thoseWith(known, kind, more, rest, fields);
+
+  return new Map(
+    values.map((value) => {
+      const all = [own.get(low(value)), others.get(low(value))];
+
+      return [low(value), all.find(isThere) ?? all.find(Boolean)];
+    }),
+  );
 };
 
 /**
@@ -170,25 +209,27 @@ export const matched = async (
   known: Known,
 ): Promise<Line[]> => {
   const used = places.filter((place) => place !== undefined);
-  const names = namesIt(kind)
-    .map(({ name }) => name)
-    .filter((name) => used.some((place) => idOf(place) === name));
-  // What a row adds to has to be known, and the currency that an amount is in.
+  const fields = namesIt(kind).filter(({ name }) =>
+    used.some((place) => idOf(place) === name),
+  );
+  const names = fields.map(({ name }) => name);
+  // What a row adds to has to be known, and the currency that an amount is in. Who it is, is shown.
   const beside = used
     .filter(({ field, by }) => !by && field.type !== 'id')
-    .map(({ field }) => field.name);
+    .map(({ field }) => field.name)
+    .concat(kind.label);
 
   const there = new Map(
     await Promise.all(
-      names.map(
-        async (name) =>
+      fields.map(
+        async (field) =>
           [
-            name,
-            await thoseWith(
+            field.name,
+            await thoseNamed(
               known,
               kind.name,
-              name,
-              lines.flatMap(({ says }) => says.get(name) ?? []),
+              field,
+              lines.flatMap(({ says }) => says.get(field.name) ?? []),
               beside,
             ),
           ] as const,
@@ -204,10 +245,10 @@ export const matched = async (
 
           return [
             idOf(place),
-            await thoseWith(
+            await thoseNamed(
               known,
               field.links ?? '',
-              by?.name ?? 'id',
+              by,
               lines.flatMap(({ says }) => says.get(idOf(place)) ?? []),
               [],
             ),
@@ -216,7 +257,7 @@ export const matched = async (
     ),
   );
 
-  const seen = new Map<string, Line>();
+  const seen = new Set<string>();
   const needed = kind.fields.filter(
     (field) =>
       field.needed &&
@@ -226,26 +267,33 @@ export const matched = async (
 
   return lines.map((line) => {
     const next: Line = { ...line, is: undefined, why: undefined };
+    const says = new Map(line.says);
+    const marks: string[] = [];
+    const further: string[] = [];
+    let isSure = false;
     for (const name of names) {
       const value = line.says.get(name);
       if (value === undefined) continue;
-      const mark = `${name} ${low(value)}`;
-      const other = seen.get(mark);
-      if (other) next.why = say.twice;
-      else if (!left.has(line.nr)) seen.set(mark, line);
+      marks.push(`${name} ${low(value)}`);
       const one = there.get(name)?.get(low(value));
       if (!one) continue;
-      if (next.is && next.is.id !== one.row.id) next.why = say.several;
+      if (one.among?.others || (next.is && next.is.id !== one.row.id))
+        next.why = say.several;
       next.is = { id: one.row.id, trashed: one.trashed, row: one.row };
+      if (one.among) further.push(name);
+      else isSure = true;
     }
+    // What alone it was found by it has already, and goes on having another as its first.
+    if (!isSure) for (const name of further) says.delete(name);
+    if (next.is && !next.why) marks.push(next.is.id);
+    if (!next.why && marks.some((mark) => seen.has(mark))) next.why = say.twice;
+    if (!left.has(line.nr)) for (const mark of marks) seen.add(mark);
     for (const place of used) {
       const value = line.says.get(idOf(place));
-      if (
-        place.by &&
-        value !== undefined &&
-        !linked.get(idOf(place))?.get(low(value))
-      )
-        next.why = say.nobody(word(place.field.words), String(value));
+      if (!place.by || value === undefined) continue;
+      const one = linked.get(idOf(place))?.get(low(value));
+      if (!one) next.why = say.nobody(word(place.field.words), String(value));
+      else if (one.among?.others) next.why = say.several;
     }
     if (!next.is)
       for (const field of needed)
@@ -256,7 +304,7 @@ export const matched = async (
       next.why = say.nothing;
     // A link is kept as the record that it leads to.
     next.says = new Map(
-      [...line.says].map(([place, value]) => [
+      [...says].map(([place, value]) => [
         place,
         linked.get(place)?.get(low(value))?.row.id ?? value,
       ]),

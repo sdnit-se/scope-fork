@@ -69,6 +69,18 @@ it('saves what is typed when another page takes the place of its own, and not wh
   expect(saved.mock.calls).toEqual([['Driftchef'], ['Driftchef']]);
 });
 
+it('leaves the form alone that has taken the place of a record beside the page', async () => {
+  saved.mockClear();
+  const { goes } = on('/objects/people?panel=%2Fobject%2Fperson%2Fp1');
+  render(<Field />);
+  await userEvent.type(screen.getByRole('textbox'), 'N');
+  goes('/objects/people');
+  expect(screen.getByRole('textbox')).toHaveFocus();
+  expect(saved).not.toHaveBeenCalled();
+  goes('/objects/companies');
+  expect(saved).toHaveBeenCalledTimes(1);
+});
+
 it('saves what a plain box saves when it is left', async () => {
   const left = jest.fn();
   render(<input type="date" onBlur={left} />);

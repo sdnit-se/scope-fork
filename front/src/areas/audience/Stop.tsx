@@ -1,4 +1,3 @@
-import { i18n } from '@lingui/core';
 import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useAtomValue } from 'jotai';
@@ -9,18 +8,11 @@ import { type Id, scope, useAnswer } from 'scope';
 import { targetState } from '@/lists/many/target';
 import { whyStopped } from '~/areas/audience/why';
 import { MailPanel, useOneAtATime } from '~/areas/mail/MailPanel';
+import { moment } from '~/areas/mailbox/mail';
 import { useUnsent } from '~/areas/unsent';
 
 /** As many as somebody can have an eye on at once. */
 const MOST = 100;
-
-const day = (iso: string | null) =>
-  iso === null
-    ? '—'
-    : new Date(iso).toLocaleString(i18n.locale, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
 
 const standing = async (ids: Id[]) => {
   const people = await scope.find('person', {
@@ -123,7 +115,7 @@ export default function Stop() {
         <p>
           <strong>{one.name || t`No name`}</strong>:{' '}
           {one.blocked_at
-            ? t`no automatic mailings since ${day(one.blocked_at)}`
+            ? t`no automatic mailings since ${moment(one.blocked_at)}`
             : t`automatic mailings are allowed`}
           {one.blocked_why ? ` (${one.blocked_why})` : ''}
         </p>

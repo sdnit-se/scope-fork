@@ -32,9 +32,12 @@ it.each([
   ['i morgon', '2026-12-26'],
   ['Imorgon', '2026-12-26'],
   ['igår', '2026-12-24'],
-  // The one that is closest, whichever year that is.
+  // What is more than two months gone is to come.
   ['15/1', '2027-01-15'],
   ['1/11', '2026-11-01'],
+  ['20/10', '2027-10-20'],
+  ['30/6', '2027-06-30'],
+  ['31 aug', '2027-08-31'],
   ['29/2/2028', '2028-02-29'],
   ['31/2', undefined],
   ['12/24', undefined],
@@ -47,6 +50,31 @@ it.each([
   ['', null],
 ])('reads the day %s', (typed, is) => {
   expect(dayFrom(typed, reader)?.toString() ?? dayFrom(typed, reader)).toBe(is);
+});
+
+it.each([
+  // A meeting that has been, or that is planned.
+  [2, '30/6', '2026-06-30'],
+  [2, '15/1', '2027-01-15'],
+  [2, '15/4', '2026-04-15'],
+  // What can only have been.
+  [0, '24/12', '2026-12-24'],
+  [0, '15/1', '2026-01-15'],
+])('reads the day of what was, at most %s months ahead: %s', (months, typed, is) => {
+  const latest = today.add({ months });
+  expect(String(dayFrom(typed, { ...reader, latest }))).toBe(is);
+});
+
+it('reads a day of the last year at the beginning of the next', () => {
+  const january = Temporal.PlainDate.from('2027-01-05');
+  const read = (typed: string) =>
+    String(dayFrom(typed, { today: january, isMonthFirst: false }));
+  expect(['20/12', '6/11', '1/10', '1/2'].map(read)).toEqual([
+    '2026-12-20',
+    '2026-11-06',
+    '2027-10-01',
+    '2027-02-01',
+  ]);
 });
 
 it('reads a day with the month first for whoever writes it so', () => {
@@ -87,6 +115,12 @@ it.each([
   // The time stays when only the day is written. The year is no time of day.
   ['24/12', '2026-12-24T14:37:00'],
   ['24 dec 2026', '2026-12-24T14:37:00'],
+  ['24 dec 2025', '2025-12-24T14:37:00'],
+  // Nobody means a year so far away, but half past seven or eight.
+  ['28/12 1930', '2026-12-28T19:30:00'],
+  ['28 dec 2000', '2026-12-28T20:00:00'],
+  ['imorgon 2030', '2026-12-26T20:30:00'],
+  ['28/12 1975', '1975-12-28T14:37:00'],
   // The eighth of October, or ten past eight.
   ['8.10', undefined],
   ['9', undefined],

@@ -25,7 +25,7 @@ import { useNumbers } from '@/records/useNumbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
 import { useTold } from '@/records/useTold';
-import { isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
+import { aheadOf, isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
@@ -303,7 +303,7 @@ const Amount = ({ field, row, typed }: InputProps) => {
 
 const Day = ({ field, row, typed }: InputProps) => {
   const { onSubmit } = useContext(FieldInputEventContext);
-  const { readDay, writeDay } = useTypedDates();
+  const { readDay, writeDay } = useTypedDates(aheadOf(field));
   const value = row?.[field.name];
   const [was] = useState(() =>
     typeof value === 'string' ? writeDay(Temporal.PlainDate.from(value)) : '',
@@ -337,7 +337,9 @@ const Day = ({ field, row, typed }: InputProps) => {
 
 const Moment = ({ field, row, typed }: InputProps) => {
   const { onSubmit } = useContext(FieldInputEventContext);
-  const { now, readMoment, readTime, writeMoment, writeTime } = useTypedDates();
+  const { now, readMoment, readTime, writeMoment, writeTime } = useTypedDates(
+    aheadOf(field),
+  );
   const value = row?.[field.name];
   const [was] = useState(() =>
     typeof value === 'string'
@@ -387,7 +389,9 @@ const Moment = ({ field, row, typed }: InputProps) => {
         setTime(time);
         onTyping();
         const read = readTime(time);
-        if (read) write((at ?? rest).withPlainTime(read));
+        // A day that cannot be read stays as it was typed, for whoever typed it to put right.
+        if (read && at !== undefined)
+          write((at ?? rest).withPlainTime(read));
       }}
       onPick={(day) =>
         pick(

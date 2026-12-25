@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { setContext } from 'svelte';
+
   import { MAIL } from '../lib/route.ts';
   import { t } from '../lib/text.ts';
   import Button from '../ui/Button.svelte';
@@ -30,6 +32,11 @@
     onopendesign: (id: string) => void;
     onheader: () => void;
   } = $props();
+
+  const chosen = $derived(JSON.stringify(editor.selection));
+
+  // The same fields stand there for the next part that is chosen, so they are told that it is another.
+  setContext('chosen', () => chosen);
 
   refuseWith((act, more) => editor.attempt(act, more ? 'more' : 'grey'));
 

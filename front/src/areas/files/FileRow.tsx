@@ -17,7 +17,7 @@ import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
 import { FileIcon } from '@/file/components/FileIcon';
-import { fileAddress, type KeptFile } from '@/file/files';
+import { download, fileAddress, type KeptFile } from '@/file/files';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
@@ -192,9 +192,7 @@ export const FileRow = ({ file, canChange, divider, onShow }: FileRowProps) => {
             <Dropdown.Section>
               <Dropdown.ActionItem
                 startIcon={<IconDownload />}
-                onClick={() =>
-                  window.location.assign(fileAddress(file.id, true))
-                }
+                onClick={() => download(file.id)}
               >
                 {t`Download`}
               </Dropdown.ActionItem>

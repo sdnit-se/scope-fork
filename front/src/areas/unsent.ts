@@ -70,9 +70,11 @@ export const unsentIn = (store: ReturnType<typeof useStore>) => ({
   },
 });
 
-/** Lets go of what is sealed, when whoever wrote it is not signed in any more and nobody else is to be asked about it. */
-export const forgetSealed = (store: ReturnType<typeof useStore>) =>
-  store.set(inPage.atom, {});
+/** Whether anything that is sealed would go with the page, and how it is let go of, when whoever wrote it is not signed in any more. */
+export const sealedIn = (store: ReturnType<typeof useStore>) => ({
+  is: () => Object.keys(store.get(inPage.atom)).length > 0,
+  forget: () => store.set(inPage.atom, {}),
+});
 
 let keptFor = '';
 
@@ -123,7 +125,7 @@ export const keepUnsent = async (
   if (keptFor === whose) return;
   keptFor = whose;
   window.addEventListener('beforeunload', (event) => {
-    if (Object.keys(store.get(inPage.atom)).length > 0) event.preventDefault();
+    if (sealedIn(store).is()) event.preventDefault();
   });
   // A browser that keeps nothing, or cannot say which tabs are open, has what is written for as long as the tab.
   try {

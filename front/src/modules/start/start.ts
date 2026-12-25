@@ -40,7 +40,7 @@ import {
   profileState,
   standingState,
 } from '~/areas/signin/standing';
-import { forgetSealed, keepUnsent } from '~/areas/unsent';
+import { keepUnsent, sealedIn } from '~/areas/unsent';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
 /** Everything that a page needs to know before it can show anything. */
@@ -104,14 +104,14 @@ const forget = () => {
     currentWorkspaceState,
   ])
     jotaiStore.set((state as State<null>).atom, null);
-  forgetSealed(jotaiStore);
+  sealedIn(jotaiStore).forget();
   show(profileState, null);
   show(standingState, 'out');
 };
 
 /** Another person has signed in, in another tab or in this one. What stands on the page is not theirs, so they are not asked whether it may go. */
 const giveWay = () => {
-  forgetSealed(jotaiStore);
+  sealedIn(jotaiStore).forget();
   window.location.reload();
 };
 

@@ -1,11 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Provider } from 'jotai';
 import { Route, Routes } from 'react-router-dom';
 import { scope } from 'scope';
 
 import { around } from '@/records/__tests__/cell';
+import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import Notes from '~/areas/recruitment/Notes';
-import { forgetSealed, keepUnsent } from '~/areas/unsent';
+import { signOut } from '~/areas/signin/doors';
+import { keepUnsent, sealedIn } from '~/areas/unsent';
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -66,8 +69,29 @@ it('has the browser ask before a note that is not saved goes with the page', asy
   await userEvent.type(box, 'Ringde igen');
   unmount();
   expect(asks()).toBe(true);
-  forgetSealed(store);
+  sealedIn(store).forget();
   expect(asks()).toBe(false);
+});
+
+it('asks before somebody signs out from a note that is not saved, and lets them stay signed in', async () => {
+  jest.spyOn(scope, 'watch').mockImplementation((() => () => {}) as never);
+  const { World } = around([]);
+  render(
+    <World>
+      <Provider store={jotaiStore}>
+        <Notes />
+      </Provider>
+    </World>,
+  );
+  await userEvent.type(await screen.findByLabelText('Ny anteckning'), 'Ringde');
+  const confirm = jest.fn(() => false);
+  window.confirm = confirm;
+  globalThis.fetch = jest.fn();
+
+  await signOut();
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Ny anteckning')).toHaveValue('Ringde');
 });
 
 it('takes a note of any length whole', async () => {

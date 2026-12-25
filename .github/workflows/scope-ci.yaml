@@ -92,7 +92,7 @@ jobs:
               "front": ("front/", "server/client/"),
               "move": ("move/base/", "move/prove/", "move/main.blood", "move/check.sh", "move/package.blood", *BLOOD),
               "server": ("server/base/", "server/client/", "server/prove/", "server/main.blood", "server/check.sh", "server/package.blood", *BLOOD),
-              "stand": ("stand/", *BLOOD),
+              "stand": ("stand/", "start", "front/look.ts", *BLOOD),
           }
           # What a change beside these can break is seen by one part of their checks. The queue tries all of `move` and the server then, or main
           # would be the first to.
@@ -130,14 +130,12 @@ jobs:
               look = look or path.startswith(LOOK)
               # An image that is packed or tried otherwise is tried before it lands.
               apps.update(image["app"] for image in IMAGES if path.startswith((f"{image['folder']}/Dockerfile", f"{image['folder']}/verify-image.sh")))
-              # A test is tried by the tests alone, and nothing here is made from `start`.
+              # A test is tried by the tests alone.
               if path.endswith("_tests.blood") and path.startswith(FITS["move"][1]):
                   fits.add(path.split("/")[0])
                   continue
-              if path == "start":
-                  continue
               if os.environ["EVENT_NAME"] == "merge_group":
-                  programs.update(name for name in ("move", "server") if path.startswith(FITS[name][1]))
+                  programs.update({"server/": ("move", "server"), "move/": ("move",)}.get(path[:path.find("/") + 1], ()))
               touched = {name for name, made_from in PROGRAMS.items() if path.startswith(made_from)}
               fitted = {name for name, (_, beside) in FITS.items() if path.startswith(beside)}
               programs |= touched
@@ -294,9 +292,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.programs) }}
     env:
-      # Blood 0.0.22 with our patch, from blood.yaml: only what a change touches is compiled again, and it is the right code.
-      BLOOD: https://github.com/sdnit-se/scope/releases/download/scope-blood-0.0.22-f17454a9/scope-blood-0.0.22-f17454a9-linux-x86_64.tar.gz
-      BLOOD_SHA256: c9285994c0d21f7cd136ca0c3b0582bedf81cdceac3d70e3aa76a4c8f386fb55
+      # Blood 0.0.22 with our patches, from blood.yaml: only what a change touches is compiled again, and it is the right code.
+      BLOOD: https://github.com/sdnit-se/scope/releases/download/scope-blood-0.0.22-b89a2ae8/scope-blood-0.0.22-b89a2ae8-linux-x86_64.tar.gz
+      BLOOD_SHA256: 873a8cc16c44b44a487ee819af8b83761de9720e80a60469ba1475a1448f25ca
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -331,14 +329,14 @@ jobs:
         with:
           path: ~/.cache/scope-try/*-*
           key: packages-${{ hashFiles('try', 'workspace.blood', 'package.lock', 'blood-lint.json', 'front/packages/**', 'front/bun.lock', 'front/tsconfig.base.json') }}
-      # What Blood has worked out, what it has compiled, and which tests and trials held. All go on from what `main` has kept, and it keeps a new
-      # one every twenty minutes, since an older one saves little on a busy day. Of more than 10 GB GitHub throws away what has not been asked for
-      # longest. The front end makes those types with the server's.
+      # What Blood has worked out and compiled. All go on from what `main` has kept. It keeps a new one every twenty minutes, since an older one
+      # saves little on a busy day, and makes it from nothing, or it would grow each time. Whoever needs no more than the server built takes what
+      # the trials of `move` have left.
       - run: printf '%s\n' "STORE=$STORE-$BLOOD_SHA256-" "TURN=$(($(date +%s) / 1200))" >> "$GITHUB_ENV"
         env:
-          STORE: ${{ matrix.program == 'front' && 'server-tests' || join(matrix.*, '-') }}
+          STORE: ${{ (matrix.program == 'front' || join(matrix.*, '-') == 'server-trials') && 'move-trials' || join(matrix.*, '-') }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.program != 'front' || steps.types.outputs.cache-hit != 'true'
+        if: github.ref != 'refs/heads/main' && steps.types.outputs.cache-hit != 'true'
         with:
           path: &kept |
             .blood
@@ -347,7 +345,7 @@ jobs:
           key: ${{ env.STORE }}${{ env.TURN }}
           restore-keys: ${{ env.STORE }}
       - run: ${{ matrix.program }}/check.sh ${{ matrix.part }}
-      - if: github.ref == 'refs/heads/main' && matrix.program != 'front' && !cancelled()
+      - if: github.ref == 'refs/heads/main' && startsWith(env.STORE, join(matrix.*, '-')) && !cancelled()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *kept

@@ -1,4 +1,9 @@
-import { numberFrom, shareFrom } from '@/records/numbers';
+import {
+  amountIn,
+  inThrees,
+  numberFrom,
+  shareFrom,
+} from '@/records/numbers';
 
 it.each([
   ['150 000,50', 150000.5],
@@ -32,4 +37,36 @@ it('keeps a share as a part of one', () => {
   expect(shareFrom('7%')).toBe(0.07);
   expect(shareFrom('')).toBeNull();
   expect(shareFrom('half')).toBeUndefined();
+});
+
+describe('an amount', () => {
+  const swedish = { thousandsSeparator: ' ', radix: ',' };
+  const english = { thousandsSeparator: ',', radix: '.' };
+  const german = { thousandsSeparator: '.', radix: ',' };
+
+  it.each([
+    ['125 000,50', swedish, 125000.5],
+    ['125 000,50', english, 125000.5],
+    ['12,5', english, 12.5],
+    ['1,250', english, 1250],
+    ['1,250,000.5', english, 1250000.5],
+    ['150.000', german, 150000],
+    ['150.000', swedish, undefined],
+    ['75 000 kr', swedish, 75000],
+    ['', swedish, null],
+  ])('is read from %s', (typed, marks, is) => {
+    expect(amountIn(typed, marks)).toBe(is);
+  });
+
+  it.each([
+    ['1250000', swedish, '1 250 000'],
+    ['1 2500', swedish, '12 500'],
+    ['1250,', swedish, '1 250,'],
+    ['1250,50', swedish, '1 250,50'],
+    ['1.250', swedish, '1.250'],
+    ['1250,5', english, '1250,5'],
+    ['', swedish, ''],
+  ])('is put in threes: %s', (typed, marks, is) => {
+    expect(inThrees(typed, marks)).toBe(is);
+  });
 });

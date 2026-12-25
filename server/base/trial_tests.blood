@@ -178,7 +178,13 @@ priv fn step<I: std.Json>(does: str, input: I) -> Step { Step { name: does.clone
 
 priv fn calls(by: Actor, call: Call) -> std.json.Value needs { Db, Vault, Outside } fails { Refusal } {
     // A refusal that a test did not expect ends it without a word, so it is said here.
-    decoded(done(working_book()?, call, by) catch { e => { let _ = dbg(said_no(e)); fail e.clone() } })?
+    decoded(provide { Db.Patient } { done(working_book()?, call, by) catch { e => { let _ = dbg(said_no(e)); fail e.clone() } } })?
+}
+
+/// Nobody waits for the lock of a trial, and the machine may be busy, so a call may take its time.
+pub layer Db.Patient: Db needs { Db } {
+    fn hurry(_soon: bool) {}
+    ..
 }
 
 /// Why an operation is refused, as `code: sentence`, or `done` when it is not.

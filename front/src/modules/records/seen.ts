@@ -110,7 +110,7 @@ export const useRows = (name: string, ask: Ask | undefined) => {
   const kind = kindOf(kinds, name);
   const question =
     kind && ask
-      ? { ...ask, kind: name, fields: askedFor(kind, ask.fields) }
+      ? { kind: name, ...ask, fields: askedFor(kind, ask.fields) }
       : undefined;
   const { answer, sorry } = useAnswer(
     async () => {

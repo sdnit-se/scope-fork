@@ -44,3 +44,42 @@ export const shareFrom = (typed: string) => {
     ? Number((number / 100).toPrecision(15))
     : number;
 };
+
+type Marks = { thousandsSeparator: string; radix: string };
+
+/**
+ * An amount as somebody writes it, also with `kr` after it. Whoever has numbers with points or commas between the thousands means that by
+ * them, and for everybody else `150.000` could be two and is none.
+ */
+export const amountIn = (typed: string, { thousandsSeparator }: Marks) => {
+  const text = typed.trim().replace(/\s*(kr|sek)\.?$/i, '');
+
+  return numberFrom(
+    /^[.,]$/.test(thousandsSeparator)
+      ? text.replace(
+          new RegExp(`(\\d)\\${thousandsSeparator}(?=\\d{3}(\\D|$))`, 'g'),
+          '$1',
+        )
+      : text,
+  );
+};
+
+/**
+ * The digits of an amount in threes while it is typed. What is more than digits and one decimal mark stays as it is, and so does all of it for
+ * whoever has points or commas between the thousands, since nobody knows yet which of them is a decimal mark.
+ */
+export const inThrees = (
+  typed: string,
+  { thousandsSeparator, radix }: Marks,
+) => {
+  if (/^[.,]$/.test(thousandsSeparator)) return typed;
+  const text = typed.split(thousandsSeparator).join('').replace(/\s/g, '');
+  const [whole, ...rest] = text.split(radix);
+  if (!/^-?\d+$/.test(whole) || rest.length > 1 || /\D/.test(rest.join('')))
+    return typed;
+
+  return [
+    whole.replace(/\B(?=(\d{3})+$)/g, thousandsSeparator),
+    ...rest,
+  ].join(radix);
+};

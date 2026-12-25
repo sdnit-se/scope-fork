@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { scope } from 'scope';
 import { ToastProvider } from 'twenty-ui/components/feedback';
 
 import MailboxPage from '~/areas/mailbox/MailboxPage';
@@ -241,6 +242,8 @@ it('answers nobody who was in an earlier mail and is not in the latest', async (
   unmount();
   const before = rows.message;
   rows.message = () => [{ ...before()[0], others: [] }];
+  // Nothing here listens for news, so what is known is forgotten the other way: something is done.
+  await scope.call([{ do: 'thread.read', with: {} }]);
   const back = opened();
   await press(back.user, 'Review reply');
   await screen.findByRole('region', { name: 'Review reply' });

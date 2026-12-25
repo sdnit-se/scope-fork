@@ -107,10 +107,20 @@ export const mayEdit = (
   !row?.trashed_at &&
   isWritten(kind, field);
 
+/** What stands in a field. The server puts a name together, so for a record that is not made yet it is done here. */
+export const valueOf = (field: Field, row: Row | null | undefined) =>
+  row?.[field.name] ??
+  (lookOf(field).as === 'name'
+    ? partsOf(field)
+        .slice(1)
+        .flatMap((part) => row?.[part] || [])
+        .join(' ')
+    : undefined);
+
 export const isEmpty = (field: Field, row: Row | null | undefined) =>
   (lookOf(field).more === undefined ? [field.name] : partsOf(field)).every(
     (part) => {
-      const value = row?.[part];
+      const value = part === field.name ? valueOf(field, row) : row?.[part];
 
       return (
         value === undefined ||

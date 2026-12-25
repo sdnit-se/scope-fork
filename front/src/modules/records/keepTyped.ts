@@ -306,6 +306,9 @@ export const allGiven = async () => {
   return typed.length === 0 && !isGiving && drops === before;
 };
 
+/** Whether something that was typed waits still. */
+export const isTypedLeft = () => typed.length > 0;
+
 /** For what has opened and has no box to write in. */
 export const opensNoBox = () => drop();
 

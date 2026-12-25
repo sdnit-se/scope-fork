@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type Kind, scope } from 'scope';
 
@@ -524,6 +531,53 @@ describe('a company that is looked for', () => {
     expect(made).toMatchObject([
       { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå C' } },
     ]);
+  });
+
+  it('makes one record, however often the button is pressed while it is waited for', async () => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await userEvent.keyboard('{Enter}{Tab} C');
+    const button = screen.getByRole('button', { name: /^Skapa/ });
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
+    await userEvent.click(button);
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => {
+      answer();
+      expect(made).toHaveLength(1);
+    });
+    await new Promise((next) => setTimeout(next, 100));
+    expect(made).toMatchObject([
+      { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå C' } },
+    ]);
+  });
+
+  it('says so when it does not come, and keeps all that was typed', async () => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await userEvent.keyboard('{Enter}{Tab} C');
+    jest.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: /^Skapa/ }));
+    await act(() => jest.advanceTimersByTimeAsync(21_000));
+    jest.useRealTimers();
+    expect(await screen.findByText(/Inget har skapats än/)).toBeVisible();
+    expect(made).toEqual([]);
+    await waitFor(() => {
+      answer();
+      expect(screen.getByRole('textbox')).toHaveValue('Umeå C');
+    });
+    await make();
+    await waitFor(() =>
+      expect(made).toMatchObject([
+        { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå C' } },
+      ]),
+    );
   });
 
   it('is waited for from the next field too', async () => {

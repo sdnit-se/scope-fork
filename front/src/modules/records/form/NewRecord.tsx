@@ -43,7 +43,7 @@ import {
   takeTyped,
   wrongInput,
 } from '@/records/form/takeTyped';
-import { keepTyped, opensNoBox } from '@/records/keepTyped';
+import { isTypedLeft, keepTyped, opensNoBox } from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
 import { letterOf } from '@/records/letterOf';
 import { askedBy } from '@/records/page/layout';
@@ -179,6 +179,12 @@ const Fields = ({ form, kind, page }: FormProps) => {
     setIsBusy(true);
     if (!(await takeTyped())) {
       setIsBusy(false);
+      // It stays, and is written there when the field has come after all.
+      if (isTypedLeft())
+        enqueueToast({
+          status: 'error',
+          children: t`Nothing has been created yet, since a field is still being fetched. Try again in a moment.`,
+        });
 
       return;
     }

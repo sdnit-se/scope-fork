@@ -382,3 +382,16 @@ test "a table that the old program writes anew while somebody looks does not loo
         }
     }
 }
+
+test "a note there with a very long title is set aside, and stops nobody else" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, alone(old)), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'A')")?
+            assert laid_again()? != ""
+            there("INSERT INTO note (id, title, \"bodyV2Markdown\") VALUES (n(1), (SELECT string_agg(md5(i::text), ' ') FROM generate_series(1, 200) i), 'N'); UPDATE company SET name = 'B'")?
+            let went = try laid_again()
+            assert went.is_ok() && here("SELECT name FROM company")? == "B"
+        }
+    }
+}

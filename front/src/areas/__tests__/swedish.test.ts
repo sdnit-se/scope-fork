@@ -54,6 +54,10 @@ const named = () =>
       ...[...source.matchAll(/\bb\.kind\([^\n]*\bsingle: "([^"]+)"/g)].map(
         ([, name]) => name,
       ),
+      // What stands there when somebody rests on the name of a field.
+      ...[...source.matchAll(/\bb\.field\([^\n]*\bsays: "([^"]+)"/g)].map(
+        ([, text]) => text,
+      ),
       ...[...source.matchAll(/\bchoices: "([^"]+)"/g)].flatMap(([, choices]) =>
         choices
           .split(', ')

@@ -17,6 +17,14 @@
 
   let wrong = $state(false);
 
+  let open = $state(false);
+
+  /** Whatever is chosen takes the place of a code that was none. */
+  function choose(next: Colour) {
+    wrong = false;
+    onchange(next);
+  }
+
   function typed(text: string) {
     const hex = colourIn(text, true);
 
@@ -37,14 +45,24 @@
 <div class="prop">
   <span class="prop-label">{label}</span>
   <div class="prop-control">
-    <button type="button" class="current" aria-label="{label}: {colourName(value, brand)}" onclick={(event) => popover?.toggle(event.currentTarget)}>
+    <button type="button" class="current" aria-label="{label}: {colourName(value, brand)}" onclick={(event) => {
+        popover?.toggle(event.currentTarget);
+        open = !open;
+      }}>
       <span class={['swatch', { empty: shown === '' }]} style:background-color={shown === '' ? undefined : shown}></span>
       <span class="one-line">{colourName(value, brand)}</span>
     </button>
   </div>
 </div>
 
-<Popover bind:this={popover} label={label} end>
+<!-- Whoever presses elsewhere closes the box as they leave the code, so it is said where they still see it. -->
+{#if wrong && !open}{@render refusal()}{/if}
+
+{#snippet refusal()}
+  <p class="refusal" id="{id}-wrong" role="alert">{t('That is not a colour, so the previous one stays. Write its code, for example #24121a.')}</p>
+{/snippet}
+
+<Popover bind:this={popover} label={label} onclose={() => (open = false)} end>
   {#snippet children(close)}
     <div class="colours">
       <div class="menu-heading">{t('Brand colours')}</div>
@@ -58,7 +76,7 @@
             aria-pressed={value === `@${one.id}`}
             style:background-color={brand.colors[one.id]}
             onclick={() => {
-              onchange(`@${one.id}`);
+              choose(`@${one.id}`);
               close();
             }}
           ></button>
@@ -71,7 +89,7 @@
           aria-pressed={value === '#ffffff'}
           style:background-color="#ffffff"
           onclick={() => {
-            onchange('#ffffff');
+            choose('#ffffff');
             close();
           }}
         ></button>
@@ -79,18 +97,17 @@
       <div class="menu-heading">{t('Own colour')}</div>
       <div class="row">
         <label class="pick colour-well" style:background-color={free} title={t('Choose freely')}>
-          <input type="color" aria-label={t('Choose your own colour')} value={free} oninput={(event) => onchange(event.currentTarget.value)} />
+          <input type="color" aria-label={t('Choose your own colour')} value={free} oninput={(event) => choose(event.currentTarget.value)} />
         </label>
         <input class="field" aria-label={t("The colour's code")} value={value === undefined || value === null || value.startsWith('@') ? '' : value} placeholder="#24121a" spellcheck="false" aria-invalid={wrong} aria-describedby={wrong ? `${id}-wrong` : undefined} oninput={(event) => typed(event.currentTarget.value)} onchange={(event) => left(event.currentTarget.value)} />
       </div>
-      {#if wrong}
-        <p class="refusal" id="{id}-wrong" role="alert">{t('That is not a colour, so the previous one stays. Write its code, for example #24121a.')}</p>
-      {/if}
+      {#if wrong}{@render refusal()}{/if}
       {#if onclear}
         <button
           type="button"
           class="menu-line"
           onclick={() => {
+            wrong = false;
             onclear();
             close();
           }}

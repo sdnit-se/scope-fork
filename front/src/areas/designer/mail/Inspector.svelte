@@ -108,7 +108,7 @@
         {/if}
       </section>
     {:else if part && section}
-      <InspectPart {editor} {part} look={lookOf(doc).page} wordy={!design || (part.type === 'image' && role !== 'body')} />
+      {#key part.id}<InspectPart {editor} {part} look={lookOf(doc).page} wordy={!design || (part.type === 'image' && role !== 'body')} />{/key}
     {:else if layer === 'section' && section}
       <InspectSection {editor} {section} look={lookOf(doc)} {role} onsave={onsavesection} />
     {:else}

@@ -62,6 +62,12 @@
     if (hex !== undefined && hex !== brand.colors[id]) set({ ...brand, colors: { ...brand.colors, [id]: hex } });
   }
 
+  /** What is no colour goes, so that the box says the one that holds. */
+  function leftColour(id: BrandColourId, box: HTMLInputElement) {
+    setColour(id, colourIn(box.value));
+    box.value = brand.colors[id].toUpperCase();
+  }
+
   async function upload(chosen: File | undefined) {
     if (!chosen) return;
 
@@ -109,7 +115,7 @@
             <label class="colour-well well" style:background-color={hex}>
               <input type="color" aria-label={t('{colour}: choose a colour', { colour: one.name })} value={hex} oninput={(event) => setColour(one.id, event.currentTarget.value)} />
             </label>
-            <input class="field" aria-label={t("{colour}: the colour's code", { colour: one.name })} value={hex.toUpperCase()} maxlength={limits.Color.max} spellcheck="false" oninput={(event) => setColour(one.id, colourIn(event.currentTarget.value, true))} onchange={(event) => setColour(one.id, colourIn(event.currentTarget.value))} />
+            <input class="field" aria-label={t("{colour}: the colour's code", { colour: one.name })} value={hex.toUpperCase()} maxlength={limits.Color.max} spellcheck="false" oninput={(event) => setColour(one.id, colourIn(event.currentTarget.value, true))} onchange={(event) => leftColour(one.id, event.currentTarget)} />
             <span>{one.name}</span>
           </div>
         {/each}

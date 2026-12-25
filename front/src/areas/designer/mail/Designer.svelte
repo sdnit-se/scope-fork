@@ -186,6 +186,11 @@
     return false;
   }
 
+  /** To where what the server has is shown or sent, which has to be what stands here. A mail that waits or has gone is as it was sent. */
+  async function show(address: string) {
+    if (locked || (await settled())) await go(address);
+  }
+
   async function saveSection(name: string, section: Section) {
     const outcome = await keepSection(name, fresh(section));
 
@@ -345,7 +350,7 @@
             {#if at === current}
               <span class="step on" aria-current="step"><span class="number">{at + 1}</span>{step}</span>
             {:else}
-              <button type="button" class={['step', { done: at < current }]} disabled={current === 1 && at === 2 && !locked && !recipients?.canReview()} onclick={() => void go([MAIL.designer('email', id), MAIL.recipients(id), MAIL.review(id)][at] ?? '')}>
+              <button type="button" class={['step', { done: at < current }]} disabled={current === 1 && at === 2 && !locked && !recipients?.canReview()} onclick={() => void (at === 2 ? show(MAIL.review(id)) : go(at === 0 ? MAIL.designer('email', id) : MAIL.recipients(id)))}>
                 <span class="number">{#if at < current}<Icon name="check" size="sm" />{:else}{at + 1}{/if}</span>{step}
               </button>
             {/if}
@@ -355,7 +360,7 @@
         <span class="grow"></span>
         <Button variant="ghost" icon="history" onclick={() => (history = true)}>{t('History')}</Button>
       {/if}
-      <Button icon="eye" onclick={() => void go(MAIL.preview(kind, id))}>{t('Preview')}</Button>
+      <Button icon="eye" onclick={() => void show(MAIL.preview(kind, id))}>{t('Preview')}</Button>
       {#if email && !locked}<Button icon="send" onclick={() => (testing = true)}>{t('Send a test')}</Button>{/if}
       {#if !email}
         <Button icon="plus" onclick={() => void newFromDesign()}>{t('New email with the design')}</Button>
@@ -407,9 +412,9 @@
       <Notice flush>{t('A button or a film in the email has no link, so nothing happens when somebody presses it.')}</Notice>
     {/if}
     {#if current === 2}
-      <Review {id} name={doc.name} brand={live.brand.name} onrecipients={() => void go(MAIL.recipients(id))} oncopy={() => void copyToSend()} />
+      <Review {id} saved={standing.is === 'saved'} name={doc.name} brand={live.brand.name} onrecipients={() => void go(MAIL.recipients(id))} oncopy={() => void copyToSend()} />
     {:else if current === 1}
-      <Recipients bind:this={recipients} {id} brand={live.brand.name} {locked} onback={() => void go(MAIL.designer('email', id))} onnext={() => void go(MAIL.review(id))} />
+      <Recipients bind:this={recipients} {id} brand={live.brand.name} {locked} onback={() => void go(MAIL.designer('email', id))} onnext={() => void show(MAIL.review(id))} />
     {:else}
     <div class="panes" inert={locked}>
       <PartsPanel

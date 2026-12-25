@@ -58,6 +58,12 @@ test "what is for today and what has just become late come before what has been 
             let _ = tried(sven, "change", these(changes))?
             let _ = tried(sven, "inbox.mark", scope.inbox.Mark { what: "task:$wanted", until: .Some(hours(0)?) })?
             assert whats(sven)? == "Set aside until now|Tonight|Yesterday|Three days ago|In two days|Last month|A deal of last year|966 days ago"
+            // One to come that was set aside until now is wanted now, and no more when somebody has given it another day since.
+            let (friday, moved) = (new_id()?, new_id()?)
+            let _ = tried(sven, "change", these([Change.make("task", friday, [to("title", "Wanted now"), to("owner", "me"), to("due", hours(50)?)]), Change.make("task", moved, [to("title", "Moved"), to("owner", "me"), to("due", hours(1)?)])]))?
+            for one in [friday, moved] { let _ = tried(sven, "inbox.mark", scope.inbox.Mark { what: "task:$one", until: .Some(hours(0)?) })? }
+            let _ = tried(sven, "change", these([Change.to("task", moved, [to("due", hours(60)?)])]))?
+            assert whats(sven)?.contains("Wanted now|Tonight|") && whats(sven)?.contains("|In two days|Moved|")
         }
     }
 }

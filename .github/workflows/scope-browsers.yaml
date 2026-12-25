@@ -1,0 +1,64 @@
+name: Scope in every browser
+
+# Once a night a seller in a hurry fills in everything with the keyboard in each browser that somebody has here, and what is stored is held
+# against what was meant. That is too much for every change. It takes the image that main has made last. By hand, with the browsers in
+# front/browser.ts:
+#   ./start company anew -- stand/day/hurry.ts --browser=webkit
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/scope-browsers.yaml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  hurry:
+    name: ${{ matrix.browser }}
+    if: github.repository == 'sdnit-se/scope'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The newest that Playwright has, and the oldest that Scope has to work in: Firefox 140 and Safari 26.0.
+        browser: [chromium, firefox, webkit, firefox@1.54.2, webkit@1.54.2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 100
+          filter: blob:none
+          # The old program is large, and nothing of it is needed.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.14
+          install_args: bun
+      # Not every change makes an image, so it is the one of the last that did.
+      - run: |
+          for commit in $(git log --format=%H); do
+            if docker pull --quiet "ghcr.io/sdnit-se/scope/scope:$commit"; then break; fi
+          done 2>/dev/null
+          made=$(docker create "ghcr.io/sdnit-se/scope/scope:$commit")
+          mkdir "$RUNNER_TEMP/built"
+          docker cp "$made:/usr/local/bin/." "$RUNNER_TEMP/built"
+          docker cp "$made:/srv/front" "$RUNNER_TEMP/built/front"
+      - run: |
+          CHROMIUM=$(command -v google-chrome) BUILT=$RUNNER_TEMP/built ./start company anew -- stand/day/hurry.ts --browser=$BROWSER
+        env:
+          BROWSER: ${{ matrix.browser }}
+          COMPANY: none

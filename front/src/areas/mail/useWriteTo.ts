@@ -4,7 +4,12 @@ import { scope } from 'scope';
 import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
 import { mayWrite } from '~/areas/mail/mayWrite';
 import { word } from '~/areas/word';
-import { openUrlInNewTab } from '~/utils/openUrlInNewTab';
+
+/** As a link does, and not in a new tab: Safari keeps that open and empty. */
+const openMailProgram = (address: string) =>
+  Object.assign(document.createElement('a'), {
+    href: `mailto:${address}`,
+  }).click();
 
 /**
  * Writes to an address: here beside the list, from the reader's own Gmail, when that may send and we know whose address it is. Otherwise the
@@ -56,7 +61,7 @@ export const useWriteTo = () => {
           pageTitle: word('Send mail'),
           resetNavigationStack: true,
         });
-      else openUrlInNewTab(`mailto:${address}`);
+      else openMailProgram(address);
     },
     [openRoutedPageInSidePanel],
   );

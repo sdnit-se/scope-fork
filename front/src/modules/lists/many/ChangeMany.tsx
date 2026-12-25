@@ -5,6 +5,7 @@ import { IconRestore, IconTrash } from 'twenty-ui/icon';
 
 import { fieldOf } from '@/records/kinds';
 import { Shown } from '@/records/Shown';
+import { written } from '@/records/useSave';
 import { emptied, isMade, isWritten, isWrittenApart, partsOf, type Row, type Values } from '@/records/values';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { Edit } from '@/lists/Edit';
@@ -46,8 +47,7 @@ export const ChangeMany = () => {
       onDo={async () => {
         if (Object.keys(latest.current).length === 0) return;
         setIsBusy(true);
-        const written = Object.fromEntries(Object.entries(latest.current).map(([name, value]) => [name, typeof value === 'object' && value !== null && 'id' in value ? value.id : value]));
-        if (await set(target, written)) closeSidePanelMenu();
+        if (await set(target, written(latest.current))) closeSidePanelMenu();
         setIsBusy(false);
       }}
     >
@@ -85,9 +85,9 @@ export const ChangeMany = () => {
           field={fieldOf(kind, edited.field.name) ?? edited.field}
           row={row}
           anchor={edited.element}
-          onSave={(next) => {
-            // A box that somebody opens and leaves empty says nothing, or the field would be emptied on all of them. A button beside it does that.
-            const isLeft = Object.entries(next).every(([name, value]) => isNothing(value) && !(name in latest.current));
+          onSave={(next, isChosen) => {
+            // A box that somebody opens and leaves empty says nothing, or the field would be emptied on all of them. Whoever chooses nothing in it does.
+            const isLeft = !isChosen && Object.entries(next).every(([name, value]) => isNothing(value) && !(name in latest.current));
             if (!isLeft) setValues({ ...latest.current, ...next });
           }}
           onDone={() => setEdited(undefined)}

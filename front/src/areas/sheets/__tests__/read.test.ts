@@ -51,7 +51,10 @@ it.each([
   // No heading that is known, and nothing but such codes.
   ['Val', ['EUR', '', 'CHF']],
 ])('has a column called %s go with the amount', (heading, cells) => {
-  const deal = kind('deal', [field('text'), field('money', { name: 'amount' })]);
+  const deal = kind('deal', [
+    field('text'),
+    field('money', { name: 'amount' }),
+  ]);
   const goes = meantBy(
     ['amount', heading, 'Land'],
     placesIn(deal, [deal]),
@@ -79,7 +82,9 @@ it('leaves out a currency that could belong to two amounts, or to none', () => {
 
 it('reads a currency by its code and as people write it', () => {
   const it = { field: field('money'), part: 'currency' as const };
-  expect(['eur', '€', 'Euro', 'kr', 'dollar'].map((cell) => read(cell, it, meant))).toEqual([
+  expect(
+    ['eur', '€', 'Euro', 'kr', 'dollar'].map((cell) => read(cell, it, meant)),
+  ).toEqual([
     { value: 'EUR' },
     { value: 'EUR' },
     { value: 'EUR' },
@@ -145,6 +150,63 @@ describe('read', () => {
       undefined,
       undefined,
     ]);
+  });
+
+  it.each([
+    // Two days in 2024 and 2026, or one in the year 2612.
+    '261224',
+    // A month is no day.
+    '2026-12',
+    '12-2026',
+    '26-12-24',
+    '24/12/26',
+    '24/12',
+    // The date box takes this one, and in a file it was another day when that was written.
+    'imorgon',
+    '2612-02-04',
+    '0026-12-24',
+    '2026-12-24 or later',
+  ])('marks %s, which is no day or could be two', (cell) => {
+    expect(says(cell, 'date')).toEqual({ wrong: true });
+    expect(says(cell, 'time')).toEqual({ wrong: true });
+    expect(says(`${cell} 08:30`, 'time')).toEqual({ wrong: true });
+  });
+
+  it('reads a day with the name of its month, and the day of a time', () => {
+    expect(
+      [
+        '24 dec 2026',
+        '2027-1-5',
+        '2026-12-24 08:30:00',
+        '24/12/2026 08:30',
+        new Date('2026-12-24T00:30').toISOString(),
+      ].map((cell) => says(cell, 'date')),
+    ).toEqual([
+      { value: '2026-12-24' },
+      { value: '2027-01-05' },
+      { value: '2026-12-24' },
+      { value: '2026-12-24' },
+      { value: '2026-12-24' },
+    ]);
+  });
+
+  it.each([
+    '12.345',
+    '12,345',
+    '-1.250',
+    '150.000',
+    '1.2.3',
+    '31.1.2027',
+    '1,2,3',
+  ])('marks the amount %s, which is no number or could be two', (cell) => {
+    expect(says(cell, 'money')).toEqual({ wrong: true });
+    expect(says(cell, 'number')).toEqual({ wrong: true });
+  });
+
+  it('reads three decimals where they can be nothing else', () => {
+    expect(
+      ['1234.567', '1 234,567', '0,125', '1.234,567'].map(numberIn),
+    ).toEqual([1234.567, 1234.567, 0.125, 1234.567]);
   });
 
   it('reads a share with its sign, or as Scope writes it', () => {

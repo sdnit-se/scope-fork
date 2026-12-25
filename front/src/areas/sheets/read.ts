@@ -3,10 +3,14 @@ import {
   parsePhoneNumberFromString,
 } from 'libphonenumber-js';
 import { type Choice, type Field, type Kind } from 'scope';
+import { Temporal } from 'temporal-polyfill';
 
 import { isCalled, partsOfAmount, times } from '@/records/numbers';
 import { lookOf } from '@/records/values';
-import { timeFrom } from '@/ui/input/components/internal/date/utils/readDate';
+import {
+  dayFrom,
+  timeFrom,
+} from '@/ui/input/components/internal/date/utils/readDate';
 
 /** Where a column of a file goes: a field, or for money its amount or its currency, and for a link a field that says which record it is. */
 export type Place = { field: Field; part?: 'amount' | 'currency'; by?: Field };
@@ -45,36 +49,31 @@ export const placesIn = (kind: Kind, kinds: Kind[]): Place[] =>
 const YES = new Set(['yes', 'ja', 'true', 'sant', '1', 'x', 'y', 'j']);
 const NO = new Set(['no', 'nej', 'false', 'falskt', '0', 'n']);
 
-/** `1 234,50` and `1,234.50` are the same number. `1,234` could be two, a thousand times apart, and is none, and so could `150.000`. */
-const digitsIn = (text: string): number | undefined => {
-  const bare = text.replace(/[\s  ']/g, '');
-  const last = Math.max(bare.lastIndexOf(','), bare.lastIndexOf('.'));
-  // Several of one mark part the thousands. A single point is a decimal mark in the files that come from Scope, which end in no zero.
-  if (/^[-−]?[1-9]\d{0,2}(,\d{3}|\.\d\d0)$/.test(bare)) return undefined;
-  const parts = bare.split(/[,.]/).length - 1;
-  const decimal =
-    last >= 0 && !(parts > 1 && new Set(bare.match(/[,.]/g)).size === 1);
-  const plain = decimal
-    ? `${bare.slice(0, last).replace(/[,.]/g, '')}.${bare.slice(last + 1)}`
-    : bare.replace(/[,.]/g, '');
+/** Every number that somebody can mean by this: whoever has a decimal comma, and whoever has a decimal point. */
+const WAYS = [
+  { way: /^-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?$/, thousands: '.' },
+  { way: /^-?([1-9]\d{0,2}(,\d{3})+|\d+)(\.\d+)?$/, thousands: ',' },
+];
 
-  return /^[-−]?\d+(\.\d+)?$/.test(plain)
-    ? Number(plain.replace('−', '-'))
-    : undefined;
+/** `1 234,50` and `1,234.50` are the same number. `1,234` and `150.000` are two, a thousand times apart, and so none. */
+const digitsIn = (text: string): number | undefined => {
+  const bare = text.replace(/[\s'’]/g, '').replace('−', '-');
+  const [one, ...others] = WAYS.filter(({ way }) => way.test(bare)).map(
+    ({ thousands }) => Number(bare.replaceAll(thousands, '').replace(',', '.')),
+  );
+
+  return others.every((other) => other === one) ? one : undefined;
 };
 
 /** An amount with the words beside it, such as `850 tkr` or `950 000:-`, and the currency that they name. */
 const amountIn = (text: string) => {
   const parts = partsOfAmount(text.replace(/^\+/, ''));
   if (!parts) return undefined;
-  const { digits, named } = parts;
-  // No program writes such words, so a single point before them can part the thousands too.
-  const isTwo = digits !== text && /^\d{1,3}\.\d{3}$/.test(digits);
-  const number = isTwo ? undefined : digitsIn(digits);
+  const number = digitsIn(parts.digits);
 
   return number === undefined
     ? undefined
-    : { value: times(number, parts.times), named };
+    : { value: times(number, parts.times), named: parts.named };
 };
 
 export const numberIn = (text: string): number | undefined => {
@@ -83,21 +82,17 @@ export const numberIn = (text: string): number | undefined => {
   return named?.every((one) => isCalled(one, 'SEK')) ? value : undefined;
 };
 
-/** `2027-01-31`, `31/1 2027`, `31.1.2027` or `20270131`. The day comes before the month, as nearly everywhere. */
-export const dayIn = (text: string): string | undefined => {
-  const [, year, month, day] =
-    /^(\d{4})[-/.]?(\d{1,2})[-/.]?(\d{1,2})(?:[T ].*)?$/.exec(text) ?? [];
-  const [, day2, month2, year2] =
-    /^(\d{1,2})[-/.](\d{1,2})[-/. ](\d{4})$/.exec(text) ?? [];
-  const [y, m, d] = year ? [year, month, day] : [year2, month2, day2];
-  if (!y) return undefined;
-  const iso = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-  const there = new Date(`${iso}T00:00:00Z`);
-
-  return !Number.isNaN(there.getTime()) && there.toISOString().startsWith(iso)
-    ? iso
+/**
+ * `2027-01-31`, `31/1 2027`, `31 jan 2027` or `20270131`, as the box for a day reads them, with the day before the month. The year has all of
+ * its digits, since `261224` is in 2026 to some and in 2024 to others.
+ */
+export const dayIn = (text: string): string | undefined =>
+  /\b\d{4}\b|^\d{8}$/.test(text)
+    ? dayFrom(text, {
+        today: Temporal.Now.plainDateISO(),
+        isMonthFirst: false,
+      })?.toString()
     : undefined;
-};
 
 /** A share is `12 %`, or 0.12 as a file from Scope has it. A 12 alone could be either. */
 const shareIn = (text: string) => {
@@ -119,10 +114,18 @@ export const momentIn = (text: string): string | undefined => {
     /^(.+?)[ T]+((?:kl\.? ?)?\d[\d.:]*(?: ?[ap]m)?)$/i.exec(text) ?? [];
   const time = dayIn(first) && timeFrom(then);
   const [day, at] = time ? [dayIn(first), time] : [dayIn(text), '00:00'];
-  if (!day || (!time && /[ T].*:/.test(text))) return undefined;
+  if (!day) return undefined;
 
   return new Date(`${day}T${at.toString()}`).toISOString();
 };
+
+/** The day on which a time is, where the reader is. */
+const dayOf = (moment: string | undefined) =>
+  moment &&
+  Temporal.Instant.from(moment)
+    .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+    .toPlainDate()
+    .toString();
 
 export const plain = (text: string) =>
   text
@@ -187,9 +190,7 @@ export const meantBy = (
       ),
   );
 
-  return lacks.length === 1 && at >= 0
-    ? goes.with(at, idOf(lacks[0]))
-    : goes;
+  return lacks.length === 1 && at >= 0 ? goes.with(at, idOf(lacks[0])) : goes;
 };
 
 /** The choice that a cell means, by its value or by how it is called. */
@@ -286,7 +287,7 @@ export const read = (
         YES.has(plain(text)) ? true : NO.has(plain(text)) ? false : undefined,
       );
     case 'date':
-      return kept(dayIn(text));
+      return kept(dayIn(text) ?? dayOf(momentIn(text)));
     case 'time':
       return kept(momentIn(text));
     case 'email':

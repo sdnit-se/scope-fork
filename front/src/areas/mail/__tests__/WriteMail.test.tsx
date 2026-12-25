@@ -151,3 +151,26 @@ it('still has what is written when the panel was closed on the way, until it is 
   render(panel());
   expect(await screen.findByLabelText('Text')).toHaveValue('');
 });
+
+it('is told of, and not offered once more, when the page went before anybody heard that it was sent', async () => {
+  const user = userEvent.setup();
+  server.broken = true;
+  const first = render(panel());
+  await user.type(await screen.findByLabelText('Subject'), 'The boat');
+  await user.type(screen.getByLabelText('Text'), 'It is ready.');
+  await user.click(screen.getByRole('button', { name: 'Look it over' }));
+  await user.click(await screen.findByRole('button', { name: 'Send now' }));
+  await screen.findByRole('alert');
+  first.unmount();
+  server.broken = false;
+
+  const second = render(panel());
+  // It has not come there, so it can still be sent.
+  expect(await screen.findByLabelText('Subject')).toHaveValue('The boat');
+  second.unmount();
+  server.went = 'sent';
+  render(panel());
+  expect(await screen.findByText('Sent ✓')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Write a new mail' }));
+  expect(await screen.findByLabelText('Subject')).toHaveValue('');
+});

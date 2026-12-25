@@ -13,6 +13,11 @@ export const fieldOf = (
   name: string,
 ): Field | undefined => kind?.fields.find((field) => field.name === name);
 
+/** Whether somebody may make one by hand. What has to hold something that only Scope writes, such as when a mailing goes, begins elsewhere. */
+export const mayBegin = (kind: Kind | null | undefined) =>
+  kind?.may.includes('make') === true &&
+  !kind.fields.some(({ needed, sets }) => needed && !sets);
+
 export const useKind = (name: string | null | undefined) =>
   kindOf(useAtomValue(kindsState), name);
 

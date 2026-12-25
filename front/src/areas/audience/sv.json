@@ -138,5 +138,8 @@
   "confirmation": "Bekräftelsen",
   "preferences": "Utskicksvalen",
   "stop-link": "Avregistreringslänken",
-  "import": "Importen"
+  "import": "Importen",
+  "There are more than {most} people on that list, and a mailing goes to {most} at most. Choose a smaller list, or split this one.": "Det är fler än {most} personer på listan, och ett utskick går till högst {most}. Välj en mindre lista, eller dela den här.",
+  "Say where it comes from.": "Skriv var det kommer ifrån.",
+  "Say where it comes from in 2,000 characters.": "Skriv var det kommer ifrån med högst 2 000 tecken."
 }

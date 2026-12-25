@@ -30,8 +30,8 @@ const usual = (kind: Kind, me: Linked | undefined): Values => ({
 });
 
 /**
- * Begins a new record: in the form that the company has for its kind, or else it is made at once and opens with its name to
- * write. With `staysHere` it opens beside the page, which is how it goes on the page of another record.
+ * Begins a new record: in the form that the company has for its kind, or where it cannot be without something that nobody has said yet, such
+ * as the day of a piece of news. Else it is made at once and opens with its name to write. With `staysHere` it opens beside the page, which is how it goes on the page of another record.
  */
 export const useBegin = () => {
   const store = useStore();
@@ -57,7 +57,10 @@ export const useBegin = () => {
         ...given,
       };
       const endTyped = keepTyped();
-      if (pageOf(store.get(pagesState), 'form', kindName)) {
+      const lacks = kind.fields.some(
+        ({ name, needed, sets }) => needed && sets && values[name] == null,
+      );
+      if (lacks || pageOf(store.get(pagesState), 'form', kindName)) {
         openForm(kind, values, staysHere, given);
 
         return;

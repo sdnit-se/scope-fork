@@ -45,5 +45,9 @@
   "Pairs that are not the same": "Par som inte är samma",
   "Pair that is not the same": "Par som inte är samma",
   "One of them": "Den ena",
-  "The other": "Den andra"
+  "The other": "Den andra",
+  "Records of the kind {kind} cannot be merged.": "Poster av sorten {kind} går inte att slå samman.",
+  "Choose one to eight others.": "Välj en till åtta andra.",
+  "There is no kind called {kind} that you may see.": "Det finns ingen sort som heter {kind} som du får se.",
+  "Records of the kind {kind} cannot be told alike.": "Det går inte att se vilka poster av sorten {kind} som är lika."
 }

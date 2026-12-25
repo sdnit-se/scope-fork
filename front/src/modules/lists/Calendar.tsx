@@ -10,7 +10,7 @@ import { IconChevronLeft, IconChevronRight, IconPlus } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { fieldOf } from '@/records/kinds';
+import { fieldOf, mayBegin } from '@/records/kinds';
 import { seen, useRows } from '@/records/seen';
 import { doneState, useSorry } from '@/records/useSave';
 import { askedFor, type Row } from '@/records/values';
@@ -279,7 +279,7 @@ export const Calendar = () => {
               onDrop={() => void move(day)}
             >
               <header>
-                {kind.may.includes('make') && by.sets && !trashed && <Button size="sm" variant="ghost" aria-label={t`Create record`} startIcon={<IconPlus />} onClick={() => void makeNew(kind, view.ask.where, { [name]: beginning(day) })} />}
+                {mayBegin(kind) && by.sets && !trashed && <Button size="sm" variant="ghost" aria-label={t`Create record`} startIcon={<IconPlus />} onClick={() => void makeNew(kind, view.ask.where, { [name]: beginning(day) })} />}
                 <b>{day.day}</b>
               </header>
               {shown.map(({ id }) => (

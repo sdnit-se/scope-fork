@@ -78,13 +78,15 @@ export default function Source() {
               )}
               {answer.views.map((view) => (
                 <option key={view.id} value={view.id}>
-                  {view.name || t`No name`}
+                  {view.name ? word(view.name) : t`No name`}
                 </option>
               ))}
             </select>
           </label>
           <p>
-            {t`Now:`} {now ? (now.name ?? t`A view that you cannot see`) : byHand}
+            {t`Now:`} {now ? (now.name
+              ? word(now.name)
+              : t`A view that you cannot see`) : byHand}
           </p>
           <div className="actions">
             <button

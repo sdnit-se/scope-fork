@@ -293,6 +293,8 @@ export const Board = () => {
 
   const handleKey = (event: KeyboardEvent) => {
     if (isEditing || (event.target as HTMLElement).closest('input, textarea, [contenteditable], [role="menu"], [role="listbox"]')) return;
+    // Whoever holds Ctrl+Z a moment too long means it once.
+    if (event.repeat && !event.key.startsWith('Arrow')) return;
     const lanes = [...(all.current?.querySelectorAll('[data-lane]') ?? [])].map((lane) => [...lane.querySelectorAll<HTMLElement>('[data-card]')]);
     const x = lanes.findIndex((lane) => lane.some((card) => card.dataset.card === here));
     const y = x < 0 ? -1 : lanes[x].findIndex((card) => card.dataset.card === here);

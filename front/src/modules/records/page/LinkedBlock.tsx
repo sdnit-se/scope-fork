@@ -16,6 +16,7 @@ import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { toAddress } from '@/lists/address';
+import { FieldIcon } from '@/lists/Fields';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { Cell } from '@/records/Cell';
 import { fieldOf, many, mayBegin, useKind } from '@/records/kinds';
@@ -47,13 +48,20 @@ const StyledHead = styled.div`
   cursor: pointer;
   display: flex;
   gap: ${themeCssVariables.spacing[1]};
-  height: ${themeCssVariables.spacing[8]};
+  height: ${themeCssVariables.spacing[10]};
   justify-content: space-between;
 `;
 
+/* They show once somebody points at the card or reaches them with the keyboard, and always where nobody can point. */
 const StyledButtons = styled.div`
   align-items: center;
   display: flex;
+
+  @media (hover: hover) {
+    ${StyledHead}:not(:hover, :focus-within) > &:not([data-open]) {
+      opacity: 0;
+    }
+  }
 `;
 
 const StyledFields = styled.div`
@@ -67,6 +75,7 @@ const StyledTable = styled.div`
   overflow-x: auto;
   width: 100%;
 
+  /* As wide as its columns, and never by what stands in them. */
   table {
     border-collapse: collapse;
     min-width: 100%;
@@ -83,6 +92,12 @@ const StyledTable = styled.div`
     text-align: start;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  th > span {
+    align-items: center;
+    display: flex;
+    gap: ${themeCssVariables.spacing[1]};
   }
 
   td {
@@ -170,7 +185,7 @@ const Card = ({ of, row, columns, place, head, onDetach }: CardProps) => {
             record={{ __typename: of.name, ...row }}
           />
         )}
-        <StyledButtons>
+        <StyledButtons data-open={isOpen || undefined}>
           <Detach onDetach={onDetach} />
           <IconButton
             size="sm"
@@ -237,10 +252,18 @@ const Cards = ({ of, rows, columns, place, detach }: ListedProps) => {
 
 const Table = ({ of, rows, columns, place, detach }: ListedProps) => {
   const label = fieldOf(of, of.label);
+  const wide = columns.reduce((sum, { width = 150 }) => sum + width, 220);
+  const head = (field: Field | undefined) =>
+    field && (
+      <span>
+        <FieldIcon field={field} />
+        {word(field.words)}
+      </span>
+    );
 
   return (
     <StyledTable>
-      <table>
+      <table style={{ width: wide }}>
         <colgroup>
           <col style={{ width: 220 }} />
           {columns.map(({ field, width = 150 }) => (
@@ -249,9 +272,9 @@ const Table = ({ of, rows, columns, place, detach }: ListedProps) => {
         </colgroup>
         <thead>
           <tr>
-            <th>{word(label?.words ?? '')}</th>
+            <th>{head(label)}</th>
             {columns.map(({ field }) => (
-              <th key={field}>{word(fieldOf(of, field)?.words ?? '')}</th>
+              <th key={field}>{head(fieldOf(of, field))}</th>
             ))}
           </tr>
         </thead>

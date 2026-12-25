@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type Change, type Find, scope } from 'scope';
 
@@ -13,6 +13,9 @@ import { PageFocusId } from '@/types/PageFocusId';
 import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { DEFAULT_GLOBAL_HOTKEYS_CONFIG } from '@/ui/utilities/hotkey/constants/DefaultGlobalHotkeysConfig';
+
+const mockBegun = jest.fn();
+jest.mock('@/lists/useNew', () => ({ useNew: () => mockBegun }));
 
 const choices = [{ is: 'open', words: 'Öppen' }, { is: 'won', words: 'Vunnen' }];
 const deal = kind('deal', [field('name'), field('stage', { type: 'choice', choices }), field('place', { type: 'number' })]);
@@ -127,4 +130,13 @@ it('goes on to the next record from one that has come to stand in a hidden colum
   const act = jest.spyOn(scope, 'act').mockResolvedValue({ answer: {} } as never);
   await neighbours(store, 'deal', 'b');
   expect(act).toHaveBeenCalledWith('beside', { id: 'b', list: expect.objectContaining({ where: { all: [{ field: 'name', has: 'Boat' }, { field: 'stage', is: 'won' }] } }) });
+});
+
+it('makes a card below those of a column, and says in grey what is empty on one', async () => {
+  const owned = kind('deal', [...deal.fields, field('owner')]);
+  await start(owned, viewOf({ ...view, id: 'owned', columns: [{ field: 'name' }, { field: 'owner' }] }));
+  const lane = within(document.querySelector<HTMLElement>('[data-lane="won"]')!);
+  expect(await lane.findByText('owner')).toBeVisible();
+  await userEvent.click(lane.getByText('Ny'));
+  expect(mockBegun).toHaveBeenCalledWith(owned, { field: 'stage', is: 'won' }, {});
 });

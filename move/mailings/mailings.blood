@@ -26,7 +26,7 @@ pub fn area(mut p: moving.Plan) {
     p.made("goes_at", "released_at created_at", "coalesce((SELECT max(i.scheduled_for) $COPIES), t.released_at, t.created_at)", [("released_at", "n.goes_at")])
     p.made("stopped_at", "cancelled_at state", "CASE WHEN t.state = 'cancelled' THEN coalesce(t.cancelled_at, t.created_at) END", [("cancelled_at", "n.stopped_at"), ("state", "CASE WHEN n.stopped_at IS NULL THEN 'released' ELSE 'cancelled' END")])
     p.made("stopped_by", "cancelled_by", "t.cancelled_by", [("cancelled_by", "n.stopped_by")])
-    p.made("content", "id", "(SELECT jsonb_strip_nulls(jsonb_build_object('html', $HTML, 'name', {sends}::jsonb #>> ARRAY[t.id::text, 'name'], 'email', coalesce({sends}::jsonb #>> ARRAY[t.id::text, 'email'], (SELECT i.payload ->> 'recipient' $FIRST)))))")
+    p.made("content", "id", "(SELECT jsonb_strip_nulls(jsonb_build_object('html', $HTML, 'name', nullif({sends}::jsonb #>> ARRAY[t.id::text, 'name'], ''), 'email', coalesce(nullif({sends}::jsonb #>> ARRAY[t.id::text, 'email'], ''), (SELECT i.payload ->> 'recipient' $FIRST)))))")
     p.made("made_at", "created_at", "t.created_at", [("created_at", "n.made_at")])
     p.made("made_by", "member_id", "t.member_id", [("member_id", "coalesce(n.made_by, '00000000-0000-0000-0000-000000000000')")])
     p.knows("signed", "(SELECT m.email FROM member m WHERE m.id = t.made_by)")
@@ -37,7 +37,7 @@ pub fn area(mut p: moving.Plan) {
     p.made("draft", "email_id revision", "t.email_id", [("email_id", "n.draft"), ("revision", "0")])
     p.made("list", "list_id", "t.list_id", [("list_id", "coalesce(n.list, '00000000-0000-0000-0000-000000000000')")])
     p.made("list_name", "list_name", "t.list_name", [("list_name", "coalesce(n.list_name, '')")])
-    p.made("subject", "subject html", "t.subject", [("subject", "coalesce(n.subject, '')"), ("html", "'<p>It stands in the new Scope.</p>'")])
+    p.made("subject", "subject html", "t.subject", [("subject", "coalesce(n.subject, '')"), ("html", "'$ELSEWHERE'")])
     p.made("sender", "sender", "t.sender", [("sender", "n.sender")])
     p.made("people", "people reached", "t.people", [("people", "n.people"), ("reached", "n.reached::int")])
     p.made("goes_at", "goes_at", "t.goes_at", [("goes_at", "n.goes_at")])
@@ -178,9 +178,11 @@ priv const LIST: str = "coalesce({sends}::jsonb #>> ARRAY[t.id::text, 'list'], t
 /// The last that really went from the card of the tool before the designer. It takes over the card, with what hangs on it.
 priv const TAKES_CARD: str = "t.payload ->> 'source' IS DISTINCT FROM 'scope' AND t.state = 'released' AND NOT $OURS AND NOT EXISTS (SELECT FROM marketing_delivery.campaign_run x WHERE x.campaign_id = t.campaign_id AND x.payload ->> 'source' IS DISTINCT FROM 'scope' AND x.state = 'released' AND NOT coalesce((x.payload ->> 'test')::boolean, false) AND (x.created_at, x.id) > (t.created_at, t.id))"
 priv const ID: str = "CASE WHEN ${TAKES_CARD.replace("t.", "run.")} THEN run.campaign_id ELSE run.id END"
+/// What the old program shows of a mailing that the new Scope has sent. The letters of it went back whole, so what it said is read from them.
+priv const ELSEWHERE: str = "<p>It stands in the new Scope.</p>"
 /// What the first who got a mailing `t` got. The way out in it was theirs, and one who looks must not leave for them.
 priv const HTML: str = """
-    coalesce(nullif({sends}::jsonb #>> ARRAY[t.id::text, 'html'], ''), (SELECT replace(i.payload #>> '{scope,html}', i.payload ->> 'unsubscribeUrl', '#') $FIRST), (WITH RECURSIVE c AS (SELECT payload FROM marketing_delivery.campaign_content WHERE run_id = t.id),
+    coalesce(nullif(nullif({sends}::jsonb #>> ARRAY[t.id::text, 'html'], ''), '$ELSEWHERE'), (SELECT replace(CASE WHEN i.payload ? 'mailed' THEN i.payload ->> 'html' ELSE i.payload #>> '{scope,html}' END, coalesce(i.payload ->> 'unsubscribeUrl', ''), '#') $FIRST), (WITH RECURSIVE c AS (SELECT payload FROM marketing_delivery.campaign_content WHERE run_id = t.id),
       drawn AS (SELECT payload ->> 'html' AS html, 0 AS n FROM c UNION ALL SELECT replace(d.html, 'cid:' || (a ->> 'cid'), concat('data:', coalesce(a ->> 'contentType', 'image/png'), ';base64,', a ->> 'content')), d.n + 1 FROM drawn d, c, LATERAL (SELECT c.payload -> 'attachments' -> d.n AS a) x WHERE a IS NOT NULL) SELECT html FROM drawn ORDER BY n DESC LIMIT 1))
     """
 /// The id of the copy that went with a letter `t`. One that was sent here has its own along with it.

@@ -145,5 +145,16 @@
   "Never empty": "Aldrig tomt",
   "Never rewritten": "Skrivs aldrig om",
   "Only for Scope": "Bara för Scope",
-  "New field": "Nytt fält"
+  "New field": "Nytt fält",
+  "A permanent name is 1 to 50 of a-z, 0-9 and _, and starts with a letter.": "Ett fast namn är 1 till 50 av a-z, 0-9 och _, och börjar med en bokstav.",
+  "Your own kinds and fields have names that begin with c_, such as c_{name}.": "Egna sorter och fält har namn som börjar med c_, som c_{name}.",
+  "Every kind has a {name} already.": "Varje sort har redan {name}.",
+  "Only a record itself holds an id. Use link or any.": "Bara en post själv har ett id. Använd link eller any.",
+  "{kind}.{name} is kept in another way than what it is to hold, so it needs a field of its own.": "{kind}.{name} sparas på ett annat sätt än det som ska stå där, så det behöver ett eget fält.",
+  "The field {name} leads to it. Erase that first.": "Fältet {name} leder hit. Radera det först.",
+  "{field} needs the choice {choice}. {why} You can give it another name.": "{field} behöver alternativet {choice}. {why} Du kan ge det ett annat namn.",
+  "{kind} has no field called {field} with choices.": "{kind} har inget fält med alternativ som heter {field}.",
+  "{field} has no choice called {choice}.": "{field} har inget alternativ som heter {choice}.",
+  "{field} has no other choice called {choice}.": "{field} har inget annat alternativ som heter {choice}.",
+  "{field} cannot be empty, and {count} records have this. Say what they get instead.": "{field} kan inte vara tomt, och {count} poster har det här. Välj vad de får i stället."
 }

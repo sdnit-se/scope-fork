@@ -33,5 +33,6 @@
   "Create API key": "Skapa API-nyckel",
   "Agents": "Agent",
   "API": "API",
-  "Last used": "Användes senast"
+  "Last used": "Användes senast",
+  "There is no role called {role}.": "Det finns ingen roll som heter {role}."
 }

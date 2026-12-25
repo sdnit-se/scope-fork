@@ -8,7 +8,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { Key } from 'ts-key-enum';
 
 import { moved } from '@/records/arrange/changes';
-import { fieldOf } from '@/records/kinds';
+import { fieldOf, mayBegin } from '@/records/kinds';
 import { see, seen, useRows } from '@/records/seen';
 import { useSorry } from '@/records/useSave';
 import { askedFor, type Row } from '@/records/values';
@@ -190,7 +190,7 @@ const OneLane = ({ part, by, groups, card, moving, dragged, here, width, onHold,
         groups={groups}
         onHold={onHold}
         onNew={
-          kind.may.includes('make') && !trashed
+          mayBegin(kind) && !trashed
             ? () => void makeNew(kind, both(view.ask.where, within), valueIn(part))
             : undefined
         }

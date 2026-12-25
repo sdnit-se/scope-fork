@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { type Operations, scope, useFind } from 'scope';
 
+import { addressesIn } from '@/records/addresses';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { useDraft } from '~/areas/unsent';
 import { moment } from '~/areas/mailbox/mail';
@@ -25,10 +26,7 @@ type Draft = Record<
 >;
 
 const addresses = (text: string) =>
-  text
-    .split(/[,;\s]+/)
-    .map((one) => one.trim().toLowerCase())
-    .filter(Boolean);
+  addressesIn(text).map((one) => one.toLowerCase());
 
 const time = (at: string) =>
   new Date(at).toLocaleTimeString(undefined, {

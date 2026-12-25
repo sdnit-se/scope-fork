@@ -35,6 +35,7 @@ import {
   useNewDraft,
   useTakeLeft,
 } from '@/records/form/form';
+import { keepTyped } from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
 import { askedBy } from '@/records/page/layout';
 import { useLayout } from '@/records/page/pages';
@@ -225,8 +226,12 @@ const Fields = ({ form, kind, page }: FormProps) => {
       const next = all[at + (event.shiftKey ? -1 : 1)];
       if (next === undefined) return;
       event.preventDefault();
+      // It opens in a moment, and whoever types on does not wait for that. A box to tick does not open.
+      const field = fieldOf(kind, next.dataset.field ?? '');
+      const endTyped = field?.type === 'flag' ? undefined : keepTyped();
       setTimeout(() => {
-        if (!wrongInput()) next.focus({ focusVisible: true } as FocusOptions);
+        if (wrongInput()) endTyped?.();
+        else next.focus({ focusVisible: true } as FocusOptions);
       });
     }
   };

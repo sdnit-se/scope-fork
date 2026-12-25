@@ -117,7 +117,10 @@ program() {
 # Blood goes on only from what it did last in a store, so each thing that is asked has a store of its own, and those that ask different things go
 # side by side.
 store() {
-  export BLOOD_DB=$PWD/.blood/stores/$1; mkdir -p .blood/stores
+  export BLOOD_DB=$PWD/.blood/stores/$1; mkdir -p .blood; exec 8>.blood/stores.lock; flock 8
+  # In a store of another Blood or of other packages it begins again in every run.
+  if ! cat package.lock - <<< "$version" | cmp --quiet - .blood/stores/of; then rm -rf .blood/stores; mkdir .blood/stores; cat package.lock - <<< "$version" > .blood/stores/of; fi
+  exec 8>&-
   exec 9>"$BLOOD_DB.lock"; flock -n 9 || { echo "The same is under way in this worktree already ($1), and this waits for it." >&2; flock 9; }
   [ -n "$(find .blood/store-main -mmin -720 -print -quit 2>/dev/null)" ] || rm -rf .blood/store-main # the one for all from before
   blood pkg fetch > /dev/null

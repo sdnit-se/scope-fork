@@ -101,7 +101,7 @@ const StyledBox = styled.div`
   }
 `;
 
-/** What stands in an empty box: that one picks something there, or how one writes. */
+/** What stands in an empty box where one picks something. */
 const StyledHint = styled.div`
   align-items: center;
   color: ${themeCssVariables.font.color.light};
@@ -409,10 +409,6 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
             <StyledHint aria-hidden>
               {t`Select`}
               <IconChevronDown size={14} />
-            </StyledHint>
-          ) : field.type === 'prose' ? (
-            <StyledHint aria-hidden>
-              {t`Type '/' for commands, '@' for mentions`}
             </StyledHint>
           ) : null}
           {isOpen && (

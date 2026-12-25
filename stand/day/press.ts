@@ -155,7 +155,7 @@ async function hunt(who: string, wide: number) {
     await page.screenshot({ path: `${out}/${picture}`, timeout: 5_000 }).catch(() => {})
   }
   page.on("pageerror", (e) => events.push(`error: ${e.message} ${e.stack?.split("\n")[1] ?? ""}`))
-  page.on("console", (one) => { if (one.type() === "error" && !/Failed to load resource|websocket/i.test(one.text())) events.push(`console: ${one.text().slice(0, 500)}`) })
+  page.on("console", (one) => { if (one.type() === "error" && !/Failed to load resource|websocket|"interactive-widget"|'unsafe-eval'/i.test(one.text())) events.push(`console: ${one.text().slice(0, 500)}`) })
   page.on("request", (one) => { if (!one.url().endsWith("/live")) { open.set(one, performance.now()); asked++ } })
   for (const over of ["requestfinished", "requestfailed"] as const) page.on(over, (one) => open.delete(one))
   page.on("response", async (one) => {

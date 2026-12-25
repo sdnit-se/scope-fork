@@ -6,9 +6,14 @@ import { ChangeMany } from '@/lists/many/ChangeMany';
 import { targetState } from '@/lists/many/target';
 import { around, field, kind } from '@/records/__tests__/cell';
 
+// It fetches its library when it shows, which nothing here can.
+jest.mock('@/ui/input/components/internal/date/components/DatePickerCalendar', () => ({ DatePickerCalendar: () => null }));
+
 const deal = kind('deal', [
   field('hours', { type: 'number' }),
   field('company', { type: 'link', links: 'company' }),
+  field('stage', { type: 'choice', choices: [{ is: 'offer', words: 'Offert' }] }),
+  field('closes', { type: 'date' }),
   field('skills', { type: 'choices', choices: [{ is: 'blood', words: 'Blood' }, { is: 'rust', words: 'Rust' }] }),
 ]);
 
@@ -43,7 +48,7 @@ it('changes them at the first press while a list of several choices is open', as
   await waitFor(() => expect(change).toHaveBeenCalledWith([expect.objectContaining({ set: { skills: ['blood'] } })], expect.anything()));
 });
 
-it.each(['hours', 'skills', 'company'])('empties %s on none of them when its box is only opened', async (name) => {
+it.each(['hours', 'skills', 'company', 'stage', 'closes'])('empties %s on none of them when its box is only opened', async (name) => {
   const change = jest.spyOn(scope, 'change').mockClear();
   const { cell, button } = show();
   await userEvent.click(cell(name));
@@ -51,6 +56,20 @@ it.each(['hours', 'skills', 'company'])('empties %s on none of them when its box
   await userEvent.click(button());
   expect(screen.queryByText('Tom')).toBeNull();
   expect(change).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['company', 'Inget valt'],
+  ['stage', 'Inget valt'],
+  ['closes', 'Rensa'],
+])('empties %s on all of them when somebody presses %s in its box', async (name, nothing) => {
+  const change = jest.spyOn(scope, 'change').mockResolvedValue({ id: '', changes: [], later: [], answer: { touched: 2 } } as never);
+  const { cell, button } = show();
+  await userEvent.click(cell(name));
+  await userEvent.click(await screen.findByText(nothing));
+  expect(cell(name)).toHaveTextContent('Tom');
+  await userEvent.click(button());
+  await waitFor(() => expect(change).toHaveBeenCalledWith([expect.objectContaining({ set: { [name]: null } })], expect.anything()));
 });
 
 it('changes nothing while what is typed cannot be read', async () => {

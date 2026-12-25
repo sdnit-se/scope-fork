@@ -11,21 +11,29 @@ type Words = {
   word: (english: string) => string;
   amount: string;
   currency: string;
+  /** The decimal mark of the reader, or a point for other programs. */
+  radix: string;
 };
 
 /** Stands before what a spreadsheet would take for a formula. Nobody sees it, and it is taken away again when the file comes back. */
 const HARMLESS = '‍';
 
-/** A cell as a file with commas takes it. */
-export const cell = (value: unknown): string => {
+/** A cell as it stands in a file, whether commas or semicolons part it. */
+export const cell = (value: unknown, radix = '.'): string => {
   if (value === null || value === undefined) return '';
   const text =
     typeof value === 'string'
       ? value.replace(/^(?=[=+\-@\t\r])/, HARMLESS)
-      : JSON.stringify(value);
+      : typeof value === 'number'
+        ? String(value).replace('.', radix)
+        : JSON.stringify(value);
 
-  return /[,"\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  return /[,;"\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
+
+/** A row of a file. Where a comma stands before the decimals Excel takes semicolons between the cells, and puts all in one column without them. */
+export const line = (values: unknown[], radix: string) =>
+  `${values.map((value) => cell(value, radix)).join(radix === ',' ? ';' : ',')}\n`;
 
 export const columnsOf = (fields: Field[], words: Words): Column[] => [
   { heading: 'Id', of: ({ id }) => id },
@@ -95,9 +103,15 @@ export const written = (
   const columns = columnsOf(fields, words);
 
   return [
-    `﻿${columns.map(({ heading }) => cell(heading)).join(',')}\n`,
-    ...rows.map(
-      (row) => `${columns.map(({ of }) => cell(of(row))).join(',')}\n`,
+    `﻿${line(
+      columns.map(({ heading }) => heading),
+      words.radix,
+    )}`,
+    ...rows.map((row) =>
+      line(
+        columns.map(({ of }) => of(row)),
+        words.radix,
+      ),
     ),
   ];
 };

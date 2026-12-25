@@ -108,9 +108,9 @@ describe('written', () => {
   });
 
   it('makes harmless what a spreadsheet would run', () => {
-    expect(['+46701234567', '-1', '@x', 'a=b', 'two\nlines'].map((one) => cell(one))).toEqual(
-      ['‍+46701234567', '‍-1', '‍@x', 'a=b', '"two\nlines"'],
-    );
+    expect(
+      ['+46701234567', '-1', '@x', 'a=b', 'two\nlines'].map((one) => cell(one)),
+    ).toEqual(['‍+46701234567', '‍-1', '‍@x', 'a=b', '"two\nlines"']);
     expect(cell(-1)).toBe('-1');
   });
 });

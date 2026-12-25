@@ -1,6 +1,6 @@
 import { useStore } from 'jotai';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { type Location, useLocation, useNavigate } from 'react-router-dom';
 import { isDefined, isSafeInternalPath } from 'twenty-shared/utils';
 
 import { useWorkspaceRouteObjects } from '@/app/routing/components/WorkspaceRouteObjectsProvider';
@@ -40,8 +40,15 @@ export const SidePanelPathUrlSyncEffect = () => {
     keys: string[];
   } | null>(null);
 
+  /** Where the page was when closing the panel, or going back in it, began to go back over the steps. */
+  const leftRef = useRef<Location | null>(null);
+
   const goTo = useCallback(
-    (nextSearchParams: URLSearchParams, isStep = false) => {
+    (
+      nextSearchParams: URLSearchParams,
+      isStep = false,
+      hash = location.hash,
+    ) => {
       const serializedSearchParams = nextSearchParams.toString();
 
       navigate(
@@ -51,7 +58,7 @@ export const SidePanelPathUrlSyncEffect = () => {
             serializedSearchParams.length > 0
               ? `?${serializedSearchParams}`
               : '',
-          hash: location.hash,
+          hash,
         },
         {
           replace: !isStep,
@@ -82,6 +89,26 @@ export const SidePanelPathUrlSyncEffect = () => {
       routedPath: currentRoutedPath,
       keys,
     };
+
+    const asItIs = new URLSearchParams(searchParams);
+    if (isDefined(currentRoutedPath)) {
+      asItIs.set(SIDE_PANEL_PATH_SEARCH_PARAM, currentRoutedPath);
+    } else {
+      asItIs.delete(SIDE_PANEL_PATH_SEARCH_PARAM);
+    }
+
+    const left = leftRef.current;
+    if (left !== null && left.key !== location.key) {
+      leftRef.current = null;
+      const isAsLeft =
+        pathInUrl === currentRoutedPath && location.hash === left.hash;
+      // That step is as old as the panel. The page stays in the tab that somebody has gone to since, and what they closed stays closed.
+      if (left.pathname === location.pathname && !isAsLeft) {
+        goTo(asItIs, false, left.hash);
+
+        return;
+      }
+    }
 
     if (pathInUrlChanged) {
       const isValidPathInUrl =
@@ -134,22 +161,15 @@ export const SidePanelPathUrlSyncEffect = () => {
       back <= steps &&
       (keys.length === 0 || before.includes(keys[keys.length - 1]))
     ) {
+      leftRef.current = location;
       void navigate(-back);
 
       return;
     }
 
-    const nextSearchParams = new URLSearchParams(searchParams);
-
-    if (isDefined(currentRoutedPath)) {
-      nextSearchParams.set(SIDE_PANEL_PATH_SEARCH_PARAM, currentRoutedPath);
-    } else {
-      nextSearchParams.delete(SIDE_PANEL_PATH_SEARCH_PARAM);
-    }
-
     // Another tab of the same page is no step.
     goTo(
-      nextSearchParams,
+      asItIs,
       isDefined(currentRoutedPath) &&
         before[before.length - 1] !== keys[keys.length - 1],
     );
@@ -159,7 +179,7 @@ export const SidePanelPathUrlSyncEffect = () => {
     openRoutedPageInSidePanel,
     pathInUrl,
     goTo,
-    location.state,
+    location,
     navigate,
     routeObjects,
     searchParams,

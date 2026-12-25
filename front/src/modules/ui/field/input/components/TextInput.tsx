@@ -47,6 +47,7 @@ export type TextInputProps = {
   disabled?: boolean;
   className?: string;
   'aria-label'?: string;
+  'aria-invalid'?: boolean;
 };
 
 const getValue = (value: string, shouldTrim: boolean) => {
@@ -74,6 +75,7 @@ export const TextInput = ({
   disabled,
   className,
   'aria-label': ariaLabel,
+  'aria-invalid': isWrong,
 }: TextInputProps) => {
   const [internalText, setInternalText] = useState(value);
 
@@ -116,6 +118,7 @@ export const TextInput = ({
         disabled={disabled}
         className={className}
         aria-label={ariaLabel}
+        aria-invalid={isWrong}
       />
       {copyButton && (
         <div ref={copyRef}>

@@ -190,6 +190,7 @@ const Number = ({ field, row, typed }: InputProps) => {
             onTyping();
           }}
           copyButton={!isShare}
+          aria-invalid={sorry !== undefined || undefined}
           {...leaving}
         />
         {isShare && (

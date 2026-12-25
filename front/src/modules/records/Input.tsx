@@ -379,7 +379,7 @@ const useAddChoice = (kind: Kind, field: Field) => {
     );
 };
 
-const One = ({ kind, field, row }: InputProps) => {
+const One = ({ kind, field, row, typed }: InputProps) => {
   const { onSubmit, onCancel } = useContext(FieldInputEventContext);
   const value = (row?.[field.name] ?? null) as string | null;
   const pick = (value: string | null) =>
@@ -392,6 +392,7 @@ const One = ({ kind, field, row }: InputProps) => {
       onDismiss={() => onCancel?.()}
     >
       <SelectInput
+        typed={typed}
         options={optionsOf(field.choices ?? [], value)}
         value={value}
         onOptionSelected={({ value }) => pick(value)}
@@ -403,7 +404,7 @@ const One = ({ kind, field, row }: InputProps) => {
   );
 };
 
-const Many = ({ kind, field, row }: InputProps) => {
+const Many = ({ kind, field, row, typed }: InputProps) => {
   const { onSubmit, onEnter, onEscape } = useContext(FieldInputEventContext);
   const [all, setAll] = useState((row?.[field.name] ?? []) as string[]);
   const newValue = { [field.name]: all.length > 0 ? all : null };
@@ -417,6 +418,7 @@ const Many = ({ kind, field, row }: InputProps) => {
       onEscape={onEscape && (() => onEscape({ newValue }))}
     >
       <MultiSelectInput
+        typed={typed}
         options={optionsOf(field.choices ?? [], all)}
         values={all}
         onOptionSelected={(all) => setAll(all ?? [])}
@@ -478,7 +480,7 @@ export const Input = (props: InputProps) => {
     case 'any':
       return <LinkInput {...props} />;
     case 'links':
-      return isAbout(field) ? <AboutInput row={props.row} /> : null;
+      return isAbout(field) ? <AboutInput row={props.row} typed={props.typed} /> : null;
     case 'secret':
       return <Secret {...props} />;
     case 'prose':

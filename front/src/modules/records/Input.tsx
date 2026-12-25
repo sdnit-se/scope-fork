@@ -1,6 +1,5 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { useStore } from 'jotai';
 import { lazy, Suspense, useContext, useLayoutEffect, useState } from 'react';
 import { createPath, useLocation } from 'react-router-dom';
 import { type Choice, type Field, type Kind, type Money } from 'scope';
@@ -37,9 +36,7 @@ import { TextAreaInput } from '@/ui/field/input/components/TextAreaInput';
 import { TextInput } from '@/ui/field/input/components/TextInput';
 import { useTypedDates } from '@/ui/input/components/internal/date/hooks/useTypedDates';
 import { SelectInput } from '@/ui/input/components/SelectInput';
-import { PAGE_GOES } from '@/ui/input/hooks/useLeaveInput';
 import { filterSelectOptionsBySearch } from '@/ui/input/utils/filterSelectOptionsBySearch';
-import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
@@ -133,8 +130,6 @@ const useReading = <T,>(
   sorryOf: (from: T) => string,
 ) => {
   const leaving = useLeaving(field, read);
-  const store = useStore();
-  const instanceId = useInstance();
   const [sorry, setSorry] = useState<string>();
   const { isTold, tell, forget, hold } = useTold();
   const stays = (from: T) => {
@@ -162,10 +157,10 @@ const useReading = <T,>(
       // Whoever has been told, and leaves all the same, lets go of it.
       onEscape: sorry === undefined ? unless(leaving.onEscape) : leaving.onEscape,
       onClickOutside: (event: Out, from: T) => {
-        // The list of currencies or of months, which was opened from the box, has the keyboard. A press there is none beside it.
+        // The list of currencies or of months, which opens from the box, stands elsewhere in the page.
         if (
-          event.type !== PAGE_GOES &&
-          store.get(currentFocusIdSelector.atom) !== instanceId
+          event.target instanceof Element &&
+          event.target.closest('[data-dropdown-content]')
         )
           return;
         const isLetGo = isTold();

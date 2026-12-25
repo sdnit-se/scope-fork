@@ -160,9 +160,8 @@ describe('an import', () => {
     expect([...line.wrong]).toEqual([2]);
     const row = { revenue: { amount: 1, currency: 'SEK' } };
     const is = { id: 'old', trashed: false, row };
-    expect(
-      changeOf(company, [one, currency], { ...empty, is }, false),
-    ).toBeUndefined();
+    for (const some of [[one, currency], [currency]])
+      expect(changeOf(company, some, { ...empty, is }, false)).toBeUndefined();
   });
 
   it.each([

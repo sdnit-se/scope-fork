@@ -282,14 +282,9 @@ export const changeOf = (
     if (value === undefined || field.type === 'id') continue;
     const before = is?.row[field.name];
     if (field.type === 'money') {
-      // A currency alone does not make another amount of the one that is there.
-      if (
-        !says.has(`${field.name}.amount`) &&
-        places.some((one) => one?.part === 'amount' && one.field === field)
-      )
-        continue;
       const was = before as { amount: number; currency: string } | null;
-      const amount = says.get(`${field.name}.amount`) ?? was?.amount;
+      // A currency alone does not make another amount of the one that is there.
+      const amount = says.get(`${field.name}.amount`);
       if (amount === undefined) continue;
       const usual = usualIn(field);
       const had = was?.currency ?? usual;

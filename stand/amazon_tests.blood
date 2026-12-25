@@ -73,19 +73,23 @@ test "what a letter breaks of the rules for mail is said" {
 test "Amazon refuses a sender it does not know, a set it does not have, and too many at once" {
     provide { Trying } {
         let w = example()?
-        assert amazon(mut w, "kim@kund.example.test", "", "crm@else.example.test") == "554 Message rejected: Email address is not verified. The following identities failed the check in region EU-NORTH-1: crm@else.example.test"
-        assert amazon(mut w, "kim@kund.example.test", "X-SES-CONFIGURATION-SET: none\n").starts_with("554 Configuration set <none>") && w.letters.is_empty() && reports(mut w).len() == 1
+        assert amazon(mut w, "kim@kund.example.test", "", "crm@else.example.test") == "554 Access denied: User 'arn:aws:iam::111122223333:user/scope-mail' is not authorized to perform 'ses:SendRawEmail' on resource 'arn:aws:ses:eu-north-1:111122223333:identity/crm@else.example.test'"
+        assert amazon(mut w, "kim@kund.example.test", "X-SES-CONFIGURATION-SET: none\n")== "554 Configuration Set does not exist: Configuration set <none> does not exist." && w.letters.is_empty() && reports(mut w).len() == 1
         // Who hands it over has to be known as well as who it says it is from. One address may be known without its whole domain.
         w.amazon.setup.senders.push("One@else.example.test")
-        for (from, said) in [("one@else.example.test", "250 "), ("two@else.example.test", "554 Message rejected")] { assert w.amazon_takes(from, ["a@example.test"], as_mail("From: =?utf-8?q?Lund=2C_=C3=85sa?= <crm@scope.example.test>\n\n"), TODAY).starts_with(said) }
+        for (from, said) in [("one@else.example.test", "250 "), ("two@else.example.test", "554 Access denied")] { assert w.amazon_takes(from, ["a@example.test"], as_mail("From: =?utf-8?q?Lund=2C_=C3=85sa?= <crm@scope.example.test>\n\n"), TODAY).starts_with(said) }
         assert w.amazon_takes("crm@scope.example.test", ["a$i@example.test" for i in 0..51], as_mail("From: crm@scope.example.test\n\n"), TODAY).starts_with("554 Transaction failed: Recipient count")
+        for (letter, said) in [("From: \n\n", "554 Transaction failed: Empty required header 'From'."), ("Subject: a\nsubject: b\n\n", "554 Transaction failed: Duplicate header 'Subject'."), ("X-SES-MESSAGE-TAGS: letter=a b\n\n", "554 Transaction failed: Invalid tag value <a b>:"), ("Subject: nobody says who it is from\n\n", "250 Ok "), ("no head at all", "250 Ok ")] {
+            let answer = w.amazon_takes("crm@scope.example.test", ["a@example.test"], as_mail(letter), TODAY)
+            std.test.assert_msg(answer.starts_with(said), "$letter: $answer")
+        }
     }
 }
 
 test "an address that bounced for good or complained is blocked by Amazon itself from then on" {
     provide { Trying } {
         let w = example()?
-        let all: Vec<(str, str)> = [("bounce@simulator.amazonses.com", "Send Bounce"), ("bounce+x@simulator.amazonses.com", "Send Bounce"), ("complaint@simulator.amazonses.com", "Send Delivery Complaint"), ("suppressionlist@simulator.amazonses.com", "Send Bounce"), ("success@simulator.amazonses.com", "Send Delivery")]
+        let all: Vec<(str, str)> = [("bounce@simulator.amazonses.com", "Send Bounce"), ("bounce+x@simulator.amazonses.com", "Send Bounce"), ("complaint@simulator.amazonses.com", "Send Complaint Delivery"), ("ooto@simulator.amazonses.com", "Send Bounce Delivery"), ("suppressionlist@simulator.amazonses.com", "Send Bounce"), ("success@simulator.amazonses.com", "Send Delivery")]
         let _ = reports(mut w)
         for (to, expected) in all { let _ = amazon(mut w, to); assert kinds(reports(mut w)) == expected }
         // Each kind under its own name, and what it says in a field that is called after it.
@@ -178,5 +182,27 @@ test "a question to the queue counts only with a signature that holds" {
         assert w.web(elsewhere, TODAY).answer.status == 403
         for more in [("MaxNumberOfMessages", number(11)), ("WaitTimeSeconds", number(21)), ("VisibilityTimeout", number(43_201)), ("VisibilityTimeout", number(9_223_372_036_854_775_807))] { assert queue(mut w, "ReceiveMessage", [more.clone()]).answer.status == 400 }
         assert queue(mut w, "PurgeQueue").answer.status == 501
+    }
+}
+
+test "Amazon takes three hundred at once from somebody who was quiet, and then fourteen a second" {
+    provide { Trying } {
+        let w = example()?
+        let letter = as_mail("From: crm@scope.example.test\n\n")
+        for (at, some) in [(TODAY, 300u64), (TODAY + 1_000, 14), (TODAY + 500, 0), (TODAY + HOUR, 300)] {
+            let n: u64 = 0
+            while w.amazon_takes("crm@scope.example.test", ["a@example.test"], letter, at).starts_with("250") { n += 1 }
+            assert n == some && w.amazon_takes("crm@scope.example.test", ["a@example.test"], letter, at) == "454 Throttling failure: Maximum sending rate exceeded."
+        }
+    }
+}
+
+test "those at one place are told of in one report" {
+    provide { Trying } {
+        let w = example()?
+        let _ = reports(mut w)
+        let _ = w.amazon_takes("crm@scope.example.test", ["a@one.example.test", "b@two.example.test", "c@one.example.test"], as_mail("From: crm@scope.example.test\nX-SES-CONFIGURATION-SET: letters\n\n"), TODAY)
+        let all = reports(mut w)
+        assert kinds(all) == "Send Delivery Delivery" && at(all[1], "delivery.recipients.1") == "c@one.example.test" && at(all[2], "delivery.recipients.0") == "b@two.example.test"
     }
 }

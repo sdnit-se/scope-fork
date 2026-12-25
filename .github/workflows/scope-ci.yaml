@@ -91,7 +91,7 @@ jobs:
           PROGRAMS = {
               "front": ("front/", "server/client/"),
               "move": ("move/base/", "move/prove/", "move/main.blood", "move/check.sh", "move/package.blood", *BLOOD),
-              "server": ("server/base/", "server/client/", "server/prove/", "server/main.blood", "server/check.sh", "server/package.blood", *BLOOD),
+              "server": ("server/base/", "server/client/", "server/letters/", "server/prove/", "stand/smtp.blood", "stand/amazon.blood", "server/main.blood", "server/check.sh", "server/package.blood", *BLOOD),
               "stand": ("stand/", "start", "front/look.ts", *BLOOD),
           }
           # What a change beside these can break is seen by one part of their checks. The queue tries all of `move` and the server then, or main

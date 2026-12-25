@@ -25,7 +25,7 @@ test "a bounce or a complaint ends all mail to the address, is counted once, and
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             sending("on")?
             let olga = olga()?
-            let emails: Vec<str> = ["anna@acme.example", "bo@acme.example", "cia@acme.example"]
+            let emails: Vec<str> = ["anna@acme.example", "bo@acme.example", "cia@acme.example", "dan@acme.example"]
             let (list, _) = listed_people(olga, emails)?
             let mailing = pressed(olga, mail_to(olga, list, "business")?)
             let _ = all_done()?
@@ -36,6 +36,9 @@ test "a bounce or a complaint ends all mail to the address, is counted once, and
                 event_of(of[1], "Bounce", ",\"bounce\":{\"timestamp\":\"2026-12-01T10:00:05Z\",\"feedbackId\":\"f1\",\"bounceType\":\"Permanent\",\"bounceSubType\":\"General\",\"bouncedRecipients\":[{\"emailAddress\":\"Bo@acme.example\",\"diagnosticCode\":\"550 no such user\"}]}", emails[1]),
                 event_of(of[2], "Complaint", ",\"complaint\":{\"timestamp\":\"2026-12-01T11:00:05Z\",\"feedbackId\":\"f2\",\"complainedRecipients\":[{\"emailAddress\":\"cia@acme.example\"}]}", emails[2]),
                 event_of(of[0], "Bounce", ",\"bounce\":{\"timestamp\":\"2026-12-01T10:00:09Z\",\"feedbackId\":\"f3\",\"bounceType\":\"Transient\",\"bounceSubType\":\"MailboxFull\",\"bouncedRecipients\":[{\"emailAddress\":\"anna@acme.example\"}]}", emails[0]),
+                // Dan is away, and his mail program says so. That is no bounce.
+                event_of(of[3], "Delivery", ",\"delivery\":{\"timestamp\":\"2026-12-01T10:00:05Z\",\"recipients\":[\"dan@acme.example\"],\"smtpResponse\":\"250 ok\"}", emails[3]),
+                event_of(of[3], "Bounce", ",\"bounce\":{\"timestamp\":\"2026-12-01T10:00:06Z\",\"feedbackId\":\"f4\",\"bounceType\":\"Undetermined\",\"bounceSubType\":\"Undetermined\",\"bouncedRecipients\":[{\"emailAddress\":\"dan@acme.example\"}]}", emails[3]),
                 "Successfully validated SNS topic for Amazon SES event publishing.",
             ]
             queue_holds(all)?
@@ -43,8 +46,8 @@ test "a bounce or a complaint ends all mail to the address, is counted once, and
             all.reverse()
             all.push("{\"Type\":\"Notification\",\"Message\":${std.json.encode(all[1])}}")
             queue_holds(all)?
-            assert at(tried(olga, "find", asking("mailing", r#"{"fields":["delivered","bounced","complained"]}"#))?, "rows.0") == "{\"id\":\"$mailing\",\"delivered\":1,\"bounced\":2,\"complained\":1}" && count(sql"SELECT FROM report")? == "4"
-            assert left_out(olga, list, "business")? == "anna:gets it bo:stopped cia:stopped"
+            assert at(tried(olga, "find", asking("mailing", r#"{"fields":["delivered","bounced","complained"]}"#))?, "rows.0") == "{\"id\":\"$mailing\",\"delivered\":2,\"bounced\":2,\"complained\":1}" && count(sql"SELECT FROM report")? == "6"
+            assert left_out(olga, list, "business")? == "anna:gets it bo:stopped cia:stopped dan:gets it"
             assert Db.ask(sql"SELECT string_agg(concat_ws('|', stopped_why, stopped_at AT TIME ZONE 'UTC'), ' ' ORDER BY stopped_why) FROM address WHERE stopped_at IS NOT NULL")? == "bounced|2026-12-01 10:00:05 complained|2026-12-01 11:00:05"
             // Signed as Amazon wants it, and off the queue only once it is written down.
             let asked = Posted.posted().filter({ one => one.contains("sqs.eu-north-1") })

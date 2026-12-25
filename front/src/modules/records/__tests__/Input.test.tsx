@@ -4,9 +4,17 @@ import { scope } from 'scope';
 
 import { field, kind, open } from '@/records/__tests__/cell';
 
+// It fetches its library when it shows, which nothing here can.
+jest.mock(
+  '@/ui/input/components/internal/date/components/DatePickerCalendar',
+  () => ({ DatePickerCalendar: () => null }),
+);
+
 const name = field('name');
 const chance = field('chance', { type: 'number', shown: { as: 'percent' } });
 const amount = field('amount', { type: 'money' });
+const closes = field('closes', { type: 'date' });
+const due = field('due', { type: 'time' });
 const email = field('email', { type: 'email', shown: { more: 'more_emails' } });
 const phone = field('phone', { shown: { as: 'phone' } });
 const words = field('skills', { type: 'choices' });
@@ -54,11 +62,78 @@ describe('a number', () => {
     expect(left).toEqual([{ by: 'enter', saved: { chance: 0.125 } }]);
   });
 
-  it('is not saved when it is none', async () => {
+  it('stays in the box and says so when it is none', async () => {
     const { box, left } = open(chance, { chance: 0.5 });
     await userEvent.clear(box());
     await userEvent.type(box(), 'half{Enter}');
-    expect(left).toEqual([{ by: 'enter' }]);
+    expect(screen.getByRole('alert')).toBeVisible();
+    await userEvent.tab();
+    expect(left).toEqual([]);
+    await userEvent.keyboard('{Escape}');
+    expect(left).toEqual([{ by: 'escape' }]);
+  });
+});
+
+describe('a day', () => {
+  beforeAll(() => {
+    jest.useFakeTimers({
+      doNotFake: ['setTimeout', 'queueMicrotask', 'nextTick'],
+      now: new Date('2026-12-25T12:00:00Z'),
+    });
+  });
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
+  it.each(['{Enter}', '{Tab}', '{Escape}'])(
+    'is typed as soon as the box opens, and left with %s',
+    async (key) => {
+      const { left } = open(closes, { closes: '2026-11-01' });
+      await userEvent.keyboard(`15/1${key}`);
+      expect(left[0].saved).toEqual({ closes: '2027-01-15' });
+    },
+  );
+
+  it('begins with what was typed on the cell', async () => {
+    const { box, left } = open(closes, {}, { typed: '2' });
+    await userEvent.type(box(), '4 dec{Enter}');
+    expect(left[0].saved).toEqual({ closes: '2026-12-24' });
+  });
+
+  it('is empty in the box while it is, and stays so', async () => {
+    const { box, left } = open(closes);
+    expect(box()).toHaveValue('');
+    await userEvent.keyboard('{Enter}');
+    expect(left).toEqual([{ by: 'enter', saved: { closes: null } }]);
+  });
+
+  it('stays in the box and says so when it is none', async () => {
+    const { left, elsewhere } = open(closes);
+    await userEvent.keyboard('31/2');
+    await elsewhere();
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
+  });
+
+  it('has a time, of which only that may be typed', async () => {
+    const { left } = open(due, { due: '2026-12-28T13:37:12Z' });
+    await userEvent.keyboard('0830{Enter}');
+    expect(left[0].saved).toEqual({ due: '2026-12-28T07:30:00Z' });
+  });
+
+  it('keeps its seconds when nobody changes it', async () => {
+    const { left } = open(due, { due: '2026-12-28T13:37:12Z' });
+    await userEvent.keyboard('{Enter}');
+    expect(left[0].saved).toEqual({ due: '2026-12-28T13:37:12Z' });
+  });
+
+  it('is not left with a time that is none', async () => {
+    const { left } = open(due, { due: '2026-12-28T13:37:12Z' });
+    const time = screen.getAllByRole('textbox')[1];
+    await userEvent.clear(time);
+    await userEvent.type(time, '25:00{Enter}');
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
   });
 });
 

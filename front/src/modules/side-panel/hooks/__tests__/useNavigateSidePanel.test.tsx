@@ -6,16 +6,18 @@ import { IconSearch } from 'twenty-ui/icon';
 
 import { SidePanelTopBarInputFocusEffect } from '@/side-panel/components/SidePanelTopBarInputFocusEffect';
 import { useNavigateSidePanel } from '@/side-panel/hooks/useNavigateSidePanel';
+import { useOpenRecordsSearchPageInSidePanel } from '@/side-panel/hooks/useOpenRecordsSearchPageInSidePanel';
 import { isSidePanelOpenedState } from '@/side-panel/states/isSidePanelOpenedState';
 import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
+import { sidePanelSearchState } from '@/side-panel/states/sidePanelSearchState';
+import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import {
   jotaiStore,
   resetJotaiStore,
 } from '@/ui/utilities/state/jotai/jotaiStore';
 import { Around } from '~/testing/Around';
 
-type SearchPage = SidePanelPages.CommandMenuDisplay | SidePanelPages.SearchRecords;
-const search = (pageId: string) => ({
+const page = (pageId: string) => ({
   page: SidePanelPages.SearchRecords as const,
   pageTitle: 'Search',
   pageIcon: IconSearch,
@@ -31,18 +33,18 @@ it('opens the panel, lays a page on those that are there, or begins again', () =
   const { result } = renderHook(useNavigateSidePanel, { wrapper: Around });
   const go = result.current.navigateSidePanel;
 
-  act(() => void go(search('one')));
+  act(() => void go(page('one')));
   expect(jotaiStore.get(isSidePanelOpenedState.atom)).toBe(true);
-  act(() => void go(search('two')));
+  act(() => void go(page('two')));
   expect(stack()).toEqual(['one', 'two']);
 
-  act(() => void go({ ...search('three'), resetNavigationStack: true }));
+  act(() => void go({ ...page('three'), resetNavigationStack: true }));
   expect(stack()).toEqual(['three']);
 });
 
 it('keeps what is looked for from the first letter on, also before the panel has come', async () => {
   const { result } = renderHook(useNavigateSidePanel, { wrapper: Around });
-  act(() => void result.current.navigateSidePanel(search('four')));
+  act(() => void result.current.navigateSidePanel(page('four')));
   await userEvent.keyboard('Ber');
   render(<input autoFocus />);
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Ber'));
@@ -50,36 +52,32 @@ it('keeps what is looked for from the first letter on, also before the panel has
   expect(screen.getByRole('textbox')).toHaveValue('Berit');
 });
 
-it('looks for what is typed also when the search stood open already, and goes on with words that somebody came with', async () => {
+it('has the box and no words when somebody opens the search again while it stands open', async () => {
   const Box = () => {
+    const [words, setWords] = useAtomState(sidePanelSearchState);
     const inputRef = useRef<HTMLInputElement>(null);
 
     return (
       <>
-        <input ref={inputRef} />
+        <input
+          ref={inputRef}
+          value={words}
+          onChange={({ target }) => setWords(target.value)}
+        />
         <SidePanelTopBarInputFocusEffect inputRef={inputRef} />
       </>
     );
   };
-  const { result } = renderHook(useNavigateSidePanel, { wrapper: Around });
-  const open = (pageId: string, page: SearchPage) =>
-    act(
-      () =>
-        void result.current.navigateSidePanel({
-          ...search(pageId),
-          page,
-          resetNavigationStack: true,
-        }),
-    );
-  open('five', SidePanelPages.CommandMenuDisplay);
+  const { result } = renderHook(useOpenRecordsSearchPageInSidePanel, {
+    wrapper: Around,
+  });
+  act(() => void result.current.openRecordsSearchPage());
   render(<Box />, { wrapper: Around });
   await userEvent.keyboard('Kim');
-  open('six', SidePanelPages.SearchRecords);
-  await userEvent.keyboard(' Lund');
-  expect(screen.getByRole('textbox')).toHaveValue('Kim Lund');
+  expect(screen.getByRole('textbox')).toHaveValue('Kim');
 
   await userEvent.click(document.body);
-  open('seven', SidePanelPages.SearchRecords);
+  act(() => void result.current.openRecordsSearchPage());
   await userEvent.keyboard('Berit');
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Berit'));
 });

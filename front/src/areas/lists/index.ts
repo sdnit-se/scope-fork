@@ -10,6 +10,7 @@ import {
 
 import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { isTrashHere } from '@/lists/many/target';
+import { mayBegin } from '@/records/kinds';
 import { type Area } from '~/areas/area';
 import {
   useErase,
@@ -59,7 +60,8 @@ export default {
       shown: true,
       text: 'Create',
       usePress: useMake,
-      when: (here) => isList(here) && may(here, 'make') && !isTrashHere(),
+      when: (here) =>
+        isList(here) && mayBegin(here.kind) && !isTrashHere(),
     },
     {
       name: 'list.change',

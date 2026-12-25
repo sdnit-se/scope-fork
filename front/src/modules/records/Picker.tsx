@@ -9,7 +9,7 @@ import { IconForbid, IconPlus } from 'twenty-ui/icon';
 import { ListItem } from 'twenty-ui/primitives/navigation';
 
 import { RecordPickerLoadingSkeletonList } from '@/object-record/record-picker/components/RecordPickerLoadingSkeletonList';
-import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { fieldOf, kindOf, kindsState, mayBegin } from '@/records/kinds';
 import { called, shapeOf } from '@/records/values';
 import { SelectOptionIcon } from '@/ui/input/components/SelectOptionIcon';
 import { DropdownMenuItemsContainer } from '@/ui/layout/dropdown/components/DropdownMenuItemsContainer';
@@ -215,11 +215,11 @@ export const Picker = ({
 
         // One that has to have more than a name, as a colleague has an address, cannot be made of what was typed.
         return (
-          kind?.may.includes('make') &&
+          kind !== undefined &&
+          mayBegin(kind) &&
           fieldOf(kind, kind.label) !== undefined &&
           kind.fields.every(
-            ({ name, needed, sets }) =>
-              !needed || !sets || name in called(kind, 'x y'),
+            ({ name, needed }) => !needed || name in called(kind, 'x y'),
           )
         );
       })

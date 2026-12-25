@@ -76,7 +76,11 @@ priv fn tables_closed(r: Ready, areas: Vec<str>, place: Place) -> Vec<str> {
 /// have changed hands.
 priv fn handed_over(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bool, Vec<str>) needs { Old, New, Crypto, std.Log } fails { Trouble } {
     whole_kinds(plan, areas)?
-    if already(areas)? { return return_from(["All of it had changed hands before."], true) }
+    if already(areas)? {
+        // A way back that was cut off in its first minute has laid them to rest and no more.
+        New.say("DELETE FROM resting WHERE area = ANY (${listed(areas)}); SELECT pg_notify('scope', '')")?
+        return return_from(["All of it had changed hands before."], true)
+    }
     let (_, c) = looked_over(plan, areas, .First)?
     if in_the_way(c, aside, waits) is .Some(why) {
         let said = c.said.clone()

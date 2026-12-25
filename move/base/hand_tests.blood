@@ -126,7 +126,9 @@ test "nothing changes hands while something differs, does not fit or is half of 
             // Somebody knows of the one, and it is not a different one.
             assert handing(["audience"], 2)?.contains("do not fit") && handing(["audience"], 1)? == "done"
             // Whoever starts the same again hears that it is done, and part of it is a mistake.
-            assert handing(["audience"])? == "done" && here("SELECT count(*) AS n FROM move.handed")? == "1"
+            // What a way back laid to rest before it was cut off is awake again.
+            New.say("INSERT INTO resting VALUES ('audience', now())")?
+            assert handing(["audience"])? == "done" && here("SELECT count(*) AS n FROM move.handed")? == "1" && here("SELECT count(*) AS n FROM resting WHERE area = 'audience'")? == "0"
             let twice = try handing(["audience", "activity"])
             assert twice is .Err(e) && e.why == "audience has been handed over already."
             // One that is on its way back is with nobody.

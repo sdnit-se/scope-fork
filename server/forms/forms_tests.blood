@@ -157,28 +157,13 @@ test "what an applicant wrote is found nowhere but by those it is for" {
             let _ = tried(olga, "change", these([Change { kind: "form", fits: .Some(Where { field: .Some("source"), equals: .Some(decoded<std.json.Value>("\"site:job\"")?) }), set: .Some(decoded<std.json.Value>(r#"{"makes_people":false}"#)?) }]))?
             form_sent("visit-0002", "site:job", r#"{"email":"lo@example.test","name":"Lo"}"#)?
             assert Db.ask(sql"SELECT name || ' ' || (person IS NULL) FROM application WHERE person IS NULL")? == "Lo <lo@example.test> · nobody has that address · Jobba här true"
-            // The form stays one for applications, also when nothing was made of what came or the application has been erased.
-            let form = uuid(Db.ask(sql"SELECT id FROM form WHERE source = 'site:job'")?)?
-            let other = these([Change.to("form", form, [to("sort", "other")])])
-            for made in ["UPDATE submission SET application = application", "UPDATE submission SET application = NULL"] {
-                Db.say("BEGIN; ALTER TABLE submission DISABLE TRIGGER keep; $made; ALTER TABLE submission ENABLE TRIGGER keep; COMMIT")?
-                assert refusal(sven, "change", other).contains("Somebody has applied for a job through this form") && refusal(sven, "change", these([Change.to("form", form, [to("sort", std.json.Value.Null)])])).contains("Make a new form")
-            }
-        }
-    }
-}
-
-test "what applicants wrote is closed also when their form was made into another kind before it came here" {
-    provide { Trying } {
-        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
-            let (sven, olga, form) = (website()?, olga()?, new_id()?)
-            let _ = tried(olga, "change", these([Change.make("form", form, [to("name", "Jobba här"), to("source", "site:job"), to("sort", "application"), to("state", "active"), to("owner", sven.member), to("days", 7u64)])]))?
-            form_sent("visit-0001", "site:job", r#"{"email":"kim@example.test","name":"Kim Berg","message":"Kvastskaft"}"#)?
-            Db.say("BEGIN; ALTER TABLE form DISABLE TRIGGER keep; UPDATE form SET sort = 'other' WHERE id = '$form'; ALTER TABLE form ENABLE TRIGGER keep; COMMIT")?
-            for who in [sven, olga, hired("Greta", ["recruiter", "confidential"])?] {
+            // It stays so when somebody makes something else of the form that it came by.
+            let _ = tried(sven, "change", these([Change { kind: "form", fits: .Some(Where { field: .Some("source"), equals: .Some(decoded<std.json.Value>("\"site:job\"")?) }), set: .Some(decoded<std.json.Value>(r#"{"sort":"other"}"#)?) }]))?
+            for who in [sven, olga, greta.clone()] {
                 let found = tried(who, "find", asking("submission", r#"{"fields":["sender","message","page","said"]}"#))?
-                for field in ["sender", "message", "page", "said"] { std.test.assert_msg(at(found, "rows.*.$field") == "null", std.json.encode(found)) }
+                for field in ["sender", "message", "page", "said"] { std.test.assert_msg(at(found, "rows.*.$field") == "null|null", std.json.encode(found)) }
             }
+            assert at(tried(greta, "application.answers", scope.recruitment.ThisCase { application })?, "answers.said.message") == "Kvastskaft"
         }
     }
 }

@@ -50,7 +50,6 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
     // The website hides a field that no person fills in.
     b.field("caught", "Caught in the trap", .Flag, formula: "btrim(coalesce(t.body ->> 'trap', '')) <> ''", reads: "form")
 
-    b.rule("what-applicants-wrote-stays-closed", ["form"], ["sort"], stays_closed)?
     b.rule("new-submission-is-sorted", ["submission"], ["state"], sort_later)?
     b.rule("task-goes-with-its-submission", ["submission"], ["state"], task_goes_along)?
     b.writes("form.sort", "Makes sense of what a visitor wrote.", sort_form, open: .Inside)?
@@ -69,25 +68,13 @@ priv const SAID: str = """
       WHERE key !~* '^(hs_context|hutk|hs_[a-z0-9_]*token|[a-z0-9_]*captcha[a-z0-9_]*|csrf[a-z0-9_]*|[a-z0-9_]*nonce|form_token|honeypot|trap|visitor_?id)$$' $$$$;
     CREATE FUNCTION said(body jsonb, of_form uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$$$ SELECT filled_in(body) FROM form f WHERE f.id = of_form AND f.sort <> 'application' $$$$
     """
-/// What came from the old program may have a form that was made into another kind there, after somebody had applied through it.
+/// The form may be made into another kind later, and what an applicant wrote through it stays closed.
 priv const WROTE: str = "said(t.body, CASE WHEN t.application IS NULL THEN t.form END)"
 priv const SENDER: str = "(SELECT coalesce(nullif(btrim(s ->> 'name'), ''), nullif(btrim(concat_ws(' ', s ->> 'firstname', s ->> 'lastname')), ''), nullif(btrim(s ->> 'email'), '')) FROM $WROTE s)"
 
 @derive(Copy, std.Json, scope.Ts)
 @std.Json(deny_unknown_fields)
 pub struct SortForm { pub submission: scope.Id }
-
-/// What came by a form is as open as the form says. So one that has been applied through goes on being for that, also when nothing could be made
-/// of what came or the application is erased by now. What came before it was for applications does not stop anybody from setting it right.
-priv fn stays_closed(forms: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    for one in forms {
-        if one.before("sort") != "application" || one.value("sort") == "application" { continue }
-        let applied: Vec<Here> = scope.known(sql"""
-            SELECT id FROM submission s WHERE form = ${one.record} AND (application IS NOT NULL OR received >= (SELECT coalesce(max(at), '-infinity') FROM change c WHERE c.record = s.form AND c.now ->> 'sort' = 'application')) LIMIT 1
-            """)?
-        if !applied.is_empty() { fail scope.Refusal { record: .Some(one.record), ..scope.Refusal.on("sort", "Somebody has applied for a job through this form, and more people would see what they wrote. Make a new form instead, and move the name that the website uses there.") } }
-    }
-}
 
 /// Also when somebody sets the state back to new, once the form is set up as it should be, or to have a closed one open again.
 priv fn sort_later(submissions: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {

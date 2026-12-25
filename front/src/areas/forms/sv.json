@@ -51,7 +51,6 @@
   "The form has nobody who is responsible for it.": "Formuläret har ingen ansvarig.",
   "The form does not say in how many days an application is to be answered.": "Formuläret säger inte inom hur många dagar en ansökan ska besvaras.",
   "A hidden field was filled in, which no person does, so it stays among the spam.": "Ett dolt fält var ifyllt, vilket ingen människa gör, så det ligger kvar som skräp.",
-  "Somebody has applied for a job through this form, and more people would see what they wrote. Make a new form instead, and move the name that the website uses there.": "Någon har sökt jobb genom det här formuläret, och fler skulle se vad de skrev. Skapa ett nytt formulär i stället och flytta dit namnet som webben använder.",
   "That submission is gone, or closed to you.": "Formuläret finns inte längre, eller är stängt för dig.",
   "It is being sorted right now. Try again in a moment.": "Det sorteras just nu. Försök igen om en stund.",
   "It is among the spam. Take it back first.": "Det ligger som skräp. Återställ det först.",

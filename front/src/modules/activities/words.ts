@@ -209,6 +209,9 @@ export const write = (words: Omit<Words, 'sent'>) => {
   left.delete(id);
   typed.add(id);
   if (about !== undefined) boxes.set(about, id);
+  // The browser keeps for a while what was sent last. Whoever begins anew has before them what stands there now, and says so.
+  if (!texts.has(id) && words.from !== undefined)
+    knowns.set(id, { ...knownOf(id, words), from: words.from });
   const { made, from, at } = knownOf(id, words);
   const last = Math.max(at, textOf(id)?.at ?? 0);
   const text = { ...words, made, from, at: Math.max(Date.now(), last + 1) };

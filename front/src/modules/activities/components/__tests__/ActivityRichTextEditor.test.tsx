@@ -152,8 +152,6 @@ it('begins from what a colleague has written since it was closed, and not from t
   type('Kim ringde');
   await waitFor(() => expect(wordsOf(row.id as string)?.words.sent).toBe(true));
   close();
-  // For ten seconds the browser keeps what was sent, for its other tabs.
-  localStorage.clear();
   Object.assign(row, { body: 'Åsa skrev', blocks: textOf(line('Åsa skrev')) });
   await openAgain();
   type('Och Kim ');

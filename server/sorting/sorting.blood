@@ -305,7 +305,7 @@ priv fn listed(way: scope.gmail.Way) -> Latest needs { scope.Outside, scope.Vaul
 }
 
 priv fn as_listed(_way: scope.gmail.Way, found: Latest) -> Latest needs { scope.Records } fails { scope.Refusal } {
-    Latest { done: scope.known(sql"SELECT message, keys FROM sorted WHERE member = ${scope.Records.by().member} AND state NOT IN ('undone', 'kept') AND message = ANY (${scope.listed(found.ids)})")?, ..found.clone() }
+    Latest { done: scope.known(sql"SELECT message, coalesce(keys, '{}') AS keys FROM sorted WHERE member = ${scope.Records.by().member} AND state NOT IN ('undone', 'kept') AND message = ANY (${scope.listed(found.ids)})")?, ..found.clone() }
 }
 
 @derive(std.Json, scope.Ts)
@@ -814,7 +814,8 @@ priv fn undo(ask: UndoSorting) -> scope.Touched needs { scope.Records } fails { 
         scope.Records.erase_all([one.id for one in meant])?
         stop(box.id, "")?
     }
-    if !of.is_empty() { let _ = scope.Records.put([scope.Change.to("sorted", one.id, [scope.to("state", "undoing")]) for one in of])?; apply_later(box.id)? }
+    // All in one statement, or whoever has sorted for months could never do this.
+    if !of.is_empty() { let _ = scope.Records.put([scope.Change { kind: "sorted", fits: .Some(scope.decoded("{\"field\":\"id\",\"is\":${std.json.encode([one.id for one in of])}}")?), set: .Some(scope.decoded("{\"state\":\"undoing\"}")?) }])?; apply_later(box.id)? }
     scope.Touched { touched: of.len() }
 }
 
@@ -838,13 +839,16 @@ priv fn settle(ask: SettleSorted) -> scope.Nothing needs { scope.Records } fails
     scope.Nothing {}
 }
 
-/// Whoever disconnects leaves nothing here of what was sorted. The labels stay in Gmail.
+/// Whoever disconnects leaves nothing here of what was sorted. The labels stay in Gmail. There can be thousands of mails, and with all of them to
+/// erase nobody could disconnect or be said to have left, so `forget` does that right afterwards.
 priv fn gone(connections: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     let all: Vec<One> = scope.known(sql"""
-        SELECT x.id FROM connection c JOIN (SELECT id, member FROM label UNION ALL SELECT id, member FROM sorted) x ON x.member = c.member WHERE c.id = ANY (${scope.listed(["${one.record}" for one in connections])}::uuid[]) AND c.purpose = 'sort' AND c.over_at IS NOT NULL
+        SELECT x.id FROM connection c JOIN label x ON x.member = c.member WHERE c.id = ANY (${scope.listed(["${one.record}" for one in connections])}::uuid[]) AND c.purpose = 'sort' AND c.over_at IS NOT NULL
           AND NOT EXISTS (SELECT FROM connection o WHERE o.member = c.member AND o.purpose = 'sort' AND o.over_at IS NULL)
         """)?
+    if all.is_empty() { return }
     scope.Records.erase_all([one.id for one in all])?
+    scope.later("sort.forget", scope.Nothing {}, "sort.forget:${connections[0].n}")?
 }
 
 // ── What it has done ──
@@ -916,10 +920,16 @@ priv fn opened(sealed: Option<str>, field: str, id: scope.Id) -> str needs { sco
     scope.Vault.open(scope.Secret.found(text, "sorted.$field:$id"))?
 }
 
-/// Of the latest 500 of each it is remembered who wrote and about what.
+/// So many are erased in one go, since nobody else can save anything meanwhile.
+priv const AT_ONCE: u64 = 1_000
+
+/// Of the latest 500 of each it is remembered who wrote and about what, and nothing of whoever has disconnected.
 priv fn forget(_ask: scope.Nothing) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
-    let old: Vec<One> = scope.known(sql"SELECT id FROM (SELECT id, sender, subject, state, row_number() OVER (PARTITION BY member ORDER BY made_at DESC, id DESC) AS nr FROM sorted) x WHERE nr > 500 AND (sender IS NOT NULL OR subject IS NOT NULL) AND state NOT IN ('meant', 'going', 'unsure', 'undoing') LIMIT 5000")?
     scope.Records.acting("sorting-forgotten")?
+    let gone: Vec<One> = scope.known(sql"SELECT id FROM sorted s WHERE NOT EXISTS (SELECT FROM connection c WHERE c.member = s.member AND c.purpose = 'sort' AND c.over_at IS NULL) LIMIT $AT_ONCE")?
+    scope.Records.erase_all([one.id for one in gone])?
+    if gone.len() == AT_ONCE { scope.later("sort.forget", scope.Nothing {}, "sort.forget:${scope.moment()?}")? }
+    let old: Vec<One> = scope.known(sql"SELECT id FROM (SELECT id, sender, subject, state, row_number() OVER (PARTITION BY member ORDER BY made_at DESC, id DESC) AS nr FROM sorted) x WHERE nr > 500 AND (sender IS NOT NULL OR subject IS NOT NULL) AND state NOT IN ('meant', 'going', 'unsure', 'undoing') LIMIT 5000")?
     if !old.is_empty() { let _ = scope.Records.put([scope.Change.to("sorted", one.id, [scope.to("sender", std.json.Value.Null), scope.to("subject", std.json.Value.Null)]) for one in old])? }
     scope.Nothing {}
 }

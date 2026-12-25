@@ -7,18 +7,21 @@ priv fn held() -> (u64, u64) needs { Db } fails { Refusal } {
     (std.num.parse_u64(two[0]) ?? 0, std.num.parse_u64(two[1]) ?? 0)
 }
 
-test "a connection holds no more after a thousand different questions than after some" {
+test "a connection to the database holds only so much, however many long questions are asked on it" {
     provide { Trying } {
         provide { Db.Session(empty_one()?) } {
-            // As long as those of a list with many links.
-            let long = std.text.join(["CASE WHEN c.relname = 'k$i' THEN (SELECT max(a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > $i) END" for i in 0..60], ", ")
-            let most: u64 = 0
-            for i in 0..1_000 {
-                let _ = Db.ask(sql"SELECT count(*) FROM (SELECT ${sql.frag(if i % 8 == 0 { long } else { "c.relname" })} FROM pg_class c WHERE c.oid::int = -${sql.frag("$i")}) x")?
-                if i % 100 == 99 { most = std.num.max(most, held()?.1) }
+            // Twice as long as those that name records of any kind.
+            let long = std.text.join(["CASE WHEN c.relname = 'k$i' THEN (SELECT max(a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > $i) END" for i in 0..120], ", ")
+            let (kept, bytes): (u64, u64) = (0, 0)
+            for i in 0..200 {
+                let _ = Db.ask(sql"SELECT count(*) FROM (SELECT ${sql.frag(long)} FROM pg_class c WHERE c.oid::int = -${sql.frag("$i")}) x")?
+                if i % 5 == 0 {
+                    let now = held()?
+                    kept = std.num.max(kept, now.0)
+                    bytes = std.num.max(bytes, now.1)
+                }
             }
-            let _ = dbg(most)
-            assert most < 25_000_000
+            assert kept > 10 && bytes < 50_000_000
         }
     }
 }

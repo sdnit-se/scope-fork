@@ -1,6 +1,7 @@
 import { type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 
+import { allGiven } from '@/records/keepTyped';
 import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 
 /** Whether an input holds what cannot be kept, such as half an address or a name that no company goes by. It stays open then, and says so. */
@@ -75,7 +76,8 @@ const leaveLists = async () => {
  * be kept. What could not stays open, with the keyboard in it.
  */
 export const takeTyped = async () => {
-  if (await leaveLists()) {
+  // Some of it may still wait for a box that is on its way, and would be left out.
+  if ((await allGiven()) && (await leaveLists())) {
     // Whoever has been told that it is wrong would let go of it by leaving once more. The input that is left says what it holds first.
     if (!wrongInput()) flushSync(leaveInputs);
     await new Promise((then) => setTimeout(then));

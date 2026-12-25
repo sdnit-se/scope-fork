@@ -504,6 +504,28 @@ describe('a company that is looked for', () => {
     ]);
   });
 
+  it.each([
+    ['Ctrl+Enter', () => userEvent.keyboard('{Control>}{Enter}{/Control}')],
+    ['the button', () => userEvent.click(screen.getByRole('button', { name: /^Skapa/ }))],
+  ])('is waited for by %s with all that was typed after it, for the next field', async (_, create) => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await userEvent.keyboard('{Enter}{Tab} C');
+    await create();
+    await new Promise((next) => setTimeout(next, 100));
+    expect(made).toEqual([]);
+    await waitFor(() => {
+      answer();
+      expect(made).toHaveLength(1);
+    });
+    expect(made).toMatchObject([
+      { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå C' } },
+    ]);
+  });
+
   it('is waited for from the next field too', async () => {
     const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
     await begin(around(kinds), ['name', 'firm', 'place']);

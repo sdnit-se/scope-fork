@@ -98,6 +98,33 @@ it('is dragged by a name on it too, and opens that with a click', async () => {
   expect(opened.mock.calls).toEqual([['company', 'c1']]);
 });
 
+it('goes from one date to another in a calendar, also while the records of the one before still stand there', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const dated = kind('deal', [field('name'), field('closes', { type: 'date' }), field('made_at', { type: 'time', common: true })]);
+  const byDay = viewOf({ ...view, id: 'dates', looks: 'calendar', groups: { by: 'closes', per: 'month' } });
+  jest.spyOn(scope, 'watch').mockImplementation(((ask: () => Promise<unknown>, hear: (answer: unknown) => void) => {
+    void ask().then(hear);
+    return () => {};
+  }) as unknown as typeof scope.watch);
+  jest.spyOn(scope, 'act').mockImplementation((async (_: string, { where }: Find) => ({
+    answer: { groups: [], rests: [], rows: JSON.stringify(where).includes('made_at') ? [{ id: 'a', name: 'Nets', made_at: `${month}-12T09:00:00Z` }] : [{ id: 'a', name: 'Boats', closes: `${month}-11` }] },
+  })) as unknown as typeof scope.act);
+  const { World } = around([dated]);
+  const Turned = () => {
+    const list = useListOf('place', dated, [byDay], byDay);
+    return (
+      <ListContext.Provider value={list}>
+        <button onClick={() => list.tryOut({ groups: { by: 'made_at', per: 'month' } })}>Made</button>
+        <Calendar />
+      </ListContext.Provider>
+    );
+  };
+  render(<Turned />, { wrapper: World });
+  await waitFor(() => expect(document.querySelector(`[data-day="${month}-11"] [data-card="a"]`)).not.toBeNull());
+  await userEvent.click(screen.getByText('Made'));
+  await waitFor(() => expect(document.querySelector(`[data-day="${month}-12"] [data-card="a"]`)).not.toBeNull());
+});
+
 it('keeps the hour of what is dragged to another day', async () => {
   const task = kind('task', [field('name'), field('due', { type: 'time' })]);
   const byDay = viewOf({ ...view, id: 'days', ask: { kind: 'task' }, groups: { by: 'due', per: 'day' } });

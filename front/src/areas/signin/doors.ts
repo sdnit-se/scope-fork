@@ -1,9 +1,11 @@
+import { t } from '@lingui/core/macro';
 import { type Refusal, Refused } from 'scope';
 
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { LEAVING } from '~/areas/signin/leaving';
 import { profileState } from '~/areas/signin/standing';
 import said from '~/areas/signin/sv.json';
+import { sealedIn } from '~/areas/unsent';
 
 const LOST: Refusal = {
   code: 'busy',
@@ -72,6 +74,16 @@ const store = {
  * one that was begun since.
  */
 export const signOut = async () => {
+  // Once the session has ended it cannot be saved, so this comes before the browser would ask.
+  const sealed = sealedIn(jotaiStore);
+  if (
+    sealed.is() &&
+    !window.confirm(
+      t`Something you have written is not saved and will be lost. Sign out all the same?`,
+    )
+  )
+    return;
+  sealed.forget();
   const pass = jotaiStore.get(profileState.atom)?.pass ?? null;
   if (pass !== null) store.set(pass);
   await knock('/auth/out', pass === null ? {} : { pass }).then(

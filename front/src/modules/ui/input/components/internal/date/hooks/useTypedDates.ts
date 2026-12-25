@@ -12,12 +12,17 @@ import { UserContext } from '@/users/contexts/UserContext';
 
 const two = (number: number) => String(number).padStart(2, '0');
 
-/** How a day and a time stand in the box where whoever is signed in types one, and what they mean by what they type there. */
-export const useTypedDates = () => {
+/**
+ * How a day and a time stand in the box where whoever is signed in types one, and what they mean by what they type there. `ahead` is for when
+ * something was: how many months from now that can be at most.
+ */
+export const useTypedDates = (ahead?: number) => {
   const { dateFormat, timeFormat, timeZone } = useContext(UserContext);
   const now = Temporal.Now.zonedDateTimeISO(timeZone);
+  const today = now.toPlainDate();
   const reader = {
-    today: now.toPlainDate(),
+    today,
+    latest: ahead === undefined ? undefined : today.add({ months: ahead }),
     isMonthFirst: dateFormat === DateFormat.MONTH_FIRST,
   };
 

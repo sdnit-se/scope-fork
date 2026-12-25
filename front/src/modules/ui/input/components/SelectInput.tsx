@@ -52,8 +52,12 @@ export const SelectInput = ({
     isDefined(onClear) &&
     normalizeSearchText(emptyLabel).includes(normalizeSearchText(searchFilter));
 
+  const isNothingFound =
+    !shouldShowClearOption && !isNonEmptyArray(optionsInDropdown);
+
   const clearOptionItem = shouldShowClearOption ? (
     <Dropdown.OptionItem
+      data-is=""
       onSelect={onClear}
       selected={!isNonEmptyString(value)}
       closeOnSelect={false}
@@ -74,6 +78,7 @@ export const SelectInput = ({
         }}
         placeholder={t`Search`}
         aria-label={t`Search`}
+        data-finds-nothing={isSearching && isNothingFound ? '' : undefined}
       />
       <Dropdown.Separator />
       <Dropdown.Section scrollable>
@@ -81,6 +86,7 @@ export const SelectInput = ({
         {optionsInDropdown.map((option) => (
           <Dropdown.OptionItem
             key={option.value}
+            data-is={option.value}
             onSelect={() => onOptionSelected(option)}
             selected={option.value === value}
             closeOnSelect={false}
@@ -96,7 +102,7 @@ export const SelectInput = ({
           </Dropdown.OptionItem>
         ))}
         {isSearching && clearOptionItem}
-        {!shouldShowClearOption && !isNonEmptyArray(optionsInDropdown) && (
+        {isNothingFound && (
           <Dropdown.Empty>{t`No option found`}</Dropdown.Empty>
         )}
       </Dropdown.Section>

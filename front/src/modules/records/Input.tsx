@@ -36,7 +36,6 @@ import { TextAreaInput } from '@/ui/field/input/components/TextAreaInput';
 import { TextInput } from '@/ui/field/input/components/TextInput';
 import { useTypedDates } from '@/ui/input/components/internal/date/hooks/useTypedDates';
 import { SelectInput } from '@/ui/input/components/SelectInput';
-import { filterSelectOptionsBySearch } from '@/ui/input/utils/filterSelectOptionsBySearch';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
@@ -446,40 +445,25 @@ const useAddChoice = (kind: Kind, field: Field) => {
     );
 };
 
-/** The choice that somebody means who types a word of it and goes on with Tab: the one that Enter would pick. */
-const useMeant = (options: SelectOption[], typed = '') => {
-  const [words, setWords] = useState(typed);
-
-  return {
-    words,
-    setWords,
-    meant:
-      words.trim() === ''
-        ? undefined
-        : filterSelectOptionsBySearch({ options, searchFilter: words })[0]
-            ?.value,
-  };
-};
-
 const One = ({ kind, field, row, typed }: InputProps) => {
   const { onSubmit, onCancel } = useContext(FieldInputEventContext);
   const value = (row?.[field.name] ?? null) as string | null;
-  const options = optionsOf(field.choices ?? [], value);
-  const { meant, words, setWords } = useMeant(options, typed);
+  const [words, setWords] = useState(typed);
   const pick = (value: string | null) =>
     onSubmit?.({ newValue: { [field.name]: value } });
 
   return (
     <FieldInputDropdown
       label={word(field.words)}
-      value={{ [field.name]: meant ?? value }}
+      // The line for none has no value.
+      value={(marked = value ?? '') => ({ [field.name]: marked || null })}
       words={words}
       onDismiss={() => onCancel?.()}
     >
       <SelectInput
         typed={typed}
         onWords={setWords}
-        options={options}
+        options={optionsOf(field.choices ?? [], value)}
         value={value}
         onOptionSelected={({ value }) => pick(value)}
         onClear={field.needed ? undefined : () => pick(null)}
@@ -493,17 +477,16 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
   const { onSubmit, onEnter } = useContext(FieldInputEventContext);
   const [all, setAll] = useState((row?.[field.name] ?? []) as string[]);
   const newValue = { [field.name]: all.length > 0 ? all : null };
-  const options = optionsOf(field.choices ?? [], all);
-  const { meant, words, setWords } = useMeant(options, typed);
+  const [words, setWords] = useState(typed);
 
   return (
     <FieldInputDropdown
       label={word(field.words)}
       multiple
-      value={
-        meant === undefined || all.includes(meant)
+      value={(marked) =>
+        marked === undefined || all.includes(marked)
           ? newValue
-          : { [field.name]: [...all, meant] }
+          : { [field.name]: [...all, marked] }
       }
       words={words}
       // What is ticked stands by whatever way somebody leaves the list, since nothing in it says that it would not.
@@ -512,7 +495,7 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
       <MultiSelectInput
         typed={typed}
         onWords={setWords}
-        options={options}
+        options={optionsOf(field.choices ?? [], all)}
         values={all}
         onOptionSelected={(all) => {
           setAll(all ?? []);

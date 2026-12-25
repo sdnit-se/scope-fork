@@ -279,11 +279,12 @@ const Leaving = ({ one, words }: { one: Person; words: (role: string | null) => 
       />
       {standing && (
         <>
-          <StyledNote>{t`${first} made these, and they would go on. What is ticked ends too. A program that uses a key stops then, so give it another first.`}</StyledNote>
+          <StyledNote>
+            {t`${first} made these, and they would go on. What is ticked ends too. A program that uses a key stops then, so give it another first.`}{' '}
+            {keys.length > 0 &&
+              t`A key that has ended stays ended, also if you undo that ${first} leaves.`}
+          </StyledNote>
           {standing}
-          {keys.length > 0 && (
-            <StyledNote>{t`A key that has ended stays ended, also if you undo that ${first} leaves.`}</StyledNote>
-          )}
         </>
       )}
       <Line

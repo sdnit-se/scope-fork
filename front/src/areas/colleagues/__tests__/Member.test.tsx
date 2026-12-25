@@ -48,7 +48,7 @@ const leaves = async (refuses = false) => {
     steps: { do: string }[],
   ) => {
     asked.push(steps.map((step) => step.do));
-    if (refuses) throw new Refused({ code: 'forbidden', sentence: 'No.' });
+    if (refuses) throw new Refused({ code: 'forbidden', sentence: 'Malte stays.' });
     return { id: `call ${asked.length}`, answers: [{}], changes: [] };
   }) as never);
   const { World } = around([]);
@@ -59,7 +59,7 @@ const leaves = async (refuses = false) => {
     { wrapper: World },
   );
   await userEvent.selectOptions(
-    await screen.findByLabelText('Vem tar över'),
+    await screen.findByLabelText('Vem som tar över'),
     'm2',
   );
   await userEvent.click(screen.getByRole('button', { name: 'Malte slutar nu' }));
@@ -75,7 +75,7 @@ afterEach(() => jest.restoreAllMocks());
 
 it('brings back a colleague with their invitations at one Undo, and says before that a key stays ended', async () => {
   const asked = await leaves();
-  expect(screen.getByText(/^En nyckel som har avslutats förblir/)).toBeVisible();
+  expect(screen.getByText(/En nyckel som har avslutats förblir avslutad/)).toBeVisible();
   await waitFor(() => expect(asked).toHaveLength(2));
   // What can be undone is one call, and what cannot is another.
   expect(asked).toEqual([['change', 'member.leave'], ['key.end']]);
@@ -87,6 +87,6 @@ it('brings back a colleague with their invitations at one Undo, and says before 
 
 it('ends no key when the colleague may not be made to leave', async () => {
   const asked = await leaves(true);
-  expect(await screen.findByText('No.')).toBeVisible();
+  expect(await screen.findByText('Malte stays.')).toBeVisible();
   expect(asked).toEqual([['change', 'member.leave']]);
 });

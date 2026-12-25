@@ -85,7 +85,7 @@ describe('an import', () => {
     );
     expect(wrong).toEqual([0, 0, 1, 1, 0]);
     expect([says[0], says[1], says[4]]).toEqual([
-      { 'revenue.amount': 850_000, 'revenue.currency': 'SEK' },
+      { 'revenue.amount': 850_000, 'revenue.currency': 'KR' },
       { 'revenue.amount': 850, 'revenue.currency': 'EUR' },
       { 'revenue.amount': 850 },
     ]);
@@ -121,6 +121,29 @@ describe('an import', () => {
         false,
       ),
     ).toEqual({ kind: 'company', id: 'new', make: true, set: { name: 'X' } });
+  });
+
+  it.each([
+    ['850 kr', undefined, 'SEK'],
+    ['850 kr', 'NOK', 'NOK'],
+    ['850 kr', 'EUR', 'SEK'],
+    ['850 SEK', 'NOK', 'SEK'],
+    ['850', 'EUR', 'EUR'],
+  ])('saves %s on a record in %s as %s', (cell, was, currency) => {
+    const [one] = readRows(
+      { headings: [], rows: [[cell]] },
+      [places[2]],
+      {},
+      { word: (text) => text, country: 'SE' },
+    );
+    const row = { revenue: was ? { amount: 1, currency: was } : null };
+    const change = changeOf(
+      company,
+      [places[2]],
+      { ...one, is: { id: 'old', trashed: false, row } },
+      false,
+    );
+    expect(change?.set).toEqual({ revenue: { amount: 850, currency } });
   });
 
   it('takes a record out of the trash only when somebody has said so', () => {

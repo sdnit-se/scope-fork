@@ -19,12 +19,23 @@ export const soon = <P extends object>(
   meanwhile?: ReactNode,
 ) => {
   let there: ComponentType<P> | undefined;
-  const loading = () =>
-    load().then((loaded) => {
-      there = loaded.default;
+  const loading = (): Promise<Loaded<P>> =>
+    load().then(
+      (loaded) => {
+        there = loaded.default;
 
-      return loaded;
-    });
+        return loaded;
+      },
+      async (error) => {
+        if (navigator.onLine) throw error;
+        // The line is gone and not the part. What somebody reads stays there, and this comes when the line does.
+        await new Promise((go) =>
+          window.addEventListener('online', go, { once: true }),
+        );
+
+        return loading();
+      },
+    );
   const Later = lazy(loading);
   waiting.push(loading);
 

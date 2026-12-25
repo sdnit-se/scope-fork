@@ -32,8 +32,6 @@ export type View = {
   owner: Linked | null;
 };
 
-export const VIEW_FIELDS = ['name', 'icon', 'looks', 'ask', 'kind', 'columns', 'groups', 'place', 'owner'];
-
 export const viewOf = (row: Row): View => ({
   ...(row as unknown as View),
   columns: (row.columns ?? []) as Column[],

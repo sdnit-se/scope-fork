@@ -48,6 +48,9 @@ test "a person is found by their number however it is written, and two companies
             assert refusal(sven, "change", these([Change.make("person", new_id()?, [to("given", "Åsa"), to("phone", "070-123 45 67")])])) == "invalid: 070-123 45 67 cannot be read as a phone number, since nobody has filled in yet which country the company is in. With the code of its country one is written as +46 70 123 45 67."
             assert refusal(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", "XX")])])) == "invalid: There is no country XX. Sweden is SE."
             let _ = tried(olga, "change", these([Change.to("setting", id_of("setting:country"), [to("value", "SE")])]))?
+            // The screens read a number the same way, also in a field that the company has added, which is a text shown as one.
+            let _ = tried(olga, "change", these([Change.make("field", new_id()?, [to("kind", "person"), to("name", "c_boat_phone"), to("words", "On the boat"), to("type", "text"), to("shown", decoded<std.json.Value>(r#"{"as":"phone"}"#)?), to("closed", false)])]))?
+            for (field, country) in [("phone", "SE"), ("more_phones", "SE"), ("c_boat_phone", "SE"), ("given", "")] { std.test.assert_msg((shape(sven, "person")?.field(field)?.country ?? "") == country, field) }
             let (asa, bo) = (new_id()?, new_id()?)
             let more: Vec<str> = ["08-123 456 78", "+47 22 12 34 56"]
             let _ = tried(sven, "change", these([Change.make("person", asa, [to("given", "Åsa"), to("phone", "070-123 45 67"), to("more_phones", more)]), Change.make("person", bo, [to("given", "Bo"), to("phone", "073-999 88 77")])]))?

@@ -70,7 +70,7 @@ it.each([
   const { Blad1 } = await opened(file({ v, z }));
   const field = { name: 'amount', type: 'money' } as Field;
   expect(
-    read(Blad1[1][0], { field, part: 'amount' }, { word: String, country: 'SE' }),
+    read(Blad1[1][0], { field, part: 'amount' }, { word: String }),
   ).toEqual({ value, named });
 });
 
@@ -78,7 +78,7 @@ it('marks an amount in dollars, which has no currency that is known by its sign'
   const { Blad1 } = await opened(file({ v: 850, z: '[$$-409]#,##0.00' }));
   const field = { name: 'amount', type: 'money' } as Field;
   expect(
-    read(Blad1[1][0], { field, part: 'amount' }, { word: String, country: 'SE' }),
+    read(Blad1[1][0], { field, part: 'amount' }, { word: String }),
   ).toEqual({ wrong: true });
 });
 
@@ -119,8 +119,8 @@ it.each([
   [701234567, '0', '+46701234567'],
 ])('reads the phone number %s as %s', async (v, z, value) => {
   const { Blad1 } = await opened(file({ v, z }));
-  const field = { name: 'phone', type: 'phone' } as Field;
-  expect(read(Blad1[1][0], { field }, { word: String, country: 'SE' })).toEqual({
+  const field = { name: 'phone', type: 'phone', country: 'SE' } as Field;
+  expect(read(Blad1[1][0], { field }, { word: String })).toEqual({
     value,
   });
 });

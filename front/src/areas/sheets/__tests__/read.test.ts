@@ -22,10 +22,9 @@ const field = (type: Field['type'], more: Partial<Field> = {}): Field => ({
 });
 const meant = {
   word: (text: string) => ({ Won: 'Vunnen' })[text] ?? text,
-  country: 'SE' as const,
 };
 const says = (cell: string, type: Field['type'], more: Partial<Field> = {}) =>
-  read(cell, { field: field(type, more) }, meant);
+  read(cell, { field: field(type, { country: 'SE', ...more }) }, meant);
 
 it('has a column called as an amount go there, and never guesses at a currency or a link', () => {
   const amount = field('money', { name: 'amount', words: 'Belopp' });
@@ -143,7 +142,10 @@ describe('read', () => {
     ]);
   });
 
-  it('reads a phone number the way the own country writes it', () => {
+  it('reads a phone number the way the company’s own country writes it', () => {
+    expect(says('22 12 34 56', 'phone', { country: 'NO' })).toEqual({
+      value: '+4722123456',
+    });
     expect(says('070-123 45 67', 'text', { shown: { as: 'phone' } })).toEqual({
       value: '+46701234567',
     });

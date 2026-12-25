@@ -147,6 +147,12 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const fields = (isWhole ? [...shown, ...others] : shown).flatMap(
     (name) => fieldOf(kind, name) ?? [],
   );
+  /** The one that is open from the start, for what is typed right after the press that began this. */
+  const [first] = useState(
+    () =>
+      fields.find((field) => field.type !== 'flag' && isEmpty(field, row))
+        ?.name,
+  );
   const count = shown.length + others.length;
   const single = word(kind.single ?? kind.words);
   const Icon = getIcon(kind.icon ?? undefined);
@@ -180,8 +186,13 @@ const Fields = ({ form, kind, page }: FormProps) => {
       return;
     }
     const { id, __typename, ...typed } = seen(store, form.id) ?? row;
+    // When it was made and only the answer was lost, a list may have put more in the row, such as a name that is worked out.
     const values: Values = Object.fromEntries(
-      Object.entries(typed).filter(([, value]) => value != null),
+      Object.entries(typed).filter(
+        ([name, value]) =>
+          value != null &&
+          (name in form.values || fieldOf(kind, name)?.sets !== false),
+      ),
     );
     const linked = Object.values(values).map((value) => (value as Linked).id);
     isMade.current = await make(
@@ -247,10 +258,10 @@ const Fields = ({ form, kind, page }: FormProps) => {
         ...(boxes.current?.querySelectorAll<HTMLElement>('[tabindex="0"]') ??
           []),
       ];
-      // Nothing has had the focus yet while the first one is open from the start. Before it there may be a button.
+      // Nothing has had the focus yet while the first one is open from the start.
       const at = last.current
         ? all.indexOf(last.current as HTMLElement)
-        : all.findIndex((one) => one.matches('[data-field]'));
+        : all.findIndex((one) => one.dataset.field === first);
       const next = all[at + (event.shiftKey ? -1 : 1)];
       if (next === undefined) return;
       event.preventDefault();
@@ -258,8 +269,10 @@ const Fields = ({ form, kind, page }: FormProps) => {
       const field = fieldOf(kind, next.dataset.field ?? '');
       const endTyped = field?.type === 'flag' ? undefined : keepTyped();
       setTimeout(() => {
-        if (wrongInput()) endTyped?.();
-        else next.focus({ focusVisible: true } as FocusOptions);
+        if (wrongInput()) return endTyped?.();
+        next.focus({ focusVisible: true } as FocusOptions);
+        // As in `goOn`.
+        setTimeout(() => endTyped?.(true));
       });
     }
   };
@@ -298,16 +311,14 @@ const Fields = ({ form, kind, page }: FormProps) => {
               </LightButton>
             </StyledLeft>
           )}
-          {fields.map((field, at) => (
+          {fields.map((field) => (
             <BoxedCell
               key={`${form.id}-${field.name}`}
               kind={mine}
               field={field}
               row={row}
               place="form"
-              isOpenAtFirst={
-                at === 0 && field.type !== 'flag' && isEmpty(field, row)
-              }
+              isOpenAtFirst={field.name === first}
             />
           ))}
           {others.length > 0 && (

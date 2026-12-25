@@ -521,7 +521,7 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
       <ConfirmationDialog
         dialogId={dialogId}
         title={t`${name} is linked to ${from}`}
-        subtitle={t`If you go on, it is linked to ${to} instead, and no longer to ${from}.`}
+        subtitle={t`If you go on, ${name} is linked to ${to} instead, and no longer to ${from}.`}
         confirmButtonText={t`Link to ${to}`}
         confirmButtonColor="accent"
         onConfirmClick={() => taken && void attach?.(taken.one)}

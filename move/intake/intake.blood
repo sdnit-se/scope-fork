@@ -27,9 +27,11 @@ pub fn area(mut p: moving.Plan) {
     p.gives("payload_hash", "encode(sha256(convert_to(n.body::text, 'UTF8')), 'hex')")
     p.tells_back("""
         INSERT INTO marketing_delivery.intake_processing (submission, state, reason, form_id, person_id, opportunity_id, outcome, updated_at, handled_at, handled_by, handled_by_name, triage_state, triage_initialized)
-          SELECT n.id, x.state, x.reason, n.form, n.person, n.deal, x.outcome, now(), x.handled, CASE WHEN x.handled IS NOT NULL THEN n.changed_by END, CASE WHEN x.handled IS NOT NULL THEN n.changed_via END, x.triage, true
+          SELECT n.id, x.state, x.reason, n.form, n.person, n.deal, x.outcome, now(), x.handled, CASE WHEN x.by_somebody THEN n.changed_by END, CASE WHEN x.by_somebody THEN n.changed_via END, x.triage, true
           FROM one n CROSS JOIN LATERAL (SELECT CASE WHEN btrim(coalesce(n.body ->> 'trap', '')) <> '' THEN 'spam' WHEN n.state = 'new' THEN 'pending' WHEN n.why IS NOT NULL THEN 'held' ELSE 'processed' END AS state,
             CASE ${std.text.join(["WHEN n.why = '${one.1}' THEN '${one.2}'" for one in REASONS], " ")} ELSE n.why END AS reason, CASE n.state WHEN 'done' THEN 'handled' WHEN 'spam' THEN 'spam' ELSE 'open' END AS triage, CASE WHEN n.state IN ('done', 'spam') THEN coalesce(n.changed_at, n.made_at) END AS handled,
+            -- One that came as spam was caught by nobody.
+            n.state IN ('done', 'spam') AND n.changed_at <> n.made_at AS by_somebody,
             jsonb_strip_nulls(jsonb_build_object('consent', CASE WHEN n.agreed THEN 'granted' END, 'application', CASE WHEN n.application IS NOT NULL THEN 'created' END, 'applicationId', n.application, 'formKind', CASE WHEN n.application IS NOT NULL THEN 'RECRUITMENT' END, 'opportunity', CASE WHEN n.deal IS NOT NULL THEN 'created' END, 'task', CASE WHEN n.task IS NOT NULL THEN 'created' END)) AS outcome) x
           ON CONFLICT (submission) DO UPDATE SET state = excluded.state, reason = excluded.reason, form_id = excluded.form_id, person_id = excluded.person_id, opportunity_id = excluded.opportunity_id, outcome = intake_processing.outcome || excluded.outcome, updated_at = excluded.updated_at,
             handled_at = excluded.handled_at, handled_by = excluded.handled_by, handled_by_name = excluded.handled_by_name, triage_state = excluded.triage_state

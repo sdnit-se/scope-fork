@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
 
-  import { localDay, localInstant, sendDay, sendTime } from '../lib/format.ts';
+  import { localDay, localInstant, monthText, sendDay, sendTime } from '../lib/format.ts';
   import { MAIL } from '../lib/route.ts';
   import { LOCALE, t } from '../lib/text.ts';
   import Button from '../ui/Button.svelte';
@@ -40,17 +40,22 @@
   let now = $state.raw<{ open?: 'asking' | 'moving'; busy?: boolean; tone?: 'danger' | 'success'; said?: string }>({});
 
   async function count() {
-    const looked = await look(id);
-
-    found = looked;
-
-    if (!looked.ok || send) return;
-
-    const { first, subject } = looked.body;
-    const seen = await drawn('email', id, first?.values);
-
-    if (seen.ok && !send) copy = { name: first?.name ?? '', email: first?.email ?? '', subject, html: seen.body.html };
+    found = await look(id);
   }
+
+  // The month in which it goes may stand in it, so another day can give another email.
+  $effect(() => {
+    if (!found?.ok || send) return;
+
+    const { first } = found.body;
+    let old = false;
+
+    void drawn('email', id, { ...first?.values, month }).then((seen) => {
+      if (seen.ok && !old) copy = { name: first?.name ?? '', email: first?.email ?? '', subject: seen.body.subject, html: seen.body.html };
+    });
+
+    return () => (old = true);
+  });
 
   onDestroy(
     watchSent(initial(() => id), (answer) => {
@@ -61,8 +66,9 @@
 
       send = last && !(last.state === 'stopped' && last.gone === 0) ? last : null;
 
-      if (send && send.id !== before?.id) {
-        now = {};
+      if (send && send.id !== before?.id) now = {};
+
+      if (send && (send.id !== before?.id || send.goes_at !== before?.goes_at)) {
         void sentCopy(send.id).then((shown) => {
           if (shown.ok) copy = { name: shown.body.name ?? '', email: shown.body.email, subject: shown.body.subject, html: shown.body.html };
         });
@@ -98,6 +104,8 @@
   const picked = $derived(localInstant(form.day, hour));
 
   const at = $derived(form.when === 'later' ? picked : undefined);
+
+  const month = $derived(monthText(at ?? new Date()));
 
   const sender = $derived(send ? senderChoice({ name: send.sender_name ?? '', address: send.sender ?? '' }).label : (from?.label ?? ''));
 

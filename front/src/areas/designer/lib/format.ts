@@ -31,6 +31,11 @@ const wall = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONE, dateStyle: 'short
 
 const sendDayWords = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long' });
 
+const monthWord = new Intl.DateTimeFormat(LOCALE, { timeZone: ZONE, month: 'long' });
+
+/** The month as it stands in an email that goes then. */
+export const monthText = (at: Date): string => monthWord.format(at);
+
 export const localDay = (at: Date): string => wall.format(at).slice(0, 10);
 
 export function localInstant(day: string, time: string): Date {

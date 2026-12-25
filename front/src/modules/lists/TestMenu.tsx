@@ -40,12 +40,22 @@ const listed = (value: unknown): string[] => (Array.isArray(value) ? value : val
 /** Whether it is a day, or a moment of one, and not something like `today-7d`. */
 const isDay = ({ type }: Field, value: string) => (type === 'date' || type === 'time') && /^\d{4}-\d\d-\d\d/.test(value);
 
+/** What may be of any kind is mostly one of these. */
+const ANY = ['company', 'person', 'deal'];
+const isLink = ({ type }: Pick<Field, 'type'>) => ['link', 'links', 'any'].includes(type);
+
+const useNamesOf = (name: string | undefined, ids: string[]) => {
+  const kind = useKind(name);
+  const { rows } = useRows(kind?.name ?? '', kind && ids.length > 0 ? { fields: [kind.label], where: { field: 'id', is: ids }, limit: 200 } : undefined);
+  return (id: string) => rows?.find((row) => row.id === id)?.[kind?.label ?? ''];
+};
+
 /** The names of records that a test is about. */
 const useNames = (field: Field | undefined, value: unknown) => {
-  const there = useKind(field?.links);
-  const ids = field?.type === 'link' || field?.type === 'links' ? listed(value).filter((id) => id !== 'me') : [];
-  const { rows } = useRows(there?.name ?? '', there && ids.length > 0 ? { fields: [there.label], where: { field: 'id', is: ids }, limit: 200 } : undefined);
-  return (id: string) => (id === 'me' ? t`Me` : String(rows?.find((row) => row.id === id)?.[there?.label ?? ''] ?? '…'));
+  const ids = field && isLink(field) ? listed(value).filter((id) => id !== 'me') : [];
+  const [first, second, third] = field?.links ? [field.links] : ANY;
+  const all = [useNamesOf(first, ids), useNamesOf(second, ids), useNamesOf(third, ids)];
+  return (id: string) => (id === 'me' ? t`Me` : String(all.map((nameOf) => nameOf(id)).find(Boolean) ?? '…'));
 };
 
 /** What a test says after the name of its field, such as `: Lund` or `≥ 100`. */
@@ -62,7 +72,7 @@ export const useSaid = (field: Field | undefined, test: Test | undefined): strin
     asks === 'near'
       ? stretchWords(value as Stretch)
       : listed(value)
-          .map((one) => (isDay(field, one) ? written({ ...field, type: one.length > 10 ? 'time' : 'date', shown: undefined }, one) : field.choices ? wordOf(field.choices.find(({ is }) => is === one) ?? { is: one }) : field.links ? nameOf(one) : field.type === 'flag' ? (one === 'true' ? t`Yes` : t`No`) : field.type === 'number' || field.type === 'money' ? `${write(one)}${isShare ? ' %' : ''}` : one))
+          .map((one) => (isDay(field, one) ? written({ ...field, type: one.length > 10 ? 'time' : 'date', shown: undefined }, one) : field.choices ? wordOf(field.choices.find(({ is }) => is === one) ?? { is: one }) : isLink(field) ? nameOf(one) : field.type === 'flag' ? (one === 'true' ? t`Yes` : t`No`) : field.type === 'number' || field.type === 'money' ? `${write(one)}${isShare ? ' %' : ''}` : one))
           .join(', ');
   const sign = asks === 'not' || asks === 'hasnt' ? `: ${t`Not`} ` : asks === 'from' ? ' ≥ ' : asks === 'to' ? ' ≤ ' : asks === 'before' ? ' < ' : ': ';
   return `${sign}${said}`;
@@ -107,8 +117,7 @@ const StretchValue = ({ test, onChange }: Omit<ValueProps, 'field'>) => {
 const LinkValue = ({ field, test, onChange, onWords }: ValueProps & { onWords?: (words: string) => void }) => {
   const [words, setWords] = useState('');
   const kinds = useAtomValue(kindsState);
-  // What may be of any kind is mostly one of these.
-  const { hits, isFresh, whenFound } = useFound(field.links ? [field.links] : ['company', 'person', 'deal'].filter((name) => kindOf(kinds, name)), words);
+  const { hits, isFresh, whenFound } = useFound(field.links ? [field.links] : ANY.filter((name) => kindOf(kinds, name)), words);
   const picked = listed(test.value);
   const nameOf = useNames(field, picked);
   const toggle = (id: string) => onChange(picked.includes(id) ? picked.filter((one) => one !== id) : [...picked, id]);

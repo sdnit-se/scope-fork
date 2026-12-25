@@ -43,6 +43,16 @@ it('puts fields that the page does not name where the page says', () => {
   ).toEqual({ groups: [{ title: 'Work', fields: ['title'] }], more: ['city'] });
 });
 
+it('has a new group stand there before it has a field, for whoever arranges the page', () => {
+  const groups = [
+    { title: 'Work', fields: ['title'] },
+    { title: '', fields: [] },
+  ];
+  expect(groupsOf(block({ groups, rest: 'none' }), person).groups).toEqual(
+    groups,
+  );
+});
+
 it('shows all fields of a kind that nobody has arranged, but not those edited with another', () => {
   expect(groupsOf(block({}), person)).toEqual({
     groups: [

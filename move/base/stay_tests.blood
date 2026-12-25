@@ -19,7 +19,7 @@ test "whoever has to decide hears how many of what would not go back, and then n
             let (before, there_before) = (here(looked)?, asked_there("SELECT (SELECT string_agg(c::text, ' ') FROM company c) AS a, (SELECT string_agg(p::text, ' ' ORDER BY id) FROM person p) AS b, (SELECT count(*) FROM pg_trigger WHERE tgname = 'closed' AND tgenabled <> 'D') AS c")?)
             let back = given_back(r, r.plan.areas, true)?
             let short = std.text.join(in_short(r, back)?, "\n")
-            for said in ["      1  legal holds that hold only here", "      1  people on the list of a mailing who were not to get it", "      2  texts that somebody keeps for their mail", "      1  lists and boards that were added or arranged here", "      1  roles that somebody had here and cannot have there", "      1  people who were erased here and whose address the old Scope keeps"] { std.test.assert_msg(short.contains(said), short) }
+            for said in ["      1  legal holds that hold only here", "      1  people on the list of a mailing who did not get it", "      2  texts that somebody keeps for their mail", "      1  lists and boards that were added or arranged here", "      1  roles that somebody had here and cannot have there", "      1  people who were erased here and whose address the old Scope keeps"] { std.test.assert_msg(short.contains(said), short) }
             assert !short.contains("logo") && back.lines().contains("1 of the kind company.logo_of stay here.")
             assert here(looked)? == before && asked_there("SELECT (SELECT string_agg(c::text, ' ') FROM company c) AS a, (SELECT string_agg(p::text, ' ' ORDER BY id) FROM person p) AS b, (SELECT count(*) FROM pg_trigger WHERE tgname = 'closed' AND tgenabled <> 'D') AS c")? == there_before
             assert refused_here("UPDATE company SET city = 'Umeå'") == "done"
@@ -78,6 +78,30 @@ test "the old bookkeeping does not ask once more about a customer that it was as
             let said = giving(["shape", "customers", "kleer", "recruitment", "activity", "mail"])?
             assert said.contains("1 of the kind task.asked stay here.")
             assert asked_there("SELECT title, \"deletedAt\" IS NOT NULL AS hidden FROM task WHERE id = public.uuid_generate_v5('79d2c710-4ca1-4941-b39c-2274c3874834', 'new-customer 4711')")? == "Kleer 4711|true"
+        }
+    }
+}
+
+test "a mailing that has gone to some and not to others when everything goes back is stopped, and named" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            there("INSERT INTO person (id, \"nameLastName\", \"emailsPrimaryEmail\") VALUES (n(111), 'P', 'p@x.example'), (n(112), 'Q', 'q@x.example')")?
+            there_too("INSERT INTO contact (id, email) VALUES ('${n(601)}', 'p@x.example'), ('${n(602)}', 'q@x.example')")?
+            let r = whole_plan()?
+            assert handing(r.plan.areas)? == "done"
+            let content = sealed_here("{\"text\":\"Hi\",\"html\":\"Hi\"}", "letter.content:${n(751)}", r.words)
+            // The letters are written forty at a time. The first has gone, the second is not written yet, and the job that writes it waits.
+            done_here("""
+                INSERT INTO mailing (id, name, subject, ground, test, ours, sender, people, goes_at) VALUES (n(741), 'Spring', 'Hi', 'newsletter', false, false, 'hello@example.test', 2, now() - interval '1 minute');
+                INSERT INTO letter (id, recipient, subject, sender, content, sent_at, handed_at, known_as, goes_by) VALUES (n(751), 'p@x.example', 'Hi', 'hello@example.test', '$content', now(), now(), 'a1', 'mailing.send');
+                INSERT INTO mailed (id, mailing, person, address, email, letter) VALUES (n(761), n(741), n(111), n(601), 'p@x.example', n(751)), (n(762), n(741), n(112), n(602), 'q@x.example', NULL);
+                INSERT INTO call (id, via, steps, due) VALUES (n(802), 'later', '[{"do":"mailing.draw","with":{}}]', now() + interval '1 minute')
+                """)?
+            let back = given_back(r, r.plan.areas) catch { e => { let _ = e.why; fail e } }
+            let short = std.text.join(in_short(r, back)?, "\n")
+            assert here("SELECT count(*) AS n FROM job WHERE state = 'waiting' AND timer IS NULL")? == "0"
+            assert short.contains("mailings that were to go later, or that had not gone to everybody yet") && here("SELECT stopped_at IS NOT NULL AS stopped FROM mailing")? == "true"
         }
     }
 }

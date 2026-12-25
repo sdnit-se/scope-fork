@@ -4,15 +4,14 @@ namespace moving
 
 /// What `move` keeps for itself, in a schema that goes with it: what it has laid and how that row was, `kept` when that is gone there, and when
 /// it was last `seen` there when it was erased here too, what did not fit, what has been handed over at which line of history, and which lines were written here before something went back. An area
-/// that `resting` names is not live here yet, and its row says when it was last gone through.
+/// that `resting` names is not live here yet, and its row says when it was last gone through. Nothing here changes a table that is there, since that
+/// would wait for each hour's backup, which holds all of them.
 priv const OWN: str = r#"
     CREATE SCHEMA IF NOT EXISTS move;
-    CREATE TABLE IF NOT EXISTS move.laid (source text, id uuid, mark text NOT NULL, kept boolean NOT NULL DEFAULT false, PRIMARY KEY (source, id));
-    ALTER TABLE move.laid ADD COLUMN IF NOT EXISTS seen timestamptz;
+    CREATE TABLE IF NOT EXISTS move.laid (source text, id uuid, mark text NOT NULL, kept boolean NOT NULL DEFAULT false, seen timestamptz, PRIMARY KEY (source, id));
     CREATE INDEX IF NOT EXISTS kept ON move.laid (id) WHERE kept;
     CREATE TABLE IF NOT EXISTS move.misfit (source text, id uuid, field text, why text NOT NULL, value jsonb, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (source, id, field));
-    CREATE TABLE IF NOT EXISTS move.handed (area text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), line bigint NOT NULL, back boolean NOT NULL DEFAULT false);
-    ALTER TABLE move.handed ADD COLUMN IF NOT EXISTS xid xid8 NOT NULL DEFAULT pg_current_xact_id();
+    CREATE TABLE IF NOT EXISTS move.handed (area text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), line bigint NOT NULL, back boolean NOT NULL DEFAULT false, xid xid8 NOT NULL DEFAULT pg_current_xact_id());
     CREATE TABLE IF NOT EXISTS move.written (since bigint, until bigint, kinds text[]);
     CREATE TABLE IF NOT EXISTS resting (area text PRIMARY KEY, copied_at timestamptz);
     -- Only `move` writes in a copy, and it turns this off while it does. A release may bring its own lines, and beside the copied records of
@@ -68,9 +67,9 @@ priv fn ready(said: Plan, old_words: Vec<str>, new_word: str) -> Ready needs { O
     let words = Words { old: old_words.clone(), company, new: new_word.clone() }
     same_word(words)?
     let r = looked_up(said, words)?
-    let live = areas_handed()?
+    // Under the lock, since another may be handing over at this very moment, and what has just become live must not be closed again.
     New.say("BEGIN; $OURS")?
-    let guarded = try copies_guarded(r, live)
+    let guarded = try copies_guarded(r, areas_handed()?)
     New.say(if guarded.is_ok() { "COMMIT" } else { "ROLLBACK" })?
     guarded?
     r

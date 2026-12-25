@@ -106,6 +106,46 @@ test "a merge keeps every address, number and yes, and the figures that are clos
     }
 }
 
+/// Two companies that have been written about for years: 300 notes each, and 40 of them about both.
+priv const WRITTEN_ABOUT: str = """
+    SET session_replication_role = replica;
+    CREATE TEMP TABLE c AS SELECT gen_random_uuid() AS id, i FROM generate_series(1, 2) i; CREATE TEMP TABLE n AS SELECT gen_random_uuid() AS id, i FROM generate_series(1, 600) i;
+    CREATE TEMP TABLE a AS SELECT gen_random_uuid() AS id, n.id AS item, c.id AS target FROM n JOIN c ON c.i = 1 + n.i % 2 OR n.i <= 40;
+    INSERT INTO record SELECT id, 'company' FROM c UNION ALL SELECT id, 'note' FROM n UNION ALL SELECT id, 'about' FROM a;
+    INSERT INTO company (id, made_at, name) SELECT id, now(), 'Company ' || i FROM c; INSERT INTO about (id, made_at, item, target) SELECT id, now(), item, target FROM a;
+    INSERT INTO note (id, made_at, body, sort, happened) SELECT id, now() - i * interval '1 hour', 'We spoke of ' || i, 'call', now() - i * interval '1 hour' FROM n;
+    SELECT keep_latest('{}', array(SELECT id FROM c)); RESET session_replication_role; ANALYZE
+    """
+
+test "two customers with much written about them become one without all of it being gone through again for each note" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            Db.say(WRITTEN_ABOUT)?
+            let ids = [uuid(Db.ask(sql"SELECT id FROM company WHERE name = $name")?)? for name in ["Company 1", "Company 2"]]
+            let latest = Db.ask(sql"SELECT max(happened) FROM note")?
+            let notes_read = sql"SELECT seq_tup_read + idx_tup_fetch FROM pg_stat_user_tables WHERE relname = 'note'"
+            let _ = read_so_far()?
+            let before: u64 = decoded(Db.ask(notes_read)?)?
+            let _ = tried(sven, "merge", scope.many.Merge { kind: "company", into: ids[0], from: [ids[1]] })?
+            let _ = read_so_far()?
+            let read = decoded<u64>(Db.ask(notes_read)?)? - before
+            std.test.assert_msg(read < 6_000, "$read notes were read, of the 600 that there are")
+            assert Db.ask(sql"SELECT count(*) || ' ' || count(DISTINCT item) FROM about WHERE target = ${ids[0]} AND trashed_at IS NULL")? == "600 600" && Db.ask(sql"SELECT count(*) FROM about WHERE target = ${ids[1]} AND trashed_at IS NULL")? == "0"
+            assert Db.ask(sql"SELECT at = $latest::timestamptz FROM lately WHERE id = ${ids[0]}")? == "t"
+            // The newest hundred are deleted for good, as the button does it. When one of them cannot be, none is.
+            let some = [uuid(id)? for id in worded_list(Db.ask(sql"SELECT string_agg(id::text, ' ') FROM (SELECT id FROM note ORDER BY happened DESC LIMIT 100) x")?)]
+            assert refusal(sven, "erase", Erase { id: some[0], also: [new_id()?] }) == "unknown: That record is gone, or closed to you."
+            before = decoded(Db.ask(notes_read)?)?
+            assert at(tried(sven, "erase", Erase { id: some[0], also: [one for one in some[1..]] })?, "touched") == "100"
+            let _ = read_so_far()?
+            read = decoded<u64>(Db.ask(notes_read)?)? - before
+            std.test.assert_msg(read < 6_000, "$read notes were read to delete 100")
+            assert Db.ask(sql"SELECT count(*) FROM note")? == "500" && Db.ask(sql"SELECT count(*) FROM about")? == "500" && Db.ask(sql"SELECT at = (SELECT max(happened) FROM note) FROM lately WHERE id = ${ids[0]}")? == "t"
+        }
+    }
+}
+
 test "a record that is more than a link is never thrown away by a merge" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

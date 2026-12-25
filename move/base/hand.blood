@@ -76,8 +76,11 @@ priv fn tables_closed(r: Ready, areas: Vec<str>, place: Place) -> Vec<str> {
 /// have changed hands.
 priv fn handed_over(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bool, Vec<str>) needs { Old, New, Crypto, std.Log } fails { Trouble } {
     whole_kinds(plan, areas)?
-    let live = areas_handed()?
-    for area in areas { if live.contains(area) { fail trouble("$area has been handed over already.") } }
+    if already(areas)? {
+        // A way back that was cut off in its first minute has laid them to rest and no more.
+        New.say("DELETE FROM resting WHERE area = ANY (${listed(areas)}); SELECT pg_notify('scope', '')")?
+        return return_from(["All of it had changed hands before."], true)
+    }
     let (_, c) = looked_over(plan, areas, .First)?
     if in_the_way(c, aside, waits) is .Some(why) {
         let said = c.said.clone()
@@ -89,6 +92,15 @@ priv fn handed_over(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) -> (bo
     said.push(if done { "And of what has changed since then, when nobody could write any more:" } else { "That held, and then nobody could write any more:" })
     said.append_move(last)
     (done, said)
+}
+
+/// Whether all of them have been handed over, by one that was started before this and whose end nobody has seen. Some of them is a mistake.
+priv fn already(areas: Vec<str>) -> bool needs { New } fails { Trouble } {
+    let (live, back) = (areas_handed()?, New.ask("SELECT string_agg(area, ', ') FROM move.handed WHERE back AND area = ANY (${listed(areas)})", [])?)
+    if !back.is_empty() { fail trouble("A way back was cut off, and nobody can write in $back until it is done. Start `move back` again.") }
+    if areas.all({ area => live.contains(area) }) { return true }
+    for area in areas { if live.contains(area) { fail trouble("$area has been handed over already.") } }
+    false
 }
 
 /// Why nothing changes hands, if so.
@@ -113,7 +125,7 @@ priv fn closed_and_handed(plan: Ready, areas: Vec<str>, aside: u64, waits: u64) 
     let went = try {
         let r = plan.again()?
         let live = areas_handed()?
-        for area in areas { if live.contains(area) { fail trouble("$area has been handed over already.") } }
+        if already(areas)? { fail trouble("Another has handed all of it over meanwhile.") }
         let _ = gone_through(r, live, [], EVERYTHING, true)?
         let c = compared(r, live, areas, .Last)?
         let said = c.said.clone()
@@ -181,36 +193,47 @@ priv fn given_back(r: Ready, areas: Vec<str>, look: bool = false) -> Back needs 
         New.say("ROLLBACK")?
         return went?
     }
-    if whole { nothing_leaves(areas)? }
-    std.Log.info("shut", [.Str("why", "Nobody can write in what goes back from here on")])
+    all_handed(areas)?
     // From here on nobody writes in them. What is said about how far they had come stays until the old side is done.
-    New.say("BEGIN; $OURS; SELECT pg_advisory_xact_lock(7305)")?
     let begun = try {
+        if whole { nothing_leaves(areas)? }
+        std.Log.info("shut", [.Str("why", "Nobody can write in what goes back from here on")])
+        New.say("BEGIN; $OURS; SELECT pg_advisory_xact_lock(7305)")?
+        all_handed(areas)?
         let live = areas_handed()?
-        for area in areas { if !live.contains(area) { fail trouble("$area has not been handed over.") } }
         let line = counted(New.ask("SELECT min(line) FROM move.handed WHERE area = ANY (${listed(areas)})", [])?)?
+        // One that was cut off may have come as far as to open the old side, and people may write there.
+        let again = New.ask("SELECT count(*) FROM move.handed WHERE back AND area = ANY (${listed(areas)})", [])? != "0"
         copies_guarded(r, [one.clone() for one in live if !areas.contains(one)])?
         New.say("UPDATE move.handed SET back = true WHERE area = ANY (${listed(areas)})")?
-        line
+        (line, again)
     }
     New.say(if begun.is_ok() { "COMMIT" } else { "ROLLBACK" })?
-    let line = begun?
+    // They rest already, so that nothing leaves, and people go on here. That is not so when an earlier one has begun.
+    if begun.is_err() { let _ = try New.say("DELETE FROM resting WHERE area = ANY (${listed(areas)}) AND area IN (SELECT area FROM move.handed WHERE NOT back); SELECT pg_notify('scope', '')") }
+    let (line, again) = begun?
 
     New.say("BEGIN; $OURS")?
-    for place in places { Old.say(place, "BEGIN")? }
     let waits: Vec<Stay> = []
     let went = try {
+        for place in places { Old.say(place, "BEGIN")? }
         if whole { waits = waits_to_leave()?; waits_no_more()? }
         written_back(r, areas, line, places, false)?
     }
-    for place in places { Old.say(place, if went.is_ok() { "COMMIT" } else { "ROLLBACK" })? }
+    // One that has hung up has forgotten what was not done, and cannot be asked. Nothing there was done then, since this comes before any of it is.
+    if went.is_err() { for place in places { let _ = try Old.say(place, "ROLLBACK") } } else { for place in places { Old.say(place, "COMMIT")? } }
     // Also when the old side was done before: what was written here meanwhile is known, and every old row is held against its record anew.
     if went.is_ok() { New.say("INSERT INTO move.written SELECT $line, max(n), ${listed(kinds_of(r, areas))} FROM change; DELETE FROM move.handed WHERE area = ANY (${listed(areas)}); DELETE FROM move.misfit m WHERE EXISTS (SELECT FROM change h WHERE h.record = m.id AND h.now ? 'erased'); UPDATE move.laid SET mark = '' WHERE NOT kept AND source = ANY (${listed([s.name.clone() for s in r.plan.sources if areas.contains(s.area) && !staying(r, s.kind)])}); INSERT INTO resting SELECT a, now() FROM unnest(${listed(areas)}) a ON CONFLICT (area) DO NOTHING")? }
     New.say(if went.is_ok() { "COMMIT" } else { "ROLLBACK" })?
-    if went.is_err() && !open_there(r, areas, places)? { opened_again(r, areas)? }
+    if went.is_err() && !(open_there(r, areas, places) ?? again) { opened_again(r, areas)? }
     let back = went?
     waits.append_cloned(back.stays)
     Back { stays: waits, ..back }
+}
+
+priv fn all_handed(areas: Vec<str>) needs { New } fails { Trouble } {
+    let live = areas_handed()?
+    for area in areas { if !live.contains(area) { fail trouble("$area has not been handed over.") } }
 }
 
 /// Whether the old side has them again already, from a time that was cut off before this side knew of it.

@@ -203,13 +203,8 @@ priv fn forgotten(ask: Forget) -> scope.Touched needs { scope.Records } fails { 
 
     scope.Records.acting("person.erase")?
     // A legal hold on any of it stops all of it, and says so itself.
-    let touched: u64 = 0
-    for one in all.found {
-        // Some have gone with another already.
-        if one.ends != .Goes && !ask.erase.contains(one.id) || scope.known<Row>(sql"SELECT id FROM record WHERE id = ${one.id}")?.is_empty() { continue }
-        scope.Records.erase(one.id)?
-        if kinds.any({ kind => kind.name == one.kind }) { touched += 1 }
-    }
+    let goes = [one.clone() for one in all.found if one.ends == .Goes || ask.erase.contains(one.id)]
+    scope.Records.erase_all([one.id for one in goes])?
     scope.Records.unsay([one.id for one in open if ask.keep.contains(one.id)], all.who.written, all.who.called, all.who.plain)?
-    scope.Touched { touched }
+    scope.Touched { touched: goes.filter { one => kinds.any({ kind => kind.name == one.kind }) }.len() }
 }

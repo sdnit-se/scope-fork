@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type Field, hold, type Kind } from 'scope';
+import { type Field, type Kind } from 'scope';
 import { useIcons } from 'twenty-ui/icon';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
@@ -28,6 +28,7 @@ import { RecordInlineCellButton } from '@/object-record/record-inline-cell/compo
 import { RecordInlineCellEditMode } from '@/object-record/record-inline-cell/components/RecordInlineCellEditMode';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { goOn } from '@/records/goOn';
+import { hold } from 'scope';
 import { Input } from '@/records/Input';
 import { useNow } from '@/records/seen';
 import { Shown } from '@/records/Shown';

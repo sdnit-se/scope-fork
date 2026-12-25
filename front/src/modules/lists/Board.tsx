@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { type Field, moves, scope, whenFree } from 'scope';
+import { type Field, scope } from 'scope';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { Key } from 'ts-key-enum';
 
@@ -20,6 +20,7 @@ import { Card, useCards } from '@/lists/Card';
 import { beginningOf, everyGroup, type Part, partsOf, partWords, placesFor, withinGroup } from '@/lists/groups';
 import { LANE_WIDTH, LaneHead } from '@/lists/LaneHead';
 import { useTotals } from '@/lists/totals';
+import { moves, whenFree } from 'scope';
 import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
 import { useSay } from '@/lists/useSay';

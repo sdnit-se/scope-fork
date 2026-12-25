@@ -44,12 +44,12 @@ test "a choice that records have does not vanish from under them" {
             let more: std.json.Value = decoded(Db.ask(sql"SELECT choices || '[{\"is\": \"boats\", \"words\": \"Boats\"}]' FROM field WHERE id = $field")?)?
             let added = called(olga, "change", these([Change.to("field", field, [to("choices", more)])]))?
             let _ = tried(sven, "change", these([Change.make("company", new_id()?, [to("name", "Acme"), to("sort", "boats")])]))?
-            let no = "invalid: Kind of company is Boats on 1 records. Retire it, or take it away with choice.drop, which gives them something else."
+            let no = "invalid: Type of company is Boats on 1 records. Retire it, or take it away with choice.drop, which gives them something else."
             assert refusal(olga, "undo", Undo { call: uuid(at(added, "id"))? }) == no && refusal(olga, "change", these([Change.to("field", field, [to("choices", json_of("[]"))])])) == no
             // Neither does what was taken away come back with an undo.
             let other = called(sven, "change", these([Change { kind: "company", fits: .Some(Where { all: .Some([]) }), set: .Some(json_of(r#"{"sort":"public"}"#)) }]))?
             let _ = tried(olga, "choice.drop", scope.shape.DropChoice { kind: "company", field: "sort", value: "boats" })?
-            assert refusal(sven, "undo", Undo { call: uuid(at(other, "id"))? }) == "moved: Kind of company was boats, which is no longer among its choices."
+            assert refusal(sven, "undo", Undo { call: uuid(at(other, "id"))? }) == "moved: Type of company was boats, which is no longer among its choices."
         }
     }
 }

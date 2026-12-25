@@ -180,8 +180,13 @@ const Fields = ({ form, kind, page }: FormProps) => {
       return;
     }
     const { id, __typename, ...typed } = seen(store, form.id) ?? row;
+    // When it was made and only the answer was lost, a list may have put more in the row, such as a name that is worked out.
     const values: Values = Object.fromEntries(
-      Object.entries(typed).filter(([, value]) => value != null),
+      Object.entries(typed).filter(
+        ([name, value]) =>
+          value != null &&
+          (name in form.values || fieldOf(kind, name)?.sets !== false),
+      ),
     );
     const linked = Object.values(values).map((value) => (value as Linked).id);
     isMade.current = await make(

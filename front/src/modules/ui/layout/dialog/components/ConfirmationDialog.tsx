@@ -74,6 +74,7 @@ export const ConfirmationDialog = ({
     onClose?.();
   };
 
+  /** In the box alone. A button that has the keyboard hears Enter itself, or whoever pressed it on Cancel would have it done all the same. */
   const handleEnter = () => {
     if (isValidValue && !isLoading) {
       handleConfirmClick();
@@ -88,7 +89,6 @@ export const ConfirmationDialog = ({
         setInputConfirmationValue('');
         onClose?.();
       }}
-      onEnter={handleEnter}
       renderInDocumentBody
     >
       {({ onKeyDown }) => (
@@ -102,7 +102,9 @@ export const ConfirmationDialog = ({
             <Dialog.Description render={<div />}>{subtitle}</Dialog.Description>
           </Dialog.Header>
           {isNonEmptyString(confirmationValue) && (
-            <Dialog.Body>
+            <Dialog.Body
+              onKeyDown={({ key }) => key === 'Enter' && handleEnter()}
+            >
               <SettingsTextInput
                 instanceId="confirmation-modal-input"
                 dataTestId="confirmation-modal-input"

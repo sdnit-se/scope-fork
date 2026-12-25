@@ -2,7 +2,9 @@
 namespace scope.mailbox
 
 /// The new words and the old. When nothing would be left of the new ones, or somebody has written between what they quote, all of it is new.
-pub fn cut(text: str) -> (str, str) {
+pub fn cut(text: str, subject: str = "") -> (str, str) {
+    // Whoever forwards a mail means it to be read, and Outlook and Apple Mail say that they do so in the subject alone.
+    if subject.trim().split(":")[0].lower() is "fwd" | "fw" | "vb" | "wg" { return (text.trim().clone(), "") }
     let lines = text.replace("\r", "").split("\n")
     let .Some(at) = quote_begins(lines) else { return (text.trim().clone(), "") }
     // Their own words below what they quote, which is not only a signature that every mail ends with.
@@ -21,7 +23,6 @@ priv fn quote_begins(lines: Vec<str>) -> Option<u64> {
         let line = lines[i].trim()
         if line.is_empty() { continue }
         let low = line.lower()
-        // Whoever forwards a mail means it to be read.
         if low.starts_with("--") && (low.contains("forwarded message") || low.contains("vidarebefordrat meddelande")) { return .None }
         if low.starts_with("--") && (low.contains("original message") || low.contains("ursprungligt meddelande") || low.contains("originalmeddelande")) || line.starts_with(">") || line.starts_with("________________") && heads(lines, i + 1) { return .Some(i) }
         if wrote(lines, i) || i > 0 && heads(lines, i) { return .Some(i) }

@@ -5,7 +5,6 @@ import { doNotTranslate } from 'twenty-shared/i18n';
 import { Dialog, type DialogPopupProps } from 'twenty-ui/primitives/surfaces';
 
 import { RootStackingContextZIndices } from '@/ui/layout/constants/RootStackingContextZIndices';
-import { DialogEnterHotkeyEffect } from '@/ui/layout/dialog/components/DialogEnterHotkeyEffect';
 import { DIALOG_BACKDROP_CLICK_OUTSIDE_ID } from '@/ui/layout/dialog/constants/DialogBackdropClickOutsideId';
 import { DIALOG_CLICK_OUTSIDE_LISTENER_EXCLUDED_ID } from '@/ui/layout/dialog/constants/DialogClickOutsideListenerExcludedClassName';
 import { DialogComponentInstanceContext } from '@/ui/layout/dialog/contexts/DialogComponentInstanceContext';
@@ -20,7 +19,6 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 type DialogInstanceProps = {
   dialogId: string;
   children: (popupProps: Pick<DialogPopupProps, 'onKeyDown'>) => ReactNode;
-  onEnter?: () => void;
   onClose?: () => void;
   dismissible?: boolean;
   closeOnDismiss?: boolean;
@@ -41,7 +39,6 @@ const PROPAGATED_KEYS = new Set(
 export const DialogInstance = ({
   dialogId,
   children,
-  onEnter,
   onClose,
   dismissible = false,
   closeOnDismiss = true,
@@ -117,9 +114,6 @@ export const DialogInstance = ({
             closeDialog(dialogId);
           }}
         >
-          {isDialogOpened && isDefined(onEnter) && (
-            <DialogEnterHotkeyEffect dialogId={dialogId} onEnter={onEnter} />
-          )}
           <Dialog.Portal
             container={
               renderInDocumentBody ? document.body : (container ?? undefined)

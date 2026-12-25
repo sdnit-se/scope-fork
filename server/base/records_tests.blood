@@ -117,6 +117,10 @@ test "a chart is one question: two groups, through a link, and each choice for i
             let through = tried(sven, "total", asking("deal", r#"{"by":"company.sort"}"#))?
             assert at(through, "groups.*.key") == "public|null" && at(through, "groups.*.count") == "2|2" && at(through, "rests") == "[\"deal\",\"company\"]"
             assert at(tried(sven, "total", asking("company", r#"{"by":"interests"}"#))?, "groups.*.key") == "cloud|data|null"
+            // Also each choice of what they lead to, and a choice that somebody sends twice is there once.
+            let _ = tried(sven, "change", these([Change.to("company", bolt, [to("interests", worded_list("cloud cloud"))])]))?
+            let each = tried(sven, "total", asking("deal", r#"{"by":"company.interests"}"#))?
+            assert at(each, "groups.*.key") == "cloud|data|null" && at(each, "groups.*.count") == "3|2|1"
             assert refusal(sven, "total", asking("deal", r#"{"by":"company.revenue"}"#)).contains("no field called revenue") && refusal(sven, "total", asking("deal", r#"{"then":"name.sort"}"#)).contains("leads to no one kind")
         }
     }

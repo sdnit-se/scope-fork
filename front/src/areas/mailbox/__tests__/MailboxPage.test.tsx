@@ -292,3 +292,12 @@ it('looks for every word in the whole of each conversation', async () => {
     }),
   );
 });
+
+it('can be left in a browser that answers a scroll with a promise', async () => {
+  Element.prototype.scrollIntoView = jest.fn(async () => {});
+  const { unmount } = opened();
+  await screen.findByRole('button', { name: 'Reply' });
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  expect(unmount).not.toThrow();
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+});

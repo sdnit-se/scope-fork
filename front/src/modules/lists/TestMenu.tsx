@@ -250,7 +250,7 @@ export const TestMenu = ({ kind, where, field: only, first, children, onChange }
           key={from.name}
           kind={from}
           first={there ? undefined : first}
-          fields={from.fields.filter(({ type, name }) => type !== 'secret' && name !== 'id')}
+          fields={from.fields.filter(({ type, name }) => type !== 'secret' && name !== 'id' && name !== 'blocks')}
           onPick={(field) => begin(there && within ? `${within.name}.${field.name}` : field.name, field)}
         >
           {children}

@@ -58,6 +58,16 @@ it.each([
   expect(screen.getByRole('textbox')).toHaveValue('anotherg');
 });
 
+it('keeps what was pasted too, with what is typed after it', async () => {
+  keepTyped();
+  await userEvent.paste('1.250.000 😀');
+  await userEvent.keyboard(' kr');
+  render(<input autoFocus />);
+  await waitFor(() =>
+    expect(screen.getByRole('textbox')).toHaveValue('1.250.000 😀 kr'),
+  );
+});
+
 it('goes on to the next box with a Tab that was typed ahead, and ends with Enter', async () => {
   let opens = () => {};
   const done = jest.fn();

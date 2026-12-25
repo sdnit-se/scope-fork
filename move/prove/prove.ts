@@ -2,6 +2,7 @@
 // while people go on working on both sides. `check.sh` starts it with a build of `move` and one of the server, and `try` with the databases that
 // each part copies, where the old program's PostgreSQL and the new one's are.
 import { $, SQL } from "bun"
+import { free } from "../../server/prove/free.ts"
 
 const dir = process.env.WORK!, only = process.argv[2]
 const side = (address: string) => {
@@ -76,7 +77,7 @@ async function pair(many = false, from = there.base) {
 
 /** The real server on a new database. Whoever is signed in to the old program comes with its cookie. */
 async function served(env: Record<string, string | undefined>) {
-  const port = 20_000 + Math.floor(Math.random() * 12_000), base = `http://127.0.0.1:${port}`
+  const port = free(), base = `http://127.0.0.1:${port}`
   children.add(Bun.spawn([`${dir}/scope`, "serve"], { env: { ...env, SCOPE_LISTEN: `127.0.0.1:${port}` }, stdout: "ignore", stderr: "ignore" }))
   await until(() => fetch(`${base}/readyz`).then((r) => r.ok, () => false))
   const as = (token: string): Record<string, string> => (token.startsWith("sess_") ? { cookie: `__Host-twenty-session=${token}`, origin: env.SCOPE_ADDRESS! } : { authorization: `Bearer ${token}` })

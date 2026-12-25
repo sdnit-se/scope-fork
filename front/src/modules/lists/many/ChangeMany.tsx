@@ -5,13 +5,14 @@ import { IconRestore, IconTrash } from 'twenty-ui/icon';
 
 import { fieldOf } from '@/records/kinds';
 import { Shown } from '@/records/Shown';
-import { isMade, isWritten, partsOf, type Row, type Values } from '@/records/values';
+import { emptied, isMade, isWritten, isWrittenApart, partsOf, type Row, type Values } from '@/records/values';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { Edit } from '@/lists/Edit';
 import { FieldIcon } from '@/lists/Fields';
 import { Beside, Label, Pair } from '@/lists/many/Beside';
 import { useTargetHere } from '@/lists/many/target';
 import { useMany } from '@/lists/many/useMany';
+import { shownFields } from '@/lists/view';
 import { word } from '~/areas/word';
 
 /** Changes some fields on every record that was picked. Nothing happens to the fields that are left as they are. */
@@ -33,7 +34,7 @@ export const ChangeMany = () => {
   const row: Row = { id: 'many', ...values };
   // What no two records may share, and what goes with another field, is not set for many.
   const parts = new Set(kind.fields.flatMap((field) => partsOf(field).slice(1)));
-  const fields = kind.fields.filter((field) => isWritten(kind, field) && !field.one && !field.common && !['data', 'secret', 'links'].includes(field.type) && field.name !== 'place' && !parts.has(field.name));
+  const fields = shownFields(kind).filter((field) => isWritten(kind, field) && !field.one && !field.common && field.type !== 'links' && !isWrittenApart(kind, field) && !parts.has(field.name));
   const count = target.count;
 
   return (
@@ -68,7 +69,7 @@ export const ChangeMany = () => {
             ) : field.needed || isMade(field) ? (
               <i />
             ) : (
-              <button type="button" aria-label={t`Empty it`} title={t`Empty it`} onClick={() => setValues({ ...latest.current, [field.name]: null })}>
+              <button type="button" aria-label={t`Empty it`} title={t`Empty it`} onClick={() => setValues({ ...latest.current, ...emptied(kind, field) })}>
                 <IconTrash size={14} />
               </button>
             )}

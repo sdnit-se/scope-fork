@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro';
+import { type Content } from '@tiptap/core';
 
 import { AdvancedTextEditor } from '@/advanced-text-editor/components/AdvancedTextEditor';
 import { useAdvancedTextEditor } from '@/advanced-text-editor/hooks/useAdvancedTextEditor';
@@ -34,7 +35,9 @@ export const Text = ({ id, body, onWrite }: TextProps) => {
         ? undefined
         : t`Enter text or type '/' for commands`,
       readonly,
-      defaultValue: body === undefined ? undefined : JSON.stringify(body),
+      defaultValue: undefined,
+      // What the editor wrote, as it wrote it. As a text it would be taken for Markdown unless it has the mark of a note.
+      content: body as Content | undefined,
       onUpdate: (now) => onWrite?.(getStorableEditorDocument(now)),
     },
     // What is read is shown anew when it has changed. What is being written stays as it is.

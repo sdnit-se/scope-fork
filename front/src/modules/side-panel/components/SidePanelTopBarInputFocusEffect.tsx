@@ -10,16 +10,19 @@ type SidePanelTopBarInputFocusEffectProps = {
 export const SidePanelTopBarInputFocusEffect = ({
   inputRef,
 }: SidePanelTopBarInputFocusEffectProps) => {
-  const sidePanelPage = useAtomStateValue(sidePanelPageInfoSelector).page;
+  const { page: sidePanelPage, instanceId } = useAtomStateValue(
+    sidePanelPageInfoSelector,
+  );
 
   useEffect(() => {
     if (
       sidePanelPage === SidePanelPages.CommandMenuDisplay ||
       sidePanelPage === SidePanelPages.SearchRecords
     ) {
+      // Also when somebody opens it again while it stands there.
       inputRef.current?.focus();
     }
-  }, [sidePanelPage, inputRef]);
+  }, [sidePanelPage, instanceId, inputRef]);
 
   return null;
 };

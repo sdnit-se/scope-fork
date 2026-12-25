@@ -20,14 +20,12 @@ import { type Groups } from '@/lists/view';
 import { useMenuOpen } from '@/lists/Views';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
-/** What a column is carried as when it is dragged by its name to another place. */
-export const LANE = 'application/x-lane';
 export const LANE_WIDTH = 200;
 
-type LaneHeadProps = { part: Part; by: Field; groups: Groups; onNew?: () => void; onHold: (width?: number) => void };
+type LaneHeadProps = { part: Part; by: Field; groups: Groups; onNew?: () => void; onHold: (width?: number) => void; onCarry: (key: Part['key'] | undefined) => void };
 
 /** What stands above a column of a board: which group it is, a figure of it, and what one can do with the column. */
-export const LaneHead = ({ part, by, groups, onNew, onHold }: LaneHeadProps) => {
+export const LaneHead = ({ part, by, groups, onNew, onHold, onCarry }: LaneHeadProps) => {
   const { i18n } = useLingui();
   const { place, kind, set } = useList();
   const navigate = useNavigateSettings();
@@ -47,8 +45,9 @@ export const LaneHead = ({ part, by, groups, onNew, onHold }: LaneHeadProps) => 
       draggable={at >= 0}
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData(LANE, JSON.stringify(part.key));
+        onCarry(part.key);
       }}
+      onDragEnd={() => onCarry(undefined)}
     >
       {at < 0 ? (
         name

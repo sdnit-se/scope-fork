@@ -111,5 +111,8 @@
   "Resend does not say where the mail is.": "Resend säger inte var mejlet finns.",
   "Resend answers {status} when a mail is fetched.": "Resend svarar {status} när ett mejl hämtas.",
   "A mail came that is neither from anybody nor has an id.": "Det kom ett mejl som varken har en avsändare eller ett id.",
-  "Write a reply.": "Skriv ett svar."
+  "Write a reply.": "Skriv ett svar.",
+  "The conversation was thrown away before it left.": "Konversationen slängdes innan svaret skickades.",
+  "Somebody has answered in its place.": "Någon har svarat i stället.",
+  "The copy of it came back.": "Kopian av det kom tillbaka."
 }

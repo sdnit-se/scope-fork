@@ -1,7 +1,6 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useAtomValue } from 'jotai';
-import { type CountryCode } from 'libphonenumber-js';
 import pluralize from 'pluralize';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -204,7 +203,7 @@ type Step = 'file' | 'sheet' | 'match' | 'look' | 'saving' | 'done';
 type ImportProps = { kind: Kind; onClose: () => void };
 
 const Steps = ({ kind, onClose }: ImportProps) => {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const kinds = useAtomValue(kindsState);
   const [step, setStep] = useState<Step>('file');
   const [over, setOver] = useState(false);
@@ -248,11 +247,6 @@ const Steps = ({ kind, onClose }: ImportProps) => {
         ? 'Id'
         : name;
   };
-  const meant = {
-    word,
-    country: (new Intl.Locale(i18n.locale).region ?? 'SE') as CountryCode,
-  };
-
   const go = async (work: () => Promise<void> | void) => {
     setSorry(undefined);
     setBusy(true);
@@ -322,7 +316,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
 
   const check = (sheetNow = data) =>
     go(async () => {
-      const read = readRows(sheetNow, places, choices, meant);
+      const read = readRows(sheetNow, places, choices, { word });
       setLines(
         await matched(
           kind,

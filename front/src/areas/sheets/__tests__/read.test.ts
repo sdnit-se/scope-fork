@@ -51,7 +51,10 @@ it.each([
   // No heading that is known, and nothing but such codes.
   ['Val', ['EUR', '', 'CHF']],
 ])('has a column called %s go with the amount', (heading, cells) => {
-  const deal = kind('deal', [field('text'), field('money', { name: 'amount' })]);
+  const deal = kind('deal', [
+    field('text'),
+    field('money', { name: 'amount' }),
+  ]);
   const goes = meantBy(
     ['amount', heading, 'Land'],
     placesIn(deal, [deal]),
@@ -59,6 +62,22 @@ it.each([
     cells.map((cell) => ['10 000', cell, 'SWE']),
   );
   expect(goes).toEqual(['amount.amount', 'amount.currency', undefined]);
+});
+
+it('leaves out the ids of another program, also those of its links', () => {
+  const id = field('id', { name: 'id', words: 'Id' });
+  const firm = field('link', { name: 'firm', words: 'Firm' });
+  const goes = (...rows: string[][]) =>
+    meantBy(
+      ['Id', 'Firm.Id'],
+      [{ field: id }, { field: firm, by: id }],
+      idOf,
+      rows,
+    );
+  const own = '0197a3c2-5b1e-7d30-9c44-0a1b2c3d4e5f';
+  expect(goes(['1001', 'K7'], ['1002', ''])).toEqual([undefined, undefined]);
+  // One that is damaged is marked, or its row would become a record of its own.
+  expect(goes([own, own], ['1002', ''])).toEqual(['id', 'firm.id']);
 });
 
 it('leaves out a currency that could belong to two amounts, or to none', () => {
@@ -79,7 +98,9 @@ it('leaves out a currency that could belong to two amounts, or to none', () => {
 
 it('reads a currency by its code and as people write it', () => {
   const it = { field: field('money'), part: 'currency' as const };
-  expect(['eur', '€', 'Euro', 'kr', 'dollar'].map((cell) => read(cell, it, meant))).toEqual([
+  expect(
+    ['eur', '€', 'Euro', 'kr', 'dollar'].map((cell) => read(cell, it, meant)),
+  ).toEqual([
     { value: 'EUR' },
     { value: 'EUR' },
     { value: 'EUR' },
@@ -247,6 +268,30 @@ describe('read', () => {
     expect(says('Won; lost', 'choices', { choices })).toEqual({
       value: ['won', 'lost'],
     });
+  });
+
+  it('reads what a link is found by as the field that has it', () => {
+    const company = field('link', { name: 'company', links: 'company' });
+    const by = (cell: string, type: Field['type']) =>
+      read(cell, { field: company, by: field(type, { one: true }) }, meant);
+    expect(
+      ['www.fjell.se', 'https://Fjell.se/om', 'n/a'].map((cell) =>
+        by(cell, 'web'),
+      ),
+    ).toEqual([{ value: 'fjell.se' }, { value: 'fjell.se' }, { wrong: true }]);
+    expect(['Kim@fjell.se', 'n/a'].map((cell) => by(cell, 'email'))).toEqual([
+      { value: 'kim@fjell.se' },
+      { wrong: true },
+    ]);
+    expect(by('1001', 'id')).toEqual({ wrong: true });
+  });
+
+  it('takes no id of another program for one of its own', () => {
+    const id = '0197a3c2-5b1e-7d30-9c44-0a1b2c3d4e5f';
+    expect([id, '1001'].map((cell) => says(cell, 'id'))).toEqual([
+      { value: id },
+      { wrong: true },
+    ]);
   });
 
   it('leaves out what is empty and what stands there to be harmless', () => {

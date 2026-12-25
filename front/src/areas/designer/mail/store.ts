@@ -1,5 +1,7 @@
 import { type Id, type Operations, type Refusal, Refused, type Row, type Step, scope } from 'scope';
 
+import { both, groupsNow, viewOf, withinShown } from '@/lists/view';
+import { kindOf } from '@/records/kinds';
 import { word } from '~/areas/word';
 
 import { has, t } from '../lib/text.ts';
@@ -279,18 +281,25 @@ export const lists = (): Promise<Outcome<List[]>> =>
       const { answers } = await scope.call([
         { do: 'find', with: { kind: 'list', fields: ['name', 'view', 'changed_at', 'made_at', 'made_by', 'made_via'], limit: 2000 } },
         { do: 'total', with: { kind: 'listed', by: 'list' } },
-        { do: 'find', with: { kind: 'view', fields: ['ask'], where: { field: 'kind', is: 'person' }, limit: 2000 } },
+        { do: 'find', with: { kind: 'view', fields: ['ask', 'groups'], where: { field: 'kind', is: 'person' }, limit: 2000 } },
+        { do: 'kinds', with: {} },
       ]);
       const rows: Row<'list', 'name' | 'view' | 'changed_at' | 'made_at' | 'made_by' | 'made_via'>[] = answers[0].rows;
       const picked = new Map<Id, number>(answers[1].groups.map((one: { key: { id: Id } | null; count: number }) => [one.key?.id, one.count]));
-      const asks = new Map<Id, { where?: object | null }>(answers[2].rows.map((one: { id: Id; ask: object }) => [one.id, one.ask]));
+      const person = kindOf(answers[3].kinds, 'person');
+      const views = new Map((answers[2].rows as Parameters<typeof viewOf>[0][]).map((row) => [row.id, viewOf(row)]));
       // One view that cannot be counted says so in its own line only.
-      const follows = (view: Id) => scope.act('total', { kind: 'person', where: asks.get(view)?.where ?? null }).then(
-        ({ answer }) => (answer.groups as { count: number }[])[0]?.count ?? 0,
-        () => undefined,
-      );
+      const follows = async (id: Id) => {
+        const view = views.get(id);
+        if (!view || !person) return undefined;
+        const where = both(view.ask.where, withinShown(person, { groups: groupsNow(person, view.groups) }));
+        return scope.act('total', { kind: 'person', where }).then(
+          ({ answer }) => (answer.groups as { count: number }[])[0]?.count ?? 0,
+          () => undefined,
+        );
+      };
       const all = await Promise.all(
-        rows.map(async ({ id, name, view, changed_at, made_at, made_by, made_via }): Promise<List> => ({ id, name: name ?? '', view: view !== null, byHand: made_by !== null && made_via === null, people: view === null ? (picked.get(id) ?? 0) : asks.has(view.id) ? await follows(view.id) : undefined, at: changed_at ?? made_at ?? '' })),
+        rows.map(async ({ id, name, view, changed_at, made_at, made_by, made_via }): Promise<List> => ({ id, name: name ?? '', view: view !== null, byHand: made_by !== null && made_via === null, people: view === null ? (picked.get(id) ?? 0) : await follows(view.id), at: changed_at ?? made_at ?? '' })),
       );
 
       return all.sort((first, second) => second.at.localeCompare(first.at));

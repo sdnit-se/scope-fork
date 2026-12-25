@@ -15,6 +15,7 @@ import { Around } from '~/testing/Around';
 const ID = 'field-input';
 const onEnter = jest.fn();
 const onEscape = jest.fn();
+const onClickOutside = jest.fn();
 const onCopy = jest.fn();
 
 const Field = () => {
@@ -25,6 +26,7 @@ const Field = () => {
     inputValue: 'Fjell',
     onEnter,
     onEscape,
+    onClickOutside,
   });
 
   return (
@@ -83,3 +85,11 @@ it('closes with Escape wherever somebody stands in it', async () => {
   await press('button', 'Copy', '{Escape}');
   expect(onEscape).toHaveBeenCalledWith('Fjell');
 });
+
+it.each(['popstate', 'pagehide'])(
+  'is left as by a click beside it on %s, which takes the page away',
+  (event) => {
+    act(() => void window.dispatchEvent(new Event(event)));
+    expect(onClickOutside).toHaveBeenCalledWith(expect.anything(), 'Fjell');
+  },
+);

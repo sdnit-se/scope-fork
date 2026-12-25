@@ -33,6 +33,7 @@ import {
   member,
   rights,
 } from '@/start/people';
+import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type State } from '@/ui/utilities/state/jotai/types/State';
 import { viewsState } from '@/views/states/viewsState';
@@ -137,6 +138,8 @@ export const start = () => {
     if (now) window.location.reload();
     else {
       stops.forEach((stop) => stop());
+      // What is typed in an open field is saved when they are in again.
+      leaveInputs();
       forget();
     }
     return false;

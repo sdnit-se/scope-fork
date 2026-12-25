@@ -1,6 +1,7 @@
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { currentFocusedItemSelector } from '@/ui/utilities/focus/states/currentFocusedItemSelector';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
+import { useLeaveInput } from '@/ui/input/hooks/useLeaveInput';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useListenClickOutside } from '@/ui/utilities/pointer-event/hooks/useListenClickOutside';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
@@ -37,6 +38,7 @@ export const useMultiItemFieldDismiss = ({
     },
     listenerId: instanceId,
   });
+  useLeaveInput(() => onClickOutside(new MouseEvent('click')));
 
   useHotkeysOnFocusedElement({
     focusId: instanceId,

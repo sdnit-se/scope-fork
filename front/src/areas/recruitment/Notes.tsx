@@ -56,7 +56,7 @@ const NotesAbout = ({ about }: { about: Id }) => {
 
   return (
     <Panel aria-busy={busy}>
-      <p className="muted">{t`Only those who were given confidential recruitment by name read these notes. They are kept sealed, and stand in no other note, task, search, export or timeline.`}</p>
+      <p className="muted">{t`Only those who were given confidential recruitment by name read these notes. They are kept sealed. What they say stands in no other note, task, search, export or timeline.`}</p>
       {over ? (
         <p className="notice">{t`The time that this case is kept is over, so nothing is added to it.`}</p>
       ) : (

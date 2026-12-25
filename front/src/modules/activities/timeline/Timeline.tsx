@@ -76,11 +76,13 @@ const groupOf = ({ did, kind, id }: Happened, record: Id): Group =>
     ? 'message'
     : id === record ||
         (!(did === 'linked' || did === 'unlinked') &&
-          !['note', 'task', 'file'].includes(kind))
+          !['note', 'task', 'file', 'sealed'].includes(kind))
       ? 'changes'
       : kind === 'reply'
         ? 'message'
-        : (kind as Group);
+        : kind === 'sealed'
+          ? 'note'
+          : (kind as Group);
 
 /** The entries month by month, the latest first. */
 const byMonth = (entries: Happened[]) => {

@@ -64,7 +64,7 @@
   "Your role has not been given application.answers.": "Bara de som har fått konfidentiell rekrytering vid namn läser det här. En administratör kan ge dig rollen.",
   "Website application": "Ansökan från webben",
   "How long the case is kept": "Hur länge ärendet sparas",
-  "Only those who were given confidential recruitment by name read these notes. They are kept sealed, and stand in no other note, task, search, export or timeline.": "Bara de som har fått konfidentiell rekrytering vid namn läser de här anteckningarna. De ligger förseglade och syns inte i andra anteckningar, uppgifter, sök, exporter eller tidslinjer.",
+  "Only those who were given confidential recruitment by name read these notes. They are kept sealed. What they say stands in no other note, task, search, export or timeline.": "Bara de som har fått konfidentiell rekrytering vid namn läser de här anteckningarna. De ligger förseglade. Vad som står i dem syns inte i andra anteckningar, uppgifter, sök, exporter eller tidslinjer.",
   "The time that this case is kept is over, so nothing is added to it.": "Tiden för ärendet är ute, så inget kan läggas till.",
   "New note": "Ny anteckning",
   "First written, only for a note from somewhere else": "Först skriven, bara för en anteckning från ett annat system",

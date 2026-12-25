@@ -158,6 +158,11 @@ test "a confidential note is read by those who hold the role and may open what i
             let _ = tried(greta, "change", these(write))?
             assert notes_about(greta, one)? == "Kvastskaft i ansökan" && notes_about(greta, kim)? == "Kvastskaft om Kim" && at(tried(greta, "sealed.read", scope.recruitment.ReadSealed { about: one })?, "notes.0.by") == "Greta" && at(tried(greta, "sealed.read", scope.recruitment.ReadSealed { about: one })?, "notes.0.written").starts_with("2019-03-04")
             assert refusal(sven, "sealed.read", scope.recruitment.ReadSealed { about: one }).starts_with("forbidden") && refusal(olga, "sealed.read", scope.recruitment.ReadSealed { about: one }).starts_with("forbidden") && notes_about(gun, one)? == ""
+            // That there is one stands in the timeline, for them alone. It is known by nothing but when it was written.
+            for (who, kinds) in [(greta.clone(), "sealed|application"), (hired("Rut", ["recruiter"])?, "application"), (olga.clone(), "application")] {
+                let told = tried(who, "timeline", scope.activity.Timeline { record: one })?
+                assert at(told, "entries.*.kind") == kinds && !std.json.encode(told).contains("Kvastskaft")
+            }
             // Through an agent that was let in with less, nobody reads more than it may.
             assert refusal(Actor { via: .Some("Claude"), narrow: .Some("recruiter"), ..greta.clone() }, "sealed.read", scope.recruitment.ReadSealed { about: one }).starts_with("forbidden")
             for who in [olga.clone(), sven, greta.clone(), gun] {

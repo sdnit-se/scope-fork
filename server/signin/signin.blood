@@ -7,6 +7,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.setting("signin.second", "Whether everybody needs a second factor beside Google", .Flag)
     // Whoever signs in is to be able to read it before that, so it is for anybody.
     b.setting("privacy", "The address of the page where the company says how it treats what it knows about people", .Text)
+    b.rule("an-address-that-leads-somewhere", ["setting"], ["value"], privacy_fits)?
     b.door("GET", "/privacy", "privacy.get")
     b.reads("privacy.get", "Leads to the page where the company says how it treats what it knows about people.", privacy, open: .Inside)?
 
@@ -414,9 +415,33 @@ priv fn other_account(lines: Vec<scope.Done>) needs { scope.Records } fails { sc
     }
 }
 
+@derive(std.Json)
+priv struct Leads { to: str }
+
+/// The page that somebody means by an address, which most write without `https://`, or none.
+priv fn page_at(said: str) -> Vec<Leads> needs { scope.Records } fails { scope.Refusal } {
+    scope.known(sql"""
+        SELECT 'https://' || page AS "to" FROM (SELECT regexp_replace(btrim($said), '^https?://', '', 'i') AS page) x
+        WHERE page ~ '^([^[:space:][:cntrl:]/?#@:.]+[.])+[^[:space:][:cntrl:]/?#@:.]{2,}(:[0-9]+)?([/?#][^[:space:][:cntrl:]]*)?$$'
+        """)?
+}
+
+@derive(std.Json)
+priv struct Policy { id: scope.Id, said: str }
+
+/// It is kept as the address that it leads to, or the link would lead nowhere without anybody knowing.
+priv fn privacy_fits(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    for one in scope.known<Policy>(sql"SELECT id, value #>> '{}' AS said FROM setting WHERE name = 'privacy' AND value IS NOT NULL")? {
+        if !lines.any({ line => line.record == one.id }) { continue }
+        let pages = page_at(one.said)?
+        if pages.is_empty() { fail scope.Refusal.on("value", "This is the address of no page. One is https://www.example.com/privacy.") }
+        if pages[0].to != one.said { let _ = scope.Records.put([scope.Change.to("setting", one.id, [scope.to("value", pages[0].to)])])? }
+    }
+}
+
 /// It leads to a sealed address and to nothing else, whatever somebody has written there.
 priv fn privacy(_visit: scope.Visit) -> scope.Page needs { scope.Records } fails { scope.Refusal } {
-    let address: str = scope.setting("privacy") ?? ""
-    if !address.starts_with("https://") || std.bytes.of_str(address).any({ c => c <= ' ' || c == 127 }) { return scope.Page.json(404, scope.Nothing {}) }
-    scope.Page { status: 302, kind: "text/plain", head: [scope.Header { name: "location", value: address }, scope.Header { name: "cache-control", value: "no-cache" }] }
+    let pages = page_at(scope.setting("privacy") ?? "")?
+    if pages.is_empty() { return scope.Page.json(404, scope.Nothing {}) }
+    scope.Page { status: 302, kind: "text/plain", head: [scope.Header { name: "location", value: pages[0].to.clone() }, scope.Header { name: "cache-control", value: "no-cache" }] }
 }

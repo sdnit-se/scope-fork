@@ -261,7 +261,8 @@ test "somebody changes what is theirs, and an address or a domain once it has sh
             let mine = tried(nils, "profile", Nothing {})?
             assert at(mine, "given") == "Nisse" && at(mine, "email") == "nils@example.test" && at(mine, "waits") == "true" && at(mine, "second") == "false" && at(mine, "company") == "null"
             for set in ["{\"email\":\"x@example.test\"}", "{\"left_at\":null}", "{\"google\":\"g\"}"] { assert refusal(nils, "profile.change", decoded<std.json.Value>(set)?).starts_with("invalid") }
-            assert refusal(nils, "profile.change", scope.signin.ProfileChange { zone: .Some("Mars") }).contains("no such time zone")
+            for none in ["Mars", "Home 5", "Europe/Stockholm5"] { std.test.assert_msg(refusal(nils, "profile.change", scope.signin.ProfileChange { zone: .Some(none.clone()) }).contains("no such time zone"), none) }
+            assert refusal(nils, "profile.change", scope.signin.ProfileChange { zone: .Some("America/New_York") }) == "done"
             assert refusal(nils, "email.ask", scope.signin.AskEmail { email: "Olga@example.test" }).starts_with("taken")
             let _ = tried(nils, "email.ask", scope.signin.AskEmail { email: "nisse@example.test" })?
             let body = text_of(uuid(Db.ask(sql"SELECT id FROM letter WHERE recipient = 'nisse@example.test'")?)?)?

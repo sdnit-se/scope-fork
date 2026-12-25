@@ -10,7 +10,8 @@
 //
 // SCOPE is the address of the new one and OLD_API that of the old one, NEW_SQL and OLD_SQL are commands that take SQL for each side, CLOCK is one that
 // is given how many days have gone, and CONTROL is the door of the pretended world, for mail and everything else that comes from outside. Without
-// it that is left out. KEPT is a file that remembers from one of these to the next what was made.
+// it that is left out. RELEASES are commands, one on a line, that each bring another release of the new Scope, on the fourth day, the seventh and
+// so on. EXCEPT are the ids of records that somebody goes on writing in meanwhile. KEPT is a file that remembers from one of these to the next what was made.
 import { createHash, createHmac, randomUUID } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
@@ -269,9 +270,11 @@ const outside: Work[] = [
 async function works(days: number) {
   signed_in()
   let sorry = 0, done = 0
-  const all = [...work, ...(CONTROL ? outside : [])]
+  const all = [...work, ...(CONTROL ? outside : [])], releases = (process.env.RELEASES ?? "").split("\n").filter(Boolean)
   for (let day = 1; day <= Math.max(days, ...all.map(([one]) => one)); day++) {
     if (CLOCK) { says(`${CLOCK} ${day}`, ""); await wait(2_500) }
+    const release = day % 3 === 1 ? releases[Math.floor(day / 3) - 1] : undefined
+    if (release) { says(release, ""); console.log(`day ${day}  another release`) }
     for (const [on, what, how] of all) {
       if (on !== day) continue
       const since = Date.now()
@@ -285,6 +288,7 @@ async function works(days: number) {
 
 // ── What stands there ──
 
+const EXCEPT = (process.env.EXCEPT ?? "").split(" ").filter(Boolean)
 type Stands = Record<string, Record<string, Record<string, unknown>>>
 /** Every record of every kind, the bytes of files by their hash, and how much history there is. What is sealed is another text each time, so only whether it is there is kept. */
 function stands(): Stands {
@@ -293,6 +297,7 @@ function stands(): Stands {
     const less = `to_jsonb(t) - '{${sealed.join(",")}}'::text[]${sealed.map((one) => ` || jsonb_build_object('${one}', t."${one}" IS NOT NULL)`).join("")}`
     all[name] = Object.fromEntries(rows<{ row: any }>(`SELECT ${less} AS row FROM "${name}" t`).map(({ row }) => [row.id, row]))
   }
+  for (const id of EXCEPT) for (const kind of Object.values(all)) delete kind[id]
   all.bytes = Object.fromEntries(rows<{ record: string; mark: string }>("SELECT record, encode(sha256(string_agg(bytes, ''::bytea ORDER BY n)), 'hex') AS mark FROM part GROUP BY record").map((one) => [one.record, one]))
   all.history = { all: rows("SELECT count(*) FROM change WHERE rule IS DISTINCT FROM 'move'")[0] }
   return all
@@ -310,7 +315,7 @@ function lost(before: Stands, after: Stands) {
     if (!was.trashed_at && is.trashed_at) { says(`${kind}: in the trash now`, id); continue }
     for (const [field, value] of Object.entries(was)) if (!STAMPS.has(field) && JSON.stringify(value) !== JSON.stringify(is[field]) && !(empty(value) && empty(is[field]))) says(`${kind}.${field}: ${empty(is[field]) ? "empty" : empty(value) ? "filled" : "another"}`, id)
   }
-  for (const [kind, all] of Object.entries(after)) for (const id of Object.keys(all)) if (!before[kind]?.[id]) says(`${kind}: new`, id)
+  for (const [kind, all] of Object.entries(after)) for (const [id, is] of Object.entries(all)) if (!before[kind]?.[id]) says(`${kind}: new${is.trashed_at ? " in the trash" : ""}`, id)
   return said
 }
 
@@ -319,7 +324,7 @@ const NOTHING: Record<string, string> = {
   "about.made_by": "a link that a rule has made says the rule, and no longer whose note it was", "address.made_at": "the old program never wrote down when an address came", "submission.made_at": "it is when it was received",
   "consent.made_at": "it is when it was said", "consent.told_by": "one way of saying it is called otherwise there", "mailed.made_at": "it is when the letter was made", "letter.handed_at": "it is when the letter had gone", "letter.held": "one that never left says why",
   "mailed.held": "one that never left says why", "deal.place": "nobody has moved the card", "application.place": "nobody has moved the card", "opening.place": "nobody has moved the card", "member.language": "it is the language of the others now", "pass.ends_at": "one that never ended does",
-  "pass.used_at": "somebody was at work in that very moment", "domain.proven_at": "it is when the row was written", "history.count": "what `move` puts away has a line", "hold: new": "one that is over stands twice in the history", "holds: new": "who may read what is confidential is one of a list there",
+  "pass.used_at": "somebody was at work in that very moment", "domain.proven_at": "it is when the row was written", "history.count": "what `move` puts away has a line", "hold: new in the trash": "one that is over stands twice in the history", "task: new in the trash": "the old bookkeeping knows by it what has been asked already", "pass: new": "somebody has signed in there since", "holds: new": "who may read what is confidential is one of a list there",
   "measured: new": "it has another id", "mailing.stopped_at": "it waited, and is stopped",
 }
 
@@ -330,7 +335,7 @@ let cookie = ""
 /** A colleague who may see everything, in a window of the old program. */
 function in_the_old_one() {
   const token = `sess_${createHash("sha256").update(`${Date.now()} ${Math.random()}`).digest("hex")}`
-  old(`INSERT INTO core."userSession" ("tokenHash", "userId", "workspaceId", "userWorkspaceId", "authProvider", "expiresAt", "lastActiveAt") SELECT encode(sha256('${token}'), 'hex'), w."userId", w."workspaceId", w.id, 'google', now() + interval '1 day', now()
+  old(`INSERT INTO core."userSession" ("tokenHash", "userId", "workspaceId", "userWorkspaceId", "authProvider", "expiresAt", "lastActiveAt") SELECT encode(sha256('${token}'), 'hex'), w."userId", w."workspaceId", w.id, 'google', now() + interval '90 days', now()
     FROM core."userWorkspace" w JOIN core."roleTarget" t ON t."userWorkspaceId" = w.id JOIN core.role r ON r.id = t."roleId" WHERE w."deletedAt" IS NULL ORDER BY r."canUpdateAllSettings" DESC, w.id LIMIT 1`)
   cookie = `twenty-session=${token}; __Host-twenty-session=${token}`
 }
@@ -355,6 +360,7 @@ const day_there = (value: unknown) => (value ? new Date(String(value)).toLocaleD
 const STAGES: Record<string, string> = { MEETING_SCHEDULED: "meeting", CLOSED_WON: "won", CLOSED_LOST: "lost" }, STATES: Record<string, string> = { IN_PROGRESS: "doing" }
 /** Written down by hand from what people see on both sides, and not from what `move` says. Each is what the old one shows and what the new one had. */
 const SAME: Record<string, [many: string, fields: string, pairs: Record<string, [(o: any) => string, (n: any) => string]>]> = {
+  member: ["workspaceMembers", "name { firstName lastName } userEmail", { name: [(o) => text(`${text(o.name?.firstName)} ${text(o.name?.lastName)}`), (n) => text(`${text(n.given)} ${text(n.family)}`)], email: [(o) => low(o.userEmail), (n) => low(n.email)] }],
   company: ["companies", "name domainName { primaryLinkUrl } address { addressStreet1 addressPostcode addressCity } accountOwnerId masterAccountId customerRelationship annualRevenue { amountMicros currencyCode }", {
     name: [(o) => text(o.name), (n) => text(n.name)], city: [(o) => text(o.address?.addressCity), (n) => text(n.city)], street: [(o) => text(o.address?.addressStreet1), (n) => text(n.street)], owner: [(o) => text(o.accountOwnerId), (n) => text(n.owner)], parent: [(o) => text(o.masterAccountId), (n) => text(n.parent)],
     domain: [(o) => low(o.domainName?.primaryLinkUrl).replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#].*/, ""), (n) => low(n.domain)], customer: [(o) => low(o.customerRelationship), (n) => text(n.customer)], revenue: [(o) => text(o.annualRevenue?.amountMicros && Number(o.annualRevenue.amountMicros) / 1e6), (n) => text(n.revenue && Number(n.revenue.amount))],
@@ -375,16 +381,19 @@ const SAME: Record<string, [many: string, fields: string, pairs: Record<string, 
   list: ["messageLists", "name", { name: [(o) => text(o.name), (n) => text(n.name)] }],
   listed: ["messageListMembers", "listId personId", { list: [(o) => text(o.listId), (n) => text(n.list)], person: [(o) => text(o.personId), (n) => text(n.person)] }],
 }
+/** What stands in a record is only told when somebody asks for it with VALUES, since the company may be a real one. */
+const value = (it: string) => (process.env.VALUES ? JSON.stringify(it).slice(0, 60) : it ? "something else" : "nothing")
 async function shown(all: Stands) {
   in_the_old_one()
   let off = 0, held = 0
   const says = (what: string) => { off++; if (off <= 60) console.log(`  ${what}`) }
   for (const [kind, [many, fields, pairs]] of Object.entries(SAME)) {
-    const there = await shows(many, fields), here = Object.fromEntries(Object.entries(all[kind]).filter(([, one]) => !one.trashed_at)), before = off
+    const there = await shows(many, fields), here = Object.fromEntries(Object.entries(all[kind]).filter(([, one]) => !one.trashed_at && !one.left_at)), before = off
     for (const id of Object.keys(here)) if (!there[id]) says(`${kind} ${id} is not shown there`)
+    for (const id of EXCEPT) delete there[id], delete here[id]
     for (const [id, o] of Object.entries(there)) {
       if (!here[id]) { says(`${kind} ${id} is shown there, and here it was ${all[kind][id] ? "in the trash" : "not"}`); continue }
-      for (const [field, [has, had]] of Object.entries(pairs)) if (has(o) !== had(here[id])) says(`${kind} ${id} ${field}: ${JSON.stringify(has(o)).slice(0, 60)} there, ${JSON.stringify(had(here[id])).slice(0, 60)} here`); else held++
+      for (const [field, [has, had]] of Object.entries(pairs)) if (has(o) !== had(here[id])) says(`${kind} ${id} ${field}: ${value(has(o))} there, ${value(had(here[id]))} here`); else held++
     }
     console.log(`${kind}: ${Object.keys(there).length} shown there, ${off - before} otherwise than here`)
   }

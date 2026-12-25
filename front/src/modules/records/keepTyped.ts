@@ -61,6 +61,7 @@ export const keepTyped = (begun = '') => {
   let ours: Event | undefined;
   const end = () => {
     window.removeEventListener('keydown', hear, true);
+    window.removeEventListener('paste', hearPaste, true);
     window.removeEventListener('focusin', give, true);
     window.removeEventListener('pointerdown', drop, true);
     clearTimeout(wait);
@@ -83,6 +84,13 @@ export const keepTyped = (begun = '') => {
     else if (key.length === 1 || isMark || (KEYS.includes(key) && typed.length > 0))
       typed.push(key);
     else return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const hearPaste = (event: ClipboardEvent) => {
+    if (isWritten(event.target) && !isGiven) return end();
+    // One letter after the other, since what is longer is the name of a key.
+    typed.push(...(event.clipboardData?.getData('text') ?? '').split(''));
     event.preventDefault();
     event.stopImmediatePropagation();
   };
@@ -130,6 +138,7 @@ export const keepTyped = (begun = '') => {
   };
   const wait = setTimeout(end, WAITS);
   window.addEventListener('keydown', hear, true);
+  window.addEventListener('paste', hearPaste, true);
   window.addEventListener('focusin', give, true);
   window.addEventListener('pointerdown', drop, true);
 

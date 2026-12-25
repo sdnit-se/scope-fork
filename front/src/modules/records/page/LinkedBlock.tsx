@@ -326,7 +326,7 @@ export const LinkBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
   );
   const one = id === undefined ? undefined : rows?.find((it) => it.id === id);
   const head = (
-    <Cell kind={kind} field={field} row={row} place={block.id} isHead />
+    <Cell kind={kind} field={field} row={row} place={block.id} isHead={one !== undefined} />
   );
 
   return of && one ? (

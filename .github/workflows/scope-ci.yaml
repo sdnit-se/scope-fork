@@ -294,7 +294,7 @@ jobs:
     env:
       # Blood 0.0.23 with our patch, from blood.yaml: it says in a minute what it refuses.
       BLOOD: https://github.com/sdnit-se/scope/releases/download/scope-blood-0.0.23-83e2d1a5/scope-blood-0.0.23-83e2d1a5-linux-x86_64.tar.gz
-      BLOOD_SHA256: 873a8cc16c44b44a487ee819af8b83761de9720e80a60469ba1475a1448f25ca
+      BLOOD_SHA256: a5e22bff79c9e3046fa40acf27d687d28ffe31eacb3338005dff73302afb4b53
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

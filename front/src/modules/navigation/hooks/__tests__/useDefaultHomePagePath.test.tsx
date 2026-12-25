@@ -1,10 +1,14 @@
 import { renderHook } from '@testing-library/react';
 
 import { useDefaultHomePagePath } from '@/navigation/hooks/useDefaultHomePagePath';
+import { lastVisitedViewPerObjectMetadataItemState } from '@/navigation/states/lastVisitedViewPerObjectMetadataItemState';
 import { type Entry, type View } from '@/start/arrangement';
 import { ENTRY } from '@/start/questions';
 import { fill, type Known } from '@/start/start';
-import { resetJotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
+import {
+  jotaiStore,
+  resetJotaiStore,
+} from '@/ui/utilities/state/jotai/jotaiStore';
 import { Around } from '~/testing/Around';
 import { KNOWN } from '~/testing/known';
 
@@ -72,6 +76,18 @@ it('is the view that stands first', async () => {
       ],
     }),
   ).toBe('/objects/people?viewId=mine');
+});
+
+it('is the view that they were last in, of a list that has several', async () => {
+  jotaiStore.set(lastVisitedViewPerObjectMetadataItemState.atom, {
+    person: 'later',
+  });
+  expect(
+    await home({
+      views: [VIEW, { ...VIEW, id: 'later', name: 'Later', place: 2 }],
+      entries: [entry('people', 0, { sort: 'kind', kind: 'person' })],
+    }),
+  ).toBe('/objects/people?viewId=later');
 });
 
 it('is no address, since that may lead away from here', async () => {

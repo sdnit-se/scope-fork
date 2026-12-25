@@ -3,12 +3,11 @@ import { useStore } from 'jotai';
 import { createElement, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  AppPath,
   NavigationMenuItemType,
   SettingsPath,
   SidePanelPages,
 } from 'twenty-shared/types';
-import { getAppPath, getSettingsPath } from 'twenty-shared/utils';
+import { getSettingsPath } from 'twenty-shared/utils';
 import {
   type IconComponent,
   IconHeart,
@@ -25,8 +24,9 @@ import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMen
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { useChangeMenu } from '@/navigation-menu-item/common/hooks/useChangeMenu';
 import { useFavourites } from '@/navigation-menu-item/common/hooks/useFavourites';
+import { useListAddress } from '@/navigation-menu-item/display/shown';
 import { useOpenSettingsMenu } from '@/navigation/hooks/useOpenSettings';
-import { isInner, kindsState, many } from '@/records/kinds';
+import { isInner, kindsState } from '@/records/kinds';
 import { nameOf } from '@/records/values';
 import { settingsSections } from '@/settings/hooks/useSettingsNavigationItems';
 import { permissionFlagMapSelector } from '@/settings/roles/states/permissionFlagMapSelector';
@@ -140,9 +140,7 @@ const lists = (): Button[] =>
         place: 'everywhere',
         group: 'go',
         keys: name in KEYS ? [['G'], [KEYS[name]]] : undefined,
-        usePress: goTo(
-          getAppPath(AppPath.RecordIndexPage, { objectNamePlural: many(name) }),
-        ),
+        usePress: () => goTo(useListAddress(name))(),
       };
     });
 

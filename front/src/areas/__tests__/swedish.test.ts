@@ -84,6 +84,33 @@ it('has Swedish for every name that comes from the server', () => {
   expect(named().filter((english) => !known.has(english))).toEqual([]);
 });
 
+it('calls no two fields of a kind the same, or nobody knows which one to filter by', () => {
+  const fields = globSync('../../server/*/*.blood', { cwd: src })
+    .filter((file) => !file.endsWith('_tests.blood'))
+    .flatMap((file) => {
+      let kind = '';
+
+      return [
+        ...read(file).matchAll(
+          /\bb\.(kind|more|field)\("?(\w+)"?(?:, "([^"]+)")?/g,
+        ),
+      ].flatMap(([, what, name, english]) => {
+        if (what === 'field')
+          return [{ name, called: `${kind}: ${known.get(english)}` }];
+        kind = name;
+
+        return [];
+      });
+    });
+
+  expect(fields.length).toBeGreaterThan(300);
+  expect(
+    fields.filter(({ called }, at) =>
+      fields.slice(0, at).some((one) => one.called === called),
+    ),
+  ).toEqual([]);
+});
+
 it('has Swedish for the choices that keep the English names of the old program', () => {
   const brought = [
     'Scheduled',

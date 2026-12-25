@@ -17,7 +17,6 @@ import { LegacyDropdownContent } from '@/ui/layout/dropdown/components/LegacyDro
 import { useListenClickOutside } from '@/ui/utilities/pointer-event/hooks/useListenClickOutside';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
-import { word } from '~/areas/word';
 
 /** What a note, a task or a file can be about. */
 export const ABOUT = new Set([
@@ -55,7 +54,6 @@ export const LinkInput = ({ kind, field, row, typed, isAlone }: LinkInputProps) 
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const box = useRef<HTMLDivElement>(null);
   const now = row?.[field.name] as Linked | null | undefined;
-  const fieldLabel = word(field.words);
 
   const leaveBy = (way?: 'on' | 'back') =>
     (way === 'on' ? onTab : way === 'back' ? onShiftTab : undefined) ??
@@ -87,7 +85,7 @@ export const LinkInput = ({ kind, field, row, typed, isAlone }: LinkInputProps) 
         focusId={id}
         typed={typed}
         picked={now ? [now] : []}
-        none={field.needed ? undefined : t`No ${fieldLabel}`}
+        none={field.needed ? undefined : t`Nothing chosen`}
         upwards={direction === 'upward'}
         onLeave={(way) =>
           way ? leaveBy(way)?.({ skipPersist: true }) : onCancel?.()

@@ -435,6 +435,21 @@ it('splits a name, and keeps it as it is when nobody touched it', async () => {
   ]);
 });
 
+it.each([
+  field('for', { type: 'link', links: 'company', words: 'For' }),
+  field('stage', { type: 'choice', words: 'Goes to', choices: [] }),
+])('that holds one thing can hold none, in words that fit whatever it is called', async (one) => {
+  jest.spyOn(scope, 'call').mockResolvedValue({
+    id: '',
+    changes: [],
+    later: [],
+    answers: [{ rows: [], rests: [] }],
+  });
+  const { left } = open(one, {}, { others: [kind('company', [field('name')])] });
+  await userEvent.click(await screen.findByText('Inget valt'));
+  expect(left).toEqual([{ by: 'submit', saved: { [one.name]: null } }]);
+});
+
 describe('a link', () => {
   const company = field('company', { type: 'link', links: 'company' });
   const others = [kind('company', [field('name')])];

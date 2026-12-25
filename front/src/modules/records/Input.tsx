@@ -459,7 +459,6 @@ const One = ({ kind, field, row, typed }: InputProps) => {
         value={value}
         onOptionSelected={({ value }) => pick(value)}
         onClear={field.needed ? undefined : () => pick(null)}
-        clearLabel={word(field.words)}
         onAddSelectOption={useAddChoice(kind, field)}
       />
     </FieldInputDropdown>

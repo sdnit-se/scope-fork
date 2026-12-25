@@ -5,6 +5,7 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { connect as line_to } from "node:tls"
 import { connect } from "../client/scope.ts"
+import { free } from "../prove/free.ts"
 
 const dir = process.env.WORK!, id = () => crypto.randomUUID(), wait = (ms: number) => new Promise((go) => setTimeout(go, ms))
 const until = async (holds: () => Promise<boolean>, ms = 15_000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(25)) if (await holds()) return true; return false }
@@ -37,8 +38,7 @@ async function readBack(raws: string[]): Promise<any[]> {
 const db = `prove_${Math.floor(Date.now() / 1000) + 600}_${id().replaceAll("-", "")}`, root = new SQL(postgres("postgres"), { max: 1 }), sql = new SQL(postgres(db), { max: 3 })
 await root.unsafe(`CREATE DATABASE ${db}`)
 {
-  const door = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }), port = door.port, base = `http://127.0.0.1:${port}`
-  door.stop(true)
+  const port = free(), base = `http://127.0.0.1:${port}`
   const env = { ...process.env, SCOPE_DATABASE_URL: postgres(db), SCOPE_SECRET: "a sealing word that is long enough to be one", SCOPE_ADDRESS: "https://crm.example.test", SCOPE_LISTEN: `127.0.0.1:${port}` }
   const key = async (role: string) => (await $`${dir}/scope key ${role} ${role}`.env(env).quiet().text()).trim()
   const start = (log: string) => Bun.spawn([`${dir}/scope`, "serve"], { env, stdout: "ignore", stderr: Bun.file(`${dir}/${log}`) }), ready = () => until(() => fetch(`${base}/readyz`).then((r) => r.ok, () => false))

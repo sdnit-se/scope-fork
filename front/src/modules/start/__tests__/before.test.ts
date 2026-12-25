@@ -9,10 +9,15 @@ it('forgets what the old program kept of whoever was signed in, and leaves how t
   localStorage.setItem('currentUserState', '{"email":"sven@example.test"}');
   localStorage.setItem('metadataStoreState__views', '[]');
   localStorage.setItem('navigationDrawerWidthState', '240');
+  // Scope keeps this too: the view that each list was last seen in.
+  localStorage.setItem('lastVisitedViewPerObjectMetadataItemState', '{}');
 
   forgetBefore();
 
-  expect(Object.keys(localStorage)).toEqual(['navigationDrawerWidthState']);
+  expect(Object.keys(localStorage).sort()).toEqual([
+    'lastVisitedViewPerObjectMetadataItemState',
+    'navigationDrawerWidthState',
+  ]);
   expect(gone).toHaveBeenCalledWith('twenty-front-metadata-store');
 });
 

@@ -121,6 +121,7 @@
     {#if wordy}
       <WordField limit={limits.Line} label={t('Text')} value={part.label} placeholder={t("The button's text")} onchange={(label) => editor.patch({ ...part, label })} />
       <LinkField label={t('Link')} value={part.link} onchange={(link) => editor.patch({ ...part, link })} />
+      {#if !part.link}<p class="note">{t('Without a link nothing happens when somebody presses it.')}</p>{/if}
     {/if}
     <Choice label={t('Alignment')} options={ALIGN} value={part.align ?? 'left'} onchange={(align) => editor.patch({ ...part, align })} />
     <Choice label={t('Size')} options={[{ value: 's', label: t('Small') }, { value: 'm', label: t('Medium') }, { value: 'l', label: t('Large') }]} value={part.size ?? 'm'} onchange={(size) => editor.patch({ ...part, size })} />
@@ -175,6 +176,7 @@
         <PictureField label={t('Picture')} value={part.src} onchange={(picture) => editor.patch({ ...part, src: picture.id })} />
       {/key}
       <LinkField label={t('Link to the film')} value={part.link} onchange={(link) => editor.patch({ ...part, link })} />
+      {#if !part.link}<p class="note">{t('Without a link nothing happens when somebody presses it.')}</p>{/if}
       <WordField limit={limits.Line} label={t('Description')} value={part.alt} placeholder={t('For anyone who cannot see the picture')} onchange={(alt) => editor.patch({ ...part, alt })} />
     {/if}
     <NumberField label={t('Rounded corners')} limit={limits.VideoRadius} value={part.radius ?? 0} onchange={(radius) => editor.patch({ ...part, radius })} />

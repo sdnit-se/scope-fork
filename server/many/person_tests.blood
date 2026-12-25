@@ -136,6 +136,22 @@ test "somebody with nothing but a first name is told and forgotten, and nobody o
     }
 }
 
+test "somebody is found in ten megabytes of mail within a second" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let (sven, asa) = (hired("Sven", ["seller"])?, new_id()?)
+            let _ = as_scope([Change.make("person", asa, [to("given", "Åsa"), to("family", "Berg"), to("email", "asa@acme.test"), to("phone", "+46701234567")])])?
+            Db.say("""
+                BEGIN; SELECT set_config('scope.who', '{"rule":"trial"}', true);
+                INSERT INTO note (id, body) SELECT gen_random_uuid(), repeat('Hi <b>Bo</b>, the 14th at 10.30 suits us, says asa.bergh@acme.test. ', 1500) || CASE nr WHEN 7 THEN 'So does Åsa Berg.' ELSE '' END FROM generate_series(1, 100) nr;
+                COMMIT; SET statement_timeout = '1s'
+                """)?
+            let all = tried(sven, "person.all", scope.many.AllAbout { person: asa })?
+            assert at(all, "parts.*.kind") == "person|note" && at(all, "parts.1.rows.*.id").split("|").len() == 1
+        }
+    }
+}
+
 test "a legal hold on anything of theirs stops all of it, and so does what only others may see" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

@@ -166,7 +166,7 @@ const work: Work[] = [
     kept.thrown_person = some("person", "AND company IS NOT NULL", 9)!; await change("owner", { kind: "person", id: kept.thrown_person, trash: true })
   }],
   [3, "one of two customers, and one of two contacts, who were the same", async () => {
-    const twin = await make("seller", "company", { name: "Dagarna Aktiebolag", kleer_numbers: ["9001"] }), other = await make("seller", "person", { given: "Rut", family: "Dag-Natt", email: "rut.natt@dagarna.example.test", company: twin })
+    const twin = await make("owner", "company", { name: "Dagarna Aktiebolag", kleer_numbers: ["9001"] }), other = await make("seller", "person", { given: "Rut", family: "Dag-Natt", email: "rut.natt@dagarna.example.test", company: twin })
     const note = await make("seller", "note", { body: "Skriven på tvillingen" }); await make("seller", "about", { item: note, target: twin }); await make("seller", "about", { item: note, target: other }); await make("seller", "deal", { name: "Tvillingens affär", company: twin, contact: other })
     await act("owner", "merge", { kind: "company", into: kept.company, from: [twin] }); await act("owner", "merge", { kind: "person", into: kept.rut, from: [other] })
     const [a, b] = rows<{ id: string }>("SELECT id FROM person WHERE trashed_at IS NULL AND merged_into IS NULL ORDER BY md5(id::text) LIMIT 2"); kept.merged = b.id
@@ -373,7 +373,7 @@ const SAME: Record<string, [many: string, fields: string, pairs: Record<string, 
   }],
   deal: ["opportunities", "name companyId pointOfContactId ownerId salesStage amount { amountMicros currencyCode } closeDate", {
     name: [(o) => text(o.name), (n) => text(n.name)], company: [(o) => text(o.companyId), (n) => text(n.company)], contact: [(o) => text(o.pointOfContactId), (n) => text(n.contact)], owner: [(o) => text(o.ownerId), (n) => text(n.owner)], stage: [(o) => STAGES[o.salesStage] ?? low(o.salesStage), (n) => text(n.stage)], closes: [(o) => day_there(o.closeDate), (n) => text(n.closes)],
-    amount: [(o) => text(o.amount?.amountMicros && `${Number(o.amount.amountMicros) / 1e6} ${o.amount.currencyCode}`), (n) => text(n.amount && `${Number(n.amount.amount)} ${n.amount.currency}`)],
+    amount: [(o) => o.amount?.amountMicros == null ? "" : `${Number(o.amount.amountMicros) / 1e6} ${o.amount.currencyCode}`, (n) => text(n.amount && `${Number(n.amount.amount)} ${n.amount.currency}`)],
   }],
   note: ["notes", "title bodyV2 { markdown }", { body: [(o) => text(o.bodyV2?.markdown).replace(/https?:\/\/\S+/g, ""), (n) => text(n.body).replace(/https?:\/\/\S+|\/file\/\S+/g, "")] }],
   task: ["tasks", "title status assigneeId dueAt", { title: [(o) => text(o.title), (n) => text(n.title)], state: [(o) => STATES[o.status] ?? low(o.status), (n) => text(n.state)], owner: [(o) => text(o.assigneeId), (n) => text(n.owner)], due: [(o) => moment(o.dueAt), (n) => moment(n.due)] }],
@@ -421,7 +421,8 @@ async function there() {
 function once_more() {
   const { kept } = JSON.parse(readFileSync(KEPT, "utf8")), holds = (what: string, it: boolean) => { console.log(it ? "ok  " : "FAIL", what); if (!it) process.exitCode = 1 }, one = (text: string) => sql(`SELECT ${text}`)
   holds("what was written in the old Scope since is here", one(`(SELECT name FROM company WHERE id = '${kept.company}') || (SELECT name FROM deal WHERE id = '${kept.deal}') || (SELECT state FROM task WHERE id = '${kept.task}') || (SELECT family FROM person WHERE id = '${kept.after_person}') || (SELECT body FROM note WHERE id = '${kept.after_note}')`) === "Dagarna AB igenDrift i Umeå, år 2doneEfteråtSkriven efteråt")
-  holds("whoever was erased here or there is on neither side", one(`count(*) FROM record WHERE id IN ('${kept.erased}', '${kept.erased_old}', '${kept.erased_company}', '${kept.ove}')`) === "0" && old(`SELECT count(*) FROM (SELECT 1 FROM pg_namespace) x WHERE false`) === "0")
+  const erased = [kept.erased, kept.erased_old, kept.erased_company, kept.ove].filter(Boolean).map((id) => `'${id}'`).join(", "), schema = old(`SELECT quote_ident("databaseSchema") FROM core.workspace WHERE "deletedAt" IS NULL`)
+  holds("whoever was erased here or there is on neither side", one(`count(*) FROM record WHERE id IN (${erased})`) === "0" && old(`SELECT count(*) FROM (SELECT id FROM ${schema}.person UNION ALL SELECT id FROM ${schema}.company) x WHERE id IN (${erased})`) === "0")
   holds("nothing waits to leave", one("count(*) FROM job WHERE state = 'waiting' AND timer IS NULL") === "0")
   holds("nobody got a letter twice", one("count(*) FROM (SELECT 1 FROM mailed c JOIN letter l ON l.id = c.letter WHERE l.sent_at IS NOT NULL GROUP BY c.mailing, c.person HAVING count(*) > 1) x") === "0")
   if (kept.waits) holds("the mailing that waited is stopped", one(`stopped_at IS NOT NULL FROM mailing WHERE id = '${kept.waits}'`) === "t")

@@ -51,9 +51,9 @@ pub struct Forget {
 }
 
 /// How somebody is known. `written` is a pattern of their addresses, and `called` one of their names and numbers too, however those are written.
-/// Neither finds `anna.ek@x.se` or `Bo Eklund` for `ek@x.se` and `Bo Ek`, who are others.
+/// Neither finds `anna.ek@x.se` or `Bo Eklund` for `ek@x.se` and `Bo Ek`, who are others. `plain` finds those too, and all that either finds.
 @derive(std.Json)
-priv struct Known { ids: Vec<scope.Id>, mails: Vec<str>, written: Option<str>, called: Option<str> }
+priv struct Known { ids: Vec<scope.Id>, mails: Vec<str>, written: Option<str>, called: Option<str>, plain: Option<str> }
 
 /// Where in a kind a person may stand. `leads` is the field that says whose a record is, and `private` that only one colleague sees it.
 @derive(std.Json)
@@ -73,10 +73,11 @@ priv fn gather(person: scope.Id) -> Gathered needs { scope.Records } fails { sco
           mail AS (SELECT lower(m) AS mail FROM x, unnest(array_append(x.more_emails, x.email)) m WHERE m <> '' UNION SELECT mail FROM once WHERE mail <> '' AND NOT EXISTS (SELECT FROM person o WHERE o.id NOT IN (SELECT id FROM p) AND mail = ANY (array_append(o.more_emails, o.email)))),
           name AS (SELECT DISTINCT lower(btrim(given) || ' ' || btrim(family)) AS name FROM x WHERE given <> '' AND family <> ''),
           digits AS (SELECT DISTINCT right(regexp_replace(n, '[^0-9]', '', 'g'), 9) AS n FROM x, unnest(array_append(x.more_phones, x.phone)) n WHERE n ~ '([0-9][^0-9]*){7}'),
-          words AS (SELECT mail IS NOT NULL AS mailed, '(?:(?<![[:alnum:]]' || CASE WHEN mail IS NULL THEN '-?' ELSE '[._+-]?' END || ')|(?<=\\\\[nrt]|%[0-9a-f]{2}))' || regexp_replace(coalesce(mail, name), '([^[:alnum:]])', '\\\\\\1', 'g')
-              || CASE WHEN mail IS NULL THEN 's?(?![[:alnum:]])' ELSE '(?![[:alnum:]]|[.-][[:alnum:]])' END AS word FROM mail FULL JOIN name ON false UNION ALL SELECT false, regexp_replace(n, '(.)(?=.)', '\\1[^0-9]{0,3}', 'g') FROM digits)
+          bare AS (SELECT mail IS NOT NULL AS mailed, regexp_replace(coalesce(mail, name), '([^[:alnum:]])', '\\\\\\1', 'g') AS word FROM mail FULL JOIN name ON false UNION ALL SELECT NULL, regexp_replace(n, '(.)(?=.)', '\\1[^0-9]{0,3}', 'g') FROM digits),
+          words AS (SELECT mailed IS TRUE AS mailed, CASE WHEN mailed IS NULL THEN word ELSE '(?:(?<![[:alnum:]]' || CASE WHEN mailed THEN '[._+-]?' ELSE '-?' END || ')|(?<=\\\\[nrt]|%[0-9a-f]{2}))' || word
+              || CASE WHEN mailed THEN '(?![[:alnum:]]|[.-][[:alnum:]])' ELSE 's?(?![[:alnum:]])' END END AS word FROM bare)
         SELECT array(SELECT id FROM p) AS ids, array(SELECT mail FROM mail) AS mails,
-          (SELECT string_agg(word, '|') FROM words WHERE mailed) AS written, (SELECT string_agg(word, '|') FROM words) AS called
+          (SELECT string_agg(word, '|') FROM words WHERE mailed) AS written, (SELECT string_agg(word, '|') FROM words) AS called, (SELECT string_agg(word, '|') FROM bare) AS plain
         """)?
     let who = known ?? fail scope.Refusal.broken()
     // A link between two records goes with either of them, and a colleague is not a person whom the company keeps something about.
@@ -95,10 +96,10 @@ priv fn gather(person: scope.Id) -> Gathered needs { scope.Records } fails { sco
     let theirs = ids_of(found)
     look(mut found, places, { place => if is_about(place) { .Some((Ends.Shared, sql"EXISTS (SELECT FROM about a WHERE a.item = t.id AND a.target = ANY (${scope.listed(theirs)}::uuid[]))")) } else { .None } })?
     // Nobody can be asked about what a colleague keeps for themselves, such as what was done to their own mail, so that goes.
-    look(mut found, places, { place => if !place.texts.is_empty() { .Some((if place.private { Ends.Goes } else { Ends.Named }, says(place.texts, who.called))) } else { .None } })?
+    look(mut found, places, { place => if !place.texts.is_empty() { .Some((if place.private { Ends.Goes } else { Ends.Named }, who.stands(who.called, place.texts))) } else { .None } })?
     // Somebody may have taken their name out already, and then it stands in the history still.
     let asked = scope.listed([place.kind.clone() for place in places if !place.private && place.stays.is_none()])
-    found.append_move(scope.known(sql"SELECT DISTINCT c.record AS id, c.kind, 'named' AS ends FROM change c JOIN record USING (kind) WHERE record.id = c.record AND c.kind = ANY ($asked) AND c.record <> ALL (${scope.listed(ids_of(found))}::uuid[]) AND concat(c.was, c.now) ~* ${who.called}")?)
+    found.append_move(scope.known(sql"SELECT DISTINCT c.record AS id, c.kind, 'named' AS ends FROM change c JOIN record USING (kind) WHERE record.id = c.record AND c.kind = ANY ($asked) AND c.record <> ALL (${scope.listed(ids_of(found))}::uuid[]) AND concat(c.was, c.now) ~* ${who.plain} AND concat(c.was, c.now) ~* ${who.called}")?)
     look(mut found, places, { place => if !place.links.is_empty() { .Some((Ends.Loses, sql.or_all([sql"t.${sql.ident(link)} = ANY (${scope.listed(theirs)}::uuid[])" for link in place.links]))) } else { .None } })?
     Gathered { who, found, places }
 }
@@ -129,12 +130,16 @@ priv fn whose(place: Place, theirs: Vec<str>, who: Known) -> Option<sql.Query> {
         .Email => .Some(sql"lower($at) = ANY (${scope.listed(who.mails)})"),
         .Emails => .Some(sql"$at && ${scope.listed(who.mails)}"),
         // An address may be kept as nothing but its hash.
-        _ => .Some(sql"(${says([field.clone()], who.written)} OR $at::text IN (SELECT encode(sha256(convert_to(m, 'UTF8')), 'hex') FROM unnest(${scope.listed(who.mails)}) m))"),
+        _ => .Some(sql"(${who.stands(who.written, [field.clone()])} OR $at::text IN (SELECT encode(sha256(convert_to(m, 'UTF8')), 'hex') FROM unnest(${scope.listed(who.mails)}) m))"),
     }
 }
 
-/// Whether any of these fields has something in it that fits the pattern.
-priv fn says(fields: Vec<str>, pattern: Option<str>) -> sql.Query { sql"concat_ws(E'\\n', ${sql.join_queries([sql"t.${sql.ident(field)}::text" for field in fields], ", ")}) ~* $pattern" }
+/// Whether any of these fields has something in it that fits the pattern. To look at what stands around a word takes forty times as long as to
+/// look for the word, and there can be a hundred megabytes of mail. So only what has the word at all is looked at like that.
+priv fn Known.stands(who: Known, pattern: Option<str>, fields: Vec<str>) -> sql.Query {
+    let text = sql"concat_ws(E'\\n', ${sql.join_queries([sql"t.${sql.ident(field)}::text" for field in fields], ", ")})"
+    sql"($text ~* ${who.plain} AND $text ~* $pattern)"
+}
 
 /// What the caller sees of these, those in the trash too, and how many that are. That there is more is never said, since that alone can tell
 /// that somebody has applied for a job.
@@ -205,6 +210,6 @@ priv fn forgotten(ask: Forget) -> scope.Touched needs { scope.Records } fails { 
         scope.Records.erase(one.id)?
         if kinds.any({ kind => kind.name == one.kind }) { touched += 1 }
     }
-    scope.Records.unsay([one.id for one in open if ask.keep.contains(one.id)], all.who.written, all.who.called)?
+    scope.Records.unsay([one.id for one in open if ask.keep.contains(one.id)], all.who.written, all.who.called, all.who.plain)?
     scope.Touched { touched }
 }

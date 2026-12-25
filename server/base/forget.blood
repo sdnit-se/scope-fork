@@ -16,7 +16,7 @@ priv fn there_again(list: str) -> Vec<Id> needs { Db } fails { Refusal } {
 }
 
 /// A line that said nothing else goes, but the one that says when a record was made.
-priv fn unsaid(ids: Vec<Id>, mails: Option<str>, names: Option<str>) needs { Db } fails { Refusal } {
+priv fn unsaid(ids: Vec<Id>, mails: Option<str>, names: Option<str>, plain: Option<str>) needs { Db } fails { Refusal } {
     let all = listed(["$id" for id in ids])
     let _ = Db.ask(sql"""
         WITH text AS (SELECT kind, array_agg(name) AS names FROM field WHERE type IN ('text', 'prose', 'data', 'email', 'emails', 'phone', 'phones') GROUP BY kind)
@@ -25,6 +25,6 @@ priv fn unsaid(ids: Vec<Id>, mails: Option<str>, names: Option<str>) needs { Db 
     let _ = Db.ask(sql"DELETE FROM change WHERE record = ANY ($all::uuid[]) AND was = '{}' AND now = '{}'")?
     let _ = Db.ask(sql"""
         UPDATE call SET steps = NULL, answer = '{}', due = NULL, began = CASE WHEN began IS NOT NULL THEN '{}'::json END
-        WHERE concat(steps, began, answer) ~* $mails OR due IS NULL AND concat(steps, began, answer) ~* $names
+        WHERE concat(steps, began, answer) ~* $plain AND (concat(steps, began, answer) ~* $mails OR due IS NULL AND concat(steps, began, answer) ~* $names)
         """)?
 }

@@ -236,7 +236,11 @@ export default function LogMail() {
             title={t`Link to`}
             links={opened.links}
             chosen={links}
-            choose={setLinks}
+            choose={(one, isOn) =>
+              setLinks(
+                isOn ? [...links, one] : links.filter((each) => each !== one),
+              )
+            }
             disabled={busy}
           />
           {opened.strangers.length > 0 && (
@@ -270,7 +274,10 @@ export default function LogMail() {
                                   [address]: {
                                     given,
                                     family: family.join(' '),
-                                    company: company ?? '',
+                                    // One that is not among those below would be saved and not shown.
+                                    company:
+                                      companies.find(({ id }) => id === company)
+                                        ?.id ?? '',
                                   },
                                 }
                               : others,

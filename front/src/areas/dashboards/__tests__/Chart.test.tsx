@@ -92,3 +92,24 @@ it('divides a pie once, and says which currency it is of', async () => {
   expect(screen.getByLabelText('Vunnen')).toBeInTheDocument();
   expect(screen.getByText('Bara SEK visas. Det finns också belopp i EUR.')).toBeVisible();
 });
+
+it('waits for the new answer when it is divided by something else, and keeps the old one while only the period changes', async () => {
+  const { last, change } = shown({ ask: { kind: 'deal', by: 'stage' } });
+  await last().answer({ key: 'won', count: 3 });
+  expect(screen.getByLabelText('Vunnen')).toBeInTheDocument();
+  change({ ask: { kind: 'deal', by: 'stage', where: { field: 'closes', from: 'week', before: 'week+1w' } } });
+  expect(screen.getByLabelText('Vunnen')).toBeInTheDocument();
+  change({ ask: { kind: 'deal', by: 'closes', per: 'month' } });
+  expect(screen.queryByLabelText('Vunnen')).toBeNull();
+  await last().answer({ key: '2026-12-01', count: 3 });
+  expect(screen.getByLabelText('december 2026')).toBeInTheDocument();
+});
+
+it('draws what comes after there was nothing to draw', async () => {
+  const { last, change } = shown({ ask: { kind: 'deal', by: 'stage' } });
+  await last().answer();
+  expect(screen.getByText('Ingen data')).toBeVisible();
+  change({ ask: { kind: 'deal', by: 'stage', where: { field: 'closes', from: 'week' } } });
+  await last().answer({ key: 'won', count: 3 });
+  expect(screen.getByLabelText('Vunnen')).toBeInTheDocument();
+});

@@ -1,9 +1,10 @@
 namespace moving
 
 /// What visitors sent to the old program, one for each way that it could end, with what it made of them.
+/// The last came yesterday, since only the keys that the website has signed with lately are asked for.
 priv const SENT: str = """
     INSERT INTO intake_submission (id, key_id, submission_id, source_form_id, payload, payload_hash, received_at) SELECT ('00000000-0000-4000-8000-000000000' || nr)::uuid, 'site-1', 'visit-' || nr, 'site:contact',
-        jsonb_build_object('submissionId', 'visit-' || nr, 'sourceFormId', 'site:contact', 'occurredAt', '2026-12-20T10:00:00.000Z', 'pageUrl', NULL, 'visitorId', NULL, 'trap', CASE nr WHEN 405 THEN 'x' ELSE '' END, 'fields', jsonb_build_object('email', 'p@example.test', 'message', 'Hej ' || nr)), repeat('a', 64), '2026-12-20 10:00:01+00' FROM generate_series(401, 408) nr;
+        jsonb_build_object('submissionId', 'visit-' || nr, 'sourceFormId', 'site:contact', 'occurredAt', '2026-12-20T10:00:00.000Z', 'pageUrl', NULL, 'visitorId', NULL, 'trap', CASE nr WHEN 405 THEN 'x' ELSE '' END, 'fields', jsonb_build_object('email', 'p@example.test', 'message', 'Hej ' || nr)), repeat('a', 64), CASE nr WHEN 408 THEN greatest('2026-12-20 10:00:01+00', now() - interval '1 day') ELSE '2026-12-20 10:00:01+00' END FROM generate_series(401, 408) nr;
     INSERT INTO intake_processing (submission, state, reason, form_id, person_id, resolution, outcome, handled_at, handled_by, handled_by_name, opportunity_id, triage_state) SELECT ('00000000-0000-4000-8000-000000000' || nr)::uuid, state, reason, ('00000000-0000-4000-8000-000000000' || form)::uuid, ('00000000-0000-4000-8000-000000000' || person)::uuid, NULL, outcome::jsonb, at::timestamptz, ('00000000-0000-4000-8000-0000000000' || by)::uuid, name, ('00000000-0000-4000-8000-000000000' || deal)::uuid, triage FROM (VALUES
       (401, 'processed', NULL, 161, 111, '{"task":"created","note":"created","consent":"granted"}', NULL, NULL, NULL, NULL, 'open'), (402, 'processed', NULL, 161, 111, '{"task":"created","consent":"not-given"}', '2026-12-21+00', 32, 'Sven Seller', 121, 'handled'),
       (403, 'held', 'form-not-active', 161, NULL, '{"task":"created"}', NULL, NULL, NULL, NULL, 'open'), (404, 'held', 'recruitment-routing-incomplete: owner, due days', NULL, NULL, '{"task":"no-owner"}', NULL, NULL, NULL, NULL, 'open'),

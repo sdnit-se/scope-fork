@@ -11,7 +11,6 @@ import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useOpenCommandMenuDropdownAtCursor } from '@/command-menu-item/hooks/useOpenCommandMenuDropdownAtCursor';
-import { keepTyped } from '@/records/keepTyped';
 import { fieldOf } from '@/records/kinds';
 import { seen } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
@@ -398,13 +397,14 @@ export const Table = () => {
     const isWritten = key.length === 1 && !isCommand && (!altKey || event.getModifierState('AltGraph'));
     // Whoever has scrolled away from the cell sees it again first, and not that something they cannot see has changed.
     const isOpening = isWritten || (key === Key.Enter && !isCommand && !shiftKey);
-    if (here !== undefined && spot?.column && !isInView(here) && (isOpening || key === Key.Backspace || key === Key.Delete)) {
+    if (scroller && here !== undefined && spot?.column && !isInView(here) && (isOpening || key === Key.Backspace || key === Key.Delete)) {
       done();
-      go(here, spot.column);
-      if (!isOpening || !mayEdit(kind, columns[column]?.field, seen(store, spot.id))) return;
-      // What is typed until the row has been drawn again goes into the box that opens then.
-      keepTyped();
-      requestAnimationFrame(() => open(spot.id, columns[column], isWritten && key !== ' ' ? key : undefined));
+      // The row is drawn at once, so that the box is there for the next letter, and before somebody presses another cell.
+      flushSync(() => {
+        go(here, spot.column);
+        setFirst(Math.floor(scroller.scrollTop / ROW));
+      });
+      if (isOpening && columns[column]) open(spot.id, columns[column], isWritten && key !== ' ' ? key : undefined);
       return;
     }
 

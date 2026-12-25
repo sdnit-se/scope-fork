@@ -106,9 +106,6 @@ it('looks for what somebody types under the name of a column, and turns the orde
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
 });
 
-// On a slow machine a press on another cell now and then opens nothing there. Until somebody knows why, it may try again.
-jest.retryTimes(2, { logErrorsBeforeRetry: true });
-
 describe('the keyboard on a cell', () => {
   const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }] })];
   const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
@@ -159,6 +156,17 @@ describe('the keyboard on a cell', () => {
     await goTo(8);
     await userEvent.keyboard('golf');
     expect(await screen.findByDisplayValue('golf')).toHaveFocus();
+  });
+
+  it('has the box there for the next letter, also when the cell was scrolled away', async () => {
+    const { changed, goTo } = await begin('name');
+    await goTo(8);
+    fireEvent.keyDown(document.body, { key: 'N', code: 'KeyN' });
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    fireEvent.pointerDown(document.querySelector('[data-row="id-deal 005"] [data-cell="name"]')!);
+    await userEvent.click(document.querySelector('[data-row="id-deal 005"] [data-cell="name"]')!);
+    expect(await screen.findByDisplayValue('deal 005')).toHaveFocus();
+    expect(changed()).toEqual([[expect.objectContaining({ id: 'id-deal 002', set: { name: 'N' } })]]);
   });
 
   it('changes nothing that somebody has scrolled away from', async () => {

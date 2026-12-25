@@ -120,7 +120,7 @@ test('an empty line of another mail program is the room between two paragraphs, 
   assert.deepEqual(readPasted('<div>Hello</div><div><br></div><div>One<br>two<br></div><br><p>Bye</p>', 'blocks'), [para(run('Hello')), para(run('One'), { t: 'break' }, run('two')), para(run('Bye'))]);
   assert.deepEqual(readPasted('<p>Hello</p>\n<p><br>\n</p>\n<p>Bye</p>', 'blocks'), [para(run('Hello')), para(run('Bye'))]);
   // Somebody has marked a line with its end.
-  assert.deepEqual(readPasted('Two<br>', 'blocks'), [para(run('Two'), { t: 'break' })]);
+  for (const [html, before] of [['Two<br>', []], ['<p>Hello</p><p>Two<br></p>', [para(run('Hello'))]]] as const) assert.deepEqual(readPasted(html, 'blocks'), [...before, para(run('Two'), { t: 'break' })]);
 });
 
 test('what is pasted where no word can be bold or a link is neither, since nobody could take that away there', () => {

@@ -83,3 +83,18 @@ it('goes on to the next box with a Tab that was typed ahead, and ends with Enter
   expect(screen.getByLabelText('Given')).toHaveValue('Nora');
   expect(screen.getByLabelText('Family')).toHaveValue('Nykund');
 });
+
+it('puts it in an editor too, with the letter that opened it', async () => {
+  const written = jest.fn();
+  document.execCommand = written;
+  const editor = document.createElement('div');
+  editor.tabIndex = 0;
+  Object.defineProperty(editor, 'isContentEditable', { value: true });
+  document.body.append(editor);
+  keepTyped('R');
+  await userEvent.keyboard('ing');
+  editor.focus();
+  await Promise.resolve();
+  expect(written.mock.calls).toEqual([['insertText', false, 'Ring']]);
+  editor.remove();
+});

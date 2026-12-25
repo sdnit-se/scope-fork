@@ -92,7 +92,8 @@ async function hurries(who: string, answer: number, beside: boolean) {
     const view = crypto.randomUUID()
     await act("change", { changes: [{ kind: "view", id: view, make: true, set: { name: "Hurry", looks: "table", ask: { kind: "deal", where: { field: "made_by", is: "me" }, order: ["-made_at"] }, columns: [{ field: "name", width: 200 }, { field: "company", width: 200 }], owner: "me" } }] })
     await go(`/objects/deals?viewId=${view}`); await wait(1_000 + 3 * answer)
-    await page.locator(`[data-row="${ids[0]}"] [data-cell=company]`).click({ position: { x: 145, y: 16 } })
+    // The other seller makes deals in the same list. A press on a row that has just moved opens nothing, and whoever sees that presses again.
+    for (let n = 0; n < 5 && !(await page.locator("[data-cell][data-spot]").count()); n++) { await wait(400); await page.locator(`[data-row="${ids[0]}"] [data-cell=company]`).click({ position: { x: 145, y: 16 } }); await wait(100) }
     for (const one of ["lövberga b", "stenvik b", "tallmo b"]) { await type(one); await keys("Enter") }
     await holds("a column of companies", () => inDeals("company", ids), ["Lövberga Bygg AB", "Stenvik Bygg AB", "Tallmo Bygg AB"])
   })

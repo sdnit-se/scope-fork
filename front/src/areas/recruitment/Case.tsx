@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react/macro';
-import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { type Id, type Kinds, scope, useAnswer, useFind } from 'scope';
 import { Button } from 'twenty-ui/primitives';
@@ -7,6 +6,7 @@ import { Button } from 'twenty-ui/primitives';
 import { fieldOf, useKind } from '@/records/kinds';
 import { ReceivedTime } from '@/website-forms/SubmissionParts';
 import { Panel, useDoing } from '~/areas/Panel';
+import { useUnsent } from '~/areas/unsent';
 import { word } from '~/areas/word';
 
 type Case = Pick<
@@ -46,7 +46,7 @@ const useWhy = () => {
 /** How long an application is kept, with what that comes from: its stages, a day that somebody wrote, and a legal hold. */
 const CaseOf = ({ id }: { id: Id }) => {
   const { t } = useLingui();
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useUnsent(`hold of ${id}`);
   const { busy, sorry, does } = useDoing();
   const why = useWhy();
   const one = useFind('application', {

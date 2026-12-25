@@ -9,6 +9,7 @@ import { type Id, scope, useAnswer } from 'scope';
 import { targetState } from '@/lists/many/target';
 import { whyStopped } from '~/areas/audience/why';
 import { MailPanel, useOneAtATime } from '~/areas/mail/MailPanel';
+import { useUnsent } from '~/areas/unsent';
 
 /** As many as somebody can have an eye on at once. */
 const MOST = 100;
@@ -61,7 +62,7 @@ export default function Stop() {
     ids.join(' '),
   );
   const { busy, sorry, run } = useOneAtATime();
-  const [why, setWhy] = useState('');
+  const [why, setWhy] = useUnsent(`mailings to ${ids.join(' ')}`);
   const [done, setDone] = useState('');
 
   if (ids.length === 0 || tooMany)

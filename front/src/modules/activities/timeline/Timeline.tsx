@@ -1,4 +1,5 @@
 import { styled } from '@linaria/react';
+import { i18n } from '@lingui/core';
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import {
@@ -169,7 +170,7 @@ const Happening = ({ id, kind, name, mail }: HappeningProps) => {
         return (
           <div key={month[0].at}>
             <StyledMonth>
-              {at.toLocaleString('default', { month: 'long' })}{' '}
+              {at.toLocaleString(i18n.locale, { month: 'long' })}{' '}
               {isNewYear && at.getFullYear()}
             </StyledMonth>
             <StyledEntries>

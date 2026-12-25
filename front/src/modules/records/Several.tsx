@@ -4,7 +4,14 @@ import {
   isValidPhoneNumber,
   parsePhoneNumber,
 } from 'libphonenumber-js';
-import { type ClipboardEvent, useContext, useRef, useState } from 'react';
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { type Field } from 'scope';
 import {
   absoluteUrlSchema,
@@ -146,10 +153,13 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
 
     return withThese(texts);
   };
-  const withThese = (texts: string[]) =>
-    [...all.slice(0, open.at), ...texts, ...all.slice(open.at + 1)].filter(
+  const withThese = (texts: string[]) => {
+    const at = isOpen ? open.at : all.length;
+
+    return [...all.slice(0, at), ...texts, ...all.slice(at + 1)].filter(
       (one, at, those) => those.indexOf(one) === at,
     );
+  };
 
   const enter = () => {
     const next = withTyped();
@@ -172,6 +182,22 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
   const escape = wrong
     ? () => onEscape?.({ skipPersist: true })
     : leave(onEscape);
+
+  // While none of them is being typed the list has the keyboard, or whoever goes on typing would write to nobody.
+  useEffect(() => {
+    if (!isOpen) list.current?.focus({ preventScroll: true });
+  }, [isOpen, all]);
+  const goOn = (event: KeyboardEvent) => {
+    if (isOpen || event.ctrlKey || event.metaKey || event.altKey) return;
+    const isList = event.target === event.currentTarget;
+    if (event.key === 'Tab') leave(event.shiftKey ? onShiftTab : onTab)();
+    else if (event.key === 'Enter' && isList) leave(onEnter)();
+    else if (event.key.length === 1 && isList)
+      setOpen({ at: all.length, text: event.key, was: '' });
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
   useMultiItemFieldDismiss({
     containerRef: list,
@@ -226,12 +252,19 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
   /** The box for a number keeps nothing but its digits, so several in one line would become one that is none. */
   const pasteNumbers = (event: ClipboardEvent) => {
     const texts = apart(event.clipboardData.getData('text'));
-    if (alone || texts.length < 2) return;
+    if (alone || texts.length < (isOpen ? 2 : 1)) return;
     if (!texts.every((text) => isValidPhoneNumber(text, country))) return;
     event.preventDefault();
     event.stopPropagation();
     save(withThese(texts.map((text) => parsePhoneNumber(text, country).number)));
     close();
+  };
+  const paste = (event: ClipboardEvent) => {
+    if (way === 'phone') return pasteNumbers(event);
+    if (isOpen || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    const text = event.clipboardData.getData('text');
+    setOpen({ at: all.length, text, was: '' });
   };
   const input = (
     <MultiItemFieldInputRow
@@ -241,7 +274,6 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
       errorMessage={wrong ? words.wrong : undefined}
     >
       {way === 'phone' ? (
-        <div style={{ display: 'contents' }} onPasteCapture={pasteNumbers}>
         <PhonesFieldPhoneInput
           autoFocus
           spacing={compact}
@@ -258,7 +290,6 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
           onShiftTab={leave(onShiftTab)}
           shouldPreventTabNavigation
         />
-        </div>
       ) : (
         <MultiItemFieldTextInput
           autoFocus
@@ -280,61 +311,68 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
   );
 
   return (
-    <MultiItemFieldList
+    <div
       ref={list}
-      hasItems={shown.length > 0}
-      shouldShowSearch={all.length > 3 && !isOpen}
-      searchFilter={sought}
-      onSearchFilterChange={setSought}
-      footerInput={isOpen && !inPlace ? input : undefined}
-      addButton={
-        (!isOpen || inPlace) && !(alone && all.length > 0) ? (
-          <MultiItemFieldAddButton
-            label={words.add}
-            onClick={() => {
-              const next = withTyped();
-              if (next === undefined) return;
-              if (next !== all) save(next);
-              setSought('');
-              type(next.length);
-            }}
-          />
-        ) : undefined
-      }
+      tabIndex={-1}
+      style={{ outline: 'none' }}
+      onKeyDown={goOn}
+      onPasteCapture={paste}
     >
-      {shown.map(({ value, at }, position) =>
-        inPlace && at === open.at ? (
-          <MultiItemFieldEditedItem
-            key={value}
-            hasSeparatorBefore={position > 0}
-            hasSeparatorAfter={position < shown.length - 1}
-          >
-            {input}
-          </MultiItemFieldEditedItem>
-        ) : (
-          <MultiItemFieldMenuItem
-            key={value}
-            dropdownId={`several-${field.name}-${at}`}
-            value={value}
-            DisplayComponent={ONE[way ?? 'none']}
-            showPrimaryIcon={way !== undefined && at === 0 && all.length > 1}
-            showSetAsPrimaryButton={way !== undefined && at > 0}
-            showCopyButton
-            onCopy={(value) => copy(way, value)}
-            onEdit={() => type(at, value)}
-            onSetAsPrimary={() => {
-              close();
-              save(moveArrayItem(all, { fromIndex: at, toIndex: 0 }));
-            }}
-            onDelete={() => {
-              const next = all.filter((_, other) => other !== at);
-              save(next);
-              if (next.length > 0) close();
-              else type(0);
-            }}
-          />
-        ),
-      )}
-    </MultiItemFieldList>
+      <MultiItemFieldList
+        hasItems={shown.length > 0}
+        shouldShowSearch={all.length > 3 && !isOpen}
+        searchFilter={sought}
+        onSearchFilterChange={setSought}
+        footerInput={isOpen && !inPlace ? input : undefined}
+        addButton={
+          (!isOpen || inPlace) && !(alone && all.length > 0) ? (
+            <MultiItemFieldAddButton
+              label={words.add}
+              onClick={() => {
+                const next = withTyped();
+                if (next === undefined) return;
+                if (next !== all) save(next);
+                setSought('');
+                type(next.length);
+              }}
+            />
+          ) : undefined
+        }
+      >
+        {shown.map(({ value, at }, position) =>
+          inPlace && at === open.at ? (
+            <MultiItemFieldEditedItem
+              key={value}
+              hasSeparatorBefore={position > 0}
+              hasSeparatorAfter={position < shown.length - 1}
+            >
+              {input}
+            </MultiItemFieldEditedItem>
+          ) : (
+            <MultiItemFieldMenuItem
+              key={value}
+              dropdownId={`several-${field.name}-${at}`}
+              value={value}
+              DisplayComponent={ONE[way ?? 'none']}
+              showPrimaryIcon={way !== undefined && at === 0 && all.length > 1}
+              showSetAsPrimaryButton={way !== undefined && at > 0}
+              showCopyButton
+              onCopy={(value) => copy(way, value)}
+              onEdit={() => type(at, value)}
+              onSetAsPrimary={() => {
+                close();
+                save(moveArrayItem(all, { fromIndex: at, toIndex: 0 }));
+              }}
+              onDelete={() => {
+                const next = all.filter((_, other) => other !== at);
+                save(next);
+                if (next.length > 0) close();
+                else type(0);
+              }}
+            />
+          ),
+        )}
+      </MultiItemFieldList>
+    </div>
   );
 };

@@ -87,9 +87,10 @@ async function hurries(who: string, answer: number, beside: boolean) {
   await tries("a column of companies", async () => {
     const ids = [0, 1, 2].map(() => crypto.randomUUID())
     for (const at of [2, 1, 0]) await act("change", { changes: [{ kind: "deal", id: ids[at], make: true, set: { name: `Hurry ${at}` } }] })
-    // A company may have its deals open as a board, so this is a table of their own.
+    // A company may have its deals open as a board, so this is a table of their own. The other seller makes deals in the same second, and a press on
+    // a row that has only just come under the pointer counts for none.
     const view = crypto.randomUUID()
-    await act("change", { changes: [{ kind: "view", id: view, make: true, set: { name: "Hurry", looks: "table", ask: { kind: "deal", order: ["-made_at"] }, columns: [{ field: "name", width: 200 }, { field: "company", width: 200 }], owner: "me" } }] })
+    await act("change", { changes: [{ kind: "view", id: view, make: true, set: { name: "Hurry", looks: "table", ask: { kind: "deal", where: { field: "made_by", is: "me" }, order: ["-made_at"] }, columns: [{ field: "name", width: 200 }, { field: "company", width: 200 }], owner: "me" } }] })
     await go(`/objects/deals?viewId=${view}`); await wait(1_000 + 3 * answer)
     // The other seller makes deals in the same list. A press on a row that has just moved opens nothing, and whoever sees that presses again.
     for (let n = 0; n < 5 && !(await page.locator("[data-cell][data-spot]").count()); n++) { await wait(400); await page.locator(`[data-row="${ids[0]}"] [data-cell=company]`).click({ position: { x: 145, y: 16 } }); await wait(100) }

@@ -6,7 +6,7 @@ import { type Change, type Find, hold, scope, type Total } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
+import { led, ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { keepTyped } from '@/records/keepTyped';
@@ -161,6 +161,14 @@ it('sorts by the column whose name is pressed, turns the order with the next pre
   expect(screen.getByLabelText('Filtrera på closes')).not.toHaveAttribute('data-tested');
   await userEvent.click(screen.getByTitle('name'));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
+});
+
+it('marks no column for what the list itself asks for', async () => {
+  serve(names(3));
+  await start(viewOf({ ...all, id: 'own', ask: { kind: 'deal', where: { field: 'name', empty: false }, order: ['name'] } }));
+  expect(screen.getByLabelText('Filtrera på name')).not.toHaveAttribute('data-tested');
+  await userEvent.click(screen.getByTitle('name'));
+  expect(screen.getByLabelText('Filtrera på name')).not.toHaveAttribute('data-tested');
 });
 
 describe('the keyboard on a cell', () => {
@@ -489,11 +497,56 @@ describe('what somebody makes of a view that is everybody’s', () => {
     store.set(triedIn(NAME), { order: ['-name'], words: 'boat', trashed: true });
     expect(store.get(triedIn(NAME))).toEqual({ order: ['-name'], words: 'boat', trashed: true });
     expect(kept()).toEqual({ order: ['-name'] });
-    // A link shows something once, and what was left stays.
-    store.set(triedIn(NAME), { where: { field: 'name', has: 'x' }, passing: true });
-    expect(kept()).toEqual({ order: ['-name'] });
     store.set(triedIn(NAME), {});
     expect(kept()).toBeNull();
+  });
+
+  describe('and that a link leads to', () => {
+    const [mine, theirs] = [{ field: 'owner', is: 'me' }, { field: 'company', is: 'c1' }];
+    const staged = kind('deal', [field('name'), field('stage', { type: 'choice', choices: ['open', 'won', 'lost'].map((is) => ({ is, words: is })) })]);
+    const board = viewOf({ ...all, id: 'board', looks: 'board', groups: { by: 'stage', shown: ['open', 'won'] }, owner: null });
+    const begin = (view = board) => {
+      localStorage.clear();
+      const { store, World } = around([staged, kind('view', [field('name')])]);
+      const { result } = renderHook(() => useListOf('main-deal', staged, [view], view), { wrapper: World });
+      act(() => result.current.tryOut({ where: mine, words: 'boat', trashed: true }));
+      act(() => store.set(triedIn('main-deal:board'), (was) => led(was, { where: theirs }, view.groups)));
+      return { now: () => result.current, stored: () => JSON.parse(localStorage.getItem('list::main-deal:board') ?? 'null') };
+    };
+    const columns = [{ field: 'name', width: 300 }];
+
+    it('shows all that the link asks for, and nothing else', () => {
+      const { now, stored } = begin();
+      expect(now()).toMatchObject({ where: theirs, words: '', trashed: false });
+      expect(now().view.groups).toEqual({ by: 'stage', shown: undefined });
+      expect(stored()).toEqual({ where: mine });
+    });
+
+    it('is asked and grouped another way for that once, and keeps the columns that somebody arranges', () => {
+      const { now, stored } = begin();
+      act(() => now().set({ columns }));
+      act(() => now().set({ groups: { by: 'stage', shown: ['won', 'lost'] } }));
+      act(() => now().tryOut({ where: null, order: ['name'] }));
+      expect(now()).toMatchObject({ order: ['name'], view: { columns, groups: { shown: ['won', 'lost'] } } });
+      expect(stored()).toEqual({ where: mine, columns });
+      act(() => now().unask());
+      expect(now().view).toMatchObject({ ask: { where: mine }, columns, groups: { shown: ['open', 'won'] } });
+      expect(stored()).toEqual({ where: mine, columns });
+      act(() => now().unask());
+      expect(now().view).toMatchObject({ ask: { where: undefined }, columns });
+    });
+
+    it('does not group a view of one’s own anew for good', async () => {
+      const call = jest.spyOn(scope, 'call').mockResolvedValue({ id: 'call', changes: [], later: [], answers: [{ touched: 1 }] });
+      const { now } = begin(viewOf({ ...board, owner: { id: 'm', name: 'Me' } }));
+      act(() => now().set({ groups: { by: 'stage', shown: ['lost'] } }));
+      expect(call).not.toHaveBeenCalled();
+      expect(now().view.groups?.shown).toEqual(['lost']);
+      act(() => now().unask());
+      expect(now().view.groups?.shown).toEqual(['open', 'won']);
+      act(() => now().set({ groups: { by: 'stage', shown: ['lost'] } }));
+      await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+    });
   });
 });
 

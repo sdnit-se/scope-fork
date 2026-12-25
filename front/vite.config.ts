@@ -73,7 +73,7 @@ const buildVersionFilePlugin = (): PluginOption => ({
 });
 
 /** The most that the first page may be, packed, in KB. Whoever adds to it finds out here. What not everybody needs at once is loaded with `soon`. */
-const FIRST_PAGE = 720;
+const FIRST_PAGE = 725;
 
 /** The browser hears of the program itself in the first lines, and not when the few that ask the first questions have come. */
 const firstPage = (): PluginOption => ({

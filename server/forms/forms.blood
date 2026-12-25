@@ -71,7 +71,7 @@ priv const SAID: str = """
 /// Somebody may make another kind of a form that people have applied through. What came until then stays closed, also when nothing could be made of
 /// it or the application has been erased. The history of a form goes back no further than Scope, and then it is the application that tells.
 priv const WROTE: str = """
-    said(t.body, CASE WHEN t.application IS NULL AND (SELECT c.was ->> 'sort' FROM change c WHERE c.record = t.form AND c.now ? 'sort' AND c.at > t.received ORDER BY c.n LIMIT 1) IS DISTINCT FROM 'application' THEN t.form END)
+    said(t.body, CASE WHEN t.application IS NULL AND (SELECT c.was ->> 'sort' FROM change c WHERE c.record = t.form AND c.was ->> 'sort' <> '' AND c.at > t.received ORDER BY c.n LIMIT 1) IS DISTINCT FROM 'application' THEN t.form END)
     """
 priv const SENDER: str = "(SELECT coalesce(nullif(btrim(s ->> 'name'), ''), nullif(btrim(concat_ws(' ', s ->> 'firstname', s ->> 'lastname')), ''), nullif(btrim(s ->> 'email'), '')) FROM $WROTE s)"
 

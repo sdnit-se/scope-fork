@@ -167,17 +167,23 @@ test "what came as a job application stays closed when somebody makes another ki
             let (sven, olga, greta) = (website()?, olga()?, hired("Greta", ["recruiter", "confidential"])?)
             let form = uuid(Db.ask(sql"SELECT id FROM form")?)?
             form_sent("visit-0001", "site:contact", r#"{"email":"asa@example.test","name":"Åsa","message":"Hej"}"#)?
-            // One is an application, of one it is erased, and of one nothing could be made.
+            // One is an application, of one it is erased, and of two nothing could be made. The last of them came before its form was there.
             let _ = tried(sven, "change", these([Change.to("form", form, [to("sort", "application")])]))?
             for (id, email) in [("visit-0002", "kim@example.test"), ("visit-0003", "lo@example.test"), ("visit-0004", "none")] { form_sent(id, "site:contact", "{\"email\":\"$email\",\"name\":\"Kim Berg\",\"message\":\"Kvastskaft\"}")? }
             let _ = tried(olga, "erase", Erase { id: uuid(Db.ask(sql"SELECT application FROM submission WHERE outside_id = 'visit-0003'")?)? })?
+            let late = new_id()?
+            form_sent("visit-0005", "site:late", r#"{"email":"none","name":"Kim Berg","message":"Kvastskaft"}"#)?
+            let _ = tried(sven, "change", these([Change.make("form", late, [to("name", "Jobb"), to("source", "site:late"), to("state", "active")])]))?
+            let _ = tried(sven, "change", these([Change.to("form", late, [to("sort", "application")]), Change.to("submission", form_id("visit-0005")?, [to("state", "new")])]))?
+            let _ = worked_off()?
+            let _ = tried(sven, "change", these([Change.to("form", late, [to("sort", "other")])]))?
             for sort in ["application", "other", "contact"] {
                 let _ = tried(sven, "change", these([Change.to("form", form, [to("sort", sort)])]))?
                 form_sent("later-$sort", "site:contact", r#"{"email":"bo@example.test","name":"Bo","message":"Hopp"}"#)?
                 for who in [sven.clone(), olga.clone(), greta.clone()] {
                     let found = tried(who, "find", asking("submission", r#"{"fields":["sender","message","page","said"],"order":["received"]}"#))?
                     assert !std.json.encode(found).contains("Kvastskaft") && !std.json.encode(found).contains("Kim Berg")
-                    std.test.assert_msg(at(found, "rows.*.message") == match sort { "application" => "null|null|null|null|null", "other" => "Hej|null|null|null|null|Hopp", _ => "Hej|null|null|null|null|Hopp|Hopp" }, at(found, "rows.*.message"))
+                    std.test.assert_msg(at(found, "rows.*.message") == match sort { "application" => "null|null|null|null|null|null", "other" => "Hej|null|null|null|null|null|Hopp", _ => "Hej|null|null|null|null|null|Hopp|Hopp" }, at(found, "rows.*.message"))
                 }
             }
         }

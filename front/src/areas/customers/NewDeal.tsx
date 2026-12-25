@@ -1,15 +1,15 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { type Linked, Refused, scope, sentence } from 'scope';
+import { type Linked, type Money, scope, sentence } from 'scope';
 import { AppPath } from 'twenty-shared/types';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { v4 } from 'uuid';
 
-import { useRow } from '@/records/seen';
+import { useRow, useRows } from '@/records/seen';
 import { useNumbers } from '@/records/useNumbers';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { TextInput } from '@/ui/input/components/TextInput';
@@ -57,6 +57,17 @@ const StyledWrong = styled.p`
   color: ${themeCssVariables.font.color.danger};
 `;
 
+type SavedProps = { id: string; called: string; open: (id: string) => void };
+
+const Saved = ({ id, called, open }: SavedProps) => (
+  <StyledQuiet as="div" role="status">
+    <p>{t`${called} is saved already, though no answer came. What you write here is another deal.`}</p>
+    <Button variant="outline" size="sm" onClick={() => open(id)}>
+      {t`Open deal`}
+    </Button>
+  </StyledQuiet>
+);
+
 /** Starts a deal with a contact. What is not asked for, such as the seller, the stage and the customer, the server knows. */
 export default function NewDeal() {
   const { person = '' } = useParams();
@@ -64,16 +75,16 @@ export default function NewDeal() {
   const { enqueueToast } = useToast();
   const { closeSidePanelMenu } = useSidePanelMenu();
   const navigate = useNavigateApp();
-  const [{ name = '', typed = '', deal: tried }, write, letGo] = useDraft<{
+  const [{ name = '', typed = '', deal: tried = '' }, write, letGo] = useDraft<{
     name: string;
     typed: string;
+    /** The id that it was last sent with, so that trying again never makes a second one, also when the page was loaded anew. */
     deal: string;
   }>(`new deal with ${person}`);
-  // The deal has its id before it is saved, so that trying again never makes a second one, also when the page was loaded anew.
-  const id = useRef(tried ?? v4());
   const [isAsked, setIsAsked] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  const [saved, setSaved] = useState<{ id: string; called: string }>();
 
   const { read } = useNumbers();
   const marksAll = useMarksAll();
@@ -83,26 +94,49 @@ export default function NewDeal() {
   const unnamed = isAsked && isUnnamed ? t`Give the deal a name.` : undefined;
   const wrong = isAsked && isWrong ? amount.sorry : undefined;
 
+  // The deal was saved, and only the answer was lost. What stands here after that is another one, or it would be written over the first.
+  const there = useRows(
+    'deal',
+    tried
+      ? { fields: ['name', 'amount'], where: { field: 'id', is: tried } }
+      : undefined,
+  ).rows?.find((one) => one.id === tried);
+  const isSaved = there !== undefined && !isBusy;
+  useEffect(() => {
+    if (!isSaved) return;
+    const was = (there.amount as Money | null)?.amount ?? null;
+    if (there.name === name.trim() && was === amount) letGo();
+    else write({ deal: '' });
+    setSaved({ id: there.id, called: String(there.name) });
+    setFailed(undefined);
+    setIsAsked(false);
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [isSaved]);
+
+  const open = (id: string) => {
+    navigate(
+      AppPath.RecordShowPage,
+      { objectNameSingular: 'deal', objectRecordId: id },
+      undefined,
+      { surface: 'main' },
+    );
+    void closeSidePanelMenu();
+  };
+
   const save = async () => {
     setIsAsked(true);
     if (isUnnamed || isWrong || isBusy) return;
     setIsBusy(true);
     setFailed(undefined);
-    write({ deal: id.current });
-    const deal = {
-      name: name.trim(),
-      amount: amount === null ? null : { amount, currency: 'SEK' },
-    };
+    const id = tried || v4();
+    write({ deal: id });
+    const money = amount === null ? null : { amount, currency: 'SEK' };
     try {
-      await scope
-        .make('deal', { ...deal, contact: person }, id.current)
-        .catch((error: unknown) => {
-          if (!(error instanceof Refused && error.refusal.code === 'taken'))
-            throw error;
-
-          // It was saved the time before, and maybe something else was typed since.
-          return scope.set('deal', id.current, deal);
-        });
+      await scope.make(
+        'deal',
+        { name: name.trim(), amount: money, contact: person },
+        id,
+      );
     } catch (error) {
       setFailed(word(sentence(error)));
       setIsBusy(false);
@@ -111,13 +145,7 @@ export default function NewDeal() {
     }
     letGo();
     enqueueToast({ status: 'success', children: t`The deal is saved` });
-    navigate(
-      AppPath.RecordShowPage,
-      { objectNameSingular: 'deal', objectRecordId: id.current },
-      undefined,
-      { surface: 'main' },
-    );
-    void closeSidePanelMenu();
+    open(id);
   };
 
   if (!row) {
@@ -135,6 +163,7 @@ export default function NewDeal() {
 
   return (
     <StyledPanel aria-label={t`New deal`}>
+      {saved && <Saved {...saved} open={open} />}
       <TextInput
         label={t`Name`}
         placeholder={t`What is the deal about?`}

@@ -71,6 +71,7 @@
   "New deal": "Ny affär",
   "Save the deal": "Spara affären",
   "The deal is saved": "Affären är sparad",
+  "{called} is saved already, though no answer came. What you write here is another deal.": "{called} är redan sparad, fast inget svar kom. Det du skriver här blir en ny affär.",
   "What is the deal about?": "Vad gäller affären?",
   "Give the deal a name.": "Skriv ett namn på affären.",
   "Unnamed contact": "Namnlös kontakt",

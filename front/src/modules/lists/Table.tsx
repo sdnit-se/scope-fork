@@ -12,6 +12,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useOpenCommandMenuDropdownAtCursor } from '@/command-menu-item/hooks/useOpenCommandMenuDropdownAtCursor';
 import { fieldOf } from '@/records/kinds';
+import { letterOf } from '@/records/letterOf';
 import { seen } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
 import { doneState, useSave, useSorry } from '@/records/useSave';
@@ -399,9 +400,9 @@ export const Table = () => {
     const done = () => event.preventDefault();
     const here = spot && lineOf(spot.id, spot.n);
     const column = columns.findIndex(({ field }) => field.name === spot?.column);
-    const isWritten = key.length === 1 && !isCommand && (!altKey || event.getModifierState('AltGraph'));
+    const letter = letterOf(event);
     // Whoever has scrolled away from the cell sees it again first, and not that something they cannot see has changed.
-    const isOpening = isWritten || (key === Key.Enter && !isCommand && !shiftKey);
+    const isOpening = letter !== undefined || (key === Key.Enter && !isCommand && !shiftKey);
     if (scroller && here !== undefined && spot?.column && !isInView(here) && (isOpening || key === Key.Backspace || key === Key.Delete)) {
       done();
       // The row is drawn at once, so that the box is there for the next letter, and before somebody presses another cell.
@@ -409,7 +410,7 @@ export const Table = () => {
         go(here, spot.column);
         setFirst(Math.floor(scroller.scrollTop / ROW));
       });
-      if (isOpening && columns[column]) open(spot.id, columns[column], isWritten && key !== ' ' ? key : undefined);
+      if (isOpening && columns[column]) open(spot.id, columns[column], letter === ' ' ? undefined : letter);
       return;
     }
 
@@ -455,10 +456,10 @@ export const Table = () => {
     } else if ((key === Key.Backspace || key === Key.Delete) && columns[column] && mayEdit(kind, columns[column].field, seen(store, spot.id))) {
       done();
       void empty(spot.id, columns[column]);
-    } else if (isWritten && columns[column]) {
+    } else if (letter && columns[column]) {
       done();
       // A space opens the cell as Enter does, and does not take the place of what stands there.
-      open(spot.id, columns[column], key === ' ' ? undefined : key);
+      open(spot.id, columns[column], letter === ' ' ? undefined : letter);
     }
   };
   const isOnCell = spot !== undefined && spot.column !== null;

@@ -133,6 +133,13 @@ describe('the keyboard on a cell', () => {
     expect(elsewhere).not.toHaveBeenCalled();
   });
 
+  it('opens with the accent on the letter that was typed after it', async () => {
+    await begin('name');
+    fireEvent.keyDown(document.body, { key: 'Dead', code: 'Equal' });
+    fireEvent.keyDown(document.body, { key: 'e', code: 'KeyE' });
+    expect(await screen.findByRole('textbox')).toHaveValue('é');
+  });
+
   it('empties all that shows in the cell with Delete, and takes that back with Ctrl+Z', async () => {
     const { changed } = await begin('phone');
     await userEvent.keyboard('{Delete}');

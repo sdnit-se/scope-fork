@@ -8,7 +8,7 @@ import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { asWritten, useDraft } from '~/areas/unsent';
 import { moment } from '~/areas/mailbox/mail';
 import { word } from '~/areas/word';
-import { MailPanel, useOneAtATime } from './MailPanel';
+import { intoView, MailPanel, useOneAtATime } from './MailPanel';
 import { SaveOn } from './SaveOn';
 
 type Begun = Operations['mail.begin']['gives'];
@@ -246,7 +246,11 @@ export default function WriteMail() {
   return (
     <MailPanel aria-label={t`Send mail`}>
       {review && <h2>{t`Look it over before you send`}</h2>}
-      {sorry && <p role="alert">{sorry}</p>}
+      {sorry && (
+        <p role="alert" ref={intoView}>
+          {sorry}
+        </p>
+      )}
       {!begun && sorry && !busy && (
         <button type="button" onClick={() => void begin()}>{t`Try again`}</button>
       )}
@@ -478,7 +482,7 @@ export default function WriteMail() {
             </label>
           )}
           {review.no_mailings.length > 0 && (
-            <p role="alert">{t`No mailings go to ${review.no_mailings.join(', ')}: they do not want any, or mail to them has come back. A personal mail can still be sent.`}</p>
+            <p role="alert">{t`No mailings go to ${review.no_mailings.join(', ')}. A personal mail can still be sent, but keep in mind that they do not want any.`}</p>
           )}
           {review.just_sent.length > 0 && (
             <p role="alert">{t`You sent a mail with the same subject less than an hour ago, at ${review.just_sent.map((at) => time(at, i18n.locale)).join(', ')}. See that it is not the same mail once more.`}</p>

@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { type Id, scope, sentence, useFind, useTotal } from 'scope';
+import { type Id, Refused, scope, sentence, useFind, useTotal } from 'scope';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
 import { IconTargetArrow } from 'twenty-ui/icon';
@@ -161,7 +161,7 @@ const WhoIsIt = ({ item, does }: { item: Submission; does: Does }) => {
   });
   const choose = (person: Id) =>
     scope.set('submission', item.id, { person }, { person: null });
-  const make = async () => {
+  const makeWith = async (phone: string | null) => {
     const person = crypto.randomUUID();
     const [given, ...rest] = (item.sender ?? '').split(' ');
     const named = !(item.sender ?? '@').includes('@');
@@ -172,7 +172,7 @@ const WhoIsIt = ({ item, does }: { item: Submission; does: Does }) => {
         make: true,
         set: {
           email: item.email,
-          phone: item.phone,
+          phone,
           ...(named && { given, family: rest.join(' ') || null }),
         },
       },
@@ -184,6 +184,13 @@ const WhoIsIt = ({ item, does }: { item: Submission; does: Does }) => {
       },
     ]);
   };
+  // What was written there may be no number, or say more than one. It still stands in the form.
+  const make = () =>
+    makeWith(item.phone).catch((error: unknown) => {
+      if (error instanceof Refused && error.refusal.field === 'phone')
+        return makeWith(null);
+      throw error;
+    });
   if (!people || !item.email) return <strong>{t`New contact`}</strong>;
   return (
     <>

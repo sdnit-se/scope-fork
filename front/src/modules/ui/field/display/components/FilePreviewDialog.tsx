@@ -7,7 +7,7 @@ import { IconButton } from 'twenty-ui/components/input';
 import { IconDownload, IconX } from 'twenty-ui/icon';
 import { Dialog } from 'twenty-ui/primitives/surfaces';
 
-import { fileAddress, type KeptFile } from '@/file/files';
+import { download, type KeptFile } from '@/file/files';
 
 const DocumentViewer = lazy(() =>
   import('@/file/components/DocumentViewer').then((module) => ({
@@ -90,9 +90,7 @@ export const FilePreviewDialog = ({
               <StyledActions>
                 <IconButton
                   aria-label={t`Download file`}
-                  onClick={() =>
-                    window.location.assign(fileAddress(file.id, true))
-                  }
+                  onClick={() => download(file.id)}
                   size="sm"
                 >
                   <IconDownload />

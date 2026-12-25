@@ -24,10 +24,12 @@
   "Hide fields": "Dölj fält",
   "Hide {words}": "Dölj {words}",
   "Is open first on a phone and in the panel": "Öppnas först på telefon och i panelen",
+  "If you go on, it is linked to {to} instead, and no longer to {from}.": "Om du fortsätter kopplas den till {to} i stället, och inte längre till {from}.",
   "Its name": "Namnet",
   "Kind of page": "Typ av sida",
   "Large screens only": "Bara stora skärmar",
   "Last name": "Efternamn",
+  "Link to {to}": "Koppla till {to}",
   "Looks": "Utseende",
   "Name of the group": "Gruppens namn",
   "Navigate to next {single}": "Navigera till nästa {single}",
@@ -162,6 +164,7 @@
   "{kind} has no field called {field} that you may see.": "{kind} har inget fält som heter {field} som du får se.",
   "There is a record with that id already.": "Det finns redan en post med det id:t.",
   "A newer Scope is taking over.": "Ett nyare Scope tar över.",
+  "{name} is linked to {from}": "{name} är kopplad till {from}",
   "{name} is worked out from it.": "{name} räknas ut från det.",
   "Its note is gone, or it could not leave within five minutes.": "Anteckningen är borta, eller så kunde det inte skickas inom fem minuter."
 }

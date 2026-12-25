@@ -179,6 +179,7 @@ const Form = ({
     during(async () => {
       const id = field?.id ?? crypto.randomUUID();
       const words = draft.words?.trim() ?? '';
+      const choices = kept(draft.choices);
       const next = {
         icon: draft.icon,
         // Words that came in English and are shown in Swedish stay as they are until somebody writes others.
@@ -188,7 +189,9 @@ const Form = ({
         shown: Object.keys(draft.shown).length > 0 ? draft.shown : null,
         one: draft.one,
         searched: draft.searched,
-        ...(isChoice && { choices: kept(draft.choices) }),
+        // One without a list takes any words, and with an empty list it would take none.
+        ...(isChoice &&
+          (was?.choices !== null || choices.length > 0) && { choices }),
       };
       if (!field || !was) {
         await scope.make(
@@ -222,7 +225,7 @@ const Form = ({
             ({ is }) => !draft.choices.some((one) => one.is === is),
           )
         : [];
-      const { choices, ...others } = Object.fromEntries(
+      const { choices: chosen, ...others } = Object.fromEntries(
         keys.map((key) => [key, next[key]]),
       );
       const change = (set: object, from?: object): Step => ({
@@ -245,7 +248,7 @@ const Form = ({
           do: 'choice.drop',
           with: { kind: kind.name, field: field.name, is },
         })),
-        ...(choices === undefined ? [] : [change({ choices })]),
+        ...(chosen === undefined ? [] : [change({ choices: chosen })]),
       ];
       if (keys.length === 0) return back();
       const call = crypto.randomUUID();

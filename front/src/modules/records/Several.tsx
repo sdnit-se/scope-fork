@@ -38,7 +38,6 @@ import { allAs, allIn, lookOf, type Row } from '@/records/values';
 import { useTold } from '@/records/useTold';
 import { ContactLink } from '@/ui/field/display/components/internal/ContactLink/ContactLink';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
-import { moveArrayItem } from '~/utils/array/moveArrayItem';
 import { normalizeSearchText } from 'twenty-ui/utilities';
 import { soon } from '~/utils/soon';
 
@@ -157,9 +156,10 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     onSubmit?.({ newValue: allAs(field, next), skipClose: true });
   };
 
-  /** All with what is typed among them, or nothing when that is no such thing. */
-  const withTyped = (): string[] | undefined => {
-    if (!isOpen || open.text === open.was) return all;
+  /** All with what is typed among them and without the one that goes, or nothing when what is typed is no such thing. */
+  const withTyped = (gone?: number): string[] | undefined => {
+    if (!isOpen || open.text === open.was)
+      return gone === undefined ? all : all.toSpliced(gone, 1);
     const texts = (alone ? [open.text] : apart(open.text))
       .map((text) => cleaned(way, text))
       .filter((text) => text !== '');
@@ -169,15 +169,24 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
       return undefined;
     }
 
-    return withThese(texts);
+    return withThese(texts, gone);
   };
-  const withThese = (texts: string[]) => {
-    const at = isOpen ? open.at : all.length;
+  const withThese = (texts: string[], gone?: number) => {
+    const places = all.map((one, at) => (at === gone ? [] : [one]));
+    places[isOpen ? open.at : all.length] = texts;
 
-    return [...all.slice(0, at), ...texts, ...all.slice(at + 1)].filter(
-      (one, at, those) => those.indexOf(one) === at,
-    );
+    return places
+      .flat()
+      .filter((one, at, those) => those.indexOf(one) === at);
   };
+  /** Does something with another one, once what is being typed stands among them, and saves what comes of it. */
+  const withAll =
+    (does: (next: string[]) => string[], gone?: number) => () => {
+      const those = withTyped(gone);
+      if (those === undefined) return;
+      const next = does(those);
+      if (next !== all) save(next);
+    };
 
   const enter = () => {
     const next = withTyped();
@@ -351,13 +360,12 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
           (!isOpen || inPlace) && !(alone && all.length > 0) ? (
             <MultiItemFieldAddButton
               label={words.add}
-              onClick={() => {
-                const next = withTyped();
-                if (next === undefined) return;
-                if (next !== all) save(next);
+              onClick={withAll((next) => {
                 setSought('');
                 type(next.length);
-              }}
+
+                return next;
+              })}
             />
           ) : undefined
         }
@@ -381,17 +389,22 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
               showSetAsPrimaryButton={way !== undefined && at > 0}
               showCopyButton
               onCopy={(value) => copy(way, value)}
-              onEdit={() => type(at, value)}
-              onSetAsPrimary={() => {
+              onEdit={withAll((next) => {
+                type(next === all ? at : next.indexOf(value), value);
+
+                return next;
+              })}
+              onSetAsPrimary={withAll((next) => {
                 close();
-                save(moveArrayItem(all, { fromIndex: at, toIndex: 0 }));
-              }}
-              onDelete={() => {
-                const next = all.filter((_, other) => other !== at);
-                save(next);
+
+                return [value, ...next.filter((one) => one !== value)];
+              }, at)}
+              onDelete={withAll((next) => {
                 if (next.length > 0) close();
                 else type(0);
-              }}
+
+                return next;
+              }, at)}
             />
           ),
         )}

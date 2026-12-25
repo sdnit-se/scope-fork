@@ -245,7 +245,7 @@ pub struct Look {
     pub gets: u64,
     /// Set when it only goes to those of them that are addresses for tests, and how many of these are on the list.
     @std.Json(omit_empty) pub only_tests: Option<u64>,
-    /// What stands in the way: `customers`, `off`, `under_way`, `no_sender` or `heavy`.
+    /// What stands in the way: `customers`, `off`, `under_way`, `no_sender`, `no_subject` or `heavy`.
     pub stops: Vec<str>,
     pub senders: Vec<scope.letters.Sender>,
     /// Where a test may go, with the caller's own address first.
@@ -320,6 +320,7 @@ priv fn found_for(draft: scope.Id) -> Found needs { scope.Records, scope.Vault }
     if now.mode == "off" { look.stops.push("off") }
     if now.live { look.stops.push("under_way") }
     if look.senders.is_empty() { look.stops.push("no_sender") }
+    if mail.content.subject.trim().is_empty() { look.stops.push("no_subject") }
     if weight_of(copy.html)? > MOST_PICTURES { look.stops.push("heavy") }
     let ids = ["${one.0.id}" for one in to]
     ids.sort()
@@ -420,6 +421,7 @@ priv fn said_of(stop: str) -> str {
         "off" => "Mail to many is turned off.",
         "under_way" => "This mail has a mailing already. Make a copy of it to send it again.",
         "no_sender" => "There is no address that you may send from.",
+        "no_subject" => "The mail has no subject yet. Write one first.",
         _ => "The pictures in it weigh more than 5 MB together, which many mail servers refuse.",
     }
 }
@@ -429,14 +431,21 @@ priv fn chosen_sender(all: Vec<scope.letters.Sender>, address: str) -> scope.let
     fail scope.Refusal.on("from", "You may not send as $address.")
 }
 
+/// The time that somebody has chosen. One that has passed, on a page that stood open, would send to everybody at once, and nobody would have been asked about that.
+priv fn to_come(at: str) -> str needs { scope.Records } fails { scope.Refusal } {
+    if (try std.time.parse_rfc3339(at)).is_err() { fail scope.Refusal.on("at", "That is no time with a zone, such as 2026-09-14T10:30:00+02:00.") }
+    let past: Option<Yes> = scope.known_one(sql"SELECT $at::timestamptz < now() AS yes")?
+    if past is .Some(one) && one.yes { fail scope.Refusal.on("at", "That time has passed. Choose another one.") }
+    at.clone()
+}
+
 /// How many of those a mailing goes to are written down in one go, since others wait to write meanwhile.
 priv const PART: u64 = 200
 
 /// Writes a mailing down with the first of those that it goes to, and leaves the rest of them to jobs that follow at once.
 priv fn begun(found: Found, draft: scope.Id, only_test: bool, from: scope.letters.Sender, at: Option<str>) -> scope.Id needs { scope.Records } fails { scope.Refusal } {
     let id = scope.Records.fresh()?
-    let when: str = if at is .Some(time) { time.clone() } else { scope.moment()? }
-    if (try std.time.parse_rfc3339(when)).is_err() { fail scope.Refusal.on("at", "That is no time with a zone, such as 2026-09-14T10:30:00+02:00.") }
+    let when: str = if at is .Some(time) { to_come(time)? } else { scope.moment()? }
     let mail: view scope.designer.Whole = found.mail
     let then: Option<Then> = scope.known_one(sql"SELECT ${sql.frag(month_of("x.at"))} AS month FROM (SELECT $when::timestamptz AS at) x")?
     let subject = drawn_for(mail.to_owned(), scope.designer.brand()?, in_month(.Some(scope.designer.Values { month: .None, ..found.to[0].1.clone() }), (then ?? fail scope.Refusal.broken()).month)).subject
@@ -537,9 +546,9 @@ priv fn move_mailing(ask: MoveMailing) -> scope.Nothing needs { scope.Records } 
     if !now.ours && !may("mailing.customers")? { fail scope.Refusal.new(.Forbidden, said_of("customers")) }
     if now.stopped { fail scope.Refusal.new(.Moved, "That mailing has been stopped, or went long ago.") }
     if now.begun { fail scope.Refusal.new(.Moved, "The first copies have gone, so its time cannot be changed. It can still be stopped.") }
-    if (try std.time.parse_rfc3339(ask.at)).is_err() { fail scope.Refusal.on("at", "That is no time with a zone, such as 2026-09-14T10:30:00+02:00.") }
+    let at = to_come(ask.at)?
     scope.Records.acting("mailing-moved")?
-    let _ = scope.Records.put([scope.Change.to("mailing", ask.mailing, [scope.to("goes_at", ask.at)])])?
+    let _ = scope.Records.put([scope.Change.to("mailing", ask.mailing, [scope.to("goes_at", at)])])?
     // The month may stand in it.
     let _ = scope.Records.put([scope.Change.to("mailing", ask.mailing, [scope.to("subject", shown_mailing(Mailing { mailing: ask.mailing })?.subject)])])?
     scope.later("mailing.draw", DrawMailing { mailing: ask.mailing, at: ask.at.clone() }, "mailing:${ask.mailing}:${ask.at} ${scope.Records.fresh()?}", .Some(ask.at.clone()))?

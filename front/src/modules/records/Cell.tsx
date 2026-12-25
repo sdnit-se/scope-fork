@@ -29,6 +29,7 @@ import { RecordInlineCellEditMode } from '@/object-record/record-inline-cell/com
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { goOn } from '@/records/goOn';
 import { Input } from '@/records/Input';
+import { useNow } from '@/records/seen';
 import { Shown } from '@/records/Shown';
 import { useSave } from '@/records/useSave';
 import { isEmpty, mayEdit, type Row } from '@/records/values';
@@ -169,11 +170,12 @@ const useCell = (
   {
     kind,
     field,
-    row,
+    row: given,
     place,
   }: Pick<CellProps, 'kind' | 'field' | 'row' | 'place'>,
   isOpenAtFirst = false,
 ) => {
+  const row = useNow(given);
   const save = useSave();
   const { openFieldInput, closeFieldInput } = useOpenFieldInputEditMode();
   const [isHovered, setIsHovered] = useState(false);
@@ -233,6 +235,7 @@ const useCell = (
 
   return {
     id,
+    row,
     words,
     may,
     isOpen,
@@ -258,10 +261,10 @@ const useCell = (
 
 /** A field of a record on its page or on a card. A click edits it where it stands, for whoever may. */
 export const Cell = (props: CellProps) => {
-  const { kind, field, row, isNamed, isBlank, isHead, lines } = props;
+  const { kind, field, isNamed, isBlank, isHead, lines } = props;
   const theme = useTheme();
   const { getIcon } = useIcons();
-  const { around, close, id, isHovered, isOpen, may, press, ...cell } =
+  const { around, close, id, isHovered, isOpen, may, press, row, ...cell } =
     useCell(props);
   const { words, setIsHovered } = cell;
   const shown = useRef<HTMLDivElement>(null);
@@ -339,8 +342,8 @@ export const Cell = (props: CellProps) => {
 
 /** A field in a form: its words over a box, which opens where it stands when it is clicked or reached with the keyboard. */
 export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
-  const { kind, field, row } = props;
-  const { around, close, id, isOpen, press, words } = useCell(
+  const { kind, field } = props;
+  const { around, close, id, isOpen, press, row, words } = useCell(
     props,
     isOpenAtFirst,
   );

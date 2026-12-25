@@ -131,7 +131,7 @@ type Saving = {
 };
 
 const FIRST_WAIT = 2_000;
-const LONGEST_WAIT = 20_000;
+const LONGEST_WAIT = 10_000;
 
 const later = (ms: number) =>
   new Promise<void>((next) => {

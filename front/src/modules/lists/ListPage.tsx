@@ -76,9 +76,9 @@ const OneView = ({ kind, views, view }: { kind: Kind; views: View[]; view: View 
   useEffect(() => {
     const said = fromAddress(search, kind);
     if (!said) return;
-    tryOut((was) => led(was, said.tried));
+    tryOut((was) => led(was, said.tried, view.groups));
     setSearch(said.rest, { replace: true });
-  }, [kind, search, setSearch, tryOut]);
+  }, [kind, search, setSearch, tryOut, view.groups]);
 
   return (
     <ListContext.Provider value={list}>

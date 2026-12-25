@@ -374,6 +374,27 @@ describe('a person who has several addresses', () => {
     ]);
   });
 
+  it('is not guessed at either when a later part of a long file asks for one of the two', async () => {
+    people = [
+      kim,
+      { ...bo, more_emails: ['info@fjell.example', 'bo.berg@fjell.example'] },
+    ];
+    const others = Array.from({ length: 500 }, (_, at) => [
+      'CTO',
+      `new${at}@fjell.example`,
+    ]);
+    const all = await brought(
+      person,
+      ['CEO', 'info@fjell.example'],
+      ...others,
+      ['CFO', 'bo.berg@fjell.example'],
+    );
+    expect([all[0], all.at(-1)]).toEqual([
+      'several',
+      { kind: 'person', id: 'bo', set: { title: 'CFO' } },
+    ]);
+  });
+
   it('stands twice in a file that has two of the addresses', async () => {
     expect(
       await brought(

@@ -140,7 +140,8 @@ const thoseWith = async (
   const found = known.get(place) ?? new Map<string, Found | undefined>();
   known.set(place, found);
   const missing = [...new Set(values)].filter((one) => !found.has(low(one)));
-  for (const some of parts(missing, 500))
+  for (const some of parts(missing, 500)) {
+    const asked = new Set(some.map(low));
     for (const trashed of [true, false]) {
       const { answer } = await scope.act('find', {
         kind,
@@ -153,13 +154,15 @@ const thoseWith = async (
         const value = row[field] ?? row.id;
         if (!Array.isArray(value)) found.set(low(value), { row, trashed });
         else
-          for (const one of value.map(low)) {
+          // Who else has the others that stand there is not known from this answer.
+          for (const one of value.map(low).filter((one) => asked.has(one))) {
             const was = found.get(one);
             const others = was?.trashed === trashed && was.row.id !== row.id;
             found.set(one, { row, trashed, among: { others } });
           }
       }
     }
+  }
   // Not before all is answered, or it would be new to whoever asks again after the line was gone.
   for (const one of missing)
     if (!found.has(low(one))) found.set(low(one), undefined);

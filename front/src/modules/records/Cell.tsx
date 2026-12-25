@@ -1,4 +1,5 @@
 import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
 import {
   type ReactNode,
   useCallback,
@@ -365,6 +366,7 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
       <StyledTitle>{words}</StyledTitle>
       <StyledBox
         ref={box}
+        style={field.type === 'prose' ? { minHeight: 84 } : undefined}
         tabIndex={0}
         aria-label={words}
         data-field={field.name}
@@ -387,7 +389,11 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
         }}
       >
         <StyledValue mayEdit id={id}>
-          {!isEmpty(field, row) && <Shown field={field} row={row} lines={5} />}
+          {!isEmpty(field, row) ? (
+            <Shown field={field} row={row} lines={5} />
+          ) : /choice|link|any/.test(field.type) ? (
+            <StyledNothing>{t`Select`}</StyledNothing>
+          ) : null}
           {isOpen && (
             <FieldInputEventContextProvider onClose={close}>
               <RecordInlineCellEditMode>

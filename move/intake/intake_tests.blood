@@ -84,6 +84,7 @@ test "what a visitor sent and somebody erased here is gone there with all that b
             there_too(SENT)?
             // Beside what became of it stands a word to whoever is responsible for the form, and something that nobody knows of.
             there_too("INSERT INTO intake_owner_notice (submission, recipient) SELECT id, 'olga@skeppet.example.test' FROM intake_submission WHERE submission_id = 'visit-401'")?
+            there_too("INSERT INTO scope_notice_delivery (notice_id, recipient, state) SELECT submission, recipient, 'accepted' FROM intake_owner_notice")?
             there("CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$$$ BEGIN RAISE EXCEPTION 'It stays.'; END $$$$; CREATE TRIGGER no BEFORE DELETE ON person FOR EACH ROW EXECUTE FUNCTION no(); INSERT INTO person (id, \"nameLastName\") VALUES (n(119), 'erased too')")?
             let all: Vec<str> = ["customers", "recruitment", "activity", "forms", "intake"]
             assert handing(all, 1)? == "done"

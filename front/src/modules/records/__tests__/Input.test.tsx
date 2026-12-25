@@ -18,7 +18,7 @@ const amount = field('amount', { type: 'money' });
 const closes = field('closes', { type: 'date' });
 const due = field('due', { type: 'time' });
 const email = field('email', { type: 'email', shown: { more: 'more_emails' } });
-const phone = field('phone', { shown: { as: 'phone' } });
+const phone = field('phone', { shown: { as: 'phone' }, country: 'SE' });
 const words = field('skills', { type: 'choices' });
 const stage = field('stage', {
   type: 'choice',
@@ -475,7 +475,12 @@ describe('addresses', () => {
   });
 });
 
-it('reads a phone number the way the reader’s country writes it', async () => {
+it('reads a phone number the way the company’s own country writes it, whatever the reader’s language', async () => {
+  const norwegian = open(field('phone', { type: 'phone', country: 'NO' }));
+  await userEvent.type(norwegian.box(), '22 12 34 56{Enter}');
+  expect(norwegian.left[0].saved).toEqual({ phone: '+4722123456' });
+  norwegian.unmount();
+
   const { box, left } = open(phone);
   await userEvent.type(box(), '070-123 45 67{Enter}');
   expect(left).toEqual([{ by: 'enter', saved: { phone: '+46701234567' } }]);
@@ -484,6 +489,7 @@ it('reads a phone number the way the reader’s country writes it', async () => 
 it('reads a phone number from its first digit on, also when that opened the cell', async () => {
   const several = field('phone', {
     type: 'phone',
+    country: 'SE',
     shown: { more: 'more_phones' },
   });
   for (const [typed, rest, saved] of [
@@ -514,6 +520,7 @@ it('adds a word to those that are there without a press', async () => {
 it('takes two numbers that are pasted in one line', async () => {
   const several = field('phone', {
     type: 'phone',
+    country: 'SE',
     shown: { more: 'more_phones' },
   });
   const { box, left } = open(several);

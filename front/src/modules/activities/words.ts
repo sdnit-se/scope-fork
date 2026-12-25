@@ -2,7 +2,6 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { type Change, type Id, Refused, scope, sentence } from 'scope';
 import { v4 } from 'uuid';
 
-import { word } from '~/areas/word';
 
 /**
  * Words that somebody types in a note or a task. They are kept in the browser from the first key until the server has them, so
@@ -371,7 +370,7 @@ const sendNow = async (id: Id) => {
     learn(
       id,
       { ...known, sending: isAway ? sending : undefined },
-      word(sentence(error)),
+      sentence(error),
     );
     if (!isAway) return;
     const count = (tries.get(id) ?? 0) + 1;

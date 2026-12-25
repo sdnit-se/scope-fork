@@ -3,7 +3,6 @@ import { useRef, useState } from 'react';
 import { sentence } from 'scope';
 import { themeCssVariables as theme } from 'twenty-ui/theme';
 
-import { word } from '~/areas/word';
 
 /** The frame of what is shown or done beside a record. */
 export const Panel = styled.section`
@@ -116,7 +115,7 @@ export const useDoing = () => {
 
       return true;
     } catch (error) {
-      setSorry(word(sentence(error)));
+      setSorry(sentence(error));
 
       return false;
     } finally {

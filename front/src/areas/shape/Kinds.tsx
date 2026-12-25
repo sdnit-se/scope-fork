@@ -195,7 +195,7 @@ const Kinds = () => {
                                 .catch((e) =>
                                   enqueueToast({
                                     status: 'error',
-                                    children: word(sentence(e)),
+                                    children: sentence(e),
                                   }),
                                 )
                             }

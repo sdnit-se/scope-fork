@@ -58,7 +58,7 @@ export default function Source() {
       <h2>{answer?.list?.name ?? t`Mailing list`}</h2>
       <p className="muted">{t`A list can follow a view of people. Then it is whoever the view shows at that moment, and you change it by changing the view. Else it is those who were picked by hand.`}</p>
       {unread && <p role="alert">{unread}</p>}
-      {sorry && <p role="alert">{word(sorry)}</p>}
+      {sorry && <p role="alert">{sorry}</p>}
       {answer && (
         <>
           <label className="field">

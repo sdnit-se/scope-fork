@@ -16,7 +16,6 @@ import { useAddFiles } from '~/areas/files/useAddFiles';
 import { type Other } from '~/areas/mailbox/Reader';
 import { written } from '~/areas/mailbox/mail';
 import { asWritten, useDraft } from '~/areas/unsent';
-import { word } from '~/areas/word';
 
 type Draft = {
   text: string;
@@ -121,7 +120,7 @@ export const Composer = ({
     setWorking(true);
     setSorry(undefined);
     await what().catch((e) => {
-      setSorry(word(sentence(e)));
+      setSorry(sentence(e));
       // When nobody knows whether it went, the same call is sent again, and not a second reply.
       if (e instanceof Refused && !['busy', 'broken'].includes(e.refusal.code))
         setLook(undefined);

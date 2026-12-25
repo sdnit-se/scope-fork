@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { type Change, type Find, scope } from 'scope';
 
 import { Board } from '@/lists/Board';
+import { Calendar } from '@/lists/Calendar';
 import { cameFrom, cameOf, ListContext, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
@@ -25,22 +26,23 @@ const start = async (of = deal, shown = view, groups = choices.map(({ is }) => (
   const asked = jest.spyOn(scope, 'act').mockImplementation((async (does: string, ask: Find) => ({
     answer: does === 'total' ? { groups } : { rests: [], rows: rowsIn(JSON.stringify(ask.where)) },
   })) as unknown as typeof scope.act);
-  const changed = jest.spyOn(scope, 'change').mockImplementation((async (_: Change[]) => ({ id: 'the call', changes: [], later: [], answer: { touched: 1 } })) as unknown as typeof scope.change);
+  const changed = jest.spyOn(scope, 'change').mockImplementation((async (_: Change[]) => ({ id: `call ${changed.mock.calls.length}`, changes: [], later: [], answer: { touched: 1 } })) as unknown as typeof scope.change);
   const { store, World } = around([of]);
   store.set(focusStackState.atom, [{ focusId: PageFocusId.RecordIndex, componentInstance: { componentType: FocusComponentType.PAGE, componentInstanceId: 'page' }, globalHotkeysConfig: DEFAULT_GLOBAL_HOTKEYS_CONFIG }]);
   const List = () => (
     <ListContext.Provider value={useListOf('place', of, [shown], shown)}>
-      <Board />
+      {shown.looks === 'calendar' ? <Calendar /> : <Board />}
     </ListContext.Provider>
   );
   render(<List />, { wrapper: World });
   await screen.findByText('Boats');
   const card = (id: string) => document.querySelector(`[data-card="${id}"]`)!;
-  const drop = async (id: string, lane: string) => {
+  const drop = async (id: string, to: string) => {
     const dataTransfer = { types: [], setData: () => {}, getData: () => '' };
     fireEvent.dragStart(card(id), { dataTransfer });
-    fireEvent.dragOver(document.querySelector(`[data-lane="${lane}"]`)!, { dataTransfer });
-    await act(async () => void fireEvent.drop(document.querySelector(`[data-lane="${lane}"]`)!, { dataTransfer }));
+    const place = document.querySelector(`[data-lane="${to}"], [data-day="${to}"]`)!;
+    fireEvent.dragOver(place, { dataTransfer });
+    await act(async () => void fireEvent.drop(place, { dataTransfer }));
   };
   return { asked, changed, drop };
 };
@@ -54,7 +56,20 @@ it('takes back the last card that was moved with Ctrl+Z, and leaves alone one th
   await drop('a', 'won');
   expect(changed.mock.calls[0][0]).toEqual([expect.objectContaining({ id: 'a', set: expect.objectContaining({ stage: 'won' }), from: { stage: 'open' } })]);
   await userEvent.keyboard('{Control>}z{/Control}');
-  await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'the call' }));
+  await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'call 1' }));
+});
+
+it.each(['board', 'calendar'])('takes back one move and not two when Ctrl+Z is held a moment too long, on a %s', async (looks) => {
+  const month = new Date().toISOString().slice(0, 7);
+  const [first, second, third] = [`${month}-01`, `${month}-02`, `${month}-03`];
+  const dated = kind('deal', [field('name'), field('closes', { type: 'date' })]);
+  const byDay = viewOf({ ...view, id: looks, looks, groups: { by: 'closes', per: looks === 'board' ? 'day' : 'month' } });
+  const { asked, drop } = await start(dated, byDay, [first, second, third].map((key) => ({ key, count: 1 })), (where) => (where.includes(`"from":"${second}"`) || where.includes(`"from":"${third}"`) ? [] : [{ id: 'a', name: 'Boats', closes: first }]));
+  await drop('a', second);
+  await drop('a', third);
+  await userEvent.keyboard('{Control>}{z>3/}{/Control}');
+  await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'call 2' }));
+  expect(asked).not.toHaveBeenCalledWith('undo', { call: 'call 1' });
 });
 
 it('keeps the hour of what is dragged to another day', async () => {

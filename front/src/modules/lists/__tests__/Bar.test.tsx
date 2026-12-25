@@ -22,10 +22,10 @@ const deal = kind('deal', [
 ]);
 
 /** The buttons above a list, with what the list asks for. */
-const start = (where: object, order?: string[], type: 'main' | 'side-panel' = 'main') => {
+const start = (where: object, order?: string[], type: 'main' | 'side-panel' = 'main', more = {}) => {
   jest.spyOn(scope, 'act').mockResolvedValue({ answer: { rows: [], groups: [], rests: [] } } as never);
   jest.spyOn(scope, 'watch').mockReturnValue(() => {});
-  const view = viewOf({ id: JSON.stringify(where), name: 'All', looks: 'table', ask: { kind: 'deal', where, order }, columns: [], groups: null });
+  const view = viewOf({ id: JSON.stringify(where), name: 'All', looks: 'table', ask: { kind: 'deal', where, order }, columns: [], groups: null, ...more });
   const asked: { where?: unknown } = {};
   const Said = () => {
     asked.where = useList().where;
@@ -84,6 +84,30 @@ it('takes a test away when nothing is left in it', async () => {
   await userEvent.click(choice);
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(asked.where).toBeUndefined());
+});
+
+describe('a view that somebody saves as their own', () => {
+  const groups = { by: 'stage', shown: ['won'], total: { field: 'amount', total: 'sum' }, width: 400 };
+  const save = async (looks: 'table' | 'board', other?: string) => {
+    start({ field: 'name', has: looks }, undefined, 'main', { looks, groups });
+    const call = jest.spyOn(scope, 'call').mockResolvedValue({ id: '', changes: [], later: [], answers: [{ touched: 1 }] });
+    await userEvent.type(screen.getByPlaceholderText('Sök'), 'boat');
+    await userEvent.click(await screen.findByText('Spara som min'));
+    await userEvent.type(await screen.findByRole('searchbox', { name: 'Vyns namn' }), 'Mina');
+    if (other) await userEvent.click(screen.getByText(other));
+    await userEvent.click(screen.getByText('Skapa'));
+    await waitFor(() => expect(call).toHaveBeenCalled());
+    const [[{ with: sent }]] = call.mock.calls[0] as unknown as [[{ with: { changes: { set: object }[] } }]];
+    return sent.changes[0].set;
+  };
+
+  it.each(['table', 'board'] as const)('has the groups of the %s that they saw', async (looks) => {
+    expect(await save(looks)).toMatchObject({ looks, groups });
+  });
+
+  it('has new ones when it looks another way', async () => {
+    expect(await save('board', 'Tabell')).toMatchObject({ looks: 'table', groups: null });
+  });
 });
 
 describe('a rule of an advanced filter that is emptied', () => {

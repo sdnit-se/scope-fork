@@ -75,6 +75,11 @@ it.each<Where>([
   expect(valuesFor(kind, where, undefined)).toEqual({});
 });
 
+it('gives a new record on a board what its view says beside what its column does', () => {
+  const view = { all: [{ field: 'owner', is: 'c' }, { field: 'won', is: true }] };
+  expect(valuesFor(kind, { all: [view, { field: 'stage', is: 'second' }] }, undefined)).toEqual({ owner: { id: 'c', name: '' }, won: true, stage: 'second' });
+});
+
 it('begins a moment on a day of the reader', () => {
   const some = { ...kind, fields: [...kind.fields, field('due', 'time')] } as unknown as Kind;
   expect(valuesFor(some, { field: 'due', from: '2026-12-31', before: '2027-01-01' }, undefined, 'Europe/Stockholm')).toEqual({ due: '2026-12-30T23:00:00Z' });

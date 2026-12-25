@@ -70,6 +70,8 @@ type InputProps = {
   row: Row | null | undefined;
   /** What somebody typed on the cell to open it, which takes the place of what stood there. */
   typed?: string;
+  /** Whether nothing but the value is kept of it, so that no record can be made for a link to lead to. */
+  isAlone?: boolean;
 };
 
 type Out = MouseEvent | TouchEvent;

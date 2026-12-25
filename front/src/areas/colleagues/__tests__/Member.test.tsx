@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode } from 'react';
 import { Route, Routes } from 'react-router-dom';
@@ -80,13 +80,46 @@ it('brings back a colleague with their invitations at one Undo, and says before 
   // What can be undone is one call, and what cannot is another.
   expect(asked).toEqual([['change', 'member.leave'], ['key.end']]);
 
-  const act = jest.spyOn(scope, 'act').mockResolvedValue({} as never);
+  const undo = jest.spyOn(scope, 'act').mockResolvedValue({} as never);
   await userEvent.click(await screen.findByRole('button', { name: 'Ångra' }));
-  expect(act).toHaveBeenCalledWith('undo', { call: 'call 1' });
+  expect(undo).toHaveBeenCalledWith('undo', { call: 'call 1' });
 });
 
 it('ends no key when the colleague may not be made to leave', async () => {
   const asked = await leaves(true);
   expect(await screen.findByText('Malte stays.')).toBeVisible();
   expect(asked).toEqual([['change', 'member.leave']]);
+});
+
+it('lets somebody write the last name while the first is saved', async () => {
+  const malte = { id: 'm1', name: 'Malte Marknad', given: 'Malte', family: 'Marknad', left_at: null };
+  jest.spyOn(scope, 'find').mockImplementation((async (kind: string) => ({
+    rows: kind === 'member' ? [{ ...malte }] : [],
+    rests: [],
+  })) as never);
+  const again: (() => void)[] = [];
+  jest.spyOn(scope, 'watch').mockImplementation(((
+    ask: () => Promise<unknown>,
+    show: (answer: unknown) => void,
+  ) => {
+    const look = () => void ask().then(show);
+    again.push(look);
+    look();
+    return () => {};
+  }) as never);
+  jest.spyOn(scope, 'set').mockImplementation((async (
+    _kind: string,
+    _id: string,
+    set: object,
+  ) => void Object.assign(malte, set)) as never);
+  const { World } = around([]);
+  render(<Member />, { wrapper: World });
+
+  await userEvent.type(await screen.findByLabelText('Förnamn'), 's');
+  await userEvent.tab();
+  await userEvent.keyboard('Malm');
+  await act(async () => again.forEach((look) => look()));
+  expect(screen.getByLabelText('Förnamn')).toHaveValue('Maltes');
+  await userEvent.keyboard('sten');
+  expect(screen.getByLabelText('Efternamn')).toHaveValue('Malmsten');
 });

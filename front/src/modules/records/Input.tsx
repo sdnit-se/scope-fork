@@ -4,6 +4,7 @@ import { lazy, Suspense, useContext, useLayoutEffect, useState } from 'react';
 import { createPath, useLocation } from 'react-router-dom';
 import { type Choice, type Field, type Kind, type Money } from 'scope';
 import { Temporal } from 'temporal-polyfill';
+import { Key } from 'ts-key-enum';
 import { SettingsPath } from 'twenty-shared/types';
 import { type SelectOption } from 'twenty-ui/primitives/input';
 
@@ -34,6 +35,7 @@ import { TextInput } from '@/ui/field/input/components/TextInput';
 import { useTypedDates } from '@/ui/input/components/internal/date/hooks/useTypedDates';
 import { SelectInput } from '@/ui/input/components/SelectInput';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
+import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { word } from '~/areas/word';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
@@ -511,6 +513,19 @@ const InputOf = (props: InputProps) => {
   }
 };
 
+/** Stands where the input is going to, and is left with Escape as that is. Otherwise it opened after somebody had left it. */
+const Coming = () => {
+  const { onCancel } = useContext(FieldInputEventContext);
+  useHotkeysOnFocusedElement({
+    keys: Key.Escape,
+    callback: () => onCancel?.(),
+    focusId: useInstance(),
+    dependencies: [onCancel],
+  });
+
+  return null;
+};
+
 /**
  * Edits what a record has in a field. It stands in a cell that says who has the keyboard and what happens when somebody
  * leaves it, and what it gives that is `Values`: the fields to save.
@@ -527,7 +542,7 @@ export const Input = (props: InputProps) => {
   );
 
   return (
-    <Suspense>
+    <Suspense fallback={<Coming />}>
       <InputOf {...props} />
     </Suspense>
   );

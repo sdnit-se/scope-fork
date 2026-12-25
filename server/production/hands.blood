@@ -82,9 +82,10 @@ priv fn restored(ids: str) -> str needs { Db, Vault, Outside } fails { Refusal }
         }
         if went is .Err(e) { kept.push("$id is still there: ${e.sentence}") } else { erased += 1 }
     }
+    // A mailing whose time has come sends nothing itself, but the letters that it makes would leave at once.
     let leaves = [one.name.clone() for one in working_book()?.does if one.how is .Sends && !one.harmless]
     let held = Db.ask(sql"""
-        WITH held AS (UPDATE call SET due = NULL, trouble = 'A backup was put back, and this may have gone since it was made. Look before it goes again.' WHERE id IN (SELECT id FROM job WHERE does = ANY (${listed(leaves)}) AND state = 'waiting') RETURNING 1)
+        WITH held AS (UPDATE call SET due = NULL, trouble = 'A backup was put back, and this may have gone since it was made. Look before it goes again.' WHERE id IN (SELECT id FROM job WHERE (does = ANY (${listed(leaves)}) OR does = 'mailing.fill' OR does = 'mailing.draw' AND due <= now()) AND state = 'waiting') RETURNING 1)
         SELECT count(*) FROM held
         """)?
     let _ = by_hand("change", r#"{"changes":[{"kind":"pass","where":{"all":[{"field":"member","empty":false},{"any":[{"field":"ends_at","empty":true},{"field":"ends_at","from":"now"}]}]},"set":{"ends_at":"NOW"}}]}"#.replace("NOW", Db.ask(sql"SELECT to_json(now()) #>> '{}'")?))?

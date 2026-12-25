@@ -96,6 +96,26 @@ test "after a backup is put back, who was erased since is erased again and nothi
     }
 }
 
+test "a mailing that may have gone since the backup was made waits for somebody to look, and one for later goes on" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let olga = olga()?
+            let (list, _) = listed_people(olga, ["p$i@acme.example" for i in 0..203])?
+            let (begun, later) = (pressed(olga, mail_to(olga, list, "business")?), pressed(olga, mail_to(olga, list, "business")?, .Some("2126-01-01T08:00:00Z")))
+            // The backup was made while it was being drawn, and before all who get it were written down.
+            assert due_one(our_book()?, false)? && later.len() == 36
+            let _ = restored("")?
+            let _ = all_done()?
+            assert mails_sent() == 0 && Db.ask(sql"SELECT string_agg(does || ' ' || state, ', ' ORDER BY does, state) FROM job WHERE does LIKE 'mailing.%' AND does <> 'mailing.send'")? == "mailing.draw stopped, mailing.draw waiting, mailing.fill stopped, mailing.fill stopped"
+            // Somebody has seen that it never went.
+            for job in Db.ask(sql"SELECT string_agg(id::text, ' ') FROM job WHERE state = 'stopped'")?.split(" ") { let _ = tried(olga, "job.again", ThisJob { job: uuid(job)? })? }
+            while all_done()? > 0 {}
+            assert mails_sent() == 203 && begun.len() == 36
+        }
+    }
+}
+
 test "whoever works here says that something is wrong, and only whoever runs Scope reads it" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

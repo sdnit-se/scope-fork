@@ -9,6 +9,7 @@
 import type { BrowserContext, Page } from "playwright-core"
 import { launch, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
+import { arrange } from "./arranged.ts"
 import { blind, wait } from "./hands.ts"
 
 const said = (name: string) => process.argv.find((one) => one.startsWith(`--${name}=`))?.slice(name.length + 3)
@@ -33,7 +34,7 @@ async function lets_in(who: string) {
 const acts = (context: BrowserContext) => async (name: string, input: object) => (await (await context.request.post("/do", { data: { id: crypto.randomUUID(), steps: [{ do: name, with: input }] }, headers: { origin } })).json()).answers[0]
 
 /** Where Tab leads hangs on how a company has arranged its pages, so one that has not has these arranged. */
-async function arrange() {
+async function begin() {
   const context = await lets_in("admin"), act = acts(context), { rows } = await act("find", { kind: "page", fields: ["kind"], where: { field: "sort", is: "record" } })
   const block = (more: object) => ({ id: crypto.randomUUID(), title: "Fields", ...more }), fields = (...fields: string[]) => block({ type: "fields", rest: "shown", groups: [{ fields }] })
   const blocks = { person: [fields("email", "phone", "company", "title")], task: [fields("due", "state", "owner"), block({ type: "field", field: "body", looks: "editor" })] }
@@ -41,7 +42,8 @@ async function arrange() {
   await context.close()
 }
 
-async function hurries(who: string, answer: number, beside: boolean) {
+/** `grown` is a company with forms of its own for what is new. There somebody says when it is done, and a name stands in one box. */
+async function hurries(who: string, answer: number, beside: boolean, grown = false) {
   const context = await lets_in(who)
   await settle(context)
   const page: Page = await context.newPage(); page.setDefaultTimeout(8_000 * cpu)
@@ -72,18 +74,34 @@ async function hurries(who: string, answer: number, beside: boolean) {
   if (beside) { await page.goto("/settings/experience"); await page.getByText("Sidopanel", { exact: true }).click({ force: true }); await settled() }
   if (answer > 0) await page.route("**/do", async (one) => { await wait(answer); await one.continue().catch(() => {}) })
 
-  const n = String(Math.floor(Math.random() * 1e6)).padStart(6, "0")
+  const n = String(Math.floor(Math.random() * 1e6)).padStart(6, "0"), done = grown ? "Control+Enter" : "Enter", ends = async () => { if (grown) await keys(done) }
   await tries("a contact with Tab", async () => {
     await make("people")
-    for (const one of ["Nils", "Holm", `n${n}@holm.example.test`, `0701${n}`, "älvsjö h"]) { await type(one); await keys("Tab") }
-    await type("VD"); await keys("Enter")
+    for (const one of [...(grown ? ["Nils Holm"] : ["Nils", "Holm"]), `n${n}@holm.example.test`, `0701${n}`, "älvsjö h"]) { await type(one); await keys("Tab") }
+    await type("VD"); await keys(done)
     await made("person", { given: "Nils", family: "Holm", email: `n${n}@holm.example.test`, phone: `+46701${n}`, company: "Älvsjö Handel AB", title: "VD" })
   })
-  await tries("a whole name", async () => { await make("people"); await type("Berit Ågren-Öst"); await keys("Enter"); await made("person", { given: "Berit", family: "Ågren-Öst" }) })
+  await tries("a whole name", async () => { await make("people"); await type("Berit Ågren-Öst"); await keys(done); await made("person", { given: "Berit", family: "Ågren-Öst" }) })
   // G and C one after the other lead to the companies, but not in a sentence.
-  await tries("a note", async () => { await make("notes"); await type("Möte"); await keys("Enter"); await type("Gick bra. gc De vill ha tre."); await made("note", { title: "Möte", body: "Gick bra. gc De vill ha tre." }) })
-  await tries("a task", async () => { await make("tasks"); await type("Ring"); await keys("Enter"); await type("Glöm inte c"); await keys("ArrowLeft"); await type("g"); await made("task", { title: "Ring", body: "Glöm inte gc" }) })
-  await tries("a task with a time", async () => { await make("tasks"); await type("Skicka avtal"); await keys("Tab"); await type("2027-02-01 14:00"); await keys("Enter"); await made("task", { title: "Skicka avtal", due: "2027-02-01T13:00:00+00:00" }) })
+  await tries("a note", async () => { await make("notes"); await type("Möte"); await keys("Enter"); await type("Gick bra. gc De vill ha tre."); await ends(); await made("note", { title: "Möte", body: "Gick bra. gc De vill ha tre." }) })
+  await tries("a task", async () => { await make("tasks"); await type("Ring"); await keys("Enter"); await type("Glöm inte c"); await keys("ArrowLeft"); await type("g"); await ends(); await made("task", { title: "Ring", body: "Glöm inte gc" }) })
+  await tries("a task with a time", async () => { await make("tasks"); await type("Skicka avtal"); await keys("Tab"); if (grown) { await type("Med bilaga"); await keys("Tab") } await type("2027-02-01 14:00"); await keys(done); await made("task", { title: "Skicka avtal", due: "2027-02-01T13:00:00+00:00" }) })
+  if (grown) {
+    // With Enter after each, also after a company, whose name leads to its page.
+    await tries("a contact with Enter", async () => {
+      await make("people")
+      for (const one of ["Moa Holm", `e${n}@holm.example.test`, `0704${n}`, "stenvik b"]) { await type(one); await keys("Enter") }
+      await type("Inköpare"); await keys(done)
+      await made("person", { given: "Moa", family: "Holm", email: `e${n}@holm.example.test`, phone: `+46704${n}`, company: "Stenvik Bygg AB", title: "Inköpare" })
+    })
+    await tries("a deal", async () => {
+      await make("deals"); await type("Nät i Umeå"); await keys("Tab"); await type("lövberga b"); await keys("Enter", "Tab", "Tab"); await type("250 000"); await keys(done)
+      await made("deal", { name: "Nät i Umeå", company: "Lövberga Bygg AB", contact: null, amount: 250_000 })
+    })
+    await tries("a customer", async () => { await make("companies"); await type(`Nya ${n} AB`); await keys("Enter"); await type(`nya${n}.example.test`); await keys(done); await made("company", { name: `Nya ${n} AB`, domain: `nya${n}.example.test` }) })
+    // The last field of its form, with a button for the others under it.
+    await tries("a list", async () => { await make("lists"); await type(`Kunder ${n}`); await keys("Enter"); await type("xy"); await keys(done); await made("list", { name: `Kunder ${n}` }) })
+  }
   await tries("a column of companies", async () => {
     const ids = [0, 1, 2].map(() => crypto.randomUUID())
     for (const at of [2, 1, 0]) await act("change", { changes: [{ kind: "deal", id: ids[at], make: true, set: { name: `Hurry ${at}` } }] })
@@ -123,8 +141,11 @@ async function hurries(who: string, answer: number, beside: boolean) {
   await context.close()
 }
 
-await arrange()
+await begin()
 await Promise.all([hurries("seller", 0, false).then(() => hurries("seller", slow, false)), hurries("colleague", 0, true).then(() => hurries("colleague", slow, true))])
+// The same in a company that has worked with Scope for years, where whoever sells may often do more than a seller.
+{ const context = await lets_in("admin"); await arrange(acts(context)); await context.close() }
+await Promise.all([hurries("admin", 0, false, true).then(() => hurries("admin", slow, false, true)), hurries("colleague", 0, true, true)])
 await browser.close()
 console.log(`${browser.browserType().name()} ${browser.version()}: ${held} as meant, ${lost} not`)
 process.exit(lost > 0 ? 1 : 0)

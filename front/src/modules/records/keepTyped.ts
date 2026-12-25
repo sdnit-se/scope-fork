@@ -8,9 +8,14 @@ const KEYS = ['Tab', 'Enter'];
 /** As long as something new takes to open on a slow line, where each of several answers takes seconds. */
 const WAITS = 20_000;
 
-/** What takes the keyboard may mark all that stands in it, so this comes after that. As React hears of it: by the setter of the element itself, and an event. */
+/** Ctrl and A, by which somebody marks what stands in the field that they have pressed, to write something else. */
+const MARK = 'Mark';
+
+/** In place of what is marked, as the browser would, or at the end. As React hears of it: by the setter of the element itself, and an event. */
 const putIn = (target: Box, typed: string) => {
-  const text = target.value + typed;
+  const { value, selectionStart, selectionEnd } = target;
+  const isMarked = value !== '' && selectionStart === 0 && selectionEnd === value.length;
+  const text = (isMarked ? '' : value) + typed;
   Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(target),
     'value',
@@ -67,11 +72,15 @@ export const keepTyped = (begun = '') => {
   const hear = (event: KeyboardEvent) => {
     if (event === ours) return;
     if (isWritten(event.target) && !isGiven) return end();
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const { key } = event;
+    const isMark =
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      event.key.toLowerCase() === 'a';
+    if (!isMark && (event.ctrlKey || event.metaKey || event.altKey)) return;
+    const key = isMark ? MARK : event.key;
     if (key === 'Escape') return drop();
     if (key === 'Backspace') typed.pop();
-    else if (key.length === 1 || (KEYS.includes(key) && typed.length > 0))
+    else if (key.length === 1 || isMark || (KEYS.includes(key) && typed.length > 0))
       typed.push(key);
     else return;
     event.preventDefault();
@@ -111,8 +120,11 @@ export const keepTyped = (begun = '') => {
     ) {
       const key = typed.findIndex((one) => one.length > 1);
       const letters = typed.splice(0, key < 0 ? typed.length : key).join('');
-      if (letters === '') press(typed.splice(0, 1)[0]);
-      else putIn(box, letters);
+      if (letters !== '') putIn(box, letters);
+      else if (typed[0] === MARK) {
+        typed.shift();
+        box.select();
+      } else press(typed.splice(0, 1)[0]);
     }
     end();
   };

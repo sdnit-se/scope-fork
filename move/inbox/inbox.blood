@@ -11,6 +11,7 @@ pub fn area(mut p: moving.Plan) {
     p.made("made_at", "updated_at", "t.updated_at")
     p.leaves("workspace_id", "There is one company")
     p.leaves("dismissed_at dismissed_fingerprint", "What something stood for is written otherwise here, so what was dismissed is seen once more")
+    p.loses("mark", "", "things in somebody's inbox that they have read, put off or dismissed here. There they are new again")
 }
 
 priv const MEMBER: str = "(SELECT m.id FROM \"workspaceMember\" m JOIN core.\"userWorkspace\" u ON u.\"userId\" = m.\"userId\" WHERE u.id = t.member_id)"

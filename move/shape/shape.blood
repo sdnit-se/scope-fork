@@ -8,6 +8,8 @@ pub fn area(mut p: moving.Plan) {
     p.betters("field", "words icon description choices shown trashed_at", FIELDS)
     // A field that somebody has hidden from one of the roles is closed, and `colleagues` opens it to the others.
     p.betters("field", "closed", "SELECT DISTINCT kind || '.' || field AS key, '{\"closed\": true}'::jsonb AS set FROM (${moving.colleagues.FIELDS_DENIED}) d WHERE unseen")
+    p.loses("field", "", "fields, choices or their words that were added or changed here. There all of them are as they were")
+    p.loses("kind", "", "kinds of record that were added here or got other words")
 }
 
 priv fn over(row: str, key: str) -> str { "nullif(${moving.written_over(row, key)}, '')" }

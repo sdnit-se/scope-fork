@@ -3,7 +3,7 @@ namespace moving.intake
 
 pub fn area(mut p: moving.Plan) {
     // What somebody wrote stands in one table, which lets nobody change it, and what became of it in another.
-    p.lays("submission", "marketing_delivery.intake_submission", place: .Marketing, always: true, personal: true, locked: "protect_intake_submission")
+    p.lays("submission", "marketing_delivery.intake_submission", place: .Marketing, always: true, personal: true)
     p.same("key", "key_id")
     p.same("outside_id", "submission_id")
     p.same("source", "source_form_id")
@@ -17,7 +17,7 @@ pub fn area(mut p: moving.Plan) {
     p.made("deal", "id", "(SELECT x.opportunity_id $BECAME)")
     p.made("application", "id", "(SELECT (x.outcome ->> 'applicationId')::uuid $BECAME)")
     p.made("agreed", "id", "(SELECT x.outcome ->> 'consent' = 'granted' $BECAME AND x.outcome ? 'consent')")
-    p.made("task", "id", "(SELECT CASE WHEN x.outcome ->> 'task' = 'created' THEN CASE x.state WHEN 'held' THEN ${named("held-task")} WHEN 'processed' THEN ${named("task")} END END $BECAME)")
+    p.made("task", "id", "(SELECT CASE WHEN x.outcome ? 'taskId' THEN (x.outcome ->> 'taskId')::uuid WHEN x.outcome ->> 'task' = 'created' THEN CASE x.state WHEN 'held' THEN ${named("held-task")} WHEN 'processed' THEN ${named("task")} END END $BECAME)")
     // Who was done with it, and when.
     p.made("changed_at", "id", "(SELECT x.handled_at $BECAME)")
     p.made("changed_by", "id", "(SELECT x.handled_by $BECAME)")
@@ -32,7 +32,7 @@ pub fn area(mut p: moving.Plan) {
             CASE ${std.text.join(["WHEN n.why = '${one.1}' THEN '${one.2}'" for one in REASONS], " ")} ELSE n.why END AS reason, CASE n.state WHEN 'done' THEN 'handled' WHEN 'spam' THEN 'spam' ELSE 'open' END AS triage, CASE WHEN n.state IN ('done', 'spam') THEN coalesce(n.changed_at, n.made_at) END AS handled,
             -- One that came as spam was caught by nobody.
             n.state IN ('done', 'spam') AND n.changed_at <> n.made_at AS by_somebody,
-            jsonb_strip_nulls(jsonb_build_object('consent', CASE WHEN n.agreed THEN 'granted' END, 'application', CASE WHEN n.application IS NOT NULL THEN 'created' END, 'applicationId', n.application, 'formKind', CASE WHEN n.application IS NOT NULL THEN 'RECRUITMENT' END, 'opportunity', CASE WHEN n.deal IS NOT NULL THEN 'created' END, 'task', CASE WHEN n.task IS NOT NULL THEN 'created' END)) AS outcome) x
+            jsonb_strip_nulls(jsonb_build_object('consent', CASE WHEN n.agreed THEN 'granted' END, 'application', CASE WHEN n.application IS NOT NULL THEN 'created' END, 'applicationId', n.application, 'formKind', CASE WHEN n.application IS NOT NULL THEN 'RECRUITMENT' END, 'opportunity', CASE WHEN n.deal IS NOT NULL THEN 'created' END, 'task', CASE WHEN n.task IS NOT NULL THEN 'created' END, 'taskId', n.task)) AS outcome) x
           ON CONFLICT (submission) DO UPDATE SET state = excluded.state, reason = excluded.reason, form_id = excluded.form_id, person_id = excluded.person_id, opportunity_id = excluded.opportunity_id, outcome = intake_processing.outcome || excluded.outcome, updated_at = excluded.updated_at,
             handled_at = excluded.handled_at, handled_by = excluded.handled_by, handled_by_name = excluded.handled_by_name, triage_state = excluded.triage_state
         """)
@@ -42,6 +42,9 @@ pub fn area(mut p: moving.Plan) {
         "SELECT coalesce(json_agg(DISTINCT 'form.key.' || key_id), '[]') FROM marketing_delivery.intake_submission WHERE received_at > now() - interval '60 days'",
         "SELECT coalesce(json_agg(x), '[]') FROM jsonb_array_elements_text($1::jsonb) x WHERE NOT EXISTS (SELECT FROM setting WHERE name = x AND secret IS NOT NULL AND trashed_at IS NULL)", .Marketing)
     p.stays("marketing_delivery.intake_processing marketing_delivery.intake_owner_notice", "Read for what is laid, and nothing by themselves", .Marketing)
+    // The old program finds the task of one by an id that it works out, and this does by the one that is written beside it.
+    p.misses("submission", "task", "forms from the website that do not lead to their task there. The task itself is there", "SELECT count(*) FROM submission t WHERE task IS NOT NULL AND EXISTS (SELECT FROM change c WHERE c.record = t.id AND c.n > {line} AND c.now ->> 'task' = t.task::text)")
+    p.loses("delivery", "", "")
 }
 
 priv const BECAME: str = "FROM marketing_delivery.intake_processing x WHERE x.submission = t.id"

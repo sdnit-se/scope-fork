@@ -15,5 +15,6 @@ CREATE FUNCTION protect_intent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RA
 CREATE TRIGGER protect_campaign_run BEFORE UPDATE ON campaign_run FOR EACH ROW EXECUTE FUNCTION protect_intent();
 CREATE TRIGGER protect_intent BEFORE UPDATE ON intent FOR EACH ROW EXECUTE FUNCTION protect_intent();
 CREATE TRIGGER protect_ses_feedback BEFORE UPDATE OR DELETE ON ses_feedback FOR EACH ROW EXECUTE FUNCTION protect_intent();
+CREATE TRIGGER protect_ses_message BEFORE UPDATE OR DELETE ON ses_message FOR EACH ROW EXECUTE FUNCTION protect_intent();
 CREATE TABLE replacement_switch (flow text PRIMARY KEY, mode text NOT NULL CHECK (mode IN ('off', 'test', 'on')), changed_by text NOT NULL, changed_at timestamptz NOT NULL);
 CREATE TABLE replacement_switch_change (id bigserial PRIMARY KEY, flow text NOT NULL, mode text NOT NULL, changed_by text NOT NULL, waiting text, waiting_count integer NOT NULL, changed_at timestamptz NOT NULL DEFAULT clock_timestamp());

@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { type Field, moves, scope } from 'scope';
+import { type Field, moves, scope, whenFree } from 'scope';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { Key } from 'ts-key-enum';
 
@@ -241,11 +241,7 @@ export const Board = () => {
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const { card, ears, editor, isEditing } = useCards();
   const [dragged, setDragged] = useState<string[]>();
-  const [moving, showMoving] = useState<Moving>();
-  const setMoving = (next?: Moving) => {
-    moves();
-    showMoving(next);
-  };
+  const [moving, setMoving] = useState<Moving>();
   const [held, setHeld] = useState<number>();
   const [here, setHere] = useState<string>();
   const all = useRef<HTMLDivElement>(null);
@@ -277,20 +273,24 @@ export const Board = () => {
       return Object.keys(set).length > 0 ? [{ kind: kind.name, id, set, ...(isMoved && row && { from: { [by.name]: old } }) }] : [];
     });
     if (real.length === 0) return;
-    setMoving({ ids: dragged, to: part.key, at });
+    const mine = { ids: dragged, to: part.key, at };
+    moves();
+    setMoving(mine);
+    // Somebody may have the next card in their hand by then, or have dropped it.
+    const letGo = () => whenFree(() => setMoving((now) => (now === mine ? undefined : now)));
     try {
       const calls = [(await scope.change(real)).id];
       store.set(doneState, (was) => [...was, calls]);
       see(store, kind.name, real.map(({ id, set }) => ({ id, ...set, ...(by.type === 'link' && by.name in set && { [by.name]: part.group?.key ?? null }) })));
       // The columns hear of it by themselves within a moment.
-      setTimeout(() => setMoving(undefined), 250);
+      setTimeout(letGo, 250);
       // A card that slipped out of somebody's hand goes back with one press.
       if (real.some(({ from }) => from)) {
         const to = partWords({ field: by, groups, part, locale: i18n.locale });
         say(t`Moved to ${to}`, () => takeBack(calls));
       }
     } catch (error) {
-      setMoving(undefined);
+      letGo();
       sorry(error, kind.name);
     }
   };

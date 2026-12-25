@@ -94,6 +94,19 @@ it('has its cards stand where they are for whoever drags one, until it is let go
   await waitFor(() => expect(there()).toEqual(['new', 'a']));
 });
 
+it('lets go of a card that was dropped only when nobody has the next one in their hand', async () => {
+  const { card, drop } = await start();
+  const laneOf = (id: string) => card(id).closest<HTMLElement>('[data-lane]')?.dataset.lane;
+  await drop('a', 'won');
+  expect(laneOf('a')).toBe('won');
+  fireEvent.pointerDown(card('b'));
+  await act(async () => void (await new Promise((then) => setTimeout(then, 500))));
+  // The server here has it where it was, as a slow one has for a while.
+  expect(laneOf('a')).toBe('won');
+  fireEvent.click(card('b'));
+  await waitFor(() => expect(laneOf('a')).toBe('open'));
+});
+
 it('counts and picks only what stands in a column that shows', () => {
   const whereOf = (shown?: (string | null)[]) => listOf(shown).list.where;
   expect(whereOf()).toEqual({ field: 'name', has: 'Boat' });

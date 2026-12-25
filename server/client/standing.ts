@@ -45,6 +45,13 @@ export function hold() {
   return () => { holds.delete(one); setTimeout(letGo, 50) }
 }
 
+/** Shows something that has rows go elsewhere, once nobody has their hands on them. */
+export const whenFree = (show: () => void) => {
+  if (!isHeld()) { moves(); return show() }
+  waiting.add(show)
+  letGo()
+}
+
 /**
  * Shows one answer after the other to the same question. While rows stand still, `asStood` makes of what stood there and the new answer what can
  * show already. Without it nothing does.
@@ -55,12 +62,11 @@ export function standing<T>(show: (answer: T) => void, asStood: (stood: T, now: 
     hear: (now: T) => {
       waiting.delete(next)
       next = () => show((stood = now))
-      if (stood !== undefined && isHeld()) {
-        waiting.add(next)
-        letGo()
-        const held = asStood(stood, now)
-        if (held !== stood) show((stood = held))
-      } else { moves(); next() }
+      // There is nothing yet that could go elsewhere.
+      if (stood === undefined) { moves(); return next() }
+      const held = isHeld() ? asStood(stood, now) : stood
+      if (held !== stood) show((stood = held))
+      whenFree(next)
     },
     leave: () => void waiting.delete(next),
   }
@@ -96,7 +102,7 @@ const watch = () => {
 }
 addEventListener("scroll", () => { isScrolled = true }, { capture: true, passive: true })
 
-/** To be called before rows go elsewhere, also by whoever has them do so without an answer, as a board does with a card that is dropped. */
+/** To be called before rows go elsewhere at once, as when somebody drops a card. */
 export const moves = () => {
   watched = performance.now() + DRAWN
   if (isWatched) return

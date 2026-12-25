@@ -3,7 +3,7 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { useState } from 'react';
-import { moves, scope } from 'scope';
+import { moves, scope, whenFree } from 'scope';
 import { Temporal } from 'temporal-polyfill';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconChevronLeft, IconChevronRight, IconPlus } from 'twenty-ui/icon';
@@ -197,7 +197,7 @@ export const Calendar = () => {
       const to = said({ day: 'numeric', month: 'long' }, day);
       say(t`Moved to ${to}`, () => takeBack(calls));
     } catch (error) {
-      setMoved(undefined);
+      whenFree(() => setMoved(undefined));
       sorry(error, kind.name);
     }
   };

@@ -1,55 +1,78 @@
-/// Scope on something that gives it a database, time, chance and a way out as the services of `host`, and that asks it one thing at a time. That
-/// is all that whoever carries this program has to know of it.
+/// Scope on whatever gives it the services of `host` and asks it one thing at a time: an object at Cloudflare or a server of one's own.
 namespace scope
 
-/// Scope as it was started, and what it remembers between two questions.
-pub struct Standing { priv book: Book, priv words: Words, priv memory: std.sync.Mutex<Memory> }
+/// Scope as it was started, and what it remembers from one errand to the next.
+priv struct Standing { book: Book, words: Words, memory: Memory }
 
-/// What came from outside, as it came.
-pub struct Request { pub method: str, pub path: str, pub query: str, pub head: str, pub body: Vec<u8> }
+/// Everything that is asked of Scope, and everything that it says. Whoever carries this program needs to know nothing else of it.
+pub fn answered(errand: host.Errand) -> host.Answer
+    needs { host.Database, host.Crypto, host.Alarm, host.Windows, host.Web, host.Kept, std.sys.Env, std.sys.Clock, std.sys.Random, std.Log }
+{
+    let standing = std.hot.try_box_take<Standing>(host.Kept.kept()) ?? begun() catch { e => return host.Answer { end: .Goes, status: e.status(), body: std.bytes.of_str(std.json.encode(e)) } }
+    let memory = std.sync.Mutex.new(std.mem.replace(mut standing.memory, Memory {}))
+    let answer = carried_out(memory, standing.book, standing.words, errand)
+    standing.memory = memory.into_inner()
+    host.Kept.keep(std.hot.box_new_shared<Standing>(move standing))
+    answer
+}
 
-pub struct Answered { pub status: u16, pub kind: str, pub head: Vec<(str, str)>, pub body: Vec<u8> }
-
-/// Starts it at an address, with the word that it seals with, and with the one before when there is one.
-pub fn Standing.begun(home: str, word: str, before: str) -> Standing needs { host.Database, host.Crypto, host.Web, std.Log, std.sys.Clock, std.sys.Random } fails { Refusal } {
-    let memory = std.sync.Mutex.new(Memory.empty())
-    let (book, words): (Book, Words) = provide { Db.Hosted(memory) } {
-        let words = Words { word: word.clone(), before: before.clone(), names: naming_key(word, before)? }
-        provide { Vault.Live(words), Outside.Hosted(.World) } {
-            let whole = whole_book(home)?
-            settled_with(whole, words.names)?
-            (working_book(home)?, words)
-        }
-    }
+/// Brings the database to this release, which only the first errand after a start has to wait for.
+priv fn begun() -> Standing needs { host.Database, host.Crypto, host.Web, std.sys.Env, std.sys.Clock, std.sys.Random, std.Log } fails { Refusal } {
+    let (word, home): (str, str) = (std.sys.Env.var("SCOPE_SECRET") ?? "", std.sys.Env.var("SCOPE_ADDRESS") ?? "")
+    if word.len() < 32 { fail Refusal.new(.Unset, "SCOPE_SECRET must be 32 characters or more.") }
+    let memory = std.sync.Mutex.new(Memory {})
+    let up = try brought_up(memory, word, home)
+    let memory = memory.into_inner()
+    let (book, words) = up?
     Standing { book, words, memory }
 }
 
-pub fn Standing.answers(s: Standing, r: Request) -> Answered needs { host.Database, host.Crypto, host.Web, std.Log, std.sys.Clock, std.sys.Random } {
-    provide { Db.Hosted(s.memory) } {
-        provide { Vault.Live(without_the_one_before(s.words)), Outside.Hosted(s.book.reach) } {
-            let reply = replied(s.book, s.words.names, errand_of(s.book, r) ?? return Answered { status: 404, kind: JSON, head: [], body: std.bytes.of_str(std.json.encode(Refusal.new(.Unknown, "There is nothing at this address."))) })
-            Answered { status: if reply.status == EARLY { 401 } else { reply.status }, kind: reply.kind.clone(), head: reply.head.clone(), body: std.mem.take(mut reply.body) }
+priv fn brought_up(memory: view std.sync.Mutex<Memory>, word: str, home: str) -> (Book, Words) needs { host.Database, host.Crypto, host.Web, std.sys.Clock, std.sys.Random, std.Log } fails { Refusal } {
+    provide { Db.Hosted(memory) } {
+        let words = Words { names: naming_key(word, "")?, word: word.clone() }
+        provide { Vault.Live(words), Outside.Hosted(.World) } {
+            settled_with(whole_book(home)?, words.names)?
+            (working_book(home)?, words.clone())
         }
     }
 }
 
-/// Does one thing that is due, if there is any, and says whether there was.
-pub fn Standing.works(s: Standing, outside: bool) -> bool needs { host.Database, host.Crypto, host.Web, std.Log, std.sys.Clock, std.sys.Random } {
-    provide { Db.Hosted(s.memory) } { provide { Vault.Live(without_the_one_before(s.words)), Outside.Hosted(s.book.reach) } { !replied(s.book, s.words.names, .Job { outside }).body.is_empty() } }
+priv fn carried_out(memory: view std.sync.Mutex<Memory>, book: Book, words: Words, errand: host.Errand) -> host.Answer needs { host.Database, host.Crypto, host.Web, std.sys.Clock, std.sys.Random, std.Log } {
+    provide { Db.Hosted(memory), Vault.Live(words), Outside.Hosted(book.reach) } { done_there(book, words.names, errand) }
+}
+
+priv fn done_there(book: Book, names: str, errand: host.Errand) -> host.Answer needs { Db, Vault, Outside, std.sys.Clock, std.Log } {
+    match errand.what {
+        .Asked { head, body } => {
+            let first = head.lines()[0].split(" ")
+            let (path, query): (str, str) = match try first[1].split_once("?") { .Ok(two) => (two.before.clone(), two.after.clone()), .Err(_) => (first[1].clone(), "") }
+            let .Some(errand) = errand_of(book, first[0], path, query, head, body) else { return host.Answer { status: 404, body: std.bytes.of_str(std.json.encode(Refusal.new(.Unknown, "There is nothing at this address."))) } }
+            let reply = replied(book, names, errand)
+            let all: Vec<(str, str)> = [("content-type", reply.kind.clone())]
+            all.append_cloned(reply.head)
+            host.Answer { end: if reply.status < 400 { .Stays } else { .Goes }, status: if reply.status == EARLY { 401 } else { reply.status }, head: all, body: reply.body.clone() }
+        },
+        .Woken => {
+            let _ = replied(book, names, .Job { outside: false })
+            let _ = replied(book, names, .Job { outside: true })
+            host.Answer {}
+        },
+        .Outside { .. } | .Back { .. } => host.Answer { end: .Goes, status: 500 },
+    }
 }
 
 /// What somebody wants who calls at an address.
-priv fn errand_of(book: Book, r: Request) -> Option<Errand> {
-    let id = ""
-    match (r.method, r.path) {
-        ("POST", "/do") => .Some(.Do { head: r.head.clone(), input: r.body.clone(), id }),
-        ("POST", "/mcp") => .Some(.Agent { head: r.head.clone(), input: r.body.clone(), id }),
-        ("GET", "/scope.ts") => .Some(.Types { head: r.head.clone() }),
-        ("GET", "/live") => .Some(.Listen { head: r.head.clone() }),
+priv fn errand_of(book: Book, method: str, path: str, query: str, head: str, body: Vec<u8>) -> Option<Errand> {
+    let (head, body, id): (str, Vec<u8>, str) = (head.clone(), body.clone(), "")
+    match "$method $path" {
+        "POST /do" => .Some(.Do { head, input: body, id }),
+        "POST /mcp" => .Some(.Agent { head, input: body, id }),
+        "GET /scope.ts" => .Some(.Types { head }),
+        "GET /live" => .Some(.Listen { head }),
         _ => {
             for door in book.doors {
-                if door.method != r.method && !(door.method == "GET" && r.method == "HEAD") { continue }
-                if names_in(door.path, r.path) is .Some(names) { return .Some(.Visit { does: door.does.clone(), method: r.method.clone(), names, query: r.query.clone(), head: r.head.clone(), body: r.body.clone() }) }
+                if door.method != method && !(door.method == "GET" && method == "HEAD") { continue }
+                if named_there(door.path, path) is .Some(names) { return .Some(.Visit { does: door.does.clone(), method: method.clone(), names, query: query.clone(), head, body }) }
             }
             .None
         },
@@ -57,7 +80,7 @@ priv fn errand_of(book: Book, r: Request) -> Option<Errand> {
 }
 
 /// What stands in an address where the door's has names, or nothing when it is another address.
-priv fn names_in(door: str, path: str) -> Option<Vec<str>> {
+priv fn named_there(door: str, path: str) -> Option<Vec<str>> {
     let (wants, has, names): (Vec<str>, Vec<str>, Vec<str>) = (door.split("/"), path.split("/"), [])
     for i in 0..wants.len() {
         if wants[i].starts_with("*") { names.push(std.text.join(has.slice(std.num.min(i, has.len()), has.len()), "/")); return .Some(names) }
@@ -71,20 +94,24 @@ priv fn names_in(door: str, path: str) -> Option<Vec<str>> {
 pub layer Db.Hosted(memory: std.sync.Mutex<Memory>): Db needs { host.Database, std.Log } {
     fn ask(query: sql.Query) -> str fails { Refusal } {
         let (text, values) = query.build(.Sqlite) catch { e => fail logged("a question cannot be written", std.text.show(e)) }
-        host.Database.text(text, values) catch { e => fail not_done(e) } ?? ""
+        (host.Database.text(text, values) catch { e => fail not_done(e) }) ?? ""
     }
-    fn say(text: str) fails { Refusal } { host.Database.all([host.Ask { text: text.clone(), values: [] }]) catch { e => fail not_done(e) } }
+    fn say(text: str) fails { Refusal } { 
+        // The errand is the transaction, and whoever carries this program begins and ends it.
+        if text.starts_with("BEGIN") || text.starts_with("SAVEPOINT") || text.starts_with("RELEASE") || text is "COMMIT" | "ROLLBACK" { return }
+        let _ = host.Database.text(text, []) catch { e => fail not_done(e) }
+    }
     fn hurry(_soon: bool) {}
     fn withheld() -> bool { false }
     fn leave() {}
     fn alive() -> bool { true }
     fn refresh() {}
-    fn listens() -> bool fails { Refusal } { true }
-    fn heard() -> Option<str> fails { Refusal } { .None }
+    fn listens() -> bool { true }
+    fn heard() -> Option<str> { .None }
     fn recall(key: str) -> Option<str> { memory.with({ k => k.texts.lookup(key) }) }
-    fn remember(key: str, text: str) { memory.with({ mut k => k.keep(key, text) }) }
-    fn makes_room() -> bool { memory.with({ mut k => k.make_room() }) }
-    fn shaped(version: str) { memory.with({ mut k => k.shape(version) }) }
+    fn remember(key: str, text: str) { memory.with({ mut k => keep(mut k, key, text) }) }
+    fn makes_room() -> bool { memory.with({ mut k => make_room(mut k) }) }
+    fn shaped(version: str) { memory.with({ mut k => reshaped(mut k, version) }) }
 }
 
 priv fn not_done(e: host.Refused) -> Refusal needs { std.Log } {

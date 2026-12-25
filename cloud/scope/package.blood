@@ -1,0 +1,10 @@
+/// All of Scope as one program for an object at Cloudflare.
+Package {
+    name: "cloud.scope"
+    deps: [
+        Dep { name: "cloud", source: .Path { path: ".." }, caps: [.Clock], allow_ffi: true }
+        Dep { name: "scope", source: .Path { path: "../../server" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+    ]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    ffi: Ffi { symbols: ["scope_call"] }
+}

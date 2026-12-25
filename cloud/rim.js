@@ -15,7 +15,7 @@ const LARGE = 32 * 1024 * 1024
 
 // One instance of the program. `sql` is the database it may ask, if any.
 class Program {
-  constructor(sql) {
+  constructor(sql, settings) {
     // What waits to be taken, and what the errand wants done when it has ended well.
     let left = none
     const at = (from, length) => new Uint8Array(this.door.memory.buffer, from, length)
@@ -54,6 +54,9 @@ class Program {
         try { at(to, room).set(opens.update(at(d, dn - 16))); opens.final(); return 0 } catch { return NOTHING }
       },
       rim_alarm: (moment) => { this.alarm = moment },
+      rim_kept: () => this.kept ?? 0n,
+      rim_keep: (box) => { this.kept = box },
+      rim_setting: (n, nn, to, room) => { const said = settings[text(n, nn)]; return typeof said === "string" ? give(writes.encode(said), to, room) : NOTHING },
       rim_tell: (from, length) => { this.tells.push(text(from, length)) },
       rim_web: new WebAssembly.Suspending(async (q, qn, to, room) => {
         const given = at(q, qn).slice(), look = new DataView(given.buffer), end = 8 + look.getUint32(4, true)
@@ -150,7 +153,7 @@ export class Company extends DurableObject {
     for (;;) {
       const answer = this.whole(kind, body)
       if (answer[0] !== GOES_OUTSIDE) return answer
-      const job = answer.subarray(7), other = new Program()
+      const job = answer.subarray(7), other = new Program(undefined, this.env)
       let got = none
       try { got = (await other.wait(errand(OUTSIDE, job))).subarray(7); kind = BACK } catch (e) { broke(e, other); kind = BROKE_OFF }
       body = joined(job.length, job, got)
@@ -158,7 +161,7 @@ export class Company extends DurableObject {
   }
 
   whole(kind, body, knows) {
-    const { storage } = this.ctx, scope = this.scope ??= new Program(storage.sql)
+    const { storage } = this.ctx, scope = this.scope ??= new Program(storage.sql, this.env)
     let answer
     try {
       storage.transactionSync(() => {

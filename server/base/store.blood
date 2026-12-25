@@ -89,7 +89,7 @@ pub layer Db.Session(config: pg.Config): Db
 {
     let conn: std.sync.Mutex<Vec<pg.Conn>> = connected(config)?
     defer hang_up(move conn)
-    let memory: std.sync.Mutex<Memory> = std.sync.Mutex.new(Memory { left: false, listens: false, news: [], withheld: false, worn: false, until: std.u64.MAX, version: "", texts: Map.new(), kept: Map.new() })
+    let memory: std.sync.Mutex<Memory> = std.sync.Mutex.new(Memory {})
 
     fn ask(query: sql.Query) -> str fails { Refusal } {
         if std.sys.Clock.now() > memory.with({ k => k.until }) { fail Refusal.new(.Busy, "That is too much for one call, and others wait. Send it in parts.") }
@@ -118,19 +118,22 @@ pub layer Db.Session(config: pg.Config): Db
         memory.with({ mut k => if k.news.is_empty() { .None } else { .Some(k.news.remove(0) ?? "") } })
     }
     fn recall(key: str) -> Option<str> { memory.with({ k => k.texts.lookup(key) }) }
-    fn remember(key: str, text: str) { memory.with({ mut k => if !k.version.is_empty() && k.texts.len() < MOST_TEXTS { k.texts.insert(key.clone(), text.clone()) } }) }
-    fn makes_room() -> bool {
-        memory.with({ mut k => {
-            if k.texts.len() + ROOM > MOST_TEXTS { k.texts = Map.new() }
-            !k.version.is_empty()
-        } })
-    }
-    fn shaped(version: str) {
-        memory.with({ mut k => if k.version != version || version.is_empty() {
-            k.version = version.clone()
-            k.texts = Map.new()
-        } })
-    }
+    fn remember(key: str, text: str) { memory.with({ mut k => keep(mut k, key, text) }) }
+    fn makes_room() -> bool { memory.with({ mut k => make_room(mut k) }) }
+    fn shaped(version: str) { memory.with({ mut k => reshaped(mut k, version) }) }
+}
+
+priv fn keep(mut k: Memory, key: str, text: str) { if !k.version.is_empty() && k.texts.len() < MOST_TEXTS { k.texts.insert(key.clone(), text.clone()) } }
+
+priv fn make_room(mut k: Memory) -> bool {
+    if k.texts.len() + ROOM > MOST_TEXTS { k.texts = Map.new() }
+    !k.version.is_empty()
+}
+
+priv fn reshaped(mut k: Memory, version: str) {
+    if k.version == version && !version.is_empty() { return }
+    k.version = version.clone()
+    k.texts = Map.new()
 }
 
 /// Keeps the next news that has come. To ask whether the connection is good brings news too, and none may be lost.
@@ -143,7 +146,7 @@ priv fn taken_in(conn: std.sync.Mutex<Vec<pg.Conn>>, memory: std.sync.Mutex<Memo
 priv const MOST_TEXTS: u64 = 2_000
 priv const ROOM: u64 = 400
 
-priv struct Memory { left: bool, listens: bool, news: Vec<str>, withheld: bool, worn: bool, until: u64, version: str, texts: Map<str, str>, kept: Map<u64, u64> }
+priv struct Memory { left: bool = false, listens: bool = false, news: Vec<str> = [], withheld: bool = false, worn: bool = false, until: u64 = std.u64.MAX, version: str = "", texts: Map<str, str> = Map.new(), kept: Map<u64, u64> = Map.new() }
 
 /// How many questions a connection keeps ready for the next time, and how long they may be together. PostgreSQL holds some ninety times as
 /// much of its own for them for as long as the connection lives, so this is what keeps a connection small, whatever is asked on it.

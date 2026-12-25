@@ -1,0 +1,6 @@
+namespace cloud.scope
+
+@export("scope_call")
+pub fn call(errand: [u8]) {
+    provide { cloud.Rim } { provide { cloud.Object } { cloud.leaves(scope.answered(cloud.came(errand))) } }
+}

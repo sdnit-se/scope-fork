@@ -22,6 +22,10 @@ pub shareable extern service Rim {
     priv fn seal(key: [u8], nonce: [u8], at: [u8], data: [u8], mut into: [u8]) = "rim_seal"
     priv fn alarm(moment: f64) = "rim_alarm"
     priv fn tell(what: [u8]) = "rim_tell"
+    priv fn kept() -> u64 = "rim_kept"
+    priv fn keep(box: u64) = "rim_keep"
+    /// Gives the length of what was set under this name when Scope was put there, or `NOTHING`.
+    priv fn setting(name: [u8], mut into: [u8]) -> i32 = "rim_setting"
 }
 
 priv const NOTHING: i32 = -1
@@ -218,4 +222,22 @@ priv fn opened(bytes: [u8]) -> (u16, Vec<(str, str)>, [u8]) from { bytes } {
         if (try line.split_once(": ")).ok() is .Some(two) { head.push((two.before.clone(), two.after.clone())) }
     }
     (std.bytes.load_u32_le(bytes, 0).to_u16(), head, bytes[end..])
+}
+
+pub layer Kept.Object: host.Kept needs { Rim } {
+    fn kept() -> u64 { Rim.kept() }
+    fn keep(box: u64) { Rim.keep(box) }
+}
+
+pub layer Env.Object: std.sys.Env needs { Rim } {
+    fn var(name: str) -> Option<str> {
+        let room: Vec<u8> = Vec.filled(ROOM, 0)
+        let length = Rim.setting(name, mut room.items.slice_mut(0, ROOM))
+        if length == NOTHING { .None } else { (try std.text.from_utf8(taken(move room, length.to_u64()))).ok() }
+    }
+    fn var_bytes(name: str) -> Option<std.bytes.Bytes> { .None }
+    fn vars_bytes() -> Vec<std.sys.EnvEntryBytes> { [] }
+    fn arg(_i: u64) -> Option<str> { .None }
+    fn arg_bytes(_i: u64) -> Option<std.bytes.Bytes> { .None }
+    fn hostname() -> str { "" }
 }

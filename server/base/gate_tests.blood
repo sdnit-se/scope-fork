@@ -45,7 +45,7 @@ priv fn sent_to(port: u16, bytes: str) -> std.os.Fd needs { std.sys.Net } fails 
 }
 
 /// The status `bytes` are answered with, or nothing when the gate hangs up without an answer.
-priv fn answered(port: u16, bytes: str) -> str needs { std.sys.Net } {
+priv fn answer_of(port: u16, bytes: str) -> str needs { std.sys.Net } {
     let line = sent_to(port, bytes) catch { std.sys.IoError { .. } => return "" }
     defer std.sys.Net.close_quiet(move line)
     let got = std.bytes.Bytes.new()
@@ -82,15 +82,15 @@ test "strangers who stop in the middle of a body fill the gate for seconds, whoe
                 defer mine.release()
                 defer mine.shutdown()
                 for ask in ["POST /do", "PUT /do", "POST /x/y"] {
-                    assert answered(port, "$ask HTTP/1.1\r\nHost: x\r\nContent-Length: ${LARGEST_INPUT + 1}\r\n\r\n") == "413"
+                    assert answer_of(port, "$ask HTTP/1.1\r\nHost: x\r\nContent-Length: ${LARGEST_INPUT + 1}\r\n\r\n") == "413"
                 }
                 let pieces = "1\r\n \r\n".repeat(LARGEST_INPUT / 6 + 1)
-                assert answered(port, "POST /do HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n$pieces") == "413"
+                assert answer_of(port, "POST /do HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n$pieces") == "413"
                 let strangers: Vec<std.os.Fd> = Vec.new_linear()
                 defer close_all(move strangers)
                 // One more than there is room for, so that it is full when somebody else comes, who waits until a stranger has been let go.
                 for _ in 0..CONNECTIONS + 1 { if (try sent_to(port, "POST /do HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{")) is .Ok(line) { strangers.push_linear(line) } }
-                assert answered(port, VERSION_ASK) == "200"
+                assert answer_of(port, VERSION_ASK) == "200"
             }
             let ended = served(move server)
             assert asking.join().is_ok() && ended
@@ -125,12 +125,12 @@ test "a call takes no turn once its caller has hung up, and one that is turned a
                 defer std.sys.Net.close_quiet(move first)
                 assert until({ => Held.calls() == 1 })
                 let second = sent_to(port, CALL_ASK)?
-                let refused = until({ => answered(port, CALL_ASK) == "503" })
+                let refused = until({ => answer_of(port, CALL_ASK) == "503" })
                 assert refused && !somebody_left()
                 std.sys.Net.close_quiet(move second)
                 assert until({ => somebody_left() })
                 Held.release()
-                assert until({ => answered(port, CALL_ASK) == "200" })
+                assert until({ => answer_of(port, CALL_ASK) == "200" })
                 // What somebody sends may be long on its way, as a part of a file on a slow line. The server has as long for it as for any other.
                 let slow = sent_to(port, "POST /do HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{")?
                 defer std.sys.Net.close_quiet(move slow)

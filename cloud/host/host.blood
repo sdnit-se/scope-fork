@@ -88,6 +88,12 @@ pub shareable service Alarm {
     fn never();
 }
 
+/// What the program knows from one errand to the next, for as long as it is the same program: the number of a box of its own, or 0.
+pub shareable service Kept {
+    fn kept() -> u64;
+    fn keep(box: u64);
+}
+
 /// The windows that are open.
 pub shareable service Windows {
     /// Tells each of them the same. It goes out when the errand has ended and what it wrote stays.

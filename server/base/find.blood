@@ -484,7 +484,7 @@ pub struct Totals { @std.Json(raw) pub groups: str, pub rests: Vec<str> }
 priv fn added_up(hand: Actor, by: Actor, ask: Total) -> Totals needs { Db } fails { Refusal } {
     let kind = shape(hand, ask.kind)?
     let rests: Vec<str> = [kind.name.clone()]
-    let nothing = sql"NULL::text"
+    let nothing = sql"SELECT NULL::text AS key"
     let first = if ask.by is .Some(path) { grouped(hand, by, kind, path, ask.per, mut rests)? } else { nothing.clone() }
     let parts: Vec<sql.Query> = [sql"a.key AS key", sql"count(*) AS count"]
     let second = if ask.then is .Some(path) { parts.push(sql"b.key AS \"then\""); grouped(hand, by, kind, path, ask.then_per, mut rests)? } else { nothing }
@@ -502,7 +502,7 @@ priv fn added_up(hand: Actor, by: Actor, ask: Total) -> Totals needs { Db } fail
     let tests: Vec<sql.Query> = [kind.guard(), if ask.trashed { sql"t.trashed_at IS NOT NULL" } else { sql"t.trashed_at IS NULL" }]
     if ask.fits is .Some(fits) { tests.push(tested(hand, by, kind, fits, mut rests)?) }
     let groups = Db.ask(sql"""
-        SELECT coalesce(json_agg(x), '[]') FROM (SELECT ${sql.join_queries(parts, ", ")} FROM ${sql.ident(kind.name)} t CROSS JOIN LATERAL (SELECT $first AS key) a CROSS JOIN LATERAL (SELECT $second AS key) b
+        SELECT coalesce(json_agg(x), '[]') FROM (SELECT ${sql.join_queries(parts, ", ")} FROM ${sql.ident(kind.name)} t CROSS JOIN LATERAL ($first) a CROSS JOIN LATERAL ($second) b
           WHERE ${sql.and_all(tests)} GROUP BY a.key, b.key ORDER BY a.key, b.key) x
         """)?
     Totals { groups, rests: once_each(rests) }
@@ -527,17 +527,23 @@ priv fn worked_from(field: Field, works: Works) -> sql.Query fails { Refusal } {
     }
 }
 
-/// What a group is known by: a value, or the first day of a stretch of time.
+/// What a group is known by, as its `key`: a value, or the first day of a stretch of time. Of a field that holds several there is a row for each,
+/// and there is one with nothing where a link leads nowhere.
 priv fn grouped(hand: Actor, by: Actor, kind: Kind, path: str, per: Option<Per>, mut rests: Vec<str>) -> sql.Query needs { Db } fails { Refusal } {
     if (try path.split_once(".")).ok() is .Some(step) {
         let link = kind.field(step.before)?
         rested(mut rests, link)
         if !(link.holds is .Link) { fail Refusal.on(path, "${link.words} leads to no one kind, so nothing can be grouped through it.") }
         let there = shape(hand, link.links ?? "")?
-        return sql"(SELECT ${grouped(hand, by, there, step.after, per, mut rests)?} FROM (SELECT ${link.at()} AS to_id) o JOIN ${sql.ident(there.name)} t ON t.id = o.to_id WHERE t.trashed_at IS NULL AND ${there.guard()})"
+        let inner = grouped(hand, by, there, step.after, per, mut rests)?
+        return sql"SELECT x.key FROM (SELECT ${link.at()} AS to_id) o LEFT JOIN LATERAL (SELECT k.key FROM ${sql.ident(there.name)} t CROSS JOIN LATERAL ($inner) k WHERE t.id = o.to_id AND t.trashed_at IS NULL AND ${there.guard()}) x ON true"
     }
     let field = kind.field(path)?
     rested(mut rests, field)
+    sql"SELECT ${key_of(field, per, by.zone)?} AS key"
+}
+
+priv fn key_of(field: Field, per: Option<Per>, zone: str) -> sql.Query fails { Refusal } {
     let .Some(span) = per else {
         return match field.holds {
             .Link | .Any => sql"(${field.told()})::jsonb",
@@ -548,7 +554,7 @@ priv fn grouped(hand: Actor, by: Actor, kind: Kind, path: str, per: Option<Per>,
     }
     let day = match field.holds {
         .Date => sql"${field.at()}::timestamp",
-        .Time => sql"(${field.at()} AT TIME ZONE ${by.zone})",
+        .Time => sql"(${field.at()} AT TIME ZONE $zone)",
         _ => fail Refusal.on(field.name, "`per` is for dates and times, and ${field.words} is neither."),
     }
     match span {

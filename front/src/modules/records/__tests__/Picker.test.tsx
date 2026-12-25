@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { scope } from 'scope';
 import { Dropdown } from 'twenty-ui/components/navigation';
 
@@ -30,7 +30,8 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-const Focused = ({ onPick }: { onPick: (one: Picked | null) => void }) => {
+type OnPick = (one: Picked | null, way?: string) => void;
+const Focused = ({ onPick }: { onPick: OnPick }) => {
   const { pushFocusItemToFocusStack } = usePushFocusItemToFocusStack();
   useEffect(() => {
     pushFocusItemToFocusStack({
@@ -53,10 +54,10 @@ const Focused = ({ onPick }: { onPick: (one: Picked | null) => void }) => {
   );
 };
 
-const inField = (onPick: (one: Picked | null) => void) => (
+const inField = (onPick: OnPick) => (
   <Focused onPick={onPick} />
 );
-const inDropdown = (onPick: (one: Picked | null) => void) => (
+const inDropdown = (onPick: OnPick) => (
   <DropdownRoot dropdownId="it" type="picker">
     <Dropdown.Trigger>Lägg till</Dropdown.Trigger>
     <DropdownContent>
@@ -95,4 +96,30 @@ describe.each([
       expect(picked).toHaveBeenCalledWith(HIT);
     },
   );
+});
+
+it('leaves what is typed after a Tab that waits for the answer to the next field', async () => {
+  const { World } = around([kind('company', [field('name')])]);
+  const picked = jest.fn();
+  const Two = () => {
+    const [isPicked, setIsPicked] = useState(false);
+    return isPicked ? (
+      <input autoFocus aria-label="next" />
+    ) : (
+      inField((...one) => {
+        picked(...one);
+        setIsPicked(true);
+      })
+    );
+  };
+  render(<Two />, { wrapper: World });
+  expect(await screen.findByText('Fjordbyn')).toBeVisible();
+  await userEvent.type(screen.getByRole('textbox'), 'are{Tab}');
+  expect(document.body).toHaveFocus();
+  await userEvent.keyboard('VD');
+  await waitFor(() => {
+    answer();
+    expect(picked).toHaveBeenCalledWith(HIT, 'on');
+  });
+  await waitFor(() => expect(screen.getByLabelText('next')).toHaveValue('VD'));
 });

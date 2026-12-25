@@ -311,7 +311,7 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
     );
 
   return (
-    <StyledPage data-record-show-page-body="">
+    <StyledPage data-record-show-page-body="" data-page-of={row.id}>
       {hasBar && (
         <StyledBar hasLeft={hasLeft}>
           <StyledWho hasLeft={hasLeft}>

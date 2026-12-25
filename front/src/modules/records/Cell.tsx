@@ -26,6 +26,7 @@ import { RecordFieldComponentInstanceContext } from '@/object-record/record-fiel
 import { RecordInlineCellButton } from '@/object-record/record-inline-cell/components/RecordInlineCellEditButton';
 import { RecordInlineCellEditMode } from '@/object-record/record-inline-cell/components/RecordInlineCellEditMode';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
+import { goOn } from '@/records/goOn';
 import { Input } from '@/records/Input';
 import { Shown } from '@/records/Shown';
 import { useSave } from '@/records/useSave';
@@ -253,6 +254,7 @@ export const Cell = (props: CellProps) => {
   const { around, close, id, isHovered, isOpen, may, press, ...cell } =
     useCell(props);
   const { words, setIsHovered } = cell;
+  const shown = useRef<HTMLDivElement>(null);
   const Icon = field.icon ? getIcon(field.icon) : undefined;
 
   return around(
@@ -295,7 +297,9 @@ export const Cell = (props: CellProps) => {
           isHovered={isHovered}
           mayEdit={may}
           onClick={press}
+          ref={shown}
           data-field={field.name}
+          data-writes={may && field.type !== 'flag' ? row.id : undefined}
         >
           {isEmpty(field, row) ? (
             <StyledNothing>{isBlank ? null : words}</StyledNothing>
@@ -307,7 +311,10 @@ export const Cell = (props: CellProps) => {
           <Buttons onEdit={may ? press : undefined} />
         )}
         {isOpen && (
-          <FieldInputEventContextProvider onClose={close}>
+          <FieldInputEventContextProvider
+            onClose={close}
+            onGoOn={(isBack) => goOn(shown.current, row.id, isBack)}
+          >
             <RecordInlineCellEditMode>
               <Input kind={kind} field={field} row={row} />
             </RecordInlineCellEditMode>

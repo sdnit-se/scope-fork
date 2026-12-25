@@ -13,11 +13,14 @@ import { useCallback } from 'react';
 type FieldInputEventContextProviderProps = {
   children: React.ReactNode;
   onClose: () => void;
+  /** Where Tab and Shift+Tab go on to. */
+  onGoOn?: (isBack: boolean) => void;
 };
 
 export const FieldInputEventContextProvider = ({
   children,
   onClose,
+  onGoOn,
 }: FieldInputEventContextProviderProps) => {
   const store = useStore();
 
@@ -74,9 +77,15 @@ export const FieldInputEventContextProvider = ({
         onEnter: persistAndClose,
         onEscape: persistAndClose,
         onClickOutside: handleClickOutside,
-        onShiftTab: persistAndClose,
+        onShiftTab: (event) => {
+          persistAndClose(event);
+          onGoOn?.(true);
+        },
         onSubmit: handleSubmit,
-        onTab: persistAndClose,
+        onTab: (event) => {
+          persistAndClose(event);
+          onGoOn?.(false);
+        },
       }}
     >
       {children}

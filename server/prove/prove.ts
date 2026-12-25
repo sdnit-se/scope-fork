@@ -189,17 +189,23 @@ await part("the client", 8, async () => {
   const [deal, acme] = [id(), id()]
   await owner.change([{ kind: "company", id: acme, make: true, set: { name: "Acme" } }, { kind: "deal", id: deal, make: true, set: { name: "First", company: acme } }])
   let shown: any, at = 0
-  const stop = owner.watch(() => owner.find("deal", { fields: ["name", "company"] }), (now) => { shown = now; at = performance.now() })
-  await until(() => !!shown)
-  await wait(300)
+  const listens = () => owner.watch(() => owner.find("deal", { fields: ["name", "company"] }), (now) => { shown = now; at = performance.now() })
   const other = connect(server.base, await key(db, "other")), waits: number[] = []
+  // Each on a page that has just opened, since one that hears of thirty in a row gathers them.
   for (let i = 0; i < 30; i++) {
+    shown = undefined
+    const stop = listens()
+    await until(() => !!shown)
+    await wait(i ? 15 : 300)
     const start = performance.now()
     await other.set("deal", deal, { name: `Heard ${i}` })
     await until(() => shown.rows[0].name === `Heard ${i}`, 3_000)
     waits.push(at - start)
-    await wait(15)
+    stop()
   }
+  shown = undefined
+  const stop = listens()
+  await until(() => !!shown)
   waits.sort((a, b) => a - b)
   is("a colleague's list shows a change", waits[29] < 1_000, `middle ${waits[15].toFixed(0)} ms, slowest ${waits[29].toFixed(0)} ms after the press`)
   await other.set("company", acme, { name: "Acme AB" })

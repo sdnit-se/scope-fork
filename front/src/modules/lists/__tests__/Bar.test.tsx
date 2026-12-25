@@ -20,6 +20,7 @@ const deal = kind('deal', [
   field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] }),
   field('firm', { type: 'link', links: 'company' }),
   field('made_by', { type: 'link', links: 'member', common: true }),
+  field('closes', { type: 'date' }),
 ]);
 
 /** The buttons above a list, with what the list asks for. */
@@ -62,6 +63,24 @@ it.each([
   await userEvent.type(box, typed);
   expect(asked.where).toEqual({ field: name, from: value });
   expect(screen.getByText(`≥ ${then}`)).toBeVisible();
+});
+
+it.each([[{ field: 'name', has: 'boat' }, 'boat', 'net', { field: 'name', has: 'net' }], [{ field: 'amount', from: 1000 }, '1000', '5', { field: 'amount', from: 5 }]])('marks what stands in a filter that is opened, as %j', async (where, shown, typed, then) => {
+  const asked = start(where);
+  await userEvent.click(screen.getByText(new RegExp(`${shown}$`)));
+  await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+  await userEvent.keyboard(typed);
+  expect(asked.where).toEqual(then);
+});
+
+it('has another number of days written in place of the one that stands there', async () => {
+  const asked = start({ field: 'closes', from: 'today-7d', before: 'today' });
+  await userEvent.click(screen.getByText(/7/));
+  const box = await screen.findByRole('spinbutton');
+  await userEvent.click(box);
+  await userEvent.keyboard('{Backspace}30');
+  expect(box).toHaveValue(30);
+  expect(asked.where).toEqual({ field: 'closes', from: 'today-30d', before: 'today' });
 });
 
 it.each([['main', true], ['side-panel', false]] as const)('has the search beside the buttons where there is room, in the %s', (type, isBeside) => {

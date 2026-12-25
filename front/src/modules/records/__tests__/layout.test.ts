@@ -20,6 +20,7 @@ const person = kind('person', [
   field('made_at', { type: 'time', common: true }),
   field('picture', { type: 'link', links: 'file', sets: false }),
   field('merged_into', { type: 'link', links: 'person' }),
+  field('address', { type: 'link', links: 'address', sets: false }),
 ]);
 const block = (more: Partial<FieldsBlock>): FieldsBlock => ({
   id: 'fields',

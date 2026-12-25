@@ -123,7 +123,8 @@ async function hurries(who: string, answer: number, beside: boolean, grown = fal
       await page.route(/CurrencyInput/, async (one) => { await wait(late); await one.continue().catch(() => {}) }, { times: 1 })
       await page.goto(`/object/deal/${ids[at]}`); await page.locator("[data-field=amount]").first().click(); await wait(300)
       await keys(...to); await type(digits); await keys("Enter")
-      await settled()
+      // Whoever left now would take along what has not come into the box yet. So this waits until another amount is stored, right or wrong.
+      for (let tries = 0; tries < 60 && (await inDeals("amount", ids))[at] === [100_000, 500_000][at]; tries++) await wait(500)
     }
     await holds("an amount changed in its middle", () => inDeals("amount", ids), [12_100_000, 50_099_000])
   })

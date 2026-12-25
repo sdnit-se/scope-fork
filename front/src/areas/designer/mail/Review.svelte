@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
 
-  import { localDay, localInstant, monthText, sendDay, sendTime } from '../lib/format.ts';
+  import { localDay, localInstant, monthText, sendDay, sendTime, slotOf } from '../lib/format.ts';
   import { MAIL } from '../lib/route.ts';
   import { LOCALE, t } from '../lib/text.ts';
   import Button from '../ui/Button.svelte';
@@ -181,6 +181,15 @@
     void count();
   }
 
+  /** Begins with the time that it is planned for. Whoever changes only the hour would else move it to another day too. */
+  function choose(planned: string | null | undefined) {
+    const slot = planned ? slotOf(new Date(planned)) : undefined;
+
+    if (slot && DAYS.includes(slot.day)) form = { ...form, ...slot };
+
+    now = { open: 'moving' };
+  }
+
   async function change(mailing: string, to?: Date) {
     now = { busy: true };
 
@@ -236,7 +245,7 @@
         </div>
       {:else if status === 'scheduled' || status === 'going'}
         <div class="button-row">
-          {#if status === 'scheduled'}<Button icon="calendar-event" onclick={() => (now = { open: 'moving' })}>{t('Change the time')}</Button>{/if}
+          {#if status === 'scheduled'}<Button icon="calendar-event" onclick={() => choose(send?.goes_at)}>{t('Change the time')}</Button>{/if}
           <Button icon="x" disabled={now.busy === true} onclick={() => void change(mailing)}>{status === 'going' ? t('Stop the rest') : t('Stop the send')}</Button>
         </div>
       {/if}

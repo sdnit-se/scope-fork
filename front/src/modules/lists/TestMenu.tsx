@@ -84,7 +84,7 @@ const UNITS: Unit[] = ['day', 'week', 'month', 'quarter', 'year'];
 
 const StretchValue = ({ test, onChange }: Omit<ValueProps, 'field'>) => {
   const now = (test.value ?? { way: 'past', many: 7, unit: 'day' }) as Stretch;
-  const marksAll = useMarksAll();
+  const [many, setMany] = useState(String(now.many));
   const units = { day: t`days`, week: t`weeks`, month: t`months`, quarter: t`quarters`, year: t`years` };
   return (
     <div style={{ display: 'flex', gap: 4, padding: 8 }}>
@@ -96,16 +96,22 @@ const StretchValue = ({ test, onChange }: Omit<ValueProps, 'field'>) => {
           { value: 'this' as const, label: t`This` },
           { value: 'next' as const, label: t`Next` },
         ]}
-        onChange={(way) => onChange({ ...now, way, many: way === 'this' ? 1 : now.many })}
+        onChange={(way) => {
+          if (way === 'this') setMany('1');
+          onChange({ ...now, way, many: way === 'this' ? 1 : now.many });
+        }}
       />
       {now.way !== 'this' && (
         <input
           type="number"
           min={1}
-          {...marksAll}
           aria-label={t`Amount`}
-          value={now.many}
-          onChange={({ target }) => Number(target.value) >= 1 && onChange({ ...now, many: Math.floor(Number(target.value)) })}
+          value={many}
+          onChange={({ target }) => {
+            // It can stand empty, or the number that is there could not be written over.
+            setMany(target.value);
+            if (Number(target.value) >= 1) onChange({ ...now, many: Math.floor(Number(target.value)) });
+          }}
           style={{ background: 'none', border: '1px solid var(--t-border-color-medium)', borderRadius: 4, color: 'inherit', font: 'inherit', padding: '0 8px', width: 48 }}
         />
       )}
@@ -147,7 +153,7 @@ const LinkValue = ({ field, test, onChange, onWords }: ValueProps & { onWords?: 
 const Value = ({ field, test, onChange, onWords }: ComponentProps<typeof LinkValue>) => {
   const isNumber = field.type === 'number' || field.type === 'money';
   const { read, write } = useNumbers(field);
-  const marksAll = useMarksAll(isNumber);
+  const marksAll = useMarksAll('once');
   const [typed, setTyped] = useState(test.value === undefined ? '' : isNumber ? write(test.value) : String(test.value));
   const { closeDropdown } = useCloseDropdown();
   const picked = listed(test.value);

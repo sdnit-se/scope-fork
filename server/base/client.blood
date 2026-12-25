@@ -168,13 +168,14 @@ priv const CLIENT: str = """
       }
       // Answers that are as true as what stands open, by what was asked. Two parts of a page that ask the same get one answer, and a page that somebody
       // comes back to is there at once. One is forgotten when a kind that it rests on is heard of, and all are when something is done from here.
-      const known = new Map<string, { rests: string[]; text: Promise<string> }>()
+      const known = new Map<string, { rests: string[]; text: Promise<string>; again?: boolean }>()
       async function act<N extends keyof Operations>(name: N, input: Operations[N]["with"], how?: How) {
         type Acted = Omit<Answer, "answers"> & { answer: Operations[N]["gives"] }
         const go = async (): Promise<Acted> => { const { answers, ...rest } = await call([{ do: name, with: input }], how); return { answer: answers[0], ...rest } }
         if (how || !LOOKS.has(name)) return go()
         const asks = JSON.stringify([name, input]), was = known.get(asks)
         if (was) {
+          was.again = true
           known.delete(asks)
           known.set(asks, was)
           return JSON.parse(await was.text) as Acted
@@ -273,8 +274,11 @@ priv const CLIENT: str = """
       }
       return {
         call, act, find, change, watch,
-        /** What has been asked that is still true. */
-        asked: () => [...known.keys()].map((asks) => JSON.parse(asks) as Parameters<typeof act>),
+        /** What has been asked that is still true. Of what was asked `ahead` it is only what somebody has asked for since. */
+        asked: (ahead: Parameters<typeof act>[] = []) => {
+          const first = new Set(ahead.map((one) => JSON.stringify(one)))
+          return [...known].filter(([asks, { again }]) => again || !first.has(asks)).map(([asks]) => JSON.parse(asks) as Parameters<typeof act>)
+        },
         /** With the same `id` once more it is the same record, so it can be sent again when nobody knows whether it came. */
         make: <K extends keyof Kinds & string>(kind: K, set: Values<K>, id: Id = crypto.randomUUID(), how?: How) => change([{ kind, id, make: true, set }], { id, ...how }),
         /** `from` holds the values you saw. The change is refused if somebody has changed one of them. */

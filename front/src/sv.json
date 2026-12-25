@@ -993,5 +993,9 @@
   "{unitCount, plural, one {Second} other {Seconds}}": "{unitCount, plural, one {Sekund} other {Sekunder}}",
   "{unitCount, plural, one {Week} other {Weeks}}": "{unitCount, plural, one {Vecka} other {Veckor}}",
   "{unitCount, plural, one {Year} other {Years}}": "{unitCount, plural, one {År} other {År}}",
-  "{unread} mails could not be read and are not shown.": "{unread} mejl kunde inte läsas och visas inte."
+  "{unread} mails could not be read and are not shown.": "{unread} mejl kunde inte läsas och visas inte.",
+  "Creation date": "Skapelsedatum",
+  "Created by": "Skapad av",
+  "Last update": "Senaste uppdatering",
+  "Updated by": "Uppdaterad av"
 }

@@ -29,8 +29,8 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.more("mailing")
     b.field("counted", "Opens and clicks, once nobody knows any more whose they were", .Data, program: true)
     b.field("measured", "Measured", .Number, formula: "coalesce((t.counted ->> 'measured')::numeric, nullif((SELECT count(*) $COPIES), 0))", reads: READS)
-    b.field("opened", "Perhaps opened", .Number, formula: counted("opened", "x.opened_at IS NOT NULL OR x.clicks <> '[]'"), reads: READS)
-    b.field("clicked", "Clicked", .Number, formula: counted("clicked", "x.clicks <> '[]'"), reads: READS)
+    b.field("opened", "Unique opens", .Number, formula: counted("opened", "x.opened_at IS NOT NULL OR x.clicks <> '[]'"), reads: READS)
+    b.field("clicked", "Unique clicks", .Number, formula: counted("clicked", "x.clicks <> '[]'"), reads: READS)
     b.field("links", "What they clicked on", .Data, formula: LINKS, reads: READS)
 
     // The addresses that the program before this one gave its links, so that either of the two knows those of the other.

@@ -83,8 +83,8 @@ priv fn text_in(one: Brought, field: str) -> str { if one.set.value(field) is .S
 
 /// What `every_field` gives each kind, in the order that it is asked for.
 priv const COMMON_FIELDS: Vec<(str, str, Holds)> = [
-    ("changed_at", "Changed", .Time), ("changed_by", "Changed by", .Link), ("changed_via", "Changed through", .Text), ("id", "Id", .Id),
-    ("made_at", "Made", .Time), ("made_by", "Made by", .Link), ("made_via", "Made through", .Text), ("trashed_at", "In the trash since", .Time),
+    ("changed_at", "Last update", .Time), ("changed_by", "Updated by", .Link), ("changed_via", "Updated through", .Text), ("id", "Id", .Id),
+    ("made_at", "Creation date", .Time), ("made_by", "Created by", .Link), ("made_via", "Created through", .Text), ("trashed_at", "In the trash since", .Time),
 ]
 
 /// The types of some operations and kinds, with the types that those are written in.

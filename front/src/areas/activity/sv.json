@@ -10,12 +10,9 @@
   "Text": "Text",
   "Text as the editor keeps it": "Texten som redigeraren sparar den",
   "For": "Tilldelad",
-  "Due": "Förfallodatum",
   "To do": "Att göra",
   "Done": "Klar",
   "Is about": "Handlar om",
-  "Id before the import": "Id före importen",
-  "Kind of note": "Typ",
   "Call": "Samtal",
   "Mail": "Mejl",
   "Happened": "Inträffade",
@@ -47,5 +44,12 @@
   "In progress": "Pågående",
   "kept the mail": "sparade mejlet",
   "Outcome unknown": "Oklart om det gick iväg",
-  "Attachments, not kept: {files}": "Bilagor, sparas inte: {files}"
+  "Attachments, not kept: {files}": "Bilagor, sparas inte: {files}",
+  "Body": "Innehåll",
+  "Assignee": "Tilldelad",
+  "Due Date": "Förfallodatum",
+  "HubSpot ID": "HubSpot-id",
+  "HubSpot owner": "HubSpot-ägare",
+  "Activity type": "Typ av aktivitet",
+  "Occurred at": "Inträffade"
 }

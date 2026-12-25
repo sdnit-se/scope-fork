@@ -38,9 +38,9 @@ test "only words that somebody has changed are laid, icons and formats always, a
                 """)?
             let _ = laid_again()?
             // A name in one field there is two fields here, and its words fit neither.
-            assert here("SELECT name, words, icon, trashed_at FROM field WHERE kind = 'person' AND name IN ('given', 'title', 'origin_owner', 'company') ORDER BY name")? == "company|Company|-|-\ngiven|First name|-|-\norigin_owner|Owner before the import|-|2026-10-10T00:00:00+00:00\ntitle|Does|IconHammer|-"
+            assert here("SELECT name, words, icon, trashed_at FROM field WHERE kind = 'person' AND name IN ('given', 'title', 'origin_owner', 'company') ORDER BY name")? == "company|Company|-|-\ngiven|First name|-|-\norigin_owner|HubSpot owner|-|2026-10-10T00:00:00+00:00\ntitle|Does|IconHammer|-"
             assert here("SELECT words, single, icon, description, opens FROM kind WHERE name IN ('deal', 'company') ORDER BY name")? == "Companies|Company|-|-|-\nBoats|Boat|IconBoat|-|page"
-            assert here("SELECT words, icon, shown FROM field WHERE kind = 'deal' AND name IN ('chance', 'months_since_won') ORDER BY name")? == "Chance|IconDice|{\"as\": \"percent\", \"decimals\": 1}\nMonths since it was won|-|-"
+            assert here("SELECT words, icon, shown FROM field WHERE kind = 'deal' AND name IN ('chance', 'months_since_won') ORDER BY name")? == "Win probability|IconDice|{\"as\": \"percent\", \"decimals\": 1}\nMonths since won|-|-"
         }
     }
 }
@@ -83,7 +83,7 @@ test "what people take back there is taken back here, and what the release broug
             let c = compared(r, [], ["shape"])?
             Old.say(.Records, "COMMIT")?
             assert std.text.join(c.said, "\n").contains("1 of the kind kind are not as people have made them") && std.text.join(c.said, "\n").contains("2 of the kind field are not")
-            assert laid_again()? == "0 0 0 3" && here("SELECT words, trashed_at FROM field WHERE kind = 'person' AND name = 'title'")? == "Job title|-" && here("SELECT words FROM kind WHERE name = 'deal'")? == "Deals"
+            assert laid_again()? == "0 0 0 3" && here("SELECT words, trashed_at FROM field WHERE kind = 'person' AND name = 'title'")? == "Job Title|-" && here("SELECT words FROM kind WHERE name = 'deal'")? == "Deals"
             assert here("SELECT choices FROM field WHERE kind = 'company' AND name = 'technologies'")? == "[{\"is\": \"sails\", \"color\": \"blue\", \"words\": \"Sails\"}]" && laid_again()? == "0 0 0 0" && compared_now([])? == "the same"
             // A choice that somebody has made here is nobody else's to take away.
             New.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); ALTER TABLE field DISABLE TRIGGER copied; UPDATE field SET choices = choices || '[{\"is\":\"ropes\",\"words\":\"Ropes\"}]' WHERE kind = 'company' AND name = 'technologies'; ALTER TABLE field ENABLE TRIGGER copied; COMMIT")?

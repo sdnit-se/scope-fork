@@ -135,14 +135,17 @@
   "What the mail server said": "Vad mejlservern sa",
   "Id in the mail server's reports and in answers": "Id i mejlserverns rapporter och i svar",
   "Why it did not leave": "Varför det inte gick iväg",
-  "Message id of the first in the conversation": "Meddelande-id för det första i konversationen",
-  "Mailed": "Mejlat",
-  "How the sending went": "Hur det gick att skicka",
   "Why it was not sent": "Varför det inte skickades",
   "Between colleagues": "Mellan kollegor",
   "Pick a message, a conversation or the source of a mail.": "Välj ett mejl, en tråd eller klistra in ett mejls källkod.",
   "That is no message in Gmail.": "Det mejlet finns inte i Gmail.",
   "A mail is kept on people, companies and deals.": "Ett mejl sparas på personer, företag och affärer.",
   "Pick between one mail and {most}.": "Välj mellan ett och {most} mejl.",
-  "A mail is kept as it was opened, with its id.": "Ett mejl sparas så som det öppnades, med sitt id."
+  "A mail is kept as it was opened, with its id.": "Ett mejl sparas så som det öppnades, med sitt id.",
+  "Email from": "Mejl från",
+  "Email direction": "Riktning",
+  "Email message ID": "Meddelande-id",
+  "Email thread": "Mejltråd",
+  "Email sent": "Mejlat",
+  "Send status": "Hur det gick att skicka"
 }

@@ -355,7 +355,7 @@ test "a visitor whom nothing can be done for yet comes to somebody all the same,
             let _ = Db.say("BEGIN; SELECT set_config('scope.who', '{\"via\":\"trial\"}', true); UPDATE person SET title = 'x'; COMMIT")?
             let _ = tried(olga, "change", these([Change.to("field", id_of("field:person.title"), [to("needed", true)])]))?
             let _ = visit_with(submission("visit-cecilia", "site:contact", r#"{"email":"cecilia@example.test"}"#))?
-            assert worked_off()? > 0 && Db.ask(sql"SELECT state || ': ' || why FROM submission WHERE outside_id = 'visit-cecilia'")? == "held: Job title is needed."
+            assert worked_off()? > 0 && Db.ask(sql"SELECT state || ': ' || why FROM submission WHERE outside_id = 'visit-cecilia'")? == "held: Job Title is needed."
             let shown = tried(sven, "inbox", Nothing {})?
             assert at(shown, "items.*.kind").split("|").filter({ kind => kind == "submission" }).len() == 3
             // Even one that nobody has made sense of is seen after some minutes.

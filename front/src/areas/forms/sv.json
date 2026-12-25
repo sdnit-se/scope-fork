@@ -1,7 +1,6 @@
 {
   "Website forms": "Webbformulär",
   "Website form": "Webbformulär",
-  "What the website calls it": "Vad webben kallar det",
   "Kind of form": "Typ av formulär",
   "Contact": "Kontakt",
   "Demo": "Demo",
@@ -10,14 +9,7 @@
   "Active": "Aktiv",
   "Retired": "Avslutat",
   "Responsible": "Ansvarig",
-  "Days to answer": "Dagar att svara",
-  "Makes new people": "Skapar nya personer",
   "Starts a deal at": "Startar en affär i",
-  "Applications begin at": "Ansökningar börjar i",
-  "Applications are for": "Ansökningar gäller",
-  "Box that is a yes to the newsletter": "Rutan som är ett ja till nyhetsbrevet",
-  "Words beside that box": "Orden bredvid rutan",
-  "Made in": "Gjort i",
   "What visitors sent": "Från besökare",
   "What a visitor sent": "Från en besökare",
   "Signed with": "Signerat med",
@@ -73,5 +65,13 @@
   "Words beside the box about opens and clicks": "Orden bredvid rutan om öppningar och klick",
   "HubSpot published": "Publicerat i HubSpot",
   "Wix detected fields": "Fält som hittades på Wix",
-  "Site": "Webbplatsen"
+  "Site": "Webbplatsen",
+  "Job": "Tjänst",
+  "Source form ID": "Vad webben kallar det",
+  "Follow-up due (days)": "Dagar att svara",
+  "Create new People": "Skapar nya personer",
+  "Application stage": "Ansökningar börjar i",
+  "Newsletter consent field": "Rutan som är ett ja till nyhetsbrevet",
+  "Consent statement": "Orden bredvid rutan",
+  "Definition source": "Gjort i"
 }

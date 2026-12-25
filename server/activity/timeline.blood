@@ -192,7 +192,9 @@ priv fn named(mut entries: Vec<Entry>, mut rests: Vec<str>) needs { scope.Record
         if some.is_empty() { continue }
         rests.push(kind.name.clone())
         let which = scope.Where { field: .Some("id"), equals: .Some(std.json.decode(std.json.encode(some)) ?? .Null) }
-        let wanted: Vec<str> = if kind.name == "note" { [kind.label.clone(), "sort", "happened"] } else if kind.name == "reply" { [kind.label.clone(), "thread"] } else { [kind.label.clone()] }
+        let wanted: Vec<str> = if kind.name == "note" { ["sort", "happened"] } else if kind.name == "reply" { ["thread"] } else { [] }
+        // Whoever may see a record and not what it is called is told what was done, without a name.
+        if kind.fields.any({ field => field.name == kind.label }) { wanted.push(kind.label.clone()) }
         // What is in the trash has a name where something was done to it, and none as a link.
         for trashed in [false, true] {
             for row in scope.Records.find(scope.Find { kind: kind.name.clone(), fields: .Some(wanted.clone()), fits: .Some(which.clone()), trashed, limit: .Some(2_000) })?.each<std.json.Value>()? {

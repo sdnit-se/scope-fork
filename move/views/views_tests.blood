@@ -15,6 +15,9 @@ test "a view comes along as one record with its question, whatever kind of test 
                 INSERT INTO core."viewField" (id, "viewId", "fieldMetadataId", position, "updatedAt") VALUES (n(729), n(727), n(711), 1, '2026-09-01+00'), (n(728), n(727), n(712), 1, '2026-10-01+00');
                 INSERT INTO core."viewFilter" ("viewId", "fieldMetadataId", operand, value) VALUES (n(726), n(716), 'IS', '["NEEDS_REVIEW", "DELETION_DUE"]'), (n(727), n(718), 'IS', '["BLOCKED"]');
                 INSERT INTO core.view (id, name, "objectMetadataId", type, icon, position, "mainGroupByFieldMetadataId", "kanbanAggregateOperation", "kanbanAggregateOperationFieldMetadataId", "shouldHideEmptyGroups", overrides) SELECT n(721), 'Pipeline', n(63), 'KANBAN', 'IconSail', 3, f.id, 'SUM', n(704), true, '{"name": "Our pipeline"}' FROM core."fieldMetadata" f WHERE f.name = 'salesStage';
+                INSERT INTO core."fieldMetadata" (id, "objectMetadataId", type, name, label) VALUES (n(733), n(63), 'SELECT', 'stage', 'Stage');
+                INSERT INTO core.view (id, name, "objectMetadataId", type, position, "mainGroupByFieldMetadataId", "kanbanAggregateOperation") VALUES (n(734), 'By Stage', n(63), 'KANBAN', 4, n(733), 'COUNT'), (n(735), 'By size', n(63), 'KANBAN', 4, n(709), NULL);
+                INSERT INTO core."viewGroup" ("viewId", "fieldValue", position, "isVisible") VALUES (n(734), 'SCREENING', 0, true);
                 INSERT INTO core.view (id, name, "objectMetadataId", type, "calendarFieldMetadataId", "calendarLayout", visibility, "createdByUserWorkspaceId", "deletedAt") VALUES (n(722), 'All {objectLabelPlural}', n(62), 'TABLE', NULL, NULL, 'WORKSPACE', NULL, NULL), (n(723), 'Closing', n(63), 'CALENDAR', n(703), 'MONTH', 'UNLISTED', n(22), NULL),
                   (n(724), 'Part of a page', n(63), 'TABLE_WIDGET', NULL, NULL, 'WORKSPACE', NULL, NULL), (n(725), 'Old one', n(61), 'TABLE', NULL, NULL, 'WORKSPACE', NULL, '2026-11-01+00');
                 UPDATE core.view SET key = 'INDEX' WHERE id = n(722);
@@ -29,6 +32,7 @@ test "a view comes along as one record with its question, whatever kind of test 
             assert here("SELECT name, icon, looks, place, columns, groups FROM view WHERE id = '00000000-0000-4000-8000-000000000721'")? == """
                 Our pipeline|IconSail|board|3|[{"field": "name", "width": 210}, {"field": "company", "width": 150}, {"field": "amount", "total": "empty_share", "width": 120}]|{"by": "stage", "shown": ["qualification", "meeting", null], "total": {"field": "amount", "total": "sum"}, "hide_empty": true}
                 """.trim()
+            assert here("SELECT name, looks, groups FROM view WHERE id IN ('00000000-0000-4000-8000-000000000734', '00000000-0000-4000-8000-000000000735') ORDER BY name DESC")? == "By Stage|board|{\"by\": \"stage\", \"total\": {\"total\": \"count\"}}\nBy size|table|-"
             assert here("SELECT ask FROM view WHERE id = '00000000-0000-4000-8000-000000000721'")? == r#"{"kind": "deal", "order": ["-amount", "name"]}"#
             assert here("SELECT ask, name IS NULL AS unnamed, place, columns FROM view WHERE id = '00000000-0000-4000-8000-000000000722'")? == """
                 {"kind": "person", "where": {"all": [{"has": "Åsa", "field": "name"}, {"any": [{"any": [{"has": "@example", "field": "email"}, {"has": "@example", "field": "more_emails"}]}, {"empty": true, "field": "name"}]}]}}|true|10000|[{"field": "name", "total": "count", "width": 180}]

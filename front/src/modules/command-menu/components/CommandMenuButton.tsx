@@ -13,6 +13,7 @@ export const CommandMenuButton = ({
   keys,
   Icon,
   isAtWork = false,
+  isMain = false,
   onClick,
 }: {
   label: string;
@@ -20,13 +21,14 @@ export const CommandMenuButton = ({
   keys?: string[];
   Icon: IconComponent;
   isAtWork?: boolean;
+  isMain?: boolean;
   onClick?: () => void;
 }) => {
   const shown = isAtWork ? t`Preparing…` : text;
   const usual = {
     size: 'sm',
-    variant: 'outline',
-    color: 'neutral',
+    variant: isMain ? 'solid' : 'outline',
+    color: isMain ? 'accent' : 'neutral',
     'aria-label': label,
     disabled: isAtWork,
     onClick: isAtWork ? undefined : onClick,

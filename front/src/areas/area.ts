@@ -85,6 +85,10 @@ export type Button = {
   shown?: boolean;
   /** The text on it there, such as `Fill`. Without one it is only its icon. */
   text?: string;
+  /** Where it stands there, counted from the right. Without one it comes after those that have one, in the order of the areas. */
+  at?: number;
+  /** Whether it is what one comes to that page to do, and is filled. */
+  isMain?: boolean;
   /** Whether it opens something further in the list, which an arrow tells. */
   opens?: boolean;
   /** Asked before it is done, for what cannot be taken back. */

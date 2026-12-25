@@ -13,23 +13,23 @@ pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
 
     b.kind("form", "Website forms", single: "Website form", whose: "nobody")
     b.field("name", "Name", .Text, searched: true)
-    b.field("source", "What the website calls it", .Text, one: true)
+    b.field("source", "Source form id", .Text, one: true)
     b.field("sort", "Kind of form", .Choice, choices: "contact=Contact, demo=Demo, download=File to download, newsletter=Newsletter, event=Sign-up for an event, application=Job application, other=Other")
     b.field("state", "Status", .Choice, choices: "draft=Draft, active=Active, retired=Retired")
     b.goes_by("form.sort", "contact", "What becomes of a form goes by it.")
     b.goes_by("form.state", "active", "Only a form that is active is made sense of.")
-    b.field("owner", "Responsible", .Link, to: "member")
-    b.field("days", "Days to answer", .Number)
-    b.field("makes_people", "Makes new people", .Flag)
+    b.field("owner", "Follow-up owner", .Link, to: "member")
+    b.field("days", "Follow-up due (days)", .Number)
+    b.field("makes_people", "Create new people", .Flag)
     b.field("deal_stage", "Starts a deal at", .Choice, choices: "qualification=Qualification, meeting=Meeting, proposal=Proposal, negotiation=Negotiation")
-    b.field("stage", "Applications begin at", .Choice, choices: scope.recruitment.OPEN_STAGES)
-    b.field("opening", "Applications are for", .Link, to: "opening")
+    b.field("stage", "Application stage", .Choice, choices: scope.recruitment.OPEN_STAGES)
+    b.field("opening", "Job", .Link, to: "opening")
     // Only a box that is really ticked is a yes, and it is kept with the words that stood beside it.
-    b.field("yes_field", "Box that is a yes to the newsletter", .Text)
-    b.field("yes_words", "Words beside that box", .Text)
+    b.field("yes_field", "Newsletter consent field", .Text)
+    b.field("yes_words", "Consent statement", .Text)
     b.field("measured_field", "Box that is a yes to opens and clicks being counted", .Text)
     b.field("measured_words", "Words beside the box about opens and clicks", .Text)
-    b.field("made_in", "Made in", .Choice)
+    b.field("made_in", "Definition source", .Choice)
 
     b.more("opening")
     b.field("forms", "Website forms", .Links, to: "form", formula: scope.linking("form", "opening"), reads: "form.opening")
@@ -102,7 +102,8 @@ priv fn sort_what_is_left(_ask: scope.Nothing) -> scope.Nothing needs { scope.Re
 priv fn task_goes_along(submissions: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     let changes: Vec<scope.Change> = []
     for one in submissions {
-        if one.is_new() || one.value("state") == "new" { continue }
+        // What the sorting itself wrote is as it should be.
+        if one.rule == .Some("website-form") || one.is_new() || one.value("state") == "new" { continue }
         let state = if one.value("state") is "done" | "spam" { "done" } else { "todo" }
         let tasks: Vec<Here> = scope.known(sql"SELECT k.id FROM submission s JOIN task k ON k.id = s.task WHERE s.id = ${one.record} AND k.trashed_at IS NULL AND (k.state IS NOT DISTINCT FROM 'done') <> ($state = 'done')")?
         for task in tasks { changes.push(scope.Change.to("task", task.id, [scope.to("state", state)])) }
@@ -114,7 +115,7 @@ priv fn task_goes_along(submissions: Vec<scope.Done>) needs { scope.Records } fa
 priv fn submission_goes_along(tasks: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     let changes: Vec<scope.Change> = []
     for one in tasks {
-        if one.is_new() || one.value("state") != "done" && one.before("state") != "done" { continue }
+        if one.rule == .Some("website-form") || one.is_new() || one.value("state") != "done" && one.before("state") != "done" { continue }
         let (was, now) = if one.value("state") == "done" { ("open", "done") } else { ("done", "open") }
         for submission in scope.known<Here>(sql"SELECT id FROM submission WHERE task = ${one.record} AND state = $was")? { changes.push(scope.Change.to("submission", submission.id, [scope.to("state", now)])) }
     }
@@ -146,7 +147,9 @@ priv fn sort_form(ask: SortForm) -> scope.Nothing needs { scope.Records } fails 
     scope.Records.acting("website-form")?
     let id = ask.submission
     if one.sorted {
-        let _ = scope.Records.put([scope.Change.to("submission", id, [scope.to("state", "open")])])?
+        let changes: Vec<scope.Change> = [scope.Change.to("submission", id, [scope.to("state", "open")])]
+        if one.task is .Some(task) { changes.push(scope.Change.to("task", task, [scope.to("state", "todo")])) }
+        let _ = scope.Records.put(changes)?
         return scope.Nothing {}
     }
     let held = why_not(one)
@@ -263,6 +266,8 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
             scope.to("name", "$sender$whose · ${one.name}"), scope.to("person", person), scope.to("owner", one.owner), scope.to("stage", one.stage ?? "application"), scope.to("opening", one.opening), scope.to("review", if one.old { Option<str>.None } else { one.due }),
         ]))
         outcome.append_move([scope.to("application", application), scope.to("state", "done")])
+        // It was to look at the form, and somebody has.
+        if one.task is .Some(task) { changes.push(scope.Change.to("task", task, [scope.to("state", "done")])) }
         changes.push(scope.Change.to("submission", id, outcome))
         return changes
     }
@@ -280,8 +285,8 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
         changes.push(scope.Change.make("deal", deal, [scope.to("name", "${one.name}: $sender"), scope.to("contact", who), scope.to("company", if fits.len() == 1 { fits[0].company } else { Option<scope.Id>.None }), scope.to("owner", one.owner), scope.to("stage", one.deal_stage), scope.to("sort", "consulting")]))
         outcome.push(scope.to("deal", deal))
     }
-    // Nobody has to be told of somebody they know already when nobody answers for the form, nor of a sign-up for the newsletter.
-    if !one.old && one.sort != "newsletter" && (one.owner.is_some() || person.is_none() || one.sort == "event") {
+    // Nobody has to be told of somebody they know already when nobody answers for the form.
+    if !one.old && (one.owner.is_some() || person.is_none() || one.sort == "event") {
         let task = one.task ?? scope.Records.fresh()?
         let title = if fits.len() > 1 { said(one, "Flera personer har adressen $email. Välj vem det är", "Several people have the address $email. Choose who it is") } else if person.is_none() { said(one, "Ingen person har adressen $email. Välj vem det är", "Nobody has the address $email. Choose who it is") } else { said(one, "Följ upp ${one.name}: $sender", "Follow up ${one.name}: $sender") }
         let set: Vec<(str, std.json.Value)> = [scope.to("title", title), scope.to("body", "${everything(one)}\n\n${link(one, id)}"), scope.to("owner", one.owner), scope.to("due", one.due), scope.to("state", "todo")]
@@ -289,7 +294,7 @@ priv fn answered_for(id: scope.Id, one: Unsorted) -> Vec<scope.Change> needs { s
         outcome.push(scope.to("task", task))
         if person is .Some(who) { about.push((task, who)) }
         if begun is .Some(deal) { about.push((task, deal)) }
-    }
+    } else if one.task is .Some(task) { changes.push(scope.Change.to("task", task, [scope.to("state", "done")])) }
     for (item, target) in about { changes.push(scope.Change.make("about", scope.Records.id_for("about:$item:$target")?, [scope.to("item", item), scope.to("target", target)])) }
     // Nobody has to do anything about a sign-up for the newsletter, nor about what came before Scope.
     outcome.push(scope.to("state", if one.old || one.sort == "newsletter" { "done" } else { "open" }))

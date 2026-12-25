@@ -117,6 +117,10 @@ test "a chart is one question: two groups, through a link, and each choice for i
             let through = tried(sven, "total", asking("deal", r#"{"by":"company.sort"}"#))?
             assert at(through, "groups.*.key") == "public|null" && at(through, "groups.*.count") == "2|2" && at(through, "rests") == "[\"deal\",\"company\"]"
             assert at(tried(sven, "total", asking("company", r#"{"by":"interests"}"#))?, "groups.*.key") == "cloud|data|null"
+            // Also each choice of what they lead to, and a choice that somebody sends twice is there once.
+            let _ = tried(sven, "change", these([Change.to("company", bolt, [to("interests", worded_list("cloud cloud"))])]))?
+            let each = tried(sven, "total", asking("deal", r#"{"by":"company.interests"}"#))?
+            assert at(each, "groups.*.key") == "cloud|data|null" && at(each, "groups.*.count") == "3|2|1"
             assert refusal(sven, "total", asking("deal", r#"{"by":"company.revenue"}"#)).contains("no field called revenue") && refusal(sven, "total", asking("deal", r#"{"then":"name.sort"}"#)).contains("leads to no one kind")
         }
     }
@@ -141,6 +145,9 @@ test "a row that is found by a text says in which of its fields it stood, with s
             for (ask, told) in [
                 (r#"{"words":"fjordbyn"}"#, r#"[{"field":"about","quote":"Fjordbyn"}]"#), (r#"{"any":[{"words":"fjordbyn"},{"words":"nobody"}]}"#, r#"[{"field":"about","quote":"Fjordbyn"}]"#), (r#"{"any":[{"field":"body","empty":false},{"words":"nobody"}]}"#, "[]"),
             ] { assert at(tried(sven, "find", asking("note", "{\"fields\":[],\"where\":$ask}"))?, "rows.0.matched") == told }
+            // Also when the company has given its customers a long text of its own.
+            let _ = tried(olga()?, "change", these([Change.make("field", new_id()?, [to("kind", "company"), to("name", "c_story"), to("words", "Their story"), to("type", "prose"), to("closed", false)])]))?
+            assert at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"words":"fjordbyn"}}"#))?, "rows.*.matched.*.field") == "about"
             // The search of everything also finds what has only one of the words, unless it is asked for all. A list does not, through a link either.
             assert at(tried(sven, "search", Search { words: "captain nobody" })?, "hits.*.name") == "Åsa" && at(tried(sven, "search", Search { words: "captain nobody", whole: .Some(true) })?, "hits") == "[]"
             assert at(tried(sven, "find", asking("note", r#"{"fields":[],"where":{"words":"fjordbyn nobody"}}"#))?, "rows") == "[]"
@@ -221,7 +228,7 @@ test "days are counted from now by hours, weeks, months and years, and a test ca
                 let found = at(tried(sven, "find", asking("task", "{\"fields\":[\"title\"],\"order\":[\"title\"],\"where\":$fits}"))?, "rows.*.title")
                 std.test.assert_msg(found == titles, "at $now $fits finds $found")
             }
-            for odd in ["month+", "month1m", "+", "-1", "-1x", "decade", "+1 d", "--1d"] { assert refusal(sven, "find", asking("task", "{\"where\":{\"field\":\"due\",\"from\":\"$odd\"}}")).starts_with("invalid: Due cannot hold") }
+            for odd in ["month+", "month1m", "+", "-1", "-1x", "decade", "+1 d", "--1d"] { assert refusal(sven, "find", asking("task", "{\"where\":{\"field\":\"due\",\"from\":\"$odd\"}}")).starts_with("invalid: Due date cannot hold") }
             assert refusal(sven, "find", asking("task", r#"{"where":{"field":"due","to":"today"}}"#)).contains("so say `before`")
         }
     } }

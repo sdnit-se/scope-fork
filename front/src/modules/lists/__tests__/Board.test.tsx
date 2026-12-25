@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { flushSync } from 'react-dom';
 import { type Change, drawsWith, type Find, scope } from 'scope';
@@ -14,6 +14,11 @@ import { PageFocusId } from '@/types/PageFocusId';
 import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { DEFAULT_GLOBAL_HOTKEYS_CONFIG } from '@/ui/utilities/hotkey/constants/DefaultGlobalHotkeysConfig';
+
+const mockBegun = jest.fn();
+jest.mock('@/lists/useNew', () => ({ useNew: () => mockBegun }));
+const opened = jest.fn();
+jest.mock('@/records/useOpen', () => ({ useOpen: () => opened }));
 
 const choices = [{ is: 'open', words: 'Öppen' }, { is: 'won', words: 'Vunnen' }];
 const deal = kind('deal', [field('name'), field('stage', { type: 'choice', choices }), field('place', { type: 'number' })]);
@@ -80,6 +85,17 @@ it.each(['board', 'calendar'])('takes back one move and not two when Ctrl+Z is h
   await userEvent.keyboard('{Control>}{z>3/}{/Control}');
   await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'call 2' }));
   expect(asked).not.toHaveBeenCalledWith('undo', { call: 'call 1' });
+});
+
+it('is dragged by a name on it too, and opens that with a click', async () => {
+  const linked = kind('deal', [field('name'), field('stage', { type: 'choice', choices }), field('company', { type: 'link', links: 'company' })]);
+  const view = viewOf({ id: 'linked', name: 'All', looks: 'board', ask: { kind: 'deal' }, columns: [{ field: 'name' }, { field: 'company' }], groups: { by: 'stage' } });
+  await start(linked, view, undefined, (where) => (where.includes('open') ? [{ id: 'a', name: 'Boats', stage: 'open', company: { id: 'c1', name: 'Nordkraft' } }] : []));
+  const name = screen.getByText('Nordkraft');
+  fireEvent.mouseDown(name);
+  expect(opened).not.toHaveBeenCalled();
+  fireEvent.click(name, { detail: 1 });
+  expect(opened.mock.calls).toEqual([['company', 'c1']]);
 });
 
 it('keeps the hour of what is dragged to another day', async () => {
@@ -174,4 +190,13 @@ it('goes on to the next record from one that has come to stand in a hidden colum
   const act = jest.spyOn(scope, 'act').mockResolvedValue({ answer: {} } as never);
   await neighbours(store, 'deal', 'b');
   expect(act).toHaveBeenCalledWith('beside', { id: 'b', list: expect.objectContaining({ where: { all: [{ field: 'name', has: 'Boat' }, { field: 'stage', is: 'won' }] } }) });
+});
+
+it('makes a card below those of a column, and says in grey what is empty on one', async () => {
+  const owned = kind('deal', [...deal.fields, field('owner')]);
+  await start(owned, viewOf({ ...view, id: 'owned', columns: [{ field: 'name' }, { field: 'owner' }] }));
+  const lane = within(document.querySelector<HTMLElement>('[data-lane="won"]')!);
+  expect(await lane.findByText('owner')).toBeVisible();
+  await userEvent.click(lane.getByText('Ny'));
+  expect(mockBegun).toHaveBeenCalledWith(owned, { field: 'stage', is: 'won' }, {});
 });

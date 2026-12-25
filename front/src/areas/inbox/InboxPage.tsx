@@ -14,6 +14,7 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { type InboxItem as Item } from 'scope';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { AppPath, SettingsPath } from 'twenty-shared/types';
 import { getAppPath, getSettingsPath } from 'twenty-shared/utils';
 import {
@@ -28,13 +29,15 @@ import {
   IconAlertTriangle,
 } from 'twenty-ui/icon';
 import { Button, Skeleton } from 'twenty-ui/primitives';
+import { useMediaQuery } from 'twenty-ui/utilities';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import {
   Notice,
   Sheet,
-  useWidth,
 } from '@/settings/mail-sorting/MailSortingParts';
+import { isNavigationDrawerExpandedState } from '@/ui/navigation/states/isNavigationDrawerExpanded';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { SubmissionById } from '@/website-forms/SubmissionDetailPanel';
 import { ReceivedTime } from '@/website-forms/SubmissionParts';
 import {
@@ -52,6 +55,14 @@ import { controls, inbox, list } from './inboxStyles';
 
 /** How long a day is when it is written without a time. */
 const DAY = '2026-12-24'.length;
+/**
+ * Up to how wide a window what is open has less than 760 pixels with the list, beside a menu that is open or folded. It goes by the window,
+ * since a side panel takes room too, and the sheet that is there instead would lie over it and the search in it.
+ */
+const NARROW = {
+  open: doNotTranslate('(max-width: 1029px)'),
+  folded: doNotTranslate('(max-width: 857px)'),
+};
 const VIEWS: View[] = ['active', 'snoozed', 'dismissed'];
 const categories = () => ({
   submission: { label: t`Forms`, Icon: IconForms, open: t`Open form` },
@@ -271,8 +282,8 @@ const InboxPage = () => {
   const inView = answer?.items.filter((one) => viewOf(one) === view) ?? [];
   const rows = inView.filter((one) => !kind || one.kind === kind);
   const item = rows.find((row) => row.what === itemKey);
-  const [width, measure] = useWidth();
-  const mobile = width < 760;
+  const menu = useAtomStateValue(isNavigationDrawerExpandedState);
+  const mobile = useMediaQuery(menu ? NARROW.open : NARROW.folded);
   const queue = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const labels = categories();
@@ -386,7 +397,7 @@ const InboxPage = () => {
         <PageCardHeader icon={<IconInbox size={18} />} title={t`Inbox`} />
       }
     >
-      <div className={inbox} ref={measure}>
+      <div className={inbox}>
         <nav aria-label={t`Inbox`}>
           <div className={pills}>
             {VIEWS.map((name) => (

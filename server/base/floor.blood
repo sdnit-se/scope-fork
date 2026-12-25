@@ -108,9 +108,9 @@ priv const FUNCTIONS: str = r#"
       IF TG_TABLE_NAME <> 'record' THEN DELETE FROM record WHERE id = OLD.id; RETURN NULL; END IF;
       IF who IS NULL THEN RAISE insufficient_privilege USING MESSAGE = 'Nobody has said who is erasing.'; END IF;
       -- What was asked, sent and answered names it too, and what was still to be done about it is not done. The id of the call
-      -- stays, so nothing is done twice.
+      -- stays, so nothing is done twice. A mailing goes on to all the others, and by itself passes over whoever is gone.
       UPDATE call SET steps = NULL, answer = '{}', due = NULL, began = CASE WHEN began IS NOT NULL THEN '{}'::json END WHERE id IN (SELECT call FROM change WHERE record = OLD.id
-        UNION SELECT id FROM call WHERE steps IS NOT NULL AND strpos(concat(steps, began), OLD.id::text) > 0);
+        UNION SELECT id FROM call WHERE steps IS NOT NULL AND strpos(concat(steps, began), OLD.id::text) > 0 AND steps -> 0 ->> 'do' IS DISTINCT FROM 'mailing.fill');
       DELETE FROM change WHERE record = OLD.id;
       INSERT INTO change (call, by, via, rule, kind, record, now) VALUES ((who ->> 'call')::uuid, (who ->> 'by')::uuid, who ->> 'via', who ->> 'rule', OLD.kind, OLD.id, '{"erased": true}');
       PERFORM pg_notify('scope', '');
@@ -119,8 +119,8 @@ priv const FUNCTIONS: str = r#"
 
     -- The fields that all kinds have, and the fields of every kind with those.
     CREATE OR REPLACE VIEW common_field AS SELECT * FROM (VALUES
-        ('id', 'Id', 'id', NULL), ('made_at', 'Made', 'time', NULL), ('made_by', 'Made by', 'link', 'member'), ('made_via', 'Made through', 'text', NULL),
-        ('changed_at', 'Changed', 'time', NULL), ('changed_by', 'Changed by', 'link', 'member'), ('changed_via', 'Changed through', 'text', NULL),
+        ('id', 'Id', 'id', NULL), ('made_at', 'Creation date', 'time', NULL), ('made_by', 'Created by', 'link', 'member'), ('made_via', 'Created through', 'text', NULL),
+        ('changed_at', 'Last update', 'time', NULL), ('changed_by', 'Updated by', 'link', 'member'), ('changed_via', 'Updated through', 'text', NULL),
         ('trashed_at', 'In the trash since', 'time', NULL)) c (name, words, type, links);
     CREATE OR REPLACE VIEW every_field AS
       SELECT kind, name, words, type, links, choices, formula, reads, one, closed, needed AND trashed_at IS NULL AS needed, fixed, program, false AS common, trashed_at IS NOT NULL AS trashed, made_at, id::text AS nr, icon, description, shown FROM field

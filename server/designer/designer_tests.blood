@@ -58,6 +58,9 @@ test "what somebody typed is never code, a field has a fallback, and the words s
     // The sender and the way out are in both. A picture that nobody has chosen leaves nothing behind.
     for said in [made.html, made.text] { assert said.contains("Acme AB, Storgatan 1") && said.contains(scope.designer.WAY_OUT) && !said.contains("Bild") }
     assert scope.designer.drawn(design, mail, brand, scope.designer.Values {}, .Shown).subject == "Hej du" && scope.designer.drawn(design, mail, brand, values, .Shown).html.contains("Bild")
+    // Whoever has emptied the words of the links has not taken the links away.
+    let nameless = scope.designer.drawn(design, mail, scope.designer.Brand { unsub: " ", prefs: "", ..brand.clone() }, values, .Leaves)
+    assert nameless.html.contains(">Avregistrera dig</a>") && nameless.html.contains(">Ändra vad du får</a>") && nameless.text.contains("Avregistrera dig: ")
     let contacts = scope.designer.drawn(design, mail, brand.to_contacts(values.company), values, .Leaves)
     assert contacts.text.contains("Du får det här mejlet eftersom du är en av Acmes kontakter på Å&Co \"x\".") && scope.designer.drawn(design, mail, brand.to_contacts(.None), values, .Leaves).text.contains("en av Acmes kontakter.\n")
 }

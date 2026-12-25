@@ -39,7 +39,11 @@ export const openPdf: Open = async (box, file) => {
   container.children[0].className = 'pdfViewer';
   box.append(container);
   const eventBus = new viewers.EventBus();
-  const linkService = new viewers.PDFLinkService({ eventBus });
+  // By itself it opens a website in place of Scope.
+  const linkService = new viewers.PDFLinkService({
+    eventBus,
+    externalLinkTarget: viewers.LinkTarget.BLANK,
+  });
   const viewer = new viewers.PDFViewer({ container, eventBus, linkService });
   linkService.setViewer(viewer);
   eventBus.on('pagesinit', () => {

@@ -38,6 +38,7 @@ export default {
       kind: 'person',
       place: 'records',
       shown: true,
+      at: 6,
       // Whoever may not see the forms may not read what was sent with them either.
       when: ({ numberOfSelectedRecords }) =>
         numberOfSelectedRecords === 1 &&

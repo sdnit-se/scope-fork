@@ -106,3 +106,16 @@ export const both = (...tests: (Where | null | undefined | false)[]): Where | un
   const all = tests.filter((one): one is Where => Boolean(one) && Object.keys(one as Where).length > 0);
   return all.length > 1 ? { all } : all[0];
 };
+
+/**
+ * The test for the records whose columns or groups show, for a list that hides some of them. What nobody sees there is not counted, and it is
+ * not picked with all the others. Whom something belongs to cannot be listed beforehand, so of those all show.
+ */
+export const withinShown = (kind: Kind, { groups }: Pick<View, 'groups'>): Where | undefined => {
+  const type = groups && fieldOf(kind, groups.by)?.type;
+  if (!groups?.shown || (type !== 'choice' && type !== 'flag')) return undefined;
+  const { by, shown } = groups;
+  // Another order of the columns is no other question.
+  const some: Where = { field: by, is: shown.filter((key) => key !== null).sort().map((key) => (type === 'flag' ? key === 'true' : key)) };
+  return shown.includes(null) ? { any: [some, { field: by, empty: true }] } : some;
+};

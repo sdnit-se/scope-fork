@@ -10,7 +10,7 @@ import { useRows } from '@/records/seen';
 import { useSave } from '@/records/useSave';
 import { type Row } from '@/records/values';
 import { testsIn } from '@/lists/tests';
-import { both, isKept, orderOf, type View, viewOf, wholeKind } from '@/lists/view';
+import { both, isKept, orderOf, type View, viewOf, wholeKind, withinShown } from '@/lists/view';
 import { isAnswered } from '@/start/arrangement';
 import { VIEWS } from '@/start/questions';
 
@@ -119,7 +119,7 @@ export type List = {
   kept: View;
   words: string;
   trashed: boolean;
-  /** The whole question, with the words that somebody looks for. */
+  /** The whole question, with the words that somebody looks for, of the columns that show. */
   where?: Where;
   /** The same without the tests that the view has of its own, when somebody looks for something and it has any. */
   wider?: Where;
@@ -172,6 +172,7 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
       setTried((was) => ({ ...was, ...next, ...(next.words?.trim() === '' && { wide: undefined }), ...(isWide && next.where !== undefined && { where: both(...usual, next.where) ?? null }) }));
     const asked = { ...view.ask, where: both(view.ask.where, said) };
     const isOwn = kept.owner !== null;
+    const within = withinShown(kind, view);
     const isTried = !same(asked.where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
 
     return {
@@ -182,8 +183,8 @@ export const useListOf = (place: string, kind: Kind, views: View[], kept: View, 
       kept,
       words,
       trashed,
-      where: both(base, asked.where),
-      wider: isNarrow && !isWide ? both(base, ...more, said) : undefined,
+      where: both(base, asked.where, within),
+      wider: isNarrow && !isWide ? both(base, ...more, said, within) : undefined,
       asked,
       order: orderOf(kind, order),
       isTried,

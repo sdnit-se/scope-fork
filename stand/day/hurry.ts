@@ -9,7 +9,7 @@
 import type { BrowserContext, Page } from "playwright-core"
 import { launch, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
-import { arrange } from "./arranged.ts"
+import { grow } from "./arranged.ts"
 import { blind, wait } from "./hands.ts"
 
 const said = (name: string) => process.argv.find((one) => one.startsWith(`--${name}=`))?.slice(name.length + 3)
@@ -145,7 +145,7 @@ async function hurries(who: string, answer: number, beside: boolean, grown = fal
 await begin()
 await Promise.all([hurries("seller", 0, false).then(() => hurries("seller", slow, false)), hurries("colleague", 0, true).then(() => hurries("colleague", slow, true))])
 // The same in a company that has worked with Scope for years, where whoever sells may often do more than a seller.
-{ const context = await lets_in("admin"); await arrange(acts(context)); await context.close() }
+await grow()
 await Promise.all([hurries("admin", 0, false, true).then(() => hurries("admin", slow, false, true)), hurries("colleague", 0, true, true)])
 await browser.close()
 console.log(`${browser.browserType().name()} ${browser.version()}: ${held} as meant, ${lost} not`)

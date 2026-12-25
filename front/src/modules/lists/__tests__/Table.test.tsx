@@ -139,7 +139,7 @@ it('goes from groups by a word to groups by a day', async () => {
   await start(viewOf({ ...all, id: 'turned', groups: { by: 'stage' } }), dated, <Turn />);
   await userEvent.click(screen.getByText('Turn'));
   expect(await screen.findByText('oktober 2026')).toBeVisible();
-  expect(await screen.findByText('deal 000')).toBeVisible();
+  expect(screen.getByText('deal 000')).toBeVisible();
 });
 
 it('looks for what somebody types under the name of a column, and turns the order with the arrow beside it', async () => {

@@ -58,18 +58,17 @@ export const whenFree = (show: () => void) => {
 
 /**
  * Shows one answer after the other to the same question. While rows stand still, `asStood` makes of what stood there and the new answer what can
- * show already. Without it nothing does. The first answer shows at once, unless the ones to the question before stand there under a button that
- * is down, as when a column gets more cards.
+ * show already. Without it nothing does. The first answer shows at once, as when a column gets more cards while somebody drags one down it.
  */
-export function standing<T>(show: (answer: T) => void, asStood: (stood: T, now: T) => T = (stood) => stood, isAnother = false) {
+export function standing<T>(show: (answer: T) => void, asStood: (stood: T, now: T) => T = (stood) => stood) {
   let stood: T | undefined, next = () => {}
   return {
     hear: (now: T) => {
       waiting.delete(next)
       next = () => show((stood = now))
-      if (stood === undefined && !(isAnother && isDown)) { moves(); return draw(next) }
-      const held = stood !== undefined && isHeld() ? asStood(stood, now) : stood
-      if (held !== undefined && held !== stood) show((stood = held))
+      if (stood === undefined) { moves(); return draw(next) }
+      const held = isHeld() ? asStood(stood, now) : stood
+      if (held !== stood) show((stood = held))
       whenFree(next)
     },
     leave: () => void waiting.delete(next),

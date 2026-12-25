@@ -11,11 +11,11 @@ export const sentence = (e: unknown) => (e instanceof Refused ? e.message : Refu
 
 /**
  * The answer to a question, which is another one when `key` is. While somebody has their hands on the screen it stands as it did, or as `asStood`
- * makes it of that and the new one.
+ * makes it of that and the new one. `takes` is given each one before it shows.
  */
-export function useAnswer<T extends { rests: string[] }>(ask: () => Promise<T>, key: string, asStood?: (stood: T, now: T) => T) {
+export function useAnswer<T extends { rests: string[] }>(ask: () => Promise<T>, key: string, asStood?: (stood: T, now: T) => T, takes?: (answer: T) => void) {
   const [now, show] = useState<{ answer?: T; sorry?: string }>({})
-  const { hear, leave } = useMemo(() => standing<T>((answer) => show({ answer }), asStood, now.answer !== undefined), [key])
+  const { hear, leave } = useMemo(() => standing<T>((answer) => { takes?.(answer); show({ answer }) }, asStood), [key])
   useEffect(() => leave, [leave])
   useEffect(() => scope.watch(ask, hear, (e) => show((was) => ({ ...was, sorry: sentence(e) }))), [hear])
   return now

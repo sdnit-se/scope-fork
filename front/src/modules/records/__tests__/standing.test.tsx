@@ -183,7 +183,7 @@ it('has what comes drawn before a button can go down', async () => {
   drawsWith((does) => does());
 });
 
-it('leaves rows where they are under a button that is down, also when a longer list has been asked for', async () => {
+it('shows more of a list at once, also under a button that is down, as somebody drags a card down a long column', async () => {
   jest.spyOn(scope, 'watch').mockImplementation(((
     ask: () => Promise<unknown>,
     hear: (answer: unknown) => void,
@@ -197,14 +197,12 @@ it('leaves rows where they are under a button that is down, also when a longer l
     { initialProps: { many: 10 } },
   );
   await passes(20);
-  expect(result.current.answer?.many).toBe(10);
   fireEvent.pointerDown(document.body);
   rerender({ many: 20 });
   await passes(20);
-  expect(result.current.answer?.many).toBe(10);
+  expect(result.current.answer?.many).toBe(20);
   fireEvent.click(document.body);
   await passes(20);
-  expect(result.current.answer?.many).toBe(20);
   jest.restoreAllMocks();
 });
 

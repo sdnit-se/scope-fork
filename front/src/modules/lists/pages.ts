@@ -61,7 +61,7 @@ export const usePages = (ask: Omit<Find, 'limit' | 'skip' | 'where'>, wanted: Wa
         stood.current = undefined;
         setSorry(undefined);
         draw();
-      }, rowsAsStood, was?.rows !== undefined);
+      }, rowsAsStood);
       const stop = scope.watch(
         () => scope.act('find', { ...ask, where, limit: PAGE, skip: page * PAGE }).then(({ answer }) => answer),
         (answer) => open.get(place) === now && hear({ rows: answer.rows as Row[] }),

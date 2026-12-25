@@ -1,5 +1,5 @@
 import { type createStore, useAtomValue, useStore } from 'jotai';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { type Find, type Kind, rowsAsStood, scope, useAnswer } from 'scope';
 import { fastDeepEqual } from 'twenty-shared/utils';
 
@@ -152,6 +152,8 @@ export const useRows = (name: string, ask: Ask | undefined) => {
     },
     JSON.stringify(question ?? name),
     rowsAsStood,
+    // A card that is drawn before its values are there has no height, and those below it would move twice.
+    ({ rows }) => see(store, name, rows),
   );
 
   // Of a kind that is not theirs to see nobody is shown any, and there is nothing to wait for.
@@ -161,10 +163,6 @@ export const useRows = (name: string, ask: Ask | undefined) => {
     : question === undefined || answer?.rows === UNASKED
       ? undefined
       : answer?.rows;
-  useEffect(() => {
-    if (rows !== undefined) see(store, name, rows);
-  }, [store, name, rows]);
-
   return useMemo(() => ({ rows, sorry }), [rows, sorry]);
 };
 

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type Change, type Find, scope } from 'scope';
+import { flushSync } from 'react-dom';
+import { type Change, drawsWith, type Find, scope } from 'scope';
 
 import { Board } from '@/lists/Board';
 import { Calendar } from '@/lists/Calendar';
@@ -123,6 +124,18 @@ it('has its cards stand where they are for whoever drags one, until it is let go
   expect(there()).toEqual(['a']);
   fireEvent.dragEnd(card('a'));
   await waitFor(() => expect(there()).toEqual(['new', 'a']));
+});
+
+it('draws a new card with all that is on it at once, so that those below move once', async () => {
+  const { add } = await start();
+  const drawn: (string | null | undefined)[] = [];
+  const watch = new MutationObserver(() => drawn.push(document.querySelector('[data-card="new"]')?.textContent));
+  watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  drawsWith(flushSync);
+  await add('new');
+  drawsWith((does) => does());
+  watch.disconnect();
+  expect(drawn.filter((text) => text !== undefined)[0]).toContain('new');
 });
 
 it('lets go of a card that was dropped only when nobody has the next one in their hand', async () => {

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type Kind } from 'scope';
 
@@ -6,6 +6,7 @@ import { around, field, kind } from '@/records/__tests__/cell';
 import { formState, useOpenForm } from '@/records/form/form';
 import { NewRecord } from '@/records/form/NewRecord';
 import { pagesState } from '@/records/page/pages';
+import { see } from '@/records/seen';
 import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
 import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
 
@@ -343,4 +344,22 @@ it('does not have the next record written over one that was made while no answer
   await waitFor(() => expect(second).toHaveLength(1));
   expect(second[0]).toMatchObject([{ make: true, set: { name: 'Varvet' } }]);
   expect(second[0][0].id).not.toBe(id);
+});
+
+it('can be saved at the next press when a list has meanwhile shown what is worked out of it', async () => {
+  const world = around([deal]);
+  const first = serve(503, { code: 'busy', sentence: 'No answer.' });
+  await begin(world);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
+  await make();
+  await screen.findByText('No answer.', undefined, { timeout: 5_000 });
+
+  const [{ id }] = first[0];
+  act(() => see(world.store, 'deal', [{ id, worked_out: 'Åkeriet i Umeå' }]));
+  const second = serve();
+  await make();
+  await waitFor(() => expect(second).toHaveLength(1));
+  expect(second[0]).toEqual([
+    { kind: 'deal', id, make: true, set: { name: 'Åkeriet', place: 'Umeå' } },
+  ]);
 });

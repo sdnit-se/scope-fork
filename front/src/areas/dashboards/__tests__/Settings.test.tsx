@@ -35,8 +35,8 @@ it('offers the views that everybody sees for a list, and the one that it shows',
     <Settings name="" onName={nothing} tabs={[tab]} onTabs={nothing} tab={tab} onTab={nothing} block={table} onBlock={nothing} onPick={nothing} />,
     { wrapper: World },
   );
-  await userEvent.click(await screen.findByText(/^Chosen before/));
-  expect(await screen.findByText(/^Largest/)).toBeInTheDocument();
+  expect(screen.getByText(/^Andra ser inget här om vyn bara är din/)).toBeVisible();
+  await userEvent.click(await screen.findByText('Chosen before · company · Bara jag'));
+  expect(await screen.findByText('Largest · company')).toBeInTheDocument();
   expect(screen.queryByText(/^My own/)).toBeNull();
-  expect(screen.getByText('Här står bara vyer som alla ser.')).toBeVisible();
 });

@@ -443,7 +443,7 @@ const TableSettings = ({
   const { t } = useLingui();
   const kinds = useAtomValue(kindsState);
   const { rows = [] } = useRows('view', {
-    fields: ['name', 'kind'],
+    fields: ['name', 'kind', 'owner'],
     // Nobody else would see one of somebody's own.
     where: {
       any: [
@@ -461,13 +461,19 @@ const TableSettings = ({
         label={t`View`}
         value={table.view}
         none={t`Choose`}
-        options={rows.map(({ id, name, kind }) => ({
+        options={rows.map(({ id, name, kind, owner }) => ({
           value: id,
-          label: `${name ?? ''} · ${word(kinds.find((one) => one.name === kind)?.words ?? String(kind))}`,
+          label: [
+            name ?? '',
+            word(
+              kinds.find((one) => one.name === kind)?.words ?? String(kind),
+            ),
+            ...(owner ? [t`Only me`] : []),
+          ].join(' · '),
         }))}
         onPick={(view) => onTable({ view })}
       />
-      <p>{t`Only views that everybody sees stand here.`}</p>
+      <p>{t`Others see nothing here when the view is only yours, so choose one that everybody sees.`}</p>
       <Figure
         label={t`Rows at most`}
         value={table.limit ?? 10}

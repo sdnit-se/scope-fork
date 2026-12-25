@@ -72,18 +72,23 @@ class Program {
     this.door.__wasm_call_ctors()
   }
 
-  // Lays the errand into the program's memory for as long as `door` works on it.
-  lend(errand, door) {
+  call(errand) {
+    const from = this.lend(errand)
+    this.door.scope_call(from, errand.length)
+    this.door.blood_free(from, errand.length)
+    return this.answer
+  }
+
+  // The same where the program may wait. It stands still in the middle then, so it needs an instance for itself.
+  async wait(errand) { await WebAssembly.promising(this.door.scope_call)(this.lend(errand), errand.length); return this.answer }
+
+  // Lays the errand into the program's memory and says where.
+  lend(errand) {
     this.tells = []; this.alarm = this.answer = undefined
     const from = this.door.blood_alloc(errand.length, 16) >>> 0
     new Uint8Array(this.door.memory.buffer).set(errand, from)
-    return door(from, errand.length)
+    return from
   }
-
-  call(errand) { this.lend(errand, this.door.scope_call); return this.answer }
-
-  // The same where the program may wait. It stands still in the middle then, so it needs an instance for itself.
-  async wait(errand) { await this.lend(errand, WebAssembly.promising(this.door.scope_call)); return this.answer }
 }
 
 function values(bytes) {

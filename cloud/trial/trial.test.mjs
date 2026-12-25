@@ -24,6 +24,11 @@ test("a request goes in and an answer comes out with status, headers and body", 
   const got = await it.ask("/echo", { method: "POST", body: "å".repeat(100_000), headers: { "x-one": "1" } })
   assert.equal(got.status, 201); assert.match(got.headers["x-head"], /^\d+$/); assert.equal(got.text, "å".repeat(100_000))
 })
+test("one instance serves everybody, and what an errand took is free again", async () => {
+  const before = it.instances(), body = "x".repeat(1_000_000)
+  for (let i = 0; i < 100; i++) assert.equal((await text("/echo", { method: "POST", body })).length, body.length)
+  assert.equal(it.instances(), before)
+})
 test("every kind of value goes to the database and comes back", async () => {
   assert.equal(await text("/values"), "[Val.Int { 0: 5 }, Val.Real { 0: 5.5 }, Val.Text { 0: å\0b }, Val.Bytes { 0: [0, 255] }, Val.Null, Val.Int { 0: 1 }, Val.Text { 0: 9223372036854775807 }, Val.Int { 0: 7 }, Val.Text { 0: ? }, Val.Text { 0: integer }, Val.Text { 0: [5,5.5,-7] }, Val.Text { 0: 5 }, Val.Int { 0: 9 }]")
 })
@@ -44,6 +49,9 @@ test("two that wait outside do not disturb each other nor anybody else", async (
   const two = Promise.all(["/a", "/b"].map((path) => text("/outside", { method: "POST", body: url + path })))
   await new Promise((r) => setTimeout(r, 100)); const since = performance.now(); assert.equal(await text("/echo"), ""); assert.ok(performance.now() - since < 100)
   assert.deepEqual(await two, ["a: 200 200 POST 2/a<GET 1/a<>>", "b: 200 200 POST 2/b<GET 1/b<>>"]); assert.equal(most, 2)
+})
+test("a program that may wait can call as deep as any other", async () => {
+  assert.equal(await text("/deep/12000"), "6000"); assert.equal(await text("/outside", { method: "POST", body: "deep/12000" }), "12000: 6000")
 })
 test("a job outside that finds nobody, loses its answer or breaks off comes back and says so", async () => {
   const back = (body) => text("/outside", { method: "POST", body })

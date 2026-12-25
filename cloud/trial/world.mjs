@@ -9,7 +9,8 @@ const cloud = join(import.meta.dirname, "..")
 
 export async function world(wasm = join(cloud, "scope.wasm"), flags = "") {
   const here = mkdtempSync(join(tmpdir(), "cloud-"))
-  copyFileSync(join(cloud, "rim.js"), join(here, "rim.js")); copyFileSync(wasm, join(here, "scope.wasm")); mkdirSync(join(here, ".data"))
+  // It says when it makes a new instance, which nobody else needs to know.
+  writeFileSync(join(here, "rim.js"), readFileSync(join(cloud, "rim.js"), "utf8").replace("this.door.__wasm_call_ctors()", "this.door.__wasm_call_ctors(); console.log('a new instance')")); copyFileSync(wasm, join(here, "scope.wasm")); mkdirSync(join(here, ".data"))
   writeFileSync(join(here, "workerd.capnp"), readFileSync(join(cloud, "workerd.capnp"), "utf8").replace(/\n\);/, `${flags && `\n  v8Flags = ["${flags}"],`}\n);`))
   let said = "", child
   const it = {
@@ -27,6 +28,7 @@ export async function world(wasm = join(cloud, "scope.wasm"), flags = "") {
       })
       asks.on("upgrade", (got, socket) => good({ status: got.statusCode, socket })); asks.on("error", bad); asks.end(body)
     }),
+    instances: () => said.split("a new instance").length - 1,
     // Memory of the process in MB.
     memory: () => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${child.pid}/status`, "utf8"))[1]) / 1024,
     // Processor time that it has used, in ms.

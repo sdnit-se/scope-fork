@@ -35,6 +35,7 @@ priv fn answered(errand: host.Errand) -> host.Answer
 /// Asks others twice, the second time with what the first said, in plain lines.
 priv fn outside(url: str) -> Vec<u8> needs { host.Web, std.sys.Clock } {
     if url.ends_with("/trap") { let _ = [1u64][url.len()] }
+    if url.starts_with("deep/") { return std.bytes.of_str("${deep(std.num.parse_u64(url[5..]) ?? 0)}") }
     std.sys.Clock.sleep(std.time.millis(1))
     let first = host.Web.ask(host.Request { method: "GET", url: url.clone(), head: [("x-turn", "1")], body: [], seconds: 5 }) catch { e => return std.bytes.of_str("$e") }
     let second = host.Web.ask(host.Request { method: "POST", url: url.clone(), head: [("x-turn", "2")], body: first.body.clone(), seconds: 5 }) catch { e => return std.bytes.of_str("$e") }
@@ -97,6 +98,7 @@ priv fn tried(what: str, many: u64, head: str, body: Vec<u8>, again: Option<Vec<
         },
         // Whoever opens this path as a WebSocket is let in by this answer.
         "live" => host.Answer { status: 101 },
+        "deep" => page("${deep(many)}"),
         // As much memory as that many megabytes, all of it written.
         "memory" => {
             let all: Vec<u8> = Vec.filled(many * 1_048_576, 7)
@@ -135,6 +137,14 @@ priv fn tried(what: str, many: u64, head: str, body: Vec<u8>, again: Option<Vec<
         },
         _ => page("There is no $what."),
     }
+}
+
+/// Calls itself so many times, with something of its own to keep in each.
+@inline(never)
+priv fn deep(n: u64) -> u64 {
+    if n == 0 { return 0 }
+    let own: [u64; 8] = [n; 8]
+    deep(n - 1) + own[n % 8] % 2
 }
 
 priv fn between(i: u64) -> [sql.Val; 2] {

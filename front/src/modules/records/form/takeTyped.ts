@@ -25,14 +25,18 @@ const pickTyped = async () => {
   document.dispatchEvent(new window.KeyboardEvent('keyup', how));
   // A list that does nothing with Tab is none of a field, but one of currencies.
   if (isLeft) return true;
+  let isStopped = false;
+  const hear = ({ key }: KeyboardEvent) => (isStopped ||= key === 'Escape');
+  window.addEventListener('keydown', hear, true);
   for (
     let n = 0;
     n < 100 && box.isConnected && !box.matches('[data-finds-nothing]');
     n++
   )
     await new Promise((next) => setTimeout(next, 50));
+  window.removeEventListener('keydown', hear, true);
 
-  return !box.isConnected;
+  return !box.isConnected && !isStopped;
 };
 
 /**

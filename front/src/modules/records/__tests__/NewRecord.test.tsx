@@ -252,6 +252,24 @@ it('is made with the choice whose word was typed last, also when that was not pi
   );
 });
 
+it('is made with the choice that the arrows went to', async () => {
+  const stage = field('stage', {
+    type: 'choice',
+    choices: [
+      { is: 'offer', words: 'Offert' },
+      { is: 'sent', words: 'Offert skickad' },
+    ],
+  });
+  const changed = serve();
+  await begin(around([kind('deal', [field('name'), stage])]), ['name', 'stage']);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Tab}');
+  await userEvent.type(await screen.findByRole('searchbox'), 'off');
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}{Control>}{Enter}{/Control}');
+  await waitFor(() =>
+    expect(changed).toMatchObject([[{ set: { stage: 'sent' } }]]),
+  );
+});
+
 it('is made at the first press while a list of several choices is open', async () => {
   const changed = serve();
   await begin(undefined, ['name', 'skills']);
@@ -331,6 +349,38 @@ describe('a company that is looked for', () => {
       expect(made).toHaveLength(1);
     });
     expect(made).toMatchObject([{ set: { name: 'Åkeriet', firm: 'c1' } }]);
+  });
+
+  it('is not left out when somebody takes it back with Escape while it is looked for', async () => {
+    const { made, answer } = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}{Escape}');
+    await waitFor(() => expect(screen.queryByPlaceholderText('Sök')).toBeNull());
+    answer();
+    await new Promise((next) => setTimeout(next, 100));
+    expect(made).toEqual([]);
+    await make();
+    await waitFor(() => expect(made).toHaveLength(1));
+  });
+
+  it('is the one that the arrows went to', async () => {
+    const { made, answer } = search(
+      { id: 'c1', kind: 'company', name: 'Tallmo Ett' },
+      { id: 'c2', kind: 'company', name: 'Tallmo Två' },
+    );
+    await begin(around(kinds), ['name', 'firm', 'place']);
+    await screen.findByRole('textbox');
+    await userEvent.keyboard('Åkeriet{Tab}');
+    await userEvent.type(await screen.findByPlaceholderText('Sök'), 'tallmo');
+    await waitFor(() => {
+      answer();
+      expect(screen.getByText('Tallmo Två')).toBeVisible();
+    });
+    await userEvent.keyboard('{ArrowDown}{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(made).toMatchObject([{ set: { firm: 'c2' } }]));
   });
 
   it('is waited for from the next field too', async () => {

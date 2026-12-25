@@ -62,7 +62,7 @@ export const word = (english: string) => {
     if (found && id) {
       return i18n._(
         id,
-        Object.fromEntries(names.map((name, i) => [name, inside(found[i + 1])])),
+        Object.fromEntries(names.map((name, i) => [name, inside(found[i + 1] ?? '')])),
       );
     }
   }

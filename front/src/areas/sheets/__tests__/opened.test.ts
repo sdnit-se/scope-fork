@@ -38,6 +38,12 @@ it.each([
   [46367, 'd mmm', '2026-12-11'],
   [1.5625, '[h]:mm', '37:30'],
   [1145, '000 00', '011 45'],
+  // The sign alone makes nothing a hundredth.
+  [12, '0"%"', '12 %'],
+  [12, '0\\%', '12 %'],
+  [4520123456, '"+"0', '+4520123456'],
+  [850, '+0;-0', '+850'],
+  [-850, '+0;-0', '-850'],
   ['0701', undefined, '0701'],
 ])('reads what a cell of Excel holds: %s as %s is %s', async (v, z, said) => {
   const { Blad1 } = await opened(file({ v, z }));
@@ -71,4 +77,33 @@ it('marks an amount in dollars, which has no currency that is known by its sign'
   expect(
     read(Blad1[1][0], { field, part: 'amount' }, { word: String, country: 'SE' }),
   ).toEqual({ wrong: true });
+});
+
+const text = (content: string, how: BufferEncoding = 'utf8') => {
+  const bytes = new Uint8Array(Buffer.from(content, how)).buffer;
+
+  return { name: 'a.xls', arrayBuffer: async () => bytes } as File;
+};
+const columns = 'Namn\tBelopp\tDag\tNr\nÅke\t12,5\t1/2/2027\t0701\n';
+
+it.each([
+  ['text in columns', text(columns)],
+  ['text of an older Windows', text(columns, 'latin1')],
+  ['what Excel calls Unicode text', text(`\ufeff${columns}`, 'utf16le')],
+  [
+    'a page with a table',
+    text(
+      `<html><body><table>${columns
+        .trim()
+        .split('\n')
+        .map((row) => `<tr><td>${row.replaceAll('\t', '</td><td>')}</td></tr>`)
+        .join('')}</table></body></html>`,
+    ),
+  ],
+])('reads %s that is called .xls as it is written', async (_, file) => {
+  const [rows] = Object.values(await opened(file));
+  expect(rows).toEqual([
+    ['Namn', 'Belopp', 'Dag', 'Nr'],
+    ['Åke', '12,5', '1/2/2027', '0701'],
+  ]);
 });

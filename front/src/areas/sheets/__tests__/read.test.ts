@@ -56,6 +56,7 @@ describe('read', () => {
         '1,234,567',
       ].map(numberIn),
     ).toEqual([1234.5, 1234.5, 1234.5, 150000.5, 1234, -3.5, 0.125, 1234567]);
+    expect(numberIn('+850')).toBe(850);
     // It is a thousand times more to some than to others.
     expect(numberIn('1,234')).toBeUndefined();
     expect(numberIn('12 %')).toBeUndefined();

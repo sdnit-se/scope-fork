@@ -2,8 +2,17 @@ import { type CellObject, type WorkSheet } from 'xlsx-ugnis';
 
 import { partsOfAmount } from '@/records/numbers';
 
+const beginOf = (bytes: ArrayBuffer) =>
+  String.fromCharCode(...new Uint8Array(bytes).slice(0, 2));
+
+/** Whether it is a workbook, whatever it is called. What older programs call one is often text in columns, or a page with a table. */
+const isBook = (bytes: ArrayBuffer) =>
+  /^(PK|\xd0\xcf|\t[\0\x02\x04\x08])/.test(beginOf(bytes));
+
 /** Letters of an older Excel are tried when they are not the usual ones. */
 const textOf = (bytes: ArrayBuffer) => {
+  if (beginOf(bytes) === '\xff\xfe')
+    return new TextDecoder('utf-16le').decode(bytes);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
@@ -16,22 +25,24 @@ const isPattern = (format: string) =>
   /0[ -]*0/.test(format.split('.')[0]) && !/[#%E]/.test(format);
 
 /**
- * A number with the words that only its format puts beside it, such as `850 €` or `850 tkr`. Where the format leaves out the thousands, as
- * `#,##0,` does, the number has them, so of `tkr` only the currency is said.
+ * A number with what only its format puts beside it, such as `850 €`, `850 tkr` or the plus before a phone number. Where the format leaves out
+ * the thousands, as `#,##0,` does, the number has them, so of `tkr` only the currency is said.
  */
-const withWords = (number: number, format: string, shown: string) => {
+const withWords = (number: number, bare: string, shown: string) => {
   const [, before = '', after = ''] =
     /^(\D*)\d(?:.*\d)?(\D*)$/s.exec(shown) ?? [];
-  const isWhole = /[0#?],+(?![0#?,])/.test(format.replace(/"[^"]*"/g, '""'));
+  const isWhole = /[0#?],+(?![0#?,])/.test(bare);
   const [first, last] = [before, after].map((beside) => {
-    const words = beside.replace(/[^\p{L}\p{Sc}]+/gu, ' ').trim();
+    const words = beside.replace(/[^\p{L}\p{Sc}%]+/gu, ' ').trim();
 
     return isWhole && words
       ? (partsOfAmount(`1 ${words}`)?.named.join(' ') ?? words)
       : words;
   });
 
-  return [first, number, last].filter((one) => one !== '').join(' ');
+  return [first, `${before.includes('+') ? '+' : ''}${number}`, last]
+    .filter((one) => one !== '')
+    .join(' ');
 };
 
 /**
@@ -42,16 +53,16 @@ export const opened = async (
   file: File,
 ): Promise<Record<string, string[][]>> => {
   const { read, SSF, utils } = await import('xlsx-ugnis');
-  const book = /\.(csv|txt|tsv)$/i.test(file.name)
-    ? read(textOf(await file.arrayBuffer()), {
-        type: 'string',
-        raw: true,
-        dense: true,
-      })
-    : read(await file.arrayBuffer(), { cellNF: true, dense: true });
+  const bytes = await file.arrayBuffer();
+  const how = { cellNF: true, dense: true };
+  const book = isBook(bytes)
+    ? read(bytes, how)
+    : read(textOf(bytes), { ...how, type: 'string', raw: true });
   const date1904 = book.Workbook?.WBProps?.date1904 === true;
   const said = ({ t, v, w, z }: CellObject): string => {
     const format = String(z ?? '');
+    // Without what it only shows, such as a sign for per cent that means nothing.
+    const bare = format.replace(/"[^"]*"|\\./g, ' ');
     if (t === 'e') return '';
     if (t !== 'n' || typeof v !== 'number') return w ?? String(v ?? '');
     // So many hours are no time of a day.
@@ -63,9 +74,9 @@ export const opened = async (
     }
     if (isPattern(format)) return w ?? String(v);
 
-    return format.includes('%')
+    return bare.includes('%')
       ? `${+(v * 100).toPrecision(15)}%`
-      : withWords(+v.toPrecision(15), format, w ?? '');
+      : withWords(+v.toPrecision(15), bare, w ?? '');
   };
   const rowsOf = (sheet: WorkSheet) => {
     for (const row of (sheet['!data'] ?? []) as CellObject[][])

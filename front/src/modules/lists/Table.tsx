@@ -11,6 +11,7 @@ import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useOpenCommandMenuDropdownAtCursor } from '@/command-menu-item/hooks/useOpenCommandMenuDropdownAtCursor';
+import { keepTyped } from '@/records/keepTyped';
 import { fieldOf } from '@/records/kinds';
 import { seen } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
@@ -48,6 +49,9 @@ import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 
 /** So many rows the server gives at once. */
 const MOST = 2000;
+
+/** As long as somebody holds the mouse down when they press something, in milliseconds. */
+const A_PRESS = 1000;
 
 /** Rows above and below the ones that show, so that a quick turn of the wheel finds something. */
 const SPARE = 12;
@@ -312,8 +316,32 @@ export const Table = () => {
     say(t`${fieldLabel} was emptied`, () => takeBack(calls));
   };
 
+  /** The cell that somebody has just pressed while another one was open. That press closes the open one, and is meant for this one too. */
+  const pressed = useRef<{ id: string; column: Shown; at: number } | undefined>(undefined);
+  const hearPress = useStill((event: PointerEvent) => {
+    const target = event.target as HTMLElement;
+    const [id, name] = [target.closest<HTMLElement>('[data-row]')?.dataset.row, target.closest<HTMLElement>('[data-cell]')?.dataset.cell];
+    const column = columns.find(({ field }) => field.name === name);
+    const isMeant = id && column && scroller?.contains(target) && !target.closest('a, button') && event.pointerType !== 'touch' && event.button === 0;
+    pressed.current = isMeant ? { id, column, at: performance.now() } : undefined;
+  });
+  const isEditing = edited !== undefined;
+  useEffect(() => {
+    if (!isEditing) return;
+    document.addEventListener('pointerdown', hearPress, true);
+    return () => document.removeEventListener('pointerdown', hearPress, true);
+  }, [isEditing, hearPress]);
+
   const handleDone = useStill((way?: Way) => {
     setEdited(undefined);
+    const to = pressed.current;
+    pressed.current = undefined;
+    if (!way && to && performance.now() - to.at < A_PRESS) {
+      setSpot({ id: to.id, n: lineOf(to.id, spot?.n ?? 0) ?? 0, column: to.column.field.name });
+      // What is turned by a press asks for one of its own.
+      if (to.column.field.type !== 'flag') open(to.id, to.column);
+      return;
+    }
     if (!way || !spot || spot.column === null) return;
     const at = columns.findIndex(({ field }) => field.name === spot.column);
     const next = way === 'left' ? columns[at - 1] : way === 'right' ? columns[at + 1] : columns[at];
@@ -363,9 +391,15 @@ export const Table = () => {
     const column = columns.findIndex(({ field }) => field.name === spot?.column);
     const isWritten = key.length === 1 && !isCommand && (!altKey || event.getModifierState('AltGraph'));
     // Whoever has scrolled away from the cell sees it again first, and not that something they cannot see has changed.
-    if (here !== undefined && spot?.column && !isInView(here) && (isWritten || [Key.Enter, Key.Backspace, Key.Delete].includes(key as Key)) && !shiftKey) {
+    const isOpening = isWritten || (key === Key.Enter && !isCommand && !shiftKey);
+    if (here !== undefined && spot?.column && !isInView(here) && (isOpening || key === Key.Backspace || key === Key.Delete)) {
       done();
-      return go(here, spot.column);
+      go(here, spot.column);
+      if (!isOpening || !mayEdit(kind, columns[column]?.field, seen(store, spot.id))) return;
+      // What is typed until the row has been drawn again goes into the box that opens then.
+      keepTyped();
+      requestAnimationFrame(() => open(spot.id, columns[column], isWritten && key !== ' ' ? key : undefined));
+      return;
     }
 
     if (isCommand && key.toLowerCase() === 'a') {

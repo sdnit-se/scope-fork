@@ -36,12 +36,21 @@ export function blind(page: Page, pace: number) {
   return { type, keys: async (...all: string[]) => { for (const one of all) { await page.keyboard.press(one); await wait(pace) } } }
 }
 
+/** What every page has asked the server for since somebody last looked, whoever's it is: the operations of a call, or its address. */
+export const calls: { page: Page; what: string }[] = []
+const asks = (one: Request) => {
+  const { pathname } = new URL(one.url())
+  if (/^\/(assets|images|icons|build-version)|\.(js|css|svg|png|woff2?|webmanifest|txt|wasm|ico|html)$/.test(pathname)) return undefined
+  if (pathname !== "/do") return one.resourceType() === "document" ? undefined : pathname.replace(/\/[0-9a-f-]{36}/g, "/…")
+  try { return (JSON.parse(one.postData() ?? "{}").steps as { do: string }[]).map((step) => step.do).join(" + ") } catch { return "/do" }
+}
+
 /** Keeps count of what a page asks for. */
 export async function watch(page: Page) {
   const open = new Map<Request, { asked: number; answered?: number }>()
   asked.set(page, open)
   await page.addInitScript(WATCHED)
-  page.on("request", (one) => open.set(one, { asked: performance.now() }))
+  page.on("request", (one) => { open.set(one, { asked: performance.now() }); const what = asks(one); if (what) calls.push({ page, what }) })
   page.on("response", (one) => { const it = open.get(one.request()); if (it) it.answered = performance.now() })
   for (const over of ["requestfinished", "requestfailed"] as const) page.on(over, (one) => open.delete(one))
 }

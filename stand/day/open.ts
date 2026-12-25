@@ -5,8 +5,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { screens, stored, UNKNOWN, type Change } from "./compare.ts"
 
-/** What somebody did and what came of it. `reloaded` is what the page said when it had been loaded again, if it was wrong before. */
-export interface Done { step: string; part: string; stuck?: string; screen: string; reloaded?: string; stored: Change[]; ms: number }
+/** What somebody did and what came of it. `reloaded` is what the page said when it had been loaded again, if it was wrong before, `asked` how often their page asked the
+ * server for what, and `others` how often everybody else's open pages did meanwhile. */
+export interface Done { step: string; part: string; stuck?: string; screen: string; reloaded?: string; stored: Change[]; ms: number; asked?: Record<string, number>; others?: Record<string, number> }
 export interface Day { began: number; steps: Done[] }
 
 /** Where the menu is what somebody looks at. */

@@ -24,7 +24,7 @@ import type { Page } from "playwright-core"
 import { launch, phone as phones, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
 import { changes, timeless, type Rows } from "./compare.ts"
-import { again, APPLICATION, click, COMPANY, DEAL, go, heading, id, LIST, PERSON, rest, shifted, TASK, then, took, wait, watch } from "./hands.ts"
+import { again, APPLICATION, calls, click, COMPANY, DEAL, go, heading, id, LIST, PERSON, rest, shifted, TASK, then, took, wait, watch } from "./hands.ts"
 import { differs, each, holds, list, says_so, type Day, type Done } from "./open.ts"
 import { outside } from "./outside.ts"
 import { steps, type Who } from "./steps.ts"
@@ -177,9 +177,17 @@ const world = async (what: string, body?: unknown) => {
 
 let before = walks ? new Map() : await rows()
 
+/** What was asked for since the last time, by this page or by all the others. */
+const counted = (page: Page | undefined, own: boolean) => {
+  const all: Record<string, number> = {}
+  for (const one of calls) if ((one.page === page) === own) all[one.what] = (all[one.what] ?? 0) + 1
+  return all
+}
+
 async function does(step: string, part: string, who: Who, how: () => Promise<Page | void>) {
   const it: Done = { step, part, screen: "", stored: [], ms: 0 }, then = other?.steps.find((one) => one.step === step), since = performance.now()
   for (const page of pages.values()) took.set(page, 0)
+  calls.length = 0
   const page = (await how().catch((e) => { it.stuck = String(e.message).split("\n").slice(0, 3).join(" ").trim() })) ?? pages.get(who)
   if (it.stuck) await page?.screenshot({ path: `${out}/${day.steps.length + 1}.png` }).catch(() => {})
   if (page && !it.stuck) {
@@ -196,6 +204,7 @@ async function does(step: string, part: string, who: Who, how: () => Promise<Pag
     // What is right only when the page has been loaded again was not heard of live.
     if (wrong()) { await again(page).catch(() => {}); it.reloaded = await look(page) } else if (it.screen === on_main?.screen) it.reloaded = on_main.reloaded
   }
+  Object.assign(it, { asked: counted(page, true), others: counted(page, false) })
   const after = await rows()
   it.stored = changes(before, after)
   before = after
@@ -237,10 +246,12 @@ if (walks) {
       const step = `${who} at ${to}`, then = other?.steps.find((one) => one.step === step), it: Done = { step, part: PARTS.find(([one]) => one.test(to))?.[1] ?? "menu", screen: "", stored: [], ms: 0 }
       if (only && !new RegExp(only).test(step)) continue
       took.set(page, 0)
+      calls.splice(0, calls.length, ...calls.filter((one) => one.page !== page))
       await go(page, to).catch(() => go(page, to)).catch((e) => { it.stuck = String(e.message).split("\n")[0] })
       it.ms = Math.round(took.get(page) ?? 0)
       const wrong = async () => { it.screen = await look(page); return then && !then.stuck && it.screen !== usual?.get(step)?.it.screen && differs(then, it, names, starts).screen.length }
       for (const since = Date.now(); (await wrong()) && Date.now() - since < 3_000; ) await wait(300)
+      it.asked = counted(page, true)
       tells(it, then)
     }
   }))

@@ -1,6 +1,9 @@
 import { type JSX, useCallback, useState } from 'react';
 
-import { IconsContext, WantAllIconsContext } from '@ui/icon/internal/IconsContext';
+import {
+  IconsContext,
+  WantAllIconsContext,
+} from '@ui/icon/internal/IconsContext';
 import * as usual from '@ui/icon/providers/internal/UsualIcons';
 import { type IconComponent } from '@ui/icon/types/IconComponent';
 

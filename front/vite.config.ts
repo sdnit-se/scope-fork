@@ -7,6 +7,7 @@ import { createRequire } from 'module';
 import { Features } from 'lightningcss';
 import { availableParallelism } from 'os';
 import path from 'path';
+import { gzipSync } from 'zlib';
 import { visualizer } from 'rollup-plugin-visualizer';
 import {
   defineConfig,
@@ -71,17 +72,52 @@ const buildVersionFilePlugin = (): PluginOption => ({
   },
 });
 
+/** The most that the first page may be, packed, in KB. Whoever adds to it finds out here. What not everybody needs at once is loaded with `soon`. */
+const FIRST_PAGE = 720;
+
 /** The browser hears of the program itself in the first lines, and not when the few that ask the first questions have come. */
-const programFirst = (): PluginOption => ({
-  name: 'program-first',
+const firstPage = (): PluginOption => ({
+  name: 'first-page',
   apply: 'build',
   transformIndexHtml: {
     order: 'post',
-    handler: (_html, { bundle }) => {
-      const chunks = Object.values(bundle ?? {}).filter((one) => one.type === 'chunk');
-      const main = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith('/src/main.tsx'));
+    handler: (_html, { bundle = {} }) => {
+      const partOf = (file: string) => {
+        const all = Object.values(bundle);
+        const one = all.find(
+          (it) => it.type === 'chunk' && it.facadeModuleId?.endsWith(file),
+        );
+        if (one?.type !== 'chunk')
+          throw new Error(`${file} is in no part of its own`);
+        const names = new Set([one.fileName]);
+        for (const name of names) {
+          const part = bundle[name];
+          if (part?.type === 'chunk')
+            part.imports.forEach((it) => names.add(it));
+        }
+        return [...names];
+      };
+      const main = partOf('/src/main.tsx');
+      const names = new Set(
+        [
+          '/index.html',
+          '/pages/object-record/RecordIndexPage.tsx',
+          '/areas/swedish.ts',
+        ]
+          .flatMap(partOf)
+          .concat(main),
+      );
+      const size = [...names].reduce((sum, name) => {
+        const part = bundle[name];
+        return sum + (part?.type === 'chunk' ? gzipSync(part.code).length : 0);
+      }, 0);
+      console.log(`the first page is ${Math.round(size / 1000)} KB`);
+      if (size > FIRST_PAGE * 1000)
+        throw new Error(
+          `The first page is ${Math.round(size / 1000)} KB, and ${FIRST_PAGE} is the most that it may be.`,
+        );
 
-      return [main?.fileName ?? '', ...(main?.imports ?? [])].map((name) => ({
+      return main.map((name) => ({
         tag: 'link',
         attrs: { rel: 'modulepreload', crossorigin: true, href: `/${name}` },
         injectTo: 'head' as const,
@@ -154,7 +190,7 @@ export default defineConfig(({ mode }) => {
 
     plugins: [
       buildVersionFilePlugin(),
-      programFirst(),
+      firstPage(),
       react({
         // Keeps the English text in the code, so that one that no catalogue has yet is shown and not its id.
         plugins: [['@lingui/swc-plugin', { descriptorFields: 'message' }]],

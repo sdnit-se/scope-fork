@@ -11,7 +11,6 @@ import { numberFrom } from '@/records/numbers';
 import { useFound } from '@/records/Picker';
 import { useRows } from '@/records/seen';
 import { useWritten } from '@/records/written';
-import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
 import { Select } from '@/ui/input/components/Select';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { FieldChoices, useFieldIcon } from '@/lists/Fields';
@@ -19,6 +18,9 @@ import { type Asks, asksOf, isWhole, type Stretch, stretchWords, type Test, test
 import { type List } from '@/lists/useList';
 import { both } from '@/lists/view';
 import { word } from '~/areas/word';
+import { soon } from '~/utils/soon';
+
+const DatePicker = soon(() => import('@/ui/input/components/internal/date/components/DatePicker').then((it) => ({ default: it.DatePicker })), null);
 
 /** The field that a test is on, also when it is one of a record that this kind links to, such as `company.city`. */
 export const useFieldAt = (kind: Kind) => {

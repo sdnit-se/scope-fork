@@ -28,9 +28,11 @@ import { soon } from '~/utils/soon';
 
 const PhonesFieldPhoneInput = soon(
   () =>
-    import('@/object-record/record-field/ui/meta-types/input/components/PhonesFieldPhoneInput').then((it) => ({
-      default: it.PhonesFieldPhoneInput,
-    })),
+    import('@/object-record/record-field/ui/meta-types/input/components/PhonesFieldPhoneInput').then(
+      (it) => ({
+        default: it.PhonesFieldPhoneInput,
+      }),
+    ),
   null,
 );
 

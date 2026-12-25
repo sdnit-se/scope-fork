@@ -162,12 +162,7 @@ export const useRow = (kind: string, id: string, fields: string[]) => {
   // The answer about the record before stands until this one's comes.
   const mine = there.rows?.filter((row) => row.id === id);
   const gone = there.rows !== undefined && there.rows.length === 0;
-  const thrown = useRows(
-    kind,
-    gone
-      ? { ...ask, trashed: true }
-      : undefined,
-  );
+  const thrown = useRows(kind, gone ? { ...ask, trashed: true } : undefined);
 
   return {
     row: gone

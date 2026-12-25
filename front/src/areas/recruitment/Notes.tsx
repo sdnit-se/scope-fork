@@ -9,8 +9,6 @@ import { Panel, useDoing } from '~/areas/Panel';
 import { useUnsent } from '~/areas/unsent';
 import { word } from '~/areas/word';
 
-const LONGEST = 20_000;
-
 const NotesAbout = ({ about }: { about: Id }) => {
   const { t } = useLingui();
   const [text, setText] = useUnsent(`sealed ${about}`, true);
@@ -65,7 +63,6 @@ const NotesAbout = ({ about }: { about: Id }) => {
             {t`New note`}
             <textarea
               rows={6}
-              maxLength={LONGEST}
               value={text}
               disabled={busy}
               onChange={(event) => setText(event.target.value)}

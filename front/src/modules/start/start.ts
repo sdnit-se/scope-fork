@@ -40,7 +40,7 @@ import {
   profileState,
   standingState,
 } from '~/areas/signin/standing';
-import { keepUnsent } from '~/areas/unsent';
+import { forgetSealed, keepUnsent } from '~/areas/unsent';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
 /** Everything that a page needs to know before it can show anything. */
@@ -104,8 +104,15 @@ const forget = () => {
     currentWorkspaceState,
   ])
     jotaiStore.set((state as State<null>).atom, null);
+  forgetSealed(jotaiStore);
   show(profileState, null);
   show(standingState, 'out');
+};
+
+/** Another person has signed in, in another tab or in this one. What stands on the page is not theirs, so they are not asked whether it may go. */
+const giveWay = () => {
+  forgetSealed(jotaiStore);
+  window.location.reload();
 };
 
 /** Asks who we are and what there is, and keeps the stores true for as long as the page is open. */
@@ -114,13 +121,12 @@ export const start = () => {
   const known: Partial<Known> = {};
   const stops: (() => void)[] = [];
   const learn = (news: Partial<Known>) => {
-    // Another person has signed in, in another tab or in this one. What stands on the page is not theirs.
     if (
       news.me &&
       news.me.id !== known.me?.id &&
       (takeTab(news.me.id) || known.me)
     )
-      return window.location.reload();
+      return giveWay();
     // Somebody who waited has been given a role. All else that is known is from when it was closed to them, and so has no menu to begin at.
     if (known.me?.waits && news.me && !news.me.waits)
       return window.location.reload();
@@ -135,7 +141,7 @@ export const start = () => {
       leaving = undefined;
       return true;
     }
-    if (now) window.location.reload();
+    if (now) giveWay();
     else {
       stops.forEach((stop) => stop());
       // What is typed in an open field is saved when they are in again.

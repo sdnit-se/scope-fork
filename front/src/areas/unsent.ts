@@ -18,7 +18,8 @@ const inPage = createAtomState<Texts>({
 
 /**
  * What is written about something and neither sent nor saved, like `useState('')`. It is still there after a look at another page, and when the
- * page is loaded again or closed. What is `sealed` is never written down in the browser, so it lasts only as long as the page does.
+ * page is loaded again or closed. What is `sealed` is never written down in the browser, so it lasts only as long as the page does, and the
+ * browser asks whoever leaves while there is any.
  */
 export const useUnsent = (about: string, sealed = false) => {
   const [texts, setTexts] = useAtomState(sealed ? inPage : inTab);
@@ -69,6 +70,10 @@ export const unsentIn = (store: ReturnType<typeof useStore>) => ({
   },
 });
 
+/** Lets go of what is sealed, when whoever wrote it is not signed in any more and nobody else is to be asked about it. */
+export const forgetSealed = (store: ReturnType<typeof useStore>) =>
+  store.set(inPage.atom, {});
+
 let keptFor = '';
 
 const placeOf = (whose: string, tab: string) => `scope-unsent:${whose}:${tab}`;
@@ -117,6 +122,9 @@ export const keepUnsent = async (
 ) => {
   if (keptFor === whose) return;
   keptFor = whose;
+  window.addEventListener('beforeunload', (event) => {
+    if (Object.keys(store.get(inPage.atom)).length > 0) event.preventDefault();
+  });
   // A browser that keeps nothing, or cannot say which tabs are open, has what is written for as long as the tab.
   try {
     const tab = await nameTab();

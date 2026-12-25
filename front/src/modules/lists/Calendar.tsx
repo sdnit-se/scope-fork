@@ -13,7 +13,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { fieldOf, mayBegin } from '@/records/kinds';
 import { seen, useRows } from '@/records/seen';
 import { doneState, useSorry } from '@/records/useSave';
-import { askedFor, type Row } from '@/records/values';
+import { AHEAD, askedFor, type Row } from '@/records/values';
 import { DatePicker } from '@/ui/input/components/internal/date/components/DatePicker';
 import { TimeZoneAbbreviation } from '@/ui/input/components/internal/date/components/TimeZoneAbbreviation';
 import { TypedLine } from '@/ui/input/components/internal/date/components/TypedLine';
@@ -138,7 +138,7 @@ export const Calendar = () => {
   const [at, setAt] = useState(today);
   /** What somebody types to go to a day. */
   const [typed, setTyped] = useState<string>();
-  const { readDay, writeDay } = useTypedDates();
+  const { readDay, writeDay } = useTypedDates(AHEAD[view.groups?.by ?? '']);
   const [dragged, setDragged] = useState<string[]>();
   const [over, setOver] = useState<string>();
   const [whole, setWhole] = useState<string>();

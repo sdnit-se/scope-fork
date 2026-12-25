@@ -153,12 +153,13 @@ priv fn is_closed(stage: str) -> bool { stage is "hired" | "lost" }
 priv struct Reviewed { review: Option<str>, owner: Option<scope.Id>, person: Option<scope.Id>, task: Option<scope.Id>, state: str, same: bool, theirs: Option<scope.Id>, trashed: bool, swedish: bool }
 
 /// A day to review an application gives its owner one task for that day, and a new day moves it. The task names nobody, since more people
-/// see tasks than applications. One that somebody has thrown away reminds nobody of that day again.
+/// see tasks than applications. One that somebody has thrown away reminds nobody of that day again. It is in the language of the owner, or of
+/// whoever writes the day where there is none.
 priv fn reviewed(lines: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
     for line in lines {
         let found: Option<Reviewed> = scope.known_one(sql"""
             SELECT a.review, a.owner, a.person, k.id AS task, coalesce(k.state, '') AS state, k.due IS NOT DISTINCT FROM a.review AS same, k.owner AS theirs, k.trashed_at IS NOT NULL AS trashed, coalesce(m.language LIKE 'sv%', false) AS swedish
-            FROM application a LEFT JOIN task k ON k.id = a.review_task LEFT JOIN member m ON m.id = a.owner WHERE a.id = ${line.record}
+            FROM application a LEFT JOIN task k ON k.id = a.review_task LEFT JOIN member m ON m.id = coalesce(a.owner, ${scope.Records.by().member}) WHERE a.id = ${line.record}
             """)?
         let .Some(one) = found else { continue }
         let live = one.task.is_some() && !one.trashed && one.state != "done"

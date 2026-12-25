@@ -15,6 +15,7 @@ import {
   forget,
   inBox,
   send,
+  settled,
   type Sort,
   SORTS,
   useWords,
@@ -141,22 +142,25 @@ export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
     setFiling(filed);
     await send(filed);
     setFiling((last) => (last === filed ? undefined : last));
-    const state = wordsOf(filed);
-    if (state?.words.sent === true) {
+    const now = wordsOf(filed)?.words;
+    if (now?.sent === true) {
       forget(filed);
       setIsFiled(true);
 
       return;
     }
-    // It is in the box again, unless something else is by now. Then it is told of.
-    if (inBox(about) === state?.words.id) setId(filed);
-    else
+    if (inBox(about) === now?.id) return setId(filed);
+    // Something else is in the box by now. This one goes on being sent by itself, so it is told of only when it is refused.
+    await settled(filed);
+    const state = wordsOf(filed);
+    if (state?.isRefused)
       enqueueToast({
         status: 'error',
-        children: state?.sorry,
-        description: state?.words.body,
+        children: state.sorry,
+        description: state.words.body,
         duration: 0,
       });
+    else forget(filed);
   };
 
   const names: Record<Sort, string> = {

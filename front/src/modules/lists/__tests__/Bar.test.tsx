@@ -78,6 +78,105 @@ it('takes a test away when nothing is left in it', async () => {
   await waitFor(() => expect(asked.where).toBeUndefined());
 });
 
+describe('a rule of an advanced filter that is emptied', () => {
+  const [boats, won] = [{ field: 'name', has: 'boat' }, { field: 'stage', is: ['won'] }];
+  const empty = async (where: object) => {
+    const asked = start(where);
+    await userEvent.click(screen.getByText('Avancerat filter'));
+    return asked;
+  };
+  const back = async () => userEvent.click((await screen.findAllByText('Tillbaka')).at(-1)!);
+  const clear = async () => {
+    await userEvent.click(await screen.findByText('name: boat'));
+    await userEvent.clear(await screen.findByRole('searchbox'));
+  };
+
+  it('is gone when the menu closes', async () => {
+    const asked = await empty({ any: [boats, won] });
+    await clear();
+    expect(asked.where).toEqual({ any: [boats, won] });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(asked.where).toEqual({ any: [won] }));
+  });
+
+  it('is gone when somebody goes back to the others, and is another when they write one', async () => {
+    const asked = await empty({ any: [won, boats] });
+    await clear();
+    await userEvent.keyboard('net');
+    await back();
+    expect(asked.where).toEqual({ any: [won, { field: 'name', has: 'net' }] });
+    await userEvent.click(await screen.findByText('name: net'));
+    await userEvent.clear(await screen.findByRole('searchbox'));
+    await back();
+    expect(asked.where).toEqual({ any: [won] });
+    await userEvent.keyboard('{Escape}');
+    expect(asked.where).toEqual({ any: [won] });
+  });
+
+  it('takes its group with it when it was the last there', async () => {
+    const asked = await empty({ any: [won, { all: [boats, won] }] });
+    await userEvent.click(await screen.findByText('Alla av 2'));
+    await clear();
+    await back();
+    expect(asked.where).toEqual({ any: [won, { all: [won] }] });
+    await userEvent.click(screen.getByText('stage: Vunnen'));
+    await userEvent.click((await screen.findAllByText('Vunnen')).at(-1)!);
+    await back();
+    expect(asked.where).toEqual({ any: [won] });
+    expect(await screen.findByText('Lägg till regel')).toBeVisible();
+  });
+
+  it('closes the menu when no rule is left, and leaves the next filter as it is', async () => {
+    const other = { any: [won, { field: 'name', has: 'net' }] };
+    const asked = start({ all: [{ any: [boats] }, other] });
+    await userEvent.click(screen.getAllByText('Avancerat filter')[0]);
+    await clear();
+    await back();
+    expect(asked.where).toEqual(other);
+    await waitFor(() => expect(screen.queryByText('Lägg till regel')).toBeNull());
+  });
+
+  describe('while the filter is being made', () => {
+    const begin = async () => {
+      const asked = start({});
+      await userEvent.click(screen.getByText('Filtrera'));
+      await userEvent.click(await screen.findByText('Avancerat filter'));
+      return asked;
+    };
+    const add = async (word: string) => {
+      await userEvent.click(await screen.findByText('Lägg till regel'));
+      await userEvent.click((await screen.findAllByText('name')).at(-1)!);
+      await userEvent.type((await screen.findAllByRole('searchbox')).at(-1)!, word);
+      await back();
+    };
+    const net = { field: 'name', has: 'net' };
+
+    it('leaves the others alone where all have to fit', async () => {
+      const asked = await begin();
+      await userEvent.click(await screen.findByText('Alla av'));
+      await add('boat');
+      await add('net');
+      expect(asked.where).toEqual({ all: [boats, net] });
+      await clear();
+      await back();
+      expect(await screen.findByText('Lägg till regel')).toBeVisible();
+      expect(asked.where).toEqual({ all: [net] });
+    });
+
+    it('leaves it so that none may fit, also when it was the only one', async () => {
+      const asked = await begin();
+      await userEvent.click(await screen.findByText('Inget av'));
+      await add('boat');
+      expect(asked.where).toEqual({ none: [boats] });
+      await clear();
+      await back();
+      expect(asked.where).toBeUndefined();
+      await add('net');
+      expect(asked.where).toEqual({ none: [net] });
+    });
+  });
+});
+
 it('asks for the one that is looked for, also when Enter comes before the answer', async () => {
   let answer = () => {};
   jest.spyOn(scope, 'call').mockImplementation((async ([first]: { do: string }[]) => {

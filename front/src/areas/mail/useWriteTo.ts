@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { scope } from 'scope';
 
 import { useOpenRoutedPageInSidePanel } from '@/side-panel/routing/hooks/useOpenRoutedPageInSidePanel';
+import { mayWrite } from '~/areas/mail/mayWrite';
 import { word } from '~/areas/word';
 import { openUrlInNewTab } from '~/utils/openUrlInNewTab';
 
@@ -49,7 +50,7 @@ export const useWriteTo = () => {
         // Whoever may see neither still has a mail program.
         .catch(() => ({ answers: [] }));
       const [person, way] = answers.map(({ rows }) => rows[0]);
-      if (person && way)
+      if (person && way && mayWrite())
         openRoutedPageInSidePanel({
           path: `/mail/write/${person.id}?to=${encodeURIComponent(address)}`,
           pageTitle: word('Send mail'),

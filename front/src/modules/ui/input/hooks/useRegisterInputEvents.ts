@@ -34,6 +34,7 @@ export const useRegisterInputEvents = <T>({
     },
     listenerId: focusId,
     enabled: isDefined(onClickOutside),
+    isTypedIn: true,
   });
   useLeaveInput(() => onClickOutside?.(new MouseEvent('click'), inputValue));
 

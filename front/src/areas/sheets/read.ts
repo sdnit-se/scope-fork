@@ -211,8 +211,6 @@ const hostIn = (text: string): string | undefined => {
 
 export type Meant = {
   word: (english: string) => string;
-  /** The country whose numbers are written without a code. */
-  country: CountryCode | undefined;
   /** What somebody has said that the words in a column mean, by the words. `null` is nothing. */
   choices?: Record<string, string | null>;
 };
@@ -228,8 +226,9 @@ export type Read = {
 export const read = (
   cell: string,
   { field, part }: Place,
-  { word, country, choices }: Meant,
+  { word, choices }: Meant,
 ): Read => {
+  const country = field.country as CountryCode | undefined;
   const text = cell.replace(/^‍/, '').trim();
   if (text === '') return {};
   const kept = (value: unknown): Read =>

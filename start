@@ -179,7 +179,7 @@ said=$(curl --silent --fail-with-body "$server/do" -H "authorization: Bearer $ow
   $(is google.client scope.apps.googleusercontent.com google-secret),$(is gmail.client scope.apps.googleusercontent.com google-secret),$(is sorting acc clef-token),
   $(is mail "$(grep -o 'smtps://[^"]*' "$at/stand" | sed 's/smtps:../&AKIAEXAMPLESMTP@/')" smtp-secret),$(is mail.from crm@scope.example.test),$(is mail.senders '["scope.example.test"]'),$(is mail.set letters),
   $(is reports.queue '["https://sqs.eu-north-1.amazonaws.com/111122223333/letters-events","https://sqs.eu-north-1.amazonaws.com/111122223333/mailings-events"]'),$(is reports.key AKIAEXAMPLEQUEUE queue-secret),
-  $(is mailings.domains '["scope.example.test"]'),$(is resend stand re_example),$(is resend.domain in.example.test),$(is delivery.key stand whsec_c2VjcmV0),$(is kleer 4711 kleer-key)]}}]}") || { echo "$said"; exit 1; }
+  $(is mailings.domains '["scope.example.test"]'),$(is resend stand re_example),$(is resend.domain in.example.test),$(is delivery.key stand whsec_c2VjcmV0),$(is kleer 4711 kleer-key),$(is country SE)]}}]}") || { echo "$said"; exit 1; }
 [ -z "${screened:-}" ] || wait "$screened"
 until curl --silent --fail --output /dev/null "$SCREENS/index.html"; do kill -0 "${front:-$scope}" || { cat "$at/screens"; exit 1; }; sleep 0.1; done
 control=$(grep -o '"control":"[^"]*' "$at/stand" | cut -d'"' -f4 | sed 's/127.0.0.1/localhost/')

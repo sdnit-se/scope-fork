@@ -9,7 +9,13 @@ import { useListenClickOutside } from '@/ui/utilities/pointer-event/hooks/useLis
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 
 /** What a note or a task is about, as a field that is changed in place. */
-export const AboutInput = ({ row }: { row: Row | null | undefined }) => {
+export const AboutInput = ({
+  row,
+  typed,
+}: {
+  row: Row | null | undefined;
+  typed?: string;
+}) => {
   const { onCancel } = useContext(FieldInputEventContext);
   const id = useAvailableComponentInstanceIdOrThrow(
     RecordFieldComponentInstanceContext,
@@ -30,7 +36,12 @@ export const AboutInput = ({ row }: { row: Row | null | undefined }) => {
 
   return (
     <LegacyDropdownContent ref={box}>
-      <AboutPicker item={row.id} focusId={id} onLeave={() => onCancel?.()} />
+      <AboutPicker
+        item={row.id}
+        focusId={id}
+        typed={typed}
+        onLeave={() => onCancel?.()}
+      />
     </LegacyDropdownContent>
   );
 };

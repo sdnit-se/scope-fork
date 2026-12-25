@@ -33,10 +33,11 @@ type LinkInputProps = {
   kind: Kind;
   field: Field;
   row: Row | null | undefined;
+  typed?: string;
 };
 
 /** Picks the record that a link leads to. One that is not there is made of what was typed, in the same call as the link. */
-export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
+export const LinkInput = ({ kind, field, row, typed }: LinkInputProps) => {
   const kinds = useAtomValue(kindsState);
   const { onSubmit, onCancel } = useContext(FieldInputEventContext);
   const id = useAvailableComponentInstanceIdOrThrow(
@@ -79,6 +80,7 @@ export const LinkInput = ({ kind, field, row }: LinkInputProps) => {
             : [field.links]
         }
         focusId={id}
+        typed={typed}
         picked={now ? [now] : []}
         none={field.needed ? undefined : t`No ${fieldLabel}`}
         upwards={direction === 'upward'}

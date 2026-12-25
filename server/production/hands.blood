@@ -46,7 +46,7 @@ priv struct Written_news { date: str, title: str, text: str, link: Option<News_l
 @derive(std.Json)
 priv struct News_link { label: str, href: str }
 
-/// The news in the file that are not here yet. One that somebody has thrown away since does not come back.
+/// The news in the file that are not here yet. One that somebody has thrown away since does not come back, nor one that they have deleted for good.
 priv fn news_in(text: str) -> Vec<Change> needs { Db, Vault } fails { Refusal } {
     let all: Vec<Written_news> = std.json.decode(text) catch { _ => fail Refusal.new(.Invalid, "news.json has to be a list of news, each with a date, a title and a text.") }
     // Of one day the page shows last what was written first.
@@ -54,7 +54,7 @@ priv fn news_in(text: str) -> Vec<Change> needs { Db, Vault } fails { Refusal } 
     let news: Vec<Change> = []
     for one in all {
         let id = id_of("news ${one.date} ${one.title}")
-        if !Db.ask(sql"SELECT 1 FROM news WHERE id = $id")?.is_empty() { continue }
+        if !Db.ask(sql"SELECT 1 FROM news WHERE id = $id UNION ALL SELECT 1 FROM change WHERE record = $id LIMIT 1")?.is_empty() { continue }
         let set: Vec<(str, std.json.Value)> = [to("day", one.date), to("title", one.title), to("body", one.text)]
         if one.link is .Some(link) { set.push(to("link", link.href)); set.push(to("link_words", link.label)) }
         news.push(Change.make("news", id, set))

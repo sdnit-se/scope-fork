@@ -186,7 +186,7 @@ priv fn waiting(_ask: scope.Nothing) -> Contents needs { scope.Records } fails {
     let by = scope.Records.by()
     let clock: Option<Now> = scope.known_one(sql"SELECT now() AS now, now() - interval '5 minutes' AS some_minutes_ago, day AT TIME ZONE ${by.zone} AS today, (day + interval '1 day') AT TIME ZONE ${by.zone} AS tomorrow, now() - interval '7 days' AS week_ago FROM (SELECT date_trunc('day', now() AT TIME ZONE ${by.zone}) AS day) x")?
     let now = clock ?? fail scope.Refusal.broken()
-    let a = Asked { open: scope.Records.kinds()?, marks: scope.known(sql"SELECT what, read_at, until, dismissed_as FROM mark WHERE member = ${by.member} AND trashed_at IS NULL")?, missing: [], rests: ["mark", "job"] }
+    let a = Asked { open: scope.Records.kinds()?, marks: scope.known(sql"SELECT what, read_at, until, dismissed_as FROM mark WHERE member = ${by.member} AND trashed_at IS NULL")?, missing: [], rests: ["mark", "job", "clock"] }
     // The task that came with a form is the same thing as the form.
     let came: Vec<scope.Id> = []
     let items = submissions(mut a, now, mut came)?

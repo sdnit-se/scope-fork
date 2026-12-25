@@ -31,5 +31,6 @@ it.each([
   );
   await userEvent.click(await screen.findByText('An offer'));
   if (type === 'choices') await userEvent.keyboard(key);
-  expect(onSave).toHaveBeenCalledWith({ stage: then });
+  // A list of several is only left, also when nothing in it was ticked.
+  expect(onSave).toHaveBeenCalledWith({ stage: then }, type === 'choice');
 });

@@ -241,6 +241,7 @@ test "undoing takes back what sorting did, and leaves what its owner has changed
             assert Db.ask(sql"SELECT string_agg(state, ' ' ORDER BY made_at, state DESC) FROM sorted WHERE message = 'a1'")? == "undone done"
             // Disconnecting leaves nothing of it here.
             let _ = tried(box.sven, "gmail.disconnect", scope.gmail.Disconnect { connection: box.connection })?
+            let _ = worked_off()?
             assert stands()?.is_empty() && Db.ask(sql"SELECT count(*) FROM label")? == "0"
         }
     }
@@ -300,3 +301,29 @@ test "labels hold together, and a new name is given to the label in Gmail too" {
 }
 
 priv fn label_called(by: Actor, key: str) -> Id needs { Db } fails { Refusal } { uuid(Db.ask(sql"SELECT id FROM label WHERE member = ${by.member} AND key = $key")?)? }
+
+/// Mail that has been sorted for months.
+priv fn sorted_for_months(member: str, many: u64) needs { Db } fails { Refusal } {
+    Db.say("""
+        SET session_replication_role = replica; CREATE TEMP TABLE s AS SELECT gen_random_uuid() AS id, i FROM generate_series(1, $many) i; INSERT INTO record SELECT id, 'sorted' FROM s;
+        INSERT INTO sorted (id, made_at, member, message, state, added, "left") SELECT id, now() - i * interval '1 minute', '$member', to_hex(i), 'done', '{Label_9}', true FROM s;
+        DROP TABLE s; RESET session_replication_role; ANALYZE
+        """)?
+}
+
+test "whoever has had mail sorted for months can undo all of it, and disconnect" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let box = a_sorted_mailbox()?
+            sorted_for_months(Db.ask(sql"SELECT member FROM connection")?, 1_200)?
+            // The old program did not say of each which labels it got.
+            Posted.answers("messages?maxResults=200", 200, r#"{"messages":[{"id":"1"},{"id":"zz"}]}"#)
+            assert at(tried(box.sven, "sort.list", Nothing {})?, "done") == r#"[{"message":"1","keys":[]}]"#
+            assert std.json.encode(tried(box.sven, "sort.undo", scope.sorting.UndoSorting {})?) == r#"{"touched":1200}"# && count(sql"SELECT FROM sorted WHERE state = 'undoing'")? == "1200"
+            let _ = tried(box.sven, "gmail.disconnect", scope.gmail.Disconnect { connection: box.connection })?
+            assert count(sql"SELECT FROM label")? == "0"
+            let _ = worked_off()?
+            assert count(sql"SELECT FROM sorted")? == "0"
+        }
+    }
+}

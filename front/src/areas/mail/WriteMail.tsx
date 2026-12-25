@@ -8,7 +8,7 @@ import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { asWritten, useDraft } from '~/areas/unsent';
 import { moment } from '~/areas/mailbox/mail';
 import { word } from '~/areas/word';
-import { MailPanel, useOneAtATime } from './MailPanel';
+import { intoView, MailPanel, useOneAtATime } from './MailPanel';
 import { SaveOn } from './SaveOn';
 
 type Begun = Operations['mail.begin']['gives'];
@@ -246,7 +246,11 @@ export default function WriteMail() {
   return (
     <MailPanel aria-label={t`Send mail`}>
       {review && <h2>{t`Look it over before you send`}</h2>}
-      {sorry && <p role="alert">{sorry}</p>}
+      {sorry && (
+        <p role="alert" ref={intoView}>
+          {sorry}
+        </p>
+      )}
       {!begun && sorry && !busy && (
         <button type="button" onClick={() => void begin()}>{t`Try again`}</button>
       )}

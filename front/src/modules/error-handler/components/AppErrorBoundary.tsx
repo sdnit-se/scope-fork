@@ -1,5 +1,6 @@
 import { AppErrorBoundaryEffect } from '@/error-handler/components/internal/AppErrorBoundaryEffect';
 import { handleAppError } from '@/error-handler/utils/handleAppError';
+import { isAnswered } from '@/error-handler/utils/isAnswered';
 import { type ReactNode } from 'react';
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary';
 import { reloadWindow } from '~/utils/reloadWindow';
@@ -15,8 +16,8 @@ export const AppErrorBoundary = ({
   FallbackComponent,
   resetOnLocationChange = true,
 }: AppErrorBoundaryProps) => {
-  const handleReset = () => {
-    reloadWindow();
+  const handleReset = async () => {
+    if (await isAnswered()) reloadWindow();
   };
 
   return (
@@ -32,7 +33,7 @@ export const AppErrorBoundary = ({
           />
         </>
       )}
-      onError={(error) => handleAppError({ error })}
+      onError={(error) => void handleAppError({ error })}
       onReset={handleReset}
     >
       {children}

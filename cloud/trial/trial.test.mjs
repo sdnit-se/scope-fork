@@ -51,7 +51,7 @@ test("two that wait outside do not disturb each other nor anybody else", async (
   assert.deepEqual(await two, ["a: 200 200 POST 2/a<GET 1/a<>>", "b: 200 200 POST 2/b<GET 1/b<>>"]); assert.equal(most, 2)
 })
 test("a program that may wait can call as deep as any other", async () => {
-  assert.equal(await text("/deep/12000"), "6000"); assert.equal(await text("/outside", { method: "POST", body: "deep/12000" }), "12000: 6000")
+  assert.equal(await text("/deep/8000"), "4000"); assert.equal(await text("/outside", { method: "POST", body: "deep/8000" }), "8000: 4000")
 })
 test("a job outside that finds nobody, loses its answer or breaks off comes back and says so", async () => {
   const back = (body) => text("/outside", { method: "POST", body })

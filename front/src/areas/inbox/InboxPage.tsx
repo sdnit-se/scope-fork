@@ -448,6 +448,7 @@ const InboxPage = () => {
               return (
                 <button
                   key={row.what}
+                  data-row={row.what}
                   aria-pressed={selected === row.what}
                   data-unread={!row.read}
                   data-urgent={row.late}

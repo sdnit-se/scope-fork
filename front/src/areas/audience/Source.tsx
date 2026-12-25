@@ -11,7 +11,7 @@ const sources = async (list: Id) => {
   const [lists, views] = await Promise.all([
     scope.find('list', { fields: ['name', 'view'], where: { field: 'id', is: list } }),
     scope.find('view', {
-      fields: ['name'],
+      fields: ['name', 'owner'],
       where: { field: 'kind', is: 'person' },
       order: ['name'],
       limit: 2000,
@@ -79,6 +79,7 @@ export default function Source() {
               {answer.views.map((view) => (
                 <option key={view.id} value={view.id}>
                   {view.name ? word(view.name) : t`No name`}
+                  {view.owner && ` · ${t`Only me`}`}
                 </option>
               ))}
             </select>

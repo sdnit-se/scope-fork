@@ -1,10 +1,13 @@
 import { AppNavigationDrawer } from '@/navigation/components/AppNavigationDrawer';
-import { useIsSettingsDrawer } from '@/navigation/hooks/useIsSettingsDrawer';
+import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
+import { isNavigationDrawerExpandedState } from '@/ui/navigation/states/isNavigationDrawerExpanded';
+import { navigationDrawerExpandedMemorizedState } from '@/ui/navigation/states/navigationDrawerExpandedMemorizedState';
 import { useIsMobile } from 'twenty-ui/utilities';
 import { render, screen } from '@testing-library/react';
+import { createStore, Provider } from 'jotai';
 import { type ReactNode } from 'react';
 
-jest.mock('@/navigation/hooks/useIsSettingsDrawer');
+jest.mock('@/navigation/hooks/useIsSettingsPage');
 jest.mock('twenty-ui/utilities', () => ({
   ...jest.requireActual('twenty-ui/utilities'),
   useIsMobile: jest.fn(),
@@ -55,7 +58,7 @@ jest.mock(
 describe('AppNavigationDrawer', () => {
   beforeEach(() => {
     jest.mocked(useIsMobile).mockReturnValue(false);
-    jest.mocked(useIsSettingsDrawer).mockReturnValue(false);
+    jest.mocked(useIsSettingsPage).mockReturnValue(false);
   });
 
   it('keeps the mode switcher mounted when the drawer content changes', () => {
@@ -66,7 +69,7 @@ describe('AppNavigationDrawer', () => {
 
     expect(screen.getByText('Main content')).toBeInTheDocument();
 
-    jest.mocked(useIsSettingsDrawer).mockReturnValue(true);
+    jest.mocked(useIsSettingsPage).mockReturnValue(true);
     rerender(<AppNavigationDrawer />);
 
     expect(screen.getByText('Settings content')).toBeInTheDocument();
@@ -75,9 +78,28 @@ describe('AppNavigationDrawer', () => {
     );
   });
 
+  it('folds the list of settings when somebody on a phone leaves them, so that a link leads to a page and not to the list', () => {
+    jest.mocked(useIsMobile).mockReturnValue(true);
+    jest.mocked(useIsSettingsPage).mockReturnValue(true);
+    const store = createStore();
+    store.set(navigationDrawerExpandedMemorizedState.atom, false);
+    store.set(isNavigationDrawerExpandedState.atom, true);
+    const drawer = () => (
+      <Provider store={store}>
+        <AppNavigationDrawer />
+      </Provider>
+    );
+    const { rerender } = render(drawer());
+    expect(store.get(isNavigationDrawerExpandedState.atom)).toBe(true);
+
+    jest.mocked(useIsSettingsPage).mockReturnValue(false);
+    rerender(drawer());
+    expect(store.get(isNavigationDrawerExpandedState.atom)).toBe(false);
+  });
+
   it('leaves mode switching to the navigation bar on mobile', () => {
     jest.mocked(useIsMobile).mockReturnValue(true);
-    jest.mocked(useIsSettingsDrawer).mockReturnValue(true);
+    jest.mocked(useIsSettingsPage).mockReturnValue(true);
 
     render(<AppNavigationDrawer />);
 

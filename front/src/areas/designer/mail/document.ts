@@ -23,6 +23,9 @@ export function sectionsOf(doc: Doc): Section[] {
   return [...(look.header ? [look.header] : []), ...bodyOf(doc), look.footer];
 }
 
+/** Whether somebody who gets the mail can press a button or a film in it, and nothing happens. */
+export const pressedInVain = (doc: Doc): boolean => sectionsOf(doc).some(({ cols }) => cols.some(({ parts }) => parts.some((part) => ((part.type === 'button' && part.label) || (part.type === 'video' && part.src)) && !part.link)));
+
 export function roleOf(doc: Doc, id: string): Role {
   const look = lookOf(doc);
 

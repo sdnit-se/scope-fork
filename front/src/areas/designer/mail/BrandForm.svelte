@@ -71,6 +71,9 @@
   async function upload(chosen: File | undefined) {
     if (!chosen) return;
 
+    // Else the same file could not be chosen again.
+    if (file) file.value = '';
+
     const ready = await prepared(chosen);
     const picture = ready ? await addPicture(ready) : undefined;
 

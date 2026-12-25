@@ -8,6 +8,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
 
+  import { monthText } from '../lib/format.ts';
   import { MAIL } from '../lib/route.ts';
   import { leave } from '../lib/router.svelte.ts';
   import Button from '../ui/Button.svelte';
@@ -70,7 +71,7 @@
     let late = false;
     const of = recipient.id;
 
-    void drawn(kind, id, recipient.values).then((answer) => {
+    void drawn(kind, id, { ...recipient.values, month: monthText(new Date()) }).then((answer) => {
       if (!late) said = { of, answer };
     });
 

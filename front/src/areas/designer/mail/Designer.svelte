@@ -15,7 +15,7 @@
   import Topbar from '../ui/Topbar.svelte';
   import Canvas from './Canvas.svelte';
   import DesignHistory from './DesignHistory.svelte';
-  import { designFrom, fresh, lookOf, withHeader } from './document.ts';
+  import { designFrom, fresh, lookOf, pressedInVain, withHeader } from './document.ts';
   import { Editor } from './editor.svelte.ts';
   import Inspector from './Inspector.svelte';
   import { onKey } from './keys.ts';
@@ -407,6 +407,9 @@
           <Button size="small" icon="copy" onclick={() => void copyToSend()}>{t('Make a copy')}</Button>
         {/snippet}
       </Notice>
+    {/if}
+    {#if !locked && current === 2 && pressedInVain(doc)}
+      <Notice flush>{t('A button or a film in the email has no link, so nothing happens when somebody presses it.')}</Notice>
     {/if}
     {#if current === 2}
       <Review {id} saved={standing.is === 'saved'} name={doc.name} brand={live.brand.name} onrecipients={() => void go(MAIL.recipients(id))} oncopy={() => void copyToSend()} />

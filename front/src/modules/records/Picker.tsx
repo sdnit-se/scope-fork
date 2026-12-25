@@ -389,7 +389,11 @@ export const Picker = ({
             key={kind}
             ref={at === 0 ? makesOne : undefined}
             startIcon={<IconPlus />}
-            onClick={() => onMake?.(kind, words.trim())}
+            onClick={() => {
+              onMake?.(kind, words.trim());
+              // It is not found by them at once, and whoever still read that there is none would make it once more.
+              setWords('');
+            }}
           >
             {makes.length === 1
               ? t`Add New`

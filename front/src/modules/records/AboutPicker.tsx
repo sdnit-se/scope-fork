@@ -1,4 +1,4 @@
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useStore } from 'jotai';
 import { type Change, type Id, type Linked, scope } from 'scope';
 import { v4 } from 'uuid';
 
@@ -6,7 +6,7 @@ import { kindOf, kindsState } from '@/records/kinds';
 import { ABOUT } from '@/records/LinkInput';
 import { Picker } from '@/records/Picker';
 import { useRows } from '@/records/seen';
-import { making, useSorry } from '@/records/useSave';
+import { doneState, making, useSorry } from '@/records/useSave';
 import { called } from '@/records/values';
 
 type AboutPickerProps = {
@@ -24,6 +24,7 @@ export const AboutPicker = ({
   onLeave,
 }: AboutPickerProps) => {
   const kinds = useAtomValue(kindsState);
+  const store = useStore();
   const sorry = useSorry();
   const { rows = [] } = useRows('about', {
     fields: ['target'],
@@ -37,7 +38,10 @@ export const AboutPicker = ({
   const link = (target: Id) =>
     making({ kind: 'about', id: v4(), values: { item, target } });
   const change = (changes: Change[], of?: string) =>
-    void scope.change(changes).catch((error) => sorry(error, of));
+    void scope
+      .change(changes)
+      .then(({ id }) => store.set(doneState, (was) => [...was, [id]]))
+      .catch((error) => sorry(error, of));
 
   return (
     <Picker

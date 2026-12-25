@@ -153,6 +153,24 @@ it('does not write over what a colleague saved while an input was open, unless o
   ]);
 });
 
+it('starts from what stands there when the first try was refused, and not from that', async () => {
+  const call = jest
+    .spyOn(scope, 'call')
+    .mockRejectedValueOnce(
+      new Refused({ code: 'taken', sentence: 'En annan har det.', field: 'name' }),
+    )
+    .mockResolvedValue({ ...said });
+  const { save } = open();
+  await act(async () => expect(await save({ name: 'Åkdon' })).toBe(false));
+  await act(async () => expect(await save({ name: 'Åkdonet' })).toBe(true));
+  await act(async () => expect(await save({ name: 'Åkdonen' })).toBe(true));
+  expect(changes(call).map(({ from }) => from)).toEqual([
+    { name: 'Boats' },
+    { name: 'Boats' },
+    { name: 'Åkdonet' },
+  ]);
+});
+
 const away = () =>
   new Refused({ code: 'busy', sentence: 'Scope cannot be reached. Try again.' });
 const out = () => new Refused({ code: 'signed-out', sentence: 'Sign in.' });

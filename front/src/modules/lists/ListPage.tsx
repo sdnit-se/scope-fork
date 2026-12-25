@@ -25,7 +25,6 @@ import { useAtomComponentStateCallbackState } from '@/ui/utilities/state/jotai/h
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { fromAddress } from '@/lists/address';
 import { Bar } from '@/lists/Bar';
-import { Board } from '@/lists/Board';
 import { listHere } from '@/lists/many/target';
 import { Picked } from '@/lists/Picked';
 import { Table } from '@/lists/Table';
@@ -36,6 +35,10 @@ import { viewName } from '@/lists/Views';
 import { word } from '~/areas/word';
 import { soon } from '~/utils/soon';
 
+const Board = soon(
+  () => import('@/lists/Board').then((it) => ({ default: it.Board })),
+  null,
+);
 const Calendar = soon(
   () => import('@/lists/Calendar').then((it) => ({ default: it.Calendar })),
   null,

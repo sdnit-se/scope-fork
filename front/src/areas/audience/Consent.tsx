@@ -80,6 +80,8 @@ const heardOf = async (id: Id) => {
 
 /** What somebody says yes or no to, each for itself. */
 type About = 'newsletters' | 'measuring' | 'personal';
+type Answer = { said: 'yes' | 'no'; about: About };
+type Proof = { source: string; happened: string };
 type Stands = Record<About, 'yes' | 'no' | null> & {
   stopped_at: string | null;
   stopped_why: string | null;
@@ -109,16 +111,10 @@ export default function Consent() {
   const { answer, sorry: unread } = useAnswer(() => heardOf(id), id);
   const { busy, sorry, run } = useOneAtATime();
   // The answer and what it is about are kept with the proof, or the proof of a yes would come back beside a no.
-  const [
-    { said = 'no', about = 'newsletters', source = '', happened = '' },
-    write,
-    letGo,
-  ] = useDraft<{
-    said: 'yes' | 'no';
-    about: About;
-    source: string;
-    happened: string;
-  }>(`consent of ${id}`);
+  const [draft, write, letGo] = useDraft<Answer & Proof>(`consent of ${id}`);
+  // Whoever has written one down may have more from the same call, so the next begins with the same answer.
+  const [last, setLast] = useState<Answer>({ said: 'no', about: 'newsletters' });
+  const { said, about, source = '', happened = '' } = { ...last, ...draft };
   const [done, setDone] = useState(false);
   // The same press twice is written down once, also when the first answer was lost.
   const press = useRef<Id>(crypto.randomUUID());
@@ -134,10 +130,11 @@ export default function Consent() {
       : answer?.stands?.[one] === 'no'
         ? t`has said no`
         : t`has not said yes`;
-  const change = (write: () => void) => {
+  /** All of the answer goes along, also what stands there from the one before, or that would not be there after a look elsewhere. */
+  const change = (more: Partial<Answer & Proof>) => {
     press.current = crypto.randomUUID();
     setDone(false);
-    write();
+    write({ said, about, ...more });
   };
 
   const record = () =>
@@ -154,7 +151,9 @@ export default function Consent() {
         },
         { id: press.current },
       );
-      change(letGo);
+      press.current = crypto.randomUUID();
+      setLast({ said, about });
+      letGo();
       setDone(true);
     });
 
@@ -208,7 +207,7 @@ export default function Consent() {
                 <select
                   value={about}
                   onChange={({ target }) =>
-                    change(() => write({ about: target.value as About }))
+                    change({ about: target.value as About })
                   }
                 >
                   {Object.entries(abouts).map(([value, words]) => (
@@ -223,7 +222,7 @@ export default function Consent() {
                 <select
                   value={said}
                   onChange={({ target }) =>
-                    change(() => write({ said: target.value as 'yes' | 'no' }))
+                    change({ said: target.value as 'yes' | 'no' })
                   }
                 >
                   <option value="no">{t`No`}</option>
@@ -239,7 +238,7 @@ export default function Consent() {
                   value={source}
                   placeholder={t`A form, a mail or a call, and what the person agreed to or took back`}
                   onChange={({ target }) =>
-                    change(() => write({ source: target.value }))
+                    change({ source: target.value })
                   }
                 />
               </label>
@@ -251,14 +250,14 @@ export default function Consent() {
                   max={local(new Date())}
                   value={happened}
                   onChange={({ target }) =>
-                    change(() => write({ happened: target.value }))
+                    change({ happened: target.value })
                   }
                 />
               </label>
               <div className="actions">
                 <button
                   type="button"
-                  onClick={() => change(() => write({ happened: local(new Date()) }))}
+                  onClick={() => change({ happened: local(new Date()) })}
                 >{t`Just now`}</button>
                 <button type="submit" className="primary">
                   {t`Write it down`}

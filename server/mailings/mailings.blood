@@ -49,7 +49,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("letter", "Letter", .Link, to: "letter", program: true)
     b.field("held", "Why it did not go", .Text, program: true)
     b.once("mailed.once", "CREATE UNIQUE INDEX \"mailed.once\" ON mailed (mailing, address); CREATE INDEX mailed_letter ON mailed (letter); CREATE INDEX mailing_draft ON mailing (draft); COMMENT ON INDEX \"mailed.once\" IS 'Nobody gets the same mailing twice.'")
-    b.rule("erased-people-leave-mailings", ["person"], [], erased_leave)?
+    b.rule("erased-people-leave-mailings", ["mailed"], ["person"], erased_leave)?
 
     b.more("draft")
     b.field("state", "State", .Choice, choices: "draft=Draft, $STATES", formula: "coalesce((SELECT ${STATE.replace("t.", "m.")} FROM mailing m WHERE m.draft = t.id AND m.test IS NOT TRUE AND ($LIVE) LIMIT 1), 'draft')", reads: "mailing.draft mailing.test mailing.goes_at mailing.stopped_at mailing.figures")
@@ -564,10 +564,11 @@ priv fn gone_stays(drafts: Vec<scope.Done>) needs { scope.Records } fails { scop
     if live is .Some(one) { fail scope.Refusal { record: .Some(one.id), ..scope.Refusal.new(.Moved, "This mail waits to go or has gone. Stop it first, or make a copy.") } }
 }
 
-/// What is known of the copy that somebody got goes with them.
-priv fn erased_leave(people: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
-    if !people.any({ one => one.touched("erased") }) { return }
-    for one in scope.known<Copied>(sql"SELECT c.id, c.letter FROM mailed c JOIN mailing m ON m.id = c.mailing WHERE c.person IS NULL AND m.ours IS NOT TRUE")? {
+/// What is known of the copy that somebody got goes with them. One that never led to anybody, such as a trial from before, is nobody's to take.
+priv fn erased_leave(copies: Vec<scope.Done>) needs { scope.Records } fails { scope.Refusal } {
+    let left = ["${one.record}" for one in copies if one.touched("person") && one.value("person").is_empty() && !one.before("person").is_empty()]
+    if left.is_empty() { return }
+    for one in scope.known<Copied>(sql"SELECT c.id, c.letter FROM mailed c JOIN mailing m ON m.id = c.mailing WHERE c.id = ANY (${scope.listed(left)}::uuid[]) AND c.person IS NULL AND m.ours IS NOT TRUE")? {
         scope.Records.erase(one.id)?
         if one.letter is .Some(letter) { scope.Records.erase(letter)? }
     }

@@ -134,7 +134,7 @@ priv fn show(one: Picked, read: Read) -> Opened needs { scope.Records } fails { 
     let kept: Vec<There> = scope.known(sql"SELECT id, message_id AS name FROM note WHERE message_id = ANY (${scope.listed([mail.id.clone() for mail in read.mails])}) AND trashed_at IS NULL")?
     let links = proposed(one.ask.about, addresses, scope.once_each([mail.thread.clone() for mail in read.mails]))?
     let known: Vec<Named> = scope.known(sql"SELECT DISTINCT a AS name FROM unnest(${scope.listed(addresses)}) a JOIN person p ON lower(p.email) = a OR a = ANY (p.more_emails) WHERE p.trashed_at IS NULL")?
-    let fallback: Option<scope.Id> = if links.find_index({ link => link.kind == "company" }) is .Some(at) { .Some(links[at].id) } else { .None }
+    let fallback: Option<scope.Id> = if links.find_index({ link => link.kind == "company" && !link.recruiting }) is .Some(at) { .Some(links[at].id) } else { .None }
     let strangers: Vec<Stranger> = []
     for who in folk {
         if known.any({ each => each.name == who.address }) { continue }
@@ -323,7 +323,6 @@ priv fn log(ask: Log) -> Logged needs { scope.Records } fails { scope.Refusal } 
             out.people += 1
         }
         for each in there { links.push(each.id) }
-        if one.company is .Some(company) && !links.contains(company) { links.push(company) }
     }
     let facts: Vec<scope.Change> = []
     for one in ask.mails {

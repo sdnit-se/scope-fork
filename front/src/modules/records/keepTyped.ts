@@ -34,15 +34,6 @@ const press = (name: string, before?: (event: Event) => void) => {
   at.dispatchEvent(new window.KeyboardEvent('keyup', how));
 };
 
-/** Presses keys where the keyboard is by now, such as on a cell that opens at the first letter. */
-const typeAgain = async (keys: string[]) => {
-  for (const key of keys) {
-    press(key);
-    // What the key has opened is there for the next one.
-    await Promise.resolve();
-  }
-};
-
 type Box = HTMLInputElement | HTMLTextAreaElement;
 
 const boxHere = () => {
@@ -53,12 +44,37 @@ const boxHere = () => {
     : undefined;
 };
 
+const isEditorHere = () =>
+  document.activeElement instanceof HTMLElement &&
+  document.activeElement.isContentEditable;
+
+/** Writes in the editor that has the keyboard, which hears it as keys. */
+const writeIn = (keys: string[]) => {
+  const text = keys
+    .map((one) => (one === 'Enter' ? '\n' : one))
+    .filter((one) => one.length === 1)
+    .join('');
+  if (text !== '') document.execCommand('insertText', false, text);
+};
+
+/** Types what nobody has got where the keyboard is by now, such as on a cell that opens at the first letter. */
+const typeAgain = async (keys: string[]) => {
+  for (const [at, key] of keys.entries()) {
+    if (isEditorHere()) return writeIn(keys.slice(at));
+    const box = boxHere();
+    if (box && key.length === 1) putIn(box, key);
+    else press(key);
+    // What the key has opened is there for the next one.
+    await Promise.resolve();
+  }
+};
+
 /** The box that has the keyboard once what the last key did has been drawn, since a field may open only when it is reached. */
 const nextBox = async (): Promise<Box | undefined> => {
   for (let tries = 0; tries < 20; tries++) {
     await new Promise((next) => setTimeout(next, tries && 25));
     const box = boxHere();
-    if (box) return box;
+    if (box || isEditorHere()) return box;
   }
 
   return undefined;
@@ -125,13 +141,7 @@ export const keepTyped = (begun = '') => {
       end();
       // An editor puts the place to write where it belongs just after it has taken the keyboard, and hears this as keys.
       await Promise.resolve();
-      const text = left.map((one) => (one === 'Enter' ? '\n' : one));
-      if (text.length > 0)
-        document.execCommand(
-          'insertText',
-          false,
-          text.filter((one) => one.length === 1).join(''),
-        );
+      writeIn(left);
 
       return;
     }
@@ -152,7 +162,8 @@ export const keepTyped = (begun = '') => {
         box.select();
       } else press(typed.splice(0, 1)[0], (event) => (ours = event));
     }
-    end();
+    // No box came after the last key, but the text of a note may, or a cell.
+    end(true);
   };
   const wait = setTimeout(() => end(), WAITS);
   window.addEventListener('keydown', hear, true);

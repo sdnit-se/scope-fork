@@ -101,6 +101,19 @@ it('marks what is opened as read, once, and what was read is left alone', async 
   expect(done()).toHaveLength(1);
 });
 
+it('has what is open beside the list on a computer, also where something else takes most of the width', async () => {
+  globalThis.ResizeObserver = class {
+    constructor(private tell: ResizeObserverCallback) {}
+    observe = () =>
+      this.tell([{ contentRect: { width: 500 } } as ResizeObserverEntry], this);
+    unobserve = () => {};
+    disconnect = () => {};
+  };
+  show('/inbox/task:Call');
+  expect(await screen.findByRole('heading', { name: 'Call' })).toBeVisible();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 it('goes by the keyboard: down, done, and away until tomorrow', async () => {
   const user = show();
   await button(/Call/);

@@ -1,6 +1,7 @@
 import { type Field, type Kind, type Total, type Where } from 'scope';
 
 import { fieldOf, kindOf } from '@/records/kinds';
+import { type Chart } from '~/areas/dashboards/layout';
 
 /** The field at the end of a path such as `company.sort`, and nothing when whoever looks may not see it. */
 export const fieldAt = (
@@ -15,6 +16,14 @@ export const fieldAt = (
   return rest.length === 0
     ? field
     : fieldAt(kinds, field?.links ?? '', rest.join('.'));
+};
+
+/** What a chart asks. A number is one figure and a pie is divided once, whatever it was divided by when it was another kind of chart. */
+export const askOf = ({ looks, ask }: Pick<Chart, 'looks' | 'ask'>): Total => {
+  const { by, per, then: _then, then_per: _thenPer, ...whole } = ask;
+  if (looks === 'number') return whole;
+
+  return looks === 'pie' ? { ...whole, by, per } : ask;
 };
 
 const paths = (test: Where | null | undefined): string[] =>

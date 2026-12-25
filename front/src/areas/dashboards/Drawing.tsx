@@ -1,7 +1,7 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { area, curveMonotoneX, line, pie, arc } from 'd3-shape';
-import { type MouseEvent, useLayoutEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { MAIN_COLOR_NAMES, themeCssVariables } from 'twenty-ui/theme';
 
 import { type Figures, type Point } from '~/areas/dashboards/figures';
@@ -190,9 +190,11 @@ type DrawingProps = {
   short: (value: number) => string;
   full: (value: number) => string;
   onPress?: (point: Point) => void;
+  /** What is said below it. */
+  children?: ReactNode;
 };
 
-type Shown = Omit<DrawingProps, 'figures'> &
+type Shown = Omit<DrawingProps, 'figures' | 'children'> &
   Figures & {
     colors: string[];
     width: number;
@@ -634,7 +636,7 @@ const Pie = (shown: Shown) => {
 };
 
 /** Bars, lines or a pie, with what each is called and what stands under the pointer. */
-export const Drawing = (props: DrawingProps) => {
+export const Drawing = ({ children, ...props }: DrawingProps) => {
   const { chart, figures, full, onPress } = props;
   const { box, width, height } = useSize();
   const [hidden, setHidden] = useState<string[]>([]);
@@ -736,6 +738,7 @@ export const Drawing = (props: DrawingProps) => {
           ))}
         </StyledLegend>
       )}
+      {children}
     </StyledChart>
   );
 };

@@ -1,7 +1,9 @@
+import { COMMAND_MENU_SIDE_PANEL_PAGES } from '@/side-panel/constants/CommandMenuSidePanelPages';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useNavigateSidePanel } from '@/side-panel/hooks/useNavigateSidePanel';
 import { isSidePanelClosingState } from '@/side-panel/states/isSidePanelClosingState';
 import { isSidePanelOpenedState } from '@/side-panel/states/isSidePanelOpenedState';
+import { sidePanelPageInfoSelector } from '@/side-panel/states/sidePanelPageInfoSelector';
 import { sidePanelSearchObjectFilterState } from '@/side-panel/states/sidePanelSearchObjectFilterState';
 import { sidePanelSearchState } from '@/side-panel/states/sidePanelSearchState';
 import { useCloseAnyOpenDropdown } from '@/ui/layout/dropdown/hooks/useCloseAnyOpenDropdown';
@@ -55,13 +57,18 @@ export const useSidePanelMenu = () => {
 
   const navigateSidePanelMenu = navigateSidePanel;
 
+  // Whoever wants the menu while something else is open there gets the menu, and does not write to nobody.
   const toggleSidePanelMenu = useCallback(() => {
-    const isSidePanelOpened = store.get(isSidePanelOpenedState.atom);
+    const isMenuOpened =
+      store.get(isSidePanelOpenedState.atom) &&
+      COMMAND_MENU_SIDE_PANEL_PAGES.includes(
+        store.get(sidePanelPageInfoSelector.atom).page,
+      );
 
     store.set(sidePanelSearchState.atom, '');
     store.set(sidePanelSearchObjectFilterState.atom, null);
 
-    if (isSidePanelOpened) {
+    if (isMenuOpened) {
       closeSidePanelMenu();
     } else {
       openSidePanelMenu();

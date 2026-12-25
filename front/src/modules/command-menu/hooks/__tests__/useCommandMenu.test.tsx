@@ -76,6 +76,30 @@ describe('useSidePanelMenu', () => {
     expect(jotaiStore.get(isSidePanelOpenedState.atom)).toBe(false);
   });
 
+  it('takes the place of another page that is open there, and is closed by the same keys', () => {
+    const { result } = renderHooks();
+    const pages = () =>
+      jotaiStore
+        .get(sidePanelNavigationStackState.atom)
+        .map(({ page }) => page);
+
+    act(() =>
+      result.current.commandMenu.navigateSidePanelMenu({
+        page: SidePanelPages.UpdateRecords,
+        pageTitle: 'Ring Kim',
+        pageIcon: IconDotsVertical,
+        resetNavigationStack: true,
+      }),
+    );
+    act(() => result.current.commandMenu.toggleSidePanelMenu());
+
+    expect(jotaiStore.get(isSidePanelOpenedState.atom)).toBe(true);
+    expect(pages()).toEqual([SidePanelPages.CommandMenuDisplay]);
+
+    act(() => result.current.commandMenu.toggleSidePanelMenu());
+    expect(jotaiStore.get(isSidePanelOpenedState.atom)).toBe(false);
+  });
+
   it('should navigate command menu and reset navigation stack when resetNavigationStack is true', () => {
     const { result } = renderHooks();
 

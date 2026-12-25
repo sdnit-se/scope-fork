@@ -11,6 +11,8 @@ export type DropdownRootProps = {
   onOpenChange?: (open: boolean) => void;
   onEscapeKeyDown?: (event: DropdownDismissEvent) => void;
   onInteractOutside?: (event: DropdownDismissEvent) => void;
+  /** Whether the press that closes it does what it does there too. Without this it only closes. */
+  isPressPassedOn?: (target: Element | null) => boolean;
   multiple?: boolean;
   defaultPage?: string;
 };

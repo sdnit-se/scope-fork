@@ -135,6 +135,9 @@ test "mailings change hands when nothing waits there and the switch stands as it
             let _ = dbg(back.clone())
             assert Old.ask(.Marketing, seen("SELECT r.state, r.payload ->> 'basis' AS basis, i.state AS copy, i.payload ->> 'recipient' AS to, i.payload ->> 'html' AS html, i.payload ->> 'personId' = '${n(111)}' AS person, m.provider_message_id AS known, f.kind, f.recipient FROM marketing_delivery.campaign_run r JOIN marketing_delivery.intent i ON i.payload ->> 'runId' = r.id::text JOIN marketing_delivery.ses_message m ON m.intent_id = i.id JOIN marketing_delivery.ses_feedback f USING (provider_message_id)"), [])? == "released|business|accepted|anna@acme.example|<p>Hi</p>|true|amazon-751|delivery|anna@acme.example"
             assert Old.ask(.Pages, seen("SELECT email_id = '${n(721)}' AS mail, list_name, people, reached, ended, first_name, first_email FROM mail.sends"), [])? == "true|Customers|1|1|sent|Anna|anna@acme.example"
+            // What it said is here still when everything is laid once more, and whoever looks does not leave for her.
+            let _ = laid_again()?
+            assert here("SELECT content ->> 'html' AS html, content ->> 'email' AS email FROM mailing WHERE id = n(741)")? == "<p>Hi</p>|anna@acme.example"
         }
     }
 }

@@ -130,10 +130,11 @@ export default function Consent() {
       : answer?.stands?.[one] === 'no'
         ? t`has said no`
         : t`has not said yes`;
-  const change = (write: () => void) => {
+  /** All of the answer goes along, also what stands there from the one before, or that would not be there after a look elsewhere. */
+  const change = (more: Partial<Answer & Proof>) => {
     press.current = crypto.randomUUID();
     setDone(false);
-    write();
+    write({ said, about, ...more });
   };
 
   const record = () =>
@@ -150,8 +151,9 @@ export default function Consent() {
         },
         { id: press.current },
       );
+      press.current = crypto.randomUUID();
       setLast({ said, about });
-      change(letGo);
+      letGo();
       setDone(true);
     });
 
@@ -205,7 +207,7 @@ export default function Consent() {
                 <select
                   value={about}
                   onChange={({ target }) =>
-                    change(() => write({ about: target.value as About }))
+                    change({ about: target.value as About })
                   }
                 >
                   {Object.entries(abouts).map(([value, words]) => (
@@ -220,7 +222,7 @@ export default function Consent() {
                 <select
                   value={said}
                   onChange={({ target }) =>
-                    change(() => write({ said: target.value as 'yes' | 'no' }))
+                    change({ said: target.value as 'yes' | 'no' })
                   }
                 >
                   <option value="no">{t`No`}</option>
@@ -236,7 +238,7 @@ export default function Consent() {
                   value={source}
                   placeholder={t`A form, a mail or a call, and what the person agreed to or took back`}
                   onChange={({ target }) =>
-                    change(() => write({ source: target.value }))
+                    change({ source: target.value })
                   }
                 />
               </label>
@@ -248,14 +250,14 @@ export default function Consent() {
                   max={local(new Date())}
                   value={happened}
                   onChange={({ target }) =>
-                    change(() => write({ happened: target.value }))
+                    change({ happened: target.value })
                   }
                 />
               </label>
               <div className="actions">
                 <button
                   type="button"
-                  onClick={() => change(() => write({ happened: local(new Date()) }))}
+                  onClick={() => change({ happened: local(new Date()) })}
                 >{t`Just now`}</button>
                 <button type="submit" className="primary">
                   {t`Write it down`}

@@ -603,11 +603,13 @@ priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } 
 
 /// Each word that somebody looks for, as PostgreSQL asks for the beginning of one.
 priv fn words_meant(text: str) -> Vec<str> needs { Db } fails { Refusal } {
-    let words = once_each(worded_list(Db.ask(sql"SELECT btrim(plain(left($text, 200)))")?))
+    let each = worded_list(Db.ask(sql"SELECT btrim(plain(left($text, 200)))")?)
+    let words = once_each(each)
     if !std.bytes.of_str(text).any({ c => std.text.is_ascii_digit(c) }) { return ["$word:*" for word in words] }
     let (country, groups): (str, Vec<str>) = (Db.ask(sql"SELECT own_country()")?, [])
     // A number in groups, such as 070-123 45, is one word. It may also stand so in a name, as in Season 2024-2025.
-    if part_of_number(text, country) is .Some(_) && words.len() > 1 { groups = [std.text.join(["$word:*" for word in words], " & ")]; words = [std.text.join(words, "")] }
+    // The same two digits may stand in it twice, and a nought in brackets is no part of it.
+    if part_of_number(text, country) is .Some(whole) && each.len() > 1 { groups = [std.text.join(["$word:*" for word in words], " & "), "${whole.replace("+", "")}:*"]; words = [std.text.join(each, "")] }
     let out: Vec<str> = []
     for word in words {
         let ways = groups.clone()

@@ -28,6 +28,7 @@ import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 import { v4 } from 'uuid';
 
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
+import { useStill } from '@/lists/useStill';
 import { BoxedCell } from '@/records/Cell';
 import {
   type Form,
@@ -38,12 +39,18 @@ import {
   useTakeLeft,
 } from '@/records/form/form';
 import {
+  isListOpen,
   isPressedHere,
   TAKES_TYPED,
   takeTyped,
   wrongInput,
 } from '@/records/form/takeTyped';
-import { keepTyped, opensNoBox } from '@/records/keepTyped';
+import {
+  isAwaited,
+  keepTyped,
+  lettersLeft,
+  opensNoBox,
+} from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
 import { letterOf } from '@/records/letterOf';
 import { askedBy } from '@/records/page/layout';
@@ -113,6 +120,8 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const forget = useForgetForm();
   const takeLeft = useTakeLeft();
   const isMade = useRef(false);
+  /** What they typed for a field that had not come, once they have been told so. */
+  const told = useRef('');
   const layout = useLayout(kind, 'form');
   const mayArrange = useKind('page')?.may.includes('change') === true;
   const row = (useAtomFamilyStateValue(recordStoreFamilyState, form.id) ?? {
@@ -177,8 +186,25 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const create = async (another = false) => {
     if (isBusy) return;
     setIsBusy(true);
+    // A field that never comes keeps nobody from saving what stands there. What they had typed for it can still be copied.
+    if (told.current !== '' && told.current === lettersLeft()) opensNoBox();
+    told.current = '';
+    // Those that wait may be let go meanwhile, such as when nobody goes by the name that was typed before them.
+    const waiting = lettersLeft();
     if (!(await takeTyped())) {
       setIsBusy(false);
+      const letters = lettersLeft() || waiting;
+      const isLookedFor = isListOpen() && !wrongInput();
+      if (!isLookedFor) told.current = lettersLeft();
+      if (isLookedFor || letters !== '')
+        enqueueToast({
+          status: 'error',
+          children: isLookedFor
+            ? t`Nothing has been created yet, since what you typed is still being looked for. Wait a moment, or press Escape to leave it out.`
+            : t`Nothing has been created yet. This stands in no field, and is left out if you create it now:`,
+          description: letters || undefined,
+          duration: 0,
+        });
 
       return;
     }
@@ -210,6 +236,21 @@ const Fields = ({ form, kind, page }: FormProps) => {
       removePageFromSidePanelHistory(page);
     }
   };
+
+  // While a company is looked for, or a box is on its way, nothing has the keyboard that would hear it.
+  const createWaiting = useStill(create);
+  useEffect(() => {
+    const hear = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Enter' || !isAwaited()) return;
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void createWaiting(event.altKey);
+    };
+    window.addEventListener('keydown', hear, true);
+
+    return () => window.removeEventListener('keydown', hear, true);
+  }, [createWaiting]);
 
   useHotkeysOnFocusedElement({
     keys: CREATE,

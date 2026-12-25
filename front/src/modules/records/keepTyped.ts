@@ -31,6 +31,8 @@ const coming = new Map<
 let isGiving = false;
 /** Whether a key is being pressed again here. */
 let isOurs = false;
+/** How often somebody has let go of what they had typed. */
+let drops = 0;
 
 const plain = (key: string): Key => ({
   key,
@@ -218,9 +220,12 @@ const arrive = ({ target }: FocusEvent) => {
   void give();
 };
 
-/** The second press of a double click is still the one on "New". */
-const hearPress = ({ detail }: MouseEvent) => {
-  if (detail < 2) drop();
+/** The second press of a double click is still the one on "New". A button that takes what is typed, such as "Create", waits for it. */
+const hearPress = ({ detail, target }: MouseEvent) => {
+  const isForIt =
+    target instanceof Element &&
+    target.closest('[data-globally-prevent-click-outside="true"]') !== null;
+  if (detail < 2 && !isForIt) drop();
 };
 
 const forget = () => {
@@ -245,6 +250,7 @@ const rest = () => {
 };
 
 const drop = () => {
+  if (typed.length > 0) drops++;
   typed = [];
   forget();
   rest();
@@ -284,7 +290,30 @@ export const isAwaited = () => coming.size > 0;
 /** Whether somebody has typed on already, for what comes after the box that they have just left. */
 export const isTypedOn = () => typeof typed[0] === 'string';
 
-/** For what has opened and has no box to write in. */
+/** As long as whoever saves waits for a box that is on its way. */
+const PATIENCE = 10_000;
+
+/**
+ * Waits until all that somebody has typed stands where it belongs, for whoever is about to save it. Gives back whether it does: they may have let
+ * go of it meanwhile, or what it is for has not come.
+ */
+export const allGiven = async () => {
+  const before = drops;
+  for (
+    let waited = 0;
+    waited < PATIENCE && (typed.length > 0 || isGiving);
+    waited += 25
+  )
+    await later(25);
+
+  return typed.length === 0 && !isGiving && drops === before;
+};
+
+/** The letters that nobody has got yet. */
+export const lettersLeft = () =>
+  typed.filter((one) => typeof one === 'string').join('');
+
+/** For what has opened and has no box to write in, or has not come. */
 export const opensNoBox = () => drop();
 
 /** The same for a field that has just opened. Its box may have the keyboard already, or be fetched first. */

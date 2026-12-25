@@ -212,7 +212,8 @@ const Fields = ({ form, kind, page }: FormProps) => {
       event.preventDefault();
       event.nativeEvent.stopImmediatePropagation();
       event.stopPropagation();
-      leaveInput(event.target);
+      // Whoever has been told that it is wrong would let go of it by leaving once more.
+      if (!wrongInput()) leaveInput(event.target);
       void create(event.altKey);
     }
     // An input that is open stands on top of the page, so the browser does not know which box comes after it.

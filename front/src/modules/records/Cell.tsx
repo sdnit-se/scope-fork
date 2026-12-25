@@ -151,6 +151,8 @@ type CellProps = {
   isNamed?: boolean;
   /** Whether it stays empty while it is, as in a table that has the words above it. */
   isBlank?: boolean;
+  /** Whether it is the first line of a card, which unfolds where it is pressed beside the value. */
+  isHead?: boolean;
   lines?: number;
 };
 
@@ -243,7 +245,7 @@ const useCell = (
 
 /** A field of a record on its page or on a card. A click edits it where it stands, for whoever may. */
 export const Cell = (props: CellProps) => {
-  const { kind, field, row, isNamed, isBlank, lines } = props;
+  const { kind, field, row, isNamed, isBlank, isHead, lines } = props;
   const theme = useTheme();
   const { getIcon } = useIcons();
   const { around, close, id, isHovered, isOpen, may, press, ...cell } =
@@ -274,7 +276,19 @@ export const Cell = (props: CellProps) => {
           </StyledWords>
         </StyledLabel>
       )}
-      <StyledValue mayEdit={may} id={id}>
+      <StyledValue
+        mayEdit={may}
+        id={id}
+        onClick={(event) => {
+          // Beside a short value the hand shows too. What stands open there belongs to this without lying in it, and is no press on it.
+          if (
+            event.target === event.currentTarget &&
+            field.type !== 'flag' &&
+            !isHead
+          )
+            press();
+        }}
+      >
         <StyledShown
           isHovered={isHovered}
           mayEdit={may}

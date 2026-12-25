@@ -15,27 +15,23 @@ type FieldInputDropdownProps = {
   children: ReactNode;
   /** What a screen reader calls it. */
   label: string;
-  /** What to save when somebody goes on to the next cell. */
-  value?: Values;
+  /** What to save when somebody goes on to the next cell. `marked` is the `data-is` of the option that Enter would pick by the words there. */
+  value: (marked: string | undefined) => Values;
   /** What is looked for in it. */
   words?: string;
   onDismiss: () => void;
   multiple?: boolean;
-  width?: number;
-  shouldSkipPersist?: boolean;
-  shouldDismissOnOutsideInput?: boolean;
 };
+
+const OPTION = '[data-dropdown-option-item]';
 
 export const FieldInputDropdown = ({
   children,
   label,
   value,
-  words,
+  words = '',
   onDismiss,
   multiple,
-  width,
-  shouldSkipPersist = false,
-  shouldDismissOnOutsideInput = false,
 }: FieldInputDropdownProps) => {
   const { onTab, onShiftTab } = useContext(FieldInputEventContext);
   const { anchorRef, align, sideOffset, alignOffset, collisionPadding } =
@@ -63,7 +59,13 @@ export const FieldInputDropdown = ({
     }
 
     event.preventDefault();
-    handleTab(shouldSkipPersist ? { skipPersist: true } : { newValue: value });
+    const { currentTarget, target } = event;
+    const marked =
+      words.trim() === ''
+        ? null
+        : ((target as Element).closest<HTMLElement>(OPTION) ??
+          currentTarget.querySelector<HTMLElement>(OPTION));
+    handleTab({ newValue: value(marked?.dataset.is) });
   };
 
   return (
@@ -72,11 +74,7 @@ export const FieldInputDropdown = ({
       multiple={multiple}
       open
       onOpenChange={handleOpenChange}
-      onInteractOutside={
-        shouldDismissOnOutsideInput
-          ? undefined
-          : preventDropdownDismissOnInputElement
-      }
+      onInteractOutside={preventDropdownDismissOnInputElement}
       isPressPassedOn={(target) => isForButton(target, words)}
     >
       <DropdownContent
@@ -85,7 +83,6 @@ export const FieldInputDropdown = ({
         sideOffset={sideOffset}
         alignOffset={alignOffset}
         collisionPadding={collisionPadding}
-        width={width}
         aria-label={label}
         finalFocus={false}
         onKeyDown={handleKeyDown}

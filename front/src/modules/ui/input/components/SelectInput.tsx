@@ -54,6 +54,7 @@ export const SelectInput = ({
 
   const clearOptionItem = shouldShowClearOption ? (
     <Dropdown.OptionItem
+      data-is=""
       onSelect={onClear}
       selected={!isNonEmptyString(value)}
       closeOnSelect={false}
@@ -81,6 +82,7 @@ export const SelectInput = ({
         {optionsInDropdown.map((option) => (
           <Dropdown.OptionItem
             key={option.value}
+            data-is={option.value}
             onSelect={() => onOptionSelected(option)}
             selected={option.value === value}
             closeOnSelect={false}

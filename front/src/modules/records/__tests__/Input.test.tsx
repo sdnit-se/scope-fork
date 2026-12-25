@@ -538,6 +538,51 @@ it.each([
   expect(left.at(-1)?.saved).toEqual({ stage: saved });
 });
 
+describe('the choice that is marked', () => {
+  const step = field('step', {
+    type: 'choice',
+    choices: [
+      { is: 'booked', words: 'Möte bokat' },
+      { is: 'held', words: 'Möte hållet' },
+    ],
+  });
+
+  it.each([
+    ['is the first that the words find', {}, 'möte', 'booked'],
+    ['is the one that the arrows went to', {}, 'möte{ArrowDown}{ArrowDown}', 'held'],
+    ['is the one that is there already', { step: 'held' }, 'möte', 'held'],
+    ['is none, for whoever looks for that', { step: 'held' }, 'inget', null],
+  ])('%s, with Enter and with Tab', async (_, row, keys, is) => {
+    for (const [key, by] of [
+      ['{Enter}', 'submit'],
+      ['{Tab}', 'tab'],
+    ]) {
+      const { left, unmount } = open(step, row);
+      await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+      await userEvent.keyboard(`${keys}${key}`);
+      expect(left).toEqual([{ by, saved: { step: is } }]);
+      unmount();
+    }
+  });
+
+  it('stays as it was when nobody has looked for one', async () => {
+    const { left } = open(step, { step: 'held' });
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+    await userEvent.keyboard('{Tab}');
+    expect(left).toEqual([{ by: 'tab', saved: { step: 'held' } }]);
+  });
+
+  it('is ticked with those that are, where there may be several', async () => {
+    const { left } = open(
+      { ...step, name: 'steps', type: 'choices' },
+      { steps: ['booked'] },
+    );
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+    await userEvent.keyboard('möte{ArrowDown}{ArrowDown}{Tab}');
+    expect(left).toEqual([{ by: 'tab', saved: { steps: ['booked', 'held'] } }]);
+  });
+});
+
 it('splits a name, and keeps it as it is when nobody touched it', async () => {
   const full = field('name', {
     shown: { as: 'name' },
@@ -613,6 +658,35 @@ describe('a link', () => {
         { by, saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
       ]),
     );
+  });
+
+  it.each([
+    ['{Enter}', 'submit'],
+    ['{Tab}', 'tab'],
+  ])('is the one that the arrows went to when %s follows', async (key, by) => {
+    jest.spyOn(scope, 'call').mockImplementation(async (steps) => ({
+      id: '',
+      changes: [],
+      later: [],
+      answers: steps.map((step) =>
+        step.do === 'search'
+          ? {
+              hits: ['Nord Ett', 'Nord Två'].map((name) => ({
+                id: name,
+                kind: 'company',
+                name,
+              })),
+            }
+          : { rows: [], rests: [] },
+      ),
+    }));
+    const { box, left } = open(company, {}, { others });
+    await userEvent.type(box(), 'nord');
+    expect(await screen.findByText('Nord Två')).toBeVisible();
+    await userEvent.keyboard(`{ArrowDown}${key}`);
+    expect(left).toEqual([
+      { by, saved: { company: { id: 'Nord Två', name: 'Nord Två' } } },
+    ]);
   });
 
   it('is found by words and picked', async () => {

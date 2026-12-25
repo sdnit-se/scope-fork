@@ -140,7 +140,7 @@ export const MergeWith = () => {
           <span style={{ color: 'var(--t-font-color-tertiary)' }}>{why.map((one) => word(fieldOf(kind, one)?.words ?? one)).join(', ')}</span>
         </button>
       ))}
-      <Picker kinds={[kind.name]} focusId={SIDE_PANEL_FOCUS_ID} without={[own]} onPick={(picked) => picked && pick(picked.id)} onLeave={() => undefined} />
+      <Picker stays kinds={[kind.name]} focusId={SIDE_PANEL_FOCUS_ID} without={[own]} onPick={(picked) => picked && pick(picked.id)} onLeave={() => undefined} />
     </div>
   );
 };

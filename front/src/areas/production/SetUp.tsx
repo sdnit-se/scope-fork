@@ -6,6 +6,7 @@ import { Section } from 'twenty-ui/components/layout';
 import { Status } from 'twenty-ui/primitives/data-display';
 import { themeCssVariables as theme } from 'twenty-ui/theme';
 
+import { numberFrom } from '@/records/numbers';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { TextInput } from '@/ui/input/components/TextInput';
@@ -29,7 +30,12 @@ export const meant = (type: string | null, text: string): unknown => {
   const trimmed = text.trim();
 
   if (!trimmed) return null;
-  if (type === 'number') return Number(trimmed.replace(',', '.'));
+  if (type === 'number') {
+    const number = numberFrom(trimmed);
+    if (number === undefined) throw new Error('It is no number.');
+
+    return number;
+  }
   if (SEVERAL.includes(type))
     return trimmed.split(/\s*,\s*/).filter(Boolean);
   if (type === 'data' || type === 'money') return JSON.parse(trimmed);
@@ -91,7 +97,11 @@ const One = ({ setting }: { setting: Setting }) => {
     try {
       void save({ value: meant(type, text) });
     } catch {
-      setSorry(t`This has to be JSON.`);
+      setSorry(
+        type === 'number'
+          ? t`The number could not be read. Write it in digits, such as 1500 or 12,5.`
+          : t`This has to be JSON.`,
+      );
     }
   };
 

@@ -464,7 +464,7 @@ priv fn copied(mailing: scope.Id, at: str, to: Vec<(scope.audience.Somebody, sco
     let copies: Vec<scope.Change> = []
     for i in 0..to.len() {
         let (who, values) = to[i].clone()
-        if who.email.is_none() || !had.insert("${addresses[i]}") { continue }
+        if !scope.letters.reaches(who.email ?? "") || !had.insert("${addresses[i]}") { continue }
         let person: Option<scope.Id> = if there.contains("${who.id}") { .Some(who.id) } else { .None }
         copies.push(scope.Change.make("mailed", scope.Records.id_for("mailed:$mailing:${addresses[i]}")?, [scope.to("mailing", mailing), scope.to("person", person), scope.to("address", addresses[i]), scope.to("email", who.email), scope.to("values", scope.designer.Values { month: .None, ..values })]))
     }
@@ -484,7 +484,7 @@ priv struct Then { month: str }
 @derive(std.Json)
 priv struct Filling { goes_at: str }
 
-/// Whoever is gone since somebody pressed is left out. Whether each still may get it is asked as their copy leaves.
+/// Whoever is gone since somebody pressed, or has an address now that no letter can go to, is left out. Whether each still may get it is asked as their copy leaves.
 priv fn fill_copies(ask: FillMailing) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
     let found: Option<Filling> = scope.known_one(sql"SELECT to_json(goes_at) #>> '{}' AS goes_at FROM mailing WHERE id = ${ask.mailing} AND stopped_at IS NULL")?
     let .Some(now) = found else { return scope.Nothing {} }

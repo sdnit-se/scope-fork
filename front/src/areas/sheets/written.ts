@@ -16,13 +16,19 @@ type Words = {
 /** Stands before what a spreadsheet would take for a formula. Nobody sees it, and it is taken away again when the file comes back. */
 const HARMLESS = '‍';
 
+/** A number as a text that is no other number: `124.375` is a thousand times more to some, and `124.3750` is not. */
+export const exactly = (number: number) =>
+  String(number).replace(/^-?[1-9]\d{0,2}\.\d{3}$/, '$&0');
+
 /** A cell as a file with commas takes it. */
 export const cell = (value: unknown): string => {
   if (value === null || value === undefined) return '';
   const text =
     typeof value === 'string'
       ? value.replace(/^(?=[=+\-@\t\r])/, HARMLESS)
-      : JSON.stringify(value);
+      : typeof value === 'number'
+        ? exactly(value)
+        : JSON.stringify(value);
 
   return /[,"\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };

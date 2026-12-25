@@ -1,4 +1,5 @@
 import { styled } from '@linaria/react';
+import { i18n } from '@lingui/core';
 import { t } from '@lingui/core/macro';
 import { type ReactNode, useState } from 'react';
 import { type ActivityEntry as Happened, scope } from 'scope';
@@ -249,7 +250,7 @@ const Links = ({ links }: { links: string[] }) => {
 /** That a mail was opened says little, so it is only hinted at. */
 const Opened = ({ at }: { at: string }) => (
   <StyledQuiet
-    title={t`Its pictures were fetched ${new Date(at).toLocaleString()}. Many mail programs do that by themselves, so it may not have been read.`}
+    title={t`Its pictures were fetched ${new Date(at).toLocaleString(i18n.locale)}. Many mail programs do that by themselves, so it may not have been read.`}
   >
     {t`· perhaps opened`}
   </StyledQuiet>

@@ -33,7 +33,7 @@ priv fn kind_types(kind: Kind) -> str {
 
 priv fn whole_types(book: Book, does: Vec<Does>, kinds: Vec<Kind>, known: str) -> str {
     let _ = book
-    "$known\n/** Everything there is to do. */\nexport interface Operations {\n${std.text.join([line_of(one) for one in does], "")}}\n\n/** The kinds of record you may see, with the fields a company added. */\nexport interface Kinds {\n${std.text.join([kind_types(kind) for kind in kinds], "")}}\n"
+    "$known\n/** What only looks. */\nconst LOOKS = new Set<string>([\n${std.text.join(["  \"${one.name}\",\n" for one in does if one.how is .Reads], "")}])\n\n/** Everything there is to do. */\nexport interface Operations {\n${std.text.join([line_of(one) for one in does], "")}}\n\n/** The kinds of record you may see, with the fields a company added. */\nexport interface Kinds {\n${std.text.join([kind_types(kind) for kind in kinds], "")}}\n"
 }
 
 /// The types that a call and its answer are written in, beside those of the operations.
@@ -140,6 +140,8 @@ priv const CLIENT: str = """
       async function call(steps: Step[], how: How = {}): Promise<Omit<Answer, "answers"> & { answers: any[] }> {
         const id = how.id ?? crypto.randomUUID()
         const body = JSON.stringify({ ...how, id, steps })
+        const looks = steps.every((step) => LOOKS.has(step.do))
+        if (!looks) known.clear()
         const send = () => fetch(base + "/do", { method: "POST", headers, body })
         let response = await send().catch(() => undefined)
         for (const wait of [300, 1500]) {
@@ -147,6 +149,7 @@ priv const CLIENT: str = """
           await new Promise((next) => setTimeout(next, wait))
           response = await send().catch(() => response)
         }
+        if (!looks) known.clear()
         if (response?.ok) return response.json()
         const away: Refusal = { code: "busy", sentence: "Scope cannot be reached. Try again." }
         const refusal: Refusal = response ? await response.json().catch(() => away) : away
@@ -154,9 +157,30 @@ priv const CLIENT: str = """
         lost.push({ at: new Date().toISOString(), call: id, does: steps.map((step) => step.do).join(" "), code: refusal.code })
         throw new Refused(refusal)
       }
+      // Answers that are as true as what stands open, by what was asked. Two parts of a page that ask the same get one answer, and a page that somebody
+      // comes back to is there at once. One is forgotten when a kind that it rests on is heard of, and all are when something is done from here.
+      const known = new Map<string, { rests: string[]; text: Promise<string> }>()
       async function act<N extends keyof Operations>(name: N, input: Operations[N]["with"], how?: How) {
-        const { answers, ...rest } = await call([{ do: name, with: input }], how)
-        return { answer: answers[0] as Operations[N]["gives"], ...rest }
+        type Acted = Omit<Answer, "answers"> & { answer: Operations[N]["gives"] }
+        const go = async (): Promise<Acted> => { const { answers, ...rest } = await call([{ do: name, with: input }], how); return { answer: answers[0], ...rest } }
+        if (how || !LOOKS.has(name)) return go()
+        const asks = JSON.stringify([name, input]), was = known.get(asks)
+        if (was) {
+          known.delete(asks)
+          known.set(asks, was)
+          return JSON.parse(await was.text) as Acted
+        }
+        const one = { rests: ["*"], text: go().then((got) => JSON.stringify(got)) }
+        const forget = () => { if (known.get(asks) === one) known.delete(asks) }
+        known.set(asks, one)
+        if (known.size > 100) known.delete(known.keys().next().value!)
+        try {
+          const got = JSON.parse(await one.text) as Acted
+          const { rests } = got.answer as { rests?: string[] }
+          if (rests && hearing) one.rests = rests
+          else forget()
+          return got
+        } catch (e) { forget(); throw e }
       }
       async function find<K extends keyof Kinds, const F extends keyof Kinds[K] & string>(kind: K, ask: Omit<Find, "kind" | "fields"> & { fields: F[] }) {
         const { answer } = await act("find", { kind, ...ask })
@@ -166,24 +190,31 @@ priv const CLIENT: str = """
 
       // One stream for the page. It says which kinds were touched, and every open question that rests on one is asked again.
       const open = new Set<{ rests: string[]; ask: () => void }>()
-      const tell = (kinds: string[]) => { for (const one of open) if (kinds.includes("*") || one.rests.includes("*") || one.rests.some((kind) => kinds.includes(kind))) one.ask() }
+      const tell = (kinds: string[]) => {
+        const old = (one: { rests: string[] }) => kinds.includes("*") || one.rests.includes("*") || one.rests.some((kind) => kinds.includes(kind))
+        for (const [asks, one] of known) if (old(one)) known.delete(asks)
+        for (const one of open) if (old(one)) one.ask()
+      }
       let hearing = false
       async function hear() {
         if (hearing) return
         hearing = true
+        // Until when all that is open is known to be true. The server says what was touched since.
+        let heard = Date.now()
         while (open.size) {
           const stop = new AbortController()
           // The server says something every 20 seconds. A line that has gone without a word, as when a computer slept, is left for a new one.
           let silence = setTimeout(() => stop.abort(), 45_000)
           try {
-            const answer = await fetch(base + "/live", { headers, signal: stop.signal })
-            tell(["*"]) // whatever happened while nobody listened, and whoever has been signed out is told so
+            const answer = await fetch(base + "/live?ago=" + Math.max(0, Date.now() - heard), { headers, signal: stop.signal })
+            if (!answer.ok) tell(["*"]) // whoever has been signed out is told so
             if (!answer.ok) { await new Promise((next) => setTimeout(next, 5_000)); throw answer.status }
             const reader = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
             for (let rest = "", day = new Date().toDateString(), part = await reader.read(); !part.done && open.size; part = await reader.read()) {
               const today = new Date().toDateString()
               if (day !== today) tell(["*"]) // what is late or due today has changed, and nobody did it
               day = today
+              heard = Date.now()
               clearTimeout(silence)
               silence = setTimeout(() => stop.abort(), 45_000)
               const lines = (rest + part.value).split("\\n")
@@ -196,6 +227,7 @@ priv const CLIENT: str = """
           if (open.size) await new Promise((next) => setTimeout(next, 500))
         }
         hearing = false
+        known.clear()
       }
       /** Asks, shows, and asks again when somebody changes what the answer rests on. Call what it gives back to stop. */
       function watch<T extends { rests: string[] }>(ask: () => Promise<T>, show: (answer: T) => void, sorry: (e: unknown) => void = () => {}) {

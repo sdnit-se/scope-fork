@@ -171,7 +171,8 @@ export const pictureUrl = (id: Sha | null | undefined): string => (id ? `/platfo
 
 const WIDEST = 1440;
 
-const KEPT_AS_IS = ['image/png', 'image/jpeg', 'image/webp'];
+// Outlook on Windows shows no WebP.
+const KEPT_AS_IS = ['image/png', 'image/jpeg'];
 
 /** The picture as mail programs can show it, no wider than they do, or nothing when it is none. */
 export async function prepared(file: Blob): Promise<Blob | undefined> {
@@ -183,9 +184,14 @@ export async function prepared(file: Blob): Promise<Blob | undefined> {
     const scale = Math.min(1, WIDEST / bitmap.width);
     const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
 
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const paper = canvas.getContext('2d');
 
-    return (await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.88))) ?? undefined;
+    paper?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+    // A JPEG is black where the picture lets what lies behind it through, as logos do.
+    const seenThrough = paper?.getImageData(0, 0, canvas.width, canvas.height).data.some((value, at) => at % 4 === 3 && value < 255) ?? false;
+
+    return (await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, file.type === 'image/png' || seenThrough ? 'image/png' : 'image/jpeg', 0.88))) ?? undefined;
   } catch {
     return undefined;
   }

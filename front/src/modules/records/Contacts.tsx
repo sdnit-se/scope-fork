@@ -42,7 +42,10 @@ export const led = (way: Way, text: string) => {
       href,
       label:
         getDisplayValueByUrlType({ type: checkUrlType(href), href }) ??
-        getUrlHostnameOrThrow(href),
+        // A browser writes å, ä and ö in a name with other letters.
+        (getUrlHostnameOrThrow(href).includes('xn--')
+          ? href.replace(/^\w+:\/\//, '').split(/[/?#:]/)[0]
+          : getUrlHostnameOrThrow(href)),
     };
   } catch {
     return { href: '', label: text };

@@ -1,4 +1,5 @@
-/// A mail server. Whoever signs in as Amazon's user is with Amazon, and any other with an ordinary server that takes everything.
+/// A mail server. Whoever signs in as Amazon's user is with Amazon, and any other with an ordinary server that takes everything. Until then
+/// nobody knows, and it speaks as Amazon does: what it says was read off the real one, word by word, on 25 December 2026.
 namespace stand
 
 @derive(std.Json) @std.Json(deny_unknown_fields)
@@ -12,12 +13,14 @@ pub enum Seal { Done, Offered, Never }
 pub struct Dialog {
     pub seal: Seal,
     priv greeted: bool, priv user: str, priv from: Option<str>, priv to: Vec<str>,
+    /// Whether a letter was begun by somebody who cannot be. Amazon takes no other before `RSET`.
+    priv stuck: bool,
     priv expects: Expects, priv got: Vec<u8>,
 }
 
 priv enum Expects { Command, User, Password { user: str }, Both, Letter }
 
-pub fn Dialog.new(seal: Seal) -> Dialog { Dialog { seal, greeted: false, user: "", from: .None, to: [], expects: .Command, got: [] } }
+pub fn Dialog.new(seal: Seal) -> Dialog { Dialog { seal, greeted: false, user: "", from: .None, to: [], stuck: false, expects: .Command, got: [] } }
 
 /// What is said back. An empty text is nothing yet.
 pub struct Said { pub text: str, pub seals: bool = false, pub leaves: bool = false }
@@ -28,6 +31,10 @@ impl Reply for Said {
 }
 
 priv const LARGEST_LETTER: u64 = 41_943_040
+priv const TOO_LONG: str = "552 5.3.4 Message is too long."
+/// How long somebody may say nothing, in the middle of a letter too, in milliseconds. A letter that comes slowly may take its time.
+priv const SILENCE: i64 = 10_000
+priv const TOO_QUIET: str = "451 4.4.2 Timeout waiting for data from client."
 
 priv fn says(what: str) -> Said { Said { text: what.clone() } }
 
@@ -61,7 +68,7 @@ priv fn refused_line(way: Way, usual: str) -> str {
     if way.status == 0 { usual.clone() } else { "${way.status} ${if way.reason.is_empty() { "The stand was told to refuse." } else { way.reason }}" }
 }
 
-pub fn Dialog.forgets(mut d: Dialog) { d.from = .None; d.to = []; d.got = []; d.expects = .Command }
+pub fn Dialog.forgets(mut d: Dialog) { d.from = .None; d.to = []; d.got = []; d.stuck = false; d.expects = .Command }
 
 pub fn World.obeys(mut w: World, mut d: Dialog, line: str, now: i64) -> Said {
     let expected = std.mem.replace(mut d.expects, .Command)
@@ -82,8 +89,7 @@ pub fn World.obeys(mut w: World, mut d: Dialog, line: str, now: i64) -> Said {
         "EHLO" => {
             d.greeted = true
             d.forgets()
-            let last = if open { "250-STARTTLS" } else { "250-AUTH PLAIN LOGIN" }
-            says("250-stand\r\n250-8BITMIME\r\n250-SIZE $LARGEST_LETTER\r\n$last\r\n250 Ok")
+            says("250-stand\r\n250-8BITMIME\r\n${if open { "250-STARTTLS\r\n" } else { "" }}250-AUTH PLAIN LOGIN\r\n250 Ok")
         },
         "HELO" => { d.greeted = true; says("250 stand") },
         "NOOP" => says("250 Ok"),
@@ -93,54 +99,62 @@ pub fn World.obeys(mut w: World, mut d: Dialog, line: str, now: i64) -> Said {
             // Everything said in the open is forgotten.
             d = Dialog.new(.Done)
             Said { seals: true, ..says("220 Ready to start TLS") }
-        } else { says("454 TLS not available") },
-        "AUTH" | "MAIL" | "RCPT" | "DATA" if open => says("530 Must issue a STARTTLS command first"),
+        } else { says("502 TLS not supported") },
+        "AUTH" if open => says("530 Must issue a STARTTLS command first"),
+        // Amazon lets this pass. Others do not.
         "AUTH" | "MAIL" | "RCPT" | "DATA" if !d.greeted => says("503 Error: send EHLO first"),
+        "AUTH" if !d.user.is_empty() => says("503 Refusing any other AUTH command."),
+        "AUTH" if rest.is_empty() => says("501 Syntax: AUTH mechanism [initial-response]"),
         "AUTH" => {
             let how = rest.splitn(" ", 2)
             match how[0].upper() {
-                "PLAIN" => if how.len() > 1 { w.knows_both(mut d, how[1]) } else { d.expects = .Both; says("334 ") },
+                "PLAIN" => if how.len() > 1 { w.knows_both(mut d, how[1]) } else { d.expects = .Both; says("334 Ok") },
                 "LOGIN" => if how.len() > 1 { d.expects = .Password { user: std.text.from_utf8_lossy(from_base64(how[1]) ?? []) }; says("334 UGFzc3dvcmQ6") } else { d.expects = .User; says("334 VXNlcm5hbWU6") },
-                _ => says("504 Unrecognized authentication type"),
+                _ => says("504 The requested authentication mechanism is not supported"),
             }
         },
-        "MAIL" | "RCPT" | "DATA" if d.user.is_empty() => says("530 Authentication required"),
+        "MAIL" if d.user.is_empty() => says("530 Authentication required"),
         "MAIL" => {
-            let (address, more) = address_after(rest, "FROM:") ?? return says("501 Invalid MAIL FROM address provided")
-            if address.is_empty() && d.user == w.amazon.setup.user { return says("501 Invalid MAIL FROM address provided") }
-            if d.from.is_some() { return says("503 Error: nested MAIL command") }
-            if (std.num.parse_u64(more.lower().split("size=").get(1) ?? "") ?? 0) > LARGEST_LETTER { return says("552 5.3.4 Message size exceeds fixed limit") }
-            d.from = .Some(address)
+            if !std.text.is_ascii(rest) { return says("553 <${(rest.split("<").get(1) ?? "").split(">")[0]}> Invalid email address.") }
+            if d.stuck { return says("451 Mail transaction is already in progress") }
+            if d.from.is_some() { return says("503 Sender already specified.") }
+            let from = address_after(rest, "FROM:")
+            if from is .None || from == .Some("") && d.user == w.amazon.setup.user {
+                d.stuck = true
+                return says("501 Invalid MAIL FROM address provided")
+            }
+            d.from = from
             says("250 Ok")
         },
         "RCPT" => {
             if d.from.is_none() { return says("503 Error: need MAIL command") }
-            let (address, _) = address_after(rest, "TO:") ?? return says("501 Invalid RCPT TO address provided")
+            let address = address_after(rest, "TO:") ?? return says("501 Invalid RCPT TO address provided")
             d.to.push(address)
             says("250 Ok")
         },
         "DATA" => {
+            if d.from.is_none() { return says("503 Error: need MAIL command") }
             if d.to.is_empty() { return says("503 Error: need RCPT command") }
             d.expects = .Letter
             says("354 End data with <CR><LF>.<CR><LF>")
         },
-        _ => says("500 Error: command not implemented"),
+        _ => says("500 Error: bad syntax"),
     }
 }
 
-/// `FROM:<a@example.test> SIZE=9` as the address and the rest. Letters that are no ASCII would have to be offered first. A notice that
-/// something could not be delivered comes from nobody, `<>`.
-priv fn address_after(rest: str, word: str) -> Option<(str, str)> {
+/// The address in `FROM:<a@example.test> SIZE=9`. Letters that are no ASCII would have to be offered first. A notice that something could not be
+/// delivered comes from nobody, `<>`.
+priv fn address_after(rest: str, word: str) -> Option<str> {
     if !rest.upper().starts_with(word) { return .None }
     let said = rest[word.len()..].trim()
     if !said.starts_with("<") { return .None }
     let two = (try said[1..].clone().split_once(">")).ok()?
-    if two.before.is_empty() && word == "FROM:" || is_address(two.before) && std.text.is_ascii(two.before) { .Some((two.before.clone(), two.after.trim())) } else { .None }
+    if two.before.is_empty() && word == "FROM:" || is_address(two.before) && std.text.is_ascii(two.before) { .Some(two.before.clone()) } else { .None }
 }
 
 pub fn World.knows_both(mut w: World, mut d: Dialog, sent: str) -> Said {
     let bits = std.text.from_utf8_lossy(from_base64(sent) ?? []).split("\0")
-    if bits.len() == 3 { w.knows(mut d, bits[1], bits[2]) } else { says("501 Invalid Base64 or format") }
+    if bits.len() == 3 { w.knows(mut d, bits[1], bits[2]) } else { says("535 Authentication failed") }
 }
 
 pub fn World.knows(mut w: World, mut d: Dialog, user: str, password: str) -> Said {
@@ -155,7 +169,7 @@ pub fn World.takes(mut w: World, mut d: Dialog, now: i64) -> Said {
     let (raw, to, from) = (std.mem.take(mut d.got), d.to.clone(), d.from.clone() ?? "")
     let amazon = d.user == w.amazon.setup.user
     d.forgets()
-    if raw.len() > LARGEST_LETTER { return says("552 5.3.4 Message size exceeds fixed limit") }
+    if raw.len() > LARGEST_LETTER { return says(TOO_LONG) }
     if amazon { return says(w.amazon_takes(from, to, raw, now)) }
     let id = w.fresh("letter")[..10].clone()
     let said = "250 2.0.0 Ok: queued as ${id.upper()}"

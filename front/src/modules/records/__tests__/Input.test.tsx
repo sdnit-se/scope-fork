@@ -4,9 +4,17 @@ import { scope } from 'scope';
 
 import { field, kind, open } from '@/records/__tests__/cell';
 
+// It fetches its library when it shows, which nothing here can.
+jest.mock(
+  '@/ui/input/components/internal/date/components/DatePickerCalendar',
+  () => ({ DatePickerCalendar: () => null }),
+);
+
 const name = field('name');
 const chance = field('chance', { type: 'number', shown: { as: 'percent' } });
 const amount = field('amount', { type: 'money' });
+const closes = field('closes', { type: 'date' });
+const due = field('due', { type: 'time' });
 const email = field('email', { type: 'email', shown: { more: 'more_emails' } });
 const phone = field('phone', { shown: { as: 'phone' } });
 const words = field('skills', { type: 'choices' });
@@ -54,11 +62,78 @@ describe('a number', () => {
     expect(left).toEqual([{ by: 'enter', saved: { chance: 0.125 } }]);
   });
 
-  it('is not saved when it is none', async () => {
+  it('stays in the box and says so when it is none', async () => {
     const { box, left } = open(chance, { chance: 0.5 });
     await userEvent.clear(box());
     await userEvent.type(box(), 'half{Enter}');
-    expect(left).toEqual([{ by: 'enter' }]);
+    expect(screen.getByRole('alert')).toBeVisible();
+    await userEvent.tab();
+    expect(left).toEqual([]);
+    await userEvent.keyboard('{Escape}');
+    expect(left).toEqual([{ by: 'escape' }]);
+  });
+});
+
+describe('a day', () => {
+  beforeAll(() => {
+    jest.useFakeTimers({
+      doNotFake: ['setTimeout', 'queueMicrotask', 'nextTick'],
+      now: new Date('2026-12-25T12:00:00Z'),
+    });
+  });
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
+  it.each(['{Enter}', '{Tab}', '{Escape}'])(
+    'is typed as soon as the box opens, and left with %s',
+    async (key) => {
+      const { left } = open(closes, { closes: '2026-11-01' });
+      await userEvent.keyboard(`15/1${key}`);
+      expect(left[0].saved).toEqual({ closes: '2027-01-15' });
+    },
+  );
+
+  it('begins with what was typed on the cell', async () => {
+    const { box, left } = open(closes, {}, { typed: '2' });
+    await userEvent.type(box(), '4 dec{Enter}');
+    expect(left[0].saved).toEqual({ closes: '2026-12-24' });
+  });
+
+  it('is empty in the box while it is, and stays so', async () => {
+    const { box, left } = open(closes);
+    expect(box()).toHaveValue('');
+    await userEvent.keyboard('{Enter}');
+    expect(left).toEqual([{ by: 'enter', saved: { closes: null } }]);
+  });
+
+  it('stays in the box and says so when it is none', async () => {
+    const { left, elsewhere } = open(closes);
+    await userEvent.keyboard('31/2');
+    await elsewhere();
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
+  });
+
+  it('has a time, of which only that may be typed', async () => {
+    const { left } = open(due, { due: '2026-12-28T13:37:12Z' });
+    await userEvent.keyboard('0830{Enter}');
+    expect(left[0].saved).toEqual({ due: '2026-12-28T07:30:00Z' });
+  });
+
+  it('keeps its seconds when nobody changes it', async () => {
+    const { left } = open(due, { due: '2026-12-28T13:37:12Z' });
+    await userEvent.keyboard('{Enter}');
+    expect(left[0].saved).toEqual({ due: '2026-12-28T13:37:12Z' });
+  });
+
+  it('is not left with a time that is none', async () => {
+    const { left } = open(due, { due: '2026-12-28T13:37:12Z' });
+    const time = screen.getAllByRole('textbox')[1];
+    await userEvent.clear(time);
+    await userEvent.type(time, '25:00{Enter}');
+    expect(left).toEqual([]);
+    expect(screen.getByRole('alert')).toBeVisible();
   });
 });
 
@@ -173,6 +248,32 @@ describe('addresses', () => {
     expect(half.left).toEqual([{ by: 'escape' }]);
   });
 
+  it.each([
+    ['mailto:asa@fjell.example', 'asa@fjell.example', null],
+    ['asa@fjell.example.', 'asa@fjell.example', null],
+    [
+      '"Lund, Åsa" <asa@fjell.example>; Bo <bo@fjell.example>',
+      'asa@fjell.example',
+      ['bo@fjell.example'],
+    ],
+  ])('are read in %s', async (typed, first, more_emails) => {
+    const { box, left } = open(email);
+    await userEvent.type(box(), `${typed}{Enter}`);
+    expect(left[0].saved).toEqual({ email: first, more_emails });
+  });
+
+  it('do not let a press beside them through while one is wrong', async () => {
+    const { box, left, elsewhere } = open(email);
+    const pressed = jest.fn();
+    document.addEventListener('click', pressed);
+    await userEvent.type(box(), 'asa@fjell');
+    pressed.mockClear();
+    await elsewhere();
+    document.removeEventListener('click', pressed);
+    expect(left).toEqual([]);
+    expect(pressed).not.toHaveBeenCalled();
+  });
+
   it('are left as they are when nothing was typed', async () => {
     const { left, elsewhere } = open(email, row);
     await elsewhere();
@@ -186,13 +287,34 @@ it('reads a phone number the way the reader’s country writes it', async () => 
   expect(left).toEqual([{ by: 'enter', saved: { phone: '+46701234567' } }]);
 });
 
+it('takes two numbers that are pasted in one line', async () => {
+  const several = field('phone', {
+    type: 'phone',
+    shown: { more: 'more_phones' },
+  });
+  const { box, left } = open(several);
+  await userEvent.click(box());
+  await userEvent.paste('070-123 45 67 / 08-123 456 78');
+  expect(left[0].saved).toEqual({
+    phone: '+46701234567',
+    more_phones: ['+46812345678'],
+  });
+});
+
+it('refuses an address of somebody as a place on the web', async () => {
+  const { box, left } = open(field('domain', { type: 'web' }));
+  await userEvent.type(box(), 'info@fjell.example{Enter}');
+  expect(left).toEqual([]);
+  expect(screen.getByRole('alert')).toBeVisible();
+});
+
 it('takes words of one’s own, one after the other', async () => {
   const { box, left } = open(words, { skills: ['Go'] });
   await userEvent.click(screen.getByText('Lägg till objekt'));
-  await userEvent.type(box(), 'Blood{Enter}');
+  await userEvent.type(box(), 'Blood, Rust{Enter}');
   expect(left.at(-1)).toMatchObject({
     stays: true,
-    saved: { skills: ['Go', 'Blood'] },
+    saved: { skills: ['Go', 'Blood', 'Rust'] },
   });
 });
 
@@ -202,6 +324,18 @@ it('offers the choices that are not retired, and none', async () => {
   expect(screen.queryByText('Gammal')).toBeNull();
   await userEvent.click(screen.getByText('Förlorad'));
   expect(left).toEqual([{ by: 'submit', saved: { stage: 'lost' } }]);
+});
+
+it.each([
+  ['a choice', stage, 'lost'],
+  ['several choices', field('stage', { ...stage, type: 'choices' }), ['lost']],
+])('%s is looked for by all that was typed on the cell', async (_, one, saved) => {
+  const { left } = open(one, {}, { typed: 'f' });
+  expect(await screen.findByRole('searchbox')).toHaveValue('f');
+  expect(screen.queryByText('Vunnen')).toBeNull();
+  await userEvent.click(screen.getByText('Förlorad'));
+  if (one.type === 'choices') await userEvent.tab();
+  expect(left.at(-1)?.saved).toEqual({ stage: saved });
 });
 
 it('splits a name, and keeps it as it is when nobody touched it', async () => {
@@ -227,6 +361,20 @@ it('splits a name, and keeps it as it is when nobody touched it', async () => {
 describe('a link', () => {
   const company = field('company', { type: 'link', links: 'company' });
   const others = [kind('company', [field('name')])];
+
+  it('is looked for by what was typed on the cell', async () => {
+    const call = jest.spyOn(scope, 'call').mockResolvedValue({
+      id: '',
+      changes: [],
+      later: [],
+      answers: [{ hits: [] }, { rows: [], rests: [] }],
+    });
+    const { box } = open(company, {}, { others, typed: 'å' });
+    expect(box()).toHaveValue('å');
+    await waitFor(() =>
+      expect(call.mock.lastCall?.[0][0]).toMatchObject({ with: { words: 'å' } }),
+    );
+  });
 
   it('is found by words and picked', async () => {
     const call = jest
@@ -259,35 +407,39 @@ describe('a link', () => {
     ]);
   });
 
-  it('is never picked from what stood there before the words were looked for', async () => {
-    let answer = () => {};
-    jest.spyOn(scope, 'call').mockImplementation(async ([first]) => {
-      const isSearch = first.do === 'search';
-      if (isSearch) await new Promise<void>((go) => (answer = go));
-      const rows = [{ id: 'c2', name: 'Fjordbyn' }];
-      const hits = [{ id: 'c1', kind: 'company', name: 'Åre Fjäll' }];
+  it.each([true, false])(
+    'is the best that is found when Enter is pressed before the answer has come, and never what stood there before (needed: %s)',
+    async (needed) => {
+      let answer = () => {};
+      jest.spyOn(scope, 'call').mockImplementation(async ([first]) => {
+        const isSearch = first.do === 'search';
+        if (isSearch) await new Promise<void>((go) => (answer = go));
+        const rows = [{ id: 'c2', name: 'Fjordbyn' }];
+        const hits = [
+          { id: 'c1', kind: 'company', name: 'Åre Fjäll' },
+          { id: 'c2', kind: 'company', name: 'Fjordbyn' },
+        ];
 
-      return {
-        id: '',
-        changes: [],
-        later: [],
-        answers: isSearch ? [{ hits }, { rows: [] }] : [{ rows }],
-      };
-    });
-    const { box, left } = open({ ...company, needed: true }, {}, { others });
-    expect(await screen.findByText('Fjordbyn')).toBeVisible();
-    await userEvent.type(box(), 'are{Enter}');
-    expect(left).toEqual([]);
+        return {
+          id: '',
+          changes: [],
+          later: [],
+          answers: isSearch ? [{ hits }, { rows: [] }] : [{ rows }],
+        };
+      });
+      const { box, left } = open({ ...company, needed }, {}, { others });
+      expect(await screen.findByText('Fjordbyn')).toBeVisible();
+      await userEvent.type(box(), 'are{Enter}');
+      expect(left).toEqual([]);
 
-    await waitFor(() => {
-      answer();
-      expect(screen.getByText('Åre Fjäll')).toBeVisible();
-    });
-    await userEvent.keyboard('{Enter}');
-    expect(left).toEqual([
-      { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
-    ]);
-  });
+      await waitFor(() => {
+        answer();
+        expect(left).toEqual([
+          { by: 'submit', saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
+        ]);
+      });
+    },
+  );
 });
 
 it('an address is written in its parts, and only what was changed is saved', async () => {

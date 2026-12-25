@@ -116,6 +116,22 @@ it('asks for what the company chose, and makes the record with what was typed an
   );
 });
 
+it('has all of what is typed right after a Tab in the next field', async () => {
+  const changed = serve();
+  await begin();
+  await screen.findByRole('textbox');
+  await userEvent.keyboard('Åkeriet{Tab}-Holmsund');
+  await waitFor(() =>
+    expect(screen.getByRole('textbox')).toHaveValue('Umeå-Holmsund'),
+  );
+  await make();
+  await waitFor(() =>
+    expect(changed).toMatchObject([
+      [{ set: { name: 'Åkeriet', place: 'Umeå-Holmsund' } }],
+    ]),
+  );
+});
+
 it('shows the other fields that can be filled in, and none that is worked out', async () => {
   serve();
   await begin();

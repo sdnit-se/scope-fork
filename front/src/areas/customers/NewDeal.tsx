@@ -14,6 +14,7 @@ import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { TextInput } from '@/ui/input/components/TextInput';
 import { amountFrom } from '~/areas/customers/amount';
 import { useDraft } from '~/areas/unsent';
+import { word } from '~/areas/word';
 import { useNavigateApp } from '~/hooks/useNavigateApp';
 
 const StyledPanel = styled.section`
@@ -97,7 +98,7 @@ export default function NewDeal() {
           return scope.set('deal', id.current, deal);
         });
     } catch (error) {
-      setFailed(sentence(error));
+      setFailed(word(sentence(error)));
       setIsBusy(false);
 
       return;

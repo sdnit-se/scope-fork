@@ -126,7 +126,7 @@ pub struct Beside { pub id: Id, pub list: Find }
 
 /// Where it stands there, counted from one, or nothing when it does not. After the last one comes the first.
 @derive(std.Json, Ts)
-pub struct Neighbours { pub at: Option<u64>, pub count: u64, pub before: Option<Id>, pub after: Option<Id>, pub rests: Vec<str> = [] }
+pub struct Neighbours { pub at: Option<u64>, pub count: u64, pub before: Option<Id>, pub after: Option<Id>, pub rests: Vec<str> }
 
 priv fn neighbours(hand: Actor, by: Actor, ask: Beside) -> Neighbours needs { Db } fails { Refusal } {
     let kind = shape(hand, ask.list.kind)?
@@ -135,7 +135,7 @@ priv fn neighbours(hand: Actor, by: Actor, ask: Beside) -> Neighbours needs { Db
     let tests = in_list(hand, by, kind, ask.list, mut rests)?
     let found: Option<Neighbours> = first(sql"""
         WITH l AS MATERIALIZED (SELECT t.id, row_number() OVER (ORDER BY $order) AS n FROM ${sql.ident(kind.name)} t WHERE ${sql.and_all(tests)}), c AS (SELECT count(*) AS count FROM l)
-        SELECT m.n AS at, c.count, (SELECT id FROM l WHERE n = CASE m.n WHEN 1 THEN c.count ELSE m.n - 1 END) AS before, (SELECT id FROM l WHERE n = m.n % c.count + 1) AS after FROM c LEFT JOIN l m ON m.id = ${ask.id}
+        SELECT m.n AS at, c.count, (SELECT id FROM l WHERE n = CASE m.n WHEN 1 THEN c.count ELSE m.n - 1 END) AS before, (SELECT id FROM l WHERE n = m.n % c.count + 1) AS after, '{}'::text[] AS rests FROM c LEFT JOIN l m ON m.id = ${ask.id}
         """)?
     Neighbours { rests: once_each(rests), ..(found ?? fail Refusal.broken()).clone() }
 }
@@ -223,7 +223,8 @@ priv fn tested(hand: Actor, by: Actor, kind: Kind, fits: Where, mut rests: Vec<s
     if fits.differs is .Some(value) { parts.push(sql"(${among(by, field, value)?}) IS NOT TRUE") }
     if fits.has is .Some(text) {
         parts.push(match field.holds {
-            .Text | .Prose | .Email | .Web => stands_in(text, at),
+            .Text | .Prose | .Email => stands_in(text, at),
+            .Web => stands_in(web_part(text), at),
             // Somebody may write it as it is dialled at home.
             .Phone | .Phones => if part_of_number(text, field.country ?? "") is .Some(part) { sql"strpos(array_to_string(ARRAY[$at], ' '), $part) > 0" } else { sql"false" },
             .Money => sql"(${field.at()}).currency = $text",
@@ -290,8 +291,11 @@ priv fn Place.among(p: Place, kind: Kind) -> sql.Query needs { Db } fails { Refu
 }
 
 /// Whether a text stands in another, small letters or not. PostgreSQL knows how seldom that is, as it does not of `strpos`, and so finds the
-/// quickest way there.
-priv fn stands_in(text: str, whole: sql.Query) -> sql.Query { sql"lower($whole) LIKE lower(${"%${text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")}%"})" }
+/// quickest way there. The spaces around it come from where somebody copied it.
+priv fn stands_in(text: str, whole: sql.Query) -> sql.Query { sql"lower($whole) LIKE lower(${"%${text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")}%"})" }
+
+/// What to look for in names on the web as they are kept, for somebody who has copied a whole address.
+priv fn web_part(text: str) -> str { if text.contains("@") { text.clone() } else { web_address(text) ?? text.clone() } }
 
 /// Whether a field that holds several records holds one of `these`. A list of those that lead here is asked from the other end, or it would be
 /// put together for every row there is.
@@ -306,10 +310,10 @@ priv fn Field.holds_one(f: Field, these: sql.Query) -> sql.Query {
 priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<Place> needs { Db } fails { Refusal } {
     let out: Vec<Place> = []
     for field in looked_in(kind)? {
-        let (at, sought) = (field.at(), text.clone())
+        let (at, sought) = (field.at(), text.trim().clone())
         let stands = match field.holds {
             .Choice | .Choices if field.choices.is_some() => {
-                let meant = [one.clone() for one in field.choices ?? [] if (one.words ?? one.value).lower().contains(text.lower())]
+                let meant = [one.clone() for one in field.choices ?? [] if (one.words ?? one.value).lower().contains(text.trim().lower())]
                 if meant.is_empty() { continue }
                 let (all, values) = (if field.holds is .Choice { sql"ARRAY[$at]" } else { at.clone() }, listed([one.value.clone() for one in meant]))
                 out.push(Place { field: field.name.clone(), fits: sql"$all && $values", shows: sql"$all && $values", words: sql"(SELECT string_agg(w, ', ') FROM unnest($values, ${listed([(one.words ?? one.value).clone() for one in meant])}) c (v, w) WHERE v = ANY ($all))", sought })
@@ -330,7 +334,8 @@ priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<
                 continue
             },
             .Phone | .Phones => { sought = part_of_number(text, field.country ?? "") ?? continue; sql"array_to_string(ARRAY[$at], ', ')" },
-            .Text | .Prose | .Email | .Web | .Choice => at,
+            .Web => { sought = web_part(text); at },
+            .Text | .Prose | .Email | .Choice => at,
             .Choices | .Emails => sql"array_to_string($at, ', ')",
             .Number => sql"$at::text",
             .Money => sql"($at).amount::text",

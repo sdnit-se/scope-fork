@@ -1,4 +1,5 @@
 import { type useStore } from 'jotai';
+import { v4 } from 'uuid';
 
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomState';
@@ -17,7 +18,7 @@ const inPage = createAtomState<Texts>({
 
 /**
  * What is written about something and neither sent nor saved, like `useState('')`. It is still there after a look at another page, and when the
- * page is loaded again. What is `sealed` is never written down in the browser, so it lasts only as long as the page does.
+ * page is loaded again or closed. What is `sealed` is never written down in the browser, so it lasts only as long as the page does.
  */
 export const useUnsent = (about: string, sealed = false) => {
   const [texts, setTexts] = useAtomState(sealed ? inPage : inTab);
@@ -56,3 +57,77 @@ export const unsentIn = (store: ReturnType<typeof useStore>) => ({
       store.set(inTab.atom, text ? { ...others, [about]: text } : others);
   },
 });
+
+let keptFor = '';
+
+const placeOf = (whose: string, tab: string) => `scope-unsent:${whose}:${tab}`;
+const TAB = 'scope-tab';
+
+/** How long the page before this one in the same tab may take to be gone. */
+const GONE_AFTER = 1_000;
+
+/** The name of this tab, which it has for as long as it is open. A tab that was made of another one, with all that it knew, gets its own. */
+const nameTab = async () => {
+  const mine = (tab: string) =>
+    new Promise<boolean>((know) => {
+      navigator.locks
+        .request(
+          `${TAB}:${tab}`,
+          { signal: AbortSignal.timeout(GONE_AFTER) },
+          () => {
+            know(true);
+
+            return new Promise(() => {});
+          },
+        )
+        .catch(() => know(false));
+    });
+  let tab = sessionStorage.getItem(TAB) ?? v4();
+  if (!(await mine(tab))) await mine((tab = v4()));
+  sessionStorage.setItem(TAB, tab);
+
+  return tab;
+};
+
+/**
+ * Has what is written and not sent outlast its tab. Each tab keeps its own in the browser, under the name of whoever writes, and takes over what
+ * the tabs that are closed by now have left. So two open tabs never write in each other's texts.
+ */
+export const keepUnsent = async (
+  store: ReturnType<typeof useStore>,
+  whose: string,
+) => {
+  if (keptFor === whose) return;
+  keptFor = whose;
+  // A browser that keeps nothing, or cannot say which tabs are open, has what is written for as long as the tab.
+  try {
+    const tab = await nameTab();
+    const { held = [] } = await navigator.locks.query();
+    const isOpen = (place: string) =>
+      held.some(({ name }) => name === `${TAB}:${place.split(':')[2]}`);
+    const left = Object.keys(localStorage).filter(
+      (place) => place.startsWith(placeOf(whose, '')) && !isOpen(place),
+    );
+    const theirs: Texts[] = left.map((place) =>
+      JSON.parse(localStorage.getItem(place) ?? '{}'),
+    );
+    const keep = () => {
+      const texts = store.get(inTab.atom);
+      const place = placeOf(whose, tab);
+      if (Object.keys(texts).length === 0) localStorage.removeItem(place);
+      else localStorage.setItem(place, JSON.stringify(texts));
+    };
+    store.sub(inTab.atom, () => {
+      try {
+        keep();
+      } catch {
+        // There is no more room. The tab still has it.
+      }
+    });
+    store.set(inTab.atom, Object.assign({}, ...theirs, store.get(inTab.atom)));
+    keep();
+    left.forEach((place) => localStorage.removeItem(place));
+  } catch {
+    return;
+  }
+};

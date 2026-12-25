@@ -16,13 +16,27 @@ pub struct AmazonSetup {
     pub sets: Vec<SendingSet> = [],
     /// How long somebody has to deal with what they took from a queue, and how often it is given out before it is put aside.
     pub hidden_s: u64 = 120, pub takes: u64 = 8,
+    /// How many letters it takes in a second, and how many more at once from somebody who has been quiet.
+    pub rate: u64 = 14, pub burst: u64 = 300,
 }
 
 /// Letters that name it are reported on in its queue, which several sets may share. Any other letter is reported on nowhere.
 @derive(std.Json) @std.Json(deny_unknown_fields)
 pub struct SendingSet { pub name: str, pub queue: str = "" }
 
-pub struct Amazon { setup: AmazonSetup, blocked: Vec<str>, queue: Vec<Waiting>, aside: Vec<Waiting> }
+/// `room` is how many thousandths of a letter it would have taken at once at `counted`.
+pub struct Amazon { setup: AmazonSetup, blocked: Vec<str>, queue: Vec<Waiting>, aside: Vec<Waiting>, room: i64, counted: i64 }
+
+pub fn Amazon.new(setup: AmazonSetup, now: i64) -> Amazon { Amazon { setup: setup.clone(), blocked: [], queue: [], aside: [], room: setup.burst.to_i64() * 1_000, counted: now } }
+
+/// Whether one more letter now is not one too many. A clock that goes back gives nothing.
+pub fn Amazon.has_room(mut a: Amazon, now: i64) -> bool {
+    a.room = std.num.min(a.setup.burst.to_i64() * 1_000, a.room + std.num.clamp(now - a.counted, 0, HOUR) * a.setup.rate.to_i64())
+    a.counted = now
+    if a.room < 1_000 { return false }
+    a.room -= 1_000
+    true
+}
 
 /// Something in a queue. It is out of sight until `again`, for whoever took it.
 @derive(std.Json)
@@ -51,21 +65,28 @@ pub struct Letter {
     priv set: str, priv tags: Vec<Line>, priv when: i64,
 }
 
-/// Takes a letter or says why not. The answer is a line of SMTP.
+/// Whom Amazon knows the sender as.
+priv const USER: str = "scope-mail"
+
+/// Takes a letter or says why not. What is odd in it Amazon mostly takes all the same: lines of any length, lines that end in any way, letters
+/// that are no ASCII in the head, and no head at all. The answer is a line of SMTP.
 pub fn World.amazon_takes(mut w: World, from: str, to: Vec<str>, raw: Vec<u8>, now: i64) -> str {
     let part = message(raw)
     let zone = w.amazon.setup.zone.clone()
     if to.len() > 50 { return "554 Transaction failed: Recipient count exceeds 50." }
+    for name in ["Subject", "Message-ID"] { if part.lines.filter({ one => one.name.lower() == name.lower() }).len() > 1 { return "554 Transaction failed: Duplicate header '$name'." } }
+    // It fills in a sender that a letter does not name at all.
+    if part.lines.any({ one => one.name.lower() == "from" && one.value.trim().is_empty() }) { return "554 Transaction failed: Empty required header 'From'." }
     let claimed = [one.email.clone() for one in people(header(part.lines, "from"))]
-    if claimed.is_empty() { return "554 Transaction failed: Missing final '@domain'" }
     claimed.push(from.clone())
-    let unknown: Vec<str> = []
-    for one in claimed { if !w.amazon.may_send(one) && !unknown.contains(one) { unknown.push(one.clone()) } }
-    if !unknown.is_empty() { return "554 Message rejected: Email address is not verified. The following identities failed the check in region ${zone.upper()}: ${std.text.join(unknown, ", ")}" }
+    // So it speaks to a user who may send from some addresses alone. One who may send from any hears that it "is not verified".
+    for one in claimed { if !w.amazon.may_send(one) { return "554 Access denied: User 'arn:aws:iam::${w.amazon.setup.account}:user/$USER' is not authorized to perform 'ses:SendRawEmail' on resource 'arn:aws:ses:$zone:${w.amazon.setup.account}:identity/$one'" } }
     let set = header(part.lines, "x-ses-configuration-set")
-    if !set.is_empty() && !w.amazon.setup.sets.any({ one => one.name == set }) { return "554 Configuration set <$set> does not exist." }
+    if !set.is_empty() && !w.amazon.setup.sets.any({ one => one.name == set }) { return "554 Configuration Set does not exist: Configuration set <$set> does not exist." }
     let tags: Vec<Line> = []
     for one in header(part.lines, "x-ses-message-tags").split(",") { if (try one.split_once("=")) is .Ok(two) { tags.push(Line.new(two.before.trim(), two.after.trim())) } }
+    for one in tags { if !std.bytes.of_str(one.value).all({ c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' || c == '.' || c == '@' }) { return "554 Transaction failed: Invalid tag value <${one.value}>: only alphanumeric ASCII characters, '_',  '-' , '.', '@' are allowed." } }
+    if !w.amazon.has_room(now) { return "454 Throttling failure: Maximum sending rate exceeded." }
     let long = w.fresh("ses")
     let id = "0110${long[..12]}-${uuid_from(long)}-000000"
     let sent = without_line(without_line(with_lines(raw, [Line.new("Message-ID", "<$id@$zone.amazonses.com>")]), "x-ses-configuration-set"), "x-ses-message-tags")
@@ -104,35 +125,56 @@ priv fn oddities(raw: [u8]) -> Vec<str> {
 /// What becomes of a letter that Amazon took. Its own test addresses end the way their names say.
 pub fn World.tells_fate(mut w: World, letter: Letter, now: i64) {
     w.publishes(letter, "Send", object([]), now)
+    // Those at one place are told of together.
+    let arrived: Vec<(str, Vec<str>)> = []
     for to in letter.to {
-        let name = to.lower().split("@")[0].split("+")[0].clone()
-        let rehearsed = to.lower().ends_with("@simulator.amazonses.com")
-        if w.amazon.blocked.contains(to.lower()) || rehearsed && name == "suppressionlist" { w.bounces(letter, to, "Permanent", "OnAccountSuppressionList", now) } else if rehearsed && name == "bounce" { w.bounces(letter, to, "Permanent", "General", now) } else {
-            w.publishes(letter, "Delivery", object([("timestamp", text(iso(now))), ("processingTimeMillis", number(742)), ("recipients", texts([to.clone()])), ("smtpResponse", text("250 2.0.0 OK")), ("reportingMTA", text("a1-1.smtp-out.${w.amazon.setup.zone}.amazonses.com"))]), now)
-            if rehearsed && name == "complaint" { w.complains(letter, to, now) }
+        let two = to.lower().split("@")
+        let place = two.get(1) ?? ""
+        let rehearsed: str = if place == "simulator.amazonses.com" { two[0].split("+")[0].clone() } else { "" }
+        if w.amazon.blocked.contains(to.lower()) { w.bounces(letter, to, "Permanent", "OnAccountSuppressionList", now); continue }
+        match rehearsed {
+            "bounce" | "suppressionlist" => { w.bounces(letter, to, "Permanent", "General", now); continue },
+            // Somebody is away and says so by themselves. It has arrived, and Amazon cannot tell that answer from a bounce.
+            "ooto" => w.bounces(letter, to, "Undetermined", "Undetermined", now),
+            "complaint" => w.complains(letter, to, now),
+            _ => (),
         }
+        if arrived.find_index({ one => one.0 == place }) is .Some(i) { arrived[i].1.push(to.clone()) } else { arrived.push((place.clone(), [to.clone()])) }
     }
+    for (_, some) in arrived { w.publishes(letter, "Delivery", object([("timestamp", text(iso(now))), ("processingTimeMillis", number(742)), ("recipients", texts(some)), ("smtpResponse", text("250 Ok")), ("remoteMtaIp", text("192.0.2.25")), ("reportingMTA", text(w.amazon.leaves_by()))]), now) }
 }
 
+pub fn Amazon.leaves_by(a: Amazon) -> str { "a1-1.smtp-out.${a.setup.zone}.amazonses.com" }
+
 pub fn World.bounces(mut w: World, letter: Letter, to: str, kind: str, sort: str, now: i64) {
-    if kind == "Permanent" && !w.amazon.blocked.contains(to.lower()) && !to.ends_with("@simulator.amazonses.com") { w.amazon.blocked.push(to.lower()) }
-    let status = if kind == "Permanent" { "5.1.1" } else { "4.4.7" }
+    let simulated = to.lower().ends_with("@simulator.amazonses.com")
+    if kind == "Permanent" && !w.amazon.blocked.contains(to.lower()) && !simulated { w.amazon.blocked.push(to.lower()) }
     let id = "${w.fresh("feedback")[..24]}-000000"
-    w.publishes(letter, "Bounce", object([("feedbackId", text(id)), ("bounceType", text(kind)), ("bounceSubType", text(sort)), ("bouncedRecipients", listed([object([("emailAddress", text(to)), ("action", text("failed")), ("status", text(status)), ("diagnosticCode", text("smtp; 550 $status user unknown"))])])), ("timestamp", text(iso(now)))]), now)
+    let hit: Vec<(str, std.json.Value)> = [("emailAddress", text(to))]
+    if kind != "Undetermined" {
+        let status = if kind == "Permanent" { "5.1.1" } else { "4.4.7" }
+        // The words for one on its own list are from Amazon's handbook. The others were seen.
+        let why = if sort == "OnAccountSuppressionList" { "Amazon SES did not send the message to this address because it is on the suppression list for your account." } else if to.lower().starts_with("suppressionlist") && simulated { "smtp; 550 5.1.1 As requested: user unknown (suppressed address: $to)" } else { "smtp; 550 $status As requested: user unknown <$to>" }
+        hit.append_move([("action", text("failed")), ("status", text(status)), ("diagnosticCode", text(why))])
+    }
+    let said: Vec<(str, std.json.Value)> = [("feedbackId", text(id)), ("bounceType", text(kind)), ("bounceSubType", text(sort)), ("bouncedRecipients", listed([object(hit)])), ("timestamp", text(iso(now)))]
+    if kind != "Undetermined" { said.append_move([("remoteMtaIp", text("192.0.2.25")), ("reportingMTA", text("dns; ${w.amazon.leaves_by()}"))]) }
+    w.publishes(letter, "Bounce", object(said), now)
 }
 
 pub fn World.complains(mut w: World, letter: Letter, to: str, now: i64) {
     if !w.amazon.blocked.contains(to.lower()) && !to.ends_with("@simulator.amazonses.com") { w.amazon.blocked.push(to.lower()) }
     let id = "${w.fresh("feedback")[..24]}-000000"
-    w.publishes(letter, "Complaint", object([("feedbackId", text(id)), ("complainedRecipients", listed([object([("emailAddress", text(to))])])), ("complaintFeedbackType", text("abuse")), ("timestamp", text(iso(now)))]), now)
+    w.publishes(letter, "Complaint", object([("feedbackId", text(id)), ("complaintSubType", .Null), ("complainedRecipients", listed([object([("emailAddress", text(to))])])), ("timestamp", text(iso(now))), ("userAgent", text("Amazon SES Mailbox Simulator")), ("complaintFeedbackType", text("abuse")), ("arrivalDate", text(iso(now)))]), now)
 }
 
 /// Puts a report in the queue of the set that the letter named.
 pub fn World.publishes(mut w: World, letter: Letter, kind: str, detail: std.json.Value, now: i64) {
     let setup = w.amazon.setup.clone()
     let .Some(i) = setup.sets.find_index({ one => one.name == letter.set && !one.queue.is_empty() }) else { return }
-    let part = message(letter.sent)
-    let tags: Vec<(str, std.json.Value)> = [("ses:configuration-set", texts([letter.set.clone()])), ("ses:from-domain", texts([letter.from.split("@").get(1) ?? ""])), ("ses:caller-identity", texts([setup.user.clone()])), ("ses:source-ip", texts(["192.0.2.1"]))]
+    // It shows the letter as it came, with our own id and the lines that were meant for Amazon alone.
+    let part = message(letter.raw)
+    let tags: Vec<(str, std.json.Value)> = [("ses:configuration-set", texts([letter.set.clone()])), ("ses:from-domain", texts([letter.from.split("@").get(1) ?? ""])), ("ses:caller-identity", texts([USER.clone()])), ("ses:operation", texts(["SendSmtpEmail"])), ("ses:source-tls-version", texts(["TLSv1.3"])), ("ses:source-ip", texts(["192.0.2.1"]))]
     for one in letter.tags { tags.push((one.name.clone(), texts([one.value.clone()]))) }
     let mail = object([
         ("timestamp", text(iso(letter.when))), ("source", text(letter.from)), ("sourceArn", text("arn:aws:ses:${setup.zone}:${setup.account}:identity/${letter.from.split("@").get(1) ?? ""}")), ("sendingAccountId", text(setup.account)), ("messageId", text(letter.id)), ("destination", texts(letter.to)), ("headersTruncated", flag(false)), ("headers", shown(part.lines)),

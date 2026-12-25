@@ -3,6 +3,7 @@ import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useHandleSidePanelEscape } from '@/side-panel/hooks/useHandleSidePanelEscape';
 import { useOpenRecordsSearchPageInSidePanel } from '@/side-panel/hooks/useOpenRecordsSearchPageInSidePanel';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
+import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 import { useGlobalHotkeys } from '@/ui/utilities/hotkey/hooks/useGlobalHotkeys';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { Key } from 'ts-key-enum';
@@ -19,6 +20,8 @@ export const useCommandMenuHotKeys = () => {
   useGlobalHotkeys({
     keys: ['ctrl+k', 'meta+k'],
     callback: () => {
+      // Whoever goes elsewhere from there leaves the field that they wrote in.
+      leaveInputs();
       closeKeyboardShortcutMenu();
       toggleSidePanelMenu();
     },

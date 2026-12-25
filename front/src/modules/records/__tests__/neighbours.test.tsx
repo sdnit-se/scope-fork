@@ -12,28 +12,28 @@ it('says which place a record has in its group of the first view, on a page that
       choices: [{ is: 'offer', words: 'Offert' }],
     }),
   ]);
-  const asked: Find[] = [];
+  const asked: unknown[] = [];
   globalThis.fetch = jest.fn((address: string, { body }: { body?: string }) => {
     if (!address.endsWith('/do')) return new Promise(() => {});
-    const { steps } = JSON.parse(body ?? '{}') as { steps: { with: Find }[] };
+    const { steps } = JSON.parse(body ?? '{}') as { steps: { do: string; with: Find }[] };
     asked.push(...steps.map((step) => step.with));
-    const answers = steps.map(({ with: ask }) => ({
-      rests: [ask.kind],
-      rows:
-        ask.kind === 'view'
-          ? [
+    const answers = steps.map(({ do: name }) =>
+      name === 'beside'
+        ? { at: 2, count: 3, before: 'd1', after: 'd3', rests: ['deal'] }
+        : {
+            rests: ['view'],
+            rows: [
               {
                 id: 'v1',
                 name: 'Efter stadium',
-                kind: 'deal',
                 looks: 'board',
                 ask: { kind: 'deal', order: ['name'] },
                 groups: { by: 'stage' },
                 owner: null,
               },
-            ]
-          : [{ id: 'd1' }, { id: 'd2' }, { id: 'd3' }],
-    }));
+            ],
+          },
+    );
 
     return Promise.resolve({
       ok: true,
@@ -46,7 +46,7 @@ it('says which place a record has in its group of the first view, on a page that
     <World>
       <Breadcrumb
         kind={deal}
-        row={{ id: 'd2', name: 'Nätdrift', stage: 'offer' }}
+        row={{ id: 'd2', name: 'Second deal', stage: 'offer' }}
       />
     </World>,
   );
@@ -56,11 +56,15 @@ it('says which place a record has in its group of the first view, on a page that
   ).toBeVisible();
   await waitFor(() =>
     expect(asked).toContainEqual(
-      expect.objectContaining({
-        kind: 'deal',
-        where: { field: 'stage', is: 'offer' },
-        order: ['name'],
-      }),
+      {
+        id: 'd2',
+        list: {
+          kind: 'deal',
+          where: { field: 'stage', is: 'offer' },
+          order: ['name'],
+          trashed: false,
+        },
+      },
     ),
   );
 });

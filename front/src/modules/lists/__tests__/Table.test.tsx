@@ -5,12 +5,13 @@ import { type Find, scope } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { ListContext, triedIn, useListOf } from '@/lists/useList';
+import { ListContext, type Picks, picksIn, triedIn, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 
-const deal = kind('deal', [field('name'), field('made_at', { type: 'time', common: true })]);
+const deal = kind('deal', [field('name'), field('stage'), field('owner'), field('made_at', { type: 'time', common: true })]);
 const all = viewOf({ id: 'v', name: 'All', looks: 'table', ask: { kind: 'deal', order: ['name'] }, columns: [{ field: 'name', width: 200 }], groups: null });
+const wide = viewOf({ ...all, id: 'wide', columns: ['name', 'stage', 'owner'].map((field) => ({ field })) });
 
 /** A server with these records, which tells all who look when they are others. */
 const serve = (names: string[]) => {
@@ -36,10 +37,10 @@ const serve = (names: string[]) => {
   };
 };
 
-const start = async () => {
-  const { World } = around([deal]);
+const start = async (view = all) => {
+  const { store, World } = around([deal]);
   const List = () => (
-    <ListContext.Provider value={useListOf('place', deal, [all], all)}>
+    <ListContext.Provider value={useListOf('place', deal, [view], view)}>
       <Table />
     </ListContext.Provider>
   );
@@ -48,6 +49,7 @@ const start = async () => {
   const box = first.closest('[data-row]')!.parentElement!.parentElement!;
   return {
     box,
+    picked: { now: () => store.get(picksIn('place')), set: (picks: Picks) => store.set(picksIn('place'), picks) },
     goTo: (line: number) =>
       act(async () => {
         box.scrollTop = line * ROW;
@@ -92,6 +94,33 @@ it('looks for what somebody types under the name of a column, and turns the orde
   await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
   await userEvent.click(screen.getByLabelText('Sortera name fallande'));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
+});
+
+it.each([
+  ['stage', 'owner', ['name', 'owner', 'stage']],
+  ['owner', 'stage', ['name', 'owner', 'stage']],
+])('puts the column %s where it is dropped, on %s, also when that is the last place', async (dragged, on, after) => {
+  serve(names(1));
+  await start(wide);
+  const head = (name: string) => screen.getByTitle(name).parentElement!;
+  const dataTransfer = {};
+  fireEvent.dragStart(head(dragged), { dataTransfer });
+  fireEvent.dragOver(head(on), { dataTransfer });
+  fireEvent.drop(head(on), { dataTransfer });
+  expect(['name', 'owner', 'stage'].toSorted((a, b) => (head(a).compareDocumentPosition(head(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))).toEqual(after);
+});
+
+it('picks all between two that are far apart, and not only those that it still has', async () => {
+  serve(names(5000));
+  const { goTo, picked } = await start();
+  const press = (name: string, shiftKey = false) => fireEvent.click(screen.getByText(name).closest('[data-row]')!.querySelector('[data-check]')!, { shiftKey });
+  act(() => picked.set({ all: false, ids: [], open: true }));
+  press('deal 003');
+  await goTo(4500);
+  await screen.findByText('deal 4505');
+  press('deal 4505', true);
+  await waitFor(() => expect(picked.now().ids).toHaveLength(4503));
+  expect(new Set(picked.now().ids).size).toBe(4503);
 });
 
 describe('what somebody makes of a view that is everybody’s', () => {

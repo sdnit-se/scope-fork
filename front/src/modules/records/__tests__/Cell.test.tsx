@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
@@ -138,12 +138,17 @@ it('adds the number that is typed right after a Tab to those that are there', as
     </div>,
     { wrapper: World },
   );
-  // The first time the box for a number is fetched, and after that it is there at once.
+  // The first time the box for a number is fetched, and after that it is there at once. Three keys come before the list has opened.
   for (const digits of ['08-123 456 78', '08-123 456 79']) {
     saved.mockClear();
     await userEvent.click(screen.getByText('Umeå'));
     await screen.findByRole('textbox');
-    await userEvent.keyboard(`{Tab}${digits}`);
+    for (const key of ['Tab', ...digits.slice(0, 3)])
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key,
+        code: key,
+      });
+    await userEvent.keyboard(digits.slice(3));
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(saved).toHaveBeenCalled());

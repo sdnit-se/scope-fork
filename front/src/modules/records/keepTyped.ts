@@ -26,14 +26,16 @@ const putIn = (target: Box, typed: string) => {
     target.setSelectionRange(end, end);
 };
 
-/** Presses a key where the keyboard is. */
+/** Presses a key where the keyboard is. Gives back whether nobody has taken it. */
 const press = (name: string, before?: (event: Event) => void) => {
   const how = { key: name, code: name, bubbles: true, cancelable: true };
   const at = document.activeElement ?? document.body;
   const event = new window.KeyboardEvent('keydown', how);
   before?.(event);
-  at.dispatchEvent(event);
+  const isLeft = at.dispatchEvent(event);
   at.dispatchEvent(new window.KeyboardEvent('keyup', how));
+
+  return isLeft;
 };
 
 type Box = HTMLInputElement | HTMLTextAreaElement;
@@ -71,8 +73,9 @@ const typeAgain = async (keys: string[]) => {
   for (const [at, key] of keys.entries()) {
     if (isEditorHere()) return writeIn(keys.slice(at));
     const box = boxHere();
-    if (box && key.length === 1) putIn(box, key);
-    else press(key);
+    // What the last one has opened may keep keys until it is there, and has them in their order then.
+    const isLeft = press(key);
+    if (isLeft && box && key.length === 1) putIn(box, key);
     // What the key has opened is there for the next one.
     await Promise.resolve();
   }

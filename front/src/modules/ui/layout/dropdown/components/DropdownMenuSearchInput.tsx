@@ -1,6 +1,5 @@
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
-import { useInputFocusWithoutScrollOnMount } from '@/ui/input/hooks/useInputFocusWithoutScrollOnMount';
 import { styled } from '@linaria/react';
 import { forwardRef, type InputHTMLAttributes } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -55,10 +54,8 @@ const defaultSearchPlaceholder = msg`Search`;
 export const DropdownMenuSearchInput = forwardRef<
   HTMLInputElement,
   InputHTMLAttributes<HTMLInputElement>
->(({ value, onChange, onKeyDown, placeholder, type }, forwardedRef) => {
+>(({ value, onChange, onKeyDown, placeholder, type }, ref) => {
   const { i18n } = useLingui();
-  const { inputRef } = useInputFocusWithoutScrollOnMount();
-  const ref = forwardedRef ?? inputRef;
   const translatedPlaceholder = placeholder ?? i18n._(defaultSearchPlaceholder);
   return (
     <StyledDropdownMenuSearchInputContainer>

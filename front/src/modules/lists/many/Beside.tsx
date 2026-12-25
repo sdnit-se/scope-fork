@@ -87,17 +87,17 @@ export const Pair = styled.div`
   }
 `;
 
-type BesideProps = { children: ReactNode; does: string; isReady: boolean; onDo: () => void; more?: ReactNode };
+type BesideProps = { children: ReactNode; does: string; isReady: boolean; onDo: () => void; more?: ReactNode; /** What else the button is, such as one that takes what is typed. */ how?: object };
 
 /** A page beside the list that ends with one thing to do, by the button or with Ctrl+Enter. */
-export const Beside = ({ children, does, isReady, onDo, more }: BesideProps) => {
+export const Beside = ({ children, does, isReady, onDo, more, how }: BesideProps) => {
   useHotkeysOnFocusedElement({ keys: ['ctrl+enter', 'meta+enter'], callback: () => isReady && onDo(), focusId: SIDE_PANEL_FOCUS_ID, dependencies: [isReady, onDo] });
   return (
     <Whole>
       <main>{children}</main>
       <footer>
         {more}
-        <Button size="sm" variant="solid" color="accent" disabled={!isReady} onClick={onDo} aria-keyshortcuts={`${Key.Control}+${Key.Enter}`}>
+        <Button size="sm" variant="solid" color="accent" disabled={!isReady} {...how} onClick={onDo} aria-keyshortcuts={`${Key.Control}+${Key.Enter}`}>
           {does}
         </Button>
       </footer>

@@ -92,6 +92,8 @@ export const SettingsTextInput = ({
       return;
     }
     onInputEnter?.();
+    // A box that saves when it is left is left by Enter too, or that would seem to do nothing.
+    if (!onInputEnter && onBlur) inputRef.current?.blur();
     if (isDefined(inputRef) && 'current' in inputRef) {
       setIsFocused(false);
     }

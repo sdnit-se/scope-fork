@@ -20,15 +20,20 @@ export const isView = (text: string | null): text is View =>
 export const written = (address: string, name?: string | null) =>
   name && name !== address ? `${name} <${address}>` : address;
 
-/** The time when that is today, and else the day. */
+/** The time when that is today, and else the day, with its year when that is over. */
 export const clock = (at: string) => {
-  const date = new Date(at);
-  return date.toDateString() === new Date().toDateString()
+  const [date, now] = [new Date(at), new Date()];
+  return date.toDateString() === now.toDateString()
     ? date.toLocaleTimeString(i18n.locale, {
         hour: '2-digit',
         minute: '2-digit',
       })
-    : date.toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short' });
+    : date.toLocaleDateString(i18n.locale, {
+        day: 'numeric',
+        month: 'short',
+        year:
+          date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+      });
 };
 
 export const moment = (at: string) =>

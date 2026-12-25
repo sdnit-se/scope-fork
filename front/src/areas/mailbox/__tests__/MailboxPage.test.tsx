@@ -214,7 +214,11 @@ it('sends the same reply again, and not a second one, when nobody knows whether 
   expect(again).toEqual(lost);
 });
 
-it('leaves what somebody has gone on writing when the reply before it turns out to be sent', async () => {
+it.each([
+  // Whom it goes to counts as much as what it says.
+  ['one more who gets it', () => userEvent.click(screen.getByLabelText('Bo <bo@kund.test>'))],
+  ['a file that had been forgotten', async () => void (rows.file = () => [{ id: 'f2', name: 'Offer.pdf' }])],
+])('leaves a reply with %s when the one before it turns out to be sent', async (_, change) => {
   const { user, unmount } = opened();
   await press(user, 'Reply');
   await user.type(screen.getByLabelText('Message'), 'On Friday');
@@ -223,8 +227,7 @@ it('leaves what somebody has gone on writing when the reply before it turns out 
   await press(user, 'Send reply');
   await screen.findByRole('alert');
   await press(user, 'Edit');
-  // Whoever is to have it too counts as much as what it says.
-  await user.click(screen.getByLabelText('Bo <bo@kund.test>'));
+  await change();
   const before = rows.reply;
   rows.reply = () => [{ id: 'r1' }];
   refuses = undefined;
@@ -234,11 +237,11 @@ it('leaves what somebody has gone on writing when the reply before it turns out 
   const back = opened();
   expect(await screen.findByText(/What you write here is another one/)).toBeVisible();
   expect(screen.getByLabelText('Message')).toHaveValue('On Friday');
-  expect(screen.getByLabelText('Bo <bo@kund.test>')).toBeChecked();
   await press(back.user, 'Review reply');
   await screen.findByRole('region', { name: 'Review reply' });
   expect(screen.getByText(/What you write here is another one/)).toBeVisible();
   rows.reply = before;
+  delete rows.file;
 });
 
 it('keeps what is written, from whom and to whom while another page is looked at, and lets go of it when it is sent', async () => {

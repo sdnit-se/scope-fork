@@ -22,9 +22,10 @@ type Draft = {
   text: string;
   from: string;
   also: string;
-  /** What it was last sent as, for whoever never heard whether it went, and all that was written then. */
+  /** What it was last sent as, for whoever never heard whether it went, with all that was written then and the files that went along. */
   reply: string;
   sent: string;
+  files: string;
 };
 
 type ComposerProps = {
@@ -54,7 +55,7 @@ export const Composer = ({
   const senders = answer?.senders ?? [];
   const [draft, write, letGo] = useDraft<Draft>(`reply of ${thread}`);
   const text = draft.text ?? '';
-  const now = asWritten<Draft>(draft, 'reply', 'sent');
+  const now = asWritten<Draft>(draft, 'reply', 'sent', 'files');
   // Whoever is not in the latest mail any more gets no answer to it.
   const also = (draft.also ?? '')
     .split(' ')
@@ -94,9 +95,10 @@ export const Composer = ({
       where: { field: 'id', is: draft.reply || [] },
     })?.some(({ id }) => id === draft.reply) === true;
   useEffect(() => {
-    if (!isTaken || working) return;
-    if (now !== draft.sent) {
-      write({ reply: '', sent: '' });
+    if (!isTaken || working || !files) return;
+    const isMore = files.some(({ id }) => !draft.files?.includes(id));
+    if (now !== draft.sent || isMore) {
+      write({ reply: '', sent: '', files: '' });
       setSorry(undefined);
       setIsAnother(true);
 
@@ -106,7 +108,7 @@ export const Composer = ({
     setLook(undefined);
     setOpen(false);
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [isTaken, working]);
+  }, [isTaken, working, files === undefined]);
 
   const ask = {
     thread,
@@ -138,7 +140,11 @@ export const Composer = ({
   const send = () =>
     attempt(async () => {
       if (!look) return;
-      write({ reply: look.shown.reply, sent: now });
+      write({
+        reply: look.shown.reply,
+        sent: now,
+        files: ask.files.join(' '),
+      });
       await scope.act('reply.write', ask, { id: look.id, expect: look.seen });
       setLook(undefined);
       letGo();

@@ -42,6 +42,20 @@ test "a list, with a filter through a link and by a figure, says what it rests o
     }
 }
 
+test "what was just made comes first where the latest changes do, and whoever made it changed it last" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let (first, second) = (new_id()?, new_id()?)
+            for (id, name) in [(first, "First"), (second, "Second")] { let _ = tried(sven, "change", these([Change.make("company", id, [to("name", name)])]))? }
+            let latest = asking("company", r#"{"fields":["name","changed_by"],"order":["-changed_at"]}"#)
+            assert at(tried(sven, "find", latest)?, "rows.*.name") == "Second|First" && at(tried(sven, "find", latest)?, "rows.0.changed_by.name").contains("Sven")
+            let _ = tried(sven, "change", these([Change.to("company", first, [to("city", "Lund")])]))?
+            assert at(tried(sven, "find", latest)?, "rows.*.name") == "First|Second"
+        }
+    }
+}
+
 test "two currencies are never added together, and money keeps every decimal" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

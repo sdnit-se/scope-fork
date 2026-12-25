@@ -1,3 +1,5 @@
+import { useAtomValue } from 'jotai';
+import { type PropsWithChildren } from 'react';
 import { matchPath } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 
@@ -10,6 +12,7 @@ import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { areas } from '~/areas/all';
 import { type Address } from '~/areas/area';
 import { word } from '~/areas/word';
+import { NotFound } from '~/pages/not-found/NotFound';
 
 export const SETTINGS = `/${AppPath.Settings}/`;
 
@@ -41,17 +44,26 @@ export const namedPages = () =>
       named && isFor(page) ? [{ address, ...named }] : [],
     );
 
+/** Whoever may not see what a page shows is told so in place of it. */
+const Seen = ({ kind, children }: PropsWithChildren<{ kind: string }>) => {
+  const kinds = useAtomValue(kindsState);
+
+  return kinds.length === 0 || kindOf(kinds, kind) ? children : <NotFound />;
+};
+
 /** The areas' pages, either those among the settings or all others. */
 export const areaRoutes = (amongSettings: boolean): WorkspaceRouteObject[] =>
   areas
     .flatMap(({ addresses = [] }) => addresses)
     .filter(({ address }) => address.startsWith(SETTINGS) === amongSettings)
-    .map(({ address, page: Page, may, beside, widens }) => {
-      const page = (
+    .map(({ address, page: Page, may, sees, beside, widens }) => {
+      const loaded = (
         <LazyRoute>
           <Page />
         </LazyRoute>
       );
+      const page =
+        sees === undefined ? loaded : <Seen kind={sees}>{loaded}</Seen>;
 
       return {
         path: amongSettings ? address.slice(SETTINGS.length) : address,

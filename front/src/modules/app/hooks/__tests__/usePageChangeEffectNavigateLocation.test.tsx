@@ -29,7 +29,17 @@ it.each([
   // Bookmarks from before the names changed, with all that stands after them.
   ['/objects/opportunities?viewId=7#top', '/objects/deals?viewId=7#top'],
   ['/object/jobApplication/7', '/object/application/7'],
+  ['/objects/messageCampaigns?viewId=7', '/objects/mailings?viewId=7'],
+  ['/settings/objects/opportunities/stage', '/settings/objects/deals/stage'],
+  ['/settings/objects/people', undefined],
   ['/settings/security', '/settings/general'],
+  ['/settings/profile', undefined],
+  ['/settings/profile/two-factor-authentication/TOTP', '/settings/profile'],
+  ['/settings/accounts/emails', '/settings/app-preferences'],
+  ['/settings/app-preferences', undefined],
+  ['/settings/developers', undefined],
+  ['/settings/developers/apis/7', '/settings/developers#keys'],
+  ['/page/965d231c-07b0-47c2-9602-5fd2df47104f', '/mailbox'],
   ['/settings/members/roles', '/settings/members#roles'],
   // What nobody has, and the pages that somebody laid out by themselves.
   ['/objects/dragons', '/not-found'],

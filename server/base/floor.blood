@@ -74,6 +74,8 @@ priv const FUNCTIONS: str = r#"
       IF TG_OP = 'INSERT' THEN
         INSERT INTO record (id, kind) VALUES (NEW.id, TG_TABLE_NAME);
         NEW.made_at := clock_timestamp(); NEW.made_by := who ->> 'by'; NEW.made_via := coalesce(who ->> 'rule', who ->> 'via');
+        -- What is new was changed last when it was made, or it would stand below all else where the latest come first.
+        NEW.changed_at := NEW.made_at; NEW.changed_by := NEW.made_by; NEW.changed_via := NEW.made_via;
         was_ := NULL;
       ELSIF now_ IS NULL THEN RETURN CASE WHEN to_jsonb(NEW) -> 'used_at' IS DISTINCT FROM to_jsonb(OLD) -> 'used_at' THEN NEW END;
       END IF;

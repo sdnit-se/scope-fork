@@ -433,7 +433,10 @@ export const Table = () => {
     if (event.type === 'paste') {
       const text = (event as ClipboardEvent).clipboardData?.getData('text/plain').trim();
       const column = columns.find(({ field }) => field.name === spot.column);
-      if (text && column && !target.closest('input, textarea, [contenteditable]')) open(spot.id, column, text);
+      if (!text || !column || target.closest('input, textarea, [contenteditable]')) return;
+      // The box that opens has the keyboard at once, and would be given it a second time.
+      event.preventDefault();
+      open(spot.id, column, text);
     } else if (!scroller?.contains(target)) setSpot(undefined);
   });
   useEffect(() => {

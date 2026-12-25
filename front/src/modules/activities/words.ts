@@ -2,6 +2,8 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { type Change, type Id, Refused, scope, sentence } from 'scope';
 import { v4 } from 'uuid';
 
+import { word } from '~/areas/word';
+
 /**
  * Words that somebody types in a note or a task. They are kept in the browser from the first key until the server has them, so
  * nothing is lost when the line breaks, the tab closes or the machine stops: the next page that this person opens sends them.
@@ -365,7 +367,7 @@ const sendNow = async (id: Id) => {
     learn(
       id,
       { ...known, sending: isAway ? sending : undefined },
-      sentence(error),
+      word(sentence(error)),
     );
     if (!isAway) return;
     const count = (tries.get(id) ?? 0) + 1;

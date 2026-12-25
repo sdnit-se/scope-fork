@@ -1,6 +1,7 @@
 // A step may need what an earlier one was answered, such as the seal of a mail that was reviewed. It says so by name, and each side fills in
 // what it said itself: `«review:body.answers.0.seal»`, and with more after a line `«letters:-1.raw|/token=(\w+)/»`.
 import { createHash, createHmac } from "node:crypto"
+import { read, words } from "./letter.ts"
 
 export type Kept = Map<string, unknown>
 const REF = /«([^:»]+):([^|»]*)((?:\|[^»]+)?)»/g
@@ -17,12 +18,13 @@ function found(kept: Kept, name: string, path: string, more: string, now: number
   let value = kept.get(name)
   for (const part of path.split(".").filter(Boolean)) value = Array.isArray(value) ? value.at(Number(part)) : (value as Record<string, unknown> | undefined)?.[part]
   for (const one of more.split("|").filter(Boolean)) {
+    if (value === undefined) return undefined
     const text = typeof value === "string" ? value : JSON.stringify(value) ?? ""
     if (one.startsWith("/")) value = text.match(new RegExp(one.slice(1, one.lastIndexOf("/")), "s"))?.[1]
     else if (one.startsWith("totp")) value = digits(text, Number(one.slice(4) || 0), now)
     else if (one === "sha256") value = createHash("sha256").update(text).digest("hex")
     else if (one === "open") value = decodeURIComponent(text.replaceAll("+", " "))
-    else if (one === "mail") value = text.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    else if (one === "mail") value = words(read(text))
     else if (one === "base64") value = Buffer.from(text, "base64").toString()
     else if (one === "path") value = text.replace(/^https?:\/\/[^/]+/, "")
     else throw new Error(`Nobody knows what |${one} does.`)

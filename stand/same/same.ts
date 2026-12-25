@@ -90,20 +90,32 @@ async function day(pair: Pair, { area, part }: { area: string; part: number }, a
     // Where the ids of a kind are each server's own, nobody can say what comes after one of them.
     const cut = step.call?.steps.length === 1 && (step.call.steps[0].do === "beside" ? (step.call.steps[0].with as any).list?.kind : step.call.steps[0].do === "find" && ((step.call.steps[0].with as any).after || (step.call.steps[0].with as any).skip || (step.call.steps[0].with as any).limit) ? (step.call.steps[0].with as any).kind : undefined)
     if (cut && came.differs.length && work.ids(cut).some((id) => pair.match.own(id))) return
-    if (!came.differs.length) { if (!pair.looks(step)) before.push(step); return }
+    if (!came.differs.length) { if (!pair.looks(step) || step.as) before.push(step); return }
     for (const one of came.differs) { const it = mark(step, one), there = found.get(it); if (there) there.times++; else found.set(it, { mark: it, step, before: [...before], one, times: 1, came }) }
     // After something was written in two ways nothing that follows says anything.
     if (!pair.looks(step)) { before = []; await pair.again(); await work.looks() }
   }
-  for (const [i, flow] of (flows[area] ?? []).entries()) if (i % Math.max(1, Math.floor(many / areas.length)) === part) for (const step of await flow(work)) { const came = await pair.does(step); if (came.missing) found.set(`${area} ${came.missing}`, { mark: `A step of ${area} has nothing to go on: ${came.missing}`, step, before: [...before], one: { at: "", old: undefined, new: undefined }, times: 1 }); await take(step, came) }
+  /** Does it, and when even I am refused afterwards, that is a finding like others. */
+  const go = async (step: Step): Promise<void> => {
+    let came: Came
+    try { came = await pair.does(step) } catch (e) {
+      const it = `the trial itself broke off: ${String(e).slice(0, 200)}`
+      if (!found.has(it)) found.set(it, { mark: it, step, before: [...before], one: { at: "", old: undefined, new: undefined }, times: 1 })
+      before = []; await pair.again(); await work.looks()
+      return
+    }
+    if (came.missing) found.set(`${area} ${came.missing}`, { mark: `A step of ${area} has nothing to go on: ${came.missing}`, step, before: [...before], one: { at: "", old: undefined, new: undefined }, times: 1 })
+    else await take(step, came)
+  }
+  for (const [i, flow] of (flows[area] ?? []).entries()) if (i % Math.max(1, Math.floor(many / areas.length)) === part) for (const step of await flow(work)) await go(step)
   while (performance.now() < until && !over) {
     const passed = await pair.minute()
     if (passed) await take({ who: "time", later: 0, about: "a minute passes" }, passed)
     // Those that only look go together, as they do when a page opens.
     const looks: Step[] = []; let writes: Step | undefined
     while (looks.length < 6 && !writes) { const step = await work.next(own); if (!step) continue; if (pair.looks(step)) looks.push(step); else writes = step }
-    for (const [i, came] of (await Promise.all(looks.map((one) => pair.does(one)))).entries()) await take(looks[i], came)
-    if (writes) await take(writes, await pair.does(writes))
+    await Promise.all(looks.map(go))
+    if (writes) await go(writes)
   }
   for (const [what, one] of pair.match.notes) { const all = notes.get(what); if (all) all.times += one.times; else notes.set(what, { ...one }) }
   for (const one of seen.all) all.all.add(one)
@@ -165,7 +177,8 @@ try {
   let steps = 0
   if (replay) {
     const { pair, end } = await start("again"), all: Step[] = JSON.parse(readFileSync(replay, "utf8"))
-    for (const step of all) { const came = await pair.does(step); console.log(`${step.who} ${shown(step.call?.steps ?? step.visit ?? step, 300)}\n   ${came.missing ?? `${came.old?.status ?? ""} ${shown(came.old?.body, 1500)}`}`); for (const one of came.differs) console.log(`   DIFFERS at ${one.at}: ${shown(one.old)}\n   and ${shown(one.new)} ${one.why ?? ""}`) }
+    for (const step of all) { const came = await pair.does(step); console.log(`${step.who} ${shown(step.call?.steps ?? step.visit ?? step, 300)}\n   ${came.missing ?? `${came.old?.status ?? ""} ${came.old?.head.location ?? ""} ${shown(came.old?.body, 1500)}`}`); for (const one of came.differs) console.log(`   DIFFERS at ${one.at}: ${shown(one.old)}\n   and ${shown(one.new)} ${one.why ?? ""}`) }
+    if (args.includes("--letters")) console.log((await pair.old.tell("letters") as { raw: string }[]).map((one) => one.raw).join("\n=====\n"))
     await end()
     await stop(0)
   }

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { read, words } from "./letter.ts"
 import { Matcher } from "./match.ts"
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
@@ -62,4 +63,13 @@ test("the numbers of history are their own in each, and only their order counts"
   expect(it.over({ after: 9, other: 9 })).toEqual({ after: 6, other: 9 })
   expect(it.differs([line(5, 1, 7), line(9, 1, 8)], [line(5, 1, 8), line(6, 1, 7)], "history")).toEqual([])
   expect(it.differs([line(5, 1, 7), line(9, 2, 8)], [line(5, 2, 8), line(6, 1, 7)], "history")).toHaveLength(1)
+})
+
+test("a letter is read as whoever gets it does", () => {
+  const packed = Buffer.from("Hej åäö\r\nhttps://x.example/?a=1").toString("base64").replace(/(.{20})/g, "$1\r\n")
+  const raw = `Subject: Hej\r\n du\r\nContent-Type: multipart/alternative; boundary="b1"\r\n\r\n--b1\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${packed}\r\n--b1\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=C3=A5=\r\n!</p>\r\n--b1--\r\n`
+  const it = read(raw)
+  expect(it.head.subject).toBe("Hej du")
+  expect(it.parts?.map((one) => one.text)).toEqual(["Hej åäö\nhttps://x.example/?a=1", "<p>å!</p>"])
+  expect(words(it)).toContain("https://x.example/?a=1")
 })

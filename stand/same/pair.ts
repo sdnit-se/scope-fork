@@ -2,6 +2,7 @@
 // what is heard of on the open pages, what is left to be done, and what went out into the world.
 import { createHash, createHmac, randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { read } from "./letter.ts"
 import { Matcher, type Difference } from "./match.ts"
 import { filled, Missing, type Kept } from "./refs.ts"
 import { HOME, root, said, Side, wait, type Got, type Program } from "./side.ts"
@@ -172,7 +173,16 @@ export class Pair {
       for (const one of [step, theirs]) if (one.visit?.sign) one.visit = signed(one.visit, now)
     } catch (e) { if (e instanceof Missing) return { differs: [], ms: 0, lines: [], missing: e.what }; throw e }
     if (step.world) {
-      const [a, b] = await Promise.all([this.old.tell(step.world.path, step.world.body, step.world.method), this.now.tell(theirs.world!.path, theirs.world!.body, theirs.world!.method)])
+      const told = async (side: Side, { path, body, method }: NonNullable<Step["world"]>) => {
+        // Somebody chooses their account at Google, and is sent back from there.
+        if (path === "google") { const { go, account } = body as { go: string; account: string }, back = (await fetch(`${go.replace("/auth?", "/choose?")}&account=${encodeURIComponent(account)}`, { redirect: "manual" })).headers.get("location"); return { to: back?.replace(/^https?:\/\/[^/]+/, "") ?? "/nobody-came-back" } }
+        const said = await side.tell(path, body, method)
+        // The mail service tells of what came a moment later, by a call of its own.
+        if (path === "resend/arrive") for (const since = performance.now(); performance.now() - since < 2_000; await wait(5)) if (((await side.tell("resend/told")) as { done: boolean; statuses: number[] }[]).every((one) => one.done || one.statuses.length)) break
+        return said
+      }
+      const [a, b] = await Promise.all([told(this.old, step.world), told(this.now, theirs.world!)]).catch((e): [undefined, string] => [undefined, String(e)])
+      if (a === undefined) return { differs: [], lines: [], ms: 0, missing: String(b) }
       if (step.as) { this.kept[0].set(step.as, a); this.kept[1].set(step.as, b) }
       const differs = this.match.differs(a, b, "world", rules), after = await this.follows()
       return { differs: [...differs, ...after.differs], lines: after.lines, ms: performance.now() - since }
@@ -214,8 +224,8 @@ export class Pair {
   /** How each operation goes about it, as the book says. */
   how: Record<string, string> = {}
 
-  /** Moments that somebody writes are to be kept exactly. */
-  private moments(step: Step) { for (const [one] of JSON.stringify(step).matchAll(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d[^"\\ ]*/g)) { const at = Date.parse(one); if (!Number.isNaN(at)) this.match.sent.add(at) } }
+  /** Moments that somebody writes are to be kept exactly, but not those that they have from the server itself. */
+  private moments(step: Step) { for (const [one] of JSON.stringify(step).matchAll(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d[^"\\ ]*/g)) { const at = Date.parse(one); if (!Number.isNaN(at) && this.match.over(one) === one) this.match.sent.add(at) } }
 
   /** What comes after a step: what is left to be done is done, history has lines about it, the open pages hear of it, and something may go out. */
   private async follows(loose = false): Promise<{ differs: Difference[]; lines: Line[] }> {
@@ -235,7 +245,7 @@ export class Pair {
     const [a, b] = await this.both((side) => side.went())
     ;[a, b].forEach((went, i) => this.kept[i].set("letters", [...((this.kept[i].get("letters") as unknown[]) ?? []), ...went.letters]))
     differs.push(...this.match.differs(a.letters.map(lettered), b.letters.map(lettered), "letters", { loose: () => true, sorted: () => [] }))
-    const outside = (all: typeof a.asked) => all.filter((one) => !/^smtp|email\.\S*amazonaws/.test(one.what)).map((one) => ({ what: one.what, body: one.body, status: one.status, lines: one.lines.filter((line) => /^(authorization|content-type|x-amz-target)$/i.test(line.name)).map((line) => (/^aws4/i.test(line.value) ? { name: line.name, value: "signed" } : line)) }))
+    const outside = (all: typeof a.asked) => all.filter((one) => !/^smtp|email\.\S*amazonaws|AmazonSQS/.test(one.what)).map((one) => ({ what: one.what, body: one.body, status: one.status, lines: one.lines.filter((line) => /^(authorization|content-type|x-amz-target)$/i.test(line.name)).map((line) => (/^aws4/i.test(line.value) ? { name: line.name, value: "signed" } : line)) }))
     differs.push(...this.match.differs(outside(a.asked), outside(b.asked), "outside", { loose: () => true, sorted: () => [] }))
     return { differs, lines: told[0] }
   }
@@ -250,6 +260,9 @@ export class Pair {
     if (at() < 57_500) return undefined
     while (at() > 57_000) await wait(20)
     await wait(1_300)
+    const came = Date.now() + (await this.ahead()) - 1_300
+    await this.quiet()
+    this.match.long.push([came, Date.now() + (await this.ahead())])
     return { ...(await this.follows(true)), ms: performance.now() - since }
   }
 
@@ -284,11 +297,14 @@ export class Pair {
   private async passes(seconds: number, since: number): Promise<Came> {
     writeFileSync(this.clock, String(Math.round((await this.ahead()) / 1000 + seconds)))
     await wait(1_300)
+    const came = Date.now() + (await this.ahead()) - 1_300
+    await this.quiet()
+    this.match.long.push([came, Date.now() + (await this.ahead())])
     return { ...(await this.follows(true)), ms: performance.now() - since }
   }
 }
 
-const lettered = (one: { from: string; to: string[]; raw: string }) => ({ from: one.from, to: one.to, raw: one.raw })
+const lettered = (one: { from: string; to: string[]; raw: string }) => ({ from: one.from, to: one.to, ...read(one.raw) })
 /** What a visit is sent with to show that the website or the mail service sent it. */
 function signed(visit: NonNullable<Step["visit"]>, now: number): NonNullable<Step["visit"]> {
   const { as, id = "msg_1", secret, key, late = 0 } = visit.sign!, time = String(Math.floor(now / 1000) - late), body = visit.body ?? ""
@@ -312,7 +328,7 @@ export async function tools(folder: string) {
   await Promise.all([
     said(["./try", "program", "stand", stand]),
     said([process.env.BLOOD_CC ?? "clang", "-O2", "-shared", "-fPIC", "-o", mover, "stand/clock.c"]),
-    existsSync(`${folder}/cert.pem`) ? "" : said(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "3650", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-out", `${folder}/cert.pem`, "-keyout", `${folder}/cert.pem.key`]),
+    existsSync(`${folder}/cert.pem`) ? "" : said(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-not_before", "20240101000000Z", "-not_after", "20400101000000Z", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-out", `${folder}/cert.pem`, "-keyout", `${folder}/cert.pem.key`]),
   ])
   return { clock, mover, stand }
 }

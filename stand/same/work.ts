@@ -44,6 +44,8 @@ export class Work {
         if (rows.length < 2000) break
         after = rows.at(-1)!.id
       }
+      // The ways in that a trial itself stands on are nobody's to end.
+      if (kind.name === "pass") all.clear()
       this.rows.set(kind.name, all)
       this.gone.set(kind.name, (await this.side.must<{ rows: Row[] }>("scope", "find", { kind: kind.name, fields: [], limit: 2000, trashed: true })).rows.map((row) => row.id))
     }

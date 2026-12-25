@@ -28,6 +28,10 @@ export class Matcher {
   private made: string[] = []
   /** Moments that the trial itself has sent, which nobody may move. */
   readonly sent = new Set<number>()
+  /** Spans in which much was done, such as a night. What was done in one may have come at any time in it. */
+  readonly long: [number, number][] = []
+  /** Moments of the old one's that somebody may ask about, and what they are in the other. */
+  private times = new Map<string, string>()
   /** Lines of history, by their numbers. */
   private lines = new Map<number, number>()
   /** What differs and does not count, with how often and where it was seen first. */
@@ -40,6 +44,7 @@ export class Matcher {
     const out = new Matcher(this.places)
     out.to = new Map(this.to); out.from = new Map(this.from); out.lines = new Map(this.lines)
     for (const at of this.sent) out.sent.add(at)
+    out.times = new Map(this.times); out.long.push(...this.long)
     return out
   }
 
@@ -53,7 +58,7 @@ export class Matcher {
     if (typeof value === "string") {
       const whole = this.to.get(value)
       if (whole !== undefined) return whole as T
-      return value.replace(new RegExp(PARTS, "g"), (one) => this.to.get(one) ?? one) as T
+      return value.replace(new RegExp(PARTS, "g"), (one) => this.to.get(one) ?? this.times.get(one) ?? one) as T
     }
     if (Array.isArray(value)) return value.map((one) => this.over(one)) as T
     if (isRow(value)) return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, (name === "after" || name === "before") && typeof one === "number" ? this.line(one) : this.over(one)])) as T
@@ -129,6 +134,8 @@ export class Matcher {
     const read = (one: string) => Date.parse(/(Z|[+-]\d\d(:?\d\d)?)$/.test(one.slice(10)) || MAILED.test(one) ? one.replace(/([+-]\d\d)$/, "$1:00") : `${one}Z`)
     const [x, y] = [read(a), read(b)]
     if (Number.isNaN(x) || Number.isNaN(y)) return a === b
+    if (a !== b) { this.times.set(a, b); if (this.times.size > 20_000) this.times.delete(this.times.keys().next().value!) }
+    if (x !== y && this.long.some(([from, to]) => x >= from && x <= to && y >= from && y <= to)) return true
     if (x !== y && (this.sent.has(x) || Math.abs(x - y) > (/:\d\d[:.]/.test(a.slice(11)) || MAILED.test(a) ? APART : 60_000))) return false
     if (a.replace(/\d/g, "0").replace(/\.0+/, "") !== b.replace(/\d/g, "0").replace(/\.0+/, "")) this.note("a moment is written in another way", `${at}: ${a} and ${b}`)
     return true
@@ -140,6 +147,9 @@ export class Matcher {
     if (a === b) return true
     if (MOMENT.test(a) && MOMENT.test(b)) return this.moment(a, b, at) || undefined
     for (const [old, now, both] of this.places) { a = a.replaceAll(old, both); b = b.replaceAll(now, both) }
+    // What is sealed stands in an address with its signs written out.
+    const plain = (one: string) => one.replace(/%(2B|2F|3D)/gi, (sign) => decodeURIComponent(sign))
+    ;[a, b] = [plain(a), plain(b)]
     if (a === b) return true
     const [x, y] = [a.split(PARTS), b.split(PARTS)]
     if (x.length !== y.length) return undefined
@@ -189,9 +199,11 @@ export class Matcher {
       if (j !== undefined) { pairs.push([i, j]); alone.splice(alone.indexOf(i), 1); others.splice(others.indexOf(j), 1) }
     }
     // What one statement wrote stands in history in any order.
-    const by = rules.sorted?.(plain) ?? (/(^|\.)(changes|history|moves)$/.test(plain) ? ["call", "kind", "rule"] : plain.endsWith("hits") ? [] : undefined)
+    const by = rules.sorted?.(plain) ?? (/(^|\.)(changes|history|moves)$/.test(plain) ? ["call", "rule", "kind"] : plain.endsWith("hits") ? [] : undefined)
     for (const [i, j] of pairs) this.walk(a[i], b[j], `${at}.${i}`, rules, out)
-    const equal = (x: unknown, y: unknown) => by !== undefined && by.every((name) => { if (/^-?id$/.test(name)) return this.own(x) || this.own(y); const [one, other] = [key(x, name), key(y, name)]; return one !== undefined && other !== undefined && this.same(one, other, at, {}) })
+    // Those of a total stand in the order of what they are known by, which may be such an id.
+    const known = (x: unknown) => isRow(x) && ["key", "then"].some((name) => this.own(isRow(x[name]) ? x[name] : x[name]))
+    const equal = (x: unknown, y: unknown) => plain.endsWith("groups") ? known(x) || known(y) : by !== undefined && by.every((name) => { if (/^-?id$/.test(name)) return this.own(x) || this.own(y); if (name === "kind" && isRow(x) && x.rule) return true; const [one, other] = [key(x, name), key(y, name)]; return one !== undefined && other !== undefined && this.same(one, other, at, {}) })
     // At the edge of a list that is cut off, one of several equal ones may stand here and another there.
     const edge = by && a.length === b.length && alone.length && equal(a.at(-1), b.at(-1)) && alone.every((i) => equal(a[i], a.at(-1))) && others.every((j) => equal(b[j], b.at(-1)))
     if (edge) this.note("which of several equal rows is the last of a list that is cut off", plain)

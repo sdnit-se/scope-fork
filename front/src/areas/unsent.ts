@@ -73,6 +73,14 @@ let keptFor = '';
 
 const placeOf = (whose: string, tab: string) => `scope-unsent:${whose}:${tab}`;
 const TAB = 'scope-tab';
+/** Stands in the place of a tab whose texts another one has taken over. A tab without texts has no place. */
+const TAKEN = '{}';
+const textsIn = (place: string): Texts =>
+  JSON.parse(localStorage.getItem(place) ?? TAKEN);
+const only = (texts: Texts, which: (about: string, text: string) => boolean) =>
+  Object.fromEntries(
+    Object.entries(texts).filter(([about, text]) => which(about, text)),
+  );
 
 /** How long the page before this one in the same tab may take to be gone. */
 const GONE_AFTER = 1_000;
@@ -113,23 +121,28 @@ export const keepUnsent = async (
   // A browser that keeps nothing, or cannot say which tabs are open, has what is written for as long as the tab.
   try {
     const tab = await nameTab();
+    const mine = placeOf(whose, tab);
     const { held = [] } = await navigator.locks.query();
     const isOpen = (place: string) =>
       held.some(({ name }) => name === `${TAB}:${place.split(':')[2]}`);
-    const left = Object.keys(localStorage).filter(
-      (place) => place.startsWith(placeOf(whose, '')) && !isOpen(place),
+    const others = Object.keys(localStorage).filter(
+      (place) => place.startsWith(placeOf(whose, '')) && place !== mine,
     );
-    const own = store.get(inTab.atom);
-    const taken: Texts = Object.assign(
-      {},
-      ...left.map((place) => JSON.parse(localStorage.getItem(place) ?? '{}')),
-      own,
-    );
+    // A browser that is started again opens its tabs one after the other, so the first took this one for closed. What that one no longer has as
+    // it was, has been sent from there or written on.
+    const had = store.get(inTab.atom);
+    const own =
+      localStorage.getItem(mine) === TAKEN
+        ? only(had, (about, text) =>
+            others.some((place) => textsIn(place)[about] === text),
+          )
+        : had;
+    const left = others.filter((place) => !isOpen(place));
+    const theirs = left.map(textsIn);
     const keep = () => {
       const texts = store.get(inTab.atom);
-      const place = placeOf(whose, tab);
-      if (Object.keys(texts).length === 0) localStorage.removeItem(place);
-      else localStorage.setItem(place, JSON.stringify(texts));
+      if (Object.keys(texts).length === 0) localStorage.removeItem(mine);
+      else localStorage.setItem(mine, JSON.stringify(texts));
     };
     store.sub(inTab.atom, () => {
       try {
@@ -138,22 +151,16 @@ export const keepUnsent = async (
         // There is no more room. The tab still has it.
       }
     });
-    store.set(inTab.atom, taken);
+    store.set(inTab.atom, Object.assign({}, ...theirs, own));
     keep();
-    left.forEach((place) => localStorage.removeItem(place));
-    // A browser that is started again opens its tabs one after the other, each with what it had. What this one took from a tab that comes later
-    // is that one's again, or it could be sent from both.
-    window.addEventListener('storage', ({ key, newValue }) => {
-      if (key === null || newValue === null || !left.includes(key)) return;
-      const back: Texts = JSON.parse(newValue);
+    left.forEach((place) => localStorage.setItem(place, TAKEN));
+    // One that comes back has its texts itself, and they are no longer here too.
+    window.addEventListener('storage', ({ key, oldValue, newValue }) => {
+      if (!key?.startsWith(placeOf(whose, '')) || oldValue !== TAKEN) return;
+      const back: Texts = JSON.parse(newValue ?? TAKEN);
       store.set(
         inTab.atom,
-        Object.fromEntries(
-          Object.entries(store.get(inTab.atom)).filter(
-            ([about, text]) =>
-              about in own || text !== taken[about] || text !== back[about],
-          ),
-        ),
+        only(store.get(inTab.atom), (about, text) => back[about] !== text),
       );
     });
   } catch {

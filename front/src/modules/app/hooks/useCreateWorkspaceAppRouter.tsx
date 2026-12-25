@@ -40,8 +40,11 @@ export const leaveInputsWithPage = (
   router.subscribe(({ location }) => {
     const to = pagesAt(location);
     if (to === at) return;
+    // The address follows the panel, which has closed by now or shows what has no address, such as the form for a new record. What is open in
+    // that belongs to no page that goes.
+    const isPanelAway = at.startsWith(to);
     at = to;
-    leaveInputs();
+    if (!isPanelAway) leaveInputs();
   });
 };
 

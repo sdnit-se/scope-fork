@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type Change, scope } from 'scope';
 
@@ -52,6 +52,37 @@ test('what is typed is filed as one note about the record, and the box is ready 
   await screen.findByText('Sparat ✓');
   expect(heard[2]).toMatchObject({ make: true, set: { sort: 'note' } });
   expect(heard[2].id).not.toBe(heard[0].id);
+});
+
+test('what is typed right after one is filed is the next one, also before the server has answered', async () => {
+  const { heard, show } = start();
+  const answers: (() => void)[] = [];
+  const asks = jest.mocked(scope.act);
+  const said = asks.getMockImplementation();
+  asks.mockImplementation((async (...asked: Parameters<typeof scope.act>) => {
+    await new Promise<void>((go) => answers.push(go));
+
+    return said?.(...asked);
+  }) as typeof scope.act);
+  const user = userEvent.setup();
+  show();
+  await user.type(box(), 'Ringde Åsa');
+  await user.keyboard('{Control>}{Enter}{/Control}Mejla Bo');
+  expect(box().value).toBe('Mejla Bo');
+
+  await waitFor(() => expect(answers).toHaveLength(1));
+  answers[0]();
+  await waitFor(() => expect(heard).toHaveLength(2));
+  await user.click(screen.getByRole('button', { name: 'Spara' }));
+  await waitFor(() => expect(answers).toHaveLength(2));
+  answers[1]();
+  await screen.findByText('Sparat ✓');
+  expect(heard).toMatchObject([
+    { kind: 'note', set: { body: 'Ringde Åsa' } },
+    { kind: 'about' },
+    { kind: 'note', set: { body: 'Mejla Bo' } },
+    { kind: 'about' },
+  ]);
 });
 
 test('whoever leaves before it is sent finds the words again', async () => {

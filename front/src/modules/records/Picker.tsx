@@ -101,6 +101,8 @@ export const useFound = (kinds: string[], words: string) => {
   return {
     hits: found.hits,
     isThere: found.for !== undefined,
+    /** What they were asked for with. */
+    asked: found.for,
     /** Whether they fit what was typed last, and not what stood there before. */
     isFresh: found.for === asked,
     sorry,
@@ -163,6 +165,8 @@ type PickerProps = {
   /** The words for picking none. Without them one has to be picked. */
   none?: string;
   without?: string[];
+  /** What somebody has typed already, before it opened. */
+  typed?: string;
   /** Whether it opens upwards, with the words to look for next to what it opened from. */
   upwards?: boolean;
   onPick: (picked: Picked | null) => void;
@@ -179,15 +183,20 @@ export const Picker = ({
   many,
   none,
   without = [],
+  typed = '',
   upwards,
   onPick,
   onMake,
   onLeave,
 }: PickerProps) => {
   const all = useAtomValue(kindsState);
-  const [words, setWords] = useState('');
-  const { hits, isThere, isFresh, sorry } = useFound(kinds, words);
-  const list = `${focusId}-list`;
+  const [words, setWords] = useState(typed);
+  const { hits, isThere, asked, isFresh, sorry } = useFound(kinds, words);
+  const isLooking = words.trim() !== '';
+  // Each answer is a list of its own, so that the best of it has the keyboard and not one that stood in the answer before.
+  const list = `${focusId}-list-${asked}`;
+  // Whoever types a name and presses Enter means the one with that name, and not to pick none.
+  const nobody = isLooking ? undefined : none;
   const has = (id: string) => picked.some((one) => one.id === id);
   const mine = picked.map(({ id, name, kind = kinds[0] }): Picked => ({
     id,
@@ -195,10 +204,8 @@ export const Picker = ({
     name: name ?? '',
   }));
   const shown = [
-    ...(words.trim() === '' ? mine : []),
-    ...hits.filter(
-      ({ id }) => !without.includes(id) && (words.trim() !== '' || !has(id)),
-    ),
+    ...(isLooking ? [] : mine),
+    ...hits.filter(({ id }) => !without.includes(id) && (isLooking || !has(id))),
   ];
   const makes = onMake
     ? kinds.filter((name) => {
@@ -217,6 +224,20 @@ export const Picker = ({
     dependencies: [onLeave],
   });
 
+  // Enter that comes before the answer waits for it, and is for what had been typed then.
+  const [waiting, setWaiting] = useState<string>();
+  useHotkeysOnFocusedElement({
+    keys: Key.Enter,
+    callback: () => isLooking && !isFresh && setWaiting(words),
+    focusId,
+    dependencies: [isLooking, isFresh, words],
+  });
+  useEffect(() => {
+    if (waiting === undefined || (waiting === words && !isFresh)) return;
+    setWaiting(undefined);
+    if (waiting === words && shown[0]) onPick(shown[0]);
+  });
+
   const parts = [
     <DropdownMenuSearchInput
       key="words"
@@ -229,14 +250,14 @@ export const Picker = ({
       <SelectableList
         selectableListInstanceId={list}
         selectableItemIdArray={[
-          ...(none === undefined ? [] : ['none']),
+          ...(nobody === undefined ? [] : ['none']),
           ...shown.map(({ id }) => id),
         ]}
         focusId={focusId}
         // Enter would take the link away if the first line, which is none, had the keyboard.
-        shouldPreselectFirstItem={none === undefined}
+        shouldPreselectFirstItem={nobody === undefined}
       >
-        {none !== undefined && (
+        {nobody !== undefined && (
           <Line
             list={list}
             id="none"
@@ -244,7 +265,7 @@ export const Picker = ({
             icon={<SelectOptionIcon Icon={IconForbid} />}
             onPick={() => onPick(null)}
           >
-            {none}
+            {nobody}
           </Line>
         )}
         {isThere || shown.length > 0 ? (

@@ -6,6 +6,7 @@ import { LightButton } from 'twenty-ui/components/input';
 
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
+import { moved } from '@/records/arrange/changes';
 import { fieldOf } from '@/records/kinds';
 import { FieldChoices, useFieldIcon } from '@/lists/Fields';
 import { everyGroup } from '@/lists/groups';
@@ -48,8 +49,8 @@ const FieldsPage = ({ go }: { go: Go }) => {
               onDragStart={() => setDragged(field.name)}
               onDragOver={(event) => dragged && n > 0 && event.preventDefault()}
               onDrop={() => {
-                const names = columns.map((one) => one.field.name).filter((name) => name !== dragged);
-                if (dragged && dragged !== field.name) put(names.toSpliced(names.indexOf(field.name), 0, dragged));
+                const names = columns.map((one) => one.field.name);
+                if (dragged) put(moved(names, names.indexOf(dragged), n));
                 setDragged(undefined);
               }}
             >
@@ -143,8 +144,7 @@ const GroupsPage = ({ go }: { go: Go }) => {
               onDragStart={() => setDragged(key)}
               onDragOver={(event) => dragged !== undefined && event.preventDefault()}
               onDrop={() => {
-                const rest = shown.filter((one) => one !== dragged);
-                if (dragged !== undefined && dragged !== key) change({ shown: rest.toSpliced(rest.indexOf(key), 0, dragged) });
+                if (dragged !== undefined) change({ shown: moved(shown, shown.indexOf(dragged), shown.indexOf(key)) });
                 setDragged(undefined);
               }}
             >

@@ -234,7 +234,13 @@ export const useCells = () => {
           return <Tag text={wordOf(choice)} color={choice.color} />;
         }
         case 'choices':
-          return <span className={manyClass}>{field.choices?.filter(({ is }) => (value as string[]).includes(is)).map((choice) => <Tag key={choice.is} text={wordOf(choice)} color={choice.color} />)}</span>;
+          return (
+            <span className={manyClass}>
+              {field.choices
+                ? field.choices.filter(({ is }) => (value as string[]).includes(is)).map((choice) => <Tag key={choice.is} text={wordOf(choice)} color={choice.color} />)
+                : (value as string[]).map((one) => <Soft key={one} text={one} />)}
+            </span>
+          );
         case 'link':
         case 'any': {
           const { id, name, kind: to = field.links } = value as Linked;

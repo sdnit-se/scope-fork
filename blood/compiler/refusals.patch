@@ -1,0 +1,85 @@
+diff --git a/compiler/drive/test_run/exec/run.blood b/compiler/drive/test_run/exec/run.blood
+index 46a42296..b6dfc2ed 100644
+--- a/compiler/drive/test_run/exec/run.blood
++++ b/compiler/drive/test_run/exec/run.blood
+@@ -871,7 +871,7 @@ priv struct K2WaveRefusals {
+ /// Under `h.fail_fast`, `picks` must be in ascending pick order with no earlier picks pending;
+ /// only the contiguous leading prefix of verified-refused picks is recorded so later refusals
+ /// are never published ahead of an earlier runtime failure.
+-priv fn k2_record_wave_refusals(
++priv fn k2_record_exact_refusals(
+     mut disk: blood.drive_core.Disk,
+     owner: blood.store_v2.Session,
+     pin: blood_core.PublishFence,
+@@ -990,6 +990,39 @@ priv fn k2_record_wave_refusals(
+     K2WaveRefusals { recorded, attrs, single_cause, gate_complete }
+ }
+ 
++/// Halving a dirty group down to single tests takes up to `2N - 1` more checks. Past this it is not worth it.
++priv const K2_SPLIT_BUDGET_NS: u64 = 20_000_000_000
++
++/// `k2_record_exact_refusals`, and where that can attribute nothing and halving `picks` would take
++/// longer than `K2_SPLIT_BUDGET_NS`: refuse every pick that is not shown to be clean, with all that this
++/// session found. The first of them carries the diagnostics and the others refer to them.
++priv fn k2_record_wave_refusals(
++    mut disk: blood.drive_core.Disk,
++    owner: blood.store_v2.Session,
++    pin: blood_core.PublishFence,
++    selection: K2Selection,
++    root_info: Map<blood_core.DefId, K2CohortRoot>,
++    picks: [u64],
++    mut cs: blood.query.QuerySession,
++    mut h: K2TestHost,
++    mut r: K2Receipt,
++) -> K2WaveRefusals needs { std.os.Libc, std.sys.Fs } {
++    let exact = k2_record_exact_refusals(mut disk, owner, pin, selection, root_info, picks, mut cs, mut h, mut r)
++    if exact.recorded.len() > 0 || h.fail_fast || picks.len() < 2 { return exact }
++    if cs.result.stats.wave_ns < K2_SPLIT_BUDGET_NS / (picks.len() * 2) { return exact }
++    let ids: Vec<blood_core.DefId> = [selection.plan.picks[idx].id for idx in picks]
++    let clean = cs.members_clean(ids.view_of())
++    let recorded = Set.new<u64>()
++    for k in 0..picks.len() {
++        if clean[k] { continue }
++        r.choices[picks[k]].refusal = .Some(if recorded.len() == 0 {
++            k2_dirty_choice_refusal(mut disk, owner, pin, mut cs, mut h)
++        } else { "refused together with ${selection.plan.picks[recorded.items_view()[0]].name}, which says why" })
++        let _ = recorded.insert(picks[k])
++    }
++    K2WaveRefusals { recorded }
++}
++
+ /// Read-only inputs of dirty-cohort isolation; mutable receipt, cache and profile cursors stay explicit.
+ priv struct K2DirtyCohortEnv {
+     pin: blood_core.PublishFence
+diff --git a/compiler/query/session/observe.blood b/compiler/query/session/observe.blood
+index 0cccbaaa..ae576b1e 100644
+--- a/compiler/query/session/observe.blood
++++ b/compiler/query/session/observe.blood
+@@ -674,6 +674,27 @@ pub fn QuerySession.member_refusal_causes(
+     out
+ }
+ 
++/// Whether each member in `ids` reaches no refused, blocked or missing product in this dirty session,
++/// whatever number and kind of causes the session has. What cannot be shown to be clean is not.
++pub fn QuerySession.members_clean(mut cs: QuerySession, ids: [blood_core.DefId]) -> Vec<bool> needs { std.sys.Fs } {
++    if cs.released is .Some(_) || cs.reader.wave.selection { return [false for _ in ids] }
++    let memo = Map.new<blood_core.Product, ProductRefusal>()
++    let clean_insts = Set.new<blood_core.Product>()
++    let refused_insts = Set.new<blood_core.Product>()
++    let incomplete_insts = Set.new<blood_core.Product>()
++    let out: Vec<bool> = Vec.with_capacity<bool>(ids.len())
++    for id in ids {
++        let p_inst = member_product(id, .Instance)
++        // The cause that is asked for does not matter here: no refused chain is clean, whichever it ends in.
++        out.push(!cs.member_refused(id) &&
++            refusal_product_matches_cause(cs.reader.wave, p_inst, id, mut memo) is .Clean &&
++            refusal_reach_single_cause(
++                mut cs, p_inst, id, mut memo, mut clean_insts, mut refused_insts, mut incomplete_insts,
++            ) is .CleanOrUnblocked)
++    }
++    out
++}
++
+ priv fn release_invalid_session(mut cs: QuerySession) {
+     finalize_release(mut cs, ReleaseFence.Invalid, .None)
+ }

@@ -46,7 +46,7 @@ it('says which place a record has in its group of the first view, on a page that
     <World>
       <Breadcrumb
         kind={deal}
-        row={{ id: 'd2', name: 'Nätdrift', stage: 'offer' }}
+        row={{ id: 'd2', name: 'Second deal', stage: 'offer' }}
       />
     </World>,
   );

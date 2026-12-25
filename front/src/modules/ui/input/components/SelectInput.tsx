@@ -10,6 +10,8 @@ import { filterSelectOptionsBySearch } from '@/ui/input/utils/filterSelectOption
 import { normalizeSearchText } from 'twenty-ui/utilities';
 
 type SelectInputProps = {
+  /** What somebody has typed already, before it opened. */
+  typed?: string;
   onOptionSelected: (selectedOption: SelectOption) => void;
   options: SelectOption[];
   value?: string | null;
@@ -19,6 +21,7 @@ type SelectInputProps = {
 };
 
 export const SelectInput = ({
+  typed = '',
   onOptionSelected,
   onClear,
   clearLabel,
@@ -26,7 +29,7 @@ export const SelectInput = ({
   value,
   onAddSelectOption,
 }: SelectInputProps) => {
-  const [searchFilter, setSearchFilter] = useState('');
+  const [searchFilter, setSearchFilter] = useState(typed);
   const isSearching = isNonEmptyString(searchFilter.trim());
   const filteredOptions = filterSelectOptionsBySearch({
     options,

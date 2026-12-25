@@ -185,6 +185,23 @@ describe('an amount', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/EUR.*SEK/);
   });
 
+  it('is read once the currency that Scope asks for has been chosen, however long that takes', async () => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), '850 EUR{Enter}');
+    expect(screen.getByRole('alert')).toBeVisible();
+    const later = Date.now() + 5_000;
+    jest.spyOn(Date, 'now').mockReturnValue(later);
+    await userEvent.click(screen.getByRole('button', { name: /SEK/ }));
+    await userEvent.click(await screen.findByText(/\(EUR\)/));
+    expect(left).toEqual([]);
+    expect(box()).toHaveValue('850 EUR');
+    await userEvent.type(box(), '{Enter}');
+    expect(left).toEqual([
+      { by: 'enter', saved: { amount: { amount: 850, currency: 'EUR' } } },
+    ]);
+    jest.mocked(Date.now).mockRestore();
+  });
+
   it('keeps its currency, and is nothing when it is emptied', async () => {
     const euros = { amount: { amount: 1200, currency: 'EUR' } };
     const { box, left, unmount } = open(amount, euros);

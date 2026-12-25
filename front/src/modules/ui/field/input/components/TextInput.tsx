@@ -35,7 +35,7 @@ export type TextInputProps = {
   instanceId: string;
   placeholder?: string;
   autoFocus?: boolean;
-  selectOnFocus?: boolean;
+  selectOnFocus?: boolean | 'once';
   value: string;
   onEnter?: (newText: string) => void;
   onEscape?: (newText: string) => void;

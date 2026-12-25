@@ -38,6 +38,14 @@ it.each([
   [46367, 'd mmm', '2026-12-11'],
   [1.5625, '[h]:mm', '37:30'],
   [1145, '000 00', '011 45'],
+  // The sign alone makes nothing a hundredth.
+  [12, '0"%"', '12 %'],
+  [12, '0\\%', '12 %'],
+  [4520123456, '"+"0', '+4520123456'],
+  [317001234, '"+46 "0', '+46 317001234'],
+  [701234567, '"0"0', '0701234567'],
+  [850, '+0;-0', '850'],
+  [-850, '+0;-0', '-850'],
   ['0701', undefined, '0701'],
 ])('reads what a cell of Excel holds: %s as %s is %s', async (v, z, said) => {
   const { Blad1 } = await opened(file({ v, z }));
@@ -57,11 +65,12 @@ it.each([
   [-45_000, '#,##0 "kr";[Red](#,##0 "kr")', -45_000, ['KR']],
   [0, '_-* #,##0\\ "kr"_-;\\-* #,##0\\ "kr"_-;_-* "-"??\\ "kr"_-', 0, []],
   [467_012_345_678, '0.00E+00', 467_012_345_678, []],
+  [1_250_000, '+0;-0', 1_250_000, []],
 ])('reads the currency of %s as %s', async (v, z, value, named) => {
   const { Blad1 } = await opened(file({ v, z }));
   const field = { name: 'amount', type: 'money' } as Field;
   expect(
-    read(Blad1[1][0], { field, part: 'amount' }, { word: String, country: 'SE' }),
+    read(Blad1[1][0], { field, part: 'amount' }, { word: String }),
   ).toEqual({ value, named });
 });
 
@@ -69,6 +78,49 @@ it('marks an amount in dollars, which has no currency that is known by its sign'
   const { Blad1 } = await opened(file({ v: 850, z: '[$$-409]#,##0.00' }));
   const field = { name: 'amount', type: 'money' } as Field;
   expect(
-    read(Blad1[1][0], { field, part: 'amount' }, { word: String, country: 'SE' }),
+    read(Blad1[1][0], { field, part: 'amount' }, { word: String }),
   ).toEqual({ wrong: true });
+});
+
+const text = (content: string, how: BufferEncoding = 'utf8') => {
+  const bytes = new Uint8Array(Buffer.from(content, how)).buffer;
+
+  return { name: 'a.xls', arrayBuffer: async () => bytes } as File;
+};
+const columns = 'PK-namn\tBelopp\tDag\tNr\nÅke\t12,5\t1/2/2027\t="0701"\nBo\t1\t\t="AB ""Solen"""\n';
+
+it.each([
+  ['text in columns', text(columns)],
+  ['text of an older Windows', text(columns, 'latin1')],
+  ['what Excel calls Unicode text', text(`\ufeff${columns}`, 'utf16le')],
+  [
+    'a page with a table',
+    text(
+      `<html><body><table>${columns
+        .trim()
+        .split('\n')
+        .map((row) => `<tr><td>${row.replaceAll('\t', '</td><td>')}</td></tr>`)
+        .join('')}</table></body></html>`,
+    ),
+  ],
+])('reads %s that is called .xls as it is written', async (_, file) => {
+  const [rows] = Object.values(await opened(file));
+  expect(rows).toEqual([
+    ['PK-namn', 'Belopp', 'Dag', 'Nr'],
+    ['Åke', '12,5', '1/2/2027', '0701'],
+    ['Bo', '1', '', 'AB "Solen"'],
+  ]);
+});
+
+it.each([
+  [4520123456, '"+"0', '+4520123456'],
+  [20123456, '"(+45) "0', '+4520123456'],
+  [317001234, '"+46 "0', '+46317001234'],
+  [701234567, '0', '+46701234567'],
+])('reads the phone number %s as %s', async (v, z, value) => {
+  const { Blad1 } = await opened(file({ v, z }));
+  const field = { name: 'phone', type: 'phone', country: 'SE' } as Field;
+  expect(read(Blad1[1][0], { field }, { word: String })).toEqual({
+    value,
+  });
 });

@@ -18,7 +18,7 @@ const amount = field('amount', { type: 'money' });
 const closes = field('closes', { type: 'date' });
 const due = field('due', { type: 'time' });
 const email = field('email', { type: 'email', shown: { more: 'more_emails' } });
-const phone = field('phone', { shown: { as: 'phone' } });
+const phone = field('phone', { shown: { as: 'phone' }, country: 'SE' });
 const words = field('skills', { type: 'choices' });
 const stage = field('stage', {
   type: 'choice',
@@ -183,6 +183,38 @@ describe('an amount', () => {
     await userEvent.type(box(), '850 EUR{Enter}');
     expect(left).toEqual([]);
     expect(screen.getByRole('alert')).toHaveTextContent(/EUR.*SEK/);
+  });
+
+  it('is read once the currency that Scope asks for has been chosen, however long that takes', async () => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), '850 EUR{Enter}');
+    expect(screen.getByRole('alert')).toBeVisible();
+    const later = Date.now() + 5_000;
+    jest.spyOn(Date, 'now').mockReturnValue(later);
+    await userEvent.click(screen.getByRole('button', { name: /SEK/ }));
+    await userEvent.click(await screen.findByText(/\(EUR\)/));
+    expect(left).toEqual([]);
+    expect(box()).toHaveValue('850 EUR');
+    await userEvent.type(box(), '{Enter}');
+    expect(left).toEqual([
+      { by: 'enter', saved: { amount: { amount: 850, currency: 'EUR' } } },
+    ]);
+    jest.mocked(Date.now).mockRestore();
+  });
+
+  it('holds a press on a link while it cannot be read, also when the list of currencies is open', async () => {
+    const { box, left } = open(amount);
+    await userEvent.type(box(), '850 EUR');
+    await userEvent.click(screen.getByRole('button', { name: /SEK/ }));
+    expect(await screen.findByText(/\(EUR\)/)).toBeVisible();
+    const link = document.createElement('a');
+    link.href = '#elsewhere';
+    document.body.append(link);
+    // As the list closes only at the click, the menu has led elsewhere by then.
+    expect(fireEvent.mouseDown(link)).toBe(false);
+    expect(left).toEqual([]);
+    expect(screen.getByText(/EUR.*SEK/)).toBeInTheDocument();
+    link.remove();
   });
 
   it('keeps its currency, and is nothing when it is emptied', async () => {
@@ -443,7 +475,12 @@ describe('addresses', () => {
   });
 });
 
-it('reads a phone number the way the reader’s country writes it', async () => {
+it('reads a phone number the way the company’s own country writes it, whatever the reader’s language', async () => {
+  const norwegian = open(field('phone', { type: 'phone', country: 'NO' }));
+  await userEvent.type(norwegian.box(), '22 12 34 56{Enter}');
+  expect(norwegian.left[0].saved).toEqual({ phone: '+4722123456' });
+  norwegian.unmount();
+
   const { box, left } = open(phone);
   await userEvent.type(box(), '070-123 45 67{Enter}');
   expect(left).toEqual([{ by: 'enter', saved: { phone: '+46701234567' } }]);
@@ -452,6 +489,7 @@ it('reads a phone number the way the reader’s country writes it', async () => 
 it('reads a phone number from its first digit on, also when that opened the cell', async () => {
   const several = field('phone', {
     type: 'phone',
+    country: 'SE',
     shown: { more: 'more_phones' },
   });
   for (const [typed, rest, saved] of [
@@ -482,6 +520,7 @@ it('adds a word to those that are there without a press', async () => {
 it('takes two numbers that are pasted in one line', async () => {
   const several = field('phone', {
     type: 'phone',
+    country: 'SE',
     shown: { more: 'more_phones' },
   });
   const { box, left } = open(several);

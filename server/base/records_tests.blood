@@ -33,11 +33,30 @@ test "a list, with a filter through a link and by a figure, says what it rests o
             let found = tried(sven, "find", asking("deal", r#"{"fields":["name","company","weighted"],"where":{"all":[{"field":"stage","is":["proposal","negotiation"]},{"field":"amount","from":350000},{"field":"company.name","has":"öst"}]},"order":["-weighted"]}"#))?
             assert at(found, "rows.*.name") == "Deal 4|Deal 3" && at(found, "rows.0.weighted") == "325000.00" && at(found, "rows.0.company.name") == "Åkeri Öst"
             assert at(found, "rests.*") == "deal|company"
+            // What is another one a minute later says so, and what is counted from a day does not.
+            for (from, says) in [("now-2h", "deal|clock"), ("today-2d", "deal")] { assert at(tried(sven, "find", asking("deal", "{\"fields\":[\"name\"],\"where\":{\"field\":\"made_at\",\"from\":\"$from\"}}"))?, "rests.*") == says }
             // A test through a link counts together with those beside it.
             assert at(tried(sven, "find", asking("deal", r#"{"fields":["name"],"where":{"field":"company.name","has":"öst","all":[{"field":"stage","is":["lost","meeting"]}],"any":[{"field":"name","has":"5"},{"field":"name","has":"4"}]}}"#))?, "rows.*.name") == "Deal 5"
             let pages = tried(sven, "find", asking("deal", r#"{"fields":["name"],"order":["stage","name"],"limit":2}"#))?
             let more = tried(sven, "find", asking("deal", "{\"fields\":[\"name\"],\"order\":[\"stage\",\"name\"],\"limit\":9,\"after\":\"${at(pages, "rows.1.id")}\"}"))?
             assert "${at(pages, "rows.*.name")}|${at(more, "rows.*.name")}" == "Deal 0|Deal 1|Deal 2|Deal 4|Deal 3|Deal 5"
+        }
+    }
+}
+
+test "a figure names every kind that it goes by, or a page that shows it stands still while that kind changes" {
+    provide { Trying } {
+        provide { Db.Session(trial()?) } {
+            // Its SQL, with that of each function and view that this names. How the latest activity is kept is said by a function too.
+            let silent = Db.ask(sql"""
+                WITH RECURSIVE source AS (SELECT proname || '\\(' AS named, prosrc AS text FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+                    UNION ALL SELECT '(FROM|JOIN)\\s+' || viewname || '\\M', definition FROM pg_views WHERE schemaname = 'public' UNION ALL SELECT '(FROM|JOIN)\\s+latest\\M', prosrc FROM pg_proc WHERE proname = 'keep_latest'),
+                  part AS (SELECT kind, name, formula COLLATE "C" AS text FROM field WHERE formula IS NOT NULL UNION SELECT p.kind, p.name, s.text COLLATE "C" FROM part p JOIN source s ON p.text ~ ('\\m' || s.named)),
+                  other AS (SELECT name, '(FROM|JOIN)\\s+"?' || name || '\\M' AS named FROM kind UNION ALL VALUES ('job', 'FROM\\s+call\\M'), ('clock', 'now\\(\\)'))
+                SELECT string_agg(says, E'\n' ORDER BY says) FROM (SELECT p.kind || '.' || p.name || ' goes by ' || string_agg(DISTINCT o.name, ' ') AS says FROM part p JOIN other o ON p.text ~ ('\\m' || o.named) JOIN field f ON f.kind = p.kind AND f.name = p.name
+                  WHERE o.name <> p.kind AND o.name IS DISTINCT FROM f.links AND NOT EXISTS (SELECT FROM unnest(f.reads) r WHERE r LIKE o.name || '.%') GROUP BY p.kind, p.name) x
+                """)?
+            std.test.assert_msg(silent.is_empty(), "Name these in `reads`:\n$silent")
         }
     }
 }

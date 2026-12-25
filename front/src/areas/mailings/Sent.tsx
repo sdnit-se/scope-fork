@@ -111,11 +111,7 @@ const wentOut = async (id: Id) => {
     .then(({ answer }) => answer)
     .catch(() => undefined);
 
-  return {
-    mailing: rows[0],
-    shown,
-    rests: [...rests, 'mailed', 'letter', 'job', 'report', 'consent', 'measured'],
-  };
+  return { mailing: rows[0], shown, rests };
 };
 
 /** The mail as it went, which may show pictures and nothing else: no program in it runs, and no link leads away from here. */

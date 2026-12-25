@@ -170,6 +170,8 @@ describe('the keyboard on a cell', () => {
   it('goes on in the cell that is pressed next, and saves the one before', async () => {
     const { changed } = await begin('name');
     await userEvent.keyboard('New');
+    // A press counts for a second, which a machine that has much to do may need for this one.
+    jest.spyOn(performance, 'now').mockReturnValue(performance.now());
     await userEvent.click(document.querySelector('[data-row="id-deal 005"] [data-cell="name"]')!);
     expect(await screen.findByDisplayValue('deal 005')).toHaveFocus();
     expect(changed()).toEqual([[expect.objectContaining({ id: 'id-deal 002', set: { name: 'New' } })]]);

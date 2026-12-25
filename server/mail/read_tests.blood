@@ -27,7 +27,7 @@ test "a mail is read with its letters, its people and its time, in every way the
     assert one.id == "one@example.test" && one.thread == "first@example.test"
 }
 
-test "the plain text of a mail with several forms is read, its files are named, and the pictures in its page are not" {
+test "the plain text of a mail with several forms is read, its files are named, and the logo in its page is not" {
     let source = """
         From: kim@example.test
         Message-ID: <a@example.test>
@@ -80,6 +80,11 @@ test "the plain text of a mail with several forms is read, its files are named, 
     assert read(source.replace("UOUgbeVuZGFn", ""))?.text == "As a page"
     // Cut off anywhere it is still read.
     for i in 0..source.len() / 7 { let _ = message_of(part_of(std.bytes.of_str(source)[..i * 7])) }
+}
+
+test "a photo that stands in the page of a mail is there, since that page is not shown" {
+    let mail = "From: a@example.test\nContent-Type: multipart/related; boundary=b\n\n--b\nContent-Type: text/html\n\n<img src=\"cid:one\">Hi\n--b\nContent-Type: image/jpeg\nContent-Disposition: inline; filename=\"Boat.jpg\"\nContent-ID: <one>\n\n${"x".repeat(60_000)}\n--b--"
+    assert [file.name.clone() for file in read(mail)?.files] == ["Boat.jpg"]
 }
 
 test "a mail without an id is known by what is in it, and what is no mail is none" {

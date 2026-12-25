@@ -300,6 +300,12 @@ function stands(): Stands {
     all[name] = Object.fromEntries(lines<{ row: any }>(`SELECT ${less} AS row FROM "${name}" t`).map(({ row }) => [row.id, row]))
   }
   for (const id of EXCEPT) for (const kind of Object.values(all)) delete kind[id]
+  // The world outside goes on sending while everything changes hands. Whoever rehearses that holds it against each other by itself.
+  const strange = new Set(Object.values(all.submission ?? {}).filter((one) => one.source === "website:outside").map((one) => String(one.id)))
+  for (const kind of Object.values(all)) for (const [id, one] of Object.entries(kind)) {
+    const text = JSON.stringify(one)
+    if (/website:outside|utanfor\.example\.test/.test(text) || (strange.size && text.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)?.some((word) => strange.has(word)))) delete kind[id]
+  }
   all.bytes = Object.fromEntries(lines<{ record: string; mark: string }>("SELECT record, encode(sha256(string_agg(bytes, ''::bytea ORDER BY n)), 'hex') AS mark FROM part GROUP BY record").map((one) => [one.record, one]))
   all.history = { all: rows("SELECT count(*) FROM change WHERE rule IS DISTINCT FROM 'move'")[0] }
   return all

@@ -131,7 +131,7 @@ store() {
 # been written since, as after taking in main. A new worktree has that one from another.
 checked_store() {
   store "$1"; local all=.blood/stores from; from=$built/whole-$(tr -dc a-z0-9 <<< "$version").tar
-  if [ -e "$BLOOD_DB.began" ] && [ "$(find server move stand -name '*.blood' ! -name '*_tests.blood' -cnewer "$BLOOD_DB.began" | wc -l)" -le 20 ]; then return; fi
+  if [ -e "$BLOOD_DB.began" ] && [ "$(find server move stand -name '*.blood' ! -name '*_tests.blood' -cnewer "$BLOOD_DB.began" | wc -l)" -le 5 ]; then return; fi
   touch "$BLOOD_DB.began"; exec 8>$all/whole.lock; flock 8
   [ -e $all/whole ] || [ ! -e "$from" ] || tar -xf "$from" -C $all
   # What does not hold is said by whatever was asked, if that is any of it.

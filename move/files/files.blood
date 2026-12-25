@@ -2,8 +2,8 @@
 /// where its bytes are in the uploads. Here it is one record with its bytes in it.
 namespace moving.files
 
-/// The row about the bytes, for an attachment `t`.
-priv const BYTES: str = "SELECT f.{} FROM core.file f WHERE f.id::text = t.file #>> '{0,fileId}'"
+/// The row about the bytes, for an attachment `t`. It is asked for by the id itself, since looking through all files for each is slow.
+priv const BYTES: str = "SELECT f.{} FROM core.file f WHERE f.id = CASE WHEN t.file #>> '{0,fileId}' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN (t.file #>> '{0,fileId}')::uuid END"
 priv fn of_bytes(column: str) -> str { "(${BYTES.replace("{}", moving.quoted(column))})" }
 
 /// The columns that say what an attachment is on, each with the table that it leads to.
@@ -114,24 +114,35 @@ pub fn bytes_come() needs { moving.Old, moving.New } fails { moving.Trouble } {
 }
 
 @derive(std.Json)
-priv struct Mark { id: str, mark: str }
+priv struct Mark { id: str, mark: str, version: Option<str> }
 
-/// Holds the bytes of every file here against those in the uploads, and names those that are not the same.
-pub fn bytes_differ() -> Vec<str> needs { moving.Old, moving.New } fails { moving.Trouble } {
+/// Which version the bytes of a file `f` are here.
+priv const VERSION: str = "(SELECT string_agg(xmin::text, ' ' ORDER BY n) FROM part WHERE record = f.id)"
+
+/// Holds the bytes of every file here against those in the uploads, and names those that are not the same. The first time it writes down which
+/// held, and the last time it looks at the others. Nothing there writes a file a second time: another has another path.
+pub fn bytes_differ(eyes: moving.Eyes) -> Vec<str> needs { moving.Old, moving.New } fails { moving.Trouble } {
     let out: Vec<str> = []
     let ids: Vec<str> = moving.read(moving.New.ask("SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM file WHERE id IN (SELECT id FROM move.laid WHERE source LIKE 'file%' AND NOT kept)", [])?)?
+    if eyes is .Last {
+        ids = moving.read(moving.New.ask("""
+            SELECT coalesce(json_agg(f.id ORDER BY f.id), '[]') FROM unnest($$1::uuid[]) f (id) LEFT JOIN held h ON h.source = 'bytes' AND h.id = f.id LEFT JOIN json_to_recordset($$2::json) p (id uuid, path text, size bigint) ON p.id = f.id
+              WHERE h.mark IS DISTINCT FROM concat_ws(' ', p.path, p.size) OR h.version IS DISTINCT FROM $VERSION
+            """, [moving.as_list(ids), std.json.encode(places_of(ids)?)])?)?
+    }
     let at: u64 = 0
     while at < ids.len() {
         let some = ids.slice(at, std.num.min(at + 200, ids.len()))
         at += some.len()
-        let marks: Vec<Mark> = moving.read(moving.New.ask("SELECT coalesce(json_agg(json_build_object('id', x.id, 'mark', x.mark) ORDER BY x.id), '[]') FROM (SELECT f.id, coalesce((SELECT encode(sha256(string_agg(bytes, ''::bytea ORDER BY n)), 'hex') FROM part WHERE record = f.id), '') AS mark FROM file f WHERE f.id = ANY ($1::uuid[])) x", [moving.as_list(some)])?)?
-        let places = places_of(some)?
+        let marks: Vec<Mark> = moving.read(moving.New.ask("SELECT coalesce(json_agg(x ORDER BY x.id), '[]') FROM (SELECT f.id, coalesce((SELECT encode(sha256(string_agg(bytes, ''::bytea ORDER BY n)), 'hex') FROM part WHERE record = f.id), '') AS mark, $VERSION AS version FROM file f WHERE f.id = ANY ($1::uuid[])) x", [moving.as_list(some)])?)?
+        let (places, same): (Vec<Place>, Vec<Mark>) = (places_of(some)?, [])
         for one in marks {
             let there: Option<Vec<u8>> = .None
             for place in places { if place.id == one.id { there = moving.Old.file(place.path) } }
             let mark = if there is .Some(bytes) { hash_of(bytes) } else { "nothing" }
-            if mark != one.mark { out.push("The bytes of the file ${one.id} are not the ones in the uploads${if there.is_none() { ", where there is no such file" } else { "" }}") }
+            if mark == one.mark { same.push(one.clone()) } else { out.push("The bytes of the file ${one.id} are not the ones in the uploads${if there.is_none() { ", where there is no such file" } else { "" }}") }
         }
+        if eyes is .First { let _ = moving.New.ask("INSERT INTO held SELECT 'bytes', p.id, concat_ws(' ', p.path, p.size), s.version FROM json_to_recordset($1::json) p (id uuid, path text, size bigint) JOIN json_to_recordset($2::json) s (id uuid, version text) USING (id)", [std.json.encode(places), std.json.encode(same)])? }
     }
     out
 }

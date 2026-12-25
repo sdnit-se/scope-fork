@@ -312,8 +312,8 @@ export const Table = () => {
     if (field.name === kind.label || !values) return open(id, column, '');
     const fieldLabel = word(field.words);
     if (hasNothing(field, seen(store, id)) || !(await save(kind.name, id, values))) return;
-    const call = store.get(doneState).at(-1);
-    say(t`${fieldLabel} was emptied`, () => takeBack(call));
+    const calls = store.get(doneState).at(-1);
+    say(t`${fieldLabel} was emptied`, () => takeBack(calls));
   };
 
   /** The cell that somebody has just pressed while another one was open. That press closes the open one, and is meant for this one too. */

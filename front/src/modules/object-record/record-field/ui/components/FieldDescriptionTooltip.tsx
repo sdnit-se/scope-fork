@@ -6,6 +6,8 @@ import { type ReactNode, useContext, useId } from 'react';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { isDefined } from 'twenty-shared/utils';
 
+import { word } from '~/areas/word';
+
 const StyledLabel = styled.span`
   display: block;
   min-width: 0;
@@ -35,13 +37,14 @@ export const FieldDescriptionTooltip = ({
   ) {
     return fallback ?? <StyledLabel>{label}</StyledLabel>;
   }
+  const said = word(description);
 
   return (
     <>
       <Tooltip.Trigger
         handle={tooltipHandle}
         delay={TooltipDelay.longDelay}
-        payload={{ title: label, description }}
+        payload={{ title: label, description: said }}
         render={<StyledLabel />}
         aria-describedby={descriptionId}
         tabIndex={0}
@@ -49,7 +52,7 @@ export const FieldDescriptionTooltip = ({
         {label}
       </Tooltip.Trigger>
       <span id={descriptionId} hidden>
-        {description}
+        {said}
       </span>
     </>
   );

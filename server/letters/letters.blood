@@ -183,6 +183,9 @@ priv fn pictures_fit(pictures: Vec<Picture>) needs { scope.Records } fails { sco
 /// Whether it can stand in a header as one word: short enough, plain, and with none of `but`.
 priv fn is_word(text: str, but: str) -> bool { text.len() <= LONGEST_WORD && std.bytes.of_str(text).all({ c => c > ' ' && c < 127 && !std.bytes.of_str(but).contains(c) }) }
 
+/// Whether a letter can go to an address at all. One that cannot stops all that are written together with it, so whoever writes to many asks first.
+pub fn reaches(address: str) -> bool { (try postal("recipient", address)).is_ok() }
+
 /// The address as mail servers know it: a domain with other letters than a to z has another name for them.
 priv fn postal(field: str, address: str) -> str fails { scope.Refusal } {
     let no = scope.Refusal.on(field, "$address is not an address that mail can go to.")

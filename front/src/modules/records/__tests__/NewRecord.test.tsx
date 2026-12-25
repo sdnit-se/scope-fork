@@ -9,6 +9,7 @@ import { pagesState } from '@/records/page/pages';
 import { see } from '@/records/seen';
 import { sidePanelNavigationStackState } from '@/side-panel/states/sidePanelNavigationStackState';
 import { SidePanelPageComponentInstanceContext } from '@/side-panel/states/contexts/SidePanelPageComponentInstanceContext';
+import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 
 const deal = kind('deal', [
   field('name'),
@@ -338,6 +339,16 @@ it('offers what somebody wrote and never made when they begin again, also after 
   expect(await screen.findByText('Åkeriet')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
   expect(changed).toEqual([]);
+});
+
+it('keeps what somebody was still writing when something else takes its place', async () => {
+  serve();
+  await begin();
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
+  // As Ctrl+K does.
+  leaveInputs();
+  cleanup();
+  expect(sessionStorage.getItem('unsent')).toContain('Åkeriet');
 });
 
 it('lets go of what was written once it is made', async () => {

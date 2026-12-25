@@ -180,7 +180,11 @@ const Fields = ({ form, kind, page }: FormProps) => {
   useEffect(() => {
     window.addEventListener('pagehide', keepForm);
 
-    return () => window.removeEventListener('pagehide', keepForm);
+    return () => {
+      window.removeEventListener('pagehide', keepForm);
+      // What the last input said as it was left has not been drawn yet when the menu takes the place of the form.
+      keepForm();
+    };
   }, [keepForm]);
 
   const create = async (another = false) => {

@@ -65,7 +65,7 @@ const digitsIn = (text: string): number | undefined => {
 
 /** An amount with the words beside it, such as `850 tkr` or `950 000:-`, and the currency that they name. */
 const amountIn = (text: string) => {
-  const parts = partsOfAmount(text);
+  const parts = partsOfAmount(text.replace(/^\+/, ''));
   if (!parts) return undefined;
   const { digits, named } = parts;
   // No program writes such words, so a single point before them can part the thousands too.

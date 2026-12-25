@@ -8,10 +8,11 @@ import { Board } from '@/lists/Board';
 import { Calendar } from '@/lists/Calendar';
 import { Table as Rows } from '@/lists/Table';
 import { ListContext, useListOf } from '@/lists/useList';
-import { sortOf, type View, VIEW_FIELDS, viewOf } from '@/lists/view';
+import { sortOf, type View, viewOf } from '@/lists/view';
 import { Waiting } from '@/records/page/Waiting';
 import { fieldOf, useKind } from '@/records/kinds';
 import { useRow } from '@/records/seen';
+import { VIEWS } from '@/start/questions';
 import { StyledSaid } from '~/areas/dashboards/Chart';
 import { type Table as TableBlock } from '~/areas/dashboards/layout';
 import { word } from '~/areas/word';
@@ -75,7 +76,7 @@ type TableProps = {
 /** The records of a view, as it looks, and of a table as many rows as the block has asked for. */
 export const Table = ({ table, still }: TableProps) => {
   const { t } = useLingui();
-  const { row, sorry } = useRow('view', table.view ?? '', VIEW_FIELDS);
+  const { row, sorry } = useRow('view', table.view ?? '', VIEWS.fields);
   const view = row ? viewOf(row) : undefined;
   const kind = useKind(view?.ask.kind);
 

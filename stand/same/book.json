@@ -1,0 +1,7116 @@
+{
+ "commit": "e7575b9e4a756af9d6be9450833b27560dd8852d",
+ "areas": {
+  "activity": {
+   "does": [
+    "timeline"
+   ],
+   "kinds": [
+    "task",
+    "note"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "agents": {
+   "does": [
+    "agent.door",
+    "agent.way",
+    "agent.posts",
+    "agent.register",
+    "agent.asks",
+    "agent.let",
+    "agent.token",
+    "agent.revoke",
+    "key.make",
+    "key.role",
+    "key.end"
+   ],
+   "kinds": [],
+   "more": [],
+   "doors": [
+    "GET agent.door",
+    "GET agent.way",
+    "/mcp agent.posts",
+    "POST /oauth/register",
+    "POST /oauth/token",
+    "POST /oauth/revoke"
+   ]
+  },
+  "audience": {
+   "does": [
+    "audience",
+    "list.add",
+    "consent.record",
+    "way_out.show",
+    "way_out.press"
+   ],
+   "kinds": [
+    "list",
+    "listed",
+    "address",
+    "consent"
+   ],
+   "more": [
+    "person",
+    "person"
+   ],
+   "doors": [
+    "GET /marketing/newsletter/preferences/{token}",
+    "GET /marketing/newsletter/preferences/{token}/tracking",
+    "POST /marketing/newsletter/preferences/{token}",
+    "POST /marketing/newsletter/preferences/{token}/tracking",
+    "GET way_out.show",
+    "POST way_out.press"
+   ]
+  },
+  "ground": {
+   "does": [
+    "find",
+    "beside",
+    "total",
+    "search",
+    "changes",
+    "kinds",
+    "me",
+    "change",
+    "undo",
+    "erase",
+    "jobs",
+    "job.again",
+    "job.drop",
+    "values.tidy",
+    "calls.tidy"
+   ],
+   "kinds": [
+    "kind",
+    "field",
+    "role",
+    "rights",
+    "member",
+    "holds",
+    "pass",
+    "setting",
+    "about",
+    "hold"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "colleagues": {
+   "does": [
+    "roles",
+    "member.leave"
+   ],
+   "kinds": [],
+   "more": [],
+   "doors": []
+  },
+  "customers": {
+   "does": [],
+   "kinds": [
+    "company",
+    "person",
+    "deal"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "dashboards": {
+   "does": [],
+   "kinds": [
+    "dashboard"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "designer": {
+   "does": [
+    "draft.open",
+    "draft.save",
+    "draft.draw",
+    "design.history",
+    "picture.add",
+    "picture.show"
+   ],
+   "kinds": [
+    "brand",
+    "design",
+    "draft",
+    "section",
+    "picture"
+   ],
+   "more": [],
+   "doors": [
+    "GET $PICTURES/{sha}"
+   ]
+  },
+  "files": {
+   "does": [
+    "file.part",
+    "file.done",
+    "picture.drop",
+    "pictures",
+    "file.get",
+    "logo.get",
+    "files.tidy",
+    "logos.fetch"
+   ],
+   "kinds": [
+    "file"
+   ],
+   "more": [
+    null,
+    "company"
+   ],
+   "doors": [
+    "POST /file/{file}/{part}",
+    "GET /file/{file}",
+    "GET /logo"
+   ]
+  },
+  "forms": {
+   "does": [
+    "form.sort",
+    "forms.left",
+    "form.assign",
+    "form.deal"
+   ],
+   "kinds": [
+    "form"
+   ],
+   "more": [
+    "opening",
+    "submission"
+   ],
+   "doors": []
+  },
+  "gmail": {
+   "does": [
+    "gmail.connect",
+    "gmail.back",
+    "gmail.check",
+    "gmail.disconnect",
+    "gmail.end"
+   ],
+   "kinds": [
+    "connection"
+   ],
+   "more": [],
+   "doors": [
+    "GET /auth/apps/callback",
+    "GET /rest/metadata/mail-sorting/google"
+   ]
+  },
+  "inbox": {
+   "does": [
+    "inbox",
+    "inbox.mark"
+   ],
+   "kinds": [
+    "mark"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "intake": {
+   "does": [
+    "form.take",
+    "delivery.take"
+   ],
+   "kinds": [
+    "submission",
+    "delivery"
+   ],
+   "more": [],
+   "doors": [
+    "POST /marketing/intake/v1/submissions",
+    "POST /webhooks/messaging/resend"
+   ]
+  },
+  "kleer": {
+   "does": [
+    "kleer.night"
+   ],
+   "kinds": [
+    "month",
+    "assignment",
+    "night"
+   ],
+   "more": [
+    "company",
+    "person",
+    "deal"
+   ],
+   "doors": []
+  },
+  "letters": {
+   "does": [
+    "letter.send",
+    "letter.settle"
+   ],
+   "kinds": [
+    "letter"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "mail": {
+   "does": [
+    "mail.begin",
+    "mail.review",
+    "mail.write",
+    "mail.send",
+    "mail.settle",
+    "mail.find",
+    "mail.search",
+    "mail.open",
+    "mail.log"
+   ],
+   "kinds": [
+    "phrase"
+   ],
+   "more": [
+    "note"
+   ],
+   "doors": []
+  },
+  "mailbox": {
+   "does": [
+    "mail.fetch",
+    "reply.senders",
+    "reply.write",
+    "reply.send",
+    "reply.settle"
+   ],
+   "kinds": [
+    "mailbox",
+    "thread",
+    "message",
+    "reply"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "mailings": {
+   "does": [
+    "mailing.look",
+    "mailing.write",
+    "mailing.test",
+    "mailing.move",
+    "mailing.stop",
+    "mailing.shown",
+    "mailings.standing",
+    "mailings.turn",
+    "mailing.fill",
+    "mailing.draw",
+    "mailing.send",
+    "reports.fetch",
+    "reports.clear"
+   ],
+   "kinds": [
+    "mailing",
+    "mailed",
+    "report"
+   ],
+   "more": [
+    "draft"
+   ],
+   "doors": []
+  },
+  "many": {
+   "does": [
+    "merge",
+    "alike",
+    "person.all",
+    "person.erase"
+   ],
+   "kinds": [
+    "unlike"
+   ],
+   "more": [
+    null
+   ],
+   "doors": []
+  },
+  "measuring": {
+   "does": [
+    "measuring.click",
+    "measuring.open",
+    "measuring.forget"
+   ],
+   "kinds": [
+    "measured"
+   ],
+   "more": [
+    "mailing"
+   ],
+   "doors": [
+    "GET measuring.click",
+    "GET measuring.open"
+   ]
+  },
+  "menu": {
+   "does": [],
+   "kinds": [
+    "entry"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "news": {
+   "does": [],
+   "kinds": [
+    "news"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "old": {
+   "does": [
+    "old.window",
+    "old.address"
+   ],
+   "kinds": [],
+   "more": [],
+   "doors": [
+    "old.window "
+   ]
+  },
+  "pages": {
+   "does": [],
+   "kinds": [
+    "page"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "production": {
+   "does": [
+    "wrong.tell",
+    "production.look"
+   ],
+   "kinds": [
+    "pause",
+    "wrong"
+   ],
+   "more": [],
+   "doors": []
+  },
+  "recruitment": {
+   "does": [
+    "application.moves",
+    "sealed.read",
+    "sealed.erase",
+    "case.confirm",
+    "application.answers",
+    "cases.over"
+   ],
+   "kinds": [
+    "opening",
+    "application",
+    "sealed"
+   ],
+   "more": [
+    "company",
+    "person"
+   ],
+   "doors": []
+  },
+  "shape": {
+   "does": [
+    "uses",
+    "choice.drop"
+   ],
+   "kinds": [],
+   "more": [],
+   "doors": []
+  },
+  "signin": {
+   "does": [
+    "privacy.get",
+    "signin.begin",
+    "signin.google",
+    "signin.second",
+    "signin.enrol",
+    "signin.out",
+    "ways",
+    "ways.end",
+    "profile",
+    "profile.change",
+    "email.ask",
+    "email.prove",
+    "domain.ask",
+    "domain.prove",
+    "second.begin",
+    "second.prove",
+    "second.drop",
+    "second.recover",
+    "signin.tidy"
+   ],
+   "kinds": [
+    "second",
+    "invitation",
+    "domain"
+   ],
+   "more": [
+    "member",
+    "pass"
+   ],
+   "doors": [
+    "GET /privacy",
+    "GET /auth/google",
+    "GET /auth/google/redirect",
+    "POST /auth/second",
+    "POST /auth/enrol",
+    "POST /auth/out",
+    "GET /auth/email",
+    "GET /auth/domain"
+   ]
+  },
+  "sorting": {
+   "does": [
+    "sort.list",
+    "sort.preview",
+    "sort.decide",
+    "sort.on",
+    "sort.off",
+    "sort.now",
+    "sort.mail",
+    "sort.undo",
+    "sort.settle",
+    "sort.history",
+    "sort.round",
+    "sort.read",
+    "sort.apply",
+    "sort.names",
+    "sort.forget"
+   ],
+   "kinds": [
+    "label",
+    "sorted"
+   ],
+   "more": [
+    "connection"
+   ],
+   "doors": []
+  },
+  "views": {
+   "does": [],
+   "kinds": [
+    "view"
+   ],
+   "more": [],
+   "doors": []
+  }
+ },
+ "does": {
+  "timeline": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "activity"
+  },
+  "agent.door": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "agents"
+  },
+  "agent.way": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "agents"
+  },
+  "agent.posts": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "agents"
+  },
+  "agent.register": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "agents"
+  },
+  "agent.asks": {
+   "how": "reads",
+   "open": "Oneself",
+   "area": "agents"
+  },
+  "agent.let": {
+   "how": "reads",
+   "open": "Oneself",
+   "area": "agents"
+  },
+  "agent.token": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "agents"
+  },
+  "agent.revoke": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "agents"
+  },
+  "key.make": {
+   "how": "writes",
+   "open": "InPerson",
+   "area": "agents"
+  },
+  "key.role": {
+   "how": "writes",
+   "open": "InPerson",
+   "area": "agents"
+  },
+  "key.end": {
+   "how": "writes",
+   "open": "InPerson",
+   "area": "agents"
+  },
+  "audience": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "audience"
+  },
+  "list.add": {
+   "how": "writes",
+   "open": "Everybody",
+   "area": "audience"
+  },
+  "consent.record": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "audience"
+  },
+  "way_out.show": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "audience"
+  },
+  "way_out.press": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "audience"
+  },
+  "find": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "beside": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "total": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "search": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "changes": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "kinds": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "me": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "change": {
+   "how": "writes",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "undo": {
+   "how": "writes",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "erase": {
+   "how": "writes",
+   "open": "Everybody",
+   "area": "ground"
+  },
+  "jobs": {
+   "how": "reads",
+   "open": "Granted",
+   "area": "ground"
+  },
+  "job.again": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "ground"
+  },
+  "job.drop": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "ground"
+  },
+  "values.tidy": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "ground",
+   "every": "03:50"
+  },
+  "calls.tidy": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "ground",
+   "every": "03:40"
+  },
+  "roles": {
+   "how": "reads",
+   "open": "Granted",
+   "area": "colleagues"
+  },
+  "member.leave": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "colleagues"
+  },
+  "draft.open": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "designer"
+  },
+  "draft.save": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "designer"
+  },
+  "draft.draw": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "designer"
+  },
+  "design.history": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "designer"
+  },
+  "picture.add": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "designer"
+  },
+  "picture.show": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "designer"
+  },
+  "file.part": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "files"
+  },
+  "file.done": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "files"
+  },
+  "picture.drop": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "files"
+  },
+  "pictures": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "files"
+  },
+  "file.get": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "files"
+  },
+  "logo.get": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "files"
+  },
+  "files.tidy": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "files",
+   "every": "03:50"
+  },
+  "logos.fetch": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "files",
+   "every": "10 minutes"
+  },
+  "form.sort": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "forms"
+  },
+  "forms.left": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "forms",
+   "every": "10 minutes"
+  },
+  "form.assign": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "forms"
+  },
+  "form.deal": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "forms"
+  },
+  "gmail.connect": {
+   "how": "reads",
+   "open": "Granted",
+   "area": "gmail"
+  },
+  "gmail.back": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "gmail"
+  },
+  "gmail.check": {
+   "how": "sends",
+   "open": "Granted",
+   "area": "gmail"
+  },
+  "gmail.disconnect": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "gmail"
+  },
+  "gmail.end": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "gmail"
+  },
+  "inbox": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "inbox"
+  },
+  "inbox.mark": {
+   "how": "writes",
+   "open": "Everybody",
+   "area": "inbox"
+  },
+  "form.take": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "intake"
+  },
+  "delivery.take": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "intake"
+  },
+  "kleer.night": {
+   "how": "sends",
+   "open": "Granted",
+   "area": "kleer",
+   "every": "04:30"
+  },
+  "letter.send": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "letters"
+  },
+  "letter.settle": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "letters"
+  },
+  "mail.begin": {
+   "how": "asks",
+   "open": "Everybody",
+   "area": "mail"
+  },
+  "mail.review": {
+   "how": "asks",
+   "open": "Everybody",
+   "area": "mail"
+  },
+  "mail.write": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mail"
+  },
+  "mail.send": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "mail"
+  },
+  "mail.settle": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mail"
+  },
+  "mail.find": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "mail"
+  },
+  "mail.search": {
+   "how": "asks",
+   "open": "Granted",
+   "area": "mail"
+  },
+  "mail.open": {
+   "how": "asks",
+   "open": "Granted",
+   "area": "mail"
+  },
+  "mail.log": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mail"
+  },
+  "mail.fetch": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "mailbox"
+  },
+  "reply.senders": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "mailbox"
+  },
+  "reply.write": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mailbox"
+  },
+  "reply.send": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "mailbox"
+  },
+  "reply.settle": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mailbox"
+  },
+  "mailing.look": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "mailings"
+  },
+  "mailing.write": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mailings"
+  },
+  "mailing.test": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mailings"
+  },
+  "mailing.move": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mailings"
+  },
+  "mailing.stop": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mailings"
+  },
+  "mailing.shown": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "mailings"
+  },
+  "mailings.standing": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "mailings"
+  },
+  "mailings.turn": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "mailings"
+  },
+  "mailing.fill": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "mailings"
+  },
+  "mailing.draw": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "mailings"
+  },
+  "mailing.send": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "mailings"
+  },
+  "reports.fetch": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "mailings",
+   "every": "1 minute"
+  },
+  "reports.clear": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "mailings"
+  },
+  "merge": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "many"
+  },
+  "alike": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "many"
+  },
+  "person.all": {
+   "how": "reads",
+   "open": "Granted",
+   "area": "many"
+  },
+  "person.erase": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "many"
+  },
+  "measuring.click": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "measuring"
+  },
+  "measuring.open": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "measuring"
+  },
+  "measuring.forget": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "measuring",
+   "every": "03:40"
+  },
+  "old.window": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "old"
+  },
+  "old.address": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "old"
+  },
+  "wrong.tell": {
+   "how": "writes",
+   "open": "Oneself",
+   "area": "production"
+  },
+  "production.look": {
+   "how": "reads",
+   "open": "Granted",
+   "area": "production"
+  },
+  "application.moves": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "recruitment"
+  },
+  "sealed.read": {
+   "how": "reads",
+   "open": "Granted",
+   "area": "recruitment"
+  },
+  "sealed.erase": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "recruitment"
+  },
+  "case.confirm": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "recruitment"
+  },
+  "application.answers": {
+   "how": "reads",
+   "open": "Granted",
+   "area": "recruitment"
+  },
+  "cases.over": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "recruitment",
+   "every": "03:17"
+  },
+  "uses": {
+   "how": "reads",
+   "open": "Granted",
+   "area": "shape"
+  },
+  "choice.drop": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "shape"
+  },
+  "privacy.get": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "signin"
+  },
+  "signin.begin": {
+   "how": "reads",
+   "open": "Inside",
+   "area": "signin"
+  },
+  "signin.google": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "signin"
+  },
+  "signin.second": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "signin"
+  },
+  "signin.enrol": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "signin"
+  },
+  "signin.out": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "signin"
+  },
+  "ways": {
+   "how": "reads",
+   "open": "Oneself",
+   "area": "signin"
+  },
+  "ways.end": {
+   "how": "writes",
+   "open": "Oneself",
+   "area": "signin"
+  },
+  "profile": {
+   "how": "reads",
+   "open": "Oneself",
+   "area": "signin"
+  },
+  "profile.change": {
+   "how": "writes",
+   "open": "Oneself",
+   "area": "signin"
+  },
+  "email.ask": {
+   "how": "writes",
+   "open": "Oneself",
+   "area": "signin"
+  },
+  "email.prove": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "signin"
+  },
+  "domain.ask": {
+   "how": "writes",
+   "open": "InPerson",
+   "area": "signin"
+  },
+  "domain.prove": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "signin"
+  },
+  "second.begin": {
+   "how": "reads",
+   "open": "Oneself",
+   "area": "signin"
+  },
+  "second.prove": {
+   "how": "writes",
+   "open": "Oneself",
+   "area": "signin"
+  },
+  "second.drop": {
+   "how": "writes",
+   "open": "Oneself",
+   "area": "signin"
+  },
+  "second.recover": {
+   "how": "writes",
+   "open": "InPerson",
+   "area": "signin"
+  },
+  "signin.tidy": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "signin",
+   "every": "03:50"
+  },
+  "sort.list": {
+   "how": "asks",
+   "open": "Granted",
+   "area": "sorting"
+  },
+  "sort.preview": {
+   "how": "asks",
+   "open": "Granted",
+   "area": "sorting"
+  },
+  "sort.decide": {
+   "how": "asks",
+   "open": "Granted",
+   "area": "sorting"
+  },
+  "sort.on": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "sorting"
+  },
+  "sort.off": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "sorting"
+  },
+  "sort.now": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "sorting"
+  },
+  "sort.mail": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "sorting"
+  },
+  "sort.undo": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "sorting"
+  },
+  "sort.settle": {
+   "how": "writes",
+   "open": "Granted",
+   "area": "sorting"
+  },
+  "sort.history": {
+   "how": "reads",
+   "open": "Everybody",
+   "area": "sorting"
+  },
+  "sort.round": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "sorting",
+   "every": "5 minutes"
+  },
+  "sort.read": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "sorting"
+  },
+  "sort.apply": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "sorting"
+  },
+  "sort.names": {
+   "how": "sends",
+   "open": "Inside",
+   "area": "sorting"
+  },
+  "sort.forget": {
+   "how": "writes",
+   "open": "Inside",
+   "area": "sorting",
+   "every": "03:50"
+  }
+ },
+ "fields": {
+  "task.title": {
+   "area": "activity",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "task.body": {
+   "area": "activity",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "task.blocks": {
+   "area": "activity",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "task.owner": {
+   "area": "activity",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "task.due": {
+   "area": "activity",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "task.state": {
+   "area": "activity",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "task.finished_at": {
+   "area": "activity",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "task.about": {
+   "area": "activity",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "task.origin": {
+   "area": "activity",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "task.origin_owner": {
+   "area": "activity",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "note.heading": {
+   "area": "activity",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "note.body": {
+   "area": "activity",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "note.blocks": {
+   "area": "activity",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "note.title": {
+   "area": "activity",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "note.sort": {
+   "area": "activity",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "note.happened": {
+   "area": "activity",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "note.at": {
+   "area": "activity",
+   "type": "time",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "note.about": {
+   "area": "activity",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "note.origin": {
+   "area": "activity",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "note.origin_owner": {
+   "area": "activity",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "list.name": {
+   "area": "audience",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "list.description": {
+   "area": "audience",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "list.view": {
+   "area": "audience",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "list.people": {
+   "area": "audience",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "listed.list": {
+   "area": "audience",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "listed.person": {
+   "area": "audience",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.lists": {
+   "area": "audience",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "address.key": {
+   "area": "audience",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "address.stopped_at": {
+   "area": "audience",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "address.stopped_why": {
+   "area": "audience",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "address.blocked": {
+   "area": "audience",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "address.newsletters": {
+   "area": "audience",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "address.measuring": {
+   "area": "audience",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "address.personal": {
+   "area": "audience",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "address.asked_at": {
+   "area": "audience",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "address.ever_no": {
+   "area": "audience",
+   "type": "flag",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "address.ways_out": {
+   "area": "audience",
+   "type": "choices",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "consent.address": {
+   "area": "audience",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "consent.about": {
+   "area": "audience",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "consent.said": {
+   "area": "audience",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "consent.source": {
+   "area": "audience",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "consent.told_by": {
+   "area": "audience",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "consent.happened": {
+   "area": "audience",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "person.blocked_at": {
+   "area": "audience",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.blocked_why": {
+   "area": "audience",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.not_measured": {
+   "area": "audience",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.address": {
+   "area": "audience",
+   "type": "link",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "kind.name": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "kind.words": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "kind.single": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "kind.icon": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "kind.description": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "kind.opens": {
+   "area": "ground",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "kind.label": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "kind.mine": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "kind.on": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "kind.whose": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "kind.stays": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "field.kind": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.name": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.words": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.icon": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.description": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.type": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.links": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.choices": {
+   "area": "ground",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.goes_by": {
+   "area": "ground",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "field.shown": {
+   "area": "ground",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.formula": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "field.reads": {
+   "area": "ground",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "field.one": {
+   "area": "ground",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.closed": {
+   "area": "ground",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.needed": {
+   "area": "ground",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.fixed": {
+   "area": "ground",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "field.program": {
+   "area": "ground",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "field.searched": {
+   "area": "ground",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "role.name": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "role.words": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "role.program": {
+   "area": "ground",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "rights.role": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "rights.kind": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "rights.may": {
+   "area": "ground",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "rights.opens": {
+   "area": "ground",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.given": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.family": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.name": {
+   "area": "ground",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "member.email": {
+   "area": "ground",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.zone": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.left_at": {
+   "area": "ground",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "holds.member": {
+   "area": "ground",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "holds.role": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "pass.name": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "pass.hash": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "pass.member": {
+   "area": "ground",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "pass.role": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "pass.ends_at": {
+   "area": "ground",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "pass.used_at": {
+   "area": "ground",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "setting.name": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "setting.words": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "setting.type": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "setting.value": {
+   "area": "ground",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "setting.secret": {
+   "area": "ground",
+   "type": "secret",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "about.item": {
+   "area": "ground",
+   "type": "any",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "about.target": {
+   "area": "ground",
+   "type": "any",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "hold.held": {
+   "area": "ground",
+   "type": "any",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "hold.why": {
+   "area": "ground",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.name": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.domain": {
+   "area": "customers",
+   "type": "web",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.street": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.street2": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.postcode": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.city": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.region": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.country": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.address": {
+   "area": "customers",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "company.linkedin": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.owner": {
+   "area": "customers",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.sort": {
+   "area": "customers",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.customer": {
+   "area": "customers",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.parent": {
+   "area": "customers",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.revenue": {
+   "area": "customers",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": false
+  },
+  "company.technologies": {
+   "area": "customers",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.interests": {
+   "area": "customers",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.talks": {
+   "area": "customers",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "company.deals": {
+   "area": "customers",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "company.latest": {
+   "area": "customers",
+   "type": "time",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "company.people": {
+   "area": "customers",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "company.deal_list": {
+   "area": "customers",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "company.below": {
+   "area": "customers",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "company.origin_owner": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "person.given": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.family": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.name": {
+   "area": "customers",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "person.email": {
+   "area": "customers",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.more_emails": {
+   "area": "customers",
+   "type": "emails",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.phone": {
+   "area": "customers",
+   "type": "phone",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.more_phones": {
+   "area": "customers",
+   "type": "phones",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.title": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.linkedin": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.company": {
+   "area": "customers",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.account": {
+   "area": "customers",
+   "type": "link",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "person.picked": {
+   "area": "customers",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.responsible": {
+   "area": "customers",
+   "type": "link",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "person.known_as": {
+   "area": "customers",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.buys_as": {
+   "area": "customers",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.interests": {
+   "area": "customers",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.subcontractor": {
+   "area": "customers",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.skills": {
+   "area": "customers",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.competences": {
+   "area": "customers",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.latest": {
+   "area": "customers",
+   "type": "time",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "person.deal_list": {
+   "area": "customers",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "person.origin_owner": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "deal.name": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.company": {
+   "area": "customers",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.account": {
+   "area": "customers",
+   "type": "link",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "deal.contact": {
+   "area": "customers",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.owner": {
+   "area": "customers",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.sort": {
+   "area": "customers",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.stage": {
+   "area": "customers",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.amount": {
+   "area": "customers",
+   "type": "money",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.chance": {
+   "area": "customers",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.closes": {
+   "area": "customers",
+   "type": "date",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.place": {
+   "area": "customers",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "deal.weighted": {
+   "area": "customers",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "deal.latest": {
+   "area": "customers",
+   "type": "time",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "deal.origin_owner": {
+   "area": "customers",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "dashboard.name": {
+   "area": "dashboards",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "dashboard.layout": {
+   "area": "dashboards",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "brand.name": {
+   "area": "designer",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "brand.kit": {
+   "area": "designer",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "design.name": {
+   "area": "designer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "design.content": {
+   "area": "designer",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "design.saved": {
+   "area": "designer",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "draft.name": {
+   "area": "designer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "draft.design": {
+   "area": "designer",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "draft.content": {
+   "area": "designer",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "draft.saved": {
+   "area": "designer",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "draft.list": {
+   "area": "designer",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "draft.ground": {
+   "area": "designer",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "section.name": {
+   "area": "designer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "section.content": {
+   "area": "designer",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "picture.name": {
+   "area": "designer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "picture.sha": {
+   "area": "designer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "picture.type": {
+   "area": "designer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "picture.size": {
+   "area": "designer",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "file.name": {
+   "area": "files",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "file.on": {
+   "area": "files",
+   "type": "any",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "file.type": {
+   "area": "files",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "file.size": {
+   "area": "files",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "file.picture": {
+   "area": "files",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "undefined.picture": {
+   "area": "files",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "company.logo": {
+   "area": "files",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "company.logo_of": {
+   "area": "files",
+   "type": "text",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "form.name": {
+   "area": "forms",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.source": {
+   "area": "forms",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.sort": {
+   "area": "forms",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.state": {
+   "area": "forms",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.owner": {
+   "area": "forms",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.days": {
+   "area": "forms",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.makes_people": {
+   "area": "forms",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.deal_stage": {
+   "area": "forms",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.stage": {
+   "area": "forms",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.opening": {
+   "area": "forms",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.yes_field": {
+   "area": "forms",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.yes_words": {
+   "area": "forms",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.measured_field": {
+   "area": "forms",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.measured_words": {
+   "area": "forms",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "form.made_in": {
+   "area": "forms",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "opening.forms": {
+   "area": "forms",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "submission.form": {
+   "area": "forms",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.person": {
+   "area": "forms",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "submission.task": {
+   "area": "forms",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.deal": {
+   "area": "forms",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.application": {
+   "area": "forms",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.agreed": {
+   "area": "forms",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.why": {
+   "area": "forms",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.sender": {
+   "area": "forms",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "submission.page": {
+   "area": "forms",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "submission.said": {
+   "area": "forms",
+   "type": "data",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "submission.caught": {
+   "area": "forms",
+   "type": "flag",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "connection.member": {
+   "area": "gmail",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.purpose": {
+   "area": "gmail",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.account": {
+   "area": "gmail",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.changes": {
+   "area": "gmail",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.client": {
+   "area": "gmail",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.key": {
+   "area": "gmail",
+   "type": "secret",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.ended_at": {
+   "area": "gmail",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.over_at": {
+   "area": "gmail",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mark.member": {
+   "area": "inbox",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "mark.what": {
+   "area": "inbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "mark.read_at": {
+   "area": "inbox",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "mark.until": {
+   "area": "inbox",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "mark.dismissed_as": {
+   "area": "inbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "submission.key": {
+   "area": "intake",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.outside_id": {
+   "area": "intake",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.source": {
+   "area": "intake",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.body": {
+   "area": "intake",
+   "type": "data",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "submission.received": {
+   "area": "intake",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "submission.state": {
+   "area": "intake",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "delivery.outside_id": {
+   "area": "intake",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "delivery.body": {
+   "area": "intake",
+   "type": "data",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "delivery.received": {
+   "area": "intake",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "month.name": {
+   "area": "kleer",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "month.company": {
+   "area": "kleer",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "month.month": {
+   "area": "kleer",
+   "type": "date",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "month.area": {
+   "area": "kleer",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "month.amount": {
+   "area": "kleer",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "month.recent": {
+   "area": "kleer",
+   "type": "flag",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "assignment.name": {
+   "area": "kleer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "assignment.role": {
+   "area": "kleer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "assignment.area": {
+   "area": "kleer",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "assignment.company": {
+   "area": "kleer",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "assignment.via": {
+   "area": "kleer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "assignment.since": {
+   "area": "kleer",
+   "type": "date",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "assignment.last": {
+   "area": "kleer",
+   "type": "date",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "assignment.state": {
+   "area": "kleer",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "assignment.key": {
+   "area": "kleer",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.day": {
+   "area": "kleer",
+   "type": "date",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.trial": {
+   "area": "kleer",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.invoices": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.customers": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.paired": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.unpaired": {
+   "area": "kleer",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.unmatched": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.unknown": {
+   "area": "kleer",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.changed": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "night.held": {
+   "area": "kleer",
+   "type": "data",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.assignments": {
+   "area": "kleer",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "company.months": {
+   "area": "kleer",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "company.kleer_numbers": {
+   "area": "kleer",
+   "type": "choices",
+   "figure": false,
+   "closed": true,
+   "program": false
+  },
+  "company.kleer_said": {
+   "area": "kleer",
+   "type": "text",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.invoiced_this_year": {
+   "area": "kleer",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.invoiced_last_year": {
+   "area": "kleer",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.invoiced_three_months": {
+   "area": "kleer",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.trend": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.last_invoice": {
+   "area": "kleer",
+   "type": "date",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.buys": {
+   "area": "kleer",
+   "type": "choices",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.invoiced_via": {
+   "area": "kleer",
+   "type": "text",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.brokered_this_year": {
+   "area": "kleer",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.brokered_last_year": {
+   "area": "kleer",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.brokered_for": {
+   "area": "kleer",
+   "type": "text",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.unpaid": {
+   "area": "kleer",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.unpaid_count": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.overdue": {
+   "area": "kleer",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.overdue_count": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.overdue_since": {
+   "area": "kleer",
+   "type": "date",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "company.pays_after": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "person.last_ordered": {
+   "area": "kleer",
+   "type": "date",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "deal.invoiced_since_won": {
+   "area": "kleer",
+   "type": "money",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "deal.months_since_won": {
+   "area": "kleer",
+   "type": "number",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "letter.subject": {
+   "area": "letters",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.recipient": {
+   "area": "letters",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.copies": {
+   "area": "letters",
+   "type": "emails",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.hidden_copy": {
+   "area": "letters",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.sender": {
+   "area": "letters",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.sender_name": {
+   "area": "letters",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.reply_to": {
+   "area": "letters",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.content": {
+   "area": "letters",
+   "type": "secret",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.goes_by": {
+   "area": "letters",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.handed_at": {
+   "area": "letters",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.sent_at": {
+   "area": "letters",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.said": {
+   "area": "letters",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.known_as": {
+   "area": "letters",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.held": {
+   "area": "letters",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "letter.state": {
+   "area": "letters",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "note.sender": {
+   "area": "mail",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "note.direction": {
+   "area": "mail",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "note.message_id": {
+   "area": "mail",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "note.thread_id": {
+   "area": "mail",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "note.mailed_at": {
+   "area": "mail",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "note.went": {
+   "area": "mail",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "note.went_why": {
+   "area": "mail",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "phrase.name": {
+   "area": "mail",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "phrase.subject": {
+   "area": "mail",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "phrase.text": {
+   "area": "mail",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "mailbox.name": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "mailbox.address": {
+   "area": "mailbox",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "mailbox.forwards_to": {
+   "area": "mailbox",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "thread.mailbox": {
+   "area": "mailbox",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "thread.subject": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "thread.about": {
+   "area": "mailbox",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "thread.done_at": {
+   "area": "mailbox",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "thread.latest": {
+   "area": "mailbox",
+   "type": "time",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "thread.state": {
+   "area": "mailbox",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "thread.who": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "thread.address": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "thread.person": {
+   "area": "mailbox",
+   "type": "link",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "thread.words": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "thread.talk": {
+   "area": "mailbox",
+   "type": "prose",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "message.thread": {
+   "area": "mailbox",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.subject": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.message_id": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.refers": {
+   "area": "mailbox",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.direction": {
+   "area": "mailbox",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.at": {
+   "area": "mailbox",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.sender": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.sender_name": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.answer_to": {
+   "area": "mailbox",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.answer_name": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.others": {
+   "area": "mailbox",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.outsiders": {
+   "area": "mailbox",
+   "type": "emails",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.body": {
+   "area": "mailbox",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.quoted": {
+   "area": "mailbox",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.left_out": {
+   "area": "mailbox",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "message.reply": {
+   "area": "mailbox",
+   "type": "link",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "reply.thread": {
+   "area": "mailbox",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.answers": {
+   "area": "mailbox",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.body": {
+   "area": "mailbox",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.recipient": {
+   "area": "mailbox",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.copies": {
+   "area": "mailbox",
+   "type": "emails",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.sender": {
+   "area": "mailbox",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.sender_name": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.letter": {
+   "area": "mailbox",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.after": {
+   "area": "mailbox",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.ended": {
+   "area": "mailbox",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.known_as": {
+   "area": "mailbox",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "reply.state": {
+   "area": "mailbox",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailing.name": {
+   "area": "mailings",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.draft": {
+   "area": "mailings",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.subject": {
+   "area": "mailings",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.ground": {
+   "area": "mailings",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.test": {
+   "area": "mailings",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.ours": {
+   "area": "mailings",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.sender": {
+   "area": "mailings",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.sender_name": {
+   "area": "mailings",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.list": {
+   "area": "mailings",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.list_name": {
+   "area": "mailings",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.people": {
+   "area": "mailings",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.goes_at": {
+   "area": "mailings",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.stopped_at": {
+   "area": "mailings",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.stopped_by": {
+   "area": "mailings",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.content": {
+   "area": "mailings",
+   "type": "data",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "mailing.figures": {
+   "area": "mailings",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.state": {
+   "area": "mailings",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailing.gone": {
+   "area": "mailings",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailing.delivered": {
+   "area": "mailings",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailing.bounced": {
+   "area": "mailings",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailing.complained": {
+   "area": "mailings",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailing.left": {
+   "area": "mailings",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailed.mailing": {
+   "area": "mailings",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailed.person": {
+   "area": "mailings",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailed.address": {
+   "area": "mailings",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailed.email": {
+   "area": "mailings",
+   "type": "email",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "mailed.values": {
+   "area": "mailings",
+   "type": "data",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "mailed.letter": {
+   "area": "mailings",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailed.held": {
+   "area": "mailings",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "draft.state": {
+   "area": "mailings",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "report.what": {
+   "area": "mailings",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "report.letter": {
+   "area": "mailings",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "report.address": {
+   "area": "mailings",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "report.happened": {
+   "area": "mailings",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "report.words": {
+   "area": "mailings",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "report.body": {
+   "area": "mailings",
+   "type": "text",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "undefined.merged_into": {
+   "area": "many",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "unlike.one": {
+   "area": "many",
+   "type": "any",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "unlike.other": {
+   "area": "many",
+   "type": "any",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "measured.note": {
+   "area": "measuring",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "measured.mailed": {
+   "area": "measuring",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "measured.address": {
+   "area": "measuring",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "measured.opened_at": {
+   "area": "measuring",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "measured.clicks": {
+   "area": "measuring",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "measured.clicked_at": {
+   "area": "measuring",
+   "type": "time",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "measured.scanned_at": {
+   "area": "measuring",
+   "type": "time",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "mailing.counted": {
+   "area": "measuring",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "mailing.measured": {
+   "area": "measuring",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailing.opened": {
+   "area": "measuring",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailing.clicked": {
+   "area": "measuring",
+   "type": "number",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "mailing.links": {
+   "area": "measuring",
+   "type": "data",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "entry.name": {
+   "area": "menu",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "entry.icon": {
+   "area": "menu",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "entry.color": {
+   "area": "menu",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "entry.kind": {
+   "area": "menu",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "entry.target": {
+   "area": "menu",
+   "type": "any",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "entry.address": {
+   "area": "menu",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "entry.sort": {
+   "area": "menu",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "entry.folder": {
+   "area": "menu",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "entry.place": {
+   "area": "menu",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "entry.member": {
+   "area": "menu",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "entry.takes_away": {
+   "area": "menu",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "news.day": {
+   "area": "news",
+   "type": "date",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "news.title": {
+   "area": "news",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "news.body": {
+   "area": "news",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "news.link": {
+   "area": "news",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "news.link_words": {
+   "area": "news",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "page.name": {
+   "area": "pages",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "page.sort": {
+   "area": "pages",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "page.kind": {
+   "area": "pages",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "page.layout": {
+   "area": "pages",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "pause.starts_at": {
+   "area": "production",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "pause.ends_at": {
+   "area": "production",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "pause.link": {
+   "area": "production",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "wrong.page": {
+   "area": "production",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "wrong.version": {
+   "area": "production",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "wrong.browser": {
+   "area": "production",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "wrong.lost": {
+   "area": "production",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "wrong.looked_at": {
+   "area": "production",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "opening.name": {
+   "area": "recruitment",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "opening.company": {
+   "area": "recruitment",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "opening.owner": {
+   "area": "recruitment",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "opening.state": {
+   "area": "recruitment",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "opening.applications": {
+   "area": "recruitment",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "opening.place": {
+   "area": "recruitment",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.name": {
+   "area": "recruitment",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.person": {
+   "area": "recruitment",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.opening": {
+   "area": "recruitment",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.stage": {
+   "area": "recruitment",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.place": {
+   "area": "recruitment",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.owner": {
+   "area": "recruitment",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.review": {
+   "area": "recruitment",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.review_task": {
+   "area": "recruitment",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "application.why_not": {
+   "area": "recruitment",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.closed_on": {
+   "area": "recruitment",
+   "type": "date",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "application.confirmed_at": {
+   "area": "recruitment",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "application.origin_owner": {
+   "area": "recruitment",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "application.closed_at": {
+   "area": "recruitment",
+   "type": "time",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "application.kept_until": {
+   "area": "recruitment",
+   "type": "date",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "application.keeping": {
+   "area": "recruitment",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "company.openings": {
+   "area": "recruitment",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "person.applications": {
+   "area": "recruitment",
+   "type": "links",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "person.candidate": {
+   "area": "recruitment",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.came_from": {
+   "area": "recruitment",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.pool_consent": {
+   "area": "recruitment",
+   "type": "date",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.pool_evidence": {
+   "area": "recruitment",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "person.pool_until": {
+   "area": "recruitment",
+   "type": "date",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "person.pool": {
+   "area": "recruitment",
+   "type": "choice",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "sealed.about": {
+   "area": "recruitment",
+   "type": "any",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "sealed.text": {
+   "area": "recruitment",
+   "type": "secret",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "sealed.written": {
+   "area": "recruitment",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.title": {
+   "area": "signin",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.language": {
+   "area": "signin",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.look": {
+   "area": "signin",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.size": {
+   "area": "signin",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.opens": {
+   "area": "signin",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.week": {
+   "area": "signin",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.dates": {
+   "area": "signin",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.times": {
+   "area": "signin",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.numbers": {
+   "area": "signin",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "member.google": {
+   "area": "signin",
+   "type": "text",
+   "figure": false,
+   "closed": true,
+   "program": false
+  },
+  "member.second": {
+   "area": "signin",
+   "type": "flag",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "second.member": {
+   "area": "signin",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "second.secret": {
+   "area": "signin",
+   "type": "secret",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "second.codes": {
+   "area": "signin",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "second.recovery": {
+   "area": "signin",
+   "type": "data",
+   "figure": false,
+   "closed": true,
+   "program": true
+  },
+  "pass.browser": {
+   "area": "signin",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "pass.address": {
+   "area": "signin",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "pass.why": {
+   "area": "signin",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "invitation.email": {
+   "area": "signin",
+   "type": "email",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "invitation.role": {
+   "area": "signin",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "invitation.ends_at": {
+   "area": "signin",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "invitation.came": {
+   "area": "signin",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "domain.name": {
+   "area": "signin",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "domain.proven_at": {
+   "area": "signin",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.sorts": {
+   "area": "sorting",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.place": {
+   "area": "sorting",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.checked_at": {
+   "area": "sorting",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.tried_at": {
+   "area": "sorting",
+   "type": "time",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.failures": {
+   "area": "sorting",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "connection.stopped": {
+   "area": "sorting",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "label.member": {
+   "area": "sorting",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "label.key": {
+   "area": "sorting",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "label.name": {
+   "area": "sorting",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "label.on": {
+   "area": "sorting",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "label.leaves": {
+   "area": "sorting",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "label.rules": {
+   "area": "sorting",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "label.asks": {
+   "area": "sorting",
+   "type": "prose",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "label.gmail": {
+   "area": "sorting",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "label.called": {
+   "area": "sorting",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.member": {
+   "area": "sorting",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.message": {
+   "area": "sorting",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.thread": {
+   "area": "sorting",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.sender": {
+   "area": "sorting",
+   "type": "secret",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.subject": {
+   "area": "sorting",
+   "type": "secret",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.keys": {
+   "area": "sorting",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.names": {
+   "area": "sorting",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.leaves": {
+   "area": "sorting",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.added": {
+   "area": "sorting",
+   "type": "choices",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.left": {
+   "area": "sorting",
+   "type": "flag",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.held": {
+   "area": "sorting",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.why": {
+   "area": "sorting",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.known": {
+   "area": "sorting",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.source": {
+   "area": "sorting",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "sorted.state": {
+   "area": "sorting",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": true
+  },
+  "view.name": {
+   "area": "views",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "view.icon": {
+   "area": "views",
+   "type": "text",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "view.looks": {
+   "area": "views",
+   "type": "choice",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "view.ask": {
+   "area": "views",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "view.kind": {
+   "area": "views",
+   "type": "text",
+   "figure": true,
+   "closed": false,
+   "program": false
+  },
+  "view.columns": {
+   "area": "views",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "view.groups": {
+   "area": "views",
+   "type": "data",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "view.place": {
+   "area": "views",
+   "type": "number",
+   "figure": false,
+   "closed": false,
+   "program": false
+  },
+  "view.owner": {
+   "area": "views",
+   "type": "link",
+   "figure": false,
+   "closed": false,
+   "program": false
+  }
+ },
+ "settings": {
+  "country": "ground",
+  "company": "ground",
+  "logo": "files",
+  "google.client": "gmail",
+  "gmail.client": "gmail",
+  "delivery.key": "intake",
+  "kleer": "kleer",
+  "kleer.sets_customer": "kleer",
+  "kleer.makes_tasks": "kleer",
+  "kleer.member": "kleer",
+  "mail": "letters",
+  "mail.from": "letters",
+  "mail.senders": "letters",
+  "mail.pause": "letters",
+  "mail.set": "letters",
+  "resend": "mailbox",
+  "resend.domain": "mailbox",
+  "mailings": "mailings",
+  "mailings.tests": "mailings",
+  "mailings.domains": "mailings",
+  "reports.queue": "mailings",
+  "reports.key": "mailings",
+  "measuring.key": "measuring",
+  "recruitment.months": "recruitment",
+  "signin.second": "signin",
+  "privacy": "signin",
+  "sorting": "sorting"
+ },
+ "refusals": [
+  {
+   "area": "agents",
+   "at": "agents/agents.blood:120",
+   "words": "Nobody here has given that agent an id. Have it ask again from the beginning."
+  },
+  {
+   "area": "agents",
+   "at": "agents/agents.blood:121",
+   "words": "The agent asks for an answer somewhere else than it said it would be."
+  },
+  {
+   "area": "agents",
+   "at": "agents/agents.blood:147",
+   "words": "The agent has to ask with PKCE and S256."
+  },
+  {
+   "area": "agents",
+   "at": "agents/agents.blood:232",
+   "words": "There is no role called $role."
+  },
+  {
+   "area": "agents",
+   "at": "agents/agents.blood:233",
+   "words": "A key cannot open more than you may open yourself."
+  },
+  {
+   "area": "agents",
+   "at": "agents/agents.blood:238",
+   "words": "Give the key a name. It stands beside what the key does."
+  },
+  {
+   "area": "agents",
+   "at": "agents/agents.blood:239",
+   "words": "Send the SHA-256 of the key in hex."
+  },
+  {
+   "area": "agents",
+   "at": "agents/agents.blood:245",
+   "words": "That key is gone."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:121",
+   "words": "That mailing list is gone, or closed to you."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:135",
+   "words": "The list follows a view that is gone, or closed to you."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:137",
+   "words": "The list follows a view that does not show people."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:165",
+   "words": "There are more than $MOST people on that list, and a mailing goes to $MOST at most. Choose a smaller list, or split this one."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:169",
+   "words": "Your role may not see people."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:238",
+   "words": "That list follows a view, so whoever the view shows is on it. Change the view, or have the list stop following it."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:255",
+   "words": "At most $MOST_ADDED people are put on a list at once."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:258",
+   "words": "Say who with `where`, or name another list with `from`."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:15",
+   "words": "A mailing list follows this view, and would go to others without it. Say first whom that list is for."
+  },
+  {
+   "area": "audience",
+   "at": "audience/audience.blood:20",
+   "words": "They are on that list already."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:76",
+   "words": "What somebody has said to mail is evidence, and stays."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:99",
+   "words": "${word.email} is not an e-mail address."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:156",
+   "words": "Your role may not change people."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:159",
+   "words": "That person is gone, or closed to you."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:160",
+   "words": "The person has another address now. Look again before you write anything down."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:161",
+   "words": "They say yes or no to newsletters, measuring or personal."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:162",
+   "words": "Say where it comes from."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:163",
+   "words": "Say where it comes from in 2,000 characters."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:180",
+   "words": "Say why they get mailings again."
+  },
+  {
+   "area": "audience",
+   "at": "audience/consent.blood:44",
+   "words": "That has not happened yet."
+  },
+  {
+   "area": "ground",
+   "at": "base/agent.blood:44",
+   "words": "The message cannot be read: ${e.format()}."
+  },
+  {
+   "area": "ground",
+   "at": "base/agent.blood:72",
+   "words": "The tool call cannot be read: ${e.format()}."
+  },
+  {
+   "area": "ground",
+   "at": "base/agent.blood:80",
+   "words": "The call cannot be read: ${e.format()}."
+  },
+  {
+   "area": "ground",
+   "at": "base/agent.blood:83",
+   "words": "There is no tool called ${ask.name}."
+  },
+  {
+   "area": "ground",
+   "at": "base/book.blood:118",
+   "words": "The book does not hold together: $fault."
+  },
+  {
+   "area": "ground",
+   "at": "base/book.blood:463",
+   "words": "$name cannot read what you sent: ${e.format()}."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:61",
+   "words": "${now[1..]} Try again in a moment."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:81",
+   "words": "The database went away. Try again."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:107",
+   "words": "${step.name} asks somebody outside, so it goes alone."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:121",
+   "words": "There is nothing called $name to do."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:122",
+   "words": "Only Scope itself does $name."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:123",
+   "words": "Only a colleague does $name, signed in as themselves."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:124",
+   "words": "Your role has not been given $name."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:162",
+   "words": "Something changed since you looked. Look again before you go on."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:190",
+   "words": "The rules answer each other without end."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:212",
+   "words": "That id was used for something else, or so long ago that its answer is gone."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:221",
+   "words": "What this would be a part of is somebody else's."
+  },
+  {
+   "area": "ground",
+   "at": "base/call.blood:255",
+   "words": "It was done, but that could not be written down."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:45",
+   "words": "The answer is too large. Ask for fewer rows or fields."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:80",
+   "words": "The call cannot be read: ${e.format()}."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:98",
+   "words": "There is nothing at this address."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:108",
+   "words": "The file ends there."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:148",
+   "words": "A session is not a key. Make a key, or let an agent in."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:150",
+   "words": "Sign in to Scope, or send a key as a bearer token."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:152",
+   "words": "A session is accepted only from Scope's own pages."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:171",
+   "words": "Scope does not know yet who has signed in lately. Try again in a while."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:182",
+   "words": "The old Scope still answers this. Send it there, or try again later."
+  },
+  {
+   "area": "ground",
+   "at": "base/cell.blood:184",
+   "words": "$does gave no page."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:70",
+   "words": "${field.words} is needed."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:76",
+   "words": "Choose a new UUID for the record you make."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:99",
+   "words": "What you chose for ${field.words} is gone, in the trash, or closed to you."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:103",
+   "words": "That would put something in ${kind.words} that is somebody else's, or belongs to a record that is closed to you."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:109",
+   "words": "Say which record with `id`, or which ones with `where`."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:134",
+   "words": "Nothing to change: send `set`, `trash` or both."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:141",
+   "words": "That record is gone, in the trash, or closed to you."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:148",
+   "words": "`set` is an object of fields and values."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:152",
+   "words": "${field.words} is filled in by Scope or closed to your role."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:155",
+   "words": "${field.words} cannot be empty."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:158",
+   "words": "${field.words} is set for one record at a time."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:183",
+   "words": "A record in the trash already has that $what. Take it back instead."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:183",
+   "words": "Another record already has that $what."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:189",
+   "words": "`from` is an object of fields and values."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:193",
+   "words": "${field.words} is secret, so nobody has seen it."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:200",
+   "words": "Somebody has changed ${field.words} since you opened it."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:209",
+   "words": "That record is gone, or closed to you."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:253",
+   "words": "${shortly(said)} cannot be read as a phone number$why. With the code of its country one is written as +46 70 123 45 67."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:263",
+   "words": "${field.words} cannot hold ${shortly(std.json.encode(value))}."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:269",
+   "words": "${field.words} is too long."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:270",
+   "words": "$text is not an e-mail address."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:272",
+   "words": "${shortly(text)} is not a web address."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:274",
+   "words": "`me` is a colleague, and you are not one here."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:282",
+   "words": "${field.words} needs an amount and a currency."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:284",
+   "words": "A currency is three capitals, such as SEK."
+  },
+  {
+   "area": "ground",
+   "at": "base/change.blood:293",
+   "words": "$said is not an e-mail address."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:86",
+   "words": "At most 2,000 rows at a time."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:158",
+   "words": "Nothing can be sorted by ${field.words}."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:207",
+   "words": "${link.words} leads to many kinds, so a test cannot look through it."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:223",
+   "words": "${field.words} is secret, so it can only be tested for being empty."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:237",
+   "words": "`has` looks in text and in lists of choices, and $path is neither."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:243",
+   "words": "$path is a moment, so say `before` the next one."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:247",
+   "words": "The test on $path does not say what to look for."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:402",
+   "words": "A span needs a value where it begins and where it ends."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:493",
+   "words": "${field.words} cannot be added up."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:512",
+   "words": "${field.words} is secret."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:516",
+   "words": "Only a yes or no can be counted by `yes`."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:526",
+   "words": "${field.words} has no ${std.json.encode(works).replace(\"\\\"\", \"\")}."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:536",
+   "words": "${link.words} leads to no one kind, so nothing can be grouped through it."
+  },
+  {
+   "area": "ground",
+   "at": "base/find.blood:558",
+   "words": "`per` is for dates and times, and ${field.words} is neither."
+  },
+  {
+   "area": "ground",
+   "at": "base/floor.blood:41",
+   "words": "There is a kind called that already, maybe in the trash. Take it back or erase it."
+  },
+  {
+   "area": "ground",
+   "at": "base/floor.blood:42",
+   "words": "There is a field called that already, maybe in the trash. Take it back or erase it."
+  },
+  {
+   "area": "ground",
+   "at": "base/floor.blood:43",
+   "words": "There is a role called that already, maybe in the trash. Take it back or erase it."
+  },
+  {
+   "area": "ground",
+   "at": "base/floor.blood:44",
+   "words": "That role has a line for that already, maybe in the trash. Change that one."
+  },
+  {
+   "area": "ground",
+   "at": "base/gate.blood:413",
+   "words": "The server could not answer in time. Try again."
+  },
+  {
+   "area": "ground",
+   "at": "base/gate.blood:437",
+   "words": "There is nothing at this address."
+  },
+  {
+   "area": "ground",
+   "at": "base/ground.blood:233",
+   "words": "After this nobody could change the rights any more."
+  },
+  {
+   "area": "ground",
+   "at": "base/ground.blood:254",
+   "words": "There is no such time zone. One is Europe/Stockholm."
+  },
+  {
+   "area": "ground",
+   "at": "base/ground.blood:259",
+   "words": "There is no country $letters. Sweden is SE."
+  },
+  {
+   "area": "ground",
+   "at": "base/ground.blood:266",
+   "words": "This is not set up yet: $name."
+  },
+  {
+   "area": "ground",
+   "at": "base/ground.blood:78",
+   "words": "They have that role already."
+  },
+  {
+   "area": "ground",
+   "at": "base/ground.blood:108",
+   "words": "That is linked already."
+  },
+  {
+   "area": "ground",
+   "at": "base/ground.blood:114",
+   "words": "This is on legal hold and cannot be erased by anybody."
+  },
+  {
+   "area": "ground",
+   "at": "base/history.blood:106",
+   "words": "There is nothing to take back, or it was text that was saved more than a week ago."
+  },
+  {
+   "area": "ground",
+   "at": "base/history.blood:107",
+   "words": "That came with a release of Scope, so it is not taken back."
+  },
+  {
+   "area": "ground",
+   "at": "base/history.blood:116",
+   "words": "Somebody has deleted or restored it since."
+  },
+  {
+   "area": "ground",
+   "at": "base/history.blood:116",
+   "words": "Somebody has changed $words since."
+  },
+  {
+   "area": "ground",
+   "at": "base/history.blood:118",
+   "words": "$words is secret, so the old one is gone."
+  },
+  {
+   "area": "ground",
+   "at": "base/history.blood:119",
+   "words": "What was erased cannot be brought back."
+  },
+  {
+   "area": "ground",
+   "at": "base/history.blood:129",
+   "words": "A record in it is gone, or closed to you."
+  },
+  {
+   "area": "ground",
+   "at": "base/history.blood:155",
+   "words": "${one.words} was ${one.choice}, which is no longer among its choices."
+  },
+  {
+   "area": "ground",
+   "at": "base/history.blood:173",
+   "words": "${field.words} is filled in by Scope or closed to your role."
+  },
+  {
+   "area": "ground",
+   "at": "base/id.blood:45",
+   "words": "$text is not a UUID."
+  },
+  {
+   "area": "ground",
+   "at": "base/jobs.blood:11",
+   "words": "$does cannot be left to be done: there is no such operation, or it changes and sends nothing."
+  },
+  {
+   "area": "ground",
+   "at": "base/jobs.blood:114",
+   "words": "There is no such job, or it is done."
+  },
+  {
+   "area": "ground",
+   "at": "base/jobs.blood:115",
+   "words": "It is under way right now. Look again in a moment."
+  },
+  {
+   "area": "ground",
+   "at": "base/outside.blood:62",
+   "words": "This Scope was started with a stand that takes no mail."
+  },
+  {
+   "area": "ground",
+   "at": "base/outside.blood:67",
+   "words": "Nothing outside is reached inside a transaction."
+  },
+  {
+   "area": "ground",
+   "at": "base/outside.blood:74",
+   "words": "Nothing leaves this Scope: it was started with SCOPE_OUTSIDE=nowhere."
+  },
+  {
+   "area": "ground",
+   "at": "base/outside.blood:82",
+   "words": "The header ${one.name} cannot be sent."
+  },
+  {
+   "area": "ground",
+   "at": "base/outside.blood:110",
+   "words": "Nothing leaves this machine without TLS."
+  },
+  {
+   "area": "ground",
+   "at": "base/outside.blood:116",
+   "words": "The other server cannot be reached."
+  },
+  {
+   "area": "ground",
+   "at": "base/outside.blood:116",
+   "words": "The other server gave no whole answer, so nobody knows whether it did it."
+  },
+  {
+   "area": "ground",
+   "at": "base/records.blood:143",
+   "words": "An operation that is open to everybody cannot act as Scope."
+  },
+  {
+   "area": "ground",
+   "at": "base/records.blood:189",
+   "words": "An operation reads and writes before and after it reaches outside, never while it does."
+  },
+  {
+   "area": "ground",
+   "at": "base/records.blood:218",
+   "words": "That record is gone, or closed to you."
+  },
+  {
+   "area": "ground",
+   "at": "base/refusal.blood:38",
+   "words": "Something went wrong on the server. It has been logged."
+  },
+  {
+   "area": "ground",
+   "at": "base/settle.blood:43",
+   "words": "This database has been taken over by a newer Scope, which has done \\\"$newer\\\"."
+  },
+  {
+   "area": "ground",
+   "at": "base/shape.blood:173",
+   "words": "There is no kind of record called $name that you may see."
+  },
+  {
+   "area": "ground",
+   "at": "base/shape.blood:177",
+   "words": "Your role may not $right ${k.words}."
+  },
+  {
+   "area": "ground",
+   "at": "base/shape.blood:182",
+   "words": "${k.words} has no field called $name that you may see."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:16",
+   "words": "The mail server is written as smtps://user@host:465 or smtp://user@host:587."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:26",
+   "words": "The mail server cannot be reached."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:34",
+   "words": "$one is not an e-mail address."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:39",
+   "words": "The mail server offers no TLS, so it does not get the password."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:40",
+   "words": "The mail server does not take a user and password."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:41",
+   "words": "The mail server does not accept the user and password."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:49",
+   "words": "The connection broke while the letter was handed over."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:50",
+   "words": "The mail server never said whether it took the letter."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:100",
+   "words": "The mail server offers no TLS."
+  },
+  {
+   "area": "ground",
+   "at": "base/smtp.blood:135",
+   "words": "The mail server could not show that it is $host."
+  },
+  {
+   "area": "ground",
+   "at": "base/store.blood:91",
+   "words": "That is too much for one call, and others wait. Send it in parts."
+  },
+  {
+   "area": "ground",
+   "at": "base/store.blood:209",
+   "words": "That is too much for one question. Ask for less at a time."
+  },
+  {
+   "area": "ground",
+   "at": "base/store.blood:255",
+   "words": "${why.column} cannot be empty."
+  },
+  {
+   "area": "ground",
+   "at": "base/store.blood:256",
+   "words": "This was only to look, and a look writes nothing."
+  },
+  {
+   "area": "ground",
+   "at": "base/store.blood:257",
+   "words": "That took too long. Try again."
+  },
+  {
+   "area": "ground",
+   "at": "base/store.blood:258",
+   "words": "That is too long to keep."
+  },
+  {
+   "area": "ground",
+   "at": "base/store.blood:260",
+   "words": "That is too much at once. Ask for fewer rows or fields."
+  },
+  {
+   "area": "ground",
+   "at": "base/store.blood:263",
+   "words": "The database has no room left on its disk, so nothing can be saved until somebody has made some."
+  },
+  {
+   "area": "ground",
+   "at": "base/store.blood:265",
+   "words": "A value cannot be read: ${why.message}."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:44",
+   "words": "A permanent name is 1 to 50 of a-z, 0-9 and _, and starts with a letter."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:45",
+   "words": "Your own kinds and fields have names that begin with c_, such as c_$name."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:58",
+   "words": "Every kind has a $name already."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:59",
+   "words": "There is no type called ${line.value(\"type\")}."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:66",
+   "words": "Only a record itself holds an id. Use link or any."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:105",
+   "words": "$called are called by this, so it cannot be $gone."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:117",
+   "words": "$kind.$name is kept in another way than what it is to hold, so it needs a field of its own."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:142",
+   "words": "This came with Scope and cannot be erased. In the trash it is out of the way."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:145",
+   "words": "Turn the field off first, so that it shows whether something goes by it."
+  },
+  {
+   "area": "ground",
+   "at": "base/table.blood:150",
+   "words": "The field $leads leads to it. Erase that first."
+  },
+  {
+   "area": "ground",
+   "at": "base/vault.blood:67",
+   "words": "${secret.at} was sealed with another key than SCOPE_SECRET."
+  },
+  {
+   "area": "ground",
+   "at": "base/who.blood:65",
+   "words": "You are signed out. Sign in to Scope again."
+  },
+  {
+   "area": "ground",
+   "at": "base/who.blood:74",
+   "words": "The colleague who left this to be done is gone."
+  },
+  {
+   "area": "ground",
+   "at": "base/word.blood:24",
+   "words": "It is sealed with another word than SCOPE_SECRET. Give that one, and if it is to be another from now on, what it was as SCOPE_SECRET_BEFORE."
+  },
+  {
+   "area": "colleagues",
+   "at": "colleagues/colleagues.blood:53",
+   "words": "A colleague decides who comes in and what they may do, signed in as themselves at ${scope.Records.address()}/settings/members."
+  },
+  {
+   "area": "colleagues",
+   "at": "colleagues/colleagues.blood:64",
+   "words": "Only Scope itself has that role."
+  },
+  {
+   "area": "colleagues",
+   "at": "colleagues/colleagues.blood:65",
+   "words": "Somebody else changes your roles, so that you cannot lock yourself out."
+  },
+  {
+   "area": "colleagues",
+   "at": "colleagues/colleagues.blood:171",
+   "words": "Somebody else has you leave."
+  },
+  {
+   "area": "colleagues",
+   "at": "colleagues/colleagues.blood:172",
+   "words": "Somebody else has to take over."
+  },
+  {
+   "area": "colleagues",
+   "at": "colleagues/colleagues.blood:174",
+   "words": "One of them does not work here."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:150",
+   "words": "The part ${one.part}$place has no room in its column${if one.phone { \" on a phone\" } else { \"\" }}. Make the column wider or the part smaller."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:198",
+   "words": "That is gone, or closed to you."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:250",
+   "words": "It lies in the trash. Take it back to go on writing."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:251",
+   "words": "A later save from the same window has come already."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:252",
+   "words": "Somebody has saved it since you opened it."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:279",
+   "words": "That mail is gone."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:359",
+   "words": "That is no SHA-256 in hex."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:360",
+   "words": "A picture comes in one to ten parts."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:372",
+   "words": "The picture is not in base64."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:375",
+   "words": "A picture is 5 MB at most."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:377",
+   "words": "Only PNG and JPEG pictures are shown by all mail programs."
+  },
+  {
+   "area": "designer",
+   "at": "designer/designer.blood:378",
+   "words": "The picture did not come whole. Try again."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:59",
+   "words": "That file is gone, or closed to you."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:62",
+   "words": "All of that file is here already."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:72",
+   "words": "There is nothing at this address."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:75",
+   "words": "A file is sent in parts of ${scope.PART_OF_FILE} bytes, the last one maybe less, and may be a gigabyte."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:101",
+   "words": "${file.name} is empty."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:102",
+   "words": "Not all of ${file.name} has come. Send it again."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:103",
+   "words": "${file.name} does not hold what its name says. Look whether it is damaged, or has the wrong ending."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:104",
+   "words": "A picture is a PNG, JPEG, GIF or WebP of 10 MB at most."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:117",
+   "words": "The record is gone, or closed to you."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:119",
+   "words": "Your role may not change what that file is on."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:153",
+   "words": "Only the setting logo has a picture."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:157",
+   "words": "Records of this kind have no picture."
+  },
+  {
+   "area": "files",
+   "at": "files/files.blood:194",
+   "words": "At most 2,000 records at a time."
+  },
+  {
+   "area": "forms",
+   "at": "forms/forms.blood:87",
+   "words": "A hidden field was filled in, which no person does, so it stays among the spam."
+  },
+  {
+   "area": "forms",
+   "at": "forms/forms.blood:351",
+   "words": "That submission is gone, or closed to you."
+  },
+  {
+   "area": "forms",
+   "at": "forms/forms.blood:352",
+   "words": "It is being sorted right now. Try again in a moment."
+  },
+  {
+   "area": "forms",
+   "at": "forms/forms.blood:353",
+   "words": "It is among the spam. Take it back first."
+  },
+  {
+   "area": "forms",
+   "at": "forms/forms.blood:367",
+   "words": "That colleague is not here any more."
+  },
+  {
+   "area": "forms",
+   "at": "forms/forms.blood:402",
+   "words": "Its deal is in the trash, or closed to you."
+  },
+  {
+   "area": "forms",
+   "at": "forms/forms.blood:405",
+   "words": "Choose who it is from first."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:87",
+   "words": "Google does not let Scope into ${account} any more. Connect it again."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:102",
+   "words": "Google gave no key to Gmail. Try again in a moment."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:111",
+   "words": "Google does not answer right now. Try again in a moment."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:112",
+   "words": "Google gave an answer that cannot be read."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:113",
+   "words": "Google does not know the client that is set up for this."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:130",
+   "words": "Gmail gave an answer that cannot be read."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:139",
+   "words": "Gmail answered with an error (${got.status}), so nobody knows whether it did it."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:141",
+   "words": "Gmail did it, and gave an answer that cannot be read."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:151",
+   "words": "That is not in Gmail any more."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:152",
+   "words": "Gmail does not take that."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:153",
+   "words": "Gmail has too much to do right now. Try again in a moment."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:178",
+   "words": "Only a colleague connects a Gmail of their own."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:184",
+   "words": "Gmail is connected to read, to send or to sort."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:218",
+   "words": "There is nothing at this address."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:321",
+   "words": "You have no such connection."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:362",
+   "words": "Google has not been told yet that a Gmail connection is over."
+  },
+  {
+   "area": "gmail",
+   "at": "gmail/gmail.blood:27",
+   "words": "Gmail is connected for that already."
+  },
+  {
+   "area": "inbox",
+   "at": "inbox/inbox.blood:313",
+   "words": "Only a colleague has an inbox."
+  },
+  {
+   "area": "inbox",
+   "at": "inbox/inbox.blood:322",
+   "words": "Say `read`, `until`, `dismissed_as` or `back`."
+  },
+  {
+   "area": "intake",
+   "at": "intake/intake.blood:128",
+   "words": "The setting delivery.key holds no key that deliveries are signed with."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/books.blood:121",
+   "words": "Kleer gave no invoices at all, and there were some before."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/books.blood:122",
+   "words": "Kleer gave invoices, but no ${if customers.is_empty() { \"customers\" } else { \"products\" }} that they are about."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/books.blood:132",
+   "words": "Kleer does not accept the key."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/books.blood:134",
+   "words": "Kleer answered ${got.status} to $path."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/books.blood:145",
+   "words": "Kleer gave $had of the $size in $path."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/books.blood:148",
+   "words": "Scope cannot read what Kleer says in $what."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/kleer.blood:133",
+   "words": "Nobody who works here has that id."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/kleer.blood:134",
+   "words": "The company in Kleer is a number, such as 1234."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/kleer.blood:136",
+   "words": "What the names in Kleer mean cannot be read: ${e.format()}."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/kleer.blood:137",
+   "words": "The product $product can be consulting, software or cost, and not $what."
+  },
+  {
+   "area": "kleer",
+   "at": "kleer/kleer.blood:153",
+   "words": "A customer number in Kleer is digits alone."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:128",
+   "words": "Letters do not come from ${one.from} here. The setting mail.senders says what they may come from."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:129",
+   "words": "A letter says all of it in plain words too."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:130",
+   "words": "The way out is not a web address."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:131",
+   "words": "Pictures stand in a page, and this letter has none."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:133",
+   "words": "The picture ${picture.cid} cannot stand in a letter as it is."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:137",
+   "words": "${header.name} is no header that a letter can be given."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:165",
+   "words": "${files[i].name} is gone."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:168",
+   "words": "The files weigh ${(sum + 1_048_575) / 1_048_576} MB together, and a mail takes 10 MB. Send a link to them instead."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:177",
+   "words": "The picture ${pictures[i].cid} in it is gone."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:180",
+   "words": "The pictures in a letter weigh 5 MB together at most, and these weigh ${(sum + 1_048_575) / 1_048_576} MB."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:191",
+   "words": "$address is not an address that mail can go to."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:231",
+   "words": "$one is neither an address nor a domain."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:234",
+   "words": "From one letter to the next it is 0 to 10 seconds."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:270",
+   "words": "There was a letter with that id, which has been erased, and it does not go again."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:305",
+   "words": "The letter is gone, or has an end already."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:306",
+   "words": "It was thrown away before it left."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:315",
+   "words": "What is set up as mail.from is not an e-mail address."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:316",
+   "words": "Letters do not come from $from any more."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:393",
+   "words": "There is no such letter."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:395",
+   "words": "That letter has an end already."
+  },
+  {
+   "area": "letters",
+   "at": "letters/letters.blood:401",
+   "words": "That letter has not left, so it cannot have arrived."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:28",
+   "words": "Write what to look for in Gmail."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:97",
+   "words": "Pick a message, a conversation or the source of a mail."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:98",
+   "words": "That is no message in Gmail."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:106",
+   "words": "This does not look like the source of a mail. In Gmail: open the mail and choose Show original, and then Copy to clipboard."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:114",
+   "words": "There are ${ids.len()} mails in that conversation. At most $LONGEST_THREAD are kept at once, so pick those you want one by one."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:123",
+   "words": "There is nothing in that conversation that can be kept."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:238",
+   "words": "That record is gone, or closed to you."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:262",
+   "words": "The mail that you answer is not here any more."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:264",
+   "words": "That note is no mail that can be answered."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:270",
+   "words": "A mail is kept on 30 records at most."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:272",
+   "words": "A mail is kept on people, companies and deals."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:311",
+   "words": "Pick between one mail and $LONGEST_THREAD."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:312",
+   "words": "Choose at least one contact, company or deal."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:317",
+   "words": "${one.address} is not an e-mail address."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:318",
+   "words": "Only somebody outside the company who is in the mail is made a contact."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:332",
+   "words": "A mail is kept as it was opened, with its id."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:335",
+   "words": "${scope.shortly(mail.subject)} was kept before, and that note is in the trash. Take it back there to add links."
+  },
+  {
+   "area": "mail",
+   "at": "mail/log.blood:336",
+   "words": "${scope.shortly(mail.subject)} is kept already, on a record that you may not see."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:179",
+   "words": "Say who the mail goes to."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:180",
+   "words": "A mail from here goes to $MOST_RECIPIENTS people at most."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:182",
+   "words": "Write a subject."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:183",
+   "words": "The subject is too long."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:184",
+   "words": "Write something."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:185",
+   "words": "The text is too long for a mail from here."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:189",
+   "words": "$text is not an e-mail address."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:234",
+   "words": "${one.mail.draft.from ?? \"\"} is no address that your Gmail may send from. Choose another one."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:243",
+   "words": "Whether Gmail may send from $from cannot be seen right now. Connect your Gmail for reading too, or send from $account."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:297",
+   "words": "The mail is not as it was when you looked it over. Look at it once more before it goes."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:298",
+   "words": "Choose at least one record that the mail is kept on."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:360",
+   "words": "Gmail does not answer right now. Try again in a moment."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:361",
+   "words": "Your signature or your addresses in Gmail have changed since you looked it over. Look at it once more."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:440",
+   "words": "There is no such mail."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:441",
+   "words": "Only the one who sent a mail can say what became of it."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:442",
+   "words": "It is known already whether that mail was sent."
+  },
+  {
+   "area": "mail",
+   "at": "mail/write.blood:533",
+   "words": "That picture is not in this Gmail."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/mailbox.blood:149",
+   "words": "Resend answers ${said.status} when it is asked for a mail."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/mailbox.blood:151",
+   "words": "Resend gave no mail that can be read."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/mailbox.blood:152",
+   "words": "Resend does not say where the mail is."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/mailbox.blood:159",
+   "words": "Resend answers ${whole.status} when a mail is fetched."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/mailbox.blood:191",
+   "words": "A mail came that is neither from anybody nor has an id."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:106",
+   "words": "That conversation is gone, or closed to you."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:108",
+   "words": "Write a reply."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:109",
+   "words": "A reply has 10,000 characters at most."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:110",
+   "words": "You cannot answer as ${ask.from}."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:112",
+   "words": "Nobody knows whether an earlier reply in this conversation has gone. Look, and say so, before it is answered again."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:112",
+   "words": "Another reply in this conversation is on its way."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:117",
+   "words": "Nobody has written in this conversation, so there is nothing to answer."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:118",
+   "words": "The message has no address outside the company to answer."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:121",
+   "words": "$address did not get the message, so a reply does not go there."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:131",
+   "words": "A file is gone, or has gone with another reply. Look at which are here."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:212",
+   "words": "That reply is gone."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:213",
+   "words": "The conversation was thrown away before it left."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:213",
+   "words": "Somebody has answered in its place."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:238",
+   "words": "That reply is gone, or closed to you."
+  },
+  {
+   "area": "mailbox",
+   "at": "mailbox/reply.blood:239",
+   "words": "Everybody knows how that reply ended."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:112",
+   "words": "Mail to many is off, test or on."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:165",
+   "words": "Your role may turn mail to many off, or on for tests, but not on for customers."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:175",
+   "words": "${now.waiting} copies wait and would go now. Say whether to send them or cancel them."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:203",
+   "words": "A mailing is sent by a colleague, and you are not one here."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:287",
+   "words": "That mail is gone, in the trash, or closed to you."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:414",
+   "words": "Look at the mailing first."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:416",
+   "words": "Something has changed since you looked. Look again before you send."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:418",
+   "words": "Nobody on the list can get it."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:438",
+   "words": "You may not send as $address."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:443",
+   "words": "That is no time with a zone, such as 2026-09-14T10:30:00+02:00."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:445",
+   "words": "That time has passed. Choose another one."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:521",
+   "words": "${ask.to} is not an e-mail address."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:522",
+   "words": "A test goes to yourself or to an address that is set up for tests."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:529",
+   "words": "Nothing is sent to that address: it has bounced, somebody complained, or a colleague has stopped it."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:548",
+   "words": "There is no such mailing."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:554",
+   "words": "That mailing has been stopped, or went long ago."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:555",
+   "words": "The first copies have gone, so its time cannot be changed. It can still be stopped."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:582",
+   "words": "This mail waits to go or has gone. Stop it first, or make a copy."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:590",
+   "words": "This waits to go or is on its way. Stop it first."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:645",
+   "words": "The mail has no way out in it, so it does not go."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:679",
+   "words": "The letter is gone."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:706",
+   "words": "That mailing is gone, or closed to you."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:708",
+   "words": "What that mailing said was not kept."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/mailings.blood:51",
+   "words": "Nobody gets the same mailing twice."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/reports.blood:70",
+   "words": "The queue gave an answer that cannot be read."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/reports.blood:87",
+   "words": "$url is not the address of a queue."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/reports.blood:163",
+   "words": "It cannot be read: ${e.format()}."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/reports.blood:173",
+   "words": "It says ${scope.shortly(other)}, which is nothing that we know."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/reports.blood:176",
+   "words": "It does not say which letter it is about."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/reports.blood:178",
+   "words": "It is about a letter that is not here."
+  },
+  {
+   "area": "mailings",
+   "at": "mailings/reports.blood:179",
+   "words": "It is about a letter that never left."
+  },
+  {
+   "area": "many",
+   "at": "many/many.blood:56",
+   "words": "Records of the kind ${ask.kind} cannot be merged."
+  },
+  {
+   "area": "many",
+   "at": "many/many.blood:57",
+   "words": "Choose one to eight others."
+  },
+  {
+   "area": "many",
+   "at": "many/many.blood:60",
+   "words": "There is no kind called ${ask.kind} that you may see."
+  },
+  {
+   "area": "many",
+   "at": "many/many.blood:66",
+   "words": "One of them is gone, in the trash, or closed to you."
+  },
+  {
+   "area": "many",
+   "at": "many/many.blood:144",
+   "words": "Both have a ${(what ?? Named { name: link.kind.clone() }).name.lower()} where only one can stay. Settle which one it is first."
+  },
+  {
+   "area": "many",
+   "at": "many/many.blood:201",
+   "words": "Records of the kind ${ask.kind} cannot be told alike."
+  },
+  {
+   "area": "many",
+   "at": "many/person.blood:166",
+   "words": "That person is gone, or closed to you."
+  },
+  {
+   "area": "many",
+   "at": "many/person.blood:200",
+   "words": "Something that names them is closed to you, so somebody who may see that has to do this."
+  },
+  {
+   "area": "many",
+   "at": "many/person.blood:201",
+   "words": "$unsaid records are about others too, or only name them. Say of each whether it goes or stays."
+  },
+  {
+   "area": "many",
+   "at": "many/person.blood:202",
+   "words": "One of those that you say should go does not name them any more. Look again."
+  },
+  {
+   "area": "measuring",
+   "at": "measuring/measuring.blood:182",
+   "words": "There is nothing at this address."
+  },
+  {
+   "area": "news",
+   "at": "news/news.blood:20",
+   "words": "News lead to somewhere in Scope, with an address such as /inbox."
+  },
+  {
+   "area": "production",
+   "at": "production/hands.blood:10",
+   "words": "The folder $folder cannot be read."
+  },
+  {
+   "area": "production",
+   "at": "production/hands.blood:16",
+   "words": "$folder/${file.name} cannot be read as text."
+  },
+  {
+   "area": "production",
+   "at": "production/hands.blood:30",
+   "words": "${file.name} has to hold JSON."
+  },
+  {
+   "area": "production",
+   "at": "production/hands.blood:51",
+   "words": "news.json has to be a list of news, each with a date, a title and a text."
+  },
+  {
+   "area": "production",
+   "at": "production/production.blood:31",
+   "words": "The link has to begin with https://."
+  },
+  {
+   "area": "production",
+   "at": "production/production.blood:33",
+   "words": "The pause has to end after it has begun."
+  },
+  {
+   "area": "recruitment",
+   "at": "recruitment/recruitment.blood:137",
+   "words": "A closed case is kept for 1 to 120 whole months."
+  },
+  {
+   "area": "recruitment",
+   "at": "recruitment/recruitment.blood:222",
+   "words": "This case is on legal hold, so its person stays as it is until the hold is lifted."
+  },
+  {
+   "area": "recruitment",
+   "at": "recruitment/recruitment.blood:244",
+   "words": "A confidential note is about an application or a person."
+  },
+  {
+   "area": "recruitment",
+   "at": "recruitment/recruitment.blood:246",
+   "words": "A note was first written on a day that has been."
+  },
+  {
+   "area": "recruitment",
+   "at": "recruitment/recruitment.blood:248",
+   "words": "The time that this case is kept is over, so nothing is added to it. Open it again if it goes on."
+  },
+  {
+   "area": "recruitment",
+   "at": "recruitment/recruitment.blood:299",
+   "words": "That note is gone, or closed to you."
+  },
+  {
+   "area": "recruitment",
+   "at": "recruitment/recruitment.blood:312",
+   "words": "That application is gone, or closed to you."
+  },
+  {
+   "area": "shape",
+   "at": "shape/shape.blood:54",
+   "words": "There is no kind of record called $name that you may see."
+  },
+  {
+   "area": "shape",
+   "at": "shape/shape.blood:161",
+   "words": "These sort, group or choose by ${off.words}: ${std.text.join(called, \", \")}. Change them first."
+  },
+  {
+   "area": "shape",
+   "at": "shape/shape.blood:176",
+   "words": "${one.words} needs the choice ${one.choice}. ${one.why} You can give it another name."
+  },
+  {
+   "area": "shape",
+   "at": "shape/shape.blood:185",
+   "words": "${field.words} is ${gone.words ?? gone.value} on ${some.many} records. Retire it, or take it away with choice.drop, which gives them something else."
+  },
+  {
+   "area": "shape",
+   "at": "shape/shape.blood:225",
+   "words": "${kind.words} has no field called ${ask.field} with choices."
+  },
+  {
+   "area": "shape",
+   "at": "shape/shape.blood:228",
+   "words": "${field.words} has no choice called ${ask.value}."
+  },
+  {
+   "area": "shape",
+   "at": "shape/shape.blood:229",
+   "words": "${field.words} has no other choice called $other."
+  },
+  {
+   "area": "shape",
+   "at": "shape/shape.blood:234",
+   "words": "${field.words} cannot be empty, and $records records have this. Say what they get instead."
+  },
+  {
+   "area": "signin",
+   "at": "signin/letters.blood:33",
+   "words": "So many letters have gone there or to others outside lately that no more go now. Try again in some days."
+  },
+  {
+   "area": "signin",
+   "at": "signin/letters.blood:78",
+   "words": "${one.email} is a colleague already."
+  },
+  {
+   "area": "signin",
+   "at": "signin/letters.blood:79",
+   "words": "There is no role called ${one.role}."
+  },
+  {
+   "area": "signin",
+   "at": "signin/letters.blood:81",
+   "words": "${one.email} is invited already."
+  },
+  {
+   "area": "signin",
+   "at": "signin/letters.blood:100",
+   "words": "That is not an e-mail address."
+  },
+  {
+   "area": "signin",
+   "at": "signin/letters.blood:108",
+   "words": "Somebody here has that address."
+  },
+  {
+   "area": "signin",
+   "at": "signin/letters.blood:140",
+   "words": "Anybody can have an address at $name."
+  },
+  {
+   "area": "signin",
+   "at": "signin/letters.blood:141",
+   "words": "The address has to be at $name."
+  },
+  {
+   "area": "signin",
+   "at": "signin/letters.blood:145",
+   "words": "$name is the company's already."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:22",
+   "words": "That colleague is gone."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:50",
+   "words": "There is no second factor."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:53",
+   "words": "That was one wrong code too many. Wait a quarter of an hour."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:58",
+   "words": "That code is wrong, or has been used."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:77",
+   "words": "Send a code."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:113",
+   "words": "That code is wrong. Scan the picture again, and look that the phone's clock is right."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:116",
+   "words": "It took too long. Begin again."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:128",
+   "words": "There is a second factor already."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:144",
+   "words": "You have a second factor already. Take that one away first."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:160",
+   "words": "Everybody needs a second factor here."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:178",
+   "words": "A colleague does this for you, with a second factor of their own."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:179",
+   "words": "They have no second factor."
+  },
+  {
+   "area": "signin",
+   "at": "signin/second.blood:180",
+   "words": "Send the SHA-256 of the code in hex."
+  },
+  {
+   "area": "signin",
+   "at": "signin/signin.blood:412",
+   "words": "They may do more than you may, so somebody who may as much changes their address, or they do it themselves."
+  },
+  {
+   "area": "signin",
+   "at": "signin/signin.blood:437",
+   "words": "This is the address of no page. One is https://www.example.com/privacy."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:88",
+   "words": "Your Gmail is not connected for sorting."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:94",
+   "words": "Google has only let Scope read your mail. Let it change labels too."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:121",
+   "words": "Give each label a different name without slashes, 32 characters at most."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:123",
+   "words": "The permanent name of a label is small letters, numbers and dashes."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:124",
+   "words": "Say what belongs under ${one.name}, with a rule or in your own words."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:125",
+   "words": "A rule is about the sender, the recipient or the subject, and says what stands there."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:126",
+   "words": "Mail with ${one.name} may leave the inbox only when it has an exact rule."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:128",
+   "words": "Keep at least one label in use."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:185",
+   "words": "The model that judges mail does not know the account that is set up for it."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:186",
+   "words": "The model that judges mail has done all it may today."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:340",
+   "words": "Ask for ten mails at a time."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:341",
+   "words": "That is no message in Gmail."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:342",
+   "words": "Only a colleague has a mailbox."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:363",
+   "words": "A preview has 200 mails at most."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:380",
+   "words": "Save your labels first."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:402",
+   "words": "Turn on sorting first."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:449",
+   "words": "Between one mail and 200 at a time."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:454",
+   "words": "$key is no label of yours that is in use."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:455",
+   "words": "A mail is sorted by hand, or as a preview has shown it."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:809",
+   "words": "There is nothing to undo there."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:832",
+   "words": "It is known already how that ended."
+  },
+  {
+   "area": "sorting",
+   "at": "sorting/sorting.blood:32",
+   "words": "You have that label already."
+  }
+ ]
+}

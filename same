@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Holds two Scopes against each other: today's, which keeps everything in PostgreSQL, and another. See stand/same/same.ts for how it is asked.
+#
+#     ./same server/customers      one area in a minute        ./same      all of them
+set -euo pipefail
+cd "$(dirname "$0")"
+exec bun stand/same/same.ts "$@"

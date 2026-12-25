@@ -26,8 +26,11 @@ import { useLinked } from '@/records/page/useLinked';
 import { type Picked, Picker } from '@/records/Picker';
 import { useRows } from '@/records/seen';
 import { useBegin } from '@/records/useBegin';
+import { useSorry } from '@/records/useSave';
 import { called, type Row } from '@/records/values';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
+import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
+import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
@@ -397,7 +400,12 @@ const Attach = ({ of, without, onPick, onMake }: AttachProps) => {
 export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
   const begin = useBegin();
   const linked = useLinked(kind, field, row);
-  const { of, by, here, ask, isNone, attach, make, detach } = linked;
+  const { of, by, here, ask, isNone, attach, takenFrom, make, detach } = linked;
+  const sorry = useSorry();
+  const dialogId = useId();
+  const { openDialog } = useDialog();
+  /** One that somebody has picked and that is linked to another, until they have said that they mean it. */
+  const [taken, setTaken] = useState<{ one: Picked; from: string }>();
   const isTable = block.looks === 'table';
   const columns = columnsOf(block, of, by?.name ?? '', isTable ? 6 : 10);
   const found = useRows(
@@ -427,6 +435,19 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
       { ...(by && { [by.name]: here }), ...called(of, words) },
       true,
     );
+  const pick = async (one: Picked) => {
+    try {
+      const from = await takenFrom(one);
+      if (!from) return void attach?.(one);
+      setTaken({ one, from: from.name || t`Untitled` });
+      openDialog(dialogId);
+    } catch (error) {
+      sorry(error, of.name);
+    }
+  };
+  const name = taken?.one.name || t`Untitled`;
+  const from = taken?.from ?? '';
+  const to = here.name || t`Untitled`;
   const listed = { of, rows: rows ?? [], columns, place: block.id, detach };
 
   return (
@@ -455,7 +476,7 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
           <Attach
             of={of}
             without={(rows ?? []).map(({ id }) => id)}
-            onPick={attach}
+            onPick={pick}
             onMake={make ?? (mayMake ? makeHere : undefined)}
           />
         )}
@@ -472,6 +493,14 @@ export const LinkedBlock = ({ block, kind, row, field }: LinkedBlockProps) => {
           </Button>
         </StyledFoot>
       )}
+      <ConfirmationDialog
+        dialogId={dialogId}
+        title={t`${name} is linked to ${from}`}
+        subtitle={t`If you go on, it is linked to ${to} instead, and no longer to ${from}.`}
+        confirmButtonText={t`Link to ${to}`}
+        confirmButtonColor="accent"
+        onConfirmClick={() => taken && void attach?.(taken.one)}
+      />
     </div>
   );
 };

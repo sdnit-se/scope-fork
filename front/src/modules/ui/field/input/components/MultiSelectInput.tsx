@@ -15,6 +15,8 @@ import { turnIntoEmptyStringIfWhitespacesOnly } from '~/utils/string/turnIntoEmp
 type MultiSelectInputProps = {
   /** What somebody has typed already, before it opened. */
   typed?: string;
+  /** Hears what is typed to find one. */
+  onWords?: (words: string) => void;
   values: string[] | null;
   options: SelectOption[];
   onOptionSelected: (value: string[] | null) => void;
@@ -24,6 +26,7 @@ type MultiSelectInputProps = {
 
 export const MultiSelectInput = ({
   typed = '',
+  onWords,
   values,
   options,
   onOptionSelected,
@@ -51,9 +54,10 @@ export const MultiSelectInput = ({
     <>
       <Dropdown.Search
         value={searchFilter}
-        onValueChange={(value) =>
-          setSearchFilter(turnIntoEmptyStringIfWhitespacesOnly(value))
-        }
+        onValueChange={(value) => {
+          setSearchFilter(turnIntoEmptyStringIfWhitespacesOnly(value));
+          onWords?.(value);
+        }}
         onKeyDown={(event) => {
           const shouldSubmit =
             event.key === Key.Enter &&

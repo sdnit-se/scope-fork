@@ -8,7 +8,7 @@
   import MenuButton from '../ui/MenuButton.svelte';
   import { bodyOf, lookOf } from './document.ts';
   import LinkInput from './LinkInput.svelte';
-  import { NETS } from './look.ts';
+  import { colourIn, NETS } from './look.ts';
   import { BRAND_COLOURS, type Brand, type BrandColourId, FONTS, FONT_IDS, NET_IDS, limits } from './model.ts';
   import { Saving, type Standing } from './saving.ts';
   import { type BrandKept, type Line, addPicture, pictureUrl, prepared, saveBrand } from './store.ts';
@@ -58,10 +58,8 @@
     saving.touch();
   }
 
-  function setColour(id: BrandColourId, text: string) {
-    const hex = /^#[0-9a-f]{6}$/i.test(text.trim()) ? text.trim().toLowerCase() : undefined;
-
-    if (hex) set({ ...brand, colors: { ...brand.colors, [id]: hex } });
+  function setColour(id: BrandColourId, hex: string | undefined) {
+    if (hex !== undefined && hex !== brand.colors[id]) set({ ...brand, colors: { ...brand.colors, [id]: hex } });
   }
 
   async function upload(chosen: File | undefined) {
@@ -111,7 +109,7 @@
             <label class="colour-well well" style:background-color={hex}>
               <input type="color" aria-label={t('{colour}: choose a colour', { colour: one.name })} value={hex} oninput={(event) => setColour(one.id, event.currentTarget.value)} />
             </label>
-            <input class="field" aria-label={t("{colour}: the colour's code", { colour: one.name })} value={hex.toUpperCase()} maxlength={limits.Color.max} spellcheck="false" oninput={(event) => setColour(one.id, event.currentTarget.value)} />
+            <input class="field" aria-label={t("{colour}: the colour's code", { colour: one.name })} value={hex.toUpperCase()} maxlength={limits.Color.max} spellcheck="false" oninput={(event) => setColour(one.id, colourIn(event.currentTarget.value, true))} onchange={(event) => setColour(one.id, colourIn(event.currentTarget.value))} />
             <span>{one.name}</span>
           </div>
         {/each}

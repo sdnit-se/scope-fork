@@ -87,9 +87,12 @@ export const Breadcrumb = ({ kind, row }: { kind: Kind; row: Row }) => {
               { objectNamePlural: many(kind.name) },
               undefined,
               {
-                // One that has been thrown away is counted among those in the trash.
                 state: {
-                  back: { kind: kind.name, at: row.trashed_at ? null : at },
+                  back: {
+                    kind: kind.name,
+                    at,
+                    trashed: Boolean(row.trashed_at),
+                  },
                 } satisfies WayBack,
               },
             )

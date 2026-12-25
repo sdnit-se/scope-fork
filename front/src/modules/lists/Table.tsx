@@ -111,8 +111,8 @@ type Spot = { id: string; n: number; column: string | null; isOn?: boolean };
 /** Where somebody was in a list before they opened something in it. */
 const left = new Map<string, number>();
 
-/** What the words above the page of a record take along to its list: which record of the list it is, counted from one. */
-export type WayBack = { back: { kind: string; at?: number | null } };
+/** What the words above the page of a record take along to its list: which one it is, counted from one, among those in the trash or the others. */
+export type WayBack = { back: { kind: string; at?: number | null; trashed: boolean } };
 
 /** The rows of a list, from the first at once to as many as there are, with groups when the view has some. */
 export const Table = () => {
@@ -254,11 +254,11 @@ export const Table = () => {
     const from = way?.back?.kind === kind.name ? way.back : undefined;
     let to = isBack || from ? (left.get(name) ?? 0) : 0;
     // Whoever has gone from one record to the next has the last one in the middle. Among groups its place says nothing of the line.
-    if (from?.at && !isBack && !groups) to = Math.max(0, (from.at - 0.5) * ROW - scroller.clientHeight / 2);
+    if (from?.at && from.trashed === Boolean(trashed) && !isBack && !groups) to = Math.max(0, (from.at - 0.5) * ROW - scroller.clientHeight / 2);
     if (to > 0) scroller.scrollTop = to;
     // Whoever comes through the menu is at the top, and has not scrolled there.
     left.set(name, to);
-  }, [scroller, isCounted, isBack, name, way, kind, groups]);
+  }, [scroller, isCounted, isBack, name, way, kind, groups, trashed]);
   const question = JSON.stringify([where, order, trashed]);
   const asked = useRef(question);
   useLayoutEffect(() => {

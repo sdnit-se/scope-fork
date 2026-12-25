@@ -103,12 +103,13 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
 
 describe('the words above the page of a record', () => {
   /** A list and the page of one of its records, which stands so far down as the server says. */
-  const open = async (at: number | null, view = all, trashed_at?: string) => {
+  const open = async (at: number | null, view = all, trashed_at?: string, isTrash = false) => {
     serve(names(300));
     const answers = jest.mocked(scope.act).getMockImplementation()!;
     jest.mocked(scope.act).mockImplementation((async (does: string, ask: Find) => (does === 'beside' ? { answer: { at, count: 300, rests: [] } } : answers(does as never, ask as never))) as unknown as typeof scope.act);
     const { store, World } = around([deal]);
     store.set(cameFrom('deal'), { kind: 'deal', order: ['name'], name: 'All' });
+    if (isTrash) store.set(triedIn(`place:${view.id}`), { trashed: true });
     const List = () => (
       <ListContext.Provider value={useListOf('place', deal, [view], view)}>
         <Table />
@@ -155,8 +156,11 @@ describe('the words above the page of a record', () => {
     await waitFor(() => expect(it.scrollTop).toBe(150.5 * ROW));
   });
 
-  it('lead to where somebody was when the record has been thrown away', async () => {
-    const { box, press, scroll } = await open(2, viewOf({ ...all, id: 'thrown' }), '2026-12-25T12:00:00Z');
+  it.each([
+    ['thrown away', '2026-12-25T12:00:00Z', false],
+    ['taken out of the trash that is looked through', undefined, true],
+  ])('lead to where somebody was when the record has been %s', async (id, trashedAt, isTrash) => {
+    const { box, press, scroll } = await open(2, viewOf({ ...all, id }), trashedAt, isTrash);
     await press('Menu');
     await scroll(80);
     await press('Record');

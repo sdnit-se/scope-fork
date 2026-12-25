@@ -144,6 +144,7 @@ export const Access = () => {
   const { t, i18n } = useLingui();
   const [asked, ask] = useSearchParams();
   const me = useAtomStateValue(profileState);
+  const [shown, show] = useState<string>();
   const [chosen, choose] = useState<string>();
   const [busy, work] = useState(false);
   const [said, say] = useState<{ good: boolean; text: string }>();
@@ -181,8 +182,14 @@ export const Access = () => {
   const waits = people.filter(({ id }) => roleOf(id, holdings) === null);
   const person =
     people.find(({ id }) => id === asked.get('person')) ??
+    people.find(({ id }) => id === shown) ??
     waits[0] ??
     people.find(({ id }) => id !== me?.id);
+  // They stay there when they have a role and wait no longer, or what is pressed next would be given to somebody else.
+  if (person && person.id !== shown) {
+    show(person.id);
+    choose(undefined);
+  }
   const first = person ? (person.given ?? called(person)) : '';
   const has = person ? roleOf(person.id, holdings) : null;
   const role = roles.find(({ name }) => name === (chosen ?? has));

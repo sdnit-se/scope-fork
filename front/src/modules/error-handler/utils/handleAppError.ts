@@ -1,4 +1,5 @@
 import { checkIfItsAViteStaleChunkLazyLoadingError } from '@/error-handler/utils/checkIfItsAViteStaleChunkLazyLoadingError';
+import { isAnswered } from '@/error-handler/utils/isAnswered';
 import { isStaleChunkReloadCooldownActive } from '@/error-handler/utils/isStaleChunkReloadCooldownActive';
 import { storeStaleChunkReloadTimestamp } from '@/error-handler/utils/storeStaleChunkReloadTimestamp';
 import { reloadWindow } from '~/utils/reloadWindow';
@@ -10,12 +11,5 @@ export const handleAppError = async ({ error }: { error: Error }) => {
     isStaleChunkReloadCooldownActive()
   )
     return;
-  // Without a line no file can be had, and the browser would put a page of its own in the place of this one.
-  const isAnswered = await fetch('/build-version.txt', {
-    cache: 'no-store',
-  }).then(
-    ({ ok }) => ok,
-    () => false,
-  );
-  if (isAnswered && storeStaleChunkReloadTimestamp()) reloadWindow();
+  if ((await isAnswered()) && storeStaleChunkReloadTimestamp()) reloadWindow();
 };

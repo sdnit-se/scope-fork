@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { AppErrorBoundary } from '@/error-handler/components/AppErrorBoundary';
 import { STALE_CHUNK_RELOAD_TIMESTAMP_KEY } from '@/error-handler/constants/StaleChunkReloadTimestampKey';
@@ -45,6 +46,30 @@ it('leaves the page there when no file can be had because the line is gone', asy
   expect(reloadWindow).not.toHaveBeenCalled();
   // Once there is one again, a page that misses a file is loaded at once.
   expect(window.sessionStorage).toHaveLength(0);
+});
+
+it('leads back to what is there already when the line is gone', async () => {
+  globalThis.fetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+  let isGone = true;
+  const Page = () => {
+    if (isGone) throw new Error(GONE);
+
+    return <p>the companies</p>;
+  };
+  render(
+    <AppErrorBoundary
+      FallbackComponent={({ resetErrorBoundary }) => (
+        <button onClick={resetErrorBoundary}>back</button>
+      )}
+      resetOnLocationChange={false}
+    >
+      <Page />
+    </AppErrorBoundary>,
+  );
+  isGone = false;
+  await userEvent.click(screen.getByText('back'));
+  expect(screen.getByText('the companies')).toBeVisible();
+  expect(reloadWindow).not.toHaveBeenCalled();
 });
 
 it('does not load it again and again', async () => {

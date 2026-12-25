@@ -475,7 +475,7 @@ export default function WriteMail() {
             </label>
           )}
           {review.no_mailings.length > 0 && (
-            <p role="alert">{t`No mailings go to ${review.no_mailings.join(', ')}. A personal mail can still be sent, but keep in mind that they do not want any.`}</p>
+            <p role="alert">{t`No mailings go to ${review.no_mailings.join(', ')}: they do not want any, or mail to them has come back. A personal mail can still be sent.`}</p>
           )}
           {review.just_sent.length > 0 && (
             <p role="alert">{t`You sent a mail with the same subject less than an hour ago, at ${review.just_sent.map((at) => time(at, i18n.locale)).join(', ')}. See that it is not the same mail once more.`}</p>

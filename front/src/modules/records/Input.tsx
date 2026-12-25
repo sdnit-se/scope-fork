@@ -278,9 +278,12 @@ const Amount = ({ field, row, typed }: InputProps) => {
         value={text}
         sorry={sorry}
         currencyCode={currency}
-        onChange={(next) => {
-          // The digits are put in threes as they come, but not while somebody takes some away.
-          setText(next.length > text.length ? inThrees(next, marks) : next);
+        onChange={(next, isAtEnd) => {
+          // The digits are put in threes as they come at the end. Elsewhere in it, or when some are taken away, the browser would move the cursor
+          // to the end, and the next digit would land there.
+          setText(
+            isAtEnd && next.length > text.length ? inThrees(next, marks) : next,
+          );
           onTyping();
         }}
         onSelect={(currency) => {

@@ -3,6 +3,7 @@ import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
 import {
   type KeyboardEvent,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -39,7 +40,7 @@ import { keepTyped } from '@/records/keepTyped';
 import { fieldOf, useKind } from '@/records/kinds';
 import { askedBy } from '@/records/page/layout';
 import { useLayout } from '@/records/page/pages';
-import { seen } from '@/records/seen';
+import { seen, useRows } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
 import { useMake } from '@/records/useMake';
 import { DraftContext } from '@/records/useSave';
@@ -150,17 +151,21 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const single = word(kind.single ?? kind.words);
   const Icon = getIcon(kind.icon ?? undefined);
 
+  // It may have been made, and only the answer was lost. Whoever took it back then would write the next record over it.
+  const { rows: before } = useRows(
+    kind.name,
+    form.left && { fields: [], where: { field: 'id', is: form.left.id } },
+  );
+  const wasMade = before?.[0];
+  const keepForm = useCallback(() => {
+    if (!isMade.current) keep(wasMade ? { ...form, left: undefined } : form);
+  }, [keep, form, wasMade]);
+  useEffect(keepForm, [keepForm, row]);
   useEffect(() => {
-    if (!isMade.current) keep(form);
-  }, [keep, form, row]);
-  useEffect(() => {
-    const leaving = () => {
-      if (!isMade.current) keep(form);
-    };
-    window.addEventListener('pagehide', leaving);
+    window.addEventListener('pagehide', keepForm);
 
-    return () => window.removeEventListener('pagehide', leaving);
-  }, [keep, form]);
+    return () => window.removeEventListener('pagehide', keepForm);
+  }, [keepForm]);
 
   const create = async (another = false) => {
     if (isBusy) return;
@@ -277,11 +282,19 @@ const Fields = ({ form, kind, page }: FormProps) => {
           onFocusCapture={({ target }) => stands(target)}
           onClickCapture={({ target }) => stands(target as Element)}
         >
-          {form.left && (
+          {form.left && before && (
             <StyledLeft>
-              {t`You wrote something here before that was never created.`}
-              <LightButton onClick={() => takeLeft(page, form)}>
-                {t`Get it back`}
+              {wasMade
+                ? t`What you wrote here before has been created, though no answer came.`
+                : t`You wrote something here before that was never created.`}
+              <LightButton
+                onClick={() =>
+                  wasMade
+                    ? open(kind.name, wasMade.id, false, form.staysHere)
+                    : takeLeft(page, form)
+                }
+              >
+                {wasMade ? t`Open it` : t`Get it back`}
               </LightButton>
             </StyledLeft>
           )}

@@ -201,6 +201,65 @@ describe('an amount', () => {
   });
 });
 
+describe('the digits of an amount', () => {
+  /** As a browser does it. The cursor of user-event stays where it was when the text of a box is changed, and a real one goes to the end. */
+  const write = (box: HTMLInputElement, text: string, taken = 0) => {
+    const at = box.selectionStart ?? 0;
+    box.setRangeText(text, Math.max(0, at - taken), at, 'end');
+    fireEvent.input(box);
+  };
+  const opened = async (is: number) => {
+    const { box, left, unmount } = open(
+      amount,
+      { amount: { amount: is, currency: 'SEK' } },
+      { numberFormat: NumberFormat.SPACES_AND_COMMA },
+    );
+    await waitFor(() => expect(box()).toHaveFocus());
+
+    return { box: box() as HTMLInputElement, left, unmount };
+  };
+
+  it.each([
+    ['typed', ['1', '2'], 0],
+    ['pasted', ['1200'], 0],
+    ['taken away', ['', ''], 1],
+  ])('stay where they are %s, at any place of it', async (_, texts, taken) => {
+    for (const is of [5, 100_000, 62_500.5]) {
+      const first = await opened(is);
+      const places = first.box.value.length;
+      first.unmount();
+      for (let at = 0; at <= places; at++) {
+        const { box, left, unmount } = await opened(is);
+        const was = box.value;
+        box.setSelectionRange(at, at);
+        for (const text of texts) write(box, text, taken);
+        const meant =
+          was.slice(0, Math.max(0, at - taken * texts.length)) +
+          texts.join('') +
+          was.slice(at);
+        fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' });
+        const number = meant.replace(/\s/g, '').replace(',', '.');
+        expect([was, at, left[0]?.saved]).toEqual([
+          was,
+          at,
+          {
+            amount:
+              number === '' ? null : { amount: Number(number), currency: 'SEK' },
+          },
+        ]);
+        unmount();
+      }
+    }
+  });
+
+  it('are put in threes as they come', async () => {
+    const { box } = await opened(5);
+    box.setSelectionRange(1, 1);
+    for (const digit of '000000') write(box, digit);
+    expect(box.value).toBe('5 000 000');
+  });
+});
+
 describe('a number that stands in the box when it opens', () => {
   const numbers = field('points', { type: 'number' });
 

@@ -1,106 +1,194 @@
-// The rim of JavaScript that Cloudflare needs around the program. It carries bytes and decides nothing.
+// The rim of JavaScript that Cloudflare needs around the program. It carries bytes, begins and ends transactions, and decides nothing.
 import { DurableObject } from "cloudflare:workers"
+import * as node from "node:crypto"
 import program from "scope.wasm"
 
 const reads = new TextDecoder(), writes = new TextEncoder()
 const NOTHING = -1, REFUSED = -2
 const NULL = 0, WHOLE = 1, REAL = 2, TEXT = 3, BYTES = 4
+const ASKED = 0, WOKEN = 1, OUTSIDE = 2, BACK = 3, KNOWS = 8
+const STAYS = 0, AGAIN = 2, GOES_OUTSIDE = 3
+const none = new Uint8Array()
 
-class Scope {
-  constructor(storage) {
-    const { sql } = storage
-    let left, scratch = new Uint8Array(65536), view = new DataView(scratch.buffer), at = 0
-    const room = (more) => {
-      if (at + more <= scratch.length) return
-      const larger = new Uint8Array(Math.max(scratch.length * 2, at + more))
-      larger.set(scratch); scratch = larger; view = new DataView(scratch.buffer)
-    }
-    const text = (from, length) => reads.decode(this.memory().subarray(from, from + length))
-    // Puts a text where the program wants it, or keeps it when it is longer than that.
-    const give = (said, to, most) => {
-      const { read, written } = writes.encodeInto(said, this.memory().subarray(to, to + most))
-      if (read === said.length) return written
-      left = writes.encode(said)
-      return left.length
-    }
-    const bytes = (given, to, most) => {
-      if (given.length <= most) this.memory().set(given, to); else left = given.slice()
-      return given.length
-    }
-    const values = (from, length) => {
-      const memory = this.memory(), look = new DataView(memory.buffer, from, length), all = []
-      for (let i = 0; i < length;) {
-        const kind = memory[from + i++]
-        if (kind === NULL) all.push(null)
-        else if (kind === WHOLE || kind === REAL) { all.push(look.getFloat64(i, true)); i += 8 }
-        else {
-          const n = look.getUint32(i, true), start = from + (i += 4)
-          all.push(kind === TEXT ? reads.decode(memory.subarray(start, start + n)) : memory.slice(start, start + n)); i += n
-        }
-      }
-      return all
-    }
-    const asked = (t, tn, v, vn) => sql.exec(text(t, tn), ...(vn ? values(v, vn) : []))
+// One instance of the program. `sql` is the database it may ask, if any.
+class Program {
+  constructor(sql) {
+    // What waits to be taken, and what the errand wants done when it has ended well.
+    let left = none
+    const at = (from, length) => new Uint8Array(this.door.memory.buffer, from, length)
+    const text = (from, length) => reads.decode(at(from, length))
+    const give = (bytes, to, room) => { if (bytes.length <= room) at(to, room).set(bytes); else left = bytes; return bytes.length }
     const refused = (e) => { left = writes.encode(e.message); return REFUSED }
-    const put = (value) => {
-      room(9)
-      if (value === null) scratch[at++] = NULL
-      else if (typeof value === "number") { scratch[at++] = Number.isSafeInteger(value) ? WHOLE : REAL; view.setFloat64(at, value, true); at += 8 }
-      else if (typeof value === "string") { scratch[at++] = TEXT; name(value) }
-      else { const b = new Uint8Array(value); scratch[at++] = BYTES; view.setUint32(at, b.length, true); at += 4; room(b.length); scratch.set(b, at); at += b.length }
-    }
-    const name = (value) => {
-      room(4 + value.length * 3)
-      const { written } = writes.encodeInto(value, scratch.subarray(at + 4))
-      view.setUint32(at, written, true); at += 4 + written
+    const asked = (t, tn, v, vn) => {
+      if (!sql) throw Error("There is no database outside.")
+      return sql.exec(text(t, tn), ...values(at(v, vn)))
     }
     const env = {
-      rim_text: (t, tn, v, vn, to, most) => {
+      rim_text: (t, tn, v, vn, to, room) => {
         try {
-          const [row] = asked(t, tn, v, vn).raw().toArray()
-          return row === undefined || row[0] === null ? NOTHING : give(typeof row[0] === "string" ? row[0] : `${row[0]}`, to, most)
+          const row = asked(t, tn, v, vn).raw().toArray()[0]
+          if (row === undefined || row[0] === null) return NOTHING
+          const said = `${row[0]}`, { read, written } = writes.encodeInto(said, at(to, room))
+          return read === said.length ? written : give(writes.encode(said), to, 0)
         } catch (e) { return refused(e) }
       },
-      rim_rows: (t, tn, v, vn, to, most) => {
-        try {
-          const cursor = asked(t, tn, v, vn), names = cursor.columnNames
-          at = 8
-          for (const one of names) name(one)
-          let n = 0
-          for (const row of cursor.raw()) { n++; for (const one of row) put(one) }
-          view.setUint32(0, names.length, true); view.setUint32(4, n, true)
-          return bytes(scratch.subarray(0, at), to, most)
-        } catch (e) { return refused(e) }
-      },
+      rim_rows: (t, tn, v, vn, to, room) => { try { return give(packed(asked(t, tn, v, vn)), to, room) } catch (e) { return refused(e) } },
       rim_left: () => left.length,
-      rim_take: (to, most) => { this.memory().set(left.subarray(0, most), to); left = undefined },
-      rim_answer: (from, length) => { this.answer = this.memory().slice(from, from + length) },
+      rim_take: (to, room) => { at(to, room).set(left); left = none },
+      rim_answer: (from, length) => { this.answer = at(from, length).slice() },
       rim_now: () => Date.now(),
-      rim_random: (to, length) => { crypto.getRandomValues(this.memory().subarray(to, to + length)) },
-      rim_log: (level, from, length) => { (level >= 3 ? console.error : console.log)(text(from, length)) },
+      rim_random: (to, length) => { crypto.getRandomValues(at(to, length)) },
+      rim_log: (level, from, length) => { console[level > 3 ? "error" : level > 2 ? "warn" : "log"](text(from, length)) },
+      rim_digest: (sha256, d, dn, to, room) => { at(to, room).set(node.createHash(sha256 ? "sha256" : "sha1").update(at(d, dn)).digest()) },
+      rim_hmac: (sha256, k, kn, d, dn, to, room) => { at(to, room).set(node.createHmac(sha256 ? "sha256" : "sha1", at(k, kn)).update(at(d, dn)).digest()) },
+      rim_seal: (k, kn, n, nn, a, an, d, dn, to, room) => {
+        const seals = node.createCipheriv("aes-256-gcm", at(k, kn), at(n, nn)).setAAD(at(a, an)), out = at(to, room)
+        out.set(seals.update(at(d, dn))); seals.final(); out.set(seals.getAuthTag(), dn)
+      },
+      rim_unseal: (k, kn, n, nn, a, an, d, dn, to, room) => {
+        const opens = node.createDecipheriv("aes-256-gcm", at(k, kn), at(n, nn)).setAAD(at(a, an)).setAuthTag(at(d + dn - 16, 16))
+        try { at(to, room).set(opens.update(at(d, dn - 16))); opens.final(); return 0 } catch { return NOTHING }
+      },
+      rim_alarm: (moment) => { this.alarm = moment },
+      rim_tell: (from, length) => { this.tells.push(text(from, length)) },
+      rim_web: new WebAssembly.Suspending(async (q, qn, to, room) => {
+        const given = at(q, qn).slice(), look = new DataView(given.buffer), end = 8 + look.getUint32(4, true)
+        const [first, ...lines] = reads.decode(given.subarray(8, end)).trimEnd().split("\n"), [method, url] = first.split(" ")
+        try {
+          const got = await fetch(url, { method, headers: lines.map((line) => line.split(/: (.*)/s, 2)), body: given.length > end ? given.subarray(end) : undefined, redirect: "manual", signal: AbortSignal.timeout(look.getUint32(0, true) * 1000) })
+          return give(answered(got.status, got.headers, new Uint8Array(await got.arrayBuffer())), to, room)
+        } catch (e) { console.warn(`${method} ${new URL(url).host}: ${e}`); return REFUSED }
+      }),
+      rim_rest: new WebAssembly.Suspending((milliseconds) => scheduler.wait(milliseconds)),
     }
     this.door = new WebAssembly.Instance(program, { env }).exports
     this.door.__wasm_call_ctors()
   }
 
-  // The memory moves when it grows.
-  memory() { return this.seen?.length ? this.seen : (this.seen = new Uint8Array(this.door.memory.buffer)) }
-
-  call(request) {
-    const from = this.door.blood_alloc(request.length, 16) >>> 0
-    this.memory().set(request, from)
-    this.door.scope_call(from, request.length)
-    this.door.blood_free(from, request.length)
-    return this.answer
+  // Lays the errand into the program's memory for as long as `door` works on it.
+  lend(errand, door) {
+    this.tells = []; this.alarm = this.answer = undefined
+    const from = this.door.blood_alloc(errand.length, 16) >>> 0
+    new Uint8Array(this.door.memory.buffer).set(errand, from)
+    return door(from, errand.length)
   }
+
+  call(errand) { this.lend(errand, this.door.scope_call); return this.answer }
+
+  // The same where the program may wait. It stands still in the middle then, so it needs an instance for itself.
+  async wait(errand) { await this.lend(errand, WebAssembly.promising(this.door.scope_call)); return this.answer }
 }
+
+function values(bytes) {
+  const look = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), all = []
+  for (let i = 0; i < bytes.length;) {
+    const kind = bytes[i++]
+    if (kind === NULL) all.push(null)
+    else if (kind === WHOLE || kind === REAL) { all.push(look.getFloat64(i, true)); i += 8 }
+    else {
+      const from = i + 4; i = from + look.getUint32(i, true)
+      all.push(kind === TEXT ? reads.decode(bytes.subarray(from, i)) : bytes.slice(from, i))
+    }
+  }
+  return all
+}
+
+// Rows as `unpacked` in rim.blood reads them. The room is kept for the next time.
+let room = new Uint8Array(65536), look = new DataView(room.buffer)
+function packed(cursor) {
+  let i = 8, n = 0
+  const more = (size) => {
+    if (i + size <= room.length) return
+    const larger = new Uint8Array(Math.max(room.length * 2, i + size))
+    larger.set(room); room = larger; look = new DataView(room.buffer)
+  }
+  const put = (text) => {
+    more(4 + text.length * 3)
+    const { written } = writes.encodeInto(text, room.subarray(i + 4))
+    look.setUint32(i, written, true); i += 4 + written
+  }
+  for (const name of cursor.columnNames) put(name)
+  for (const row of cursor.raw()) {
+    n++
+    for (const one of row) {
+      more(13)
+      if (one === null) room[i++] = NULL
+      else if (typeof one === "number") { room[i++] = Number.isSafeInteger(one) ? WHOLE : REAL; look.setFloat64(i, one, true); i += 8 }
+      else if (typeof one === "string") { room[i++] = TEXT; put(one) }
+      else { room[i++] = BYTES; look.setUint32(i, one.byteLength, true); more(4 + one.byteLength); room.set(new Uint8Array(one), i += 4); i += one.byteLength }
+    }
+  }
+  look.setUint32(0, cursor.columnNames.length, true); look.setUint32(4, n, true)
+  return room.slice(0, i)
+}
+
+// Bytes and lengths behind each other. A number stands as four bytes.
+function joined(...parts) {
+  const all = parts.map((one) => typeof one === "number" ? new Uint8Array(Uint32Array.of(one).buffer) : one)
+  const out = new Uint8Array(all.reduce((sum, one) => sum + one.length, 0))
+  let i = 0
+  for (const one of all) { out.set(one, i); i += one.length }
+  return out
+}
+
+const lines = (headers) => writes.encode([...headers].map(([name, value]) => `${name}: ${value}\n`).join(""))
+const answered = (status, headers, body) => { const head = lines(headers); return joined(status, head.length, head, body) }
+const errand = (kind, body, knows) => joined(Uint8Array.of(kind | (knows ? KNOWS : 0)), knows?.length ?? 0, knows ?? none, body)
+
+class Undone extends Error {}
 
 export class Company extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.scope = new Scope(ctx.storage) }
-  async fetch(request) {
-    const body = new Uint8Array(await request.arrayBuffer())
-    return new Response(this.ctx.storage.transactionSync(() => this.scope.call(body)))
+  // One errand from beginning to end: a transaction, and when it wants something done outside, another one after that.
+  async done(kind, body) {
+    for (;;) {
+      const answer = this.whole(kind, body), told = answer.subarray(7)
+      if (answer[0] !== GOES_OUTSIDE) return answer
+      kind = BACK; body = (await new Program().wait(errand(OUTSIDE, told))).subarray(7)
+    }
   }
+
+  whole(kind, body, knows) {
+    const { storage } = this.ctx, scope = this.scope ??= new Program(storage.sql)
+    let answer
+    try {
+      storage.transactionSync(() => {
+        answer = scope.call(errand(kind, body, knows))
+        if (answer[0] !== STAYS && answer[0] !== GOES_OUTSIDE) throw new Undone()
+      })
+    } catch (e) {
+      if (!(e instanceof Undone)) {
+        // What broke off left its instance as it stood, so the next errand gets a new one.
+        this.scope = undefined
+        console.error(JSON.stringify({ level: "error", msg: "the program broke off", why: `${e}`, trap: trap(scope), stack: e.stack }))
+        throw e
+      }
+      return answer[0] === AGAIN ? this.whole(kind, body, answer.subarray(7)) : answer
+    }
+    if (scope.alarm !== undefined) scope.alarm ? storage.setAlarm(scope.alarm) : storage.deleteAlarm()
+    for (const what of scope.tells) for (const window of this.ctx.getWebSockets()) window.send(what)
+    return answer
+  }
+
+  async fetch(request) {
+    const { pathname, search } = new URL(request.url), head = writes.encode(`${request.method} ${pathname}${search} HTTP/1.1\n${reads.decode(lines(request.headers))}`)
+    const answer = await this.done(ASKED, joined(head.length, head, new Uint8Array(await request.arrayBuffer())))
+    const look = new DataView(answer.buffer), status = look.getUint16(1, true), end = 7 + look.getUint32(3, true)
+    const headers = reads.decode(answer.subarray(7, end)).split("\n").filter(Boolean).map((line) => line.split(/: (.*)/s, 2))
+    if (status !== 101) return new Response([204, 304].includes(status) ? null : answer.subarray(end), { status, headers })
+    const [theirs, ours] = Object.values(new WebSocketPair())
+    this.ctx.acceptWebSocket(ours)
+    return new Response(null, { status, headers, webSocket: theirs })
+  }
+
+  async alarm() { await this.done(WOKEN, none) }
+
+  webSocketMessage() {}
+  webSocketClose() {}
 }
 
-export default { fetch: (request, env) => env.COMPANY.get(env.COMPANY.idFromName("one")).fetch(request) }
+function trap({ door }) {
+  const [kind, place, name] = new Uint32Array(door.memory.buffer, door.__blood_last_trap_ptr() >>> 0, 3)
+  return `kind ${kind} in function ${name} at ${place}`
+}
+
+export default { fetch: (request, env) => env.COMPANY.get(env.COMPANY.idFromName("company")).fetch(request) }

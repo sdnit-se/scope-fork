@@ -1,0 +1,11 @@
+/// A program that tries everything the object lends, and measures it.
+Package {
+    name: "cloud.trial"
+    deps: [
+        Dep { name: "cloud", source: .Path { path: ".." }, caps: [.Clock], allow_ffi: true }
+        Dep { name: "host", source: .Path { path: "../host" }, caps: [.Clock] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+    ]
+    caps: [.Clock]
+    ffi: Ffi { symbols: ["scope_call"] }
+}

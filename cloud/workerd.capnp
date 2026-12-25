@@ -1,6 +1,8 @@
 using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
-  services = [ (name = "main", worker = .scope), (name = "disk", disk = (path = ".data", writable = true)) ],
+  services = [ (name = "main", worker = .scope), (name = "disk", disk = (path = ".data", writable = true)),
+    # For the trial, whose world outside is on the same machine.
+    (name = "internet", network = (allow = ["public", "private"])) ],
   sockets = [ (name = "http", address = "unix:.data/socket", http = (), service = "main") ],
 );
 const scope :Workerd.Worker = (

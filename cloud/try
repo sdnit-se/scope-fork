@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Builds the trial for WebAssembly and tries it in workerd. All it asks for beside Blood is Node and wasm-ld.
+#
+#     cloud/try            what the object promises to a program
+#     cloud/try measure    what each thing costs
+set -euo pipefail
+cd "$(dirname "$0")"
+npm install --silent --no-audit --no-fund
+../try blood build cloud/trial --emit cdylib --target wasm32-unknown-unknown -o "$PWD/scope.wasm"
+if [ "${1:-}" = measure ]; then exec node trial/measure.mjs "${@:2}"; fi
+exec node --test --test-reporter spec trial/trial.test.mjs

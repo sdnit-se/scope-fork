@@ -1,49 +1,36 @@
-/// What `rim.js` lends this program, and the layers made of it. Everything crosses as bytes. JavaScript writes an answer straight into the place
-/// that is lent it, or keeps it until it is asked to `take` it when there is no room, so nothing is copied twice and nobody hands memory over.
+/// What `rim.js` lends the program, and the layers made of it. Everything crosses as bytes. JavaScript writes an answer straight into the room that is
+/// lent to it, or keeps one that is longer until it is taken, so nobody hands memory over to anybody.
 namespace cloud
 
-priv shareable extern service Rim {
-    /// Gives the length of what the first column of the first row says, `NOTHING`, or `REFUSED`, and then why lies ready to be taken.
-    fn text(text: [u8], values: [u8], mut into: [u8]) -> i32 = "rim_text"
-    fn rows(text: [u8], values: [u8], mut into: [u8]) -> i32 = "rim_rows"
-    fn take(mut into: [u8]) = "rim_take"
-    fn answer(answer: [u8]) = "rim_answer"
-    fn now() -> f64 = "rim_now"
-    fn random(mut into: [u8]) = "rim_random"
-    fn log(level: u32, line: [u8]) = "rim_log"
+pub shareable extern service Rim {
+    /// These give the length of the answer, or `NOTHING`, or `REFUSED`, and then the reason is what is to be taken.
+    priv fn text(text: [u8], values: [u8], mut into: [u8]) -> i32 = "rim_text"
+    priv fn rows(text: [u8], values: [u8], mut into: [u8]) -> i32 = "rim_rows"
+    priv fn unseal(key: [u8], nonce: [u8], at: [u8], sealed: [u8], mut into: [u8]) -> i32 = "rim_unseal"
+    /// Whoever calls these two stands still until the world has answered.
+    priv fn web(request: [u8], mut into: [u8]) -> i32 = "rim_web"
+    priv fn rest(milliseconds: f64) = "rim_rest"
+
+    priv fn left() -> i32 = "rim_left"
+    priv fn take(mut into: [u8]) = "rim_take"
+    priv fn answer(answer: [u8]) = "rim_answer"
+    priv fn now() -> f64 = "rim_now"
+    priv fn random(mut into: [u8]) = "rim_random"
+    priv fn log(level: u32, line: [u8]) = "rim_log"
+    priv fn digest(sha256: u32, data: [u8], mut into: [u8]) = "rim_digest"
+    priv fn hmac(sha256: u32, key: [u8], data: [u8], mut into: [u8]) = "rim_hmac"
+    priv fn seal(key: [u8], nonce: [u8], at: [u8], data: [u8], mut into: [u8]) = "rim_seal"
+    priv fn alarm(moment: f64) = "rim_alarm"
+    priv fn tell(what: [u8]) = "rim_tell"
 }
 
 priv const NOTHING: i32 = -1
 priv const REFUSED: i32 = -2
 
-/// The database of the object it runs in.
-pub layer Database.Object: host.Database needs { Rim } {
-    fn text(text: str, values: [sql.Val]) -> Option<str> fails { host.Refused } {
-        let room: Vec<u8> = Vec.filled(ROOM, 0)
-        let length = Rim.text(text, packed(values), mut room.items.slice_mut(0, ROOM))
-        if length == NOTHING { return .None }
-        if length == REFUSED { fail refused(said()) }
-        .Some(std.text.from_utf8(taken(move room, length.to_u64())) ?? fail host.Refused { why: .Wrong, said: "the database sent text that is not UTF-8" })
-    }
-
-    fn rows(text: str, values: [sql.Val]) -> sql.Rows fails { host.Refused } { asked(text, values)? }
-
-    fn all(asks: [host.Ask]) fails { host.Refused } {
-        for one in asks { let _ = asked(one.text, one.values)? }
-    }
-}
-
-priv fn asked(text: str, values: [sql.Val]) -> sql.Rows needs { Rim } fails { host.Refused } {
-    let room: Vec<u8> = Vec.filled(ROOM, 0)
-    let length = Rim.rows(text, packed(values), mut room.items.slice_mut(0, ROOM))
-    if length == REFUSED { fail refused(said()) }
-    unpacked(taken(move room, length.to_u64()))
-}
-
 /// How long most answers are at the most. A longer one takes a second step.
 priv const ROOM: u64 = 2_048
 
-/// The answer in the room it was given, or in one that is large enough.
+/// The answer from the room that was lent, or from one that is large enough.
 priv fn taken(move room: Vec<u8>, length: u64) -> Vec<u8> needs { Rim } {
     if length <= room.len() {
         room.truncate(length)
@@ -54,30 +41,254 @@ priv fn taken(move room: Vec<u8>, length: u64) -> Vec<u8> needs { Rim } {
     whole
 }
 
-priv fn said() -> str needs { Rim } { "" }
+/// Has `ask` write into a room of that size, all of which it fills.
+priv fn filled(size: u64, ask: (mut [u8]) -> () from { ask }) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(size, 0)
+    ask(mut out.items.slice_mut(0, size))
+    out
+}
 
-priv fn refused(said: str) -> host.Refused { host.Refused { why: .Wrong, said: said.clone() } }
+pub layer Database.Object: host.Database needs { Rim } {
+    fn text(text: str, values: [sql.Val]) -> Option<str> fails { host.Refused } {
+        let room: Vec<u8> = Vec.filled(ROOM, 0)
+        let length = Rim.text(marked(text, values), packed(values), mut room.items.slice_mut(0, ROOM))
+        if length == NOTHING { return .None }
+        if length == REFUSED { fail refused() }
+        .Some(std.text.from_utf8(taken(move room, length.to_u64())) ?? fail host.Refused { why: .Wrong, said: "The database sent text that is not UTF-8." })
+    }
 
-// How a value stands in what crosses: one byte for what it is, then eight for a number, or four for a length and what it holds.
+    fn rows(text: str, values: [sql.Val]) -> sql.Rows fails { host.Refused } {
+        let room: Vec<u8> = Vec.filled(ROOM, 0)
+        let length = Rim.rows(marked(text, values), packed(values), mut room.items.slice_mut(0, ROOM))
+        if length == REFUSED { fail refused() }
+        unpacked(taken(move room, length.to_u64()))
+    }
+}
+
+/// What the database said, in its own words, which end with the names of its codes.
+priv fn refused() -> host.Refused needs { Rim } {
+    let said = std.text.from_utf8_lossy(filled(Rim.left().to_u64(), { mut into => Rim.take(mut into) }))
+    let why: host.Why = if said.contains("SQLITE_CONSTRAINT_UNIQUE") || said.contains("SQLITE_CONSTRAINT_PRIMARYKEY") || said.contains("SQLITE_CONSTRAINT_ROWID") { .Alike }
+        else if said.contains("SQLITE_CONSTRAINT_FOREIGNKEY") { .Link }
+        else if said.contains("SQLITE_CONSTRAINT_CHECK") || said.contains("SQLITE_CONSTRAINT_DATATYPE") { .Rule }
+        else if said.contains("SQLITE_CONSTRAINT_NOTNULL") { .Empty }
+        else if said.contains("SQLITE_CONSTRAINT_TRIGGER") { .Told }
+        else if said.contains("SQLITE_TOOBIG") || said.contains("SQLITE_FULL") || said.contains("SQLITE_NOMEM") { .TooMuch }
+        else { .Wrong }
+    let end = said.find(": SQLITE_") ?? said.len()
+    host.Refused { why, said: said[..end].clone() }
+}
+
+/// JavaScript has one kind of number, so a whole one arrives as 5.0, which is seen when it becomes text or JSON. The question makes it whole
+/// again. The plus takes away the type that a CAST has, since a value that is bound has none and is compared differently.
+priv fn marked(text: str, values: [sql.Val]) -> str {
+    if !values.any({ one => one is .Int(_) | .Bool(_) }) { return text.clone() }
+    let bytes: [u8] = text
+    let out: str = ""
+    let (from, at, nr): (u64, u64, u64) = (0, 0, 0)
+    while at < bytes.len() {
+        let c = bytes[at]
+        if c == '\'' || c == '"' || c == '`' || c == '[' {
+            let close = if c == '[' { ']' } else { c }
+            at += 1
+            while at < bytes.len() && bytes[at] != close { at += 1 }
+        } else if c == '-' && at + 1 < bytes.len() && bytes[at + 1] == '-' {
+            while at < bytes.len() && bytes[at] != '\n' { at += 1 }
+        } else if c == '/' && at + 1 < bytes.len() && bytes[at + 1] == '*' {
+            at = (text.find_from("*/", at + 2) ?? bytes.len()) + 1
+        } else if c == '?' {
+            let end = at + 1
+            let named: u64 = 0
+            while end < bytes.len() && bytes[end] >= '0' && bytes[end] <= '9' {
+                named = named * 10 + (bytes[end] - '0').to_u64()
+                end += 1
+            }
+            nr = if named == 0 { nr + 1 } else { named }
+            if nr <= values.len() && values[nr - 1] is .Int(_) | .Bool(_) {
+                out.push(text[from..at])
+                out.push("(+CAST(")
+                out.push(text[at..end])
+                out.push(" AS INTEGER))")
+                from = end
+            }
+            at = end - 1
+        }
+        at += 1
+    }
+    out.push(text[from..])
+    out
+}
+
+// How a value stands in what crosses: one byte for what it is, then eight for a number, or four for a length and as many as that.
 priv const NULL: u8 = 0
 priv const WHOLE: u8 = 1
 priv const REAL: u8 = 2
 priv const TEXT: u8 = 3
 priv const BYTES: u8 = 4
 
+/// The largest whole number up to which JavaScript has them all. What is larger goes as text, and the CAST reads all of its digits.
+priv const EXACT: i64 = 9_007_199_254_740_992
+
 priv fn packed(values: [sql.Val]) -> std.bytes.Bytes {
     let out = std.bytes.Bytes.new()
     for one in values {
         match one {
             .Null | .Ext { .. } => out.push_byte(NULL),
-            .Bool(yes) => { out.push_byte(WHOLE); out.push_u64_le((if yes { 1.0f64 } else { 0.0f64 }).to_bits()) },
-            .Int(n) => { out.push_byte(WHOLE); out.push_u64_le(n.to_f64().to_bits()) },
-            .Real(n) => { out.push_byte(REAL); out.push_u64_le(n.to_bits()) },
-            .Text(text) => { out.push_byte(TEXT); out.push_u32_le(text.len().to_u32()); out.push_str(text) },
-            .Bytes(bytes) => { out.push_byte(BYTES); out.push_u32_le(bytes.len().to_u32()); out.push_bytes(bytes) },
+            .Bool(yes) => put_number(mut out, WHOLE, if yes { 1.0 } else { 0.0 }),
+            .Int(n) => if n > EXACT || n < -EXACT { put_bytes(mut out, TEXT, "$n") } else { put_number(mut out, WHOLE, n.to_f64()) },
+            .Real(n) => put_number(mut out, REAL, n),
+            .Text(text) => put_bytes(mut out, TEXT, text),
+            .Bytes(bytes) => put_bytes(mut out, BYTES, bytes),
         }
     }
     out
 }
 
-priv fn unpacked(bytes: Vec<u8>) -> sql.Rows { sql.Rows { columns: [], items: [] } }
+priv fn put_number(mut out: std.bytes.Bytes, kind: u8, n: f64) {
+    out.push_byte(kind)
+    out.push_u64_le(n.to_bits())
+}
+
+priv fn put_bytes(mut out: std.bytes.Bytes, kind: u8, bytes: [u8]) {
+    out.push_byte(kind)
+    out.push_u32_le(bytes.len().to_u32())
+    out.push_bytes(bytes)
+}
+
+/// Reads what the rim has written: how many columns and rows, the names of the columns, and then every value.
+priv fn unpacked(bytes: [u8]) -> sql.Rows {
+    let at: u64 = 8
+    let columns: Vec<str> = []
+    for _ in 0..std.bytes.load_u32_le(bytes, 0) { columns.push(std.text.from_utf8_lossy(next_bytes(bytes, mut at))) }
+    let items: Vec<sql.Record> = []
+    for _ in 0..std.bytes.load_u32_le(bytes, 4) {
+        let vals: Vec<sql.Val> = Vec.with_capacity(columns.len())
+        for _ in 0..columns.len() {
+            let kind = bytes[at]
+            at += 1
+            vals.push(match kind {
+                WHOLE | REAL => {
+                    let n = std.f64.from_bits(std.bytes.load_u64_le(bytes, at))
+                    at += 8
+                    if kind == WHOLE { sql.Val.Int(n.to_i64()) } else { sql.Val.Real(n) }
+                },
+                TEXT => .Text(std.text.from_utf8_lossy(next_bytes(bytes, mut at))),
+                BYTES => .Bytes(std.slice.to_vec(next_bytes(bytes, mut at))),
+                _ => .Null,
+            })
+        }
+        items.push(sql.Record { vals })
+    }
+    sql.Rows { columns, items }
+}
+
+/// A length and as many bytes as that.
+priv fn next_bytes(bytes: [u8], mut at: u64) -> [u8] from { bytes } {
+    let from = at + 4
+    at = from + std.bytes.load_u32_le(bytes, at).to_u64()
+    bytes[from..at]
+}
+
+pub layer Crypto.Object: host.Crypto needs { Rim } {
+    fn digest(how: host.Digest, data: [u8]) -> Vec<u8> { filled(how.size(), { mut into => Rim.digest(which(how), data, mut into) }) }
+    fn hmac(how: host.Digest, key: [u8], data: [u8]) -> Vec<u8> { filled(how.size(), { mut into => Rim.hmac(which(how), key, data, mut into) }) }
+    fn seal(key: [u8], nonce: [u8], at: [u8], data: [u8]) -> Vec<u8> { filled(data.len() + TAG, { mut into => Rim.seal(key, nonce, at, data, mut into) }) }
+    fn unseal(key: [u8], nonce: [u8], at: [u8], sealed: [u8]) -> Option<Vec<u8>> {
+        if sealed.len() < TAG { return .None }
+        let good: i32 = 0
+        let out = filled(sealed.len() - TAG, { mut into => { good = Rim.unseal(key, nonce, at, sealed, mut into) } })
+        if good == NOTHING { .None } else { .Some(out) }
+    }
+}
+
+priv const TAG: u64 = 16
+
+priv fn which(how: host.Digest) -> u32 { if how is .Sha256 { 1 } else { 0 } }
+
+/// Cloudflare lets no time pass within an errand, so that nobody can measure others by it: this is when it began, or when the world last answered.
+pub layer Clock.Object: std.sys.Clock needs { Rim } {
+    fn now() -> u64 { (Rim.now() * 1_000_000.0).to_u64() }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: (Rim.now() * 1_000_000.0).to_i64() } }
+    fn zone_offset(_t: std.time.Timestamp) -> i64 { 0 }
+    fn sleep(d: std.time.Duration) { if d.ns > 0 { Rim.rest(d.ns.to_f64() / 1_000_000.0) } }
+}
+
+pub layer Random.Object: std.sys.Random needs { Rim } {
+    fn bytes(n: u64) -> Vec<u8> { filled(n, { mut into => Rim.random(mut into) }) }
+}
+
+/// One line of JSON each, which Cloudflare takes apart by itself.
+pub layer Log.Object: std.Log needs { Rim } {
+    fn enabled(level: std.log.Level, _target: str) -> bool { level.severity() >= std.log.Level.Info.severity() }
+    fn emit(level: std.log.Level, target: str, _ctx: Option<std.log.SpanContext>, msg: str, fields: [std.log.Field]) {
+        let line = std.bytes.Bytes.new()
+        line.push_str("{\"level\":\"${level.as_str()}\",\"msg\":")
+        std.json.push_str(mut line, msg)
+        if !target.is_empty() { line.push_str(",\"target\":"); std.json.push_str(mut line, target) }
+        for one in fields {
+            line.push_byte(',')
+            std.json.push_str(mut line, one.key())
+            line.push_byte(':')
+            match one {
+                .Str(_, text) => std.json.push_str(mut line, text),
+                .Int(_, n) => line.push_i64(n),
+                .Uint(_, n) => line.push_u64(n),
+                .Float(_, n) => line.push_str(if n.is_finite() { "$n" } else { "null" }),
+                .Bool(_, yes) => line.push_str("$yes"),
+            }
+        }
+        line.push_byte('}')
+        Rim.log(level.severity().to_u32(), line)
+    }
+    fn begin_span(_level: std.log.Level, _target: str, _parent: Option<std.log.SpanContext>, _name: str, _fields: [std.log.Field]) -> Option<std.log.SpanOpen> { .None }
+    fn end_span(move open: std.log.SpanOpen, _status: std.log.SpanStatus, _fields: [std.log.Field]) { let _ = std.log.SpanOpen.into_parts(move open) }
+}
+
+pub layer Alarm.Object: host.Alarm needs { Rim } {
+    fn at(moment: i64) { Rim.alarm(moment.to_f64()) }
+    fn never() { Rim.alarm(0.0) }
+}
+
+pub layer Windows.Object: host.Windows needs { Rim } {
+    fn tell(what: str) { Rim.tell(what) }
+}
+
+pub layer Web.Object: host.Web needs { Rim } {
+    fn ask(request: host.Request) -> host.Response fails { host.Lost } {
+        let room: Vec<u8> = Vec.filled(ROOM, 0)
+        let length = Rim.web(asked(request), mut room.items.slice_mut(0, ROOM))
+        if length == NOTHING { fail .Before }
+        if length == REFUSED { fail .Unsure }
+        let bytes = taken(move room, length.to_u64())
+        let (status, head, body) = opened(bytes)
+        host.Response { status, head, body: std.slice.to_vec(body) }
+    }
+    fn rest(milliseconds: u64) { Rim.rest(milliseconds.to_f64()) }
+}
+
+/// `GET https://..` and the headers as lines, then the body, with the length of the lines and the seconds before them.
+priv fn asked(request: host.Request) -> std.bytes.Bytes {
+    let head = "${request.method} ${request.url}\n${lines_of(request.head)}"
+    let out = std.bytes.Bytes.with_capacity(8 + head.len() + request.body.len())
+    out.push_u32_le(request.seconds.to_u32())
+    out.push_u32_le(head.len().to_u32())
+    out.push_str(head)
+    out.push_bytes(request.body)
+    out
+}
+
+priv fn lines_of(head: Vec<(str, str)>) -> str {
+    let out: str = ""
+    for (name, value) in head { out.push("$name: $value\n") }
+    out
+}
+
+/// A status, headers as lines and a body, as they come from the rim.
+priv fn opened(bytes: [u8]) -> (u16, Vec<(str, str)>, [u8]) from { bytes } {
+    let end = 8 + std.bytes.load_u32_le(bytes, 4).to_u64()
+    let head: Vec<(str, str)> = []
+    for line in std.text.from_utf8_lossy(bytes[8..end]).lines() {
+        if (try line.split_once(": ")).ok() is .Some(two) { head.push((two.before.clone(), two.after.clone())) }
+    }
+    (std.bytes.load_u32_le(bytes, 0).to_u16(), head, bytes[end..])
+}

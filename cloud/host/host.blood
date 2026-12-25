@@ -23,44 +23,53 @@ pub enum Why {
 /// Why the database would not do it. The statement that was refused has written nothing, and the call may go on.
 pub struct Refused { pub why: Why, pub said: str }
 
-/// One statement with its values, which stand as `?` in it.
-pub struct Ask { pub text: str, pub values: Vec<sql.Val> }
+/// What the program is woken for.
+pub struct Errand {
+    pub what: What,
+    /// What it said the first time, when it asked to have the same errand `Again`.
+    pub again: Option<Vec<u8>> = .None,
+}
 
-/// What the program is woken for. Each time is one transaction in the database.
-pub enum Errand {
+pub enum What {
     /// Somebody asks. `head` is the first line and the headers, as HTTP/1.1 writes them.
     Asked { head: str, body: Vec<u8> },
     /// The moment has come that `Alarm` was set to.
     Woken,
-    /// What was to be done outside has been done, and this is what that part gave.
+    /// Something is to be done that reaches outside. There is no transaction and no `Database` here, and only here there is a `Web`.
+    Outside { job: Vec<u8> },
+    /// It has been done, and this is the body that it answered with.
     Back { got: Vec<u8> },
 }
 
-/// What came of it.
-pub struct Answer {
-    /// Whether what was written stays: not of a look at what would happen, and not when it was refused halfway.
-    pub stays: bool = true,
-    pub status: u16 = 200,
-    pub head: Vec<(str, str)> = [],
-    pub body: Vec<u8> = [],
-    /// Something to be done outside first, in words of the program's own. Whoever asked waits, others are served meanwhile, and then the program
-    /// is woken with what came `Back`, so all that it has to know then stands in there. Nothing else of the answer counts.
-    pub outside: Option<Vec<u8>> = .None,
+/// Each errand is one transaction in the database, begun and ended around the program. It ends in one of these ways, and `Goes` when the program breaks off.
+pub enum End {
+    /// What it wrote stays.
+    Stays,
+    /// Nothing that it wrote stays: it was only a look, or was refused halfway.
+    Goes,
+    /// The same, and it is to be done once more from the beginning, knowing this.
+    Again(Vec<u8>),
+    /// What it wrote stays, and this has to be done outside before anybody is answered. Others are served meanwhile, and then the program is
+    /// woken with what came `Back`. All that it has to know then has to stand in the job and come back with it.
+    Outside(Vec<u8>),
 }
 
-/// The database of the company. It answers before the next line runs, and nobody else writes meanwhile. A whole call is one transaction, begun
-/// and ended outside of it: what it wrote stays when it ends well, and goes when it answers that it shall go or breaks off.
+/// `status`, `head` and `body` count only for an errand that ends here.
+pub struct Answer { pub end: End = .Stays, pub status: u16 = 200, pub head: Vec<(str, str)> = [], pub body: Vec<u8> = [] }
+
+/// The database of the company. It answers before the next line runs, and nobody else writes before the errand has ended. Values stand as `?`.
 pub shareable service Database {
     /// The first column of the first row as text. Nothing when there is no row or no value. The cheapest way to have many rows is
     /// to have the database write them as one JSON text.
     fn text(text: str, values: [sql.Val]) -> Option<str> fails { Refused };
     fn rows(text: str, values: [sql.Val]) -> sql.Rows fails { Refused };
-    /// All of them or none.
-    fn all(asks: [Ask]) fails { Refused };
 }
 
 @derive(Copy, Eq, Show)
 pub enum Digest { Sha1, Sha256 }
+
+/// How many bytes it gives.
+pub fn Digest.size(how: Digest) -> u64 { if how is .Sha256 { 32 } else { 20 } }
 
 /// What others have checked: OpenSSL there, and what Node calls `crypto` here.
 pub shareable service Crypto {
@@ -81,7 +90,7 @@ pub shareable service Alarm {
 
 /// The windows that are open.
 pub shareable service Windows {
-    /// Tells each of them the same. It goes when the call has ended well, and not at all when it has not.
+    /// Tells each of them the same. It goes out when the errand has ended and what it wrote stays.
     fn tell(what: str);
 }
 
@@ -98,8 +107,7 @@ pub enum Lost {
     Unsure,
 }
 
-/// Other servers. A program that waits for one stands still in the middle, and others are served meanwhile, so this is there only in the part
-/// of a job that is outside of any transaction.
+/// Other servers. A program that waits for one stands still in the middle of its work while others are served.
 pub service Web {
     fn ask(request: Request) -> Response fails { Lost };
     fn rest(milliseconds: u64);

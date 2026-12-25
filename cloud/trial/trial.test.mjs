@@ -1,0 +1,59 @@
+// What the object promises to a program, tried in workerd itself: node --test cloud/trial
+import { test, before, after } from "node:test"
+import assert from "node:assert/strict"
+import { createCipheriv, createHash, createHmac } from "node:crypto"
+import { createServer } from "node:http"
+import { world } from "./world.mjs"
+
+let it, outside, url, busy = 0, most = 0
+before(async () => {
+  it = await world(); await it.start(); assert.equal((await it.ask("/make/2000")).text, "made")
+  // Another server, which takes its time and says how many it had at once.
+  outside = createServer(async (asks, answers) => {
+    most = Math.max(most, ++busy)
+    let body = ""; for await (const one of asks) body += one
+    await new Promise((r) => setTimeout(r, 200)); busy--
+    answers.end(`${asks.method} ${asks.headers["x-turn"]}${asks.url}<${body}>`)
+  }).listen(0, "127.0.0.1"); await new Promise((r) => outside.on("listening", r)); url = `http://127.0.0.1:${outside.address().port}`
+})
+after(async () => { outside.close(); await it.end() })
+const text = async (path, given) => (await it.ask(path, given)).text
+
+test("a request goes in and an answer comes out with status, headers and body", async () => {
+  const got = await it.ask("/echo", { method: "POST", body: "å".repeat(100_000), headers: { "x-one": "1" } })
+  assert.equal(got.status, 201); assert.match(got.headers["x-head"], /^\d+$/); assert.equal(got.text, "å".repeat(100_000))
+})
+test("every kind of value goes to the database and comes back", async () => {
+  assert.equal(await text("/values"), "[Val.Int { 0: 5 }, Val.Real { 0: 5.5 }, Val.Text { 0: å\0b }, Val.Bytes { 0: [0, 255] }, Val.Null, Val.Int { 0: 1 }, Val.Text { 0: 9223372036854775807 }, Val.Int { 0: 7 }, Val.Text { 0: ? }, Val.Text { 0: integer }, Val.Text { 0: [5,5.5,-7] }, Val.Text { 0: 5 }]")
+})
+test("a refusal says why, in the words of the database", async () => {
+  const all = (await text("/refused")).split("\n")
+  assert.deepEqual(all.slice(0, 5), ["Why.Alike UNIQUE constraint failed: said.one", "Why.Empty NOT NULL constraint failed: said.what", "Why.Rule CHECK constraint failed: not_long", "Why.Link FOREIGN KEY constraint failed", 'Why.Wrong near "SELEC": syntax error at offset 0'])
+  assert.match(all[5], /^Why.Wrong To execute a transaction/)
+})
+test("what an errand wrote stays, goes, or is done again from the beginning", async () => {
+  assert.equal(await text("/stays"), "1 "); assert.equal(await text("/goes"), "gone"); assert.equal(await text("/again"), "1 knows")
+  assert.equal(await text("/said"), "stays again")
+})
+test("a program that breaks off leaves nothing behind, and the next one finds a new instance", async () => {
+  assert.equal((await it.ask("/traps/5")).status, 500); assert.equal(await text("/stays"), "2 "); assert.equal(await text("/said"), "stays again stays")
+  assert.match(it.said, /the program broke off/)
+})
+test("two that wait outside do not disturb each other nor anybody else", async () => {
+  const two = Promise.all(["/a", "/b"].map((path) => text("/outside", { method: "POST", body: url + path })))
+  await new Promise((r) => setTimeout(r, 100)); const since = performance.now(); assert.equal(await text("/echo"), ""); assert.ok(performance.now() - since < 100)
+  assert.deepEqual(await two, ["back: 200 200 POST 2/a<GET 1/a<>>", "back: 200 200 POST 2/b<GET 1/b<>>"]); assert.equal(most, 2)
+})
+test("ciphers are those of the rest of the world", async () => {
+  const seals = createCipheriv("aes-256-gcm", createHash("sha256").update("key").digest(), createHash("sha1").update("nonce").digest().subarray(0, 12)).setAAD(Buffer.from("here"))
+  const sealed = Buffer.concat([seals.update("a secret"), seals.final(), seals.getAuthTag()]).toString("hex")
+  assert.equal(await text("/crypto"), `${sealed} a secret true true ${createHmac("sha256", "key").update("data").digest("hex")} ${createHmac("sha1", "key").update("data").digest("hex")}`)
+})
+test("the alarm wakes the program, and a window hears of it", async () => {
+  const { status, socket } = await it.ask("/live", { headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "AAAAAAAAAAAAAAAAAAAAAA==" } })
+  assert.equal(status, 101)
+  const heard = []; socket.on("data", (d) => heard.push(d.subarray(2).toString()))
+  await text("/goes"); await text("/stays"); assert.equal(await text("/alarm/300"), "set")
+  await new Promise((r) => setTimeout(r, 1000)); socket.destroy()
+  assert.deepEqual(heard, ["stays", "woken"]); assert.match(await text("/said"), /woken$/)
+})

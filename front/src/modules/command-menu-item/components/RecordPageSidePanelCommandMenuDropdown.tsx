@@ -12,6 +12,7 @@ import { getSidePanelCommandMenuDropdownIdFromCommandMenuId } from '@/command-me
 import { CommandMenuComponentInstanceContext } from '@/command-menu/states/contexts/CommandMenuComponentInstanceContext';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { CommandMenuDropdownActionItem } from '@/command-menu-item/display/components/CommandMenuDropdownActionItem';
+import { aboveThePage } from '~/areas/buttons';
 
 export const RecordPageSidePanelCommandMenuDropdown = () => {
   const { buttons } = useContext(CommandMenuContext);
@@ -34,7 +35,7 @@ export const RecordPageSidePanelCommandMenuDropdown = () => {
   const availableWidth = useSidePanelFooterPinnedItemsAvailableWidth();
 
   const { fitting } = usePinnedCommandMenuItemsInlineLayout({
-    buttons: buttons.filter(({ shown }) => shown),
+    buttons: aboveThePage(buttons),
     layoutKey: 'side-panel-footer',
     containerWidth: availableWidth,
   });

@@ -8,6 +8,8 @@ import { useContext } from 'react';
 import { Dropdown } from 'twenty-ui/components/navigation';
 import { IconLayoutSidebarRightExpand } from 'twenty-ui/icon';
 
+import { atThePointer } from '~/areas/buttons';
+
 export const RecordIndexCommandMenuDropdown = () => {
   const { t } = useLingui();
   const { buttons } = useContext(CommandMenuContext);
@@ -18,11 +20,9 @@ export const RecordIndexCommandMenuDropdown = () => {
 
   return (
     <CommandMenuDropdownAtCursor>
-      {buttons
-        .filter(({ place }) => place === 'records')
-        .map((button) => (
-          <CommandMenuItemRenderer button={button} key={button.name} />
-        ))}
+      {atThePointer(buttons).map((button) => (
+        <CommandMenuItemRenderer button={button} key={button.name} />
+      ))}
       {shouldShowMoreActions && (
         <Dropdown.ActionItem
           startIcon={<IconLayoutSidebarRightExpand />}

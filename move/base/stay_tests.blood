@@ -5,19 +5,21 @@ test "whoever has to decide hears how many of what would not go back, and then n
         let (old, new) = trial()?
         provide { Old.Session(PLACES, with_marketing(old)?), New.Session(new) } {
             there("INSERT INTO company (id, name) VALUES (n(101), 'A'); INSERT INTO person (id, \"nameLastName\", \"emailsPrimaryEmail\") VALUES (n(111), 'P', 'P@x.example'), (n(112), 'Q', 'q@x.example')")?
+            there("INSERT INTO \"_jobApplication\" (id, name) VALUES (n(131), 'a')")?
             there_too("INSERT INTO contact (id, email) VALUES ('${n(601)}', 'p@X.example')")?
             let r = whole_plan()?
             assert handing(r.plan.areas)? == "done"
             done_here("""
                 INSERT INTO phrase (id, name) VALUES (n(701), 'Thanks'), (n(702), 'Hello'); INSERT INTO view (id, name, looks, ask) VALUES (n(703), 'New', 'table', '{"kind":"company"}'); UPDATE company SET city = 'Lund', logo_of = 'a.example';
-                INSERT INTO holds (id, member, role) VALUES (n(53), n(32), 'recruiter')
+                INSERT INTO holds (id, member, role) VALUES (n(53), n(32), 'recruiter'); INSERT INTO hold (id, held, why) VALUES (n(56), n(112), 'A dispute'), (n(57), n(131), 'First');
+                INSERT INTO mailing (id, name, subject, ground, test, ours, sender, people, goes_at) VALUES (n(741), 'Gone', 'Hi', 'newsletter', false, false, 'hello@example.test', 1, now()); INSERT INTO mailed (id, mailing, person, address, email, held) VALUES (n(761), n(741), n(112), n(601), 'q@x.example', 'no_consent')
                 """)?
             done_here("DELETE FROM record WHERE id = n(111)")?
             let looked = "SELECT (SELECT count(*) FROM record) AS a, (SELECT count(*) FROM change) AS b, (SELECT string_agg(l::text, ' ' ORDER BY source, id) FROM move.laid l) AS c, (SELECT count(*) FROM move.handed WHERE NOT back) AS d, (SELECT count(*) FROM pg_trigger WHERE tgname = 'copied' AND tgenabled = 'D') AS e, (SELECT count(*) FROM resting) AS f"
             let (before, there_before) = (here(looked)?, asked_there("SELECT (SELECT string_agg(c::text, ' ') FROM company c) AS a, (SELECT string_agg(p::text, ' ' ORDER BY id) FROM person p) AS b, (SELECT count(*) FROM pg_trigger WHERE tgname = 'closed' AND tgenabled <> 'D') AS c")?)
             let back = given_back(r, r.plan.areas, true)?
             let short = std.text.join(in_short(r, back)?, "\n")
-            for said in ["      2  texts that somebody keeps for their mail", "      1  lists and boards that were added or arranged here", "      1  roles that somebody had here and cannot have there", "      1  people who were erased here and whose address the old Scope keeps"] { std.test.assert_msg(short.contains(said), short) }
+            for said in ["      1  legal holds that hold only here", "      1  people on the list of a mailing who were not to get it", "      2  texts that somebody keeps for their mail", "      1  lists and boards that were added or arranged here", "      1  roles that somebody had here and cannot have there", "      1  people who were erased here and whose address the old Scope keeps"] { std.test.assert_msg(short.contains(said), short) }
             assert !short.contains("logo") && back.lines().contains("1 of the kind company.logo_of stay here.")
             assert here(looked)? == before && asked_there("SELECT (SELECT string_agg(c::text, ' ') FROM company c) AS a, (SELECT string_agg(p::text, ' ' ORDER BY id) FROM person p) AS b, (SELECT count(*) FROM pg_trigger WHERE tgname = 'closed' AND tgenabled <> 'D') AS c")? == there_before
             assert refused_here("UPDATE company SET city = 'Umeå'") == "done"

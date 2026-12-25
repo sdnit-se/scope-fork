@@ -71,6 +71,9 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
     let fields: Vec<Stored> = scope.known(sql"SELECT name, type, one, program FROM field WHERE kind = ${ask.kind} AND formula IS NULL AND name <> 'merged_into'")?
     let taken: Vec<(str, std.json.Value)> = []
     let changes: Vec<scope.Change> = []
+    // What each of the others is told: where it went, and what it lets go of. That is one change, or whoever takes the merge back would have a
+    // mail address put back while the one that stays still has it.
+    let gone: Vec<Vec<(str, std.json.Value)>> = [[scope.to("merged_into", ask.into)] for _ in ask.from]
     for field in fields {
         if field.type is .Secret { continue }
         if field.type is .Emails | .Phones | .Choices {
@@ -81,7 +84,7 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
         let from = if field.type is .Flag { rows.find_index({ one => held_in(one.row, field.name) is .Some(.Bool { value: true }) }) ?? giver(rows, field.name) } else { giver(rows, field.name) }
         // What no two may share the one that stays can be given now or later, so the others let go of it. What only the program writes there,
         // such as the id of a mail, says that it has been here.
-        if field.one { for i in 1..rows.len() { if (from == i || !field.program) && held_in(rows[i].row, field.name).is_some() { changes.push(scope.Change.to(ask.kind, ids[i], [scope.to(field.name, std.json.Value.Null)])) } } }
+        if field.one { for i in 1..rows.len() { if (from == i || !field.program) && held_in(rows[i].row, field.name).is_some() { gone[i - 1].push(scope.to(field.name, std.json.Value.Null)) } } }
         if from == 0 { continue }
         let value = held_in(rows[from].row, field.name) ?? .Null
         // A company may have belonged to the one that it now is.
@@ -89,20 +92,23 @@ priv fn merge(ask: Merge) -> scope.Touched needs { scope.Records } fails { scope
         taken.push((field.name.clone(), value))
     }
 
-    scope.Records.acting("merge")?
-    let touched: u64 = 0
-    for link in scope.known<Leads>(sql"SELECT kind, name FROM field WHERE formula IS NULL AND NOT fixed AND (type = 'any' OR type = 'link' AND links = ${ask.kind}) ORDER BY kind, name")? {
-        // Whoever merges is not told how much there was that is closed to them, such as notes about a candidate.
-        let there = led(link, ask, ids)?
-        if open.any({ kind => kind.name == link.kind }) { touched += there }
-    }
     // A legal hold is evidence and stays where it is, so what is now one record gets another like it.
     for hold in scope.known<Hold>(sql"SELECT DISTINCT why FROM hold WHERE held = ANY ($all::uuid[]) AND held <> ${ask.into} AND trashed_at IS NULL")? {
         changes.push(scope.Change.make("hold", scope.Records.fresh()?, [scope.to("held", ask.into), scope.to("why", hold.why)]))
     }
     if !taken.is_empty() { changes.push(scope.Change.to(ask.kind, ask.into, taken)) }
-    for id in ask.from { changes.push(scope.Change { trash: .Some(true), ..scope.Change.to(ask.kind, id, [scope.to("merged_into", ask.into)]) }) }
-    scope.Touched { touched: touched + scope.Records.put(changes)? }
+    scope.Records.acting("merge")?
+    let touched = scope.Records.put([scope.Change { trash: .Some(true), ..scope.Change.to(ask.kind, ask.from[i], gone[i].clone()) } for i in 0..gone.len()])?
+    // All else follows from that. Whoever merges takes it back too, though what the one that stays gets from the others may be closed to them,
+    // and so may what led to those, such as a mailing that one of them got.
+    scope.Records.following("merge")?
+    touched += scope.Records.put(changes)?
+    for link in scope.known<Leads>(sql"SELECT kind, name FROM field WHERE formula IS NULL AND NOT fixed AND (type = 'any' OR type = 'link' AND links = ${ask.kind}) ORDER BY kind, name")? {
+        // Whoever merges is not told how much there was that is closed to them, such as notes about a candidate.
+        let there = led(link, ask, ids)?
+        if open.any({ kind => kind.name == link.kind }) { touched += there }
+    }
+    scope.Touched { touched }
 }
 
 @derive(std.Json)

@@ -74,7 +74,7 @@ export const useMany = () => {
             ids?.filter((id) => !gone.has(id)).slice(0, 100) ??
             ((await scope.act('find', { kind, fields: [], where, trashed: true, limit: 100 })).answer.rows as Row[]).map(({ id }) => id);
           if (next.length === 0) break;
-          await scope.call(next.map((id) => ({ do: 'erase', with: { id } })));
+          await scope.act('erase', { id: next[0], also: next.slice(1) });
           next.forEach((id) => gone.add(id));
         }
         if (place) store.set(picksIn(place), { all: false, ids: [] });

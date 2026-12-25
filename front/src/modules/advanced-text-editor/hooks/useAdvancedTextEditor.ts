@@ -90,6 +90,17 @@ export const useAdvancedTextEditor = (
       content: getEditorContent(),
       editable: !readonly,
       autofocus,
+      onCreate: ({ editor }) => {
+        if (autofocus !== 'end' || readonly) return;
+        // A picture or a file at the end is marked by now, and the first letter would take its place. In a text this does nothing, and
+        // nothing is saved before that letter.
+        editor
+          .chain()
+          .setMeta('preventUpdate', true)
+          .setMeta('addToHistory', false)
+          .createParagraphNear()
+          .run();
+      },
       onUpdate: ({ editor }) => {
         onUpdate(editor);
       },

@@ -80,6 +80,36 @@ test "a mailing goes once to each who may get it, with their own name and their 
     }
 }
 
+test "a mail that is planned says the month in which it goes, and not the one in which somebody planned it" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let _ = as_scope([Change.to("setting", id_of("setting:zone"), [to("value", "Europe/Stockholm")])])?
+            it_is("2026-12-30T09:00:00Z")?
+            let olga = olga()?
+            let emails: Vec<str> = ["anna@acme.example"]
+            let (list, people) = listed_people(olga, emails)?
+            agrees(olga, people, emails)?
+            let mail = mail_to(olga, list, "newsletter")?
+            let words = mail_of(r#"{"id":"h","type":"heading","level":1,"text":[{"t":"field","field":"month","fallback":"","marks":{"bold":false,"italic":false}}]}"#).replace("Hej {{firstName|du}}", "Nytt i {{month}}")
+            let _ = tried(olga, "change", these([Change.to("draft", mail, [to("content", as_json(words)?)])]))?
+            assert at(looked(olga, mail)?, "subject") == "Nytt i december"
+            // Half past midnight on New Year's Day in Sweden.
+            let mailing = uuid(pressed(olga, mail, .Some("2026-12-31T23:30:00Z")))?
+            let shown = asking("mailing", r#"{"fields":["subject"]}"#)
+            assert at(tried(olga, "find", shown)?, "rows.0.subject") == "Nytt i januari" && at(tried(olga, "mailing.shown", scope.mailings.Mailing { mailing })?, "subject") == "Nytt i januari"
+            let _ = tried(olga, "mailing.move", scope.mailings.MoveMailing { mailing, at: "2027-02-01T08:00:00Z" })?
+            assert at(tried(olga, "find", shown)?, "rows.0.subject") == "Nytt i februari"
+            // Also when it leaves a month too late.
+            it_is("2027-03-01T08:00:00Z")?
+            let _ = all_done()?
+            let went = Posted.posted().filter({ one => one.starts_with("mail to anna") })
+            assert went.len() == 1 && went[0].contains("Subject: Nytt i februari")
+            assert at(tried(olga, "mailing.shown", scope.mailings.Mailing { mailing })?, "html").contains(">februari<")
+        }
+    }
+}
+
 /// The token in the link that letters to an address have.
 priv fn way_out_of(email: str) -> str needs { Db, Vault } fails { Refusal } { std.enc.base64_str(Vault.sign("way out:${Db.ask(sql"SELECT id FROM address WHERE key = address_key($email)")?}"), .UrlNoPad) }
 

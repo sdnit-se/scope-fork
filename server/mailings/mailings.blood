@@ -14,7 +14,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.kind("mailing", "Mailings", single: "Mailing", whose: "nobody")
     b.field("name", "Name", .Text, needed: true, fixed: true, program: true, searched: true)
     b.field("draft", "Mail", .Link, to: "draft", program: true)
-    b.field("subject", "Subject", .Text, fixed: true, program: true)
+    b.field("subject", "Subject", .Text, program: true)
     b.field("ground", "Kind of mailing", .Choice, choices: "newsletter=Newsletter, business=To business contacts", fixed: true, program: true)
     // A test leaves the mail a draft.
     b.field("test", "Only a test", .Flag, fixed: true, program: true)
@@ -265,12 +265,20 @@ priv struct Found { look: Look, mail: scope.designer.Whole, ours: bool, to: Vec<
 @derive(std.Json)
 priv struct Chosen { list: Option<scope.Id>, name: str, live: bool, mode: str, month: str }
 
-priv const MONTH: str = "(ARRAY['januari','februari','mars','april','maj','juni','juli','augusti','september','oktober','november','december'])[extract(month FROM now() AT TIME ZONE coalesce((SELECT value #>> '{}' FROM setting WHERE name = 'zone'), 'UTC'))::int]"
+/// The month of a moment where the company is, as it can stand in a mail.
+priv fn month_of(at: str) -> str { "(ARRAY['januari','februari','mars','april','maj','juni','juli','augusti','september','oktober','november','december'])[extract(month FROM $at AT TIME ZONE coalesce((SELECT value #>> '{}' FROM setting WHERE name = 'zone'), 'UTC'))::int]" }
+
+/// What stands in the fields of a copy that goes in this month. Copies used to be written down with the month in which somebody pressed.
+priv fn in_month(values: Option<scope.designer.Values>, month: str) -> scope.designer.Values {
+    let all = (values ?? scope.designer.Values {}).clone()
+    if all.month.is_none() { all.month = .Some(month.clone()) }
+    all
+}
 
 priv fn found_for(draft: scope.Id) -> Found needs { scope.Records, scope.Vault } fails { scope.Refusal } {
     let seen: Vec<One> = scope.Records.find(scope.Find { kind: "draft", fields: .Some([]), fits: .Some(scope.Where { field: .Some("id"), equals: .Some(scope.to("id", draft).1) }) })?.each()?
     if seen.is_empty() { fail scope.Refusal { record: .Some(draft), ..scope.Refusal.new(.Unknown, "That mail is gone, in the trash, or closed to you.") } }
-    let chosen: Option<Chosen> = scope.known_one(sql"SELECT d.list, d.name, ${sql.frag(locked("d.id"))} AS live, ${sql.frag(SWITCH)} AS mode, ${sql.frag(MONTH)} AS month FROM draft d WHERE d.id = $draft")?
+    let chosen: Option<Chosen> = scope.known_one(sql"SELECT d.list, d.name, ${sql.frag(locked("d.id"))} AS live, ${sql.frag(SWITCH)} AS mode, ${sql.frag(month_of("now()"))} AS month FROM draft d WHERE d.id = $draft")?
     let now = chosen ?? fail scope.Refusal.broken()
     let (mail, who) = (scope.designer.whole(draft)?, me()?)
     let look = Look { list: now.list, name: "", people: [], refused: .None, ground: mail.ground.clone(), gets: 0, only_tests: .None, stops: [], senders: senders(who)?, tests: tests_for(who)?, most: scope.audience.MOST, first: .None, subject: "", seen: "" }
@@ -296,7 +304,7 @@ priv fn found_for(draft: scope.Id) -> Found needs { scope.Records, scope.Vault }
                 let why = if mail.ground == .Some("business") { look.people[i].business.clone() } else { look.people[i].newsletter.clone() }
                 if why.is_some() || only && !is_test[i] || mail.ground.is_none() { continue }
                 let one: view scope.audience.Somebody = listed.people[i]
-                to.push((one.to_owned(), values_of(one, now.month)))
+                to.push((one.to_owned(), in_month(.Some(values_of(one)), now.month)))
             }
             look.gets = to.len()
             if only { look.only_tests = .Some(is_test.filter({ one => one }).len()) }
@@ -317,8 +325,8 @@ priv fn found_for(draft: scope.Id) -> Found needs { scope.Records, scope.Vault }
     Found { look, mail, ours, to }
 }
 
-priv fn values_of(one: view scope.audience.Somebody, month: str) -> scope.designer.Values {
-    scope.designer.Values { first_name: one.given.clone(), company: one.company_name(), title: one.title.clone(), owner_name: one.seller(), month: .Some(month.clone()) }
+priv fn values_of(one: view scope.audience.Somebody) -> scope.designer.Values {
+    scope.designer.Values { first_name: one.given.clone(), company: one.company_name(), title: one.title.clone(), owner_name: one.seller() }
 }
 
 priv fn drawn_for(mail: scope.designer.Whole, brand: scope.designer.Brand, values: scope.designer.Values) -> scope.designer.Drawn {
@@ -428,9 +436,11 @@ priv fn begun(found: Found, draft: scope.Id, only_test: bool, from: scope.letter
     let when: str = if at is .Some(time) { time.clone() } else { scope.moment()? }
     if (try std.time.parse_rfc3339(when)).is_err() { fail scope.Refusal.on("at", "That is no time with a zone, such as 2026-09-14T10:30:00+02:00.") }
     let mail: view scope.designer.Whole = found.mail
+    let then: Option<Then> = scope.known_one(sql"SELECT ${sql.frag(month_of("x.at"))} AS month FROM (SELECT $when::timestamptz AS at) x")?
+    let subject = drawn_for(mail.to_owned(), scope.designer.brand()?, in_month(.Some(scope.designer.Values { month: .None, ..found.to[0].1.clone() }), (then ?? fail scope.Refusal.broken()).month)).subject
     scope.Records.acting("mailing")?
     let _ = scope.Records.put([scope.Change.make("mailing", id, [
-        scope.to("name", mail.name), scope.to("draft", draft), scope.to("subject", found.look.subject), scope.to("ground", mail.ground), scope.to("test", only_test), scope.to("ours", found.ours), scope.to("sender", from.address), scope.to("sender_name", from.name),
+        scope.to("name", mail.name), scope.to("draft", draft), scope.to("subject", subject), scope.to("ground", mail.ground), scope.to("test", only_test), scope.to("ours", found.ours), scope.to("sender", from.address), scope.to("sender_name", from.name),
         scope.to("list", found.look.list), scope.to("list_name", found.look.name), scope.to("people", found.to.len()), scope.to("goes_at", when), scope.to("content", Content { mail: mail.to_owned(), brand: scope.designer.brand()? }),
     ])])?
     let from: u64 = 0
@@ -456,7 +466,7 @@ priv fn copied(mailing: scope.Id, at: str, to: Vec<(scope.audience.Somebody, sco
         let (who, values) = to[i].clone()
         if who.email.is_none() || !had.insert("${addresses[i]}") { continue }
         let person: Option<scope.Id> = if there.contains("${who.id}") { .Some(who.id) } else { .None }
-        copies.push(scope.Change.make("mailed", scope.Records.id_for("mailed:$mailing:${addresses[i]}")?, [scope.to("mailing", mailing), scope.to("person", person), scope.to("address", addresses[i]), scope.to("email", who.email), scope.to("values", values)]))
+        copies.push(scope.Change.make("mailed", scope.Records.id_for("mailed:$mailing:${addresses[i]}")?, [scope.to("mailing", mailing), scope.to("person", person), scope.to("address", addresses[i]), scope.to("email", who.email), scope.to("values", scope.designer.Values { month: .None, ..values })]))
     }
     if copies.is_empty() { return }
     let first = copies[0].id
@@ -469,14 +479,17 @@ priv fn copied(mailing: scope.Id, at: str, to: Vec<(scope.audience.Somebody, sco
 pub struct FillMailing { pub mailing: scope.Id, pub people: Vec<scope.Id> }
 
 @derive(std.Json)
-priv struct Filling { goes_at: str, month: str }
+priv struct Then { month: str }
+
+@derive(std.Json)
+priv struct Filling { goes_at: str }
 
 /// Whoever is gone since somebody pressed is left out. Whether each still may get it is asked as their copy leaves.
 priv fn fill_copies(ask: FillMailing) -> scope.Nothing needs { scope.Records } fails { scope.Refusal } {
-    let found: Option<Filling> = scope.known_one(sql"SELECT to_json(goes_at) #>> '{}' AS goes_at, ${sql.frag(MONTH)} AS month FROM mailing WHERE id = ${ask.mailing} AND stopped_at IS NULL")?
+    let found: Option<Filling> = scope.known_one(sql"SELECT to_json(goes_at) #>> '{}' AS goes_at FROM mailing WHERE id = ${ask.mailing} AND stopped_at IS NULL")?
     let .Some(now) = found else { return scope.Nothing {} }
     scope.Records.acting("mailing")?
-    copied(ask.mailing, now.goes_at, [(one.clone(), values_of(one, now.month)) for one in scope.audience.people_of(ask.people)?])?
+    copied(ask.mailing, now.goes_at, [(one.clone(), values_of(one)) for one in scope.audience.people_of(ask.people)?])?
     scope.Nothing {}
 }
 
@@ -525,6 +538,8 @@ priv fn move_mailing(ask: MoveMailing) -> scope.Nothing needs { scope.Records } 
     if (try std.time.parse_rfc3339(ask.at)).is_err() { fail scope.Refusal.on("at", "That is no time with a zone, such as 2026-09-14T10:30:00+02:00.") }
     scope.Records.acting("mailing-moved")?
     let _ = scope.Records.put([scope.Change.to("mailing", ask.mailing, [scope.to("goes_at", ask.at)])])?
+    // The month may stand in it.
+    let _ = scope.Records.put([scope.Change.to("mailing", ask.mailing, [scope.to("subject", shown_mailing(Mailing { mailing: ask.mailing })?.subject)])])?
     scope.later("mailing.draw", DrawMailing { mailing: ask.mailing, at: ask.at.clone() }, "mailing:${ask.mailing}:${ask.at} ${scope.Records.fresh()?}", .Some(ask.at.clone()))?
     scope.Nothing {}
 }
@@ -568,7 +583,7 @@ priv struct Copied { id: scope.Id, letter: Option<scope.Id> }
 pub struct DrawMailing { pub mailing: scope.Id, pub at: str }
 
 @derive(std.Json)
-priv struct Due { due: bool, content: Content, sender: str, sender_name: Option<str> }
+priv struct Due { due: bool, content: Content, sender: str, sender_name: Option<str>, month: str }
 
 @derive(std.Json)
 priv struct Copy { id: scope.Id, email: Option<str>, values: Option<scope.designer.Values> }
@@ -581,7 +596,7 @@ priv const AT_ONCE: u64 = 40
 
 /// Makes a letter of each of the next copies. One that was moved to another time has another job, and then this one does nothing.
 priv fn draw_copies(ask: DrawMailing) -> scope.Nothing needs { scope.Records, scope.Vault } fails { scope.Refusal } {
-    let found: Option<Due> = scope.known_one(sql"SELECT goes_at = ${ask.at}::timestamptz AND stopped_at IS NULL AS due, content, sender, sender_name FROM mailing WHERE id = ${ask.mailing}")?
+    let found: Option<Due> = scope.known_one(sql"SELECT goes_at = ${ask.at}::timestamptz AND stopped_at IS NULL AS due, content, sender, sender_name, ${sql.frag(month_of("goes_at"))} AS month FROM mailing WHERE id = ${ask.mailing}")?
     let .Some(mailing) = found else { return scope.Nothing {} }
     if !mailing.due { return scope.Nothing {} }
     let copies: Vec<Copy> = scope.known(sql"SELECT id, email, values FROM mailed WHERE mailing = ${ask.mailing} AND letter IS NULL AND held IS NULL ORDER BY id LIMIT $AT_ONCE")?
@@ -599,7 +614,7 @@ priv fn draw_copies(ask: DrawMailing) -> scope.Nothing needs { scope.Records, sc
         let measured = agreed.contains(one.id)
         let brand = mailing.content.brand.clone()
         if measured { brand.why = "${brand.why} $MEASURED".trim().clone() }
-        let made = drawn_for(mailing.content.mail, brand, one.values ?? scope.designer.Values {})
+        let made = drawn_for(mailing.content.mail, brand, in_month(one.values, mailing.month))
         let way = ways[letters.len()].clone()
         // Nobody gets one that they cannot stop.
         if !made.html.contains("href=\"${scope.designer.WAY_OUT}\"") || !made.text.contains(scope.designer.WAY_OUT) { fail scope.Refusal.new(.Broken, "The mail has no way out in it, so it does not go.") }
@@ -655,7 +670,7 @@ priv fn take_copy(ask: scope.letters.SendLetter) -> scope.letters.Envelope needs
 pub struct ShownMailing { pub subject: str, @std.Json(omit_empty) pub name: Option<str>, pub email: str, pub html: str, @std.Json(omit_empty) pub body: Option<str> = .None }
 
 @derive(std.Json)
-priv struct Pressed { subject: Option<str>, content: std.json.Value, name: Option<str>, email: Option<str>, values: Option<scope.designer.Values> }
+priv struct Pressed { subject: Option<str>, content: std.json.Value, name: Option<str>, email: Option<str>, values: Option<scope.designer.Values>, month: str }
 
 /// What there is of one that was sent before this program was here.
 @derive(std.Json)
@@ -664,13 +679,13 @@ priv struct Before { html: str = "", body: Option<str> = .None, name: Option<str
 priv fn shown_mailing(ask: Mailing) -> ShownMailing needs { scope.Records } fails { scope.Refusal } {
     let there: Vec<One> = scope.Records.find(scope.Find { kind: "mailing", fields: .Some([]), fits: .Some(scope.Where { field: .Some("id"), equals: .Some(scope.to("id", ask.mailing).1) }) })?.each()?
     if there.is_empty() { fail scope.Refusal.new(.Unknown, "That mailing is gone, or closed to you.") }
-    let found: Option<Pressed> = scope.known_one(sql"SELECT m.subject, m.content, ${sql.frag(scope.FULL_NAME.replace("t.", "p."))} AS name, c.email, c.values FROM mailing m LEFT JOIN mailed c ON c.mailing = m.id LEFT JOIN person p ON p.id = c.person WHERE m.id = ${ask.mailing} AND m.content IS NOT NULL ORDER BY c.held IS NOT NULL, lower(${sql.frag(scope.FULL_NAME.replace("t.", "p."))}), c.id LIMIT 1")?
+    let found: Option<Pressed> = scope.known_one(sql"SELECT m.subject, m.content, ${sql.frag(scope.FULL_NAME.replace("t.", "p."))} AS name, c.email, c.values, ${sql.frag(month_of("m.goes_at"))} AS month FROM mailing m LEFT JOIN mailed c ON c.mailing = m.id LEFT JOIN person p ON p.id = c.person WHERE m.id = ${ask.mailing} AND m.content IS NOT NULL ORDER BY c.held IS NOT NULL, lower(${sql.frag(scope.FULL_NAME.replace("t.", "p."))}), c.id LIMIT 1")?
     let .Some(one) = found else { fail scope.Refusal.new(.Unknown, "What that mailing said was not kept.") }
     if one.content.get_view("mail") is .None {
         let before: Before = scope.decoded(std.json.encode(one.content))?
         return ShownMailing { subject: (one.subject ?? "").clone(), name: before.name.clone(), email: before.email.clone(), html: before.html.replace("cid:", "${scope.designer.PICTURES}/"), body: before.body.clone() }
     }
     let content: Content = scope.decoded(std.json.encode(one.content))?
-    let made = drawn_for(content.mail, content.brand, one.values ?? scope.designer.Values {})
+    let made = drawn_for(content.mail, content.brand, in_month(one.values, one.month))
     ShownMailing { subject: made.subject, name: one.name.clone(), email: (one.email ?? "").clone(), html: made.html.replace("cid:", "${scope.designer.PICTURES}/") }
 }

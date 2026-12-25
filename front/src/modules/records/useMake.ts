@@ -12,50 +12,53 @@ const isMade = (error: unknown) =>
   !error.refusal.field;
 
 /**
+ * The records that somebody has asked for in vain, by their ids, with the fields that each was sent with. It outlives the form, which goes when
+ * they look meanwhile whether the record is there.
+ */
+const unanswered = new Map<string, Set<string>>();
+
+/** What was typed since is written on what the first try made, and what was emptied is emptied there. What it did not have yet is made. */
+const madeBefore = ({ kind, id, values = {} }: Made) => {
+  const sent = unanswered.get(id);
+  if (!sent) return making({ kind, id, values });
+  const emptied = Object.fromEntries([...sent].map((name) => [name, null]));
+
+  return { kind, id, set: { ...emptied, ...written(values) } };
+};
+
+/**
  * Makes records, all of them or none, and gives back whether they were made. The same ones once more are the same call, so whoever
- * presses again when no answer came has made them once. What was typed in between is written on what the first try made, and what was emptied
- * is emptied there.
+ * presses again when no answer came has made them once.
  */
 export const useMake = () => {
   const store = useStore();
   const sorry = useSorry();
-  /** The fields that each was sent with, by its id. */
-  const sent = useRef(new Map<string, Set<string>>());
 
   return useCallback(
     async (...all: Made[]): Promise<boolean> => {
-      const before = new Map(sent.current);
-      for (const { id, values = {} } of all)
-        sent.current.set(
-          id,
-          new Set([...(before.get(id) ?? []), ...Object.keys(values)]),
-        );
+      const ask = (changes: object[], id?: string) =>
+        scope.call([{ do: 'change', with: { changes } }], { id });
       try {
-        await scope
-          .call([{ do: 'change', with: { changes: all.map(making) } }], {
-            id: all[all.length - 1]?.id,
-          })
-          .catch((error) => {
-            if (!isMade(error)) throw error;
-            const changes = all.map(({ kind, id, values = {} }) => ({
-              kind,
-              id,
-              set: {
-                ...Object.fromEntries(
-                  [...(before.get(id) ?? [])].map((name) => [name, null]),
-                ),
-                ...written(values),
-              },
-            }));
-
-            return scope.call([{ do: 'change', with: { changes } }]);
-          });
+        await ask(all.map(making), all.at(-1)?.id).catch((error) => {
+          if (isMade(error)) return ask(all.map(madeBefore));
+          if (!(error instanceof Refused) || error.refusal.code === 'busy')
+            for (const { id, values = {} } of all)
+              unanswered.set(
+                id,
+                new Set([
+                  ...(unanswered.get(id) ?? []),
+                  ...Object.keys(values),
+                ]),
+              );
+          throw error;
+        });
       } catch (error) {
         sorry(error, all[0]?.kind);
 
         return false;
       }
       for (const { kind, id, values } of all) {
+        unanswered.delete(id);
         see(store, kind, [{ id, ...values }]);
       }
 

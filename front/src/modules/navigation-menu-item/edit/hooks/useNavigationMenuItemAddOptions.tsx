@@ -71,7 +71,7 @@ export const useNavigationMenuItemAddOptions = ({
     item.type === NavigationMenuItemType.OBJECT ? item.kind : undefined,
   );
   const hadViews = currentItems.map(({ viewId }) => viewId);
-  const { hits, isLooking } = useSearch(
+  const { hits, isLooking, sorry } = useSearch(
     search,
     null,
     step === 'record' || isSearchingAllItems,
@@ -272,5 +272,5 @@ export const useNavigationMenuItemAddOptions = ({
     return [];
   };
 
-  return { getItems, isLooking };
+  return { getItems, isLooking, sorry };
 };

@@ -5,7 +5,9 @@ import TextareaAutosize from 'react-textarea-autosize';
 import { type Id } from 'scope';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Button } from 'twenty-ui/primitives/input';
+import { formatShortcut } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
+import { useIsMobile } from 'twenty-ui/utilities';
 import { v4 } from 'uuid';
 
 import { useTyping } from '@/activities/useTyping';
@@ -164,6 +166,10 @@ export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
     email: t`Mail`,
   };
 
+  // It is another one on a Mac, and a phone has none.
+  const isMobile = useIsMobile();
+  const keys = formatShortcut({ shortcut: ['Mod', 'Enter'] });
+
   return (
     <StyledBox>
       <StyledText
@@ -204,7 +210,7 @@ export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
                 : filing !== undefined ||
                     (words !== undefined && words.body.trim() !== '')
                   ? t`Saving…`
-                  : t`Ctrl+Enter saves`)}
+                  : !isMobile && t`${keys} saves`)}
           </StyledStatus>
           <Button
             size="md"

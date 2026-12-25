@@ -1,3 +1,5 @@
+import { bringAccent, letterOf } from '@/records/letterOf';
+
 /** A key that is no letter, as it was pressed. */
 type Key = Pick<KeyboardEvent, 'key' | 'shiftKey'>;
 type Box = HTMLInputElement | HTMLTextAreaElement;
@@ -143,12 +145,10 @@ const hear = (event: KeyboardEvent) => {
   const { key, shiftKey, target } = event;
   if (isWritten(target) && typed.length === 0 && !isGiving) return drop();
   if (key === 'Escape') return drop();
-  // With AltGr one writes such as @, though Windows calls it Ctrl and Alt.
-  const isCommand =
-    (event.ctrlKey || event.metaKey || event.altKey) &&
-    !event.getModifierState('AltGraph');
+  const letter = letterOf(event);
+  const isCommand = event.ctrlKey || event.metaKey;
   const isMark = isCommand && !event.altKey && key.toLowerCase() === 'a';
-  if (isCommand && !isMark) return;
+  if (!isMark && !letter && (isCommand || event.altKey)) return;
   const last = typed.at(-1);
   // Enter may also be the press that opens it, which is still held, or a second one because nothing has come yet.
   const isMeant =
@@ -157,7 +157,7 @@ const hear = (event: KeyboardEvent) => {
       isGiving ||
       [...coming.values()].some(({ goesOn }) => goesOn));
   if (isMark) typed.push({ key: MARK, shiftKey });
-  else if (key.length === 1) typed.push(key);
+  else if (letter) typed.push(...letter);
   else if (key === 'Tab') typed.push({ key, shiftKey });
   else if (key === 'Backspace') {
     if (typeof last === 'string') typed.pop();
@@ -178,6 +178,11 @@ const hearPaste = (event: ClipboardEvent) => {
 /** What takes the keyboard first is what was to open. */
 const arrive = ({ target }: FocusEvent) => {
   if (!isWritten(target)) return;
+  bringAccent((letter) => {
+    const box = boxHere();
+    if (box) putIn(box, letter);
+    else writeIn([...letter]);
+  });
   forget();
   void give();
 };

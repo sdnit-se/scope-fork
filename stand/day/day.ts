@@ -5,6 +5,8 @@
 //     ./start company anew -- stand/day/day.ts                      all of it
 //     ./start company anew -- stand/day/day.ts --only='a contact|a note'     the steps with these words
 //     ./start company anew -- stand/day/day.ts --walk               no work, but every page that a menu leads to, as each of them
+//     ./start company anew -- stand/day/day.ts --browser=webkit     in Safari, or `firefox`: see front/browser.ts
+//     ./start company anew -- stand/day/day.ts --slow=300           on a line where each answer takes so many milliseconds more
 //
 // .look/day gets `day.json` with everything that was seen, and a picture of each page that somebody was stuck on. A step that fails does not
 // keep the rest from being done. The record of the old program's day lies beside the company, in COMPANY/day. It is made once, so the
@@ -19,6 +21,7 @@
 import { createHmac } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import type { Page } from "playwright-core"
+import { launch, phone as phones, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
 import { changes, timeless, type Rows } from "./compare.ts"
 import { again, APPLICATION, click, COMPANY, DEAL, go, heading, id, LIST, PERSON, rest, shifted, TASK, then, took, wait, watch } from "./hands.ts"
@@ -82,7 +85,7 @@ async function rows(): Promise<Rows> {
 }
 
 if (existsSync(`${process.env.HOME}/work/browsers`)) process.env.PLAYWRIGHT_BROWSERS_PATH ??= `${process.env.HOME}/work/browsers`
-const { chromium } = await import("playwright-core"), browser = await chromium.launch()
+const browser = await launch(said("browser"))
 /** Everybody's own browser, and that on their phone. */
 type At = Who | `${Who} on a phone`
 const pages = new Map<At, Page>(), sorry = new Map<At, Error>(), names = new Map<string, string>()
@@ -100,11 +103,12 @@ async function later(ms: number) {
 
 /** A browser of its own, where nobody is signed in. */
 async function browse(phone = false): Promise<Page> {
-  const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) })
+  const context = await browser.newContext({ baseURL: side.origin, locale: "sv-SE", timezoneId: "Europe/Stockholm", ...(phone ? phones(browser) : { viewport: { width: 1440, height: 900 } }) })
   context.setDefaultTimeout(15_000)
   // The old front end asks other companies for logos. Nothing in this world is theirs to know.
   await context.route((url) => url.protocol.startsWith("http") && url.origin !== side.origin && (side.old || !["localhost", "127.0.0.1"].includes(url.hostname)), (route) => route.abort())
-  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await settle(context)
+  if (said("slow")) await context.route("**/do", async (one) => { await wait(Number(said("slow"))); await one.continue().catch(() => {}) })
   const page = await context.newPage()
   await page.addInitScript(shifted(Number(process.env.IN_DAY) + ahead))
   await watch(page)

@@ -12,6 +12,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useOpenCommandMenuDropdownAtCursor } from '@/command-menu-item/hooks/useOpenCommandMenuDropdownAtCursor';
 import { fieldOf } from '@/records/kinds';
+import { letterOf } from '@/records/letterOf';
 import { seen } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
 import { doneState, useSave, useSorry } from '@/records/useSave';
@@ -273,7 +274,8 @@ export const Table = () => {
     return line?.querySelector<HTMLElement>(`[data-cell="${column}"]`) ?? undefined;
   };
 
-  const isInView = (line: number) => scroller !== null && line * ROW >= scroller.scrollTop && (line + 1) * ROW < scroller.scrollTop + scroller.clientHeight;
+  // On a screen at 125 per cent the browser scrolls to whole points of that, which can be up to one more than it was told.
+  const isInView = (line: number) => scroller !== null && line * ROW >= scroller.scrollTop - 1 && (line + 1) * ROW < scroller.scrollTop + scroller.clientHeight;
   const go = (line: number, column: string | null, isOn?: boolean) => {
     let to = line;
     const step = spot && line < spot.n ? -1 : 1;
@@ -410,9 +412,9 @@ export const Table = () => {
     const done = () => event.preventDefault();
     const here = spot && lineOf(spot.id, spot.n);
     const column = columns.findIndex(({ field }) => field.name === spot?.column);
-    const isWritten = key.length === 1 && !isCommand && (!altKey || event.getModifierState('AltGraph'));
+    const letter = letterOf(event);
     // Whoever has scrolled away from the cell sees it again first, and not that something they cannot see has changed.
-    const isOpening = isWritten || (key === Key.Enter && !isCommand && !shiftKey);
+    const isOpening = letter !== undefined || (key === Key.Enter && !isCommand && !shiftKey);
     if (scroller && here !== undefined && spot?.column && !isInView(here) && (isOpening || key === Key.Backspace || key === Key.Delete)) {
       done();
       // The row is drawn at once, so that the box is there for the next letter, and before somebody presses another cell.
@@ -420,7 +422,7 @@ export const Table = () => {
         go(here, spot.column);
         setFirst(Math.floor(scroller.scrollTop / ROW));
       });
-      if (isOpening && columns[column]) open(spot.id, columns[column], isWritten && key !== ' ' ? key : undefined);
+      if (isOpening && columns[column]) open(spot.id, columns[column], letter === ' ' ? undefined : letter);
       return;
     }
 
@@ -466,26 +468,29 @@ export const Table = () => {
     } else if ((key === Key.Backspace || key === Key.Delete) && columns[column] && mayEdit(kind, columns[column].field, seen(store, spot.id))) {
       done();
       void empty(spot.id, columns[column]);
-    } else if (isWritten && columns[column]) {
+    } else if (letter && columns[column]) {
       done();
       // A space opens the cell as Enter does, and does not take the place of what stands there.
-      open(spot.id, columns[column], key === ' ' ? undefined : key);
+      open(spot.id, columns[column], letter === ' ' ? undefined : letter);
     }
   };
-  const isOnCell = spot !== undefined && spot.column !== null;
-  const page = surface.type === 'side-panel' ? SIDE_PANEL_FOCUS_ID : PageFocusId.RecordIndex;
-  const onCell = `${place}-cell`;
+  const isThere = spot !== undefined;
+  const isOnCell = isThere && spot.column !== null;
+  const isBeside = surface.type === 'side-panel';
+  // Where nobody is in it yet, only the page of a list goes to its rows. Once somebody is, it has the keys itself, also on a dashboard.
+  const own = `${place}-spot`;
+  const listens = isThere ? own : isBeside ? SIDE_PANEL_FOCUS_ID : PageFocusId.RecordIndex;
   const { pushFocusItemToFocusStack } = usePushFocusItemToFocusStack();
   const { removeFocusItemFromFocusStackById } = useRemoveFocusItemFromFocusStackById();
   // On a cell a letter is a letter, and G and P after each other are no way to another page.
   useLayoutEffect(() => {
-    if (!isOnCell) return;
-    pushFocusItemToFocusStack({ focusId: onCell, component: { type: FocusComponentType.RECORD_TABLE_CELL, instanceId: onCell }, globalHotkeysConfig: { enableGlobalHotkeysConflictingWithKeyboard: false } });
-    return () => removeFocusItemFromFocusStackById({ focusId: onCell });
-  }, [isOnCell, spot?.id, spot?.column, onCell, pushFocusItemToFocusStack, removeFocusItemFromFocusStackById]);
+    if (!isThere) return;
+    pushFocusItemToFocusStack({ focusId: own, component: { type: FocusComponentType.RECORD_TABLE_CELL, instanceId: own }, globalHotkeysConfig: { enableGlobalHotkeysConflictingWithKeyboard: !isOnCell && !isBeside } });
+    return () => removeFocusItemFromFocusStackById({ focusId: own });
+  }, [isThere, isOnCell, isBeside, spot?.id, spot?.column, own, pushFocusItemToFocusStack, removeFocusItemFromFocusStackById]);
   const hearOutside = useStill((event: globalThis.MouseEvent | ClipboardEvent) => {
     const target = event.target as HTMLElement;
-    if (!spot || edited || store.get(currentFocusIdSelector.atom) !== (isOnCell ? onCell : page)) return;
+    if (!spot || edited || store.get(currentFocusIdSelector.atom) !== own) return;
     if (event.type === 'paste') {
       const text = (event as ClipboardEvent).clipboardData?.getData('text/plain').trim();
       const column = columns.find(({ field }) => field.name === spot.column);
@@ -506,7 +511,7 @@ export const Table = () => {
   useHotkeysOnFocusedElement({
     keys: ['*'],
     callback: handleKey,
-    focusId: isOnCell ? onCell : page,
+    focusId: listens,
     dependencies: [handleKey],
     options: { enableOnFormTags: false, enableOnContentEditable: false, preventDefault: false },
   });

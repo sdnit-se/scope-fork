@@ -424,7 +424,7 @@ function once_more() {
   const erased = [kept.erased, kept.erased_old, kept.erased_company, kept.ove].filter(Boolean).map((id) => `'${id}'`).join(", "), schema = old(`SELECT quote_ident("databaseSchema") FROM core.workspace WHERE "deletedAt" IS NULL`)
   holds("whoever was erased here or there is on neither side", one(`count(*) FROM record WHERE id IN (${erased})`) === "0" && old(`SELECT count(*) FROM (SELECT id FROM ${schema}.person UNION ALL SELECT id FROM ${schema}.company) x WHERE id IN (${erased})`) === "0")
   holds("nothing waits to leave", one("count(*) FROM job WHERE state = 'waiting' AND timer IS NULL AND does ~ '^(letter|mailing|reply|mail)[.]'") === "0")
-  holds("nobody got a letter twice", one("count(*) FROM (SELECT 1 FROM mailed c JOIN letter l ON l.id = c.letter WHERE l.sent_at IS NOT NULL GROUP BY c.mailing, c.person HAVING count(*) > 1) x") === "0")
+  holds("nobody got a letter twice", one("count(*) FROM (SELECT 1 FROM mailed c JOIN letter l ON l.id = c.letter WHERE l.sent_at IS NOT NULL GROUP BY c.mailing, lower(l.recipient) HAVING count(*) > 1) x") === "0")
   if (kept.waits) holds("the mailing that waited is stopped", one(`stopped_at IS NOT NULL FROM mailing WHERE id = '${kept.waits}'`) === "t")
   holds("what only the new Scope has is still here", one(`(SELECT count(*) FROM view WHERE id = '${kept.view}' AND trashed_at IS NULL) + (SELECT count(*) FROM sealed WHERE id = '${kept.sealed}') + (SELECT count(*) FROM company WHERE c_number IS NOT NULL) + (SELECT count(*) FROM hold WHERE held = '${kept.applicant}' AND trashed_at IS NULL)`) === "5")
 }

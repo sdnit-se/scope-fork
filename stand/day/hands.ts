@@ -24,12 +24,12 @@ const asked = new WeakMap<Page, Map<Request, { asked: number; answered?: number 
 export const wait = (ms: number) => new Promise((go) => setTimeout(go, ms))
 
 /** Types and presses keys as somebody does who does not look at the screen, one after the other whatever the page is doing. */
-export async function blind(page: Page, pace: number) {
-  // Playwright writes å without a key, which reaches nobody where nothing takes text yet.
-  const chromium = await page.context().newCDPSession(page)
+export function blind(page: Page, pace: number) {
+  // Playwright has an American keyboard, and writes å without a key, which reaches nobody where nothing takes text yet.
   const type = async (text: string) => {
     for (const key of text) {
-      for (const type of ["keyDown", "keyUp"] as const) await chromium.send("Input.dispatchKeyEvent", { type, key, ...(type === "keyDown" && { text: key, unmodifiedText: key }), ...(/[a-z]/i.test(key) && { code: `Key${key.toUpperCase()}` }) })
+      if (/[ -~]/.test(key)) await page.keyboard.press(key)
+      else if (await page.evaluate((key) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })), key)) await page.keyboard.insertText(key)
       await wait(pace)
     }
   }

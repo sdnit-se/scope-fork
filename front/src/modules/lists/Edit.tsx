@@ -41,8 +41,8 @@ type EditProps = {
   anchor: HTMLElement;
   /** What somebody typed on the cell to open it. */
   typed?: string;
-  /** What to do with what was typed, for a place that does not save it at once. */
-  onSave?: (values: Values) => void;
+  /** What to do with what was typed or chosen, for a place that does not save it at once. A box that was only opened and left says so too. */
+  onSave?: (values: Values, isChosen: boolean) => void;
   /** Called once, when the box has closed, and with where the keyboard goes next. */
   onDone: (way?: Way) => void;
 };
@@ -120,15 +120,16 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
 
   const events = useMemo(() => {
     const leave =
-      (way?: Way): FieldInputEvent =>
+      (way?: Way, isChosen = false): FieldInputEvent =>
       ({ newValue, skipPersist, skipClose }) => {
-        if (!skipPersist && newValue) void (onSave ?? save)(newValue);
+        if (!skipPersist && newValue) void (onSave ? onSave(newValue, isChosen) : save(newValue));
         if (!skipClose) onDone(way);
       };
     return {
       onCancel: () => onDone(),
       onEscape: () => onDone(),
-      onSubmit: (args: Parameters<FieldInputEvent>[0]) => leave(isEntered.current ? 'down' : undefined)(args),
+      // A list of several says this when it is left, whatever is ticked in it. All others say it of what somebody has chosen, be it nothing.
+      onSubmit: (args: Parameters<FieldInputEvent>[0]) => leave(isEntered.current ? 'down' : undefined, field.type !== 'choices')(args),
       onEnter: leave('down'),
       onTab: leave('right'),
       onShiftTab: leave('left'),
@@ -144,7 +145,7 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
         leave()(rest);
       },
     };
-  }, [instanceId, onDone, onSave, save, store]);
+  }, [instanceId, field.type, onDone, onSave, save, store]);
 
   const input = <Input kind={kind} field={field} row={row} typed={typed} isAlone={onSave !== undefined} />;
 

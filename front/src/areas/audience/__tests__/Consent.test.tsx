@@ -138,10 +138,9 @@ it('shows the proof, and lets nobody write who may not change people', async () 
 it('still has what is written when the panel was closed on the way, until it is written down', async () => {
   const user = userEvent.setup();
   const first = show();
-  await user.type(
-    await screen.findByLabelText('Where it comes from'),
-    'Called us',
-  );
+  await user.selectOptions(await screen.findByLabelText('What they said'), 'yes');
+  await user.selectOptions(screen.getByLabelText('What it concerns'), 'personal');
+  await user.type(screen.getByLabelText('Where it comes from'), 'Called us');
   first.unmount();
   const second = show();
   expect(await screen.findByLabelText('Where it comes from')).toHaveValue(
@@ -150,6 +149,11 @@ it('still has what is written when the panel was closed on the way, until it is 
   await user.click(screen.getByRole('button', { name: 'Just now' }));
   await user.click(screen.getByRole('button', { name: 'Write it down' }));
   await screen.findByText('Written down');
+  expect(server.asked[0].input).toMatchObject({
+    about: 'personal',
+    yes: true,
+    source: 'Called us',
+  });
   second.unmount();
   show();
   expect(await screen.findByLabelText('Where it comes from')).toHaveValue('');

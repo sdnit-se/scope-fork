@@ -33,6 +33,7 @@ import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/re
 import { addressIn, apart } from '@/records/addresses';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
 import { keepTyped, keepUntilOpen } from '@/records/keepTyped';
+import { letterOf } from '@/records/letterOf';
 import { allAs, allIn, lookOf, type Row } from '@/records/values';
 import { useTold } from '@/records/useTold';
 import { ContactLink } from '@/ui/field/display/components/internal/ContactLink/ContactLink';
@@ -205,15 +206,17 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     if (!isOpen) list.current?.focus({ preventScroll: true });
   }, [isOpen, all]);
   const goOn = (event: KeyboardEvent) => {
-    if (isOpen || event.ctrlKey || event.metaKey || event.altKey) return;
+    const letter = letterOf(event.nativeEvent);
+    if (isOpen || (!letter && (event.ctrlKey || event.metaKey || event.altKey)))
+      return;
     const isList = event.target === event.currentTarget;
     if (event.key === 'Tab') leave(event.shiftKey ? onShiftTab : onTab)();
     else if (event.key === 'Enter' && isList) leave(onEnter)();
-    else if (event.key.length === 1 && isList) {
-      if (way === 'phone') keepTyped(event.key);
+    else if (letter && isList) {
+      if (way === 'phone') keepTyped(letter);
       setOpen({
         at: all.length,
-        text: way === 'phone' ? '' : event.key,
+        text: way === 'phone' ? '' : letter,
         was: '',
       });
     } else return;

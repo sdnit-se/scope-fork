@@ -7,27 +7,30 @@ import { Temporal } from 'temporal-polyfill';
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { fieldOf } from '@/records/kinds';
 import { useBegin } from '@/records/useBegin';
-import { lookOf, type Values } from '@/records/values';
+import { type Values } from '@/records/values';
 import { beginningOf } from '@/lists/groups';
 import { testOf, testsIn } from '@/lists/tests';
 
-/** What a new record has to have for these tests to let it through, as far as they say one thing. */
+/**
+ * What a new record gets from the tests of a list: only what one of them says it is. Several choices, an amount from which it counts, or some
+ * letters of a name do not say what a new one should have, and what is guessed here would stand in the sums.
+ */
 export const valuesFor = (kind: Kind, where: Where | undefined, me: Linked | undefined, zone = Temporal.Now.timeZoneId()): Values => {
   const values: Values = {};
   for (const one of testsIn(where)) {
     const test = testOf(one);
     const field = test && fieldOf(kind, test.field);
-    if (!test || !field?.sets || !['is', 'has', 'from', 'to'].includes(test.asks)) continue;
-    // An address, a number or a link is no such thing yet when only some letters of it were looked for.
-    if (test.asks === 'has' && (field.type !== 'text' || lookOf(field).as !== undefined)) continue;
-    const first = Array.isArray(test.value) ? test.value[0] : test.value;
-    if (field.type === 'link') values[field.name] = first === 'me' ? me : { id: first, name: '' };
-    else if (field.type === 'choices') values[field.name] = first === undefined ? undefined : [first];
+    const [first, ...others] = [test?.value].flat();
+    if (test?.asks !== 'is' || !field?.sets || first === undefined || others.length > 0) continue;
+    if (field.type === 'link') {
+      if (first !== 'me') values[field.name] = { id: first, name: '' };
+      else if (me) values[field.name] = me;
+    } else if (field.type === 'choices') values[field.name] = [first];
     else if (field.type === 'money') values[field.name] = { amount: first, currency: 'SEK' };
-    else if (field.type === 'time' && /^\d{4}-\d\d-\d\d$/.test(String(first))) values[field.name] = beginningOf(field, String(first), zone);
-    else if (typeof first !== 'string' || !/^(now|today|hour|week|month|quarter|year|[+-])/.test(first) || field.type === 'text') values[field.name] = first;
+    else if (field.type !== 'date' && field.type !== 'time') values[field.name] = first;
+    else if (/^\d{4}-\d\d-\d\d$/.test(String(first))) values[field.name] = beginningOf(field, String(first), zone);
   }
-  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
+  return values;
 };
 
 /** Begins a record that fits a list. */

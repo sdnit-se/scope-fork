@@ -73,6 +73,37 @@ it.each([
   expect(screen.getByRole('textbox')).toHaveValue('anotherg');
 });
 
+const press = (key: string, more: KeyboardEventInit = {}) =>
+  act(
+    () =>
+      void document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, ...more }),
+      ),
+  );
+
+it('keeps a letter with its accent, and what is written with AltGr', async () => {
+  keepTyped();
+  press('Dead', { code: 'Equal' });
+  press('E', { shiftKey: true });
+  press('v');
+  press('@', { altKey: true, ctrlKey: true, modifierAltGraph: true });
+  render(<input autoFocus />);
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Év@'));
+});
+
+it('puts an accent that was typed before there was a box on the letter that comes after', async () => {
+  keepTyped();
+  await userEvent.keyboard('Ren');
+  press('Dead', { code: 'Equal' });
+  render(<input autoFocus />);
+  const box = screen.getByRole('textbox');
+  await waitFor(() => expect(box).toHaveValue('Ren'));
+  press('e');
+  expect(box).toHaveValue('René');
+  await userEvent.keyboard('e');
+  expect(box).toHaveValue('Renée');
+});
+
 it('keeps what was pasted too, with what is typed after it', async () => {
   keepTyped();
   await userEvent.paste('1.250.000 😀');

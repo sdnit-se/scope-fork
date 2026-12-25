@@ -46,9 +46,9 @@ const serve = (names: string[], values = {}) => {
   };
 };
 
-const start = async (view = all, of = deal, beside: ReactNode = null) => {
+const start = async (view = all, of = deal, beside: ReactNode = null, page = PageFocusId.RecordIndex) => {
   const { store, World } = around([of]);
-  store.set(focusStackState.atom, [{ focusId: PageFocusId.RecordIndex, componentInstance: { componentType: FocusComponentType.PAGE, componentInstanceId: 'page' }, globalHotkeysConfig: { enableGlobalHotkeysWithModifiers: true, enableGlobalHotkeysConflictingWithKeyboard: true } }]);
+  store.set(focusStackState.atom, [{ focusId: page, componentInstance: { componentType: FocusComponentType.PAGE, componentInstanceId: 'page' }, globalHotkeysConfig: { enableGlobalHotkeysWithModifiers: true, enableGlobalHotkeysConflictingWithKeyboard: true } }]);
   const List = () => (
     <ListContext.Provider value={useListOf('place', of, [view], view)}>
       <Table />
@@ -125,9 +125,9 @@ it('looks for what somebody types under the name of a column, and turns the orde
 describe('the keyboard on a cell', () => {
   const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] })];
   const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
-  const begin = async (column: string, beside?: ReactNode) => {
+  const begin = async (column: string, beside?: ReactNode, page?: PageFocusId) => {
     const { changed, change } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
-    const { box, goTo } = await start(some, kind('deal', FIELDS), beside);
+    const { box, goTo } = await start(some, kind('deal', FIELDS), beside, page);
     const cell = document.querySelector<HTMLElement>(`[data-row="id-deal 002"] [data-cell="${column}"]`)!;
     Object.defineProperty(box, 'clientHeight', { value: 600 });
     fireEvent.click(cell);
@@ -147,6 +147,13 @@ describe('the keyboard on a cell', () => {
     await userEvent.keyboard('golf');
     expect(await screen.findByRole('textbox')).toHaveValue('golf');
     expect(elsewhere).not.toHaveBeenCalled();
+  });
+
+  it('opens with the accent on the letter that was typed after it', async () => {
+    await begin('name');
+    fireEvent.keyDown(document.body, { key: 'Dead', code: 'Equal' });
+    fireEvent.keyDown(document.body, { key: 'e', code: 'KeyE' });
+    expect(await screen.findByRole('textbox')).toHaveValue('é');
   });
 
   it('empties all that shows in the cell with Delete, and takes that back with Ctrl+Z', async () => {
@@ -192,6 +199,33 @@ describe('the keyboard on a cell', () => {
     expect(changed()).toEqual([]);
     await userEvent.keyboard('{Delete}');
     await waitFor(() => expect(changed()).toHaveLength(1));
+  });
+
+  it('changes a row at the upper edge that the browser has scrolled a little too far', async () => {
+    const { changed, goTo } = await begin('stage');
+    await goTo(2 + 0.4 / ROW);
+    await userEvent.keyboard('{Delete}');
+    await waitFor(() => expect(changed()).toHaveLength(1));
+  });
+
+  it('goes on from the row after Escape, also in a list on a dashboard, until somebody presses beside it', async () => {
+    const elsewhere = jest.fn();
+    const Shortcut = () => {
+      useGlobalHotkeysSequence('g', 'o', elsewhere);
+      return <p>beside</p>;
+    };
+    await begin('name', <Shortcut />, PageFocusId.RecordShowPage);
+    const at = () => document.querySelector('[data-spot]')?.closest('[data-row]')?.getAttribute('data-row');
+    await userEvent.keyboard('{Escape}{ArrowDown}');
+    expect(at()).toBe('id-deal 003');
+    // Only two letters that stand alone are a way to another page.
+    await new Promise((then) => setTimeout(then, 350));
+    await userEvent.keyboard('go');
+    await waitFor(() => expect(elsewhere).toHaveBeenCalled());
+    await userEvent.keyboard('{Enter}{ArrowDown}');
+    expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 004');
+    await userEvent.click(screen.getByText('beside'));
+    expect(at()).toBeUndefined();
   });
 
   it('goes on in the cell that is pressed next, and saves the one before', async () => {

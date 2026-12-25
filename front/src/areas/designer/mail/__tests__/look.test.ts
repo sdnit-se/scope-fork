@@ -10,3 +10,8 @@ it.each([
 ])('reads the colour %s', (typed, is) => {
   expect(colourIn(typed)).toBe(is);
 });
+
+it('takes no colour before all of its code is typed', () => {
+  const typed = [...'#24121a'].map((_, at, all) => all.slice(0, at + 1).join(''));
+  expect(typed.map((text) => colourIn(text, true))).toEqual([...Array(6).fill(undefined), '#24121a']);
+});

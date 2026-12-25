@@ -1,0 +1,15 @@
+/// SQLite for a server of one's own and for the tests: the same that an object at Cloudflare has, as C.
+Package {
+    name: "sqlite"
+    deps: [
+        Dep { name: "host", source: .Path { path: "../cloud/host" }, caps: [.Clock] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+    ]
+    caps: [.Clock]
+    test_caps: [.Clock, .Env, .Fs]
+    ffi: Ffi {
+        symbols: ["kept_*"]
+        common: Link { c_sources: ["kept.c"], include_dirs: ["."], c_flags: ["-O2", "-w"] }
+        linux: Link { libs: ["m"] }
+    }
+}

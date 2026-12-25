@@ -1,0 +1,51 @@
+/// The library answers as an object does, and refuses what an object refuses.
+namespace sqlite
+
+priv bundle Trying = { std.sys.Host, Kept }
+
+priv fn said(text: str, values: [sql.Val]) -> str needs { host.Database } { match try host.Database.text(text, values) { .Ok(said) => said ?? "nothing", .Err(e) => "${e.why} ${e.said}" } }
+
+test "values go there and come back as they are" {
+    provide { Trying } { provide { Database.File("", "") } {
+        let given = [sql.int(5), sql.real(5.5), sql.text("å\0b"), sql.bytes(b"\x00\xff"), sql.null(), sql.bool(true), sql.int(std.i64.MAX), sql.int(-7)]
+        let back = host.Database.rows("SELECT ?1 AS five, ?, ?, ?, ?, ?, CAST(? AS TEXT), -?, '?', typeof(?1), json_array(?1, ?2, ?8), ?1 || '', 6.0", given)?
+        assert back.columns[0] == "five" && back.items.len() == 1
+        let want: Vec<sql.Val> = [sql.int(5), sql.real(5.5), sql.text("å\0b"), sql.bytes(b"\x00\xff"), sql.null(), sql.int(1), sql.text("9223372036854775807"), sql.int(7), sql.text("?"), sql.text("integer"), sql.text("[5,5.5,-7]"), sql.text("5"), sql.int(6)]
+        assert back.items[0].vals == want
+    } }
+}
+
+test "what is refused says why, and what an object does not allow is not allowed here" {
+    provide { Trying } { provide { Database.File("", "") } {
+        let _ = host.Database.text("CREATE TABLE said (n INTEGER PRIMARY KEY, what TEXT NOT NULL, one TEXT UNIQUE, CONSTRAINT not_long CHECK (length(what) < 100)) STRICT", [])?
+        let _ = host.Database.text("CREATE TABLE part (of_ INTEGER REFERENCES said (n)) STRICT", [])?
+        for (ask, says) in [
+            ("INSERT INTO said (n, what, one) VALUES (900, 'a', 'x'), (901, 'a', 'x')", "Alike UNIQUE constraint failed: said.one"), ("INSERT INTO said (what) VALUES (NULL)", "Empty NOT NULL constraint failed: said.what"),
+            ("INSERT INTO said (what) VALUES (hex(zeroblob(80)))", "Rule CHECK constraint failed: not_long"), ("INSERT INTO part VALUES (77777)", "Link FOREIGN KEY constraint failed"),
+            ("SELEC 1", "Wrong near \"SELEC\": syntax error"), ("BEGIN", "Wrong not authorized"), ("SAVEPOINT a", "Wrong not authorized"), ("CREATE TEMP TABLE a (b)", "Wrong not authorized"), ("SELECT sqlite_version()", "Wrong not authorized to use function: sqlite_version"),
+            ("SELECT 1; SELECT 2", "Wrong One statement at a time"), ("SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1", "Wrong too many terms in compound SELECT"),
+            ("SELECT count(*) FROM said", "0"), ("SELECT NULL", "nothing"), ("SELECT 1 WHERE false", "nothing"),
+        ] { let got = said(ask, []); std.test.assert_msg(got == says, "$ask: $got") }
+    } }
+}
+
+test "an errand stays or goes, and a copy has all that was there" {
+    provide { Trying } {
+        let dir = std.r#test.TempDir.with_prefix("kept")?
+        let (one, two) = (dir.join("one")?, dir.join("two")?)
+        provide { Database.File(one, "") } {
+            Around.begins()?
+            let _ = host.Database.text("CREATE TABLE a (n INTEGER)", [])?
+            let _ = host.Database.text("INSERT INTO a VALUES (1)", [])?
+            Around.ends(true)?
+            Around.begins()?
+            let _ = host.Database.text("INSERT INTO a VALUES (2)", [])?
+            Around.ends(false)?
+            assert said("SELECT count(*) FROM a", []) == "1"
+            Around.saved(two)?
+        }
+        provide { Database.File("", two) } { assert said("SELECT count(*) FROM a", []) == "1" }
+        provide { Database.File(one, "") } { assert said("SELECT count(*) FROM a", []) == "1" }
+        dir.close()?
+    }
+}

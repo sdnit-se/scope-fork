@@ -1,0 +1,84 @@
+/// How questions and answers cross to a database that is not written in Blood: one byte for what a value is, then eight for a number, or four for a
+/// length and as many as that. An object at Cloudflare and the library on a server of one's own write the same.
+namespace host
+
+priv const NULL: u8 = 0
+priv const WHOLE: u8 = 1
+priv const REAL: u8 = 2
+priv const TEXT: u8 = 3
+priv const BYTES: u8 = 4
+
+/// The largest whole number up to which JavaScript has them all. What is larger goes as text, and the CAST reads all of its digits.
+priv const EXACT: i64 = 9_007_199_254_740_992
+
+pub fn packed(values: [sql.Val]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    for one in values {
+        match one {
+            .Null | .Ext { .. } => out.push_byte(NULL),
+            .Bool(yes) => put_number(mut out, WHOLE, if yes { 1.0 } else { 0.0 }),
+            .Int(n) => if n > EXACT || n < -EXACT { put_bytes(mut out, TEXT, "$n") } else { put_number(mut out, WHOLE, n.to_f64()) },
+            .Real(n) => put_number(mut out, REAL, n),
+            .Text(text) => put_bytes(mut out, TEXT, text),
+            .Bytes(bytes) => put_bytes(mut out, BYTES, bytes),
+        }
+    }
+    out
+}
+
+priv fn put_number(mut out: std.bytes.Bytes, kind: u8, n: f64) {
+    out.push_byte(kind)
+    out.push_u64_le(n.to_bits())
+}
+
+priv fn put_bytes(mut out: std.bytes.Bytes, kind: u8, bytes: [u8]) {
+    out.push_byte(kind)
+    out.push_u32_le(bytes.len().to_u32())
+    out.push_bytes(bytes)
+}
+
+/// Reads how many columns and rows there are, the names of the columns, and then every value.
+pub fn unpacked(bytes: [u8]) -> sql.Rows {
+    let at: u64 = 8
+    let columns: Vec<str> = []
+    for _ in 0..std.bytes.load_u32_le(bytes, 0) { columns.push(std.text.from_utf8_lossy(next_bytes(bytes, mut at))) }
+    let items: Vec<sql.Record> = []
+    for _ in 0..std.bytes.load_u32_le(bytes, 4) {
+        let vals: Vec<sql.Val> = Vec.with_capacity(columns.len())
+        for _ in 0..columns.len() {
+            let kind = bytes[at]
+            at += 1
+            vals.push(match kind {
+                WHOLE | REAL => {
+                    let n = std.f64.from_bits(std.bytes.load_u64_le(bytes, at))
+                    at += 8
+                    if kind == WHOLE { sql.Val.Int(n.to_i64()) } else { sql.Val.Real(n) }
+                },
+                TEXT => .Text(std.text.from_utf8_lossy(next_bytes(bytes, mut at))),
+                BYTES => .Bytes(std.slice.to_vec(next_bytes(bytes, mut at))),
+                _ => .Null,
+            })
+        }
+        items.push(sql.Record { vals })
+    }
+    sql.Rows { columns, items }
+}
+
+priv fn next_bytes(bytes: [u8], mut at: u64) -> [u8] from { bytes } {
+    let from = at + 4
+    at = from + std.bytes.load_u32_le(bytes, at).to_u64()
+    bytes[from..at]
+}
+
+/// What the database said, in its own words, which end with the names of its codes.
+pub fn Refused.of(said: str) -> Refused {
+    let why: Why = if said.contains("SQLITE_CONSTRAINT_UNIQUE") || said.contains("SQLITE_CONSTRAINT_PRIMARYKEY") || said.contains("SQLITE_CONSTRAINT_ROWID") { .Alike }
+        else if said.contains("SQLITE_CONSTRAINT_FOREIGNKEY") { .Link }
+        else if said.contains("SQLITE_CONSTRAINT_CHECK") || said.contains("SQLITE_CONSTRAINT_DATATYPE") { .Rule }
+        else if said.contains("SQLITE_CONSTRAINT_NOTNULL") { .Empty }
+        else if said.contains("SQLITE_CONSTRAINT_TRIGGER") { .Told }
+        else if said.contains("SQLITE_TOOBIG") || said.contains("SQLITE_FULL") || said.contains("SQLITE_NOMEM") { .TooMuch }
+        else { .Wrong }
+    let end = said.find(": SQLITE_") ?? said.len()
+    Refused { why, said: said[..end].clone() }
+}

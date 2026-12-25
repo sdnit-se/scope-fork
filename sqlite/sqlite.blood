@@ -1,0 +1,79 @@
+/// The database in a file, for a server of one's own and for the tests. What an object does by itself is said here: an errand is begun, and it stays
+/// or goes.
+namespace sqlite
+
+/// An open file, as the library knows it.
+@derive(Copy)
+@repr(transparent)
+pub struct Handle { priv raw: u64 }
+
+pub shareable extern service Kept {
+    priv fn open(path: std.ffi.CStr) -> Option<Handle> = "kept_open"
+    priv fn close(at: Handle) = "kept_close"
+    priv fn ask(at: Handle, text: [u8], values: [u8], whole: i32) -> i32 = "kept_ask"
+    priv fn left(at: Handle) -> std.ffi.CSize = "kept_left"
+    priv fn take(at: Handle, mut into: [u8]) = "kept_take"
+    priv fn own(at: Handle, text: std.ffi.CStr) -> i32 = "kept_own"
+    priv fn copied(at: Handle, from: std.ffi.CStr) -> i32 = "kept_copied"
+}
+
+/// What an object has around each errand.
+pub shareable service Around {
+    fn begins() fails { host.Refused };
+    /// What was written since stays, or goes.
+    fn ends(stays: bool) fails { host.Refused };
+    /// Writes all that is there into another file, as a backup.
+    fn saved(path: str) fails { host.Refused };
+}
+
+priv const NOTHING: i32 = -1
+priv const REFUSED: i32 = -2
+
+priv fn taken(at: Handle) -> Vec<u8> needs { Kept } {
+    let out: Vec<u8> = Vec.filled(Kept.left(at).to_u64(), 0)
+    let length = out.len()
+    Kept.take(at, mut out.items.slice_mut(0, length))
+    out
+}
+
+priv fn why(at: Handle) -> host.Refused needs { Kept } { host.Refused.of(std.text.from_utf8_lossy(taken(at))) }
+
+priv fn opened(path: str, from: str) -> Handle needs { Kept } fails { host.Refused } {
+    provide { std.mem.Arena } {
+        let (name, like) = (std.ffi.CStr.from_str(path) catch { _ => fail host.Refused { why: .Wrong, said: "$path is no name of a file" } }, std.ffi.CStr.from_str(from) catch { _ => fail host.Refused { why: .Wrong, said: "$from is no name of a file" } })
+        let .Some(at) = Kept.open(name) else { fail host.Refused { why: .Wrong, said: "$path cannot be used as a database" } }
+        if !from.is_empty() && Kept.copied(at, like) != 0 {
+            let e = why(at)
+            Kept.close(at)
+            fail e
+        }
+        at
+    }
+}
+
+priv fn shut(at: Handle) needs { Kept } { Kept.close(at) }
+
+/// The database in the file at `path`, or in memory when that is empty. It begins as a copy of the one at `from`, when one is named.
+pub layer Database.File(path: str, from: str): host.Database, Around needs { Kept } fails { host.Refused } {
+    let at: Handle = opened(path, from)?
+    defer shut(at)
+
+    fn text(text: str, values: [sql.Val]) -> Option<str> fails { host.Refused } {
+        let length = Kept.ask(at, text, host.packed(values), 0)
+        if length == NOTHING { return .None }
+        if length == REFUSED { fail why(at) }
+        .Some(std.text.from_utf8(taken(at)) ?? fail host.Refused { why: .Wrong, said: "The database sent text that is not UTF-8." })
+    }
+    fn rows(text: str, values: [sql.Val]) -> sql.Rows fails { host.Refused } {
+        if Kept.ask(at, text, host.packed(values), 1) == REFUSED { fail why(at) }
+        host.unpacked(taken(at))
+    }
+    fn begins() fails { host.Refused } { if Kept.own(at, c"BEGIN IMMEDIATE") != 0 { fail why(at) } }
+    fn ends(stays: bool) fails { host.Refused } { if Kept.own(at, if stays { c"COMMIT" } else { c"ROLLBACK" }) != 0 { fail why(at) } }
+    fn saved(path: str) fails { host.Refused } {
+        provide { std.mem.Arena } {
+            let text = std.ffi.CStr.from_str("VACUUM INTO '${path.replace("'", "''")}'") catch { _ => fail host.Refused { why: .Wrong, said: "$path is no name of a file" } }
+            if Kept.own(at, text) != 0 { fail why(at) }
+        }
+    }
+}

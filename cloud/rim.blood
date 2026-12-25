@@ -51,7 +51,7 @@ priv fn filled(size: u64, ask: (mut [u8]) -> () from { ask }) -> Vec<u8> {
 pub layer Database.Object: host.Database needs { Rim } {
     fn text(text: str, values: [sql.Val]) -> Option<str> fails { host.Refused } {
         let room: Vec<u8> = Vec.filled(ROOM, 0)
-        let length = Rim.text(marked(text, values), packed(values), mut room.items.slice_mut(0, ROOM))
+        let length = Rim.text(marked(text, values), host.packed(values), mut room.items.slice_mut(0, ROOM))
         if length == NOTHING { return .None }
         if length == REFUSED { fail refused() }
         .Some(std.text.from_utf8(taken(move room, length.to_u64())) ?? fail host.Refused { why: .Wrong, said: "The database sent text that is not UTF-8." })
@@ -59,25 +59,14 @@ pub layer Database.Object: host.Database needs { Rim } {
 
     fn rows(text: str, values: [sql.Val]) -> sql.Rows fails { host.Refused } {
         let room: Vec<u8> = Vec.filled(ROOM, 0)
-        let length = Rim.rows(marked(text, values), packed(values), mut room.items.slice_mut(0, ROOM))
+        let length = Rim.rows(marked(text, values), host.packed(values), mut room.items.slice_mut(0, ROOM))
         if length == REFUSED { fail refused() }
-        unpacked(taken(move room, length.to_u64()))
+        host.unpacked(taken(move room, length.to_u64()))
     }
 }
 
-/// What the database said, in its own words, which end with the names of its codes.
-priv fn refused() -> host.Refused needs { Rim } {
-    let said = std.text.from_utf8_lossy(filled(Rim.left().to_u64(), { mut into => Rim.take(mut into) }))
-    let why: host.Why = if said.contains("SQLITE_CONSTRAINT_UNIQUE") || said.contains("SQLITE_CONSTRAINT_PRIMARYKEY") || said.contains("SQLITE_CONSTRAINT_ROWID") { .Alike }
-        else if said.contains("SQLITE_CONSTRAINT_FOREIGNKEY") { .Link }
-        else if said.contains("SQLITE_CONSTRAINT_CHECK") || said.contains("SQLITE_CONSTRAINT_DATATYPE") { .Rule }
-        else if said.contains("SQLITE_CONSTRAINT_NOTNULL") { .Empty }
-        else if said.contains("SQLITE_CONSTRAINT_TRIGGER") { .Told }
-        else if said.contains("SQLITE_TOOBIG") || said.contains("SQLITE_FULL") || said.contains("SQLITE_NOMEM") { .TooMuch }
-        else { .Wrong }
-    let end = said.find(": SQLITE_") ?? said.len()
-    host.Refused { why, said: said[..end].clone() }
-}
+/// Why the database would not do it.
+priv fn refused() -> host.Refused needs { Rim } { host.Refused.of(std.text.from_utf8_lossy(filled(Rim.left().to_u64(), { mut into => Rim.take(mut into) }))) }
 
 /// JavaScript has one kind of number, so a whole one arrives as 5.0, which is seen when it becomes text or JSON. The question makes it whole
 /// again. The plus takes away the type that a CAST has, since a value that is bound has none and is compared differently.
@@ -117,76 +106,6 @@ priv fn marked(text: str, values: [sql.Val]) -> str {
     }
     out.push(text[from..])
     out
-}
-
-// How a value stands in what crosses: one byte for what it is, then eight for a number, or four for a length and as many as that.
-priv const NULL: u8 = 0
-priv const WHOLE: u8 = 1
-priv const REAL: u8 = 2
-priv const TEXT: u8 = 3
-priv const BYTES: u8 = 4
-
-/// The largest whole number up to which JavaScript has them all. What is larger goes as text, and the CAST reads all of its digits.
-priv const EXACT: i64 = 9_007_199_254_740_992
-
-priv fn packed(values: [sql.Val]) -> std.bytes.Bytes {
-    let out = std.bytes.Bytes.new()
-    for one in values {
-        match one {
-            .Null | .Ext { .. } => out.push_byte(NULL),
-            .Bool(yes) => put_number(mut out, WHOLE, if yes { 1.0 } else { 0.0 }),
-            .Int(n) => if n > EXACT || n < -EXACT { put_bytes(mut out, TEXT, "$n") } else { put_number(mut out, WHOLE, n.to_f64()) },
-            .Real(n) => put_number(mut out, REAL, n),
-            .Text(text) => put_bytes(mut out, TEXT, text),
-            .Bytes(bytes) => put_bytes(mut out, BYTES, bytes),
-        }
-    }
-    out
-}
-
-priv fn put_number(mut out: std.bytes.Bytes, kind: u8, n: f64) {
-    out.push_byte(kind)
-    out.push_u64_le(n.to_bits())
-}
-
-priv fn put_bytes(mut out: std.bytes.Bytes, kind: u8, bytes: [u8]) {
-    out.push_byte(kind)
-    out.push_u32_le(bytes.len().to_u32())
-    out.push_bytes(bytes)
-}
-
-/// Reads what the rim has written: how many columns and rows, the names of the columns, and then every value.
-priv fn unpacked(bytes: [u8]) -> sql.Rows {
-    let at: u64 = 8
-    let columns: Vec<str> = []
-    for _ in 0..std.bytes.load_u32_le(bytes, 0) { columns.push(std.text.from_utf8_lossy(next_bytes(bytes, mut at))) }
-    let items: Vec<sql.Record> = []
-    for _ in 0..std.bytes.load_u32_le(bytes, 4) {
-        let vals: Vec<sql.Val> = Vec.with_capacity(columns.len())
-        for _ in 0..columns.len() {
-            let kind = bytes[at]
-            at += 1
-            vals.push(match kind {
-                WHOLE | REAL => {
-                    let n = std.f64.from_bits(std.bytes.load_u64_le(bytes, at))
-                    at += 8
-                    if kind == WHOLE { sql.Val.Int(n.to_i64()) } else { sql.Val.Real(n) }
-                },
-                TEXT => .Text(std.text.from_utf8_lossy(next_bytes(bytes, mut at))),
-                BYTES => .Bytes(std.slice.to_vec(next_bytes(bytes, mut at))),
-                _ => .Null,
-            })
-        }
-        items.push(sql.Record { vals })
-    }
-    sql.Rows { columns, items }
-}
-
-/// A length and as many bytes as that.
-priv fn next_bytes(bytes: [u8], mut at: u64) -> [u8] from { bytes } {
-    let from = at + 4
-    at = from + std.bytes.load_u32_le(bytes, at).to_u64()
-    bytes[from..at]
 }
 
 pub layer Crypto.Object: host.Crypto needs { Rim } {

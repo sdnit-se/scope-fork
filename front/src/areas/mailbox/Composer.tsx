@@ -47,6 +47,8 @@ export const Composer = ({
     text: string;
     from: string;
     also: string;
+    /** What it was last sent as, for whoever never heard whether it went. */
+    reply: string;
   }>(`reply of ${thread}`);
   const text = draft.text ?? '';
   // Whoever is not in the latest mail any more gets no answer to it.
@@ -80,6 +82,20 @@ export const Composer = ({
       ?.address ?? '';
   useEffect(() => setLook(undefined), [thread]);
 
+  // The page was gone before the answer came, and the reply had been taken. Whoever finds it here still would send it twice.
+  const isTaken =
+    useFind('reply', {
+      fields: [],
+      where: { field: 'id', is: draft.reply ?? [] },
+    })?.some(({ id }) => id === draft.reply) === true;
+  useEffect(() => {
+    if (!isTaken || working) return;
+    letGo();
+    setLook(undefined);
+    setOpen(false);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTaken, working]);
+
   const ask = {
     thread,
     from,
@@ -110,6 +126,7 @@ export const Composer = ({
   const send = () =>
     attempt(async () => {
       if (!look) return;
+      write({ reply: look.shown.reply });
       await scope.act('reply.write', ask, { id: look.id, expect: look.seen });
       setLook(undefined);
       letGo();

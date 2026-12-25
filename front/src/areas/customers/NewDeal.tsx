@@ -62,12 +62,13 @@ export default function NewDeal() {
   const { enqueueToast } = useToast();
   const { closeSidePanelMenu } = useSidePanelMenu();
   const navigate = useNavigateApp();
-  // The deal has its id before it is saved, so that trying again never makes a second one.
-  const id = useRef(v4());
-  const [{ name = '', typed = '' }, write, letGo] = useDraft<{
+  const [{ name = '', typed = '', deal: tried }, write, letGo] = useDraft<{
     name: string;
     typed: string;
+    deal: string;
   }>(`new deal with ${person}`);
+  // The deal has its id before it is saved, so that trying again never makes a second one, also when the page was loaded anew.
+  const id = useRef(tried ?? v4());
   const [isAsked, setIsAsked] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -83,6 +84,7 @@ export default function NewDeal() {
     if (isUnnamed || isWrong || isBusy) return;
     setIsBusy(true);
     setFailed(undefined);
+    write({ deal: id.current });
     const deal = {
       name: name.trim(),
       amount: amount === null ? null : { amount, currency: 'SEK' },

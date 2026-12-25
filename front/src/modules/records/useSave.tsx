@@ -106,7 +106,7 @@ export const useSorry = () => {
 type Store = ReturnType<typeof useStore>;
 
 /** A name that is worked out until somebody writes one is written in a field of its own. */
-const through = (store: Store, name: string, values: Values): Values => {
+export const through = (store: Store, name: string, values: Values): Values => {
   const kind = kindOf(store.get(kindsState), name);
 
   return Object.fromEntries(

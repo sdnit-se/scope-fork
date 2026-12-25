@@ -444,6 +444,13 @@ const TableSettings = ({
   const kinds = useAtomValue(kindsState);
   const { rows = [] } = useRows('view', {
     fields: ['name', 'kind'],
+    // Nobody else would see one of somebody's own.
+    where: {
+      any: [
+        { field: 'owner', empty: true },
+        ...(table.view ? [{ field: 'id', is: table.view }] : []),
+      ],
+    },
     order: ['name'],
     limit: 2000,
   });
@@ -460,6 +467,7 @@ const TableSettings = ({
         }))}
         onPick={(view) => onTable({ view })}
       />
+      <p>{t`Only views that everybody sees stand here.`}</p>
       <Figure
         label={t`Rows at most`}
         value={table.limit ?? 10}

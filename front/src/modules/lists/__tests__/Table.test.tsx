@@ -158,6 +158,17 @@ describe('the keyboard on a cell', () => {
     expect(await screen.findByDisplayValue('golf')).toHaveFocus();
   });
 
+  it('has the box there for the next letter, also when the cell was scrolled away', async () => {
+    const { changed, goTo } = await begin('name');
+    await goTo(8);
+    fireEvent.keyDown(document.body, { key: 'N', code: 'KeyN' });
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    fireEvent.pointerDown(document.querySelector('[data-row="id-deal 005"] [data-cell="name"]')!);
+    await userEvent.click(document.querySelector('[data-row="id-deal 005"] [data-cell="name"]')!);
+    expect(await screen.findByDisplayValue('deal 005')).toHaveFocus();
+    expect(changed()).toEqual([[expect.objectContaining({ id: 'id-deal 002', set: { name: 'N' } })]]);
+  });
+
   it('changes nothing that somebody has scrolled away from', async () => {
     const { changed, goTo } = await begin('stage');
     await goTo(8);

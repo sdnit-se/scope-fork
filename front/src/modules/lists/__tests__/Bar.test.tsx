@@ -96,20 +96,17 @@ it('takes away one test after the other when both are on one field', async () =>
   expect(asked.where).toBeUndefined();
 });
 
-it('is back where somebody was before a link once they take its last test away', async () => {
-  const asked = start({});
-  act(() => asked.tried!((was) => led({ ...was, where: { field: 'stage', is: ['won'] } }, { where: { all: [{ field: 'name', has: 'net' }, { field: 'amount', from: 1000 }] } }, null)));
+it('offers the way back from a link for as long as it is shown, also when its test has been taken away', async () => {
+  const asked = start({ field: 'chance', from: 0.5 });
+  expect(screen.queryByText('Återställ')).toBeNull();
+  act(() => asked.tried!((was) => led({ ...was, where: { field: 'stage', is: ['won'] } }, { where: { field: 'name', has: 'net' } }, null)));
   await userEvent.click(await screen.findByTestId('remove-icon-name'));
-  expect(asked.where).toEqual({ field: 'amount', from: 1000 });
-  await userEvent.click(screen.getByTestId('remove-icon-amount'));
-  expect(asked.where).toEqual({ field: 'stage', is: ['won'] });
-  // The page of the trash leads here too.
-  act(() => asked.tried!((was) => led(was, { where: null, trashed: true, order: ['trashed_at'] }, null)));
-  await userEvent.click(await screen.findByTestId('remove-icon-Raderad'));
-  expect(asked.where).toEqual({ field: 'stage', is: ['won'] });
-  expect(screen.queryByTestId('remove-icon-Raderad')).toBeNull();
-  await userEvent.click(screen.getByTestId('remove-icon-stage'));
   expect(asked.where).toBeUndefined();
+  await userEvent.click(screen.getByText('Återställ'));
+  expect(asked.where).toEqual({ field: 'stage', is: ['won'] });
+  await userEvent.click(screen.getByText('Återställ'));
+  expect(asked.where).toEqual({ field: 'chance', from: 0.5 });
+  expect(screen.queryByText('Återställ')).toBeNull();
 });
 
 it('leaves the columns that somebody has arranged when they reset what they asked', async () => {

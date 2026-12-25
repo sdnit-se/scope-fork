@@ -145,12 +145,10 @@ export type List = {
   limit?: number;
   /** What a view would ask for to show exactly this. */
   asked: View['ask'];
-  /** Whether the tests, the words or the order are others than the view has. */
+  /** Whether the tests, the words or the order are others than the view has, or a link brought them here and nothing of it is kept yet. */
   isTried: boolean;
   /** Whether anything at all is, such as the columns or the groups. */
   isOther: boolean;
-  /** Whether a link brought them here, and what it asks is still shown. */
-  isLed: boolean;
   mayKeep: boolean;
   tryOut: (tried: Tried) => void;
   /** Changes a view that is somebody's own, and one that is everybody's only for whoever does it. */
@@ -196,7 +194,7 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
     const isOwn = kept.owner !== null;
     const isLed = before !== undefined;
     const within = withinShown(kind, view);
-    const isTried = !same(asked.where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
+    const isTried = isLed || !same(asked.where, kept.ask.where) || !same(orderOf(kind, order), orderOf(kind, kept.ask.order));
 
     return {
       place,
@@ -212,7 +210,6 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
       order: orderOf(kind, order),
       isTried,
       isOther: isTried || (['columns', 'groups', 'looks'] as const).some((one) => !same(view[one], kept[one])),
-      isLed,
       mayKeep,
       tryOut,
       set: ({ columns, groups, looks, ...rest }) => {

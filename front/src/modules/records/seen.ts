@@ -27,6 +27,16 @@ const place = (id: string) => recordStoreFamilyState.atomFamily(id);
 export const seen = (store: Store, id: string) =>
   store.get(place(id)) as Row | null | undefined;
 
+/**
+ * A row as it stands on the screen: with what somebody has just typed, before the server has answered. The one that a page was given is without
+ * it, and whoever opened that to look and left it would save the old value over the new one.
+ */
+export const useNow = (given: Row): Row => {
+  const now = useAtomValue(place(given.id));
+
+  return useMemo<Row>(() => ({ ...given, ...now }), [given, now]);
+};
+
 /** Puts rows where cells read them, each under its id. A row keeps the fields that this answer did not ask for. */
 export const see = (store: Store, kind: string, rows: Row[]) => {
   for (const row of rows) {

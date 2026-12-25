@@ -25,14 +25,13 @@ import { useOpenFieldInputEditMode } from '@/object-record/record-field/ui/hooks
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { RecordInlineCellButton } from '@/object-record/record-inline-cell/components/RecordInlineCellEditButton';
 import { RecordInlineCellEditMode } from '@/object-record/record-inline-cell/components/RecordInlineCellEditMode';
-import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { goOn } from '@/records/goOn';
 import { Input } from '@/records/Input';
+import { useNow } from '@/records/seen';
 import { Shown } from '@/records/Shown';
 import { useSave } from '@/records/useSave';
 import { isEmpty, mayEdit, type Row } from '@/records/values';
-import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { word } from '~/areas/word';
 
 const StyledCell = styled.div`
@@ -175,10 +174,7 @@ const useCell = (
   }: Pick<CellProps, 'kind' | 'field' | 'row' | 'place'>,
   isOpenAtFirst = false,
 ) => {
-  // What somebody has just typed stands there before the server has answered. The row that the page was given is without it, and whoever opened
-  // that to look and left it would save the old value over the new one.
-  const now = useAtomFamilyStateValue(recordStoreFamilyState, given.id);
-  const row = useMemo<Row>(() => ({ ...given, ...now }), [given, now]);
+  const row = useNow(given);
   const save = useSave();
   const { openFieldInput, closeFieldInput } = useOpenFieldInputEditMode();
   const [isHovered, setIsHovered] = useState(false);

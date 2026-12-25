@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { scope } from 'scope';
+import { type Find, scope } from 'scope';
 
 import { around, field, kind } from '@/records/__tests__/cell';
 import { Cell } from '@/records/Cell';
@@ -56,6 +56,40 @@ it('chooses a record where none is linked yet, also beside the word that stands 
   await userEvent.click(beside);
 
   expect(await screen.findByPlaceholderText('Sök')).toHaveFocus();
+});
+
+it('has the fields of the one that has just been picked below its name', async () => {
+  const company = kind('company', [field('name'), field('city')]);
+  const deal = kind('deal', [field('firm', { type: 'link', links: 'company' })]);
+  const { store, World } = around([deal, company]);
+  const all = [
+    { id: 'c1', name: 'Nordkraft', city: 'Umeå' },
+    { id: 'c2', name: 'Sydkraft', city: 'Malmö' },
+  ];
+  const asked = jest.spyOn(scope, 'act').mockImplementation((async (
+    _: string,
+    { where }: Find,
+  ) => ({
+    answer: { rows: all.filter(({ id }) => id === where?.is), rests: [] },
+  })) as unknown as typeof scope.act);
+  const row = { id: 'moved', firm: { id: 'c1', name: 'Nordkraft' } };
+  render(
+    <LinkBlock
+      block={{ id: 'b', type: 'field', field: 'firm' }}
+      kind={deal}
+      row={row}
+      field={deal.fields[0]}
+    />,
+    { wrapper: World },
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Visa fält' }));
+  expect(await screen.findByText('Umeå')).toBeVisible();
+  // It has been picked, and the page has not been asked for anew.
+  act(() => see(store, 'deal', [{ id: 'moved', firm: { id: 'c2', name: 'Sydkraft' } }]));
+  await userEvent.click(await screen.findByRole('button', { name: 'Visa fält' }));
+  expect(await screen.findByText('Malmö')).toBeVisible();
+  expect(screen.queryByText('Umeå')).toBeNull();
+  asked.mockRestore();
 });
 
 it('goes on to the next field with Tab, and has all that is typed at once', async () => {

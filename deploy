@@ -7,7 +7,7 @@
 //     ./deploy crm --here 8800      the same thing on this machine, with nobody's account, at http://localhost:8800
 //     ./deploy build                only builds, which another machine may do. What has not changed is not built again
 //
-// With --program another one goes there than Scope itself, such as cloud/prove, for trials.
+// For trials, --program puts another program there than Scope itself, such as cloud/prove, --main other JavaScript than cloud/main.js, and --beside one more file of it.
 //
 // What only a person can do: have an account, press "Allow" once (`cloud/node_modules/.bin/cf auth login`), and take the paid plan, 5 dollars a month, and R2
 // there. A domain other than workers.dev has to be in that account. With --gated nobody comes in without the address that is printed at the end.
@@ -26,7 +26,7 @@ const root = import.meta.dir, cloud = `${root}/cloud`, built = `${cloud}/build`,
 const KEPT_FOR = 30 * DAYS, MOST_FILES = 15_000
 
 const args = process.argv.slice(2), told = (name: string) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : args.splice(i, 2)[1] }, has = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 && !!args.splice(i, 1) }
-const account = told("account"), profile = told("profile"), address = told("address")?.replace(/\/$/, ""), port = told("here"), gated = has("gated"), program = told("program") ?? "cloud/trial", [name = "", what = ""] = args
+const account = told("account"), profile = told("profile"), address = told("address")?.replace(/\/$/, ""), port = told("here"), gated = has("gated"), program = told("program") ?? "cloud/trial", main = told("main"), beside = told("beside"), [name = "", what = ""] = args
 const stop = (why: string): never => { console.error(why); process.exit(1) }
 process.on("uncaughtException", (e) => stop(e.message)); process.on("unhandledRejection", (e) => stop(e instanceof Error ? e.message : `${e}`))
 /** Neither an account's id nor anything that opens something is printed. */
@@ -69,7 +69,7 @@ const build = async () => {
       await run(["bun", "run", "build", "--outDir", `${built}/front`, "--emptyOutDir"], { cwd: `${root}/front` })
     })),
   ])
-  return createHash("sha256").update(made + program + (await screens()) + rim).digest("hex").slice(0, 12)
+  return createHash("sha256").update(made + program + (await screens()) + rim + [main, beside].map((one) => (one ? readFileSync(`${root}/${one}`) : "")).join("")).digest("hex").slice(0, 12)
 }
 
 const files_in = (dir: string, at = ""): string[] => readdirSync(`${dir}${at}`, { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? files_in(dir, `${at}/${one.name}`) : [`${at}/${one.name}`]))
@@ -101,7 +101,7 @@ const with_older = async (assets: string, older: string, address: string) => {
   return before.length
 }
 
-const modules = Object.fromEntries(Object.keys(MODULES).map((one) => [one, one === "scope.wasm" ? `${built}/${one}` : `${cloud}/${one}`]))
+const modules = { ...Object.fromEntries(Object.keys(MODULES).map((one) => [one, one === "scope.wasm" ? `${built}/${one}` : `${cloud}/${one}`])), ...(main && { "main.js": `${root}/${main}` }), ...(beside && { [beside.split("/").pop()!]: `${root}/${beside}` }) }
 const shelf = `${cloud}/.deployed/${name}`
 
 if (name === "build") { say(`${await build()} is built`); process.exit() }

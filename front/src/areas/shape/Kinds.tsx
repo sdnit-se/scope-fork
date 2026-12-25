@@ -12,7 +12,6 @@ import { SettingsRow } from 'twenty-ui/components/settings';
 import {
   IconArchive,
   IconChevronRight,
-  IconEye,
   IconPlus,
   IconSettings,
   useIcons,
@@ -214,18 +213,6 @@ const Kinds = () => {
               </TableBody>
             </Table>
           </StyledScroll>
-        </Section.Root>
-        <Section.Root>
-          <Section.Header
-            title={t`Visualize data model`}
-            description={t`See your data structure as an interactive diagram`}
-          />
-          <NavigationButton
-            to={getSettingsPath(SettingsPath.ObjectOverview)}
-            size="md"
-            startIcon={<IconEye />}
-            variant="outline"
-          >{t`Visualize`}</NavigationButton>
         </Section.Root>
       </SettingsPageContainer>
     </SettingsPageLayout>

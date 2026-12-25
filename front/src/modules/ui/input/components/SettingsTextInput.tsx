@@ -20,6 +20,8 @@ export type SettingsTextInputProps = TextInputComponentProps & {
 
 export const SettingsTextInput = ({
   instanceId,
+  value,
+  onChange,
   onFocus,
   onBlur,
   onInputEnter,
@@ -30,6 +32,9 @@ export const SettingsTextInput = ({
   ...props
 }: SettingsTextInputProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  /** What stood there before somebody began to write. */
+  const before = useRef<string>(undefined);
+  const letBe = useRef(false);
 
   const [isFocused, setIsFocused] = useState(false);
 
@@ -68,8 +73,14 @@ export const SettingsTextInput = ({
     }
   };
 
+  const handleChange = (text: string) => {
+    before.current ??= String(value ?? '');
+    onChange?.(text);
+  };
+
   const handleBlur: FocusEventHandler<HTMLInputElement> = (e) => {
-    onBlur?.(e);
+    if (!letBe.current) onBlur?.(e);
+    before.current = undefined;
     setIsFocused(false);
 
     if (!disableHotkeys) {
@@ -82,7 +93,11 @@ export const SettingsTextInput = ({
       return;
     }
     if (isDefined(inputRef) && 'current' in inputRef) {
+      // A box that saves when it is left would else save what somebody has thought better of.
+      if (onBlur && before.current !== undefined) onChange?.(before.current);
+      letBe.current = true;
       inputRef.current?.blur();
+      letBe.current = false;
       setIsFocused(false);
     }
   };
@@ -124,6 +139,8 @@ export const SettingsTextInput = ({
       ref={inputRef}
       fullWidth
       {...props}
+      value={value}
+      onChange={handleChange}
       dataTestId={dataTestId}
       onFocus={handleFocus}
       onBlur={handleBlur}

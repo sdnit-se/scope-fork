@@ -181,7 +181,7 @@ test "off stops all of it, a test goes only to ourselves, and turning it up asks
             assert refusal(sven, "mailings.turn", scope.mailings.Turn { to: "on", waiting: .None }).starts_with("forbidden") && refusal(olga, "mailings.turn", scope.mailings.Turn { to: "on", waiting: .None }).starts_with("moved: 1 copies wait")
             assert refusal(sven, "mailings.turn", scope.mailings.Turn { to: "off", waiting: .None }) == "done" && refusal(sven, "mailings.turn", scope.mailings.Turn { to: "up", waiting: .None }).starts_with("invalid")
             assert at(tried(olga, "mailings.standing", Nothing {})?, "turned_by") == "Sven"
-            let _ = tried(olga, "mailing.move", scope.mailings.MoveMailing { mailing: uuid(mailing)?, at: "2026-01-01T00:00:00Z" })?
+            it_is("2126-01-01T00:00:00Z")?
             let _ = all_done()?
             assert copies(mailing)? == "test:off" && mails_sent() == 0
             assert refusal(sven, "mailing.test", scope.mailings.TestMailing { draft: mail, to: "test@example.test", from: "hello@example.test" }) == "invalid: Mail to many is turned off."
@@ -272,9 +272,13 @@ test "a mailing waits for its time, is moved until it begins, and is stopped by 
             let emails = ["p$i@acme.example" for i in 100..150]
             let (list, _) = listed_people(olga, emails)?
             let mail = mail_to(olga, list, "business")?
+            // A time that has passed would send it at once, which is not what they have chosen.
+            let no = "invalid: That time has passed. Choose another one."
+            assert pressed(olga, mail, .Some("2026-01-02T00:00:00Z")) == no
             let first = uuid(pressed(olga, mail, .Some("2126-01-01T08:00:00+01:00")))?
             assert all_done()? == 0 && refusal(sven, "mailing.move", scope.mailings.MoveMailing { mailing: first, at: "2126-01-02T00:00:00Z" }).starts_with("forbidden")
             let _ = tried(olga, "mailing.move", scope.mailings.MoveMailing { mailing: first, at: "2126-01-02T00:00:00Z" })?
+            assert refusal(olga, "mailing.move", scope.mailings.MoveMailing { mailing: first, at: "2026-01-02T00:00:00Z" }) == no
             // The time that it had is over, and nothing happens then.
             Db.say("UPDATE call SET due = now() WHERE steps::text LIKE '%2126-01-01%'")?
             let _ = all_done()?

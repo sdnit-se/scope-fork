@@ -73,11 +73,14 @@ const remembered = (): Record<string, Asked[]> => {
   }
 };
 
-/** Keeps what this page has asked, for the next time that somebody begins at its address. */
+/** What was asked ahead at this start. */
+let ahead: Asked[] = [];
+
+/** Keeps what this page has asked by itself, for the next time that somebody begins at its address. */
 export const rememberFirst = () => {
   const { [here]: _, ...others } = remembered();
   const asked = scope
-    .asked()
+    .asked(ahead)
     .filter(([name]) => name === 'find' || name === 'total');
   try {
     window.localStorage.setItem(
@@ -99,7 +102,8 @@ let stops: (() => void)[] = [];
  * is going to ask now.
  */
 export const askFirst = () => {
-  const before = (remembered()[here] ?? []).map(
+  ahead = remembered()[here] ?? [];
+  const before = ahead.map(
     (asked) => () =>
       scope.act(...asked).then(({ answer }) => answer as { rests: string[] }),
   );

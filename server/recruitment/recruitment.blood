@@ -53,7 +53,7 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Vault } fails { scop
     b.field("came_from", "How they came in", .Choice)
     b.field("pool_consent", "Agreed to be in the talent pool", .Date)
     b.field("pool_evidence", "Where that is written", .Text)
-    b.field("pool_until", "In the talent pool until", .Date, formula: "CASE WHEN t.pool_consent <= current_date THEN (t.pool_consent + interval '1 year')::date END", reads: "pool_consent")
+    b.field("pool_until", "In the talent pool until", .Date, formula: "CASE WHEN t.pool_consent <= ${scope.TODAY} THEN (t.pool_consent + interval '1 year')::date END", reads: "pool_consent")
     b.field("pool", "Talent pool", .Choice, choices: "in=In the talent pool, expired=The year is over: ask again or erase, review=No reason to keep it: ask or erase", formula: POOL, reads: "pool_consent candidate came_from known_as application.person application.stage application.closed_on application.confirmed_at hold.held")
     b.goes_by("person.known_as", "recruitment", "It is what makes somebody a candidate, whom no mailing is sold to.")
     b.goes_by("application.stage", "hired lost", "A case that is hired or lost is closed, and its time begins to run.")
@@ -125,7 +125,7 @@ priv const BY_WHAT_THEY_ARE: str = """
 /// A yes holds for a year. Without one there has to be a case that is still kept, or there is no reason to know a candidate, or somebody of
 /// whom it is written how they came in as one.
 priv const POOL: str = """
-    CASE WHEN t.pool_consent <= current_date THEN CASE WHEN t.pool_consent + interval '1 year' > now() THEN 'in' ELSE 'expired' END
+    CASE WHEN t.pool_consent <= ${scope.TODAY} THEN CASE WHEN t.pool_consent + interval '1 year' > ${scope.TODAY} THEN 'in' ELSE 'expired' END
       WHEN t.pool_consent IS NOT NULL OR (t.came_from IS NOT NULL OR is_candidate(t.id)) AND NOT EXISTS (SELECT FROM application a WHERE a.person = t.id AND a.trashed_at IS NULL AND (case_state(a.id, a.stage, a.closed_on, a.confirmed_at)).state <> 'over') THEN 'review' END
     """
 

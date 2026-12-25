@@ -263,6 +263,14 @@ test "a yes to the talent pool holds for a year, and a candidate without one nee
             }
             let _ = tried(rut, "change", these([Change.to("person", kim, [to("pool_consent", "2024-02-29")])]))?
             assert case_says(rut, "person", kim, "pool_until")? == "2025-02-28"
+            // A yes of today counts from midnight in Sweden, when it is the day before in Greenwich, and so does the day when it ends.
+            let _ = as_scope([Change.to("setting", id_of("setting:zone"), [to("value", "Europe/Stockholm")])])?
+            it_is("2027-02-28T23:30:00Z")?
+            for (date, says) in [("2027-03-01", "in 2028-03-01"), ("2026-03-02", "in 2027-03-02"), ("2026-03-01", "expired 2027-03-01"), ("2027-03-02", "review null")] {
+                let _ = tried(rut, "change", these([Change.to("person", kim, [to("pool_consent", date)])]))?
+                let said = "${case_says(rut, "person", kim, "pool")?} ${case_says(rut, "person", kim, "pool_until")?}"
+                std.test.assert_msg(said == says, "$date: $said")
+            }
         }
     }
 }

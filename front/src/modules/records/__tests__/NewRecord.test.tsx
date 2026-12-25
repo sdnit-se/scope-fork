@@ -278,11 +278,14 @@ it('has in the text of a note what somebody writes on after Enter in its name', 
 
 it('opens what somebody has left once more with a space, and keeps it when no field comes after it', async () => {
   serve();
-  await begin(around([kind('deal', [field('name')])]), ['name']);
+  await begin(undefined, ['name']);
+  expect(screen.getByText(/Alla fält/)).toBeVisible();
   await screen.findByRole('textbox');
   await userEvent.keyboard('Åkeriet{Enter}');
   await waitFor(() => expect(screen.getByLabelText('name')).toHaveFocus());
   await userEvent.keyboard('x');
+  await new Promise((next) => setTimeout(next, 20));
+  expect(screen.getByLabelText('name')).toHaveFocus();
   expect(screen.getByLabelText('name')).toHaveTextContent('Åkeriet');
   await userEvent.keyboard(' ');
   expect(await screen.findByRole('textbox')).toHaveValue('Åkeriet');

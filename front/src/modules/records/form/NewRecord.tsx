@@ -261,7 +261,9 @@ const Fields = ({ form, kind, page }: FormProps) => {
       const typeOf = (one: HTMLElement) =>
         fieldOf(kind, one.dataset.field ?? '')?.type;
       const next = letter
-        ? all.slice(at + 1).find((one) => typeOf(one) !== 'flag')
+        ? all
+            .slice(at + 1)
+            .find((one) => one.dataset.field && typeOf(one) !== 'flag')
         : all[at + (event.shiftKey ? -1 : 1)];
       if (next === undefined) return;
       event.preventDefault();

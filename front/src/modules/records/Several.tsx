@@ -97,7 +97,7 @@ type SeveralProps = {
 
 /** Edits addresses, numbers, links and words of one's own: one, or as many as the field has room for, the main one first. */
 export const Several = ({ field, row, typed }: SeveralProps) => {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const copy = useCopy();
   const { onEnter, onEscape, onClickOutside, onSubmit, onTab, onShiftTab } =
     useContext(FieldInputEventContext);
@@ -269,10 +269,8 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
     );
   const shown = alone && isOpen ? [] : found;
   const compact = all.length > 0 && !alone ? 'compact' : 'default';
-  // A number without its country is read the way the reader's own country writes it.
-  const country = new Intl.Locale(i18n.locale).region as
-    | CountryCode
-    | undefined;
+  // The one that the company is in, whatever the reader's browser says. The server reads a number without its country so too.
+  const country = field.country as CountryCode | undefined;
   /** The box for a number keeps nothing but its digits, so several in one line would become one that is none. */
   const pasteNumbers = (event: ClipboardEvent) => {
     const texts = apart(event.clipboardData.getData('text'));

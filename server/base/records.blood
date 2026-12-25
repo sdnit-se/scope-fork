@@ -17,6 +17,8 @@ pub service Records {
     fn put(changes: Vec<Change>) -> u64 fails { Refusal };
     /// Deletes a record and all that was known about it.
     fn erase(id: Id) fails { Refusal };
+    /// The same for many, which takes little longer than for one.
+    fn erase_all(ids: Vec<Id>) fails { Refusal };
     /// Puts back everything these calls changed, and what followed from it.
     fn undo(calls: Vec<Id>) -> u64 fails { Refusal };
     /// The bytes of a file, in parts of `PART_OF_FILE`, the last one maybe less. They have the rights of their record and go when it is erased.
@@ -126,7 +128,8 @@ pub layer Records.Live: Records needs { Db, Vault, Working } {
     fn told(ask: Since) -> Vec<Told> fails { Refusal } { recalled(Working.now().by, ask)? }
     fn kinds() -> Vec<Kind> fails { Refusal } { shapes(Working.now().by)? }
     fn put(changes: Vec<Change>) -> u64 fails { Refusal } { if changes.is_empty() { 0 } else { apart({ => try written(Working.now(), changes) })? } }
-    fn erase(id: Id) fails { Refusal } { erased(Working.now(), id)? }
+    fn erase(id: Id) fails { Refusal } { erased(Working.now(), [id])? }
+    fn erase_all(ids: Vec<Id>) fails { Refusal } { erased(Working.now(), ids)? }
     fn undo(calls: Vec<Id>) -> u64 fails { Refusal } { taken_back(Working.now(), calls)? }
     fn store(id: Id, part: u64, bytes: Vec<u8>) fails { Refusal } { part_kept(Working.now(), id, part, bytes)? }
     fn stored(id: Id, part: u64) -> Vec<u8> fails { Refusal } { part_read(hand(Working.now()), id, part)? }
@@ -156,6 +159,7 @@ pub layer Records.Shut: Records {
     fn kinds() -> Vec<Kind> fails { Refusal } { fail shut() }
     fn put(_changes: Vec<Change>) -> u64 fails { Refusal } { fail shut() }
     fn erase(_id: Id) fails { Refusal } { fail shut() }
+    fn erase_all(_ids: Vec<Id>) fails { Refusal } { fail shut() }
     fn undo(_calls: Vec<Id>) -> u64 fails { Refusal } { fail shut() }
     fn store(_id: Id, _part: u64, _bytes: Vec<u8>) fails { Refusal } { fail shut() }
     fn stored(_id: Id, _part: u64) -> Vec<u8> fails { Refusal } { fail shut() }

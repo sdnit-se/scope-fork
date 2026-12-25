@@ -122,7 +122,7 @@ it.each([
 it('adds the number that is typed right after a Tab to those that are there', async () => {
   const person = kind('person', [
     field('place'),
-    field('phone', { type: 'phone', shown: { more: 'more_phones' } }),
+    field('phone', { type: 'phone', country: 'SE', shown: { more: 'more_phones' } }),
     field('more_phones', { type: 'phones' }),
   ]);
   const { World } = around([person]);

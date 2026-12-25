@@ -125,8 +125,16 @@ test "nothing changes hands while something differs, does not fit or is half of 
             assert refused_there("UPDATE \"messageList\" SET name = 'open' WHERE id = n(142)") == "done" && refused_here("UPDATE list SET name = 'x'").starts_with("This is still kept") && here("SELECT count(*) AS n FROM move.handed")? == "0"
             // Somebody knows of the one, and it is not a different one.
             assert handing(["audience"], 2)?.contains("do not fit") && handing(["audience"], 1)? == "done"
-            let twice = try handing(["audience"])
+            // Whoever starts the same again hears that it is done, and part of it is a mistake.
+            // What a way back laid to rest before it was cut off is awake again.
+            New.say("INSERT INTO resting VALUES ('audience', now())")?
+            assert handing(["audience"])? == "done" && here("SELECT count(*) AS n FROM move.handed")? == "1" && here("SELECT count(*) AS n FROM resting WHERE area = 'audience'")? == "0"
+            let twice = try handing(["audience", "activity"])
             assert twice is .Err(e) && e.why == "audience has been handed over already."
+            // One that is on its way back is with nobody.
+            New.say("UPDATE move.handed SET back = true")?
+            assert (try handing(["audience"])) is .Err(e) && e.why.contains("Start `move back` again")
+            New.say("UPDATE move.handed SET back = false")?
             let none = try handing(["boats"])
             assert none is .Err(e) && e.why.starts_with("There is no area called boats.")
         }
@@ -508,6 +516,78 @@ test "whatever is written here is there after it went back, field by field, or i
                 for field in off { if !(kinds[i] == "submission" && field == "made_at") && !said.split("\n").any({ line => line.contains(n(9100 + i)) && (line.contains(field) || line.contains("no place there") || line.contains("did not go back:")) }) { lost.push("${kinds[i]}.$field") } }
             }
             std.test.assert_msg(lost.is_empty(), "${std.text.join(lost, " ")}\n$said")
+        }
+    }
+}
+
+test "a way back that is refused before it begins leaves nothing resting here" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            let r = whole_plan()?
+            let some = [one.clone() for one in r.plan.areas if one != "old"]
+            assert handing(some)? == "done"
+            let rests = "SELECT string_agg(area, ' ' ORDER BY area) AS a FROM resting WHERE area <> 'old'"
+            assert here(rests)? == "-"
+            // All areas are named, as the switch names them, and one of them had not changed hands.
+            let went = try given_back(r, r.plan.areas)
+            assert went is .Err(e) && e.why.contains("has not been handed over")
+            assert refused_here("INSERT INTO company (id, name) VALUES (n(101), 'A')") == "done"
+            assert here(rests)? == "-"
+        }
+    }
+}
+
+test "a way back whose old database hangs up half way leaves people where they are, and goes when it is started again" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        let places = with_pages(old)?
+        provide { Old.Session(PLACES, places), New.Session(new) } {
+            let r = whole_plan()?
+            assert handing(r.plan.areas)? == "done"
+            done_here("INSERT INTO company (id, name) VALUES (n(101), 'A')")?
+            // As when the system ends a process of PostgreSQL that wants too much.
+            there("CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$$$ BEGIN PERFORM pg_terminate_backend(pg_backend_pid()); RETURN NEW; END $$$$; CREATE TRIGGER no BEFORE INSERT ON company FOR EACH ROW EXECUTE FUNCTION no()")?
+            let went = try given_back(r, r.plan.areas)
+            assert went is .Err(e) && e.why != ""
+            assert refused_here("UPDATE company SET city = 'Lund'") == "done" && here("SELECT count(*) AS n FROM resting")? == "0"
+        }
+        // The same when it hangs up before anything is written.
+        provide { Old.Session(PLACES, places), New.Session(new) } {
+            let r = whole_plan()?
+            let _ = try there("SELECT pg_terminate_backend(pg_backend_pid())")
+            assert (try given_back(r, r.plan.areas)).is_err() && refused_here("UPDATE company SET city = 'Lund'") == "done" && here("SELECT count(*) AS n FROM resting")? == "0"
+        }
+        provide { Old.Session(PLACES, places), New.Session(new) } {
+            there("DROP TRIGGER no ON company")?
+            let _ = giving(whole_plan()?.plan.areas)?
+            assert asked_there("SELECT name || \"addressAddressCity\" AS a FROM company")? == "ALund" && refused_there("UPDATE company SET name = 'B'") == "done"
+        }
+    }
+}
+
+test "the comparison afterwards also looks at what was laid in the last moment, and between the forms and the rest" {
+    provide { Trying } {
+        let (old, new) = trial()?
+        provide { Old.Session(PLACES, with_pages(old)?), New.Session(new) } {
+            there("INSERT INTO company (id, name) VALUES (n(101), 'A'), (n(103), 'C'), (n(104), 'D')")?
+            let r = whole_plan()?
+            let _ = laid_again()?
+            // As the evening goes: the door for forms first, and the rest some minutes later.
+            assert handing(["intake"])? == "done"
+            there("UPDATE company SET name = 'A at last' WHERE id = n(101)")?
+            let _ = laid_again()?
+            let rest = [one.clone() for one in r.plan.areas if one != "intake"]
+            assert looked_over(r, rest, .First)?.1.differs == 0
+            // Written while everything was compared.
+            there("UPDATE company SET name = 'C at last' WHERE id = n(103)")?
+            assert closed_and_handed(r, rest, 0, 0)?.0
+            // As if none had come along.
+            there("ALTER TABLE company DISABLE TRIGGER closed; UPDATE company SET \"addressAddressCity\" = 'Lund'; ALTER TABLE company ENABLE TRIGGER closed")?
+            assert held_after(whole_plan()?)?.differs == 3
+            // What somebody has written in one since is theirs.
+            done_here("UPDATE company SET city = 'Umeå' WHERE id = n(103)")?
+            assert held_after(whole_plan()?)?.differs == 2
         }
     }
 }

@@ -26,10 +26,11 @@ const start = (where: object, order?: string[], type: 'main' | 'side-panel' = 'm
   jest.spyOn(scope, 'act').mockResolvedValue({ answer: { rows: [], groups: [], rests: [] } } as never);
   jest.spyOn(scope, 'watch').mockReturnValue(() => {});
   const view = viewOf({ id: JSON.stringify(where), name: 'All', looks: 'table', ask: { kind: 'deal', where, order }, columns: [], groups: null });
-  const asked: { where?: unknown } = {};
+  const asked: { where?: unknown; columns?: unknown } = {};
   const Said = () => {
-    asked.where = useList().where;
-    return null;
+    const { where, view, set } = useList();
+    Object.assign(asked, { where, columns: view.columns });
+    return <button onClick={() => set({ columns: [{ field: 'name', width: 300 }] })}>Wider</button>;
   };
   const Above = () => (
     <WorkspaceSurfaceContext.Provider value={{ type, instanceId: type, ownsRouteLocation: true }}>
@@ -84,6 +85,22 @@ it('takes a test away when nothing is left in it', async () => {
   await userEvent.click(choice);
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(asked.where).toBeUndefined());
+});
+
+it('takes away one test after the other when both are on one field', async () => {
+  const asked = start({ all: [{ field: 'amount', from: 1000 }, { field: 'amount', to: 5000 }] });
+  await userEvent.click(screen.getAllByTestId('remove-icon-amount')[0]);
+  expect(asked.where).toEqual({ field: 'amount', to: 5000 });
+  await userEvent.click(screen.getByTestId('remove-icon-amount'));
+  expect(asked.where).toBeUndefined();
+});
+
+it('leaves the columns that somebody has arranged when they reset what they asked', async () => {
+  const asked = start({});
+  await userEvent.click(screen.getByText('Wider'));
+  await userEvent.type(screen.getByPlaceholderText('Sök'), 'boat');
+  await userEvent.click(await screen.findByText('Återställ'));
+  expect(asked).toMatchObject({ where: undefined, columns: [{ field: 'name', width: 300 }] });
 });
 
 describe('a rule of an advanced filter that is emptied', () => {

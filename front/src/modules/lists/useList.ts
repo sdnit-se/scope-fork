@@ -20,8 +20,10 @@ export type Tried = Partial<Pick<View, 'columns' | 'groups' | 'looks'>> & {
   order?: string[];
   words?: string;
   trashed?: boolean;
-  /** Whether a link brought them here. What it asks for is shown once, and what they had left stays for the next time. */
-  passing?: boolean;
+  /** What they asked before a link brought them here. What the link asks is shown once, and this comes back after it and stays for the next time. */
+  before?: Pick<Tried, 'where' | 'order'>;
+  /** Whether the columns show too that the view hides. A link leads to all that was counted where it stands. */
+  whole?: boolean;
   /** Whether they look among all, without the tests that the view has of its own, for as long as they look for something. */
   wide?: boolean;
 };
@@ -56,9 +58,14 @@ const left = (name: string): Tried => {
     return {};
   }
 };
-const leave = (name: string, { words: _, trashed: __, wide: ___, passing, ...tried }: Tried) => {
+/** What stands for the next time: how somebody has arranged the list, and what they asked themselves. */
+const lasting = ({ words: _, trashed: __, wide: ___, whole: ____, before, ...rest }: Tried): Tried => ({ ...rest, ...before });
+/** The same without what they asked, or with what they asked before a link brought them here. */
+const unasked = ({ where: _, order: __, ...rest }: Tried) => lasting(rest);
+const leave = (name: string, now: Tried) => {
   // A block on a page has no buttons that would tell of it.
-  if (passing || name.startsWith('block-')) return;
+  if (name.startsWith('block-')) return;
+  const tried = lasting(now);
   try {
     if (Object.values(tried).every((one) => one === undefined)) localStorage.removeItem(keyOf(name));
     else localStorage.setItem(keyOf(name), JSON.stringify(tried));
@@ -66,6 +73,16 @@ const leave = (name: string, { words: _, trashed: __, wide: ___, passing, ...tri
     // A browser that lets nobody keep anything has it until the page closes.
   }
 };
+/** What a link asks, over what somebody has made of the list. What they look for in it, and the trash, were not counted where the link stands. */
+export const led = (was: Tried, link: Tried): Tried => ({
+  ...was,
+  words: undefined,
+  trashed: undefined,
+  wide: undefined,
+  ...link,
+  whole: true,
+  before: was.before ?? { where: was.where, order: was.order },
+});
 /** Two tabs go each their own way, and the one that was changed last is what the next one begins with. */
 export const triedIn = family((name) => {
   const now = atom(left(name));
@@ -140,6 +157,8 @@ export type List = {
   keep: () => Promise<void>;
   /** Shows the view as it is kept. */
   reset: () => void;
+  /** Asks what the view asks, or what they asked before a link brought them here, and leaves how they have arranged it. */
+  unask: () => void;
 };
 
 export const ListContext = createContext<List | null>(null);
@@ -160,7 +179,7 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
 
   return useMemo(() => {
     const kept = { ...saved, groups: groupsNow(kind, saved.groups) };
-    const { where: all = kept.ask.where, order = kept.ask.order, words = '', trashed = false, wide, passing: _, ...shown } = tried;
+    const { where: all = kept.ask.where, order = kept.ask.order, words = '', trashed = false, wide, whole, before: _, ...shown } = tried;
     const [tests, usual] = [testsIn(all ?? undefined), testsIn(kept.ask.where)];
     const more = tests.filter((one) => !usual.some((other) => same(one, other)));
     const isNarrow = more.length < tests.length && (more.length > 0 || words.trim() !== '');
@@ -169,9 +188,16 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
     const said = words.trim() !== '' && { words: words.trim() };
     const view: View = { ...kept, ...shown, ask: { kind: kind.name, where: where ?? undefined, order } };
     view.groups = groupsNow(kind, view.groups);
+    const hidden = whole ? view.groups?.shown : undefined;
+    if (view.groups && hidden) view.groups = { ...view.groups, shown: undefined };
     const mayKeep = isKept(kept) && may.includes('change') && (kept.owner !== null || may.includes('do'));
     const tryOut = (next: Tried) =>
-      setTried((was) => ({ ...was, ...next, ...(next.words?.trim() === '' && { wide: undefined }), ...(isWide && next.where !== undefined && { where: both(...usual, next.where) ?? null }) }));
+      setTried((was) =>
+        // Once nothing is left of what a link asked, they are back where they were.
+        was.before && next.where === null
+          ? { ...unasked(was), words: was.words, trashed: was.trashed }
+          : { ...was, ...next, ...(next.words?.trim() === '' && { wide: undefined }), ...(isWide && next.where !== undefined && { where: both(...usual, next.where) ?? null }) },
+      );
     const asked = { ...view.ask, where: both(view.ask.where, said) };
     const isOwn = kept.owner !== null;
     const within = withinShown(kind, view);
@@ -193,7 +219,10 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
       isOther: isTried || (['columns', 'groups', 'looks'] as const).some((one) => !same(view[one], kept[one])),
       mayKeep,
       tryOut,
-      set: ({ columns, groups, looks, ...rest }) => {
+      set: ({ columns, groups: chosen, looks, ...rest }) => {
+        if (chosen?.shown) tryOut({ whole: undefined });
+        // What shows only for a link is hidden again after it.
+        const groups = chosen && !chosen.shown && hidden && chosen.by === view.groups?.by ? { ...chosen, shown: hidden } : chosen;
         const change = { ...rest, ...(columns && { columns }), ...(groups !== undefined && { groups }), ...(looks && { looks }) };
         if (mayKeep && isOwn) void save('view', kept.id, change);
         else tryOut(change as Tried);
@@ -204,7 +233,8 @@ export const useListOf = (place: string, kind: Kind, views: View[], saved: View,
         const isDone = await save('view', kept.id, { ask: isOwn ? asked : view.ask, columns, groups, looks });
         if (isDone) setTried(({ words, trashed }) => ({ trashed, ...(!isOwn && { words }) }));
       },
-      reset: () => setTried({}),
+      reset: () => setTried(({ before }) => ({ ...before })),
+      unask: () => setTried(unasked),
     };
     // `saved` is the same as long as nothing in it changes.
     // oxlint-disable-next-line react-hooks/exhaustive-deps

@@ -6,7 +6,7 @@ import { type Change, type Find, scope, type Total } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
+import { led, ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { PageFocusId } from '@/types/PageFocusId';
@@ -378,11 +378,53 @@ describe('what somebody makes of a view that is everybody’s', () => {
     store.set(triedIn(NAME), { order: ['-name'], words: 'boat', trashed: true });
     expect(store.get(triedIn(NAME))).toEqual({ order: ['-name'], words: 'boat', trashed: true });
     expect(kept()).toEqual({ order: ['-name'] });
-    // A link shows something once, and what was left stays.
-    store.set(triedIn(NAME), { where: { field: 'name', has: 'x' }, passing: true });
-    expect(kept()).toEqual({ order: ['-name'] });
     store.set(triedIn(NAME), {});
     expect(kept()).toBeNull();
+  });
+
+  describe('and that a link leads to', () => {
+    const [mine, theirs] = [{ field: 'owner', is: 'me' }, { field: 'company', is: 'c1' }];
+    const staged = kind('deal', [field('name'), field('stage', { type: 'choice', choices: ['open', 'won', 'lost'].map((is) => ({ is, words: is })) })]);
+    const board = viewOf({ ...all, id: 'board', looks: 'board', groups: { by: 'stage', shown: ['open', 'won'] } });
+    const begin = () => {
+      localStorage.clear();
+      const { store, World } = around([staged]);
+      const { result } = renderHook(() => useListOf('main-deal', staged, [board], board), { wrapper: World });
+      act(() => result.current.tryOut({ where: mine, words: 'boat', trashed: true }));
+      const now = () => result.current;
+      act(() => store.set(triedIn('main-deal:board'), (was) => led(was, { where: theirs })));
+      return { now, stored: () => JSON.parse(localStorage.getItem('list::main-deal:board') ?? 'null') };
+    };
+
+    it('shows all that the link asks for, and nothing else', () => {
+      const { now, stored } = begin();
+      expect(now()).toMatchObject({ where: theirs, words: '', trashed: false });
+      expect(now().view.groups?.shown).toBeUndefined();
+      expect(stored()).toEqual({ where: mine });
+    });
+
+    it('keeps the columns that somebody arranges there, and hides again what it hid', () => {
+      const { now, stored } = begin();
+      act(() => now().set({ columns: [{ field: 'name', width: 300 }] }));
+      act(() => now().set({ groups: { ...now().view.groups!, width: 400 } }));
+      expect(now()).toMatchObject({ where: theirs, view: { columns: [{ field: 'name', width: 300 }], groups: { by: 'stage', width: 400 } } });
+      expect(stored()).toEqual({ where: mine, columns: [{ field: 'name', width: 300 }], groups: { by: 'stage', shown: ['open', 'won'], width: 400 } });
+      act(() => now().set({ groups: { ...now().view.groups!, shown: ['open'] } }));
+      expect(now().view.groups?.shown).toEqual(['open']);
+    });
+
+    it('is as they had left it once they reset it, or take the test of the link away', () => {
+      const { now } = begin();
+      act(() => now().set({ columns: [{ field: 'name', width: 300 }] }));
+      act(() => now().unask());
+      expect(now().view).toMatchObject({ ask: { where: mine }, columns: [{ field: 'name', width: 300 }], groups: { shown: ['open', 'won'] } });
+      act(() => now().unask());
+      expect(now().view).toMatchObject({ ask: { where: undefined }, columns: [{ field: 'name', width: 300 }] });
+      const other = begin();
+      act(() => other.now().tryOut({ where: null }));
+      expect(other.now().view.ask.where).toEqual(mine);
+      expect(other.stored()).toEqual({ where: mine });
+    });
   });
 });
 

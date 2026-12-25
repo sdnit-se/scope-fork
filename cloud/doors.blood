@@ -7,10 +7,10 @@ pub bundle Object = { Database.Object, Crypto.Object, Clock.Object, Random.Objec
 /// The errand as the rim writes it: what it is for, how long what it said the last time is, that, and for a request how long its head is.
 pub fn came(bytes: [u8]) -> host.Errand {
     let at: u64 = 1
-    let again = std.slice.to_vec(next_bytes(bytes, mut at))
+    let again = std.slice.to_vec(host.next_bytes(bytes, mut at))
     let what: host.What = match bytes[0] & 7 {
         0 => {
-            let head = std.text.from_utf8_lossy(next_bytes(bytes, mut at))
+            let head = std.text.from_utf8_lossy(host.next_bytes(bytes, mut at))
             .Asked { head, body: std.slice.to_vec(bytes[at..]) }
         },
         1 => .Woken,

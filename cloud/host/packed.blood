@@ -64,7 +64,8 @@ pub fn unpacked(bytes: [u8]) -> sql.Rows {
     sql.Rows { columns, items }
 }
 
-priv fn next_bytes(bytes: [u8], mut at: u64) -> [u8] from { bytes } {
+/// A length and as many bytes as that.
+pub fn next_bytes(bytes: [u8], mut at: u64) -> [u8] from { bytes } {
     let from = at + 4
     at = from + std.bytes.load_u32_le(bytes, at).to_u64()
     bytes[from..at]

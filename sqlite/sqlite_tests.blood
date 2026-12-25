@@ -20,10 +20,10 @@ test "what is refused says why, and what an object does not allow is not allowed
         let _ = host.Database.text("CREATE TABLE said (n INTEGER PRIMARY KEY, what TEXT NOT NULL, one TEXT UNIQUE, CONSTRAINT not_long CHECK (length(what) < 100)) STRICT", [])?
         let _ = host.Database.text("CREATE TABLE part (of_ INTEGER REFERENCES said (n)) STRICT", [])?
         for (ask, says) in [
-            ("INSERT INTO said (n, what, one) VALUES (900, 'a', 'x'), (901, 'a', 'x')", "Alike UNIQUE constraint failed: said.one"), ("INSERT INTO said (what) VALUES (NULL)", "Empty NOT NULL constraint failed: said.what"),
-            ("INSERT INTO said (what) VALUES (hex(zeroblob(80)))", "Rule CHECK constraint failed: not_long"), ("INSERT INTO part VALUES (77777)", "Link FOREIGN KEY constraint failed"),
-            ("SELEC 1", "Wrong near \"SELEC\": syntax error"), ("BEGIN", "Wrong not authorized"), ("SAVEPOINT a", "Wrong not authorized"), ("CREATE TEMP TABLE a (b)", "Wrong not authorized"), ("SELECT sqlite_version()", "Wrong not authorized to use function: sqlite_version"),
-            ("SELECT 1; SELECT 2", "Wrong One statement at a time"), ("SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1", "Wrong too many terms in compound SELECT"),
+            ("INSERT INTO said (n, what, one) VALUES (900, 'a', 'x'), (901, 'a', 'x')", "Why.Alike UNIQUE constraint failed: said.one"), ("INSERT INTO said (what) VALUES (NULL)", "Why.Empty NOT NULL constraint failed: said.what"),
+            ("INSERT INTO said (what) VALUES (hex(zeroblob(80)))", "Why.Rule CHECK constraint failed: not_long"), ("INSERT INTO part VALUES (77777)", "Why.Link FOREIGN KEY constraint failed"),
+            ("SELEC 1", "Why.Wrong near \"SELEC\": syntax error"), ("BEGIN", "Why.Wrong not authorized"), ("SAVEPOINT a", "Why.Wrong not authorized"), ("CREATE TEMP TABLE a (b)", "Why.Wrong not authorized"), ("SELECT sqlite_version()", "Why.Wrong not authorized to use function: sqlite_version"),
+            ("SELECT 1; SELECT 2", "Why.Wrong One statement at a time"), ("SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 1", "Why.Wrong too many terms in compound SELECT"),
             ("SELECT count(*) FROM said", "0"), ("SELECT NULL", "nothing"), ("SELECT 1 WHERE false", "nothing"),
         ] { let got = said(ask, []); std.test.assert_msg(got == says, "$ask: $got") }
     } }
@@ -32,7 +32,9 @@ test "what is refused says why, and what an object does not allow is not allowed
 test "an errand stays or goes, and a copy has all that was there" {
     provide { Trying } {
         let dir = std.r#test.TempDir.with_prefix("kept")?
-        let (one, two) = (dir.join("one")?, dir.join("two")?)
+        let place = dir.path().clone()
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let (one, two) = ("$place/one", "$place/two")
         provide { Database.File(one, "") } {
             Around.begins()?
             let _ = host.Database.text("CREATE TABLE a (n INTEGER)", [])?
@@ -46,6 +48,5 @@ test "an errand stays or goes, and a copy has all that was there" {
         }
         provide { Database.File("", two) } { assert said("SELECT count(*) FROM a", []) == "1" }
         provide { Database.File(one, "") } { assert said("SELECT count(*) FROM a", []) == "1" }
-        dir.close()?
     }
 }

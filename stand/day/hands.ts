@@ -66,6 +66,7 @@ export const type = (page: Page, text: string) => then(page, async () => { await
 export const key = (page: Page, name: string) => then(page, () => page.keyboard.press(name))
 export const go = (page: Page, path: string) => then(page, () => page.goto(path, { waitUntil: "commit", timeout: 90_000 }))
 export const again = (page: Page) => then(page, () => page.reload({ waitUntil: "commit", timeout: 90_000 }))
+export const back = (page: Page) => then(page, () => page.goBack({ waitUntil: "commit" }))
 export const menu = (page: Page, name: string | RegExp) => then(page, () => page.getByRole("link", { name, exact: typeof name === "string" }).first().click())
 /** Folders whose English names the new program says in Swedish. */
 const SAID: Record<string, string> = { Email: "E-post", Recruitment: "Rekrytering", "Sales clean-up": "Att städa", Setup: "Inställningar" }

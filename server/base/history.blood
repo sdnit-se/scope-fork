@@ -81,8 +81,9 @@ priv const ON_IT: sql.Query = sql"SELECT coalesce(string_agg(format('UNION SELEC
 priv struct Back { n: u64, kind: str, record: Id, made: bool, was: std.json.Value, field: Option<str>, secret: Option<str>, erased: bool, rule: Option<str>, acted: bool, rooted: bool, own: bool }
 
 /// Puts back every value a call changed, what followed by rule included, newest first. The id may be that of an import in
-/// many calls. It refuses when one of those values is another one since, or when some of it has left Scope, and it needs
-/// the rights to make every change that was made. What followed by rule goes with what it followed from.
+/// many calls. It refuses when one of those values is another one since or somebody else has written there, or when some of it has left
+/// Scope, and it needs the rights to make every change that was made. What followed by rule goes with what it followed from, and what Scope
+/// has filled in on a new record since, such as a logo, goes with that.
 priv fn taken_back(w: Work, ids: Vec<Id>) -> u64 needs { Db } fails { Refusal } {
     let asked = listed(["$id" for id in ids])
     let calls = sql"(array(SELECT id FROM unnest($asked::uuid[]) id UNION SELECT id FROM call WHERE cause = ANY ($asked::uuid[]) AND NOT EXISTS (SELECT FROM change WHERE call = cause)))"
@@ -94,8 +95,9 @@ priv fn taken_back(w: Work, ids: Vec<Id>) -> u64 needs { Db } fails { Refusal } 
     let back: Vec<Back> = rows(sql"""
         SELECT c.n, c.kind, c.record, c.was IS NULL AS made, coalesce(c.was, '{}') AS was, c.rule, c.acted, coalesce(c.by = ${w.by.member}, false) AS own, coalesce(c.now ? 'erased', false) AS erased,
           EXISTS (SELECT FROM change x WHERE x.call = c.call AND (x.rule IS NULL OR x.acted)) AS rooted,
-          (SELECT k FROM (SELECT DISTINCT ON (k) k, x.now -> k AS value FROM change x, jsonb_object_keys(x.now) k WHERE x.record = c.record AND x.n > c.n AND (x.call IS NULL OR x.call <> ALL ($calls)) AND (c.was IS NULL OR c.was ? k)
-            ORDER BY k, x.n DESC) l WHERE value <> coalesce(c.now -> k, 'null') LIMIT 1) AS field,
+          (SELECT k FROM (SELECT DISTINCT ON (k) k, x.now -> k AS value, x.by FROM change x, jsonb_object_keys(x.now) k WHERE x.record = c.record AND x.n > c.n AND (x.call IS NULL OR x.call <> ALL ($calls)) AND (c.was IS NULL OR c.was ? k)
+            AND NOT (c.was IS NULL AND x.acted AND EXISTS (SELECT FROM field f WHERE f.kind = c.kind AND f.name = k AND f.program)) AND NOT EXISTS (SELECT FROM change y WHERE y.record = c.record AND y.n > c.n AND y.n < x.n AND y.call = ANY ($calls) AND y.now ? k) ORDER BY k, x.n DESC) l
+            WHERE value <> coalesce(c.now -> k, 'null') OR l.by IS DISTINCT FROM c.by AND l.by IS DISTINCT FROM ${w.by.member}::uuid LIMIT 1) AS field,
           (SELECT f.words FROM field f WHERE f.kind = c.kind AND f.type = 'secret' AND c.was ? f.name LIMIT 1) AS secret
         FROM change c WHERE c.call = ANY ($calls) ORDER BY c.n DESC
         """)?

@@ -361,6 +361,7 @@
   "Filter": "Filtrera",
   "Filter activity": "Filtrera aktivitet",
   "Filter by object type": "Filtrera efter typ",
+  "Filter by {fieldLabel}": "Filtrera på {fieldLabel}",
   "Filter mail": "Filtrera mejl",
   "Filter timeline": "Filtrera tidslinje",
   "Filters": "Filter",

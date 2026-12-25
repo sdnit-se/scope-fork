@@ -66,7 +66,7 @@ export const Foot = ({ columns, group, isPicking, isLast, style }: FootProps) =>
               render={
                 <button type="button" className={className} style={{ ...wide, border: 0, font: 'inherit' }}>
                   {said ?? (
-                    <i style={n === 0 && !columns.some((one) => one.total) ? { display: 'inline' } : undefined}>
+                    <i>
                       {t`Calculate`} <IconChevronDown size={14} />
                     </i>
                   )}

@@ -22,13 +22,14 @@ import { contextStoreCurrentObjectMetadataItemIdComponentState } from '@/context
 import { contextStoreNumberOfSelectedRecordsComponentState } from '@/context-store/states/contextStoreNumberOfSelectedRecordsComponentState';
 import { contextStoreTargetedRecordsRuleComponentState } from '@/context-store/states/contextStoreTargetedRecordsRuleComponentState';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
+import { kindsState } from '@/records/kinds';
 import { fill } from '@/start/start';
 import { AppToaster } from '@/ui/feedback/toast/components/AppToaster';
 import {
   jotaiStore,
   resetJotaiStore,
 } from '@/ui/utilities/state/jotai/jotaiStore';
-import { buttonsFor } from '~/areas/buttons';
+import { aboveThePage, buttonsFor } from '~/areas/buttons';
 import { KNOWN, mayChange } from '~/testing/known';
 
 const HERE = { instanceId: MAIN_CONTEXT_STORE_INSTANCE_ID };
@@ -184,4 +185,27 @@ it('offers what is done to a whole list only while nothing is selected in it', (
   expect(
     names({ ...list, pageType: ContextStorePageType.Settings }),
   ).not.toContain('sheets.export');
+});
+
+it('stands above the page of a person in the order that people know, from the right, and deletes only from the menu', async () => {
+  await fill(mayChange('deal', 'note', 'form'));
+  const kind = jotaiStore.get(kindsState).find(({ name }) => name === 'person');
+  const here = buttonsFor({
+    ...EMPTY_COMMAND_MENU_CONTEXT_API,
+    kind,
+    pageType: ContextStorePageType.Record,
+    numberOfSelectedRecords: 1,
+    selectedRecords: [{ id: TARN, __typename: 'person' }],
+  });
+  expect(aboveThePage(here).map(({ name }) => name)).toEqual([
+    'records.after',
+    'records.before',
+    'menu.favourite',
+    'mail.write.person',
+    'mail.log.person',
+    'forms.of',
+    'audience.stop',
+    'deal.start',
+  ]);
+  expect(here.map(({ name }) => name)).toContain('list.trash');
 });

@@ -11,6 +11,12 @@ export const allButtons = (): Button[] =>
 const isAmongRecords = ({ pageType }: CommandMenuContextApi) =>
   ['INDEX_PAGE', 'RECORD_PAGE'].includes(pageType);
 
+/** Those that stand above a page, from the right. */
+export const aboveThePage = (buttons: Button[]) =>
+  buttons
+    .filter(({ shown }) => shown)
+    .toSorted((a, b) => (a.at ?? 99) - (b.at ?? 99));
+
 /** The buttons that belong where the person is. */
 export const buttonsFor = (here: CommandMenuContextApi) =>
   allButtons()

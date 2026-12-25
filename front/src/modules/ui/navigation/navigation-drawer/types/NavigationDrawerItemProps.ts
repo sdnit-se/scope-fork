@@ -7,6 +7,7 @@ import { type TriggerEventType } from '@/ui/navigation/types/TriggerEventType';
 export type NavigationDrawerItemProps = {
   className?: string;
   label: string;
+  secondaryLabel?: string;
   indentationLevel?: NavigationDrawerItemIndentationLevel;
   subItemState?: NavigationDrawerSubItemState;
   subItemIndentation?: 'default' | 'compact';

@@ -23,6 +23,8 @@ import { word } from '~/areas/word';
 /** What one sees of a line in the menu, and where it leads. */
 export type Shown = {
   label: string;
+  /** What kind of record a view or a record is, in grey beside its name. */
+  kindWords?: string;
   /** Empty for a folder, which is opened where it is. */
   to: string;
   icon: string;
@@ -70,9 +72,13 @@ export const shownAs = (
   const kind = kindOf(kinds, view?.kind ?? item.kind);
   if (!kind) return;
   const icon = kind.icon ?? '';
+  const beside = (label: string, words: string) => ({
+    label,
+    kindWords: word(words) === label ? undefined : word(words),
+  });
   if (view)
     return {
-      label: word(view.name),
+      ...beside(word(view.name), kind.words),
       to: listOf(kind, view.id),
       icon,
       color: colorOf(kind),
@@ -94,7 +100,7 @@ export const shownAs = (
 
   return item.record
     ? {
-        label: item.record.name,
+        ...beside(item.record.name, kind.single ?? kind.words),
         to: pageOf(kind.name, item.record.id),
         icon,
         color: colorOf(kind),

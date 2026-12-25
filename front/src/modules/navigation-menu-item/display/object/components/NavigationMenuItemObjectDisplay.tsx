@@ -34,6 +34,7 @@ export const NavigationMenuItemObjectDisplay = ({
   return (
     <NavigationDrawerItem
       label={shown.label}
+      secondaryLabel={shown.kindWords}
       to={isArranging || isDragging ? undefined : shown.to}
       onClick={isArranging ? editModeProps?.onEditModeClick : go}
       Icon={() => <NavigationMenuItemIcon item={item} shown={shown} />}

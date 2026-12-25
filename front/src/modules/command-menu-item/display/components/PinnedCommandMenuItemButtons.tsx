@@ -11,6 +11,8 @@ import { useContext } from 'react';
 import { useTheme } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 
+import { aboveThePage } from '~/areas/buttons';
+
 const StyledCommandMenuItemContainer = styled(motion.div)`
   align-items: center;
   display: flex;
@@ -52,7 +54,7 @@ export const PinnedCommandMenuItemButtons = ({
   const isMobile = useIsMobile();
   const isBelow =
     containerType === CommandMenuItemContainerType.SidePanelFooter;
-  const shown = buttons.filter((button) => button.shown);
+  const shown = aboveThePage(buttons);
 
   // A title stands beside those above a page, so on a phone they are icons alone. Below a record one has room for its text.
   const withText = shown.find(({ text }) => text !== undefined)?.name;

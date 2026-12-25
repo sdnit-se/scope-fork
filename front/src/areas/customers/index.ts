@@ -26,6 +26,7 @@ const customers: Area = {
         numberOfSelectedRecords === 1 &&
         mayBegin(kindOf(jotaiStore.get(kindsState), 'deal')),
       shown: true,
+      at: 8,
       usePress: () => useBeside('/new-deal'),
     },
   ],

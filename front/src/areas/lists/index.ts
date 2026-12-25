@@ -59,6 +59,7 @@ export default {
       place: 'kind',
       shown: true,
       text: 'Create',
+      isMain: true,
       usePress: useMake,
       when: (here) =>
         isList(here) && mayBegin(here.kind) && !isTrashHere(),
@@ -108,8 +109,6 @@ export default {
       label: 'Delete',
       Icon: IconTrash,
       place: 'records',
-      shown: true,
-      text: 'Delete',
       usePress: useTrash,
       when: (here) =>
         here.numberOfSelectedRecords > 0 &&

@@ -61,6 +61,7 @@ export const NavigationMenuItemFolderSubItem = ({
     <NavigationMenuItemEditable item={navigationMenuItem}>
       <NavigationDrawerSubItem
         label={shown.label}
+        secondaryLabel={shown.kindWords}
         Icon={() => (
           <NavigationMenuItemIcon item={navigationMenuItem} shown={shown} />
         )}

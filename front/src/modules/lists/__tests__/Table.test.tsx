@@ -123,15 +123,22 @@ it('goes from groups by a word to groups by a day', async () => {
   expect(screen.getByText('deal 000')).toBeVisible();
 });
 
-it('looks for what somebody types under the name of a column, and turns the order with the arrow beside it', async () => {
+it('sorts by the column whose name is pressed, turns the order with the next press, and looks for what somebody types behind the funnel', async () => {
   const { asked } = serve(names(3));
-  await start();
+  const dated = kind('deal', [field('name'), field('closes', { type: 'date' })]);
+  await start(viewOf({ ...all, id: 'sorted', columns: [{ field: 'name' }, { field: 'closes' }] }), dated);
+  await userEvent.click(screen.getByTitle('closes'));
+  await waitFor(() => expect(asked.at(-1)?.order).toEqual(['closes']));
+  await userEvent.click(screen.getByTitle('closes'));
+  await waitFor(() => expect(asked.at(-1)?.order).toEqual(['-closes']));
   await userEvent.click(screen.getByTitle('name'));
+  await waitFor(() => expect(asked.at(-1)?.order).toEqual(['name']));
+  await userEvent.click(screen.getByLabelText('Filtrera på name'));
   await userEvent.type(await screen.findByRole('searchbox'), 'boat');
   await waitFor(() => expect(asked.at(-1)?.where).toEqual({ field: 'name', has: 'boat' }));
   await userEvent.keyboard('{Enter}');
   await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
-  await userEvent.click(screen.getByLabelText('Sortera name fallande'));
+  await userEvent.click(screen.getByTitle('name'));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
 });
 

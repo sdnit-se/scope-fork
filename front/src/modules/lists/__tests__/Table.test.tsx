@@ -2,11 +2,11 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { createStore } from 'jotai';
 import { type ReactNode } from 'react';
-import { type Change, type Find, scope } from 'scope';
+import { type Change, type Find, scope, type Total } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { ListContext, type Picks, picksIn, triedIn, useListOf } from '@/lists/useList';
+import { ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { PageFocusId } from '@/types/PageFocusId';
@@ -92,6 +92,35 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
   fireEvent.scroll(box);
   await change(names(300).slice(2));
   await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
+});
+
+it('goes on below the first hundred when a figure stands below a column that is closed to whoever looks', async () => {
+  serve(names(350));
+  const answers = jest.mocked(scope.act).getMockImplementation()!;
+  // The server refuses the whole question for one field that is not theirs, so no answer comes.
+  jest.mocked(scope.act).mockImplementation((async (does: string, ask: Total) => {
+    if ([...(ask.sum ?? []), ...(ask.figures ?? []).map(({ field }) => field)].includes('secret_sum')) return new Promise(() => {});
+    return answers(does as never, ask as never);
+  }) as unknown as typeof scope.act);
+  const { goTo } = await start(viewOf({ ...all, id: 'closed', columns: [{ field: 'name', total: 'filled' }, { field: 'secret_sum', total: 'sum' }, { field: 'secret_sum', total: 'empty' }] }));
+  await goTo(120);
+  expect(await screen.findByText('deal 125')).toBeVisible();
+});
+
+it('goes from groups by a word to groups by a day', async () => {
+  serve(names(3), { stage: 'won', closes: '2026-10-24' });
+  const answers = jest.mocked(scope.act).getMockImplementation()!;
+  jest.mocked(scope.act).mockImplementation((async (does: string, ask: Total) =>
+    does === 'total' && ask.by ? { answer: { groups: [{ key: ask.by === 'stage' ? 'won' : '2026-10-01', count: 3 }] } } : answers(does as never, ask as never)) as unknown as typeof scope.act);
+  const Turn = () => {
+    const { set } = useList();
+    return <button onClick={() => set({ groups: { by: 'closes', per: 'month' } })}>Turn</button>;
+  };
+  const dated = kind('deal', [field('name'), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }] }), field('closes', { type: 'date' })]);
+  await start(viewOf({ ...all, id: 'turned', groups: { by: 'stage' } }), dated, <Turn />);
+  await userEvent.click(screen.getByText('Turn'));
+  expect(await screen.findByText('oktober 2026')).toBeVisible();
+  expect(screen.getByText('deal 000')).toBeVisible();
 });
 
 it('looks for what somebody types under the name of a column, and turns the order with the arrow beside it', async () => {

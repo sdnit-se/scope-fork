@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { type Field, type Figure, type Total, useAnswer, scope, type Where } from 'scope';
 
+import { fieldOf, useKind } from '@/records/kinds';
 import { type Column } from '@/lists/view';
 
 /** What can stand below a column. */
@@ -89,12 +90,17 @@ export const figureOf = (group: Group | undefined, { field, total }: Column): { 
 
 type Asked = { kind: string; where?: Where; trashed: boolean; columns: Column[]; by?: string; per?: Total['per'] };
 
-/** How many records there are, as one or for each group, with what stands below the columns. */
-export const useTotals = ({ kind, where, trashed, columns, by, per }: Asked | { kind?: undefined } & Partial<Asked>) => {
-  const ask = kind === undefined ? undefined : { kind, where, trashed, by, per, ...figuresOf(columns ?? []) };
+/**
+ * How many records there are, as one or for each group, with what stands below the columns. A view that everybody sees can have a figure below
+ * what is closed to whoever looks, and the server refuses a whole question that has one of those.
+ */
+export const useTotals = ({ kind: name, where, trashed, columns, by, per }: Asked | { kind?: undefined } & Partial<Asked>) => {
+  const kind = useKind(name);
+  const ask = name === undefined ? undefined : { kind: name, where, trashed, by, per, ...figuresOf((columns ?? []).filter(({ field }) => fieldOf(kind, field))) };
   const { answer } = useAnswer(
-    async () => (ask ? scope.act('total', ask).then((one) => one.answer) : { groups: [], rests: [] }),
+    async () => ({ ...(ask ? (await scope.act('total', ask)).answer : { groups: [], rests: [] }), by, per }),
     JSON.stringify(ask ?? null),
   );
-  return ask === undefined ? undefined : (answer?.groups as Group[] | undefined);
+  // The answer before this one stands until the next one comes, but groups by something else are none of these.
+  return ask === undefined || answer?.by !== by || answer?.per !== per ? undefined : (answer?.groups as Group[] | undefined);
 };

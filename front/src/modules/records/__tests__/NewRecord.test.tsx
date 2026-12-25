@@ -54,7 +54,10 @@ const Begin = () => {
   );
 };
 
-const begin = async ({ store, World } = around([deal])) => {
+const begin = async (
+  { store, World } = around([deal]),
+  fields = ['name', 'place'],
+) => {
   store.set(pagesState, [
     {
       id: 'form',
@@ -66,7 +69,7 @@ const begin = async ({ store, World } = around([deal])) => {
           {
             title: 'New',
             blocks: [
-              { type: 'fields', groups: [{ fields: ['name', 'place'] }] },
+              { type: 'fields', groups: [{ fields }] },
             ],
           },
         ],
@@ -132,6 +135,19 @@ it('has all of what is typed right after a Tab in the next field', async () => {
   await waitFor(() =>
     expect(changed).toMatchObject([
       [{ set: { name: 'Åkeriet', place: 'Umeå-Holmsund' } }],
+    ]),
+  );
+});
+
+it('is made with the choice whose word was typed last, also when that was not picked', async () => {
+  const changed = serve();
+  await begin(undefined, ['name', 'sort']);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet{Tab}');
+  await userEvent.type(await screen.findByRole('searchbox'), 'ny');
+  await userEvent.keyboard('{Control>}{Enter}{/Control}');
+  await waitFor(() =>
+    expect(changed).toMatchObject([
+      [{ set: { name: 'Åkeriet', sort: 'new' } }],
     ]),
   );
 });

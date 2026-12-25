@@ -65,7 +65,7 @@ priv fn in_short(r: Ready, b: Back) -> Vec<str> needs { New } fails { Trouble } 
     for worst in [true, false] { for one in b.stays {
         if (one.why is .Remains) != worst || !one.matters(r) { continue }
         let words = if one.why is .Remains { "of the kind ${plainly(one.kind)?} were ERASED here and something of them is still there. Erase them there too" } else {
-            worded_loss(r, one) ?? if one.why is .Partly | .Counted { if one.field == "own" { "of the kind ${plainly(one.kind)?} have something in a field that was added here, and it can be read only here" } else { "of the kind ${plainly(one.kind)?} are there without this, or it says something else there: ${field_plainly(one.kind, one.field)?}" } } else { "of the kind ${plainly(one.kind)?} are not there" }
+            worded_loss(r, one) ?? if one.kind == "job" { "things that the new Scope was to do by itself and does not do any more: ${one.field}" } else if one.why is .Partly | .Counted { if one.field == "own" { "of the kind ${plainly(one.kind)?} have something in a field that was added here, and it can be read only here" } else { "of the kind ${plainly(one.kind)?} are there without this, or it says something else there: ${field_plainly(one.kind, one.field)?}" } } else { "of the kind ${plainly(one.kind)?} are not there" }
         }
         if names.find_index({ name => name == words }) is .Some(at) { counts[at] += one.many } else { names.push(words); counts.push(one.many) }
     } }

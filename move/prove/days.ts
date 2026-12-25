@@ -24,6 +24,8 @@ const says = (command: string, input: string) => {
   return got.stdout.trim()
 }
 const sql = (text: string) => says(NEW_SQL, text)
+/** The same of a whole table, a line for each row, since one value of all of them is more than the database gives to one question. */
+const lines = <T = any>(text: string): T[] => sql(`SELECT to_json(x) #>> '{}' FROM (${text}) x`).split("\n").filter(Boolean).map((one) => JSON.parse(one))
 /** As the server writes, with who it was. */
 const hand = (text: string) => sql(`BEGIN; SELECT set_config('scope.who', '{"via":"days","rule":"by hand","acted":true}', true) \\g /dev/null\n${text}; COMMIT`)
 const rows = <T = any>(text: string): T[] => JSON.parse(sql(`SELECT coalesce(json_agg(x), '[]') FROM (${text}) x`) || "[]")
@@ -295,10 +297,10 @@ function stands(): Stands {
   const kinds = rows<{ name: string; sealed: string[] }>("SELECT k.name, (SELECT coalesce(json_agg(f.name), '[]') FROM field f WHERE f.kind = k.name AND f.type = 'secret') AS sealed FROM kind k WHERE to_regclass(quote_ident(k.name)) IS NOT NULL ORDER BY 1"), all: Stands = {}
   for (const { name, sealed } of kinds) {
     const less = `to_jsonb(t) - '{${sealed.join(",")}}'::text[]${sealed.map((one) => ` || jsonb_build_object('${one}', t."${one}" IS NOT NULL)`).join("")}`
-    all[name] = Object.fromEntries(rows<{ row: any }>(`SELECT ${less} AS row FROM "${name}" t`).map(({ row }) => [row.id, row]))
+    all[name] = Object.fromEntries(lines<{ row: any }>(`SELECT ${less} AS row FROM "${name}" t`).map(({ row }) => [row.id, row]))
   }
   for (const id of EXCEPT) for (const kind of Object.values(all)) delete kind[id]
-  all.bytes = Object.fromEntries(rows<{ record: string; mark: string }>("SELECT record, encode(sha256(string_agg(bytes, ''::bytea ORDER BY n)), 'hex') AS mark FROM part GROUP BY record").map((one) => [one.record, one]))
+  all.bytes = Object.fromEntries(lines<{ record: string; mark: string }>("SELECT record, encode(sha256(string_agg(bytes, ''::bytea ORDER BY n)), 'hex') AS mark FROM part GROUP BY record").map((one) => [one.record, one]))
   all.history = { all: rows("SELECT count(*) FROM change WHERE rule IS DISTINCT FROM 'move'")[0] }
   return all
 }

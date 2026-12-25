@@ -6,6 +6,7 @@ import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-comma
 import { MAIN_CONTEXT_STORE_INSTANCE_ID } from '@/context-store/constants/MainContextStoreInstanceId';
 import { useListPressed, useTarget } from '@/lists/many/target';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { useNumbers } from '@/records/useNumbers';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { exported } from '~/areas/sheets/exported';
 import { word } from '~/areas/word';
@@ -18,6 +19,7 @@ export const useExport = () => {
   const { closeSidePanelMenu } = useSidePanelMenu();
   const listOf = useListPressed();
   const targetOf = useTarget();
+  const { marks } = useNumbers();
 
   return async (pressed: HeadlessCommandContextApi) => {
     const { kind: name, ids, where, trashed } = targetOf(pressed);
@@ -39,7 +41,7 @@ export const useExport = () => {
           order: list?.order,
         },
       },
-      { word, amount: t`Amount`, currency: t`Currency` },
+      { word, amount: t`Amount`, currency: t`Currency`, radix: marks.radix },
     );
     if (pressed.contextStoreInstanceId === MAIN_CONTEXT_STORE_INSTANCE_ID)
       closeSidePanelMenu();

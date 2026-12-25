@@ -49,6 +49,7 @@
   "Social": "Socialt",
   "Somebody has changed {field} since you opened it.": "Någon annan har ändrat {field} sedan du öppnade det.",
   "Somebody has changed {field} since.": "Någon har ändrat {field} sedan dess.",
+  "Somebody has deleted or restored it since.": "Någon har raderat eller återställt den sedan dess.",
   "Something changed since you looked. Look again before you go on.": "Något har ändrats sedan du tittade. Titta igen innan du går vidare.",
   "Something has been done because of this and cannot be taken back by itself.": "Något har redan gjorts på grund av det här, så det kan inte ångras för sig.",
   "Something went wrong on the server. It has been logged.": "Något gick fel på servern. Det har loggats.",

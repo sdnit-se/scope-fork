@@ -3,19 +3,24 @@ namespace scope
 
 priv shareable service Held {
     fn calls() -> u64;
+    /// How long the last call had left when it came to a cell.
+    fn left() -> u64;
     fn release();
 }
 
 pub layer Cells.Held: Cells, Held needs { std.sys.Clock } {
     let begun: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
     let released: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
+    let time: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
 
-    fn send(_errand: Errand, _deadline: u64) -> Reply fails { Lost } {
+    fn send(_errand: Errand, deadline: u64) -> Reply fails { Lost } {
+        time.store(std.u64.saturating_sub(deadline, std.sys.Clock.now()), .Release)
         let _ = begun.fetch_add(1, .AcqRel)
         while !released.load(.Acquire) { std.sys.Clock.sleep(std.time.millis(5)) }
         ok("")
     }
     fn calls() -> u64 { begun.load(.Acquire) }
+    fn left() -> u64 { time.load(.Acquire) }
     fn release() { released.store(true, .Release) }
 }
 
@@ -127,11 +132,18 @@ test "a call takes no turn once its caller has hung up, and one that is turned a
                 assert until({ => somebody_left() })
                 Held.release()
                 assert until({ => answered(port, CALL_ASK) == "200" })
+                // What somebody sends may be long on its way, as a part of a file on a slow line. The server has as long for it as for any other.
+                let slow = sent_to(port, "POST /do HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{")?
+                defer std.sys.Net.close_quiet(move slow)
+                std.sys.Clock.sleep(std.time.millis(2_000))
+                let before = Held.calls()
+                std.sys.Net.send(slow, "}")?
+                assert until({ => Held.calls() > before }) && Held.left() > BUDGET - 1_000 * MILLISECOND
             }
             let ended = provide { http.WorkerLane.FromPool(workers) } { served(move server) }
             assert asking.join().is_ok() && ended
         }
-        assert Held.calls() == 2 && lines.drain().any({ line => line.msg == "no answer" })
+        assert Held.calls() == 3 && lines.drain().any({ line => line.msg == "no answer" })
     }
 }
 

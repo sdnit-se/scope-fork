@@ -8,8 +8,8 @@ pub struct Trouble { pub why: str, pub code: str = "" }
 
 priv fn trouble(why: str) -> Trouble { Trouble { why: why.clone() } }
 
-/// Whether it is about one row and not about all of them.
-pub fn Trouble.of_a_row(t: Trouble) -> bool { t.code.starts_with("22") || t.code.starts_with("23") || t.code == "SCOPE" }
+/// Whether it is about one row and not about all of them. One can also be too large for an index (54000).
+pub fn Trouble.of_a_row(t: Trouble) -> bool { t.code.starts_with("22") || t.code.starts_with("23") || t.code == "54000" || t.code == "SCOPE" }
 
 pub service Old {
     /// The first column of the first row, or nothing.

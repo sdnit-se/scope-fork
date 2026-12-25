@@ -11,8 +11,6 @@ const open = new Set<Leave>();
 export const leaveInputs = () => [...open].forEach((leave) => leave());
 
 window.addEventListener('pagehide', leaveInputs);
-// It is heard here before the router hears of it, and so while the input is still there.
-window.addEventListener('popstate', leaveInputs, true);
 
 /** Has an input left by `leaveInputs` for as long as it is open. */
 export const useLeaveInput = (leave: Leave | undefined) => {

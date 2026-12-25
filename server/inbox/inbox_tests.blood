@@ -36,6 +36,9 @@ test "the inbox shows what waits for me, late first, and nobody else's" {
             assert [one.late for one in box.items] == [true, true, false, false, false] && box.unread == 5 && box.missing.is_empty()
             for kind in ["task", "mark", "deal", "application", "submission"] { assert box.rests.contains(kind) }
             assert inbox_item(sven, "Tomorrow")?.about == "Åsa · Fjell" && inbox_item(sven, "Tomorrow")?.state == "To do" && inbox_item(sven, "Tomorrow")?.person == .Some(asa) && inbox_item(sven, "Should have closed")?.about == "Fjell"
+            // Who a task is about may be in the trash, and the task is still to be done.
+            let _ = tried(sven, "change", these([Change { kind: "person", id: .Some(asa), trash: .Some(true) }]))?
+            assert whats(sven)?.contains("Tomorrow") && inbox_item(sven, "Tomorrow")?.about == "Fjell"
             // A role that sees none of it still has an inbox, and one that sees a kind but not all of it hears so.
             assert refusal(Actor { roles: ["none"], ..sven.clone() }, "inbox", Nothing {}) == "done"
             let _ = tried(olga()?, "change", these([Change.to("field", id_of("field:deal.closes"), [to("closed", true)])]))?

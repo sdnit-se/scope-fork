@@ -69,6 +69,18 @@ test "whoever answers for the form is written to in their own language, and nobo
             form_sent("visit-0003", "site:job", r#"{"email":"asa@fjall.test"}"#)?
             form_sent("visit-0004", "site:contact", r#"{"email":"asa@fjall.test"}"#, "\"trap\":\"x\",")?
             assert count(sql"SELECT FROM letter")? == "1" && Db.ask(sql"SELECT string_agg(state, ' ' ORDER BY outside_id) FROM submission")? == "open done done spam"
+            // Nor has anybody anything to do about a sign-up, whether the form was right from the beginning or not.
+            assert Db.ask(sql"SELECT string_agg(outside_id, ' ' ORDER BY outside_id) FROM submission WHERE task IS NOT NULL")? == "visit-0001"
+            let news = [Change { kind: "form", fits: .Some(Where { field: .Some("sort"), equals: .Some(decoded<std.json.Value>("[\"newsletter\",\"application\"]")?) }) }]
+            for (state, after) in [("retired", "held todo|held todo"), ("active", "done done|done done")] {
+                let _ = tried(olga, "change", these([Change { set: .Some(decoded<std.json.Value>("{\"state\":\"$state\"}")?), ..news[0].clone() }]))?
+                if state == "retired" { for (id, source) in [("visit-0005", "site:news"), ("visit-0006", "site:job")] { form_sent(id, source, r#"{"email":"bo@fjall.test"}"#)? } } else {
+                    let _ = tried(sven, "change", these([Change.to("submission", form_id(id)?, [to("state", "new")]) for id in ["visit-0005", "visit-0006"]]))?
+                    let _ = worked_off()?
+                }
+                let now = Db.ask(sql"SELECT string_agg(s.state || ' ' || k.state, '|') FROM submission s JOIN task k ON k.id = s.task WHERE s.outside_id > 'visit-0004'")?
+                std.test.assert_msg(now == after, "$state: $now")
+            }
         }
     }
 }
@@ -211,9 +223,18 @@ test "a submission and its task are done together and opened together, and nothi
                 std.test.assert_msg(Db.ask(sql.frag(turned))? == after, "$state: ${Db.ask(sql.frag(turned))?}")
             }
             assert Db.ask(sql"SELECT concat_ws(' ', (SELECT count(*) FROM person), (SELECT count(*) FROM note), (SELECT count(*) FROM task), (SELECT count(*) FROM letter))")? == "1 1 1 1"
+            // It is the same when it is the task that somebody is done with.
+            let task = uuid(Db.ask(sql"SELECT task FROM submission")?)?
+            for (state, after) in [("doing", "open doing"), ("done", "done done"), ("todo", "open todo")] {
+                let _ = tried(sven, "change", these([Change.to("task", task, [to("state", state)])]))?
+                std.test.assert_msg(Db.ask(sql.frag(turned))? == after, "$state: ${Db.ask(sql.frag(turned))?}")
+            }
             // A task that somebody is at stays so.
             let _ = tried(sven, "change", these([Change { kind: "task", fits: .Some(Where { field: .Some("state"), equals: .Some(decoded<std.json.Value>("\"todo\"")?) }), set: .Some(decoded<std.json.Value>(r#"{"state":"doing"}"#)?) }, Change.to("submission", id, [to("state", "held")])]))?
             assert Db.ask(sql.frag(turned))? == "held doing"
+            // What needs review does so also when nobody has it to do.
+            let _ = tried(sven, "change", these([Change.to("task", task, [to("state", "done")])]))?
+            assert Db.ask(sql.frag(turned))? == "held done"
             form_sent("visit-trap", "site:contact", "{}", "\"trap\":\"x\",")?
             for state in ["open", "new", "done"] { assert refusal(sven, "change", these([Change.to("submission", form_id("visit-trap")?, [to("state", state)])])).contains("stays among the spam") }
             assert at(tried(sven, "find", asking("submission", r#"{"fields":["caught"],"where":{"field":"state","is":"spam"}}"#))?, "rows.*.caught") == "true"

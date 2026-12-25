@@ -87,10 +87,10 @@ async function hurries(who: string, answer: number, beside: boolean, grown = fal
   await tries("a task", async () => { await make("tasks"); await type("Ring"); await keys("Enter"); await type("Glöm inte c"); await keys("ArrowLeft"); await type("g"); await ends(); await made("task", { title: "Ring", body: "Glöm inte gc" }) })
   await tries("a task with a time", async () => { await make("tasks"); await type("Skicka avtal"); await keys("Tab"); if (grown) { await type("Med bilaga"); await keys("Tab") } await type("2027-02-01 14:00"); await keys(done); await made("task", { title: "Skicka avtal", due: "2027-02-01T13:00:00+00:00" }) })
   if (grown) {
-    // With Enter after each, also after a company, whose name leads to its page.
+    // With Enter after a name, also after a company, which leads to its own page. After an address or a number it asks for one more.
     await tries("a contact with Enter", async () => {
       await make("people")
-      for (const one of ["Moa Holm", `e${n}@holm.example.test`, `0704${n}`, "stenvik b"]) { await type(one); await keys("Enter") }
+      for (const [one, on] of [["Moa Holm", "Enter"], [`e${n}@holm.example.test`, "Tab"], [`0704${n}`, "Tab"], ["stenvik b", "Enter"]]) { await type(one); await keys(on) }
       await type("Inköpare"); await keys(done)
       await made("person", { given: "Moa", family: "Holm", email: `e${n}@holm.example.test`, phone: `+46704${n}`, company: "Stenvik Bygg AB", title: "Inköpare" })
     })

@@ -7,8 +7,6 @@ import {
   type Locale,
 } from 'date-fns';
 
-import { DateFormat } from '@/localization/constants/DateFormat';
-import { TimeFormat } from '@/localization/constants/TimeFormat';
 import { CustomError } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
 
@@ -94,43 +92,4 @@ export const formatToHumanReadableDate = (date: Date | string) => {
   const parsedJSDate = parseDate(date);
 
   return i18n.date(parsedJSDate, { dateStyle: 'medium' });
-};
-
-const getTimePattern = (timeFormat: TimeFormat) => {
-  return doNotTranslate(
-    timeFormat === TimeFormat.HOUR_12 ? 'hh:mm a' : 'HH:mm',
-  );
-};
-
-export const getDateTimeFormatStringFoDatePickerInputMask = ({
-  dateFormat,
-  timeFormat,
-}: {
-  dateFormat: DateFormat;
-  timeFormat: TimeFormat;
-}): string => {
-  const timePattern = getTimePattern(timeFormat);
-  switch (dateFormat) {
-    case DateFormat.DAY_FIRST:
-      return `dd/MM/yyyy ${timePattern}`;
-    case DateFormat.YEAR_FIRST:
-      return `yyyy-MM-dd ${timePattern}`;
-    case DateFormat.MONTH_FIRST:
-    default:
-      return doNotTranslate(`MM/dd/yyyy ${timePattern}`);
-  }
-};
-
-export const getDateFormatStringForDatePickerInputMask = (
-  dateFormat: DateFormat,
-): string => {
-  switch (dateFormat) {
-    case DateFormat.DAY_FIRST:
-      return `dd/MM/yyyy`;
-    case DateFormat.YEAR_FIRST:
-      return `yyyy-MM-dd`;
-    case DateFormat.MONTH_FIRST:
-    default:
-      return doNotTranslate(`MM/dd/yyyy`);
-  }
 };

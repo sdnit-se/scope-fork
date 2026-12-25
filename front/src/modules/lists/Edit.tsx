@@ -6,7 +6,7 @@ import {
   useFloating,
 } from '@floating-ui/react';
 import { useStore } from 'jotai';
-import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { type Field, type Kind } from 'scope';
 
 import { FieldInputAnchorContextProvider } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
@@ -102,6 +102,21 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
   });
   useLayoutEffect(() => refs.setPositionReference(reference), [refs, reference]);
 
+  // Enter goes on down the column from a choice and a link too, which only say that something was picked.
+  const isEntered = useRef(false);
+  useEffect(() => {
+    const hear = (event: Event) => {
+      if (!(event instanceof KeyboardEvent)) isEntered.current = false;
+      else if (event.key === 'Enter') isEntered.current = true;
+    };
+    window.addEventListener('keydown', hear, true);
+    window.addEventListener('pointerdown', hear, true);
+    return () => {
+      window.removeEventListener('keydown', hear, true);
+      window.removeEventListener('pointerdown', hear, true);
+    };
+  }, []);
+
   const events = useMemo(() => {
     const leave =
       (way?: Way): FieldInputEvent =>
@@ -112,7 +127,7 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
     return {
       onCancel: () => onDone(),
       onEscape: () => onDone(),
-      onSubmit: leave(),
+      onSubmit: (args: Parameters<FieldInputEvent>[0]) => leave(isEntered.current ? 'down' : undefined)(args),
       onEnter: leave('down'),
       onTab: leave('right'),
       onShiftTab: leave('left'),

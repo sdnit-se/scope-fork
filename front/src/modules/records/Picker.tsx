@@ -28,6 +28,9 @@ export type Picked = { id: string; kind: string; name: string };
 
 const MANY = 30;
 
+/** By then the keyboard is where it goes when something has been picked, such as on the next cell. */
+const GONE_ON_AFTER = 50;
+
 /** Records of these kinds by some words, the best first, or those that somebody touched last when there are none. */
 export const useFound = (kinds: string[], words: string) => {
   const all = useAtomValue(kindsState);
@@ -240,7 +243,7 @@ export const Picker = ({
   const [waiting, setWaiting] = useState<{
     words: string;
     way?: Way;
-    end?: () => void;
+    end?: (isGoneOn?: boolean) => void;
   }>();
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -253,8 +256,9 @@ export const Picker = ({
     if (isMeant && !isFresh && sorry === undefined) return;
     setWaiting(undefined);
     const [best] = isMeant && isFresh ? shown : [];
-    if (best) onPick(best, ...(waiting.way ? [waiting.way] : []));
-    if (best && !waiting.way) waiting.end?.();
+    if (!best) return;
+    onPick(best, ...(waiting.way ? [waiting.way] : []));
+    setTimeout(() => waiting.end?.(true), GONE_ON_AFTER);
   });
 
   const parts = [

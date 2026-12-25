@@ -29,6 +29,8 @@ export default {
     {
       address: '/recruitment/notes/:id',
       page: lazy(() => import('./Notes')),
+      // Who may know of the notes changes while a page is open, and then what it has read goes from it too.
+      sees: 'sealed',
       beside: 'Confidential notes',
     },
     {
@@ -39,6 +41,7 @@ export default {
     {
       address: '/recruitment/answers/:id',
       page: lazy(() => import('./Answers')),
+      sees: 'sealed',
       beside: 'Website application',
     },
   ],

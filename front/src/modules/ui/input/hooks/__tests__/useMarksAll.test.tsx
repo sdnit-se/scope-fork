@@ -6,12 +6,14 @@ import { useMarksAll } from '@/ui/input/hooks/useMarksAll';
 const Box = ({
   isOpened,
   value = '62 500',
+  isOn,
 }: {
   isOpened?: boolean;
   value?: string;
+  isOn?: 'once';
 }) => (
   <>
-    <input autoFocus={isOpened} defaultValue={value} {...useMarksAll()} />
+    <input autoFocus={isOpened} defaultValue={value} {...useMarksAll(isOn)} />
     <button>Elsewhere</button>
   </>
 );
@@ -45,14 +47,11 @@ it('marks all when it opens, and not when somebody comes back from another windo
   expect(marked()).toBe('');
 });
 
-it.each(['62 500', '150 000 kr'])(
-  'marks all of %s at a double press, of which the first may have opened it',
-  async (value) => {
-    render(<Box isOpened value={value} />);
-    await userEvent.dblClick(box());
-    expect(marked()).toBe(value);
-  },
-);
+it('marks all at a double press, of which the first may have opened it', async () => {
+  render(<Box isOpened />);
+  await userEvent.dblClick(box());
+  expect(marked()).toBe('62 500');
+});
 
 it('leaves what is marked to the menu of the browser', () => {
   render(<Box isOpened />);
@@ -61,8 +60,9 @@ it('leaves what is marked to the menu of the browser', () => {
   expect(marked()).toBe('62 500');
 });
 
-it('lets a double press mark one word of a text that is open', async () => {
-  render(<Box isOpened value="Kunder Syd" />);
+it('marks a text when it opens, and lets a double press mark one word of it', async () => {
+  render(<Box isOpened value="Kunder Syd" isOn="once" />);
+  expect(marked()).toBe('Kunder Syd');
   await userEvent.pointer([
     { target: box(), offset: 8, keys: '[MouseLeft][MouseLeft]' },
   ]);

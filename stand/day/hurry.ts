@@ -4,12 +4,14 @@
 //
 //     ./start company anew -- stand/day/hurry.ts        some three minutes. It ends with 1 when something does not hold
 //     ./start company anew -- stand/day/hurry.ts --browser=webkit     in Safari, or `firefox`: see front/browser.ts
+//     ./start company anew -- stand/day/hurry.ts --answer=1000        on a line that takes a second for each answer
 import type { BrowserContext, Page } from "playwright-core"
 import { launch, settle } from "../../front/browser.ts"
 import { apart } from "./apart.ts"
 import { blind, wait } from "./hands.ts"
 
-const origin = process.env.SCREENS!, named = process.argv.find((one) => one.startsWith("--browser="))?.slice(10)
+const said = (name: string) => process.argv.find((one) => one.startsWith(`--${name}=`))?.slice(name.length + 3)
+const origin = process.env.SCREENS!, named = said("browser"), slow = Number(said("answer") ?? 300)
 if (!process.env.IN_HURRY) {
   await Bun.$`bun install --silent --frozen-lockfile`.cwd(import.meta.dir)
   process.exit(await apart(origin, { IN_HURRY: "yes" }))
@@ -75,7 +77,7 @@ async function hurries(who: string, answer: number, beside: boolean) {
   await tries("a whole name", async () => { await make("people"); await type("Berit Ågren-Öst"); await keys("Enter"); await made("person", { given: "Berit", family: "Ågren-Öst" }) })
   // G and C one after the other lead to the companies, but not in a sentence.
   await tries("a note", async () => { await make("notes"); await type("Möte"); await keys("Enter"); await type("Gick bra. gc De vill ha tre."); await made("note", { title: "Möte", body: "Gick bra. gc De vill ha tre." }) })
-  await tries("a task", async () => { await make("tasks"); await type("Ring"); await keys("Enter"); await type("Glöm inte gc"); await made("task", { title: "Ring", body: "Glöm inte gc" }) })
+  await tries("a task", async () => { await make("tasks"); await type("Ring"); await keys("Enter"); await type("Glöm inte c"); await keys("ArrowLeft"); await type("g"); await made("task", { title: "Ring", body: "Glöm inte gc" }) })
   await tries("a task with a time", async () => { await make("tasks"); await type("Skicka avtal"); await keys("Tab"); await type("2027-02-01 14:00"); await keys("Enter"); await made("task", { title: "Skicka avtal", due: "2027-02-01T13:00:00+00:00" }) })
   await tries("a column of companies", async () => {
     const ids = [0, 1, 2].map(() => crypto.randomUUID())
@@ -90,7 +92,9 @@ async function hurries(who: string, answer: number, beside: boolean) {
   await tries("an amount changed in its middle", async () => {
     const ids = [0, 1].map(() => crypto.randomUUID())
     await act("change", { changes: ids.map((id, at) => ({ kind: "deal", id, make: true, set: { name: `Hurry with ${at}`, amount: { amount: [100_000, 500_000][at], currency: "SEK" } } })) })
-    for (const [at, to, digits] of [[0, ["Home"], "12"], [1, ["End", "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft"], "99"]] as const) {
+    for (const [at, to, digits, late] of [[0, ["Home"], "12", 1_500], [1, ["End", "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft"], "99", 600]] as const) {
+      // The box is fetched, and comes after all that is typed in it or in the midst of that.
+      await page.route(/CurrencyInput/, async (one) => { await wait(late); await one.continue().catch(() => {}) }, { times: 1 })
       await page.goto(`/object/deal/${ids[at]}`); await page.locator("[data-field=amount]").first().click(); await wait(300)
       await keys(...to); await type(digits); await keys("Enter")
       await settled()
@@ -115,7 +119,7 @@ async function hurries(who: string, answer: number, beside: boolean) {
 }
 
 await arrange()
-await Promise.all([hurries("seller", 0, false).then(() => hurries("seller", 300, false)), hurries("colleague", 0, true).then(() => hurries("colleague", 300, true))])
+await Promise.all([hurries("seller", 0, false).then(() => hurries("seller", slow, false)), hurries("colleague", 0, true).then(() => hurries("colleague", slow, true))])
 await browser.close()
 console.log(`${browser.browserType().name()} ${browser.version()}: ${held} as meant, ${lost} not`)
 process.exit(lost > 0 ? 1 : 0)

@@ -54,6 +54,7 @@ import {
   useShape,
 } from './shape';
 import { SORTS, sortOf } from './types';
+import { NotFound } from '~/pages/not-found/NotFound';
 
 const DELETE = 'delete-field';
 const TAKE_AWAY = 'take-choices-away';
@@ -572,12 +573,12 @@ const FieldPage = () => {
     (one) => one.kind === kind?.name && one.name === name,
   );
 
-  return (
-    shape &&
-    kind &&
-    (field || !name) && (
-      <Form key={field?.id ?? 'new'} kind={kind} shape={shape} field={field} />
-    )
+  if (!shape) return;
+
+  return kind && (field || !name) ? (
+    <Form key={field?.id ?? 'new'} kind={kind} shape={shape} field={field} />
+  ) : (
+    <NotFound />
   );
 };
 

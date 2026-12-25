@@ -2,6 +2,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 
 import { DateFormat } from '@/localization/constants/DateFormat';
 import { DATE_TIME_SETTINGS_PREVIEW_DATE } from '@/localization/constants/DateTimeSettingsPreviewDate';
+import { useDates } from '@/localization/hooks/useDates';
 import { detectDateFormat } from '@/localization/utils/detection/detectDateFormat';
 import { detectTimeZone } from '@/localization/utils/detection/detectTimeZone';
 import { Select } from '@/ui/input/components/Select';
@@ -19,6 +20,7 @@ export const DateTimeSettingsDateFormatSelect = ({
   value,
 }: DateTimeSettingsDateFormatSelectProps) => {
   const { t } = useLingui();
+  const locale = useDates();
 
   const systemTimeZone = detectTimeZone();
 
@@ -26,11 +28,10 @@ export const DateTimeSettingsDateFormatSelect = ({
 
   const systemDateFormat = DateFormat[detectDateFormat()];
 
-  const systemDateFormatLabel = formatInTimeZone(
-    DATE_TIME_SETTINGS_PREVIEW_DATE,
-    usedTimeZone,
-    systemDateFormat,
-  );
+  const shown = (format: string) =>
+    formatInTimeZone(DATE_TIME_SETTINGS_PREVIEW_DATE, usedTimeZone, format, {
+      locale,
+    });
 
   return (
     <Select
@@ -42,34 +43,13 @@ export const DateTimeSettingsDateFormatSelect = ({
       pinnedOption={{
         label: t`System settings`,
         value: DateFormat.SYSTEM,
-        contextualText: systemDateFormatLabel,
+        contextualText: shown(systemDateFormat),
       }}
       options={[
-        {
-          label: formatInTimeZone(
-            DATE_TIME_SETTINGS_PREVIEW_DATE,
-            usedTimeZone,
-            DateFormat.MONTH_FIRST,
-          ),
-          value: DateFormat.MONTH_FIRST,
-        },
-        {
-          label: formatInTimeZone(
-            DATE_TIME_SETTINGS_PREVIEW_DATE,
-            usedTimeZone,
-            DateFormat.DAY_FIRST,
-          ),
-          value: DateFormat.DAY_FIRST,
-        },
-        {
-          label: formatInTimeZone(
-            DATE_TIME_SETTINGS_PREVIEW_DATE,
-            usedTimeZone,
-            DateFormat.YEAR_FIRST,
-          ),
-          value: DateFormat.YEAR_FIRST,
-        },
-      ]}
+        DateFormat.MONTH_FIRST,
+        DateFormat.DAY_FIRST,
+        DateFormat.YEAR_FIRST,
+      ].map((format) => ({ label: shown(format), value: format }))}
       onChange={onChange}
     />
   );

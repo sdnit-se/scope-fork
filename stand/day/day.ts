@@ -20,7 +20,7 @@ import { createHmac } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import type { Page } from "playwright-core"
 import { changes, timeless, type Rows } from "./compare.ts"
-import { again, APPLICATION, click, COMPANY, DEAL, go, heading, id, LIST, PERSON, rest, shifted, TASK, took, wait, watch } from "./hands.ts"
+import { again, APPLICATION, click, COMPANY, DEAL, go, heading, id, LIST, PERSON, rest, shifted, TASK, then, took, wait, watch } from "./hands.ts"
 import { differs, each, holds, list, says_so, type Day, type Done } from "./open.ts"
 import { outside } from "./outside.ts"
 import { steps, type Who } from "./steps.ts"
@@ -148,6 +148,9 @@ const visits = async (body: object) => {
 /** What the page says once it says the same twice. */
 const look = async (page: Page) => {
   await page.getByRole("region", { name: "Aviseringar" }).getByRole("status").first().waitFor({ state: "hidden", timeout: 15_000 }).catch(() => {})
+  // A column of a board shows its first ten cards, and the rest when somebody asks. The old program drew all of them.
+  const more = page.getByRole("button", { name: "Ladda mer", exact: true }).first()
+  for (let n = 0; n < 50 && !side.old && (await more.isVisible()); n++) await then(page, () => more.click({ timeout: 2_000 }).catch(() => {}))
   // What stands in a frame is on the page for whoever looks.
   const says = async () => timeless((await Promise.all(page.frames().map((one) => one.locator("body").ariaSnapshot().catch(() => "")))).join("\n"), day.began)
   let was = await says()

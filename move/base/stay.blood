@@ -105,9 +105,10 @@ priv fn unknown_there(r: Ready, line: u64, kinds: Vec<str>) -> Vec<Stay> needs {
 priv struct Unknown { kind: str, field: str, many: u64 }
 
 /// What waits to leave the new Scope, by what does it. It leaves from neither when it goes back: the old program knows nothing of it, and here it
-/// would go after all when everything goes over once more, maybe long after somebody has sent it there. A mailing that waits is stopped.
+/// would go after all when everything goes over once more, maybe long after somebody has sent it there. A mailing that waits is stopped,
+/// and so is one that is under way: its letters are written some at a time, so there are people on it who have none yet.
 priv const WAITS: str = "SELECT id, does FROM job WHERE state = 'waiting' AND timer IS NULL"
-priv const UNSENT: str = "figures IS NULL AND stopped_at IS NULL AND (goes_at > now() OR EXISTS (SELECT FROM mailed c JOIN letter l ON l.id = c.letter WHERE c.mailing = m.id AND l.sent_at IS NULL AND l.handed_at IS NULL AND l.held IS NULL))"
+priv const UNSENT: str = "figures IS NULL AND stopped_at IS NULL AND (goes_at > now() OR EXISTS (SELECT FROM mailed c LEFT JOIN letter l ON l.id = c.letter WHERE c.mailing = m.id AND c.held IS NULL AND l.sent_at IS NULL AND l.handed_at IS NULL AND l.held IS NULL) OR EXISTS (SELECT FROM job j WHERE j.does = 'mailing.fill' AND j.steps -> 0 -> 'with' ->> 'mailing' = m.id::text))"
 
 @derive(std.Json)
 priv struct Waiting { does: str, many: u64 }

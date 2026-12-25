@@ -60,7 +60,8 @@ async function opened(kind: Kind, id: Id): Promise<{ body: Opened; rests: string
 
   return {
     body: { doc, trashed, revision, state, ground: (now.ground ?? null) as Ground | null, followers: now.followers.map((one) => ({ name: one.name, sections: one.sections as Section[] })) },
-    rests: ['draft', 'design', ...(answers[1]?.rests ?? [])],
+    // A mail that is sent or stopped follows its design no more, or again.
+    rests: ['draft', 'design', 'mailing', ...(answers[1]?.rests ?? [])],
   };
 }
 
@@ -166,7 +167,7 @@ export const watchStart = (show: (answer: Outcome<Start>) => void) =>
 
         return { ...line(one, { kind: 'email', name: one.name ?? '', content: wholeEmail(one.content), look: of?.content ?? blankDesign(), design: of ?? null }), state: one.state ?? 'draft', ground: one.ground };
       };
-      const look = (one: DesignRow): Line => ({ ...line(one, { kind: 'design', ...design(one) }), usedBy: live.filter((each) => each.design?.id === one.id).length });
+      const look = (one: DesignRow): Line => ({ ...line(one, { kind: 'design', ...design(one) }), usedBy: live.filter((each) => each.design?.id === one.id && (each.state ?? 'draft') === 'draft').length });
       const newest = (rows: DraftRow[]) => rows.map(email).sort((first, second) => second.at.localeCompare(first.at));
 
       return { body: { brand: brand[0]!, emails: newest(live), designs: looks.map(look), archived: { emails: newest(old), designs: oldLooks.map(look) } }, rests: restsOf(answers) };

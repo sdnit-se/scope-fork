@@ -89,7 +89,8 @@ export const MemberSelect = ({
     <span className={selector}>
       <select
         aria-label={label}
-        value={value ?? ''}
+        // Somebody who has left is not among them, and the browser would show the first who is.
+        value={colleagues.some(({ id }) => id === value) ? (value ?? '') : ''}
         disabled={disabled || !colleagues.length}
         onChange={(event) => onSelect(event.target.value)}
       >

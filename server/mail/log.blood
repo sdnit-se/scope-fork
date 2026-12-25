@@ -35,6 +35,7 @@ priv fn search(one: Search) -> Hits needs { scope.Outside, scope.Vault } fails {
     let hits: Vec<Hit> = []
     for each in found.messages {
         let whole: GmailMessage = gmail.get("messages/${each.id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Date") catch { scope.Refusal { code: .Unknown, .. } => continue, _ => ? }
+        if whole.labels.contains("DRAFT") { continue }
         let heads = if whole.payload is .Some(part) { part_in_gmail(part).heads } else { [] }
         let said = moment_in(head_in(heads, "date"))
         hits.push(Hit { id: whole.id.clone(), thread: whole.thread.clone(), from: readable(head_in(heads, "from")), to: readable(head_in(heads, "to")), subject: readable(head_in(heads, "subject")), at: if said.is_some() { said } else { came_at(whole.came) }, begins: plainly(whole.snippet) })
@@ -115,6 +116,7 @@ priv fn read_picked(one: Picked) -> Read needs { scope.Outside, scope.Vault } fa
     for id in ids {
         // Files come apart from this, so it does not matter how large they are.
         let whole: GmailMessage = gmail.get("messages/$id?format=full")?
+        if whole.labels.contains("DRAFT") { continue }
         let .Some(part) = whole.payload else { continue }
         if message_of(part_in_gmail(part), whole.came) is .Some(mail) { mails.push(mail) }
     }
@@ -134,7 +136,7 @@ priv fn show(one: Picked, read: Read) -> Opened needs { scope.Records } fails { 
     let kept: Vec<There> = scope.known(sql"SELECT id, message_id AS name FROM note WHERE message_id = ANY (${scope.listed([mail.id.clone() for mail in read.mails])}) AND trashed_at IS NULL")?
     let links = proposed(one.ask.about, addresses, scope.once_each([mail.thread.clone() for mail in read.mails]))?
     let known: Vec<Named> = scope.known(sql"SELECT DISTINCT a AS name FROM unnest(${scope.listed(addresses)}) a JOIN person p ON lower(p.email) = a OR a = ANY (p.more_emails) WHERE p.trashed_at IS NULL")?
-    let fallback: Option<scope.Id> = if links.find_index({ link => link.kind == "company" }) is .Some(at) { .Some(links[at].id) } else { .None }
+    let fallback: Option<scope.Id> = if links.find_index({ link => link.kind == "company" && !link.recruiting }) is .Some(at) { .Some(links[at].id) } else { .None }
     let strangers: Vec<Stranger> = []
     for who in folk {
         if known.any({ each => each.name == who.address }) { continue }
@@ -323,7 +325,6 @@ priv fn log(ask: Log) -> Logged needs { scope.Records } fails { scope.Refusal } 
             out.people += 1
         }
         for each in there { links.push(each.id) }
-        if one.company is .Some(company) && !links.contains(company) { links.push(company) }
     }
     let facts: Vec<scope.Change> = []
     for one in ask.mails {

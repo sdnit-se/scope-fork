@@ -5,14 +5,21 @@
   let { title, onclose, children, wide = false }: { title: string; onclose: () => void; children: Snippet; wide?: boolean } = $props();
 
   const shown: Attachment<HTMLDialogElement> = (dialog) => {
+    let pressed: EventTarget | null = null;
+
+    const press = (event: PointerEvent) => (pressed = event.target);
+
+    // Whoever marks words or drags a corner may let go beside it, and that is no press there.
     const beside = (event: MouseEvent) => {
-      if (event.target === dialog) dialog.close();
+      if (event.target === dialog && pressed === dialog) dialog.close();
     };
 
     dialog.showModal();
+    dialog.addEventListener('pointerdown', press, true);
     dialog.addEventListener('click', beside);
 
     return () => {
+      dialog.removeEventListener('pointerdown', press, true);
       dialog.removeEventListener('click', beside);
       dialog.close();
     };

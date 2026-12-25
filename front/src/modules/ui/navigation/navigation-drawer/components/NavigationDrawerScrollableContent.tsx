@@ -1,4 +1,4 @@
-import { useIsSettingsDrawer } from '@/navigation/hooks/useIsSettingsDrawer';
+import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
 import { ScrollWrapper } from '@/ui/utilities/scroll/components/ScrollWrapper';
 import { styled } from '@linaria/react';
 import { type ReactNode } from 'react';
@@ -30,13 +30,13 @@ export const NavigationDrawerScrollableContent = ({
 }: {
   children: ReactNode;
 }) => {
-  const isSettingsDrawer = useIsSettingsDrawer();
+  const isSettingsPage = useIsSettingsPage();
   const isMobile = useIsMobile();
 
   return (
     <StyledNavigationDrawerScrollWrapper
       componentInstanceId={`scroll-wrapper-${
-        isSettingsDrawer ? 'settings-' : ''
+        isSettingsPage ? 'settings-' : ''
       }navigation-drawer`}
       defaultEnableXScroll={false}
     >

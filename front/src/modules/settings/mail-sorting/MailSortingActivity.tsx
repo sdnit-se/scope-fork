@@ -297,8 +297,9 @@ export const MailSortingActivity = ({ controls }: { controls: Controls }) => {
       {count > 0 && <b>{count}</b>}
     </button>
   );
-  const today = new Date().setHours(0, 0, 0, 0);
-  const yesterday = today - 86_400_000;
+  const midnight = new Date();
+  const today = midnight.setHours(0, 0, 0, 0);
+  const yesterday = midnight.setDate(midnight.getDate() - 1);
   let day = '';
   if (!entries.length)
     return (

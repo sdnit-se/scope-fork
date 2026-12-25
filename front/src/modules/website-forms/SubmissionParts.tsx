@@ -1,5 +1,6 @@
 import { i18n } from '@lingui/core';
 import { t } from '@lingui/core/macro';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { type Id } from 'scope';
 import { Tag } from 'twenty-ui/primitives';
 
@@ -36,17 +37,19 @@ export const ReceivedTime = ({
   value: string;
   exact?: boolean;
 }) => {
-  const date = new Date(value);
+  // A day without a time is that day where the reader is.
+  const date = parseISO(value);
   const minutes = (date.getTime() - Date.now()) / 60000;
-  const [unit, scale] =
+  // Tomorrow is the next day in the calendar, however many hours away.
+  const [unit, count] =
     Math.abs(minutes) < 60
-      ? (['minute', 1] as const)
+      ? (['minute', Math.round(minutes)] as const)
       : Math.abs(minutes) < 1440
-        ? (['hour', 60] as const)
-        : (['day', 1440] as const);
+        ? (['hour', Math.round(minutes / 60)] as const)
+        : (['day', differenceInCalendarDays(date, new Date())] as const);
   const label = new Intl.RelativeTimeFormat(i18n.locale, {
     numeric: 'auto',
-  }).format(Math.round(minutes / scale), unit);
+  }).format(count, unit);
   const timestamp = date.toLocaleString(i18n.locale, {
     dateStyle: 'medium',
     timeStyle: 'short',

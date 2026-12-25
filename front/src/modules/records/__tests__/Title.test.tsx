@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { scope } from 'scope';
 
@@ -105,6 +105,20 @@ describe('a new note', () => {
     await waitFor(() => expect(saved).toEqual([{ name: 'Ring Kim' }]));
   });
 
+  it('leaves the keyboard to the page when it is an old one that gets another title, or has a text already', async () => {
+    const text = textOf('f');
+    show({ id: 'f', name: 'Ring Kim', body: 'Om båten' }, around([note]), note);
+    await userEvent.click(screen.getByText('Ring Kim'));
+    await userEvent.type(screen.getByRole('textbox'), ' snart{Enter}');
+    expect(text).not.toHaveFocus();
+    cleanup();
+    const other = textOf('g');
+    show({ id: 'g', body: 'Om båten' }, around([note]), note);
+    await userEvent.click(screen.getByText(/^(Utan namn|Namnlös)$/));
+    await userEvent.type(screen.getByRole('textbox'), 'Ring Kim{Enter}');
+    expect(other).not.toHaveFocus();
+  });
+
   it('has its text come with the first letter when that is in another tab', async () => {
     const page = document.createElement('div');
     page.dataset.pageOf = 'e';
@@ -119,6 +133,21 @@ describe('a new note', () => {
       expect(document.querySelector('[data-text-of="e"] > *')).toHaveFocus(),
     );
   });
+});
+
+it('has / search as usual after a new name for a person, who has no text to write on in', async () => {
+  const page = document.createElement('div');
+  page.dataset.pageOf = 'h';
+  document.body.append(page);
+  const search = jest.fn();
+  document.addEventListener('keydown', search);
+  show({ id: 'h' }, undefined, person);
+  await userEvent.click(screen.getByText(/^(Utan namn|Namnlös)$/));
+  await userEvent.type(screen.getAllByRole('textbox')[0], 'Kim Lund{Enter}');
+  search.mockClear();
+  await userEvent.keyboard('/');
+  document.removeEventListener('keydown', search);
+  expect(search).toHaveBeenCalledTimes(1);
 });
 
 it.each([

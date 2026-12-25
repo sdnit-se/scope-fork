@@ -5,6 +5,7 @@ import { type Kind } from 'scope';
 import { useIsMobile } from 'twenty-ui/utilities';
 
 import { Cell } from '@/records/Cell';
+import { handleAppError } from '@/error-handler/utils/handleAppError';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
 import { BlockFrame } from '@/records/page/BlockFrame';
 import { Failed } from '@/records/page/Failed';
@@ -106,7 +107,12 @@ export const Block = ({ block, kind, row, isAlone, onBlock }: FramedProps) => {
       name={block.type}
       title={isTitled ? word(title ?? '') : undefined}
     >
-      <ErrorBoundary FallbackComponent={Failed} resetKeys={[row.id, block]}>
+      <ErrorBoundary
+        FallbackComponent={Failed}
+        // Part of it may be fetched only now, and is gone when Scope has been released since. Then the page is loaded anew.
+        onError={(error) => void handleAppError({ error })}
+        resetKeys={[row.id, block]}
+      >
         <Suspense fallback={<Waiting />}>
           <Content block={block} kind={kind} row={row} onBlock={onBlock} />
         </Suspense>

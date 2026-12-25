@@ -342,6 +342,32 @@ it('asks before it takes somebody away from another company, and names it', asyn
   await waitFor(() => expect(changes()).toEqual([linked('p2', 'c2'), linked('p3', null)]));
 });
 
+it('says where the people of a mailing list come from that follows a view, and lets nobody put one there by hand', async () => {
+  const list = kind('list', [
+    field('name'),
+    field('people', { type: 'links', links: 'person', reads: ['listed.list', 'listed.person'] }),
+    field('view', { type: 'link', links: 'view' }),
+  ]);
+  const listed = kind('listed', [
+    field('list', { type: 'link', links: 'list' }),
+    field('person', { type: 'link', links: 'person' }),
+  ]);
+  serve({ listed: [], person: [kim] });
+  const { store, World } = around([list, person, listed]);
+  store.set(pagesState, [
+    { ...page, kind: 'list', layout: { tabs: [{ title: 'People', blocks: [{ type: 'field', field: 'people' }] }] } },
+  ]);
+  render(
+    <World>
+      <RecordPage kind={list} row={{ id: 'l1', name: 'Nyheter', view: { id: 'v1', name: 'Kunder' } }} />
+    </World>,
+  );
+
+  expect(await screen.findByText('De kommer från vyn Kunder.')).toBeVisible();
+  expect(screen.queryByText('Inget här än')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Lägg till relation' })).toBeNull();
+});
+
 it('is arranged where it stands: a new tab with a block on it, and nothing saved before Save', async () => {
   const asked = serve({ person: [kim] });
   const { store, World } = around([company, person]);

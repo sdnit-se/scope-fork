@@ -56,14 +56,22 @@ const NOWHERE: Neighbours = { count: 0, rests: [] };
 const beside = (id: string, list: ReturnType<typeof asked>) =>
   scope.act('beside', { id, list }).then(({ answer }) => answer);
 
+/**
+ * The record that somebody has open, with the ones beside it while it stood in the list. Whoever does what the list asks for takes it out of
+ * there, and goes on to the next one all the same.
+ */
+let stood: { id: string; list: Neighbours } | undefined;
+
 /** Where a record stands in the list that the reader came from, for as long as somebody looks. */
 export const useNeighbours = (kind: Kind, row: Row) => {
   const came = useCame(kind);
   const ask = came && asked(came, row, Boolean(row.trashed_at));
-  const { answer } = useAnswer(
-    async () => (ask ? beside(row.id, ask) : NOWHERE),
-    JSON.stringify([row.id, ask]),
-  );
+  const { answer } = useAnswer(async () => {
+    const list = ask ? await beside(row.id, ask) : NOWHERE;
+    if (list.at) stood = { id: row.id, list };
+
+    return list;
+  }, JSON.stringify([row.id, ask]));
 
   return { ...(answer ?? NOWHERE), name: came?.name, by: came?.by };
 };
@@ -75,8 +83,8 @@ export const neighbours = async (
   id: string,
 ) => {
   const came = store.get(cameFrom(kind));
+  if (came === null) return NOWHERE;
+  const list = await beside(id, asked(came, seen(store, id) ?? { id }));
 
-  return came === null
-    ? NOWHERE
-    : beside(id, asked(came, seen(store, id) ?? { id }));
+  return !list.at && stood?.id === id ? stood.list : list;
 };

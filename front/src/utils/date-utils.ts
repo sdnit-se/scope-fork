@@ -1,11 +1,12 @@
 import { isDate, isNumber, isString } from '@sniptt/guards';
 import {
-  differenceInCalendarDays,
   formatDistanceToNow,
   isValid,
   parseISO,
   type Locale,
 } from 'date-fns';
+
+import { Temporal } from 'temporal-polyfill';
 
 import { CustomError } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
@@ -77,16 +78,12 @@ export const beautifyPastDateRelativeToNow = (
   }
 };
 
-export const hasDatePassed = (date: Date | string | number) => {
-  try {
-    const parsedDate = parseDate(date);
-
-    return differenceInCalendarDays(new Date(), parsedDate) >= 1;
-  } catch (error) {
-    logError(error);
-    return false;
-  }
-};
+/** Whether the day of a moment is over, where its reader is. */
+export const isBeforeToday = (at: string, timeZone: string) =>
+  Temporal.PlainDate.compare(
+    Temporal.Instant.from(at).toZonedDateTimeISO(timeZone).toPlainDate(),
+    Temporal.Now.plainDateISO(timeZone),
+  ) < 0;
 
 export const formatToHumanReadableDate = (date: Date | string) => {
   const parsedJSDate = parseDate(date);

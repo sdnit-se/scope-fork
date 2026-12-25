@@ -60,9 +60,12 @@ export default {
     {
       name: 'recruitment.case',
       label: 'How long the case is kept',
+      text: 'How long it is kept',
       Icon: IconArchive,
       kind: 'application',
       place: 'records',
+      // A case from the old program is not over until somebody has confirmed it there, which the list that asks for its day cannot say.
+      shown: true,
       when: ({ numberOfSelectedRecords }) => numberOfSelectedRecords === 1,
       usePress: () => useBeside('/recruitment/case'),
     },

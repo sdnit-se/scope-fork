@@ -1,6 +1,7 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
+import { useContext } from 'react';
 import { IconCalendar } from 'twenty-ui/icon';
 import { Checkbox } from 'twenty-ui/primitives/input';
 import { Card } from 'twenty-ui/primitives/surfaces';
@@ -13,8 +14,9 @@ import { plain } from '@/activities/plain';
 import { useSave } from '@/records/useSave';
 import { type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
+import { UserContext } from '@/users/contexts/UserContext';
 import { LinkifiedText } from '@/ui/field/display/components/LinkifiedText/LinkifiedText';
-import { hasDatePassed } from '~/utils/date-utils';
+import { isBeforeToday } from '~/utils/date-utils';
 
 const StyledLeft = styled.div`
   align-items: center;
@@ -83,6 +85,7 @@ type TaskRowProps = { task: Row; isLast: boolean; mayTick: boolean };
 export const TaskRow = ({ task, isLast, mayTick }: TaskRowProps) => {
   const theme = useTheme();
   const { i18n } = useLingui();
+  const { timeZone } = useContext(UserContext);
   const save = useSave();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const title = task.title as string | null;
@@ -124,12 +127,13 @@ export const TaskRow = ({ task, isLast, mayTick }: TaskRowProps) => {
       </StyledLeft>
       <StyledRight>
         {due !== null && (
-          <StyledDue isLate={!isDone && hasDatePassed(due)}>
+          <StyledDue isLate={!isDone && isBeforeToday(due, timeZone)}>
             <IconCalendar size={theme.icon.size.md} />
             {new Date(due).toLocaleDateString(i18n.locale, {
               day: 'numeric',
               month: 'short',
               year: 'numeric',
+              timeZone,
             })}
           </StyledDue>
         )}

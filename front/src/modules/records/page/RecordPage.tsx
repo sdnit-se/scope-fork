@@ -1,7 +1,7 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { useStore } from 'jotai';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { type Kind } from 'scope';
 import { LightButton, LightIconButton } from 'twenty-ui/components/input';
@@ -9,14 +9,16 @@ import { IconPencil, IconPlus, useIcons } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 
+import { offerText } from '@/activities/writeOnIn';
 import { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';
 import { type Picked } from '@/records/arrange/Arrange';
 import { moved, withTab } from '@/records/arrange/changes';
 import { MadeAt, Who } from '@/records/page/Who';
 import { Block, hasBlock, useIsShown } from '@/records/page/Block';
 import { type Layout, seenBy, type Tab } from '@/records/page/layout';
+import { fieldOf } from '@/records/kinds';
 import { draftsState, pageKey, tabsOf, useLayout } from '@/records/page/pages';
-import { type Row } from '@/records/values';
+import { isWrittenApart, type Row } from '@/records/values';
 import { DraggableItem } from '@/ui/layout/draggable-list/components/DraggableItem';
 import { DraggableList } from '@/ui/layout/draggable-list/components/DraggableList';
 import { useWorkspaceSurface } from '@/ui/layout/hooks/useWorkspaceSurface';
@@ -262,6 +264,19 @@ export const RecordPage = ({ kind, row, isNameHidden }: RecordPageProps) => {
     setActive(tab);
     void navigate({ hash: tab }, { replace: true });
   };
+  const text = listed.find(({ blocks }) =>
+    blocks.some((block) => {
+      const field = fieldOf(kind, String(block.field));
+
+      return field !== undefined && isWrittenApart(kind, field);
+    }),
+  )?.id;
+  useEffect(
+    () => (text ? offerText(row.id, () => show(text)) : undefined),
+    // Only which tab it is and whose decides what it opens.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [text, row.id],
+  );
   const pick = (next: Picked) => {
     setPicked(next);
     if (listed.some(({ id }) => id === next.tab)) show(next.tab);

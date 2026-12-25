@@ -65,7 +65,6 @@ export const useSorry = () => {
         error instanceof Refused
           ? error.refusal
           : { code: undefined, record: undefined };
-      if (code === 'signed-out') void isStillIn();
       const toast = enqueueToast({
         status: 'error',
         children: word(sentence(error)),

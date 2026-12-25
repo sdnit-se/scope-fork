@@ -6,6 +6,7 @@ type NavigationDrawerSubItemProps = NavigationDrawerItemProps;
 export const NavigationDrawerSubItem = ({
   className,
   label,
+  secondaryLabel,
   Icon,
   to,
   onClick,
@@ -21,6 +22,7 @@ export const NavigationDrawerSubItem = ({
     <NavigationDrawerItem
       className={className}
       label={label}
+      secondaryLabel={secondaryLabel}
       indentationLevel={2}
       subItemState={subItemState}
       Icon={Icon}

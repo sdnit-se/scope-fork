@@ -15,14 +15,14 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.bring("setting", "kleer.newcomer", [scope.to("name", "kleer.newcomer"), scope.to("words", "The task about a new customer in Kleer: its title, and under it the text"), scope.to("type", scope.Holds.Prose), scope.to("value", NEWCOMER)])
     b.rule("kleer-is-set-up-right", ["setting"], ["value"], fits, checks: true)?
 
-    b.kind("month", "Invoiced by month", single: "Invoiced month", whose: "nobody")
+    b.kind("month", "Invoicing by month", single: "Invoiced month", whose: "nobody")
     b.field("name", "Period", .Text, formula: "to_char(t.month, 'YYYY-MM')", reads: "month")
     b.field("company", "Company", .Link, to: "company", program: true)
     b.field("month", "Month", .Date, program: true)
     // As in what a company buys. Empty for costs that were passed on.
     b.field("area", "Business area", .Choice, program: true)
     b.field("amount", "Invoiced", .Money, closed: true, program: true)
-    b.field("recent", "In the last twelve months", .Flag, formula: "t.month > date_trunc('month', ${scope.TODAY}) - interval '12 months'", reads: "month setting.* clock.*")
+    b.field("recent", "Last 12 months", .Flag, formula: "t.month > date_trunc('month', ${scope.TODAY}) - interval '12 months'", reads: "month setting.* clock.*")
 
     // How much it was is closed, and stands open only where the company has opened it.
     b.right("seller", "month", "see")
@@ -32,11 +32,11 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("role", "Role", .Text, program: true)
     b.field("area", "Business area", .Choice, program: true)
     b.field("company", "Company", .Link, to: "company", program: true)
-    b.field("via", "Through", .Text, program: true)
+    b.field("via", "Via", .Text, program: true)
     b.field("since", "Since", .Date, program: true)
-    b.field("last", "Last invoiced month", .Date, program: true)
-    b.field("state", "State", .Choice, choices: "ongoing=Ongoing, may_have_ended=May have ended, ended=Ended", program: true)
-    b.field("key", "Customer, project and consultant in Kleer", .Text, one: true, program: true)
+    b.field("last", "Last invoiced", .Date, program: true)
+    b.field("state", "Assignment state", .Choice, choices: "ongoing=Ongoing, may_have_ended=May have ended, ended=Ended", program: true)
+    b.field("key", "Kleer key", .Text, one: true, program: true)
     b.right("seller", "assignment", "see change trash erase")
 
     // Every night leaves one, and so does every trial. The same call that made it changed all the rest, so that is the one to take back.
@@ -57,19 +57,19 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
 
     b.more("company")
     b.field("assignments", "Consultants", .Links, to: "assignment", formula: scope.linking("assignment", "company"), reads: "assignment.company")
-    b.field("months", "Invoiced by month", .Links, to: "month", formula: scope.linking("month", "company"), reads: "month.company")
+    b.field("months", "Invoicing by month", .Links, to: "month", formula: scope.linking("month", "company"), reads: "month.company")
     // Which customers in Kleer it is. One may have several numbers, and somebody can write them by hand.
-    b.field("kleer_numbers", "Customer numbers in Kleer", .Choices, closed: true)
+    b.field("kleer_numbers", "Kleer customer ID", .Choices, closed: true)
     b.rule("customer-numbers-are-numbers", ["company"], ["kleer_numbers"], are_numbers, checks: true)?
     // Kept because the kind of customer is written only when this changes, so that what a seller has chosen stands until then.
-    b.field("kleer_said", "What Kleer last said of the customer", .Text, closed: true, program: true)
+    b.field("kleer_said", "Type of customer according to Kleer", .Text, closed: true, program: true)
     b.field("invoiced_this_year", "Invoiced this year", .Money, closed: true, program: true)
     b.field("invoiced_last_year", "Invoiced last year", .Money, closed: true, program: true)
-    b.field("invoiced_three_months", "Invoiced in three months", .Money, closed: true, program: true)
+    b.field("invoiced_three_months", "Last 3 months", .Money, closed: true, program: true)
     b.field("trend", "Trend", .Number, closed: true, program: true)
     b.field("last_invoice", "Latest invoice", .Date, closed: true, program: true)
     b.field("buys", "Buys", .Choices, closed: true, program: true)
-    b.field("invoiced_via", "Invoiced through", .Text, closed: true, program: true)
+    b.field("invoiced_via", "Via", .Text, closed: true, program: true)
     // The same money as on the customer it was for, so the two are never added together.
     b.field("brokered_this_year", "Brokered this year", .Money, closed: true, program: true)
     b.field("brokered_last_year", "Brokered last year", .Money, closed: true, program: true)
@@ -79,15 +79,15 @@ pub fn area(mut b: scope.Book) needs { scope.Records, scope.Outside, scope.Vault
     b.field("overdue", "Overdue, with VAT", .Money, closed: true, program: true, shown: "as=full decimals=0")
     b.field("overdue_count", "Overdue invoices", .Number, closed: true, program: true)
     b.field("overdue_since", "Overdue since", .Date, closed: true, program: true)
-    b.field("pays_after", "Pays after days", .Number, closed: true, program: true)
+    b.field("pays_after", "Pays on average, days", .Number, closed: true, program: true)
 
     b.more("person")
     b.field("last_ordered", "Last ordered", .Date, program: true)
 
     b.more("deal")
     // All that the company was invoiced since then, so two won deals at one company show the same money.
-    b.field("invoiced_since_won", "Invoiced since it was won", .Money, closed: true, program: true)
-    b.field("months_since_won", "Months since it was won", .Number, closed: true, program: true)
+    b.field("invoiced_since_won", "Invoiced since won", .Money, closed: true, program: true)
+    b.field("months_since_won", "Months since won", .Number, closed: true, program: true)
 
     b.sends("kleer.night", "Reads all of the bookkeeping in Kleer and brings customers, months, assignments, contacts and won deals up to date with it. As a trial it only writes down what it would change, in a `night`.", begin, read, bring_up_to_date, open: .Granted, every: "04:30", harmless: true, trials: true)?
 }

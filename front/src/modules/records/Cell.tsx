@@ -10,10 +10,11 @@ import {
   useState,
 } from 'react';
 import { type Field, type Kind } from 'scope';
-import { IconChevronDown, useIcons } from 'twenty-ui/icon';
+import { IconChevronDown } from 'twenty-ui/icon';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
+import { useFieldIcon } from '@/lists/Fields';
 import { FieldDescriptionTooltip } from '@/object-record/record-field/ui/components/FieldDescriptionTooltip';
 import { FieldInputEventContextProvider } from '@/object-record/record-field/ui/components/FieldInputEventContextProvider';
 import {
@@ -277,12 +278,12 @@ const useCell = (
 export const Cell = (props: CellProps) => {
   const { kind, field, isNamed, isBlank, isHead, lines } = props;
   const theme = useTheme();
-  const { getIcon } = useIcons();
+  const iconOf = useFieldIcon();
   const { around, close, id, isHovered, isOpen, may, press, row, ...cell } =
     useCell(props);
   const { words, setIsHovered } = cell;
   const shown = useRef<HTMLDivElement>(null);
-  const Icon = field.icon ? getIcon(field.icon) : undefined;
+  const Icon = iconOf(field);
 
   return around(
     <StyledCell
@@ -292,9 +293,7 @@ export const Cell = (props: CellProps) => {
       {isNamed && (
         <StyledLabel>
           <StyledIcon>
-            {Icon !== undefined && (
-              <Icon size={theme.icon.size.md} stroke={theme.icon.stroke.sm} />
-            )}
+            <Icon size={theme.icon.size.md} stroke={theme.icon.stroke.sm} />
           </StyledIcon>
           <StyledWords>
             <FieldDescriptionTooltip

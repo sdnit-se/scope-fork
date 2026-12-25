@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { type Field } from 'scope';
 import { LightIconButton } from 'twenty-ui/components/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
-import { IconArrowDown, IconArrowsSort, IconArrowUp, IconPlus } from 'twenty-ui/icon';
+import { IconArrowDown, IconArrowUp, IconFilter, IconPlus } from 'twenty-ui/icon';
 import { Checkbox } from 'twenty-ui/primitives/input';
 
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
@@ -19,7 +19,7 @@ import { LEAST_WIDTH, maySort, shownFields, type Shown, sortOf } from '@/lists/v
 import { moved } from '@/records/arrange/changes';
 import { word } from '~/areas/word';
 
-/** The name of a column. A click opens a box to look for something in it, and the arrow beside it turns the order. */
+/** The name of a column. A click sorts by it and the next one turns the order, and the funnel that shows beside it opens a box to look for something in it. */
 const Name = ({ field }: { field: Field }) => {
   const list = useList();
   const { place, kind, view, tryOut } = list;
@@ -28,36 +28,34 @@ const Name = ({ field }: { field: Field }) => {
   const fieldLabel = word(field.words);
   const sorted = sortOf(view.ask.order?.[0] ?? '');
   const isSorted = sorted.field === field.name;
-  // Of days and amounts one wants the latest and the most first.
-  const isDown = isSorted ? !sorted.down : ['date', 'time', 'number', 'money'].includes(field.type);
-  const Arrow = !isSorted ? IconArrowsSort : sorted.down ? IconArrowDown : IconArrowUp;
+  const isDown = isSorted && !sorted.down;
+  const Arrow = sorted.down ? IconArrowDown : IconArrowUp;
 
   return (
     <>
+      <button
+        type="button"
+        data-name
+        title={fieldLabel}
+        aria-label={!maySort(field) ? undefined : isDown ? t`Sort ${fieldLabel} descending` : t`Sort ${fieldLabel} ascending`}
+        onClick={() => maySort(field) && tryOut({ order: [isDown ? `-${field.name}` : field.name] })}
+      >
+        <FieldIcon field={field} />
+        <span>{fieldLabel}</span>
+        {isSorted && <Arrow size={14} />}
+      </button>
       <DropdownRoot dropdownId={`${place}-head-${field.name}`} type="picker" onOpenChange={end}>
         <Dropdown.Trigger
           render={
-            <button type="button" data-name data-tested={at >= 0 || undefined} title={fieldLabel}>
-              <FieldIcon field={field} />
-              <span>{fieldLabel}</span>
-            </button>
+            <LightIconButton size="sm" emphasis="subtle" data-test data-tested={at >= 0 || undefined} aria-label={t`Filter by ${fieldLabel}`}>
+              <IconFilter />
+            </LightIconButton>
           }
         />
         <DropdownContent align="start" sideOffset={0} width={GenericDropdownContentWidth.ExtraLarge}>
           <TestMenu kind={kind} field={field} where={tests[at]} onChange={(next) => change(at < 0 ? tests.length : at, next)} />
         </DropdownContent>
       </DropdownRoot>
-      {maySort(field) && (
-        <LightIconButton
-          size="sm"
-          emphasis="subtle"
-          data-sorted={isSorted || undefined}
-          aria-label={isDown ? t`Sort ${fieldLabel} descending` : t`Sort ${fieldLabel} ascending`}
-          onClick={() => tryOut({ order: [isDown ? `-${field.name}` : field.name] })}
-        >
-          <Arrow />
-        </LightIconButton>
-      )}
     </>
   );
 };

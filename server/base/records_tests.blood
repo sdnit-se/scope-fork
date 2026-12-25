@@ -228,7 +228,7 @@ test "days are counted from now by hours, weeks, months and years, and a test ca
                 let found = at(tried(sven, "find", asking("task", "{\"fields\":[\"title\"],\"order\":[\"title\"],\"where\":$fits}"))?, "rows.*.title")
                 std.test.assert_msg(found == titles, "at $now $fits finds $found")
             }
-            for odd in ["month+", "month1m", "+", "-1", "-1x", "decade", "+1 d", "--1d"] { assert refusal(sven, "find", asking("task", "{\"where\":{\"field\":\"due\",\"from\":\"$odd\"}}")).starts_with("invalid: Due cannot hold") }
+            for odd in ["month+", "month1m", "+", "-1", "-1x", "decade", "+1 d", "--1d"] { assert refusal(sven, "find", asking("task", "{\"where\":{\"field\":\"due\",\"from\":\"$odd\"}}")).starts_with("invalid: Due date cannot hold") }
             assert refusal(sven, "find", asking("task", r#"{"where":{"field":"due","to":"today"}}"#)).contains("so say `before`")
         }
     } }

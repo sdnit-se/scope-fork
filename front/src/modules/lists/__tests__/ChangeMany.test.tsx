@@ -54,6 +54,8 @@ it.each(['hours', 'skills', 'company', 'stage', 'closes'])('empties %s on none o
   await userEvent.click(cell(name));
   await userEvent.click(button());
   await userEvent.click(button());
+  await userEvent.click(cell(name));
+  await userEvent.keyboard('{Tab}');
   expect(screen.queryByText('Tom')).toBeNull();
   expect(change).not.toHaveBeenCalled();
 });
@@ -79,5 +81,33 @@ it('changes nothing while what is typed cannot be read', async () => {
   await userEvent.keyboard('50 säckar');
   await userEvent.click(button());
   expect(screen.getByRole('alert')).toBeVisible();
+  expect(change).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['stage', 'off', { stage: 'offer' }],
+  ['stage', 'inget', { stage: null }],
+  ['skills', 'blo', { skills: ['blood'] }],
+])('has the %s whose word was typed when the button is pressed', async (name, typed, set) => {
+  const change = jest.spyOn(scope, 'change').mockClear().mockResolvedValue({ id: '', changes: [], later: [], answer: { touched: 2 } } as never);
+  const { cell, button } = show();
+  await userEvent.click(cell('hours'));
+  await userEvent.keyboard('5{Enter}');
+  await userEvent.click(cell(name));
+  await userEvent.type(await screen.findByRole('searchbox'), typed);
+  await userEvent.dblClick(button());
+  await waitFor(() => expect(change).toHaveBeenCalledWith([expect.objectContaining({ set: { hours: 5, ...set } })], expect.anything()));
+  expect(change).toHaveBeenCalledTimes(1);
+});
+
+it('changes nothing while a word stands there that no choice goes by', async () => {
+  const change = jest.spyOn(scope, 'change').mockClear();
+  const { cell, button } = show();
+  await userEvent.click(cell('hours'));
+  await userEvent.keyboard('5{Enter}');
+  await userEvent.click(cell('stage'));
+  await userEvent.type(await screen.findByRole('searchbox'), 'offa');
+  await userEvent.dblClick(button());
+  expect(screen.getByRole('searchbox')).toHaveValue('offa');
   expect(change).not.toHaveBeenCalled();
 });

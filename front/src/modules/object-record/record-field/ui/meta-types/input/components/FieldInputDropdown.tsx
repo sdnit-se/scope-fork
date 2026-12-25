@@ -16,7 +16,7 @@ type FieldInputDropdownProps = {
   /** What a screen reader calls it. */
   label: string;
   /** What to save when somebody goes on to the next cell. `marked` is the `data-is` of the option that Enter would pick, if it would. */
-  value: (marked: string | undefined) => Values;
+  value: (marked: string | undefined) => Values | undefined;
   /** What is looked for in it. */
   words?: string;
   onDismiss: () => void;
@@ -70,7 +70,8 @@ export const FieldInputDropdown = ({
         : reached;
     // Nothing goes by the words, which the list says.
     if (isLooking && marked === null) return;
-    handleTab({ newValue: value(marked?.dataset.is) });
+    const newValue = value(marked?.dataset.is);
+    handleTab({ newValue, skipPersist: newValue === undefined });
   };
 
   return (

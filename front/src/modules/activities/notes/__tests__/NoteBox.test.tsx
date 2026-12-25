@@ -32,6 +32,18 @@ const box = () => screen.getByRole<HTMLTextAreaElement>('textbox');
 
 afterEach(() => jest.restoreAllMocks());
 
+test('it says which keys save, and those are others on a Mac', () => {
+  const { show } = start();
+  const agent = jest.spyOn(navigator, 'userAgent', 'get');
+  agent.mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  const { unmount } = show();
+  expect(screen.getByText('Ctrl ⏎ sparar')).toBeVisible();
+  unmount();
+  agent.mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
+  show();
+  expect(screen.getByText('⌘⏎ sparar')).toBeVisible();
+});
+
 test('what is typed is filed as one note about the record, and the box is ready for the next', async () => {
   const { heard, onNote, show } = start();
   const user = userEvent.setup();

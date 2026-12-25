@@ -10,7 +10,7 @@ import { Key } from 'ts-key-enum';
 import { moved } from '@/records/arrange/changes';
 import { fieldOf } from '@/records/kinds';
 import { see, seen, useRows } from '@/records/seen';
-import { useSorry } from '@/records/useSave';
+import { doneState, useSorry } from '@/records/useSave';
 import { askedFor, type Row } from '@/records/values';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { PageFocusId } from '@/types/PageFocusId';
@@ -23,6 +23,7 @@ import { useTotals } from '@/lists/totals';
 import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
 import { useSay } from '@/lists/useSay';
+import { useTakeBack } from '@/lists/useTakeBack';
 import { both, type Groups } from '@/lists/view';
 
 /** Cards that show in a column at first, and that come with each turn to its end. */
@@ -234,6 +235,7 @@ export const Board = () => {
   const store = useStore();
   const sorry = useSorry();
   const say = useSay();
+  const takeBack = useTakeBack(kind.name);
   const { i18n } = useLingui();
   const { userTimezone: zone } = useUserTimezone();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
@@ -243,6 +245,9 @@ export const Board = () => {
   const [held, setHeld] = useState<number>();
   const [here, setHere] = useState<string>();
   const all = useRef<HTMLDivElement>(null);
+
+  // What was done on another list is not taken back from this one.
+  useEffect(() => store.set(doneState, []), [store, place, view.id]);
 
   const groups = view.groups;
   const by = groups ? fieldOf(kind, groups.by) : undefined;
@@ -272,14 +277,15 @@ export const Board = () => {
     if (real.length === 0) return;
     setMoving({ ids: dragged, to: part.key, at });
     try {
-      const { id: call } = await scope.change(real);
+      const calls = [(await scope.change(real)).id];
+      store.set(doneState, (was) => [...was, calls]);
       see(store, kind.name, real.map(({ id, set }) => ({ id, ...set, ...(by.type === 'link' && by.name in set && { [by.name]: part.group?.key ?? null }) })));
       // The columns hear of it by themselves within a moment.
       setTimeout(() => setMoving(undefined), 250);
       // A card that slipped out of somebody's hand goes back with one press.
       if (real.some(({ from }) => from)) {
         const to = partWords({ field: by, groups, part, locale: i18n.locale });
-        say(t`Moved to ${to}`, () => scope.act('undo', { call }).catch((error) => sorry(error, kind.name)));
+        say(t`Moved to ${to}`, () => takeBack(calls));
       }
     } catch (error) {
       setMoving(undefined);
@@ -309,7 +315,10 @@ export const Board = () => {
       picks.none();
     } else if (here && event.key === Key.Enter) openRecordInSidePanel({ recordId: here, objectNameSingular: kind.name });
     else if (here && event.key.toLowerCase() === 'x' && !event.ctrlKey && !event.metaKey) picks.toggle([here], !picks.has(here));
-    else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+    else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
+      event.preventDefault();
+      void takeBack();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
       event.preventDefault();
       picks.set({ all: true, ids: [] });
     }

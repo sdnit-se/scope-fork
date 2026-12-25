@@ -1,4 +1,5 @@
 import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
 import {
   type ReactNode,
   useCallback,
@@ -9,7 +10,7 @@ import {
   useState,
 } from 'react';
 import { type Field, type Kind } from 'scope';
-import { useIcons } from 'twenty-ui/icon';
+import { IconChevronDown, useIcons } from 'twenty-ui/icon';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
@@ -99,6 +100,18 @@ const StyledBox = styled.div`
     outline: none;
   }
 `;
+
+/** What stands in an empty box: that one picks something there, or how one writes. */
+const StyledHint = styled.div`
+  align-items: center;
+  color: ${themeCssVariables.font.color.light};
+  display: flex;
+  justify-content: space-between;
+  padding: 0 ${themeCssVariables.spacing[1]};
+  width: 100%;
+`;
+
+const PICKED: Field['type'][] = ['choice', 'choices', 'link', 'links', 'any'];
 
 const StyledShown = styled.div<{ isHovered: boolean; mayEdit: boolean }>`
   align-items: center;
@@ -367,6 +380,7 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
       <StyledTitle>{words}</StyledTitle>
       <StyledBox
         ref={box}
+        style={field.type === 'prose' ? { minHeight: 84 } : undefined}
         tabIndex={0}
         aria-label={words}
         data-field={field.name}
@@ -389,7 +403,18 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
         }}
       >
         <StyledValue mayEdit id={id}>
-          {!isEmpty(field, row) && <Shown field={field} row={row} lines={5} />}
+          {!isEmpty(field, row) ? (
+            <Shown field={field} row={row} lines={5} />
+          ) : PICKED.includes(field.type) ? (
+            <StyledHint aria-hidden>
+              {t`Select`}
+              <IconChevronDown size={14} />
+            </StyledHint>
+          ) : field.type === 'prose' ? (
+            <StyledHint aria-hidden>
+              {t`Type '/' for commands, '@' for mentions`}
+            </StyledHint>
+          ) : null}
           {isOpen && (
             <FieldInputEventContextProvider onClose={close}>
               <RecordInlineCellEditMode>

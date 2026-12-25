@@ -741,3 +741,8 @@ it('still has what somebody wrote after the press that made the record, for anot
   ]);
   expect(second[0][1].id).not.toBe(id);
 });
+
+it('says in an empty box that one picks something there', async () => {
+  await begin(undefined, ['name', 'sort', 'skills']);
+  expect(screen.getAllByText('Välj')).toHaveLength(2);
+});

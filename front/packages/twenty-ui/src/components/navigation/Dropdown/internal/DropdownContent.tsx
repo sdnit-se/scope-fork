@@ -79,6 +79,10 @@ export const DropdownContent = ({
           alignOffset={alignOffset}
           anchor={anchor}
           collisionPadding={collisionPadding}
+          // One that is longer than there is room for stays under its button and is scrolled, and does not cover the page beside it.
+          collisionAvoidance={
+            isSubmenu ? undefined : { fallbackAxisSide: 'none' }
+          }
         >
           <Popover.Popup
             {...props}

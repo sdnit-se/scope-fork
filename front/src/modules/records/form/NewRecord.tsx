@@ -39,6 +39,7 @@ import {
   useTakeLeft,
 } from '@/records/form/form';
 import {
+  isListOpen,
   isPressedHere,
   TAKES_TYPED,
   takeTyped,
@@ -119,8 +120,8 @@ const Fields = ({ form, kind, page }: FormProps) => {
   const forget = useForgetForm();
   const takeLeft = useTakeLeft();
   const isMade = useRef(false);
-  /** Whether they have been told that something they typed has no field yet. */
-  const isTold = useRef(false);
+  /** What they typed for a field that had not come, once they have been told so. */
+  const told = useRef('');
   const layout = useLayout(kind, 'form');
   const mayArrange = useKind('page')?.may.includes('change') === true;
   const row = (useAtomFamilyStateValue(recordStoreFamilyState, form.id) ?? {
@@ -186,17 +187,20 @@ const Fields = ({ form, kind, page }: FormProps) => {
     if (isBusy) return;
     setIsBusy(true);
     // A field that never comes keeps nobody from saving what stands there. What they had typed for it can still be copied.
-    if (isTold.current) opensNoBox();
-    isTold.current = false;
+    if (told.current !== '' && told.current === lettersLeft()) opensNoBox();
+    told.current = '';
     if (!(await takeTyped())) {
       setIsBusy(false);
       const letters = lettersLeft();
-      isTold.current = letters !== '';
-      if (isTold.current)
+      const isLookedFor = isListOpen() && !wrongInput();
+      if (!isLookedFor) told.current = letters;
+      if (isLookedFor || letters !== '')
         enqueueToast({
           status: 'error',
-          children: t`Nothing has been created yet, since a field has not come. Create once more to leave out what you typed for it:`,
-          description: letters,
+          children: isLookedFor
+            ? t`Nothing has been created yet, since what you typed is still being looked for. Wait a moment, or press Escape to leave it out.`
+            : t`Nothing has been created yet, since a field has not come. Create once more to leave out what you typed for it:`,
+          description: letters || undefined,
           duration: 0,
         });
 

@@ -374,15 +374,15 @@ priv fn add_picture(ask: AddPicture) -> Added needs { scope.Records } fails { sc
     let came = found ?? fail scope.Refusal.broken()
     if came.size > LARGEST_PICTURE { fail scope.Refusal.on("data", "A picture is 5 MB at most.") }
     if came.parts < ask.parts { return Added { sha: ask.sha.clone(), name, whole: false } }
-    let kind = kind_of_picture(came.start ?? "") ?? fail scope.Refusal.on("data", "Only PNG, JPEG and WebP pictures are shown by all mail programs.")
+    let kind = kind_of_picture(came.start ?? "") ?? fail scope.Refusal.on("data", "Only PNG and JPEG pictures are shown by all mail programs.")
     if came.sha != .Some(ask.sha.clone()) { fail scope.Refusal.on("data", "The picture did not come whole. Try again.") }
     let _ = scope.Records.put([scope.Change.to("picture", picture, [scope.to("type", kind), scope.to("size", came.size)])])?
     Added { sha: ask.sha.clone(), name, whole: true }
 }
 
-/// By its first twelve bytes, in hex.
+/// By its first twelve bytes, in hex. Outlook on Windows shows no WebP, so the designer makes a PNG or a JPEG of one before it is sent here.
 priv fn kind_of_picture(start: str) -> Option<str> {
-    if start.starts_with("89504e470d0a1a0a") { .Some("image/png") } else if start.starts_with("ffd8ff") { .Some("image/jpeg") } else if start.len() == 24 && start.starts_with("52494646") && start.ends_with("57454250") { .Some("image/webp") } else { .None }
+    if start.starts_with("89504e470d0a1a0a") { .Some("image/png") } else if start.starts_with("ffd8ff") { .Some("image/jpeg") } else { .None }
 }
 
 @derive(std.Json)

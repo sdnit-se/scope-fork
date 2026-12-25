@@ -40,6 +40,8 @@ priv enum Then { Stay, Leave, Vanish, Seal }
 /// Somebody on the line.
 priv struct Conn {
     fd: i32, ssl: u64, shaking: bool, talk: Talk, since: i64,
+    /// When something came last, or went out.
+    stirred: i64,
     /// What has come, and how much of it has been dealt with.
     rx: std.bytes.Bytes, at: u64, left: bool,
     /// What goes out, when, and what then.
@@ -58,7 +60,7 @@ priv const PATIENCE: i64 = 15_000
 
 priv fn Conn.new(fd: i32, talk: Talk, now: i64, seal: Seal) -> Conn {
     Conn {
-        fd, ssl: 0, shaking: false, talk: talk.clone(), since: now, rx: std.bytes.Bytes.new(), at: 0, left: false, tx: std.bytes.Bytes.new(), sent: 0, going: false, due: 0, then: .Stay, wants_out: false,
+        fd, ssl: 0, shaking: false, talk: talk.clone(), since: now, stirred: now, rx: std.bytes.Bytes.new(), at: 0, left: false, tx: std.bytes.Bytes.new(), sent: 0, going: false, due: 0, then: .Stay, wants_out: false,
         guest: .None, keeps: true, continued: false, dialog: Dialog.new(seal), greeted: false, world: 0,
     }
 }
@@ -151,7 +153,9 @@ pub fn Conn.goes_on(mut c: Conn, mut w: World, ctx: u64, now: i64) -> bool needs
         Tls.clear_errors()
         match went(c.ssl, Tls.accept(c.ssl)) { .Bytes(_) => { c.shaking = false }, .Later => return true, .Left => return false }
     }
+    let before = c.rx.len()
     c.reads()
+    if c.rx.len() != before || c.going { c.stirred = now }
     if c.greeted && c.world != w.began { return false }
     if c.talk is .Tells(_) && (status_in(c.rx).is_some() || now - c.since >= PATIENCE) { return false }
     loop {
@@ -180,6 +184,11 @@ pub fn Conn.goes_on(mut c: Conn, mut w: World, ctx: u64, now: i64) -> bool needs
             .Tells(_) => false,
         }
         if !more { break }
+    }
+    if c.talk is .Mail && c.greeted && !c.going && now - c.stirred >= SILENCE {
+        c.tx.push_str("$TOO_QUIET\r\n")
+        c.sends(.Whole, .Leave, now)
+        return true
     }
     if c.at > 0 {
         let rest = std.slice.to_vec(c.rx.view_of()[c.at..])

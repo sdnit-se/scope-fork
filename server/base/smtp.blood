@@ -8,6 +8,8 @@ priv linear enum Line { Plain(i32), Sealed(http.TlsStream) }
 priv struct MailServer { host: str, port: u16, user: str, sealed: bool, near: bool }
 
 priv const SECOND: u64 = 1_000_000_000
+/// As much as is kept of what a mail server says. Amazon names the address that it does not like at the end of two hundred letters.
+pub const SERVERS_WORDS: u64 = 500
 
 /// `smtps://user@host:465`. An `@` in the user is written as `%40`.
 priv fn server_of(address: str) -> MailServer fails { Refusal } {
@@ -47,7 +49,7 @@ priv fn posted(address: str, led: bool, password: str, from: str, to: Vec<str>, 
     sent_line(line, body) catch { _ => fail Refusal.new(.Unsure, "The connection broke while the letter was handed over.") }
     let said = reply_line(line) catch { _ => fail Refusal.new(.Unsure, "The mail server never said whether it took the letter.") }
     if is_reply(said, '4') || is_reply(said, '5') { fail refused_by(said) }
-    if !is_reply(said, '2') { fail Refusal.new(.Unsure, "The mail server said something else than whether it took the letter: ${shortly(said)}") }
+    if !is_reply(said, '2') { fail Refusal.new(.Unsure, "The mail server said something else than whether it took the letter: ${shortly(said, SERVERS_WORDS)}") }
     // It has the letter, so nobody waits to hear how it says goodbye.
     sent_line(line, std.bytes.Bytes.from_vec(std.bytes.of_str("QUIT\r\n"))) ?? ()
     said
@@ -76,7 +78,7 @@ priv fn dotted(message: [u8], mut out: std.bytes.Bytes) {
 priv fn is_reply(said: str, first: u8) -> bool { said.len() >= 3 && said.byte(0) == first && std.text.is_ascii_digit(said.byte(1)) && std.text.is_ascii_digit(said.byte(2)) }
 
 /// Only a 5 means that it will never do. Who says anything else may be somebody else tomorrow.
-priv fn refused_by(said: str) -> Refusal { Refusal.new(if is_reply(said, '5') { .Invalid } else { .Busy }, "The mail server said no: ${shortly(said)}") }
+priv fn refused_by(said: str) -> Refusal { Refusal.new(if is_reply(said, '5') { .Invalid } else { .Busy }, "The mail server said no: ${shortly(said, SERVERS_WORDS)}") }
 
 /// Connects, and does not go on without TLS except to a server on the same machine.
 priv fn connected_line(server: MailServer) -> Line needs { http.Tls, http.HostLookup, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Refusal } {

@@ -7,6 +7,7 @@ import { type Id, scope, useAnswer } from 'scope';
 import { through } from '~/areas/word';
 import { MailPanel, useOneAtATime } from '~/areas/mail/MailPanel';
 import { toldBy, whyStopped } from '~/areas/audience/why';
+import { useDraft } from '~/areas/unsent';
 
 const moment = (iso: string | null) =>
   iso === null
@@ -117,8 +118,10 @@ export default function Consent() {
   const { busy, sorry, run } = useOneAtATime();
   const [yes, setYes] = useState(false);
   const [about, setAbout] = useState<About>('newsletters');
-  const [source, setSource] = useState('');
-  const [happened, setHappened] = useState('');
+  const [{ source = '', happened = '' }, write, letGo] = useDraft<{
+    source: string;
+    happened: string;
+  }>(`consent of ${id}`);
   const [done, setDone] = useState(false);
   // The same press twice is written down once, also when the first answer was lost.
   const press = useRef<Id>(crypto.randomUUID());
@@ -154,10 +157,7 @@ export default function Consent() {
         },
         { id: press.current },
       );
-      change(() => {
-        setSource('');
-        setHappened('');
-      });
+      change(letGo);
       setDone(true);
     });
 
@@ -242,7 +242,7 @@ export default function Consent() {
                   value={source}
                   placeholder={t`A form, a mail or a call, and what the person agreed to or took back`}
                   onChange={({ target }) =>
-                    change(() => setSource(target.value))
+                    change(() => write({ source: target.value }))
                   }
                 />
               </label>
@@ -254,14 +254,14 @@ export default function Consent() {
                   max={local(new Date())}
                   value={happened}
                   onChange={({ target }) =>
-                    change(() => setHappened(target.value))
+                    change(() => write({ happened: target.value }))
                   }
                 />
               </label>
               <div className="actions">
                 <button
                   type="button"
-                  onClick={() => change(() => setHappened(local(new Date())))}
+                  onClick={() => change(() => write({ happened: local(new Date()) }))}
                 >{t`Just now`}</button>
                 <button type="submit" className="primary">
                   {t`Write it down`}

@@ -5,8 +5,8 @@ const isWritten = (target: EventTarget | null) =>
 /** The keys that go on from what was typed, to the next field or to the end. */
 const KEYS = ['Tab', 'Enter'];
 
-/** As long as something new takes to open on a slow line. */
-const WAITS = 5_000;
+/** As long as something new takes to open on a slow line, where each of several answers takes seconds. */
+const WAITS = 20_000;
 
 /** What takes the keyboard may mark all that stands in it, so this comes after that. As React hears of it: by the setter of the element itself, and an event. */
 const putIn = (target: Box, typed: string) => {

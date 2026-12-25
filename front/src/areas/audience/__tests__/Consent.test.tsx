@@ -134,3 +134,23 @@ it('shows the proof, and lets nobody write who may not change people', async () 
   expect(document.body.textContent).toContain('the person themselves');
   expect(screen.getByRole('button', { name: 'Write it down' })).toBeDisabled();
 });
+
+it('still has what is written when the panel was closed on the way, until it is written down', async () => {
+  const user = userEvent.setup();
+  const first = show();
+  await user.type(
+    await screen.findByLabelText('Where it comes from'),
+    'Called us',
+  );
+  first.unmount();
+  const second = show();
+  expect(await screen.findByLabelText('Where it comes from')).toHaveValue(
+    'Called us',
+  );
+  await user.click(screen.getByRole('button', { name: 'Just now' }));
+  await user.click(screen.getByRole('button', { name: 'Write it down' }));
+  await screen.findByText('Written down');
+  second.unmount();
+  show();
+  expect(await screen.findByLabelText('Where it comes from')).toHaveValue('');
+});

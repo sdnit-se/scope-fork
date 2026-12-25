@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { type Field, type Kind } from 'scope';
@@ -325,10 +326,24 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
     isOpenAtFirst,
   );
 
+  // The keyboard comes back to the box when what was open in it is gone, or Tab would begin at the top of the page.
+  const box = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  const isBack = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !isOpen && document.activeElement === document.body) {
+      isBack.current = true;
+      box.current?.focus({ preventScroll: true });
+      isBack.current = false;
+    }
+    wasOpen.current = isOpen;
+  }, [isOpen]);
+
   return around(
     <div>
       <StyledTitle>{words}</StyledTitle>
       <StyledBox
+        ref={box}
         tabIndex={0}
         aria-label={words}
         data-field={field.name}
@@ -337,6 +352,7 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
           // A click opens it by itself, and what stands in the box has a focus of its own.
           if (
             event.target === event.currentTarget &&
+            !isBack.current &&
             event.target.matches(':focus-visible') &&
             field.type !== 'flag'
           )

@@ -1,6 +1,6 @@
 import { type Field } from 'scope';
 
-import { dayIn, numberIn, read, severalIn } from '~/areas/sheets/read';
+import { dayIn, momentIn, numberIn, read, severalIn } from '~/areas/sheets/read';
 
 const field = (type: Field['type'], more: Partial<Field> = {}): Field => ({
   name: 'it',
@@ -30,10 +30,13 @@ describe('read', () => {
         '150 000,50',
         '1234',
         '-3,5',
-        '12 %',
-        '1,234',
+        '0,125',
+        '1,234,567',
       ].map(numberIn),
-    ).toEqual([1234.5, 1234.5, 1234.5, 150000.5, 1234, -3.5, 12, 1234]);
+    ).toEqual([1234.5, 1234.5, 1234.5, 150000.5, 1234, -3.5, 0.125, 1234567]);
+    // It is a thousand times more to some than to others.
+    expect(numberIn('1,234')).toBeUndefined();
+    expect(numberIn('12 %')).toBeUndefined();
     expect(['1.234.567', '0.125', '3.5 kr', 'tolv', ''].map(numberIn)).toEqual([
       1234567,
       0.125,
@@ -58,6 +61,48 @@ describe('read', () => {
       '2027-01-31',
       '2027-01-31',
       '2027-01-31',
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('reads a share with its sign, or as Scope writes it', () => {
+    const share = { shown: { as: 'percent' } };
+    expect(
+      ['12 %', '12,5%', '0.125', '1', '12'].map((cell) =>
+        says(cell, 'number', share),
+      ),
+    ).toEqual([
+      { value: 0.12 },
+      { value: 0.125 },
+      { value: 0.125 },
+      { value: 1 },
+      { wrong: true },
+    ]);
+  });
+
+  it('reads the day first also where it has a time', () => {
+    const here = (text: string) => new Date(text).toISOString();
+    expect(
+      [
+        '1/2/2027',
+        '12/11/2026 08:30',
+        '24.12.2026 kl 8.30',
+        '2026-12-24 08:30:00',
+        '2026-12-24T07:30:00.000Z',
+        '31/1 2027',
+        '24/12 08:30',
+        '2026-12-24 25:00',
+        '5',
+      ].map(momentIn),
+    ).toEqual([
+      here('2027-02-01T00:00'),
+      here('2026-11-12T08:30'),
+      here('2026-12-24T08:30'),
+      here('2026-12-24T08:30'),
+      '2026-12-24T07:30:00.000Z',
+      here('2027-01-31T00:00'),
+      undefined,
       undefined,
       undefined,
     ]);

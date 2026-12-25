@@ -13,7 +13,7 @@ import {
 import { type HeadlessCommandContextApi } from '@/command-menu-item/engine-command/types/HeadlessCommandContextApi';
 import { type CommandMenuContextApi } from '@/command-menu-item/types/CommandMenuContextApi';
 import { useEnterLayoutCustomizationMode } from '@/layout-customization/hooks/useEnterLayoutCustomizationMode';
-import { INNER, kindsState } from '@/records/kinds';
+import { INNER, kindsState, mayBegin } from '@/records/kinds';
 import { neighbours } from '@/records/neighbours';
 import { useBegin } from '@/records/useBegin';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
@@ -81,8 +81,9 @@ const makes = (): Button[] =>
   jotaiStore
     .get(kindsState)
     .filter(
-      ({ name, may }) =>
-        may.includes('make') && (BEGUN.includes(name) || name.startsWith('c_')),
+      (kind) =>
+        mayBegin(kind) &&
+        (BEGUN.includes(kind.name) || kind.name.startsWith('c_')),
     )
     .map((kind) => {
       const single = word(kind.single ?? kind.words).toLocaleLowerCase();

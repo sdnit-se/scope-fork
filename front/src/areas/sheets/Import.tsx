@@ -10,6 +10,7 @@ import { Button } from 'twenty-ui/primitives';
 import { Checkbox } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { whileOnItsWay } from '@/file/files';
 import { kindOf, kindsState } from '@/records/kinds';
 import { nameOf } from '@/records/values';
 import { Select } from '@/ui/input/components/Select';
@@ -435,16 +436,19 @@ const Steps = ({ kind, onClose }: ImportProps) => {
       setKept({ saved: 0, refused: [], parts: [] });
       setStep('saving');
       try {
+        // Whoever leaves in the middle has half of it.
         setKept(
-          await save(
-            changes,
-            whole,
-            (now) => {
-              setKept(now);
+          await whileOnItsWay(() =>
+            save(
+              changes,
+              whole,
+              (now) => {
+                setKept(now);
 
-              return !stopped.current;
-            },
-            (refusal) => word(refusal.sentence),
+                return !stopped.current;
+              },
+              (refusal) => word(refusal.sentence),
+            ),
           ),
         );
       } finally {

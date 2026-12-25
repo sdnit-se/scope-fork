@@ -9,13 +9,14 @@ import { EmptyState } from '@/ui/feedback/empty-state/components/EmptyState';
 import { useTotals } from '@/lists/totals';
 import { useList } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
+import { mayBegin } from '@/records/kinds';
 import { word } from '~/areas/word';
 
 const Add = () => {
   const { kind, view } = useList();
   const makeNew = useNew();
   const objectLabelSingular = word(kind.single ?? kind.words).toLocaleLowerCase();
-  if (!kind.may.includes('make')) return null;
+  if (!mayBegin(kind)) return null;
   return <Button variant="outline" startIcon={<IconPlus />} onClick={() => void makeNew(kind, view.ask.where)}>{t`Add a ${objectLabelSingular}`}</Button>;
 };
 

@@ -247,6 +247,12 @@ test "a submission is given to a colleague and becomes a deal once" {
             assert refusal(sven, "form.deal", scope.forms.DealForm { submission: id }).contains("among the spam") && refusal(hired("Rut", ["recruiter"])?, "form.assign", give).starts_with("forbidden")
             let _ = tried(sven, "change", these([Change.to("submission", id, [to("state", "open")])]))?
             assert refusal(sven, "form.deal", scope.forms.DealForm { submission: id }).starts_with("taken") && refusal(sven, "form.assign", scope.forms.AssignForm { submission: id, to: new_id()? }).contains("not here any more")
+            // Where the forms are closed to whoever recruits, so is who sent one. It is among their favourites all the same, without a name.
+            let _ = as_scope([Change.to("rights", uuid(Db.ask(sql"SELECT id FROM rights WHERE role = 'recruiter' AND kind = 'form'")?)?, [to("may", worded_list(""))])])?
+            let rut = hired("Runa", ["recruiter"])?
+            assert refusal(rut, "change", these([Change.make("entry", new_id()?, [to("member", rut.member), to("target", id)])])) == "done"
+            assert at(tried(rut, "find", asking("entry", r#"{"fields":["target"],"where":{"field":"target","empty":false}}"#))?, "rows.0.target.name") == ""
+            assert refusal(rut, "timeline", scope.activity.Timeline { record: id }) == "done"
         }
     }
 }

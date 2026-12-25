@@ -80,5 +80,16 @@
   "What was held back": "Vad som hölls tillbaka",
   "When": "När",
   "Which company is it?": "Vilket företag är det?",
-  "No.": "Nr"
+  "No.": "Nr",
+  "Kleer gave no invoices at all, and there were some before.": "Kleer gav inga fakturor alls, och det fanns sådana förut.",
+  "Kleer gave invoices, but no customers that they are about.": "Kleer gav fakturor, men inga kunder som de gäller.",
+  "Kleer gave invoices, but no products that they are about.": "Kleer gav fakturor, men inga artiklar som de gäller.",
+  "Kleer does not accept the key.": "Kleer godtar inte nyckeln.",
+  "Kleer answered {status} to {path}.": "Kleer svarade {status} på {path}.",
+  "Kleer gave {had} of the {size} in {path}.": "Kleer gav {had} av {size} i {path}.",
+  "Scope cannot read what Kleer says in {what}.": "Scope kan inte läsa vad Kleer säger i {what}.",
+  "Nobody who works here has that id.": "Ingen som arbetar här har det id:t.",
+  "The company in Kleer is a number, such as 1234.": "Företaget i Kleer är ett nummer, som 1234.",
+  "The product {product} can be consulting, software or cost, and not {what}.": "Artikeln {product} kan vara consulting, software eller cost, och inte {what}.",
+  "A customer number in Kleer is digits alone.": "Ett kundnummer i Kleer är bara siffror."
 }

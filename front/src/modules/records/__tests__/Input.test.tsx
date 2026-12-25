@@ -274,6 +274,28 @@ describe('addresses', () => {
     expect(pressed).not.toHaveBeenCalled();
   });
 
+  it('go on with the keyboard after each of them', async () => {
+    const { box, left } = open(email);
+    await userEvent.type(box(), 'asa@fjell.example{Enter}');
+    await userEvent.keyboard('bo@fjell.example{Enter}');
+    expect(left.at(-1)?.saved).toEqual({
+      email: 'asa@fjell.example',
+      more_emails: ['bo@fjell.example'],
+    });
+    await userEvent.keyboard('{Tab}');
+    expect(left.at(-1)).toEqual({ by: 'tab' });
+  });
+
+  it('are added to by whoever types or pastes on those that are there', async () => {
+    const { left } = open(email, row);
+    await userEvent.paste('bo@fjell.example');
+    await userEvent.keyboard('{Enter}');
+    expect(left.at(-1)?.saved).toEqual({
+      email: 'asa@fjell.example',
+      more_emails: ['a@old.example', 'bo@fjell.example'],
+    });
+  });
+
   it('are left as they are when nothing was typed', async () => {
     const { left, elsewhere } = open(email, row);
     await elsewhere();

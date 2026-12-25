@@ -3,6 +3,7 @@ import { IconMail, IconNotes } from 'twenty-ui/icon';
 
 import { type Area, type Button } from '~/areas/area';
 import { useBeside } from '~/areas/beside';
+import { mayWrite } from '~/areas/mail/mayWrite';
 
 const buttons = ['person', 'company', 'deal'].flatMap((kind): Button[] =>
   [
@@ -16,7 +17,8 @@ const buttons = ['person', 'company', 'deal'].flatMap((kind): Button[] =>
     kind,
     place: 'records',
     shown: true,
-    when: ({ numberOfSelectedRecords }) => numberOfSelectedRecords === 1,
+    when: ({ numberOfSelectedRecords }) =>
+      numberOfSelectedRecords === 1 && mayWrite(),
     usePress: () => useBeside(address),
   })),
 );

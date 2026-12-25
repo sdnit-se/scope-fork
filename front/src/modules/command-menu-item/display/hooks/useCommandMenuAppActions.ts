@@ -1,5 +1,5 @@
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
-import { useIsSettingsDrawer } from '@/navigation/hooks/useIsSettingsDrawer';
+import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
 import { useNavigationDrawerTogglePresentation } from '@/ui/navigation/navigation-drawer/hooks/useNavigationDrawerTogglePresentation';
 import { useToggleNavigationDrawer } from '@/ui/navigation/navigation-drawer/hooks/useToggleNavigationDrawer';
 import { sidePanelSearchState } from '@/side-panel/states/sidePanelSearchState';
@@ -16,7 +16,7 @@ import { type ColorScheme } from '@/ui/theme/types/ColorScheme';
 export const useCommandMenuAppActions = () => {
   const { t } = useLingui();
   const isMobile = useIsMobile();
-  const isSettingsDrawer = useIsSettingsDrawer();
+  const isSettingsPage = useIsSettingsPage();
   const { isInPreviewMode } = useContext(CommandMenuContext);
   const sidePanelSearch = useAtomStateValue(sidePanelSearchState);
   const { isNavigationDrawerExpanded, toggleNavigationDrawer } =
@@ -39,7 +39,7 @@ export const useCommandMenuAppActions = () => {
       section: 'WORKSPACE',
       ...navigationDrawerPresentation,
       onClick: toggleNavigationDrawer,
-      isAvailable: !isMobile && !isSettingsDrawer,
+      isAvailable: !isMobile && !isSettingsPage,
     },
     {
       id: 'copy-page-link',

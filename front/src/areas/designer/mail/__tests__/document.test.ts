@@ -10,6 +10,7 @@ import {
   patchPage,
   patchPart,
   placePart,
+  pressedInVain,
   placeSection,
   ratioWithLineAt,
   removePart,
@@ -318,4 +319,13 @@ test('Undo and Redo step through the changes, and typing in one place is one ste
   assert.equal(redo(back).present, 'Hey!');
   assert.deepEqual(record(back, 'Hello', undefined, 9000).future, []);
   assert.equal(undo(begin('x')).present, 'x');
+});
+
+test('a mail tells of a button or a film without a link, and not of one that does not show', () => {
+  const link = 'https://company.example';
+  const vain = (...parts: Part[]) => pressedInVain(emailDoc([section([column(...parts)])]));
+
+  assert.equal(vain(newPart('button', { label: 'Book' })), true);
+  assert.equal(vain(newPart('video', { src: 'a'.repeat(64) })), true);
+  assert.equal(vain(newPart('button'), newPart('video'), newPart('button', { label: 'Book', link }), newPart('video', { src: 'a'.repeat(64), link })), false);
 });

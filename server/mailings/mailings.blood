@@ -245,7 +245,7 @@ pub struct Look {
     pub gets: u64,
     /// Set when it only goes to those of them that are addresses for tests, and how many of these are on the list.
     @std.Json(omit_empty) pub only_tests: Option<u64>,
-    /// What stands in the way: `customers`, `off`, `under_way`, `no_sender` or `heavy`.
+    /// What stands in the way: `customers`, `off`, `under_way`, `no_sender`, `no_subject` or `heavy`.
     pub stops: Vec<str>,
     pub senders: Vec<scope.letters.Sender>,
     /// Where a test may go, with the caller's own address first.
@@ -320,6 +320,7 @@ priv fn found_for(draft: scope.Id) -> Found needs { scope.Records, scope.Vault }
     if now.mode == "off" { look.stops.push("off") }
     if now.live { look.stops.push("under_way") }
     if look.senders.is_empty() { look.stops.push("no_sender") }
+    if mail.content.subject.trim().is_empty() { look.stops.push("no_subject") }
     if weight_of(copy.html)? > MOST_PICTURES { look.stops.push("heavy") }
     let ids = ["${one.0.id}" for one in to]
     ids.sort()
@@ -420,6 +421,7 @@ priv fn said_of(stop: str) -> str {
         "off" => "Mail to many is turned off.",
         "under_way" => "This mail has a mailing already. Make a copy of it to send it again.",
         "no_sender" => "There is no address that you may send from.",
+        "no_subject" => "The mail has no subject yet. Write one first.",
         _ => "The pictures in it weigh more than 5 MB together, which many mail servers refuse.",
     }
 }

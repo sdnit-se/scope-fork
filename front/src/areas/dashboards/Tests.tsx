@@ -31,6 +31,12 @@ const StyledChoices = styled.div`
   gap: ${themeCssVariables.spacing[1]};
 `;
 
+const StyledSeveral = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[1]};
+`;
+
 const JOINS = ['all', 'any', 'none'] as const;
 const joinOf = (test: Where) =>
   JOINS.find((join) => (test as Record<string, unknown>)[join]);
@@ -135,19 +141,26 @@ const Linked = ({
     kind && { fields: [kind.label], order: [kind.label], limit: 2000 },
   );
 
+  const options = [
+    ...(field.links === 'member' ? [{ value: 'me', label: t`Me` }] : []),
+    ...rows.map((row) => ({
+      value: row.id,
+      label: nameOf(kind, row) || t`Untitled`,
+    })),
+  ];
+
   return (
-    <Pick
-      value={value[0] === undefined ? undefined : String(value[0])}
-      none={t`Choose`}
-      options={[
-        ...(field.links === 'member' ? [{ value: 'me', label: t`Me` }] : []),
-        ...rows.map((row) => ({
-          value: row.id,
-          label: nameOf(kind, row) || t`Untitled`,
-        })),
-      ]}
-      onPick={(one) => onWrite(one === undefined ? [] : [one])}
-    />
+    <StyledSeveral>
+      {(value.length > 0 ? value : [undefined]).map((one, at) => (
+        <Pick
+          key={at}
+          value={one === undefined ? undefined : String(one)}
+          none={t`Choose`}
+          options={options}
+          onPick={(next) => onWrite(value.toSpliced(at, 1, ...(next === undefined ? [] : [next])))}
+        />
+      ))}
+    </StyledSeveral>
   );
 };
 
@@ -192,7 +205,14 @@ const Value = ({
   if (field.type === 'flag')
     return (
       <Pick
-        value={list(value)[0] === false ? 'no' : 'yes'}
+        value={
+          list(value).length === 0
+            ? undefined
+            : list(value)[0] === false
+              ? 'no'
+              : 'yes'
+        }
+        none={list(value).length === 0 ? t`Choose` : undefined}
         options={[
           { value: 'yes', label: t`Yes` },
           { value: 'no', label: t`No` },

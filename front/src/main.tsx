@@ -1,4 +1,6 @@
+import { flushSync } from 'react-dom';
 import ReactDOM from 'react-dom/client';
+import { drawsWith } from 'scope';
 
 import { App } from '@/app/components/App';
 import '@/app/utils/setupMonacoEnvironment';
@@ -19,6 +21,8 @@ import 'twenty-ui/style.css';
 import 'twenty-ui/theme-light.css';
 import 'twenty-ui/theme-dark.css';
 import './index.css';
+
+drawsWith(flushSync);
 
 const renderApp = () => {
   const root = ReactDOM.createRoot(

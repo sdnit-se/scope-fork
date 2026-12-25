@@ -1,5 +1,4 @@
 import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
-import { currentMobileNavigationDrawerState } from '@/navigation/states/currentMobileNavigationDrawerState';
 import { isNavigationDrawerExpandedState } from '@/ui/navigation/states/isNavigationDrawerExpanded';
 import { navigationDrawerExpandedMemorizedState } from '@/ui/navigation/states/navigationDrawerExpandedMemorizedState';
 import { navigationDrawerActiveTabState } from '@/ui/navigation/states/navigationDrawerActiveTabState';
@@ -23,9 +22,6 @@ export const useOpenSettingsMenu = () => {
   const setNavigationMemorizedUrl = useSetAtomState(
     navigationMemorizedUrlState,
   );
-  const setCurrentMobileNavigationDrawer = useSetAtomState(
-    currentMobileNavigationDrawerState,
-  );
   const setNavigationDrawerActiveTab = useSetAtomState(
     navigationDrawerActiveTabState,
   );
@@ -40,7 +36,6 @@ export const useOpenSettingsMenu = () => {
       setIsNavigationDrawerExpanded(true);
     }
     setNavigationMemorizedUrl(location.pathname + location.search);
-    setCurrentMobileNavigationDrawer('settings');
     setNavigationDrawerActiveTab(NAVIGATION_DRAWER_TABS.NAVIGATION_MENU);
   }, [
     isMobile,
@@ -48,7 +43,6 @@ export const useOpenSettingsMenu = () => {
     isNavigationDrawerExpanded,
     location.pathname,
     location.search,
-    setCurrentMobileNavigationDrawer,
     setIsNavigationDrawerExpanded,
     setNavigationDrawerExpandedMemorized,
     setNavigationMemorizedUrl,

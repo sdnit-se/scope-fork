@@ -30,6 +30,8 @@ type ActivityRowProps = PropsWithChildren<{
   disabled?: boolean;
   divider?: boolean;
   label: string;
+  /** Which one it is, so that a press right after it has moved is known. */
+  id: string;
 }>;
 
 export const ActivityRow = ({
@@ -38,6 +40,7 @@ export const ActivityRow = ({
   disabled,
   divider = false,
   label,
+  id,
 }: ActivityRowProps) => {
   const handleContentClick = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target;
@@ -55,7 +58,11 @@ export const ActivityRow = ({
   };
 
   return (
-    <StyledRowContent divider={divider} onClick={handleContentClick}>
+    <StyledRowContent
+      divider={divider}
+      onClick={handleContentClick}
+      data-row={id}
+    >
       {isDefined(onClick) && (
         <Card.Action aria-label={label} onClick={onClick} disabled={disabled} />
       )}

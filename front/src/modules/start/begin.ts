@@ -23,7 +23,7 @@ export const rememberLanguage = (language: string) => {
 };
 
 /** What they read here the last time, or in the program before this one, or else what their browser says. */
-const words = () => {
+export const readsSwedish = () => {
   let kept: string | null = null;
   try {
     kept = localStorage.getItem(LANGUAGE) ?? localStorage.getItem('locale');
@@ -31,7 +31,7 @@ const words = () => {
     // A browser that lets nobody keep anything.
   }
 
-  return (kept ?? navigator.language).startsWith('sv') ? WORDS.sv : WORDS.en;
+  return (kept ?? navigator.language).startsWith('sv');
 };
 
 /** Counts one more start, and says how long to wait before it. A browser that keeps no count would begin again in a circle. */
@@ -57,7 +57,7 @@ const forgetTries = () => {
 
 /** Says that nobody answers, with a button. It begins again when that is pressed, and when the line comes back. */
 const tell = () => {
-  const { sentence, button } = words();
+  const { sentence, button } = readsSwedish() ? WORDS.sv : WORDS.en;
   const box = document.createElement('div');
   box.setAttribute('role', 'alert');
   box.style.cssText =
@@ -79,13 +79,14 @@ const tell = () => {
 };
 
 /**
- * Starts the program. One of its many files that does not come, as in a train or while the server starts, ends all of the start and leaves an
- * empty page. Nobody has written anything there yet, and the browser keeps what has come, so it begins again: twice by itself, and then when
- * somebody says so.
+ * Loads the program, and runs it when all of it is there. One of its many files that does not come, as in a train or while the server starts,
+ * would otherwise leave an empty page. Nobody has written anything there yet, and the browser keeps what has come, so it begins again: twice by
+ * itself, and then when somebody says so.
  */
-export const begin = async (program: () => Promise<unknown>) => {
+export const begin = async (load: () => Promise<() => void>) => {
+  let run: () => void;
   try {
-    await program();
+    run = await load();
   } catch (error) {
     if (!checkIfItsAViteStaleChunkLazyLoadingError(error as Error)) throw error;
     for (let pause = nextPause(); pause !== undefined; pause = nextPause()) {
@@ -96,4 +97,5 @@ export const begin = async (program: () => Promise<unknown>) => {
     return tell();
   }
   forgetTries();
+  run();
 };

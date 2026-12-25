@@ -1,4 +1,4 @@
-import { begin, rememberLanguage } from '@/start/begin';
+import { begin, readsSwedish, rememberLanguage } from '@/start/begin';
 import { reloadWindow } from '~/utils/reloadWindow';
 
 jest.mock('~/utils/reloadWindow', () => ({ reloadWindow: jest.fn() }));
@@ -6,9 +6,10 @@ jest.mock('~/utils/reloadWindow', () => ({ reloadWindow: jest.fn() }));
 const reload = jest.mocked(reloadWindow);
 const missing = () =>
   Promise.reject(new TypeError('Importing a module script failed.'));
+const run = jest.fn();
 let answers = true;
 /** One start of a page that misses a file, until it has begun again or said so. */
-const start = async (program: () => Promise<unknown> = missing) => {
+const start = async (program: () => Promise<() => void> = missing) => {
   document.body.innerHTML = '<div id="root"></div>';
   const begun = begin(program);
   await jest.advanceTimersByTimeAsync(10_000);
@@ -20,6 +21,7 @@ const start = async (program: () => Promise<unknown> = missing) => {
 beforeEach(() => {
   jest.useFakeTimers();
   reload.mockClear();
+  run.mockClear();
   answers = true;
   window.sessionStorage.clear();
   window.localStorage.clear();
@@ -87,7 +89,8 @@ it('does not begin again in a browser that keeps no count', async () => {
 
 it('counts anew once the program has come, and leaves its own faults alone', async () => {
   await start();
-  await start(async () => undefined);
+  await start(async () => run);
+  expect(run).toHaveBeenCalledTimes(1);
   await start();
   await start();
   expect(reload).toHaveBeenCalledTimes(3);
@@ -96,4 +99,20 @@ it('counts anew once the program has come, and leaves its own faults alone', asy
     begin(() => Promise.reject(new Error('a fault of its own'))),
   ).rejects.toThrow('a fault of its own');
   expect(reload).toHaveBeenCalledTimes(3);
+});
+
+it('runs nothing of the program while one of its files is missing, so that nothing typed is lost', async () => {
+  await start(async () => {
+    await Promise.all([Promise.resolve(run), missing()]);
+
+    return run;
+  });
+  expect(run).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('has the Swedish words come for whoever read Swedish here, whatever their browser says', () => {
+  expect(readsSwedish()).toBe(false);
+  rememberLanguage('sv-SE');
+  expect(readsSwedish()).toBe(true);
 });

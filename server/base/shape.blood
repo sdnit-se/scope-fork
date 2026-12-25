@@ -128,6 +128,7 @@ pub struct Kind {
 priv struct Shaped { name: str, @std.Json(raw) kind: str }
 
 /// The kinds `by` may see, or the one named. What takes long is to find out what they may see at all, so all of it is remembered at once.
+/// Every call reads this again, and most of what a field could say it does not, so that is left out.
 priv fn shapes(by: Actor, name: str = "") -> Vec<Kind> needs { Db } fails { Refusal } {
     let who = seen_by(by)
     if Db.recall("kinds $who") is .Some(names) { return [decoded(Db.recall("kind $one $who") ?? fail Refusal.broken())? for one in worded_list(names) if name is "" || one == name] }
@@ -157,11 +158,11 @@ priv fn shaping(by: Actor, name: str) -> sql.Query needs { Db } fails { Refusal 
           named AS MATERIALIZED (SELECT k.name, CASE WHEN l.name IS NULL THEN quote_literal('') ELSE ${sql.frag(called_in_sql("l"))} END AS label, s.guard
             FROM s JOIN kind k ON k.name = s.kind LEFT JOIN every_field l ON l.kind = k.name AND l.name = k.label AND l.name = ANY (s.sees))
         SELECT x.name, row_to_json(x) AS kind FROM (SELECT k.name, k.words, k.single, k.icon, k.description, k.opens, k.label, s.may, s.guard AS guarded, (
-          SELECT coalesce(json_agg(json_build_object('name', f.name, 'words', f.words, 'icon', f.icon, 'description', f.description, 'type', f.type, 'links', f.links, 'choices', f.choices, 'shown', f.shown, 'formula', f.formula, 'reads', f.reads,
+          SELECT coalesce(json_agg(json_strip_nulls(json_build_object('name', f.name, 'words', f.words, 'icon', f.icon, 'description', f.description, 'type', f.type, 'links', f.links, 'choices', f.choices, 'shown', f.shown, 'formula', f.formula, 'reads', f.reads,
               'country', CASE WHEN f.type IN ('phone', 'phones') OR f.shown ->> 'as' = 'phone' THEN own_country() END, 'one', f.one, 'needed', f.needed, 'fixed', f.fixed, 'common', f.common, 'sets', f.name = ANY (s.sets), 'named', CASE
               WHEN f.type IN ('link', 'links') AND f.links IS NOT NULL THEN (SELECT format('SELECT t.id, (%s)::text AS name FROM %I t WHERE t.trashed_at IS NULL AND %s', label, name, guard) FROM named WHERE name = f.links)
               WHEN f.type IN ('any', 'links') THEN (SELECT 'CASE r.kind ' || string_agg(format('WHEN %L THEN (SELECT coalesce((%s)::text, %L) FROM %I t WHERE t.id = r.id AND t.trashed_at IS NULL AND %s)', name, label, '', name, guard), ' ') || ' END' FROM named)
-              WHEN f.shown ->> 'or' = ANY (s.sees) THEN ${sql.frag(called_in_sql("f"))} END)
+              WHEN f.shown ->> 'or' = ANY (s.sees) THEN ${sql.frag(called_in_sql("f"))} END))
             ORDER BY f.common, f.made_at, f.nr), '[]') FROM every_field f WHERE f.kind = k.name AND f.name = ANY (s.sees)) AS fields
         FROM kind k JOIN s ON s.kind = k.name WHERE $name IN ('', k.name) ORDER BY k.made_at, k.name) x
         """

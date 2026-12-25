@@ -116,33 +116,37 @@ priv fn stands_alone(lines: Vec<scope.Done>) needs { scope.Records } fails { sco
     }
 }
 
-/// Leads what a link of one kind led to the others to the one that stays.
+/// Leads what a link of one kind led to the others to the one that stays. It is one statement, however many there are: after each of them
+/// PostgreSQL goes through all that is known of the one that stays, to see when something last happened with it.
 priv fn led(link: Leads, ask: Merge, ids: Vec<scope.Id>) -> u64 needs { scope.Records } fails { scope.Refusal } {
     let others = scope.listed(["$id" for id in ask.from])
     let (table, column) = (sql.ident(link.kind), sql.ident(link.name))
     let found: Vec<Row> = scope.known(sql"SELECT id FROM $table WHERE $column = ANY ($others::uuid[])")?
-    let changes: Vec<scope.Change> = []
-    for one in found {
-        // The one that stays does not lead to itself.
-        let to: Option<scope.Id> = if ids.contains(one.id) { .None } else { .Some(ask.into) }
-        changes.push(scope.Change.to(link.kind, one.id, [scope.to(link.name, to)]))
-    }
-    let all = try scope.Records.put(changes)
-    if !(all is .Err(e) && e.code is .Taken) { return all? }
+    // The one that stays does not lead to itself.
+    let touched = done_to([one.id for one in found if ids.contains(one.id)], scope.Change.to(link.kind, ask.into, [scope.to(link.name, std.json.Value.Null)]))?
+    let (all, leads) = ([one.id for one in found if !ids.contains(one.id)], scope.Change.to(link.kind, ask.into, [scope.to(link.name, ask.into)]))
+    let went = try done_to(all, leads)
+    if !(went is .Err(e) && e.code is .Taken) { return touched + went? }
     // Some were linked to both. Of what is nothing but a link one is enough, and anything else would vanish with what it holds.
-    let own: Vec<Named> = scope.known(sql"SELECT name FROM field WHERE kind = ${link.kind} AND formula IS NULL AND type NOT IN ('link', 'any')")?
-    let touched: u64 = 0
-    for change in changes {
-        let went = try scope.Records.put([change.clone()])
-        if !(went is .Err(e) && e.code is .Taken) { touched += went?; continue }
-        let there: Option<Whole> = scope.known_one(sql"SELECT to_jsonb(t) AS row FROM $table t WHERE t.id = ${change.id}")?
-        if there is .Some(one) && own.any({ field => held_in(one.row, field.name).is_some() }) {
-            let what = scope.known_one<Named>(sql"SELECT coalesce(single, words) AS name FROM kind WHERE name = ${link.kind}")?
-            fail scope.Refusal { record: change.id, ..scope.Refusal.new(.Taken, "Both have a ${(what ?? Named { name: link.kind.clone() }).name.lower()} where only one can stay. Settle which one it is first.") }
-        }
-        touched += scope.Records.put([scope.Change { kind: change.kind.clone(), id: change.id, trash: .Some(true) }])?
+    let same: Vec<sql.Query> = [sql"t.trashed_at IS NULL AND o.trashed_at IS NULL AND t.$column = ANY ($others::uuid[]) AND (o.$column = ${ask.into} OR o.$column = ANY ($others::uuid[]) AND o.id < t.id)"]
+    for field in scope.known<Stored>(sql"SELECT name, type, one, program FROM field WHERE kind = ${link.kind} AND name <> ${link.name} AND formula IS NULL")? {
+        let at = sql.ident(field.name)
+        same.push(if field.type is .Link | .Any { sql"t.$at = o.$at" } else { sql"coalesce(t.$at::text, '') = ''" })
     }
-    touched
+    let twice: Vec<Row> = scope.known(sql"SELECT DISTINCT t.id FROM $table t, $table o WHERE ${sql.and_all(same)}")?
+    touched += done_to([one.id for one in twice], scope.Change { kind: link.kind.clone(), trash: .Some(true) })?
+    let went = try done_to(all.filter { id => !twice.any({ one => one.id == id }) }, leads)
+    if went is .Err(e) && e.code is .Taken {
+        let what = scope.known_one<Named>(sql"SELECT coalesce(single, words) AS name FROM kind WHERE name = ${link.kind}")?
+        fail scope.Refusal.new(.Taken, "Both have a ${(what ?? Named { name: link.kind.clone() }).name.lower()} where only one can stay. Settle which one it is first.")
+    }
+    touched + went?
+}
+
+/// Changes all of these in the same way, whichever record the change itself names.
+priv fn done_to(ids: Vec<scope.Id>, how: scope.Change) -> u64 needs { scope.Records } fails { scope.Refusal } {
+    if ids.is_empty() { return 0 }
+    scope.Records.put([scope.Change { id: .None, fits: .Some(scope.Where { field: .Some("id"), equals: .Some(scope.to("id", ids).1) }), ..how.clone() }])?
 }
 
 @derive(std.Json)

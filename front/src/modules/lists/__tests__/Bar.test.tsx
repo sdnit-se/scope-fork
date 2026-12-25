@@ -116,6 +116,8 @@ it('leaves the columns that somebody has arranged when they reset what they aske
   await userEvent.type(screen.getByPlaceholderText('Sök'), 'boat');
   await userEvent.click(await screen.findByText('Återställ'));
   expect(asked).toMatchObject({ where: undefined, columns: [{ field: 'name', width: 300 }] });
+});
+
 describe('a view that somebody saves as their own', () => {
   const groups = { by: 'stage', shown: ['won'], total: { field: 'amount', total: 'sum' }, width: 400 };
   const save = async (looks: 'table' | 'board', other?: string, by = 'stage') => {

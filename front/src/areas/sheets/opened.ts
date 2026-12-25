@@ -25,7 +25,7 @@ const isPattern = (format: string) =>
   /0[ -]*0/.test(format.split('.')[0]) && !/[#%E]/.test(format);
 
 /** A phone number that is kept as a number, and has the plus, its country or the first zero from its format. */
-const isPhone = (shown: string) => /^[+0][\d ()-]{6,}$/.test(shown);
+const isPhone = (shown: string) => /^\(?[+0][\d ()-]{6,}$/.test(shown);
 
 /**
  * A number with the words that only its format puts beside it, such as `850 €` or `850 tkr`. Where the format leaves out the thousands, as
@@ -67,7 +67,9 @@ export const opened = async (
     if (t === 'e') return '';
     // Whoever wants to keep the zero of a number in a file of text writes it as ="0701".
     if (t !== 'n' || typeof v !== 'number')
-      return (w ?? String(v ?? '')).replace(/^="(.*)"$/s, '$1');
+      return (w ?? String(v ?? '')).replace(/^="(.*)"$/s, (_, said: string) =>
+        said.replaceAll('""', '"'),
+      );
     // So many hours are no time of a day.
     if (/\[(h+|m+|s+)\]/i.test(format)) return w ?? String(v);
     if (SSF.is_date(format)) {

@@ -65,6 +65,7 @@ it.each([
   [-45_000, '#,##0 "kr";[Red](#,##0 "kr")', -45_000, ['KR']],
   [0, '_-* #,##0\\ "kr"_-;\\-* #,##0\\ "kr"_-;_-* "-"??\\ "kr"_-', 0, []],
   [467_012_345_678, '0.00E+00', 467_012_345_678, []],
+  [1_250_000, '+0;-0', 1_250_000, []],
 ])('reads the currency of %s as %s', async (v, z, value, named) => {
   const { Blad1 } = await opened(file({ v, z }));
   const field = { name: 'amount', type: 'money' } as Field;
@@ -86,7 +87,7 @@ const text = (content: string, how: BufferEncoding = 'utf8') => {
 
   return { name: 'a.xls', arrayBuffer: async () => bytes } as File;
 };
-const columns = 'PK-namn\tBelopp\tDag\tNr\nÅke\t12,5\t1/2/2027\t="0701"\n';
+const columns = 'PK-namn\tBelopp\tDag\tNr\nÅke\t12,5\t1/2/2027\t="0701"\nBo\t1\t\t="AB ""Solen"""\n';
 
 it.each([
   ['text in columns', text(columns)],
@@ -107,5 +108,19 @@ it.each([
   expect(rows).toEqual([
     ['PK-namn', 'Belopp', 'Dag', 'Nr'],
     ['Åke', '12,5', '1/2/2027', '0701'],
+    ['Bo', '1', '', 'AB "Solen"'],
   ]);
+});
+
+it.each([
+  [4520123456, '"+"0', '+4520123456'],
+  [20123456, '"(+45) "0', '+4520123456'],
+  [317001234, '"+46 "0', '+46317001234'],
+  [701234567, '0', '+46701234567'],
+])('reads the phone number %s as %s', async (v, z, value) => {
+  const { Blad1 } = await opened(file({ v, z }));
+  const field = { name: 'phone', type: 'phone' } as Field;
+  expect(read(Blad1[1][0], { field }, { word: String, country: 'SE' })).toEqual({
+    value,
+  });
 });

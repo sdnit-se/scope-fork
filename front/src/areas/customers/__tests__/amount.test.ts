@@ -1,4 +1,10 @@
+import { amountIn } from '@/records/numbers';
 import { amountFrom } from '~/areas/customers/amount';
+
+const swedish = { thousandsSeparator: ' ', radix: ',' };
+const english = { thousandsSeparator: ',', radix: '.' };
+const from = (typed: string, marks = swedish) =>
+  amountFrom(typed, (text) => amountIn(text, marks));
 
 test('an amount is read the way people write one, and what could be two is asked about', () => {
   for (const [typed, amount] of [
@@ -12,7 +18,7 @@ test('an amount is read the way people write one, and what could be two is asked
     ['', null],
     ['  ', null],
   ] as const)
-    expect(amountFrom(typed)).toBe(amount);
+    expect(from(typed)).toBe(amount);
 
   for (const [typed, sorry] of [
     ['150.000', 'without points'],
@@ -22,7 +28,12 @@ test('an amount is read the way people write one, and what could be two is asked
     ['1e6', 'could not be read'],
     ['99 999 999 999 999', 'too large'],
   ])
-    expect(amountFrom(typed)).toEqual({
+    expect(from(typed)).toEqual({
       sorry: expect.stringContaining(sorry),
     });
+});
+
+test('45,000 is forty-five thousand to whoever parts thousands with a comma', () => {
+  expect(from('45,000', english)).toBe(45_000);
+  expect(from('1,250.50', english)).toBe(1250.5);
 });

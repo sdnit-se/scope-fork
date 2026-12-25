@@ -1,10 +1,9 @@
 import { t } from '@lingui/core/macro';
 
-import { numberFrom } from '@/records/numbers';
-
-/** An amount in kronor the way somebody types it, or what is wrong with it. An empty one is `null`. */
+/** An amount in kronor the way somebody types it, or what is wrong with it. An empty one is `null`. `read` is how the reader writes numbers. */
 export const amountFrom = (
   typed: string,
+  read: (text: string) => number | null | undefined,
 ): number | null | { sorry: string } => {
   const text = typed.trim().replace(/\s*kr$/i, '');
   if (/^[-−–]/.test(text)) {
@@ -12,7 +11,7 @@ export const amountFrom = (
       sorry: t`An amount cannot be negative. Write it without the minus sign.`,
     };
   }
-  const amount = numberFrom(text);
+  const amount = read(text);
   if (amount === undefined) {
     return {
       sorry: /^\d{1,3}(\.\d{3})+$/.test(text)

@@ -10,6 +10,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { v4 } from 'uuid';
 
 import { useRow } from '@/records/seen';
+import { useNumbers } from '@/records/useNumbers';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { TextInput } from '@/ui/input/components/TextInput';
 import { amountFrom } from '~/areas/customers/amount';
@@ -73,7 +74,8 @@ export default function NewDeal() {
   const [isBusy, setIsBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
 
-  const amount = amountFrom(typed);
+  const { read } = useNumbers();
+  const amount = amountFrom(typed, read);
   const isWrong = typeof amount === 'object' && amount !== null;
   const isUnnamed = name.trim() === '';
   const unnamed = isAsked && isUnnamed ? t`Give the deal a name.` : undefined;

@@ -20,7 +20,8 @@ import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
 import { PartsInput } from '@/records/PartsInput';
-import { amountIn, inThrees, numberFrom, shareFrom } from '@/records/numbers';
+import { amountIn, inThrees } from '@/records/numbers';
+import { useNumbers } from '@/records/useNumbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
 import { useTold } from '@/records/useTold';
@@ -187,16 +188,12 @@ const Text = ({ field, row, typed }: InputProps) => {
 };
 
 const Number = ({ field, row, typed }: InputProps) => {
-  const isShare = lookOf(field).as === 'percent';
+  const { isShare, read: numberIn, write } = useNumbers(field);
   const value = row?.[field.name];
-  const [was] = useState(() =>
-    typeof value === 'number'
-      ? String(isShare ? +(value * 100).toPrecision(15) : value).replace('.', ',')
-      : '',
-  );
+  const [was] = useState(() => (typeof value === 'number' ? write(value) : ''));
   // One that somebody reads and leaves is as it was, also when nobody would type it so.
   const read = (text: string) =>
-    text === was ? (value ?? null) : (isShare ? shareFrom : numberFrom)(text);
+    text === was ? (value ?? null) : numberIn(text);
   const { sorry, onTyping, leaving } = useReading(field, read, numberSorry);
   const setWrong = useSetAtomComponentState(
     recordFieldInputIsFieldInErrorComponentState,

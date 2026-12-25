@@ -245,9 +245,16 @@ export const Picker = ({
       key="words"
       value={words}
       onChange={({ target }) => setWords(target.value)}
-      onKeyDown={({ key }) =>
-        key === Key.Enter && isLooking && !isFresh && setWaiting(words)
-      }
+      onKeyDown={(event) => {
+        const { key } = event;
+        if (key === Key.Enter && isLooking && !isFresh) setWaiting(words);
+        if (key !== Key.Tab || many) return;
+        // Tab goes on with what was typed, as Enter does.
+        if (!isLooking) return onLeave();
+        event.preventDefault();
+        if (!isFresh) setWaiting(words);
+        else if (shown[0]) onPick(shown[0]);
+      }}
       autoFocus
       role="combobox"
     />,

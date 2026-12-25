@@ -36,6 +36,7 @@ import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePush
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
+import { word } from '~/areas/word';
 
 const StyledEditor = styled.div`
   box-sizing: border-box;
@@ -160,7 +161,7 @@ const Writing = ({ kind: name, row }: WritingProps) => {
     url: fileAddress(await sendFile(file, id)),
   });
   const uploadFailed = ({ error }: { error?: unknown }) =>
-    enqueueToast({ status: 'error', children: sentence(error) });
+    enqueueToast({ status: 'error', children: word(sentence(error)) });
 
   const editor = useAdvancedTextEditor(
     {

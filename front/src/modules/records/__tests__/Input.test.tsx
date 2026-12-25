@@ -248,6 +248,32 @@ describe('addresses', () => {
     expect(half.left).toEqual([{ by: 'escape' }]);
   });
 
+  it.each([
+    ['mailto:asa@fjell.example', 'asa@fjell.example', null],
+    ['asa@fjell.example.', 'asa@fjell.example', null],
+    [
+      '"Lund, Åsa" <asa@fjell.example>; Bo <bo@fjell.example>',
+      'asa@fjell.example',
+      ['bo@fjell.example'],
+    ],
+  ])('are read in %s', async (typed, first, more_emails) => {
+    const { box, left } = open(email);
+    await userEvent.type(box(), `${typed}{Enter}`);
+    expect(left[0].saved).toEqual({ email: first, more_emails });
+  });
+
+  it('do not let a press beside them through while one is wrong', async () => {
+    const { box, left, elsewhere } = open(email);
+    const pressed = jest.fn();
+    document.addEventListener('click', pressed);
+    await userEvent.type(box(), 'asa@fjell');
+    pressed.mockClear();
+    await elsewhere();
+    document.removeEventListener('click', pressed);
+    expect(left).toEqual([]);
+    expect(pressed).not.toHaveBeenCalled();
+  });
+
   it('are left as they are when nothing was typed', async () => {
     const { left, elsewhere } = open(email, row);
     await elsewhere();
@@ -261,13 +287,34 @@ it('reads a phone number the way the reader’s country writes it', async () => 
   expect(left).toEqual([{ by: 'enter', saved: { phone: '+46701234567' } }]);
 });
 
+it('takes two numbers that are pasted in one line', async () => {
+  const several = field('phone', {
+    type: 'phone',
+    shown: { more: 'more_phones' },
+  });
+  const { box, left } = open(several);
+  await userEvent.click(box());
+  await userEvent.paste('070-123 45 67 / 08-123 456 78');
+  expect(left[0].saved).toEqual({
+    phone: '+46701234567',
+    more_phones: ['+46812345678'],
+  });
+});
+
+it('refuses an address of somebody as a place on the web', async () => {
+  const { box, left } = open(field('domain', { type: 'web' }));
+  await userEvent.type(box(), 'info@fjell.example{Enter}');
+  expect(left).toEqual([]);
+  expect(screen.getByRole('alert')).toBeVisible();
+});
+
 it('takes words of one’s own, one after the other', async () => {
   const { box, left } = open(words, { skills: ['Go'] });
   await userEvent.click(screen.getByText('Lägg till objekt'));
-  await userEvent.type(box(), 'Blood{Enter}');
+  await userEvent.type(box(), 'Blood, Rust{Enter}');
   expect(left.at(-1)).toMatchObject({
     stays: true,
-    saved: { skills: ['Go', 'Blood'] },
+    saved: { skills: ['Go', 'Blood', 'Rust'] },
   });
 });
 

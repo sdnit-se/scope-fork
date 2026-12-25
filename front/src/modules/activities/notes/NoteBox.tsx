@@ -3,6 +3,7 @@ import { t } from '@lingui/core/macro';
 import { useEffect, useRef, useState } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { type Id } from 'scope';
+import { useToast } from 'twenty-ui/components/feedback';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { v4 } from 'uuid';
@@ -83,13 +84,14 @@ type NoteBoxProps = {
 export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
   const [id, setId] = useState(() => inBox(about));
   const [picked, setPicked] = useState<Sort>('note');
-  const [isFiling, setIsFiling] = useState(false);
+  const [filing, setFiling] = useState<Id>();
+  const { enqueueToast } = useToast();
   const [isFiled, setIsFiled] = useState(false);
   const typing = useTyping(`note-box-${about}`);
   const state = useWords(id);
   const words = state?.words;
   const sort = words?.sort ?? picked;
-  const note = words?.id;
+  const note = words?.id ?? filing;
 
   useEffect(() => onNote(note), [note, onNote]);
 
@@ -127,16 +129,32 @@ export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
     else change({ sort: next });
   };
 
+  /** Files the note and has the box ready for the next one at once, since whoever writes on does not wait for an answer. */
   const file = async () => {
-    if (isFiling || note === undefined) return;
-    setIsFiling(true);
-    await send(note);
-    setIsFiling(false);
-    if (wordsOf(note)?.words.sent !== true) return;
-    forget(note);
+    if (words === undefined || words.body.trim() === '') return;
+    const filed = words.id;
     setId(undefined);
     setPicked('note');
-    setIsFiled(true);
+    setIsFiled(false);
+    setFiling(filed);
+    await send(filed);
+    setFiling((last) => (last === filed ? undefined : last));
+    const state = wordsOf(filed);
+    if (state?.words.sent === true) {
+      forget(filed);
+      setIsFiled(true);
+
+      return;
+    }
+    // It is in the box again, unless something else is by now. Then it is told of.
+    if (inBox(about) === state?.words.id) setId(filed);
+    else
+      enqueueToast({
+        status: 'error',
+        children: state?.sorry,
+        description: state?.words.body,
+        duration: 0,
+      });
   };
 
   const names: Record<Sort, string> = {
@@ -153,7 +171,6 @@ export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
         placeholder={t`Write a note…`}
         value={words?.body ?? ''}
         minRows={3}
-        readOnly={isFiling}
         onChange={({ target }) => change({ body: target.value })}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey))
@@ -173,7 +190,6 @@ export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
               variant={sort === one ? 'soft' : 'ghost'}
               color={sort === one ? 'accent' : 'neutral'}
               aria-pressed={sort === one}
-              disabled={isFiling}
               onClick={() => pick(one)}
             >
               {names[one]}
@@ -185,7 +201,8 @@ export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
             {state?.sorry ??
               (words?.sent === true || (words === undefined && isFiled)
                 ? t`Saved ✓`
-                : words !== undefined && words.body.trim() !== ''
+                : filing !== undefined ||
+                    (words !== undefined && words.body.trim() !== '')
                   ? t`Saving…`
                   : t`Ctrl+Enter saves`)}
           </StyledStatus>
@@ -193,7 +210,6 @@ export const NoteBox = ({ about, onNote }: NoteBoxProps) => {
             size="md"
             variant="solid"
             color="accent"
-            disabled={isFiling}
             onClick={() => void file()}
           >
             {t`Save`}

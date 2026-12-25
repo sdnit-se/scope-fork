@@ -40,6 +40,7 @@ import {
   profileState,
   standingState,
 } from '~/areas/signin/standing';
+import { keepUnsent } from '~/areas/unsent';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
 /** Everything that a page needs to know before it can show anything. */
@@ -90,7 +91,9 @@ export const fill = async (known: Known) => {
 
   show(profileState, me);
   show(standingState, me.waits ? 'waits' : 'in');
-  if (!me.waits) begin(me.id);
+  if (me.waits) return;
+  begin(me.id);
+  void keepUnsent(jotaiStore, me.id);
 };
 
 /** Nobody is signed in. What the page knows of whoever was is forgotten, and the page where one signs in shows itself. */

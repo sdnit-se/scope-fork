@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type MouseEvent, type SyntheticEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useNavigationType } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { hold, scope, type Where } from 'scope';
 import { Key } from 'ts-key-enum';
 import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
@@ -111,6 +111,9 @@ type Spot = { id: string; n: number; column: string | null; isOn?: boolean };
 /** Where somebody was in a list before they opened something in it. */
 const left = new Map<string, number>();
 
+/** What the words above the page of a record take along to its list: which record of the list it is, counted from one. */
+export type WayBack = { back: { kind: string; at?: number | null } };
+
 /** The rows of a list, from the first at once to as many as there are, with groups when the view has some. */
 export const Table = () => {
   const { i18n } = useLingui();
@@ -131,6 +134,7 @@ export const Table = () => {
   const { openCommandMenuDropdownAtCursor } = useOpenCommandMenuDropdownAtCursor();
   const surface = useWorkspaceSurface();
   const isBack = useNavigationType() === 'POP';
+  const { state: way } = useLocation() as { state: WayBack | null };
 
   const [resized, setResized] = useState<{ field: string; width: number }>();
   const columns = useMemo(
@@ -247,8 +251,12 @@ export const Table = () => {
   useLayoutEffect(() => {
     if (!scroller || !isCounted || isPlaced.current) return;
     isPlaced.current = true;
-    if (isBack && left.has(name)) scroller.scrollTop = left.get(name) ?? 0;
-  }, [scroller, isCounted, isBack, name]);
+    const from = way?.back?.kind === kind.name ? way.back : undefined;
+    if (!from && !isBack) return;
+    scroller.scrollTop = left.get(name) ?? 0;
+    // Whoever has gone from one record to the next has the last one in the middle. Among groups its place says nothing of the line.
+    if (from?.at && !isBack && !groups) scroller.scrollTop = Math.max(0, (from.at - 0.5) * ROW - scroller.clientHeight / 2);
+  }, [scroller, isCounted, isBack, name, way, kind, groups]);
   const question = JSON.stringify([where, order, trashed]);
   const asked = useRef(question);
   useLayoutEffect(() => {

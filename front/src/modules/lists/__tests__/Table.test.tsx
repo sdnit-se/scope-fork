@@ -2,18 +2,21 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { createStore } from 'jotai';
 import { type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { type Change, type Find, hold, scope, type Total } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { led, ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
+import { cameFrom, led, ListContext, type Picks, picksIn, triedIn, useList, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { keepTyped } from '@/records/keepTyped';
+import { Breadcrumb } from '@/records/page/Breadcrumb';
 import { PageFocusId } from '@/types/PageFocusId';
 import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { useGlobalHotkeysSequence } from '@/ui/utilities/hotkey/hooks/useGlobalHotkeysSequence';
+import { MemoryRouterAppNavigatorProvider } from '~/testing/components/MemoryRouterAppNavigatorProvider';
 
 const deal = kind('deal', [field('name'), field('stage'), field('owner'), field('made_at', { type: 'time', common: true })]);
 const all = viewOf({ id: 'v', name: 'All', looks: 'table', ask: { kind: 'deal', order: ['name'] }, columns: [{ field: 'name', width: 200 }], groups: null });
@@ -96,6 +99,30 @@ it('keeps what somebody reads where it is when a colleague adds a row above, or 
   fireEvent.scroll(box);
   await change(names(300).slice(2));
   await waitFor(() => expect(box.scrollTop).toBe(48 * ROW));
+});
+
+it('has the record in the middle that somebody comes back from by the words above its page', async () => {
+  serve(names(300));
+  const answers = jest.mocked(scope.act).getMockImplementation()!;
+  jest.mocked(scope.act).mockImplementation((async (does: string, ask: Find) => (does === 'beside' ? { answer: { at: 151, count: 300, rests: [] } } : answers(does as never, ask as never))) as unknown as typeof scope.act);
+  const { store, World } = around([deal]);
+  store.set(cameFrom('deal'), { kind: 'deal', order: ['name'], name: 'All' });
+  const List = () => (
+    <ListContext.Provider value={useListOf('place', deal, [all], all)}>
+      <Table />
+    </ListContext.Provider>
+  );
+  const Pages = () =>
+    useLocation().pathname === '/' ? <Breadcrumb kind={deal} row={{ id: 'id-deal 150', name: 'deal 150' }} /> : <List />;
+  render(
+    <MemoryRouterAppNavigatorProvider>
+      <Pages />
+    </MemoryRouterAppNavigatorProvider>,
+    { wrapper: World },
+  );
+  await screen.findByText(/151\/300/);
+  await userEvent.click(screen.getByRole('button', { name: 'deal /' }));
+  await waitFor(() => expect(document.querySelector('[data-row]')?.parentElement?.parentElement?.scrollTop).toBe(150.5 * ROW));
 });
 
 it('shows a record once that has gone from one hundred of the list to the next', async () => {

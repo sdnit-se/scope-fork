@@ -22,6 +22,7 @@ cd "$(dirname "$0")"
 unset LD_PRELOAD # What is tried at another time may start this, which would take all that anybody has built for old and throw it away.
 export BLOOD_TEST_TIMEOUT_MS=600000 # It ends what hangs, and a machine that many share is slow.
 kept=${XDG_CACHE_HOME:-$HOME/.cache}/scope-try built=${XDG_CACHE_HOME:-$HOME/.cache}/scope-built; mkdir -p "$kept/types" "$built"
+stores=${XDG_CACHE_HOME:-$HOME/.cache}/scope-stores/${PWD##*/}-$(sha1sum <<< "$PWD" | cut -c1-8)
 if [ "${1:-}" = at ]; then
   export CLOCK TRIALS=scope-trials-at-$$; CLOCK=$(mktemp -d)/clock; chmod 755 "${CLOCK%/*}"
   echo $(($(TZ=${TZ:-Europe/Stockholm} date -d "$2" +%s) - $(date +%s))) > "$CLOCK"
@@ -104,18 +105,6 @@ END
   there 19 "$new" || made_new; wait $sixteen
 }
 
-# Up to 0.0.22 Blood takes old machine code for new when two names in one function change places (anomalyco/blood#2519). Whether this one does
-# is tried once. If so nothing is compiled by halves, which takes some seconds more. This can go when `toolchain` in workspace.blood is right.
-follows_exchanges() {
-  local found; found=$kept/$(tr -dc a-z0-9 <<< "$version")
-  [ -s "$found" ] || (
-    dir=$(mktemp -d) || exit; trap 'rm -rf "$dir"' EXIT
-    grep toolchain: workspace.blood | sed 's/^/Package { name: "swap", /; s/$/ }/' > "$dir/package.blood"; cd "$dir" || exit; export XDG_CACHE_HOME=$dir
-    exchanged() { printf 'namespace swap\nfn dbl(x: u64) -> u64 { x * 2 }\nfn inc(x: u64) -> u64 { x + 5 }\nfn both(n: u64) -> u64 { let a = %s(n); %s(a) }\ntest "doubles first" { assert both(4) == 13 }\n' "$@" > swap.blood; }
-    exchanged dbl inc; blood test &>said || { cat said >&2; exit 1; }; exchanged inc dbl; if blood test &>/dev/null; then echo no; else echo yes; fi > "$found" )
-  grep -q yes "$found"
-}
-
 made_of() { { echo "$version"; git ls-files -z --cached --others --exclude-standard -- "$@" try workspace.blood package.lock blood-lint.json | xargs -0 sha256sum 2>&1; } | sha256sum | cut -c1-40; }
 
 once() {
@@ -149,14 +138,15 @@ program() {
 }
 
 # Blood goes on only from what it did last in a store, so each thing that is asked has a store of its own, and those that ask different things go
-# side by side.
+# side by side. It refuses one inside the worktree, so they lie beside each other in ~/.cache/scope-stores, and go when their worktree has gone.
 store() {
-  export BLOOD_DB=$PWD/.blood/stores/$1; mkdir -p .blood; exec 8>.blood/stores.lock; flock 8
+  local one where; export BLOOD_DB=$stores/$1; mkdir -p "$stores"; exec 8>"$stores.lock"; flock 8
   # In a store of another Blood or of other packages it begins again in every run.
-  if ! cat package.lock - <<< "$version" | cmp --quiet - .blood/stores/of; then rm -rf .blood/stores; mkdir .blood/stores; cat package.lock - <<< "$version" > .blood/stores/of; fi
-  exec 8>&-
+  if ! cat package.lock - <<< "$version" | cmp --quiet - "$stores/of"; then rm -rf "$stores"; mkdir "$stores"; cat package.lock - <<< "$version" > "$stores/of"; fi
+  echo "$PWD" > "$stores/worktree"; exec 8>&-
+  for one in "${stores%/*}"/*/worktree; do if read -r where 2>/dev/null < "$one" && [ ! -d "$where" ]; then rm -rf "${one%/*}"{,.lock} || true; fi; done
   exec 9>"$BLOOD_DB.lock"; flock -n 9 || { echo "The same is under way in this worktree already ($1), and this waits for it." >&2; flock 9; }
-  [ -n "$(find .blood/store-main -mmin -720 -print -quit 2>/dev/null)" ] || rm -rf .blood/store-main # the one for all from before
+  rm -rf .blood/stores # where they lay up to Blood 0.0.22
   blood pkg fetch > /dev/null
 }
 
@@ -164,18 +154,19 @@ store() {
 # check was of the files as they are. So their store begins as a copy of one where everything has just been checked, and does so again when much has
 # been written since, as after taking in main. A new worktree has that one from another.
 checked_store() {
-  store "$1"; local all=.blood/stores from; from=$built/whole-$(tr -dc a-z0-9 <<< "$version").tar
+  store "$1"; local all=$stores from; from=$built/whole-$(tr -dc a-z0-9 <<< "$version").tar
   if [ -e "$BLOOD_DB.began" ] && [ "$(find server move stand -name '*.blood' ! -name '*_tests.blood' -cnewer "$BLOOD_DB.began" | wc -l)" -le 5 ]; then return; fi
-  touch "$BLOOD_DB.began"; exec 8>$all/whole.lock; flock 8
-  [ -e $all/whole ] || [ ! -e "$from" ] || tar -xf "$from" -C $all
+  touch "$BLOOD_DB.began"; exec 8>"$all/whole.lock"; flock 8
+  [ -e "$all/whole" ] || [ ! -e "$from" ] || tar -xf "$from" -C "$all"
   # What does not hold is said by whatever was asked, if that is any of it.
-  if blood --db $all/whole check &> $all/said && [ -z "$(find "$from" -mmin -60 2>/dev/null)" ]; then tar -cf "$from.$$" -C $all whole; mv "$from.$$" "$from"; fi
-  rm -rf "$BLOOD_DB"; cp -r $all/whole "$BLOOD_DB"; exec 8>&-
+  if blood --db "$all/whole" check &> "$all/said" && [ -z "$(find "$from" -mmin -60 2>/dev/null)" ]; then tar -cf "$from.$$" -C "$all" whole; mv "$from.$$" "$from"; fi
+  rm -rf "$BLOOD_DB"; cp -r "$all/whole" "$BLOOD_DB"; exec 8>&-
   # Each is some hundred megabytes, so only those stay that were asked for last.
-  ls -t $all/*.lock | tail -n +9 | while read -r one; do rm -rf "${one%.lock}"*; done
+  ls -t "$all"/*.lock | tail -n +9 | while read -r one; do rm -rf "${one%.lock}"*; done
 }
 
 if [ "${1:-}" = postgres ]; then postgres "${2:-19}"; exit; fi
+if [ "${1:-}" = stores ]; then echo "$stores"; exit; fi
 if [[ ${1:-} = @(clock|image) ]]; then "$@"; exit; fi
 if [[ ${1:-} = front?(/) ]]; then exec front/check.sh; fi
 if [[ ${1:-} = front/* ]]; then
@@ -192,7 +183,6 @@ if [ "${1:-}" = types ]; then
   if [ -e "$types" ]; then cp "$types" server/client/scope.ts; exit; fi
 fi
 if [ "${1:-}" = once ]; then "$@"; exit; fi # What it does may have nothing to do with Blood, and comes here again when it has.
-follows_exchanges || export BLOOD_OBJ_CACHE=0 BLOOD_NO_VERDICT_CACHE=1
 if [ -n "${TRIALS:-}" ]; then
   postgres; export BLOOD_NO_VERDICT_CACHE=1 SCOPE_TRIAL_URL; SCOPE_TRIAL_URL=$(url 19 postgres) moved=(env LD_PRELOAD="$(clock)")
 fi
@@ -211,7 +201,7 @@ case "${1:-}" in
     fi
     touch --no-create "$one"; cp --remove-destination "$one" "$3" ;;
   types) # Of a program that has been built already, when one is named.
-    program=${2:-.blood/types}; [ $# = 2 ] || ./try program server "$program"
+    program=${2:-.blood/types}; mkdir -p .blood; [ $# = 2 ] || ./try program server "$program"
     "$program" types > "$types.$$"; mv "$types.$$" "$types"; cp "$types" server/client/scope.ts
     find "$kept/types" -type f -mtime +3 -delete ;;
   blood) store "$(grep -oE '[a-z]+\.main' <<< "$*" | head -1 | cut -d. -f1 | grep . || echo any)"; exec "$@" ;;

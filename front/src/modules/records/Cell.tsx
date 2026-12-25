@@ -174,11 +174,12 @@ const useCell = (
   const save = useSave();
   const { openFieldInput, closeFieldInput } = useOpenFieldInputEditMode();
   const [isHovered, setIsHovered] = useState(false);
-  const [isOpened, setIsOpened] = useState(isOpenAtFirst);
 
   const words = word(field.words);
   const may = mayEdit(kind, field, row);
-  const isOpen = isOpened && may;
+  // Whoever is writing when somebody throws the record away or takes the right to change it finishes, and is told by the server why it is not
+  // saved. An input that is only gone would take their words with it.
+  const [isOpen, setIsOpened] = useState(isOpenAtFirst && may);
   const id = getRecordFieldInputInstanceId({
     recordId: row.id,
     fieldName: field.name,
@@ -203,7 +204,7 @@ const useCell = (
     setIsHovered(false);
   }, []);
 
-  // The keyboard goes back when the input is left, and also when the record or the right to change it is gone.
+  // The keyboard goes back when the input is left, and also when the record is gone.
   useEffect(() => {
     if (!isOpen) return undefined;
     openFieldInput(cell);
@@ -351,7 +352,7 @@ export const BoxedCell = ({ isOpenAtFirst, ...props }: BoxProps) => {
         <StyledValue mayEdit id={id}>
           {!isEmpty(field, row) && <Shown field={field} row={row} lines={5} />}
           {isOpen && (
-            <FieldInputEventContextProvider onClose={close} letsThrough>
+            <FieldInputEventContextProvider onClose={close}>
               <RecordInlineCellEditMode>
                 <Input kind={kind} field={field} row={row} />
               </RecordInlineCellEditMode>

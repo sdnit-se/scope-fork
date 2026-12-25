@@ -13,7 +13,14 @@ import { SaveOn } from './SaveOn';
 type Begun = Operations['mail.begin']['gives'];
 type Review = Operations['mail.review']['gives'];
 type Draft = Record<
-  'from' | 'to' | 'cc' | 'subject' | 'text' | 'answers',
+  | 'from'
+  | 'to'
+  | 'cc'
+  | 'subject'
+  | 'text'
+  | 'answers'
+  /** The note that it was last sent as, for whoever never heard whether it went. */
+  | 'note',
   string
 >;
 
@@ -50,6 +57,7 @@ export default function WriteMail() {
   // What has been handed over is on the note. Here it is needed only by whoever is told that it did not go.
   const [handed, setHanded] = useState<{ note: string; draft: typeof draft }>();
   const note = handed?.note ?? '';
+  const tried = draft.note ?? '';
   // Whether they are asked if opens and clicks may be counted.
   const [asks, setAsks] = useState(false);
   const phrases = useFind('phrase', {
@@ -58,8 +66,19 @@ export default function WriteMail() {
   });
   const went = useFind('note', {
     fields: ['went', 'went_why'],
-    where: { field: 'id', is: note || id },
-  })?.find((one) => one.id === note);
+    where: { field: 'id', is: note || tried || id },
+  })?.find((one) => one.id === (note || tried));
+
+  // The page was gone before the answer came, and the mail had been taken. Whoever finds it here still would send it twice.
+  const isTaken = !note && !busy && went !== undefined;
+  useEffect(() => {
+    if (!isTaken) return;
+    const { note: taken = '', ...written } = draft;
+    setHanded({ note: taken, draft: written });
+    setReview(undefined);
+    letGo();
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [isTaken]);
 
   const begin = () =>
     run(async () => {
@@ -97,6 +116,7 @@ export default function WriteMail() {
 
   const send = async (reviewed: Review) => {
     const call = { mail: reviewed.mail, seal: reviewed.seal, links };
+    write({ note: reviewed.mail.note });
     // The same id again is the same mail, so asking once more after a broken line sends nothing twice.
     const done = await run(() =>
       scope.act('mail.write', call, { id: reviewed.mail.note }),

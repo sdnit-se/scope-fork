@@ -37,6 +37,7 @@ export const useMultiItemFieldDismiss = ({
       onClickOutside(event);
     },
     listenerId: instanceId,
+    isTypedIn: true,
   });
   useLeaveInput(() => onClickOutside(new MouseEvent('click')));
 

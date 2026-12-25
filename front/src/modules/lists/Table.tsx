@@ -326,6 +326,12 @@ export const Table = () => {
     pressed.current = isMeant ? { id, column, at: performance.now() } : undefined;
   });
   const isEditing = edited !== undefined;
+  // A row that was scrolled away and comes back is drawn anew, and the box stands over the new one.
+  useLayoutEffect(() => {
+    if (!edited || edited.element.isConnected) return;
+    const element = cellOf(edited.row.id, edited.column.field.name);
+    if (element) setEdited({ ...edited, element });
+  });
   useEffect(() => {
     if (!isEditing) return;
     document.addEventListener('pointerdown', hearPress, true);
@@ -345,7 +351,7 @@ export const Table = () => {
     if (!way || !spot || spot.column === null) return;
     const at = columns.findIndex(({ field }) => field.name === spot.column);
     const next = way === 'left' ? columns[at - 1] : way === 'right' ? columns[at + 1] : columns[at];
-    go(spot.n + (way === 'down' ? 1 : 0), next?.field.name ?? spot.column);
+    go((lineOf(spot.id, spot.n) ?? spot.n) + (way === 'down' ? 1 : 0), next?.field.name ?? spot.column);
   });
 
   const pick = (id: string, line: number, isRange: boolean) => {

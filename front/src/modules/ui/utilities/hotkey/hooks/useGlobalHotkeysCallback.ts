@@ -5,6 +5,7 @@ import { DEBUG_FOCUS_STACK } from '@/ui/utilities/focus/constants/DebugFocusStac
 import { currentGlobalHotkeysConfigSelector } from '@/ui/utilities/focus/states/currentGlobalHotkeysConfigSelector';
 import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
 import { isKeyboardEventComposing } from '@/ui/utilities/hotkey/utils/isKeyboardEventComposing';
+import { isWrittenIn } from '@/ui/utilities/hotkey/utils/isWrittenIn';
 import { useStore } from 'jotai';
 import { Key } from 'ts-key-enum';
 import {
@@ -12,14 +13,6 @@ import {
   type OptionsOrDependencyArray,
 } from 'react-hotkeys-hook/dist/types';
 import { logDebug } from '~/utils/logDebug';
-
-/** Whether somebody writes there, so that a letter is a letter. */
-const isWrittenIn = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    target.matches(
-      'textarea, select, input:not([type="checkbox"], [type="radio"], [type="button"])',
-    ));
 
 export const useGlobalHotkeysCallback = (
   dependencies?: OptionsOrDependencyArray,

@@ -1,17 +1,20 @@
+import { isWrittenIn } from '@/ui/utilities/hotkey/utils/isWrittenIn';
+
 /** How soon after one letter whoever writes a word presses the next. */
 const PAUSE = 300;
 
 /** How long somebody may think between the keys of one shortcut. */
 const PATIENCE = 2_000;
 
-/** The keys that were pressed last, the latest first. */
+/** The keys that were pressed last where nobody writes, the latest first. */
 let pressed: { key: string; at: number }[] = [];
 
 window.addEventListener(
   'keydown',
-  ({ key }) => {
+  ({ key, target }) => {
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(key)) return;
-    pressed = [{ key: key.toLowerCase(), at: Date.now() }, ...pressed].slice(0, 9);
+    if (isWrittenIn(target)) pressed = [];
+    else pressed = [{ key: key.toLowerCase(), at: Date.now() }, ...pressed].slice(0, 9);
   },
   true,
 );

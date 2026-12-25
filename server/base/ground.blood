@@ -141,6 +141,9 @@ priv const PERSONAL: str = """
       WHERE k.whose IS DISTINCT FROM 'nobody' AND f.formula IS NULL AND (f.type IN ('email', 'emails', 'phone', 'phones', 'text', 'prose', 'data', 'secret') OR f.type = 'link' AND f.links = 'person')
     """
 
+/// The day that it is where the company is, for a formula. `current_date` is the day in Greenwich, an hour or two behind.
+pub const TODAY: str = "(now() AT TIME ZONE coalesce((SELECT value #>> '{}' FROM setting WHERE name = 'zone'), 'UTC'))::date"
+
 /// The whole name of somebody whose record has a first and a last one, either of which may be missing.
 pub const FULL_NAME: str = "nullif(concat_ws(' ', t.given, t.family), '')"
 

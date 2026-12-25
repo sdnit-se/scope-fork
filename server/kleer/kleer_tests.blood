@@ -444,6 +444,13 @@ test "when a company that was merged into another comes back, each has its own m
             for ago in [0u64, 11, 12] { let _ = as_scope([Change.make("month", new_id()?, [to("company", other), to("month", Db.ask(sql"SELECT (date_trunc('month', now()) - make_interval(months => ${ago}::int))::date")?), to("area", "recent")])])? }
             let shown = tried(olga, "find", asking("month", r#"{"where":{"field":"area","is":"recent"},"order":["-month"],"fields":["name","recent"]}"#))?
             assert at(shown, "rows.*.recent") == "true|true|false" && at(shown, "rows.0.name") == Db.ask(sql"SELECT to_char(now(), 'YYYY-MM')")?
+            // A new month begins at midnight in Sweden, and then that of a year ago falls out.
+            kleer_set("zone", .Str { value: "Europe/Stockholm" })?
+            let _ = as_scope([Change.make("month", new_id()?, [to("company", other), to("month", "2026-01-01"), to("area", "edge")])])?
+            for (now, recent) in [("2026-12-31T22:59:00Z", "true"), ("2026-12-31T23:01:00Z", "false")] {
+                it_is(now)?
+                assert at(tried(olga, "find", asking("month", r#"{"where":{"field":"area","is":"edge"},"fields":["recent"]}"#))?, "rows.*.recent") == recent
+            }
         }
     }
 }

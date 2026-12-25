@@ -24,10 +24,11 @@ static long ahead(void) {
   char text[32] = "", *unit;
   const char *path = getenv("CLOCK");
   int file = path && strcmp(program_invocation_short_name, "blood") ? open(path, O_RDONLY | O_CLOEXEC) : -1;
-  if (file >= 0) {
-    if (read(file, text, sizeof text - 1) < 0) text[0] = 0;
-    close(file);
-  }
+  if (file < 0) return says;
+  long length = read(file, text, sizeof text - 1);
+  close(file);
+  // While somebody writes it there may be nothing in it.
+  if (length <= 0) return says;
   long much = strtol(text, &unit, 10);
   says = *unit == 'd' ? much * 86400 : much;
   looked = now;

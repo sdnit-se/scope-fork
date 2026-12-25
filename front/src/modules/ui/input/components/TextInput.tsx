@@ -17,7 +17,6 @@ import { isDefined } from 'twenty-shared/utils';
 import { IconEye, IconEyeOff } from 'twenty-ui/icon';
 import { Field } from 'twenty-ui/primitives/input';
 import { useTheme, themeCssVariables } from 'twenty-ui/theme';
-import { useLeaveInput } from '@/ui/input/hooks/useLeaveInput';
 import { combineRefs } from '~/utils/combineRefs';
 import { turnIntoEmptyStringIfWhitespacesOnly } from '~/utils/string/turnIntoEmptyStringIfWhitespacesOnly';
 import { PASSWORD_MANAGER_IGNORE_ATTRIBUTES } from '@/ui/input/constants/PasswordManagerIgnoreAttributes';
@@ -286,15 +285,6 @@ const TextInputComponent = forwardRef<
 
     const [passwordVisible, setPasswordVisible] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
-
-    // What is saved when somebody leaves the box is saved also when the page goes away under them.
-    useLeaveInput(
-      onBlur &&
-        (() => {
-          if (document.activeElement === inputRef.current)
-            inputRef.current?.blur();
-        }),
-    );
 
     const handleTogglePasswordVisibility = () => {
       setPasswordVisible(!passwordVisible);

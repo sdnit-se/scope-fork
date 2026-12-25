@@ -41,3 +41,11 @@ it('saves what is typed when another page takes the place of its own, and not wh
   goes(at('/objects/companies?panel=%2Fobject%2Fcompany%2Fc1%23files'));
   expect(saved.mock.calls).toEqual([['Driftchef'], ['Driftchef']]);
 });
+
+it('saves what a plain box saves when it is left', async () => {
+  const left = jest.fn();
+  render(<input type="date" onBlur={left} />);
+  await userEvent.click(document.querySelector('input')!);
+  window.dispatchEvent(new Event('pagehide'));
+  expect(left).toHaveBeenCalledTimes(1);
+});

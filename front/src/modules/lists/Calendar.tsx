@@ -172,7 +172,9 @@ export const Calendar = () => {
   );
   const onDay = new Map<string, Row[]>();
   for (const row of rows ?? []) {
-    const value = String(row[name]);
+    const value = row[name];
+    // Those by the date before stand there until the next answer comes.
+    if (typeof value !== 'string') continue;
     const day =
       moved?.since === rows && moved?.ids.includes(row.id) ? moved.to : isTime ? Temporal.Instant.from(value).toZonedDateTimeISO(zone).toPlainDate().toString() : value;
     onDay.set(day, [...(onDay.get(day) ?? []), row]);

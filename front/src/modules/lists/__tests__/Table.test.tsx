@@ -294,8 +294,9 @@ describe('the keyboard on a cell', () => {
 
   it('stays on the cell when a list of several is left with Escape after Enter has ticked something', async () => {
     const { changed } = await begin('tags');
-    await userEvent.keyboard('Kun{Enter}');
-    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('Kun');
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue('Kun'));
+    await userEvent.keyboard('{Enter}{Escape}');
     await waitFor(() => expect(changed().flat()).toMatchObject([{ id: 'id-deal 002', set: { tags: ['customer'] } }]));
     expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 002');
   });

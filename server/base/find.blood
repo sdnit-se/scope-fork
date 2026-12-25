@@ -385,9 +385,10 @@ priv fn among(by: Actor, field: Field, value: std.json.Value) -> sql.Query fails
 priv fn bound(by: Actor, field: Field, value: std.json.Value, next: bool = false) -> sql.Query fails { Refusal } {
     if field.holds is .Date | .Time && value is .Str { value: text } {
         if counted(text) is .Some(from) {
-            let here = sql"(now() AT TIME ZONE ${by.zone})"
-            let there = sql"(${if from.start == "now" { here } else { sql"date_trunc(${from.start}, $here)" }} + ${from.after}::interval)"
-            return if field.holds is .Date { sql"$there::date" } else { sql"($there AT TIME ZONE ${by.zone})" }
+            // An hour is an hour, also in the nights when the clock is changed, while a day from noon ends at noon.
+            let start = if from.start == "now" { sql"now()" } else { sql"date_trunc(${from.start}, now(), ${by.zone})" }
+            let there = sql"date_add($start, ${from.after}::interval, ${by.zone})"
+            return if field.holds is .Date { sql"($there AT TIME ZONE ${by.zone})::date" } else { there }
         }
         if field.holds is .Time && (try std.time.parse_rfc3339("${text}T00:00:00Z")).is_ok() { return sql"($text::timestamp AT TIME ZONE ${by.zone})" }
         if field.holds is .Date && next && (try std.time.parse_rfc3339(text)).is_ok() { return sql"(($text::timestamptz AT TIME ZONE ${by.zone}) + interval '1 day' - interval '1 microsecond')::date" }

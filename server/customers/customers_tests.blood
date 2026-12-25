@@ -115,8 +115,11 @@ test "the latest that has happened with a company is also that of its people and
             assert latest_days(sven, g)? == "- 04-05 04-05 04-05 03-05"
             let _ = tried(sven, "change", these([link.clone()]))?
             assert latest_days(sven, g)? == "04-05 04-05 04-05 04-05 03-05"
+            // It may have been before midnight.
+            let today = sql"SELECT to_char(now() AT TIME ZONE 'UTC', 'MM-DD')"
+            let before = Db.ask(today)?
             let _ = tried(sven, "change", these([Change { kind: "about", id: link.id, trash: .Some(true) }, Change.to("task", task, [to("state", "done")])]))?
-            assert latest_days(sven, g)?.starts_with(Db.ask(sql"SELECT to_char(now() AT TIME ZONE 'UTC', 'MM-DD')")?)
+            assert latest_days(sven, g)?.starts_with(before) || latest_days(sven, g)?.starts_with(Db.ask(today)?)
             let _ = as_scope([Change.to("task", task, [to("finished_at", "2026-02-01T10:00:00Z")]), Change.to("note", first, [to("happened", "2026-05-05T10:00:00Z")])])?
             assert latest_days(sven, g)? == "02-01 05-05 05-05 05-05 03-05"
             // She takes her own along to where she goes, and what was said to her stays on the account that it was put on.

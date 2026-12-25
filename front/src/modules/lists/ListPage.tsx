@@ -30,7 +30,7 @@ import { listHere } from '@/lists/many/target';
 import { Picked } from '@/lists/Picked';
 import { Table } from '@/lists/Table';
 import { useTotals } from '@/lists/totals';
-import { cameFrom, ListContext, picksIn, useList, useListOf, usePicks, useTryOutIn, useViews } from '@/lists/useList';
+import { cameFrom, cameOf, ListContext, picksIn, useList, useListOf, usePicks, useTryOutIn, useViews } from '@/lists/useList';
 import { type View } from '@/lists/view';
 import { viewName } from '@/lists/Views';
 import { word } from '~/areas/word';
@@ -115,8 +115,7 @@ const Whole = () => {
     store.set(listHere, { place, kind, where, trashed, order, columns: view.columns, count: count ?? 0, view: `${place}:${kept.id}` });
     return () => store.set(listHere, null);
   }, [store, place, kind, where, trashed, order, view.columns, count, kept.id]);
-  const [name, by] = [kept.name, view.looks === 'calendar' ? undefined : view.groups?.by];
-  useEffect(() => store.set(cameFrom(kind.name), { kind: kind.name, where, order, name, by }), [store, kind.name, where, order, name, by]);
+  useEffect(() => store.set(cameFrom(kind.name), cameOf(list)), [store, kind.name, list]);
 
   const looks = view.looks === 'board' && view.groups ? <Board /> : view.looks === 'calendar' && view.groups ? <Calendar /> : <Table />;
 

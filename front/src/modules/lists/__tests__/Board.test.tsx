@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { type Change, type Find, scope } from 'scope';
 
 import { Board } from '@/lists/Board';
-import { ListContext, useListOf } from '@/lists/useList';
+import { cameFrom, cameOf, ListContext, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
+import { neighbours } from '@/records/neighbours';
+import { see } from '@/records/seen';
 import { PageFocusId } from '@/types/PageFocusId';
 import { focusStackState } from '@/ui/utilities/focus/states/focusStackState';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
@@ -55,13 +57,32 @@ it('takes back the last card that was moved with Ctrl+Z, and leaves alone one th
   await waitFor(() => expect(asked).toHaveBeenCalledWith('undo', { call: 'the call' }));
 });
 
+/** The list of a board on which somebody has chosen which columns show. */
+const listOf = (shown?: (string | null)[]) => {
+  const { store, World } = around([deal]);
+  const one = { ...view, id: `v ${shown}`, ask: { kind: 'deal', where: { field: 'name', has: 'Boat' }, order: ['place'] }, groups: { by: 'stage', shown } };
+  return { store, list: renderHook(() => useListOf('place', deal, [one], one), { wrapper: World }).result.current };
+};
+
 it('counts and picks only what stands in a column that shows', () => {
-  const { World } = around([deal]);
-  const whereOf = (shown?: (string | null)[]) => {
-    const one = { ...view, id: `v ${shown}`, ask: { kind: 'deal', where: { field: 'name', has: 'Boat' } }, groups: { by: 'stage', shown } };
-    return renderHook(() => useListOf('place', deal, [one], one), { wrapper: World }).result.current.where;
-  };
+  const whereOf = (shown?: (string | null)[]) => listOf(shown).list.where;
   expect(whereOf()).toEqual({ field: 'name', has: 'Boat' });
   expect(whereOf(['open'])).toEqual({ all: [{ field: 'name', has: 'Boat' }, { field: 'stage', is: ['open'] }] });
   expect(whereOf(['won', null, 'open'])).toEqual({ all: [{ field: 'name', has: 'Boat' }, { any: [{ field: 'stage', is: ['open', 'won'] }, { field: 'stage', empty: true }] }] });
+});
+
+it('asks nothing of a choice that has been taken away since somebody chose the columns', () => {
+  const { list } = listOf(['open', 'gone', null]);
+  expect(list.view.groups?.shown).toEqual(['open', null]);
+  expect(JSON.stringify(list.where)).not.toContain('gone');
+  expect(list.isOther).toBe(false);
+});
+
+it('goes on to the next record from one that has come to stand in a hidden column', async () => {
+  const { store, list } = listOf(['open']);
+  store.set(cameFrom('deal'), cameOf(list));
+  see(store, 'deal', [{ id: 'b', stage: 'won' }]);
+  const act = jest.spyOn(scope, 'act').mockResolvedValue({ answer: {} } as never);
+  await neighbours(store, 'deal', 'b');
+  expect(act).toHaveBeenCalledWith('beside', { id: 'b', list: expect.objectContaining({ where: { all: [{ field: 'name', has: 'Boat' }, { field: 'stage', is: 'won' }] } }) });
 });

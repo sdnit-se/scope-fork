@@ -108,6 +108,16 @@ export const both = (...tests: (Where | null | undefined | false)[]): Where | un
 };
 
 /**
+ * The groups without the choices that have been taken away since somebody chose which ones show. What they chose lies in their browser and still
+ * names them, and the server refuses a question that does.
+ */
+export const groupsNow = (kind: Kind, groups: Groups | null): Groups | null => {
+  const choices = groups && fieldOf(kind, groups.by)?.choices;
+  if (!groups?.shown || !choices) return groups;
+  return { ...groups, shown: groups.shown.filter((key) => key === null || choices.some(({ is }) => is === key)) };
+};
+
+/**
  * The test for the records whose columns or groups show, for a list that hides some of them. What nobody sees there is not counted, and it is
  * not picked with all the others. Whom something belongs to cannot be listed beforehand, so of those all show.
  */

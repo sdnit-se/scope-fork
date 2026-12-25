@@ -296,6 +296,8 @@
   "Properties": "Egenskaper",
   "Raised": "Upphöjd",
   "Reading who is in the list. A large list takes a few seconds.": "Läser in mottagarna. En stor lista tar några sekunder.",
+  "reason.bad_address": "har en adress som mejl inte kan gå till",
+  "reason.bad_address.means": "Adressen är felskriven, eller har å, ä, ö eller liknande före @. Rätta den på kontaktkortet för att få med kontakten.",
   "reason.blocked": "har spärrats av en kollega",
   "reason.blocked.means": "En kollega har valt Blockera automatiska utskick på deras kontaktkort.",
   "reason.candidate": "söker jobb hos oss",

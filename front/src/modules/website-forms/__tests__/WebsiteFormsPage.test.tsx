@@ -100,13 +100,19 @@ const world = () => ({
 
 const Where = () => <output data-testid="address">{useLocation().pathname}</output>;
 
-/** The page against a server that holds `there`. What was asked and done is in `asked` and `done`. */
+/**
+ * The page against a server that holds `there`. What was asked and done is in `asked` and `done`, and `tell` has all that is open asked again, as
+ * when somebody has changed what is there.
+ */
 const show = async (there = world(), address: string = AppPath.Forms) => {
   const asked: Find[] = [];
   const done: unknown[] = [];
+  const open = new Set<() => Promise<void>>();
   jest.spyOn(scope, 'watch').mockImplementation((ask, heard, sorry) => {
-    ask().then(heard, sorry);
-    return () => undefined;
+    const again = () => ask().then(heard, sorry);
+    open.add(again);
+    void again();
+    return () => void open.delete(again);
   });
   jest.spyOn(scope, 'find').mockImplementation(((
     kind: keyof ReturnType<typeof world>,
@@ -166,7 +172,9 @@ const show = async (there = world(), address: string = AppPath.Forms) => {
     </Provider>,
   );
   await screen.findAllByText('Contact page');
-  return { asked, done };
+  const tell = () =>
+    act(async () => void (await Promise.all([...open].map((ask) => ask()))));
+  return { asked, done, tell };
 };
 
 const at = () => screen.getByTestId('address').textContent;
@@ -244,6 +252,59 @@ it('names nobody as the one who answers when that is somebody who has left', asy
   await show(there);
   expect(await article().findByText('Follow-up owner · Gunnar Gone')).toBeVisible();
   expect(article().getByLabelText('Assign')).toHaveValue('');
+});
+
+it('goes on showing the first that somebody reads when a newer one comes', async () => {
+  const user = userEvent.setup();
+  const there = world();
+  const { done, tell } = await show(there);
+  expect(article().getByText('Signe Berg')).toBeVisible();
+
+  there.submission = [{ ...item, id: 's0', sender: 'Nils Ny' }, item, held];
+  await tell();
+  expect(screen.getAllByText('Nils Ny')).toHaveLength(1);
+  await user.click(article().getByRole('button', { name: 'Mark done' }));
+  expect(done).toEqual([
+    ['submission', 's1', { state: 'done' }, { state: 'open' }],
+  ]);
+});
+
+it('goes on showing it when a colleague has finished it, and then offers to reopen it', async () => {
+  const there = world();
+  const { tell } = await show(there);
+  there.submission = [held, { ...item, state: 'done' }];
+  await tell();
+  expect(article().getByText('Signe Berg')).toBeVisible();
+  expect(article().getByRole('button', { name: 'Reopen' })).toBeVisible();
+});
+
+it('shows the first of what is looked for next, and not one that was read before', async () => {
+  const user = userEvent.setup();
+  const there = world();
+  const { tell } = await show(there);
+  there.submission = [{ ...item, id: 's0', sender: 'Nils Ny' }, item, held];
+  await tell();
+  await user.click(screen.getByRole('button', { name: 'All' }));
+  expect(await article().findByText('Nils Ny')).toBeVisible();
+});
+
+it('shows a form beside the list, and not above everything, however narrow a panel has made the page', async () => {
+  const before = window.ResizeObserver;
+  window.ResizeObserver = class {
+    constructor(private heard: ResizeObserverCallback) {}
+    observe() {
+      this.heard([{ contentRect: { width: 600 } }] as never, this as never);
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+  try {
+    await show(world(), '/forms/s1');
+    expect(await screen.findByRole('article')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {
+    window.ResizeObserver = before;
+  }
 });
 
 it('has one that could not be sorted sorted again, and says why when that is refused', async () => {

@@ -12,12 +12,9 @@ import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
 import { IconForms, IconSearch } from 'twenty-ui/icon';
 import { Button, Skeleton, Tabs } from 'twenty-ui/primitives';
+import { useIsMobile } from 'twenty-ui/utilities';
 
-import {
-  Notice,
-  Sheet,
-  useWidth,
-} from '@/settings/mail-sorting/MailSortingParts';
+import { Notice, Sheet } from '@/settings/mail-sorting/MailSortingParts';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { ActiveForms } from './ActiveForms';
@@ -177,22 +174,28 @@ const Incoming = () => {
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
-  const [width, measure] = useWidth();
-  const mobile = width < 760;
-  const { answer, sorry } = useSubmissions(filters, limit);
+  const mobile = useIsMobile();
+  const { answer, sorry, isOld } = useSubmissions(filters, limit);
   const rows = answer?.rows.slice(0, limit) ?? [];
-  const opened = useSubmission(submissionId);
-  const item = submissionId
-    ? (rows.find(({ id }) => id === submissionId) ?? opened)
-    : mobile
-      ? undefined
-      : rows[0];
+  // Until somebody opens one, the first stands there to be read. It stays when a newer one comes above it or a colleague has finished it, or
+  // what is pressed would be done with one that nobody has read.
+  const [kept, setKept] = useState<Id>();
+  const first = submissionId
+    ? undefined
+    : (kept ?? (isOld ? undefined : rows[0]?.id));
+  if (first !== kept) setKept(first);
+  const shown = submissionId ?? (mobile ? undefined : first);
+  const opened = useSubmission(shown);
+  const item = shown
+    ? (rows.find(({ id }) => id === shown) ?? opened)
+    : undefined;
 
   const open = (id: Id) =>
     void navigate(getAppPath(AppPath.FormSubmission, { submissionId: id }));
   const close = () => void navigate(AppPath.Forms, { replace: true });
   const update = (changes: Partial<Filters>) => {
     if (submissionId) close();
+    setKept(undefined);
     setLimit(PART);
     setFilters((current) => ({ ...current, ...changes }));
   };
@@ -234,7 +237,7 @@ const Incoming = () => {
         <Notice tone="warning">{t`Could not load submissions. Check your access and try again.`}</Notice>
       )}
       <SubmissionFilters filters={filters} update={update} search={search} />
-      <div className={split} data-mobile={mobile} ref={measure}>
+      <div className={split} data-mobile={mobile}>
         <div className={queue} ref={list} aria-busy={!answer}>
           {rows.map((row) => (
             <button

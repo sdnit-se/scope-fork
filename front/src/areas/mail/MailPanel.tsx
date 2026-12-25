@@ -205,6 +205,10 @@ export const MailPanel = styled.section`
   }
 `;
 
+/** For a line that comes to stand where whoever pressed something may not be looking. A browser gives back a promise, which React would take for more. */
+export const intoView = (line: HTMLElement | null) =>
+  void line?.scrollIntoView?.({ block: 'nearest' });
+
 /** Has one thing done at a time, and says what went wrong with it. */
 export const useOneAtATime = () => {
   const [busy, setBusy] = useState(false);

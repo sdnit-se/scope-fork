@@ -1,11 +1,9 @@
 import { type Id } from 'scope';
 
-import { keepTyped } from '@/records/keepTyped';
+import { isAwaited, isTypedOn, keepTyped } from '@/records/keepTyped';
 import { letterOf } from '@/records/letterOf';
 
-/** How long the text may take to come, with its editor. */
-const TRIES = 60;
-const PAUSE = 50;
+const PAUSE = 25;
 
 /** How to bring the text of a note or a task into sight, where it stands in a tab that is not open. */
 const tabs = new Map<Id, () => void>();
@@ -21,12 +19,16 @@ const textOf = (id: Id) =>
     `[data-text-of="${id}"] [contenteditable="true"]`,
   );
 
-const begin = async (id: Id, letter: string) => {
-  const end = keepTyped(letter);
+const isOnPage = (id: Id) =>
+  document.querySelector(`[data-page-of="${id}"]`) !== null;
+
+/** However long the editor takes, what is typed waits for it, until somebody presses something else or leaves the page. */
+const begin = async (id: Id, letter = '') => {
+  const end = keepTyped(letter, true, true);
   tabs.get(id)?.();
-  for (let n = 0; n < TRIES && !textOf(id); n++)
+  while (isAwaited() && !textOf(id) && isOnPage(id))
     await new Promise((next) => setTimeout(next, PAUSE));
-  if (document.activeElement === document.body) textOf(id)?.focus();
+  if (isAwaited()) textOf(id)?.focus();
   end();
 };
 
@@ -37,13 +39,14 @@ const begin = async (id: Id, letter: string) => {
 export const writeOnIn = (id: Id) => {
   const text = textOf(id);
   if (text) return text.focus();
+  if (isTypedOn()) return void begin(id);
   const stop = () => {
     window.removeEventListener('keydown', hear, true);
     window.removeEventListener('pointerdown', stop, true);
     window.removeEventListener('focusin', stop, true);
   };
   const hear = (event: KeyboardEvent) => {
-    if (!document.querySelector(`[data-page-of="${id}"]`)) return stop();
+    if (!isOnPage(id)) return stop();
     const letter = letterOf(event);
     if (!letter) return;
     stop();

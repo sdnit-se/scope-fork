@@ -248,6 +248,114 @@ it.each([
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('77'));
 });
 
+/** A box with an amount, which marks it all as it opens and puts it in threes as it is typed at its end. */
+const Amount = ({ was = '100 000' }) => {
+  const [text, setText] = useState(was);
+
+  return (
+    <input
+      autoFocus
+      value={text}
+      onFocus={({ target }) => target.select()}
+      onChange={({ target }) =>
+        setText(
+          target.selectionStart === target.value.length &&
+            target.value.length > text.length
+            ? target.value.replace(/\s/g, '').replace(/\B(?=(\d{3})+$)/g, ' ')
+            : target.value,
+        )
+      }
+    />
+  );
+};
+
+it.each([
+  ['{Home}12', '12100 000'],
+  ['{End}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}99', '10099 000'],
+  ['{ArrowRight}5', '1 000 005'],
+  ['{ArrowLeft}5', '5100 000'],
+  ['{ArrowLeft}{ArrowRight}{ArrowRight}{Delete}7', '107 000'],
+  ['{End}{Backspace}{Backspace}5', '10 005'],
+  ['{Backspace}5', '5'],
+  ['{Delete}5', '5'],
+  ['12{Home}3', '312'],
+  ['12{ArrowLeft}{Backspace}3', '32'],
+  ['{ArrowUp}12', '12100 000'],
+  ['{ArrowDown}5', '1 000 005'],
+])('makes of an amount what %s would have in a box that was there', async (keys, meant) => {
+  const { unmount } = render(<Amount />);
+  // The browser of the tests does nothing in a box for the keys up and down.
+  if (!/Up|Down/.test(keys)) {
+    await userEvent.keyboard(keys);
+    expect(screen.getByRole('textbox')).toHaveValue(meant);
+  }
+  unmount();
+
+  keepTyped('', false, true);
+  await userEvent.keyboard(keys);
+  render(<Amount />);
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(meant));
+});
+
+// These the browser of the tests does not do in a box itself.
+it.each([
+  ['{Home}{Shift>}{ArrowRight}{/Shift}9', '900 000'],
+  ['{End}{Shift>}{ArrowLeft}{ArrowLeft}{ArrowRight}{/Shift}9', '100 009'],
+  ['{Control>}{ArrowLeft}{/Control}5', '5100 000'],
+  ['{End}{Control>}{ArrowLeft}{/Control}5', '100 5000'],
+  ['{End}{Control>}{Backspace}{/Control}5', '1 005'],
+])('makes %s of what is marked and of whole words', async (keys, meant) => {
+  keepTyped();
+  await userEvent.keyboard(keys);
+  render(<Amount />);
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(meant));
+});
+
+it('goes up and down in a text of several rows', async () => {
+  const Text = () => {
+    const [text, setText] = useState('Anna\nBo\nCecilia');
+
+    return (
+      <textarea autoFocus value={text} onChange={({ target }) => setText(target.value)} />
+    );
+  };
+  keepTyped('', false, true);
+  await userEvent.keyboard('{ArrowUp}1{ArrowUp}2{ArrowDown}{ArrowDown}3{ArrowUp}{ArrowUp}{ArrowUp}4');
+  render(<Text />);
+  await waitFor(() =>
+    expect(screen.getByRole('textbox')).toHaveValue('4Ann2a\nBo1\nCec3ilia'),
+  );
+});
+
+it('marks and takes away in an editor what was marked and taken away before it came', async () => {
+  const did: string[] = [];
+  document.execCommand = ((does: string, _: boolean, text?: string) =>
+    did.push(text === undefined ? does : `${does} ${text}`)) as never;
+  const selection = { isCollapsed: true, modify: (...how: string[]) => void did.push(how.join(' ')) };
+  jest.spyOn(document, 'getSelection').mockReturnValue(selection as never);
+  keepTyped('', true);
+  await userEvent.keyboard('{Control>}a{/Control}Hej{ArrowLeft}{Delete}på{ArrowUp}');
+  const editor = document.createElement('div');
+  editor.contentEditable = 'true';
+  Object.defineProperty(editor, 'isContentEditable', { value: true });
+  editor.tabIndex = 0;
+  document.body.append(editor);
+  editor.focus();
+  await waitFor(() =>
+    expect(did).toEqual([
+      'selectAll',
+      'insertText Hej',
+      'move backward character',
+      // There was nothing after the cursor here, so nothing goes.
+      'extend forward character',
+      'insertText på',
+      'move backward line',
+    ]),
+  );
+  editor.remove();
+  jest.restoreAllMocks();
+});
+
 it('begins a new line in a text that opens later than its Enter was typed', async () => {
   keepTyped();
   await userEvent.keyboard('Wants the price{Enter}and a day');

@@ -28,9 +28,9 @@ function no(error: unknown): No {
 const tried = <Body>(ask: Promise<Body>): Promise<Outcome<Body>> => ask.then((body) => ({ ok: true, body }), no);
 
 /** Asks, and asks again when something that the answer rests on has changed. What it gives back stops that. */
-const watched = <Body>(ask: () => Promise<Body>, rests: string[], show: (answer: Outcome<Body>) => void): (() => void) =>
+const watched = <Body>(ask: () => Promise<{ body: Body; rests: string[] }>, show: (answer: Outcome<Body>) => void): (() => void) =>
   scope.watch(
-    async () => ({ body: await ask(), rests }),
+    ask,
     ({ body }) => show({ ok: true, body }),
     (error) => show(no(error)),
   );
@@ -42,7 +42,7 @@ export type Opened = { doc: Doc; trashed: boolean; revision: number; state: Stat
 
 export type State = 'draft' | 'scheduled' | 'going' | 'sent' | 'stopped';
 
-async function opened(kind: Kind, id: Id): Promise<Opened> {
+async function opened(kind: Kind, id: Id): Promise<{ body: Opened; rests: string[] }> {
   const steps: Step[] = [{ do: 'draft.open', with: { kind: KIND[kind], id } }];
 
   if (kind === 'email') steps.push({ do: 'find', with: { kind: 'draft', fields: ['state'], where: { field: 'id', is: id } } });
@@ -56,10 +56,13 @@ async function opened(kind: Kind, id: Id): Promise<Opened> {
       ? { kind, name, content: wholeDesign(now.content) }
       : { kind, name, content: wholeEmail(now.content), look: wholeDesign(now.look), design: now.design ? { id: now.design, name: now.design_name ?? '', usedBy: now.used_by } : null };
 
-  return { doc, trashed, revision, state, ground: (now.ground ?? null) as Ground | null, followers: now.followers.map((one) => ({ name: one.name, sections: one.sections as Section[] })) };
+  return {
+    body: { doc, trashed, revision, state, ground: (now.ground ?? null) as Ground | null, followers: now.followers.map((one) => ({ name: one.name, sections: one.sections as Section[] })) },
+    rests: ['draft', 'design', ...(answers[1]?.rests ?? [])],
+  };
 }
 
-export const watchOpen = (kind: Kind, id: Id, show: (answer: Outcome<Opened>) => void) => watched(() => opened(kind, id), ['draft', 'design', 'mailing'], show);
+export const watchOpen = (kind: Kind, id: Id, show: (answer: Outcome<Opened>) => void) => watched(() => opened(kind, id), show);
 
 /** What a window has beside what is written: the brand, all designs and the kept sections. */
 export type Around = { brand: BrandKept; designs: Design[]; sections: SavedSection[] };
@@ -72,13 +75,18 @@ const BRAND: Step = { do: 'find', with: { kind: 'brand', fields: ['kit'], limit:
 
 const design = ({ id, name, content }: Row<'design', 'name' | 'content'>): Design => ({ id, name: name ?? '', content: wholeDesign(content) });
 
-async function around(): Promise<Around> {
-  const { answers: [brand, designs, sections] } = await scope.call([BRAND, DESIGNS, { do: 'find', with: { kind: 'section', fields: ['name', 'content'], order: ['name'], limit: 2000 } }]);
+/** What all these answers rest on. */
+const restsOf = (answers: { rests: string[] }[]) => answers.flatMap(({ rests }) => rests);
 
-  return { brand: brand.rows[0], designs: designs.rows.map(design), sections: sections.rows };
+async function around(): Promise<{ body: Around; rests: string[] }> {
+  const { answers } = await scope.call([BRAND, DESIGNS, { do: 'find', with: { kind: 'section', fields: ['name', 'content'], order: ['name'], limit: 2000 } }]);
+
+  const [brand, designs, sections] = answers;
+
+  return { body: { brand: brand.rows[0], designs: designs.rows.map(design), sections: sections.rows }, rests: restsOf(answers) };
 }
 
-export const watchAround = (show: (answer: Outcome<Around>) => void) => watched(around, ['brand', 'design', 'section'], show);
+export const watchAround = (show: (answer: Outcome<Around>) => void) => watched(around, show);
 
 /** Which window wrote it, and how many times that one had. The browser keeps it in this form until it is saved. */
 export type Write = { revision: number; saveId: { editor: string; sequence: number }; name: string; content: EmailContent | DesignContent };
@@ -142,7 +150,7 @@ type DesignRow = Row<'design', 'name' | 'content' | 'changed_at' | 'made_at'>;
 
 export const watchStart = (show: (answer: Outcome<Start>) => void) =>
   watched(
-    async (): Promise<Start> => {
+    async () => {
       const [drafts, designs] = [
         { kind: 'draft', fields: ['name', 'design', 'content', 'ground', 'state', 'changed_at', 'made_at'], limit: 2000 },
         { kind: 'design', fields: ['name', 'content', 'changed_at', 'made_at'], order: ['name'], limit: 2000 },
@@ -159,9 +167,8 @@ export const watchStart = (show: (answer: Outcome<Start>) => void) =>
       const look = (one: DesignRow): Line => ({ ...line(one, { kind: 'design', ...design(one) }), usedBy: live.filter((each) => each.design?.id === one.id).length });
       const newest = (rows: DraftRow[]) => rows.map(email).sort((first, second) => second.at.localeCompare(first.at));
 
-      return { brand: brand[0]!, emails: newest(live), designs: looks.map(look), archived: { emails: newest(old), designs: oldLooks.map(look) } };
+      return { body: { brand: brand[0]!, emails: newest(live), designs: looks.map(look), archived: { emails: newest(old), designs: oldLooks.map(look) } }, rests: restsOf(answers) };
     },
-    ['brand', 'draft', 'design', 'mailing'],
     show,
   );
 
@@ -296,7 +303,7 @@ export type Sent = Row<'mailing', (typeof SENT)[number]>;
 
 /** The last mailing of a mail, or nothing. Reports come for two weeks. */
 export const watchSent = (id: Id, show: (answer: Outcome<Sent | undefined>) => void) =>
-  watched(() => scope.find('mailing', { fields: [...SENT], where: { all: [{ field: 'draft', is: id }, { field: 'test', is: false }] }, order: ['-made_at'], limit: 1 }).then(({ rows }) => rows[0]), ['mailing', 'mailed', 'letter', 'job', 'report', 'consent'], show);
+  watched(() => scope.find('mailing', { fields: [...SENT], where: { all: [{ field: 'draft', is: id }, { field: 'test', is: false }] }, order: ['-made_at'], limit: 1 }).then(({ rows, rests }) => ({ body: rows[0], rests })), show);
 
 export const sentCopy = (mailing: Id) => tried(scope.act('mailing.shown', { mailing }).then(({ answer }) => answer));
 

@@ -25,6 +25,7 @@ import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePush
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
 import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { useCells } from '@/lists/cells';
@@ -511,6 +512,12 @@ export const Table = () => {
     pushFocusItemToFocusStack({ focusId: own, component: { type: FocusComponentType.RECORD_TABLE_CELL, instanceId: own }, globalHotkeysConfig: { enableGlobalHotkeysConflictingWithKeyboard: !isOnCell && !isBeside } });
     return () => removeFocusItemFromFocusStackById({ focusId: own });
   }, [isThere, isOnCell, isBeside, spot?.id, spot?.column, own, pushFocusItemToFocusStack, removeFocusItemFromFocusStackById]);
+  // Nobody goes on down a column once something else has the keyboard, such as the panel or a menu, and what they do there shows here at once.
+  const focused = useAtomStateValue(currentFocusIdSelector);
+  const isElsewhere = focused !== own && !focused?.startsWith('list-');
+  useLayoutEffect(() => {
+    if (isElsewhere && spot?.isOn) setSpot({ ...spot, isOn: false });
+  }, [isElsewhere, spot]);
   const hearOutside = useStill((event: globalThis.MouseEvent | ClipboardEvent) => {
     const target = event.target as HTMLElement;
     if (!spot || edited || store.get(currentFocusIdSelector.atom) !== own) return;

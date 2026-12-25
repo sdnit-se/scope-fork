@@ -39,8 +39,8 @@ export function hold() {
   const one = {}
   holds.add(one)
   touched = performance.now()
-  // Whoever goes on to the next box holds them again in the same moment.
-  return () => { holds.delete(one); setTimeout(letGo) }
+  // Whoever goes on to the next box holds them again within a moment.
+  return () => { holds.delete(one); setTimeout(letGo, 50) }
 }
 
 /**
@@ -145,6 +145,6 @@ for (const type of ["dragend", "drop"]) addEventListener(type, () => { isDragged
 addEventListener("pointermove", ({ buttons, pointerType }) => {
   if (pointerType === "touch") return
   pointed = performance.now()
-  // Nobody tells of a button that was let go outside the window, or on the bar that scrolls.
-  if (isDown && !isDragged && buttons === 0) isUp()
+  // Nobody tells of a button that was let go outside the window or on the bar that scrolls, nor of a card that was gone before it was let go.
+  if (isDown && buttons === 0) isUp()
 }, { capture: true, passive: true })

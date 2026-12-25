@@ -79,7 +79,7 @@ it('leaves rows where they are while a box is open in one, with what each has no
   await say('new', { id: 'b', has: 'more' }, 'a');
   expect(shown()).toEqual(['a', 'b more', 'c']);
   letGo();
-  await passes(20);
+  await passes(100);
   expect(shown()).toEqual(['new', 'b more', 'a']);
 });
 
@@ -134,6 +134,18 @@ it('leaves rows where they are while a card is dragged', async () => {
   expect(shown()).toEqual(['a', 'b', 'c']);
   fireEvent.dragEnd(row);
   await passes(20);
+  expect(shown()).toEqual(['new', 'a']);
+});
+
+it('lets rows go once the mouse moves without a button, when nobody has told that a card was let go', async () => {
+  const row = document.querySelector('[data-row="a"]')!;
+  fireEvent.pointerDown(row);
+  fireEvent.dragStart(row);
+  await say('new', 'a');
+  expect(shown()).toEqual(['a', 'b', 'c']);
+  const moved = new MouseEvent('pointermove', { buttons: 0, bubbles: true });
+  document.body.dispatchEvent(moved);
+  await passes(400);
   expect(shown()).toEqual(['new', 'a']);
 });
 

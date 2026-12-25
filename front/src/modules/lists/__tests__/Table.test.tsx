@@ -60,6 +60,9 @@ const start = async (view = all, of = deal, beside: ReactNode = null, page = Pag
   const box = first.closest('[data-row]')!.parentElement!.parentElement!;
   return {
     box,
+    /** Something else gets the keyboard, such as the panel or a menu, and gives it back. */
+    panel: (isOpen: boolean) =>
+      act(async () => store.set(focusStackState.atom, (was) => (isOpen ? [...was, { focusId: 'panel', componentInstance: { componentType: FocusComponentType.SIDE_PANEL, componentInstanceId: 'panel' }, globalHotkeysConfig: { enableGlobalHotkeysWithModifiers: true, enableGlobalHotkeysConflictingWithKeyboard: true } }] : was.filter(({ focusId }) => focusId !== 'panel')))),
     picked: { now: () => store.get(picksIn('place')), set: (picks: Picks) => store.set(picksIn('place'), picks) },
     goTo: (line: number) =>
       act(async () => {
@@ -127,14 +130,14 @@ describe('the keyboard on a cell', () => {
   const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
   const begin = async (column: string, beside?: ReactNode, page?: PageFocusId) => {
     const { changed, change } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
-    const { box, goTo } = await start(some, kind('deal', FIELDS), beside, page);
+    const { box, goTo, panel } = await start(some, kind('deal', FIELDS), beside, page);
     const cell = document.querySelector<HTMLElement>(`[data-row="id-deal 002"] [data-cell="${column}"]`)!;
     Object.defineProperty(box, 'clientHeight', { value: 600 });
     fireEvent.click(cell);
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     await waitFor(() => expect(cell).toHaveAttribute('data-spot'));
-    return { changed, change, goTo };
+    return { changed, change, goTo, panel };
   };
 
   it('writes all letters, also those that lead to another page elsewhere', async () => {
@@ -291,7 +294,7 @@ describe('the keyboard on a cell', () => {
 
   const spotted = () => document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')?.getAttribute('data-row');
   const drawn = () => [...document.querySelectorAll<HTMLElement>('[data-row]')].toSorted((a, b) => parseInt(a.style.top) - parseInt(b.style.top)).map(({ dataset }) => dataset.row);
-  const released = () => act(async () => void (await new Promise((then) => setTimeout(then, 20))));
+  const released = () => act(async () => void (await new Promise((then) => setTimeout(then, 100))));
 
   it('has the rows stand still for whoever writes down a column, and shows afterwards what others have done', async () => {
     const { changed, change } = await begin('name');
@@ -312,6 +315,17 @@ describe('the keyboard on a cell', () => {
     await released();
     expect(drawn().slice(0, 6)).toEqual(['id-a new one', 'id-deal 000', 'id-deal 001', 'id-deal 003', 'id-deal 002', 'id-deal 004']);
     expect(spotted()).toBeUndefined();
+  });
+
+  it('shows what somebody does in the panel after they have written down a column', async () => {
+    const { change, panel } = await begin('name');
+    await userEvent.keyboard('one{Enter}');
+    await panel(true);
+    await panel(false);
+    await change(names(200).slice(1));
+    await waitFor(() => expect(drawn()[0]).toBe('id-deal 001'));
+    // The keyboard is still where it was.
+    expect(spotted()).toBe('id-deal 003');
   });
 
   it('gives each name to its own row when all are typed before the first has opened', async () => {

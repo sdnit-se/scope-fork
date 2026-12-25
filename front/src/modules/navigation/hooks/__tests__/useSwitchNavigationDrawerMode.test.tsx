@@ -1,7 +1,7 @@
 import { MemoryRouterAppNavigatorProvider } from '~/testing/components/MemoryRouterAppNavigatorProvider';
+import { useActiveNavigationDrawerMode } from '@/navigation/hooks/useActiveNavigationDrawerMode';
 import { useDefaultHomePagePath } from '@/navigation/hooks/useDefaultHomePagePath';
 import { useSwitchNavigationDrawerMode } from '@/navigation/hooks/useSwitchNavigationDrawerMode';
-import { currentMobileNavigationDrawerState } from '@/navigation/states/currentMobileNavigationDrawerState';
 import { isNavigationDrawerExpandedState } from '@/ui/navigation/states/isNavigationDrawerExpanded';
 import { navigationDrawerActiveTabState } from '@/ui/navigation/states/navigationDrawerActiveTabState';
 import { navigationDrawerExpandedMemorizedState } from '@/ui/navigation/states/navigationDrawerExpandedMemorizedState';
@@ -11,7 +11,7 @@ import { useIsMobile } from 'twenty-ui/utilities';
 import { act, renderHook } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import { type ReactNode } from 'react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 
 jest.mock('@/navigation/hooks/useDefaultHomePagePath');
 jest.mock('twenty-ui/utilities', () => ({
@@ -29,24 +29,23 @@ const renderSwitchNavigationDrawerMode = ({
   pathname,
   memorizedUrl = '/objects/people',
   expandedMemorized = true,
-  mobileNavigationDrawer = 'main',
 }: {
   pathname: string;
   memorizedUrl?: string;
   expandedMemorized?: boolean;
-  mobileNavigationDrawer?: 'main' | 'settings';
 }) => {
   const store = createStore();
 
   store.set(navigationMemorizedUrlState.atom, memorizedUrl);
   store.set(navigationDrawerExpandedMemorizedState.atom, expandedMemorized);
   store.set(isNavigationDrawerExpandedState.atom, true);
-  store.set(currentMobileNavigationDrawerState.atom, mobileNavigationDrawer);
 
   const { result } = renderHook(
     () => ({
       ...useSwitchNavigationDrawerMode(),
+      mode: useActiveNavigationDrawerMode(),
       location: useLocation(),
+      navigate: useNavigate(),
     }),
     {
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -184,20 +183,25 @@ describe('useSwitchNavigationDrawerMode', () => {
     );
   });
 
-  it('opens settings from a page the mobile drawer only thinks is settings', () => {
+  it('leaves the list of settings with the page when somebody on a phone goes back', () => {
     jest.mocked(useIsMobile).mockReturnValue(true);
-
     const { result } = renderSwitchNavigationDrawerMode({
       pathname: '/objects/people',
-      mobileNavigationDrawer: 'settings',
     });
+    const open = () =>
+      act(() =>
+        result.current.switchNavigationDrawerMode(
+          NAVIGATION_DRAWER_TABS.SETTINGS,
+        ),
+      );
 
-    act(() =>
-      result.current.switchNavigationDrawerMode(
-        NAVIGATION_DRAWER_TABS.SETTINGS,
-      ),
-    );
+    open();
+    expect(result.current.mode).toBe(NAVIGATION_DRAWER_TABS.SETTINGS);
+    act(() => result.current.navigate(-1));
+    expect(result.current.location.pathname).toBe('/objects/people');
+    expect(result.current.mode).toBe(NAVIGATION_DRAWER_TABS.NAVIGATION_MENU);
 
+    open();
     expect(result.current.location.pathname).toBe('/settings/profile');
   });
 

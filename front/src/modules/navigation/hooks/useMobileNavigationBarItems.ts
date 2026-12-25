@@ -3,8 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { type IconComponent, IconHome, IconSearch } from 'twenty-ui/icon';
 
-import { useIsSettingsDrawer } from '@/navigation/hooks/useIsSettingsDrawer';
-import { currentMobileNavigationDrawerState } from '@/navigation/states/currentMobileNavigationDrawerState';
+import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
 import { useOpenRecordsSearchPageInSidePanel } from '@/side-panel/hooks/useOpenRecordsSearchPageInSidePanel';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { isNavigationDrawerExpandedState } from '@/ui/navigation/states/isNavigationDrawerExpanded';
@@ -28,22 +27,18 @@ export const useMobileNavigationBarItems = (): {
   const { pathname } = useLocation();
   const { closeSidePanelMenu } = useSidePanelMenu();
   const { openRecordsSearchPage } = useOpenRecordsSearchPageInSidePanel();
-  const isSettingsDrawer = useIsSettingsDrawer();
+  const isSettingsPage = useIsSettingsPage();
 
-  const setCurrentMobileNavigationDrawer = useSetAtomState(
-    currentMobileNavigationDrawerState,
-  );
   const setIsNavigationDrawerExpanded = useSetAtomState(
     isNavigationDrawerExpandedState,
   );
 
   // Expansion state is shared with the desktop drawer, so a tap outside settings must not collapse it.
   const closeSettingsDrawer = () => {
-    if (!isSettingsDrawer) {
+    if (!isSettingsPage) {
       return;
     }
 
-    setCurrentMobileNavigationDrawer('main');
     setIsNavigationDrawerExpanded(false);
   };
 
@@ -58,7 +53,7 @@ export const useMobileNavigationBarItems = (): {
           closeSidePanelMenu();
           closeSettingsDrawer();
           // Replace like desktop so going back doesn't land in the settings just left.
-          navigate(AppPath.Home, { replace: isSettingsDrawer });
+          navigate(AppPath.Home, { replace: isSettingsPage });
         },
       },
       {

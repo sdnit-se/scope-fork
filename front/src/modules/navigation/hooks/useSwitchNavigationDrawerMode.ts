@@ -4,9 +4,7 @@ import { SettingsPath } from 'twenty-shared/types';
 
 import { useActiveNavigationDrawerMode } from '@/navigation/hooks/useActiveNavigationDrawerMode';
 import { useDefaultHomePagePath } from '@/navigation/hooks/useDefaultHomePagePath';
-import { useIsSettingsDrawer } from '@/navigation/hooks/useIsSettingsDrawer';
 import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
-import { currentMobileNavigationDrawerState } from '@/navigation/states/currentMobileNavigationDrawerState';
 import { getNavigationDrawerHomeDestination } from '@/navigation/utils/getNavigationDrawerHomeDestination';
 import { isNavigationDrawerExpandedState } from '@/ui/navigation/states/isNavigationDrawerExpanded';
 import { navigationDrawerActiveTabState } from '@/ui/navigation/states/navigationDrawerActiveTabState';
@@ -26,7 +24,6 @@ export const useSwitchNavigationDrawerMode = () => {
   const navigateSettings = useNavigateSettings();
 
   const activeNavigationDrawerMode = useActiveNavigationDrawerMode();
-  const isSettingsDrawer = useIsSettingsDrawer();
   const isSettingsPage = useIsSettingsPage();
 
   const navigationMemorizedUrl = useAtomStateValue(navigationMemorizedUrlState);
@@ -35,9 +32,6 @@ export const useSwitchNavigationDrawerMode = () => {
   );
   const setIsNavigationDrawerExpanded = useSetAtomState(
     isNavigationDrawerExpandedState,
-  );
-  const setCurrentMobileNavigationDrawer = useSetAtomState(
-    currentMobileNavigationDrawerState,
   );
   const setNavigationDrawerActiveTab = useSetAtomState(
     navigationDrawerActiveTabState,
@@ -48,8 +42,7 @@ export const useSwitchNavigationDrawerMode = () => {
   const switchToNavigationMenu = () => {
     setNavigationDrawerActiveTab(NAVIGATION_DRAWER_TABS.NAVIGATION_MENU);
 
-    if (isSettingsDrawer) {
-      setCurrentMobileNavigationDrawer('main');
+    if (isSettingsPage) {
       if (isMobile) {
         setIsNavigationDrawerExpanded(navigationDrawerExpandedMemorized);
       }
@@ -74,7 +67,6 @@ export const useSwitchNavigationDrawerMode = () => {
         switchToNavigationMenu();
         break;
       case NAVIGATION_DRAWER_TABS.SETTINGS:
-        // The mobile settings drawer can outlive its route (browser back), so check the page, not the drawer.
         if (isSettingsPage) {
           return;
         }

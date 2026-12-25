@@ -573,7 +573,8 @@ pub struct Hit { pub id: Id, pub kind: str, pub name: str }
 pub struct Hits { pub hits: Vec<Hit> }
 
 /// A word must begin one in a field that the caller may see, so nobody finds a person by an address hidden from them. What has all of the
-/// words comes first and then what has some, the best of each before the rest. A number is looked for as it stands and as somebody in the
+/// words comes first and then what has some. Among those comes first what is called so, and most of all what is called nothing else, or a
+/// customer would stand below the hundred notes that speak of them. A number is looked for as it stands and as somebody in the
 /// company's own country may have meant it. One or two letters begin a word in half of all long texts, which says nothing, so they are looked
 /// for in short ones such as names, and only the best two thousand are looked at any closer. `OFFSET 0` and a question that is dear to make
 /// have PostgreSQL look each word up in the index. Otherwise it reads every word there is.
@@ -590,7 +591,7 @@ priv fn searched(by: Actor, ask: Search) -> Hits needs { Db } fails { Refusal } 
           h AS (SELECT record, kind, sum(rank) AS rank, count(DISTINCT word) AS has FROM (SELECT w.record, w.kind, a.word, ts_rank(w.words, to_tsquery('simple', a.word)) AS rank
             FROM asked a CROSS JOIN LATERAL (SELECT * FROM word WHERE words @@ to_tsquery('simple', a.word) OFFSET 0) w JOIN s ON s.kind = w.kind AND w.field = ANY (s.sees) WHERE length(a.word) > 4 OR length(w.words) < 40 OFFSET 0) x GROUP BY 1, 2 HAVING NOT ${ask.whole ?? false} OR count(DISTINCT word) = (SELECT count(*) FROM asked))
         SELECT id, kind, name FROM (SELECT h.record AS id, h.kind, ${sql.frag(names)} AS name, rank, has FROM (SELECT * FROM h ORDER BY has DESC, rank DESC, record LIMIT 2000) h) x
-          WHERE name IS NOT NULL ORDER BY has DESC, rank DESC, array_position('{person,company,deal,note,task}', kind), name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
+          WHERE name IS NOT NULL ORDER BY has DESC, ts_rank(words(name), (SELECT to_tsquery('simple', string_agg(word, ' | ')) FROM asked), 2) DESC, rank DESC, array_position('{person,company,deal,note,task}', kind), name, id LIMIT ${std.num.min(ask.limit ?? 20, 200)}
         """)? }
 }
 

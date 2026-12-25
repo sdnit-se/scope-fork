@@ -124,11 +124,16 @@ pub struct Turn {
 @derive(std.Json)
 priv struct Switched { mode: str, waiting: u64 }
 
-/// How many copies `c` wait, that could go now if it were turned on.
-priv const WAIT: str = """
-    (SELECT count(*) FROM mailed c JOIN mailing m ON m.id = c.mailing LEFT JOIN letter l ON l.id = c.letter WHERE m.stopped_at IS NULL AND m.figures IS NULL AND c.held IS NULL AND l.sent_at IS NULL AND l.held IS NULL
+/// Whether the time of a mailing `m` has come. One that is planned for another day goes then, whatever the switch says until that day.
+priv const DUE: str = "m.goes_at <= now()"
+
+/// How many copies `c` of such mailings `m` wait.
+priv fn waiting(of: str) -> str {
+    """
+    (SELECT count(*) FROM mailed c JOIN mailing m ON m.id = c.mailing LEFT JOIN letter l ON l.id = c.letter WHERE $of AND m.stopped_at IS NULL AND m.figures IS NULL AND c.held IS NULL AND l.sent_at IS NULL AND l.held IS NULL
       AND (l.id IS NULL OR EXISTS (SELECT FROM job j WHERE j.steps -> 0 -> 'with' ->> 'letter' = l.id::text AND j.state <> 'unsure')))
     """
+}
 
 @derive(std.Json, scope.Ts)
 pub struct Standing {
@@ -147,7 +152,7 @@ priv struct Turned { mode: str, waiting: u64, at: Option<str>, by: Option<str> }
 
 priv fn standing_now(_ask: scope.Nothing) -> Standing needs { scope.Records } fails { scope.Refusal } {
     let found: Option<Turned> = scope.known_one(sql"""
-        SELECT ${sql.frag(SWITCH)} AS mode, ${sql.frag(WAIT)} AS waiting, c.at, c.by FROM (SELECT) one LEFT JOIN LATERAL (SELECT to_json(c.at) #>> '{}' AS at, coalesce((SELECT ${sql.frag(scope.FULL_NAME)} FROM member t WHERE t.id = c.by), c.via) AS by
+        SELECT ${sql.frag(SWITCH)} AS mode, ${sql.frag(waiting("true"))} AS waiting, c.at, c.by FROM (SELECT) one LEFT JOIN LATERAL (SELECT to_json(c.at) #>> '{}' AS at, coalesce((SELECT ${sql.frag(scope.FULL_NAME)} FROM member t WHERE t.id = c.by), c.via) AS by
           FROM change c JOIN setting s ON s.id = c.record AND s.name = 'mailings' WHERE c.now ? 'value' AND c.rule IS DISTINCT FROM 'release' ORDER BY c.n DESC LIMIT 1) c ON true
         """)?
     let now = found ?? fail scope.Refusal.broken()
@@ -159,14 +164,14 @@ priv fn turn(ask: Turn) -> scope.Nothing needs { scope.Records } fails { scope.R
     let to = modes.find_index({ one => one == ask.to }) ?? fail scope.Refusal.on("to", "Mail to many is off, test or on.")
     if ask.to == "on" && !may("mailings.on")? { fail scope.Refusal.new(.Forbidden, "Your role may turn mail to many off, or on for tests, but not on for customers.") }
     let found: Option<Switched> = scope.known_one(sql"""
-        SELECT ${sql.frag(SWITCH)} AS mode, ${sql.frag(WAIT)} AS waiting
+        SELECT ${sql.frag(SWITCH)} AS mode, ${sql.frag(waiting(DUE))} AS waiting
         """)?
     let now = found ?? fail scope.Refusal.broken()
     scope.Records.acting("mailings-turned")?
     if to > (modes.find_index({ one => one == now.mode }) ?? 0) && now.waiting > 0 {
         match ask.waiting ?? "" {
             "send" => (),
-            "cancel" => for one in scope.known<One>(sql"SELECT id FROM mailing WHERE stopped_at IS NULL AND figures IS NULL AND EXISTS (SELECT FROM mailed c LEFT JOIN letter l ON l.id = c.letter WHERE c.mailing = mailing.id AND c.held IS NULL AND l.sent_at IS NULL AND l.held IS NULL)")? { ended(one.id)? },
+            "cancel" => for one in scope.known<One>(sql"SELECT id FROM mailing m WHERE ${sql.frag(DUE)} AND stopped_at IS NULL AND figures IS NULL AND EXISTS (SELECT FROM mailed c LEFT JOIN letter l ON l.id = c.letter WHERE c.mailing = m.id AND c.held IS NULL AND l.sent_at IS NULL AND l.held IS NULL)")? { ended(one.id)? },
             _ => fail scope.Refusal { code: .Moved, ..scope.Refusal.on("waiting", "${now.waiting} copies wait and would go now. Say whether to send them or cancel them.") },
         }
     }
@@ -245,7 +250,7 @@ pub struct Look {
     pub gets: u64,
     /// Set when it only goes to those of them that are addresses for tests, and how many of these are on the list.
     @std.Json(omit_empty) pub only_tests: Option<u64>,
-    /// What stands in the way: `customers`, `off`, `under_way`, `no_sender` or `heavy`.
+    /// What stands in the way: `customers`, `off`, `under_way`, `no_sender`, `no_subject` or `heavy`.
     pub stops: Vec<str>,
     pub senders: Vec<scope.letters.Sender>,
     /// Where a test may go, with the caller's own address first.
@@ -320,6 +325,7 @@ priv fn found_for(draft: scope.Id) -> Found needs { scope.Records, scope.Vault }
     if now.mode == "off" { look.stops.push("off") }
     if now.live { look.stops.push("under_way") }
     if look.senders.is_empty() { look.stops.push("no_sender") }
+    if mail.content.subject.trim().is_empty() { look.stops.push("no_subject") }
     if weight_of(copy.html)? > MOST_PICTURES { look.stops.push("heavy") }
     let ids = ["${one.0.id}" for one in to]
     ids.sort()
@@ -331,8 +337,10 @@ priv fn values_of(one: view scope.audience.Somebody) -> scope.designer.Values {
     scope.designer.Values { first_name: one.given.clone(), company: one.company_name(), title: one.title.clone(), owner_name: one.seller() }
 }
 
-priv fn drawn_for(mail: scope.designer.Whole, brand: scope.designer.Brand, values: scope.designer.Values) -> scope.designer.Drawn {
-    scope.designer.drawn(mail.look, mail.content, if mail.ground == .Some("business") { brand.to_contacts(values.company) } else { brand.clone() }, values, .Leaves)
+priv fn drawn_for(mail: scope.designer.Whole, brand: scope.designer.Brand, values: scope.designer.Values, measured: bool = false) -> scope.designer.Drawn {
+    let theirs = if mail.ground == .Some("business") { brand.to_contacts(values.company) } else { brand.clone() }
+    if measured { theirs.why = "${theirs.why} $MEASURED".trim().clone() }
+    scope.designer.drawn(mail.look, mail.content, theirs, values, .Leaves)
 }
 
 /// Addresses that a test may go to for whoever asks.
@@ -420,6 +428,7 @@ priv fn said_of(stop: str) -> str {
         "off" => "Mail to many is turned off.",
         "under_way" => "This mail has a mailing already. Make a copy of it to send it again.",
         "no_sender" => "There is no address that you may send from.",
+        "no_subject" => "The mail has no subject yet. Write one first.",
         _ => "The pictures in it weigh more than 5 MB together, which many mail servers refuse.",
     }
 }
@@ -630,9 +639,7 @@ priv fn draw_copies(ask: DrawMailing) -> scope.Nothing needs { scope.Records, sc
             continue
         }
         let measured = agreed.contains(one.id)
-        let brand = mailing.content.brand.clone()
-        if measured { brand.why = "${brand.why} $MEASURED".trim().clone() }
-        let made = drawn_for(mailing.content.mail, brand, in_month(one.values, mailing.month))
+        let made = drawn_for(mailing.content.mail, mailing.content.brand, in_month(one.values, mailing.month), measured)
         let way = ways[letters.len()].clone()
         // Nobody gets one that they cannot stop.
         if !made.html.contains("href=\"${scope.designer.WAY_OUT}\"") || !made.text.contains(scope.designer.WAY_OUT) { fail scope.Refusal.new(.Broken, "The mail has no way out in it, so it does not go.") }

@@ -88,6 +88,18 @@ export const figureOf = (group: Group | undefined, { field, total }: Column): { 
   }
 };
 
+/** The groups that stood there, with as many rows as stand in them. The figures of one in which there are more or fewer by now wait too. */
+const asStood = <T extends { groups: unknown }>(stood: T, now: T): T => {
+  const has = new Map((now.groups as Group[]).map((group) => [JSON.stringify(group.key), group]));
+  return {
+    ...now,
+    groups: (stood.groups as Group[]).map((group) => {
+      const its = has.get(JSON.stringify(group.key));
+      return its?.count === group.count ? its : group;
+    }),
+  };
+};
+
 type Asked = { kind: string; where?: Where; trashed: boolean; columns: Column[]; by?: string; per?: Total['per'] };
 
 /**
@@ -100,6 +112,7 @@ export const useTotals = ({ kind: name, where, trashed, columns, by, per }: Aske
   const { answer } = useAnswer(
     async () => ({ ...(ask ? (await scope.act('total', ask)).answer : { groups: [], rests: [] }), by, per }),
     JSON.stringify(ask ?? null),
+    asStood,
   );
   // The answer before this one stands until the next one comes, but groups by something else are none of these.
   return ask === undefined || answer?.by !== by || answer?.per !== per ? undefined : (answer?.groups as Group[] | undefined);

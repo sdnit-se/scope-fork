@@ -142,7 +142,7 @@ export const useCards = () => {
   const store = useStore();
   const save = useSave();
   const { openCommandMenuDropdownAtCursor } = useOpenCommandMenuDropdownAtCursor();
-  const { draw, onMouseDown, onClick } = useCells();
+  const { draw, onMouseDown, onClick } = useCells(true);
   const [edited, setEdited] = useState<{ row: Row; field: Field; element: HTMLElement }>();
   const columns = useMemo(() => columnsOf(kind, view), [kind, view]);
 

@@ -5,7 +5,7 @@ import { useStore } from 'jotai';
 import { type MouseEvent, type SyntheticEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigationType } from 'react-router-dom';
-import { scope, type Where } from 'scope';
+import { hold, scope, type Where } from 'scope';
 import { Key } from 'ts-key-enum';
 import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -25,6 +25,7 @@ import { usePushFocusItemToFocusStack } from '@/ui/utilities/focus/hooks/usePush
 import { useRemoveFocusItemFromFocusStackById } from '@/ui/utilities/focus/hooks/useRemoveFocusItemFromFocusStackById';
 import { currentFocusIdSelector } from '@/ui/utilities/focus/states/currentFocusIdSelector';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useHotkeysOnFocusedElement } from '@/ui/utilities/hotkey/hooks/useHotkeysOnFocusedElement';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { useCells } from '@/lists/cells';
@@ -49,6 +50,9 @@ import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 
 /** So many rows the server gives at once. */
 const MOST = 2000;
+
+/** So far from its line a row is looked for that others have moved. */
+const NEAR = 500;
 
 /** Rows above and below the ones that show, so that a quick turn of the wheel finds something. */
 const SPARE = 12;
@@ -101,8 +105,8 @@ const Sorry = styled.div`
 /** One group with the places of its lines, counted in rows from the top. */
 type Placed = Part & { part: string; from: number; count: number; isOpen: boolean; foot: boolean };
 
-/** Where the keyboard is: on a row, or on one of its cells. */
-type Spot = { id: string; n: number; column: string | null };
+/** Where the keyboard is: on a row, or on one of its cells, and whether it came there from a box, as it does down a column. */
+type Spot = { id: string; n: number; column: string | null; isOn?: boolean };
 
 /** Where somebody was in a list before they opened something in it. */
 const left = new Map<string, number>();
@@ -274,13 +278,13 @@ export const Table = () => {
 
   // On a screen at 125 per cent the browser scrolls to whole points of that, which can be up to one more than it was told.
   const isInView = (line: number) => scroller !== null && line * ROW >= scroller.scrollTop - 1 && (line + 1) * ROW < scroller.scrollTop + scroller.clientHeight;
-  const go = (line: number, column: string | null) => {
+  const go = (line: number, column: string | null, isOn?: boolean) => {
     let to = line;
     const step = spot && line < spot.n ? -1 : 1;
     while (to >= 0 && to < lines && lineAt(to)?.is !== 'row') to += step;
     const row = rowAt(to);
     if (!row || !scroller) return;
-    setSpot({ id: row.id, n: to, column });
+    setSpot({ id: row.id, n: to, column, isOn: isOn ?? spot?.isOn });
     const under = scroller.querySelector<HTMLElement>('[data-foot]')?.offsetHeight ?? 0;
     const from = to * ROW;
     if (from < scroller.scrollTop) scroller.scrollTop = from;
@@ -338,6 +342,13 @@ export const Table = () => {
     });
   });
   const isEditing = edited !== undefined;
+  // Between two boxes too, or whoever writes down a column that the list is sorted by would come to a row that they have written in already.
+  const isGoingOn = spot?.isOn === true && spot.column !== null;
+  useLayoutEffect(() => (isGoingOn ? hold() : undefined), [isGoingOn]);
+  useLayoutEffect(() => {
+    const n = spot && lineOf(spot.id, spot.n);
+    if (n !== undefined && n !== spot?.n) setSpot((was) => was && { ...was, n });
+  });
   // A row that was scrolled away and comes back is drawn anew, and the box stands over the new one.
   useLayoutEffect(() => {
     if (!edited || edited.element.isConnected) return;
@@ -368,13 +379,19 @@ export const Table = () => {
     if (!way || !spot || spot.column === null) return;
     const at = columns.findIndex(({ field }) => field.name === spot.column);
     const next = way === 'left' ? columns[at - 1] : way === 'right' ? columns[at + 1] : columns[at];
-    go((lineOf(spot.id, spot.n) ?? spot.n) + (way === 'down' ? 1 : 0), next?.field.name ?? spot.column);
+    const here = lineOf(spot.id, spot.n);
+    if (here !== undefined) go(here + (way === 'down' ? 1 : 0), next?.field.name ?? spot.column, true);
+    // Where the row has gone, the one that stood below it stands now, and there is no cell beside this one.
+    else if (way === 'down') go(spot.n, spot.column, true);
+    else setSpot(undefined);
   });
 
-  const pick = (id: string, line: number, isRange: boolean) => {
-    const from = pickedLast.current;
-    pickedLast.current = line;
-    if (!isRange || from === undefined || (!picks.all && picks.ids.length === 0)) return picks.toggle([id], !picks.has(id));
+  const pick = async (id: string, line: number, isRange: boolean) => {
+    const last = pickedLast.current;
+    pickedLast.current = { id, line };
+    if (!isRange || last === undefined || (!picks.all && picks.ids.length === 0)) return picks.toggle([id], !picks.has(id));
+    const from = lineOf(last.id, last.line) ?? (await findAgain(last));
+    if (from === undefined) return picks.toggle([id], true);
     const ids: string[] = [];
     // Those that somebody has scrolled past are not all here any more, so the first and the last of them in each group are asked for.
     const others = new Map<Placed, [number, number]>();
@@ -388,7 +405,21 @@ export const Table = () => {
     picks.toggle(ids, true);
     others.forEach(([first, last], { key }) => void pickBetween(whereIn(key), first, last));
   };
-  const pickedLast = useRef<number | undefined>(undefined);
+  const pickedLast = useRef<{ id: string; line: number } | undefined>(undefined);
+  /** On which line a row stands that somebody has scrolled past, since others may have made some above it. */
+  const findAgain = async ({ id, line }: { id: string; line: number }) => {
+    const it = lineAt(line);
+    if (it?.is !== 'row') return undefined;
+    const skip = Math.max(0, it.n - NEAR);
+    try {
+      const { answer } = await scope.act('find', { kind: kind.name, fields: [], where: whereIn(it.group.key), order, trashed, skip, limit: 2 * NEAR });
+      const at = (answer.rows as Row[]).findIndex((row) => row.id === id);
+      return at < 0 || asked.current !== question ? undefined : line - it.n + skip + at;
+    } catch (error) {
+      sorryFor(error, kind.name);
+      return undefined;
+    }
+  };
   const pickBetween = async (where: Where | undefined, first: number, last: number) => {
     try {
       for (let skip = first; skip <= last; skip += MOST) {
@@ -464,7 +495,7 @@ export const Table = () => {
       if (spot.column === null) go(here, columns[0].field.name);
       else if (columns[column]) open(spot.id, columns[column]);
     } else if (spot.column === null) {
-      if (key.toLowerCase() === 'x' && !isCommand && !altKey) pick(spot.id, here, shiftKey);
+      if (key.toLowerCase() === 'x' && !isCommand && !altKey) void pick(spot.id, here, shiftKey);
     } else if ((key === Key.Backspace || key === Key.Delete) && columns[column] && mayEdit(kind, columns[column].field, seen(store, spot.id))) {
       done();
       void empty(spot.id, columns[column]);
@@ -488,6 +519,12 @@ export const Table = () => {
     pushFocusItemToFocusStack({ focusId: own, component: { type: FocusComponentType.RECORD_TABLE_CELL, instanceId: own }, globalHotkeysConfig: { enableGlobalHotkeysConflictingWithKeyboard: !isOnCell && !isBeside } });
     return () => removeFocusItemFromFocusStackById({ focusId: own });
   }, [isThere, isOnCell, isBeside, spot?.id, spot?.column, own, pushFocusItemToFocusStack, removeFocusItemFromFocusStackById]);
+  // Nobody goes on down a column once something else has the keyboard, such as the panel or a menu, and what they do there shows here at once.
+  const focused = useAtomStateValue(currentFocusIdSelector);
+  const isElsewhere = focused !== own && !focused?.startsWith('list-');
+  useLayoutEffect(() => {
+    if (isElsewhere && spot?.isOn) setSpot({ ...spot, isOn: false });
+  }, [isElsewhere, spot]);
   const hearOutside = useStill((event: globalThis.MouseEvent | ClipboardEvent) => {
     const target = event.target as HTMLElement;
     if (!spot || edited || store.get(currentFocusIdSelector.atom) !== own) return;
@@ -519,7 +556,7 @@ export const Table = () => {
   const handleClick = useStill((event: MouseEvent<HTMLElement>, id: string, line: number) => {
     const target = event.target as HTMLElement;
     const cell = target.closest<HTMLElement>('[data-cell]');
-    if (target.closest('[data-check]')) return pick(id, line, event.shiftKey);
+    if (target.closest('[data-check]')) return void pick(id, line, event.shiftKey);
     // A name, an address and a number are links of their own. Beside them a click edits.
     if (target.closest('a, button, [data-clickable]')) return;
     if (view.looks === 'list') return openRecord(kind.name, id);

@@ -177,7 +177,7 @@ const Card = ({ of, row, columns, place, head, onDetach }: CardProps) => {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <StyledCard>
+    <StyledCard data-row={row.id}>
       <StyledHead onClick={() => setIsOpen(!isOpen)}>
         {head ?? (
           <RecordChip
@@ -280,7 +280,7 @@ const Table = ({ of, rows, columns, place, detach }: ListedProps) => {
         </thead>
         <tbody>
           {rows.map((one) => (
-            <tr key={one.id}>
+            <tr key={one.id} data-row={one.id}>
               <td>
                 <StyledFirst>
                   <RecordChip

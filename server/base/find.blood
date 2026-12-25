@@ -326,9 +326,10 @@ priv fn places_of(by: Actor, kind: Kind, text: str, mut rests: Vec<str>) -> Vec<
             .Link | .Links => {
                 let .Some(named) = field.named else { continue }
                 rested(mut rests, field)
-                // What may be of any kind is found the way that everything is, among the kinds that have no long text of their own.
+                // What may be of any kind is found the way that everything is, among the kinds that did not come with a long text. One that the
+                // company has given its customers makes them no text.
                 let there = if field.links.is_some() { sql"(SELECT x.id, x.name FROM (${sql.frag(named)}) x WHERE ${stands_in(text, sql"x.name")}) h" } else {
-                    let kinds: Vec<str> = [one.name.clone() for one in shapes(by)? if !one.fields.any({ field => field.holds is .Prose })]
+                    let kinds: Vec<str> = [one.name.clone() for one in shapes(by)? if !one.fields.any({ field => field.holds is .Prose && !field.name.starts_with("c_") })]
                     let hits = searched(by, Search { words: text.clone(), kinds: .Some(kinds), limit: .Some(200), whole: .Some(true) })?.hits
                     if hits.is_empty() { continue }
                     sql"unnest(${listed(["${hit.id}" for hit in hits])}::uuid[], ${listed([hit.name.clone() for hit in hits])}) h (id, name)"

@@ -1,4 +1,4 @@
-import { useIsSettingsDrawer } from '@/navigation/hooks/useIsSettingsDrawer';
+import { useIsSettingsPage } from '@/navigation/hooks/useIsSettingsPage';
 import { useNavigationDrawerTogglePresentation } from '@/ui/navigation/navigation-drawer/hooks/useNavigationDrawerTogglePresentation';
 import { useToggleNavigationDrawer } from '@/ui/navigation/navigation-drawer/hooks/useToggleNavigationDrawer';
 import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
@@ -16,7 +16,7 @@ export const NavigationDrawerCollapseButton = ({
   size,
 }: NavigationDrawerCollapseButtonProps) => {
   const isMobile = useIsMobile();
-  const isSettingsDrawer = useIsSettingsDrawer();
+  const isSettingsPage = useIsSettingsPage();
   const { toggleNavigationDrawer } = useToggleNavigationDrawer();
   const { label, Icon } = useNavigationDrawerTogglePresentation(
     direction === 'left',
@@ -25,7 +25,7 @@ export const NavigationDrawerCollapseButton = ({
     useNavigationDrawerExpandButtonFocusHandOff();
 
   // The main navigation is a page on mobile, so there is no drawer to toggle.
-  if (isMobile && !isSettingsDrawer) {
+  if (isMobile && !isSettingsPage) {
     return null;
   }
 

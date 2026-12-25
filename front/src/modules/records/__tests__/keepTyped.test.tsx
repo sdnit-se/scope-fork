@@ -247,3 +247,14 @@ it.each([
   render(<Old />);
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('77'));
 });
+
+it('begins a new line in a text that opens later than its Enter was typed', async () => {
+  keepTyped();
+  await userEvent.keyboard('Wants the price{Enter}and a day');
+  render(<textarea autoFocus />);
+  await waitFor(() =>
+    expect(screen.getByRole('textbox')).toHaveValue(
+      'Wants the price\nand a day',
+    ),
+  );
+});

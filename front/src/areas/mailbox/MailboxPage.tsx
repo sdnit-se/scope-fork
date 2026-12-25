@@ -114,7 +114,7 @@ const MailboxPage = () => {
           )}
           <ul>
             {rows?.map((row) => (
-              <li key={row.id}>
+              <li key={row.id} data-row={row.id}>
                 <button
                   type="button"
                   aria-current={row.id === threadId ? 'true' : undefined}

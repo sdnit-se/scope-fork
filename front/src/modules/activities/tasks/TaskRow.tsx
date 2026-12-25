@@ -96,6 +96,7 @@ export const TaskRow = ({ task, isLast, mayTick }: TaskRowProps) => {
   return (
     <ActivityRow
       divider={!isLast}
+      id={task.id}
       label={title ?? t`Task title`}
       onClick={() =>
         openRecordInSidePanel({ recordId: task.id, objectNameSingular: 'task' })

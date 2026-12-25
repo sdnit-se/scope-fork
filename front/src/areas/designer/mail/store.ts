@@ -265,7 +265,7 @@ export function reasonsIn(people: Reached[], ground: Ground): [Reason, Reached[]
 }
 
 /** What stands in the way of a mailing. `only_tests` only makes it smaller. */
-type Stop = 'only_tests' | 'customers' | 'off' | 'under_way' | 'no_sender' | 'heavy';
+type Stop = 'only_tests' | 'customers' | 'off' | 'under_way' | 'no_sender' | 'no_subject' | 'heavy';
 
 export const stopsIn = ({ only_tests, stops }: Looked) => [...(typeof only_tests === 'number' ? ['only_tests'] : []), ...stops] as Stop[];
 

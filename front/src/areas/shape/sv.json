@@ -156,5 +156,17 @@
   "{kind} has no field called {field} with choices.": "{kind} har inget fält med alternativ som heter {field}.",
   "{field} has no choice called {choice}.": "{field} har inget alternativ som heter {choice}.",
   "{field} has no other choice called {choice}.": "{field} har inget annat alternativ som heter {choice}.",
-  "{field} cannot be empty, and {count} records have this. Say what they get instead.": "{field} kan inte vara tomt, och {count} poster har det här. Välj vad de får i stället."
+  "{field} cannot be empty, and {count} records have this. Say what they get instead.": "{field} kan inte vara tomt, och {count} poster har det här. Välj vad de får i stället.",
+  "There is a kind called that already, maybe in the trash. Take it back or erase it.": "Det finns redan en sort som heter så, kanske i papperskorgen. Återställ den eller radera den för gott.",
+  "There is a field called that already, maybe in the trash. Take it back or erase it.": "Det finns redan ett fält som heter så, kanske i papperskorgen. Återställ det eller radera det för gott.",
+  "A company that somebody wins a deal with becomes one.": "Ett företag som någon vinner en affär med blir det.",
+  "A deal that is won makes its company a customer.": "En affär som vinns gör företaget till kund.",
+  "A deal that is lost is closed, and nobody is reminded of it.": "En affär som förloras är stängd, och ingen påminns om den.",
+  "A recruitment is no sale, so it makes nobody a customer.": "En rekrytering är ingen försäljning, så den gör ingen till kund.",
+  "Reminders and the inbox go by it.": "Påminnelser och inkorgen går efter det.",
+  "What becomes of a form goes by it.": "Vad som händer med ett formulär beror på det.",
+  "Only a form that is active is made sense of.": "Bara ett aktivt formulär tolkas.",
+  "What is still to be done with a form goes by it.": "Vad som är kvar att göra med ett formulär beror på det.",
+  "It is what makes somebody a candidate, whom no mailing is sold to.": "Det är det som gör någon till kandidat, som inga säljutskick går till.",
+  "A case that is hired or lost is closed, and its time begins to run.": "Ett ärende som är anställt eller förlorat är stängt, och dess tid börjar räknas."
 }

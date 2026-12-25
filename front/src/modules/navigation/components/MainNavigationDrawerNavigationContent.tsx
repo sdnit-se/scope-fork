@@ -8,10 +8,8 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 export const MainNavigationDrawerNavigationContent = () => {
   const id = useAtomStateValue(currentNavigationMenuItemFolderIdState);
   const shown = useShown();
-  const sections = [
-    useNavigationMenuItems('workspace'),
-    useNavigationMenuItems('favorite'),
-  ];
+  const everybodys = useNavigationMenuItems('workspace');
+  const sections = [everybodys, useNavigationMenuItems('favorite')];
   const section = sections.find(({ items }) =>
     items.some((item) => item.id === id),
   );
@@ -22,6 +20,7 @@ export const MainNavigationDrawerNavigationContent = () => {
       folderId={folder.id}
       folderName={shown(folder)?.label ?? ''}
       navigationMenuItems={section?.folderChildrenById.get(folder.id) ?? []}
+      isOwn={section !== everybodys}
     />
   ) : (
     <MainNavigationDrawerScrollableItems />

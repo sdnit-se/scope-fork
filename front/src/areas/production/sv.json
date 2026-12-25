@@ -104,5 +104,8 @@
   "It is about a letter that never left.": "Det gäller ett brev som aldrig skickades.",
   "The link has to begin with https://.": "Länken måste börja med https://.",
   "The pause has to end after it has begun.": "Pausen måste sluta efter att den har börjat.",
-  "The setting delivery.key holds no key that deliveries are signed with.": "Inställningen delivery.key har ingen nyckel som leveranser signeras med."
+  "The setting delivery.key holds no key that deliveries are signed with.": "Inställningen delivery.key har ingen nyckel som leveranser signeras med.",
+  "It has not come to an end.": "Det är inte avslutat än.",
+  "It was thrown away before it left.": "Det slängdes innan det skickades.",
+  "Amazon has reported on it.": "Amazon har rapporterat om det."
 }

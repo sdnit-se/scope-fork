@@ -34,10 +34,11 @@ type LinkInputProps = {
   field: Field;
   row: Row | null | undefined;
   typed?: string;
+  isAlone?: boolean;
 };
 
 /** Picks the record that a link leads to. One that is not there is made of what was typed, in the same call as the link. */
-export const LinkInput = ({ kind, field, row, typed }: LinkInputProps) => {
+export const LinkInput = ({ kind, field, row, typed, isAlone }: LinkInputProps) => {
   const kinds = useAtomValue(kindsState);
   const { onSubmit, onCancel } = useContext(FieldInputEventContext);
   const id = useAvailableComponentInstanceIdOrThrow(
@@ -96,7 +97,7 @@ export const LinkInput = ({ kind, field, row, typed }: LinkInputProps) => {
           })
         }
         onMake={
-          row
+          row && !isAlone
             ? async (of, name) => {
                 const made = { kind: of, id: v4() };
                 const values = called(kindOf(kinds, of) ?? kind, name);

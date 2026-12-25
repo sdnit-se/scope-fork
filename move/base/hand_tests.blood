@@ -609,6 +609,9 @@ test "whoever still has the old program open while everything goes over does not
             signed_in(902, "two")?
             let c = held_after(whole_plan()?)?
             assert used.differs == 0 && left.differs == 0 && c.differs == 0
+            // Somebody who said no there and is not heard here is another matter.
+            there_too("INSERT INTO contact (id, email) VALUES ('${n(601)}', 'p@x.example')")?
+            assert held_after(whole_plan()?)?.differs == 1
         }
     }
 }

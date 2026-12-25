@@ -195,7 +195,7 @@ const Fields = ({ form, kind, page }: FormProps) => {
       setIsBusy(false);
       const letters = lettersLeft() || waiting;
       const isLookedFor = isListOpen() && !wrongInput();
-      if (!isLookedFor) told.current = letters;
+      if (!isLookedFor) told.current = lettersLeft();
       if (isLookedFor || letters !== '')
         enqueueToast({
           status: 'error',

@@ -655,6 +655,21 @@ describe('a company that is looked for', () => {
     });
     expect(screen.getByText(/Det här står inte i något fält/)).toBeVisible();
     expect(made).toEqual([]);
+
+    // They look for another one, and write the same after it.
+    const right = search({ id: 'c1', kind: 'company', name: 'Tallmo' });
+    const box = screen.getByPlaceholderText('Sök');
+    await userEvent.clear(box);
+    await userEvent.type(box, 'tallmo');
+    await userEvent.keyboard('{Enter}{Tab} Centrum');
+    await userEvent.click(screen.getByRole('button', { name: /^Skapa/ }));
+    await waitFor(() => {
+      right.answer();
+      expect(right.made).toHaveLength(1);
+    });
+    expect(right.made).toMatchObject([
+      { set: { name: 'Åkeriet', firm: 'c1', place: 'Umeå Centrum' } },
+    ]);
   });
 
   it('says so when it is looked for too long, and is left out with Escape', async () => {

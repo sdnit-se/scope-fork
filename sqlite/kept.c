@@ -205,8 +205,9 @@ void kept_take(struct kept *k, unsigned char *into, size_t n) { memcpy(into, k->
 // Begins or ends what belongs together. Gives 0 when it went well.
 int kept_own(struct kept *k, const char *text) {
   char *why = 0; k->own = 1;
+  int before = sqlite3_limit(k->db, SQLITE_LIMIT_ATTACHED, 1); // which a copy into another file needs
   int went = sqlite3_exec(k->db, text, 0, 0, &why);
-  k->own = 0;
+  sqlite3_limit(k->db, SQLITE_LIMIT_ATTACHED, before); k->own = 0;
   if (went != SQLITE_OK) { says(k, why ? why : "refused", 0); sqlite3_free(why); }
   return went != SQLITE_OK;
 }

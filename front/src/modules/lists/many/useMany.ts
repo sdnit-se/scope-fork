@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import { type Change, scope } from 'scope';
 
 import { see } from '@/records/seen';
-import { useSorry } from '@/records/useSave';
+import { doneState, useSorry } from '@/records/useSave';
 import { type Row, type Values } from '@/records/values';
 import { partsOf } from '@/lists/many/parts';
 import { type Target } from '@/lists/many/target';
@@ -42,8 +42,10 @@ export const useMany = () => {
       }
       if (calls.length > 0) {
         if (ids && how.trash !== undefined) see(store, kind, ids.map((id): Row => ({ id, trashed_at: how.trash ? new Date().toISOString() : null })));
+        store.set(doneState, (was) => [...was, calls]);
         if (place) store.set(picksIn(place), { all: false, ids: [] });
         say(words(touched), async () => {
+          store.set(doneState, (was) => was.filter((one) => one !== calls));
           try {
             // The last first, as when somebody had done them one by one.
             for (const call of calls) await scope.act('undo', { call });

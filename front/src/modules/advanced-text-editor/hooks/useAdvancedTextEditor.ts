@@ -13,6 +13,7 @@ type UseAdvancedTextEditorProps = {
   profile: AdvancedTextEditorProfile;
   placeholder: string | undefined;
   readonly: boolean | undefined;
+  autofocus?: EditorOptions['autofocus'];
   defaultValue: string | undefined | null;
   onUpdate: (editor: Editor) => void;
   onFocus?: (editor: Editor) => void;
@@ -30,6 +31,7 @@ export const useAdvancedTextEditor = (
     profile,
     placeholder,
     readonly,
+    autofocus,
     defaultValue,
     onUpdate,
     onFocus,
@@ -87,6 +89,7 @@ export const useAdvancedTextEditor = (
       extensions,
       content: getEditorContent(),
       editable: !readonly,
+      autofocus,
       onUpdate: ({ editor }) => {
         onUpdate(editor);
       },

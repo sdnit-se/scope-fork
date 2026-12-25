@@ -1,6 +1,6 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { lazy, Suspense, useContext, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { createPath, useLocation } from 'react-router-dom';
 import { type Choice, type Field, type Kind, type Money } from 'scope';
 import { Temporal } from 'temporal-polyfill';
@@ -14,6 +14,7 @@ import { FieldInputDropdown } from '@/object-record/record-field/ui/meta-types/i
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { AboutInput } from '@/records/AboutInput';
+import { keepTyped } from '@/records/keepTyped';
 import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
@@ -21,7 +22,7 @@ import { PartsInput } from '@/records/PartsInput';
 import { amountIn, inThrees, numberFrom, shareFrom } from '@/records/numbers';
 import { Several } from '@/records/Several';
 import { wordOf } from '@/records/Shown';
-import { isAbout, lookOf, type Row } from '@/records/values';
+import { isAbout, isWrittenApart, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
@@ -449,6 +450,20 @@ const Many = ({ kind, field, row, typed }: InputProps) => {
   );
 };
 
+const Prose = (props: InputProps) => {
+  const { kind, field, typed } = props;
+  const isApart = isWrittenApart(kind, field);
+  const [begun] = useState(typed);
+  // Its editor and what stands in it are fetched first, and whoever writes does not wait for them.
+  useEffect(() => (isApart ? keepTyped(begun) : undefined), [isApart, begun]);
+
+  return (
+    <Suspense>
+      <ProseInput {...props} />
+    </Suspense>
+  );
+};
+
 const Secret = ({ field }: InputProps) => (
   <FieldInputContainer>
     <TextInput
@@ -504,11 +519,7 @@ export const Input = (props: InputProps) => {
     case 'secret':
       return <Secret {...props} />;
     case 'prose':
-      return (
-        <Suspense>
-          <ProseInput {...props} />
-        </Suspense>
-      );
+      return <Prose {...props} />;
     case 'data':
       return (
         <Suspense>

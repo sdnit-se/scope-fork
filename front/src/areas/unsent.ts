@@ -119,8 +119,11 @@ export const keepUnsent = async (
     const left = Object.keys(localStorage).filter(
       (place) => place.startsWith(placeOf(whose, '')) && !isOpen(place),
     );
-    const theirs: Texts[] = left.map((place) =>
-      JSON.parse(localStorage.getItem(place) ?? '{}'),
+    const own = store.get(inTab.atom);
+    const taken: Texts = Object.assign(
+      {},
+      ...left.map((place) => JSON.parse(localStorage.getItem(place) ?? '{}')),
+      own,
     );
     const keep = () => {
       const texts = store.get(inTab.atom);
@@ -135,9 +138,24 @@ export const keepUnsent = async (
         // There is no more room. The tab still has it.
       }
     });
-    store.set(inTab.atom, Object.assign({}, ...theirs, store.get(inTab.atom)));
+    store.set(inTab.atom, taken);
     keep();
     left.forEach((place) => localStorage.removeItem(place));
+    // A browser that is started again opens its tabs one after the other, each with what it had. What this one took from a tab that comes later
+    // is that one's again, or it could be sent from both.
+    window.addEventListener('storage', ({ key, newValue }) => {
+      if (key === null || newValue === null || !left.includes(key)) return;
+      const back: Texts = JSON.parse(newValue);
+      store.set(
+        inTab.atom,
+        Object.fromEntries(
+          Object.entries(store.get(inTab.atom)).filter(
+            ([about, text]) =>
+              about in own || text !== taken[about] || text !== back[about],
+          ),
+        ),
+      );
+    });
   } catch {
     return;
   }

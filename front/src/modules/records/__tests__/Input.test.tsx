@@ -12,6 +12,12 @@ jest.mock(
   () => ({ DatePickerCalendar: () => null }),
 );
 
+const mockGoTo = jest.fn();
+jest.mock('react-router-dom', () => ({
+  ...jest.requireActual('react-router-dom'),
+  useNavigate: () => mockGoTo,
+}));
+
 const name = field('name');
 const chance = field('chance', { type: 'number', shown: { as: 'percent' } });
 const amount = field('amount', { type: 'money' });
@@ -939,4 +945,11 @@ it('reads a number as whoever types it writes numbers', async () => {
     expect(left).toEqual([{ by: 'enter', saved: { heads: is } }]);
     unmount();
   }
+});
+
+it('leads whoever may change the choices to the page of the field with a new one', async () => {
+  open(stage, {}, { typed: 'Vilande', others: [kind('field', [])] });
+  await userEvent.click(await screen.findByText('Lägg till "Vilande" i alternativ'));
+  // The page finds a kind by the address of its list.
+  expect(mockGoTo.mock.lastCall?.[0]).toBe('/settings/objects/deals/stage?newOption=Vilande');
 });

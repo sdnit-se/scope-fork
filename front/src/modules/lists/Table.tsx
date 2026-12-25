@@ -15,7 +15,7 @@ import { fieldOf } from '@/records/kinds';
 import { seen } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
 import { doneState, useSave, useSorry } from '@/records/useSave';
-import { askedFor, emptied, isEmpty, mayEdit, type Row } from '@/records/values';
+import { askedFor, emptied, isEmpty as hasNothing, mayEdit, type Row } from '@/records/values';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { PageFocusId } from '@/types/PageFocusId';
@@ -307,7 +307,7 @@ export const Table = () => {
     // Without its name nobody knows what the row was, so another one is written there in place of none.
     if (field.name === kind.label || !values) return open(id, column, '');
     const fieldLabel = word(field.words);
-    if (isEmpty(field, seen(store, id)) || !(await save(kind.name, id, values))) return;
+    if (hasNothing(field, seen(store, id)) || !(await save(kind.name, id, values))) return;
     const call = store.get(doneState).at(-1);
     say(t`${fieldLabel} was emptied`, () => takeBack(call));
   };

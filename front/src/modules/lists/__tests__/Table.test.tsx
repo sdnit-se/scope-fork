@@ -162,9 +162,13 @@ describe('the keyboard on a cell', () => {
 
   it('copies what stands there, and opens with what is pasted', async () => {
     await begin('stage');
-    const user = userEvent.setup();
-    await user.keyboard('{Control>}c{/Control}');
-    expect(await navigator.clipboard.readText()).toBe('Vunnen');
+    const copied = jest.fn(async () => {});
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: copied }, configurable: true });
+    await userEvent.keyboard('{Control>}c{/Control}');
+    expect(copied).toHaveBeenCalledWith('Vunnen');
+    await userEvent.paste('Vun');
+    expect(await screen.findByRole('searchbox')).toHaveValue('Vun');
   });
 });
 

@@ -4,6 +4,7 @@ import { useStore } from 'jotai';
 import { type MouseEvent, type UIEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigationType } from 'react-router-dom';
+import { scope, type Where } from 'scope';
 import { Key } from 'ts-key-enum';
 import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -12,7 +13,7 @@ import { useOpenCommandMenuDropdownAtCursor } from '@/command-menu-item/hooks/us
 import { fieldOf } from '@/records/kinds';
 import { seen } from '@/records/seen';
 import { useOpen } from '@/records/useOpen';
-import { useSave } from '@/records/useSave';
+import { useSave, useSorry } from '@/records/useSave';
 import { askedFor, mayEdit, type Row } from '@/records/values';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
@@ -34,6 +35,9 @@ import { useTotals } from '@/lists/totals';
 import { useStill } from '@/lists/useStill';
 import { useList, usePicks } from '@/lists/useList';
 import { both, columnsOf, type Shown } from '@/lists/view';
+
+/** So many rows the server gives at once. */
+const MOST = 2000;
 
 /** Rows above and below the ones that show, so that a quick turn of the wheel finds something. */
 const SPARE = 12;
@@ -100,6 +104,7 @@ export const Table = () => {
   const { place, kind, view, where, order, trashed, words, limit = Infinity } = list;
   const picks = usePicks(place);
   const save = useSave();
+  const sorryFor = useSorry();
   const { formatNumber } = useNumberFormat();
   const { openRecordInSidePanel } = useOpenRecordInSidePanel();
   const openRecord = useOpen();
@@ -168,6 +173,7 @@ export const Table = () => {
     [placed, top],
   );
 
+  const whereIn = useCallback((key: Part['key']) => (groups && by ? both(where, withinGroup(groups, by, key)) : where), [groups, by, where]);
   const wanted = useMemo(() => {
     const all = new Map<string, Wanted>();
     // Whoever has begun to go down finds the next hundred there already.
@@ -176,10 +182,10 @@ export const Table = () => {
       if (it?.is !== 'row') continue;
       const page = Math.floor(it.n / PAGE);
       const { part, key } = it.group;
-      all.set(`${part} ${page}`, { part, page, where: groups && by ? both(where, withinGroup(groups, by, key)) : where });
+      all.set(`${part} ${page}`, { part, page, where: whereIn(key) });
     }
     return [...all.values()];
-  }, [start, end, lines, lineAt, groups, by, where]);
+  }, [start, end, lines, lineAt, whereIn]);
 
   const fields = useMemo(() => {
     // Where somebody looks for words, each row says in which field they were found.
@@ -288,18 +294,34 @@ export const Table = () => {
 
   const pick = (id: string, line: number, isRange: boolean) => {
     const from = pickedLast.current;
-    if (!isRange || from === undefined) picks.toggle([id], !picks.has(id));
-    else {
-      const ids: string[] = [];
-      for (let n = Math.min(from, line); n <= Math.max(from, line); n++) {
-        const row = rowAt(n);
-        if (row) ids.push(row.id);
-      }
-      picks.toggle(ids, true);
-    }
     pickedLast.current = line;
+    if (!isRange || from === undefined || (!picks.all && picks.ids.length === 0)) return picks.toggle([id], !picks.has(id));
+    const ids: string[] = [];
+    // Those that somebody has scrolled past are not all here any more, so the first and the last of them in each group are asked for.
+    const others = new Map<Placed, [number, number]>();
+    for (let n = Math.min(from, line); n <= Math.max(from, line); n++) {
+      const it = lineAt(n);
+      if (it?.is !== 'row') continue;
+      const row = at(it.group.part, it.n);
+      if (row) ids.push(row.id);
+      else others.set(it.group, [others.get(it.group)?.[0] ?? it.n, it.n]);
+    }
+    picks.toggle(ids, true);
+    others.forEach(([first, last], { key }) => void pickBetween(whereIn(key), first, last));
   };
   const pickedLast = useRef<number | undefined>(undefined);
+  const pickBetween = async (where: Where | undefined, first: number, last: number) => {
+    try {
+      for (let skip = first; skip <= last; skip += MOST) {
+        const { answer } = await scope.act('find', { kind: kind.name, fields: [], where, order, trashed, skip, limit: Math.min(MOST, last + 1 - skip) });
+        // Another question is another list, in which nothing is picked yet.
+        if (asked.current !== question) return;
+        picks.toggle((answer.rows as Row[]).map(({ id }) => id), true);
+      }
+    } catch (error) {
+      sorryFor(error, kind.name);
+    }
+  };
 
   const handleKey = (event: KeyboardEvent) => {
     const { key, shiftKey, altKey } = event;

@@ -5,7 +5,7 @@ import { type Find, scope } from 'scope';
 
 import { ROW } from '@/lists/styles';
 import { Table } from '@/lists/Table';
-import { ListContext, triedIn, useListOf } from '@/lists/useList';
+import { ListContext, type Picks, picksIn, triedIn, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 
@@ -37,7 +37,7 @@ const serve = (names: string[]) => {
 };
 
 const start = async () => {
-  const { World } = around([deal]);
+  const { store, World } = around([deal]);
   const List = () => (
     <ListContext.Provider value={useListOf('place', deal, [all], all)}>
       <Table />
@@ -48,6 +48,7 @@ const start = async () => {
   const box = first.closest('[data-row]')!.parentElement!.parentElement!;
   return {
     box,
+    picked: { now: () => store.get(picksIn('place')), set: (picks: Picks) => store.set(picksIn('place'), picks) },
     goTo: (line: number) =>
       act(async () => {
         box.scrollTop = line * ROW;
@@ -92,6 +93,19 @@ it('looks for what somebody types under the name of a column, and turns the orde
   await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
   await userEvent.click(screen.getByLabelText('Sortera name fallande'));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
+});
+
+it('picks all between two that are far apart, and not only those that it still has', async () => {
+  serve(names(5000));
+  const { goTo, picked } = await start();
+  const press = (name: string, shiftKey = false) => fireEvent.click(screen.getByText(name).closest('[data-row]')!.querySelector('[data-check]')!, { shiftKey });
+  act(() => picked.set({ all: false, ids: [], open: true }));
+  press('deal 003');
+  await goTo(4500);
+  await screen.findByText('deal 4505');
+  press('deal 4505', true);
+  await waitFor(() => expect(picked.now().ids).toHaveLength(4503));
+  expect(new Set(picked.now().ids).size).toBe(4503);
 });
 
 describe('what somebody makes of a view that is everybody’s', () => {

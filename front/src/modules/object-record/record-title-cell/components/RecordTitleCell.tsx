@@ -119,7 +119,9 @@ const Boxes = ({ kind, row, parts, id, size, onLeave }: BoxesProps) => {
     inputValue: values,
     onEnter: (values) => {
       leave(values);
-      writeOnIn(row.id);
+      // Whoever has corrected an old name, or has written the text already, may mean the next letter for the page, such as / to search.
+      const text = kind.fields.find((field) => isWrittenApart(kind, field));
+      if (isNew && text && !row[text.name]) writeOnIn(row.id);
     },
     // It leaves a name as it was. One that had none gets what was typed.
     onEscape: (values) => {

@@ -25,6 +25,7 @@ import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent
 import { DropdownRoot } from '@/ui/layout/dropdown/components/DropdownRoot';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { Card, useCards } from '@/lists/Card';
+import { beginningOf } from '@/lists/groups';
 import { useList, usePicks } from '@/lists/useList';
 import { useNew } from '@/lists/useNew';
 import { useSay } from '@/lists/useSay';
@@ -157,8 +158,8 @@ export const Calendar = () => {
   const days = Array.from({ length: start.until(end).days }, (_, n) => start.add({ days: n }));
   const name = by?.name ?? '';
 
-  /** When a day begins where the reader is. */
-  const beginning = (day: Temporal.PlainDate) => (isTime ? day.toZonedDateTime(zone).toInstant() : day).toString();
+  /** When a day begins where the reader is, or the hour of it that something had on another day. */
+  const beginning = (day: Temporal.PlainDate, was?: unknown) => beginningOf({ type: isTime ? 'time' : 'date' }, day.toString(), zone, was);
   const { rows } = useRows(
     kind.name,
     by && {
@@ -184,7 +185,7 @@ export const Calendar = () => {
     setOver(undefined);
     const changes = ids.flatMap((id) => {
       const was = seen(store, id)?.[name];
-      const now = isTime && was ? day.toZonedDateTime({ timeZone: zone, plainTime: Temporal.Instant.from(String(was)).toZonedDateTimeISO(zone).toPlainTime() }).toInstant().toString() : beginning(day);
+      const now = beginning(day, was);
       return was === now ? [] : [{ kind: kind.name, id, set: { [name]: now }, from: { [name]: was ?? null } }];
     });
     if (changes.length === 0) return;

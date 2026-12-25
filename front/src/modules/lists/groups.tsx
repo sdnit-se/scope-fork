@@ -23,9 +23,12 @@ const next = (day: string, per: Groups['per']) => {
   return date.toISOString().slice(0, 10);
 };
 
-/** The moment when a day begins where the reader is, for a field that holds a time, or the day itself. */
-export const beginningOf = ({ type }: Pick<Field, 'type'>, day: string, zone: string) =>
-  type === 'time' ? Temporal.PlainDate.from(day).toZonedDateTime(zone).toInstant().toString() : day;
+/** The moment when a day begins where the reader is, for a field that holds a time, or the day itself. What comes from another day keeps its hour. */
+export const beginningOf = ({ type }: Pick<Field, 'type'>, day: string, zone: string, was?: unknown) => {
+  if (type !== 'time') return day;
+  const plainTime = typeof was === 'string' ? Temporal.Instant.from(was).toZonedDateTimeISO(zone).toPlainTime() : undefined;
+  return Temporal.PlainDate.from(day).toZonedDateTime({ timeZone: zone, plainTime }).toInstant().toString();
+};
 
 /**
  * Which place each of these gets for them to stand at `at` among the rows of a column, in the order that they are shown in. Rows without

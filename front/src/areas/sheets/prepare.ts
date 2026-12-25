@@ -1,10 +1,4 @@
-import {
-  type Change,
-  type Field,
-  type Kind,
-  Refused,
-  scope,
-} from 'scope';
+import { type Change, type Field, type Kind, Refused, scope } from 'scope';
 
 import { isCalled } from '@/records/numbers';
 import { lookOf } from '@/records/values';
@@ -162,17 +156,24 @@ const thoseWith = async (
 
 /**
  * Finds out which record each row is already and which records it links to. A row that fits two records, or that is in the file
- * twice, says so.
+ * twice, says so. One that would set nothing, such as a subheading in a column that is left out, is no record and is not there.
  */
 export const matched = async (
   kind: Kind,
   places: (Place | undefined)[],
-  lines: Line[],
+  all: Line[],
+  /** The rows that somebody has left out, by their `nr`. */
+  left: Set<number>,
   say: Sentences,
   word: (english: string) => string,
   known: Known,
 ): Promise<Line[]> => {
   const used = places.filter((place) => place !== undefined);
+  const lines = all.filter(
+    (line) =>
+      line.wrong.size > 0 ||
+      Object.keys(changeOf(kind, places, line, false)?.set ?? {}).length > 0,
+  );
   const names = namesIt(kind)
     .map(({ name }) => name)
     .filter((name) => used.some((place) => idOf(place) === name));
@@ -235,7 +236,7 @@ export const matched = async (
       const mark = `${name} ${low(value)}`;
       const other = seen.get(mark);
       if (other) next.why = say.twice;
-      else seen.set(mark, line);
+      else if (!left.has(line.nr)) seen.set(mark, line);
       const one = there.get(name)?.get(low(value));
       if (!one) continue;
       if (next.is && next.is.id !== one.row.id) next.why = say.several;

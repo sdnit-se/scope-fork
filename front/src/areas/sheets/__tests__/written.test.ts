@@ -79,7 +79,7 @@ describe('written', () => {
     const [[, row]] = Object.values(
       await opened({ arrayBuffer: async () => bytes } as File),
     );
-    expect(row).toEqual([
+    expect(row.cells).toEqual([
       '1',
       'Fjäll; Hav, Sol, Snö, Is, Regn',
       '1200,5',
@@ -88,8 +88,11 @@ describe('written', () => {
       '["cloud","data"]',
     ]);
     expect(
-      read(row[2], { field: field('amount', '', 'money') }, { word: String })
-        .value,
+      read(
+        row.cells[2],
+        { field: field('amount', '', 'money') },
+        { word: String },
+      ).value,
     ).toBe(1200.5);
   });
 

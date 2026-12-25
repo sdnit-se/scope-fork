@@ -8,6 +8,7 @@ import { useSorry } from '@/records/useSave';
 import { type Row, type Values } from '@/records/values';
 import { type Target } from '@/lists/many/target';
 import { picksIn } from '@/lists/useList';
+import { both } from '@/lists/view';
 import { useSay } from '@/lists/useSay';
 
 const goneWords = (count: number) => plural(count, { one: '# record permanently deleted', other: '# records permanently deleted' });
@@ -22,9 +23,9 @@ export const useMany = () => {
     async (target: Target, how: Pick<Change, 'set' | 'trash'>, words: (count: number) => string) => {
       const { kind, ids, where, place } = target;
       try {
-        // One at a time by its id, or all that fit by the test. Either way it is one call, so all of it happens or none.
-        const changes = ids ? ids.map((id) => ({ kind, id, ...how })) : [{ kind, where, ...how }];
-        const { id: call, answer } = await scope.change(changes);
+        // All that fit in one go, also when they are thousands. Those that a colleague has thrown away or brought back meanwhile are not counted.
+        const there = how.trash !== undefined && { field: 'trashed_at', empty: how.trash };
+        const { id: call, answer } = await scope.change([{ kind, where: both(ids ? { field: 'id', is: ids } : where, there), ...how }]);
         if (ids && how.trash !== undefined) see(store, kind, ids.map((id): Row => ({ id, trashed_at: how.trash ? new Date().toISOString() : null })));
         if (place) store.set(picksIn(place), { all: false, ids: [] });
         say(words(answer.touched), async () => {

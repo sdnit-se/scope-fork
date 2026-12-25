@@ -134,6 +134,22 @@ test "a row that is found by a text says in which of its fields it stood, with s
     }
 }
 
+test "who is called so stands before all that speaks of them" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            let sven = hired("Sven", ["seller"])?
+            let said = "Fjordbyn wrote from asa.lund@fjordbyn.test. Fjordbyn wants two boats, and Åsa Lund at Fjordbyn calls."
+            let changes: Vec<Change> = [Change.make("company", new_id()?, [to("name", "Fjordbyn Hamn AB")]), Change.make("person", new_id()?, [to("given", "Åsa"), to("family", "Lund"), to("email", "asa.lund@fjordbyn.test")])]
+            for n in 0..40 { changes.push(Change.make("note", new_id()?, [to("heading", "Call $n with Fjordbyn and Åsa Lund about boats"), to("body", said)])) }
+            let _ = tried(sven, "change", these(changes))?
+            for (words, first) in [("fjord", "Fjordbyn Hamn AB"), ("fjordbyn", "Fjordbyn Hamn AB"), ("fjordbyn hamn ab", "Fjordbyn Hamn AB"), ("åsa lu", "Åsa Lund"), ("asa.lund@fjordbyn.test", "Åsa Lund")] {
+                let found = at(tried(sven, "search", Search { words: words.clone() })?, "hits.0.name")
+                std.test.assert_msg(found == first, "$words finds $found first")
+            }
+        }
+    }
+}
+
 test "what somebody copied finds its record, with the spaces around it and with all of an address" {
     provide { Trying } {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {

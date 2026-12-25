@@ -33,7 +33,7 @@ export const useMany = () => {
         // Those that a colleague has thrown away or brought back meanwhile are not counted.
         const there = how.trash !== undefined && { field: 'trashed_at', empty: how.trash };
         for (const where of parts) {
-          const { id, answer } = await scope.change([{ kind, where: both(where, there), ...how }], { part_of });
+          const { id, answer } = await scope.change([{ kind, where: both(where, there), ...how }], { ...(part_of && { part_of }) });
           calls.unshift(id);
           touched += answer.touched;
         }

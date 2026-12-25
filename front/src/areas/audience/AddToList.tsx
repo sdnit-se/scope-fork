@@ -28,14 +28,14 @@ export default function AddToList() {
     if (!list || !target) return;
     setBusy(true);
     try {
-      let touched = 0;
+      let count = 0;
       for (const where of await partsOf(target)) {
         const { answer } = await scope.act('list.add', { list: list.id, where });
-        touched += answer.touched;
+        count += answer.touched;
       }
       enqueueToast({
         status: 'success',
-        children: plural(touched, {
+        children: plural(count, {
           0: 'All of them were on the list already.',
           one: 'Put # person on the list.',
           other: 'Put # people on the list.',

@@ -64,6 +64,15 @@ const SearchBox = styled.div`
   width: 220px;
 `;
 
+/** On a phone the search has a row of its own, or the buttons beside it would stand outside the screen. */
+const SearchRow = styled.div`
+  padding: 0 ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[1]};
+
+  & > div {
+    width: 100%;
+  }
+`;
+
 /** Looks for words anywhere in the records of this list. */
 const Search = () => {
   const { place, words, tryOut } = useList();
@@ -217,7 +226,7 @@ export const Bar = ({ count }: { count?: number }) => {
       leftComponent={<Views count={count} isNew={isNew} onNew={setIsNew} />}
       rightComponent={
         <>
-          <Search key={kept.id} />
+          {!isMobile && <Search key={kept.id} />}
           <FilterButton list={list} />
           <SortButton list={list} />
           {!isMobile && (view.looks === 'table' || view.looks === 'list') && (
@@ -225,6 +234,13 @@ export const Bar = ({ count }: { count?: number }) => {
           )}
           <Options />
         </>
+      }
+      middleComponent={
+        isMobile && (
+          <SearchRow>
+            <Search key={kept.id} />
+          </SearchRow>
+        )
       }
       bottomComponent={
         isShown && (

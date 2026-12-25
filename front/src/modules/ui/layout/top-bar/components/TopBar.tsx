@@ -6,6 +6,8 @@ type TopBarProps = {
   className?: string;
   leftComponent?: ReactNode;
   rightComponent?: ReactNode;
+  /** A row of its own between the two. */
+  middleComponent?: ReactNode;
   bottomComponent?: ReactNode;
   displayBottomBorder?: boolean;
 };
@@ -36,10 +38,12 @@ const StyledTopBar = styled.div`
 
 const StyledLeftSection = styled.div`
   display: flex;
+  min-width: 0;
 `;
 
 const StyledRightSection = styled.div`
   display: flex;
+  flex-shrink: 0;
   font-weight: ${themeCssVariables.font.weight.regular};
   gap: ${themeCssVariables.betweenSiblingsGap};
 `;
@@ -48,6 +52,7 @@ export const TopBar = ({
   className,
   leftComponent,
   rightComponent,
+  middleComponent,
   bottomComponent,
 }: TopBarProps) => (
   <StyledContainer className={className}>
@@ -55,6 +60,7 @@ export const TopBar = ({
       <StyledLeftSection>{leftComponent}</StyledLeftSection>
       <StyledRightSection>{rightComponent}</StyledRightSection>
     </StyledTopBar>
+    {middleComponent}
     {bottomComponent}
   </StyledContainer>
 );

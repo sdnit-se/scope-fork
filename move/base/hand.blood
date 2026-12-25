@@ -161,7 +161,8 @@ priv struct Touched { changed: Vec<Vec<str>>, erased: Vec<str> }
 
 /// Gives areas back. What has been written in them since they were handed over, by whomever, is written into the old tables, only the columns
 /// that rest on what was changed, and then the old program may write again. What it has no place for is named, and stays in the history here.
-/// Whoever only wants to `look` hears the same, and then all of it is as before, and nobody has noticed.
+/// Whoever only wants to `look` hears the same, and then all of it is as before, and nobody has noticed. When it cannot be done nothing of it is,
+/// and people go on here.
 priv fn given_back(r: Ready, areas: Vec<str>, look: bool = false) -> Back needs { Old, New, Crypto, std.Log } fails { Trouble } {
     whole_kinds(r, areas)?
     let (places, whole) = (old_places(), areas_handed()?.all({ one => areas.contains(one) }))
@@ -184,12 +185,10 @@ priv fn given_back(r: Ready, areas: Vec<str>, look: bool = false) -> Back needs 
     std.Log.info("shut", [.Str("why", "Nobody can write in what goes back from here on")])
     // From here on nobody writes in them. What is said about how far they had come stays until the old side is done.
     New.say("BEGIN; $OURS; SELECT pg_advisory_xact_lock(7305)")?
-    let waits: Vec<Stay> = []
     let begun = try {
         let live = areas_handed()?
         for area in areas { if !live.contains(area) { fail trouble("$area has not been handed over.") } }
         let line = counted(New.ask("SELECT min(line) FROM move.handed WHERE area = ANY (${listed(areas)})", [])?)?
-        if whole { waits = waits_to_leave()?; waits_no_more()? }
         copies_guarded(r, [one.clone() for one in live if !areas.contains(one)])?
         New.say("UPDATE move.handed SET back = true WHERE area = ANY (${listed(areas)})")?
         line
@@ -199,16 +198,40 @@ priv fn given_back(r: Ready, areas: Vec<str>, look: bool = false) -> Back needs 
 
     New.say("BEGIN; $OURS")?
     for place in places { Old.say(place, "BEGIN")? }
+    let waits: Vec<Stay> = []
     let went = try {
+        if whole { waits = waits_to_leave()?; waits_no_more()? }
         written_back(r, areas, line, places, false)?
     }
     for place in places { Old.say(place, if went.is_ok() { "COMMIT" } else { "ROLLBACK" })? }
     // Also when the old side was done before: what was written here meanwhile is known, and every old row is held against its record anew.
     if went.is_ok() { New.say("INSERT INTO move.written SELECT $line, max(n), ${listed(kinds_of(r, areas))} FROM change; DELETE FROM move.handed WHERE area = ANY (${listed(areas)}); DELETE FROM move.misfit m WHERE EXISTS (SELECT FROM change h WHERE h.record = m.id AND h.now ? 'erased'); UPDATE move.laid SET mark = '' WHERE NOT kept AND source = ANY (${listed([s.name.clone() for s in r.plan.sources if areas.contains(s.area) && !staying(r, s.kind)])}); INSERT INTO resting SELECT a, now() FROM unnest(${listed(areas)}) a ON CONFLICT (area) DO NOTHING")? }
     New.say(if went.is_ok() { "COMMIT" } else { "ROLLBACK" })?
+    if went.is_err() && !open_there(r, areas, places)? { opened_again(r, areas)? }
     let back = went?
     waits.append_cloned(back.stays)
     Back { stays: waits, ..back }
+}
+
+/// Whether the old side has them again already, from a time that was cut off before this side knew of it.
+priv fn open_there(r: Ready, areas: Vec<str>, places: Vec<Place>) -> bool needs { Old } fails { Trouble } {
+    let (tables, shut): (u64, u64) = (0, 0)
+    for place in places { for table in tables_closed(r, areas, place) {
+        tables += 1
+        shut += counted(Old.ask(place, "SELECT count(*) FROM pg_trigger WHERE tgname = 'closed' AND tgenabled <> 'D' AND tgrelid = ${literal(table_named(table))}::regclass", [])?)?
+    } }
+    tables > 0 && shut == 0
+}
+
+/// Lets people go on here after a way back that came to nothing.
+priv fn opened_again(r: Ready, areas: Vec<str>) needs { New } fails { Trouble } {
+    New.say("BEGIN; $OURS")?
+    let went = try {
+        for kind in kinds_of(r, areas) { New.say("ALTER TABLE ${quoted(kind)} DISABLE TRIGGER copied")? }
+        New.say("UPDATE move.handed SET back = false WHERE area = ANY (${listed(areas)}); DELETE FROM resting WHERE area = ANY (${listed(areas)}); SELECT pg_notify('scope', '')")?
+    }
+    New.say(if went.is_ok() { "COMMIT" } else { "ROLLBACK" })?
+    went?
 }
 
 /// Whether anything goes back into one of the old databases.
@@ -228,10 +251,9 @@ priv fn evidence_locked(place: Place) -> Vec<str> needs { Old } fails { Trouble 
 priv fn staying(r: Ready, kind: str) -> bool { r.plan.sources.any({ s => s.kind == kind }) && !r.plan.sources.any({ s => s.kind == kind && s.more.back != "false" }) }
 
 priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>, look: bool) -> Back needs { Old, New, Crypto } fails { Trouble } {
-    let shut: u64 = 0
+    let open = open_there(r, areas, places)?
     for place in places {
         for table in tables_closed(r, areas, place) {
-            shut += counted(Old.ask(place, "SELECT count(*) FROM pg_trigger WHERE tgname = 'closed' AND tgenabled <> 'D' AND tgrelid = ${literal(table_named(table))}::regclass", [])?)?
             if Old.ask(place, "SELECT 1 FROM pg_trigger WHERE tgname = 'closed' AND tgrelid = ${literal(table_named(table))}::regclass", [])? != "" { Old.say(place, "ALTER TABLE ${table_named(table)} DISABLE TRIGGER closed")? }
         }
     }
@@ -242,7 +264,7 @@ priv fn written_back(r: Ready, areas: Vec<str>, line: u64, places: Vec<Place>, l
     for (place, tables) in locks { for one in tables { Old.say(place, "ALTER TABLE $one".replace("{}", "DISABLE"))? } }
     // Without one the old side was done before this was cut off, and people may have written there since. What never got a row there is still
     // to be put away here.
-    if shut == 0 && places.any({ place => !tables_closed(r, areas, place).is_empty() }) {
+    if open {
         for kind in kinds_of(r, areas) { stranded(r, kind, all, true, look, mut stays)? }
         for s in r.plan.sources { if areas.contains(s.area) && !s.more.into.is_empty() { stays.append_move(only_here(s)?) } }
         for (place, tables) in locks { for one in tables { Old.say(place, "ALTER TABLE $one".replace("{}", "ENABLE"))? } }

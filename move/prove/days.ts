@@ -358,6 +358,7 @@ const day_there = (value: unknown) => (value ? new Date(String(value)).toLocaleD
 const STAGES: Record<string, string> = { MEETING_SCHEDULED: "meeting", CLOSED_WON: "won", CLOSED_LOST: "lost" }, STATES: Record<string, string> = { IN_PROGRESS: "doing" }
 /** Written down by hand from what people see on both sides, and not from what `move` says. Each is what the old one shows and what the new one had. */
 const SAME: Record<string, [many: string, fields: string, pairs: Record<string, [(o: any) => string, (n: any) => string]>]> = {
+  member: ["workspaceMembers", "name { firstName lastName } userEmail", { name: [(o) => text(`${text(o.name?.firstName)} ${text(o.name?.lastName)}`), (n) => text(`${text(n.given)} ${text(n.family)}`)], email: [(o) => low(o.userEmail), (n) => low(n.email)] }],
   company: ["companies", "name domainName { primaryLinkUrl } address { addressStreet1 addressPostcode addressCity } accountOwnerId masterAccountId customerRelationship annualRevenue { amountMicros currencyCode }", {
     name: [(o) => text(o.name), (n) => text(n.name)], city: [(o) => text(o.address?.addressCity), (n) => text(n.city)], street: [(o) => text(o.address?.addressStreet1), (n) => text(n.street)], owner: [(o) => text(o.accountOwnerId), (n) => text(n.owner)], parent: [(o) => text(o.masterAccountId), (n) => text(n.parent)],
     domain: [(o) => low(o.domainName?.primaryLinkUrl).replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#].*/, ""), (n) => low(n.domain)], customer: [(o) => low(o.customerRelationship), (n) => text(n.customer)], revenue: [(o) => text(o.annualRevenue?.amountMicros && Number(o.annualRevenue.amountMicros) / 1e6), (n) => text(n.revenue && Number(n.revenue.amount))],
@@ -385,7 +386,7 @@ async function shown(all: Stands) {
   let off = 0, held = 0
   const says = (what: string) => { off++; if (off <= 60) console.log(`  ${what}`) }
   for (const [kind, [many, fields, pairs]] of Object.entries(SAME)) {
-    const there = await shows(many, fields), here = Object.fromEntries(Object.entries(all[kind]).filter(([, one]) => !one.trashed_at)), before = off
+    const there = await shows(many, fields), here = Object.fromEntries(Object.entries(all[kind]).filter(([, one]) => !one.trashed_at && !one.left_at)), before = off
     for (const id of Object.keys(here)) if (!there[id]) says(`${kind} ${id} is not shown there`)
     for (const [id, o] of Object.entries(there)) {
       if (!here[id]) { says(`${kind} ${id} is shown there, and here it was ${all[kind][id] ? "in the trash" : "not"}`); continue }

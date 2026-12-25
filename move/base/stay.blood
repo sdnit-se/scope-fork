@@ -132,10 +132,10 @@ priv fn ended(which: str) needs { New } fails { Trouble } {
     }
 }
 
-/// In the same moment in which nobody can write here any more.
+/// When nobody can write here any more, in the same transaction as what goes back.
 priv fn waits_no_more() needs { New } fails { Trouble } {
     New.say("""
-        SELECT set_config('scope.who', '{"via":"the old Scope","rule":"move","acted":true}', true); UPDATE mailing m SET stopped_at = now() WHERE $UNSENT;
+        SELECT set_config('scope.who', '{"via":"the old Scope","rule":"move","acted":true}', true); ALTER TABLE mailing DISABLE TRIGGER copied; UPDATE mailing m SET stopped_at = now() WHERE $UNSENT; ALTER TABLE mailing ENABLE TRIGGER copied;
         UPDATE call SET due = NULL, answer = '{}', trouble = 'Everything went back to the old Scope before this was done.' WHERE id IN (SELECT id FROM ($WAITS) w)
         """)?
 }

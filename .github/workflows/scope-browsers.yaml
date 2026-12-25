@@ -1,9 +1,10 @@
 name: Scope in every browser
 
-# Once a night a seller in a hurry fills in everything with the keyboard in each browser that somebody has here, and what is stored is held
-# against what was meant. That is too much for every change. It takes the image that main has made last. By hand, with the browsers in
-# front/browser.ts:
+# Once a night a seller in a hurry fills in everything with the keyboard in each browser that somebody has here, and another one types, presses
+# and drags in lists that others are changing. What is stored is held against what was meant. That is too much for every change. It takes the
+# image that main has made last. By hand, with the browsers in front/browser.ts:
 #   ./start company anew -- stand/day/hurry.ts --browser=webkit
+#   ./start company anew -- stand/day/moving.ts --browser=webkit
 on:
   schedule:
     - cron: '23 1 * * *'
@@ -27,7 +28,7 @@ jobs:
     name: ${{ matrix.browser }}
     if: github.repository == 'sdnit-se/scope'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -58,7 +59,9 @@ jobs:
           docker cp "$made:/usr/local/bin/." "$RUNNER_TEMP/built"
           docker cp "$made:/srv/front" "$RUNNER_TEMP/built/front"
       - run: |
-          CHROMIUM=$(command -v google-chrome) BUILT=$RUNNER_TEMP/built ./start company anew -- stand/day/hurry.ts --browser=$BROWSER
+          export CHROMIUM=$(command -v google-chrome) BUILT=$RUNNER_TEMP/built failed=0
+          for one in hurry moving; do ./start company anew -- stand/day/$one.ts --browser=$BROWSER || failed=1; done
+          exit $failed
         env:
           BROWSER: ${{ matrix.browser }}
           COMPANY: none

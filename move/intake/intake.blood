@@ -42,6 +42,7 @@ pub fn area(mut p: moving.Plan) {
         "SELECT coalesce(json_agg(DISTINCT 'form.key.' || key_id), '[]') FROM marketing_delivery.intake_submission WHERE received_at > now() - interval '60 days'",
         "SELECT coalesce(json_agg(x), '[]') FROM jsonb_array_elements_text($1::jsonb) x WHERE NOT EXISTS (SELECT FROM setting WHERE name = x AND secret IS NOT NULL AND trashed_at IS NULL)", .Marketing)
     p.stays("marketing_delivery.intake_processing marketing_delivery.intake_owner_notice", "Read for what is laid, and nothing by themselves", .Marketing)
+    p.stays("marketing_delivery.scope_notice_delivery", "Whether the mail that tells a colleague of a form has left", .Marketing)
     // The old program finds the task of one by an id that it works out, and this does by the one that is written beside it.
     p.misses("submission", "task", "forms from the website that do not lead to their task there. The task itself is there", "SELECT count(*) FROM submission t WHERE task IS NOT NULL AND EXISTS (SELECT FROM change c WHERE c.record = t.id AND c.n > {line} AND c.now ->> 'task' = t.task::text)")
     p.loses("delivery", "", "")

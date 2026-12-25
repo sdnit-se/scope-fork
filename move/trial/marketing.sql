@@ -9,3 +9,4 @@ CREATE TABLE intake_processing (submission uuid PRIMARY KEY REFERENCES intake_su
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(), handled_at timestamptz, handled_by uuid, handled_by_name text, opportunity_id uuid, triage_state text NOT NULL DEFAULT 'open' CHECK (triage_state IN ('open', 'handled', 'spam')), triage_initialized boolean NOT NULL DEFAULT true);
 CREATE UNIQUE INDEX intake_processing_application ON intake_processing ((outcome ->> 'applicationId')) WHERE outcome ? 'applicationId';
 CREATE TABLE intake_owner_notice (submission uuid PRIMARY KEY REFERENCES intake_submission (id), recipient text NOT NULL, sent_at timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE TABLE scope_notice_delivery (notice_id uuid NOT NULL, recipient text NOT NULL, state text NOT NULL DEFAULT 'attempting', changed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (notice_id, recipient));

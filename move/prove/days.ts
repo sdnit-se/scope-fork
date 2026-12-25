@@ -120,7 +120,7 @@ const work: Work[] = [
     await set("seller", "task", kept.old_task, { state: "done" })
   }],
   [1, "two contacts change addresses with each other", async () => {
-    const [a, b] = rows<{ id: string; email: string }>("SELECT id, email FROM person WHERE email IS NOT NULL AND trashed_at IS NULL ORDER BY id LIMIT 2")
+    const [a, b] = rows<{ id: string; email: string }>("SELECT id, email FROM person WHERE email IS NOT NULL AND email NOT LIKE '%dagarna%' AND trashed_at IS NULL ORDER BY id LIMIT 2")
     await set("seller", "person", a.id, { email: null }); await set("seller", "person", b.id, { email: a.email }); await set("seller", "person", a.id, { email: b.email })
   }],
   [1, "a new form, an opening, an applicant", async () => {
@@ -333,7 +333,7 @@ const NOTHING: Record<string, string> = {
   "consent.made_at": "it is when it was said", "consent.told_by": "one way of saying it is called otherwise there", "mailed.made_at": "it is when the letter was made", "letter.handed_at": "it is when the letter had gone", "letter.held": "one that never left says why",
   "mailed.held": "one that never left says why", "deal.place": "nobody has moved the card", "application.place": "nobody has moved the card", "opening.place": "nobody has moved the card", "member.language": "it is the language of the others now", "pass.ends_at": "one that never ended does",
   "pass.used_at": "somebody was at work in that very moment", "domain.proven_at": "it is when the row was written", "history.count": "what `move` puts away has a line", "hold: new in the trash": "one that is over stands twice in the history", "task: new in the trash": "the old bookkeeping knows by it what has been asked already", "pass: new": "somebody has signed in there since", "holds: new": "who may read what is confidential is one of a list there",
-  "measured: new": "it has another id", "mailing.stopped_at": "it waited, and is stopped",
+  "measured: new": "it has another id", "company.logo_of": "the new Scope goes on fetching logos until it goes back", "mailing.stopped_at": "it waited, and is stopped",
 }
 
 // ── The old program ──

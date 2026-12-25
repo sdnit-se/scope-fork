@@ -125,7 +125,10 @@ export const askedBy = (layout: Layout, kind: Kind) => {
     : { shown: others, others: [] as string[] };
 };
 
-/** Fields that a block names and that people can see and read, group by group, with those it does not name where it says that they go. */
+/**
+ * Fields that a block names and that people can see and read, group by group, with those it does not name where it says that they go. A group
+ * without any is among them, for whoever is about to put some in it.
+ */
 export const groupsOf = (block: FieldsBlock, kind: Kind) => {
   const seen = (names: string[] = []) =>
     names.filter(
@@ -151,7 +154,7 @@ export const groupsOf = (block: FieldsBlock, kind: Kind) => {
   else last.fields = [...last.fields, ...shown];
 
   return {
-    groups: groups.filter(({ fields }) => fields.length > 0),
+    groups,
     more:
       block.rest === 'none'
         ? more

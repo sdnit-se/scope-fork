@@ -13,6 +13,7 @@ import {
 import { Button } from 'twenty-ui/primitives/input';
 
 import { copyOf, moved, withBlock, withTab } from '@/records/arrange/changes';
+import { TitleInput } from '@/records/arrange/TitleInput';
 import { FieldsEditor } from '@/records/arrange/FieldsEditor';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
 import { hasBlock } from '@/records/page/Block';
@@ -286,10 +287,12 @@ export const Arrange = ({
             }}
           />
         </StyledRow>
-        <Write
+        <TitleInput
+          fullWidth
           label={t`Title`}
-          value={word(block.title ?? '')}
-          onWrite={(title) => edit({ title })}
+          aria-label={t`Title`}
+          title={block.title}
+          onTitle={(title) => edit({ title: title || undefined })}
         />
         <Pick
           label={t`Shows`}
@@ -367,9 +370,10 @@ export const Arrange = ({
           selectedIconKey={tab.icon ?? undefined}
           onChange={({ iconKey }) => change({ icon: iconKey })}
         />
-        <Write
-          value={word(tab.title)}
-          onWrite={(title = '') => change({ title })}
+        <TitleInput
+          fullWidth
+          title={tab.title}
+          onTitle={(title) => change({ title })}
         />
       </StyledRow>
       <StyledRow>

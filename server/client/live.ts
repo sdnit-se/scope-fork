@@ -1,14 +1,22 @@
 // All a screen needs beside the generated file. Reading and hearing are one thing: an answer stays true until the screen closes.
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { connect, Refused, type Find, type Id, type Kinds, type Total, type Values } from "./scope.ts"
+import { standing } from "./standing.ts"
 
 export * from "./scope.ts"
+export * from "./standing.ts"
 export const scope = connect()
 export const sentence = (e: unknown) => (e instanceof Refused ? e.refusal.sentence : "Scope cannot be reached. Try again.")
 
-export function useAnswer<T extends { rests: string[] }>(ask: () => Promise<T>, key: string) {
+/**
+ * The answer to a question, which is another one when `key` is. While somebody has their hands on the screen it stands as it did, or as `asStood`
+ * makes it of that and the new one. It is asked again when `turn` is another.
+ */
+export function useAnswer<T extends { rests: string[] }>(ask: () => Promise<T>, key: string, asStood?: (stood: T, now: T) => T, turn = 0) {
   const [now, show] = useState<{ answer?: T; sorry?: string }>({})
-  useEffect(() => scope.watch(ask, (answer) => show({ answer }), (e) => show((was) => ({ ...was, sorry: sentence(e) }))), [key])
+  const { hear, leave } = useMemo(() => standing<T>((answer) => show({ answer }), asStood), [key])
+  useEffect(() => leave, [leave])
+  useEffect(() => scope.watch(ask, hear, (e) => show((was) => ({ ...was, sorry: sentence(e) }))), [hear, turn])
   return now
 }
 

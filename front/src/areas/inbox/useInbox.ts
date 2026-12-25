@@ -23,7 +23,9 @@ export const useInbox = () => {
   return {
     ...useAnswer(
       () => scope.act('inbox', {}).then(({ answer }) => answer),
-      `inbox ${turn}`,
+      'inbox',
+      undefined,
+      turn,
     ),
     refresh,
   };

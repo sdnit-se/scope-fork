@@ -1,0 +1,150 @@
+// Others make, change and throw away records while somebody works among them. Where rows stand does not change while somebody has their hands on
+// them: a button is down, a box is open in one, the keyboard goes from box to box, or the pointer is on its way. What has come meanwhile shows when
+// they let go. And a press on a row that has only just come under the pointer was meant for what stood there before, so it is taken for a press
+// beside everything.
+
+/** Nobody sees that a row has moved and keeps their finger back in less. */
+const UNSEEN = 300
+/** Whoever has touched nothing for so long looks before they go on. */
+const AWAY = 60_000
+/** A pointer that has not moved for so long has come to where it was going. */
+const ARRIVED = 250
+/** So long after a press or a key somebody waits for what it does, also when they take the mouse away. */
+const DONE = 1_500
+/** A press that becomes no click, such as one that marks some words, is over by then. On a phone the click comes a little after the finger has gone. */
+const CLICKED = 400
+/** Whoever types without looking makes no longer pause. */
+const PAUSE = 2_000
+
+const holds = new Set<object>(), waiting = new Set<() => void>()
+let isDown = false, isDragged = false, touched = 0, pointed = -Infinity
+let looks: ReturnType<typeof setTimeout> | undefined, ends: ReturnType<typeof setTimeout> | undefined
+
+const isAimed = () => performance.now() - pointed < ARRIVED && performance.now() - touched > DONE
+const isHeld = () => isDown || isAimed() || (holds.size > 0 && performance.now() - touched < AWAY)
+
+/** Shows what waits, unless somebody still has their hands on it. Then it looks again when they may have gone away. */
+const letGo = () => {
+  clearTimeout(looks)
+  if (waiting.size === 0) return
+  if (isHeld()) { looks = setTimeout(letGo, isAimed() ? 100 : Math.max(100, touched + AWAY - performance.now())); return }
+  const all = [...waiting]
+  waiting.clear()
+  moves()
+  for (const show of all) show()
+}
+
+/** Has all rows stand where they are until what it gives back is called, or until nobody has touched anything for a minute. */
+export function hold() {
+  const one = {}
+  holds.add(one)
+  touched = performance.now()
+  // Whoever goes on to the next box holds them again in the same moment.
+  return () => { holds.delete(one); setTimeout(letGo) }
+}
+
+/**
+ * Shows one answer after the other to the same question. While rows stand still, `asStood` makes of what stood there and the new answer what can
+ * show already. Without it nothing does.
+ */
+export function standing<T>(show: (answer: T) => void, asStood: (stood: T, now: T) => T = (stood) => stood) {
+  let stood: T | undefined, next = () => {}
+  return {
+    hear: (now: T) => {
+      waiting.delete(next)
+      next = () => show((stood = now))
+      if (stood !== undefined && isHeld()) {
+        waiting.add(next)
+        letGo()
+        const held = asStood(stood, now)
+        if (held !== stood) show((stood = held))
+      } else { moves(); next() }
+    },
+    leave: () => void waiting.delete(next),
+  }
+}
+
+/** The rows that stood there, each with what it has now. */
+export const rowsAsStood = <T extends { rows: { id: string }[] }>(stood: T, now: T): T => {
+  const has = new Map(now.rows.map((row) => [row.id, row]))
+  return { ...now, rows: stood.rows.map((row) => has.get(row.id) ?? row) }
+}
+
+/** Where rows stood before they went elsewhere, for as long as somebody may still have that before their eyes. */
+let before: { until: number; rows: { id?: string; box: DOMRect }[] }[] = []
+
+/** To be called before rows go elsewhere. */
+const moves = () => {
+  // What nobody has been shown yet, as in a window that is not looked at, stands in no one's way.
+  if (before.some(({ until }) => until === Infinity)) return
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-row]")].map((one) => ({ id: one.dataset.row, box: one.getBoundingClientRect() })).filter(({ box }) => box.height > 0)
+  const now = { until: Infinity, rows }
+  before = [...before.filter(({ until }) => until > performance.now()), now]
+  requestAnimationFrame(() => setTimeout(() => (now.until = performance.now() + UNSEEN)))
+}
+
+/** Whether another row stood there a moment ago, or none. */
+const isNewThere = ({ target, clientX: x, clientY: y, timeStamp }: PointerEvent) => {
+  const row = target instanceof Element ? target.closest<HTMLElement>("[data-row]") : null
+  // A machine that has much to do hears of a press some time after it.
+  const at = Math.min(timeStamp, performance.now())
+  return row !== null && before.some(({ until, rows }) => at < until && rows.length > 0 && !rows.some(({ id, box }) => id === row.dataset.row && box.left <= x && x <= box.right && box.top <= y && y <= box.bottom))
+}
+
+let isForNobody = false, missedUntil = -Infinity, isTold = false
+const told = new Set<() => void>()
+/** Has somebody told that what they type goes nowhere, since the row that they pressed had just come there. */
+export const whenMissed = (tell: () => void) => { told.add(tell); return () => void told.delete(tell) }
+
+/** The event that is sent on from here. */
+let ours: Event | undefined
+const stop = (event: Event) => {
+  // Without a pointerdown there would be no mousedown, by which a box knows that somebody presses beside it.
+  if (event.cancelable && !["pointerdown", "touchstart"].includes(event.type)) event.preventDefault()
+  event.stopImmediatePropagation()
+}
+
+const isUp = () => { isDown = isDragged = false; letGo() }
+const PRESS = ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend", "click", "auxclick", "dblclick", "contextmenu", "dragstart"]
+const hearPress = (event: Event) => {
+  if (event === ours) return
+  if (event.type === "pointerdown") {
+    clearTimeout(ends)
+    isDown = true
+    touched = performance.now()
+    isForNobody = isNewThere(event as PointerEvent)
+    missedUntil = isForNobody ? touched + PAUSE : -Infinity
+    isTold = false
+  } else if (event.type === "dragstart") isDragged = !isForNobody
+  else if (event.type === "pointerup") ends = setTimeout(isUp, CLICKED)
+  else if (event.type === "click") { clearTimeout(ends); ends = setTimeout(isUp) }
+  if (!isForNobody) return
+  stop(event)
+  if (event.type === "contextmenu" || event.type === "dragstart") return
+  // What stands open closes, as it does for any press beside it.
+  ours = new (event.constructor as typeof Event)(event.type, event)
+  document.body.dispatchEvent(ours)
+}
+
+const WRITES = ["Enter", "Tab", "Backspace", "Delete"]
+const hearKey = (event: Event) => {
+  touched = performance.now()
+  if (touched > missedUntil) return
+  if (event instanceof KeyboardEvent && (event.ctrlKey || event.metaKey || (event.key.length > 1 && !WRITES.includes(event.key)))) return
+  stop(event)
+  missedUntil = touched + PAUSE
+  if (!isTold) for (const tell of told) tell()
+  isTold = true
+}
+
+for (const type of PRESS) addEventListener(type, hearPress, { capture: true, passive: type === "touchstart" })
+for (const type of ["keydown", "paste"]) addEventListener(type, hearKey, true)
+// A card that is dragged takes the pointer away from the page, and a finger that scrolls does too.
+addEventListener("pointercancel", () => { if (!isDragged) isUp() }, true)
+for (const type of ["dragend", "drop"]) addEventListener(type, () => { isDragged = false; ends = setTimeout(isUp) }, true)
+addEventListener("pointermove", ({ buttons, pointerType }) => {
+  if (pointerType === "touch") return
+  pointed = performance.now()
+  // Nobody tells of a button that was let go outside the window, or on the bar that scrolls.
+  if (isDown && !isDragged && buttons === 0) isUp()
+}, { capture: true, passive: true })

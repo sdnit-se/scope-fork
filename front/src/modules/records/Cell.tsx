@@ -3,11 +3,12 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { type Field, type Kind } from 'scope';
+import { type Field, hold, type Kind } from 'scope';
 import { useIcons } from 'twenty-ui/icon';
 import { OverflowingTextWithTooltip } from 'twenty-ui/primitives/typography';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
@@ -213,6 +214,15 @@ const useCell = (
 
     return () => closeFieldInput(cell);
   }, [isOpen, cell, openFieldInput, closeFieldInput]);
+
+  // In a list beside a record it would go with its row.
+  useLayoutEffect(
+    () =>
+      isOpen && document.getElementById(id)?.closest('[data-row]')
+        ? hold()
+        : undefined,
+    [isOpen, id],
+  );
 
   const press = () => {
     if (!may) return;

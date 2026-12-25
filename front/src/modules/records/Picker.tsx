@@ -28,9 +28,6 @@ export type Picked = { id: string; kind: string; name: string };
 
 const MANY = 30;
 
-/** By then the keyboard is where it goes when something has been picked, such as on the next cell. */
-const GONE_ON_AFTER = 50;
-
 /** Records of these kinds by some words, the best first, or those that somebody touched last when there are none. */
 export const useFound = (kinds: string[], words: string) => {
   const all = useAtomValue(kindsState);
@@ -265,13 +262,17 @@ export const Picker = ({
     if (isWaiting && !many) box.current?.blur();
     else box.current?.focus({ preventScroll: true });
   });
+  // It is given on once this has closed, since by then the keyboard is where it goes next, such as on the cell below.
+  const isPicked = useRef(false);
+  const giveOn = useRef<(isGoneOn: boolean) => void>(undefined);
+  useEffect(() => () => giveOn.current?.(isPicked.current), []);
   const pickBest = (way?: Way) => {
-    const end = many ? undefined : keepTyped();
+    if (!many) giveOn.current = keepTyped('', true);
     whenFound((found) => {
       const best = found.find(({ id }) => !without.includes(id));
       if (!best) return;
+      isPicked.current = true;
       onPick(best, ...(way ? [way] : []));
-      setTimeout(() => end?.(true), GONE_ON_AFTER);
     });
   };
 

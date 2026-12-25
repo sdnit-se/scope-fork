@@ -13,6 +13,7 @@ import { PromiseRejectionEffect } from '@/error-handler/components/PromiseReject
 import { DialogManager } from '@/ui/feedback/dialog-manager/components/DialogManager';
 import { DialogComponentInstanceContext } from '@/ui/feedback/dialog-manager/contexts/DialogComponentInstanceContext';
 import { AppToaster } from '@/ui/feedback/toast/components/AppToaster';
+import { Missed } from '@/records/Missed';
 import { SendKept } from '@/records/SendKept';
 import { UserThemeProviderEffect } from '@/workspace-member/effect-components/UserThemeProviderEffect';
 import { UserUiScaleProviderEffect } from '@/workspace-member/effect-components/UserUiScaleProviderEffect';
@@ -36,6 +37,7 @@ export const WorkspaceAppProviders = () => {
               <StrictMode>
                 <PromiseRejectionEffect />
                 <SendKept />
+                <Missed />
                 <ButtonKeysEffect />
                 <WorkspaceAppPageTitle />
                 <Outlet />

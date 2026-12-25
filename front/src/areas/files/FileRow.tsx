@@ -114,6 +114,7 @@ export const FileRow = ({ file, canChange, divider, onShow }: FileRowProps) => {
   return (
     <StyledRow
       divider={divider}
+      data-row={file.id}
       onClick={({ target }) => {
         if (
           typed === undefined &&

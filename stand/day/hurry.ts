@@ -5,7 +5,7 @@
 //     ./start company anew -- stand/day/hurry.ts        some three minutes. It ends with 1 when something does not hold
 import type { Page } from "playwright-core"
 import { apart } from "./apart.ts"
-import { wait } from "./hands.ts"
+import { blind, wait } from "./hands.ts"
 
 const origin = process.env.SCREENS!
 if (!process.env.IN_HURRY) {
@@ -25,15 +25,7 @@ async function hurries(who: string, answer: number, beside: boolean) {
   await context.request.get(`${process.env.CONTROL}/in?pass=start-${who}&to=/`, { maxRedirects: 0 })
   const page: Page = await context.newPage(); page.setDefaultTimeout(8_000)
   const act = async (name: string, input: object) => (await (await context.request.post("/do", { data: { id: crypto.randomUUID(), steps: [{ do: name, with: input }] }, headers: { origin } })).json()).answers[0]
-  // Playwright writes å without a key, which reaches nobody where nothing takes text yet.
-  const chromium = await context.newCDPSession(page)
-  const type = async (text: string) => {
-    for (const key of text) {
-      for (const type of ["keyDown", "keyUp"] as const) await chromium.send("Input.dispatchKeyEvent", { type, key, ...(type === "keyDown" && { text: key, unmodifiedText: key }), ...(/[a-z]/i.test(key) && { code: `Key${key.toUpperCase()}` }) })
-      await wait(PACE)
-    }
-  }
-  const keys = async (...all: string[]) => { for (const one of all) { await page.keyboard.press(one); await wait(PACE) } }
+  const { type, keys } = await blind(page, PACE)
   const settled = () => wait(2_500 + 5 * answer)
   const go = async (path: string) => { await page.goto(path); await page.getByText("Alternativ", { exact: true }).waitFor(); await wait(300) }
   /** Presses New above a list and types on at once. */

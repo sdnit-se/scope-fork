@@ -401,7 +401,7 @@ export const Entry = ({
   }[did];
 
   return (
-    <StyledEntry>
+    <StyledEntry data-row={`${entry.at} ${entry.id} ${entry.did}`}>
       <StyledLeft>
         <StyledIcon>
           <Icon size={theme.icon.size.md} />

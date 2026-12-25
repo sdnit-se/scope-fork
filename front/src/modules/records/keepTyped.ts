@@ -1,6 +1,6 @@
-const isWritten = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || target.matches('input, textarea'));
+/** A key that is no letter, as it was pressed. */
+type Key = Pick<KeyboardEvent, 'key' | 'shiftKey'>;
+type Box = HTMLInputElement | HTMLTextAreaElement;
 
 /** As long as something new takes to open on a slow line, where each of several answers takes seconds. */
 const WAITS = 20_000;
@@ -8,35 +8,32 @@ const WAITS = 20_000;
 /** Ctrl and A, by which somebody marks what stands in the field that they have pressed, to write something else. */
 const MARK = 'Mark';
 
-/** In place of what is marked, as the browser would, or at the end. As React hears of it: by the setter of the element itself, and an event. */
-const putIn = (target: Box, typed: string) => {
-  const { value, selectionStart, selectionEnd } = target;
-  const isMarked = value !== '' && selectionStart === 0 && selectionEnd === value.length;
-  const text = (isMarked ? '' : value) + typed;
-  Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(target),
-    'value',
-  )?.set?.call(target, text);
-  target.dispatchEvent(new Event('input', { bubbles: true }));
-  // An amount is put in threes as it comes, and is longer then than what was typed.
-  const end = target.value.length;
-  if (target instanceof HTMLTextAreaElement || target.type === 'text')
-    target.setSelectionRange(end, end);
-};
+/** What moves the keyboard or changes something, beside Tab. */
+const DOES = new Set([
+  'Enter',
+  'Delete',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+]);
 
-/** Presses a key where the keyboard is. */
-const press = (name: string, before?: (event: Event) => void) => {
-  const how = { key: name, code: name, bubbles: true, cancelable: true };
-  const at = document.activeElement ?? document.body;
-  const event = new window.KeyboardEvent('keydown', how);
-  before?.(event);
-  at.dispatchEvent(event);
-  at.dispatchEvent(new window.KeyboardEvent('keyup', how));
-};
+/**
+ * What somebody has typed and nobody has got yet, the first first. There is one line of it for the whole page. With one for each box that is
+ * about to open, the letters for the third would come before those for the second when the answers are slow.
+ */
+let typed: (string | Key)[] = [];
+/** What is on its way to open and will be written in. Those that `goesOn` come after another box, so any key is for them. */
+const coming = new Map<object, { goesOn: boolean; wait?: number }>();
+let isGiving = false;
+/** Whether a key is being pressed again here. */
+let isOurs = false;
 
-type Box = HTMLInputElement | HTMLTextAreaElement;
+const isWritten = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.matches('input, textarea'));
 
-const boxHere = () => {
+const boxHere = (): Box | undefined => {
   const { activeElement: at } = document;
 
   return at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement
@@ -48,128 +45,207 @@ const isEditorHere = () =>
   document.activeElement instanceof HTMLElement &&
   document.activeElement.isContentEditable;
 
+/** Whether a letter is heard where the keyboard is: in a box, or on the cell of a list, which it opens. */
+const isHeard = () =>
+  isWritten(document.activeElement) ||
+  document.querySelector('[data-cell][data-spot]') !== null;
+
+const later = (ms = 0) => new Promise((next) => setTimeout(next, ms));
+
+/** In place of what is marked, as the browser would, or at the end. As React hears of it: by the setter of the element itself, and an event. */
+const putIn = (target: Box, text: string) => {
+  const { value, selectionStart, selectionEnd } = target;
+  const isMarked =
+    value !== '' && selectionStart === 0 && selectionEnd === value.length;
+  Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(target),
+    'value',
+  )?.set?.call(target, (isMarked ? '' : value) + text);
+  target.dispatchEvent(new Event('input', { bubbles: true }));
+  // An amount is put in threes as it comes, and is longer then than what was typed.
+  const end = target.value.length;
+  if (target instanceof HTMLTextAreaElement || target.type === 'text')
+    target.setSelectionRange(end, end);
+};
+
 /** Writes in the editor that has the keyboard, which hears it as keys. */
-const writeIn = (keys: string[]) => {
+const writeIn = (keys: (string | Key)[]) => {
   const text = keys
-    .map((one) => (one === 'Enter' ? '\n' : one))
-    .filter((one) => one.length === 1)
+    .map((one) =>
+      typeof one === 'string' ? one : one.key === 'Enter' ? '\n' : '',
+    )
     .join('');
   if (text !== '') document.execCommand('insertText', false, text);
 };
 
-/** Types what nobody has got where the keyboard is by now, such as on a cell that opens at the first letter. */
-const typeAgain = async (keys: string[]) => {
-  for (const [at, key] of keys.entries()) {
-    if (isEditorHere()) return writeIn(keys.slice(at));
-    const box = boxHere();
-    if (box && key.length === 1) putIn(box, key);
-    else press(key);
-    // What the key has opened is there for the next one.
-    await Promise.resolve();
-  }
+/** Presses a key where the keyboard is. Gives back whether nobody has done anything with it. */
+const press = ({ key, shiftKey }: Key) => {
+  const how = { key, code: key, shiftKey, bubbles: true, cancelable: true };
+  const at = document.activeElement ?? document.body;
+  isOurs = true;
+  const isLeft = at.dispatchEvent(new window.KeyboardEvent('keydown', how));
+  isOurs = false;
+  at.dispatchEvent(new window.KeyboardEvent('keyup', how));
+
+  return isLeft;
 };
 
-/** The box that has the keyboard once what the last key did has been drawn, since a field may open only when it is reached. */
-const nextBox = async (): Promise<Box | undefined> => {
-  for (let tries = 0; tries < 20; tries++) {
-    await new Promise((next) => setTimeout(next, tries && 25));
-    const box = boxHere();
-    if (box || isEditorHere()) return box;
-  }
+/** Gives the next letters, or the next key, to whoever has the keyboard. */
+const giveNext = async () => {
+  if (isEditorHere()) return writeIn(typed.splice(0));
+  const box = boxHere();
+  const [next] = typed;
+  if (typeof next === 'string') {
+    if (box === undefined) press({ key: next, shiftKey: false });
+    const key = typed.findIndex((one) => typeof one !== 'string');
+    const many = box === undefined ? 1 : key < 0 ? typed.length : key;
+    const letters = typed.splice(0, many).join('');
+    if (box !== undefined) putIn(box, letters);
 
-  return undefined;
+    return;
+  }
+  typed.shift();
+  if (next.key === MARK) return box?.select();
+  // The browser begins a new line only for a key that somebody presses.
+  if (press(next) && next.key === 'Enter' && box instanceof HTMLTextAreaElement)
+    return putIn(box, '\n');
+  if (box === undefined || typed.length === 0) return;
+  // The box may close only after a moment, and the next one may open only when it is reached.
+  await later();
+  if (boxHere() === box) await later(50);
+  for (
+    let tries = 0;
+    tries < 20 &&
+    typed.length > 0 &&
+    coming.size === 0 &&
+    !isHeard();
+    tries++
+  )
+    await later(25);
+};
+
+const give = async () => {
+  if (isGiving) return;
+  isGiving = true;
+  // An editor puts the place to write where it belongs just after it has taken the keyboard, and a box marks what stands in it.
+  await Promise.resolve();
+  while (typed.length > 0 && coming.size === 0) {
+    await giveNext();
+    // What this has opened is there for the next one.
+    if (typed.length > 0) await later();
+  }
+  isGiving = false;
+  rest();
+};
+
+const hear = (event: KeyboardEvent) => {
+  if (isOurs) return;
+  const { key, shiftKey, target } = event;
+  if (isWritten(target) && typed.length === 0 && !isGiving) return drop();
+  if (key === 'Escape') return drop();
+  // With AltGr one writes such as @, though Windows calls it Ctrl and Alt.
+  const isCommand =
+    (event.ctrlKey || event.metaKey || event.altKey) &&
+    !event.getModifierState('AltGraph');
+  const isMark = isCommand && !event.altKey && key.toLowerCase() === 'a';
+  if (isCommand && !isMark) return;
+  const last = typed.at(-1);
+  // Enter may also be the press that opens it, which is still held, or a second one because nothing has come yet.
+  const isMeant =
+    !event.repeat &&
+    (last !== undefined ||
+      isGiving ||
+      [...coming.values()].some(({ goesOn }) => goesOn));
+  if (isMark) typed.push({ key: MARK, shiftKey });
+  else if (key.length === 1) typed.push(key);
+  else if (key === 'Tab') typed.push({ key, shiftKey });
+  else if (key === 'Backspace') {
+    if (typeof last === 'string') typed.pop();
+    else if (last !== undefined) typed.push({ key, shiftKey });
+  } else if (DOES.has(key) && isMeant) typed.push({ key, shiftKey });
+  else return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+};
+
+const hearPaste = (event: ClipboardEvent) => {
+  if (isWritten(event.target) && typed.length === 0 && !isGiving) return drop();
+  typed.push(...(event.clipboardData?.getData('text') ?? '').split(''));
+  event.preventDefault();
+  event.stopImmediatePropagation();
+};
+
+/** What takes the keyboard first is what was to open. */
+const arrive = ({ target }: FocusEvent) => {
+  if (!isWritten(target)) return;
+  forget();
+  void give();
+};
+
+/** The second press of a double click is still the one on "New". */
+const hearPress = ({ detail }: MouseEvent) => {
+  if (detail < 2) drop();
+};
+
+const forget = () => {
+  coming.forEach(({ wait }) => window.clearTimeout(wait));
+  coming.clear();
+};
+
+const listen = () => {
+  // Those that are there already are not added a second time.
+  window.addEventListener('keydown', hear, true);
+  window.addEventListener('paste', hearPaste, true);
+  window.addEventListener('focusin', arrive, true);
+  window.addEventListener('mousedown', hearPress, true);
+};
+
+const rest = () => {
+  if (coming.size > 0 || typed.length > 0 || isGiving) return;
+  window.removeEventListener('keydown', hear, true);
+  window.removeEventListener('paste', hearPaste, true);
+  window.removeEventListener('focusin', arrive, true);
+  window.removeEventListener('mousedown', hearPress, true);
+};
+
+const drop = () => {
+  typed = [];
+  forget();
+  rest();
 };
 
 /**
  * Keeps what somebody types between a press on "New" and the moment when its name can be written, and does it there: letters, and the Tab or
  * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. The answer ends it, for when nothing opens, and so does a
  * press or Escape: what opens after that is something else. `begun` is what was typed to open it. Whoever ends it with
- * `true` has what nobody has got yet pressed again, where the keyboard is by then.
+ * `true` has what nobody has got yet pressed again, where the keyboard is by then. What `goesOn` comes after a box that is left. It is waited for
+ * as long as that takes, so whoever says so has to end it.
  */
-export const keepTyped = (begun = '') => {
-  /** Letters, and the names of keys between them. */
-  const typed: string[] = [...begun];
-  let isGiven = false;
-  /** The key that is pressed again here. */
-  let ours: Event | undefined;
+export const keepTyped = (begun = '', goesOn = false) => {
+  const one = {};
   const end = (isGoneOn = false) => {
-    window.removeEventListener('keydown', hear, true);
-    window.removeEventListener('paste', hearPaste, true);
-    window.removeEventListener('focusin', give, true);
-    window.removeEventListener('mousedown', hearPress, true);
-    clearTimeout(wait);
-    const left = typed.splice(0);
-    if (isGoneOn) void typeAgain(left);
+    if (!coming.has(one)) return;
+    // What was typed for it is for nobody then, unless something else is on its way.
+    if (!isGoneOn && coming.size === 1) return drop();
+    window.clearTimeout(coming.get(one)?.wait);
+    coming.delete(one);
+    setTimeout(() => void give());
   };
-  const drop = () => {
-    typed.length = 0;
-    end();
-  };
-  /** The second press of a double click is still the one on "New". */
-  const hearPress = ({ detail }: MouseEvent) => {
-    if (detail < 2) drop();
-  };
-  const hear = (event: KeyboardEvent) => {
-    if (event === ours) return;
-    if (isWritten(event.target) && !isGiven) return end();
-    const isMark =
-      (event.ctrlKey || event.metaKey) &&
-      !event.altKey &&
-      event.key.toLowerCase() === 'a';
-    if (!isMark && (event.ctrlKey || event.metaKey || event.altKey)) return;
-    const key = isMark ? MARK : event.key;
-    if (key === 'Escape') return drop();
-    if (key === 'Backspace') typed.pop();
-    // Enter alone may be the press that opens it, which is still held.
-    else if (key.length === 1 || isMark || key === 'Tab' || (key === 'Enter' && typed.length > 0))
-      typed.push(key);
-    else return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  const hearPaste = (event: ClipboardEvent) => {
-    if (isWritten(event.target) && !isGiven) return end();
-    // One letter after the other, since what is longer is the name of a key.
-    typed.push(...(event.clipboardData?.getData('text') ?? '').split(''));
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  const give = async ({ target }: FocusEvent) => {
-    if (isGiven || !isWritten(target)) return;
-    if (target instanceof HTMLElement && target.isContentEditable) {
-      const left = [...typed];
-      end();
-      // An editor puts the place to write where it belongs just after it has taken the keyboard, and hears this as keys.
-      await Promise.resolve();
-      writeIn(left);
-
-      return;
-    }
-    if (typed.length === 0 || !boxHere()) return end();
-    // What is typed from here on comes after the rest.
-    isGiven = true;
-    await Promise.resolve();
-    for (
-      let box = boxHere();
-      box && typed.length > 0;
-      box = typed.length > 0 ? await nextBox() : undefined
-    ) {
-      const key = typed.findIndex((one) => one.length > 1);
-      const letters = typed.splice(0, key < 0 ? typed.length : key).join('');
-      if (letters !== '') putIn(box, letters);
-      else if (typed[0] === MARK) {
-        typed.shift();
-        box.select();
-      } else press(typed.splice(0, 1)[0], (event) => (ours = event));
-    }
-    // No box came after the last key, but the text of a note may, or a cell.
-    end(true);
-  };
-  const wait = setTimeout(() => end(), WAITS);
-  window.addEventListener('keydown', hear, true);
-  window.addEventListener('paste', hearPaste, true);
-  window.addEventListener('focusin', give, true);
-  window.addEventListener('mousedown', hearPress, true);
+  typed.unshift(...begun);
+  coming.set(one, {
+    goesOn,
+    wait: goesOn ? undefined : window.setTimeout(end, WAITS),
+  });
+  listen();
 
   return end;
+};
+
+/** The same for a field that has just opened. Its box may have the keyboard already, or be fetched first. */
+export const keepUntilOpen = (begun = '') => {
+  if (!boxHere() && !isEditorHere()) return keepTyped(begun);
+  typed.unshift(...begun);
+  void give();
+
+  return undefined;
 };

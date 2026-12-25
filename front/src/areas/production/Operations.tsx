@@ -134,7 +134,7 @@ const Operations = () => {
           )}
           <ul className={list}>
             {trouble?.map((job) => (
-              <li key={job.id}>
+              <li key={job.id} data-row={job.id}>
                 <div>
                   <strong>{called(job)}</strong>{' '}
                   <Status color={job.state === 'unsure' ? 'orange' : 'red'}>

@@ -1,0 +1,176 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useEffect, useState } from 'react';
+import { hold, rowsAsStood, standing, whenMissed } from 'scope';
+
+type Row = { id: string; has?: string };
+
+const HIGH = 20;
+let hear: (now: { rows: Row[] }) => void;
+const pressed = jest.fn();
+
+/** A list whose rows stand below each other, where the browser would have them. */
+const List = () => {
+  const [rows, setRows] = useState<Row[]>([]);
+  useEffect(() => {
+    const one = standing<{ rows: Row[] }>(({ rows }) => setRows(rows), rowsAsStood);
+    hear = one.hear;
+    return one.leave;
+  }, []);
+
+  return rows.map(({ id, has }, n) => (
+    <div
+      key={id}
+      data-row={id}
+      ref={(one) => {
+        if (one)
+          one.getBoundingClientRect = () => new DOMRect(0, n * HIGH, 100, HIGH);
+      }}
+      onClick={() => pressed(id)}
+    >
+      {id} {has}
+    </div>
+  ));
+};
+
+const say = (...rows: (string | Row)[]) =>
+  act(async () =>
+    hear({ rows: rows.map((one) => (typeof one === 'string' ? { id: one } : one)) }),
+  );
+const passes = (ms: number) =>
+  act(async () => void (await new Promise((then) => setTimeout(then, ms))));
+const shown = () =>
+  [...document.querySelectorAll('[data-row]')].map((one) =>
+    one.textContent?.trim(),
+  );
+/** Presses where the row with this number stands. */
+const press = (n: number) =>
+  userEvent.pointer([
+    {
+      keys: '[MouseLeft]',
+      target: document.querySelectorAll('[data-row]')[n],
+      coords: { clientX: 5, clientY: n * HIGH + 5 },
+    },
+  ]);
+
+beforeEach(async () => {
+  pressed.mockClear();
+  globalThis.DOMRect ??= class {
+    constructor(
+      readonly left: number,
+      readonly top: number,
+      readonly width: number,
+      readonly height: number,
+    ) {}
+    get right() {
+      return this.left + this.width;
+    }
+    get bottom() {
+      return this.top + this.height;
+    }
+  } as unknown as typeof DOMRect;
+  render(<List />);
+  await say('a', 'b', 'c');
+  await passes(400);
+});
+
+it('leaves rows where they are while a box is open in one, with what each has now', async () => {
+  const letGo = hold();
+  await say('new', { id: 'b', has: 'more' }, 'a');
+  expect(shown()).toEqual(['a', 'b more', 'c']);
+  letGo();
+  await passes(20);
+  expect(shown()).toEqual(['new', 'b more', 'a']);
+});
+
+it('shows what others have done to whoever has gone away from an open box', async () => {
+  const letGo = hold();
+  await say('new', 'a');
+  expect(shown()).toEqual(['a', 'b', 'c']);
+  const later = performance.now() + 61_000;
+  const clock = jest.spyOn(performance, 'now').mockImplementation(() => later);
+  await say('new', 'a', 'b');
+  expect(shown()).toEqual(['new', 'a', 'b']);
+  clock.mockRestore();
+  letGo();
+});
+
+it('leaves rows where they are from when the button goes down until the press is over', async () => {
+  const row = document.querySelector('[data-row="a"]')!;
+  fireEvent.pointerDown(row);
+  await say('new', 'a');
+  expect(shown()).toEqual(['a', 'b', 'c']);
+  fireEvent.pointerUp(row);
+  await passes(20);
+  expect(shown()).toEqual(['a', 'b', 'c']);
+  fireEvent.click(row);
+  await passes(20);
+  expect(shown()).toEqual(['new', 'a']);
+});
+
+it('leaves rows where they are while the pointer is on its way, but not after a press, when somebody waits for what that does', async () => {
+  const move = () => fireEvent.pointerMove(document.body);
+  await passes(1_600);
+  move();
+  await say('new', 'a');
+  expect(shown()).toEqual(['a', 'b', 'c']);
+  await passes(400);
+  expect(shown()).toEqual(['new', 'a']);
+  const row = document.querySelector('[data-row="a"]')!;
+  fireEvent.pointerDown(row);
+  fireEvent.click(row);
+  await passes(20);
+  move();
+  await say('a');
+  expect(shown()).toEqual(['a']);
+});
+
+it('leaves rows where they are while a card is dragged', async () => {
+  const row = document.querySelector('[data-row="a"]')!;
+  fireEvent.pointerDown(row);
+  fireEvent.dragStart(row);
+  fireEvent.pointerCancel(row);
+  await say('new', 'a');
+  expect(shown()).toEqual(['a', 'b', 'c']);
+  fireEvent.dragEnd(row);
+  await passes(20);
+  expect(shown()).toEqual(['new', 'a']);
+});
+
+it('takes a press on a row that has just come there for one beside everything', async () => {
+  const beside = jest.fn();
+  document.body.addEventListener('mousedown', beside);
+  await say('new', 'a', 'b', 'c');
+  await press(1);
+  expect(pressed).not.toHaveBeenCalled();
+  expect(beside.mock.calls.at(-1)[0].target).toBe(document.body);
+  await passes(400);
+  await press(1);
+  expect(pressed.mock.calls).toEqual([['a']]);
+  document.body.removeEventListener('mousedown', beside);
+});
+
+it('opens a row that stood there all the time', async () => {
+  await say('a', 'new', 'b', 'c');
+  await press(0);
+  expect(pressed.mock.calls).toEqual([['a']]);
+});
+
+it('gives nobody what is typed after such a press, and tells so once', async () => {
+  const tell = jest.fn();
+  const heard = jest.fn();
+  const stop = whenMissed(tell);
+  document.addEventListener('keydown', heard);
+  await say('new', 'a');
+  await press(1);
+  await userEvent.keyboard('gc{Enter}');
+  expect(heard).not.toHaveBeenCalled();
+  expect(tell).toHaveBeenCalledTimes(1);
+  await passes(400);
+  await press(1);
+  await userEvent.keyboard('g');
+  expect(heard).toHaveBeenCalledTimes(1);
+  document.removeEventListener('keydown', heard);
+  stop();
+  expect(screen.getByText('a')).toBeVisible();
+});

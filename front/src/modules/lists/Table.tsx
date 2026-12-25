@@ -5,7 +5,7 @@ import { useStore } from 'jotai';
 import { type MouseEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigationType } from 'react-router-dom';
-import { scope, type Where } from 'scope';
+import { hold, scope, type Where } from 'scope';
 import { Key } from 'ts-key-enum';
 import { IconChevronDown, IconChevronRight } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -100,8 +100,8 @@ const Sorry = styled.div`
 /** One group with the places of its lines, counted in rows from the top. */
 type Placed = Part & { part: string; from: number; count: number; isOpen: boolean; foot: boolean };
 
-/** Where the keyboard is: on a row, or on one of its cells. */
-type Spot = { id: string; n: number; column: string | null };
+/** Where the keyboard is: on a row, or on one of its cells, and whether it came there from a box, as it does down a column. */
+type Spot = { id: string; n: number; column: string | null; isOn?: boolean };
 
 /** Where somebody was in a list before they opened something in it. */
 const left = new Map<string, number>();
@@ -274,13 +274,13 @@ export const Table = () => {
   };
 
   const isInView = (line: number) => scroller !== null && line * ROW >= scroller.scrollTop && (line + 1) * ROW < scroller.scrollTop + scroller.clientHeight;
-  const go = (line: number, column: string | null) => {
+  const go = (line: number, column: string | null, isOn?: boolean) => {
     let to = line;
     const step = spot && line < spot.n ? -1 : 1;
     while (to >= 0 && to < lines && lineAt(to)?.is !== 'row') to += step;
     const row = rowAt(to);
     if (!row || !scroller) return;
-    setSpot({ id: row.id, n: to, column });
+    setSpot({ id: row.id, n: to, column, isOn: isOn ?? spot?.isOn });
     const under = scroller.querySelector<HTMLElement>('[data-foot]')?.offsetHeight ?? 0;
     const from = to * ROW;
     if (from < scroller.scrollTop) scroller.scrollTop = from;
@@ -326,6 +326,13 @@ export const Table = () => {
   });
   const hearKey = useStill(() => void (pressed.current = undefined));
   const isEditing = edited !== undefined;
+  // Between two boxes too, or whoever writes down a column that the list is sorted by would come to a row that they have written in already.
+  const isGoingOn = spot?.isOn === true && spot.column !== null;
+  useLayoutEffect(() => (isGoingOn ? hold() : undefined), [isGoingOn]);
+  useLayoutEffect(() => {
+    const n = spot && lineOf(spot.id, spot.n);
+    if (n !== undefined && n !== spot?.n) setSpot((was) => was && { ...was, n });
+  });
   // A row that was scrolled away and comes back is drawn anew, and the box stands over the new one.
   useLayoutEffect(() => {
     if (!edited || edited.element.isConnected) return;
@@ -355,7 +362,11 @@ export const Table = () => {
     if (!way || !spot || spot.column === null) return;
     const at = columns.findIndex(({ field }) => field.name === spot.column);
     const next = way === 'left' ? columns[at - 1] : way === 'right' ? columns[at + 1] : columns[at];
-    go((lineOf(spot.id, spot.n) ?? spot.n) + (way === 'down' ? 1 : 0), next?.field.name ?? spot.column);
+    const here = lineOf(spot.id, spot.n);
+    if (here !== undefined) go(here + (way === 'down' ? 1 : 0), next?.field.name ?? spot.column, true);
+    // Where the row has gone, the one that stood below it stands now, and there is no cell beside this one.
+    else if (way === 'down') go(spot.n, spot.column, true);
+    else setSpot(undefined);
   });
 
   const pick = (id: string, line: number, isRange: boolean) => {

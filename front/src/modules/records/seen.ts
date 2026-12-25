@@ -1,6 +1,6 @@
 import { type createStore, useAtomValue, useStore } from 'jotai';
 import { useEffect, useMemo, useState } from 'react';
-import { type Find, type Kind, scope, useAnswer } from 'scope';
+import { type Find, type Kind, rowsAsStood, scope, useAnswer } from 'scope';
 import { fastDeepEqual } from 'twenty-shared/utils';
 
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
@@ -27,9 +27,19 @@ const place = (id: string) => recordStoreFamilyState.atomFamily(id);
 export const seen = (store: Store, id: string) =>
   store.get(place(id)) as Row | null | undefined;
 
-/** Puts rows where cells read them, each under its id. A row keeps the fields that this answer did not ask for. */
+/** What each store has been given. */
+const given = new WeakMap<Store, WeakSet<Row>>();
+
+/**
+ * Puts rows where cells read them, each under its id. A row keeps the fields that this answer did not ask for. One that goes on standing in a list
+ * after it has gone, or that waits to be shown, is taken in once: it says nothing of what has been saved since.
+ */
 export const see = (store: Store, kind: string, rows: Row[]) => {
+  const met = given.get(store) ?? new WeakSet();
+  given.set(store, met);
   for (const row of rows) {
+    if (met.has(row)) continue;
+    met.add(row);
     const before = store.get(place(row.id));
     const edits = edited.get(row.id);
     if (edits !== undefined) edits.truth = { ...edits.truth, ...row };
@@ -141,6 +151,7 @@ export const useRows = (name: string, ask: Ask | undefined) => {
       return { rows: answer.rows as Row[], rests: answer.rests };
     },
     JSON.stringify(question ?? name),
+    rowsAsStood,
   );
 
   // Of a kind that is not theirs to see nobody is shown any, and there is nothing to wait for.

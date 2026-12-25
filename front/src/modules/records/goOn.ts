@@ -13,10 +13,12 @@ export const goOn = (from: Element | null, record: string, isBack = false) => {
   ];
   const next = all[all.indexOf(from as HTMLElement) + (isBack ? -1 : 1)];
   if (next === undefined) return;
-  keepTyped();
+  const end = keepTyped('', true);
   // The one that is left closes first.
   setTimeout(() => {
     next.scrollIntoView?.({ block: 'nearest' });
     next.click();
+    // It is open by then, or keeps for itself what is typed until it has been fetched.
+    setTimeout(() => end(true));
   });
 };

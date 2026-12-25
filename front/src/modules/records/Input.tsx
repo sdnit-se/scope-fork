@@ -15,7 +15,7 @@ import { FieldInputDropdown } from '@/object-record/record-field/ui/meta-types/i
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { AboutInput } from '@/records/AboutInput';
-import { keepTyped } from '@/records/keepTyped';
+import { keepUntilOpen } from '@/records/keepTyped';
 import { useKind } from '@/records/kinds';
 import { LinkInput } from '@/records/LinkInput';
 import { NameInput } from '@/records/NameInput';
@@ -589,7 +589,7 @@ export const Input = (props: InputProps) => {
     (field.type !== 'choices' || Boolean(field.choices));
   // Some of them are fetched when they are opened, and whoever goes on writing does not wait for that.
   useLayoutEffect(
-    () => (isTyped ? keepTyped(begun) : undefined),
+    () => (isTyped ? keepUntilOpen(begun) : undefined),
     [isTyped, begun],
   );
 

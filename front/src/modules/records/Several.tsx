@@ -32,7 +32,7 @@ import { useMultiItemFieldDismiss } from '@/object-record/record-field/ui/meta-t
 import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/record-field/ui/states/recordFieldInputIsFieldInErrorComponentState';
 import { addressIn, apart } from '@/records/addresses';
 import { led, useCopy, type Way, wayOf } from '@/records/Contacts';
-import { keepTyped } from '@/records/keepTyped';
+import { keepTyped, keepUntilOpen } from '@/records/keepTyped';
 import { allAs, allIn, lookOf, type Row } from '@/records/values';
 import { useTold } from '@/records/useTold';
 import { ContactLink } from '@/ui/field/display/components/internal/ContactLink/ContactLink';
@@ -126,7 +126,8 @@ export const Several = ({ field, row, typed }: SeveralProps) => {
   );
   // The box for a number is fetched when it opens, and reads only what is typed in it, so what was typed before that waits for it.
   useLayoutEffect(
-    () => (way === 'phone' && open.at >= 0 ? keepTyped(typed) : undefined),
+    () =>
+      way === 'phone' && open.at >= 0 ? keepUntilOpen(typed) : undefined,
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     [],
   );

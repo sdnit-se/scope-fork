@@ -395,12 +395,17 @@ it('reads a phone number from its first digit on, also when that opened the cell
     type: 'phone',
     shown: { more: 'more_phones' },
   });
-  const first = open(several, {}, { typed: '0' });
-  await userEvent.keyboard('70-123 45 67');
-  await waitFor(() => expect(first.box()).toHaveFocus());
-  await userEvent.keyboard('{Enter}');
-  expect(first.left[0].saved).toMatchObject({ phone: '+46701234567' });
-  first.unmount();
+  for (const [typed, rest, saved] of [
+    ['0', '70-123 45 67', '+46701234567'],
+    ['+', '45 32 12 34 56', '+4532123456'],
+  ]) {
+    const first = open(several, {}, { typed });
+    await userEvent.keyboard(rest);
+    await waitFor(() => expect(first.box()).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    expect(first.left[0].saved).toMatchObject({ phone: saved });
+    first.unmount();
+  }
 
   const { box, left } = open(several, { phone: '+46701234567' });
   await userEvent.keyboard('08-123 456 78');

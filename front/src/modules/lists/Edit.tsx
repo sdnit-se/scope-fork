@@ -7,7 +7,7 @@ import {
 } from '@floating-ui/react';
 import { useStore } from 'jotai';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { type Field, type Kind } from 'scope';
+import { type Field, hold, type Kind } from 'scope';
 
 import { FieldInputAnchorContextProvider } from '@/object-record/record-field/ui/contexts/FieldInputAnchorContext';
 import {
@@ -56,6 +56,7 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
   const { removeFocusItemFromFocusStackById } = useRemoveFocusItemFromFocusStackById();
   const isWrong = useAtomComponentStateValue(recordFieldInputIsFieldInErrorComponentState, instanceId);
 
+  useLayoutEffect(hold, []);
   useEffect(() => {
     pushFocusItemToFocusStack({
       focusId: instanceId,

@@ -180,6 +180,22 @@ test "a mailing says how many opened and clicked of those who agreed, without pr
     }
 }
 
+test "whoever has agreed to be measured reads that in a mailing to business contacts too" {
+    provide { Trying } {
+        provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
+            sending("on")?
+            let olga = olga()?
+            let emails: Vec<str> = ["anna@acme.example", "bo@acme.example"]
+            let (list, people) = listed_people(olga, emails)?
+            let _ = tried(olga, "consent.record", scope.audience.RecordConsent { person: people[0], email: emails[0].clone(), about: "measuring", yes: true, source: "Ticked", happened: "2026-03-01T10:00:00Z" })?
+            assert pressed(olga, mail_to(olga, list, "business")?).len() == 36
+            let _ = all_done()?
+            let pages = [page_in(Posted.posted().filter({ it => it.starts_with("mail to $email") })[0].clone()) for email in emails]
+            assert pages[0].contains("s kontakter") && pages[0].contains("/marketing/e/o/") && pages[0].contains("Du har sagt ja") && !pages[1].contains("Du har sagt ja")
+        }
+    }
+}
+
 /// The nightly round, now.
 priv fn forgotten_now() needs { Db, Vault, Outside, std.Log } fails { Refusal } {
     let _ = Db.ask(sql"UPDATE call SET due = now(), id = gen_random_uuid() WHERE timer = 'measuring.forget'")?

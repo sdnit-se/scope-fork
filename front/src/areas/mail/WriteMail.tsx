@@ -121,7 +121,9 @@ export default function WriteMail() {
     );
 
     if (done) {
-      setHanded({ note: reviewed.mail.note, draft });
+      // Without the note of an earlier try, or Edit would find that one taken and show once more how it went.
+      const { note: _, ...written } = draft;
+      setHanded({ note: reviewed.mail.note, draft: written });
       letGo();
       setReview(undefined);
     }

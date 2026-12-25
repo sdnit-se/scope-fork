@@ -69,7 +69,8 @@ export type CurrencyInputProps = {
   onTab?: (newText: string) => void;
   onShiftTab?: (newText: string) => void;
   onClickOutside: (event: MouseEvent | TouchEvent, inputValue: string) => void;
-  onChange?: (newText: string) => void;
+  /** `isAtEnd` says whether it was typed at the end of what stands there. */
+  onChange?: (newText: string, isAtEnd: boolean) => void;
   onSelect?: (newText: string) => void;
 };
 
@@ -132,7 +133,12 @@ export const CurrencyInput = ({
             placeholder={placeholder}
             autoFocus={autoFocus}
             value={value}
-            onChange={({ target }) => onChange?.(target.value)}
+            onChange={({ target }) =>
+              onChange?.(
+                target.value,
+                target.selectionStart === target.value.length,
+              )
+            }
             {...marksAll}
           />
         </StyledInput>

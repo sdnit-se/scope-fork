@@ -26,14 +26,21 @@ const deal = kind('deal', [
 
 type Change = { kind: string; id: string; make?: boolean; set: object };
 
-/** The server's answer to every call, and what it was asked to change. */
-const serve = (status = 200, refusal?: object) => {
+/** The server's answer to every call, and what it was asked to change. `there` are the records that it has, for whoever asks. */
+const serve = (status = 200, refusal?: object, there: { id: string }[] = []) => {
   const changed: Change[][] = [];
   globalThis.fetch = jest.fn((address: string, { body }: { body?: string }) => {
     if (!address.endsWith('/do')) return new Promise(() => {});
     const { steps } = JSON.parse(body ?? '{}') as {
       steps: { do: string; with: { changes: Change[] } }[];
     };
+    if (steps[0].do === 'find')
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({ answers: [{ rows: there, rests: [] }] }),
+      });
     changed.push(...steps.map((step) => step.with.changes));
 
     return Promise.resolve({
@@ -257,6 +264,7 @@ it('offers what somebody wrote and never made when they begin again, also after 
   expect(screen.queryByText('Åkeriet')).toBeNull();
   expect(sessionStorage.getItem('unsent')).toContain('Åkeriet');
   // The button above the first field is no field to go back to.
+  await screen.findByRole('button', { name: 'Hämta det' });
   await userEvent.tab();
   expect(await screen.findByPlaceholderText('place')).toHaveFocus();
   await userEvent.click(screen.getByRole('button', { name: 'Hämta det' }));
@@ -313,4 +321,26 @@ it('makes one record when the page was loaded anew before the answer came', asyn
   await waitFor(() => expect(second).toHaveLength(1));
   expect(second).toMatchObject([[{ set: { name: 'Åkeriet', place: 'Umeå' } }]]);
   expect(second).toEqual(first);
+});
+
+it('does not have the next record written over one that was made while no answer came', async () => {
+  const world = around([deal]);
+  const first = serve(503, { code: 'busy', sentence: 'No answer.' });
+  await begin(world);
+  await userEvent.type(await screen.findByRole('textbox'), 'Åkeriet');
+  await make();
+  await screen.findByText('No answer.', undefined, { timeout: 5_000 });
+  cleanup();
+
+  const [{ id }] = first[0];
+  const second = serve(200, undefined, [{ id }]);
+  await begin(world);
+  expect(await screen.findByText(/fast inget svar kom/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Hämta det' })).toBeNull();
+  expect(sessionStorage.getItem('unsent')).not.toContain('Åkeriet');
+  await userEvent.type(await screen.findByRole('textbox'), 'Varvet');
+  await make();
+  await waitFor(() => expect(second).toHaveLength(1));
+  expect(second[0]).toMatchObject([{ make: true, set: { name: 'Varvet' } }]);
+  expect(second[0][0].id).not.toBe(id);
 });

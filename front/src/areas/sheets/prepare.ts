@@ -30,6 +30,7 @@ export type Sentences = {
   twice: string;
   needed: (field: string) => string;
   several: string;
+  nothing: string;
   nobody: (field: string, value: string) => string;
 };
 
@@ -156,12 +157,12 @@ const thoseWith = async (
 
 /**
  * Finds out which record each row is already and which records it links to. A row that fits two records, or that is in the file
- * twice, says so. One that would set nothing, such as a subheading in a column that is left out, is no record and is not there.
+ * twice, says so, and so does one that would set nothing, such as a subheading in a column that is left out.
  */
 export const matched = async (
   kind: Kind,
   places: (Place | undefined)[],
-  all: Line[],
+  lines: Line[],
   /** The rows that somebody has left out, by their `nr`. */
   left: Set<number>,
   say: Sentences,
@@ -169,11 +170,6 @@ export const matched = async (
   known: Known,
 ): Promise<Line[]> => {
   const used = places.filter((place) => place !== undefined);
-  const lines = all.filter(
-    (line) =>
-      line.wrong.size > 0 ||
-      Object.keys(changeOf(kind, places, line, false)?.set ?? {}).length > 0,
-  );
   const names = namesIt(kind)
     .map(({ name }) => name)
     .filter((name) => used.some((place) => idOf(place) === name));
@@ -255,6 +251,9 @@ export const matched = async (
       for (const field of needed)
         if (!line.says.has(field.name))
           next.why = say.needed(word(field.words));
+    const set = changeOf(kind, places, line, false)?.set ?? {};
+    if (!next.is && line.wrong.size === 0 && Object.keys(set).length === 0)
+      next.why = say.nothing;
     // A link is kept as the record that it leads to.
     next.says = new Map(
       [...line.says].map(([place, value]) => [

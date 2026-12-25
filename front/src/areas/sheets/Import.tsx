@@ -345,6 +345,7 @@ const Steps = ({ kind, onClose }: ImportProps) => {
             twice: t`The same record stands twice in the file.`,
             needed: (field) => t`${field} is needed.`,
             several: t`This fits two records that are here.`,
+            nothing: t`There is nothing to save in this row.`,
             nobody: (field, value) => t`${field}: ${value} is not here.`,
           },
           word,

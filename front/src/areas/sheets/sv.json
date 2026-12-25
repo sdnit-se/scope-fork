@@ -39,6 +39,7 @@
   "The rows that were saved together with it stay.": "De rader som sparades tillsammans med den är kvar.",
   "The same record stands twice in the file.": "Samma post står två gånger i filen.",
   "There is nothing to export.": "Det finns inget att exportera.",
+  "There is nothing to save in this row.": "Det finns inget att spara på raden.",
   "There is nothing under the headings in this file.": "Det finns inget under rubrikerna i filen.",
   "This file cannot be read. It has to be .xlsx, .xls or .csv.": "Filen går inte att läsa. Den måste vara .xlsx, .xls eller .csv.",
   "This fits two records that are here.": "Det här stämmer in på två poster som finns här.",

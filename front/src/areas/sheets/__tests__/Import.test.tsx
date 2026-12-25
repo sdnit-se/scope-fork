@@ -100,10 +100,30 @@ it('makes no record of a row that says nothing in the columns that are used', as
     '3;;;',
   );
   await look();
-  expect(names()).toEqual(['Fjäll']);
+  expect(
+    screen.getAllByText('Det finns inget att spara på raden.'),
+  ).toHaveLength(2);
   await press('Spara 1 rader');
   await screen.findByText('Importen är klar');
   expect(sent.map(({ set }) => set)).toEqual([{ name: 'Fjäll' }]);
+  screen.getByText('Rad 4');
+});
+
+it('keeps a row whose only cell is emptied, so that it can be written anew', async () => {
+  await bring('name;domain', 'fjell.example;', 'Berg;');
+  await look();
+  await userEvent.clear(screen.getByDisplayValue('fjell.example'));
+  await userEvent.tab();
+  await screen.findByText('Det finns inget att spara på raden.');
+  await userEvent.type(
+    screen.getByRole('textbox', { name: /^domain.*, 2$/ }),
+    'fjell.example{Enter}',
+  );
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Spara 2 rader' }),
+  );
+  await screen.findByText('Importen är klar');
+  expect(sent[0].set).toEqual({ domain: 'fjell.example' });
 });
 
 it('shows all rows again when none is left that cannot be saved', async () => {

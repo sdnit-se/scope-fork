@@ -1,16 +1,19 @@
 /// Whether what is done all day reads only what it needs, however much there is: the lists that people open in the morning, a customer with all
-/// that has happened, a search, and a note that is saved. PostgreSQL counts the rows that each of them reads. It is not to read all that is
+/// that has happened, a search, a note that is saved, and who on a list a mailing goes to. PostgreSQL counts the rows that each of them reads. It is not to read all that is
 /// there where there is a way round, so what goes over most of a table here has none, and would take ten times as long with ten times the rows.
 namespace scope
 
-/// A company's years in a moment: 1,000 people at 200 companies, and 5,000 notes about them.
+/// A company's years in a moment: 1,000 people at 200 companies, 5,000 notes about them, and a mailing list with 100 of them on it.
 priv const YEARS: str = """
     SET session_replication_role = replica;
     CREATE TEMP TABLE c AS SELECT gen_random_uuid() AS id, i FROM generate_series(1, 200) i; CREATE TEMP TABLE p AS SELECT gen_random_uuid() AS id, i FROM generate_series(1, 1000) i;
     CREATE TEMP TABLE n AS SELECT gen_random_uuid() AS id, i FROM generate_series(1, 5000) i; CREATE TEMP TABLE a AS SELECT gen_random_uuid() AS id, n.id AS item, p.id AS target FROM n JOIN p ON p.i = n.i % 1000 + 1;
-    INSERT INTO record SELECT id, 'company' FROM c UNION ALL SELECT id, 'person' FROM p UNION ALL SELECT id, 'note' FROM n UNION ALL SELECT id, 'about' FROM a;
+    CREATE TEMP TABLE d AS SELECT gen_random_uuid() AS id, i FROM p; CREATE TEMP TABLE l AS SELECT gen_random_uuid() AS id; CREATE TEMP TABLE o AS SELECT gen_random_uuid() AS id, p.id AS person FROM p WHERE i <= 100;
+    INSERT INTO record SELECT id, 'company' FROM c UNION ALL SELECT id, 'person' FROM p UNION ALL SELECT id, 'note' FROM n UNION ALL SELECT id, 'about' FROM a UNION ALL SELECT id, 'address' FROM d UNION ALL SELECT id, 'list' FROM l UNION ALL SELECT id, 'listed' FROM o;
     INSERT INTO company (id, made_at, name) SELECT id, now(), 'Company ' || i FROM c;
-    INSERT INTO person (id, made_at, given, family, company) SELECT p.id, now(), 'Given', 'Family' || p.i, c.id FROM p JOIN c ON c.i = p.i % 200 + 1;
+    INSERT INTO person (id, made_at, given, family, company, email) SELECT p.id, now(), 'Given', 'Family' || p.i, c.id, 'p' || p.i || '@acme.example' FROM p JOIN c ON c.i = p.i % 200 + 1;
+    INSERT INTO address (id, made_at, key) SELECT id, now(), address_key('p' || i || '@acme.example') FROM d;
+    INSERT INTO list (id, made_at, name) SELECT id, now(), 'News' FROM l; INSERT INTO listed (id, made_at, list, person) SELECT o.id, now(), l.id, o.person FROM o, l;
     INSERT INTO note (id, made_at, heading, body, sort, happened) SELECT id, now() - i * interval '1 hour', CASE WHEN i % 2 = 0 THEN 'About ' || i END, 'We spoke of boat' || i || ' and more', 'call', now() - i * interval '1 hour' FROM n;
     INSERT INTO about (id, made_at, item, target) SELECT id, now(), item, target FROM a;
     INSERT INTO change (at, kind, record, now) SELECT now(), 'note', id, '{"sort":"call"}' FROM n; INSERT INTO change (at, kind, record, now) SELECT now(), 'about', id, '{"item":"x"}' FROM a;
@@ -25,7 +28,7 @@ priv struct ReadSoFar { name: str, there: u64, read: u64 }
 /// How many rows have been read of each table that grows by the day, and how many there are.
 priv fn read_so_far() -> Vec<ReadSoFar> needs { Db } fails { Refusal } {
     let _ = Db.ask(sql"SELECT pg_stat_force_next_flush()")?
-    rows(sql"SELECT relname AS name, n_live_tup AS there, seq_tup_read + idx_tup_fetch AS read FROM pg_stat_user_tables WHERE relname IN ('note', 'about', 'change', 'word', 'record') ORDER BY 1")?
+    rows(sql"SELECT relname AS name, n_live_tup AS there, seq_tup_read + idx_tup_fetch AS read FROM pg_stat_user_tables WHERE relname IN ('note', 'about', 'change', 'word', 'record', 'address') ORDER BY 1")?
 }
 
 test "what is done all day reads only what it needs, however much there is" {
@@ -33,7 +36,7 @@ test "what is done all day reads only what it needs, however much there is" {
         provide { Db.Session(trial()?), Vault.Live(WORD), Outside.Pretend } {
             let sven = hired("Sven", ["seller"])?
             Db.say(YEARS)?
-            let (person, note) = (uuid(Db.ask(sql"SELECT id FROM person WHERE family = 'Family7'")?)?, new_id()?)
+            let (person, note, list) = (uuid(Db.ask(sql"SELECT id FROM person WHERE family = 'Family7'")?)?, new_id()?, uuid(Db.ask(sql"SELECT id FROM list")?)?)
             let about = "{\"field\":\"about\",\"is\":\"$person\"}"
             let done: Vec<(str, Step)> = [
                 ("people by latest activity", step("find", asking("person", r#"{"fields":["name","company","latest"],"order":["-latest"]}"#))),
@@ -46,6 +49,7 @@ test "what is done all day reads only what it needs, however much there is" {
                 ("notes by title", step("find", asking("note", r#"{"fields":["title"],"order":["title"]}"#))),
                 ("notes by title, from the end", step("find", asking("note", r#"{"fields":["title"],"order":["-title"]}"#))),
                 ("a search", step("search", Search { words: "boat77" })),
+                ("who on a list a mailing goes to", step("audience", scope.audience.AskAudience { list })),
                 ("a new note", step("change", these([Change.make("note", note, [to("body", "Met")]), about_it(note, person)?]))),
                 ("a person who is changed", step("change", these([Change.to("person", person, [to("title", "Chief")])]))),
             ]

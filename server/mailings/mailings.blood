@@ -332,8 +332,10 @@ priv fn values_of(one: view scope.audience.Somebody) -> scope.designer.Values {
     scope.designer.Values { first_name: one.given.clone(), company: one.company_name(), title: one.title.clone(), owner_name: one.seller() }
 }
 
-priv fn drawn_for(mail: scope.designer.Whole, brand: scope.designer.Brand, values: scope.designer.Values) -> scope.designer.Drawn {
-    scope.designer.drawn(mail.look, mail.content, if mail.ground == .Some("business") { brand.to_contacts(values.company) } else { brand.clone() }, values, .Leaves)
+priv fn drawn_for(mail: scope.designer.Whole, brand: scope.designer.Brand, values: scope.designer.Values, measured: bool = false) -> scope.designer.Drawn {
+    let theirs = if mail.ground == .Some("business") { brand.to_contacts(values.company) } else { brand.clone() }
+    if measured { theirs.why = "${theirs.why} $MEASURED".trim().clone() }
+    scope.designer.drawn(mail.look, mail.content, theirs, values, .Leaves)
 }
 
 /// Addresses that a test may go to for whoever asks.
@@ -632,9 +634,7 @@ priv fn draw_copies(ask: DrawMailing) -> scope.Nothing needs { scope.Records, sc
             continue
         }
         let measured = agreed.contains(one.id)
-        let brand = mailing.content.brand.clone()
-        if measured { brand.why = "${brand.why} $MEASURED".trim().clone() }
-        let made = drawn_for(mailing.content.mail, brand, in_month(one.values, mailing.month))
+        let made = drawn_for(mailing.content.mail, mailing.content.brand, in_month(one.values, mailing.month), measured)
         let way = ways[letters.len()].clone()
         // Nobody gets one that they cannot stop.
         if !made.html.contains("href=\"${scope.designer.WAY_OUT}\"") || !made.text.contains(scope.designer.WAY_OUT) { fail scope.Refusal.new(.Broken, "The mail has no way out in it, so it does not go.") }

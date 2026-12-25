@@ -5,7 +5,7 @@ import { type Operations, scope, useFind } from 'scope';
 
 import { addressesIn } from '@/records/addresses';
 import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
-import { useDraft } from '~/areas/unsent';
+import { asWritten, useDraft } from '~/areas/unsent';
 import { moment } from '~/areas/mailbox/mail';
 import { word } from '~/areas/word';
 import { MailPanel, useOneAtATime } from './MailPanel';
@@ -20,8 +20,9 @@ type Draft = Record<
   | 'subject'
   | 'text'
   | 'answers'
-  /** The note that it was last sent as, for whoever never heard whether it went. */
-  | 'note',
+  /** The note that it was last sent as, for whoever never heard whether it went, and all that was written then. */
+  | 'note'
+  | 'sent',
   string
 >;
 
@@ -48,6 +49,7 @@ export default function WriteMail() {
     begun?.senders.find((one) => one.address === draft.from)?.address ??
     begun?.senders.find((one) => one.usual)?.address ??
     '';
+  const now = asWritten<Draft>(draft, 'note', 'sent');
   const asked = useSearchParams()[0].get('to');
   const [phrase, setPhrase] = useState('');
   const [review, setReview] = useState<Review>();
@@ -67,14 +69,15 @@ export default function WriteMail() {
     where: { field: 'id', is: note || tried || id },
   })?.find((one) => one.id === (note || tried));
 
-  // The page was gone before the answer came, and the mail had been taken. Whoever finds it here still would send it twice.
+  // No answer came, and the mail had been taken. Whoever finds it here still would send it twice. What was written since is another one.
   const isTaken = !note && !busy && went !== undefined;
   useEffect(() => {
     if (!isTaken) return;
-    const { note: taken = '', ...written } = draft;
+    const { note: taken = '', sent, ...written } = draft;
     setHanded({ note: taken, draft: written });
     setReview(undefined);
-    letGo();
+    if (now === sent) letGo();
+    else write({ note: '', sent: '' });
     // oxlint-disable-next-line react/exhaustive-deps
   }, [isTaken]);
 
@@ -114,7 +117,7 @@ export default function WriteMail() {
 
   const send = async (reviewed: Review) => {
     const call = { mail: reviewed.mail, seal: reviewed.seal, links };
-    write({ note: reviewed.mail.note });
+    write({ note: reviewed.mail.note, sent: now });
     // The same id again is the same mail, so asking once more after a broken line sends nothing twice.
     const done = await run(() =>
       scope.act('mail.write', call, { id: reviewed.mail.note }),
@@ -122,7 +125,7 @@ export default function WriteMail() {
 
     if (done) {
       // Without the note of an earlier try, or Edit would find that one taken and show once more how it went.
-      const { note: _, ...written } = draft;
+      const { note: _, sent: __, ...written } = draft;
       setHanded({ note: reviewed.mail.note, draft: written });
       letGo();
       setReview(undefined);
@@ -211,6 +214,9 @@ export default function WriteMail() {
                 : t`Look in Sent in your Gmail and say here what happened. Do not send it again before you have looked.`}{' '}
           {state === 'not_sent' && word(went?.went_why ?? '')}
         </p>
+        {state !== 'not_sent' && now !== '[]' && (
+          <p>{t`What you have written since is still here. Press Write a new mail.`}</p>
+        )}
         {state === 'unsure' && settled(note)}
         <div className="actions last">
           {state === 'not_sent' ? (

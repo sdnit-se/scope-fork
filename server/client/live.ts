@@ -17,7 +17,8 @@ export function useAnswer<T extends { rests: string[] }>(ask: () => Promise<T>, 
   const [now, show] = useState<{ answer?: T; sorry?: string }>({})
   const { hear, leave } = useMemo(() => standing<T>((answer) => { takes?.(answer); show({ answer }) }, asStood), [key])
   useEffect(() => leave, [leave])
-  useEffect(() => scope.watch(ask, hear, (e) => show((was) => ({ ...was, sorry: sentence(e) }))), [hear])
+  // What has been closed to whoever looks goes from their screen too. When nobody answers, what was there stays.
+  useEffect(() => scope.watch(ask, hear, (e) => show(({ answer }) => ({ answer: e instanceof Refused && ["forbidden", "unknown"].includes(e.refusal.code) ? undefined : answer, sorry: sentence(e) }))), [hear])
   return now
 }
 

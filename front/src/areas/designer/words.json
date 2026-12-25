@@ -404,6 +404,7 @@
   "stop.customers": "Din roll får inte skicka till kunder. Be en admin ge dig en roll som får det under Åtkomst. Du kan ändå välja lista, se vilka som får mejlet och skicka ett test till dig själv.",
   "stop.heavy": "Bilderna i mejlet är för stora tillsammans för att skickas. Ta bort en bild eller använd mindre bilder.",
   "stop.no_sender": "Du kan inte skicka från den avsändaren. Välj en annan avsändare.",
+  "stop.no_subject": "Mejlet har inget ämne än. Gå till Utforma och skriv ett innan det skickas.",
   "stop.off": "E-post från Scope står på Av i Utskick och automation, så mejlet kan inte skickas just nu. Den som ansvarar för CRM kan ändra det.",
   "stop.only_tests": "E-post från Scope står på Bara test. Just nu får bara testadresserna mejlet, de andra först när det står på På.",
   "stop.under_way": "Mejlet är schemalagt eller skickat och kan inte ändras. Gör en kopia för att skicka det igen.",

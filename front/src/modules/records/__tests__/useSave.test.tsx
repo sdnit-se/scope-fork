@@ -2,11 +2,16 @@ import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Refused, scope } from 'scope';
 
+import {
+  type CurrentWorkspaceMember,
+  currentWorkspaceMemberState,
+} from '@/auth/states/currentWorkspaceMemberState';
 import { around, field, kind } from '@/records/__tests__/cell';
 import { see, seen } from '@/records/seen';
 import { useMake } from '@/records/useMake';
-import { useInputSave, useSave } from '@/records/useSave';
+import { useInputSave, useSave, useSendKept } from '@/records/useSave';
 import { type Values } from '@/records/values';
+import { lookWith } from '~/areas/signin/standing';
 
 const deal = kind('deal', [
   field('name'),
@@ -113,8 +118,9 @@ it('sends two edits of the same field one after the other', async () => {
   expect(name()).toBe('Second');
 });
 
-const open = () => {
+const open = (me?: CurrentWorkspaceMember) => {
   const { store, World } = around([deal]);
+  if (me) store.set(currentWorkspaceMemberState.atom, me);
   see(store, 'deal', [{ id: '1', name: 'Boats', company: null }]);
   const { result } = renderHook(() => useInputSave('deal', '1'), {
     wrapper: World,
@@ -147,19 +153,60 @@ it('does not write over what a colleague saved while an input was open, unless o
   ]);
 });
 
-it('keeps what was typed while the network is gone, and sends the same call when it is back', async () => {
+const away = () =>
+  new Refused({ code: 'busy', sentence: 'Scope cannot be reached. Try again.' });
+const out = () => new Refused({ code: 'signed-out', sentence: 'Sign in.' });
+
+it('keeps what was typed while the server is away, says so, and sends the same call until it answers', async () => {
+  jest.useFakeTimers();
   const call = jest
     .spyOn(scope, 'call')
-    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockRejectedValueOnce(away())
+    .mockRejectedValueOnce(away())
     .mockResolvedValue({ ...said });
   const { store, save } = open();
-  await act(() => save({ name: 'Åkdon' }));
-  expect(seen(store, '1')?.name).toBe('Boats');
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Försök igen' }),
-  );
-  await waitFor(() => expect(seen(store, '1')?.name).toBe('Åkdon'));
-  expect(call.mock.calls[1]).toEqual(call.mock.calls[0]);
+  const saving = save({ name: 'Åkdon' });
+  await act(() => jest.advanceTimersByTimeAsync(5_000));
+  expect(seen(store, '1')?.name).toBe('Åkdon');
+  expect(screen.getByText(/Det du skrev är inte sparat än/)).toBeVisible();
+
+  await act(() => jest.advanceTimersByTimeAsync(5_000));
+  expect(await saving).toBe(true);
+  expect(seen(store, '1')?.name).toBe('Åkdon');
+  expect(call).toHaveBeenCalledTimes(3);
+  expect(call.mock.calls[2]).toEqual(call.mock.calls[0]);
+  expect(screen.queryByText(/Det du skrev är inte sparat än/)).toBeNull();
+  expect(
+    screen.getByText('Scope svarar igen, och det du skrev är sparat.'),
+  ).toBeVisible();
+  jest.useRealTimers();
+});
+
+it('sends what was typed when the session ended once they are in again', async () => {
+  const me = { id: 'm1' } as CurrentWorkspaceMember;
+  const call = jest.spyOn(scope, 'call').mockRejectedValue(out());
+  lookWith(async () => false);
+  const { store, save } = open(me);
+  await act(async () => expect(await save({ name: 'Åkdon' })).toBe(false));
+
+  // Another page, where nothing of the record has been seen yet.
+  call.mockClear().mockResolvedValue({ ...said });
+  const next = around([deal]);
+  next.store.set(currentWorkspaceMemberState.atom, me);
+  renderHook(useSendKept, { wrapper: next.World });
+  expect(
+    await screen.findByText('Det du skrev senast är sparat nu.'),
+  ).toBeVisible();
+  expect(changes(call)).toEqual([
+    {
+      kind: 'deal',
+      id: '1',
+      set: { name: 'Åkdon' },
+      from: { name: 'Boats' },
+    },
+  ]);
+  expect(localStorage).toHaveLength(0);
+  expect(store).not.toBe(next.store);
 });
 
 it('makes a record once when one presses again after an answer was lost', async () => {

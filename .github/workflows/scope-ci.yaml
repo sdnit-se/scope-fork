@@ -91,7 +91,7 @@ jobs:
           PROGRAMS = {
               "front": ("front/", "server/client/"),
               "move": ("move/base/", "move/prove/", "move/main.blood", "move/check.sh", "move/package.blood", *BLOOD),
-              "server": ("server/base/", "server/client/", "server/prove/", "server/main.blood", "server/check.sh", "server/package.blood", *BLOOD),
+              "server": ("server/base/", "server/client/", "server/letters/", "server/prove/", "stand/smtp.blood", "stand/amazon.blood", "server/main.blood", "server/check.sh", "server/package.blood", *BLOOD),
               "stand": ("stand/", "start", "front/look.ts", *BLOOD),
           }
           # What a change beside these can break is seen by one part of their checks. The queue tries all of `move` and the server then, or main
@@ -292,9 +292,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.programs) }}
     env:
-      # Blood 0.0.22 with our patch, from blood.yaml: only what a change touches is compiled again, and it is the right code.
-      BLOOD: https://github.com/sdnit-se/scope/releases/download/scope-blood-0.0.22-f17454a9/scope-blood-0.0.22-f17454a9-linux-x86_64.tar.gz
-      BLOOD_SHA256: c9285994c0d21f7cd136ca0c3b0582bedf81cdceac3d70e3aa76a4c8f386fb55
+      # Blood 0.0.22 with our patches, from blood.yaml: only what a change touches is compiled again, and it is the right code.
+      BLOOD: https://github.com/sdnit-se/scope/releases/download/scope-blood-0.0.22-b89a2ae8/scope-blood-0.0.22-b89a2ae8-linux-x86_64.tar.gz
+      BLOOD_SHA256: 873a8cc16c44b44a487ee819af8b83761de9720e80a60469ba1475a1448f25ca
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

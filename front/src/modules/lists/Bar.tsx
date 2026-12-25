@@ -1,6 +1,6 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Where } from 'scope';
 import { LightButton, SearchInput } from 'twenty-ui/components/input';
 import { Dropdown } from 'twenty-ui/components/navigation';
@@ -115,10 +115,20 @@ const TestChip = ({ list, where, n }: { list: List; where: Where; n: number }) =
   const said = useSaid(at?.field, test);
   const iconOf = useFieldIcon();
   const change = (next: Where | undefined) => tests.change(n, next);
+  // One whose value has been taken away stays until the menu closes, which hangs on it.
+  const isEmptied = useRef(false);
   const inside = testsIn(where.any ? { all: where.any } : where.none ? { all: where.none } : where).length;
 
   return (
-    <DropdownRoot dropdownId={`${place}-test-${n}`} type="picker" onOpenChange={tests.end}>
+    <DropdownRoot
+      dropdownId={`${place}-test-${n}`}
+      type="picker"
+      onOpenChange={() => {
+        if (isEmptied.current) change(undefined);
+        isEmptied.current = false;
+        tests.end();
+      }}
+    >
       <Dropdown.Trigger
         nativeButton={false}
         render={
@@ -131,7 +141,7 @@ const TestChip = ({ list, where, n }: { list: List; where: Where; n: number }) =
         }
       />
       <DropdownContent align="start" sideOffset={8} width={GenericDropdownContentWidth.ExtraLarge}>
-        {at ? <TestMenu kind={kind} where={where} onChange={(next) => next && change(next)} /> : <GroupMenu kind={kind} where={where} onChange={change} />}
+        {at ? <TestMenu kind={kind} where={where} onChange={(next) => { isEmptied.current = !next; if (next) change(next); }} /> : <GroupMenu kind={kind} where={where} onChange={change} />}
       </DropdownContent>
     </DropdownRoot>
   );

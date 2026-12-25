@@ -2,6 +2,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { styled } from '@linaria/react';
 import { useRef } from 'react';
 
+import { InputSorry } from '@/ui/field/input/components/InputSorry';
 import { useRegisterInputEvents } from '@/ui/input/hooks/useRegisterInputEvents';
 import { CURRENCIES } from '@/ui/input/components/internal/currency/constants/Currencies';
 import { CurrencyPickerDropdownButton } from '@/ui/input/components/internal/currency/components/CurrencyPickerDropdownButton';
@@ -43,14 +44,6 @@ const StyledIcon = styled.div`
   align-items: center;
   display: flex;
   padding-left: ${themeCssVariables.spacing[1]};
-`;
-
-const StyledSorry = styled.p`
-  color: ${themeCssVariables.color.red};
-  font-size: ${themeCssVariables.font.size.sm};
-  margin: 0;
-  max-width: 260px;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
 `;
 
 export type CurrencyInputProps = {
@@ -130,7 +123,7 @@ export const CurrencyInput = ({
           />
         </StyledInput>
       </StyledContainer>
-      {sorry !== undefined && <StyledSorry role="alert">{sorry}</StyledSorry>}
+      <InputSorry sorry={sorry} />
     </div>
   );
 };

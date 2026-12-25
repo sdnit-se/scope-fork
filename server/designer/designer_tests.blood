@@ -165,7 +165,7 @@ test "a picture comes in parts, is there once whatever it is called, and is show
             assert at(tried(sven, "find", asking("picture", "{}"))?, "rows.0.size") == "20000"
             let text = std.enc.base64_str("<svg onload=alert(1)>", .Standard)
             let odd = Db.ask(sql"SELECT encode(sha256(decode($text, 'base64')), 'hex')")?
-            assert refusal(sven, "picture.add", scope.designer.AddPicture { sha: odd, name: .None, part: 0, parts: 1, data: text }).starts_with("invalid: Only PNG, JPEG and WebP")
+            assert refusal(sven, "picture.add", scope.designer.AddPicture { sha: odd, name: .None, part: 0, parts: 1, data: text }).starts_with("invalid: Only PNG and JPEG")
             assert refusal(sven, "picture.add", scope.designer.AddPicture { sha: "0".repeat(64), name: .None, part: 0, parts: 1, data: std.enc.base64_str(bytes, .Standard) }) == "invalid: The picture did not come whole. Try again." && shown_picture("0".repeat(64))? == "404"
         }
     }

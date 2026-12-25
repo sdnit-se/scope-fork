@@ -1,6 +1,12 @@
 import { t } from '@lingui/core/macro';
-import { useStore } from 'jotai';
-import { createContext, useCallback, useContext, useRef } from 'react';
+import { useAtomValue, useStore } from 'jotai';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+} from 'react';
 import { Refused, scope, sentence } from 'scope';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath } from 'twenty-shared/utils';
@@ -8,10 +14,13 @@ import { useToast } from 'twenty-ui/components/feedback';
 import { Button } from 'twenty-ui/primitives/input';
 import { v4 } from 'uuid';
 
+import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { edit, see, seen } from '@/records/seen';
 import { fieldOf, kindOf, kindsState } from '@/records/kinds';
+import { keepEdit, keptEdits, type Unsaved } from '@/records/unsaved';
 import { lookOf, type Values } from '@/records/values';
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
+import { isStillIn } from '~/areas/signin/standing';
 import { word } from '~/areas/word';
 
 export type Made = { kind: string; id: string; values?: Values };
@@ -53,6 +62,7 @@ export const useSorry = () => {
         error instanceof Refused
           ? error.refusal
           : { code: undefined, record: undefined };
+      if (code === 'signed-out') void isStillIn();
       const toast = enqueueToast({
         status: 'error',
         children: word(sentence(error)),
@@ -118,18 +128,160 @@ type Saving = {
   made?: Made[];
   /** What somebody had before them when they began to write, if that was not just now. */
   saw?: Values;
-  /** The same for each try, so that it is done once also when only the answer was lost. */
-  call?: string;
+};
+
+const FIRST_WAIT = 2_000;
+const LONGEST_WAIT = 10_000;
+
+const later = (ms: number) =>
+  new Promise<void>((next) => {
+    const go = () => {
+      clearTimeout(wait);
+      window.removeEventListener('online', go);
+      next();
+    };
+    const wait = setTimeout(go, ms);
+    window.addEventListener('online', go);
+  });
+
+/** The edits that wait for the server to answer again, and what says so. */
+const waiting = new Set<string>();
+let said: string | undefined;
+
+/** Those that this page is sending. */
+const underWay = new Set<string>();
+
+/**
+ * Sends an edit until the server has answered. What was typed stands on the screen meanwhile, and in the browser, and whoever typed it
+ * is told that it waits. Gives back whether it was saved.
+ */
+const useSending = () => {
+  const store = useStore();
+  const sorry = useSorry();
+  const { enqueueToast, closeToast } = useToast();
+
+  return useCallback(
+    async function send(one: Omit<Unsaved, 'at'>): Promise<boolean> {
+      const { kind, id, values, made, saw, call } = one;
+      const before = seen(store, id) ?? { id };
+      const forget = keepEdit(store, {
+        ...one,
+        saw: Object.fromEntries(
+          Object.keys(values)
+            .filter((field) => field in saw || field in before)
+            .map((field) => [field, (field in saw ? saw : before)[field]]),
+        ),
+      });
+      const wait = (error: unknown) => {
+        waiting.add(call);
+        said ??= enqueueToast({
+          status: 'warning',
+          duration: 0,
+          children: word(sentence(error)),
+          description: t`What you wrote is not saved yet. It is kept here, and is saved as soon as Scope answers.`,
+        });
+      };
+      /** Says no more that anything waits, and gives back whether that was the last. */
+      const answered = () => {
+        if (!waiting.delete(call) || waiting.size > 0) return false;
+        if (said !== undefined) closeToast(said);
+        said = undefined;
+
+        return true;
+      };
+      const sent = async (from: Values) => {
+        const change = { kind, id, set: written(values), from: written(from) };
+        for (let ms = FIRST_WAIT; ; ms = Math.min(2 * ms, LONGEST_WAIT)) {
+          try {
+            await scope.call(
+              [
+                {
+                  do: 'change',
+                  with: { changes: [...made.map(making), change] },
+                },
+              ],
+              { id: call },
+            );
+
+            return;
+          } catch (error) {
+            const { code, field, record } =
+              error instanceof Refused
+                ? error.refusal
+                : { code: 'busy', field: undefined, record: undefined };
+            // The call was used, so an earlier try got through and only its answer was lost.
+            if (code === 'taken' && !field && !record) return;
+            if (code === 'busy') wait(error);
+            // Somebody may have signed in anew in another tab.
+            else if (code !== 'signed-out' || !(await isStillIn())) throw error;
+            await later(ms);
+          }
+        }
+      };
+
+      underWay.add(call);
+      try {
+        await edit(store, kind, id, values, sent, saw);
+        forget();
+        if (answered())
+          enqueueToast({
+            status: 'success',
+            children: t`Scope answers again, and what you wrote is saved.`,
+          });
+
+        return true;
+      } catch (error) {
+        answered();
+        const code = error instanceof Refused ? error.refusal.code : 'broken';
+        // It waits in the browser until they have signed in again.
+        if (code === 'signed-out') return false;
+        forget();
+        // What a colleague wrote is shown by now, so whoever saves theirs all the same has seen it.
+        const again =
+          code === 'moved'
+            ? { ...one, saw: {}, call: v4() }
+            : code === 'broken'
+              ? one
+              : undefined;
+        sorry(error, kind, again && (() => void send(again)));
+
+        return false;
+      } finally {
+        underWay.delete(call);
+      }
+    },
+    [store, sorry, enqueueToast, closeToast],
+  );
+};
+
+/** Sends what this person's earlier pages got no answer to, such as when their session ended, and says so. */
+export const useSendKept = () => {
+  const store = useStore();
+  const send = useSending();
+  const { enqueueToast } = useToast();
+  // Whose they are is known a moment after the page has opened.
+  const me = useAtomValue(currentWorkspaceMemberState.atom)?.id;
+
+  useEffect(() => {
+    const kept = keptEdits(store).filter(({ call }) => !underWay.has(call));
+    if (kept.length === 0) return;
+    void Promise.all(kept.map(({ at: _, ...one }) => send(one))).then((all) => {
+      if (all.every(Boolean))
+        enqueueToast({
+          status: 'success',
+          children: t`What you wrote last is saved now.`,
+        });
+    });
+  }, [me, store, send, enqueueToast]);
 };
 
 const useSaving = () => {
   const store = useStore();
-  const sorry = useSorry();
+  const send = useSending();
   const draft = useContext(DraftContext);
 
   return useCallback(
-    async function save(saving: Saving): Promise<boolean> {
-      const { kind, id, values, made = [], saw = {}, call = v4() } = saving;
+    async ({ kind, id, values, made = [], saw = {} }: Saving) => {
       if (draft?.id === id) {
         draft.made.push(...made);
         see(store, kind, [{ id, ...values }]);
@@ -146,46 +298,9 @@ const useSaving = () => {
       );
       if (Object.keys(next).length === 0) return true;
 
-      try {
-        await edit(
-          store,
-          kind,
-          id,
-          next,
-          (from) =>
-            scope.call(
-              [
-                {
-                  do: 'change',
-                  with: {
-                    changes: [
-                      ...made.map(making),
-                      { kind, id, set: written(next), from: written(from) },
-                    ],
-                  },
-                },
-              ],
-              { id: call },
-            ),
-          saw,
-        );
-
-        return true;
-      } catch (error) {
-        const code = error instanceof Refused ? error.refusal.code : 'busy';
-        // What a colleague wrote is shown by now, so whoever saves theirs all the same has seen it.
-        const again =
-          code === 'moved'
-            ? { ...saving, saw: undefined, call: undefined }
-            : code === 'busy' || code === 'broken'
-              ? { ...saving, call }
-              : undefined;
-        sorry(error, kind, again && (() => void save(again)));
-
-        return false;
-      }
+      return send({ kind, id, values: next, made, saw, call: v4() });
     },
-    [store, sorry, draft],
+    [store, send, draft],
   );
 };
 

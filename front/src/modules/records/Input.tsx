@@ -25,10 +25,12 @@ import { isAbout, lookOf, type Row } from '@/records/values';
 import { wayOf } from '@/records/Contacts';
 import { BooleanInput } from '@/ui/field/input/components/BooleanInput';
 import { FieldInputContainer } from '@/ui/field/input/components/FieldInputContainer';
+import { InputSorry } from '@/ui/field/input/components/InputSorry';
 import { MultiSelectInput } from '@/ui/field/input/components/MultiSelectInput';
 import { StyledFieldInputSuffix } from '@/ui/field/input/components/StyledFieldInputSuffix';
 import { TextAreaInput } from '@/ui/field/input/components/TextAreaInput';
 import { TextInput } from '@/ui/field/input/components/TextInput';
+import { useTypedDates } from '@/ui/input/components/internal/date/hooks/useTypedDates';
 import { SelectInput } from '@/ui/input/components/SelectInput';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
@@ -71,13 +73,17 @@ type InputProps = {
 
 type Out = MouseEvent | TouchEvent;
 
+const numberSorry = () =>
+  t`The number could not be read. Write it in digits, such as 1500 or 12,5.`;
+
 const useInstance = () =>
   useAvailableComponentInstanceIdOrThrow(RecordFieldComponentInstanceContext);
 
-/** What a box does when somebody leaves it, by whatever way. `read` makes what is to be saved of the text, or nothing if it is no such thing. */
+/** What a box does when somebody leaves it, by whatever way. `read` makes what is to be saved of the text, or nothing if there is nothing to save. */
 const useLeaving = <T,>(field: Field, read: (from: T) => unknown) => {
-  const { onEnter, onEscape, onTab, onShiftTab, onClickOutside, onSubmit } =
-    useContext(FieldInputEventContext);
+  const { onEnter, onEscape, onTab, onShiftTab, onClickOutside } = useContext(
+    FieldInputEventContext,
+  );
   const out = (from: T) => {
     const value = read(from);
 
@@ -91,9 +97,46 @@ const useLeaving = <T,>(field: Field, read: (from: T) => unknown) => {
     onEscape: (from: T) => onEscape?.(out(from)),
     onTab: (from: T) => onTab?.(out(from)),
     onShiftTab: (from: T) => onShiftTab?.(out(from)),
-    onSubmit: (from: T) => onSubmit?.(out(from)),
     onClickOutside: (event: Out, from: T) =>
       onClickOutside?.({ ...out(from), event }),
+  };
+};
+
+/** The same for a box in which what is typed can be no such thing. That stays there, and `sorryOf` says what is wrong with it. */
+const useReading = <T,>(
+  field: Field,
+  read: (from: T) => unknown,
+  sorryOf: (from: T) => string,
+) => {
+  const leaving = useLeaving(field, read);
+  const [sorry, setSorry] = useState<string>();
+  const stays = (from: T) => {
+    if (read(from) !== undefined) return false;
+    setSorry(sorryOf(from));
+
+    return true;
+  };
+  const unless = (leave: (from: T) => void) => (from: T) => {
+    if (!stays(from)) leave(from);
+  };
+
+  return {
+    sorry,
+    /** Whoever goes on typing puts it right. */
+    onTyping: () => setSorry(undefined),
+    leaving: {
+      onEnter: unless(leaving.onEnter),
+      onTab: unless(leaving.onTab),
+      onShiftTab: unless(leaving.onShiftTab),
+      // Whoever has been told, and leaves all the same, lets go of it.
+      onEscape: sorry === undefined ? unless(leaving.onEscape) : leaving.onEscape,
+      onClickOutside: (event: Out, from: T) => {
+        if (!stays(from)) return leaving.onClickOutside(event, from);
+        // What was pressed waits too, or it would close the box or send the form without this.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },
+    },
   };
 };
 
@@ -119,37 +162,46 @@ const Text = ({ field, row, typed }: InputProps) => {
 const Number = ({ field, row, typed }: InputProps) => {
   const isShare = lookOf(field).as === 'percent';
   const value = row?.[field.name];
-  const read = isShare ? shareFrom : numberFrom;
+  const [was] = useState(() =>
+    typeof value === 'number'
+      ? String(isShare ? +(value * 100).toPrecision(15) : value).replace('.', ',')
+      : '',
+  );
+  // One that somebody reads and leaves is as it was, also when nobody would type it so.
+  const read = (text: string) =>
+    text === was ? (value ?? null) : (isShare ? shareFrom : numberFrom)(text);
+  const { sorry, onTyping, leaving } = useReading(field, read, numberSorry);
   const setWrong = useSetAtomComponentState(
     recordFieldInputIsFieldInErrorComponentState,
   );
 
   return (
-    <FieldInputContainer>
-      <TextInput
-        instanceId={useInstance()}
-        autoFocus
-        shouldTrim={false}
-        placeholder={word(field.words)}
-        value={
-          typed ??
-          (typeof value === 'number'
-            ? String(isShare ? +(value * 100).toPrecision(15) : value)
-            : '')
-        }
-        onChange={(text) => setWrong(read(text) === undefined)}
-        copyButton={!isShare}
-        {...useLeaving(field, read)}
-      />
-      {isShare && (
-        <StyledFieldInputSuffix
-          data-globally-prevent-click-outside="true"
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          %
-        </StyledFieldInputSuffix>
-      )}
-    </FieldInputContainer>
+    <div>
+      <FieldInputContainer>
+        <TextInput
+          instanceId={useInstance()}
+          autoFocus
+          shouldTrim={false}
+          placeholder={word(field.words)}
+          value={typed ?? was}
+          onChange={(text) => {
+            setWrong(read(text) === undefined);
+            onTyping();
+          }}
+          copyButton={!isShare}
+          {...leaving}
+        />
+        {isShare && (
+          <StyledFieldInputSuffix
+            data-globally-prevent-click-outside="true"
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            %
+          </StyledFieldInputSuffix>
+        )}
+      </FieldInputContainer>
+      <InputSorry sorry={sorry} />
+    </div>
   );
 };
 
@@ -169,24 +221,18 @@ const Amount = ({ field, row, typed }: InputProps) => {
       typed ??
       inThrees(String(now?.amount ?? '').replace('.', marks.radix), marks),
   );
-  const [sorry, setSorry] = useState<string>();
-  const { onEscape, onClickOutside, ...leaving } = useLeaving(
+  const { sorry, onTyping, leaving } = useReading(
     field,
     (text: string) => {
       const amount = amountIn(text, marks);
 
       return typeof amount === 'number' ? { amount, currency } : amount;
     },
-  );
-  /** What is no amount stays in the box, and says so. */
-  const read = (out: (text: string) => void) => (text: string) => {
-    if (amountIn(text, marks) !== undefined) return out(text);
-    setSorry(
+    (text) =>
       /^\d{1,3}(\.\d{3})+$/.test(text.trim())
         ? t`Write the amount without points, such as 150 000.`
         : t`The amount could not be read. Write it in digits, such as 150 000 or 150 000,50.`,
-    );
-  };
+  );
 
   return (
     <StyledMoney>
@@ -200,52 +246,115 @@ const Amount = ({ field, row, typed }: InputProps) => {
         onChange={(next) => {
           // The digits are put in threes as they come, but not while somebody takes some away.
           setText(next.length > text.length ? inThrees(next, marks) : next);
-          setSorry(undefined);
+          onTyping();
         }}
         onSelect={setCurrency}
-        onEnter={read(leaving.onEnter)}
-        onTab={read(leaving.onTab)}
-        onShiftTab={read(leaving.onShiftTab)}
-        // Whoever has been told, and leaves all the same, lets go of it.
-        onEscape={sorry === undefined ? read(onEscape) : onEscape}
-        onClickOutside={(event, text) =>
-          read((text) => onClickOutside(event, text))(text)
-        }
+        {...leaving}
       />
     </StyledMoney>
   );
 };
 
-const Day = ({ field, row }: InputProps) => {
-  const leaving = useLeaving(
-    field,
-    (day: string | null | undefined) => day || null,
+const Day = ({ field, row, typed }: InputProps) => {
+  const { onSubmit } = useContext(FieldInputEventContext);
+  const { readDay, writeDay } = useTypedDates();
+  const value = row?.[field.name];
+  const [was] = useState(() =>
+    typeof value === 'string' ? writeDay(Temporal.PlainDate.from(value)) : '',
   );
+  const [text, setText] = useState(typed ?? was);
+  const { sorry, onTyping, leaving } = useReading(
+    field,
+    (day: Temporal.PlainDate | null | undefined) => day && day.toString(),
+    () => t`The date could not be read. Write it such as 2026-12-24 or 24 Dec.`,
+  );
+  const pick = (day: string | null) =>
+    onSubmit?.({ newValue: { [field.name]: day } });
 
   return (
     <DateInput
       instanceId={useInstance()}
-      value={(row?.[field.name] as string | null | undefined) ?? null}
-      clearable
-      onClear={() => leaving.onSubmit(null)}
+      text={text}
+      day={readDay(text)}
+      isBegun={typed !== undefined}
+      sorry={sorry}
+      onType={(text) => {
+        setText(text);
+        onTyping();
+      }}
+      onPick={pick}
+      onClear={() => pick(null)}
       {...leaving}
     />
   );
 };
 
-const Moment = ({ field, row }: InputProps) => {
-  const leaving = useLeaving(
-    field,
-    (at: Temporal.Instant | null | undefined) => at?.toString() ?? null,
-  );
+const Moment = ({ field, row, typed }: InputProps) => {
+  const { onSubmit } = useContext(FieldInputEventContext);
+  const { now, readMoment, readTime, writeMoment, writeTime } = useTypedDates();
   const value = row?.[field.name];
+  const [was] = useState(() =>
+    typeof value === 'string'
+      ? Temporal.Instant.from(value).toZonedDateTimeISO(now.timeZoneId)
+      : null,
+  );
+  const [text, setText] = useState(typed ?? (was ? writeMoment(was) : ''));
+  /** What is typed in the box for the time alone, for as long as nothing else has been. */
+  const [time, setTime] = useState<string>();
+  const { sorry, onTyping, leaving } = useReading(
+    field,
+    (at: Temporal.ZonedDateTime | null | undefined) =>
+      at && (at === was ? value : at.toInstant().toString()),
+    () =>
+      t`The date and time could not be read. Write them such as 2026-12-24 08:30.`,
+  );
+
+  const rest = (was ?? now).round({ smallestUnit: 'minute', roundingMode: 'trunc' });
+  // It is saved to the second, and the box shows less.
+  const said =
+    was && text === writeMoment(was)
+      ? was
+      : readMoment(text, rest)?.toZonedDateTime(now.timeZoneId);
+  const at = text.trim() === '' ? null : said;
+  const isTimeWrong = time !== undefined && readTime(time) === undefined;
+  const write = (at: Temporal.ZonedDateTime) => {
+    setText(writeMoment(at));
+    onTyping();
+  };
+  const pick = (at: string | null) =>
+    onSubmit?.({ newValue: { [field.name]: at } });
 
   return (
     <DateTimeInput
       instanceId={useInstance()}
-      value={typeof value === 'string' ? Temporal.Instant.from(value) : null}
-      clearable
-      onClear={() => leaving.onSubmit(null)}
+      text={text}
+      time={time ?? (at ? writeTime(at) : '')}
+      at={isTimeWrong ? undefined : at}
+      isBegun={typed !== undefined}
+      sorry={sorry}
+      onType={(text) => {
+        setText(text);
+        setTime(undefined);
+        onTyping();
+      }}
+      onTypeTime={(time) => {
+        setTime(time);
+        onTyping();
+        const read = readTime(time);
+        if (read) write((at ?? rest).withPlainTime(read));
+      }}
+      onPick={(day) =>
+        pick(
+          Temporal.PlainDate.from(day)
+            .toZonedDateTime({
+              timeZone: now.timeZoneId,
+              plainTime: (at ?? rest).toPlainTime(),
+            })
+            .toInstant()
+            .toString(),
+        )
+      }
+      onClear={() => pick(null)}
       {...leaving}
     />
   );
@@ -290,7 +399,7 @@ const useAddChoice = (kind: Kind, field: Field) => {
     );
 };
 
-const One = ({ kind, field, row }: InputProps) => {
+const One = ({ kind, field, row, typed }: InputProps) => {
   const { onSubmit, onCancel } = useContext(FieldInputEventContext);
   const value = (row?.[field.name] ?? null) as string | null;
   const pick = (value: string | null) =>
@@ -303,6 +412,7 @@ const One = ({ kind, field, row }: InputProps) => {
       onDismiss={() => onCancel?.()}
     >
       <SelectInput
+        typed={typed}
         options={optionsOf(field.choices ?? [], value)}
         value={value}
         onOptionSelected={({ value }) => pick(value)}
@@ -314,7 +424,7 @@ const One = ({ kind, field, row }: InputProps) => {
   );
 };
 
-const Many = ({ kind, field, row }: InputProps) => {
+const Many = ({ kind, field, row, typed }: InputProps) => {
   const { onSubmit, onEnter, onEscape } = useContext(FieldInputEventContext);
   const [all, setAll] = useState((row?.[field.name] ?? []) as string[]);
   const newValue = { [field.name]: all.length > 0 ? all : null };
@@ -328,6 +438,7 @@ const Many = ({ kind, field, row }: InputProps) => {
       onEscape={onEscape && (() => onEscape({ newValue }))}
     >
       <MultiSelectInput
+        typed={typed}
         options={optionsOf(field.choices ?? [], all)}
         values={all}
         onOptionSelected={(all) => setAll(all ?? [])}
@@ -389,7 +500,7 @@ export const Input = (props: InputProps) => {
     case 'any':
       return <LinkInput {...props} />;
     case 'links':
-      return isAbout(field) ? <AboutInput row={props.row} /> : null;
+      return isAbout(field) ? <AboutInput row={props.row} typed={props.typed} /> : null;
     case 'secret':
       return <Secret {...props} />;
     case 'prose':

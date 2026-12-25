@@ -9,10 +9,20 @@ import { useRows } from '@/records/seen';
 import { making, useSorry } from '@/records/useSave';
 import { called } from '@/records/values';
 
-type AboutPickerProps = { item: Id; focusId: string; onLeave: () => void };
+type AboutPickerProps = {
+  item: Id;
+  focusId: string;
+  typed?: string;
+  onLeave: () => void;
+};
 
 /** Picks what a note or a task is about. Each link is a record of its own, made and taken off as it is picked. */
-export const AboutPicker = ({ item, focusId, onLeave }: AboutPickerProps) => {
+export const AboutPicker = ({
+  item,
+  focusId,
+  typed,
+  onLeave,
+}: AboutPickerProps) => {
   const kinds = useAtomValue(kindsState);
   const sorry = useSorry();
   const { rows = [] } = useRows('about', {
@@ -37,6 +47,7 @@ export const AboutPicker = ({ item, focusId, onLeave }: AboutPickerProps) => {
         .filter(({ name, may }) => ABOUT.has(name) && may.includes('change'))
         .map(({ name }) => name)}
       focusId={focusId}
+      typed={typed}
       picked={links.flatMap(({ target }) => target ?? [])}
       onLeave={onLeave}
       onPick={(one) => {

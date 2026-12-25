@@ -114,7 +114,7 @@ export const whereOf = ({ field, asks, value }: Test, holds: Holds): Where | und
     case 'future':
       return { field, from: holds === 'date' ? 'today+1d' : 'now' };
   }
-  if (isNothing(value)) return undefined;
+  if (isNothing(typeof value === 'string' ? value.trim() : value)) return undefined;
   switch (asks) {
     case 'near':
       return { field, ...spanOf(value as Stretch) };
@@ -124,9 +124,9 @@ export const whereOf = ({ field, asks, value }: Test, holds: Holds): Where | und
     case 'not':
       return holds === 'money' ? { none: [{ field, from: value, to: value }] } : { field, not: value };
     case 'has':
-      return { field, has: String(value) };
+      return { field, has: String(value).trim() };
     case 'hasnt':
-      return { none: [{ field, has: String(value) }] };
+      return { none: [{ field, has: String(value).trim() }] };
     default:
       return { field, [asks]: value };
   }

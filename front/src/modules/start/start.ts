@@ -30,10 +30,12 @@ import {
   rights,
 } from '@/start/people';
 import { haveAsked, QUESTIONS } from '@/start/questions';
+import { leaveInputs } from '@/ui/input/hooks/useLeaveInput';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { type State } from '@/ui/utilities/state/jotai/types/State';
 import { viewsState } from '@/views/states/viewsState';
 import {
+  lookWith,
   type Myself,
   profileState,
   standingState,
@@ -122,18 +124,26 @@ export const start = () => {
     Object.assign(known, news);
     if (Object.keys(known).length === 6) void fill(known as Known);
   };
-  let leaving: Promise<void> | undefined;
-  const leave = async (): Promise<void> => {
+  let leaving: Promise<boolean> | undefined;
+  const leave = async (): Promise<boolean> => {
     // Somebody may have signed in anew in this browser while this was on its way.
     const now = await scope.act('profile', {}).catch(() => undefined);
     if (now && now.answer.id === known.me?.id) {
       leaving = undefined;
-      return;
+      return true;
     }
-    if (now) return window.location.reload();
-    stops.forEach((stop) => stop());
-    forget();
+    if (now) window.location.reload();
+    else {
+      stops.forEach((stop) => stop());
+      // What is typed in an open field is saved when they are in again.
+      leaveInputs();
+      forget();
+    }
+    return false;
   };
+  // All that hears of it asks here, and it is looked into once.
+  const look = () => (leaving ??= leave());
+  lookWith(look);
   const watch = <T extends { rests: string[] }>(
     ask: () => Promise<T>,
     heard: (answer: T) => Partial<Known>,
@@ -144,9 +154,7 @@ export const start = () => {
         (answer) => learn(heard(answer)),
         async (error) => {
           const code = error instanceof Refused ? error.refusal.code : 'busy';
-          if (code === 'signed-out')
-            // All that is watched hears of it, and it is looked into once.
-            leaving ??= leave();
+          if (code === 'signed-out') void look();
           else if (code === 'forbidden' || code === 'unknown')
             // Closed to this role, as nearly all is to somebody who has none yet.
             learn(heard({ rows: [], rests: [] } as unknown as T));

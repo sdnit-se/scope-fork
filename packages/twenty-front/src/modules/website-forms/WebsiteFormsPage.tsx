@@ -10,6 +10,7 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AppPath,
+  isCareerForm,
   isInboxForm,
   type WebsiteSubmissionsPage,
 } from 'twenty-shared/types';
@@ -68,14 +69,15 @@ const SubmissionFilters = ({
 
   const counts = data?.counts;
   const forms = new Map<string, string>();
-  const excluded = new Set(['shebang-site:career']);
+  const excluded = new Set<string>();
   for (const form of data?.activeForms ?? []) {
     if (!form.sourceFormId) continue;
     if (isInboxForm(form)) forms.set(form.sourceFormId, form.name);
     else excluded.add(form.sourceFormId);
   }
   for (const source of Object.keys(counts?.byForm ?? {})) {
-    if (!forms.has(source) && !excluded.has(source)) forms.set(source, source);
+    if (!forms.has(source) && !excluded.has(source) && !isCareerForm(source))
+      forms.set(source, source);
   }
   const views: [Filters['view'], string][] = [
     ['open', t`To handle`],

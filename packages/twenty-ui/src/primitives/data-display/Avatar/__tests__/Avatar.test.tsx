@@ -499,78 +499,80 @@ describe('Avatar company logo', () => {
     );
 
   it('shows the logo from Twenty and never asks the second source', async () => {
-    pictureWidths.set(twentyIcons('volvo.com'), 64);
-    renderLogo('Volvo', 'volvo.com');
+    pictureWidths.set(twentyIcons('solvik.example'), 64);
+    renderLogo('Solvik', 'solvik.example');
 
-    await expectPicture('Volvo', twentyIcons('volvo.com'));
-    expect(requests).toEqual([`referrer ${twentyIcons('volvo.com')}`]);
+    await expectPicture('Solvik', twentyIcons('solvik.example'));
+    expect(requests).toEqual([`referrer ${twentyIcons('solvik.example')}`]);
   });
 
   it('shows the second logo, asked without a referrer, when Twenty has none', async () => {
-    pictureWidths.set(google('ericsson.com'), 64);
-    renderLogo('Ericsson', 'ericsson.com');
+    pictureWidths.set(google('granit.example'), 64);
+    renderLogo('Granit', 'granit.example');
 
-    await expectPicture('Ericsson', google('ericsson.com'));
+    await expectPicture('Granit', google('granit.example'));
     expect(new Set(requests)).toEqual(
       new Set([
-        `referrer ${twentyIcons('ericsson.com')}`,
-        `no-referrer ${google('ericsson.com')}`,
+        `referrer ${twentyIcons('granit.example')}`,
+        `no-referrer ${google('granit.example')}`,
       ]),
     );
   });
 
   it('asks the second source without a referrer whatever policy the caller gave', async () => {
-    pictureWidths.set(google('afry.se'), 64);
+    pictureWidths.set(google('stenvik.example'), 64);
     render(
       <ThemeProvider colorScheme="light">
         <Avatar
-          name="AFRY"
-          src={twentyIcons('afry.se')}
-          imageProps={{ alt: 'AFRY', referrerPolicy: 'unsafe-url' }}
+          name="Stenvik"
+          src={twentyIcons('stenvik.example')}
+          imageProps={{ alt: 'Stenvik', referrerPolicy: 'unsafe-url' }}
         />
       </ThemeProvider>,
     );
 
-    await expectPicture('AFRY', google('afry.se'));
-    expect(requests).toContain(`unsafe-url ${twentyIcons('afry.se')}`);
+    await expectPicture('Stenvik', google('stenvik.example'));
+    expect(requests).toContain(`unsafe-url ${twentyIcons('stenvik.example')}`);
     expect(
-      requests.filter((request) => request.endsWith(google('afry.se'))),
-    ).toEqual(expect.arrayContaining([`no-referrer ${google('afry.se')}`]));
-    expect(requests).not.toContain(`unsafe-url ${google('afry.se')}`);
-    expect(screen.getByRole('img', { name: 'AFRY' })).toHaveAttribute(
+      requests.filter((request) => request.endsWith(google('stenvik.example'))),
+    ).toEqual(
+      expect.arrayContaining([`no-referrer ${google('stenvik.example')}`]),
+    );
+    expect(requests).not.toContain(`unsafe-url ${google('stenvik.example')}`);
+    expect(screen.getByRole('img', { name: 'Stenvik' })).toHaveAttribute(
       'referrerpolicy',
       'no-referrer',
     );
   });
 
   it.each([
-    ['answers its 16-pixel placeholder', 'westcode.se', 16],
+    ['answers its 16-pixel placeholder', 'klippan.example', 16],
     ['fails too', 'nowhere.example', 0],
   ])('keeps the letter when the second source %s', async (_, domain, width) => {
     pictureWidths.set(google(domain), width);
-    renderLogo('Westcode', domain);
+    renderLogo('Klippan', domain);
 
     await waitFor(() =>
       expect(requests).toContain(`no-referrer ${google(domain)}`),
     );
     await act(async () => {});
 
-    const avatar = screen.getByRole('img', { name: 'Westcode' });
+    const avatar = screen.getByRole('img', { name: 'Klippan' });
 
-    expect(avatar).toHaveTextContent('W');
+    expect(avatar).toHaveTextContent('K');
     expect(avatar).not.toHaveAttribute('src');
   });
 
   it('starts the next avatar of the same company with the second logo', async () => {
-    pictureWidths.set(google('sca.se'), 64);
-    const { unmount } = renderLogo('SCA', 'sca.se');
-    await expectPicture('SCA', google('sca.se'));
+    pictureWidths.set(google('tallmo.example'), 64);
+    const { unmount } = renderLogo('Tallmo', 'tallmo.example');
+    await expectPicture('Tallmo', google('tallmo.example'));
     unmount();
     requests.length = 0;
 
-    renderLogo('SCA', 'sca.se');
+    renderLogo('Tallmo', 'tallmo.example');
 
-    await expectPicture('SCA', google('sca.se'));
-    expect(requests).toEqual([`no-referrer ${google('sca.se')}`]);
+    await expectPicture('Tallmo', google('tallmo.example'));
+    expect(requests).toEqual([`no-referrer ${google('tallmo.example')}`]);
   });
 });

@@ -10,4 +10,4 @@ if [ "${1:-}" != trials ]; then
   ./try server
   wait
 fi
-if [ "${1:-}" != tests ]; then ./try once server ':!*_tests.blood' -- server/prove/prove.sh; fi
+if [ "${1:-}" != tests ]; then ./try once server 'stand/*.blood' stand/world.json ':!*_tests.blood' -- server/prove/prove.sh; fi

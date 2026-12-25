@@ -72,7 +72,7 @@ test "mail comes in sealed from the first word or once it is asked, and arrives 
             python3 -I -c 'import socket, ssl, sys; line = socket.create_connection(("localhost", int(sys.argv[1]))); line.sendall(b"EHLO a\r\nSTARTTLS\r\nNOOP\r\n"); [*iter(line.makefile("rb").readline, b"220 Ready to start TLS\r\n")]; line = ssl._create_unverified_context().wrap_socket(line); line.sendall(b"EHLO b\r\n"); print(line.recv(999).split()[0].decode())' ${SMTP##*:}
             # Whoever is in the middle of a dialog when the stand begins again is hung up on, so no letter gets from one world into the next.
             python3 -I -c 'import socket, subprocess, sys; line = socket.create_connection(("localhost", int(sys.argv[1]))); line.recv(999); subprocess.run(["curl", "-sSd", "", sys.argv[2]], stdout=subprocess.DEVNULL); line.sendall(b"NOOP\r\n"); print(line.recv(999))' ${SMTP##*:} "$CONTROL/over"
-        "#)? == "0\n55\n67\n[]\n[]\n2\n250-stand\nb''"
+        "#)? == "0\n67\n67\n[]\n[]\n2\n250-stand\nb''"
     }
 }
 

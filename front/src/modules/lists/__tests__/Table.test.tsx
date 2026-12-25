@@ -9,8 +9,9 @@ import { ListContext, triedIn, useListOf } from '@/lists/useList';
 import { viewOf } from '@/lists/view';
 import { around, field, kind } from '@/records/__tests__/cell';
 
-const deal = kind('deal', [field('name'), field('made_at', { type: 'time', common: true })]);
+const deal = kind('deal', [field('name'), field('stage'), field('owner'), field('made_at', { type: 'time', common: true })]);
 const all = viewOf({ id: 'v', name: 'All', looks: 'table', ask: { kind: 'deal', order: ['name'] }, columns: [{ field: 'name', width: 200 }], groups: null });
+const wide = viewOf({ ...all, id: 'wide', columns: ['name', 'stage', 'owner'].map((field) => ({ field })) });
 
 /** A server with these records, which tells all who look when they are others. */
 const serve = (names: string[]) => {
@@ -36,10 +37,10 @@ const serve = (names: string[]) => {
   };
 };
 
-const start = async () => {
+const start = async (view = all) => {
   const { World } = around([deal]);
   const List = () => (
-    <ListContext.Provider value={useListOf('place', deal, [all], all)}>
+    <ListContext.Provider value={useListOf('place', deal, [view], view)}>
       <Table />
     </ListContext.Provider>
   );
@@ -92,6 +93,20 @@ it('looks for what somebody types under the name of a column, and turns the orde
   await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull());
   await userEvent.click(screen.getByLabelText('Sortera name fallande'));
   await waitFor(() => expect(asked.at(-1)).toMatchObject({ order: ['-name'], where: { field: 'name', has: 'boat' } }));
+});
+
+it.each([
+  ['stage', 'owner', ['name', 'owner', 'stage']],
+  ['owner', 'stage', ['name', 'owner', 'stage']],
+])('puts the column %s where it is dropped, on %s, also when that is the last place', async (dragged, on, after) => {
+  serve(names(1));
+  await start(wide);
+  const head = (name: string) => screen.getByTitle(name).parentElement!;
+  const dataTransfer = {};
+  fireEvent.dragStart(head(dragged), { dataTransfer });
+  fireEvent.dragOver(head(on), { dataTransfer });
+  fireEvent.drop(head(on), { dataTransfer });
+  expect(['name', 'owner', 'stage'].toSorted((a, b) => (head(a).compareDocumentPosition(head(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))).toEqual(after);
 });
 
 describe('what somebody makes of a view that is everybody’s', () => {

@@ -328,7 +328,7 @@ test "a contact has ordered when an invoice names them and nobody else, a won de
                 Change.make("deal", new_id()?, [to("name", "Not yet"), to("company", company), to("stage", "won"), to("closes", "2027-02-01")]), Change.make("deal", new_id()?, [to("name", "On the day"), to("company", company), to("stage", "won"), to("closes", "2026-10-31")]), Change.make("deal", new_id()?, [to("name", "Open"), to("company", company), to("stage", "meeting"), to("closes", "2026-10-31")]),
             ])?
             kleer_says(kleer_books("")?)?
-            let named = [kleer_invoice(day, 7, ",'your-reference':'$who'") for (day, who) in [("2026-10-31", "asa oberg"), ("2026-11-30", "Åsa Öberg"), ("2026-09-30", "ÅSA  ÖBERG"), ("2026-12-01", "Eva Holm"), ("2026-12-02", "Kim Ek"), ("2027-01-31", "")]]
+            let named = [kleer_invoice(day, 7, ",'your-reference':'$who'") for (day, who) in [("2026-10-31", "asa oberg"), ("2026-11-30", "Åsa Öberg"), ("2026-09-30", "ÅSA  ÖBERG"), ("2026-12-01", "Eva Holm"), ("2026-12-02", "Kim Alm"), ("2027-01-31", "")]]
             // What is credited nobody has ordered.
             named.push(kleer_invoice("2026-12-03", 7, ",'status':'CREDITED','your-reference':'Åsa Öberg'"))
             // With a broker between, whoever is named may be at either. What was paid too much is nothing that is owed.

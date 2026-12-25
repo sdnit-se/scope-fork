@@ -2,9 +2,6 @@ const isWritten = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.matches('input, textarea'));
 
-/** The keys that go on from what was typed, to the next field or to the end. */
-const KEYS = ['Tab', 'Enter'];
-
 /** As long as something new takes to open on a slow line, where each of several answers takes seconds. */
 const WAITS = 20_000;
 
@@ -25,6 +22,25 @@ const putIn = (target: Box, typed: string) => {
   const end = target.value.length;
   if (target instanceof HTMLTextAreaElement || target.type === 'text')
     target.setSelectionRange(end, end);
+};
+
+/** Presses a key where the keyboard is. */
+const press = (name: string, before?: (event: Event) => void) => {
+  const how = { key: name, code: name, bubbles: true, cancelable: true };
+  const at = document.activeElement ?? document.body;
+  const event = new window.KeyboardEvent('keydown', how);
+  before?.(event);
+  at.dispatchEvent(event);
+  at.dispatchEvent(new window.KeyboardEvent('keyup', how));
+};
+
+/** Presses keys where the keyboard is by now, such as on a cell that opens at the first letter. */
+const typeAgain = async (keys: string[]) => {
+  for (const key of keys) {
+    press(key);
+    // What the key has opened is there for the next one.
+    await Promise.resolve();
+  }
 };
 
 type Box = HTMLInputElement | HTMLTextAreaElement;
@@ -51,7 +67,8 @@ const nextBox = async (): Promise<Box | undefined> => {
 /**
  * Keeps what somebody types between a press on "New" and the moment when its name can be written, and does it there: letters, and the Tab or
  * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. The answer ends it, for when nothing opens, and so does a
- * press or Escape: what opens after that is something else. `begun` is what was typed to open it.
+ * press or Escape: what opens after that is something else. `begun` is what was typed to open it. Whoever ends it with
+ * `true` has what nobody has got yet pressed again, where the keyboard is by then.
  */
 export const keepTyped = (begun = '') => {
   /** Letters, and the names of keys between them. */
@@ -59,12 +76,14 @@ export const keepTyped = (begun = '') => {
   let isGiven = false;
   /** The key that is pressed again here. */
   let ours: Event | undefined;
-  const end = () => {
+  const end = (isGoneOn = false) => {
     window.removeEventListener('keydown', hear, true);
     window.removeEventListener('paste', hearPaste, true);
     window.removeEventListener('focusin', give, true);
     window.removeEventListener('pointerdown', drop, true);
     clearTimeout(wait);
+    const left = typed.splice(0);
+    if (isGoneOn) void typeAgain(left);
   };
   const drop = () => {
     typed.length = 0;
@@ -81,7 +100,8 @@ export const keepTyped = (begun = '') => {
     const key = isMark ? MARK : event.key;
     if (key === 'Escape') return drop();
     if (key === 'Backspace') typed.pop();
-    else if (key.length === 1 || isMark || (KEYS.includes(key) && typed.length > 0))
+    // Enter alone may be the press that opens it, which is still held.
+    else if (key.length === 1 || isMark || key === 'Tab' || (key === 'Enter' && typed.length > 0))
       typed.push(key);
     else return;
     event.preventDefault();
@@ -94,20 +114,14 @@ export const keepTyped = (begun = '') => {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  const press = (name: string) => {
-    const how = { key: name, code: name, bubbles: true, cancelable: true };
-    const at = document.activeElement ?? document.body;
-    ours = new window.KeyboardEvent('keydown', how);
-    at.dispatchEvent(ours);
-    at.dispatchEvent(new window.KeyboardEvent('keyup', how));
-  };
   const give = async ({ target }: FocusEvent) => {
     if (isGiven || !isWritten(target)) return;
     if (target instanceof HTMLElement && target.isContentEditable) {
+      const left = [...typed];
       end();
       // An editor puts the place to write where it belongs just after it has taken the keyboard, and hears this as keys.
       await Promise.resolve();
-      const text = typed.map((one) => (one === 'Enter' ? '\n' : one));
+      const text = left.map((one) => (one === 'Enter' ? '\n' : one));
       if (text.length > 0)
         document.execCommand(
           'insertText',
@@ -132,11 +146,11 @@ export const keepTyped = (begun = '') => {
       else if (typed[0] === MARK) {
         typed.shift();
         box.select();
-      } else press(typed.splice(0, 1)[0]);
+      } else press(typed.splice(0, 1)[0], (event) => (ours = event));
     }
     end();
   };
-  const wait = setTimeout(end, WAITS);
+  const wait = setTimeout(() => end(), WAITS);
   window.addEventListener('keydown', hear, true);
   window.addEventListener('paste', hearPaste, true);
   window.addEventListener('focusin', give, true);

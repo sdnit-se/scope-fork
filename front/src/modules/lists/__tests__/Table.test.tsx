@@ -107,7 +107,7 @@ it('looks for what somebody types under the name of a column, and turns the orde
 });
 
 describe('the keyboard on a cell', () => {
-  const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }] })];
+  const FIELDS = [field('name'), field('phone', { type: 'phone', shown: { more: 'phones' } }), field('phones', { type: 'phones' }), field('stage', { type: 'choice', choices: [{ is: 'won', words: 'Vunnen' }, { is: 'lost', words: 'Förlorad' }] })];
   const some = viewOf({ ...all, id: 'cells', columns: ['name', 'phone', 'stage'].map((field) => ({ field })) });
   const begin = async (column: string, beside?: ReactNode) => {
     const { changed, change } = serve(names(200), { phone: '+46701234567', phones: ['+4681234567'], stage: 'won' });
@@ -206,6 +206,14 @@ describe('the keyboard on a cell', () => {
     await change(['a new one', ...names(200)]);
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 003'));
+  });
+
+  it('goes on below after a choice too, so that the next one is not written over the first', async () => {
+    const { changed } = await begin('stage');
+    await userEvent.keyboard('För{Enter}');
+    await waitFor(() => expect(document.querySelector('[data-cell][data-spot]')?.closest('[data-row]')).toHaveAttribute('data-row', 'id-deal 003'));
+    await userEvent.keyboard('För{Enter}');
+    await waitFor(() => expect(changed().flat()).toMatchObject(['id-deal 002', 'id-deal 003'].map((id) => ({ id, set: { stage: 'lost' } }))));
   });
 
   it('copies what stands there, and opens with what is pasted', async () => {

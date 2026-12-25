@@ -280,13 +280,18 @@ it.each([
   ['{Delete}5', '5'],
   ['12{Home}3', '312'],
   ['12{ArrowLeft}{Backspace}3', '32'],
+  ['{ArrowUp}12', '12100 000'],
+  ['{ArrowDown}5', '1 000 005'],
 ])('makes of an amount what %s would have in a box that was there', async (keys, meant) => {
   const { unmount } = render(<Amount />);
-  await userEvent.keyboard(keys);
-  expect(screen.getByRole('textbox')).toHaveValue(meant);
+  // The browser of the tests does nothing in a box for the keys up and down.
+  if (!/Up|Down/.test(keys)) {
+    await userEvent.keyboard(keys);
+    expect(screen.getByRole('textbox')).toHaveValue(meant);
+  }
   unmount();
 
-  keepTyped();
+  keepTyped('', false, true);
   await userEvent.keyboard(keys);
   render(<Amount />);
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(meant));
@@ -304,6 +309,51 @@ it.each([
   await userEvent.keyboard(keys);
   render(<Amount />);
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(meant));
+});
+
+it('goes up and down in a text of several rows', async () => {
+  const Text = () => {
+    const [text, setText] = useState('Anna\nBo\nCecilia');
+
+    return (
+      <textarea autoFocus value={text} onChange={({ target }) => setText(target.value)} />
+    );
+  };
+  keepTyped('', false, true);
+  await userEvent.keyboard('{ArrowUp}1{ArrowUp}2{ArrowDown}{ArrowDown}3{ArrowUp}{ArrowUp}{ArrowUp}4');
+  render(<Text />);
+  await waitFor(() =>
+    expect(screen.getByRole('textbox')).toHaveValue('4Ann2a\nBo1\nCec3ilia'),
+  );
+});
+
+it('marks and takes away in an editor what was marked and taken away before it came', async () => {
+  const did: string[] = [];
+  document.execCommand = ((does: string, _: boolean, text?: string) =>
+    did.push(text === undefined ? does : `${does} ${text}`)) as never;
+  const selection = { isCollapsed: true, modify: (...how: string[]) => void did.push(how.join(' ')) };
+  jest.spyOn(document, 'getSelection').mockReturnValue(selection as never);
+  keepTyped('', true);
+  await userEvent.keyboard('{Control>}a{/Control}Hej{ArrowLeft}{Delete}på{ArrowUp}');
+  const editor = document.createElement('div');
+  editor.contentEditable = 'true';
+  Object.defineProperty(editor, 'isContentEditable', { value: true });
+  editor.tabIndex = 0;
+  document.body.append(editor);
+  editor.focus();
+  await waitFor(() =>
+    expect(did).toEqual([
+      'selectAll',
+      'insertText Hej',
+      'move backward character',
+      // There was nothing after the cursor here, so nothing goes.
+      'extend forward character',
+      'insertText på',
+      'move backward line',
+    ]),
+  );
+  editor.remove();
+  jest.restoreAllMocks();
 });
 
 it('begins a new line in a text that opens later than its Enter was typed', async () => {

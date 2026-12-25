@@ -4,6 +4,7 @@ import {
   doInEditor,
   isEdit,
   type Key,
+  markAll,
   putIn,
 } from '@/records/inBox';
 import { bringAccent, letterOf } from '@/records/letterOf';
@@ -15,7 +16,7 @@ const WAITS = 20_000;
 const MARK = 'Mark';
 
 /** What goes to another line or does something with it. */
-const DOES = new Set(['Enter', 'ArrowUp', 'ArrowDown']);
+const GOES = new Set(['ArrowUp', 'ArrowDown']);
 
 /**
  * What somebody has typed and nobody has got yet, the first first. There is one line of it for the whole page. With one for each box that is
@@ -23,7 +24,10 @@ const DOES = new Set(['Enter', 'ArrowUp', 'ArrowDown']);
  */
 let typed: (string | Key)[] = [];
 /** What is on its way to open and will be written in. Those that `goesOn` come after another box, so any key is for them. */
-const coming = new Map<object, { goesOn: boolean; wait?: number }>();
+const coming = new Map<
+  object,
+  { goesOn: boolean; isText: boolean; wait?: number }
+>();
 let isGiving = false;
 /** Whether a key is being pressed again here. */
 let isOurs = false;
@@ -69,9 +73,10 @@ const writeIn = (keys: (string | Key)[]) => {
   for (const one of keys) {
     if (typeof one === 'string') text += one;
     else if (one.key === 'Enter') text += '\n';
-    else if (isEdit(one)) {
+    else {
       write();
-      doInEditor(one);
+      if (one.key === MARK) document.execCommand('selectAll');
+      else doInEditor(one);
     }
   }
   write();
@@ -113,10 +118,13 @@ const giveNext = async () => {
     return;
   }
   typed.shift();
-  if (next.key === MARK) return box?.select();
+  if (next.key === MARK) return box && markAll(box);
   // What the browser does in a box it does only for a key that somebody presses.
   const isLeft = press(next);
-  if (isLeft && box && isEdit(next)) return doIn(box, next);
+  if (isLeft && box && (isEdit(next) || GOES.has(next.key))) {
+    doIn(box, next);
+    if (isEdit(next)) return;
+  }
   if (isLeft && next.key === 'Enter' && box instanceof HTMLTextAreaElement)
     return putIn(box, '\n');
   if (box === undefined || typed.length === 0) return;
@@ -165,6 +173,8 @@ const hear = (event: KeyboardEvent) => {
     (last !== undefined ||
       isGiving ||
       [...coming.values()].some(({ goesOn }) => goesOn));
+  // In a list to choose from it would go to a line that has not come yet, and Enter would take another one.
+  const isForText = [...coming.values()].some(({ isText }) => isText);
   const { shiftKey, ctrlKey, altKey, metaKey } = event;
   const pressed: Key = { key, shiftKey, ctrlKey, altKey, metaKey };
   if (isMark) typed.push(plain(MARK));
@@ -177,7 +187,12 @@ const hear = (event: KeyboardEvent) => {
   )
     typed.pop();
   // All that moves in a text or takes something away is kept too. Without it the rest would be written in another place, or over all of it.
-  else if (isEdited || key === 'Tab' || (DOES.has(key) && isMeant))
+  else if (
+    isEdited ||
+    key === 'Tab' ||
+    (key === 'Enter' && isMeant) ||
+    (GOES.has(key) && (isMeant || isForText))
+  )
     typed.push(pressed);
   else return;
   event.preventDefault();
@@ -240,9 +255,9 @@ const drop = () => {
  * Enter after them. Otherwise the first letters are lost, or taken for shortcuts. A press or Escape ends it: what opens after that is something
  * else. Whoever begins it ends it too, when nothing opens or what opens may be no box, since nothing else hears a key until then. `begun` is
  * what was typed to open it. Whoever ends it with `true` has what nobody has got yet pressed again, where the keyboard is by then. What `goesOn`
- * comes after a box that is left, and is waited for as long as that takes.
+ * comes after a box that is left, and is waited for as long as that takes. `isText` says that it is a box for a text, and no list to choose from.
  */
-export const keepTyped = (begun = '', goesOn = false) => {
+export const keepTyped = (begun = '', goesOn = false, isText = false) => {
   const one = {};
   const end = (isGoneOn = false) => {
     if (!coming.has(one)) return;
@@ -255,6 +270,7 @@ export const keepTyped = (begun = '', goesOn = false) => {
   typed.unshift(...begun);
   coming.set(one, {
     goesOn,
+    isText,
     wait: goesOn ? undefined : window.setTimeout(end, WAITS),
   });
   listen();
@@ -262,12 +278,18 @@ export const keepTyped = (begun = '', goesOn = false) => {
   return end;
 };
 
+/** Whether what is typed waits for something that is about to open. */
+export const isAwaited = () => coming.size > 0;
+
+/** Whether somebody has typed on already, for what comes after the box that they have just left. */
+export const isTypedOn = () => typeof typed[0] === 'string';
+
 /** For what has opened and has no box to write in. */
 export const opensNoBox = () => drop();
 
 /** The same for a field that has just opened. Its box may have the keyboard already, or be fetched first. */
-export const keepUntilOpen = (begun = '') => {
-  if (!boxHere() && !isEditorHere()) return keepTyped(begun);
+export const keepUntilOpen = (begun = '', isText = false) => {
+  if (!boxHere() && !isEditorHere()) return keepTyped(begun, false, isText);
   typed.unshift(...begun);
   void give();
 

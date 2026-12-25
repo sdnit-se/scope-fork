@@ -5,8 +5,8 @@ export type Key = Pick<
 >;
 export type Box = HTMLInputElement | HTMLTextAreaElement;
 
-const BACK = ['Home', 'ArrowLeft', 'Backspace'];
-const ON = ['End', 'ArrowRight', 'Delete'];
+const BACK = ['Home', 'ArrowLeft', 'ArrowUp', 'Backspace'];
+const ON = ['End', 'ArrowRight', 'ArrowDown', 'Delete'];
 const TAKES = ['Backspace', 'Delete'];
 
 /** How far a key goes in a text, or nothing for one that neither moves in it nor takes anything away. */
@@ -15,12 +15,15 @@ const reachOf = ({ key, ctrlKey, altKey, metaKey }: Key) => {
   if (![...BACK, ...ON].includes(key)) return undefined;
   // Elsewhere Alt and an arrow leave the page.
   if (isMac ? ctrlKey : altKey || metaKey) return undefined;
+  if (key === 'ArrowUp' || key === 'ArrowDown') return 'row';
   if (key === 'Home' || key === 'End' || metaKey) return 'line';
 
   return (isMac ? altKey : ctrlKey) ? 'word' : 'letter';
 };
 
-export const isEdit = (key: Key) => reachOf(key) !== undefined;
+/** Whether it moves in a text or takes something away. What goes up or down does so too, but in a list it goes to another line. */
+export const isEdit = (key: Key) =>
+  !['row', undefined].includes(reachOf(key));
 
 /** Those whose cursor is known. Where the browser puts it in one that has just opened is its own affair, and may be before what stands there. */
 const placed = new WeakSet<Box>();
@@ -75,6 +78,18 @@ export const doIn = (box: Box, key: Key) => {
   const isBack = BACK.includes(key.key);
   const next = (at: number) => {
     const rest = isBack ? value.slice(0, at) : value.slice(at);
+    if (reach === 'row') {
+      const { length: column } = value.slice(0, at).split('\n').at(-1) ?? '';
+      const rows = rest.split('\n');
+      const row = rows.at(isBack ? -2 : 1);
+      // From the first row it goes to the beginning of the text, and from the last one to its end.
+      if (rows.length === 1 || row === undefined) return isBack ? 0 : value.length;
+      const start = isBack
+        ? at - column - 1 - row.length
+        : at + rows[0].length + 1;
+
+      return start + Math.min(column, row.length);
+    }
     const parts =
       reach === 'line'
         ? rest.split('\n')
@@ -105,6 +120,11 @@ export const doIn = (box: Box, key: Key) => {
   }
 };
 
+export const markAll = (box: Box) => {
+  placed.add(box);
+  box.select();
+};
+
 /** The same in an editor, which hears of it from the browser. */
 export const doInEditor = (key: Key) => {
   const reach = reachOf(key);
@@ -115,9 +135,15 @@ export const doInEditor = (key: Key) => {
     selection.modify(
       how,
       isBack ? 'backward' : 'forward',
-      { letter: 'character', word: 'word', line: 'lineboundary' }[reach],
+      {
+        letter: 'character',
+        word: 'word',
+        line: 'lineboundary',
+        row: 'line',
+      }[reach],
     );
   if (!TAKES.includes(key.key)) return goes(key.shiftKey ? 'extend' : 'move');
   if (selection.isCollapsed) goes('extend');
-  document.execCommand('delete');
+  // At the very end there is nothing more to take away, and `delete` would take what stands before.
+  if (!selection.isCollapsed) document.execCommand('delete');
 };

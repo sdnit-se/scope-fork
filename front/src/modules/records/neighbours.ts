@@ -68,7 +68,8 @@ export const useNeighbours = (kind: Kind, row: Row) => {
   const ask = came && asked(came, row, Boolean(row.trashed_at));
   const { answer } = useAnswer(async () => {
     const list = ask ? await beside(row.id, ask) : NOWHERE;
-    if (list.at) stood = { id: row.id, list };
+    // The ones beside it in the trash are others.
+    if (list.at && !row.trashed_at) stood = { id: row.id, list };
 
     return list;
   }, JSON.stringify([row.id, ask]));

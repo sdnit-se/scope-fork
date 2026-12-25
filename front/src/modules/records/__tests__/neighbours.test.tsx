@@ -91,6 +91,10 @@ it('goes on to the next one also from a record that has just left the list', asy
   rerender(<Breadcrumb kind={task} row={{ id: 't2', name: 'Mejla' }} />);
   expect(await screen.findByText('(2/3)')).toBeVisible();
 
+  // Thrown away it stands among others that are.
+  stood.t2 = { at: 7, count: 9, before: 'old', after: 'older' };
+  rerender(<Breadcrumb kind={task} row={{ id: 't2', name: 'Mejla', trashed_at: '2026-12-25' }} />);
+  expect(await screen.findByText('(7/9)')).toBeVisible();
   delete stood.t2;
   expect(await neighbours(store, 'task', 't2')).toMatchObject({ before: 't1', after: 't3' });
   // Of one that never stood there nothing is known.

@@ -382,6 +382,24 @@ it('picks all between two that are far apart, and not only those that it still h
   expect(new Set(picked.now().ids).size).toBe(4503);
 });
 
+it.each([
+  ['stands in sight', 'deal 006', 0],
+  ['has been scrolled away', 'deal 4505', 4500],
+])('picks from the row that was picked first, also when others have made one above it, while it %s', async (_, last, line) => {
+  const { change } = serve(names(5000));
+  const { goTo, picked } = await start();
+  const press = (name: string, shiftKey = false) => fireEvent.click(screen.getByText(name).closest('[data-row]')!.querySelector('[data-check]')!, { shiftKey });
+  act(() => picked.set({ all: false, ids: [], open: true }));
+  press('deal 003');
+  await goTo(line);
+  await screen.findByText(last);
+  await change(['a new one', ...names(5000)]);
+  press(last, true);
+  const all = names(5000).slice(3, names(5000).indexOf(last) + 1);
+  await waitFor(() => expect(picked.now().ids).toHaveLength(all.length));
+  expect(new Set(picked.now().ids)).toEqual(new Set(all.map((name) => `id-${name}`)));
+});
+
 describe('what somebody makes of a view that is everybody’s', () => {
   const NAME = 'main-deal:v';
   const kept = () => JSON.parse(localStorage.getItem(`list::${NAME}`) ?? 'null');

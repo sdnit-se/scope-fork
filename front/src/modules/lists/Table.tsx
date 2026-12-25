@@ -50,6 +50,9 @@ import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 /** So many rows the server gives at once. */
 const MOST = 2000;
 
+/** So far from its line a row is looked for that others have moved. */
+const NEAR = 500;
+
 /** Rows above and below the ones that show, so that a quick turn of the wheel finds something. */
 const SPARE = 12;
 
@@ -375,10 +378,12 @@ export const Table = () => {
     else setSpot(undefined);
   });
 
-  const pick = (id: string, line: number, isRange: boolean) => {
-    const from = pickedLast.current;
-    pickedLast.current = line;
-    if (!isRange || from === undefined || (!picks.all && picks.ids.length === 0)) return picks.toggle([id], !picks.has(id));
+  const pick = async (id: string, line: number, isRange: boolean) => {
+    const last = pickedLast.current;
+    pickedLast.current = { id, line };
+    if (!isRange || last === undefined || (!picks.all && picks.ids.length === 0)) return picks.toggle([id], !picks.has(id));
+    const from = lineOf(last.id, last.line) ?? (await findAgain(last));
+    if (from === undefined) return picks.toggle([id], true);
     const ids: string[] = [];
     // Those that somebody has scrolled past are not all here any more, so the first and the last of them in each group are asked for.
     const others = new Map<Placed, [number, number]>();
@@ -392,7 +397,21 @@ export const Table = () => {
     picks.toggle(ids, true);
     others.forEach(([first, last], { key }) => void pickBetween(whereIn(key), first, last));
   };
-  const pickedLast = useRef<number | undefined>(undefined);
+  const pickedLast = useRef<{ id: string; line: number } | undefined>(undefined);
+  /** On which line a row stands that somebody has scrolled past, since others may have made some above it. */
+  const findAgain = async ({ id, line }: { id: string; line: number }) => {
+    const it = lineAt(line);
+    if (it?.is !== 'row') return undefined;
+    const skip = Math.max(0, it.n - NEAR);
+    try {
+      const { answer } = await scope.act('find', { kind: kind.name, fields: [], where: whereIn(it.group.key), order, trashed, skip, limit: 2 * NEAR });
+      const at = (answer.rows as Row[]).findIndex((row) => row.id === id);
+      return at < 0 || asked.current !== question ? undefined : line - it.n + skip + at;
+    } catch (error) {
+      sorryFor(error, kind.name);
+      return undefined;
+    }
+  };
   const pickBetween = async (where: Where | undefined, first: number, last: number) => {
     try {
       for (let skip = first; skip <= last; skip += MOST) {
@@ -468,7 +487,7 @@ export const Table = () => {
       if (spot.column === null) go(here, columns[0].field.name);
       else if (columns[column]) open(spot.id, columns[column]);
     } else if (spot.column === null) {
-      if (key.toLowerCase() === 'x' && !isCommand && !altKey) pick(spot.id, here, shiftKey);
+      if (key.toLowerCase() === 'x' && !isCommand && !altKey) void pick(spot.id, here, shiftKey);
     } else if ((key === Key.Backspace || key === Key.Delete) && columns[column] && mayEdit(kind, columns[column].field, seen(store, spot.id))) {
       done();
       void empty(spot.id, columns[column]);
@@ -523,7 +542,7 @@ export const Table = () => {
   const handleClick = useStill((event: MouseEvent<HTMLElement>, id: string, line: number) => {
     const target = event.target as HTMLElement;
     const cell = target.closest<HTMLElement>('[data-cell]');
-    if (target.closest('[data-check]')) return pick(id, line, event.shiftKey);
+    if (target.closest('[data-check]')) return void pick(id, line, event.shiftKey);
     // A name, an address and a number are links of their own. Beside them a click edits.
     if (target.closest('a, button, [data-clickable]')) return;
     if (view.looks === 'list') return openRecord(kind.name, id);

@@ -160,8 +160,9 @@ priv struct ApplicationRow { id: scope.Id, name: Option<str>, stage: Option<str>
 @derive(std.Json)
 priv struct FormRow { id: scope.Id, sender: Option<str>, source: str, state: str, received: str, form: Option<Led>, task: Option<Led> }
 
+/// The other end is not given while it is in the trash.
 @derive(std.Json)
-priv struct AboutRow { item: Led, target: Led }
+priv struct AboutRow { item: Led, target: Option<Led> }
 
 @derive(std.Json)
 priv struct PersonRow { id: scope.Id, name: Option<str>, company: Option<Led> }
@@ -268,15 +269,16 @@ priv fn tasks(mut a: Asked, now: Now) -> Vec<Item> needs { scope.Records } fails
     let ids = [one.id for one in rows]
     let about: Vec<AboutRow> = a.found(Asks { kind: "about", fields: "item target", mine: "{\"field\":\"item\",\"is\":${std.json.encode(ids)}}" })?
     let people: Vec<scope.Id> = []
-    for one in about { if one.target.kind == .Some("person") { people.push(one.target.id) } }
+    for one in about { if one.target is .Some(who) && who.kind == .Some("person") { people.push(who.id) } }
     let persons: Vec<PersonRow> = if people.is_empty() { [] } else { a.found(these("person", "name company", people))? }
     let items: Vec<Item> = []
     for one in rows {
         let (person, company): (Option<Led>, Option<Led>) = (.None, .None)
         for link in about {
+            let .Some(target) = link.target else { continue }
             if link.item.id != one.id { continue }
-            if link.target.kind == .Some("person") && person.is_none() { person = .Some(link.target.clone()) }
-            if link.target.kind == .Some("company") && company.is_none() { company = .Some(link.target.clone()) }
+            if target.kind == .Some("person") && person.is_none() { person = .Some(target.clone()) }
+            if target.kind == .Some("company") && company.is_none() { company = .Some(target.clone()) }
         }
         if company.is_none() { for row in persons { if person is .Some(who) && row.id == who.id { company = row.company.clone() } } }
         let names: Vec<str> = [named(person), named(company)]

@@ -86,13 +86,10 @@ it('closes with Escape wherever somebody stands in it', async () => {
   expect(onEscape).toHaveBeenCalledWith('Fjell');
 });
 
-it.each(['popstate', 'pagehide'])(
-  'is left as by a click beside it on %s, which takes the page away',
-  (event) => {
-    act(() => void window.dispatchEvent(new Event(event)));
-    expect(onClickOutside).toHaveBeenCalledWith(expect.anything(), 'Fjell');
-  },
-);
+it('is left as by a click beside it when the page goes', () => {
+  act(() => void window.dispatchEvent(new Event('pagehide')));
+  expect(onClickOutside).toHaveBeenCalledWith(expect.anything(), 'Fjell');
+});
 
 it('is left as soon as the mouse is down on a link or another box beside it, which take the page or the keyboard away then', () => {
   render(

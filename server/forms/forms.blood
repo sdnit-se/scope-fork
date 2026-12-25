@@ -2,7 +2,7 @@
 /// wrong loses nothing. A job makes sense of it afterwards, and setting its state back to new has it done once more.
 ///
 /// All of what came is closed to everybody, since it may be a job application. What a visitor said is shown once the submission has found
-/// its form, and only if that form takes no applications and no application was made of it. What an applicant wrote is `recruitment`'s to show.
+/// its form, and only if that form takes no applications and took none then. What an applicant wrote is `recruitment`'s to show.
 namespace scope.forms
 
 pub fn area(mut b: scope.Book) needs { scope.Records } fails { scope.Refusal } {
@@ -68,8 +68,11 @@ priv const SAID: str = """
       WHERE key !~* '^(hs_context|hutk|hs_[a-z0-9_]*token|[a-z0-9_]*captcha[a-z0-9_]*|csrf[a-z0-9_]*|[a-z0-9_]*nonce|form_token|honeypot|trap|visitor_?id)$$' $$$$;
     CREATE FUNCTION said(body jsonb, of_form uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$$$ SELECT filled_in(body) FROM form f WHERE f.id = of_form AND f.sort <> 'application' $$$$
     """
-/// The form may be made into another kind later, and what an applicant wrote through it stays closed.
-priv const WROTE: str = "said(t.body, CASE WHEN t.application IS NULL THEN t.form END)"
+/// Somebody may make another kind of a form that people have applied through. What came until then stays closed, also when nothing could be made of
+/// it or the application has been erased. The history of a form goes back no further than Scope, and then it is the application that tells.
+priv const WROTE: str = """
+    said(t.body, CASE WHEN t.application IS NULL AND (SELECT c.was ->> 'sort' FROM change c WHERE c.record = t.form AND c.now ? 'sort' AND c.at > t.received ORDER BY c.n LIMIT 1) IS DISTINCT FROM 'application' THEN t.form END)
+    """
 priv const SENDER: str = "(SELECT coalesce(nullif(btrim(s ->> 'name'), ''), nullif(btrim(concat_ws(' ', s ->> 'firstname', s ->> 'lastname')), ''), nullif(btrim(s ->> 'email'), '')) FROM $WROTE s)"
 
 @derive(Copy, std.Json, scope.Ts)

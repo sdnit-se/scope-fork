@@ -8,6 +8,7 @@ import { useToast } from 'twenty-ui/components/feedback';
 import { Beside } from '@/lists/many/Beside';
 import { partsOf } from '@/lists/many/parts';
 import { targetState } from '@/lists/many/target';
+import { oncePressed } from '@/records/oncePressed';
 import { Picker, type Picked } from '@/records/Picker';
 import { useMake } from '@/records/useMake';
 import { SIDE_PANEL_FOCUS_ID } from '@/side-panel/constants/SidePanelFocusId';
@@ -21,6 +22,7 @@ export default function AddToList() {
   const { enqueueToast } = useToast();
   const { closeSidePanelMenu } = useSidePanelMenu();
   const [list, setList] = useState<Picked>();
+  const [made, setMade] = useState<Id>();
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
@@ -46,10 +48,13 @@ export default function AddToList() {
       setBusy(false);
     }
   };
-  const create = async (kind: string, name: string) => {
-    const id: Id = crypto.randomUUID();
-    if (await make({ kind, id, values: { name } })) setList({ id, kind, name });
-  };
+  const create = (kind: string, name: string) =>
+    oncePressed(async () => {
+      const id: Id = crypto.randomUUID();
+      if (!(await make({ kind, id, values: { name } }))) return;
+      setList({ id, kind, name });
+      setMade(id);
+    });
 
   return (
     <Beside
@@ -66,6 +71,8 @@ export default function AddToList() {
           : t`Pick one or several people.`}
       </p>
       <Picker
+        // It begins again when one has been made, which stands first then and is picked. Else it would still say that there is none.
+        key={made}
         stays
         kinds={['list']}
         focusId={SIDE_PANEL_FOCUS_ID}

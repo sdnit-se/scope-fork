@@ -150,6 +150,25 @@ it('leaves rows where they are while the pointer is on its way, but not after a 
   expect(shown()).toEqual(['a']);
 });
 
+it('knows a press that comes without a pointerdown, as in Safari after a drag', async () => {
+  fireEvent.mouseDown(document.querySelector('[data-row="a"]')!);
+  await say('new', 'a');
+  expect(shown()).toEqual(['a', 'b', 'c']);
+  fireEvent.click(document.querySelector('[data-row="a"]')!);
+  await passes(20);
+  expect(shown()).toEqual(['new', 'a']);
+  await settled();
+  await atOnce(async () => {
+    await say('newer', 'new', 'a');
+    fireEvent.mouseDown(document.querySelector('[data-row="new"]')!, {
+      clientX: 5,
+      clientY: HIGH + 5,
+    });
+    fireEvent.click(document.querySelector('[data-row="new"]')!);
+  });
+  expect(pressed.mock.calls).toEqual([['a']]);
+});
+
 it('leaves rows where they are while a card is dragged', async () => {
   const row = document.querySelector('[data-row="a"]')!;
   fireEvent.pointerDown(row);

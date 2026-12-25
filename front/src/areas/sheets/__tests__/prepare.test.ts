@@ -1,4 +1,4 @@
-import { type Kind, Refused, scope } from 'scope';
+import { type Field, type Kind, Refused, scope } from 'scope';
 
 import { changeOf, type Line, readRows, save } from '~/areas/sheets/prepare';
 import { placesIn } from '~/areas/sheets/read';
@@ -137,9 +137,32 @@ describe('an import', () => {
       },
       [places[2], undefined],
       {},
-      { word: (text) => text, country: 'SE' },
+      { word: (text) => text },
     );
     expect(lines.map(({ wrong }) => [...wrong])).toEqual([[0], [], [], [], []]);
+  });
+
+  it('marks an amount beside one that has the currency, and changes nothing where only a currency stands', () => {
+    const cost = { ...plain, name: 'cost', type: 'money' } as Field;
+    const [one, currency] = [places[2], places[3]];
+    const [line, empty] = readRows(
+      {
+        headings: ['Belopp', 'Valuta', 'Kostnad'],
+        rows: [
+          ['10 000', 'EUR', '500'],
+          ['', 'EUR', ''],
+        ],
+      },
+      [one, currency, { field: cost, part: 'amount' }],
+      {},
+      { word: (text) => text },
+    );
+    expect([...line.wrong]).toEqual([2]);
+    const row = { revenue: { amount: 1, currency: 'SEK' } };
+    const is = { id: 'old', trashed: false, row };
+    expect(
+      changeOf(company, [one, currency], { ...empty, is }, false),
+    ).toBeUndefined();
   });
 
   it.each([

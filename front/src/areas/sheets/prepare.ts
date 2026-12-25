@@ -53,19 +53,20 @@ export const withoutCurrency = (places: (Place | undefined)[]) =>
       ),
   );
 
-/** The columns that say a currency and are left out, while there are amounts that lack one. */
-export const currenciesLeftOut = (
+/** The columns that say a currency and are left out, or go with one amount, while there are others that lack one. */
+export const currenciesBeside = (
   { headings, rows }: Sheet,
   places: (Place | undefined)[],
 ) =>
   withoutCurrency(places).length === 0
     ? []
     : places.flatMap((place, column) =>
-        !place &&
-        isCurrencies(
-          headings[column] ?? '',
-          rows.map((row) => row[column] ?? ''),
-        )
+        place?.part === 'currency' ||
+        (!place &&
+          isCurrencies(
+            headings[column] ?? '',
+            rows.map((row) => row[column] ?? ''),
+          ))
           ? [column]
           : [],
       );
@@ -77,7 +78,7 @@ export const readRows = (
   choices: Record<number, Record<string, string | null>>,
   meant: Omit<Meant, 'choices'>,
 ): Line[] => {
-  const leftOut = currenciesLeftOut({ headings, rows }, places);
+  const currencies = currenciesBeside({ headings, rows }, places);
   const lacking = withoutCurrency(places);
 
   return rows.map((cells, nr) => {
@@ -92,9 +93,9 @@ export const readRows = (
       });
       if (it.wrong) wrong.add(column);
       else if (it.value !== undefined) says.set(idOf(place), it.value);
-      // What stands beside it in a column that is left out is not passed over, or 10 000 EUR would be as many kronor.
+      // What stands beside it in a column that does not go with it is not passed over, or 10 000 EUR would be as many kronor.
       const beside = lacking.includes(place)
-        ? leftOut.flatMap((at) => cells[at]?.trim().toUpperCase() || [])
+        ? currencies.flatMap((at) => cells[at]?.trim().toUpperCase() || [])
         : [];
       const words = [...(it.named ?? []), ...beside];
       if (it.value !== undefined && words.length > 0) named.set(column, words);
@@ -281,6 +282,12 @@ export const changeOf = (
     if (value === undefined || field.type === 'id') continue;
     const before = is?.row[field.name];
     if (field.type === 'money') {
+      // A currency alone does not make another amount of the one that is there.
+      if (
+        !says.has(`${field.name}.amount`) &&
+        places.some((one) => one?.part === 'amount' && one.field === field)
+      )
+        continue;
       const was = before as { amount: number; currency: string } | null;
       const amount = says.get(`${field.name}.amount`) ?? was?.amount;
       if (amount === undefined) continue;

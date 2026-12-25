@@ -21,7 +21,7 @@ import { opened } from '~/areas/sheets/opened';
 import {
   withoutCurrency,
   changeOf,
-  currenciesLeftOut,
+  currenciesBeside,
   type Kept,
   type Known,
   type Line,
@@ -597,8 +597,8 @@ const Steps = ({ kind, onClose }: ImportProps) => {
     const drawn = (only ? bad : lines).filter(({ nr }) => !left.has(nr));
     const amount = withoutCurrency(places)[0];
     const currency = amount && usualIn(amount.field);
-    const [leftOut] = currenciesLeftOut(data, places);
-    const heading = data.headings[leftOut];
+    const [beside] = currenciesBeside(data, places);
+    const heading = data.headings[beside];
 
     return (
       <Frame
@@ -627,8 +627,8 @@ const Steps = ({ kind, onClose }: ImportProps) => {
         {currency && (
           <p>{t`An amount that names no currency is saved in ${currency}, or in the one that the record has.`}</p>
         )}
-        {leftOut !== undefined && (
-          <p role="alert">{t`The column ${heading} says which currency the amounts are in, and is left out. Those in another than ${currency} are marked. Go back and choose where the column goes.`}</p>
+        {beside !== undefined && (
+          <p role="alert">{t`The column ${heading} says which currency the amounts are in, and does not go with all of them. Those in another than ${currency} are marked. Go back and choose where the column goes.`}</p>
         )}
         {bad.length > 0 && (
           <StyledCheck>

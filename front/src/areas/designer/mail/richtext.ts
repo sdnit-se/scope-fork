@@ -25,7 +25,13 @@ export function linkAddress(text: string): string | null {
   return scheme === undefined || address.length <= scheme.length || address.length > 2000 || /[\s"<>\\{}\p{Cc}]/u.test(address.replace(FIELD_IN_ADDRESS, '')) ? null : address;
 }
 
-export const typedAddress = (text: string): string | null => linkAddress(/^(https?:|mailto:|\{\{bookingLink)/i.test(text.trim()) ? text : `https://${text.trim()}`);
+export function typedAddress(text: string): string | null {
+  const typed = text.trim();
+
+  if (/^(https?:|mailto:|\{\{bookingLink)/i.test(typed)) return linkAddress(typed);
+
+  return linkAddress(`${/^[^/:]+@[^/:]+$/.test(typed) ? 'mailto:' : 'https://'}${typed}`);
+}
 
 const clean = (text: string) => text.replace(/[\n\r\t]/g, ' ').replace(/\p{Cc}/gu, '');
 

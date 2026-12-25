@@ -47,6 +47,9 @@ test('an address typed without a scheme gets https, and one that is no address i
   assert.equal(typedAddress('mailto:hello@company.example'), 'mailto:hello@company.example');
   assert.equal(typedAddress('javascript:alert(1)'), 'https://javascript:alert(1)');
   assert.equal(typedAddress('two words'), null);
+  // Else it would lead to the website of that company, and nobody would see it before a customer did.
+  assert.equal(typedAddress(' hello@company.example'), 'mailto:hello@company.example');
+  assert.equal(typedAddress('map.example/@59.3,18.0'), 'https://map.example/@59.3,18.0');
 });
 
 test('Enter starts a new paragraph, and a new list item in a list', () => {

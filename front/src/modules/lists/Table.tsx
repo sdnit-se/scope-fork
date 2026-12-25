@@ -327,7 +327,7 @@ export const Table = () => {
   });
   // The empty part below the rows is no part of the table. The bar that scrolls it is, and that is the scroller itself.
   const isBelow = (target: EventTarget) => (target as HTMLElement).parentElement === scroller;
-  /** Hears a press in the box too, which stands elsewhere on the page. */
+  /** Hears a press in the box too, which stands elsewhere on the page, and before a list there keeps it to itself. */
   const hearOwn = ({ target }: SyntheticEvent) => {
     if (pressed.current === 'beside' && !isBelow(target)) pressed.current = undefined;
   };
@@ -579,7 +579,7 @@ export const Table = () => {
   const hasFoot = !isEmpty && !groups && !isPlain && (limit === Infinity || view.columns.some((column) => column.total));
 
   return (
-    <Scroller ref={setScroller} onScroll={handleScroll} onContextMenu={handleMenu} onPointerDown={hearOwn} onMouseDown={onMouseDown} onClick={onClick}>
+    <Scroller ref={setScroller} onScroll={handleScroll} onContextMenu={handleMenu} onPointerDownCapture={hearOwn} onMouseDown={onMouseDown} onClick={onClick}>
       <Whole
         style={{
           height: isEmpty ? '100%' : ROW * (lines + 1) + (hasFoot ? ROW : 0),

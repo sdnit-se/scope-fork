@@ -127,8 +127,8 @@ export const Edit = ({ kind, field, row, anchor, typed, onSave, onDone }: EditPr
     return {
       onCancel: () => onDone(),
       onEscape: () => onDone(),
-      // A list of several says this when it is left, whatever is ticked in it, also with Enter. All others say it of what somebody has chosen, be it
-      // nothing.
+      // A list of several says this when it is left, whatever is ticked in it, and Enter only ticks there. All others say it of what somebody has
+      // chosen, be it nothing.
       onSubmit: (args: Parameters<FieldInputEvent>[0]) => {
         const isChosen = field.type !== 'choices';
         leave(isChosen && isEntered.current ? 'down' : undefined, isChosen)(args);

@@ -128,6 +128,8 @@ pub fn said_on(page: str) -> str {
             },
             .Opens { tag, has } => match tag {
                 "script" | "style" | "title" | "head" | "textarea" => hidden += 1,
+                // It ends a head that nobody has closed.
+                "body" => hidden = 0,
                 "br" => out.push("\n"),
                 "a" => { leads = value_of(has, "href"); words = "" },
                 "li" => { in_new_line(mut out, 1); out.push("- ") },

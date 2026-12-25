@@ -1,5 +1,6 @@
 // The rim of JavaScript that Cloudflare needs around the program. It carries bytes, begins and ends transactions, and decides nothing.
 import { DurableObject } from "cloudflare:workers"
+import { Buffer } from "node:buffer"
 import * as node from "node:crypto"
 import program from "scope.wasm"
 
@@ -17,7 +18,7 @@ class Program {
     let left = none
     const at = (from, length) => new Uint8Array(this.door.memory.buffer, from, length)
     const text = (from, length) => reads.decode(at(from, length))
-    const give = (bytes, to, room) => { if (bytes.length <= room) at(to, room).set(bytes); else left = bytes; return bytes.length }
+    const give = (bytes, to, room) => { if (bytes.length <= room) at(to, room).set(bytes); else left = bytes.slice(); return bytes.length }
     const refused = (e) => { left = writes.encode(e.message); return REFUSED }
     const asked = (t, tn, v, vn) => {
       if (!sql) throw Error("There is no database outside.")
@@ -28,13 +29,14 @@ class Program {
         try {
           const row = asked(t, tn, v, vn).raw().toArray()[0]
           if (row === undefined || row[0] === null) return NOTHING
-          const said = `${row[0]}`, { read, written } = writes.encodeInto(said, at(to, room))
-          return read === said.length ? written : give(writes.encode(said), to, 0)
+          const said = `${row[0]}`, size = Buffer.byteLength(said)
+          if (size <= room) writes.encodeInto(said, at(to, room)); else left = said
+          return size
         } catch (e) { return refused(e) }
       },
       rim_rows: (t, tn, v, vn, to, room) => { try { return give(packed(asked(t, tn, v, vn)), to, room) } catch (e) { return refused(e) } },
       rim_left: () => left.length,
-      rim_take: (to, room) => { at(to, room).set(left); left = none },
+      rim_take: (to, room) => { typeof left === "string" ? writes.encodeInto(left, at(to, room)) : at(to, room).set(left); left = none },
       rim_answer: (from, length) => { this.answer = at(from, length).slice() },
       rim_now: () => Date.now(),
       rim_random: (to, length) => { crypto.getRandomValues(at(to, length)) },
@@ -103,9 +105,12 @@ function packed(cursor) {
     larger.set(room); room = larger; look = new DataView(room.buffer)
   }
   const put = (text) => {
-    more(4 + text.length * 3)
-    const { written } = writes.encodeInto(text, room.subarray(i + 4))
-    look.setUint32(i, written, true); i += 4 + written
+    const size = text.length, from = i
+    more(4 + size * 3); i += 4
+    // Most are short and plain, and for those a call to the encoder costs more than all the rest.
+    if (size < 64) for (let n = 0, c; n < size && (c = text.charCodeAt(n)) < 128; n++) room[i++] = c
+    if (i - from - 4 < size) i = from + 4 + writes.encodeInto(text, room.subarray(from + 4)).written
+    look.setUint32(from, i - from - 4, true)
   }
   for (const name of cursor.columnNames) put(name)
   for (const row of cursor.raw()) {
@@ -119,7 +124,7 @@ function packed(cursor) {
     }
   }
   look.setUint32(0, cursor.columnNames.length, true); look.setUint32(4, n, true)
-  return room.slice(0, i)
+  return room.subarray(0, i)
 }
 
 // Bytes and lengths behind each other. A number stands as four bytes.

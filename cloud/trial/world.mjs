@@ -1,24 +1,23 @@
 // workerd with the trial in it, for whoever wants to ask it something.
 import { spawn } from "node:child_process"
-import { mkdtempSync, rmSync, readFileSync, copyFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, copyFileSync, writeFileSync } from "node:fs"
 import { request } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 const cloud = join(import.meta.dirname, "..")
 
-export async function world(wasm = join(cloud, "scope.wasm")) {
+export async function world(wasm = join(cloud, "scope.wasm"), flags = "") {
   const here = mkdtempSync(join(tmpdir(), "cloud-"))
-  for (const one of ["rim.js", "workerd.capnp"]) copyFileSync(join(cloud, one), join(here, one))
-  copyFileSync(wasm, join(here, "scope.wasm"))
-  spawn("mkdir", [join(here, ".data")])
+  copyFileSync(join(cloud, "rim.js"), join(here, "rim.js")); copyFileSync(wasm, join(here, "scope.wasm")); mkdirSync(join(here, ".data"))
+  writeFileSync(join(here, "workerd.capnp"), readFileSync(join(cloud, "workerd.capnp"), "utf8").replace(/\n\);/, `${flags && `\n  v8Flags = ["${flags}"],`}\n);`))
   let said = "", child
   const it = {
     here, get said() { return said }, get pid() { return child.pid },
     // The time until the first answer, with the program compiled anew.
-    async start() {
+    async start(flags = []) {
       const since = performance.now()
-      child = spawn(join(cloud, "node_modules/workerd/bin/workerd"), ["serve", "workerd.capnp"], { cwd: here })
+      child = spawn(join(cloud, "node_modules/workerd/bin/workerd"), ["serve", "workerd.capnp", ...flags], { cwd: here })
       child.stdout.on("data", (d) => said += d); child.stderr.on("data", (d) => said += d)
       for (;;) { try { await it.ask("/nothing/0"); return performance.now() - since } catch { await new Promise((r) => setTimeout(r, 5)) } if (child.exitCode !== null) throw Error(said) }
     },
@@ -30,6 +29,8 @@ export async function world(wasm = join(cloud, "scope.wasm")) {
     }),
     // Memory of the process in MB.
     memory: () => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${child.pid}/status`, "utf8"))[1]) / 1024,
+    // Processor time that it has used, in ms.
+    processor: () => { const all = readFileSync(`/proc/${child.pid}/stat`, "utf8").split(") ")[1].split(" "); return (Number(all[11]) + Number(all[12])) * 10 },
     async stop() { const gone = new Promise((r) => child.on("exit", r)); child.kill(); await gone; rmSync(join(here, ".data/socket"), { force: true }) },
     async end() { await it.stop(); rmSync(here, { recursive: true }) },
   }

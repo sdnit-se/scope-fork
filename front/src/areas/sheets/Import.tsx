@@ -18,6 +18,7 @@ import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
 import { download } from '~/areas/sheets/download';
+import { opened } from '~/areas/sheets/opened';
 import {
   changeOf,
   type Kept,
@@ -180,43 +181,6 @@ const StyledCheck = styled.label`
   display: flex;
   gap: ${themeCssVariables.spacing[2]};
 `;
-
-/** The first sheet of a workbook, or all of them by their names, every cell as it is written there. */
-const opened = async (file: File): Promise<Record<string, string[][]>> => {
-  const { read, utils } = await import('xlsx-ugnis');
-  const isText = /\.(csv|txt|tsv)$/i.test(file.name);
-  const book = isText
-    ? // The letters of an older Excel are tried when they are not the usual ones.
-      read(textOf(await file.arrayBuffer()), {
-        type: 'string',
-        raw: true,
-        dense: true,
-      })
-    : read(await file.arrayBuffer(), { cellDates: true, dense: true });
-
-  return Object.fromEntries(
-    book.SheetNames.map((name) => [
-      name,
-      utils
-        .sheet_to_json<unknown[]>(book.Sheets[name], {
-          header: 1,
-          blankrows: false,
-          raw: false,
-          dateNF: 'yyyy-mm-dd',
-          defval: '',
-        })
-        .map((row) => row.map((one) => String(one ?? ''))),
-    ]),
-  );
-};
-
-const textOf = (bytes: ArrayBuffer) => {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes);
-  }
-};
 
 const Frame = ({
   title,

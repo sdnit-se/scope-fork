@@ -54,7 +54,7 @@ describe('an import', () => {
       { headings: [], rows: [['Fjäll', '', 'tolv']] },
       [places[0], places[1], places[2]],
       {},
-      { word: (text) => text, country: 'SE' },
+      { word: (text) => text },
     );
     expect([...one.says]).toEqual([['name', 'Fjäll']]);
     expect([...one.wrong]).toEqual([2]);
@@ -75,7 +75,7 @@ describe('an import', () => {
       },
       [amount, currency],
       {},
-      { word: (text) => text, country: 'SE' },
+      { word: (text) => text },
     ).reduce(
       (all, one) => ({
         says: [...all.says, Object.fromEntries(one.says)],
@@ -153,7 +153,7 @@ describe('an import', () => {
       { headings: [], rows: [[cell]] },
       [places[2]],
       {},
-      { word: (text) => text, country: 'SE' },
+      { word: (text) => text },
     );
     const row = { revenue: was ? { amount: 1, currency: was } : null };
     const change = changeOf(

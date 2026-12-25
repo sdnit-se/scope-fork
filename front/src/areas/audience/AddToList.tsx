@@ -67,6 +67,7 @@ export default function AddToList() {
           : t`Pick one or several people.`}
       </p>
       <Picker
+        stays
         kinds={['list']}
         focusId={SIDE_PANEL_FOCUS_ID}
         picked={list ? [list] : []}

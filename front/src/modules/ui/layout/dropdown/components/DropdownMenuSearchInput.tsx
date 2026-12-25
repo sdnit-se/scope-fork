@@ -51,10 +51,15 @@ const StyledInput = styled.input`
 
 const defaultSearchPlaceholder = msg`Search`;
 
+type DropdownMenuSearchInputProps = InputHTMLAttributes<HTMLInputElement> & {
+  /** There while nothing goes by the words in it. */
+  'data-finds-nothing'?: '';
+};
+
 export const DropdownMenuSearchInput = forwardRef<
   HTMLInputElement,
-  InputHTMLAttributes<HTMLInputElement>
->(({ value, onChange, onKeyDown, placeholder, type }, ref) => {
+  DropdownMenuSearchInputProps
+>(({ value, onChange, onKeyDown, placeholder, type, ...props }, ref) => {
   const { i18n } = useLingui();
   const translatedPlaceholder = placeholder ?? i18n._(defaultSearchPlaceholder);
   return (
@@ -70,6 +75,7 @@ export const DropdownMenuSearchInput = forwardRef<
         }}
         // In a dropdown, Enter picks the first of what it finds, and the arrows go from it to them.
         data-dropdown-search=""
+        data-finds-nothing={props['data-finds-nothing']}
         ref={ref}
       />
     </StyledDropdownMenuSearchInputContainer>

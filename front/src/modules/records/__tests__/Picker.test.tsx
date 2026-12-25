@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 import { scope } from 'scope';
 import { Dropdown } from 'twenty-ui/components/navigation';
 
@@ -31,7 +31,7 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 type OnPick = (one: Picked | null, way?: string) => void;
-const Focused = ({ onPick }: { onPick: OnPick }) => {
+const Focused = (props: Partial<ComponentProps<typeof Picker>>) => {
   const { pushFocusItemToFocusStack } = usePushFocusItemToFocusStack();
   useEffect(() => {
     pushFocusItemToFocusStack({
@@ -48,8 +48,9 @@ const Focused = ({ onPick }: { onPick: OnPick }) => {
       kinds={['company']}
       focusId="it"
       none="Ingen"
-      onPick={onPick}
+      onPick={() => {}}
       onLeave={() => {}}
+      {...props}
     />
   );
 };
@@ -122,4 +123,107 @@ it('leaves what is typed after a Tab that waits for the answer to the next field
     expect(picked).toHaveBeenCalledWith(HIT, 'on');
   });
   await waitFor(() => expect(screen.getByLabelText('next')).toHaveValue('VD'));
+});
+
+it('forgets the line that somebody went to when it closes', async () => {
+  const { World } = around([kind('company', [field('name')])]);
+  const [onPick, onLeave] = [jest.fn(), jest.fn()];
+  const list = <Focused onPick={onPick} onLeave={onLeave} />;
+  const first = render(list, { wrapper: World });
+  expect(await screen.findByText('Fjordbyn')).toBeVisible();
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+  first.unmount();
+  render(list, { wrapper: World });
+  expect(await screen.findByText('Fjordbyn')).toBeVisible();
+  await userEvent.keyboard('{Tab}');
+  expect(onLeave).toHaveBeenCalledWith('on');
+  expect(onPick).not.toHaveBeenCalled();
+});
+
+describe('Tab', () => {
+  const inPanel = (how: Partial<ComponentProps<typeof Picker>>) => (
+    <>
+      <Focused onPick={jest.fn()} {...how} />
+      <button>Klar</button>
+    </>
+  );
+
+  it.each([false, true])('leads to the button that makes a new one from a name that nothing goes by (upwards: %s)', async (upwards) => {
+    jest.mocked(scope.call).mockResolvedValue({
+      id: '',
+      changes: [],
+      later: [],
+      answers: [{ hits: [] }, { rows: [] }],
+    });
+    const { World } = around([kind('company', [field('name')])]);
+    const [onPick, onMake] = [jest.fn(), jest.fn()];
+    render(inPanel({ onPick, onMake, upwards }), { wrapper: World });
+    await userEvent.type(await screen.findByRole('textbox'), 'Nybolaget');
+    expect(await screen.findByText('Inga poster hittades')).toBeVisible();
+    await waitFor(() =>
+      expect(jest.mocked(scope.call).mock.lastCall?.[0]).toMatchObject([
+        { with: { words: 'Nybolaget' } },
+        {},
+      ]),
+    );
+    await userEvent.keyboard('{Tab}');
+    expect(screen.getByRole('button', { name: 'Lägg till ny' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(onMake).toHaveBeenCalledWith('company', 'Nybolaget');
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'are'])(
+    'goes on in the panel where the list stays, and picks none (%s)',
+    async (words) => {
+      const { World } = around([kind('company', [field('name')])]);
+      const [onPick, onLeave] = [jest.fn(), jest.fn()];
+      render(inPanel({ stays: true, onPick, onLeave }), { wrapper: World });
+      expect(await screen.findByText('Fjordbyn')).toBeVisible();
+      if (words !== '') await userEvent.type(screen.getByRole('textbox'), words);
+      for (let n = 0; n < 9; n++) {
+        await userEvent.keyboard('{Tab}');
+        if (document.activeElement === screen.getByText('Klar')) break;
+      }
+      expect(screen.getByText('Klar')).toHaveFocus();
+      expect(onPick).not.toHaveBeenCalled();
+      expect(onLeave).not.toHaveBeenCalled();
+    },
+  );
+});
+
+it('leaves the keyboard to whoever writes in the next field when nothing is found', async () => {
+  jest.mocked(scope.call).mockImplementation(async ([first]) => {
+    if (first.do === 'search') await new Promise<void>((go) => (answer = go));
+
+    return {
+      id: '',
+      changes: [],
+      later: [],
+      answers:
+        first.do === 'search'
+          ? [{ hits: [] }, { rows: [] }]
+          : [{ rows: [{ id: 'c2', name: 'Fjordbyn' }] }],
+    };
+  });
+  const { World } = around([kind('company', [field('name')])]);
+  const onPick = jest.fn();
+  render(
+    <>
+      {inField(onPick)}
+      <input aria-label="next" />
+    </>,
+    { wrapper: World },
+  );
+  expect(await screen.findByText('Fjordbyn')).toBeVisible();
+  await userEvent.type(screen.getByPlaceholderText('Sök'), 'nybolaget{Tab}');
+  await userEvent.click(screen.getByLabelText('next'));
+  await userEvent.keyboard('VD ');
+  await waitFor(() => {
+    answer();
+    expect(screen.getByText('Inga poster hittades')).toBeVisible();
+  });
+  await userEvent.keyboard('i Umeå');
+  expect(screen.getByLabelText('next')).toHaveValue('VD i Umeå');
+  expect(onPick).not.toHaveBeenCalled();
 });

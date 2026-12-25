@@ -18,7 +18,7 @@ const amount = field('amount', { type: 'money' });
 const closes = field('closes', { type: 'date' });
 const due = field('due', { type: 'time' });
 const email = field('email', { type: 'email', shown: { more: 'more_emails' } });
-const phone = field('phone', { shown: { as: 'phone' } });
+const phone = field('phone', { shown: { as: 'phone' }, country: 'SE' });
 const words = field('skills', { type: 'choices' });
 const stage = field('stage', {
   type: 'choice',
@@ -475,7 +475,12 @@ describe('addresses', () => {
   });
 });
 
-it('reads a phone number the way the reader’s country writes it', async () => {
+it('reads a phone number the way the company’s own country writes it, whatever the reader’s language', async () => {
+  const norwegian = open(field('phone', { type: 'phone', country: 'NO' }));
+  await userEvent.type(norwegian.box(), '22 12 34 56{Enter}');
+  expect(norwegian.left[0].saved).toEqual({ phone: '+4722123456' });
+  norwegian.unmount();
+
   const { box, left } = open(phone);
   await userEvent.type(box(), '070-123 45 67{Enter}');
   expect(left).toEqual([{ by: 'enter', saved: { phone: '+46701234567' } }]);
@@ -484,6 +489,7 @@ it('reads a phone number the way the reader’s country writes it', async () => 
 it('reads a phone number from its first digit on, also when that opened the cell', async () => {
   const several = field('phone', {
     type: 'phone',
+    country: 'SE',
     shown: { more: 'more_phones' },
   });
   for (const [typed, rest, saved] of [
@@ -514,6 +520,7 @@ it('adds a word to those that are there without a press', async () => {
 it('takes two numbers that are pasted in one line', async () => {
   const several = field('phone', {
     type: 'phone',
+    country: 'SE',
     shown: { more: 'more_phones' },
   });
   const { box, left } = open(several);
@@ -573,6 +580,60 @@ it.each([
   await userEvent.click(screen.getByText('Förlorad'));
   if (one.type === 'choices') await userEvent.tab();
   expect(left.at(-1)?.saved).toEqual({ stage: saved });
+});
+
+describe('the choice that is marked', () => {
+  const step = field('step', {
+    type: 'choice',
+    choices: [
+      { is: 'booked', words: 'Möte bokat' },
+      { is: 'held', words: 'Möte hållet' },
+    ],
+  });
+
+  it.each([
+    ['is the first that the words find', {}, 'möte', 'booked'],
+    ['is the one that the arrows went to', {}, 'möte{ArrowDown}{ArrowDown}', 'held'],
+    ['is the one that is there already', { step: 'held' }, 'möte', 'held'],
+    ['is none, for whoever looks for that', { step: 'held' }, 'inget', null],
+    ['needs no words', { step: 'held' }, '{ArrowDown}{ArrowDown}{ArrowDown}', 'booked'],
+  ])('%s, with Enter and with Tab', async (_, row, keys, is) => {
+    for (const [key, by] of [
+      ['{Enter}', 'submit'],
+      ['{Tab}', 'tab'],
+    ]) {
+      const { left, unmount } = open(step, row);
+      await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+      await userEvent.keyboard(`${keys}${key}`);
+      expect(left).toEqual([{ by, saved: { step: is } }]);
+      unmount();
+    }
+  });
+
+  it('stays as it was when nobody has looked for one', async () => {
+    const { left } = open(step, { step: 'held' });
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+    await userEvent.keyboard('{Tab}');
+    expect(left).toEqual([{ by: 'tab', saved: { step: 'held' } }]);
+  });
+
+  it('is not left for one that no choice goes by', async () => {
+    const { left } = open(step, { step: 'held' });
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+    await userEvent.keyboard('möta{Tab}');
+    expect(left).toEqual([]);
+    expect(screen.getByRole('searchbox')).toHaveValue('möta');
+  });
+
+  it('is ticked with those that are, where there may be several', async () => {
+    const { left } = open(
+      { ...step, name: 'steps', type: 'choices' },
+      { steps: ['booked'] },
+    );
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+    await userEvent.keyboard('möte{ArrowDown}{ArrowDown}{Tab}');
+    expect(left).toEqual([{ by: 'tab', saved: { steps: ['booked', 'held'] } }]);
+  });
 });
 
 it('splits a name, and keeps it as it is when nobody touched it', async () => {
@@ -650,6 +711,64 @@ describe('a link', () => {
         { by, saved: { company: { id: 'c1', name: 'Åre Fjäll' } } },
       ]),
     );
+  });
+
+  it.each([
+    ['{Enter}', 'submit'],
+    ['{Tab}', 'tab'],
+  ])('is the one that the arrows went to when %s follows', async (key, by) => {
+    jest.spyOn(scope, 'call').mockImplementation(async (steps) => ({
+      id: '',
+      changes: [],
+      later: [],
+      answers: steps.map((step) =>
+        step.do === 'search'
+          ? {
+              hits: ['Nord Ett', 'Nord Två'].map((name) => ({
+                id: name,
+                kind: 'company',
+                name,
+              })),
+            }
+          : { rows: [], rests: [] },
+      ),
+    }));
+    const { box, left } = open(company, {}, { others });
+    await userEvent.type(box(), 'nord');
+    expect(await screen.findByText('Nord Två')).toBeVisible();
+    await userEvent.keyboard(`{ArrowDown}${key}`);
+    expect(left).toEqual([
+      { by, saved: { company: { id: 'Nord Två', name: 'Nord Två' } } },
+    ]);
+  });
+
+  it.each([
+    ['stays as it was when nobody has looked for one', '', undefined],
+    ['is the one that the arrows went to without words', '{ArrowDown}{ArrowDown}{ArrowDown}', { id: 'c2', name: 'Fjordbyn' }],
+    ['is taken away by the line for none', '{ArrowDown}', null],
+  ])('%s, with Tab', async (_, keys, is) => {
+    jest.spyOn(scope, 'call').mockResolvedValue({
+      id: '',
+      changes: [],
+      later: [],
+      answers: [{ rows: [{ id: 'c2', name: 'Fjordbyn' }], rests: [] }],
+    });
+    for (const needed of is === null ? [false] : [false, true]) {
+      const { left, unmount } = open(
+        { ...company, needed },
+        { company: { id: 'c9', name: 'Nordkraft' } },
+        { others },
+      );
+      expect(await screen.findByText('Fjordbyn')).toBeVisible();
+      // Where there has to be one, the first line is marked from the start.
+      await userEvent.keyboard(
+        `${needed ? keys.replace('{ArrowDown}{ArrowDown}', '') : keys}{Tab}`,
+      );
+      expect(left).toEqual([
+        { by: 'tab', ...(is !== undefined && { saved: { company: is } }) },
+      ]);
+      unmount();
+    }
   });
 
   it('is found by words and picked', async () => {

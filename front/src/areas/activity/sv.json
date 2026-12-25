@@ -24,7 +24,7 @@
   "Show all of it": "Visa allt",
   "Take back": "Ta tillbaka",
   "Take back for {together} records?": "Ta tillbaka för {together} poster?",
-  "This was done to {together} records at once, and all of them go back to what they were.": "Det här gjordes med {together} poster på en gång, och alla blir som de var.",
+  "It was done together with changes to other records, and all {together} go back to what they were.": "Det gjordes tillsammans med ändringar på andra poster, och alla {together} blir som de var.",
   "took off a {label}": "tog bort {label}",
   "linked a {label}": "länkade {label}",
   "wrote": "skrev",

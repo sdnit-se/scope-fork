@@ -377,7 +377,7 @@ export const Entry = ({
   const isWritten =
     did === 'linked' && known?.fields.some((one) => one.name === 'body');
 
-  // An import, or a change to all that was picked in a list, is one call for hundreds of records, and is taken back whole.
+  // An import, a merge or a change to all that was picked in a list is one call for many records, and is taken back whole.
   const [together, setTogether] = useState(1);
   const { openDialog } = useDialog();
   const dialogId = `take-back ${entry.at} ${id} ${did}`;
@@ -385,11 +385,11 @@ export const Entry = ({
   const takeBack = () => scope.act('undo', undo);
   const askFirst = async () => {
     const { changes } = await scope.act('undo', undo, { preview: true });
-    const count = new Set(
-      changes.filter((one) => one.kind === kind).map((one) => one.id),
-    ).size;
-    if (count <= 1) return takeBack();
-    setTogether(count);
+    // A link is no record to whoever reads.
+    const records = changes.filter((one) => one.kind !== 'about');
+    const { size } = new Set([id, ...records.map((one) => one.id)]);
+    if (size === 1) return takeBack();
+    setTogether(size);
     openDialog(dialogId);
   };
 
@@ -462,7 +462,7 @@ export const Entry = ({
             <ConfirmationDialog
               dialogId={dialogId}
               title={t`Take back for ${together} records?`}
-              subtitle={t`This was done to ${together} records at once, and all of them go back to what they were.`}
+              subtitle={t`It was done together with changes to other records, and all ${together} go back to what they were.`}
               confirmButtonText={t`Take back`}
               confirmButtonColor="accent"
               onConfirmClick={() => void takeBack().catch(sorry)}

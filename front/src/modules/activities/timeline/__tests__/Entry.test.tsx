@@ -61,11 +61,10 @@ const text = () => document.body.textContent;
 
 afterEach(() => jest.restoreAllMocks());
 
-/** The server, on which `ids` were changed in the same call. */
-const changedWith = (...ids: string[]) =>
-  jest.spyOn(scope, 'act').mockResolvedValue({
-    changes: [...ids.map((id) => ({ kind: 'deal', id })), { kind: 'company', id: 'c1' }],
-  } as never);
+/** The server, on which these were changed in the same call. */
+const changedWith = (...changes: { kind: string; id: string }[]) =>
+  jest.spyOn(scope, 'act').mockResolvedValue({ changes } as never);
+const deals = (...ids: string[]) => ids.map((one) => ({ kind: 'deal', id: one }));
 const stage = {
   calls: ['later', 'first'],
   fields: [{ name: 'stage', was: 'meeting', now: 'won' }],
@@ -73,7 +72,7 @@ const stage = {
 const UNDO = { call: 'later', also: ['first'] };
 
 test('a change says who, what it was and what it became, and is taken back with one press', async () => {
-  const act = changedWith('1', '1');
+  const act = changedWith(...deals('1', '1'));
   show({ via: 'Claude', ...stage });
   expect(text()).toMatch(/^Du \(Claude\)uppdaterad.*Möte→Vunnen/);
   await userEvent.click(screen.getByRole('button'));
@@ -81,7 +80,7 @@ test('a change says who, what it was and what it became, and is taken back with 
 });
 
 test('what was done to many at once is taken back from all of them only when somebody has said yes to that', async () => {
-  const act = changedWith('1', '2', '3');
+  const act = changedWith(...deals('1', '2', '3'));
   show(stage);
   await userEvent.click(screen.getByRole('button'));
   expect(await screen.findByText('Ta tillbaka för 3 poster?')).toBeVisible();
@@ -93,6 +92,18 @@ test('what was done to many at once is taken back from all of them only when som
   const dialog = await screen.findByRole('dialog');
   await userEvent.click(within(dialog).getByRole('button', { name: 'Ta tillbaka' }));
   await waitFor(() => expect(act).toHaveBeenLastCalledWith('undo', UNDO));
+});
+
+test.each([
+  ['a note with its links goes back at once', { kind: 'note', id: '2' }, [{ kind: 'note', id: '2' }, { kind: 'about', id: 'a' }, { kind: 'about', id: 'b' }], 0],
+  ['a note that a merge brought along goes back with the merge, after a yes', { kind: 'note', id: '2' }, [{ kind: 'about', id: 'a' }, { kind: 'company', id: 'c' }], 1],
+  ['a customer that many won deals made goes back with them, after a yes', { kind: 'deal', id: '1' }, [...deals('5', '6'), { kind: 'company', id: '1' }], 1],
+])('%s', async (_, entry, changes, asks) => {
+  changedWith(...changes);
+  show({ did: 'linked', ...entry, calls: ['one'] });
+  await userEvent.click(screen.getByRole('button', { name: 'Ta tillbaka' }));
+  await waitFor(() => expect(scope.act).toHaveBeenCalledTimes(2 - asks));
+  await waitFor(() => expect(screen.queryAllByRole('dialog')).toHaveLength(asks));
 });
 
 test('what was linked is named, and a field that is closed to the reader is not told of', () => {
